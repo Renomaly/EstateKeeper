@@ -15,13 +15,19 @@ internal sealed class WorldDirectory
                 w.Name.ToString(),
                 w.DataCenter.IsValid ? w.DataCenter.Value.Name.ToString() : string.Empty,
                 w.DataCenter.IsValid ? w.DataCenter.Value.Region.RowId : 0u))
-            .Where(w => w.Name.Length > 0 && w.DataCenter.Length > 0)
+            .Where(w => w.Name.Length > 0 && w.DataCenter.Length > 0 && !IsTestWorld(w))
             .OrderBy(w => w.DataCenter, StringComparer.OrdinalIgnoreCase)
             .ThenBy(w => w.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
     public IReadOnlyList<WorldEntry> Worlds { get; }
+
+    // The game marks its cloud test data centre ("NA Cloud DC (Beta)", worlds Cloudtest01/02) as public,
+    // but it has no housing or market board to speak of, so it stays out of every list.
+    private static bool IsTestWorld(WorldEntry world) =>
+        world.DataCenter.Contains("Cloud", StringComparison.OrdinalIgnoreCase)
+        || world.Name.StartsWith("Cloudtest", StringComparison.OrdinalIgnoreCase);
 
     public string DataCenterOf(string world) =>
         Worlds.FirstOrDefault(w => w.Name.Equals(world, StringComparison.OrdinalIgnoreCase))?.DataCenter ?? string.Empty;
