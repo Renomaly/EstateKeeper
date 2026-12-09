@@ -4,6 +4,7 @@ using Dalamud.Interface;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Housing;
 
 namespace EstateKeeper.Windows;
 
@@ -297,6 +298,35 @@ internal static class Widgets
         }
 
         ImGui.Dummy(new Vector2(size, size));
+    }
+
+    /// <summary>Draws the district's picture in the same square as <see cref="IconTile"/>, with a tooltip naming it.</summary>
+    public static void DistrictTile(ResidentialDistrict district)
+    {
+        var size = ImGui.GetFrameHeight() * 1.5f;
+        var file = district switch
+        {
+            ResidentialDistrict.Mist => "mist",
+            ResidentialDistrict.LavenderBeds => "lavender-beds",
+            ResidentialDistrict.Goblet => "goblet",
+            ResidentialDistrict.Shirogane => "shirogane",
+            _ => "empyreum",
+        };
+        var path = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "images", "districts", file + ".png");
+        var wrap = Plugin.TextureProvider.GetFromFile(path).GetWrapOrDefault();
+        if (wrap is null)
+        {
+            IconTile(FontAwesomeIcon.MapMarkerAlt, Theme.Accent);
+            return;
+        }
+
+        var pos = ImGui.GetCursorScreenPos();
+        ImGui.GetWindowDrawList().AddImageRounded(wrap.Handle, pos, pos + new Vector2(size, size), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 8 * Scale);
+        ImGui.Dummy(new Vector2(size, size));
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(HousingInfo.Name(district));
+        }
     }
 
     /// <summary>Draws a filled rounded block with two lines of text, sized to <paramref name="size"/>.</summary>

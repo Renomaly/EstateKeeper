@@ -77,7 +77,7 @@ internal sealed partial class MainWindow
         var live = plugin.Store.FindLive(plot.World, plot.District, plot.Ward, plot.Plot);
         var fetched = plugin.Store.LiveWorld(plot.World);
 
-        Widgets.IconTile(FontAwesomeIcon.Eye, Theme.Accent);
+        Widgets.DistrictTile(plot.District);
         ImGui.SameLine();
         ImGui.BeginGroup();
         ImGui.TextColored(Theme.Text, plot.Label);
@@ -247,7 +247,7 @@ internal sealed partial class MainWindow
 
     private void DrawOpenPlot(LivePlot plot, bool isNew, DateTimeOffset now)
     {
-        Widgets.IconTile(FontAwesomeIcon.MapMarkerAlt, plot.IsLottery ? Theme.Entry : Theme.Results);
+        Widgets.DistrictTile(plot.District);
         ImGui.SameLine();
         ImGui.BeginGroup();
         ImGui.TextColored(Theme.Text, plot.Label);
