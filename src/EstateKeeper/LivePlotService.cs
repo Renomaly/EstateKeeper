@@ -14,7 +14,8 @@ namespace EstateKeeper;
 /// Live open-plot data from PaissaDB, the service behind PaissaHouse. Off by default; nothing is ever uploaded.
 /// Follows the PaissaDB maintainer's guidance and the PaissaDB website's own client: connect to the websocket,
 /// load each watched world once, then apply the plot_open, plot_update and plot_sold events PaissaDB pushes.
-/// No polling. Reconnects like the website does (up to 5 quick tries, and not after a clean close unless the
+/// No polling. Final lottery counts from other worlds on the watched worlds' data centres, which arrive over the
+/// same connection anyway, are kept for learning too. Reconnects like the website does (up to 5 quick tries, and not after a clean close unless the
 /// server is restarting); after that, "Reconnect" in Settings tries again.
 /// </summary>
 internal sealed class LivePlotService : IDisposable
@@ -266,11 +267,29 @@ internal sealed class LivePlotService : IDisposable
     private void DrainEvents(DateTimeOffset now)
     {
         var stored = plugin.Store.Data.LiveWorlds;
+        HashSet<string>? neighbourCentres = null;
         while (inbox.TryDequeue(out var json))
         {
-            if (PaissaFeed.Apply(stored, json, WatchedWorldName, now) is { Sold: false } change)
+            if (PaissaFeed.Apply(stored, json, WatchedWorldName, now) is { } change)
             {
-                pending.Add(change.Plot);
+                if (!change.Sold)
+                {
+                    pending.Add(change.Plot);
+                }
+
+                continue;
+            }
+
+            // Every install already receives every world's changes. Final counts (seen during the results period)
+            // from other worlds on the same data centres are kept too, so the odds can learn from far more plots
+            // without asking PaissaDB for anything more. Only final counts: running counts stay limited to watched worlds.
+            if (PaissaFeed.Read(json, id => plugin.Worlds.NameOf((uint)id)) is { Sold: false, Plot: { IsLottery: true, Phase: LottoPhase.Results, Entries: not null } plot })
+            {
+                neighbourCentres ??= plugin.Configuration.WatchedWorlds.Select(plugin.Worlds.DataCenterOf).Where(d => d.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                if (neighbourCentres.Contains(plugin.Worlds.DataCenterOf(plot.World)))
+                {
+                    pending.Add(plot);
+                }
             }
         }
     }

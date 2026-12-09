@@ -89,7 +89,7 @@ internal sealed class ConfigWindow : Window
 
         Widgets.Eyebrow("Stored on your computer");
         Bullet("Your characters (name, home world, an account label if you set one), lottery entries, homes, watchlist, budgets, gil and furnishing wishlist.");
-        Bullet("Entry counts EstateKeeper has seen, kept for 120 days to improve projected odds.");
+        Bullet("Entry counts EstateKeeper has seen, kept for 120 days, and final lottery counts, kept for 400 days, to improve projected odds. Final counts include other worlds on your watched worlds' data centres, because PaissaDB's live connection already sends them; nothing extra is downloaded for them.");
         Bullet("Everything is saved in EstateKeeper's own folder inside Dalamud's plugin config folder, and nowhere else.");
         if (ImGui.Button("Open the data folder"))
         {

@@ -33,6 +33,8 @@ internal sealed class WorldDirectory
         Worlds.FirstOrDefault(w => w.Name.Equals(world, StringComparison.OrdinalIgnoreCase))?.DataCenter ?? string.Empty;
 
     /// <summary>Gets the game's world id (also PaissaDB's), or null if the name is unknown.</summary>
+    public string? NameOf(uint id) => Worlds.FirstOrDefault(w => w.Id == id)?.Name;
+
     public uint? IdOf(string world) =>
         Worlds.FirstOrDefault(w => w.Name.Equals(world, StringComparison.OrdinalIgnoreCase))?.Id;
 

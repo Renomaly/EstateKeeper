@@ -67,4 +67,15 @@ public class PaissaFeedTests
         // A watched world that hasn't been loaded yet is never built from events alone.
         Assert.Null(PaissaFeed.Apply([], Event("plot_update", 32, 50), Watched, Now));
     }
+
+    [Fact]
+    public void ReadsAnyWorldWithoutChangingLoadedState()
+    {
+        var read = PaissaFeed.Read(Event("plot_update", 5, 31, world: 99), id => id == 99 ? "Cactuar" : null);
+        Assert.NotNull(read);
+        Assert.False(read!.Value.Sold);
+        Assert.Equal(("Cactuar", 31, 6), (read.Value.Plot.World, read.Value.Plot.Entries, read.Value.Plot.Plot));
+        Assert.Null(PaissaFeed.Read(Event("plot_update", 5, 31, world: 98), id => id == 99 ? "Cactuar" : null));
+        Assert.Null(PaissaFeed.Read("""{"type": "ping"}""", _ => "Cactuar"));
+    }
 }

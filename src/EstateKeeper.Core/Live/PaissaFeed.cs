@@ -12,6 +12,31 @@ public sealed record FeedChange(bool Sold, LivePlot Plot);
 public static class PaissaFeed
 {
     /// <summary>
+    /// Reads a plot from a websocket message for any world, without changing loaded state. Used to learn final
+    /// lottery counts from worlds the player doesn't watch. Returns null for pings, junk and unknown worlds or districts.
+    /// </summary>
+    public static (bool Sold, LivePlot Plot)? Read(string json, Func<int, string?> worldName)
+    {
+        ArgumentNullException.ThrowIfNull(worldName);
+        (string Type, PaissaPlot? Plot) message;
+        try
+        {
+            message = PaissaJson.ParseMessage(json);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+
+        return message.Plot is { } data && message.Type is "plot_open" or "plot_update" or "plot_sold"
+            && worldName(data.WorldId) is { } name
+            && PaissaMapping.DistrictWithId(data.DistrictId) is { } district
+            && PaissaMapping.ToPlot(name, district, data) is { } plot
+                ? (message.Type == "plot_sold", plot)
+                : null;
+    }
+
+    /// <summary>
     /// Applies one websocket message to <paramref name="worlds"/>. Messages for worlds that aren't loaded
     /// (not watched, or not loaded yet) are ignored, so no partial world is ever built from events alone.
     /// Returns what changed, or null.
