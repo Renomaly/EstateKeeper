@@ -44,7 +44,7 @@ internal sealed class ConfigWindow : Window
 
     public override void Draw()
     {
-        using var content = Theme.PushContent();
+        using var contentStyle = Theme.PushContent();
         var scale = ImGuiHelpers.GlobalScale;
 
         using (var nav = ImRaii.Child("##nav", new Vector2(130 * scale, -1), false))

@@ -44,7 +44,7 @@ internal sealed partial class MainWindow : Window
 
     public override void Draw()
     {
-        using var content = Theme.PushContent();
+        using var contentStyle = Theme.PushContent();
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
 
