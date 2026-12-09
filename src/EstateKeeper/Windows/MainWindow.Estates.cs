@@ -161,8 +161,16 @@ internal sealed partial class MainWindow
         Widgets.Eyebrow("Browse open plots");
         if (!config.LivePlotData)
         {
-            Widgets.Hint("Browsing uses PaissaHouse's crowdsourced data. Turn on live plot data in Settings → Live data to see open plots, entry counts and odds on your worlds.");
-            if (ImGui.Button("Open settings##live"))
+            Widgets.Hint("See every open plot on your worlds with its entry count and odds. This uses PaissaHouse's crowdsourced data: EstateKeeper only reads it, never uploads anything.");
+            if (Widgets.PrimaryButton("Turn on live plot data"))
+            {
+                config.LivePlotData = true;
+                plugin.SaveConfiguration();
+                plugin.Live.RefreshNow(DateTimeOffset.UtcNow);
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Learn more##live"))
             {
                 plugin.ToggleConfigUi();
             }

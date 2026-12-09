@@ -99,7 +99,7 @@ internal sealed partial class MainWindow : Window
         var directory = plugin.Worlds;
         var label = worlds.Count == 0
             ? "No worlds watched. Add one in Settings."
-            : string.Join("  ·  ", worlds.Select(w => directory.DataCenterOf(w) is { Length: > 0 } dc ? $"{w} · {dc}" : w));
+            : string.Join("  ·  ", worlds.Distinct(StringComparer.OrdinalIgnoreCase).Select(w => directory.DataCenterOf(w) is { Length: > 0 } dc ? $"{w} · {dc}" : w));
         ImGui.TextColored(Theme.Muted, label);
 
         var phase = state.Phase == LotteryPhase.Entry ? "Entry period" : "Results period";

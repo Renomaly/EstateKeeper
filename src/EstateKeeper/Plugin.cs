@@ -32,6 +32,12 @@ public sealed class Plugin : IDalamudPlugin
     public Plugin()
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+
+        // The config loader adds saved worlds to the default list instead of replacing it, which could list a world twice.
+        Configuration.WatchedWorlds = Configuration.WatchedWorlds
+            .Where(w => !string.IsNullOrWhiteSpace(w))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         Store = new EstateStore(PluginInterface.GetPluginConfigDirectory());
         notifier = new DeadlineNotifier(Store, Configuration);
         Fonts = new Fonts();
