@@ -11,7 +11,7 @@ namespace EstateKeeper.Windows;
 /// <summary>Settings with a sidebar: Alerts, Worlds, Characters and Schedule.</summary>
 internal sealed class ConfigWindow : Window
 {
-    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Live data", "Recommended", "Changelog"];
+    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Live data", "Recommended", "Privacy", "Changelog"];
 
     private readonly Plugin plugin;
     private IDisposable? style;
@@ -77,8 +77,55 @@ internal sealed class ConfigWindow : Window
             case 3: DrawSchedule(); break;
             case 4: DrawLiveData(); break;
             case 5: DrawRecommended(); break;
+            case 6: DrawPrivacy(); break;
             default: DrawChangelog(); break;
         }
+    }
+
+    private void DrawPrivacy()
+    {
+        Widgets.Hint("EstateKeeper has no account, no analytics and no tracking. It never uploads your characters, entries, gil or anything else you record.");
+        ImGuiHelpers.ScaledDummy(6f);
+
+        Widgets.Eyebrow("Stored on your computer");
+        Bullet("Your characters (name, home world, an account label if you set one), lottery entries, homes, watchlist, budgets, gil and furnishing wishlist.");
+        Bullet("Entry counts EstateKeeper has seen, kept for 120 days to improve projected odds.");
+        Bullet("Everything is saved in EstateKeeper's own folder inside Dalamud's plugin config folder, and nowhere else.");
+        if (ImGui.Button("Open the data folder"))
+        {
+            Dalamud.Utility.Util.OpenLink(Plugin.PluginInterface.GetPluginConfigDirectory());
+        }
+
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Faint, "To delete it all, close the game and delete that folder.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("Read from the game");
+        Bullet("The logged-in character's name, home world and gil, and retainer gil when you open a summoning bell.");
+        Bullet("The text of housing placards you open, and whether you are at one of your homes (to time demolition reminders).");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("Fetched from the internet");
+        Bullet($"PaissaDB (the service behind PaissaHouse), only when live plot data is on ({(Config.LivePlotData ? "on" : "off")}): open plots and entry counts for your watched worlds. The request only names the world.");
+        Bullet("Universalis, only when you check furnishing prices: the item numbers and the world or region you picked.");
+        Bullet("Both see your IP address, as any website would, and a label saying the request comes from EstateKeeper. Neither is sent your character names or anything you record.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("Other plugins");
+        Bullet("Travel to a plot asks Lifestream (which uses vnavmesh) to go to the plot's address, and only when you click it. Nothing else is shared with other plugins.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("Notifications");
+        Bullet("Alerts appear in your game chat and as in-game toasts. Nothing is sent outside the game.");
+    }
+
+    private static void Bullet(string text)
+    {
+        ImGui.TextColored(Theme.Faint, "•");
+        ImGui.SameLine();
+        ImGui.PushTextWrapPos(0);
+        ImGui.TextColored(Theme.Muted, text);
+        ImGui.PopTextWrapPos();
     }
 
     private void DrawNav()
