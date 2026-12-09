@@ -13,4 +13,11 @@ public class TravelAddressTests
     [InlineData(ResidentialDistrict.Empyreum, "Adamantoise, Empyreum, W5, P12")]
     public void BuildsLifestreamAddresses(ResidentialDistrict district, string expected) =>
         Assert.Equal(expected, TravelAddress.For("Adamantoise", district, 5, 12));
+
+    [Fact]
+    public void CopiesShortAddresses()
+    {
+        Assert.Equal("Lavender Beds · W9 P33 · Adamantoise", TravelAddress.Copyable("Adamantoise", ResidentialDistrict.LavenderBeds, 9, 33));
+        Assert.Equal("Mist · W1 P2 · Adamantoise", TravelAddress.Copyable("Adamantoise", ResidentialDistrict.Mist, 1, 2));
+    }
 }

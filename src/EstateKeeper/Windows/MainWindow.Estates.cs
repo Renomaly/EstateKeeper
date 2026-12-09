@@ -340,7 +340,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.MenuItem("Copy address"))
         {
-            ImGui.SetClipboardText($"{label}, {world}");
+            ImGui.SetClipboardText(TravelAddress.Copyable(world, district, ward, plot));
         }
     }
 
