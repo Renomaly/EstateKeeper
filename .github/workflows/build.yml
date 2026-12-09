@@ -1,0 +1,54 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Core tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test tests/EstateKeeper.Core.Tests --configuration Release
+
+  plugin:
+    name: Plugin build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Download Dalamud
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
+          Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+      - name: Build
+        run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release
+      - name: Collect plugin files
+        shell: pwsh
+        run: |
+          Write-Host "Build output:"
+          Get-ChildItem -Recurse src/EstateKeeper/bin/Release | ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length) }
+          $zip = Get-ChildItem -Recurse src/EstateKeeper/bin/Release -Filter latest.zip | Select-Object -First 1
+          if (-not $zip) { throw "DalamudPackager did not produce latest.zip" }
+          New-Item -ItemType Directory -Force dist/EstateKeeper | Out-Null
+          Expand-Archive -Force $zip.FullName dist/EstateKeeper
+          Write-Host "Packaged plugin:"
+          Get-ChildItem -Recurse dist | ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length) }
+          if (-not (Test-Path dist/EstateKeeper/EstateKeeper.dll)) { throw "EstateKeeper.dll missing from the package" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EstateKeeper
+          path: dist/
+          if-no-files-found: error
