@@ -119,6 +119,12 @@ public sealed class LotteryClock
         return true;
     }
 
+    /// <summary>
+    /// Gets the cycle that started at <paramref name="entryStart"/>, whatever the current anchor. Stored data keeps
+    /// its own period start, so a later schedule change never moves it into a different period.
+    /// </summary>
+    public LotteryCycle CycleFrom(DateTimeOffset entryStart) => CycleStartingAt(entryStart.ToUniversalTime());
+
     private LotteryCycle CycleStartingAt(DateTimeOffset entryStart) =>
         new(entryStart, entryStart + Rules.EntryLength, entryStart + Rules.CycleLength);
 }

@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
@@ -106,6 +107,7 @@ internal sealed partial class MainWindow
         var candidates = plugin.Store.Data.LiveWorlds
             .SelectMany(w => w.Plots)
             .Where(p => p.IsLottery && p.Phase is LottoPhase.Entry or LottoPhase.Unknown && p.Entries is not null && filter.Matches(p))
+            .Where(p => ObservationCheck.CountIsCurrent(p, plugin.Store.Clock, now))
             .Select(p => new PlanCandidate(p, projection.Project(p.Entries!.Value, progress, PlotTraits.Of(p))?.Likely ?? Math.Max(1, p.Entries!.Value)))
             .ToList();
 

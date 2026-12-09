@@ -1,3 +1,4 @@
+using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
@@ -50,6 +51,9 @@ public enum Demand
 /// </summary>
 public sealed class EntryProjection
 {
+    /// <summary>The version recorded with each projection, for backtesting. Change it whenever the method changes.</summary>
+    public const string ModelVersion = "growth-1";
+
     /// <summary>Samples a stage needs before learned growth replaces the guess.</summary>
     public const int SamplesNeeded = 8;
 
@@ -78,45 +82,41 @@ public sealed class EntryProjection
     private readonly double? typicalFinal;
 
     /// <summary>Learns growth from finished entry periods in <paramref name="history"/>.</summary>
-    public EntryProjection(IEnumerable<EntrySnapshot> history, LotteryClock clock, DateTimeOffset now)
+    public EntryProjection(LotteryHistoryData history, LotteryClock clock, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(history);
         ArgumentNullException.ThrowIfNull(clock);
         var samples = Enumerable.Range(0, Stages).Select(_ => new List<double>()).ToArray();
         var kindSamples = new Dictionary<(ResidentialDistrict, PlotSize?, bool, bool), List<double>[]>();
         var allFinals = new List<int>();
-        foreach (var plot in history.GroupBy(s => (s.World.ToUpperInvariant(), s.District, s.Ward, s.Plot, s.CycleStart)))
+        var observations = (history.Observations ?? []).Where(o => o.IsUsable && o.Phase == ObservedPhase.Entry).ToLookup(o => o.Key);
+
+        // Only confirmed final counts (seen after entries closed) are learned from. The last count seen before the
+        // close is only a lower bound, so those periods are kept in the history but left out here.
+        foreach (var outcome in (history.Outcomes ?? []).Where(o => o.Status == OutcomeStatus.Confirmed && o.ConfirmedEntries is not null))
         {
-            var cycle = clock.CycleAt(plot.Key.CycleStart);
+            var cycle = clock.CycleFrom(outcome.CycleStart);
             if (cycle.ResultsStartAt > now)
             {
                 continue;
             }
 
-            // The final count is the last one seen in the last 12 hours of entries.
-            var final = plot.Where(s => cycle.ResultsStartAt - s.At <= TimeSpan.FromHours(12)).MaxBy(s => s.At);
-            if (final is null || final.Entries <= 0)
-            {
-                continue;
-            }
-
-            // Kind (district, size, buyers) is only known for snapshots logged with it.
-            var traits = plot.LastOrDefault(s => s.Size is not null);
-            (ResidentialDistrict, PlotSize?, bool, bool)? kind = traits is null
+            var final = outcome.ConfirmedEntries!.Value;
+            (ResidentialDistrict, PlotSize?, bool, bool)? kind = outcome.Size is null
                 ? null
-                : (traits.District, traits.Size, traits.Personal ?? false, traits.FreeCompany ?? false);
+                : (outcome.District, outcome.Size, outcome.Personal ?? false, outcome.FreeCompany ?? false);
 
-            allFinals.Add(final.Entries);
-            Add(placeFinals, (plot.Key.Item1, plot.Key.District, plot.Key.Ward, plot.Key.Plot), final.Entries);
+            allFinals.Add(final);
+            Add(placeFinals, (outcome.World.Trim().ToUpperInvariant(), outcome.District, outcome.Ward, outcome.Plot), final);
             if (kind is { } k)
             {
-                Add(kindFinals, k, final.Entries);
+                Add(kindFinals, k, final);
             }
 
-            foreach (var snapshot in plot.Where(s => s.Entries > 0 && s.At < final.At))
+            foreach (var snapshot in observations[outcome.Key].Where(o => o.Entries > 0 && o.Entries <= final))
             {
-                var stage = Stage(Progress(cycle, snapshot.At));
-                var ratio = (double)final.Entries / snapshot.Entries;
+                var stage = Stage(Progress(cycle, snapshot.ObservedAt));
+                var ratio = (double)final / snapshot.Entries;
                 samples[stage].Add(ratio);
                 if (kind is { } kk)
                 {
@@ -261,7 +261,8 @@ public sealed class EntryProjection
 
     private static double Median(List<int> values) => Quantile(values.Select(v => (double)v).Order().ToList(), 0.5);
 
-    private static int Stage(double progress) => Math.Clamp((int)(progress * Stages), 0, Stages - 1);
+    /// <summary>Gets the stage (0 to 4) of the entry period for a progress from 0 to 1.</summary>
+    public static int Stage(double progress) => Math.Clamp((int)(progress * Stages), 0, Stages - 1);
 
     private static double Quantile(List<double> sorted, double q)
     {

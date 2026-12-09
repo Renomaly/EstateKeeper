@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
@@ -133,7 +134,9 @@ internal sealed partial class MainWindow
         var age = DateTimeOffset.UtcNow - live.LastUpdated;
         return live.LastUpdated == default || age < TimeSpan.FromMinutes(30) || age > TimeSpan.FromDays(30)
             ? string.Empty
-            : $" (counted {AlertMessages.Ago(age)})";
+            : age > TimeSpan.FromDays(1)
+                ? $" (counted {AlertMessages.Ago(age)}, may be out of date)"
+                : $" (counted {AlertMessages.Ago(age)})";
     }
 
     private static string LiveSummary(LivePlot live, bool includesYou)
@@ -179,6 +182,12 @@ internal sealed partial class MainWindow
     /// <summary>The plot's current odds, plus the projected odds at the close while entries are open.</summary>
     private string OddsLine(LivePlot live)
     {
+        // A count from an earlier period says nothing about this one: show it as unknown, never as a low count.
+        if (live is { IsLottery: true, Phase: LottoPhase.Entry or LottoPhase.Results } && !ObservationCheck.CountIsCurrent(live, plugin.Store.Clock, DateTimeOffset.UtcNow))
+        {
+            return "Entry count not seen yet this period";
+        }
+
         var line = LiveSummary(live, includesYou: false);
         return live is { IsLottery: true, Phase: LottoPhase.Entry, Entries: { } n } && ProjectedOddsText(n, includesYou: false, live) is { } projected
             ? $"{line} · {projected}"

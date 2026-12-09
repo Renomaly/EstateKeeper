@@ -1,6 +1,7 @@
 using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.History;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
@@ -12,7 +13,7 @@ namespace EstateKeeper.Core.Storage;
 public sealed class EstateData
 {
     /// <summary>The schema version this build writes.</summary>
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     /// <summary>Gets or sets the schema version of the stored file.</summary>
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -35,8 +36,11 @@ public sealed class EstateData
     /// <summary>Gets or sets the furnishing wishlist.</summary>
     public List<WishlistItem> Wishlist { get; set; } = [];
 
-    /// <summary>Gets or sets entry counts seen during entry periods, for projected odds.</summary>
-    public List<EntrySnapshot> EntryHistory { get; set; } = [];
+    /// <summary>Gets or sets the version 1 entry-count log. Read only to migrate it into <see cref="LotteryHistory"/>; never written.</summary>
+    public List<EntrySnapshot>? EntryHistory { get; set; }
+
+    /// <summary>Gets or sets the lottery history: validated observations, outcomes and recorded projections.</summary>
+    public LotteryHistoryData? LotteryHistory { get; set; } = new();
 
     /// <summary>Gets or sets the entry planner's plot filter.</summary>
     public PlotFilter PlanFilter { get; set; } = new() { Buyer = BuyerFilter.Personal };

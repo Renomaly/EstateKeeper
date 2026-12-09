@@ -1,5 +1,6 @@
 using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
@@ -32,42 +33,14 @@ public class PlanningTests
         new() { ContentId = (ulong)name.GetHashCode(StringComparison.Ordinal) & 0xFFFFFF, Name = name, HomeWorldName = world, AccountTag = account };
 
     [Fact]
-    public void RecordsCountsOnlyDuringEntriesAndSkipsRepeats()
+    public void ProjectsGrowthFromTheBuiltInGuess()
     {
-        var data = new List<EntrySnapshot>();
-        var history = new EntryHistory(data);
-        var day1 = Cycle.EntryStartsAt.AddDays(1);
-
-        Assert.Equal(2, history.Record([Plot(1, 4), Plot(2, 9)], Clock, day1));
-        Assert.Equal(0, history.Record([Plot(1, 4)], Clock, day1.AddHours(1)));
-        Assert.Equal(1, history.Record([Plot(1, 6)], Clock, day1.AddHours(2)));
-        Assert.Equal(0, history.Record([Plot(1, 8)], Clock, Cycle.ResultsStartAt.AddHours(1)));
-        Assert.Equal(3, data.Count);
-    }
-
-    [Fact]
-    public void ProjectsGrowthAndLearnsFromFinishedCycles()
-    {
-        var guess = new EntryProjection([], Clock, Cycle.EndsAt);
+        var guess = new EntryProjection(new LotteryHistoryData(), Clock, Cycle.EndsAt);
         Assert.False(guess.HasLearned);
         var early = guess.Project(10, 0.05)!;
         Assert.True(early.Low >= 10 && early.Likely > 10 && early.High >= early.Likely);
         Assert.Null(guess.Project(0, 0.3));
         Assert.Equal(0, guess.Project(0, 0.9)!.Likely);
-
-        // Ten plots that each went from 5 entries on day one to 20 at the close.
-        var history = new List<EntrySnapshot>();
-        for (var i = 1; i <= 10; i++)
-        {
-            history.Add(new EntrySnapshot { World = "Homeworld", Ward = 1, Plot = i, CycleStart = Cycle.EntryStartsAt, At = Cycle.EntryStartsAt.AddHours(6), Entries = 5 });
-            history.Add(new EntrySnapshot { World = "Homeworld", Ward = 1, Plot = i, CycleStart = Cycle.EntryStartsAt, At = Cycle.ResultsStartAt.AddHours(-2), Entries = 20 });
-        }
-
-        var learned = new EntryProjection(history, Clock, Cycle.EndsAt);
-        Assert.True(learned.HasLearned);
-        var projected = learned.Project(5, 0.05)!;
-        Assert.True(projected.Learned);
-        Assert.Equal(20, projected.Likely);
     }
 
     [Fact]
@@ -153,11 +126,11 @@ public class PlanningTests
     [Fact]
     public void LearnsWhichKindsOfPlotsAreSoughtAfter()
     {
-        var history = new List<EntrySnapshot>();
+        var history = new LotteryHistory(new LotteryHistoryData());
         void Finished(ResidentialDistrict district, int plot, PlotSize size, int early, int final)
         {
-            history.Add(new EntrySnapshot { World = "Homeworld", District = district, Ward = 1, Plot = plot, CycleStart = Cycle.EntryStartsAt, At = Cycle.EntryStartsAt.AddHours(6), Entries = early, Size = size, Personal = true, FreeCompany = false });
-            history.Add(new EntrySnapshot { World = "Homeworld", District = district, Ward = 1, Plot = plot, CycleStart = Cycle.EntryStartsAt, At = Cycle.ResultsStartAt.AddHours(-2), Entries = final, Size = size, Personal = true, FreeCompany = false });
+            history.Record([LotteryHistoryTests.Live(plot, early, Cycle.EntryStartsAt.AddHours(6), district: district, size: size)], Clock, Cycle.EntryStartsAt.AddHours(7));
+            history.Record([LotteryHistoryTests.Live(plot, final, Cycle.ResultsStartAt.AddHours(2), LottoPhase.Results, district, size)], Clock, Cycle.ResultsStartAt.AddHours(3));
         }
 
         for (var i = 1; i <= 6; i++)
@@ -166,7 +139,7 @@ public class PlanningTests
             Finished(ResidentialDistrict.Goblet, i, PlotSize.Small, 2, 4);
         }
 
-        var projection = new EntryProjection(history, Clock, Cycle.EndsAt);
+        var projection = new EntryProjection(history.Data, Clock, Cycle.EndsAt);
         var mist = new PlotTraits("Homeworld", ResidentialDistrict.Mist, 9, 9, PlotSize.Large, true, false);
         var goblet = new PlotTraits("Homeworld", ResidentialDistrict.Goblet, 9, 9, PlotSize.Small, true, false);
 
@@ -180,7 +153,7 @@ public class PlanningTests
         Assert.Contains("similar plots", popular.Basis, StringComparison.Ordinal);
 
         // A plot seen before uses its own history first.
-        var known = new PlotTraits("Homeworld", ResidentialDistrict.Mist, 1, 1, PlotSize.Large, true, false);
+        var known = new PlotTraits("Homeworld", ResidentialDistrict.Mist, 3, 1, PlotSize.Large, true, false);
         Assert.Contains("this plot", projection.Project(3, 0.1, known)!.Basis, StringComparison.Ordinal);
 
         // Nobody has entered yet, but plots like this usually draw a crowd.

@@ -1,8 +1,10 @@
 using System.Net.Http;
 using System.Reflection;
+using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper;
 
@@ -129,6 +131,49 @@ internal sealed class LivePlotService : IDisposable
             token);
     }
 
+    /// <summary>Gets what the last download added to the lottery history.</summary>
+    public RecordReport? LastRecord { get; private set; }
+
+    // Keeps the projection shown for each plot once per stage of the entry period, so it can be checked later.
+    private void RecordPredictions(RecordReport report, DateTimeOffset now)
+    {
+        var clock = plugin.Store.Clock;
+        var current = clock.CycleAt(now);
+        if (current.PhaseAt(now) != LotteryPhase.Entry)
+        {
+            return;
+        }
+
+        var projection = plugin.Store.Projection(now);
+        foreach (var seen in report.Accepted.Where(o => o.Phase == ObservedPhase.Entry && o.CycleStart == current.EntryStartsAt && o.IsUsable))
+        {
+            var progress = EntryProjection.Progress(current, seen.ObservedAt);
+            var traits = new PlotTraits(seen.World, seen.District, seen.Ward, seen.Plot, seen.Size, seen.Personal ?? false, seen.FreeCompany ?? false);
+            if (projection.Project(seen.Entries, progress, traits) is not { } projected)
+            {
+                continue;
+            }
+
+            plugin.Store.History.RecordPrediction(new PredictionRecord
+            {
+                World = seen.World,
+                District = seen.District,
+                Ward = seen.Ward,
+                Plot = seen.Plot,
+                CycleStart = seen.CycleStart,
+                MadeAt = now,
+                ModelVersion = EntryProjection.ModelVersion,
+                Stage = EntryProjection.Stage(progress),
+                Entries = seen.Entries,
+                ObservedAt = seen.ObservedAt,
+                Low = projected.Low,
+                Likely = projected.Likely,
+                High = projected.High,
+                Basis = projected.Basis,
+            });
+        }
+    }
+
     private void Apply(List<LiveWorld> results, string? error)
     {
         var now = DateTimeOffset.UtcNow;
@@ -141,8 +186,17 @@ internal sealed class LivePlotService : IDisposable
             stored.Add(world);
         }
 
-        // Keep entry counts so projected odds can learn how counts grow.
-        plugin.Store.History.Record(results.SelectMany(w => w.Plots), plugin.Store.Clock, now);
+        // Keep validated entry counts so projected odds can learn, and note what was rejected and why.
+        var plots = results.SelectMany(w => w.Plots).ToList();
+        if (ScheduleCheck.Suggest(plots, plugin.Store.Clock, now) is { } moved && plugin.Store.Clock.Observe(moved.Phase, moved.EndsAt))
+        {
+            Plugin.Log.Information($"PaissaDB shows the lottery schedule has moved; the current phase now ends {moved.EndsAt:u}.");
+            plugin.Store.History.RefreshOutcomes(plugin.Store.Clock, now);
+        }
+
+        var report = plugin.Store.History.Record(plots, plugin.Store.Clock, now, plugin.Worlds.DataCenterOf);
+        LastRecord = report;
+        RecordPredictions(report, now);
 
         // Forget worlds that are no longer watched.
         stored.RemoveAll(w => !plugin.Configuration.WatchedWorlds.Contains(w.World, StringComparer.OrdinalIgnoreCase));
@@ -158,6 +212,7 @@ internal sealed class LivePlotService : IDisposable
 
         if (results.Count > 0)
         {
+            // Saved after every download, so the history survives plugin and game restarts.
             plugin.Store.Save();
         }
     }

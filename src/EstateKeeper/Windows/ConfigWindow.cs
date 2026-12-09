@@ -351,7 +351,47 @@ internal sealed class ConfigWindow : Window
                 live.RefreshNow(now);
             }
         }
+
+        DrawHistoryStatus();
     }
+
+    // What the lottery history holds, so players can see how much the odds have to learn from.
+    private void DrawHistoryStatus()
+    {
+        var history = plugin.Store.History.Data;
+        ImGuiHelpers.ScaledDummy(8f);
+        Widgets.Eyebrow("Lottery history");
+        var periods = history.Observations.Select(o => o.CycleStart).Distinct().Count();
+        int Count(Core.History.OutcomeStatus status) => history.Outcomes.Count(o => o.Status == status);
+        ImGui.TextColored(Theme.Muted, $"{history.Observations.Count} entry counts over {periods} lottery {(periods == 1 ? "period" : "periods")}");
+        ImGui.TextColored(Theme.Muted, $"{Count(Core.History.OutcomeStatus.Confirmed)} confirmed final counts · {Count(Core.History.OutcomeStatus.LastSeenBeforeClose)} last seen before the close · {Count(Core.History.OutcomeStatus.Partial)} partial · {Count(Core.History.OutcomeStatus.InProgress)} still open");
+        var flagged = history.Observations.Count(o => !o.IsUsable);
+        if (flagged > 0)
+        {
+            ImGui.TextColored(Theme.Faint, $"{flagged} inconsistent counts are kept but not learned from.");
+        }
+
+        if (plugin.Live.LastRecord is { } last && last.Rejected.Count > 0)
+        {
+            var skipped = string.Join(", ", last.Rejected.OrderByDescending(r => r.Value).Select(r => $"{r.Value} {RejectText(r.Key)}"));
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextColored(Theme.Faint, $"Last download skipped: {skipped}.");
+            ImGui.PopTextWrapPos();
+        }
+
+        Widgets.Hint("Only final counts seen after entries close are learned from. A count seen shortly before the close is kept as \"at least this many\", and counts without a time, from an earlier period or that go down are never used.");
+    }
+
+    private static string RejectText(Core.History.RejectReason reason) => reason switch
+    {
+        Core.History.RejectReason.NotLottery => "first-come plots",
+        Core.History.RejectReason.UnknownCount => "with no count yet",
+        Core.History.RejectReason.UnclearPhase => "between periods",
+        Core.History.RejectReason.PhaseMismatch => "counted in an earlier period",
+        Core.History.RejectReason.ScheduleMismatch => "off the lottery schedule",
+        Core.History.RejectReason.MissingTimestamp or Core.History.RejectReason.FutureTimestamp => "with a bad timestamp",
+        _ => "invalid",
+    };
 
     private void DrawWorlds()
     {

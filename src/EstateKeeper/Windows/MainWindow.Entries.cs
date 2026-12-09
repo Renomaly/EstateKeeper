@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Entries;
+using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
@@ -128,6 +129,11 @@ internal sealed partial class MainWindow
             || plugin.Store.FindLive(entry.World, entry.District, entry.Ward, entry.Plot) is not { IsLottery: true, Entries: { } n } live)
         {
             return null;
+        }
+
+        if (!ObservationCheck.CountIsCurrent(live, plugin.Store.Clock, DateTimeOffset.UtcNow))
+        {
+            return "Entry count not seen yet this period";
         }
 
         var line = $"{n} {(n == 1 ? "entry" : "entries")}{CountAge(live)} · {WinOdds.Describe(n, includesYou: true)}";

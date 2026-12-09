@@ -17,6 +17,7 @@ public static class Changelog
     [
         new(3, new DateOnly(2026, 12, 9), "Budgets, furnishings and planning",
         [
+            "More trustworthy odds: entry counts are checked before they're kept. Counts from an earlier period, with no time, that go down, or off the lottery schedule are left out, and only final counts seen after entries close are learned from. Settings > Live data shows what the history holds.",
             "New Plots tab: your watchlist and the open plot browser now have their own tab, sorted by best odds, cheapest, newest or location, with projected odds at the close on every lottery plot.",
             "Right-click any plot to travel there in one click with Lifestream (which uses vnavmesh), or to copy its address.",
             "New Privacy page in Settings: what EstateKeeper stores, what it reads from the game, and what it fetches from the internet.",
