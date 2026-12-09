@@ -1,6 +1,7 @@
 using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Money;
 using Xunit;
 
@@ -40,7 +41,11 @@ public class MoneyTests
         Assert.Equal(3_000_000, status.InLottery);
         Assert.Equal(1_500_000, status.Planned);
         Assert.Equal(17_500_000, status.Needed);
-        Assert.Equal(6_500_000, status.Shortfall);
+        Assert.Equal(8_000_000, status.Available); // the deposit in a lottery can't be spent yet
+        Assert.Equal(9_500_000, status.Shortfall);
+        Assert.Equal(6_500_000, status.ShortfallIfRefunded);
+        Assert.Equal(Funding.Insufficient, status.Funding);
+        Assert.True(status.HasCommittedGil);
         Assert.Equal(1, status.StaleCharacters); // Cy has never been seen with gil
     }
 
@@ -60,6 +65,71 @@ public class MoneyTests
         var status = new BudgetStatus(OnHand: 30, InLottery: 0, Goal: 10, Planned: 0, StaleCharacters: 0);
         Assert.Equal(1f, status.Progress);
         Assert.Equal(0, status.Shortfall);
+        Assert.Equal(Funding.FullyFunded, status.Funding);
+
+        // Example: 7.2M to spend, 47.5M in a lottery, 23.3M needed.
+        var waiting = new BudgetStatus(OnHand: 7_238_793, InLottery: 47_500_000, Goal: 20_000_000, Planned: 3_300_000, StaleCharacters: 0);
+        Assert.Equal(Funding.FundedIfRefunded, waiting.Funding);
+        Assert.Equal(54_738_793, waiting.IfRefunded);
+        Assert.Equal(16_061_207, waiting.Shortfall);
+        Assert.Equal(0.31f, waiting.Progress, 0.01f);
+    }
+
+    [Fact]
+    public void HousingGoalsShareTheirPreferences()
+    {
+        var goal = HousingGoals.Create(PlotSize.Medium, BuyerType.Personal);
+        goal.Districts = [ResidentialDistrict.Mist, ResidentialDistrict.Goblet];
+        goal.World = "Adamantoise";
+        Assert.Equal("Medium house", goal.Name);
+        Assert.Equal(20_000_000, goal.GoalGil);
+        Assert.Equal(1_000_000, Assert.Single(goal.Lines).Amount);
+        Assert.Equal("Personal · Mist, Goblet · Adamantoise", HousingGoals.Describe(goal));
+
+        LivePlot Plot(ResidentialDistrict district, PlotSize size, long price, bool personal = true, string world = "Adamantoise") => new()
+        {
+            World = world, District = district, Ward = 1, Plot = 1, Size = size, Price = price, IsLottery = true,
+            AllowsPersonal = personal, AllowsFreeCompany = !personal, Phase = LottoPhase.Entry,
+        };
+
+        Assert.True(HousingGoals.Wants(goal, Plot(ResidentialDistrict.Mist, PlotSize.Medium, 18_000_000)));
+        Assert.False(HousingGoals.Wants(goal, Plot(ResidentialDistrict.Shirogane, PlotSize.Medium, 18_000_000)));
+        Assert.False(HousingGoals.Wants(goal, Plot(ResidentialDistrict.Mist, PlotSize.Large, 18_000_000)));
+        Assert.False(HousingGoals.Wants(goal, Plot(ResidentialDistrict.Mist, PlotSize.Medium, 18_000_000, personal: false)));
+        Assert.False(HousingGoals.Wants(goal, Plot(ResidentialDistrict.Mist, PlotSize.Medium, 18_000_000, world: "Cactuar")));
+
+        // The plot browser picks up the same preferences without retyping them, and keeps its own sort.
+        var filter = new PlotFilter { Sort = PlotSort.Cheapest };
+        HousingGoals.Apply(goal, filter);
+        Assert.Equal([PlotSize.Medium], filter.Sizes);
+        Assert.Equal(BuyerFilter.Personal, filter.Buyer);
+        Assert.Equal(PlotSort.Cheapest, filter.Sort);
+
+        // An FC goal looks for plots open to Free Companies.
+        var fc = HousingGoals.Create(PlotSize.Small, BuyerType.FreeCompany);
+        Assert.Equal("Small FC house", fc.Name);
+        Assert.True(HousingGoals.Wants(fc, Plot(ResidentialDistrict.Mist, PlotSize.Small, 3_000_000, personal: false)));
+    }
+
+    [Fact]
+    public void WishlistItemsBelongToOneGoal()
+    {
+        var first = HousingGoals.Create(PlotSize.Medium, BuyerType.Personal);
+        var second = HousingGoals.Create(PlotSize.Small, BuyerType.FreeCompany);
+        List<WishlistItem> wishlist =
+        [
+            new() { Name = "Old item", Quantity = 1, EstimatedPrice = 100 },
+            new() { Name = "FC item", Quantity = 2, EstimatedPrice = 50, GoalId = second.Id },
+        ];
+
+        // Items from before goals existed go to the first goal, once.
+        Assert.True(HousingGoals.AdoptLooseItems([first, second], wishlist));
+        Assert.False(HousingGoals.AdoptLooseItems([first, second], wishlist));
+        Assert.Equal(["Old item"], HousingGoals.ItemsFor(first, wishlist).Select(w => w.Name));
+
+        // Each goal's budget counts only its own furnishings.
+        Assert.Equal(100, BudgetMath.Status(first, Characters(), Gil(), [], HousingGoals.ItemsFor(first, wishlist)).Planned - 1_000_000);
+        Assert.Equal(100, BudgetMath.Status(second, Characters(), Gil(), [], HousingGoals.ItemsFor(second, wishlist)).Planned - HousingCosts.Permit(PlotSize.Small));
     }
 
     [Fact]

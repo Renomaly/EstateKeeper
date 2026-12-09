@@ -7,6 +7,7 @@ using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
 using EstateKeeper.Core.Watchlist;
@@ -234,6 +235,28 @@ internal sealed partial class MainWindow
             ? "Right-click a plot to travel there with Lifestream."
             : "Right-click a plot to copy its address. With Lifestream installed you can travel there too.");
         var filter = plugin.Store.Data.PlotFilter;
+        var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse).ToList();
+        if (goals.Count > 0)
+        {
+            // Housing goals already say what the player is after, so the browser can reuse them.
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Muted, "Show plots for:");
+            foreach (var goal in goals)
+            {
+                ImGui.SameLine();
+                if (ImGui.SmallButton($"{goal.Name}##goal-filter-{goal.Id}"))
+                {
+                    HousingGoals.Apply(goal, filter);
+                    plugin.Store.Save();
+                }
+
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.SetTooltip($"{goal.Size} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
+                }
+            }
+        }
+
         if (DrawPlotFilter(filter))
         {
             plugin.Store.Save();

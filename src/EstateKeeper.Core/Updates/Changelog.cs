@@ -18,7 +18,10 @@ public static class Changelog
         new(3, new DateOnly(2026, 12, 9), "Budgets, furnishings and planning",
         [
             "More room for each tab: the big countdown and summary tiles now only show on the Overview. Other tabs show the time left in the period pill at the top, and the header and tabs stay put while you scroll.",
-            "Simpler tabs: Entries is now Lottery (entries, results, refunds and history), and Budget and Plan are joined in one Planner tab with Goals & budgets, Furnishings, Entry strategy and Relocation.",
+            "Simpler tabs: Entries is now Lottery (entries, results, refunds and history), and Budget and Plan are joined in one Housing Planner tab.",
+            "Housing goals: set a goal such as a personal medium house or a small FC house, and EstateKeeper works towards it with a Budget, Furnishings, Strategy and Relocation section. Have as many goals as you like.",
+            "A goal's size, ownership, districts and world are used everywhere: its recommended entries, its furnishings, and the Plots tab's \"Show plots for\" buttons, so you only enter them once.",
+            "Gil held in lottery deposits is now kept apart from gil you can spend. Budgets show Fully funded, Funded if lottery refunded or Insufficient funds, and how much is committed in lotteries.",
             "Smarter projected odds: EstateKeeper now learns from the plot itself, the same spot in other wards, similar plots, your world and your data centre, trusting each more as evidence builds up. Recent lotteries count for more, and one unusual lottery can't skew a plot.",
             "Plots are tagged Highly sought, Popular, Quiet or Very quiet from their own history, compared only with plots of the same size and buyers.",
             "More trustworthy odds: entry counts are checked before they're kept. Counts from an earlier period, with no time, that go down, or off the lottery schedule are left out, and only final counts seen after entries close are learned from. Settings > Live data shows what the history holds.",

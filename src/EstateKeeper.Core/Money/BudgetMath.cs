@@ -11,8 +11,11 @@ namespace EstateKeeper.Core.Money;
 /// <param name="StaleCharacters">Characters in scope whose gil has never been read.</param>
 public sealed record BudgetStatus(long OnHand, long InLottery, long Goal, long Planned, int StaleCharacters)
 {
-    /// <summary>Gets all gil counting toward the plan.</summary>
-    public long Available => OnHand + InLottery;
+    /// <summary>Gets the gil that can be spent now. Deposits held in lotteries are not included: they can't be spent, and don't come back if the entry wins.</summary>
+    public long Available => OnHand;
+
+    /// <summary>Gets the gil there would be if every lottery deposit came back.</summary>
+    public long IfRefunded => OnHand + InLottery;
 
     /// <summary>Gets the total the plan needs.</summary>
     public long Needed => Goal + Planned;
@@ -20,8 +23,30 @@ public sealed record BudgetStatus(long OnHand, long InLottery, long Goal, long P
     /// <summary>Gets what is still missing, or 0.</summary>
     public long Shortfall => Math.Max(0, Needed - Available);
 
-    /// <summary>Gets progress toward the whole plan, 0 to 1.</summary>
+    /// <summary>Gets what would still be missing if every lottery deposit came back, or 0.</summary>
+    public long ShortfallIfRefunded => Math.Max(0, Needed - IfRefunded);
+
+    /// <summary>Gets a value indicating whether some of the gil is tied up in lottery deposits.</summary>
+    public bool HasCommittedGil => InLottery > 0;
+
+    /// <summary>Gets whether the plan is covered now, only once lottery deposits come back, or not at all.</summary>
+    public Funding Funding => Shortfall == 0 ? Funding.FullyFunded : HasCommittedGil && ShortfallIfRefunded == 0 ? Funding.FundedIfRefunded : Funding.Insufficient;
+
+    /// <summary>Gets progress toward the whole plan with spendable gil, 0 to 1.</summary>
     public float Progress => Needed <= 0 ? 1f : (float)Math.Clamp((double)Available / Needed, 0, 1);
+}
+
+/// <summary>Whether a budget is covered.</summary>
+public enum Funding
+{
+    /// <summary>Spendable gil covers it.</summary>
+    FullyFunded,
+
+    /// <summary>Covered only once lottery deposits come back, which they won't for an entry that wins.</summary>
+    FundedIfRefunded,
+
+    /// <summary>Not covered, even with every deposit back.</summary>
+    Insufficient,
 }
 
 /// <summary>Works out budgets from gil snapshots, lottery entries and the wishlist.</summary>

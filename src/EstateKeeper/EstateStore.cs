@@ -8,6 +8,7 @@ using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Storage;
 using EstateKeeper.Core.Watchlist;
+using EstateKeeper.Core.Money;
 
 namespace EstateKeeper;
 
@@ -55,6 +56,15 @@ internal sealed class EstateStore
         Data.Gil ??= [];
         Data.Budgets ??= [];
         Data.Wishlist ??= [];
+        foreach (var goal in Data.Budgets)
+        {
+            goal.Districts ??= [];
+            goal.World ??= string.Empty;
+            goal.Lines ??= [];
+        }
+
+        // Wishlist items from before housing goals belong to the first goal.
+        HousingGoals.AdoptLooseItems(Data.Budgets, Data.Wishlist);
         History = new LotteryHistory(Data.LotteryHistory ??= new LotteryHistoryData());
         var cleaned = History.Sanitize();
         if (cleaned.InvalidRemoved + cleaned.DuplicatesRemoved > 0)

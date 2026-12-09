@@ -14,38 +14,23 @@ using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Planner tab: which characters should enter which plots, and what a relocation would cost.</summary>
+/// <summary>Planner goal sections: which characters should enter which plots (Strategy), and what a move would cost (Relocation).</summary>
 internal sealed partial class MainWindow
 {
     private readonly Dictionary<ulong, bool> planIncluded = [];
     private long planLimit;
     private Guid? editingRelocation;
 
-    private static readonly string[] PlannerSections = ["Goals & budgets", "Furnishings", "Entry strategy", "Relocation"];
-    private int plannerSection;
-
-    /// <summary>Planner tab: housing goals and budgets, furnishings, entry strategy and relocation.</summary>
-    private void DrawPlanner(DateTimeOffset now, LotteryState state)
+    private void DrawEntryPlanner(DateTimeOffset now, LotteryState state, Budget goal)
     {
-        Widgets.Segmented("planner", PlannerSections, ref plannerSection);
-        ImGuiHelpers.ScaledDummy(6f);
-        switch (plannerSection)
+        if (!goal.IsHouse)
         {
-            case 0:
-                DrawGil(now);
-                ImGuiHelpers.ScaledDummy(8f);
-                DrawBudgets(now);
-                break;
-            case 1: DrawWishlist(now); break;
-            case 2: DrawEntryPlanner(now, state); break;
-            default: DrawRelocations(); break;
+            Widgets.Hint("Apartments aren't sold by lottery: buy one from any apartment building's entrance.");
+            return;
         }
-    }
 
-    private void DrawEntryPlanner(DateTimeOffset now, LotteryState state)
-    {
-        Widgets.Eyebrow("Entry planner");
-        Widgets.Hint("Suggests which plot each character should enter so that winning at least one is as likely as possible. Characters can only enter on their home world, once per entry period.");
+        Widgets.Eyebrow("Recommended entries");
+        Widgets.Hint("Which plot each character should enter so that winning at least one is as likely as possible. Plots come from this goal: change size, districts, buyers or world with the pencil above.");
 
         if (state.Phase != LotteryPhase.Entry)
         {
@@ -61,19 +46,16 @@ internal sealed partial class MainWindow
 
         var projection = plugin.Store.Projection(now);
         var progress = EntryProjection.Progress(state.Cycle, now);
-        var filter = plugin.Store.Data.PlanFilter;
-        if (DrawPlotFilter(filter))
-        {
-            plugin.Store.Save();
-        }
+        ImGui.TextColored(Theme.Faint, $"Looking for: {goal.Size} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
 
         // Characters.
         var entered = plugin.Store.Entries.InCycle(now).Select(e => e.CharacterId).ToHashSet();
-        var owners = plugin.Store.Estates.All.Where(e => e.Kind == EstateKind.PersonalHouse).Select(e => e.OwnerCharacterId).ToHashSet();
+        var ownedKind = goal.Buyer == BuyerType.FreeCompany ? EstateKind.FreeCompanyHouse : EstateKind.PersonalHouse;
+        var owners = plugin.Store.Estates.All.Where(e => e.Kind == ownedKind && e.Id != goal.ReplacesEstateId).Select(e => e.OwnerCharacterId).ToHashSet();
         var available = new List<TrackedCharacter>();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Characters");
-        foreach (var character in plugin.Store.Characters.All)
+        ImGui.TextColored(Theme.Muted, "Eligible characters");
+        foreach (var character in BudgetMath.CharactersIn(goal, plugin.Store.Characters.All))
         {
             ImGui.SameLine();
             if (entered.Contains(character.ContentId))
@@ -91,7 +73,9 @@ internal sealed partial class MainWindow
 
             if (owners.Contains(character.ContentId) && ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip("Already owns a personal house, so winning would mean relocating it.");
+                ImGui.SetTooltip(goal.Buyer == BuyerType.FreeCompany
+                    ? "Their Free Company already owns a house, so winning would mean relocating it."
+                    : "Already owns a personal house, so winning would mean relocating it.");
             }
 
             if (include)
@@ -105,7 +89,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         Widgets.GilInput("gil##plan-limit", ref planLimit, 150 * ImGuiHelpers.GlobalScale);
         ImGui.SameLine();
-        var onHand = plugin.Store.Data.Gil.Sum(g => g.Gil);
+        var onHand = BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, [], []).OnHand;
         if (onHand > 0 && ImGui.SmallButton("Gil on hand"))
         {
             planLimit = onHand;
@@ -120,7 +104,7 @@ internal sealed partial class MainWindow
         // Candidates: lottery plots in their entry phase with a known count.
         var candidates = plugin.Store.Data.LiveWorlds
             .SelectMany(w => w.Plots)
-            .Where(p => p.IsLottery && p.Phase is LottoPhase.Entry or LottoPhase.Unknown && p.Entries is not null && filter.Matches(p))
+            .Where(p => p.IsLottery && p.Phase is LottoPhase.Entry or LottoPhase.Unknown && p.Entries is not null && HousingGoals.Wants(goal, p))
             .Where(p => ObservationCheck.CountIsCurrent(p, plugin.Store.Clock, now))
             .Select(p => new PlanCandidate(p, projection.Project(p.Entries!.Value, progress, PlotTraits.Of(p))?.Likely ?? Math.Max(1, p.Entries!.Value)))
             .ToList();
@@ -134,14 +118,14 @@ internal sealed partial class MainWindow
 
         if (candidates.Count == 0)
         {
-            Widgets.Hint("No lottery plots on your characters' worlds match these filters right now.");
+            Widgets.Hint("No lottery plots on your characters' worlds match this goal right now.");
             return;
         }
 
         var plan = EntryPlanner.Plan(available, candidates, planLimit > 0 ? planLimit : null, plugin.Store.Data.Estates, plugin.Store.Characters.All);
         if (plan.Entries.Count == 0)
         {
-            Widgets.Hint("Nothing fits: try a higher deposit limit or wider filters. Characters can only enter on their home world.");
+            Widgets.Hint("Nothing fits: try a higher deposit limit, or widen the goal's districts or price. Characters can only enter on their home world.");
             return;
         }
 
@@ -175,15 +159,15 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void DrawRelocations()
+    private void DrawRelocations(Budget goal)
     {
-        Widgets.Eyebrow("Relocation planner");
-        Widgets.Hint("Weigh moving a house you own to another plot: what it costs after the refund, and which furnishings wouldn't come along. The refund share and item limits are from the housing guide; check them in game before you move.");
+        Widgets.Eyebrow("Relocation");
+        Widgets.Hint("If this goal replaces a house you own (a move or an upgrade): what it costs after the refund, and which furnishings wouldn't come along. The refund share and item limits are from the housing guide; check them in game before you move.");
 
         var plans = plugin.Store.Data.Relocations;
         var houses = plugin.Store.Estates.All.Where(e => e.Kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse).ToList();
         RelocationPlan? remove = null;
-        foreach (var plan in plans)
+        foreach (var plan in plans.Where(p => p.EstateId == goal.ReplacesEstateId).ToList())
         {
             var estate = houses.FirstOrDefault(e => e.Id == plan.EstateId);
             if (DrawRelocation(plan, estate))
@@ -206,19 +190,31 @@ internal sealed partial class MainWindow
             return;
         }
 
-        ImGui.TextColored(Theme.Muted, "Plan a move for:");
+        if (goal.ReplacesEstateId is { } replaced && plans.Any(p => p.EstateId == replaced))
+        {
+            if (ImGui.SmallButton("This goal doesn't replace a house"))
+            {
+                goal.ReplacesEstateId = null;
+                plugin.Store.Save();
+            }
+
+            return;
+        }
+
+        ImGui.TextColored(Theme.Muted, "Moving from:");
         foreach (var house in houses)
         {
             ImGui.SameLine();
             if (ImGui.SmallButton($"{house.Label}##reloc-{house.Id}"))
             {
+                goal.ReplacesEstateId = house.Id;
                 var plan = new RelocationPlan
                 {
                     EstateId = house.Id,
                     FromSize = PlotSize.Small,
                     FromPrice = RelocationMath.DefaultPrice(PlotSize.Small),
-                    TargetSize = PlotSize.Medium,
-                    TargetPrice = RelocationMath.DefaultPrice(PlotSize.Medium),
+                    TargetSize = goal.Size ?? PlotSize.Medium,
+                    TargetPrice = goal.IsHouse ? goal.GoalGil : RelocationMath.DefaultPrice(PlotSize.Medium),
                 };
                 plans.Add(plan);
                 editingRelocation = plan.Id;

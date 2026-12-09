@@ -82,6 +82,22 @@ public sealed class Budget
 
     /// <summary>Gets or sets other planned costs.</summary>
     public List<BudgetLine> Lines { get; set; } = [];
+
+    /// <summary>Gets or sets who the house is for: a personal house or a Free Company house. Ignored for apartments.</summary>
+    public BuyerType Buyer { get; set; }
+
+    /// <summary>Gets or sets the districts the player would like, or empty for any.</summary>
+    public List<ResidentialDistrict> Districts { get; set; } = [];
+
+    /// <summary>Gets or sets the world to buy on, or empty for the characters' home worlds.</summary>
+    public string World { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a house the player already owns that this goal would replace (a move or an upgrade), if any.</summary>
+    public Guid? ReplacesEstateId { get; set; }
+
+    /// <summary>Gets a value indicating whether this goal is for a house plot rather than an apartment or something else.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsHouse => Size is not null;
 }
 
 /// <summary>How much a wishlist item matters.</summary>
@@ -138,6 +154,9 @@ public sealed class WishlistItem
 
     /// <summary>Gets or sets the estate it is for, or null for "my next house".</summary>
     public Guid? EstateId { get; set; }
+
+    /// <summary>Gets or sets the housing goal this item is budgeted under.</summary>
+    public Guid? GoalId { get; set; }
 
     /// <summary>Gets how many are still needed.</summary>
     public int Remaining => Math.Max(0, Quantity - Acquired);

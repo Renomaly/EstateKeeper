@@ -11,7 +11,7 @@ using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Planner sections: gil on hand, housing budgets and the furnishing wishlist.</summary>
+/// <summary>Planner goal sections: gil on hand, the goal editor and the furnishing wishlist.</summary>
 internal sealed partial class MainWindow
 {
     private Guid? editingBudget;
@@ -44,114 +44,6 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Text, amount);
             ImGuiHelpers.ScaledDummy(2f);
         }
-    }
-
-    private void DrawBudgets(DateTimeOffset now)
-    {
-        var budgets = plugin.Store.Data.Budgets;
-        Widgets.Eyebrow("Budgets");
-        if (budgets.Count == 0)
-        {
-            Widgets.Hint("Set a savings goal for a plot. EstateKeeper adds up your gil, deposits sitting in lotteries, permits and your furnishing wishlist.");
-        }
-
-        Budget? remove = null;
-        foreach (var budget in budgets)
-        {
-            if (DrawBudgetCard(budget))
-            {
-                remove = budget;
-            }
-
-            ImGuiHelpers.ScaledDummy(4f);
-        }
-
-        if (remove is not null)
-        {
-            budgets.Remove(remove);
-            plugin.Store.Save();
-        }
-
-        ImGui.TextColored(Theme.Muted, "New budget:");
-        foreach (var size in Enum.GetValues<PlotSize>())
-        {
-            ImGui.SameLine();
-            if (ImGui.SmallButton($"{size} house##new-{size}"))
-            {
-                var (_, high) = HousingCosts.PlotPrice(size);
-                var budget = new Budget
-                {
-                    Name = $"{size} house",
-                    GoalGil = high,
-                    Size = size,
-                    Lines = [new BudgetLine { Title = $"{size} construction permit", Amount = HousingCosts.Permit(size) }],
-                };
-                budgets.Add(budget);
-                editingBudget = budget.Id;
-                plugin.Store.Save();
-            }
-        }
-
-        ImGui.SameLine();
-        if (ImGui.SmallButton("Apartment##new-apartment"))
-        {
-            budgets.Add(new Budget { Name = "Apartment", GoalGil = HousingCosts.Apartment, IncludeWishlist = false });
-            plugin.Store.Save();
-        }
-    }
-
-    /// <summary>Draws a budget card. Returns true when its remove button was clicked.</summary>
-    private bool DrawBudgetCard(Budget budget)
-    {
-        var status = BudgetMath.Status(budget, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, plugin.Store.Data.Wishlist);
-        var editing = editingBudget == budget.Id;
-        var rows = 4.6f + (status.StaleCharacters > 0 ? 1 : 0) + (editing ? 9.8f + (budget.Lines.Count * 1.3f) : 0);
-        var removed = false;
-
-        Widgets.Card($"##budget-{budget.Id}", Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * rows), () =>
-        {
-            var done = status.Shortfall == 0;
-            Widgets.IconTile(FontAwesomeIcon.PiggyBank, done ? Theme.Entry : Theme.Accent);
-            ImGui.SameLine();
-            ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, budget.Name);
-            ImGui.TextColored(Theme.Muted, $"{ScopeLabel(budget)} · plan {Gil.Short(status.Needed)}");
-            ImGui.EndGroup();
-
-            var editWidth = ImGui.GetFrameHeight() * 2 + ImGui.GetStyle().ItemSpacing.X;
-            Widgets.SameLineRight(editWidth);
-            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-            if (Widgets.IconButton($"##edit-{budget.Id}", editing ? FontAwesomeIcon.Check : FontAwesomeIcon.Pen))
-            {
-                editingBudget = editing ? null : budget.Id;
-                plugin.Store.Save();
-            }
-
-            ImGui.SameLine();
-            if (Widgets.IconButton($"##remove-budget-{budget.Id}", FontAwesomeIcon.TrashAlt))
-            {
-                removed = true;
-            }
-
-            ImGui.PopStyleColor();
-
-            Widgets.ProgressLine(status.Progress, done ? Theme.Entry : Theme.Accent);
-            ImGui.TextColored(done ? Theme.Entry : Theme.Text, done
-                ? $"Fully covered: {Gil.Short(status.Available)} of {Gil.Short(status.Needed)}"
-                : $"{Gil.Short(status.Shortfall)} to go · {Gil.Short(status.Available)} of {Gil.Short(status.Needed)}");
-            ImGui.TextColored(Theme.Faint, $"On hand {Gil.Short(status.OnHand)} · in lotteries {Gil.Short(status.InLottery)} · plot {Gil.Short(status.Goal)} · other costs {Gil.Short(status.Planned)}");
-            if (status.StaleCharacters > 0)
-            {
-                ImGui.TextColored(Theme.Results, $"{status.StaleCharacters} character(s) in this budget haven't been seen yet, so their gil isn't counted.");
-            }
-
-            if (editing)
-            {
-                DrawBudgetEditor(budget);
-            }
-        });
-
-        return removed;
     }
 
     private static bool IsPermit(BudgetLine line) => line.Title.EndsWith("construction permit", StringComparison.OrdinalIgnoreCase);
@@ -255,6 +147,52 @@ internal sealed partial class MainWindow
             }
         }
 
+        if (budget.IsHouse)
+        {
+            FormLabel("Ownership", labelWidth);
+            var buyers = new[] { "Personal", "Free Company" };
+            var buyer = (int)budget.Buyer;
+            ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
+            if (Widgets.Segmented($"bbuyer-{budget.Id}", buyers, ref buyer))
+            {
+                budget.Buyer = (BuyerType)buyer;
+                changed = true;
+            }
+
+            FormLabel("Districts", labelWidth);
+            foreach (var district in Enum.GetValues<ResidentialDistrict>())
+            {
+                changed |= ToggleChip($"{HousingInfo.Name(district).Replace("The ", string.Empty)}##gd{district}-{budget.Id}", budget.Districts, district);
+                ImGui.SameLine();
+            }
+
+            ImGui.TextColored(Theme.Faint, budget.Districts.Count == 0 ? "any" : string.Empty);
+
+            FormLabel("World", labelWidth);
+            ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
+            var worlds = plugin.Store.Characters.All.Select(c => c.HomeWorldName).Concat(plugin.Configuration.WatchedWorlds)
+                .Where(w => !string.IsNullOrWhiteSpace(w)).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
+            if (ImGui.BeginCombo($"##bworld-{budget.Id}", budget.World.Length == 0 ? "Characters' home worlds" : budget.World))
+            {
+                if (ImGui.Selectable("Characters' home worlds", budget.World.Length == 0))
+                {
+                    budget.World = string.Empty;
+                    changed = true;
+                }
+
+                foreach (var world in worlds)
+                {
+                    if (ImGui.Selectable(world, string.Equals(budget.World, world, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        budget.World = world;
+                        changed = true;
+                    }
+                }
+
+                ImGui.EndCombo();
+            }
+        }
+
         FormLabel("Whose gil", labelWidth);
         ImGui.SetNextItemWidth(-1);
         if (ImGui.BeginCombo($"##bscope-{budget.Id}", ScopeLabel(budget)))
@@ -345,9 +283,10 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void DrawWishlist(DateTimeOffset now)
+    private void DrawWishlist(DateTimeOffset now, Budget goal)
     {
-        var wishlist = plugin.Store.Data.Wishlist;
+        var all = plugin.Store.Data.Wishlist;
+        var wishlist = HousingGoals.ItemsFor(goal, all).ToList();
         var remaining = wishlist.Sum(w => w.RemainingCost);
         Widgets.Eyebrow($"Furnishing wishlist · {wishlist.Count} items · {Gil.Short(remaining)} to buy");
 
@@ -394,7 +333,7 @@ internal sealed partial class MainWindow
 
         if (furnitureSearch.Trim().Length >= 2)
         {
-            DrawFurnitureResults();
+            DrawFurnitureResults(goal);
         }
 
         ImGuiHelpers.ScaledDummy(4f);
@@ -426,12 +365,12 @@ internal sealed partial class MainWindow
 
         if (remove is not null)
         {
-            wishlist.Remove(remove);
+            all.Remove(remove);
             plugin.Store.Save();
         }
     }
 
-    private void DrawFurnitureResults()
+    private void DrawFurnitureResults(Budget goal)
     {
         var results = plugin.Furniture.Search(furnitureSearch);
         if (results.Count == 0)
@@ -452,7 +391,7 @@ internal sealed partial class MainWindow
         foreach (var f in results)
         {
             // The whole row is the button: click anywhere on it to add the item.
-            var existing = plugin.Store.Data.Wishlist.FirstOrDefault(w => w.ItemId == f.ItemId && w.EstateId is null);
+            var existing = plugin.Store.Data.Wishlist.FirstOrDefault(w => w.ItemId == f.ItemId && w.EstateId is null && w.GoalId == goal.Id);
             var start = ImGui.GetCursorScreenPos();
             ImGui.PushStyleColor(ImGuiCol.HeaderHovered, Theme.Surface3);
             ImGui.PushStyleColor(ImGuiCol.HeaderActive, Theme.Surface3);
@@ -494,7 +433,7 @@ internal sealed partial class MainWindow
                 }
                 else
                 {
-                    plugin.Store.Data.Wishlist.Add(new WishlistItem { ItemId = f.ItemId, Name = f.Name, Outdoor = f.Outdoor });
+                    plugin.Store.Data.Wishlist.Add(new WishlistItem { ItemId = f.ItemId, Name = f.Name, Outdoor = f.Outdoor, GoalId = goal.Id });
                 }
 
                 plugin.Store.Save();

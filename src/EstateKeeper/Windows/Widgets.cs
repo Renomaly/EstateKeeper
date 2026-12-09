@@ -137,6 +137,33 @@ internal static class Widgets
         ImGui.Dummy(new Vector2(width, height));
     }
 
+    /// <summary>Draws a bar split into two coloured parts in proportion to <paramref name="first"/> and <paramref name="second"/>.</summary>
+    public static void SplitBar(double first, double second, Vector4 firstColor, Vector4 secondColor)
+    {
+        var height = 8 * Scale;
+        var width = ImGui.GetContentRegionAvail().X;
+        var pos = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(pos, pos + new Vector2(width, height), U32(Theme.Surface3), height / 2);
+        var total = Math.Max(0, first) + Math.Max(0, second);
+        if (total > 0)
+        {
+            var split = (float)(Math.Max(0, first) / total) * width;
+            var gap = first > 0 && second > 0 ? 2 * Scale : 0;
+            if (split > 0)
+            {
+                draw.AddRectFilled(pos, pos + new Vector2(Math.Max(split - (gap / 2), height), height), U32(firstColor), height / 2);
+            }
+
+            if (split < width)
+            {
+                draw.AddRectFilled(pos + new Vector2(Math.Min(split + (gap / 2), width - height), 0), pos + new Vector2(width, height), U32(secondColor), height / 2);
+            }
+        }
+
+        ImGui.Dummy(new Vector2(width, height));
+    }
+
     /// <summary>Draws an on/off switch. Returns true when it was clicked.</summary>
     public static bool Toggle(string id, ref bool value)
     {
