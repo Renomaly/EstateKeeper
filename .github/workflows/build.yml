@@ -35,7 +35,7 @@ jobs:
           Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
       - name: Build
         run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: EstateKeeper
           path: src/EstateKeeper/bin/Release/
