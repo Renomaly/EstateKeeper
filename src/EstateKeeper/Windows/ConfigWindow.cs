@@ -241,7 +241,7 @@ internal sealed class ConfigWindow : Window
     /// <summary>Plugins that work well alongside EstateKeeper, all from Dalamud's main plugin list.</summary>
     private static readonly (string Name, string InternalName, string Why)[] Recommended =
     [
-        ("PaissaHouse", "PaissaHouse", "Finds open plots and lottery entry counts as you walk the wards, and shares them with PaissaDB, which feeds EstateKeeper's live data."),
+        ("PaissaHouse", "autoSweep", "Finds open plots and lottery entry counts as you walk the wards, and shares them with PaissaDB, which feeds EstateKeeper's live data."),
         ("Allagan Tools", "InventoryTools", "Tracks items across your characters and retainers, handy for knowing which furnishings you already own."),
         ("Lifestream", "Lifestream", "Lets you right-click a plot in EstateKeeper and travel there: it teleports, changes world, picks the ward and walks to the plot. Comes from its author's own plugin repository."),
         ("vnavmesh", "vnavmesh", "Lifestream uses it to walk from the aetheryte to the plot. Comes from its author's own plugin repository."),
