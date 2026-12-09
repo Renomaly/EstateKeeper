@@ -137,6 +137,20 @@ public class PlanningTests
     }
 
     [Fact]
+    public void PlotBrowserSorts()
+    {
+        var busy = Plot(1, 9, price: 3_000_000);
+        var quiet = Plot(2, 1, price: 3_750_000);
+        var unknown = Plot(3, 0, price: 3_200_000);
+        unknown.Entries = null;
+        var plots = new[] { busy, quiet, unknown };
+
+        Assert.Equal([quiet, busy, unknown], new PlotFilter { Sort = PlotSort.BestOdds }.Order(plots));
+        Assert.Equal([busy, unknown, quiet], new PlotFilter { Sort = PlotSort.Cheapest }.Order(plots));
+        Assert.Equal([busy, quiet, unknown], new PlotFilter { Sort = PlotSort.Location }.Order(plots));
+    }
+
+    [Fact]
     public void RelocationCostsAndItemLimits()
     {
         var cost = RelocationMath.Cost(new RelocationPlan

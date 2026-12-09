@@ -10,7 +10,7 @@ using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Estates tab: the plot watchlist, open plots from PaissaDB, and owned estates later.</summary>
+/// <summary>Plots tab (watchlist, browser and odds) and the Estates tab (homes you own).</summary>
 internal sealed partial class MainWindow
 {
     // "New" flags compare against when each world was last viewed before this window opened.
@@ -37,11 +37,11 @@ internal sealed partial class MainWindow
         plugin.Store.Save();
     }
 
-    private void DrawEstates()
+    private void DrawEstates() => DrawYourEstates(DateTimeOffset.UtcNow);
+
+    private void DrawPlots()
     {
         var now = DateTimeOffset.UtcNow;
-        DrawYourEstates(now);
-        ImGuiHelpers.ScaledDummy(8f);
         var plots = plugin.Store.Watchlist.All;
         Widgets.Eyebrow($"Watchlist · {plots.Count}");
         if (plots.Count == 0)
@@ -90,7 +90,7 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Muted, $"{plot.World} · {plot.Size} · {buyers}");
         if (live is not null)
         {
-            ImGui.TextColored(Theme.Faint, $"{Gil.Full(live.Price)} · {LiveSummary(live, includesYou: false)}");
+            ImGui.TextColored(Theme.Faint, $"{Gil.Full(live.Price)} · {OddsLine(live)}");
         }
         else if (plugin.Configuration.LivePlotData && fetched is not null && fetched.FetchedAt > plot.LastSeenAt)
         {
@@ -145,14 +145,23 @@ internal sealed partial class MainWindow
         };
     }
 
+    /// <summary>The plot's current odds, plus the projected odds at the close while entries are open.</summary>
+    private string OddsLine(LivePlot live)
+    {
+        var line = LiveSummary(live, includesYou: false);
+        return live is { IsLottery: true, Phase: LottoPhase.Entry, Entries: { } n } && ProjectedOddsText(n, includesYou: false) is { } projected
+            ? $"{line} · {projected}"
+            : line;
+    }
+
     private void DrawOpenPlots(DateTimeOffset now)
     {
         var config = plugin.Configuration;
         var worlds = config.WatchedWorlds;
-        Widgets.Eyebrow("Open plots");
+        Widgets.Eyebrow("Browse open plots");
         if (!config.LivePlotData)
         {
-            Widgets.Hint("Turn on live plot data in settings → Live data to see open plots and entry counts on your worlds.");
+            Widgets.Hint("Browsing uses PaissaHouse's crowdsourced data. Turn on live plot data in Settings → Live data to see open plots, entry counts and odds on your worlds.");
             if (ImGui.Button("Open settings##live"))
             {
                 plugin.ToggleConfigUi();
@@ -178,11 +187,7 @@ internal sealed partial class MainWindow
             }
 
             viewedBaseline.TryGetValue(world, out var baseline);
-            var matches = data.Plots
-                .Where(filter.Matches)
-                .OrderBy(p => p.IsLottery && p.Phase == LottoPhase.Entry ? p.Entries ?? int.MaxValue : int.MaxValue)
-                .ThenBy(p => p.Price)
-                .ToList();
+            var matches = filter.Order(data.Plots.Where(filter.Matches)).ToList();
 
             ImGui.TextColored(Theme.Muted, $"{world} · {matches.Count} of {data.Plots.Count} open plots · updated {AlertMessages.Ago(now - data.FetchedAt)}");
             foreach (var plot in matches)
@@ -218,7 +223,7 @@ internal sealed partial class MainWindow
             _ => string.Empty,
         };
         ImGui.TextColored(Theme.Muted, $"{plot.Size} · {Gil.Short(plot.Price)} · {buyers}");
-        ImGui.TextColored(Theme.Faint, LiveSummary(plot, includesYou: false));
+        ImGui.TextColored(Theme.Faint, OddsLine(plot));
         ImGui.EndGroup();
 
         var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot)) is not null;
@@ -303,9 +308,36 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Faint, "(0 = any)");
         }
 
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Sort by");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+        using (var combo = ImRaii.Combo("##plotsort", SortName(filter.Sort)))
+        {
+            if (combo)
+            {
+                foreach (var sort in Enum.GetValues<PlotSort>())
+                {
+                    if (ImGui.Selectable(SortName(sort), filter.Sort == sort))
+                    {
+                        filter.Sort = sort;
+                        changed = true;
+                    }
+                }
+            }
+        }
+
         ImGuiHelpers.ScaledDummy(2f);
         return changed;
     }
+
+    private static string SortName(PlotSort sort) => sort switch
+    {
+        PlotSort.Cheapest => "Cheapest",
+        PlotSort.Newest => "Newest",
+        PlotSort.Location => "Location",
+        _ => "Best odds",
+    };
 
     private static bool ToggleChip<T>(string label, List<T> selected, T value)
     {

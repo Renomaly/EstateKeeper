@@ -15,6 +15,22 @@ public enum BuyerFilter
     FreeCompany,
 }
 
+/// <summary>How the plot browser orders plots.</summary>
+public enum PlotSort
+{
+    /// <summary>Lottery plots with the fewest entries first, then first-come plots, then by price.</summary>
+    BestOdds,
+
+    /// <summary>Lowest price first.</summary>
+    Cheapest,
+
+    /// <summary>Most recently opened first.</summary>
+    Newest,
+
+    /// <summary>By district, ward and plot.</summary>
+    Location,
+}
+
 /// <summary>The player's filter for open plots. Empty sets mean "any".</summary>
 public sealed class PlotFilter
 {
@@ -32,6 +48,24 @@ public sealed class PlotFilter
 
     /// <summary>Gets or sets a value indicating whether to show only lottery plots that are accepting entries.</summary>
     public bool EnterableOnly { get; set; } = true;
+
+    /// <summary>Gets or sets how the browser orders plots.</summary>
+    public PlotSort Sort { get; set; }
+
+    /// <summary>Orders plots by <see cref="Sort"/>.</summary>
+    public IEnumerable<LivePlot> Order(IEnumerable<LivePlot> plots)
+    {
+        ArgumentNullException.ThrowIfNull(plots);
+        return Sort switch
+        {
+            PlotSort.Cheapest => plots.OrderBy(p => p.Price).ThenBy(p => p.District).ThenBy(p => p.Ward).ThenBy(p => p.Plot),
+            PlotSort.Newest => plots.OrderByDescending(p => p.FirstSeen).ThenBy(p => p.Price),
+            PlotSort.Location => plots.OrderBy(p => p.District).ThenBy(p => p.Ward).ThenBy(p => p.Plot),
+            _ => plots
+                .OrderBy(p => p.IsLottery && p.Phase == LottoPhase.Entry ? p.Entries ?? int.MaxValue - 1 : int.MaxValue)
+                .ThenBy(p => p.Price),
+        };
+    }
 
     /// <summary>Gets a value indicating whether a plot passes the filter.</summary>
     public bool Matches(LivePlot plot)

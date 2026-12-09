@@ -14,7 +14,7 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow : Window
 {
-    private static readonly string[] Tabs = ["Overview", "Entries", "Estates", "Budget", "Plan", "Schedule"];
+    private static readonly string[] Tabs = ["Overview", "Entries", "Plots", "Estates", "Budget", "Plan", "Schedule"];
 
     private readonly Plugin plugin;
     private IDisposable? style;
@@ -61,9 +61,10 @@ internal sealed partial class MainWindow : Window
         {
             case 0: DrawOverview(now, state); break;
             case 1: DrawEntries(now, state); break;
-            case 2: DrawEstates(); break;
-            case 3: DrawBudget(now); break;
-            case 4: DrawPlan(now, state); break;
+            case 2: DrawPlots(); break;
+            case 3: DrawEstates(); break;
+            case 4: DrawBudget(now); break;
+            case 5: DrawPlan(now, state); break;
             default: DrawSchedule(now); break;
         }
     }
