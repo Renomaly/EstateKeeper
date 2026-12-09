@@ -9,8 +9,8 @@ using EstateKeeper.Core.Lottery;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The EstateKeeper dashboard: the lottery countdown, three summary tiles, then
-/// Overview, Lottery, Plots, Estates, Planner and Schedule tabs.
+/// The EstateKeeper dashboard: a pinned header and tabs over scrolling content. The Overview adds the lottery countdown and three summary tiles;
+/// the other tabs show the countdown in the header's phase pill. Tabs: Overview, Lottery, Plots, Estates, Planner and Schedule.
 /// </summary>
 internal sealed partial class MainWindow : Window
 {
@@ -25,6 +25,9 @@ internal sealed partial class MainWindow : Window
     {
         this.plugin = plugin;
         BgAlpha = 0.98f;
+
+        // Only the tab content scrolls; the header and tabs stay put.
+        Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
         Size = new Vector2(560, 680);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
@@ -48,18 +51,27 @@ internal sealed partial class MainWindow : Window
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
 
-        DrawHeader(state);
-        ImGuiHelpers.ScaledDummy(2f);
-        DrawHero(state);
-        ImGuiHelpers.ScaledDummy(2f);
-        DrawStats(now);
+        // Pinned: a compact header and the tabs. The big countdown and stats only appear on the Overview.
+        DrawHeader(state, compact: tab != 0);
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.Segmented("tabs", Tabs, ref tab);
         ImGuiHelpers.ScaledDummy(4f);
 
+        using var content = Dalamud.Interface.Utility.Raii.ImRaii.Child("##tab-content", new Vector2(-1, -1), false);
+        if (!content)
+        {
+            return;
+        }
+
         switch (tab)
         {
-            case 0: DrawOverview(now, state); break;
+            case 0:
+                DrawHero(state);
+                ImGuiHelpers.ScaledDummy(2f);
+                DrawStats(now);
+                ImGuiHelpers.ScaledDummy(6f);
+                DrawOverview(now, state);
+                break;
             case 1: DrawEntries(now, state); break;
             case 2: DrawPlots(); break;
             case 3: DrawEstates(); break;
@@ -74,7 +86,7 @@ internal sealed partial class MainWindow : Window
         return $"{local:dddd, d MMMM} · {local:h:mm tt}";
     }
 
-    private void DrawHeader(LotteryState state)
+    private void DrawHeader(LotteryState state, bool compact)
     {
         using (plugin.Fonts.Title.Push())
         {
@@ -101,9 +113,19 @@ internal sealed partial class MainWindow : Window
             : string.Join("  ·  ", worlds.Distinct(StringComparer.OrdinalIgnoreCase).Select(w => directory.DataCenterOf(w) is { Length: > 0 } dc ? $"{w} · {dc}" : w));
         ImGui.TextColored(Theme.Muted, label);
 
+        // Away from the Overview, the countdown lives in the phase pill.
         var phase = state.Phase == LotteryPhase.Entry ? "Entry period" : "Results period";
+        if (compact)
+        {
+            phase += $" · {AlertMessages.Countdown(state.Remaining)} left";
+        }
+
         Widgets.SameLineRight(Widgets.PillWidth(phase));
         Widgets.Pill(phase, Theme.PhaseColor(state.Phase));
+        if (compact && ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip($"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}");
+        }
     }
 
     private void DrawHero(LotteryState state)
