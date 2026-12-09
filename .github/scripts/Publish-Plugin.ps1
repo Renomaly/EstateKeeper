@@ -60,52 +60,73 @@ try {
     git config user.name 'Renomaly'
     git config user.email '216412033+Renomaly@users.noreply.github.com'
 
-    if ($Icon) {
-        New-Item -ItemType Directory -Force icons | Out-Null
-        Copy-Item $Icon "icons/$tag.png" -Force
-        Invoke-Checked git add "icons/$tag.png"
-    }
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        if ($Icon) {
+            New-Item -ItemType Directory -Force icons | Out-Null
+            Copy-Item $Icon "icons/$tag.png" -Force
+            Invoke-Checked git add "icons/$tag.png"
+        }
 
-    # A freshly created repository may not have a plugin list yet.
-    $existing = if (Test-Path pluginmaster.json) { @(Get-Content pluginmaster.json -Raw | ConvertFrom-Json) } else { @() }
-    $entries = $existing | Where-Object { $_.InternalName -ne $name }
-    $previous = $existing | Where-Object { $_.InternalName -eq $name } | Select-Object -First 1
-    if ($Channel -eq 'testing' -and -not $previous) { throw "Publish a stable version of $name before a testing one." }
+        # A freshly created repository may not have a plugin list yet.
+        $existing = if (Test-Path pluginmaster.json) { @(Get-Content pluginmaster.json -Raw | ConvertFrom-Json) } else { @() }
+        $entries = $existing | Where-Object { $_.InternalName -ne $name }
+        $previous = $existing | Where-Object { $_.InternalName -eq $name } | Select-Object -First 1
+        if ($Channel -eq 'testing' -and -not $previous) { throw "Publish a stable version of $name before a testing one." }
 
-    $entry = [ordered]@{}
-    if ($Channel -eq 'testing') {
-        # Keep the stable listing as it is and add the testing build next to it.
-        foreach ($property in $previous.PSObject.Properties) { $entry[$property.Name] = $property.Value }
-        $entry['TestingAssemblyVersion'] = $version
-        $entry['TestingDalamudApiLevel'] = $plugin.DalamudApiLevel
-        $entry['DownloadLinkTesting'] = $download
-    }
-    else {
-        foreach ($property in $plugin.PSObject.Properties) { $entry[$property.Name] = $property.Value }
-        $entry['IsHide'] = $false
-        $entry['IsTestingExclusive'] = $false
-        $entry['DownloadLinkInstall'] = $download
-        $entry['DownloadLinkUpdate'] = $download
-        # The stable build is now the newest, so testers get it too.
-        $entry['TestingAssemblyVersion'] = $version
-        $entry['TestingDalamudApiLevel'] = $plugin.DalamudApiLevel
-        $entry['DownloadLinkTesting'] = $download
-    }
-    if ($Icon) { $entry['IconUrl'] = "https://raw.githubusercontent.com/$Repo/main/icons/$tag.png" }
-    $entry['LastUpdate'] = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+        # Another build may have published a newer version meanwhile (say a stable release next to this testing build).
+        # Never move the listing backwards.
+        $listed = @($previous.AssemblyVersion, $previous.TestingAssemblyVersion) | Where-Object { $_ } | ForEach-Object { [version]$_ }
+        $newest = $listed | Sort-Object -Descending | Select-Object -First 1
+        if ($newest -and [version]$version -lt $newest) {
+            Write-Host "$name $newest is already listed; not publishing older $version to $Channel"
+            return
+        }
 
-    $all = @($entries) + [pscustomobject]$entry | Sort-Object InternalName
-    ConvertTo-Json -InputObject @($all) -Depth 8 | Set-Content pluginmaster.json -Encoding utf8NoBOM
+        $entry = [ordered]@{}
+        if ($Channel -eq 'testing') {
+            # Keep the stable listing as it is and add the testing build next to it.
+            foreach ($property in $previous.PSObject.Properties) { $entry[$property.Name] = $property.Value }
+            $entry['TestingAssemblyVersion'] = $version
+            $entry['TestingDalamudApiLevel'] = $plugin.DalamudApiLevel
+            $entry['DownloadLinkTesting'] = $download
+        }
+        else {
+            foreach ($property in $plugin.PSObject.Properties) { $entry[$property.Name] = $property.Value }
+            $entry['IsHide'] = $false
+            $entry['IsTestingExclusive'] = $false
+            $entry['DownloadLinkInstall'] = $download
+            $entry['DownloadLinkUpdate'] = $download
+            # The stable build is now the newest, so testers get it too.
+            $entry['TestingAssemblyVersion'] = $version
+            $entry['TestingDalamudApiLevel'] = $plugin.DalamudApiLevel
+            $entry['DownloadLinkTesting'] = $download
+        }
+        if ($Icon) { $entry['IconUrl'] = "https://raw.githubusercontent.com/$Repo/main/icons/$tag.png" }
+        $entry['LastUpdate'] = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
-    Invoke-Checked git add pluginmaster.json
-    git diff --cached --quiet
-    if ($LASTEXITCODE -eq 0) {
-        Write-Host 'pluginmaster.json already up to date'
-    }
-    else {
-        Invoke-Checked git commit --quiet -m "Update $name to $version ($Channel)"
-        Invoke-Checked git push --quiet origin HEAD
-        Write-Host "Published $name $version to $Channel"
+        $all = @($entries) + [pscustomobject]$entry | Sort-Object InternalName
+        ConvertTo-Json -InputObject @($all) -Depth 8 | Set-Content pluginmaster.json -Encoding utf8NoBOM
+
+        Invoke-Checked git add pluginmaster.json
+        git diff --cached --quiet
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host 'pluginmaster.json already up to date'
+        }
+        else {
+            Invoke-Checked git commit --quiet -m "Update $name to $version ($Channel)"
+            git push --quiet origin HEAD
+            if ($LASTEXITCODE -ne 0) {
+                # Lost a race with another publish: start again from what is there now.
+                if ($attempt -ge 3) { throw "git push failed after $attempt attempts" }
+                Invoke-Checked git fetch --quiet --depth 1 origin main
+                Invoke-Checked git reset --quiet --hard origin/main
+                continue
+            }
+
+            Write-Host "Published $name $version to $Channel"
+        }
+
+        break
     }
 }
 finally {
