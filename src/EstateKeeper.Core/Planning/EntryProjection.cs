@@ -2,6 +2,7 @@ using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Prediction;
 
 namespace EstateKeeper.Core.Planning;
 
@@ -14,54 +15,35 @@ namespace EstateKeeper.Core.Planning;
 public sealed record ProjectedEntries(int Low, int Likely, int High, bool Learned, string Basis = "");
 
 /// <summary>What the projection knows about a plot besides its count.</summary>
-public sealed record PlotTraits(string World, ResidentialDistrict District, int Ward, int Plot, PlotSize? Size, bool Personal, bool FreeCompany)
+public sealed record PlotTraits(string World, ResidentialDistrict District, int Ward, int Plot, PlotSize? Size, bool Personal, bool FreeCompany, long? Price = null)
 {
     /// <summary>Gets the traits of a live plot.</summary>
     public static PlotTraits Of(LivePlot plot)
     {
         ArgumentNullException.ThrowIfNull(plot);
-        return new(plot.World, plot.District, plot.Ward, plot.Plot, plot.Size, plot.AllowsPersonal, plot.AllowsFreeCompany);
+        return new(plot.World, plot.District, plot.Ward, plot.Plot, plot.Size, plot.AllowsPersonal, plot.AllowsFreeCompany, plot.Price > 0 ? plot.Price : null);
     }
 
     internal (ResidentialDistrict, PlotSize?, bool, bool) Kind => (District, Size, Personal, FreeCompany);
-
-    internal (string, ResidentialDistrict, int, int) Place => (World.ToUpperInvariant(), District, Ward, Plot);
-}
-
-/// <summary>How a plot's demand compares with other plots.</summary>
-public enum Demand
-{
-    /// <summary>Not enough history to say.</summary>
-    Unknown,
-
-    /// <summary>Plots like it end with clearly fewer entries than most.</summary>
-    Quiet,
-
-    /// <summary>About as many entries as most.</summary>
-    Typical,
-
-    /// <summary>Plots like it end with clearly more entries than most.</summary>
-    Popular,
 }
 
 /// <summary>
 /// Projects how many entries a plot will have when entries close, from its count now and how far into
-/// the 5-day entry period it is. Starts from a built-in guess (counts grow most early on) and switches,
+/// the 5-day entry period it is. Growth starts from a built-in guess (counts grow most early on) and switches,
 /// stage by stage, to growth learned from the player's own logged cycles once there are enough of them.
+/// What plots like this usually end with comes from <see cref="DemandModel"/> and is blended in by how much
+/// evidence stands behind it.
 /// </summary>
 public sealed class EntryProjection
 {
     /// <summary>The version recorded with each projection, for backtesting. Change it whenever the method changes.</summary>
-    public const string ModelVersion = "growth-1";
+    public const string ModelVersion = "hier-1";
 
     /// <summary>Samples a stage needs before learned growth replaces the guess.</summary>
     public const int SamplesNeeded = 8;
 
     /// <summary>Samples a stage needs before growth learned from similar plots is used.</summary>
     public const int KindSamplesNeeded = 5;
-
-    /// <summary>Finished plots of a kind needed before their final counts shape projections.</summary>
-    public const int KindFinalsNeeded = 3;
 
     private const int Stages = 5;
 
@@ -77,18 +59,16 @@ public sealed class EntryProjection
 
     private readonly (double Low, double Likely, double High)?[] learned = new (double, double, double)?[Stages];
     private readonly Dictionary<(ResidentialDistrict, PlotSize?, bool, bool), (double Low, double Likely, double High)?[]> kindGrowth = [];
-    private readonly Dictionary<(ResidentialDistrict, PlotSize?, bool, bool), List<int>> kindFinals = [];
-    private readonly Dictionary<(string, ResidentialDistrict, int, int), List<int>> placeFinals = [];
-    private readonly double? typicalFinal;
+    private readonly DemandModel demand;
 
     /// <summary>Learns growth from finished entry periods in <paramref name="history"/>.</summary>
-    public EntryProjection(LotteryHistoryData history, LotteryClock clock, DateTimeOffset now)
+    public EntryProjection(LotteryHistoryData history, LotteryClock clock, DateTimeOffset now, PredictionSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(history);
         ArgumentNullException.ThrowIfNull(clock);
+        demand = new DemandModel(history, clock, now, settings);
         var samples = Enumerable.Range(0, Stages).Select(_ => new List<double>()).ToArray();
         var kindSamples = new Dictionary<(ResidentialDistrict, PlotSize?, bool, bool), List<double>[]>();
-        var allFinals = new List<int>();
         var observations = (history.Observations ?? []).Where(o => o.IsUsable && o.Phase == ObservedPhase.Entry).ToLookup(o => o.Key);
 
         // Only confirmed final counts (seen after entries closed) are learned from. The last count seen before the
@@ -105,13 +85,6 @@ public sealed class EntryProjection
             (ResidentialDistrict, PlotSize?, bool, bool)? kind = outcome.Size is null
                 ? null
                 : (outcome.District, outcome.Size, outcome.Personal ?? false, outcome.FreeCompany ?? false);
-
-            allFinals.Add(final);
-            Add(placeFinals, (outcome.World.Trim().ToUpperInvariant(), outcome.District, outcome.Ward, outcome.Plot), final);
-            if (kind is { } k)
-            {
-                Add(kindFinals, k, final);
-            }
 
             foreach (var snapshot in observations[outcome.Key].Where(o => o.Entries > 0 && o.Entries <= final))
             {
@@ -135,8 +108,6 @@ public sealed class EntryProjection
         {
             kindGrowth[kind] = perStage.Select(list => list.Count >= KindSamplesNeeded ? Quartiles(list) : ((double, double, double)?)null).ToArray();
         }
-
-        typicalFinal = allFinals.Count >= SamplesNeeded ? Median(allFinals) : null;
 
         for (var i = 0; i < Stages; i++)
         {
@@ -165,15 +136,15 @@ public sealed class EntryProjection
     public ProjectedEntries? Project(int entries, double progress, PlotTraits? plot = null)
     {
         var stage = Stage(progress);
-        var (typical, typicalBasis) = Typical(plot);
+        var history = plot is null ? null : demand.Estimate(plot);
 
         if (entries <= 0)
         {
-            if (typical is { } t && progress < 0.8)
+            if (history is { Confidence: >= 0.3 } t && progress < 0.8)
             {
                 // Nobody yet, but plots like this usually end up with some.
-                var left = t * (1 - progress);
-                return new ProjectedEntries(0, (int)Math.Round(left), Math.Max(1, (int)Math.Ceiling(left * 1.5)), true, typicalBasis);
+                var left = t.Typical * (1 - progress);
+                return new ProjectedEntries(0, (int)Math.Round(left), Math.Max(1, (int)Math.Ceiling(t.High * (1 - progress))), true, t.Basis);
             }
 
             return progress >= 0.8 ? new ProjectedEntries(0, 0, 1, false) : null;
@@ -182,34 +153,28 @@ public sealed class EntryProjection
         var (growth, learnedGrowth, basis) = GrowthFor(plot, stage);
         double low = entries * Math.Max(1, growth.Low), likely = entries * Math.Max(1, growth.Likely), high = entries * Math.Max(1, growth.High);
 
-        if (typical is { } typicalCount)
+        if (history is { } past)
         {
-            // Early on the count says little, so lean on what plots like this usually end with.
-            var weight = 0.4 + (0.6 * progress);
-            likely = (weight * likely) + ((1 - weight) * typicalCount);
-            low = Math.Min(low, (weight * low) + ((1 - weight) * typicalCount * 0.75));
-            high = Math.Max(high, (weight * high) + ((1 - weight) * typicalCount * 1.3));
-            basis = typicalBasis;
+            // Early on the count says little, so lean on what plots like this usually end with, as far as the
+            // evidence allows: a little history nudges the projection, a lot of it can carry most of the weight early on.
+            var weight = 1 - ((1 - (0.4 + (0.6 * progress))) * past.Confidence);
+            likely = (weight * likely) + ((1 - weight) * past.Typical);
+            low = Math.Min(low, (weight * low) + ((1 - weight) * past.Low));
+            high = Math.Max(high, (weight * high) + ((1 - weight) * past.High));
+            basis = past.Basis;
         }
 
         int Count(double value) => Math.Max(entries, (int)Math.Round(value));
         var l = Count(low);
         var h = Math.Max(Count(high), l);
-        return new ProjectedEntries(l, Math.Clamp(Count(likely), l, h), h, learnedGrowth || typical is not null, basis);
+        return new ProjectedEntries(l, Math.Clamp(Count(likely), l, h), h, learnedGrowth || history is not null, basis);
     }
 
-    /// <summary>Says whether plots like this one usually end with more or fewer entries than most.</summary>
-    public Demand DemandFor(PlotTraits plot)
-    {
-        ArgumentNullException.ThrowIfNull(plot);
-        if (typicalFinal is not { } overall || overall <= 0 || Typical(plot).Count is not { } typical)
-        {
-            return Demand.Unknown;
-        }
+    /// <summary>Says how this plot's demand has compared, historically, with plots of the same size and buyers.</summary>
+    public Popularity PopularityOf(PlotTraits plot) => demand.PopularityOf(plot);
 
-        var ratio = typical / overall;
-        return ratio >= 1.5 ? Demand.Popular : ratio <= 0.6 ? Demand.Quiet : Demand.Typical;
-    }
+    /// <summary>Gets what past lotteries say this plot usually ends with, or null when nothing relevant has been seen.</summary>
+    public DemandEstimate? HistoryOf(PlotTraits plot) => demand.Estimate(plot);
 
     private ((double Low, double Likely, double High) Growth, bool Learned, string Basis) GrowthFor(PlotTraits? plot, int stage)
     {
@@ -221,45 +186,11 @@ public sealed class EntryProjection
         return learned[stage] is { } all ? (all, true, "your logged periods") : (Guess[stage], false, string.Empty);
     }
 
-    private (double? Count, string Basis) Typical(PlotTraits? plot)
-    {
-        if (plot is null)
-        {
-            return (null, string.Empty);
-        }
-
-        if (placeFinals.TryGetValue(plot.Place, out var own) && own.Count > 0)
-        {
-            return (Median(own), own.Count == 1 ? "this plot's last period" : $"this plot's last {own.Count} periods");
-        }
-
-        if (kindFinals.TryGetValue(plot.Kind, out var similar) && similar.Count >= KindFinalsNeeded)
-        {
-            return (Median(similar), $"{similar.Count} similar plots");
-        }
-
-        return (null, string.Empty);
-    }
-
-    private static void Add<TKey>(Dictionary<TKey, List<int>> map, TKey key, int value)
-        where TKey : notnull
-    {
-        if (!map.TryGetValue(key, out var list))
-        {
-            list = [];
-            map[key] = list;
-        }
-
-        list.Add(value);
-    }
-
     private static (double Low, double Likely, double High) Quartiles(List<double> values)
     {
         var sorted = values.Order().ToList();
         return (Quantile(sorted, 0.25), Quantile(sorted, 0.5), Quantile(sorted, 0.75));
     }
-
-    private static double Median(List<int> values) => Quantile(values.Select(v => (double)v).Order().ToList(), 0.5);
 
     /// <summary>Gets the stage (0 to 4) of the entry period for a progress from 0 to 1.</summary>
     public static int Stage(double progress) => Math.Clamp((int)(progress * Stages), 0, Stages - 1);

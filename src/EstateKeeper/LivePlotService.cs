@@ -148,7 +148,7 @@ internal sealed class LivePlotService : IDisposable
         foreach (var seen in report.Accepted.Where(o => o.Phase == ObservedPhase.Entry && o.CycleStart == current.EntryStartsAt && o.IsUsable))
         {
             var progress = EntryProjection.Progress(current, seen.ObservedAt);
-            var traits = new PlotTraits(seen.World, seen.District, seen.Ward, seen.Plot, seen.Size, seen.Personal ?? false, seen.FreeCompany ?? false);
+            var traits = new PlotTraits(seen.World, seen.District, seen.Ward, seen.Plot, seen.Size, seen.Personal ?? false, seen.FreeCompany ?? false, seen.Price);
             if (projection.Project(seen.Entries, progress, traits) is not { } projected)
             {
                 continue;

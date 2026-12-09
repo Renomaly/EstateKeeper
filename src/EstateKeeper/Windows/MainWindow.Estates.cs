@@ -8,6 +8,7 @@ using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
+using EstateKeeper.Core.Prediction;
 using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
@@ -163,19 +164,30 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var demand = plugin.Store.Projection(DateTimeOffset.UtcNow).DemandFor(PlotTraits.Of(plot));
-        if (demand is not (Demand.Popular or Demand.Quiet))
+        var traits = PlotTraits.Of(plot);
+        var projection = plugin.Store.Projection(DateTimeOffset.UtcNow);
+        var popularity = projection.PopularityOf(traits);
+        var (label, colour, meaning) = popularity switch
+        {
+            Popularity.HighlySought => ("Highly sought", Theme.Results, "among the busiest tenth"),
+            Popularity.Popular => ("Popular", Theme.Results, "busier than most"),
+            Popularity.Quiet => ("Quiet", Theme.Entry, "quieter than most"),
+            Popularity.VeryQuiet => ("Very quiet", Theme.Entry, "among the quietest tenth"),
+            _ => (null, Theme.Muted, null),
+        };
+        if (label is null)
         {
             return;
         }
 
         ImGui.SameLine();
-        Widgets.Pill(demand == Demand.Popular ? "Popular" : "Quiet", demand == Demand.Popular ? Theme.Results : Theme.Entry);
+        Widgets.Pill(label, colour);
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(demand == Demand.Popular
-                ? "In past entry periods, this plot or plots like it (same district, size and buyers) ended with far more entries than most."
-                : "In past entry periods, this plot or plots like it (same district, size and buyers) ended with far fewer entries than most.");
+            var basis = projection.HistoryOf(traits)?.Basis;
+            ImGui.SetTooltip($"In past lotteries this plot has been {meaning} compared with other {plot.Size.ToString().ToLowerInvariant()} plots for the same buyers"
+                + (string.IsNullOrEmpty(basis) ? "." : $", judging from {basis}.")
+                + "\nThis is its history, not how busy the current lottery is.");
         }
     }
 

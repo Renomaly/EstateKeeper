@@ -143,8 +143,10 @@ public class PlanningTests
         var mist = new PlotTraits("Homeworld", ResidentialDistrict.Mist, 9, 9, PlotSize.Large, true, false);
         var goblet = new PlotTraits("Homeworld", ResidentialDistrict.Goblet, 9, 9, PlotSize.Small, true, false);
 
-        Assert.Equal(Demand.Popular, projection.DemandFor(mist));
-        Assert.Equal(Demand.Quiet, projection.DemandFor(goblet));
+        // Popularity compares like with like (large plots with large plots, small with small) and needs the plot's own history.
+        Assert.Equal(Prediction.Popularity.Unknown, projection.PopularityOf(mist));
+        Assert.Equal(Prediction.Popularity.Average, projection.PopularityOf(mist with { Ward = 3, Plot = 1 }));
+        Assert.Equal(Prediction.Popularity.Average, projection.PopularityOf(goblet with { Ward = 3, Plot = 1 }));
 
         // Same count early on, but the popular kind is expected to end far higher.
         var popular = projection.Project(3, 0.1, mist)!;

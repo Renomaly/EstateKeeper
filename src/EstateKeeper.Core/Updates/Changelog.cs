@@ -18,6 +18,8 @@ public static class Changelog
         new(3, new DateOnly(2026, 12, 9), "Budgets, furnishings and planning",
         [
             "Simpler tabs: Entries is now Lottery (entries, results, refunds and history), and Budget and Plan are joined in one Planner tab with Goals & budgets, Furnishings, Entry strategy and Relocation.",
+            "Smarter projected odds: EstateKeeper now learns from the plot itself, the same spot in other wards, similar plots, your world and your data centre, trusting each more as evidence builds up. Recent lotteries count for more, and one unusual lottery can't skew a plot.",
+            "Plots are tagged Highly sought, Popular, Quiet or Very quiet from their own history, compared only with plots of the same size and buyers.",
             "More trustworthy odds: entry counts are checked before they're kept. Counts from an earlier period, with no time, that go down, or off the lottery schedule are left out, and only final counts seen after entries close are learned from. Settings > Live data shows what the history holds.",
             "New Plots tab: your watchlist and the open plot browser now have their own tab, sorted by best odds, cheapest, newest or location, with projected odds at the close on every lottery plot.",
             "Right-click any plot to travel there in one click with Lifestream (which uses vnavmesh), or to copy its address.",
