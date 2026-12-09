@@ -64,6 +64,9 @@ public sealed class CycleOutcome
     /// <summary>Gets or sets the highest count seen during entries: the final count is at least this.</summary>
     public int? AtLeast { get; set; }
 
+    /// <summary>Gets or sets when this record's count was last seen. When two records cover the same period, the more recent one is kept.</summary>
+    public DateTimeOffset? SeenAt { get; set; }
+
     /// <summary>Gets or sets when the last entry-period count was seen.</summary>
     public DateTimeOffset? LastEntrySeenAt { get; set; }
 

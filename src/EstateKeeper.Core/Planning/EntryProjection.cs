@@ -73,7 +73,7 @@ public sealed class EntryProjection
         ArgumentNullException.ThrowIfNull(clock);
         if (shared is { Count: > 0 })
         {
-            history = new LotteryHistoryData { Observations = history.Observations, Outcomes = [.. history.Outcomes ?? [], .. shared], Predictions = history.Predictions };
+            history = new LotteryHistoryData { Observations = history.Observations, Outcomes = HistoryBundle.Merge(history.Outcomes ?? [], shared), Predictions = history.Predictions };
         }
 
         demand = new DemandModel(history, clock, now, settings);

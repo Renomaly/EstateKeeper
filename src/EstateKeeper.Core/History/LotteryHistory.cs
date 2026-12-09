@@ -177,6 +177,7 @@ public sealed class LotteryHistory
             FreeCompany = observations.Select(o => o.FreeCompany).LastOrDefault(s => s is not null),
             Price = observations.Select(o => o.Price).LastOrDefault(s => s is not null),
             CycleStart = cycle.EntryStartsAt,
+            SeenAt = latest.ObservedAt,
         };
 
         var entry = usable.Where(o => o.Phase == ObservedPhase.Entry).OrderBy(o => o.ObservedAt).ToList();

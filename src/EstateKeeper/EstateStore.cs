@@ -107,14 +107,14 @@ internal sealed class EstateStore
     /// <summary>Gets the past lotteries shipped with EstateKeeper, if any (empty until a history file is included).</summary>
     public IReadOnlyList<BundledLottery> Bundled { get; private set; } = [];
 
-    /// <summary>Gets the shipped lotteries as outcomes, minus periods the player recorded themselves.</summary>
+    /// <summary>Gets the shipped lotteries as outcomes (one per plot and period). Merged with the player's own records, most recent wins.</summary>
     public IReadOnlyCollection<CycleOutcome> SharedOutcomes
     {
         get
         {
             if (sharedOutcomes is null || sharedVersion != History.Version)
             {
-                sharedOutcomes = HistoryBundle.ToOutcomes(Bundled, History.Data, DataCenterOf);
+                sharedOutcomes = HistoryBundle.ToOutcomes(Bundled, DataCenterOf);
                 sharedVersion = History.Version;
             }
 

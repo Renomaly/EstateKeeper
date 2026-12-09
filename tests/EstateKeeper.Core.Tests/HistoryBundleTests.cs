@@ -21,7 +21,7 @@ public class HistoryBundleTests
     [Fact]
     public void RoundTripsAndSkipsBadLines()
     {
-        var rows = new[] { Row(33, 105), Row(33, 88, cyclesAgo: 2), Row(32, 0) with { Size = null, Personal = null, FreeCompany = null, Price = null } };
+        var rows = new[] { Row(33, 105), Row(33, 88, cyclesAgo: 2), Row(32, 0) with { Size = null, Personal = null, FreeCompany = null, Price = null }, Row(31, 7) with { SeenAt = Ago(1).AddDays(9) } };
         using var stream = new MemoryStream();
         HistoryBundle.Write(stream, rows);
         stream.Position = 0;
@@ -32,7 +32,7 @@ public class HistoryBundleTests
         using var messy = new MemoryStream();
         using (var gz = new GZipStream(messy, CompressionMode.Compress, leaveOpen: true))
         {
-            var text = "world,district,ward,plot,size,buyers,price,cycle_start,entries\nAdamantoise,Mist,1,1,S,P,3000000,2026-11-27T14:59Z,4\nAdamantoise,Nowhere,1,1,S,P,,2026-11-27T14:59Z,4\nAdamantoise,Mist,99,1,S,P,,2026-11-27T14:59Z,4\nAdamantoise,Mist,1,1,S,P,,yesterday,4\n";
+            var text = "world,district,ward,plot,size,buyers,price,cycle_start,entries,seen_at\nAdamantoise,Mist,1,1,S,P,3000000,2026-11-27T14:59Z,4,\nAdamantoise,Nowhere,1,1,S,P,,2026-11-27T14:59Z,4,\nAdamantoise,Mist,99,1,S,P,,2026-11-27T14:59Z,4,\nAdamantoise,Mist,1,1,S,P,,yesterday,4,\n";
             gz.Write(Encoding.UTF8.GetBytes(text));
         }
 
@@ -41,24 +41,43 @@ public class HistoryBundleTests
     }
 
     [Fact]
-    public void ThePlayersOwnRecordWins()
+    public void OnePeriodPerPlotAndTheMostRecentRecordWins()
     {
+        CycleOutcome Own(int cyclesAgo, OutcomeStatus status, int entries, int seenDaysIn) => new()
+        {
+            World = "Adamantoise", District = ResidentialDistrict.LavenderBeds, Ward = 9, Plot = 33, CycleStart = Ago(cyclesAgo), Status = status,
+            ConfirmedEntries = status == OutcomeStatus.Confirmed ? entries : null, AtLeast = entries, SeenAt = Ago(cyclesAgo).AddDays(seenDaysIn),
+        };
+
         var own = new LotteryHistoryData
         {
-            Outcomes = [new CycleOutcome { World = "Adamantoise", District = ResidentialDistrict.LavenderBeds, Ward = 9, Plot = 33, CycleStart = Ago(1), Status = OutcomeStatus.Confirmed, ConfirmedEntries = 110 }],
+            Outcomes =
+            [
+                Own(1, OutcomeStatus.Confirmed, 110, seenDaysIn: 7), // seen later than the shipped row: own wins
+                Own(2, OutcomeStatus.Partial, 60, seenDaysIn: 3),    // shipped final count seen later: shipped wins
+                Own(3, OutcomeStatus.Confirmed, 40, seenDaysIn: 6),  // shipped row has no time: a final count, tie goes to own
+            ],
         };
-        var shared = HistoryBundle.ToOutcomes([Row(33, 105), Row(33, 88, cyclesAgo: 2), Row(33, 88, cyclesAgo: 2)], own);
-        Assert.Equal(88, Assert.Single(shared).ConfirmedEntries); // own period kept, duplicate shipped row dropped
+        var shared = HistoryBundle.ToOutcomes(
+        [
+            Row(33, 105) with { SeenAt = Ago(1).AddDays(5) },
+            Row(33, 88, cyclesAgo: 2) with { SeenAt = Ago(2).AddDays(6) },
+            Row(33, 80, cyclesAgo: 2) with { SeenAt = Ago(2).AddDays(5) }, // older duplicate in the file
+            Row(33, 41, cyclesAgo: 3),
+            Row(33, 20, cyclesAgo: 4),
+        ]);
+        Assert.Equal(4, shared.Count);
 
         var periods = PlotHistory.For("adamantoise", ResidentialDistrict.LavenderBeds, 9, 33, own, shared);
-        Assert.Equal([(110, false), (88, true)], periods.Select(p => (p.Entries!.Value, p.Shared)));
-        Assert.True(periods[0].CycleStart > periods[1].CycleStart);
+        Assert.Equal([(110, true), (88, true), (40, true), (20, true)], periods.Select(p => (p.Entries!.Value, p.Final)));
+        Assert.Equal(periods.Count, periods.Select(p => p.CycleStart).Distinct().Count());
+        Assert.Equal(4, HistoryBundle.Merge(own.Outcomes, shared).Count);
     }
 
     [Fact]
     public void NewInstallsLearnFromShippedHistory()
     {
-        var shared = HistoryBundle.ToOutcomes(Enumerable.Range(1, 6).Select(c => Row(33, 100, cyclesAgo: c)), new LotteryHistoryData());
+        var shared = HistoryBundle.ToOutcomes(Enumerable.Range(1, 6).Select(c => Row(33, 100, cyclesAgo: c)));
         var plot = new PlotTraits("Adamantoise", ResidentialDistrict.LavenderBeds, 9, 33, PlotSize.Large, true, true, 47_500_000);
 
         var blank = new EntryProjection(new LotteryHistoryData(), Clock, Cycle.EndsAt);

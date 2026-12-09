@@ -16,13 +16,13 @@ namespace EstateKeeper.Core.History;
 /// <param name="Price">The price, if known.</param>
 /// <param name="CycleStart">When that period's entries opened (UTC).</param>
 /// <param name="Entries">The final entry count.</param>
-public sealed record BundledLottery(string World, ResidentialDistrict District, int Ward, int Plot, PlotSize? Size, bool? Personal, bool? FreeCompany, long? Price, DateTimeOffset CycleStart, int Entries);
+public sealed record BundledLottery(string World, ResidentialDistrict District, int Ward, int Plot, PlotSize? Size, bool? Personal, bool? FreeCompany, long? Price, DateTimeOffset CycleStart, int Entries, DateTimeOffset? SeenAt = null);
 
 /// <summary>
 /// Past lottery results shipped with EstateKeeper, so new installs don't start from nothing. A gzipped CSV:
 /// world,district,ward,plot,size,buyers,price,cycle_start,entries — district by name (Mist, LavenderBeds, ...),
 /// size S/M/L, buyers P (private), F (Free Company) or PF, cycle_start as yyyy-MM-dd'T'HH:mm'Z'. Only final counts.
-/// Kept apart from the player's own save file; the player's own record of a period always wins.
+/// Kept apart from the player's own save file; for each period the most recently seen record is used.
 /// </summary>
 public static class HistoryBundle
 {
@@ -40,7 +40,7 @@ public static class HistoryBundle
         return rows.Where(r => r.CycleStart >= cutoff);
     }
 
-    private const string Header = "world,district,ward,plot,size,buyers,price,cycle_start,entries";
+    private const string Header = "world,district,ward,plot,size,buyers,price,cycle_start,entries,seen_at";
 
     /// <summary>Writes rows as a gzipped CSV.</summary>
     public static void Write(Stream stream, IEnumerable<BundledLottery> rows)
@@ -57,7 +57,8 @@ public static class HistoryBundle
                 r.World, r.District, r.Ward.ToString(CultureInfo.InvariantCulture), r.Plot.ToString(CultureInfo.InvariantCulture), size, buyers,
                 r.Price?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                 r.CycleStart.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture),
-                r.Entries.ToString(CultureInfo.InvariantCulture)));
+                r.Entries.ToString(CultureInfo.InvariantCulture),
+                r.SeenAt?.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture) ?? string.Empty));
         }
     }
 
@@ -75,7 +76,7 @@ public static class HistoryBundle
         while (reader.ReadLine() is { } line)
         {
             var f = line.Split(',');
-            if (f.Length != 9
+            if (f.Length != 10
                 || f[0].Length == 0
                 || !Enum.TryParse<ResidentialDistrict>(f[1], out var district) || !Enum.IsDefined(district)
                 || !int.TryParse(f[2], NumberStyles.None, CultureInfo.InvariantCulture, out var ward) || ward is < 1 or > HousingInfo.Wards
@@ -90,18 +91,17 @@ public static class HistoryBundle
             bool? personal = f[5].Length == 0 ? null : f[5].Contains('P', StringComparison.Ordinal);
             bool? fc = f[5].Length == 0 ? null : f[5].Contains('F', StringComparison.Ordinal);
             long? price = long.TryParse(f[6], NumberStyles.None, CultureInfo.InvariantCulture, out var p) ? p : null;
-            rows.Add(new BundledLottery(f[0], district, ward, plot, size, personal, fc, price, start.ToUniversalTime(), entries));
+            DateTimeOffset? seen = DateTimeOffset.TryParseExact(f[9], "yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at.ToUniversalTime() : null;
+            rows.Add(new BundledLottery(f[0], district, ward, plot, size, personal, fc, price, start.ToUniversalTime(), entries, seen));
         }
 
         return rows;
     }
 
     /// <summary>Turns bundled rows into confirmed outcomes for learning, leaving out periods the player recorded themselves.</summary>
-    public static List<CycleOutcome> ToOutcomes(IEnumerable<BundledLottery> rows, LotteryHistoryData own, Func<string, string?>? dataCenterOf = null)
+    public static List<CycleOutcome> ToOutcomes(IEnumerable<BundledLottery> rows, Func<string, string?>? dataCenterOf = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        ArgumentNullException.ThrowIfNull(own);
-        var mine = (own.Outcomes ?? []).Where(o => o.Status == OutcomeStatus.Confirmed).Select(o => o.Key).ToHashSet();
         return rows
             .Select(r => new CycleOutcome
             {
@@ -117,17 +117,50 @@ public static class HistoryBundle
                 CycleStart = r.CycleStart,
                 Status = OutcomeStatus.Confirmed,
                 ConfirmedEntries = r.Entries,
+                AtLeast = r.Entries,
+                SeenAt = r.SeenAt,
             })
-            .Where(o => !mine.Contains(o.Key))
             .GroupBy(o => o.Key)
-            .Select(g => g.First())
+            .Select(g => g.Aggregate(Newer))
             .ToList();
+    }
+
+    /// <summary>
+    /// Combines the player's own records with shipped history so each plot has one record per lottery period:
+    /// whichever was seen most recently. If either has no time, a final count beats a partial one, then the player's own.
+    /// </summary>
+    public static List<CycleOutcome> Merge(IEnumerable<CycleOutcome> own, IEnumerable<CycleOutcome> shared)
+    {
+        ArgumentNullException.ThrowIfNull(own);
+        ArgumentNullException.ThrowIfNull(shared);
+        var byKey = new Dictionary<PlotCycleKey, CycleOutcome>();
+        foreach (var o in own.Concat(shared))
+        {
+            byKey[o.Key] = byKey.TryGetValue(o.Key, out var kept) ? Newer(kept, o) : o;
+        }
+
+        return [.. byKey.Values];
+    }
+
+    /// <summary>Picks the more recent of two records for the same period; <paramref name="first"/> wins ties.</summary>
+    public static CycleOutcome Newer(CycleOutcome first, CycleOutcome second)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        if (first.SeenAt is { } a && second.SeenAt is { } b && a != b)
+        {
+            return b > a ? second : first;
+        }
+
+        var firstFinal = first.Status == OutcomeStatus.Confirmed;
+        var secondFinal = second.Status == OutcomeStatus.Confirmed;
+        return secondFinal && !firstFinal ? second : first;
     }
 
     /// <summary>Turns the player's own confirmed outcomes into bundle rows (to build or check a bundle).</summary>
     public static IEnumerable<BundledLottery> FromOutcomes(IEnumerable<CycleOutcome> outcomes) =>
         outcomes.Where(o => o.Status == OutcomeStatus.Confirmed && o.ConfirmedEntries is not null)
-            .Select(o => new BundledLottery(o.World, o.District, o.Ward, o.Plot, o.Size, o.Personal, o.FreeCompany, o.Price, o.CycleStart, o.ConfirmedEntries!.Value));
+            .Select(o => new BundledLottery(o.World, o.District, o.Ward, o.Plot, o.Size, o.Personal, o.FreeCompany, o.Price, o.CycleStart, o.ConfirmedEntries!.Value, o.SeenAt));
 }
 
 /// <summary>One period in a plot's lottery history, for display.</summary>
@@ -146,18 +179,12 @@ public static class PlotHistory
         ArgumentNullException.ThrowIfNull(own);
         ArgumentNullException.ThrowIfNull(shared);
         bool Here(CycleOutcome o) => o.World.Equals(world, StringComparison.OrdinalIgnoreCase) && o.District == district && o.Ward == ward && o.Plot == plot;
-        var periods = new Dictionary<DateTimeOffset, PlotPeriod>();
-        foreach (var o in (own.Outcomes ?? []).Where(Here))
+        var sharedHere = shared.Where(Here).ToHashSet();
+        var periods = HistoryBundle.Merge((own.Outcomes ?? []).Where(Here), sharedHere).Select(o =>
         {
             var final = o.Status == OutcomeStatus.Confirmed;
-            periods[o.CycleStart.ToUniversalTime()] = new PlotPeriod(o.CycleStart, final ? o.ConfirmedEntries : o.AtLeast ?? o.EstimatedEntries, final, false);
-        }
-
-        foreach (var o in shared.Where(Here))
-        {
-            periods.TryAdd(o.CycleStart.ToUniversalTime(), new PlotPeriod(o.CycleStart, o.ConfirmedEntries, true, true));
-        }
-
-        return periods.Values.OrderByDescending(p => p.CycleStart).ToList();
+            return new PlotPeriod(o.CycleStart, final ? o.ConfirmedEntries : o.AtLeast ?? o.EstimatedEntries, final, sharedHere.Contains(o));
+        });
+        return periods.OrderByDescending(p => p.CycleStart).ToList();
     }
 }
