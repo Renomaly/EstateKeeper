@@ -318,7 +318,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Right-click menu on a plot row: travel there with Lifestream, or copy its address.</summary>
-    private static void PlotMenu(string id, string world, ResidentialDistrict district, int ward, int plot, string label)
+    private void PlotMenu(string id, string world, ResidentialDistrict district, int ward, int plot, string label)
     {
         if (ImGui.IsItemHovered())
         {
@@ -361,6 +361,12 @@ internal sealed partial class MainWindow
             {
                 ImGui.SetTooltip("Install Lifestream (and vnavmesh) to travel to plots in one click.");
             }
+        }
+
+        if (ImGui.MenuItem("Lottery history"))
+        {
+            historyPlot = (world, district, ward, plot, label);
+            openHistory = true;
         }
 
         if (ImGui.MenuItem("Copy address"))

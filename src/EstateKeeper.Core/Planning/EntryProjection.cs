@@ -62,10 +62,20 @@ public sealed class EntryProjection
     private readonly DemandModel demand;
 
     /// <summary>Learns growth from finished entry periods in <paramref name="history"/>.</summary>
-    public EntryProjection(LotteryHistoryData history, LotteryClock clock, DateTimeOffset now, PredictionSettings? settings = null)
+    /// <param name="history">The player's own history.</param>
+    /// <param name="clock">The lottery clock.</param>
+    /// <param name="now">Now.</param>
+    /// <param name="settings">Model settings, or null for the defaults.</param>
+    /// <param name="shared">Past lotteries shipped with EstateKeeper (see <see cref="HistoryBundle"/>), learned from like the player's own.</param>
+    public EntryProjection(LotteryHistoryData history, LotteryClock clock, DateTimeOffset now, PredictionSettings? settings = null, IReadOnlyCollection<CycleOutcome>? shared = null)
     {
         ArgumentNullException.ThrowIfNull(history);
         ArgumentNullException.ThrowIfNull(clock);
+        if (shared is { Count: > 0 })
+        {
+            history = new LotteryHistoryData { Observations = history.Observations, Outcomes = [.. history.Outcomes ?? [], .. shared], Predictions = history.Predictions };
+        }
+
         demand = new DemandModel(history, clock, now, settings);
         var samples = Enumerable.Range(0, Stages).Select(_ => new List<double>()).ToArray();
         var kindSamples = new Dictionary<(ResidentialDistrict, PlotSize?, bool, bool), List<double>[]>();

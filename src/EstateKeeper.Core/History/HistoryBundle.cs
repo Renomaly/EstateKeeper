@@ -1,0 +1,152 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text;
+using EstateKeeper.Core.Housing;
+
+namespace EstateKeeper.Core.History;
+
+/// <summary>One past lottery for one plot, as shipped with EstateKeeper.</summary>
+/// <param name="World">The world.</param>
+/// <param name="District">The district.</param>
+/// <param name="Ward">The ward, 1-based.</param>
+/// <param name="Plot">The plot, 1-based.</param>
+/// <param name="Size">The plot size, if known.</param>
+/// <param name="Personal">Whether private buyers could enter, if known.</param>
+/// <param name="FreeCompany">Whether Free Companies could enter, if known.</param>
+/// <param name="Price">The price, if known.</param>
+/// <param name="CycleStart">When that period's entries opened (UTC).</param>
+/// <param name="Entries">The final entry count.</param>
+public sealed record BundledLottery(string World, ResidentialDistrict District, int Ward, int Plot, PlotSize? Size, bool? Personal, bool? FreeCompany, long? Price, DateTimeOffset CycleStart, int Entries);
+
+/// <summary>
+/// Past lottery results shipped with EstateKeeper, so new installs don't start from nothing. A gzipped CSV:
+/// world,district,ward,plot,size,buyers,price,cycle_start,entries — district by name (Mist, LavenderBeds, ...),
+/// size S/M/L, buyers P (private), F (Free Company) or PF, cycle_start as yyyy-MM-dd'T'HH:mm'Z'. Only final counts.
+/// Kept apart from the player's own save file; the player's own record of a period always wins.
+/// </summary>
+public static class HistoryBundle
+{
+    /// <summary>The file name inside the plugin folder.</summary>
+    public const string FileName = "lottery-history.csv.gz";
+
+    private const string Header = "world,district,ward,plot,size,buyers,price,cycle_start,entries";
+
+    /// <summary>Writes rows as a gzipped CSV.</summary>
+    public static void Write(Stream stream, IEnumerable<BundledLottery> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        using var gzip = new GZipStream(stream, CompressionLevel.SmallestSize, leaveOpen: true);
+        using var writer = new StreamWriter(gzip, new UTF8Encoding(false));
+        writer.WriteLine(Header);
+        foreach (var r in rows.OrderBy(r => r.World, StringComparer.Ordinal).ThenBy(r => r.District).ThenBy(r => r.Ward).ThenBy(r => r.Plot).ThenBy(r => r.CycleStart))
+        {
+            var size = r.Size switch { PlotSize.Small => "S", PlotSize.Medium => "M", PlotSize.Large => "L", _ => string.Empty };
+            var buyers = (r.Personal == true ? "P" : string.Empty) + (r.FreeCompany == true ? "F" : string.Empty);
+            writer.WriteLine(string.Join(',',
+                r.World, r.District, r.Ward.ToString(CultureInfo.InvariantCulture), r.Plot.ToString(CultureInfo.InvariantCulture), size, buyers,
+                r.Price?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+                r.CycleStart.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture),
+                r.Entries.ToString(CultureInfo.InvariantCulture)));
+        }
+    }
+
+    /// <summary>Reads a bundle. Bad lines are skipped, never guessed at.</summary>
+    public static List<BundledLottery> Read(Stream stream)
+    {
+        using var gzip = new GZipStream(stream, CompressionMode.Decompress, leaveOpen: true);
+        using var reader = new StreamReader(gzip, Encoding.UTF8);
+        var rows = new List<BundledLottery>();
+        if (reader.ReadLine() != Header)
+        {
+            return rows;
+        }
+
+        while (reader.ReadLine() is { } line)
+        {
+            var f = line.Split(',');
+            if (f.Length != 9
+                || f[0].Length == 0
+                || !Enum.TryParse<ResidentialDistrict>(f[1], out var district) || !Enum.IsDefined(district)
+                || !int.TryParse(f[2], NumberStyles.None, CultureInfo.InvariantCulture, out var ward) || ward is < 1 or > HousingInfo.Wards
+                || !int.TryParse(f[3], NumberStyles.None, CultureInfo.InvariantCulture, out var plot) || plot is < 1 or > HousingInfo.PlotsPerWard
+                || !DateTimeOffset.TryParseExact(f[7], "yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var start)
+                || !int.TryParse(f[8], NumberStyles.None, CultureInfo.InvariantCulture, out var entries))
+            {
+                continue;
+            }
+
+            PlotSize? size = f[4] switch { "S" => PlotSize.Small, "M" => PlotSize.Medium, "L" => PlotSize.Large, _ => null };
+            bool? personal = f[5].Length == 0 ? null : f[5].Contains('P', StringComparison.Ordinal);
+            bool? fc = f[5].Length == 0 ? null : f[5].Contains('F', StringComparison.Ordinal);
+            long? price = long.TryParse(f[6], NumberStyles.None, CultureInfo.InvariantCulture, out var p) ? p : null;
+            rows.Add(new BundledLottery(f[0], district, ward, plot, size, personal, fc, price, start.ToUniversalTime(), entries));
+        }
+
+        return rows;
+    }
+
+    /// <summary>Turns bundled rows into confirmed outcomes for learning, leaving out periods the player recorded themselves.</summary>
+    public static List<CycleOutcome> ToOutcomes(IEnumerable<BundledLottery> rows, LotteryHistoryData own, Func<string, string?>? dataCenterOf = null)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(own);
+        var mine = (own.Outcomes ?? []).Where(o => o.Status == OutcomeStatus.Confirmed).Select(o => o.Key).ToHashSet();
+        return rows
+            .Select(r => new CycleOutcome
+            {
+                World = r.World,
+                DataCenter = dataCenterOf?.Invoke(r.World),
+                District = r.District,
+                Ward = r.Ward,
+                Plot = r.Plot,
+                Size = r.Size,
+                Personal = r.Personal,
+                FreeCompany = r.FreeCompany,
+                Price = r.Price,
+                CycleStart = r.CycleStart,
+                Status = OutcomeStatus.Confirmed,
+                ConfirmedEntries = r.Entries,
+            })
+            .Where(o => !mine.Contains(o.Key))
+            .GroupBy(o => o.Key)
+            .Select(g => g.First())
+            .ToList();
+    }
+
+    /// <summary>Turns the player's own confirmed outcomes into bundle rows (to build or check a bundle).</summary>
+    public static IEnumerable<BundledLottery> FromOutcomes(IEnumerable<CycleOutcome> outcomes) =>
+        outcomes.Where(o => o.Status == OutcomeStatus.Confirmed && o.ConfirmedEntries is not null)
+            .Select(o => new BundledLottery(o.World, o.District, o.Ward, o.Plot, o.Size, o.Personal, o.FreeCompany, o.Price, o.CycleStart, o.ConfirmedEntries!.Value));
+}
+
+/// <summary>One period in a plot's lottery history, for display.</summary>
+/// <param name="CycleStart">When that period's entries opened.</param>
+/// <param name="Entries">The final count, or the last count seen, or null.</param>
+/// <param name="Final">Whether <paramref name="Entries"/> is the confirmed final count.</param>
+/// <param name="Shared">Whether it came from the history shipped with EstateKeeper rather than the player's own.</param>
+public sealed record PlotPeriod(DateTimeOffset CycleStart, int? Entries, bool Final, bool Shared);
+
+/// <summary>A plot's past lotteries, newest first, from the player's own history and the shipped history.</summary>
+public static class PlotHistory
+{
+    /// <summary>Gets every known period for one plot.</summary>
+    public static List<PlotPeriod> For(string world, ResidentialDistrict district, int ward, int plot, LotteryHistoryData own, IEnumerable<CycleOutcome> shared)
+    {
+        ArgumentNullException.ThrowIfNull(own);
+        ArgumentNullException.ThrowIfNull(shared);
+        bool Here(CycleOutcome o) => o.World.Equals(world, StringComparison.OrdinalIgnoreCase) && o.District == district && o.Ward == ward && o.Plot == plot;
+        var periods = new Dictionary<DateTimeOffset, PlotPeriod>();
+        foreach (var o in (own.Outcomes ?? []).Where(Here))
+        {
+            var final = o.Status == OutcomeStatus.Confirmed;
+            periods[o.CycleStart.ToUniversalTime()] = new PlotPeriod(o.CycleStart, final ? o.ConfirmedEntries : o.AtLeast ?? o.EstimatedEntries, final, false);
+        }
+
+        foreach (var o in shared.Where(Here))
+        {
+            periods.TryAdd(o.CycleStart.ToUniversalTime(), new PlotPeriod(o.CycleStart, o.ConfirmedEntries, true, true));
+        }
+
+        return periods.Values.OrderByDescending(p => p.CycleStart).ToList();
+    }
+}

@@ -101,11 +101,54 @@ internal sealed class EstateStore
     public LotteryHistory History { get; }
 
     /// <summary>Gets projections learned from <see cref="History"/>, rebuilt when it grows.</summary>
+    private List<CycleOutcome>? sharedOutcomes;
+    private int sharedVersion = -1;
+
+    /// <summary>Gets the past lotteries shipped with EstateKeeper, if any (empty until a history file is included).</summary>
+    public IReadOnlyList<BundledLottery> Bundled { get; private set; } = [];
+
+    /// <summary>Gets the shipped lotteries as outcomes, minus periods the player recorded themselves.</summary>
+    public IReadOnlyCollection<CycleOutcome> SharedOutcomes
+    {
+        get
+        {
+            if (sharedOutcomes is null || sharedVersion != History.Version)
+            {
+                sharedOutcomes = HistoryBundle.ToOutcomes(Bundled, History.Data, DataCenterOf);
+                sharedVersion = History.Version;
+            }
+
+            return sharedOutcomes;
+        }
+    }
+
+    /// <summary>Gets a world's data centre, for the shipped history. Set by the plugin.</summary>
+    public Func<string, string?>? DataCenterOf { get; set; }
+
+    /// <summary>Loads the history file shipped in the plugin folder, if there is one.</summary>
+    public void LoadBundle(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                using var stream = File.OpenRead(path);
+                Bundled = HistoryBundle.Read(stream);
+                sharedOutcomes = null;
+                Plugin.Log.Information($"Loaded {Bundled.Count} past lotteries shipped with EstateKeeper.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Plugin.Log.Warning($"Couldn't read the shipped lottery history: {ex.GetType().Name}");
+        }
+    }
+
     public EntryProjection Projection(DateTimeOffset now)
     {
         if (projection is null || projectionVersion != History.Version || now - projectionAt > TimeSpan.FromHours(1))
         {
-            projection = new EntryProjection(History.Data, Clock, now);
+            projection = new EntryProjection(History.Data, Clock, now, shared: SharedOutcomes);
             projectionVersion = History.Version;
             projectionAt = now;
         }

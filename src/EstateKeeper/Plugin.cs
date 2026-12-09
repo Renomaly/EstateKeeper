@@ -39,6 +39,11 @@ public sealed class Plugin : IDalamudPlugin
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         Store = new EstateStore(PluginInterface.GetPluginConfigDirectory());
+        Store.DataCenterOf = world => Worlds.DataCenterOf(world) is { Length: > 0 } dc ? dc : null;
+        if (PluginInterface.AssemblyLocation.Directory is { } folder)
+        {
+            Store.LoadBundle(Path.Combine(folder.FullName, "history", Core.History.HistoryBundle.FileName));
+        }
         notifier = new DeadlineNotifier(Store, Configuration);
         Fonts = new Fonts();
         placards = new PlacardWatcher(this);

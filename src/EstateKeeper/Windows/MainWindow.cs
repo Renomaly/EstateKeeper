@@ -78,6 +78,8 @@ internal sealed partial class MainWindow : Window
             case 4: DrawPlanner(now, state); break;
             default: DrawSchedule(now); break;
         }
+
+        DrawPlotHistory(now);
     }
 
     private static string LongLocal(DateTimeOffset instant)
