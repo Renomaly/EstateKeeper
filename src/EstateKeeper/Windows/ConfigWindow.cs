@@ -255,7 +255,11 @@ internal sealed class ConfigWindow : Window
         var installed = Plugin.PluginInterface.InstalledPlugins.ToList();
         foreach (var (name, internalName, why) in Recommended)
         {
-            var plugin = installed.FirstOrDefault(p => p.InternalName.Equals(internalName, StringComparison.OrdinalIgnoreCase));
+            // Match the display name too: a plugin's internal name isn't always what its author calls it.
+            var plugin = installed
+                .Where(p => p.InternalName.Equals(internalName, StringComparison.OrdinalIgnoreCase) || p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(p => p.IsLoaded)
+                .FirstOrDefault();
             var gap = 18 * ImGuiHelpers.GlobalScale;
             // Every state uses the same size so the buttons line up down the list.
             var buttonWidth = new[] { "Install", "Installed", "Enable" }.Max(l => ImGui.CalcTextSize(l).X) + (ImGui.GetStyle().FramePadding.X * 4);
