@@ -106,7 +106,7 @@ internal sealed partial class MainWindow
         var candidates = plugin.Store.Data.LiveWorlds
             .SelectMany(w => w.Plots)
             .Where(p => p.IsLottery && p.Phase is LottoPhase.Entry or LottoPhase.Unknown && p.Entries is not null && filter.Matches(p))
-            .Select(p => new PlanCandidate(p, projection.Project(p.Entries!.Value, progress)?.Likely ?? Math.Max(1, p.Entries!.Value)))
+            .Select(p => new PlanCandidate(p, projection.Project(p.Entries!.Value, progress, PlotTraits.Of(p))?.Likely ?? Math.Max(1, p.Entries!.Value)))
             .ToList();
 
         ImGuiHelpers.ScaledDummy(4f);
@@ -136,7 +136,7 @@ internal sealed partial class MainWindow
             ImGui.BeginGroup();
             ImGui.TextColored(Theme.Text, $"{entry.Character.Name} → {entry.Plot.Label}");
             var count = entry.Plot.Entries ?? 0;
-            var projected = projection.Project(count, progress);
+            var projected = projection.Project(count, progress, PlotTraits.Of(entry.Plot));
             var projectedText = projected is null ? string.Empty : $" · about {projected.Likely} at the close";
             ImGui.TextColored(Theme.Faint, $"{entry.Plot.World} · {entry.Plot.Size} · {Gil.Full(entry.Plot.Price)} · {count} {(count == 1 ? "entry" : "entries")}{CountAge(entry.Plot)}{projectedText}");
             ImGui.EndGroup();

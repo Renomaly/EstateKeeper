@@ -28,6 +28,15 @@ public sealed class EntrySnapshot
     /// <summary>Gets or sets the entry count.</summary>
     public int Entries { get; set; }
 
+    /// <summary>Gets or sets the plot's size, or null in snapshots logged before sizes were kept.</summary>
+    public PlotSize? Size { get; set; }
+
+    /// <summary>Gets or sets whether individuals may buy the plot, or null if not logged.</summary>
+    public bool? Personal { get; set; }
+
+    /// <summary>Gets or sets whether free companies may buy the plot, or null if not logged.</summary>
+    public bool? FreeCompany { get; set; }
+
     /// <summary>Gets a value indicating whether this is the given plot.</summary>
     public bool IsAt(string world, ResidentialDistrict district, int ward, int plot) =>
         string.Equals(World, world, StringComparison.OrdinalIgnoreCase) && District == district && Ward == ward && Plot == plot;
@@ -95,6 +104,9 @@ public sealed class EntryHistory
                 CycleStart = state.Cycle.EntryStartsAt,
                 At = at,
                 Entries = entries,
+                Size = plot.Size,
+                Personal = plot.AllowsPersonal,
+                FreeCompany = plot.AllowsFreeCompany,
             });
             added++;
         }

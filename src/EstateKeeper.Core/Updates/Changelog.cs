@@ -24,7 +24,7 @@ public static class Changelog
             "Alerts you missed while logged out are shown when you next log in, once per deadline.",
             "New Plan tab: the entry planner suggests which plot each of your characters should enter for the best chance that at least one wins, within the gil you want to deposit.",
             "The planner warns when one service account would try for more than one private house on the same world, or already owns one there. Free Company houses are counted separately, and moving a house is planned as a relocation.",
-            "Projected odds: entry counts are estimated for when entries close, and get more accurate as EstateKeeper sees more entry periods.",
+            "Projected odds: entry counts are estimated for when entries close. They get more accurate with every entry period, learning how busy each plot and each kind of plot (district, size and buyers) gets, and plots that draw a crowd or stay quiet are marked Popular or Quiet.",
             "Relocation planner: what moving a house costs after the refund, and which furnishings wouldn't come along.",
             "New Budget tab: see the gil on each character and their retainers, read automatically. Open a summoning bell to include retainers.",
             "Set savings goals for a plot or an apartment. Pick the plot size and one of its five prices, and the construction permit is added for you.",

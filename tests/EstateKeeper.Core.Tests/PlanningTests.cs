@@ -151,6 +151,43 @@ public class PlanningTests
     }
 
     [Fact]
+    public void LearnsWhichKindsOfPlotsAreSoughtAfter()
+    {
+        var history = new List<EntrySnapshot>();
+        void Finished(ResidentialDistrict district, int plot, PlotSize size, int early, int final)
+        {
+            history.Add(new EntrySnapshot { World = "Homeworld", District = district, Ward = 1, Plot = plot, CycleStart = Cycle.EntryStartsAt, At = Cycle.EntryStartsAt.AddHours(6), Entries = early, Size = size, Personal = true, FreeCompany = false });
+            history.Add(new EntrySnapshot { World = "Homeworld", District = district, Ward = 1, Plot = plot, CycleStart = Cycle.EntryStartsAt, At = Cycle.ResultsStartAt.AddHours(-2), Entries = final, Size = size, Personal = true, FreeCompany = false });
+        }
+
+        for (var i = 1; i <= 6; i++)
+        {
+            Finished(ResidentialDistrict.Mist, i, PlotSize.Large, 10, 40);
+            Finished(ResidentialDistrict.Goblet, i, PlotSize.Small, 2, 4);
+        }
+
+        var projection = new EntryProjection(history, Clock, Cycle.EndsAt);
+        var mist = new PlotTraits("Homeworld", ResidentialDistrict.Mist, 9, 9, PlotSize.Large, true, false);
+        var goblet = new PlotTraits("Homeworld", ResidentialDistrict.Goblet, 9, 9, PlotSize.Small, true, false);
+
+        Assert.Equal(Demand.Popular, projection.DemandFor(mist));
+        Assert.Equal(Demand.Quiet, projection.DemandFor(goblet));
+
+        // Same count early on, but the popular kind is expected to end far higher.
+        var popular = projection.Project(3, 0.1, mist)!;
+        var quiet = projection.Project(3, 0.1, goblet)!;
+        Assert.True(popular.Likely > quiet.Likely * 2, $"{popular.Likely} vs {quiet.Likely}");
+        Assert.Contains("similar plots", popular.Basis, StringComparison.Ordinal);
+
+        // A plot seen before uses its own history first.
+        var known = new PlotTraits("Homeworld", ResidentialDistrict.Mist, 1, 1, PlotSize.Large, true, false);
+        Assert.Contains("this plot", projection.Project(3, 0.1, known)!.Basis, StringComparison.Ordinal);
+
+        // Nobody has entered yet, but plots like this usually draw a crowd.
+        Assert.True(projection.Project(0, 0.2, mist)!.Likely > 10);
+    }
+
+    [Fact]
     public void RelocationCostsAndItemLimits()
     {
         var cost = RelocationMath.Cost(new RelocationPlan

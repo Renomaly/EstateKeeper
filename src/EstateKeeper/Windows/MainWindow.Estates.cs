@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
@@ -80,6 +81,11 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         ImGui.BeginGroup();
         ImGui.TextColored(Theme.Text, plot.Label);
+        if (live is not null)
+        {
+            DemandPill(live);
+        }
+
         var buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
         {
             (true, true) => "Personal or Free Company",
@@ -146,11 +152,35 @@ internal sealed partial class MainWindow
         };
     }
 
+    /// <summary>"Popular" or "Quiet" when past entry periods show plots like this one end with clearly more or fewer entries.</summary>
+    private void DemandPill(LivePlot plot)
+    {
+        if (!plot.IsLottery)
+        {
+            return;
+        }
+
+        var demand = plugin.Store.Projection(DateTimeOffset.UtcNow).DemandFor(PlotTraits.Of(plot));
+        if (demand is not (Demand.Popular or Demand.Quiet))
+        {
+            return;
+        }
+
+        ImGui.SameLine();
+        Widgets.Pill(demand == Demand.Popular ? "Popular" : "Quiet", demand == Demand.Popular ? Theme.Results : Theme.Entry);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(demand == Demand.Popular
+                ? "In past entry periods, this plot or plots like it (same district, size and buyers) ended with far more entries than most."
+                : "In past entry periods, this plot or plots like it (same district, size and buyers) ended with far fewer entries than most.");
+        }
+    }
+
     /// <summary>The plot's current odds, plus the projected odds at the close while entries are open.</summary>
     private string OddsLine(LivePlot live)
     {
         var line = LiveSummary(live, includesYou: false);
-        return live is { IsLottery: true, Phase: LottoPhase.Entry, Entries: { } n } && ProjectedOddsText(n, includesYou: false) is { } projected
+        return live is { IsLottery: true, Phase: LottoPhase.Entry, Entries: { } n } && ProjectedOddsText(n, includesYou: false, live) is { } projected
             ? $"{line} · {projected}"
             : line;
     }
@@ -226,6 +256,8 @@ internal sealed partial class MainWindow
             ImGui.SameLine();
             Widgets.Pill("New", Theme.Accent);
         }
+
+        DemandPill(plot);
 
         var buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
         {

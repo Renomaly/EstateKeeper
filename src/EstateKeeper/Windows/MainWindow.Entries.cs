@@ -131,29 +131,30 @@ internal sealed partial class MainWindow
         }
 
         var line = $"{n} {(n == 1 ? "entry" : "entries")}{CountAge(live)} · {WinOdds.Describe(n, includesYou: true)}";
-        return ProjectedOddsText(n, includesYou: true) is { } projected ? $"{line} · {projected}" : line;
+        return ProjectedOddsText(n, includesYou: true, live) is { } projected ? $"{line} · {projected}" : line;
     }
 
     /// <summary>Describes the odds when entries close, such as "likely 1 in 20 to 30 at the close", or null outside entry periods.</summary>
-    private string? ProjectedOddsText(int entries, bool includesYou)
+    private string? ProjectedOddsText(int entries, bool includesYou, LivePlot? plot = null)
     {
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
         if (state.Phase != LotteryPhase.Entry
-            || plugin.Store.Projection(now).Project(entries, EntryProjection.Progress(state.Cycle, now)) is not { } projected)
+            || plugin.Store.Projection(now).Project(entries, EntryProjection.Progress(state.Cycle, now), plot is null ? null : PlotTraits.Of(plot)) is not { } projected)
         {
             return null;
         }
 
         var extra = includesYou ? 0 : 1;
+        var basis = projected.Basis.Length > 0 ? $" (from {projected.Basis})" : string.Empty;
         if (projected.High + extra <= 1)
         {
-            return "likely uncontested";
+            return "likely uncontested" + basis;
         }
 
         var low = Math.Max(1, projected.Low + extra);
         var high = Math.Max(1, projected.High + extra);
-        return low == high ? $"likely 1 in {low} at the close" : $"likely 1 in {low} to {high} at the close";
+        return (low == high ? $"likely 1 in {low} at the close" : $"likely 1 in {low} to {high} at the close") + basis;
     }
 
     private static string ActionLabel(EntryOutcome outcome) => outcome switch
