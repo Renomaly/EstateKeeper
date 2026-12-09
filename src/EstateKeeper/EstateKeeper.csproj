@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>0.1.0.0</Version>
+    <!-- Plugin manifest fields, read by DalamudPackager. -->
+    <Author>Renomaly</Author>
+    <Name>EstateKeeper</Name>
+    <Punchline>Plan housing lotteries, bids and estate upkeep across all your characters.</Punchline>
+    <Description>Tracks lottery deadlines, entries across your characters, claim and demolition reminders, housing budgets and furnishing wishlists. Plot availability comes from PaissaDB, the service behind PaissaHouse.</Description>
+    <RepoUrl>https://github.com/Renomaly/EstateKeeper</RepoUrl>
+    <Tags>housing;lottery;estate;planner</Tags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EstateKeeper.Core\EstateKeeper.Core.csproj" />
+  </ItemGroup>
+</Project>

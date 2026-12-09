@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EstateKeeper.Core/EstateKeeper.Core.csproj" />
+    <Project Path="src/EstateKeeper/EstateKeeper.csproj">
+      <Platform Project="x64" />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EstateKeeper.Core.Tests/EstateKeeper.Core.Tests.csproj" />
+  </Folder>
+</Solution>
