@@ -55,6 +55,8 @@ internal sealed partial class MainWindow
             return;
         }
 
+        DrawEntryRecord(all);
+
         foreach (var group in all.GroupBy(e => e.CycleStart))
         {
             var cycle = plugin.Store.Clock.CycleAt(group.Key);
@@ -67,6 +69,51 @@ internal sealed partial class MainWindow
 
             ImGuiHelpers.ScaledDummy(4f);
         }
+    }
+
+    private void DrawEntryRecord(IReadOnlyList<LotteryEntry> all)
+    {
+        var record = EntryRecord.Of(all);
+        if (record.Decided == 0)
+        {
+            return;
+        }
+
+        Widgets.Eyebrow("Your lottery record");
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var width = (ImGui.GetContentRegionAvail().X - (spacing * 3)) / 4;
+        Widgets.StatTile("##record-won", width, "Successful", record.Won.ToString(), Theme.Entry, () => plugin.Fonts.Stat);
+        ImGui.SameLine();
+        Widgets.StatTile("##record-lost", width, "Unsuccessful", record.Lost.ToString(), Theme.Text, () => plugin.Fonts.Stat);
+        ImGui.SameLine();
+        Widgets.StatTile("##record-rate", width, "Win rate", $"{record.WinRate:P0}", Theme.Text, () => plugin.Fonts.Stat);
+        ImGui.SameLine();
+        Widgets.StatTile("##record-waiting", width, "Awaiting results", record.Pending.ToString(), Theme.Muted, () => plugin.Fonts.Stat);
+
+        if (record.LossStreak >= 2)
+        {
+            ImGui.TextColored(Theme.Muted, $"{record.LossStreak} unsuccessful in a row since your last win.");
+        }
+
+        var byCharacter = all.GroupBy(e => e.CharacterId).ToList();
+        if (byCharacter.Count > 1)
+        {
+            foreach (var group in byCharacter)
+            {
+                var r = EntryRecord.Of(group);
+                if (r.Decided == 0)
+                {
+                    continue;
+                }
+
+                var name = plugin.Store.Characters.Find(group.Key)?.Name ?? "Unknown character";
+                ImGui.TextColored(Theme.Text, name);
+                ImGui.SameLine();
+                ImGui.TextColored(Theme.Muted, $"{r.Won} successful · {r.Lost} unsuccessful · {r.WinRate:P0} win rate");
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(6f);
     }
 
     private void DrawEntryRow(LotteryEntry entry)
