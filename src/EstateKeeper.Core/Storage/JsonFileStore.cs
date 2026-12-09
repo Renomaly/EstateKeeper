@@ -60,6 +60,24 @@ public sealed class JsonFileStore<T>
         return new LoadResult(new T(), backup);
     }
 
+    /// <summary>Copies the stored file aside as "&lt;file&gt;.&lt;label&gt;.bak", once per label. Does nothing when there is no file.</summary>
+    public string? Backup(string label)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(label);
+        if (!File.Exists(Path))
+        {
+            return null;
+        }
+
+        var backup = $"{Path}.{label}.bak";
+        if (!File.Exists(backup))
+        {
+            File.Copy(Path, backup);
+        }
+
+        return backup;
+    }
+
     /// <summary>Saves the document by writing a temporary file and replacing the original.</summary>
     public void Save(T value)
     {

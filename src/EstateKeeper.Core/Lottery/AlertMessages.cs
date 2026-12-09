@@ -10,6 +10,8 @@ public static class AlertMessages
     {
         DeadlineKind.EntryCloses => "Lottery entries closing",
         DeadlineKind.ResultsClose => "Lottery results closing",
+        DeadlineKind.EntryOpens => "Lottery entries are open",
+        DeadlineKind.ResultsOpen => "Lottery results are in",
         _ => "Lottery deadline",
     };
 
@@ -27,6 +29,10 @@ public static class AlertMessages
                 $"Entries close in {lead} ({when}). Place any remaining entries before then.",
             DeadlineKind.ResultsClose =>
                 $"Results close in {lead} ({when}). Winners must claim their plot by then or forfeit it with a 50% fee.",
+            DeadlineKind.EntryOpens =>
+                $"A new entry period began {when}. Entries are open for 5 days.",
+            DeadlineKind.ResultsOpen =>
+                $"The results period began {when}. Check your placards: winners have 4 days to claim, and losing entries can be refunded.",
             _ => $"Deadline in {lead} ({when}).",
         };
     }

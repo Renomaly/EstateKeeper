@@ -8,8 +8,12 @@ Status: in development (milestone 1: foundation).
 
 ## What works now
 
-- `/estate` opens the main window. A status card shows the current lottery phase, a live countdown, the deadline in your local time and progress through the phase. Tabs list the upcoming schedule and your characters, grouped by account label.
-- `/estate config`, or the cog button, opens settings. The tabs are Alerts (a day or an hour before each deadline, in chat or as a pop-up), Worlds (a searchable picker grouped by data center), Characters (account labels) and Schedule.
+- `/estate` opens the dashboard. The lottery countdown sits at the top, with three tiles below it: active entries, gil deposited and items that need attention. Four tabs follow:
+  - **Overview**: what needs doing now (check results, claim a win, collect a refund), this cycle's entries, the next phase and your characters.
+  - **Entries**: record an entry after placing it at a placard, then mark it won or lost, claimed or missed, and refunded. EstateKeeper enforces one entry per character per cycle and tracks the claim deadline and the 90-day refund window.
+  - **Estates**: placeholder for the ownership update (demolition timers).
+  - **Schedule**: each lottery cycle shows its entry and results periods side by side, with a copy-deadline button. The number of cycles shown is configurable.
+- `/estate config` or the cog button opens settings: alerts, worlds, account labels and the schedule.
 - Characters are remembered when you log in with them.
 
 ## Layout

@@ -1,0 +1,145 @@
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Housing;
+using Xunit;
+
+namespace EstateKeeper.Core.Tests;
+
+public class EstateBookTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 6, 0, 0, TimeSpan.Zero);
+
+    private static Estate House(ulong owner = 1, EstateKind kind = EstateKind.PersonalHouse) => new()
+    {
+        Kind = kind,
+        OwnerCharacterId = owner,
+        World = "Adamantoise",
+        District = ResidentialDistrict.Mist,
+        Ward = 12,
+        Plot = 19,
+    };
+
+    [Fact]
+    public void AddingStartsTheVisitClock()
+    {
+        var book = new EstateBook([]);
+        var house = book.Add(House(), Now);
+
+        Assert.Equal(Now, house.LastVisitAt);
+        Assert.Equal(Now.AddDays(45), house.DemolitionAt);
+    }
+
+    [Fact]
+    public void RejectsDuplicatesAndASecondPersonalHouse()
+    {
+        var book = new EstateBook([]);
+        book.Add(House(), Now);
+
+        Assert.Throws<InvalidOperationException>(() => book.Add(House(), Now));
+        var elsewhere = House();
+        elsewhere.Plot = 20;
+        Assert.Throws<InvalidOperationException>(() => book.Add(elsewhere, Now));
+        elsewhere.OwnerCharacterId = 2;
+        book.Add(elsewhere, Now);
+    }
+
+    [Fact]
+    public void OwnersVisitResetsAPersonalHouse()
+    {
+        var book = new EstateBook([]);
+        var house = book.Add(House(owner: 1), Now);
+
+        Assert.Null(book.RecordVisit(new HouseVisit(2, "Adamantoise", ResidentialDistrict.Mist, 12, 19), Now.AddDays(10)));
+        Assert.Equal(Now, house.LastVisitAt);
+
+        Assert.Same(house, book.RecordVisit(new HouseVisit(1, "adamantoise", ResidentialDistrict.Mist, 12, 19), Now.AddDays(10)));
+        Assert.Equal(Now.AddDays(10), house.LastVisitAt);
+    }
+
+    [Fact]
+    public void AnyCharacterResetsAFreeCompanyHouse()
+    {
+        var book = new EstateBook([]);
+        var house = book.Add(House(owner: 1, kind: EstateKind.FreeCompanyHouse), Now);
+
+        Assert.Same(house, book.RecordVisit(new HouseVisit(7, "Adamantoise", ResidentialDistrict.Mist, 12, 19), Now.AddDays(3)));
+    }
+
+    [Fact]
+    public void ApartmentsAreNeverDemolishedOrWarned()
+    {
+        var book = new EstateBook([]);
+        var flat = House(kind: EstateKind.Apartment);
+        flat.Room = 42;
+        book.Add(flat, Now);
+
+        Assert.False(flat.CanBeDemolished);
+        Assert.Empty(book.DueWarnings(Now, Now.AddDays(44.5)));
+        Assert.Equal("Mist, Ward 12, Apartment 42", flat.Label);
+    }
+
+    [Fact]
+    public void WarnsAt30_40_44DaysButOnlyTheLatestAfterABreak()
+    {
+        var book = new EstateBook([]);
+        book.Add(House(), Now);
+
+        var at30 = Assert.Single(book.DueWarnings(Now.AddDays(29), Now.AddDays(31)));
+        Assert.Equal(30, at30.Days);
+
+        var afterBreak = Assert.Single(book.DueWarnings(Now.AddDays(1), Now.AddDays(44.5)));
+        Assert.Equal(44, afterBreak.Days);
+
+        Assert.Empty(book.DueWarnings(Now.AddDays(45), Now.AddDays(60)));
+    }
+
+    [Fact]
+    public void ChoresAreDueOnTheirInterval()
+    {
+        var chore = new Chore { Title = "Tend the garden", Every = TimeSpan.FromDays(1), Remind = true };
+        Assert.True(chore.IsDue(Now));
+
+        chore.LastDoneAt = Now;
+        Assert.False(chore.IsDue(Now.AddHours(23)));
+        Assert.True(chore.IsDue(Now.AddHours(24)));
+
+        var book = new EstateBook([]);
+        var house = book.Add(House(), Now);
+        house.Chores.Add(chore);
+        Assert.Single(book.DueChores(Now.AddHours(23), Now.AddHours(25)));
+        Assert.Empty(book.DueChores(Now.AddHours(25), Now.AddHours(26)));
+    }
+}
+
+public class EstateBookObserveTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 6, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void AddsOnceAndFollowsARelocation()
+    {
+        var book = new EstateBook([]);
+        var first = new HouseAddress(73, ResidentialDistrict.Mist, 12, 19, 0, false, false);
+
+        var (house, isNew) = book.Observe(1, EstateKind.PersonalHouse, "Adamantoise", first, Now);
+        Assert.True(isNew);
+        Assert.False(book.Observe(1, EstateKind.PersonalHouse, "Adamantoise", first, Now.AddDays(1)).IsNew);
+
+        var moved = first with { District = ResidentialDistrict.Shirogane, Ward = 4, Plot = 2 };
+        var (same, movedIsNew) = book.Observe(1, EstateKind.PersonalHouse, "Adamantoise", moved, Now.AddDays(2));
+        Assert.False(movedIsNew);
+        Assert.Same(house, same);
+        Assert.Equal("Shirogane, Ward 4, Plot 2", same.Label);
+        Assert.Equal(Now, same.LastVisitAt);
+    }
+
+    [Fact]
+    public void FreeCompanyHouseIsSharedAcrossCharacters()
+    {
+        var book = new EstateBook([]);
+        var fc = new HouseAddress(73, ResidentialDistrict.Goblet, 1, 1, 0, false, false);
+
+        Assert.True(book.Observe(1, EstateKind.FreeCompanyHouse, "Adamantoise", fc, Now).IsNew);
+        Assert.False(book.Observe(2, EstateKind.FreeCompanyHouse, "Adamantoise", fc, Now).IsNew);
+        Assert.Single(book.All);
+    }
+}

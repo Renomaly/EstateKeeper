@@ -1,6 +1,14 @@
 using EstateKeeper.Core.Characters;
+using EstateKeeper.Core.Entries;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.History;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Storage;
+using EstateKeeper.Core.Watchlist;
+using EstateKeeper.Core.Money;
 
 namespace EstateKeeper;
 
@@ -21,15 +29,98 @@ internal sealed class EstateStore
         }
 
         Data = result.Value;
-        Characters = new CharacterRegistry(Data.Characters);
+        Characters = new CharacterRegistry(Data.Characters ??= []);
         Clock = new LotteryClock(Data.LotteryAnchor);
+
+        // Bring older files up to date. The original is copied aside first, so a failed migration loses nothing.
+        var before = Data.SchemaVersion;
+        if (before != EstateData.CurrentSchemaVersion || Data.EntryHistory is { Count: > 0 })
+        {
+            file.Backup($"v{before}");
+        }
+
+        var migration = DataMigrations.Migrate(Data, Clock);
+        if (migration.IsNewerThanSupported)
+        {
+            Plugin.Log.Warning($"Saved data comes from a newer EstateKeeper (schema {migration.FromVersion}); a copy was kept before saving.");
+        }
+        else if (migration.Changed)
+        {
+            Plugin.Log.Information($"Saved data migrated from schema {migration.FromVersion} to {migration.ToVersion}: {migration.ObservationsMigrated} entry counts kept, {migration.ObservationsDropped} dropped.");
+        }
+        Entries = new EntryLedger(Data.Entries, Clock);
+        Watchlist = new PlotWatchlist(Data.Watchlist ??= []);
+        Data.LiveWorlds ??= [];
+        Estates = new EstateBook(Data.Estates ??= []);
+        Data.PlotFilter ??= new PlotFilter();
+        Data.Gil ??= [];
+        Data.Budgets ??= [];
+        Data.Wishlist ??= [];
+        foreach (var goal in Data.Budgets)
+        {
+            goal.Districts ??= [];
+            goal.World ??= string.Empty;
+            goal.Lines ??= [];
+        }
+
+        // Wishlist items from before housing goals belong to the first goal.
+        HousingGoals.AdoptLooseItems(Data.Budgets, Data.Wishlist);
+        History = new LotteryHistory(Data.LotteryHistory ??= new LotteryHistoryData());
+        var cleaned = History.Sanitize();
+        if (cleaned.InvalidRemoved + cleaned.DuplicatesRemoved > 0)
+        {
+            Plugin.Log.Information($"Lottery history cleaned: {cleaned.InvalidRemoved} invalid and {cleaned.DuplicatesRemoved} duplicate records removed.");
+        }
+
+        if (migration.Changed)
+        {
+            History.RefreshOutcomes(Clock, DateTimeOffset.UtcNow);
+            Save();
+        }
+        Data.Relocations ??= [];
+        Data.PlanFilter ??= new PlotFilter { Buyer = BuyerFilter.Personal };
     }
+
+    private EntryProjection? projection;
+    private int projectionVersion = -1;
+    private DateTimeOffset projectionAt;
 
     public EstateData Data { get; }
 
     public CharacterRegistry Characters { get; }
 
     public LotteryClock Clock { get; }
+
+    public EntryLedger Entries { get; }
+
+    public PlotWatchlist Watchlist { get; }
+
+    public EstateBook Estates { get; }
+
+    /// <summary>Gets entry counts logged during entry periods.</summary>
+    public LotteryHistory History { get; }
+
+    /// <summary>Gets projections learned from <see cref="History"/>, rebuilt when it grows.</summary>
+    public EntryProjection Projection(DateTimeOffset now)
+    {
+        if (projection is null || projectionVersion != History.Version || now - projectionAt > TimeSpan.FromHours(1))
+        {
+            projection = new EntryProjection(History.Data, Clock, now);
+            projectionVersion = History.Version;
+            projectionAt = now;
+        }
+
+        return projection;
+    }
+
+    /// <summary>Finds a plot in the last PaissaDB data, if that world has been fetched.</summary>
+    public LivePlot? FindLive(string world, ResidentialDistrict district, int ward, int plot) =>
+        Data.LiveWorlds.FirstOrDefault(w => w.World.Equals(world, StringComparison.OrdinalIgnoreCase))?
+            .Plots.FirstOrDefault(p => p.IsAt(world, district, ward, plot));
+
+    /// <summary>Gets the last fetched data for a world, if any.</summary>
+    public LiveWorld? LiveWorld(string world) =>
+        Data.LiveWorlds.FirstOrDefault(w => w.World.Equals(world, StringComparison.OrdinalIgnoreCase));
 
     public void Save()
     {

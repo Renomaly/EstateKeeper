@@ -1,7 +1,10 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Housing;
 
 namespace EstateKeeper.Windows;
 
@@ -24,6 +27,95 @@ internal static class Widgets
         ImGui.Dummy(size);
     }
 
+    /// <summary>Draws a status label with the same size and rounding as a button, text centred.</summary>
+    public static void Tag(string text, Vector4 color, Vector2 size)
+    {
+        var pos = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(pos, pos + size, U32(Theme.WithAlpha(color, 0.16f)), ImGui.GetStyle().FrameRounding);
+        draw.AddText(pos + ((size - ImGui.CalcTextSize(text)) / 2), U32(color), text);
+        ImGui.Dummy(size);
+    }
+
+    /// <summary>
+    /// Draws a square icon button exactly one frame height wide, so layouts that reserve
+    /// <see cref="ImGui.GetFrameHeight"/> for it never cut it off.
+    /// </summary>
+    public static bool IconButton(string id, FontAwesomeIcon icon)
+    {
+        var size = new Vector2(ImGui.GetFrameHeight());
+        using var font = ImRaii.PushFont(UiBuilder.IconFont);
+        return ImGui.Button($"{icon.ToIconString()}{id}", size);
+    }
+
+    /// <summary>
+    /// Edits a gil amount in whole gil, with thousands separators added as the player types
+    /// ("47,500,000"). Anything that isn't a digit is ignored, so pasting "47.5M" style text is harmless.
+    /// </summary>
+    public static bool GilInput(string id, ref long gil, float width)
+    {
+        var text = gil.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        ImGui.SetNextItemWidth(width);
+        if (!ImGui.InputText(id, ref text, 20, ImGuiInputTextFlags.CallbackEdit, FormatGilWhileTyping))
+        {
+            return false;
+        }
+
+        var digits = new string(text.Where(char.IsAsciiDigit).ToArray());
+        gil = digits.Length == 0 ? 0 : long.TryParse(digits, out var parsed) ? Math.Min(parsed, 999_999_999_999) : gil;
+        return true;
+    }
+
+    /// <summary>Re-inserts the commas after each keystroke and keeps the cursor beside the same digit.</summary>
+    private static int FormatGilWhileTyping(scoped ref ImGuiInputTextCallbackData data)
+    {
+        if (data.EventFlag != ImGuiInputTextFlags.CallbackEdit)
+        {
+            return 0;
+        }
+
+        var text = System.Text.Encoding.UTF8.GetString(data.BufTextSpan);
+        var cursor = Math.Clamp(data.CursorPos, 0, text.Length);
+        var digitsBeforeCursor = text[..cursor].Count(char.IsAsciiDigit);
+        var allDigits = new string(text.Where(char.IsAsciiDigit).ToArray());
+        var digits = allDigits.TrimStart('0');
+        digitsBeforeCursor = Math.Max(0, digitsBeforeCursor - (allDigits.Length - digits.Length));
+        if (digits.Length == 0 && allDigits.Length > 0)
+        {
+            digits = "0";
+            digitsBeforeCursor = Math.Min(digitsBeforeCursor, 1);
+        }
+
+        if (digits.Length > 12)
+        {
+            digits = digits[..12];
+            digitsBeforeCursor = Math.Min(digitsBeforeCursor, 12);
+        }
+
+        var formatted = digits.Length == 0 ? string.Empty : long.Parse(digits, System.Globalization.CultureInfo.InvariantCulture).ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        if (formatted == text)
+        {
+            return 0;
+        }
+
+        // Put the cursor right after the same number of digits as before.
+        var position = 0;
+        for (var seen = 0; position < formatted.Length && seen < digitsBeforeCursor; position++)
+        {
+            if (char.IsAsciiDigit(formatted[position]))
+            {
+                seen++;
+            }
+        }
+
+        data.DeleteChars(0, data.BufTextLen);
+        data.InsertChars(0, formatted);
+        data.CursorPos = position;
+        data.SelectionStart = position;
+        data.SelectionEnd = position;
+        return 0;
+    }
+
     /// <summary>Gets the width <see cref="Pill"/> will take for <paramref name="text"/>.</summary>
     public static float PillWidth(string text) => ImGui.CalcTextSize(text).X + (18 * Scale);
 
@@ -40,6 +132,33 @@ internal static class Widgets
         if (fill > height)
         {
             draw.AddRectFilled(pos, pos + new Vector2(fill, height), U32(color), height / 2);
+        }
+
+        ImGui.Dummy(new Vector2(width, height));
+    }
+
+    /// <summary>Draws a bar split into two coloured parts in proportion to <paramref name="first"/> and <paramref name="second"/>.</summary>
+    public static void SplitBar(double first, double second, Vector4 firstColor, Vector4 secondColor)
+    {
+        var height = 8 * Scale;
+        var width = ImGui.GetContentRegionAvail().X;
+        var pos = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(pos, pos + new Vector2(width, height), U32(Theme.Surface3), height / 2);
+        var total = Math.Max(0, first) + Math.Max(0, second);
+        if (total > 0)
+        {
+            var split = (float)(Math.Max(0, first) / total) * width;
+            var gap = first > 0 && second > 0 ? 2 * Scale : 0;
+            if (split > 0)
+            {
+                draw.AddRectFilled(pos, pos + new Vector2(Math.Max(split - (gap / 2), height), height), U32(firstColor), height / 2);
+            }
+
+            if (split < width)
+            {
+                draw.AddRectFilled(pos + new Vector2(Math.Min(split + (gap / 2), width - height), 0), pos + new Vector2(width, height), U32(secondColor), height / 2);
+            }
         }
 
         ImGui.Dummy(new Vector2(width, height));
@@ -163,12 +282,12 @@ internal static class Widgets
     }
 
     /// <summary>Draws a rounded surface card of fixed height with inner padding on every side.</summary>
-    public static void Card(string id, float height, Action body, Vector4? background = null)
+    public static void Card(string id, float height, Action body, Vector4? background = null, bool scroll = true)
     {
-        var pad = new Vector2(16, 14) * Scale;
+        var pad = CardPadding;
 
         ImGui.PushStyleColor(ImGuiCol.ChildBg, background ?? Theme.Surface);
-        using var outer = ImRaii.Child(id, new Vector2(-1, height), false);
+        using var outer = ImRaii.Child(id, new Vector2(-1, height), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
         ImGui.PopStyleColor();
         if (!outer)
         {
@@ -176,10 +295,98 @@ internal static class Widgets
         }
 
         ImGui.SetCursorPos(pad);
-        using var inner = ImRaii.Child($"{id}-inner", new Vector2(ImGui.GetContentRegionAvail().X - pad.X, height - (pad.Y * 2)), false);
+        var flags = scroll ? ImGuiWindowFlags.None : ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+        using var inner = ImRaii.Child($"{id}-inner", new Vector2(ImGui.GetContentRegionAvail().X - pad.X, height - (pad.Y * 2)), false, flags);
         if (inner)
         {
             body();
+        }
+    }
+
+    /// <summary>Space between a card's edge and its content.</summary>
+    public static Vector2 CardPadding => new Vector2(16, 14) * Scale;
+
+    /// <summary>The card height that fits content of the given height without scrolling.</summary>
+    public static float CardHeightFor(float contentHeight) => contentHeight + (CardPadding.Y * 2) + (2 * Scale);
+
+    /// <summary>Draws a rounded square tile with a Font Awesome icon in the middle.</summary>
+    public static void IconTile(FontAwesomeIcon icon, Vector4 color)
+    {
+        var size = ImGui.GetFrameHeight() * 1.5f;
+        var pos = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(pos, pos + new Vector2(size, size), U32(Theme.WithAlpha(color, 0.18f)), 8 * Scale);
+
+        using (Plugin.PluginInterface.UiBuilder.IconFontHandle.Push())
+        {
+            var glyph = icon.ToIconString();
+            var glyphSize = ImGui.CalcTextSize(glyph);
+            draw.AddText(pos + ((new Vector2(size, size) - glyphSize) / 2), U32(color), glyph);
+        }
+
+        ImGui.Dummy(new Vector2(size, size));
+    }
+
+    /// <summary>Draws the district's picture in the same square as <see cref="IconTile"/>, with a tooltip naming it.</summary>
+    public static void DistrictTile(ResidentialDistrict district)
+    {
+        var size = ImGui.GetFrameHeight() * 1.5f;
+        var file = district switch
+        {
+            ResidentialDistrict.Mist => "mist",
+            ResidentialDistrict.LavenderBeds => "lavender-beds",
+            ResidentialDistrict.Goblet => "goblet",
+            ResidentialDistrict.Shirogane => "shirogane",
+            _ => "empyreum",
+        };
+        var path = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "images", "districts", file + ".png");
+        var wrap = Plugin.TextureProvider.GetFromFile(path).GetWrapOrDefault();
+        if (wrap is null)
+        {
+            IconTile(FontAwesomeIcon.MapMarkerAlt, Theme.Accent);
+            return;
+        }
+
+        var pos = ImGui.GetCursorScreenPos();
+        ImGui.GetWindowDrawList().AddImageRounded(wrap.Handle, pos, pos + new Vector2(size, size), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 8 * Scale);
+        ImGui.Dummy(new Vector2(size, size));
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(HousingInfo.Name(district));
+        }
+    }
+
+    /// <summary>Draws a filled rounded block with two lines of text, sized to <paramref name="size"/>.</summary>
+    public static void Block(Vector2 size, Vector4 color, string title, string detail)
+    {
+        var pos = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(pos, pos + size, U32(color), 6 * Scale);
+
+        var pad = new Vector2(10, 7) * Scale;
+        draw.AddText(pos + pad, U32(Theme.Text), title);
+        draw.AddText(pos + pad + new Vector2(0, ImGui.GetTextLineHeightWithSpacing()), U32(Theme.WithAlpha(Theme.Text, 0.85f)), detail);
+        ImGui.Dummy(size);
+    }
+
+    /// <summary>Draws a stat tile: a small label above a large value.</summary>
+    public static void StatTile(string id, float width, string label, string value, Vector4 valueColor, Func<IFontHandle> font)
+    {
+        var height = ImGui.GetTextLineHeight() * 3.6f;
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.Surface);
+        using var tile = ImRaii.Child(id, new Vector2(width, height), false);
+        ImGui.PopStyleColor();
+        if (!tile)
+        {
+            return;
+        }
+
+        ImGui.SetCursorPos(new Vector2(12, 8) * Scale);
+        ImGui.TextColored(Theme.Muted, label);
+        ImGui.SetCursorPosX(12 * Scale);
+        using (font().Push())
+        {
+            ImGui.TextColored(valueColor, value);
         }
     }
 

@@ -1,0 +1,86 @@
+namespace EstateKeeper.Core.Updates;
+
+/// <summary>One published update and what it brought.</summary>
+/// <param name="Release">Increases by one with every stable update; what the "what's new" window compares.</param>
+/// <param name="Date">When it was published.</param>
+/// <param name="Title">A short name for the update.</param>
+/// <param name="Changes">What changed, in plain words for players.</param>
+public sealed record ChangelogEntry(int Release, DateOnly Date, string Title, IReadOnlyList<string> Changes);
+
+/// <summary>
+/// The history of stable updates, newest first. Add an entry (with the next <see cref="ChangelogEntry.Release"/>)
+/// whenever a stable update is published, so players see it when they next open EstateKeeper.
+/// </summary>
+public static class Changelog
+{
+    public static IReadOnlyList<ChangelogEntry> Entries { get; } =
+    [
+        new(4, new DateOnly(2026, 12, 10), "Live plot data, the PaissaHouse way",
+        [
+            "Live plot data now stays connected to PaissaDB and receives changes as they happen, the way the PaissaHouse website does, instead of asking for whole worlds every few minutes. Counts update sooner and PaissaDB does far less work.",
+            "Live plot data is now always on, so open plots, entry counts and odds work straight away. There's no switch any more; Settings > Live data shows the connection and has a Reconnect button.",
+        ]),
+        new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
+        [
+            "A new Overview dashboard: what needs attention, your entries with deposit, participants and current and closing odds, your watchlist, housing goals, estates and the best plots for your goals.",
+            "The Overview puts what matters to you first: your houses and demolition timers if you own one, entries, plots and odds if you're house hunting. Use Customize to hide or reorder sections.",
+            "More room for each tab: the big countdown and summary tiles now only show on the Overview. Other tabs show the time left in the period pill at the top, and the header and tabs stay put while you scroll.",
+            "Simpler tabs: Entries is now Lottery (entries, results, refunds and history), and Budget and Plan are joined in one Housing Planner tab.",
+            "Housing goals: set a goal such as a personal medium house or a small FC house, and EstateKeeper works towards it with a Budget, Furnishings, Strategy and Relocation section. Have as many goals as you like.",
+            "A goal's size, ownership, districts and world are used everywhere: its recommended entries, its furnishings, and the Plots tab's \"Show plots for\" buttons, so you only enter them once.",
+            "Gil held in lottery deposits is now kept apart from gil you can spend. Budgets show Fully funded, Funded if lottery refunded or Insufficient funds, and how much is committed in lotteries.",
+            "Smarter projected odds: EstateKeeper now learns from the plot itself, the same spot in other wards, similar plots, your world and your data centre, trusting each more as evidence builds up. Recent lotteries count for more, and one unusual lottery can't skew a plot.",
+            "Plots are tagged Highly sought, Popular, Quiet or Very quiet from their own history, compared only with plots of the same size and buyers.",
+            "More trustworthy odds: entry counts are checked before they're kept. Counts from an earlier period, with no time, that go down, or off the lottery schedule are left out, and only final counts seen after entries close are learned from. Settings > Live data shows what the history holds.",
+            "New Plots tab: your watchlist and the open plot browser now have their own tab, sorted by best odds, cheapest, newest or location, with projected odds at the close on every lottery plot.",
+            "Right-click any plot to travel there in one click with Lifestream (which uses vnavmesh), or to copy its address.",
+            "New Privacy page in Settings: what EstateKeeper stores, what it reads from the game, and what it fetches from the internet.",
+            "Notification settings split by lottery entry, lottery results and property, with alerts when a period begins, a sound option, and \"only notify me about relevant lottery activity\".",
+            "Alerts you missed while logged out are shown when you next log in, once per deadline.",
+            "Entry strategy (in the Planner tab): the entry planner suggests which plot each of your characters should enter for the best chance that at least one wins, within the gil you want to deposit.",
+            "The planner warns when one service account would try for more than one private house on the same world, or already owns one there. Free Company houses are counted separately, and moving a house is planned as a relocation.",
+            "Projected odds: entry counts are estimated for when entries close. They get more accurate with every entry period, learning how busy each plot and each kind of plot (district, size and buyers) gets, and plots that draw a crowd or stay quiet are marked Popular or Quiet.",
+            "Relocation planner: what moving a house costs after the refund, and which furnishings wouldn't come along.",
+            "Goals & budgets (in the Planner tab): see the gil on each character and their retainers, read automatically. Open a summoning bell to include retainers.",
+            "Set savings goals for a plot or an apartment. Pick the plot size and one of its five prices, and the construction permit is added for you.",
+            "Lottery deposits you'll get back, extra costs and your furnishing wishlist all count towards a budget.",
+            "Furnishing wishlist: search any furnishing, click it to add it, and track how many you want and have.",
+            "Market board prices from Universalis for the world you pick (your home world by default), with the cheapest price elsewhere in your region.",
+            "Gil amounts are typed and shown in full, with commas added as you type.",
+            "Times show in your own local time, without a time zone label.",
+            "Tidier buttons in Recommended plugins, and icon buttons no longer get cut off.",
+        ]),
+        new(2, new DateOnly(2026, 12, 9), "Your estates",
+        [
+            "Tracks the houses, apartments and chambers your characters own, and when each was last visited.",
+            "Warnings at 30, 40 and 44 days without a visit, before a house can be demolished at 45.",
+            "Upkeep chores such as watering the garden, with reminders.",
+            "Recommended plugins in Settings, with buttons to install them.",
+        ]),
+        new(1, new DateOnly(2026, 12, 9), "First release",
+        [
+            "Lottery countdown with alerts before entries and results close.",
+            "Record lottery entries for all your characters, and see the full lottery schedule.",
+            "Reads For Sale placards: add a plot to your watchlist or record your entry in one click.",
+            "Reminders when results are in, before a won plot must be claimed, and before a refund expires.",
+        ]),
+    ];
+
+    /// <summary>Gets the newest release number.</summary>
+    public static int Latest => Entries.Max(e => e.Release);
+
+    /// <summary>Gets a short, stable key for one change line, so a line added to an update can be told apart from ones already seen.</summary>
+    public static string Key(string change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(change));
+        return Convert.ToHexString(hash, 0, 6);
+    }
+
+    /// <summary>Gets the keys of every change in the newest update.</summary>
+    public static IReadOnlyList<string> LatestKeys() => Entries.First(e => e.Release == Latest).Changes.Select(Key).ToList();
+
+    /// <summary>Gets the updates after <paramref name="lastSeen"/>, newest first.</summary>
+    public static IReadOnlyList<ChangelogEntry> Since(int lastSeen) =>
+        Entries.Where(e => e.Release > lastSeen).OrderByDescending(e => e.Release).ToList();
+}

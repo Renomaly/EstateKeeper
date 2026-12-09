@@ -1,0 +1,412 @@
+using System.Collections.Concurrent;
+using System.Net.Http;
+using System.Net.WebSockets;
+using System.Reflection;
+using System.Text;
+using EstateKeeper.Core.History;
+using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Planning;
+
+namespace EstateKeeper;
+
+/// <summary>
+/// Live open-plot data from PaissaDB, the service behind PaissaHouse. Off by default; nothing is ever uploaded.
+/// Follows the PaissaDB maintainer's guidance and the PaissaDB website's own client: connect to the websocket,
+/// load each watched world once, then apply the plot_open, plot_update and plot_sold events PaissaDB pushes.
+/// No polling. Reconnects like the website does (up to 5 quick tries, and not after a clean close unless the
+/// server is restarting); after that, "Reconnect" in Settings tries again.
+/// </summary>
+internal sealed class LivePlotService : IDisposable
+{
+    private static readonly Uri SocketUri = new("wss://paissadb.zhu.codes/ws");
+    private const int MaxReconnects = 5;
+    private const int MaxMessageBytes = 1 << 20;
+
+    // A world is only loaded again after a long disconnect, when events were missed, and never more often than this.
+    private static readonly TimeSpan ReloadAfterGap = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan MinReloadSpacing = TimeSpan.FromHours(6);
+
+    // Events are collected and written to the lottery history (and disk) in batches.
+    private static readonly TimeSpan FlushEvery = TimeSpan.FromMinutes(2);
+
+    private readonly Plugin plugin;
+    private readonly HttpClient http;
+    private readonly string userAgent;
+    private readonly ConcurrentQueue<string> inbox = new();
+    private readonly ConcurrentQueue<(string Name, LiveWorld? World, string? Error)> loaded = new();
+    private readonly Dictionary<string, DateTimeOffset> loadedAt = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> loading = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<LivePlot> pending = [];
+    private CancellationTokenSource? session;
+    private volatile int socketState; // 0 idle, 1 connecting, 2 connected
+    private int generation;
+    private volatile bool closedCleanly;
+    private int attempts;
+    private DateTimeOffset? nextAttempt = DateTimeOffset.MinValue;
+    private DateTimeOffset? disconnectedAt;
+    private DateTimeOffset lastFlush = DateTimeOffset.MinValue;
+    private bool gaveUp;
+
+    public LivePlotService(Plugin plugin)
+    {
+        this.plugin = plugin;
+        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0";
+        userAgent = $"EstateKeeper/{version} (+https://github.com/Renomaly/Renomaly-Plugins)";
+        http = new HttpClient { BaseAddress = new Uri("https://paissadb.zhu.codes/"), Timeout = TimeSpan.FromSeconds(20) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+    }
+
+    /// <summary>Gets the last error, or null while all is well.</summary>
+    public string? LastError { get; private set; }
+
+    /// <summary>Gets a value indicating whether it is connecting or loading a world.</summary>
+    public bool IsFetching => socketState == 1 || loading.Count > 0;
+
+    /// <summary>Gets a value indicating whether the websocket is connected.</summary>
+    public bool IsConnected => socketState == 2;
+
+    /// <summary>Gets a short status for Settings.</summary>
+    public string Status => socketState switch
+    {
+        2 => "Connected: updates arrive as PaissaDB receives them",
+        1 => "Connecting…",
+        _ => gaveUp ? "Disconnected" : "Not connected",
+    };
+
+    /// <summary>Gets what the last batch added to the lottery history.</summary>
+    public RecordReport? LastRecord { get; private set; }
+
+    /// <summary>Gets a value indicating whether "Reconnect" may be used.</summary>
+    public bool CanRefreshNow(DateTimeOffset now) => plugin.Configuration.LivePlotData && socketState == 0;
+
+    /// <summary>Connects now (after the player turns live data on, or presses Reconnect).</summary>
+    public void RefreshNow(DateTimeOffset now)
+    {
+        if (!plugin.Configuration.LivePlotData || socketState != 0)
+        {
+            return;
+        }
+
+        attempts = 0;
+        gaveUp = false;
+        nextAttempt = now;
+    }
+
+    /// <summary>Called every frame on the framework thread.</summary>
+    public void Tick(DateTimeOffset now, bool windowOpen)
+    {
+        if (!plugin.Configuration.LivePlotData)
+        {
+            Disconnect();
+            return;
+        }
+
+        if (socketState == 0)
+        {
+            OnDisconnected(now);
+        }
+
+        while (loaded.TryDequeue(out var result))
+        {
+            loading.Remove(result.Name);
+            ApplyLoaded(result.World, result.Error, now);
+        }
+
+        DrainEvents(now);
+
+        if (socketState == 2)
+        {
+            LoadWorldsAsNeeded(now);
+        }
+
+        if (pending.Count > 0 && now - lastFlush >= FlushEvery)
+        {
+            Flush(now);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (pending.Count > 0)
+        {
+            Flush(DateTimeOffset.UtcNow);
+        }
+
+        Disconnect();
+        http.Dispose();
+    }
+
+    private void Disconnect()
+    {
+        if (session is null)
+        {
+            return;
+        }
+
+        Interlocked.Increment(ref generation);
+        session.Cancel();
+        session.Dispose();
+        session = null;
+        socketState = 0;
+
+        // Turning live data back on connects straight away.
+        attempts = 0;
+        gaveUp = false;
+        nextAttempt = DateTimeOffset.MinValue;
+    }
+
+    // Decides whether and when to try again, the way the PaissaDB website does.
+    private void OnDisconnected(DateTimeOffset now)
+    {
+        if (session is not null)
+        {
+            // The connection just ended.
+            session.Dispose();
+            session = null;
+            disconnectedAt ??= now;
+            if (closedCleanly)
+            {
+                // PaissaDB closed the connection on purpose (other than a restart): don't hammer it.
+                gaveUp = true;
+                nextAttempt = null;
+                LastError = "PaissaDB closed the connection. Press Reconnect to try again.";
+                return;
+            }
+
+            attempts++;
+            if (attempts > MaxReconnects)
+            {
+                gaveUp = true;
+                nextAttempt = null;
+                LastError = "Couldn't stay connected to PaissaDB. Press Reconnect to try again.";
+                return;
+            }
+
+            nextAttempt = now + TimeSpan.FromMilliseconds((attempts * 1000) + Random.Shared.Next(0, 1000));
+        }
+
+        if (nextAttempt is { } at && now >= at)
+        {
+            nextAttempt = null;
+            Connect();
+        }
+    }
+
+    private void Connect()
+    {
+        session = new CancellationTokenSource();
+        var token = session.Token;
+        var mine = Interlocked.Increment(ref generation);
+        socketState = 1;
+        closedCleanly = false;
+        _ = Task.Run(() => RunSocket(mine, token), token);
+    }
+
+    private async Task RunSocket(int mine, CancellationToken token)
+    {
+        try
+        {
+            using var socket = new ClientWebSocket();
+            socket.Options.SetRequestHeader("User-Agent", userAgent);
+            socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
+            await socket.ConnectAsync(SocketUri, token).ConfigureAwait(false);
+            if (mine == Volatile.Read(ref generation))
+            {
+                socketState = 2;
+            }
+
+            var buffer = new byte[16 * 1024];
+            using var message = new MemoryStream();
+            while (!token.IsCancellationRequested && socket.State == WebSocketState.Open)
+            {
+                var result = await socket.ReceiveAsync(buffer, token).ConfigureAwait(false);
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    // 1012 means the server is restarting: reconnect. Any other clean close: stop.
+                    closedCleanly = result.CloseStatus is { } status && status != (WebSocketCloseStatus)1012;
+                    break;
+                }
+
+                message.Write(buffer, 0, result.Count);
+                if (message.Length > MaxMessageBytes)
+                {
+                    message.SetLength(0);
+                    continue;
+                }
+
+                if (result.EndOfMessage)
+                {
+                    if (result.MessageType == WebSocketMessageType.Text)
+                    {
+                        inbox.Enqueue(Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length));
+                    }
+
+                    message.SetLength(0);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex) when (ex is WebSocketException or HttpRequestException or IOException)
+        {
+            Plugin.Log.Warning($"PaissaDB connection ended: {ex.GetType().Name}");
+        }
+        finally
+        {
+            // Only the current connection may say it has ended.
+            if (mine == Volatile.Read(ref generation))
+            {
+                socketState = 0;
+            }
+        }
+    }
+
+    private void DrainEvents(DateTimeOffset now)
+    {
+        var stored = plugin.Store.Data.LiveWorlds;
+        while (inbox.TryDequeue(out var json))
+        {
+            if (PaissaFeed.Apply(stored, json, WatchedWorldName, now) is { Sold: false } change)
+            {
+                pending.Add(change.Plot);
+            }
+        }
+    }
+
+    // The watched world with this PaissaDB id (the game's world id), or null.
+    private string? WatchedWorldName(int id) =>
+        plugin.Configuration.WatchedWorlds.FirstOrDefault(name => plugin.Worlds.IdOf(name) == (uint)id);
+
+    private void LoadWorldsAsNeeded(DateTimeOffset now)
+    {
+        var stored = plugin.Store.Data.LiveWorlds;
+        stored.RemoveAll(w => !plugin.Configuration.WatchedWorlds.Contains(w.World, StringComparer.OrdinalIgnoreCase));
+
+        // Back after a long gap: events were missed, so worlds may be loaded again (rarely).
+        var gap = disconnectedAt is { } since ? now - since : TimeSpan.Zero;
+        disconnectedAt = null;
+        attempts = 0;
+        if (LastError is not null && LastError.StartsWith("Couldn't stay", StringComparison.Ordinal))
+        {
+            LastError = null;
+        }
+
+        foreach (var name in plugin.Configuration.WatchedWorlds)
+        {
+            var known = loadedAt.TryGetValue(name, out var at);
+            var stale = known && gap >= ReloadAfterGap && now - at >= MinReloadSpacing;
+            if ((known && !stale) || loading.Contains(name) || plugin.Worlds.IdOf(name) is not { } id)
+            {
+                continue;
+            }
+
+            loading.Add(name);
+            loadedAt[name] = now;
+            var token = session?.Token ?? CancellationToken.None;
+            _ = Task.Run(
+                async () =>
+                {
+                    try
+                    {
+                        var json = await http.GetStringAsync($"worlds/{id}", token).ConfigureAwait(false);
+                        loaded.Enqueue((name, PaissaMapping.ToLive(PaissaJson.ParseWorld(json), DateTimeOffset.UtcNow), null));
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        loaded.Enqueue((name, null, null));
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+                    {
+                        loaded.Enqueue((name, null, ex is HttpRequestException { StatusCode: { } code }
+                            ? $"PaissaDB answered {(int)code} for {name}"
+                            : $"Could not load {name} from PaissaDB ({ex.GetType().Name})"));
+                    }
+                },
+                token);
+        }
+    }
+
+    private void ApplyLoaded(LiveWorld? world, string? error, DateTimeOffset now)
+    {
+        if (error is not null)
+        {
+            LastError = error;
+            Plugin.Log.Warning(error);
+            return;
+        }
+
+        if (world is null)
+        {
+            return;
+        }
+
+        var stored = plugin.Store.Data.LiveWorlds;
+        var old = stored.FirstOrDefault(w => w.World.Equals(world.World, StringComparison.OrdinalIgnoreCase));
+        world.LastViewedAt = old?.LastViewedAt;
+        stored.RemoveAll(w => w.World.Equals(world.World, StringComparison.OrdinalIgnoreCase));
+        stored.Add(world);
+
+        if (ScheduleCheck.Suggest(world.Plots, plugin.Store.Clock, now) is { } moved && plugin.Store.Clock.Observe(moved.Phase, moved.EndsAt))
+        {
+            Plugin.Log.Information($"PaissaDB shows the lottery schedule has moved; the current phase now ends {moved.EndsAt:u}.");
+            plugin.Store.History.RefreshOutcomes(plugin.Store.Clock, now);
+        }
+
+        pending.AddRange(world.Plots);
+        Flush(now);
+    }
+
+    // Keeps validated entry counts so projected odds can learn, and saves, so the history survives restarts.
+    private void Flush(DateTimeOffset now)
+    {
+        lastFlush = now;
+        var plots = pending.ToList();
+        pending.Clear();
+        var report = plugin.Store.History.Record(plots, plugin.Store.Clock, now, plugin.Worlds.DataCenterOf);
+        LastRecord = report;
+        RecordPredictions(report, now);
+        plugin.Store.Save();
+    }
+
+    // Keeps the projection shown for each plot once per stage of the entry period, so it can be checked later.
+    private void RecordPredictions(RecordReport report, DateTimeOffset now)
+    {
+        var clock = plugin.Store.Clock;
+        var current = clock.CycleAt(now);
+        if (current.PhaseAt(now) != LotteryPhase.Entry)
+        {
+            return;
+        }
+
+        var projection = plugin.Store.Projection(now);
+        foreach (var seen in report.Accepted.Where(o => o.Phase == ObservedPhase.Entry && o.CycleStart == current.EntryStartsAt && o.IsUsable))
+        {
+            var progress = EntryProjection.Progress(current, seen.ObservedAt);
+            var traits = new PlotTraits(seen.World, seen.District, seen.Ward, seen.Plot, seen.Size, seen.Personal ?? false, seen.FreeCompany ?? false, seen.Price);
+            if (projection.Project(seen.Entries, progress, traits) is not { } projected)
+            {
+                continue;
+            }
+
+            plugin.Store.History.RecordPrediction(new PredictionRecord
+            {
+                World = seen.World,
+                District = seen.District,
+                Ward = seen.Ward,
+                Plot = seen.Plot,
+                CycleStart = seen.CycleStart,
+                MadeAt = now,
+                ModelVersion = EntryProjection.ModelVersion,
+                Stage = EntryProjection.Stage(progress),
+                Entries = seen.Entries,
+                ObservedAt = seen.ObservedAt,
+                Low = projected.Low,
+                Likely = projected.Likely,
+                High = projected.High,
+                Basis = projected.Basis,
+            });
+        }
+    }
+}

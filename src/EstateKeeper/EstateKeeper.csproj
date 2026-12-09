@@ -8,8 +8,16 @@
     <Punchline>Plan housing lotteries, bids and estate upkeep across all your characters.</Punchline>
     <Description>Tracks lottery deadlines, entries across your characters, claim and demolition reminders, housing budgets and furnishing wishlists. Plot availability comes from PaissaDB, the service behind PaissaHouse.</Description>
     <RepoUrl>https://github.com/Renomaly/EstateKeeper</RepoUrl>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Tags>housing;lottery;estate;planner</Tags>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Dalamud shows images/icon.png from the plugin folder in the installer. -->
+    <Content Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- District pictures for plot rows. -->
+    <Content Include="images\districts\*.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\EstateKeeper.Core\EstateKeeper.Core.csproj" />

@@ -1,0 +1,102 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace EstateKeeper.Core.Housing;
+
+/// <summary>What a plot's placard shows while the plot is for sale.</summary>
+/// <param name="District">The district.</param>
+/// <param name="Ward">The ward, 1 to 30.</param>
+/// <param name="Plot">The plot, 1 to 60.</param>
+/// <param name="Size">The plot size.</param>
+/// <param name="Price">The asking price in gil, which is the lottery deposit.</param>
+/// <param name="AllowsFreeCompany">Whether free companies may enter.</param>
+/// <param name="AllowsPersonal">Whether private buyers may enter.</param>
+public sealed record PlacardInfo(
+    ResidentialDistrict District,
+    int Ward,
+    int Plot,
+    PlotSize Size,
+    long Price,
+    bool AllowsFreeCompany,
+    bool AllowsPersonal)
+{
+    /// <summary>Gets a short label such as "The Lavender Beds, Ward 14, Plot 27".</summary>
+    public string Label => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}";
+
+    /// <summary>Gets the buyer type to record: personal when private buyers may enter, else Free Company.</summary>
+    public BuyerType DefaultBuyer => AllowsPersonal || !AllowsFreeCompany ? BuyerType.Personal : BuyerType.FreeCompany;
+}
+
+/// <summary>Reads plot details from the text of the game's placard window (English client).</summary>
+public static partial class PlacardReader
+{
+    private static readonly Dictionary<string, ResidentialDistrict> Districts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Mist"] = ResidentialDistrict.Mist,
+        ["The Lavender Beds"] = ResidentialDistrict.LavenderBeds,
+        ["Lavender Beds"] = ResidentialDistrict.LavenderBeds,
+        ["The Goblet"] = ResidentialDistrict.Goblet,
+        ["Goblet"] = ResidentialDistrict.Goblet,
+        ["Shirogane"] = ResidentialDistrict.Shirogane,
+        ["Empyreum"] = ResidentialDistrict.Empyreum,
+    };
+
+    /// <summary>Parses the placard's text lines. Returns null until the address and price have loaded.</summary>
+    public static PlacardInfo? Parse(IEnumerable<string> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+
+        (ResidentialDistrict District, int Ward, int Plot)? address = null;
+        PlotSize? size = null;
+        long? price = null;
+        bool freeCompany = false, personal = false;
+
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (line.Length == 0)
+            {
+                continue;
+            }
+
+            var match = AddressPattern().Match(line);
+            if (match.Success && Districts.TryGetValue(match.Groups["district"].Value.Trim(), out var district))
+            {
+                address = (district, int.Parse(match.Groups["ward"].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups["plot"].Value, CultureInfo.InvariantCulture));
+                continue;
+            }
+
+            if (Enum.TryParse<PlotSize>(line, ignoreCase: false, out var parsedSize) && Enum.IsDefined(parsedSize))
+            {
+                size = parsedSize;
+                continue;
+            }
+
+            var gil = PricePattern().Match(line);
+            if (gil.Success)
+            {
+                price = long.Parse(gil.Groups["amount"].Value.Replace(",", string.Empty, StringComparison.Ordinal), CultureInfo.InvariantCulture);
+                continue;
+            }
+
+            if (line.Contains("Available to", StringComparison.OrdinalIgnoreCase))
+            {
+                freeCompany |= line.Contains("free compan", StringComparison.OrdinalIgnoreCase);
+                personal |= line.Contains("private buyer", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        if (address is not { } a || price is not { } p || a.Ward is < 1 or > HousingInfo.Wards || a.Plot is < 1 or > HousingInfo.PlotsPerWard)
+        {
+            return null;
+        }
+
+        return new PlacardInfo(a.District, a.Ward, a.Plot, size ?? PlotSize.Small, p, freeCompany, personal);
+    }
+
+    [GeneratedRegex(@"^Plot (?<plot>\d+), (?<ward>\d+)(?:st|nd|rd|th) Ward(?: \(Subdivision\))?, (?<district>.+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex AddressPattern();
+
+    [GeneratedRegex(@"^(?<amount>\d{1,3}(?:,\d{3})*) Gil$", RegexOptions.CultureInvariant)]
+    private static partial Regex PricePattern();
+}

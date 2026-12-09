@@ -15,25 +15,62 @@ public sealed class Plugin : IDalamudPlugin
     private readonly WindowSystem windowSystem = new("EstateKeeper");
     private readonly MainWindow mainWindow;
     private readonly ConfigWindow configWindow;
+    private readonly WhatsNewWindow whatsNew;
+    private readonly PlacardPrompt placardPrompt;
     private readonly DeadlineNotifier notifier;
+    private readonly HousingCapture capture = new();
+    private readonly PlacardWatcher placards;
+    private readonly LivePlotService live;
+    private readonly EstateTracker estates;
+    private readonly GilWatcher gil;
+    private readonly PriceService prices;
+    private FurnitureCatalog? furniture;
     private ulong lastObservedContentId;
+    private WorldDirectory? worlds;
 
     /// <summary>Initializes a new instance of the <see cref="Plugin"/> class.</summary>
     public Plugin()
     {
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+
+        // The config loader adds saved worlds to the default list instead of replacing it, which could list a world twice.
+        Configuration.WatchedWorlds = Configuration.WatchedWorlds
+            .Where(w => !string.IsNullOrWhiteSpace(w))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         Store = new EstateStore(PluginInterface.GetPluginConfigDirectory());
         notifier = new DeadlineNotifier(Store, Configuration);
         Fonts = new Fonts();
+        placards = new PlacardWatcher(this);
+        live = new LivePlotService(this);
+        estates = new EstateTracker(this);
+        gil = new GilWatcher(this);
+        prices = new PriceService(this);
 
         mainWindow = new MainWindow(this);
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(configWindow);
+        whatsNew = new WhatsNewWindow(this);
+        windowSystem.AddWindow(whatsNew);
+        if (Configuration.SeenRelease is null)
+        {
+            // Someone updating from before the changelog existed sees the latest update; a new install doesn't.
+            var existingPlayer = Store.Data.Characters.Count > 0 || Store.Data.Entries.Count > 0;
+            Configuration.SeenRelease = existingPlayer ? Core.Updates.Changelog.Latest - 1 : Core.Updates.Changelog.Latest;
+            if (!existingPlayer)
+            {
+                Configuration.SeenChanges = [.. Core.Updates.Changelog.LatestKeys()];
+            }
+
+            SaveConfiguration();
+        }
+        placardPrompt = new PlacardPrompt(this);
+        windowSystem.AddWindow(placardPrompt);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings.",
+            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing.",
         });
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
@@ -51,6 +88,10 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IFramework Framework { get; private set; } = null!;
     [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
     [PluginService] internal static INotificationManager NotificationManager { get; private set; } = null!;
+    [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
+    [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
 
     internal Configuration Configuration { get; }
@@ -59,9 +100,24 @@ public sealed class Plugin : IDalamudPlugin
 
     internal Fonts Fonts { get; }
 
+    internal PlacardWatcher Placards => placards;
+
+    internal LivePlotService Live => live;
+
+    internal PriceService Prices => prices;
+
+    internal FurnitureCatalog Furniture => furniture ??= new FurnitureCatalog();
+
+    internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
+
     /// <inheritdoc/>
     public void Dispose()
     {
+        capture.Dispose();
+        placardPrompt.Detach();
+        placards.Dispose();
+        live.Dispose();
+        prices.Dispose();
         Framework.Update -= OnFrameworkUpdate;
         ClientState.Logout -= OnLogout;
         PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
@@ -77,13 +133,27 @@ public sealed class Plugin : IDalamudPlugin
 
     internal void ToggleMainUi() => mainWindow.Toggle();
 
+    /// <summary>Opens the "what's new" window if there's an update the player hasn't seen.</summary>
+    internal void ShowWhatsNewIfUnseen()
+    {
+        if (whatsNew.HasUnseen)
+        {
+            whatsNew.IsOpen = true;
+        }
+    }
+
     internal void ToggleConfigUi() => configWindow.Toggle();
 
     private void OnCommand(string command, string args)
     {
-        if (args.Trim().Equals("config", StringComparison.OrdinalIgnoreCase))
+        var arg = args.Trim();
+        if (arg.Equals("config", StringComparison.OrdinalIgnoreCase))
         {
             ToggleConfigUi();
+        }
+        else if (arg.Equals("capture", StringComparison.OrdinalIgnoreCase))
+        {
+            capture.Toggle();
         }
         else
         {
@@ -95,7 +165,13 @@ public sealed class Plugin : IDalamudPlugin
     {
         var now = DateTimeOffset.UtcNow;
         ObserveCurrentCharacter(now);
-        notifier.Tick(now);
+        if (ClientState.IsLoggedIn)
+        {
+            notifier.Tick(now);
+        }
+        live.Tick(now, mainWindow.IsOpen);
+        estates.Tick(now);
+        gil.Tick(now);
     }
 
     private void ObserveCurrentCharacter(DateTimeOffset now)
@@ -112,5 +188,9 @@ public sealed class Plugin : IDalamudPlugin
         Store.Save();
     }
 
-    private void OnLogout(int type, int code) => lastObservedContentId = 0;
+    private void OnLogout(int type, int code)
+    {
+        lastObservedContentId = 0;
+        estates.Reset();
+    }
 }

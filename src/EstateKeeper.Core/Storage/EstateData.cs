@@ -1,4 +1,11 @@
 using EstateKeeper.Core.Characters;
+using EstateKeeper.Core.Entries;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.History;
+using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Planning;
+using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Core.Storage;
 
@@ -6,13 +13,49 @@ namespace EstateKeeper.Core.Storage;
 public sealed class EstateData
 {
     /// <summary>The schema version this build writes.</summary>
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     /// <summary>Gets or sets the schema version of the stored file.</summary>
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     /// <summary>Gets or sets the known characters.</summary>
     public List<TrackedCharacter> Characters { get; set; } = [];
+
+    /// <summary>Gets or sets the recorded lottery entries.</summary>
+    public List<LotteryEntry> Entries { get; set; } = [];
+
+    /// <summary>Gets or sets the player's estates.</summary>
+    public List<Estate> Estates { get; set; } = [];
+
+    /// <summary>Gets or sets the last gil read for each character.</summary>
+    public List<GilSnapshot> Gil { get; set; } = [];
+
+    /// <summary>Gets or sets the housing budgets.</summary>
+    public List<Budget> Budgets { get; set; } = [];
+
+    /// <summary>Gets or sets the furnishing wishlist.</summary>
+    public List<WishlistItem> Wishlist { get; set; } = [];
+
+    /// <summary>Gets or sets the version 1 entry-count log. Read only to migrate it into <see cref="LotteryHistory"/>; never written.</summary>
+    public List<EntrySnapshot>? EntryHistory { get; set; }
+
+    /// <summary>Gets or sets the lottery history: validated observations, outcomes and recorded projections.</summary>
+    public LotteryHistoryData? LotteryHistory { get; set; } = new();
+
+    /// <summary>Gets or sets the entry planner's plot filter.</summary>
+    public PlotFilter PlanFilter { get; set; } = new() { Buyer = BuyerFilter.Personal };
+
+    /// <summary>Gets or sets relocation plans.</summary>
+    public List<RelocationPlan> Relocations { get; set; } = [];
+
+    /// <summary>Gets or sets the watched plots.</summary>
+    public List<WatchedPlot> Watchlist { get; set; } = [];
+
+    /// <summary>Gets or sets the last open plots fetched from PaissaDB, per world. A cache that can be thrown away.</summary>
+    public List<LiveWorld> LiveWorlds { get; set; } = [];
+
+    /// <summary>Gets or sets the open plots filter.</summary>
+    public PlotFilter PlotFilter { get; set; } = new();
 
     /// <summary>Gets or sets the start of a known entry period, or null to use the built-in default.</summary>
     public DateTimeOffset? LotteryAnchor { get; set; }

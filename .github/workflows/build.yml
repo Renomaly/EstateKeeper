@@ -4,6 +4,20 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Every push builds a testing version (only people who opted in get it).
+  # A stable update only happens when started by hand:
+  # Actions -> Build -> Run workflow, pick the branch, and tick "publish".
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish this build to Renomaly-Plugins so Dalamud offers it as an update
+        type: boolean
+        default: true
+      channel:
+        description: Who gets it
+        type: choice
+        options: [stable, testing]
+        default: stable
 
 permissions:
   contents: read
@@ -23,6 +37,8 @@ jobs:
   plugin:
     name: Plugin build
     runs-on: windows-latest
+    env:
+      PLUGINS_REPO_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
@@ -31,10 +47,11 @@ jobs:
       - name: Download Dalamud
         shell: pwsh
         run: |
-          Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile latest.zip
-          Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+          Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile dalamud.zip
+          Expand-Archive -Force dalamud.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
       - name: Build
-        run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release
+        # Every build gets a higher version so Dalamud picks it up as an update.
+        run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release -p:Version=0.1.0.${{ github.run_number }}
       - name: Collect plugin files
         shell: pwsh
         run: |
@@ -47,8 +64,31 @@ jobs:
           Write-Host "Packaged plugin:"
           Get-ChildItem -Recurse dist | ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length) }
           if (-not (Test-Path dist/EstateKeeper/EstateKeeper.dll)) { throw "EstateKeeper.dll missing from the package" }
+          Copy-Item $zip.FullName latest.zip -Force
+      - name: Check the package for local paths
+        shell: pwsh
+        run: |
+          # Paths from the build machine would end up in a public download. DLL text is UTF-16, PDB paths UTF-8.
+          $files = Get-ChildItem -Recurse -File dist
+          $hits = foreach ($encoding in 'unicode', 'utf8') {
+            $files | Select-String -Pattern 'C:\\Users\\', 'runneradmin', 'D:\\a\\' -Encoding $encoding
+          }
+          if ($hits) { $hits | ForEach-Object { Write-Host $_.Filename } | Sort-Object -Unique; throw "The package contains local paths" }
+          Write-Host "No local paths in the package"
       - uses: actions/upload-artifact@v7
         with:
           name: EstateKeeper
           path: dist/
           if-no-files-found: error
+      - name: Publish testing version
+        if: github.event_name != 'workflow_dispatch' && github.event.action != 'closed' && env.PLUGINS_REPO_TOKEN != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
+        run: ./.github/scripts/Publish-Plugin.ps1 -Channel testing -Zip latest.zip -Manifest dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png
+      - name: Publish to Renomaly-Plugins
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && env.PLUGINS_REPO_TOKEN != ''
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
+        run: ./.github/scripts/Publish-Plugin.ps1 -Channel ${{ inputs.channel }} -Zip latest.zip -Manifest dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png

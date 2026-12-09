@@ -1,0 +1,60 @@
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Watchlist;
+using Xunit;
+
+namespace EstateKeeper.Core.Tests;
+
+public class PlotWatchlistTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 4, 0, 0, TimeSpan.Zero);
+    private static readonly PlacardInfo Plot33 = new(ResidentialDistrict.LavenderBeds, 14, 27, PlotSize.Large, 44_800_000, true, true);
+
+    [Fact]
+    public void AddsAPlotOnce()
+    {
+        var list = new PlotWatchlist([]);
+
+        var first = list.Add("Adamantoise", Plot33, Now);
+        var again = list.Add("adamantoise", Plot33 with { Price = 45_000_000 }, Now.AddHours(1));
+
+        Assert.Same(first, again);
+        Assert.Single(list.All);
+        Assert.Equal(45_000_000, first.LastPrice);
+        Assert.Equal(Now, first.AddedAt);
+        Assert.Equal(Now.AddHours(1), first.LastSeenAt);
+    }
+
+    [Fact]
+    public void SameAddressOnAnotherWorldIsADifferentPlot()
+    {
+        var list = new PlotWatchlist([]);
+        list.Add("Adamantoise", Plot33, Now);
+
+        Assert.False(list.Contains("Gilgamesh", Plot33));
+        Assert.True(list.Contains("Adamantoise", Plot33));
+    }
+
+    [Fact]
+    public void SeenRefreshesOnlyWatchedPlots()
+    {
+        var list = new PlotWatchlist([]);
+        Assert.False(list.Seen("Adamantoise", Plot33, Now));
+
+        list.Add("Adamantoise", Plot33, Now);
+        Assert.True(list.Seen("Adamantoise", Plot33 with { Price = 40_000_000 }, Now.AddDays(1)));
+        Assert.Equal(40_000_000, list.All[0].LastPrice);
+    }
+
+    [Fact]
+    public void RemovesAndSorts()
+    {
+        var list = new PlotWatchlist([]);
+        var b = list.Add("Adamantoise", Plot33, Now);
+        list.Add("Adamantoise", Plot33 with { District = ResidentialDistrict.Mist, Ward = 2, Plot = 5 }, Now);
+
+        Assert.Equal(ResidentialDistrict.Mist, list.All[0].District);
+        Assert.True(list.Remove(b.Id));
+        Assert.Single(list.All);
+        Assert.Equal("Mist, Ward 2, Plot 5", list.All[0].Label);
+    }
+}

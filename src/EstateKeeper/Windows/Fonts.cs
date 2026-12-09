@@ -11,6 +11,7 @@ internal sealed class Fonts : IDisposable
         var atlas = Plugin.PluginInterface.UiBuilder.FontAtlas;
         Display = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis36));
         Title = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.TrumpGothic23));
+        Stat = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis18));
     }
 
     /// <summary>Gets a large clean face for the countdown.</summary>
@@ -19,8 +20,12 @@ internal sealed class Fonts : IDisposable
     /// <summary>Gets the game's condensed heading face.</summary>
     public IFontHandle Title { get; }
 
+    /// <summary>Gets a medium face for stat tiles.</summary>
+    public IFontHandle Stat { get; }
+
     public void Dispose()
     {
+        Stat.Dispose();
         Display.Dispose();
         Title.Dispose();
     }

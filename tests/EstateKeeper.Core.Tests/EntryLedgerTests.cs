@@ -1,0 +1,199 @@
+using EstateKeeper.Core.Entries;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Lottery;
+
+namespace EstateKeeper.Core.Tests;
+
+public class EntryLedgerTests
+{
+    // Cycle: entry 7 Dec 14:59 UTC, results 12 Dec 14:59, ends 16 Dec 14:59.
+    private static readonly DateTimeOffset InEntry = new(2026, 12, 9, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset InResults = new(2026, 12, 14, 0, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset CycleEnd = new(2026, 12, 16, 14, 59, 0, TimeSpan.Zero);
+
+    private static EntryLedger NewLedger(out List<LotteryEntry> store)
+    {
+        store = [];
+        return new EntryLedger(store, new LotteryClock());
+    }
+
+    private static LotteryEntry Entry(ulong character = 1, long deposit = 3_000_000) => new()
+    {
+        CharacterId = character,
+        World = "Adamantoise",
+        District = ResidentialDistrict.Mist,
+        Ward = 12,
+        Plot = 19,
+        Size = PlotSize.Small,
+        Buyer = BuyerType.FreeCompany,
+        Deposit = deposit,
+    };
+
+    [Fact]
+    public void Add_stamps_cycle_and_outcome()
+    {
+        var ledger = NewLedger(out var store);
+
+        var entry = ledger.Add(Entry(), InEntry);
+
+        Assert.Same(entry, Assert.Single(store));
+        Assert.Equal(new DateTimeOffset(2026, 12, 7, 14, 59, 0, TimeSpan.Zero), entry.CycleStart);
+        Assert.Equal(EntryOutcome.Entered, entry.Outcome);
+        Assert.Equal("Mist, Ward 12, Plot 19", entry.PlotLabel);
+        Assert.Single(ledger.InCycle(InEntry));
+    }
+
+    [Fact]
+    public void One_entry_per_character_per_cycle()
+    {
+        var ledger = NewLedger(out _);
+        ledger.Add(Entry(character: 1), InEntry);
+
+        Assert.Throws<InvalidOperationException>(() => ledger.Add(Entry(character: 1), InEntry));
+        ledger.Add(Entry(character: 2), InEntry);
+        Assert.Equal(2, ledger.ActiveCount);
+    }
+
+    [Theory]
+    [InlineData(0, 19, 3_000_000)]
+    [InlineData(31, 19, 3_000_000)]
+    [InlineData(12, 0, 3_000_000)]
+    [InlineData(12, 61, 3_000_000)]
+    [InlineData(12, 19, 0)]
+    public void Invalid_entries_are_rejected(int ward, int plot, long deposit)
+    {
+        var ledger = NewLedger(out _);
+        var entry = Entry(deposit: deposit);
+        entry.Ward = ward;
+        entry.Plot = plot;
+
+        Assert.Throws<InvalidOperationException>(() => ledger.Add(entry, InEntry));
+    }
+
+    [Fact]
+    public void Entries_cannot_be_added_during_results()
+    {
+        var ledger = NewLedger(out _);
+
+        Assert.Throws<InvalidOperationException>(() => ledger.Add(Entry(), InResults));
+    }
+
+    [Fact]
+    public void Outcomes_follow_the_game_flow()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(), InEntry);
+
+        Assert.Throws<InvalidOperationException>(() => ledger.SetOutcome(entry.Id, EntryOutcome.Claimed));
+        ledger.SetOutcome(entry.Id, EntryOutcome.Won);
+        Assert.Throws<InvalidOperationException>(() => ledger.SetOutcome(entry.Id, EntryOutcome.Refunded));
+        ledger.SetOutcome(entry.Id, EntryOutcome.Claimed);
+        Assert.Empty(EntryLedger.NextOutcomes(EntryOutcome.Claimed));
+    }
+
+    [Fact]
+    public void Gil_held_counts_pending_deposits_only()
+    {
+        var ledger = NewLedger(out _);
+        var a = ledger.Add(Entry(character: 1, deposit: 3_000_000), InEntry);
+        var b = ledger.Add(Entry(character: 2, deposit: 16_000_000), InEntry);
+        var c = ledger.Add(Entry(character: 3, deposit: 40_000_000), InEntry);
+
+        Assert.Equal(59_000_000, ledger.GilHeld);
+
+        ledger.SetOutcome(a.Id, EntryOutcome.Lost);
+        ledger.SetOutcome(a.Id, EntryOutcome.Refunded);
+        ledger.SetOutcome(b.Id, EntryOutcome.Won);
+        ledger.SetOutcome(b.Id, EntryOutcome.Claimed);
+        ledger.SetOutcome(c.Id, EntryOutcome.Lost);
+
+        Assert.Equal(40_000_000, ledger.GilHeld);
+        Assert.Equal(0, ledger.ActiveCount);
+    }
+
+    [Fact]
+    public void Nothing_needs_attention_during_entry_period()
+    {
+        var ledger = NewLedger(out _);
+        ledger.Add(Entry(), InEntry);
+
+        Assert.Empty(ledger.ActionItems(InEntry));
+    }
+
+    [Fact]
+    public void Results_period_asks_to_check_then_claim_or_refund()
+    {
+        var ledger = NewLedger(out _);
+        var won = ledger.Add(Entry(character: 1), InEntry);
+        var lost = ledger.Add(Entry(character: 2), InEntry);
+
+        var check = ledger.ActionItems(InResults);
+        Assert.Equal(2, check.Count);
+        Assert.All(check, i => Assert.Equal(ActionKind.CheckResult, i.Kind));
+        Assert.All(check, i => Assert.Equal(CycleEnd, i.DueAt));
+
+        ledger.SetOutcome(won.Id, EntryOutcome.Won);
+        ledger.SetOutcome(lost.Id, EntryOutcome.Lost);
+        var items = ledger.ActionItems(InResults);
+
+        Assert.Equal(ActionKind.ClaimPlot, items[0].Kind);
+        Assert.True(items[0].IsUrgent);
+        Assert.Equal(CycleEnd, items[0].DueAt);
+        Assert.Equal(ActionKind.CollectRefund, items[1].Kind);
+        Assert.Equal(CycleEnd.AddDays(90), items[1].DueAt);
+    }
+
+    [Fact]
+    public void After_the_cycle_unrecorded_results_and_missed_claims_are_handled()
+    {
+        var ledger = NewLedger(out _);
+        var unknown = ledger.Add(Entry(character: 1), InEntry);
+        var won = ledger.Add(Entry(character: 2), InEntry);
+        ledger.SetOutcome(won.Id, EntryOutcome.Won);
+
+        var items = ledger.ActionItems(CycleEnd.AddDays(1));
+
+        var item = Assert.Single(items);
+        Assert.Equal(ActionKind.RecordResult, item.Kind);
+        Assert.Equal(unknown.Id, item.Entry.Id);
+    }
+
+    [Fact]
+    public void Refund_reminder_expires_after_90_days()
+    {
+        var ledger = NewLedger(out _);
+        var lost = ledger.Add(Entry(), InEntry);
+        ledger.SetOutcome(lost.Id, EntryOutcome.Lost);
+
+        Assert.Single(ledger.ActionItems(CycleEnd.AddDays(89)));
+        Assert.Empty(ledger.ActionItems(CycleEnd.AddDays(91)));
+    }
+
+    [Fact]
+    public void Remove_deletes_an_entry()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(), InEntry);
+
+        Assert.True(ledger.Remove(entry.Id));
+        Assert.Empty(ledger.All);
+    }
+
+    [Theory]
+    [InlineData(950, "950")]
+    [InlineData(450_000, "450,000")]
+    [InlineData(3_000_000, "3M")]
+    [InlineData(16_500_000, "16.5M")]
+    [InlineData(3_750_000, "3.7M")]
+    [InlineData(1_200_000_000, "1.2B")]
+    public void Gil_short_format(long gil, string expected)
+    {
+        Assert.Equal(expected, Gil.Short(gil));
+    }
+
+    [Fact]
+    public void Gil_full_format()
+    {
+        Assert.Equal("3,000,000 gil", Gil.Full(3_000_000));
+    }
+}

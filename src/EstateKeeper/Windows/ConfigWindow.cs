@@ -1,7 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
@@ -12,11 +11,10 @@ namespace EstateKeeper.Windows;
 /// <summary>Settings with a sidebar: Alerts, Worlds, Characters and Schedule.</summary>
 internal sealed class ConfigWindow : Window
 {
-    private static readonly string[] Sections = ["Alerts", "Worlds", "Characters", "Schedule"];
+    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Live data", "Recommended", "Privacy", "Changelog"];
 
     private readonly Plugin plugin;
     private IDisposable? style;
-    private WorldDirectory? worlds;
     private string worldFilter = string.Empty;
     private int section;
 
@@ -46,6 +44,7 @@ internal sealed class ConfigWindow : Window
 
     public override void Draw()
     {
+        using var contentStyle = Theme.PushContent();
         var scale = ImGuiHelpers.GlobalScale;
 
         using (var nav = ImRaii.Child("##nav", new Vector2(130 * scale, -1), false))
@@ -75,8 +74,58 @@ internal sealed class ConfigWindow : Window
             case 0: DrawAlerts(); break;
             case 1: DrawWorlds(); break;
             case 2: DrawCharacters(); break;
-            default: DrawSchedule(); break;
+            case 3: DrawSchedule(); break;
+            case 4: DrawLiveData(); break;
+            case 5: DrawRecommended(); break;
+            case 6: DrawPrivacy(); break;
+            default: DrawChangelog(); break;
         }
+    }
+
+    private void DrawPrivacy()
+    {
+        Widgets.Hint("EstateKeeper has no account, no analytics and no tracking. It never uploads your characters, entries, gil or anything else you record.");
+        ImGuiHelpers.ScaledDummy(6f);
+
+        Widgets.Eyebrow("Stored on your computer");
+        Bullet("Your characters (name, home world, an account label if you set one), lottery entries, homes, watchlist, budgets, gil and furnishing wishlist.");
+        Bullet("Entry counts EstateKeeper has seen, kept for 120 days to improve projected odds.");
+        Bullet("Everything is saved in EstateKeeper's own folder inside Dalamud's plugin config folder, and nowhere else.");
+        if (ImGui.Button("Open the data folder"))
+        {
+            Dalamud.Utility.Util.OpenLink(Plugin.PluginInterface.GetPluginConfigDirectory());
+        }
+
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Faint, "To delete it all, close the game and delete that folder.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("Read from the game");
+        Bullet("The logged-in character's name, home world and gil, and retainer gil when you open a summoning bell.");
+        Bullet("The text of housing placards you open, and whether you are at one of your homes (to time demolition reminders).");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("Fetched from the internet");
+        Bullet($"PaissaDB (the service behind PaissaHouse): open plots and entry counts for your watched worlds: each world is loaded once, then changes arrive over a live connection. Requests only name the world, and the live connection sends nothing.");
+        Bullet("Universalis, only when you check furnishing prices: the item numbers and the world or region you picked.");
+        Bullet("Both see your IP address, as any website would, and a label saying the request comes from EstateKeeper. Neither is sent your character names or anything you record.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("Other plugins");
+        Bullet("Travel to a plot asks Lifestream (which uses vnavmesh) to go to the plot's address, and only when you click it. Nothing else is shared with other plugins.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("Notifications");
+        Bullet("Alerts appear in your game chat and as in-game toasts. Nothing is sent outside the game.");
+    }
+
+    private static void Bullet(string text)
+    {
+        ImGui.TextColored(Theme.Faint, "•");
+        ImGui.SameLine();
+        ImGui.PushTextWrapPos(0);
+        ImGui.TextColored(Theme.Muted, text);
+        ImGui.PopTextWrapPos();
     }
 
     private void DrawNav()
@@ -104,21 +153,56 @@ internal sealed class ConfigWindow : Window
     {
         var changed = false;
 
-        Widgets.Eyebrow("When");
-        changed |= Setting("A day before", "24 hours before entries close and before results close.", Config.AlertDayBefore, v => Config.AlertDayBefore = v);
-        changed |= Setting("An hour before", "A last call, 1 hour before each deadline.", Config.AlertHourBefore, v => Config.AlertHourBefore = v);
+        Widgets.Eyebrow("Lottery entry");
+        changed |= Setting("Entry period begins", "When a new 5-day entry period opens.", Config.AlertEntryOpens, v => Config.AlertEntryOpens = v);
+        changed |= Setting("24 hours before entries close", "A day's notice to place any remaining entries.", Config.AlertEntryCloseDay, v => Config.AlertEntryCloseDay = v);
+        changed |= Setting("1 hour before entries close", "A last call before entries close.", Config.AlertEntryCloseHour, v => Config.AlertEntryCloseHour = v);
 
         ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Eyebrow("How");
+        Widgets.Eyebrow("Lottery results");
+        changed |= Setting("Results period begins", "When results are in. With entries recorded, you get one per entry instead.", Config.AlertResultsOpen, v => Config.AlertResultsOpen = v);
+        changed |= Setting("24 hours before results close", "A day's notice before the results period ends.", Config.AlertResultsCloseDay, v => Config.AlertResultsCloseDay = v);
+        changed |= Setting("1 hour before results close", "A last call before the results period ends.", Config.AlertResultsCloseHour, v => Config.AlertResultsCloseHour = v);
+        changed |= Setting("Winning entry not claimed", "A day and an hour before a won plot is forfeited, while it's still marked as won.", Config.AlertUnclaimedWin, v => Config.AlertUnclaimedWin = v);
+        changed |= Setting("Refund not collected", "A week and a day before a losing entry's refund expires.", Config.AlertUncollectedRefund, v => Config.AlertUncollectedRefund = v);
+
+        ImGuiHelpers.ScaledDummy(4f);
+        Widgets.Eyebrow("Property management");
+        changed |= Setting("Auto-demolition warning", "When a house hasn't been visited for 30, 40 and 44 days. Houses are demolished at 45.", Config.DemolitionWarnings, v => Config.DemolitionWarnings = v);
+        changed |= Setting("Ask to watch plots", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
+
+        ImGuiHelpers.ScaledDummy(4f);
+        Widgets.Eyebrow("Notification method");
         changed |= Setting("Chat message", "Printed in your chat log, visible only to you.", Config.AlertsInChat, v => Config.AlertsInChat = v);
-        changed |= Setting("Pop-up", "A notification in the corner of the screen.", Config.AlertsAsToast, v => Config.AlertsAsToast = v);
+        changed |= Setting("Pop-up notification", "A notification in the corner of the screen.", Config.AlertsAsToast, v => Config.AlertsAsToast = v);
+        changed |= Setting("Sound notification", "Plays a chat sound effect with each alert.", Config.AlertsWithSound, v => Config.AlertsWithSound = v);
+        if (Config.AlertsWithSound)
+        {
+            var sound = Config.AlertSound;
+            ImGui.SetNextItemWidth(140 * ImGuiHelpers.GlobalScale);
+            if (ImGui.SliderInt("##alert-sound", ref sound, 1, 16, "Sound %d"))
+            {
+                Config.AlertSound = sound;
+                changed = true;
+            }
+
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Play"))
+            {
+                DeadlineNotifier.PlaySound(Config.AlertSound);
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        ImGui.Separator();
+        changed |= Setting("Only notify me about relevant lottery activity", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);
 
         if (changed)
         {
             plugin.SaveConfiguration();
         }
 
-        if (Config.AlertLeads().Count == 0 || (!Config.AlertsInChat && !Config.AlertsAsToast))
+        if (!Config.AlertsReachPlayer)
         {
             ImGuiHelpers.ScaledDummy(6f);
             Widgets.Pill("Alerts are off", Theme.Results);
@@ -127,13 +211,22 @@ internal sealed class ConfigWindow : Window
 
     private static bool Setting(string label, string help, bool value, Action<bool> set)
     {
+        // Keep the toggle clear of the scrollbar, and wrap the help text before it.
+        var gap = 18 * ImGuiHelpers.GlobalScale;
+        var toggleWidth = ImGui.GetFrameHeight() * 0.8f * 1.8f;
+        var startX = ImGui.GetCursorPosX();
+        var textWidth = ImGui.GetContentRegionAvail().X - toggleWidth - (gap * 2);
+
         ImGui.BeginGroup();
+        ImGui.PushTextWrapPos(startX + textWidth);
         ImGui.TextColored(Theme.Text, label);
-        ImGui.TextColored(Theme.Faint, help);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
+        ImGui.TextWrapped(help);
+        ImGui.PopStyleColor();
+        ImGui.PopTextWrapPos();
         ImGui.EndGroup();
 
-        var height = ImGui.GetFrameHeight() * 0.8f;
-        Widgets.SameLineRight(height * 1.8f);
+        Widgets.SameLineRight(toggleWidth + gap);
         var current = value;
         var changed = Widgets.Toggle($"##{label}", ref current);
         if (changed)
@@ -145,9 +238,150 @@ internal sealed class ConfigWindow : Window
         return changed;
     }
 
+    /// <summary>Plugins that work well alongside EstateKeeper, all from Dalamud's main plugin list.</summary>
+    private static readonly (string Name, string InternalName, string Why)[] Recommended =
+    [
+        ("PaissaHouse", "autoSweep", "Finds open plots and lottery entry counts as you walk the wards, and shares them with PaissaDB, which feeds EstateKeeper's live data."),
+        ("Allagan Tools", "InventoryTools", "Tracks items across your characters and retainers, handy for knowing which furnishings you already own."),
+        ("Lifestream", "Lifestream", "Lets you right-click a plot in EstateKeeper and travel there: it teleports, changes world, picks the ward and walks to the plot. Comes from its author's own plugin repository."),
+        ("vnavmesh", "vnavmesh", "Lifestream uses it to walk from the aetheryte to the plot. Comes from its author's own plugin repository."),
+    ];
+
+    private void DrawRecommended()
+    {
+        Widgets.Hint("These plugins work well alongside EstateKeeper. Install opens Dalamud's plugin installer on that plugin, where you click Install.");
+        ImGuiHelpers.ScaledDummy(4f);
+
+        var installed = Plugin.PluginInterface.InstalledPlugins.ToList();
+        foreach (var (name, internalName, why) in Recommended)
+        {
+            // Match the display name too: a plugin's internal name isn't always what its author calls it.
+            var plugin = installed
+                .Where(p => p.InternalName.Equals(internalName, StringComparison.OrdinalIgnoreCase) || p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(p => p.IsLoaded)
+                .FirstOrDefault();
+            var gap = 18 * ImGuiHelpers.GlobalScale;
+            // Every state uses the same size so the buttons line up down the list.
+            var buttonWidth = new[] { "Install", "Installed", "Enable" }.Max(l => ImGui.CalcTextSize(l).X) + (ImGui.GetStyle().FramePadding.X * 4);
+            var buttonSize = new Vector2(buttonWidth, ImGui.GetFrameHeight());
+            var startX = ImGui.GetCursorPosX();
+
+            ImGui.BeginGroup();
+            ImGui.PushTextWrapPos(startX + ImGui.GetContentRegionAvail().X - buttonWidth - (gap * 2));
+            ImGui.TextColored(Theme.Text, name);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
+            ImGui.TextWrapped(why);
+            ImGui.PopStyleColor();
+            ImGui.PopTextWrapPos();
+            ImGui.EndGroup();
+
+            Widgets.SameLineRight(buttonWidth + gap);
+            if (plugin is { IsLoaded: true })
+            {
+                Widgets.Tag("Installed", Theme.Entry, buttonSize);
+            }
+            else if (plugin is null ? Widgets.PrimaryButton($"Install##{internalName}", buttonSize) : ImGui.Button($"Enable##{internalName}", buttonSize))
+            {
+                Plugin.PluginInterface.OpenPluginInstallerTo(
+                    plugin is null ? PluginInstallerOpenKind.AllPlugins : PluginInstallerOpenKind.InstalledPlugins,
+                    name);
+            }
+
+            ImGuiHelpers.ScaledDummy(6f);
+        }
+    }
+
+    private void DrawChangelog()
+    {
+        foreach (var update in Core.Updates.Changelog.Entries)
+        {
+            WhatsNewWindow.DrawEntry(update, change => WhatsNewWindow.IsNew(Config, update, change));
+            ImGuiHelpers.ScaledDummy(10f);
+        }
+    }
+
+    private void DrawLiveData()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var live = plugin.Live;
+
+        ImGui.TextColored(Theme.Text, "Live plot data from PaissaDB");
+        ImGui.TextColored(Theme.Muted, "Open plots and lottery entry counts for your watched worlds, from the service behind PaissaHouse.");
+        ImGuiHelpers.ScaledDummy(2f);
+
+        Widgets.Hint("EstateKeeper only reads from PaissaDB and never uploads anything. As PaissaDB's maintainer asked, it loads each watched world once, then stays connected and receives only the changes as they happen, the same way the PaissaHouse website does. Entry counts are only as fresh as the last time someone running PaissaHouse passed the plot, so older counts say how old they are. Installing PaissaHouse too keeps the data fresh for everyone.");
+        ImGuiHelpers.ScaledDummy(6f);
+
+        Widgets.Eyebrow("Status");
+        ImGui.TextColored(live.IsConnected ? Theme.Entry : Theme.Muted, live.Status);
+        foreach (var world in Config.WatchedWorlds)
+        {
+            var data = plugin.Store.LiveWorld(world);
+            ImGui.TextColored(Theme.Text, world);
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Faint, data is null
+                ? "not loaded yet"
+                : $"{data.Plots.Count} open plots · last change {Core.Lottery.AlertMessages.Ago(now - data.FetchedAt)}");
+        }
+
+        if (live.LastError is { } error)
+        {
+            ImGui.TextColored(Theme.Danger, error);
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        using (ImRaii.Disabled(!live.CanRefreshNow(now)))
+        {
+            if (ImGui.Button(live.IsFetching ? "Connecting…" : live.IsConnected ? "Connected" : "Reconnect"))
+            {
+                live.RefreshNow(now);
+            }
+        }
+
+        DrawHistoryStatus();
+    }
+
+    // What the lottery history holds, so players can see how much the odds have to learn from.
+    private void DrawHistoryStatus()
+    {
+        var history = plugin.Store.History.Data;
+        ImGuiHelpers.ScaledDummy(8f);
+        Widgets.Eyebrow("Lottery history");
+        var periods = history.Observations.Select(o => o.CycleStart).Distinct().Count();
+        int Count(Core.History.OutcomeStatus status) => history.Outcomes.Count(o => o.Status == status);
+        ImGui.TextColored(Theme.Muted, $"{history.Observations.Count} entry counts over {periods} lottery {(periods == 1 ? "period" : "periods")}");
+        ImGui.TextColored(Theme.Muted, $"{Count(Core.History.OutcomeStatus.Confirmed)} confirmed final counts · {Count(Core.History.OutcomeStatus.LastSeenBeforeClose)} last seen before the close · {Count(Core.History.OutcomeStatus.Partial)} partial · {Count(Core.History.OutcomeStatus.InProgress)} still open");
+        var flagged = history.Observations.Count(o => !o.IsUsable);
+        if (flagged > 0)
+        {
+            ImGui.TextColored(Theme.Faint, $"{flagged} inconsistent counts are kept but not learned from.");
+        }
+
+        if (plugin.Live.LastRecord is { } last && last.Rejected.Count > 0)
+        {
+            var skipped = string.Join(", ", last.Rejected.OrderByDescending(r => r.Value).Select(r => $"{r.Value} {RejectText(r.Key)}"));
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextColored(Theme.Faint, $"Last download skipped: {skipped}.");
+            ImGui.PopTextWrapPos();
+        }
+
+        Widgets.Hint("Only final counts seen after entries close are learned from. A count seen shortly before the close is kept as \"at least this many\", and counts without a time, from an earlier period or that go down are never used.");
+    }
+
+    private static string RejectText(Core.History.RejectReason reason) => reason switch
+    {
+        Core.History.RejectReason.NotLottery => "first-come plots",
+        Core.History.RejectReason.UnknownCount => "with no count yet",
+        Core.History.RejectReason.UnclearPhase => "between periods",
+        Core.History.RejectReason.PhaseMismatch => "counted in an earlier period",
+        Core.History.RejectReason.ScheduleMismatch => "off the lottery schedule",
+        Core.History.RejectReason.MissingTimestamp or Core.History.RejectReason.FutureTimestamp => "with a bad timestamp",
+        _ => "invalid",
+    };
+
     private void DrawWorlds()
     {
-        worlds ??= new WorldDirectory();
+        var worlds = plugin.Worlds;
 
         Widgets.Eyebrow("Watching");
         if (Config.WatchedWorlds.Count == 0)
@@ -164,7 +398,7 @@ internal sealed class ConfigWindow : Window
             ImGui.TextColored(Theme.Faint, worlds.DataCenterOf(world));
             Widgets.SameLineRight(ImGui.GetFrameHeight());
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-            if (ImGuiComponents.IconButton($"##remove-{world}", FontAwesomeIcon.Times))
+            if (Widgets.IconButton($"##remove-{world}", FontAwesomeIcon.Times))
             {
                 remove = world;
             }
@@ -192,7 +426,7 @@ internal sealed class ConfigWindow : Window
 
     private void DrawWorldList()
     {
-        var directory = worlds!;
+        var directory = plugin.Worlds;
         var filter = worldFilter.Trim();
         string? lastDataCenter = null;
         foreach (var entry in directory.Worlds)
@@ -231,7 +465,7 @@ internal sealed class ConfigWindow : Window
     private void DrawCharacters()
     {
         var registry = plugin.Store.Characters;
-        Widgets.Hint("Give characters on the same service account the same label, such as \"Main\". The game doesn't share this, and it lets EstateKeeper warn about one-house-per-account limits.");
+        Widgets.Hint("Give characters on the same service account the same label, such as \"Main\". The game doesn't share this. EstateKeeper uses it to warn when one account would try for more than one private house on the same world. Free Company houses are counted separately, and moving a house you already own is planned as a relocation in Planner → Relocation.");
         ImGuiHelpers.ScaledDummy(6f);
 
         var characters = registry.All;
@@ -269,7 +503,7 @@ internal sealed class ConfigWindow : Window
 
             ImGui.SameLine();
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-            if (ImGuiComponents.IconButton($"##forget-{id}", FontAwesomeIcon.TrashAlt))
+            if (Widgets.IconButton($"##forget-{id}", FontAwesomeIcon.TrashAlt))
             {
                 forget = id;
             }
@@ -301,12 +535,22 @@ internal sealed class ConfigWindow : Window
 
         Widgets.Eyebrow("Lottery cycle");
         ImGui.TextColored(Theme.Text, "5 days of entries, then 4 days of results");
-        ImGui.TextColored(Theme.Muted, $"Phases switch at {local:h:mm tt} your time ({next:HH:mm} UTC).");
-        Widgets.Hint("The switch is fixed in UTC, so your local time for it moves by an hour when your own clocks change for daylight saving.");
+        ImGui.TextColored(Theme.Muted, $"Phases switch at {local:h:mm tt} your time.");
+        Widgets.Hint("The switch time can move by an hour when your clocks change for daylight saving.");
+
+        ImGuiHelpers.ScaledDummy(6f);
+        Widgets.Eyebrow("Schedule tab");
+        var cycles = Config.ScheduleCycles;
+        ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+        if (ImGui.SliderInt("Cycles shown", ref cycles, 2, 8))
+        {
+            Config.ScheduleCycles = cycles;
+            plugin.SaveConfiguration();
+        }
 
         ImGuiHelpers.ScaledDummy(6f);
         Widgets.Eyebrow("Reference");
-        ImGui.TextColored(Theme.Muted, $"Counted from the entry period that opened {clock.Anchor:d MMM yyyy, HH:mm} UTC.");
+        ImGui.TextColored(Theme.Muted, $"Counted from the entry period that opened {TimeZoneInfo.ConvertTime(clock.Anchor, TimeZoneInfo.Local):d MMM yyyy, h:mm tt}.");
         if (clock.Anchor != LotteryClock.DefaultAnchor)
         {
             Widgets.Pill("Corrected from live data", Theme.Results);

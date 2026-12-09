@@ -1,0 +1,114 @@
+using EstateKeeper.Core.Housing;
+
+namespace EstateKeeper.Core.Estates;
+
+/// <summary>What kind of home an estate is.</summary>
+public enum EstateKind
+{
+    /// <summary>A personal house on a plot.</summary>
+    PersonalHouse,
+
+    /// <summary>A Free Company house on a plot.</summary>
+    FreeCompanyHouse,
+
+    /// <summary>An apartment. Exempt from demolition.</summary>
+    Apartment,
+
+    /// <summary>A private chamber in a Free Company house. Exempt from demolition.</summary>
+    PrivateChamber,
+}
+
+/// <summary>A recurring upkeep job for an estate.</summary>
+public sealed class Chore
+{
+    /// <summary>Gets or sets the chore's id.</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Gets or sets what to do, such as "Tend the garden".</summary>
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets how often it is due.</summary>
+    public TimeSpan Every { get; set; } = TimeSpan.FromDays(1);
+
+    /// <summary>Gets or sets when it was last done, or null if never.</summary>
+    public DateTimeOffset? LastDoneAt { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to send a reminder when it becomes due.</summary>
+    public bool Remind { get; set; }
+
+    /// <summary>Gets when the chore is next due; a chore never done is due now.</summary>
+    public DateTimeOffset DueAt(DateTimeOffset now) => LastDoneAt is { } done ? done + Every : now;
+
+    /// <summary>Gets a value indicating whether the chore is due.</summary>
+    public bool IsDue(DateTimeOffset now) => DueAt(now) <= now;
+}
+
+/// <summary>A home one of the player's characters owns or shares.</summary>
+public sealed class Estate
+{
+    /// <summary>Days without a visit before the game demolishes a house.</summary>
+    public static readonly TimeSpan DemolitionAfter = TimeSpan.FromDays(45);
+
+    /// <summary>Gets or sets the estate's id.</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Gets or sets the kind.</summary>
+    public EstateKind Kind { get; set; }
+
+    /// <summary>Gets or sets the content id of the owning character (or, for a Free Company house, the character who added it).</summary>
+    public ulong OwnerCharacterId { get; set; }
+
+    /// <summary>Gets or sets an optional name, such as the Free Company's.</summary>
+    public string Nickname { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the world.</summary>
+    public string World { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the district.</summary>
+    public ResidentialDistrict District { get; set; }
+
+    /// <summary>Gets or sets the ward, 1 to 30.</summary>
+    public int Ward { get; set; } = 1;
+
+    /// <summary>Gets or sets the plot, 1 to 60 (houses and private chambers).</summary>
+    public int Plot { get; set; } = 1;
+
+    /// <summary>Gets or sets the room number (apartments and private chambers).</summary>
+    public int Room { get; set; }
+
+    /// <summary>Gets or sets when it was added.</summary>
+    public DateTimeOffset AddedAt { get; set; }
+
+    /// <summary>Gets or sets when a counting visit was last seen.</summary>
+    public DateTimeOffset LastVisitAt { get; set; }
+
+    /// <summary>Gets or sets the upkeep chores.</summary>
+    public List<Chore> Chores { get; set; } = [];
+
+    /// <summary>Gets a value indicating whether the game can demolish it for not being visited.</summary>
+    public bool CanBeDemolished => Kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse;
+
+    /// <summary>Gets a value indicating whether any of the player's characters entering counts as a visit.</summary>
+    public bool AnyCharacterCounts => Kind == EstateKind.FreeCompanyHouse;
+
+    /// <summary>Gets when the house would be demolished without another visit.</summary>
+    public DateTimeOffset DemolitionAt => LastVisitAt + DemolitionAfter;
+
+    /// <summary>Gets a label such as "Mist, Ward 12, Plot 19" or "The Goblet, Ward 3, Apartment 42".</summary>
+    public string Label => Kind switch
+    {
+        EstateKind.Apartment => $"{HousingInfo.Name(District)}, Ward {Ward}, Apartment {Room}",
+        EstateKind.PrivateChamber => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}, Room {Room}",
+        _ => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}",
+    };
+
+    /// <summary>Gets the kind's display name.</summary>
+    public static string KindName(EstateKind kind) => kind switch
+    {
+        EstateKind.PersonalHouse => "Personal house",
+        EstateKind.FreeCompanyHouse => "Free Company house",
+        EstateKind.Apartment => "Apartment",
+        EstateKind.PrivateChamber => "Private chamber",
+        _ => kind.ToString(),
+    };
+}

@@ -1,0 +1,146 @@
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Lottery;
+
+namespace EstateKeeper.Core.Entries;
+
+/// <summary>Records lottery entries and works out deadlines, totals and what needs doing.</summary>
+public sealed class EntryLedger
+{
+    /// <summary>How long a losing entry's refund can be collected after results close.</summary>
+    public static readonly TimeSpan RefundWindow = TimeSpan.FromDays(90);
+
+    private readonly List<LotteryEntry> entries;
+    private readonly LotteryClock clock;
+
+    /// <summary>Initializes a new instance of the <see cref="EntryLedger"/> class.</summary>
+    /// <param name="entries">The stored list, which the ledger edits in place.</param>
+    /// <param name="clock">The lottery schedule.</param>
+    public EntryLedger(List<LotteryEntry> entries, LotteryClock clock)
+    {
+        this.entries = entries ?? throw new ArgumentNullException(nameof(entries));
+        this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
+    }
+
+    /// <summary>Gets every entry, newest cycle first.</summary>
+    public IReadOnlyList<LotteryEntry> All =>
+        entries.OrderByDescending(e => e.CycleStart).ThenBy(e => e.RecordedAt).ToList();
+
+    /// <summary>Finds an entry by id.</summary>
+    public LotteryEntry? Find(Guid id) => entries.Find(e => e.Id == id);
+
+    /// <summary>Gets the entries placed in the cycle containing <paramref name="now"/>.</summary>
+    public IReadOnlyList<LotteryEntry> InCycle(DateTimeOffset now)
+    {
+        var start = clock.CycleAt(now).EntryStartsAt;
+        return All.Where(e => e.CycleStart == start).ToList();
+    }
+
+    /// <summary>
+    /// Records a new entry in the current cycle. The game allows one entry per character per cycle,
+    /// and entries can only be placed during the entry period.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entry breaks a game rule.</exception>
+    public LotteryEntry Add(LotteryEntry entry, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        var state = clock.StateAt(now);
+        if (state.Phase != LotteryPhase.Entry)
+        {
+            throw new InvalidOperationException("Entries can only be placed during the entry period.");
+        }
+
+        if (entry.Ward is < 1 or > HousingInfo.Wards)
+        {
+            throw new InvalidOperationException($"Ward must be between 1 and {HousingInfo.Wards}.");
+        }
+
+        if (entry.Plot is < 1 or > HousingInfo.PlotsPerWard)
+        {
+            throw new InvalidOperationException($"Plot must be between 1 and {HousingInfo.PlotsPerWard}.");
+        }
+
+        if (entry.Deposit <= 0)
+        {
+            throw new InvalidOperationException("The deposit must be more than 0 gil.");
+        }
+
+        var cycleStart = state.Cycle.EntryStartsAt;
+        if (entries.Any(e => e.CharacterId == entry.CharacterId && e.CycleStart == cycleStart))
+        {
+            throw new InvalidOperationException("This character already has an entry this cycle.");
+        }
+
+        entry.CycleStart = cycleStart;
+        entry.Outcome = EntryOutcome.Entered;
+        entry.RecordedAt = now;
+        entries.Add(entry);
+        return entry;
+    }
+
+    /// <summary>Sets an entry's outcome.</summary>
+    /// <exception cref="InvalidOperationException">The change is not a valid next step.</exception>
+    public void SetOutcome(Guid id, EntryOutcome outcome)
+    {
+        var entry = Find(id) ?? throw new InvalidOperationException("Unknown entry.");
+        if (!NextOutcomes(entry.Outcome).Contains(outcome))
+        {
+            throw new InvalidOperationException($"An entry that is {entry.Outcome} cannot become {outcome}.");
+        }
+
+        entry.Outcome = outcome;
+    }
+
+    /// <summary>Gets the outcomes an entry can move to next.</summary>
+    public static IReadOnlyList<EntryOutcome> NextOutcomes(EntryOutcome current) => current switch
+    {
+        EntryOutcome.Entered => [EntryOutcome.Won, EntryOutcome.Lost],
+        EntryOutcome.Won => [EntryOutcome.Claimed, EntryOutcome.Forfeited],
+        EntryOutcome.Lost => [EntryOutcome.Refunded],
+        _ => [],
+    };
+
+    /// <summary>Removes an entry, for example one recorded by mistake.</summary>
+    public bool Remove(Guid id) => entries.RemoveAll(e => e.Id == id) > 0;
+
+    /// <summary>Gets the cycle an entry belongs to.</summary>
+    public LotteryCycle CycleOf(LotteryEntry entry) => clock.CycleAt(entry.CycleStart);
+
+    /// <summary>Gets the gil still tied up in deposits: entries awaiting a result, wins not yet claimed and refunds not yet collected.</summary>
+    public long GilHeld => entries
+        .Where(e => e.Outcome is EntryOutcome.Entered or EntryOutcome.Won or EntryOutcome.Lost)
+        .Sum(e => e.Deposit);
+
+    /// <summary>Counts entries still waiting on a result.</summary>
+    public int ActiveCount => entries.Count(e => e.Outcome == EntryOutcome.Entered);
+
+    /// <summary>Lists what needs doing, most urgent deadline first.</summary>
+    public IReadOnlyList<ActionItem> ActionItems(DateTimeOffset now)
+    {
+        var items = new List<ActionItem>();
+        foreach (var entry in entries)
+        {
+            var cycle = CycleOf(entry);
+            switch (entry.Outcome)
+            {
+                case EntryOutcome.Entered when now >= cycle.EndsAt:
+                    items.Add(new ActionItem(ActionKind.RecordResult, entry, null));
+                    break;
+                case EntryOutcome.Entered when now >= cycle.ResultsStartAt:
+                    items.Add(new ActionItem(ActionKind.CheckResult, entry, cycle.EndsAt));
+                    break;
+                case EntryOutcome.Won when now < cycle.EndsAt:
+                    items.Add(new ActionItem(ActionKind.ClaimPlot, entry, cycle.EndsAt));
+                    break;
+                case EntryOutcome.Lost when now < cycle.EndsAt + RefundWindow:
+                    items.Add(new ActionItem(ActionKind.CollectRefund, entry, cycle.EndsAt + RefundWindow));
+                    break;
+            }
+        }
+
+        return items
+            .OrderBy(i => i.DueAt ?? DateTimeOffset.MaxValue)
+            .ThenByDescending(i => i.IsUrgent)
+            .ToList();
+    }
+}
