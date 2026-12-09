@@ -15,7 +15,7 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
-        new(3, new DateOnly(2026, 12, 9), "Budgets, furnishings and planning",
+        new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
         [
             "A new Overview dashboard: what needs attention, your entries with deposit, participants and current and closing odds, your watchlist, housing goals, estates and the best plots for your goals.",
             "The Overview puts what matters to you first: your houses and demolition timers if you own one, entries, plots and odds if you're house hunting. Use Customize to hide or reorder sections.",
