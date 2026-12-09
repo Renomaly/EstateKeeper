@@ -105,8 +105,11 @@ internal sealed class MainWindow : Window
         var color = Theme.PhaseColor(state.Phase);
         var isEntry = state.Phase == LotteryPhase.Entry;
 
-        using var card = Widgets.Card("##hero", 196 * ImGuiHelpers.GlobalScale);
+        Widgets.Card("##hero", 196 * ImGuiHelpers.GlobalScale, () => DrawHeroBody(state, color, isEntry));
+    }
 
+    private void DrawHeroBody(LotteryState state, Vector4 color, bool isEntry)
+    {
         Widgets.Pill(isEntry ? "Entry period" : "Results period", color);
 
         using (plugin.Fonts.Display.Push())

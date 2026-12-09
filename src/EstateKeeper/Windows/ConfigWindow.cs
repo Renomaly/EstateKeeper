@@ -186,10 +186,15 @@ internal sealed class ConfigWindow : Window
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##world-filter", "Search worlds or data centers", ref worldFilter, 32);
 
-        using var list = Widgets.Card("##world-list", ImGui.GetContentRegionAvail().Y);
+        Widgets.Card("##world-list", ImGui.GetContentRegionAvail().Y, DrawWorldList);
+    }
+
+    private void DrawWorldList()
+    {
+        var directory = worlds!;
         var filter = worldFilter.Trim();
         string? lastDataCenter = null;
-        foreach (var entry in worlds.Worlds)
+        foreach (var entry in directory.Worlds)
         {
             if (Config.WatchedWorlds.Contains(entry.Name, StringComparer.OrdinalIgnoreCase))
             {

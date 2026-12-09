@@ -162,20 +162,25 @@ internal static class Widgets
         }
     }
 
-    /// <summary>
-    /// Starts a rounded surface card of fixed height with inner padding on every side. Dispose to end it.
-    /// </summary>
-    public static IDisposable Card(string id, float height, Vector4? background = null)
+    /// <summary>Draws a rounded surface card of fixed height with inner padding on every side.</summary>
+    public static void Card(string id, float height, Action body, Vector4? background = null)
     {
         var pad = new Vector2(16, 14) * Scale;
 
         ImGui.PushStyleColor(ImGuiCol.ChildBg, background ?? Theme.Surface);
-        var outer = ImRaii.Child(id, new Vector2(-1, height), false);
+        using var outer = ImRaii.Child(id, new Vector2(-1, height), false);
         ImGui.PopStyleColor();
+        if (!outer)
+        {
+            return;
+        }
 
         ImGui.SetCursorPos(pad);
-        var inner = ImRaii.Child($"{id}-inner", new Vector2(ImGui.GetContentRegionAvail().X - pad.X, height - (pad.Y * 2)), false);
-        return new CardEnd(inner, outer);
+        using var inner = ImRaii.Child($"{id}-inner", new Vector2(ImGui.GetContentRegionAvail().X - pad.X, height - (pad.Y * 2)), false);
+        if (inner)
+        {
+            body();
+        }
     }
 
     internal static string Initials(string name)
@@ -187,14 +192,5 @@ internal static class Widgets
             1 => parts[0][..1].ToUpperInvariant(),
             _ => $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}",
         };
-    }
-
-    private sealed class CardEnd(IDisposable inner, IDisposable outer) : IDisposable
-    {
-        public void Dispose()
-        {
-            inner.Dispose();
-            outer.Dispose();
-        }
     }
 }
