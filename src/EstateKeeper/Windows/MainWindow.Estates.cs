@@ -102,6 +102,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.EndGroup();
+        PlotMenu($"watched-{plot.Id}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
 
         Widgets.SameLineRight(ImGui.GetFrameHeight());
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
@@ -178,6 +179,9 @@ internal sealed partial class MainWindow
             return;
         }
 
+        ImGui.TextColored(Theme.Faint, LifestreamTravel.IsAvailable
+            ? "Right-click a plot to travel there with Lifestream."
+            : "Right-click a plot to copy its address. With Lifestream installed you can travel there too.");
         var filter = plugin.Store.Data.PlotFilter;
         if (DrawPlotFilter(filter))
         {
@@ -233,6 +237,7 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Muted, $"{plot.Size} · {Gil.Short(plot.Price)} · {buyers}");
         ImGui.TextColored(Theme.Faint, OddsLine(plot));
         ImGui.EndGroup();
+        PlotMenu($"open-{plot.World}-{plot.Label}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
 
         var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot)) is not null;
         Widgets.SameLineRight(ImGui.GetFrameHeight());
@@ -253,6 +258,58 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(2f);
+    }
+
+    /// <summary>Right-click menu on a plot row: travel there with Lifestream, or copy its address.</summary>
+    private static void PlotMenu(string id, string world, ResidentialDistrict district, int ward, int plot, string label)
+    {
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        using var menu = ImRaii.ContextPopupItem($"##plotmenu-{id}");
+        if (!menu)
+        {
+            return;
+        }
+
+        ImGui.TextColored(Theme.Muted, $"{label}, {world}");
+        ImGui.Separator();
+        if (LifestreamTravel.IsAvailable)
+        {
+            if (LifestreamTravel.IsBusy)
+            {
+                if (ImGui.MenuItem("Stop travelling"))
+                {
+                    LifestreamTravel.Abort();
+                }
+            }
+            else if (ImGui.MenuItem("Travel to this plot"))
+            {
+                if (LifestreamTravel.GoTo(world, district, ward, plot))
+                {
+                    Plugin.ChatGui.Print($"Travelling to {label}, {world} with Lifestream.", "EstateKeeper");
+                }
+            }
+        }
+        else
+        {
+            using (ImRaii.Disabled())
+            {
+                ImGui.MenuItem("Travel to this plot");
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                ImGui.SetTooltip("Install Lifestream (and vnavmesh) to travel to plots in one click.");
+            }
+        }
+
+        if (ImGui.MenuItem("Copy address"))
+        {
+            ImGui.SetClipboardText($"{label}, {world}");
+        }
     }
 
     private static PlacardInfo ToPlacard(LivePlot plot) =>

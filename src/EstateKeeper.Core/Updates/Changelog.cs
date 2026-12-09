@@ -18,6 +18,7 @@ public static class Changelog
         new(3, new DateOnly(2026, 12, 9), "Budgets, furnishings and planning",
         [
             "New Plots tab: your watchlist and the open plot browser now have their own tab, sorted by best odds, cheapest, newest or location, with projected odds at the close on every lottery plot.",
+            "Right-click any plot to travel there in one click with Lifestream (which uses vnavmesh), or to copy its address.",
             "Notification settings split by lottery entry, lottery results and property, with alerts when a period begins, a sound option, and \"only notify me about relevant lottery activity\".",
             "Alerts you missed while logged out are shown when you next log in, once per deadline.",
             "New Plan tab: the entry planner suggests which plot each of your characters should enter for the best chance that at least one wins, within the gil you want to deposit.",
