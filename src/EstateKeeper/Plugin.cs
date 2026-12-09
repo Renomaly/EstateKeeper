@@ -43,7 +43,6 @@ public sealed class Plugin : IDalamudPlugin
         if (PluginInterface.AssemblyLocation.Directory is { } folder)
         {
             Store.LoadBundle(Path.Combine(folder.FullName, "history", Core.History.HistoryBundle.FileName));
-        Store.ClearOldEntries(Configuration.EntryHistoryDays, DateTimeOffset.UtcNow);
         }
         notifier = new DeadlineNotifier(Store, Configuration);
         Fonts = new Fonts();

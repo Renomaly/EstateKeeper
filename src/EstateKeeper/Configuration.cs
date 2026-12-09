@@ -88,9 +88,6 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether opening a For Sale placard asks to add the plot to the watchlist.</summary>
     public bool AskToWatchPlacards { get; set; } = true;
 
-    /// <summary>Gets or sets how many days of finished lottery entries to keep; null keeps them forever.</summary>
-    public int? EntryHistoryDays { get; set; }
-
     /// <summary>Gets the lottery alerts the player chose.</summary>
     public Core.Lottery.AlertChoices AlertChoices() => new(
         AlertEntryOpens,

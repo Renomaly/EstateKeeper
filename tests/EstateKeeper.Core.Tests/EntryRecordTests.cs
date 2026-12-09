@@ -36,24 +36,4 @@ public class EntryRecordTests
         Assert.Null(record.WinRate);
         Assert.Equal(0, record.LossStreak);
     }
-
-    [Fact]
-    public void ClearingOldEntriesKeepsTheRecordAndUnfinishedEntries()
-    {
-        var list = new List<LotteryEntry>
-        {
-            Entry(0, EntryOutcome.Claimed),
-            Entry(1, EntryOutcome.Refunded),
-            Entry(2, EntryOutcome.Lost), // refund not collected yet: kept
-            Entry(3, EntryOutcome.Refunded),
-        };
-        var before = EntryRecord.Of(list);
-        var ledger = new EntryLedger(list, new EstateKeeper.Core.Lottery.LotteryClock());
-        var removed = ledger.ClearFinishedBefore(Start.AddDays(25));
-        Assert.Equal(2, removed.Count);
-        Assert.Equal(2, list.Count);
-
-        var after = EntryRecord.Of(list).After(EntryRecord.Of(removed));
-        Assert.Equal(before, after);
-    }
 }

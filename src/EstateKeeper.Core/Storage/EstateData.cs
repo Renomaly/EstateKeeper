@@ -24,9 +24,6 @@ public sealed class EstateData
     /// <summary>Gets or sets the recorded lottery entries.</summary>
     public List<LotteryEntry> Entries { get; set; } = [];
 
-    /// <summary>Gets or sets each character's results from entries cleared from history, so their record still counts them.</summary>
-    public Dictionary<ulong, EntryRecord>? ClearedRecord { get; set; }
-
     /// <summary>Gets or sets the player's estates.</summary>
     public List<Estate> Estates { get; set; } = [];
 
