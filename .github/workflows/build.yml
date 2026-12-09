@@ -35,8 +35,20 @@ jobs:
           Expand-Archive -Force latest.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
       - name: Build
         run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release
+      - name: Collect plugin files
+        shell: pwsh
+        run: |
+          Write-Host "Build output:"
+          Get-ChildItem -Recurse src/EstateKeeper/bin/Release | ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length) }
+          $zip = Get-ChildItem -Recurse src/EstateKeeper/bin/Release -Filter latest.zip | Select-Object -First 1
+          if (-not $zip) { throw "DalamudPackager did not produce latest.zip" }
+          New-Item -ItemType Directory -Force dist/EstateKeeper | Out-Null
+          Expand-Archive -Force $zip.FullName dist/EstateKeeper
+          Write-Host "Packaged plugin:"
+          Get-ChildItem -Recurse dist | ForEach-Object { $_.FullName.Substring((Get-Location).Path.Length) }
+          if (-not (Test-Path dist/EstateKeeper/EstateKeeper.dll)) { throw "EstateKeeper.dll missing from the package" }
       - uses: actions/upload-artifact@v7
         with:
           name: EstateKeeper
-          path: src/EstateKeeper/bin/Release/
+          path: dist/
           if-no-files-found: error
