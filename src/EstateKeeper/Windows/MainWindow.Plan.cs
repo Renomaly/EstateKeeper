@@ -38,12 +38,6 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (!plugin.Configuration.LivePlotData)
-        {
-            ImGui.TextColored(Theme.Muted, "The planner needs each plot's entry count. Turn on live plot data in Settings > Live data.");
-            return;
-        }
-
         var projection = plugin.Store.Projection(now);
         var progress = EntryProjection.Progress(state.Cycle, now);
         ImGui.TextColored(Theme.Faint, $"Looking for: {goal.Size} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");

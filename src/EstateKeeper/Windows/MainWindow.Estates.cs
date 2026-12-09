@@ -101,7 +101,7 @@ internal sealed partial class MainWindow
         {
             ImGui.TextColored(Theme.Faint, $"{Gil.Full(live.Price)} · {OddsLine(live)}");
         }
-        else if (plugin.Configuration.LivePlotData && fetched is not null && fetched.FetchedAt > plot.LastSeenAt)
+        else if (fetched is not null && fetched.FetchedAt > plot.LastSeenAt)
         {
             ImGui.TextColored(Theme.Results, "Not listed as open on PaissaDB, so it may have sold");
         }
@@ -212,25 +212,6 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         var worlds = config.WatchedWorlds;
         Widgets.Eyebrow("Browse open plots");
-        if (!config.LivePlotData)
-        {
-            Widgets.Hint("See every open plot on your worlds with its entry count and odds. This uses PaissaHouse's crowdsourced data: EstateKeeper only reads it, never uploads anything.");
-            if (Widgets.PrimaryButton("Turn on live plot data"))
-            {
-                config.LivePlotData = true;
-                plugin.SaveConfiguration();
-                plugin.Live.RefreshNow(DateTimeOffset.UtcNow);
-            }
-
-            ImGui.SameLine();
-            if (ImGui.Button("Learn more##live"))
-            {
-                plugin.ToggleConfigUi();
-            }
-
-            return;
-        }
-
         ImGui.TextColored(Theme.Faint, LifestreamTravel.IsAvailable
             ? "Right-click a plot to travel there with Lifestream."
             : "Right-click a plot to copy its address. With Lifestream installed you can travel there too.");

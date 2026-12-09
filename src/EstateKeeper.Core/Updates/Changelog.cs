@@ -18,6 +18,7 @@ public static class Changelog
         new(4, new DateOnly(2026, 12, 10), "Live plot data, the PaissaHouse way",
         [
             "Live plot data now stays connected to PaissaDB and receives changes as they happen, the way the PaissaHouse website does, instead of asking for whole worlds every few minutes. Counts update sooner and PaissaDB does far less work.",
+            "Live plot data is now always on, so open plots, entry counts and odds work straight away. There's no switch any more; Settings > Live data shows the connection and has a Reconnect button.",
         ]),
         new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
         [

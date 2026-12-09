@@ -106,7 +106,7 @@ internal sealed class ConfigWindow : Window
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("Fetched from the internet");
-        Bullet($"PaissaDB (the service behind PaissaHouse), only when live plot data is on ({(Config.LivePlotData ? "on" : "off")}): open plots and entry counts for your watched worlds: each world is loaded once, then changes arrive over a live connection. Requests only name the world, and the live connection sends nothing.");
+        Bullet($"PaissaDB (the service behind PaissaHouse): open plots and entry counts for your watched worlds: each world is loaded once, then changes arrive over a live connection. Requests only name the world, and the live connection sends nothing.");
         Bullet("Universalis, only when you check furnishing prices: the item numbers and the world or region you picked.");
         Bullet("Both see your IP address, as any website would, and a label saying the request comes from EstateKeeper. Neither is sent your character names or anything you record.");
         ImGuiHelpers.ScaledDummy(8f);
@@ -305,27 +305,12 @@ internal sealed class ConfigWindow : Window
         var now = DateTimeOffset.UtcNow;
         var live = plugin.Live;
 
-        var changed = Setting(
-            "Live plot data from PaissaDB",
-            "Open plots and lottery entry counts for your watched worlds, from the service behind PaissaHouse.",
-            Config.LivePlotData,
-            v => Config.LivePlotData = v);
-        if (changed)
-        {
-            plugin.SaveConfiguration();
-            if (Config.LivePlotData)
-            {
-                live.RefreshNow(now);
-            }
-        }
+        ImGui.TextColored(Theme.Text, "Live plot data from PaissaDB");
+        ImGui.TextColored(Theme.Muted, "Open plots and lottery entry counts for your watched worlds, from the service behind PaissaHouse.");
+        ImGuiHelpers.ScaledDummy(2f);
 
         Widgets.Hint("EstateKeeper only reads from PaissaDB and never uploads anything. As PaissaDB's maintainer asked, it loads each watched world once, then stays connected and receives only the changes as they happen, the same way the PaissaHouse website does. Entry counts are only as fresh as the last time someone running PaissaHouse passed the plot, so older counts say how old they are. Installing PaissaHouse too keeps the data fresh for everyone.");
         ImGuiHelpers.ScaledDummy(6f);
-
-        if (!Config.LivePlotData)
-        {
-            return;
-        }
 
         Widgets.Eyebrow("Status");
         ImGui.TextColored(live.IsConnected ? Theme.Entry : Theme.Muted, live.Status);

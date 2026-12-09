@@ -335,8 +335,8 @@ internal sealed partial class MainWindow
             }
 
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, live is null || !plugin.Configuration.LivePlotData
-                ? "Turn on live plot data to see participants and odds"
+            ImGui.TextColored(Theme.Faint, live is null
+                ? "Not seen in PaissaDB's open plots right now"
                 : current
                     ? $"Participant count last observed {AlertMessages.Ago(now - live.LastUpdated)}"
                     : "Participant count not seen yet this period");
@@ -464,24 +464,11 @@ internal sealed partial class MainWindow
             .ThenBy(x => x.Plot.Price)
             .Take(3)
             .ToList();
-        var rows = 1.6f + Math.Max(1, best.Count) * 2.1f + (plugin.Configuration.LivePlotData ? 0 : 1.5f);
+        var rows = 1.6f + Math.Max(1, best.Count) * 2.1f;
         return (rows, () =>
         {
             SectionTitle(FontAwesomeIcon.MapMarkedAlt, goals.Count > 0 ? "Best plots for your goals" : "Best plots right now", tabIndex: 2);
             ImGui.Separator();
-            if (!plugin.Configuration.LivePlotData)
-            {
-                ImGui.TextColored(Theme.Faint, "Needs live plot data from PaissaHouse.");
-                if (ImGui.SmallButton("Turn on live plot data##dash"))
-                {
-                    plugin.Configuration.LivePlotData = true;
-                    plugin.SaveConfiguration();
-                    plugin.Live.RefreshNow(DateTimeOffset.UtcNow);
-                }
-
-                return;
-            }
-
             if (best.Count == 0)
             {
                 ImGui.TextColored(Theme.Faint, state.Phase == LotteryPhase.Entry ? "No open lottery plots match right now." : "Plots open for entries in the next entry period.");

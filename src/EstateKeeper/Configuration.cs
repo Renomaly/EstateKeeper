@@ -54,8 +54,12 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool OnlyRelevantAlerts { get; set; } = true;
 
-    /// <summary>Gets or sets a value indicating whether to fetch open plots and entry counts from PaissaDB. Off until the player turns it on.</summary>
-    public bool LivePlotData { get; set; }
+    /// <summary>
+    /// Gets a value indicating whether live plot data from PaissaDB is used. Always on since EstateKeeper switched to
+    /// PaissaDB's websocket, as its maintainer asked (2026-12-10). Older saved settings that had it off are ignored.
+    /// </summary>
+    [Newtonsoft.Json.JsonIgnore]
+    public bool LivePlotData => true;
 
     /// <summary>
     /// Gets or sets the newest changelog release the player has seen, or null before EstateKeeper
