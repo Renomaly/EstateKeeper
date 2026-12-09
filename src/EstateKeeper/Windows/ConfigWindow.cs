@@ -106,7 +106,7 @@ internal sealed class ConfigWindow : Window
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("Fetched from the internet");
-        Bullet($"PaissaDB (the service behind PaissaHouse), only when live plot data is on ({(Config.LivePlotData ? "on" : "off")}): open plots and entry counts for your watched worlds. The request only names the world.");
+        Bullet($"PaissaDB (the service behind PaissaHouse), only when live plot data is on ({(Config.LivePlotData ? "on" : "off")}): open plots and entry counts for your watched worlds: each world is loaded once, then changes arrive over a live connection. Requests only name the world, and the live connection sends nothing.");
         Bullet("Universalis, only when you check furnishing prices: the item numbers and the world or region you picked.");
         Bullet("Both see your IP address, as any website would, and a label saying the request comes from EstateKeeper. Neither is sent your character names or anything you record.");
         ImGuiHelpers.ScaledDummy(8f);
@@ -319,7 +319,7 @@ internal sealed class ConfigWindow : Window
             }
         }
 
-        Widgets.Hint("EstateKeeper only reads from PaissaDB. It asks about your watched worlds once at start-up, while the EstateKeeper window is open (at most every 10 minutes) and after each lottery phase change, and never uploads anything. Entry counts are only as fresh as the last time someone running PaissaHouse passed the plot, so older counts say how old they are. Installing PaissaHouse too keeps the data fresh for everyone.");
+        Widgets.Hint("EstateKeeper only reads from PaissaDB and never uploads anything. As PaissaDB's maintainer asked, it loads each watched world once, then stays connected and receives only the changes as they happen, the same way the PaissaHouse website does. Entry counts are only as fresh as the last time someone running PaissaHouse passed the plot, so older counts say how old they are. Installing PaissaHouse too keeps the data fresh for everyone.");
         ImGuiHelpers.ScaledDummy(6f);
 
         if (!Config.LivePlotData)
@@ -328,14 +328,15 @@ internal sealed class ConfigWindow : Window
         }
 
         Widgets.Eyebrow("Status");
+        ImGui.TextColored(live.IsConnected ? Theme.Entry : Theme.Muted, live.Status);
         foreach (var world in Config.WatchedWorlds)
         {
             var data = plugin.Store.LiveWorld(world);
             ImGui.TextColored(Theme.Text, world);
             ImGui.SameLine();
             ImGui.TextColored(Theme.Faint, data is null
-                ? "not fetched yet"
-                : $"{data.Plots.Count} open plots · updated {Core.Lottery.AlertMessages.Ago(now - data.FetchedAt)}");
+                ? "not loaded yet"
+                : $"{data.Plots.Count} open plots · last change {Core.Lottery.AlertMessages.Ago(now - data.FetchedAt)}");
         }
 
         if (live.LastError is { } error)
@@ -346,7 +347,7 @@ internal sealed class ConfigWindow : Window
         ImGuiHelpers.ScaledDummy(4f);
         using (ImRaii.Disabled(!live.CanRefreshNow(now)))
         {
-            if (ImGui.Button(live.IsFetching ? "Refreshing…" : "Refresh now"))
+            if (ImGui.Button(live.IsFetching ? "Connecting…" : live.IsConnected ? "Connected" : "Reconnect"))
             {
                 live.RefreshNow(now);
             }

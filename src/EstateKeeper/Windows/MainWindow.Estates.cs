@@ -275,7 +275,7 @@ internal sealed partial class MainWindow
             viewedBaseline.TryGetValue(world, out var baseline);
             var matches = filter.Order(data.Plots.Where(filter.Matches)).ToList();
 
-            ImGui.TextColored(Theme.Muted, $"{world} · {matches.Count} of {data.Plots.Count} open plots · updated {AlertMessages.Ago(now - data.FetchedAt)}");
+            ImGui.TextColored(Theme.Muted, $"{world} · {matches.Count} of {data.Plots.Count} open plots · last change {AlertMessages.Ago(now - data.FetchedAt)}");
             foreach (var plot in matches)
             {
                 any = true;

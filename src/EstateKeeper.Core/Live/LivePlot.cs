@@ -108,41 +108,65 @@ public static class PaissaMapping
         var live = new LiveWorld { World = world.Name, FetchedAt = fetchedAt };
         foreach (var district in world.Districts)
         {
-            if (!Districts.TryGetValue(district.Name.Trim(), out var d))
+            if ((DistrictNamed(district.Name) ?? DistrictWithId(district.Id)) is not { } d)
             {
                 continue;
             }
 
             foreach (var p in district.OpenPlots)
             {
-                var ward = p.WardNumber + 1;
-                var plot = p.PlotNumber + 1;
-                if (ward is < 1 or > HousingInfo.Wards || plot is < 1 or > HousingInfo.PlotsPerWard || p.Size is < 0 or > 2)
+                if (ToPlot(world.Name, d, p) is { } plot)
                 {
-                    continue;
+                    live.Plots.Add(plot);
                 }
-
-                live.Plots.Add(new LivePlot
-                {
-                    World = world.Name,
-                    District = d,
-                    Ward = ward,
-                    Plot = plot,
-                    Size = (PlotSize)p.Size,
-                    Price = p.Price,
-                    IsLottery = (p.PurchaseSystem & 1) != 0,
-                    AllowsFreeCompany = (p.PurchaseSystem & 2) != 0,
-                    AllowsPersonal = (p.PurchaseSystem & 4) != 0,
-                    Entries = p.LottoEntries,
-                    Phase = p.LottoPhase is >= 1 and <= 3 ? (LottoPhase)p.LottoPhase.Value : LottoPhase.Unknown,
-                    PhaseUntil = p.LottoPhaseUntil is { } until ? DateTimeOffset.FromUnixTimeSeconds(until) : null,
-                    FirstSeen = FromUnix(p.FirstSeenTime),
-                    LastUpdated = FromUnix(p.LastUpdatedTime),
-                });
             }
         }
 
         return live;
+    }
+
+    /// <summary>Gets the district for a PaissaDB district name, if it is one EstateKeeper knows.</summary>
+    public static ResidentialDistrict? DistrictNamed(string name) => Districts.TryGetValue(name.Trim(), out var d) ? d : null;
+
+    /// <summary>Gets the district for a PaissaDB district id (the game's territory id), if known.</summary>
+    public static ResidentialDistrict? DistrictWithId(int id) => id switch
+    {
+        339 => ResidentialDistrict.Mist,
+        340 => ResidentialDistrict.LavenderBeds,
+        341 => ResidentialDistrict.Goblet,
+        641 => ResidentialDistrict.Shirogane,
+        979 => ResidentialDistrict.Empyreum,
+        _ => null,
+    };
+
+    /// <summary>Maps one PaissaDB plot, or returns null when it is out of range.</summary>
+    public static LivePlot? ToPlot(string world, ResidentialDistrict district, PaissaPlot p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        var ward = p.WardNumber + 1;
+        var number = p.PlotNumber + 1;
+        if (ward is < 1 or > HousingInfo.Wards || number is < 1 or > HousingInfo.PlotsPerWard || p.Size is < 0 or > 2)
+        {
+            return null;
+        }
+
+        return new LivePlot
+        {
+            World = world,
+            District = district,
+            Ward = ward,
+            Plot = number,
+            Size = (PlotSize)p.Size,
+            Price = p.Price,
+            IsLottery = (p.PurchaseSystem & 1) != 0,
+            AllowsFreeCompany = (p.PurchaseSystem & 2) != 0,
+            AllowsPersonal = (p.PurchaseSystem & 4) != 0,
+            Entries = p.LottoEntries,
+            Phase = p.LottoPhase is >= 1 and <= 3 ? (LottoPhase)p.LottoPhase.Value : LottoPhase.Unknown,
+            PhaseUntil = p.LottoPhaseUntil is { } until ? DateTimeOffset.FromUnixTimeSeconds(until) : null,
+            FirstSeen = FromUnix(p.FirstSeenTime),
+            LastUpdated = FromUnix(p.LastUpdatedTime),
+        };
     }
 
     private static DateTimeOffset FromUnix(double seconds) =>

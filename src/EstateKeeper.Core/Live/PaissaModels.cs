@@ -33,6 +33,12 @@ public sealed class PaissaDistrict
 public sealed class PaissaPlot
 {
     /// <summary>Gets or sets the 0-indexed ward.</summary>
+    /// <summary>Gets or sets the world id (websocket events only; world responses give it once for all plots).</summary>
+    public int WorldId { get; set; }
+
+    /// <summary>Gets or sets the district id (websocket events only).</summary>
+    public int DistrictId { get; set; }
+
     public int WardNumber { get; set; }
 
     /// <summary>Gets or sets the 0-indexed plot.</summary>
@@ -74,6 +80,16 @@ public static class PaissaJson
     };
 
     /// <summary>Parses a <c>GET /worlds/{id}</c> response.</summary>
+    /// <summary>Parses a websocket message: its type ("plot_open", "plot_update", "plot_sold", "ping") and plot, if any.</summary>
+    public static (string Type, PaissaPlot? Plot) ParseMessage(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        var type = root.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? string.Empty : string.Empty;
+        var plot = root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object ? data.Deserialize<PaissaPlot>(Options) : null;
+        return (type, plot);
+    }
+
     public static PaissaWorld ParseWorld(string json) =>
         JsonSerializer.Deserialize<PaissaWorld>(json, Options) ?? throw new JsonException("Empty world response.");
 }
