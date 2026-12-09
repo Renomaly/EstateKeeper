@@ -287,11 +287,11 @@ internal sealed class ConfigWindow : Window
         }
     }
 
-    private static void DrawChangelog()
+    private void DrawChangelog()
     {
         foreach (var update in Core.Updates.Changelog.Entries)
         {
-            WhatsNewWindow.DrawEntry(update);
+            WhatsNewWindow.DrawEntry(update, change => WhatsNewWindow.IsNew(Config, update, change));
             ImGuiHelpers.ScaledDummy(10f);
         }
     }

@@ -54,6 +54,17 @@ public static class Changelog
     /// <summary>Gets the newest release number.</summary>
     public static int Latest => Entries.Max(e => e.Release);
 
+    /// <summary>Gets a short, stable key for one change line, so a line added to an update can be told apart from ones already seen.</summary>
+    public static string Key(string change)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(change));
+        return Convert.ToHexString(hash, 0, 6);
+    }
+
+    /// <summary>Gets the keys of every change in the newest update.</summary>
+    public static IReadOnlyList<string> LatestKeys() => Entries.First(e => e.Release == Latest).Changes.Select(Key).ToList();
+
     /// <summary>Gets the updates after <paramref name="lastSeen"/>, newest first.</summary>
     public static IReadOnlyList<ChangelogEntry> Since(int lastSeen) =>
         Entries.Where(e => e.Release > lastSeen).OrderByDescending(e => e.Release).ToList();

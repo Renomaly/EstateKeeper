@@ -21,3 +21,14 @@ public class TravelAddressTests
         Assert.Equal("Mist · W1 P2 · Adamantoise", TravelAddress.Copyable("Adamantoise", ResidentialDistrict.Mist, 1, 2));
     }
 }
+
+public class ChangelogKeyTests
+{
+    [Fact]
+    public void KeysAreStableAndDistinct()
+    {
+        Assert.Equal(Updates.Changelog.Key("a"), Updates.Changelog.Key("a"));
+        Assert.NotEqual(Updates.Changelog.Key("a"), Updates.Changelog.Key("b"));
+        Assert.Equal(Updates.Changelog.Entries.First(e => e.Release == Updates.Changelog.Latest).Changes.Count, Updates.Changelog.LatestKeys().Distinct().Count());
+    }
+}

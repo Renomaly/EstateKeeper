@@ -58,6 +58,11 @@ public sealed class Plugin : IDalamudPlugin
             // Someone updating from before the changelog existed sees the latest update; a new install doesn't.
             var existingPlayer = Store.Data.Characters.Count > 0 || Store.Data.Entries.Count > 0;
             Configuration.SeenRelease = existingPlayer ? Core.Updates.Changelog.Latest - 1 : Core.Updates.Changelog.Latest;
+            if (!existingPlayer)
+            {
+                Configuration.SeenChanges = [.. Core.Updates.Changelog.LatestKeys()];
+            }
+
             SaveConfiguration();
         }
         placardPrompt = new PlacardPrompt(this);

@@ -22,7 +22,14 @@ internal sealed class WhatsNewWindow : Window
     }
 
     /// <summary>Gets a value indicating whether there are updates the player hasn't seen.</summary>
-    public bool HasUnseen => Changelog.Latest > (plugin.Configuration.SeenRelease ?? 0);
+    public bool HasUnseen =>
+        Changelog.Latest > (plugin.Configuration.SeenRelease ?? 0)
+        || Changelog.LatestKeys().Any(k => !(plugin.Configuration.SeenChanges ?? []).Contains(k));
+
+    /// <summary>Gets a value indicating whether a change line hasn't been shown to the player yet.</summary>
+    internal static bool IsNew(Configuration config, ChangelogEntry update, string change) =>
+        update.Release > (config.SeenRelease ?? 0)
+        || (update.Release == Changelog.Latest && !(config.SeenChanges ?? []).Contains(Changelog.Key(change)));
 
     public override void PreDraw() => style = Theme.Push();
 
@@ -51,6 +58,8 @@ internal sealed class WhatsNewWindow : Window
             updates = [Changelog.Entries[0]];
         }
 
+        var config = plugin.Configuration;
+
         var footer = ImGui.GetFrameHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y;
         using (var body = Dalamud.Interface.Utility.Raii.ImRaii.Child("##whats-new-body", new Vector2(0, -footer)))
         {
@@ -58,7 +67,7 @@ internal sealed class WhatsNewWindow : Window
             {
                 foreach (var update in updates)
                 {
-                    DrawEntry(update);
+                    DrawEntry(update, change => IsNew(config, update, change));
                     ImGuiHelpers.ScaledDummy(8f);
                 }
             }
@@ -74,17 +83,24 @@ internal sealed class WhatsNewWindow : Window
     }
 
     /// <summary>Draws one update: its title, date and changes as a bulleted list.</summary>
-    internal static void DrawEntry(ChangelogEntry update)
+    internal static void DrawEntry(ChangelogEntry update, Func<string, bool>? isNew = null)
     {
         ImGui.TextColored(Theme.Text, update.Title);
         ImGui.SameLine();
         ImGui.TextColored(Theme.Faint, update.Date.ToString("d MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture));
         ImGuiHelpers.ScaledDummy(2f);
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - (18 * ImGuiHelpers.GlobalScale));
-        foreach (var change in update.Changes)
+        // Lines not seen yet come first.
+        foreach (var change in update.Changes.OrderBy(c => isNew?.Invoke(c) == true ? 0 : 1))
         {
             ImGui.TextColored(Theme.Accent, "•");
             ImGui.SameLine();
+            if (isNew?.Invoke(change) == true)
+            {
+                Widgets.Pill("New", Theme.Accent);
+                ImGui.SameLine();
+            }
+
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
             ImGui.TextWrapped(change);
             ImGui.PopStyleColor();
@@ -95,9 +111,11 @@ internal sealed class WhatsNewWindow : Window
 
     private void MarkSeen()
     {
-        if (plugin.Configuration.SeenRelease != Changelog.Latest)
+        var keys = Changelog.LatestKeys();
+        if (plugin.Configuration.SeenRelease != Changelog.Latest || !keys.All(k => (plugin.Configuration.SeenChanges ?? []).Contains(k)))
         {
             plugin.Configuration.SeenRelease = Changelog.Latest;
+            plugin.Configuration.SeenChanges = [.. keys];
             plugin.SaveConfiguration();
         }
     }

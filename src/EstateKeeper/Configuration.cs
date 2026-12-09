@@ -63,6 +63,9 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public int? SeenRelease { get; set; }
 
+    /// <summary>Gets or sets the keys of the newest update's changes already shown, so lines added to it later show up as new.</summary>
+    public List<string>? SeenChanges { get; set; }
+
     /// <summary>Gets or sets the world wishlist prices come from, or null for the current character's home world.</summary>
     public string? PriceWorld { get; set; }
 
