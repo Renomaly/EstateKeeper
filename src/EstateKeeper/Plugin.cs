@@ -24,6 +24,7 @@ public sealed class Plugin : IDalamudPlugin
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
         Store = new EstateStore(PluginInterface.GetPluginConfigDirectory());
         notifier = new DeadlineNotifier(Store, Configuration);
+        Fonts = new Fonts();
 
         mainWindow = new MainWindow(this);
         configWindow = new ConfigWindow(this);
@@ -56,6 +57,8 @@ public sealed class Plugin : IDalamudPlugin
 
     internal EstateStore Store { get; }
 
+    internal Fonts Fonts { get; }
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -66,6 +69,7 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         CommandManager.RemoveHandler(CommandName);
         windowSystem.RemoveAllWindows();
+        Fonts.Dispose();
         Store.Save();
     }
 

@@ -1,0 +1,27 @@
+using Dalamud.Interface.GameFonts;
+using Dalamud.Interface.ManagedFontAtlas;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>The game's own typefaces, used for the countdown and headings.</summary>
+internal sealed class Fonts : IDisposable
+{
+    public Fonts()
+    {
+        var atlas = Plugin.PluginInterface.UiBuilder.FontAtlas;
+        Display = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.Axis36));
+        Title = atlas.NewGameFontHandle(new GameFontStyle(GameFontFamilyAndSize.TrumpGothic23));
+    }
+
+    /// <summary>Gets a large clean face for the countdown.</summary>
+    public IFontHandle Display { get; }
+
+    /// <summary>Gets the game's condensed heading face.</summary>
+    public IFontHandle Title { get; }
+
+    public void Dispose()
+    {
+        Display.Dispose();
+        Title.Dispose();
+    }
+}
