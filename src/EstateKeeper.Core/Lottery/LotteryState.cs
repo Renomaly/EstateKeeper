@@ -9,4 +9,22 @@ public sealed record LotteryState(LotteryCycle Cycle, LotteryPhase Phase, DateTi
 {
     /// <summary>Gets the time left in the active phase.</summary>
     public TimeSpan Remaining => PhaseEndsAt - At;
+
+    /// <summary>Gets when the active phase started.</summary>
+    public DateTimeOffset PhaseStartedAt => Phase == LotteryPhase.Entry ? Cycle.EntryStartsAt : Cycle.ResultsStartAt;
+
+    /// <summary>Gets how far through the active phase the snapshot is, from 0 to 1.</summary>
+    public float Progress
+    {
+        get
+        {
+            var length = (PhaseEndsAt - PhaseStartedAt).Ticks;
+            if (length <= 0)
+            {
+                return 1f;
+            }
+
+            return (float)Math.Clamp((double)(At - PhaseStartedAt).Ticks / length, 0d, 1d);
+        }
+    }
 }

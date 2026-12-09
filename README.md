@@ -8,8 +8,8 @@ Status: in development (milestone 1: foundation).
 
 ## What works now
 
-- `/estate` opens the main window: the current lottery phase, time left, and the next three cycles in your local time.
-- `/estate config` opens settings: deadline alerts (24 hours and 1 hour before entries close and before results close, in chat and as pop-ups), watched worlds, and account labels for your characters.
+- `/estate` opens the main window. A status card shows the current lottery phase, a live countdown, the deadline in your local time and progress through the phase. Tabs list the upcoming schedule and your characters, grouped by account label.
+- `/estate config`, or the cog button, opens settings. The tabs are Alerts (a day or an hour before each deadline, in chat or as a pop-up), Worlds (a searchable picker grouped by data center), Characters (account labels) and Schedule.
 - Characters are remembered when you log in with them.
 
 ## Layout

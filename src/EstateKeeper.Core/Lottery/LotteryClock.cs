@@ -72,6 +72,31 @@ public sealed class LotteryClock
         }
     }
 
+    /// <summary>Lists the next <paramref name="count"/> schedule events strictly after <paramref name="instant"/>.</summary>
+    public IReadOnlyList<LotteryEvent> UpcomingEvents(DateTimeOffset instant, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+
+        var events = new List<LotteryEvent>(count);
+        var cycle = CycleAt(instant);
+        while (events.Count < count)
+        {
+            if (cycle.ResultsStartAt > instant)
+            {
+                events.Add(new LotteryEvent(LotteryEventKind.EntryCloses, cycle.ResultsStartAt));
+            }
+
+            if (events.Count < count && cycle.EndsAt > instant)
+            {
+                events.Add(new LotteryEvent(LotteryEventKind.ResultsClose, cycle.EndsAt));
+            }
+
+            cycle = CycleStartingAt(cycle.EndsAt);
+        }
+
+        return events;
+    }
+
     /// <summary>
     /// Corrects the anchor from an observed phase and its end time.
     /// Returns true when the schedule moved by more than a minute.

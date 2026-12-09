@@ -51,4 +51,41 @@ public static class AlertMessages
 
         return $"{Math.Max(1, (int)Math.Ceiling(span.TotalMinutes))}m";
     }
+
+    /// <summary>Formats a live countdown: "4d 12h 03m", "12h 03m" or "3m 12s".</summary>
+    public static string Countdown(TimeSpan span)
+    {
+        if (span < TimeSpan.Zero)
+        {
+            span = TimeSpan.Zero;
+        }
+
+        if (span.TotalDays >= 1)
+        {
+            return $"{(int)span.TotalDays}d {span.Hours}h {span.Minutes:00}m";
+        }
+
+        if (span.TotalHours >= 1)
+        {
+            return $"{(int)span.TotalHours}h {span.Minutes:00}m";
+        }
+
+        return $"{span.Minutes}m {span.Seconds:00}s";
+    }
+
+    /// <summary>Formats how long ago something happened: "just now", "5m ago", "3h ago", "2d ago".</summary>
+    public static string Ago(TimeSpan span)
+    {
+        if (span < TimeSpan.FromMinutes(1))
+        {
+            return "just now";
+        }
+
+        if (span.TotalHours < 1)
+        {
+            return $"{(int)span.TotalMinutes}m ago";
+        }
+
+        return span.TotalDays < 1 ? $"{(int)span.TotalHours}h ago" : $"{(int)span.TotalDays}d ago";
+    }
 }
