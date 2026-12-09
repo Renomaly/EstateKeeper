@@ -23,6 +23,7 @@ internal sealed class MainWindow : Window
         : base("EstateKeeper###EstateKeeperMain")
     {
         this.plugin = plugin;
+        BgAlpha = 0.98f;
         Size = new Vector2(440, 560);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints

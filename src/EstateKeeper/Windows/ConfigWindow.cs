@@ -24,6 +24,7 @@ internal sealed class ConfigWindow : Window
         : base("EstateKeeper Settings###EstateKeeperConfig")
     {
         this.plugin = plugin;
+        BgAlpha = 0.98f;
         Size = new Vector2(560, 440);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
@@ -292,11 +293,16 @@ internal sealed class ConfigWindow : Window
     private void DrawSchedule()
     {
         var clock = plugin.Store.Clock;
-        var local = TimeZoneInfo.ConvertTime(clock.Anchor, TimeZoneInfo.Local);
+
+        // Use the next real boundary, not the anchor: the anchor's date may fall in a different
+        // daylight-saving period for the player and would show a time an hour off.
+        var next = clock.StateAt(DateTimeOffset.UtcNow).PhaseEndsAt;
+        var local = TimeZoneInfo.ConvertTime(next, TimeZoneInfo.Local);
 
         Widgets.Eyebrow("Lottery cycle");
         ImGui.TextColored(Theme.Text, "5 days of entries, then 4 days of results");
-        ImGui.TextColored(Theme.Muted, $"Phases switch at {local:h:mm tt} your time.");
+        ImGui.TextColored(Theme.Muted, $"Phases switch at {local:h:mm tt} your time ({next:HH:mm} UTC).");
+        Widgets.Hint("The switch is fixed in UTC, so your local time for it moves by an hour when your own clocks change for daylight saving.");
 
         ImGuiHelpers.ScaledDummy(6f);
         Widgets.Eyebrow("Reference");
