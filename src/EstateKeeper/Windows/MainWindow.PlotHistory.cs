@@ -70,11 +70,6 @@ internal sealed partial class MainWindow
                         : period.Final ? $"{n} {(n == 1 ? "entry" : "entries")}"
                         : $"at least {n} (final count not seen)";
                     ImGui.TextColored(period.Final ? Theme.Text : Theme.Muted, text);
-                    if (period.Shared)
-                    {
-                        ImGui.SameLine();
-                        ImGui.TextColored(Theme.Faint, "· shared history");
-                    }
                 }
             }
         }

@@ -68,4 +68,18 @@ public class HistoryBundleTests
         Assert.InRange(trained.HistoryOf(plot)!.Typical, 90, 110);
         Assert.True(trained.Project(10, 0.1, plot)!.Likely > blank.Project(10, 0.1, plot)!.Likely * 2);
     }
+
+    [Fact]
+    public void KeepsOnlyTheLastThreeYears()
+    {
+        var now = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero);
+        var rows = new[]
+        {
+            new BundledLottery("Adamantoise", ResidentialDistrict.Mist, 1, 1, PlotSize.Small, true, false, 3_000_000, now.AddYears(-3).AddDays(1), 4),
+            new BundledLottery("Adamantoise", ResidentialDistrict.Mist, 1, 1, PlotSize.Small, true, false, 3_000_000, now.AddYears(-3).AddDays(-1), 9),
+        };
+        var kept = HistoryBundle.Recent(rows, now).ToList();
+        Assert.Single(kept);
+        Assert.Equal(4, kept[0].Entries);
+    }
 }

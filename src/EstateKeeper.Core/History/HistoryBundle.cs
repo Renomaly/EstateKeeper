@@ -29,6 +29,17 @@ public static class HistoryBundle
     /// <summary>The file name inside the plugin folder.</summary>
     public const string FileName = "lottery-history.csv.gz";
 
+    /// <summary>How far back the shipped history goes. Older periods are dropped when the file is built.</summary>
+    public const int YearsKept = 3;
+
+    /// <summary>Keeps only periods that started within <see cref="YearsKept"/> years of <paramref name="now"/>.</summary>
+    public static IEnumerable<BundledLottery> Recent(IEnumerable<BundledLottery> rows, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        var cutoff = now.AddYears(-YearsKept);
+        return rows.Where(r => r.CycleStart >= cutoff);
+    }
+
     private const string Header = "world,district,ward,plot,size,buyers,price,cycle_start,entries";
 
     /// <summary>Writes rows as a gzipped CSV.</summary>
