@@ -1,0 +1,17 @@
+# Build output
+bin/
+obj/
+artifacts/
+*.user
+*.suo
+.vs/
+.idea/
+*.DotSettings.user
+
+# Test output
+TestResults/
+coverage*/
+
+# OS files
+.DS_Store
+Thumbs.db
