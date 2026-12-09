@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace EstateKeeper.Core.Entries;
 
 /// <summary>A tally of lottery results: how many entries won, lost or are still waiting.</summary>
@@ -8,10 +10,22 @@ namespace EstateKeeper.Core.Entries;
 public sealed record EntryRecord(int Won, int Lost, int Pending, int LossStreak)
 {
     /// <summary>Gets how many entries have a result.</summary>
+    [JsonIgnore]
     public int Decided => Won + Lost;
 
     /// <summary>Gets the share of decided entries that won, or null when none are decided.</summary>
+    [JsonIgnore]
     public double? WinRate => Decided == 0 ? null : (double)Won / Decided;
+
+    /// <summary>An empty record.</summary>
+    public static EntryRecord None { get; } = new(0, 0, 0, 0);
+
+    /// <summary>Adds an older record (for example entries cleared from history) behind this one.</summary>
+    public EntryRecord After(EntryRecord? older) => older is null ? this : new(
+        Won + older.Won,
+        Lost + older.Lost,
+        Pending + older.Pending,
+        Won == 0 ? LossStreak + older.LossStreak : LossStreak);
 
     /// <summary>Tallies the given entries.</summary>
     public static EntryRecord Of(IEnumerable<LotteryEntry> entries)

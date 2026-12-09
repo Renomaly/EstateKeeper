@@ -98,6 +98,8 @@ internal sealed class ConfigWindow : Window
 
         ImGui.SameLine();
         ImGui.TextColored(Theme.Faint, "To delete it all, close the game and delete that folder.");
+        ImGuiHelpers.ScaledDummy(6f);
+        DrawEntryHistoryLength();
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("Read from the game");
@@ -126,6 +128,33 @@ internal sealed class ConfigWindow : Window
         ImGui.PushTextWrapPos(0);
         ImGui.TextColored(Theme.Muted, text);
         ImGui.PopTextWrapPos();
+    }
+
+    private static readonly (string Label, int? Days)[] EntryHistoryChoices =
+        [("Forever", null), ("2 years", 730), ("1 year", 365), ("6 months", 182), ("3 months", 91)];
+
+    private void DrawEntryHistoryLength()
+    {
+        Widgets.Eyebrow("Lottery entry history");
+        var current = Array.FindIndex(EntryHistoryChoices, c => c.Days == Config.EntryHistoryDays);
+        ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+        using (var combo = ImRaii.Combo("Keep finished entries", current >= 0 ? EntryHistoryChoices[current].Label : $"{Config.EntryHistoryDays} days"))
+        {
+            if (combo)
+            {
+                foreach (var (label, days) in EntryHistoryChoices)
+                {
+                    if (ImGui.Selectable(label, days == Config.EntryHistoryDays))
+                    {
+                        Config.EntryHistoryDays = days;
+                        plugin.SaveConfiguration();
+                        plugin.Store.ClearOldEntries(days, DateTimeOffset.UtcNow);
+                    }
+                }
+            }
+        }
+
+        Widgets.Hint("Older entries that are claimed, forfeited or refunded are cleared from the Lottery tab. Your successful/unsuccessful record still counts them, and predictions don't use them. Entries still waiting on a result, claim or refund are always kept.");
     }
 
     private void DrawNav()

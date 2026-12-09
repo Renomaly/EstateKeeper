@@ -93,6 +93,43 @@ internal sealed class EstateStore
 
     public EntryLedger Entries { get; }
 
+    /// <summary>Gets a character's lottery record (or everyone's when <paramref name="characterId"/> is null), including cleared entries.</summary>
+    public EntryRecord RecordOf(ulong? characterId = null)
+    {
+        var entries = Entries.All.Where(e => characterId is null || e.CharacterId == characterId);
+        var cleared = (Data.ClearedRecord ?? []).Where(c => characterId is null || c.Key == characterId)
+            .Select(c => c.Value).Aggregate(EntryRecord.None, (a, b) => a.After(b));
+        return EntryRecord.Of(entries).After(cleared);
+    }
+
+    /// <summary>
+    /// Clears finished entries older than the player's chosen history length. Their results stay in the player's record;
+    /// nothing else in EstateKeeper uses finished entries (predictions learn from lottery history, not entries).
+    /// </summary>
+    /// <returns>How many entries were cleared.</returns>
+    public int ClearOldEntries(int? keepDays, DateTimeOffset now)
+    {
+        if (keepDays is not { } days)
+        {
+            return 0;
+        }
+
+        var removed = Entries.ClearFinishedBefore(now.AddDays(-days));
+        if (removed.Count == 0)
+        {
+            return 0;
+        }
+
+        Data.ClearedRecord ??= [];
+        foreach (var group in removed.GroupBy(e => e.CharacterId))
+        {
+            Data.ClearedRecord[group.Key] = EntryRecord.Of(group).After(Data.ClearedRecord.GetValueOrDefault(group.Key));
+        }
+
+        Save();
+        return removed.Count;
+    }
+
     public PlotWatchlist Watchlist { get; }
 
     public EstateBook Estates { get; }

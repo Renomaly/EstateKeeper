@@ -100,6 +100,18 @@ public sealed class EntryLedger
         _ => [],
     };
 
+    /// <summary>
+    /// Clears finished entries (claimed, forfeited or refunded) from periods that started before <paramref name="cutoff"/>.
+    /// Entries still waiting on a result, a claim or a refund are always kept.
+    /// </summary>
+    /// <returns>The entries removed, so their results can be kept in the player's record.</returns>
+    public IReadOnlyList<LotteryEntry> ClearFinishedBefore(DateTimeOffset cutoff)
+    {
+        var old = entries.Where(e => e.CycleStart < cutoff && e.Outcome is EntryOutcome.Claimed or EntryOutcome.Forfeited or EntryOutcome.Refunded).ToList();
+        entries.RemoveAll(old.Contains);
+        return old;
+    }
+
     /// <summary>Removes an entry, for example one recorded by mistake.</summary>
     public bool Remove(Guid id) => entries.RemoveAll(e => e.Id == id) > 0;
 

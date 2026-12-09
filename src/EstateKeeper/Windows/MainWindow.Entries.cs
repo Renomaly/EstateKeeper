@@ -48,14 +48,13 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(4f);
 
         var all = ledger.All;
+        DrawEntryRecord(all);
         if (all.Count == 0)
         {
             Widgets.Eyebrow("Entries");
             Widgets.Hint("Nothing recorded yet. EstateKeeper tracks each entry's deposit, result, claim deadline and refund window.");
             return;
         }
-
-        DrawEntryRecord(all);
 
         foreach (var group in all.GroupBy(e => e.CycleStart))
         {
@@ -73,7 +72,7 @@ internal sealed partial class MainWindow
 
     private void DrawEntryRecord(IReadOnlyList<LotteryEntry> all)
     {
-        var record = EntryRecord.Of(all);
+        var record = plugin.Store.RecordOf();
         if (record.Decided == 0)
         {
             return;
@@ -95,18 +94,18 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Muted, $"{record.LossStreak} unsuccessful in a row since your last win.");
         }
 
-        var byCharacter = all.GroupBy(e => e.CharacterId).ToList();
-        if (byCharacter.Count > 1)
+        var characters = all.Select(e => e.CharacterId).Concat((plugin.Store.Data.ClearedRecord ?? []).Keys).Distinct().ToList();
+        if (characters.Count > 1)
         {
-            foreach (var group in byCharacter)
+            foreach (var id in characters)
             {
-                var r = EntryRecord.Of(group);
+                var r = plugin.Store.RecordOf(id);
                 if (r.Decided == 0)
                 {
                     continue;
                 }
 
-                var name = plugin.Store.Characters.Find(group.Key)?.Name ?? "Unknown character";
+                var name = plugin.Store.Characters.Find(id)?.Name ?? "Unknown character";
                 ImGui.TextColored(Theme.Text, name);
                 ImGui.SameLine();
                 ImGui.TextColored(Theme.Muted, $"{r.Won} successful · {r.Lost} unsuccessful · {r.WinRate:P0} win rate");
