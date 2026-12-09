@@ -36,3 +36,7 @@ Settings and tracked data stay on your computer, in Dalamud's plugin config fold
 ## Lottery schedule
 
 Cycles are 9 days: 5 days of entry, then 4 days of results, switching at 14:59 UTC. The clock counts from a known entry period (21 Aug 2026) and can be corrected from live data if the schedule ever shifts.
+
+## Licence
+
+[MIT](LICENSE).

@@ -2,6 +2,7 @@
   <!-- Shared settings for every project in the repository. -->
   <PropertyGroup>
     <Authors>Renomaly</Authors>
+    <Copyright>Copyright (c) 2026 Renomaly</Copyright>
     <Company>Renomaly</Company>
     <Product>EstateKeeper</Product>
     <Nullable>enable</Nullable>
