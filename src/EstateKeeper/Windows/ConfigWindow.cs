@@ -479,7 +479,7 @@ internal sealed class ConfigWindow : Window
     private void DrawCharacters()
     {
         var registry = plugin.Store.Characters;
-        Widgets.Hint("Give characters on the same service account the same label, such as \"Main\". The game doesn't share this. EstateKeeper uses it to warn when one account would try for more than one private house on the same world. Free Company houses are counted separately, and moving a house you already own is planned as a relocation in the Plan tab.");
+        Widgets.Hint("Give characters on the same service account the same label, such as \"Main\". The game doesn't share this. EstateKeeper uses it to warn when one account would try for more than one private house on the same world. Free Company houses are counted separately, and moving a house you already own is planned as a relocation in Planner → Relocation.");
         ImGuiHelpers.ScaledDummy(6f);
 
         var characters = registry.All;

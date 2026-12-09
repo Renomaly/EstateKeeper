@@ -10,11 +10,11 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The EstateKeeper dashboard: the lottery countdown, three summary tiles, then
-/// Overview, Entries, Estates and Schedule tabs.
+/// Overview, Lottery, Plots, Estates, Planner and Schedule tabs.
 /// </summary>
 internal sealed partial class MainWindow : Window
 {
-    private static readonly string[] Tabs = ["Overview", "Entries", "Plots", "Estates", "Budget", "Plan", "Schedule"];
+    private static readonly string[] Tabs = ["Overview", "Lottery", "Plots", "Estates", "Planner", "Schedule"];
 
     private readonly Plugin plugin;
     private IDisposable? style;
@@ -63,8 +63,7 @@ internal sealed partial class MainWindow : Window
             case 1: DrawEntries(now, state); break;
             case 2: DrawPlots(); break;
             case 3: DrawEstates(); break;
-            case 4: DrawBudget(now); break;
-            case 5: DrawPlan(now, state); break;
+            case 4: DrawPlanner(now, state); break;
             default: DrawSchedule(now); break;
         }
     }

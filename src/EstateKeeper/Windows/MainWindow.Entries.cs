@@ -11,7 +11,7 @@ using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Entries tab: record entries, then mark results, claims and refunds.</summary>
+/// <summary>Lottery tab: record entries, then mark results, claims and refunds.</summary>
 internal sealed partial class MainWindow
 {
     private EntryDraft? draft;

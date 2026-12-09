@@ -14,18 +14,32 @@ using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Plan tab: which characters should enter which plots, and what a relocation would cost.</summary>
+/// <summary>Planner tab: which characters should enter which plots, and what a relocation would cost.</summary>
 internal sealed partial class MainWindow
 {
     private readonly Dictionary<ulong, bool> planIncluded = [];
     private long planLimit;
     private Guid? editingRelocation;
 
-    private void DrawPlan(DateTimeOffset now, LotteryState state)
+    private static readonly string[] PlannerSections = ["Goals & budgets", "Furnishings", "Entry strategy", "Relocation"];
+    private int plannerSection;
+
+    /// <summary>Planner tab: housing goals and budgets, furnishings, entry strategy and relocation.</summary>
+    private void DrawPlanner(DateTimeOffset now, LotteryState state)
     {
-        DrawEntryPlanner(now, state);
-        ImGuiHelpers.ScaledDummy(10f);
-        DrawRelocations();
+        Widgets.Segmented("planner", PlannerSections, ref plannerSection);
+        ImGuiHelpers.ScaledDummy(6f);
+        switch (plannerSection)
+        {
+            case 0:
+                DrawGil(now);
+                ImGuiHelpers.ScaledDummy(8f);
+                DrawBudgets(now);
+                break;
+            case 1: DrawWishlist(now); break;
+            case 2: DrawEntryPlanner(now, state); break;
+            default: DrawRelocations(); break;
+        }
     }
 
     private void DrawEntryPlanner(DateTimeOffset now, LotteryState state)

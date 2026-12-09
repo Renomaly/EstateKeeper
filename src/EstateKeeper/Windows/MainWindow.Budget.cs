@@ -11,7 +11,7 @@ using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Budget tab: gil on hand, housing budgets and the furnishing wishlist.</summary>
+/// <summary>Planner sections: gil on hand, housing budgets and the furnishing wishlist.</summary>
 internal sealed partial class MainWindow
 {
     private Guid? editingBudget;
@@ -19,15 +19,6 @@ internal sealed partial class MainWindow
     private long lineAmount;
     private string furnitureSearch = string.Empty;
     private string worldSearch = string.Empty;
-
-    private void DrawBudget(DateTimeOffset now)
-    {
-        DrawGil(now);
-        ImGuiHelpers.ScaledDummy(8f);
-        DrawBudgets(now);
-        ImGuiHelpers.ScaledDummy(8f);
-        DrawWishlist(now);
-    }
 
     private void DrawGil(DateTimeOffset now)
     {
