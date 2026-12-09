@@ -1,0 +1,154 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Windowing;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Lottery;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// The EstateKeeper dashboard: the lottery countdown, three summary tiles, then
+/// Overview, Entries, Estates and Schedule tabs.
+/// </summary>
+internal sealed partial class MainWindow : Window
+{
+    private static readonly string[] Tabs = ["Overview", "Entries", "Estates", "Budget", "Plan", "Schedule"];
+
+    private readonly Plugin plugin;
+    private IDisposable? style;
+    private int tab;
+
+    public MainWindow(Plugin plugin)
+        : base("EstateKeeper###EstateKeeperMain")
+    {
+        this.plugin = plugin;
+        BgAlpha = 0.98f;
+        Size = new Vector2(560, 680);
+        SizeCondition = ImGuiCond.FirstUseEver;
+        SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = new Vector2(460, 480),
+            MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
+        };
+    }
+
+    public override void PreDraw() => style = Theme.Push();
+
+    public override void PostDraw()
+    {
+        style?.Dispose();
+        style = null;
+    }
+
+    public override void Draw()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var state = plugin.Store.Clock.StateAt(now);
+
+        DrawHeader(state);
+        ImGuiHelpers.ScaledDummy(2f);
+        DrawHero(state);
+        ImGuiHelpers.ScaledDummy(2f);
+        DrawStats(now);
+        ImGuiHelpers.ScaledDummy(4f);
+        Widgets.Segmented("tabs", Tabs, ref tab);
+        ImGuiHelpers.ScaledDummy(4f);
+
+        switch (tab)
+        {
+            case 0: DrawOverview(now, state); break;
+            case 1: DrawEntries(now, state); break;
+            case 2: DrawEstates(); break;
+            case 3: DrawBudget(now); break;
+            case 4: DrawPlan(now, state); break;
+            default: DrawSchedule(now); break;
+        }
+    }
+
+    private static string LongLocal(DateTimeOffset instant)
+    {
+        var local = TimeZoneInfo.ConvertTime(instant, TimeZoneInfo.Local);
+        return $"{local:dddd, d MMMM} · {local:h:mm tt}";
+    }
+
+    private void DrawHeader(LotteryState state)
+    {
+        using (plugin.Fonts.Title.Push())
+        {
+            ImGui.TextColored(Theme.Text, "EstateKeeper");
+        }
+
+        Widgets.SameLineRight(ImGui.GetFrameHeight());
+        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
+        if (Widgets.IconButton("##settings", FontAwesomeIcon.Cog))
+        {
+            plugin.ToggleConfigUi();
+        }
+
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Settings");
+        }
+
+        var worlds = plugin.Configuration.WatchedWorlds;
+        var directory = plugin.Worlds;
+        var label = worlds.Count == 0
+            ? "No worlds watched. Add one in Settings."
+            : string.Join("  ·  ", worlds.Select(w => directory.DataCenterOf(w) is { Length: > 0 } dc ? $"{w} · {dc}" : w));
+        ImGui.TextColored(Theme.Muted, label);
+
+        var phase = state.Phase == LotteryPhase.Entry ? "Entry period" : "Results period";
+        Widgets.SameLineRight(Widgets.PillWidth(phase));
+        Widgets.Pill(phase, Theme.PhaseColor(state.Phase));
+    }
+
+    private void DrawHero(LotteryState state)
+    {
+        Widgets.Card("##hero", 176 * ImGuiHelpers.GlobalScale, () =>
+        {
+            var isEntry = state.Phase == LotteryPhase.Entry;
+            var color = Theme.PhaseColor(state.Phase);
+
+            ImGui.TextColored(Theme.Muted, isEntry ? "ENTRIES CLOSE IN" : "RESULTS CLOSE IN");
+            using (plugin.Fonts.Display.Push())
+            {
+                ImGui.TextColored(Theme.Text, AlertMessages.Countdown(state.Remaining));
+            }
+
+            ImGui.TextColored(Theme.Muted, LongLocal(state.PhaseEndsAt));
+            ImGuiHelpers.ScaledDummy(2f);
+            Widgets.ProgressLine(state.Progress, color);
+
+            ImGui.TextColored(Theme.Faint, isEntry ? "Entry period started" : "Results period started");
+            var elapsed = $"{state.Progress * 100:0}% elapsed";
+            Widgets.SameLineRight(ImGui.CalcTextSize(elapsed).X);
+            ImGui.TextColored(Theme.Faint, elapsed);
+        });
+    }
+
+    private void DrawStats(DateTimeOffset now)
+    {
+        var ledger = plugin.Store.Entries;
+        var attention = ledger.ActionItems(now);
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var width = (ImGui.GetContentRegionAvail().X - (spacing * 2)) / 3;
+        var count = attention.Count + EstateAttentionCount(now);
+        var urgent = attention.Any(a => a.IsUrgent)
+            || plugin.Store.Estates.All.Any(e => e.CanBeDemolished && (now - e.LastVisitAt).TotalDays >= 40);
+
+        Widgets.StatTile("##stat-active", width, "Active entries", ledger.ActiveCount.ToString(), Theme.Text, () => plugin.Fonts.Stat);
+        ImGui.SameLine();
+        Widgets.StatTile("##stat-gil", width, "Gil deposited", Gil.Short(ledger.GilHeld), Theme.Text, () => plugin.Fonts.Stat);
+        ImGui.SameLine();
+        Widgets.StatTile(
+            "##stat-attention",
+            width,
+            "Needs attention",
+            count.ToString(),
+            count == 0 ? Theme.Entry : urgent ? Theme.Danger : Theme.Results,
+            () => plugin.Fonts.Stat);
+    }
+}

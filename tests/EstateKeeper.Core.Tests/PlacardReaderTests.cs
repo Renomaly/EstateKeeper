@@ -1,0 +1,73 @@
+using EstateKeeper.Core.Housing;
+using Xunit;
+
+namespace EstateKeeper.Core.Tests;
+
+public class PlacardReaderTests
+{
+    // Text nodes captured in game from a Lavender Beds placard (address and price changed).
+    private static readonly string[] Loaded =
+    [
+        "For Sale", "Cancel", "Enter Lottery",
+        "Available to free companies. Available to private buyers.",
+        "Plot Details", "Large", "Plot Size", "Plot 27, 14th Ward, The Lavender Beds ", "Address",
+        "Next Devaluation", "44,800,000 Gil", "Price", "2,842,515", "Cancel",
+        "Sub 2", "Sub 1", "Main", "Tag", "No greeting has been written.", "Greeting", "Address",
+        "There is no information on the occupant.", "Owner", "There are no details to display.",
+        "Estate hall not constructed.", "Name",
+    ];
+
+    [Fact]
+    public void ReadsALoadedPlacard()
+    {
+        var info = PlacardReader.Parse(Loaded);
+
+        Assert.NotNull(info);
+        Assert.Equal(ResidentialDistrict.LavenderBeds, info.District);
+        Assert.Equal(14, info.Ward);
+        Assert.Equal(27, info.Plot);
+        Assert.Equal(PlotSize.Large, info.Size);
+        Assert.Equal(44_800_000, info.Price);
+        Assert.True(info.AllowsFreeCompany);
+        Assert.True(info.AllowsPersonal);
+        Assert.Equal(BuyerType.Personal, info.DefaultBuyer);
+        Assert.Equal("The Lavender Beds, Ward 14, Plot 27", info.Label);
+    }
+
+    [Fact]
+    public void WaitsUntilThePriceHasLoaded()
+    {
+        // The first refresh has the address but not the price yet.
+        var partial = Loaded.Where(l => l != "44,800,000 Gil").ToArray();
+        Assert.Null(PlacardReader.Parse(partial));
+    }
+
+    [Fact]
+    public void ReturnsNullForLabelsOnly()
+    {
+        Assert.Null(PlacardReader.Parse(["Plot Details", "Plot Size", "Address", "Price"]));
+    }
+
+    [Theory]
+    [InlineData("Plot 1, 1st Ward, Mist", ResidentialDistrict.Mist, 1, 1)]
+    [InlineData("Plot 42, 22nd Ward, The Goblet", ResidentialDistrict.Goblet, 22, 42)]
+    [InlineData("Plot 3, 23rd Ward, Shirogane", ResidentialDistrict.Shirogane, 23, 3)]
+    [InlineData("Plot 60, 30th Ward (Subdivision), Empyreum", ResidentialDistrict.Empyreum, 30, 60)]
+    public void ReadsEveryDistrict(string address, ResidentialDistrict district, int ward, int plot)
+    {
+        var info = PlacardReader.Parse([address, "Small", "3,000,000 Gil", "Available to free companies."]);
+
+        Assert.NotNull(info);
+        Assert.Equal(district, info.District);
+        Assert.Equal(ward, info.Ward);
+        Assert.Equal(plot, info.Plot);
+        Assert.Equal(PlotSize.Small, info.Size);
+        Assert.Equal(BuyerType.FreeCompany, info.DefaultBuyer);
+    }
+
+    [Fact]
+    public void IgnoresOutOfRangeAddresses()
+    {
+        Assert.Null(PlacardReader.Parse(["Plot 61, 9th Ward, Mist", "3,000,000 Gil"]));
+    }
+}

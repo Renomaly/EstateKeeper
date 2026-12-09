@@ -1,0 +1,106 @@
+using Dalamud.Configuration;
+
+namespace EstateKeeper;
+
+/// <summary>Player settings. Tracked game data lives in a separate file; see <see cref="Core.Storage.EstateData"/>.</summary>
+[Serializable]
+public sealed class Configuration : IPluginConfiguration
+{
+    /// <inheritdoc/>
+    public int Version { get; set; } = 1;
+
+    /// <summary>Gets or sets the worlds whose housing EstateKeeper follows.</summary>
+    public List<string> WatchedWorlds { get; set; } = ["Adamantoise"];
+
+    /// <summary>Gets or sets a value indicating whether deadline alerts print to chat.</summary>
+    public bool AlertsInChat { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether deadline alerts show as toasts.</summary>
+    public bool AlertsAsToast { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to alert when an entry period begins.</summary>
+    public bool AlertEntryOpens { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to alert 24 hours before entries close.</summary>
+    public bool AlertEntryCloseDay { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to alert 1 hour before entries close.</summary>
+    public bool AlertEntryCloseHour { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to alert when the results period begins.</summary>
+    public bool AlertResultsOpen { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to alert 24 hours before results close.</summary>
+    public bool AlertResultsCloseDay { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to alert 1 hour before results close.</summary>
+    public bool AlertResultsCloseHour { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to remind about a winning entry that hasn't been claimed.</summary>
+    public bool AlertUnclaimedWin { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to remind about a refund that hasn't been collected.</summary>
+    public bool AlertUncollectedRefund { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether alerts also play a sound.</summary>
+    public bool AlertsWithSound { get; set; }
+
+    /// <summary>Gets or sets which chat sound effect (1 to 16) alerts play.</summary>
+    public int AlertSound { get; set; } = 6;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether lottery alerts only fire when they matter: entry reminders
+    /// while a character still hasn't entered, and results reminders while an entry is waiting on results or a claim.
+    /// </summary>
+    public bool OnlyRelevantAlerts { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to fetch open plots and entry counts from PaissaDB. Off until the player turns it on.</summary>
+    public bool LivePlotData { get; set; }
+
+    /// <summary>
+    /// Gets or sets the newest changelog release the player has seen, or null before EstateKeeper
+    /// first decides (a fresh install sees nothing; someone updating sees the latest update).
+    /// </summary>
+    public int? SeenRelease { get; set; }
+
+    /// <summary>Gets or sets the world wishlist prices come from, or null for the current character's home world.</summary>
+    public string? PriceWorld { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to warn at 30, 40 and 44 days without a visit.</summary>
+    public bool DemolitionWarnings { get; set; } = true;
+
+    /// <summary>Gets or sets how many lottery cycles the Schedule tab shows (2 to 8).</summary>
+    public int ScheduleCycles { get; set; } = 3;
+
+    /// <summary>Gets or sets a value indicating whether opening a For Sale placard asks to add the plot to the watchlist.</summary>
+    public bool AskToWatchPlacards { get; set; } = true;
+
+    /// <summary>Gets the lottery alerts the player chose.</summary>
+    public Core.Lottery.AlertChoices AlertChoices() => new(
+        AlertEntryOpens,
+        Leads(AlertEntryCloseDay, AlertEntryCloseHour),
+        AlertResultsOpen,
+        Leads(AlertResultsCloseDay, AlertResultsCloseHour));
+
+    /// <summary>Gets how long before a won plot's claim deadline to remind.</summary>
+    public IReadOnlyCollection<TimeSpan> ClaimLeads() => AlertUnclaimedWin ? [TimeSpan.FromDays(1), TimeSpan.FromHours(1)] : [];
+
+    /// <summary>Gets a value indicating whether any alert can reach the player.</summary>
+    public bool AlertsReachPlayer => AlertsInChat || AlertsAsToast || AlertsWithSound;
+
+    private static List<TimeSpan> Leads(bool day, bool hour)
+    {
+        var leads = new List<TimeSpan>(2);
+        if (day)
+        {
+            leads.Add(TimeSpan.FromDays(1));
+        }
+
+        if (hour)
+        {
+            leads.Add(TimeSpan.FromHours(1));
+        }
+
+        return leads;
+    }
+}

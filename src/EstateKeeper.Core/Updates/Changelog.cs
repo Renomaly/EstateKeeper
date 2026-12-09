@@ -1,0 +1,57 @@
+namespace EstateKeeper.Core.Updates;
+
+/// <summary>One published update and what it brought.</summary>
+/// <param name="Release">Increases by one with every stable update; what the "what's new" window compares.</param>
+/// <param name="Date">When it was published.</param>
+/// <param name="Title">A short name for the update.</param>
+/// <param name="Changes">What changed, in plain words for players.</param>
+public sealed record ChangelogEntry(int Release, DateOnly Date, string Title, IReadOnlyList<string> Changes);
+
+/// <summary>
+/// The history of stable updates, newest first. Add an entry (with the next <see cref="ChangelogEntry.Release"/>)
+/// whenever a stable update is published, so players see it when they next open EstateKeeper.
+/// </summary>
+public static class Changelog
+{
+    public static IReadOnlyList<ChangelogEntry> Entries { get; } =
+    [
+        new(3, new DateOnly(2026, 12, 9), "Budgets, furnishings and planning",
+        [
+            "Notification settings split by lottery entry, lottery results and property, with alerts when a period begins, a sound option, and \"only notify me about relevant lottery activity\".",
+            "Alerts you missed while logged out are shown when you next log in, once per deadline.",
+            "New Plan tab: the entry planner suggests which plot each of your characters should enter for the best chance that at least one wins, within the gil you want to deposit.",
+            "The planner warns when one service account would try for more than one private house on the same world, or already owns one there. Free Company houses are counted separately, and moving a house is planned as a relocation.",
+            "Projected odds: entry counts are estimated for when entries close, and get more accurate as EstateKeeper sees more entry periods.",
+            "Relocation planner: what moving a house costs after the refund, and which furnishings wouldn't come along.",
+            "New Budget tab: see the gil on each character and their retainers, read automatically. Open a summoning bell to include retainers.",
+            "Set savings goals for a plot or an apartment. Pick the plot size and one of its five prices, and the construction permit is added for you.",
+            "Lottery deposits you'll get back, extra costs and your furnishing wishlist all count towards a budget.",
+            "Furnishing wishlist: search any furnishing, click it to add it, and track how many you want and have.",
+            "Market board prices from Universalis for the world you pick (your home world by default), with the cheapest price elsewhere in your region.",
+            "Gil amounts are typed and shown in full, with commas added as you type.",
+            "Times show in your own local time, without a time zone label.",
+            "Tidier buttons in Recommended plugins, and icon buttons no longer get cut off.",
+        ]),
+        new(2, new DateOnly(2026, 12, 9), "Your estates",
+        [
+            "Tracks the houses, apartments and chambers your characters own, and when each was last visited.",
+            "Warnings at 30, 40 and 44 days without a visit, before a house can be demolished at 45.",
+            "Upkeep chores such as watering the garden, with reminders.",
+            "Recommended plugins in Settings, with buttons to install them.",
+        ]),
+        new(1, new DateOnly(2026, 12, 9), "First release",
+        [
+            "Lottery countdown with alerts before entries and results close.",
+            "Record lottery entries for all your characters, and see the full lottery schedule.",
+            "Reads For Sale placards: add a plot to your watchlist or record your entry in one click.",
+            "Reminders when results are in, before a won plot must be claimed, and before a refund expires.",
+        ]),
+    ];
+
+    /// <summary>Gets the newest release number.</summary>
+    public static int Latest => Entries.Max(e => e.Release);
+
+    /// <summary>Gets the updates after <paramref name="lastSeen"/>, newest first.</summary>
+    public static IReadOnlyList<ChangelogEntry> Since(int lastSeen) =>
+        Entries.Where(e => e.Release > lastSeen).OrderByDescending(e => e.Release).ToList();
+}

@@ -1,0 +1,479 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using Dalamud.Interface.Windowing;
+using EstateKeeper.Core.Lottery;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>Settings with a sidebar: Alerts, Worlds, Characters and Schedule.</summary>
+internal sealed class ConfigWindow : Window
+{
+    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Live data", "Recommended", "Changelog"];
+
+    private readonly Plugin plugin;
+    private IDisposable? style;
+    private string worldFilter = string.Empty;
+    private int section;
+
+    public ConfigWindow(Plugin plugin)
+        : base("EstateKeeper Settings###EstateKeeperConfig")
+    {
+        this.plugin = plugin;
+        BgAlpha = 0.98f;
+        Size = new Vector2(560, 440);
+        SizeCondition = ImGuiCond.FirstUseEver;
+        SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = new Vector2(480, 360),
+            MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
+        };
+    }
+
+    private Configuration Config => plugin.Configuration;
+
+    public override void PreDraw() => style = Theme.Push();
+
+    public override void PostDraw()
+    {
+        style?.Dispose();
+        style = null;
+    }
+
+    public override void Draw()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+
+        using (var nav = ImRaii.Child("##nav", new Vector2(130 * scale, -1), false))
+        {
+            if (nav)
+            {
+                DrawNav();
+            }
+        }
+
+        ImGui.SameLine(0, 16 * scale);
+
+        using var content = ImRaii.Child("##content", new Vector2(-1, -1), false);
+        if (!content)
+        {
+            return;
+        }
+
+        using (plugin.Fonts.Title.Push())
+        {
+            ImGui.TextColored(Theme.Text, Sections[section]);
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        switch (section)
+        {
+            case 0: DrawAlerts(); break;
+            case 1: DrawWorlds(); break;
+            case 2: DrawCharacters(); break;
+            case 3: DrawSchedule(); break;
+            case 4: DrawLiveData(); break;
+            case 5: DrawRecommended(); break;
+            default: DrawChangelog(); break;
+        }
+    }
+
+    private void DrawNav()
+    {
+        var width = ImGui.GetContentRegionAvail().X;
+        for (var i = 0; i < Sections.Length; i++)
+        {
+            var active = i == section;
+            ImGui.PushStyleColor(ImGuiCol.Button, active ? Theme.Surface2 : new Vector4(0, 0, 0, 0));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Surface2);
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.Surface3);
+            ImGui.PushStyleColor(ImGuiCol.Text, active ? Theme.Text : Theme.Muted);
+            ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, new Vector2(0f, 0.5f));
+            if (ImGui.Button($"{Sections[i]}##nav-{i}", new Vector2(width, ImGui.GetFrameHeight() * 1.2f)))
+            {
+                section = i;
+            }
+
+            ImGui.PopStyleVar();
+            ImGui.PopStyleColor(4);
+        }
+    }
+
+    private void DrawAlerts()
+    {
+        var changed = false;
+
+        Widgets.Eyebrow("Lottery entry");
+        changed |= Setting("Entry period begins", "When a new 5-day entry period opens.", Config.AlertEntryOpens, v => Config.AlertEntryOpens = v);
+        changed |= Setting("24 hours before entries close", "A day's notice to place any remaining entries.", Config.AlertEntryCloseDay, v => Config.AlertEntryCloseDay = v);
+        changed |= Setting("1 hour before entries close", "A last call before entries close.", Config.AlertEntryCloseHour, v => Config.AlertEntryCloseHour = v);
+
+        ImGuiHelpers.ScaledDummy(4f);
+        Widgets.Eyebrow("Lottery results");
+        changed |= Setting("Results period begins", "When results are in. With entries recorded, you get one per entry instead.", Config.AlertResultsOpen, v => Config.AlertResultsOpen = v);
+        changed |= Setting("24 hours before results close", "A day's notice before the results period ends.", Config.AlertResultsCloseDay, v => Config.AlertResultsCloseDay = v);
+        changed |= Setting("1 hour before results close", "A last call before the results period ends.", Config.AlertResultsCloseHour, v => Config.AlertResultsCloseHour = v);
+        changed |= Setting("Winning entry not claimed", "A day and an hour before a won plot is forfeited, while it's still marked as won.", Config.AlertUnclaimedWin, v => Config.AlertUnclaimedWin = v);
+        changed |= Setting("Refund not collected", "A week and a day before a losing entry's refund expires.", Config.AlertUncollectedRefund, v => Config.AlertUncollectedRefund = v);
+
+        ImGuiHelpers.ScaledDummy(4f);
+        Widgets.Eyebrow("Property management");
+        changed |= Setting("Auto-demolition warning", "When a house hasn't been visited for 30, 40 and 44 days. Houses are demolished at 45.", Config.DemolitionWarnings, v => Config.DemolitionWarnings = v);
+        changed |= Setting("Ask to watch plots", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
+
+        ImGuiHelpers.ScaledDummy(4f);
+        Widgets.Eyebrow("Notification method");
+        changed |= Setting("Chat message", "Printed in your chat log, visible only to you.", Config.AlertsInChat, v => Config.AlertsInChat = v);
+        changed |= Setting("Pop-up notification", "A notification in the corner of the screen.", Config.AlertsAsToast, v => Config.AlertsAsToast = v);
+        changed |= Setting("Sound notification", "Plays a chat sound effect with each alert.", Config.AlertsWithSound, v => Config.AlertsWithSound = v);
+        if (Config.AlertsWithSound)
+        {
+            var sound = Config.AlertSound;
+            ImGui.SetNextItemWidth(140 * ImGuiHelpers.GlobalScale);
+            if (ImGui.SliderInt("##alert-sound", ref sound, 1, 16, "Sound %d"))
+            {
+                Config.AlertSound = sound;
+                changed = true;
+            }
+
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Play"))
+            {
+                DeadlineNotifier.PlaySound(Config.AlertSound);
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        ImGui.Separator();
+        changed |= Setting("Only notify me about relevant lottery activity", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);
+
+        if (changed)
+        {
+            plugin.SaveConfiguration();
+        }
+
+        if (!Config.AlertsReachPlayer)
+        {
+            ImGuiHelpers.ScaledDummy(6f);
+            Widgets.Pill("Alerts are off", Theme.Results);
+        }
+    }
+
+    private static bool Setting(string label, string help, bool value, Action<bool> set)
+    {
+        // Keep the toggle clear of the scrollbar, and wrap the help text before it.
+        var gap = 18 * ImGuiHelpers.GlobalScale;
+        var toggleWidth = ImGui.GetFrameHeight() * 0.8f * 1.8f;
+        var startX = ImGui.GetCursorPosX();
+        var textWidth = ImGui.GetContentRegionAvail().X - toggleWidth - (gap * 2);
+
+        ImGui.BeginGroup();
+        ImGui.PushTextWrapPos(startX + textWidth);
+        ImGui.TextColored(Theme.Text, label);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
+        ImGui.TextWrapped(help);
+        ImGui.PopStyleColor();
+        ImGui.PopTextWrapPos();
+        ImGui.EndGroup();
+
+        Widgets.SameLineRight(toggleWidth + gap);
+        var current = value;
+        var changed = Widgets.Toggle($"##{label}", ref current);
+        if (changed)
+        {
+            set(current);
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        return changed;
+    }
+
+    /// <summary>Plugins that work well alongside EstateKeeper, all from Dalamud's main plugin list.</summary>
+    private static readonly (string Name, string InternalName, string Why)[] Recommended =
+    [
+        ("PaissaHouse", "PaissaHouse", "Finds open plots and lottery entry counts as you walk the wards, and shares them with PaissaDB, which feeds EstateKeeper's live data."),
+        ("Allagan Tools", "InventoryTools", "Tracks items across your characters and retainers, handy for knowing which furnishings you already own."),
+    ];
+
+    private void DrawRecommended()
+    {
+        Widgets.Hint("These plugins work well alongside EstateKeeper. Install opens Dalamud's plugin installer on that plugin, where you click Install.");
+        ImGuiHelpers.ScaledDummy(4f);
+
+        var installed = Plugin.PluginInterface.InstalledPlugins.ToList();
+        foreach (var (name, internalName, why) in Recommended)
+        {
+            var plugin = installed.FirstOrDefault(p => p.InternalName.Equals(internalName, StringComparison.OrdinalIgnoreCase));
+            var gap = 18 * ImGuiHelpers.GlobalScale;
+            // Every state uses the same size so the buttons line up down the list.
+            var buttonWidth = new[] { "Install", "Installed", "Enable" }.Max(l => ImGui.CalcTextSize(l).X) + (ImGui.GetStyle().FramePadding.X * 4);
+            var buttonSize = new Vector2(buttonWidth, ImGui.GetFrameHeight());
+            var startX = ImGui.GetCursorPosX();
+
+            ImGui.BeginGroup();
+            ImGui.PushTextWrapPos(startX + ImGui.GetContentRegionAvail().X - buttonWidth - (gap * 2));
+            ImGui.TextColored(Theme.Text, name);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
+            ImGui.TextWrapped(why);
+            ImGui.PopStyleColor();
+            ImGui.PopTextWrapPos();
+            ImGui.EndGroup();
+
+            Widgets.SameLineRight(buttonWidth + gap);
+            if (plugin is { IsLoaded: true })
+            {
+                Widgets.Tag("Installed", Theme.Entry, buttonSize);
+            }
+            else if (plugin is null ? Widgets.PrimaryButton($"Install##{internalName}", buttonSize) : ImGui.Button($"Enable##{internalName}", buttonSize))
+            {
+                Plugin.PluginInterface.OpenPluginInstallerTo(
+                    plugin is null ? PluginInstallerOpenKind.AllPlugins : PluginInstallerOpenKind.InstalledPlugins,
+                    name);
+            }
+
+            ImGuiHelpers.ScaledDummy(6f);
+        }
+    }
+
+    private static void DrawChangelog()
+    {
+        foreach (var update in Core.Updates.Changelog.Entries)
+        {
+            WhatsNewWindow.DrawEntry(update);
+            ImGuiHelpers.ScaledDummy(10f);
+        }
+    }
+
+    private void DrawLiveData()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var live = plugin.Live;
+
+        var changed = Setting(
+            "Live plot data from PaissaDB",
+            "Open plots and lottery entry counts for your watched worlds, from the service behind PaissaHouse.",
+            Config.LivePlotData,
+            v => Config.LivePlotData = v);
+        if (changed)
+        {
+            plugin.SaveConfiguration();
+            if (Config.LivePlotData)
+            {
+                live.RefreshNow(now);
+            }
+        }
+
+        Widgets.Hint("EstateKeeper only reads from PaissaDB. It asks about your watched worlds once at start-up, while the EstateKeeper window is open (at most every 10 minutes) and after each lottery phase change, and never uploads anything. Entry counts are only as fresh as the last time someone running PaissaHouse passed the plot, so older counts say how old they are. Installing PaissaHouse too keeps the data fresh for everyone.");
+        ImGuiHelpers.ScaledDummy(6f);
+
+        if (!Config.LivePlotData)
+        {
+            return;
+        }
+
+        Widgets.Eyebrow("Status");
+        foreach (var world in Config.WatchedWorlds)
+        {
+            var data = plugin.Store.LiveWorld(world);
+            ImGui.TextColored(Theme.Text, world);
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Faint, data is null
+                ? "not fetched yet"
+                : $"{data.Plots.Count} open plots · updated {Core.Lottery.AlertMessages.Ago(now - data.FetchedAt)}");
+        }
+
+        if (live.LastError is { } error)
+        {
+            ImGui.TextColored(Theme.Danger, error);
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        using (ImRaii.Disabled(!live.CanRefreshNow(now)))
+        {
+            if (ImGui.Button(live.IsFetching ? "Refreshing…" : "Refresh now"))
+            {
+                live.RefreshNow(now);
+            }
+        }
+    }
+
+    private void DrawWorlds()
+    {
+        var worlds = plugin.Worlds;
+
+        Widgets.Eyebrow("Watching");
+        if (Config.WatchedWorlds.Count == 0)
+        {
+            ImGui.TextColored(Theme.Faint, "No worlds yet. Pick one below.");
+        }
+
+        string? remove = null;
+        foreach (var world in Config.WatchedWorlds)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Text, world);
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Faint, worlds.DataCenterOf(world));
+            Widgets.SameLineRight(ImGui.GetFrameHeight());
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
+            if (Widgets.IconButton($"##remove-{world}", FontAwesomeIcon.Times))
+            {
+                remove = world;
+            }
+
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip($"Stop watching {world}");
+            }
+        }
+
+        if (remove is not null)
+        {
+            Config.WatchedWorlds.Remove(remove);
+            plugin.SaveConfiguration();
+        }
+
+        ImGuiHelpers.ScaledDummy(6f);
+        Widgets.Eyebrow("Add a world");
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##world-filter", "Search worlds or data centers", ref worldFilter, 32);
+
+        Widgets.Card("##world-list", ImGui.GetContentRegionAvail().Y, DrawWorldList);
+    }
+
+    private void DrawWorldList()
+    {
+        var directory = plugin.Worlds;
+        var filter = worldFilter.Trim();
+        string? lastDataCenter = null;
+        foreach (var entry in directory.Worlds)
+        {
+            if (Config.WatchedWorlds.Contains(entry.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (filter.Length > 0 &&
+                !entry.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) &&
+                !entry.DataCenter.Contains(filter, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (entry.DataCenter != lastDataCenter)
+            {
+                if (lastDataCenter is not null)
+                {
+                    ImGuiHelpers.ScaledDummy(2f);
+                }
+
+                ImGui.TextColored(Theme.Faint, entry.DataCenter.ToUpperInvariant());
+                lastDataCenter = entry.DataCenter;
+            }
+
+            if (ImGui.Selectable($"{entry.Name}##add-{entry.Name}"))
+            {
+                Config.WatchedWorlds.Add(entry.Name);
+                plugin.SaveConfiguration();
+            }
+        }
+    }
+
+    private void DrawCharacters()
+    {
+        var registry = plugin.Store.Characters;
+        Widgets.Hint("Give characters on the same service account the same label, such as \"Main\". The game doesn't share this. EstateKeeper uses it to warn when one account would try for more than one private house on the same world. Free Company houses are counted separately, and moving a house you already own is planned as a relocation in the Plan tab.");
+        ImGuiHelpers.ScaledDummy(6f);
+
+        var characters = registry.All;
+        if (characters.Count == 0)
+        {
+            ImGui.TextColored(Theme.Faint, "No characters yet. Log in with each one once.");
+            return;
+        }
+
+        ulong? forget = null;
+        var labelWidth = 130 * ImGuiHelpers.GlobalScale;
+        foreach (var character in characters)
+        {
+            var id = character.ContentId;
+
+            Widgets.Avatar(character.Name, Theme.Accent);
+            ImGui.SameLine();
+            ImGui.BeginGroup();
+            ImGui.TextColored(Theme.Text, character.Name);
+            ImGui.TextColored(Theme.Faint, character.HomeWorldName);
+            ImGui.EndGroup();
+
+            Widgets.SameLineRight(labelWidth + ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X);
+            var tag = character.AccountTag ?? string.Empty;
+            ImGui.SetNextItemWidth(labelWidth);
+            if (ImGui.InputTextWithHint($"##tag-{id}", "Account label", ref tag, 32))
+            {
+                registry.SetAccountTag(id, tag);
+            }
+
+            if (ImGui.IsItemDeactivatedAfterEdit())
+            {
+                plugin.Store.Save();
+            }
+
+            ImGui.SameLine();
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
+            if (Widgets.IconButton($"##forget-{id}", FontAwesomeIcon.TrashAlt))
+            {
+                forget = id;
+            }
+
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip("Forget this character");
+            }
+
+            ImGuiHelpers.ScaledDummy(4f);
+        }
+
+        if (forget is { } forgetId)
+        {
+            registry.Remove(forgetId);
+            plugin.Store.Save();
+        }
+    }
+
+    private void DrawSchedule()
+    {
+        var clock = plugin.Store.Clock;
+
+        // Use the next real boundary, not the anchor: the anchor's date may fall in a different
+        // daylight-saving period for the player and would show a time an hour off.
+        var next = clock.StateAt(DateTimeOffset.UtcNow).PhaseEndsAt;
+        var local = TimeZoneInfo.ConvertTime(next, TimeZoneInfo.Local);
+
+        Widgets.Eyebrow("Lottery cycle");
+        ImGui.TextColored(Theme.Text, "5 days of entries, then 4 days of results");
+        ImGui.TextColored(Theme.Muted, $"Phases switch at {local:h:mm tt} your time.");
+        Widgets.Hint("The switch time can move by an hour when your clocks change for daylight saving.");
+
+        ImGuiHelpers.ScaledDummy(6f);
+        Widgets.Eyebrow("Schedule tab");
+        var cycles = Config.ScheduleCycles;
+        ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+        if (ImGui.SliderInt("Cycles shown", ref cycles, 2, 8))
+        {
+            Config.ScheduleCycles = cycles;
+            plugin.SaveConfiguration();
+        }
+
+        ImGuiHelpers.ScaledDummy(6f);
+        Widgets.Eyebrow("Reference");
+        ImGui.TextColored(Theme.Muted, $"Counted from the entry period that opened {TimeZoneInfo.ConvertTime(clock.Anchor, TimeZoneInfo.Local):d MMM yyyy, h:mm tt}.");
+        if (clock.Anchor != LotteryClock.DefaultAnchor)
+        {
+            Widgets.Pill("Corrected from live data", Theme.Results);
+        }
+    }
+}

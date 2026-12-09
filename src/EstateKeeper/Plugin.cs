@@ -1,0 +1,185 @@
+using Dalamud.Game.Command;
+using Dalamud.Interface.Windowing;
+using Dalamud.IoC;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using EstateKeeper.Windows;
+
+namespace EstateKeeper;
+
+/// <summary>Entry point loaded by Dalamud.</summary>
+public sealed class Plugin : IDalamudPlugin
+{
+    private const string CommandName = "/estate";
+
+    private readonly WindowSystem windowSystem = new("EstateKeeper");
+    private readonly MainWindow mainWindow;
+    private readonly ConfigWindow configWindow;
+    private readonly WhatsNewWindow whatsNew;
+    private readonly PlacardPrompt placardPrompt;
+    private readonly DeadlineNotifier notifier;
+    private readonly HousingCapture capture = new();
+    private readonly PlacardWatcher placards;
+    private readonly LivePlotService live;
+    private readonly EstateTracker estates;
+    private readonly GilWatcher gil;
+    private readonly PriceService prices;
+    private FurnitureCatalog? furniture;
+    private ulong lastObservedContentId;
+    private WorldDirectory? worlds;
+
+    /// <summary>Initializes a new instance of the <see cref="Plugin"/> class.</summary>
+    public Plugin()
+    {
+        Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        Store = new EstateStore(PluginInterface.GetPluginConfigDirectory());
+        notifier = new DeadlineNotifier(Store, Configuration);
+        Fonts = new Fonts();
+        placards = new PlacardWatcher(this);
+        live = new LivePlotService(this);
+        estates = new EstateTracker(this);
+        gil = new GilWatcher(this);
+        prices = new PriceService(this);
+
+        mainWindow = new MainWindow(this);
+        configWindow = new ConfigWindow(this);
+        windowSystem.AddWindow(mainWindow);
+        windowSystem.AddWindow(configWindow);
+        whatsNew = new WhatsNewWindow(this);
+        windowSystem.AddWindow(whatsNew);
+        if (Configuration.SeenRelease is null)
+        {
+            // Someone updating from before the changelog existed sees the latest update; a new install doesn't.
+            var existingPlayer = Store.Data.Characters.Count > 0 || Store.Data.Entries.Count > 0;
+            Configuration.SeenRelease = existingPlayer ? Core.Updates.Changelog.Latest - 1 : Core.Updates.Changelog.Latest;
+            SaveConfiguration();
+        }
+        placardPrompt = new PlacardPrompt(this);
+        windowSystem.AddWindow(placardPrompt);
+
+        CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
+        {
+            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing.",
+        });
+
+        PluginInterface.UiBuilder.Draw += windowSystem.Draw;
+        PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
+        Framework.Update += OnFrameworkUpdate;
+        ClientState.Logout += OnLogout;
+    }
+
+    [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
+    [PluginService] internal static ICommandManager CommandManager { get; private set; } = null!;
+    [PluginService] internal static IClientState ClientState { get; private set; } = null!;
+    [PluginService] internal static IPlayerState PlayerState { get; private set; } = null!;
+    [PluginService] internal static IDataManager DataManager { get; private set; } = null!;
+    [PluginService] internal static IFramework Framework { get; private set; } = null!;
+    [PluginService] internal static IChatGui ChatGui { get; private set; } = null!;
+    [PluginService] internal static INotificationManager NotificationManager { get; private set; } = null!;
+    [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
+    [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
+    [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
+    [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+
+    internal Configuration Configuration { get; }
+
+    internal EstateStore Store { get; }
+
+    internal Fonts Fonts { get; }
+
+    internal PlacardWatcher Placards => placards;
+
+    internal LivePlotService Live => live;
+
+    internal PriceService Prices => prices;
+
+    internal FurnitureCatalog Furniture => furniture ??= new FurnitureCatalog();
+
+    internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        capture.Dispose();
+        placardPrompt.Detach();
+        placards.Dispose();
+        live.Dispose();
+        prices.Dispose();
+        Framework.Update -= OnFrameworkUpdate;
+        ClientState.Logout -= OnLogout;
+        PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
+        PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
+        PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
+        CommandManager.RemoveHandler(CommandName);
+        windowSystem.RemoveAllWindows();
+        Fonts.Dispose();
+        Store.Save();
+    }
+
+    internal void SaveConfiguration() => PluginInterface.SavePluginConfig(Configuration);
+
+    internal void ToggleMainUi() => mainWindow.Toggle();
+
+    /// <summary>Opens the "what's new" window if there's an update the player hasn't seen.</summary>
+    internal void ShowWhatsNewIfUnseen()
+    {
+        if (whatsNew.HasUnseen)
+        {
+            whatsNew.IsOpen = true;
+        }
+    }
+
+    internal void ToggleConfigUi() => configWindow.Toggle();
+
+    private void OnCommand(string command, string args)
+    {
+        var arg = args.Trim();
+        if (arg.Equals("config", StringComparison.OrdinalIgnoreCase))
+        {
+            ToggleConfigUi();
+        }
+        else if (arg.Equals("capture", StringComparison.OrdinalIgnoreCase))
+        {
+            capture.Toggle();
+        }
+        else
+        {
+            ToggleMainUi();
+        }
+    }
+
+    private void OnFrameworkUpdate(IFramework framework)
+    {
+        var now = DateTimeOffset.UtcNow;
+        ObserveCurrentCharacter(now);
+        if (ClientState.IsLoggedIn)
+        {
+            notifier.Tick(now);
+        }
+        live.Tick(now, mainWindow.IsOpen);
+        estates.Tick(now);
+        gil.Tick(now);
+    }
+
+    private void ObserveCurrentCharacter(DateTimeOffset now)
+    {
+        if (!PlayerState.IsLoaded || PlayerState.ContentId == 0 || PlayerState.ContentId == lastObservedContentId)
+        {
+            return;
+        }
+
+        var homeWorld = PlayerState.HomeWorld;
+        var worldName = homeWorld.IsValid ? homeWorld.Value.Name.ToString() : string.Empty;
+        Store.Characters.Observe(PlayerState.ContentId, PlayerState.CharacterName, homeWorld.RowId, worldName, now);
+        lastObservedContentId = PlayerState.ContentId;
+        Store.Save();
+    }
+
+    private void OnLogout(int type, int code)
+    {
+        lastObservedContentId = 0;
+        estates.Reset();
+    }
+}

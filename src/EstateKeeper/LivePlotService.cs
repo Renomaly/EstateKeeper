@@ -1,0 +1,164 @@
+using System.Net.Http;
+using System.Reflection;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Lottery;
+
+namespace EstateKeeper;
+
+/// <summary>
+/// Fetches open plots for the watched worlds from PaissaDB, the service behind PaissaHouse. Off by default.
+/// Polite by design: only watched worlds, only while the EstateKeeper window is open (at most every 10 minutes)
+/// plus once after each lottery phase change, with backoff on errors. Nothing is ever uploaded.
+/// </summary>
+internal sealed class LivePlotService : IDisposable
+{
+    public static readonly TimeSpan RefreshInterval = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan MaxBackoff = TimeSpan.FromHours(2);
+    private static readonly TimeSpan ManualCooldown = TimeSpan.FromMinutes(1);
+
+    private readonly Plugin plugin;
+    private readonly HttpClient http;
+    private readonly CancellationTokenSource stop = new();
+    private DateTimeOffset nextFetch = DateTimeOffset.MinValue;
+    private TimeSpan backoff = RefreshInterval;
+    private LotteryPhase? lastPhase;
+    private bool inFlight;
+
+    public LivePlotService(Plugin plugin)
+    {
+        this.plugin = plugin;
+        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0";
+        http = new HttpClient { BaseAddress = new Uri("https://paissadb.zhu.codes/"), Timeout = TimeSpan.FromSeconds(20) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"EstateKeeper/{version} (+https://github.com/Renomaly/Renomaly-Plugins)");
+    }
+
+    /// <summary>Gets the last error, or null after a successful fetch.</summary>
+    public string? LastError { get; private set; }
+
+    /// <summary>Gets a value indicating whether a fetch is running.</summary>
+    public bool IsFetching => inFlight;
+
+    /// <summary>Gets a value indicating whether "Refresh now" may be used.</summary>
+    public bool CanRefreshNow(DateTimeOffset now) =>
+        !inFlight && plugin.Store.Data.LiveWorlds.All(w => now - w.FetchedAt >= ManualCooldown);
+
+    /// <summary>Called every frame.</summary>
+    public void Tick(DateTimeOffset now, bool windowOpen)
+    {
+        if (!plugin.Configuration.LivePlotData || inFlight)
+        {
+            return;
+        }
+
+        var phase = plugin.Store.Clock.StateAt(now).Phase;
+        var phaseChanged = lastPhase is not null && lastPhase != phase;
+        lastPhase = phase;
+        if (phaseChanged)
+        {
+            // PaissaDB needs a few minutes to see the new phase; spread clients out a little.
+            nextFetch = Min(nextFetch, now + TimeSpan.FromMinutes(5 + Random.Shared.Next(0, 6)));
+        }
+
+        if (now < nextFetch || (!windowOpen && !phaseChanged && nextFetch != DateTimeOffset.MinValue))
+        {
+            return;
+        }
+
+        Start(now);
+    }
+
+    /// <summary>Fetches now, if the cooldown allows.</summary>
+    public void RefreshNow(DateTimeOffset now)
+    {
+        if (plugin.Configuration.LivePlotData && CanRefreshNow(now))
+        {
+            Start(now);
+        }
+    }
+
+    public void Dispose()
+    {
+        stop.Cancel();
+        http.Dispose();
+        stop.Dispose();
+    }
+
+    private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;
+
+    private void Start(DateTimeOffset now)
+    {
+        var worlds = plugin.Configuration.WatchedWorlds
+            .Select(name => (Name: name, Id: plugin.Worlds.IdOf(name)))
+            .Where(w => w.Id is not null)
+            .ToList();
+        if (worlds.Count == 0)
+        {
+            nextFetch = now + RefreshInterval;
+            return;
+        }
+
+        inFlight = true;
+        var token = stop.Token;
+        _ = Task.Run(
+            async () =>
+            {
+                var results = new List<LiveWorld>();
+                string? error = null;
+                foreach (var (name, id) in worlds)
+                {
+                    try
+                    {
+                        var json = await http.GetStringAsync($"worlds/{id}", token).ConfigureAwait(false);
+                        results.Add(PaissaMapping.ToLive(PaissaJson.ParseWorld(json), DateTimeOffset.UtcNow));
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        return;
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+                    {
+                        error = ex is HttpRequestException { StatusCode: { } code }
+                            ? $"PaissaDB answered {(int)code} for {name}"
+                            : $"Could not reach PaissaDB ({ex.GetType().Name})";
+                    }
+                }
+
+                await Plugin.Framework.RunOnFrameworkThread(() => Apply(results, error)).ConfigureAwait(false);
+            },
+            token);
+    }
+
+    private void Apply(List<LiveWorld> results, string? error)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var stored = plugin.Store.Data.LiveWorlds;
+        foreach (var world in results)
+        {
+            var old = stored.FirstOrDefault(w => w.World.Equals(world.World, StringComparison.OrdinalIgnoreCase));
+            world.LastViewedAt = old?.LastViewedAt;
+            stored.RemoveAll(w => w.World.Equals(world.World, StringComparison.OrdinalIgnoreCase));
+            stored.Add(world);
+        }
+
+        // Keep entry counts so projected odds can learn how counts grow.
+        plugin.Store.History.Record(results.SelectMany(w => w.Plots), plugin.Store.Clock, now);
+
+        // Forget worlds that are no longer watched.
+        stored.RemoveAll(w => !plugin.Configuration.WatchedWorlds.Contains(w.World, StringComparer.OrdinalIgnoreCase));
+
+        LastError = error;
+        backoff = error is null ? RefreshInterval : TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, MaxBackoff.Ticks));
+        nextFetch = now + backoff;
+        inFlight = false;
+        if (error is not null)
+        {
+            Plugin.Log.Warning(error);
+        }
+
+        if (results.Count > 0)
+        {
+            plugin.Store.Save();
+        }
+    }
+}
