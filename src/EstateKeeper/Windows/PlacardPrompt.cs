@@ -42,6 +42,7 @@ internal sealed class PlacardPrompt : Window
 
     public override void Draw()
     {
+        using var content = Theme.PushContent();
         if (placard is not { } seen)
         {
             return;

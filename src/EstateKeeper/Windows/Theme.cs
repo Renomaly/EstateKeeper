@@ -98,7 +98,6 @@ internal static class Theme
         var vectors = new (ImGuiStyleVar Var, Vector2 Value)[]
         {
             (ImGuiStyleVar.WindowPadding, new Vector2(18, 16) * s),
-            (ImGuiStyleVar.FramePadding, new Vector2(10, 6) * s),
             (ImGuiStyleVar.ItemSpacing, new Vector2(10, 8) * s),
             (ImGuiStyleVar.WindowTitleAlign, new Vector2(0.5f, 0.5f)),
         };
@@ -108,6 +107,17 @@ internal static class Theme
         }
 
         return new Pop(Colors.Length, floats.Length + vectors.Length);
+    }
+
+    /// <summary>
+    /// Pushes the roomier button padding for a window's contents. Call at the top of Draw, not in PreDraw:
+    /// Dalamud places its title bar buttons (window options and collapse) assuming the normal padding,
+    /// and a larger one makes them overlap.
+    /// </summary>
+    public static IDisposable PushContent()
+    {
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 6) * ImGuiHelpers.GlobalScale);
+        return new Pop(0, 1);
     }
 
     private static Vector4 Rgb(int r, int g, int b, float a = 1f) => new(r / 255f, g / 255f, b / 255f, a);

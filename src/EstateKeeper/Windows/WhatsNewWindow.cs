@@ -44,6 +44,7 @@ internal sealed class WhatsNewWindow : Window
 
     public override void Draw()
     {
+        using var content = Theme.PushContent();
         var updates = Changelog.Since(plugin.Configuration.SeenRelease ?? 0);
         if (updates.Count == 0)
         {
