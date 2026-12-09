@@ -64,6 +64,12 @@ public sealed class Configuration : IPluginConfiguration
     public int? SeenRelease { get; set; }
 
     /// <summary>Gets or sets the keys of the newest update's changes already shown, so lines added to it later show up as new.</summary>
+    /// <summary>Gets or sets the player's own order of Overview sections, or null to arrange them for the player's situation.</summary>
+    public List<Core.Dashboard.DashboardSection>? DashboardOrder { get; set; }
+
+    /// <summary>Gets or sets Overview sections the player has hidden.</summary>
+    public List<Core.Dashboard.DashboardSection>? HiddenDashboard { get; set; }
+
     public List<string>? SeenChanges { get; set; }
 
     /// <summary>Gets or sets the world wishlist prices come from, or null for the current character's home world.</summary>

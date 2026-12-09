@@ -17,6 +17,8 @@ public static class Changelog
     [
         new(3, new DateOnly(2026, 12, 9), "Budgets, furnishings and planning",
         [
+            "A new Overview dashboard: what needs attention, your entries with deposit, participants and current and closing odds, your watchlist, housing goals, estates and the best plots for your goals.",
+            "The Overview puts what matters to you first: your houses and demolition timers if you own one, entries, plots and odds if you're house hunting. Use Customize to hide or reorder sections.",
             "More room for each tab: the big countdown and summary tiles now only show on the Overview. Other tabs show the time left in the period pill at the top, and the header and tabs stay put while you scroll.",
             "Simpler tabs: Entries is now Lottery (entries, results, refunds and history), and Budget and Plan are joined in one Housing Planner tab.",
             "Housing goals: set a goal such as a personal medium house or a small FC house, and EstateKeeper works towards it with a Budget, Furnishings, Strategy and Relocation section. Have as many goals as you like.",
