@@ -193,7 +193,7 @@ internal sealed partial class MainWindow
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
         if (state.Phase != LotteryPhase.Entry
-            || plugin.Store.Projection(now).Project(entries, EntryProjection.Progress(state.Cycle, now), plot is null ? null : PlotTraits.Of(plot)) is not { } projected)
+            || (plot is null ? plugin.Store.Projection(now).Project(entries, EntryProjection.Progress(state.Cycle, now)) : plugin.Store.Projection(now).ProjectLive(plot, entries, state.Cycle, now)) is not { } projected)
         {
             return null;
         }

@@ -39,7 +39,6 @@ internal sealed partial class MainWindow
         }
 
         var projection = plugin.Store.Projection(now);
-        var progress = EntryProjection.Progress(state.Cycle, now);
         ImGui.TextColored(Theme.Faint, $"Looking for: {goal.Size} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
 
         // Characters.
@@ -100,7 +99,7 @@ internal sealed partial class MainWindow
             .SelectMany(w => w.Plots)
             .Where(p => p.IsLottery && p.Phase is LottoPhase.Entry or LottoPhase.Unknown && p.Entries is not null && HousingGoals.Wants(goal, p))
             .Where(p => ObservationCheck.CountIsCurrent(p, plugin.Store.Clock, now))
-            .Select(p => new PlanCandidate(p, projection.Project(p.Entries!.Value, progress, PlotTraits.Of(p))?.Likely ?? Math.Max(1, p.Entries!.Value)))
+            .Select(p => new PlanCandidate(p, projection.ProjectLive(p, p.Entries!.Value, state.Cycle, now)?.Likely ?? Math.Max(1, p.Entries!.Value)))
             .ToList();
 
         ImGuiHelpers.ScaledDummy(4f);
@@ -130,7 +129,7 @@ internal sealed partial class MainWindow
             ImGui.BeginGroup();
             ImGui.TextColored(Theme.Text, $"{entry.Character.Name} → {entry.Plot.Label}");
             var count = entry.Plot.Entries ?? 0;
-            var projected = projection.Project(count, progress, PlotTraits.Of(entry.Plot));
+            var projected = projection.ProjectLive(entry.Plot, count, state.Cycle, now);
             var projectedText = projected is null ? string.Empty : $" · about {projected.Likely} at the close";
             ImGui.TextColored(Theme.Faint, $"{entry.Plot.World} · {entry.Plot.Size} · {Gil.Full(entry.Plot.Price)} · {count} {(count == 1 ? "entry" : "entries")}{CountAge(entry.Plot)}{projectedText}");
             ImGui.EndGroup();

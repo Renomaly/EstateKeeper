@@ -87,6 +87,7 @@ internal sealed partial class MainWindow
         if (live is not null)
         {
             DemandPill(live);
+            TrendPill(live);
         }
 
         var buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
@@ -192,6 +193,35 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>A small pill when this lottery's bidding is clearly off its usual pace, or a late rush is likely.</summary>
+    private void TrendPill(LivePlot plot)
+    {
+        if (plot is not { IsLottery: true, Phase: LottoPhase.Entry })
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var (label, colour, meaning) = plugin.Store.Projection(now).TrendOf(PlotTraits.Of(plot), now) switch
+        {
+            BiddingTrend.Accelerating => ("Busier than usual", Theme.Results, "Entries are coming in faster than this plot's history expects at this point in the lottery."),
+            BiddingTrend.SlowerThanExpected => ("Quieter than usual", Theme.Entry, "Entries are coming in slower than this plot's history expects at this point in the lottery."),
+            BiddingTrend.LateSurgeExpected => ("Late rush likely", Theme.Results, "Plots like this have usually drawn a large share of their entries in the last day."),
+            _ => ((string?)null, Theme.Muted, string.Empty),
+        };
+        if (label is null)
+        {
+            return;
+        }
+
+        ImGui.SameLine();
+        Widgets.Pill(label, colour);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip(meaning);
+        }
+    }
+
     /// <summary>The plot's current odds, plus the projected odds at the close while entries are open.</summary>
     private string OddsLine(LivePlot live)
     {
@@ -283,6 +313,7 @@ internal sealed partial class MainWindow
         }
 
         DemandPill(plot);
+        TrendPill(plot);
 
         var buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
         {

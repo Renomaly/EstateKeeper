@@ -275,7 +275,7 @@ internal sealed partial class MainWindow
 
         string? closing = null;
         if (entry.Outcome == EntryOutcome.Entered && count is { } c && state.Phase == LotteryPhase.Entry
-            && plugin.Store.Projection(now).Project(c, EntryProjection.Progress(state.Cycle, now), PlotTraits.Of(live!)) is { } projected)
+            && plugin.Store.Projection(now).ProjectLive(live!, c, state.Cycle, now) is { } projected)
         {
             var best = WinOdds.Now(Math.Max(c, projected.Low), includesYou: true);
             var worst = WinOdds.Now(Math.Max(c, projected.High), includesYou: true);
@@ -454,12 +454,11 @@ internal sealed partial class MainWindow
     {
         var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse).ToList();
         var projection = plugin.Store.Projection(now);
-        var progress = EntryProjection.Progress(state.Cycle, now);
         var best = plugin.Store.Data.LiveWorlds
             .SelectMany(w => w.Plots)
             .Where(p => p is { IsLottery: true, Phase: LottoPhase.Entry, Entries: not null } && ObservationCheck.CountIsCurrent(p, plugin.Store.Clock, now))
             .Where(p => goals.Count == 0 || goals.Any(g => HousingGoals.Wants(g, p)))
-            .Select(p => (Plot: p, Close: projection.Project(p.Entries!.Value, progress, PlotTraits.Of(p))?.Likely ?? p.Entries!.Value))
+            .Select(p => (Plot: p, Close: projection.ProjectLive(p, p.Entries!.Value, state.Cycle, now)?.Likely ?? p.Entries!.Value))
             .OrderBy(x => x.Close)
             .ThenBy(x => x.Plot.Price)
             .Take(3)

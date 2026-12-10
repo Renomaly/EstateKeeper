@@ -14,6 +14,7 @@ namespace EstateKeeper.Core.Planning;
 /// <param name="Basis">What the projection leans on, such as "12 similar plots", or empty for the built-in guess.</param>
 public sealed record ProjectedEntries(int Low, int Likely, int High, bool Learned, string Basis = "");
 
+
 /// <summary>What the projection knows about a plot besides its count.</summary>
 public sealed record PlotTraits(string World, ResidentialDistrict District, int Ward, int Plot, PlotSize? Size, bool Personal, bool FreeCompany, long? Price = null)
 {
@@ -28,40 +29,32 @@ public sealed record PlotTraits(string World, ResidentialDistrict District, int 
 }
 
 /// <summary>
-/// Projects how many entries a plot will have when entries close, from its count now and how far into
-/// the 5-day entry period it is. Growth starts from a built-in guess (counts grow most early on) and switches,
-/// stage by stage, to growth learned from the player's own logged cycles once there are enough of them.
-/// What plots like this usually end with comes from <see cref="DemandModel"/> and is blended in by how much
-/// evidence stands behind it.
+/// Projects how many entries a plot will have when entries close (Phase 3, adaptive growth). Two estimates are
+/// combined on the log scale, each weighted by how precise it is:
+/// <list type="bullet">
+/// <item>Growth: the latest count divided by the share of the final count that plots like this usually have by the
+/// time it was seen (<see cref="GrowthModel"/>). Early on that share varies a lot between lotteries, so this
+/// estimate is loose; near the close it is tight.</item>
+/// <item>History: what plots like this usually end with (<see cref="DemandModel"/>), loosened when there is
+/// little evidence behind it, and loosened further when the current count clearly disagrees with it.</item>
+/// </list>
+/// So history leads early on, the current count takes over as the period goes on, and a stale count only counts
+/// for the time it was seen, not the time it is now. The result is never below the latest count.
 /// </summary>
 public sealed class EntryProjection
 {
     /// <summary>The version recorded with each projection, for backtesting. Change it whenever the method changes.</summary>
-    public const string ModelVersion = "hier-1";
-
-    /// <summary>Samples a stage needs before learned growth replaces the guess.</summary>
-    public const int SamplesNeeded = 8;
-
-    /// <summary>Samples a stage needs before growth learned from similar plots is used.</summary>
-    public const int KindSamplesNeeded = 5;
+    public const string ModelVersion = "hier-2";
 
     private const int Stages = 5;
 
-    // Built-in guess: final count ÷ count now, by stage of the entry period (low, likely, high).
-    private static readonly (double Low, double Likely, double High)[] Guess =
-    [
-        (1.8, 2.6, 4.0),
-        (1.4, 1.8, 2.5),
-        (1.2, 1.45, 1.8),
-        (1.08, 1.2, 1.4),
-        (1.0, 1.05, 1.15),
-    ];
-
-    private readonly (double Low, double Likely, double High)?[] learned = new (double, double, double)?[Stages];
-    private readonly Dictionary<(ResidentialDistrict, PlotSize?, bool, bool), (double Low, double Likely, double High)?[]> kindGrowth = [];
     private readonly DemandModel demand;
+    private readonly GrowthModel growth;
+    private readonly LotteryClock clock;
+    private readonly LotteryCycle current;
+    private readonly Dictionary<(string, ResidentialDistrict, int, int), List<LotteryObservation>> thisPeriod = [];
 
-    /// <summary>Learns growth from finished entry periods in <paramref name="history"/>.</summary>
+    /// <summary>Learns from finished entry periods in <paramref name="history"/>.</summary>
     /// <param name="history">The player's own history.</param>
     /// <param name="clock">The lottery clock.</param>
     /// <param name="now">Now.</param>
@@ -76,55 +69,20 @@ public sealed class EntryProjection
             history = new LotteryHistoryData { Observations = history.Observations, Outcomes = HistoryBundle.Merge(history.Outcomes ?? [], shared), Predictions = history.Predictions };
         }
 
+        this.clock = clock;
         demand = new DemandModel(history, clock, now, settings);
-        var samples = Enumerable.Range(0, Stages).Select(_ => new List<double>()).ToArray();
-        var kindSamples = new Dictionary<(ResidentialDistrict, PlotSize?, bool, bool), List<double>[]>();
-        var observations = (history.Observations ?? []).Where(o => o.IsUsable && o.Phase == ObservedPhase.Entry).ToLookup(o => o.Key);
-
-        // Only confirmed final counts (seen after entries closed) are learned from. The last count seen before the
-        // close is only a lower bound, so those periods are kept in the history but left out here.
-        foreach (var outcome in (history.Outcomes ?? []).Where(o => o.Status == OutcomeStatus.Confirmed && o.ConfirmedEntries is not null))
+        growth = new GrowthModel(history, clock, now, demand, settings);
+        current = clock.CycleAt(now);
+        foreach (var o in (history.Observations ?? []).Where(o => o.IsUsable && o.Phase == ObservedPhase.Entry && o.CycleStart.ToUniversalTime() == current.EntryStartsAt.ToUniversalTime()).OrderBy(o => o.ObservedAt))
         {
-            var cycle = clock.CycleFrom(outcome.CycleStart);
-            if (cycle.ResultsStartAt > now)
+            var key = (o.World.Trim().ToUpperInvariant(), o.District, o.Ward, o.Plot);
+            if (!thisPeriod.TryGetValue(key, out var list))
             {
-                continue;
+                list = [];
+                thisPeriod[key] = list;
             }
 
-            var final = outcome.ConfirmedEntries!.Value;
-            (ResidentialDistrict, PlotSize?, bool, bool)? kind = outcome.Size is null
-                ? null
-                : (outcome.District, outcome.Size, outcome.Personal ?? false, outcome.FreeCompany ?? false);
-
-            foreach (var snapshot in observations[outcome.Key].Where(o => o.Entries > 0 && o.Entries <= final))
-            {
-                var stage = Stage(Progress(cycle, snapshot.ObservedAt));
-                var ratio = (double)final / snapshot.Entries;
-                samples[stage].Add(ratio);
-                if (kind is { } kk)
-                {
-                    if (!kindSamples.TryGetValue(kk, out var perStage))
-                    {
-                        perStage = Enumerable.Range(0, Stages).Select(_ => new List<double>()).ToArray();
-                        kindSamples[kk] = perStage;
-                    }
-
-                    perStage[stage].Add(ratio);
-                }
-            }
-        }
-
-        foreach (var (kind, perStage) in kindSamples)
-        {
-            kindGrowth[kind] = perStage.Select(list => list.Count >= KindSamplesNeeded ? Quartiles(list) : ((double, double, double)?)null).ToArray();
-        }
-
-        for (var i = 0; i < Stages; i++)
-        {
-            if (samples[i].Count >= SamplesNeeded)
-            {
-                learned[i] = Quartiles(samples[i]);
-            }
+            list.Add(o);
         }
     }
 
@@ -132,52 +90,163 @@ public sealed class EntryProjection
     public static double Progress(LotteryCycle cycle, DateTimeOffset at) =>
         Math.Clamp((at - cycle.EntryStartsAt) / (cycle.ResultsStartAt - cycle.EntryStartsAt), 0, 1);
 
-    /// <summary>Gets a value indicating whether any stage uses learned growth.</summary>
-    public bool HasLearned => learned.Any(l => l is not null);
+    /// <summary>Gets a value indicating whether any growth has been learned from logged periods.</summary>
+    public bool HasLearned => growth.HasLearned;
+
+    /// <summary>Gets the growth model.</summary>
+    public GrowthModel Growth => growth;
 
     /// <summary>
-    /// Projects the final count for a plot with <paramref name="entries"/> entries at
-    /// <paramref name="progress"/> (0 to 1) through the entry period. Returns null when it can't
-    /// say anything useful: nobody has entered, there is still plenty of time and nothing is known about the plot.
+    /// Projects the final count for a plot with <paramref name="entries"/> entries. Returns null when it can't say
+    /// anything useful: nobody has entered, there is still plenty of time and nothing is known about the plot.
     /// </summary>
-    /// <param name="entries">The count now.</param>
-    /// <param name="progress">How far through the entry period it is.</param>
+    /// <param name="entries">The latest count.</param>
+    /// <param name="progress">How far through the entry period it is now (0 to 1).</param>
     /// <param name="plot">The plot, so its own past periods and similar plots can be used, or null.</param>
-    public ProjectedEntries? Project(int entries, double progress, PlotTraits? plot = null)
+    /// <param name="seenProgress">How far through the entry period the count was seen, when older than now.</param>
+    public ProjectedEntries? Project(int entries, double progress, PlotTraits? plot = null, double? seenProgress = null)
     {
-        var stage = Stage(progress);
+        progress = Math.Clamp(progress, 0, 1);
+        var seen = Math.Clamp(Math.Min(seenProgress ?? progress, progress), 0, 1);
+        var hoursSeen = (1 - seen) * growth.PeriodHours;
+        var ageHours = (progress - seen) * growth.PeriodHours;
         var history = plot is null ? null : demand.Estimate(plot);
+        var band = plot is null ? Popularity.Unknown : demand.PopularityOf(plot);
+        var point = growth.At(hoursSeen, plot, band);
+        var learnedGrowth = point.Deepest is not null;
+        var basis = history?.Basis ?? (learnedGrowth ? GrowthBasis(point.Deepest!.Value) : string.Empty);
 
         if (entries <= 0)
         {
-            if (history is { Confidence: >= 0.3 } t && progress < 0.8)
+            // Nobody yet doesn't mean nobody at the close: plots like this usually draw some of their entries later.
+            if (history is { Confidence: >= 0.3 } t)
             {
-                // Nobody yet, but plots like this usually end up with some.
-                var left = t.Typical * (1 - progress);
-                return new ProjectedEntries(0, (int)Math.Round(left), Math.Max(1, (int)Math.Ceiling(t.High * (1 - progress))), true, t.Basis);
+                var remaining = 1 - point.Share;
+                return new ProjectedEntries(0, (int)Math.Round(t.Typical * remaining), Math.Max(1, (int)Math.Ceiling(t.High * remaining)), true, t.Basis);
             }
 
             return progress >= 0.8 ? new ProjectedEntries(0, 0, 1, false) : null;
         }
 
-        var (growth, learnedGrowth, basis) = GrowthFor(plot, stage);
-        double low = entries * Math.Max(1, growth.Low), likely = entries * Math.Max(1, growth.Likely), high = entries * Math.Max(1, growth.High);
+        // Growth: the count divided by the share usually reached by when it was seen.
+        var muG = Math.Log((entries / point.Share) + 1);
+        var varG = point.Spread + (1.0 / (entries + 1)) + (0.05 * Math.Min(ageHours, 48) / 48);
+        double mu = muG, variance = varG;
 
         if (history is { } past)
         {
-            // Early on the count says little, so lean on what plots like this usually end with, as far as the
-            // evidence allows: a little history nudges the projection, a lot of it can carry most of the weight early on.
-            var weight = 1 - ((1 - (0.4 + (0.6 * progress))) * past.Confidence);
-            likely = (weight * likely) + ((1 - weight) * past.Typical);
-            low = Math.Min(low, (weight * low) + ((1 - weight) * past.Low));
-            high = Math.Max(high, (weight * high) + ((1 - weight) * past.High));
-            basis = past.Basis;
+            // History given what is already in: a plot past its usual total still draws its usual late share.
+            double Given(double usual) => Math.Max(usual, entries + (usual * (1 - point.Share)));
+            var muH = Math.Log(Given(past.Typical) + 1);
+            var sdH = Math.Max(0.15, (Math.Log(Given(past.High) + 1) - Math.Log(Given(past.Low) + 1)) / 1.349);
+            var varH = sdH * sdH / Math.Max(0.0025, past.Confidence * past.Confidence);
+
+            // When the count clearly disagrees with history (a quiet plot suddenly busy, or a popular one quiet),
+            // trust history less rather than drag the projection back to it.
+            var z = Math.Abs(muG - muH) / Math.Sqrt(varG + varH);
+            if (z > 2)
+            {
+                varH *= (z / 2) * (z / 2);
+            }
+
+            var precision = (1 / varG) + (1 / varH);
+            mu = ((muG / varG) + (muH / varH)) / precision;
+            variance = 1 / precision;
         }
 
-        int Count(double value) => Math.Max(entries, (int)Math.Round(value));
-        var l = Count(low);
-        var h = Math.Max(Count(high), l);
-        return new ProjectedEntries(l, Math.Clamp(Count(likely), l, h), h, learnedGrowth || history is not null, basis);
+        var sd = Math.Sqrt(variance);
+        int Count(double logValue) => (int)Math.Clamp(Math.Round(Math.Exp(logValue) - 1), entries, Math.Max(entries, 1_000_000));
+        var low = Count(mu - (0.674 * sd));
+        var high = Math.Max(Count(mu + (0.674 * sd)), low);
+        return new ProjectedEntries(low, Math.Clamp(Count(mu), low, high), high, learnedGrowth || history is not null, basis);
+    }
+
+    /// <summary>Projects a live plot's final count from its PaissaDB count, allowing for how old that count is.</summary>
+    public ProjectedEntries? ProjectLive(LivePlot plot, int entries, LotteryCycle cycle, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(plot);
+        double? seen = plot.LastUpdated == default ? null : Progress(cycle, plot.LastUpdated);
+        return Project(entries, Progress(cycle, now), PlotTraits.Of(plot), seen);
+    }
+
+    /// <summary>
+    /// Projects the final count when this period's count isn't known (not zero: unknown). Only history can say
+    /// anything then; returns null when there is none.
+    /// </summary>
+    public ProjectedEntries? ProjectUnknown(PlotTraits plot)
+    {
+        ArgumentNullException.ThrowIfNull(plot);
+        if (demand.Estimate(plot) is not { } past)
+        {
+            return null;
+        }
+
+        var low = (int)Math.Round(past.Low);
+        var high = Math.Max(low, (int)Math.Round(past.High));
+        return new ProjectedEntries(low, Math.Clamp((int)Math.Round(past.Typical), low, high), high, true, past.Basis);
+    }
+
+    /// <summary>
+    /// Says how bidding on this plot in the current period compares with what history expects at the same point.
+    /// Needs two fresh counts at least two hours apart; one count, or a stale one, is never called a trend.
+    /// </summary>
+    public BiddingTrend TrendOf(PlotTraits plot, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(plot);
+        if (current.PhaseAt(now) != LotteryPhase.Entry || now < current.EntryStartsAt || now >= current.ResultsStartAt)
+        {
+            return BiddingTrend.InsufficientData;
+        }
+
+        var hoursLeft = (current.ResultsStartAt - now).TotalHours;
+        var band = demand.PopularityOf(plot);
+        var lateSurge = hoursLeft <= 48 && growth.HasLateSurge(plot, band);
+        var key = (plot.World.Trim().ToUpperInvariant(), plot.District, plot.Ward, plot.Plot);
+        if (!thisPeriod.TryGetValue(key, out var seen) || seen.Count < 2)
+        {
+            return lateSurge ? BiddingTrend.LateSurgeExpected : BiddingTrend.InsufficientData;
+        }
+
+        var latest = seen[^1];
+        var stale = now - latest.ObservedAt > TimeSpan.FromHours(Math.Max(2, hoursLeft * 0.25));
+        var earlier = seen.LastOrDefault(o => latest.ObservedAt - o.ObservedAt >= TimeSpan.FromHours(2));
+        if (stale || earlier is null)
+        {
+            return lateSurge ? BiddingTrend.LateSurgeExpected : BiddingTrend.InsufficientData;
+        }
+
+        var c1 = seen.Where(o => o.ObservedAt <= earlier.ObservedAt).Max(o => o.Entries);
+        var c2 = Math.Max(c1, latest.Entries);
+        var s1 = growth.At((current.ResultsStartAt - earlier.ObservedAt).TotalHours, plot, band).Share;
+        var s2 = growth.At((current.ResultsStartAt - latest.ObservedAt).TotalHours, plot, band).Share;
+
+        // Expected gain between the two counts: from the earlier count along the usual curve, and from what plots
+        // like this usually end with. When both are known, their geometric mean, so neither decides alone.
+        var past = demand.Estimate(plot) is { Confidence: >= 0.3 } p ? p : null;
+        double? curveGain = c1 > 0 ? c1 * ((s2 / s1) - 1) : null;
+        double? historyGain = past is null ? null : past.Typical * (s2 - s1);
+        if (curveGain is null && historyGain is null)
+        {
+            return lateSurge ? BiddingTrend.LateSurgeExpected : BiddingTrend.InsufficientData;
+        }
+
+        var expectedGain = curveGain is { } cg && historyGain is { } hg ? Math.Sqrt(Math.Max(0, cg) * Math.Max(0, hg)) : curveGain ?? historyGain!.Value;
+        var gain = c2 - c1;
+        var pace = (gain + 1.0) / (expectedGain + 1.0);
+        if (pace >= 1.5 && gain - expectedGain >= 3)
+        {
+            return BiddingTrend.Accelerating;
+        }
+
+        if (lateSurge)
+        {
+            return BiddingTrend.LateSurgeExpected;
+        }
+
+        // Well behind where history says the count should be by now, and not catching up.
+        var expectedNow = past is null ? (double?)null : past.Typical * s2;
+        var behind = expectedNow is { } en && (c2 + 1.0) / (en + 1.0) <= 0.5 && en - c2 >= 3;
+        return behind || (pace <= 0.6 && expectedGain - gain >= 2) ? BiddingTrend.SlowerThanExpected : BiddingTrend.Steady;
     }
 
     /// <summary>Says how this plot's demand has compared, historically, with plots of the same size and buyers.</summary>
@@ -186,30 +255,16 @@ public sealed class EntryProjection
     /// <summary>Gets what past lotteries say this plot usually ends with, or null when nothing relevant has been seen.</summary>
     public DemandEstimate? HistoryOf(PlotTraits plot) => demand.Estimate(plot);
 
-    private ((double Low, double Likely, double High) Growth, bool Learned, string Basis) GrowthFor(PlotTraits? plot, int stage)
-    {
-        if (plot is not null && kindGrowth.TryGetValue(plot.Kind, out var byStage) && byStage[stage] is { } similar)
-        {
-            return (similar, true, "similar plots");
-        }
-
-        return learned[stage] is { } all ? (all, true, "your logged periods") : (Guess[stage], false, string.Empty);
-    }
-
-    private static (double Low, double Likely, double High) Quartiles(List<double> values)
-    {
-        var sorted = values.Order().ToList();
-        return (Quantile(sorted, 0.25), Quantile(sorted, 0.5), Quantile(sorted, 0.75));
-    }
-
-    /// <summary>Gets the stage (0 to 4) of the entry period for a progress from 0 to 1.</summary>
+    /// <summary>Gets the stage (0 to 4) of the entry period for a progress from 0 to 1, as recorded with predictions.</summary>
     public static int Stage(double progress) => Math.Clamp((int)(progress * Stages), 0, Stages - 1);
 
-    private static double Quantile(List<double> sorted, double q)
+    private static string GrowthBasis(GrowthLayer layer) => layer switch
     {
-        var position = (sorted.Count - 1) * q;
-        var lower = (int)Math.Floor(position);
-        var upper = (int)Math.Ceiling(position);
-        return sorted[lower] + ((sorted[upper] - sorted[lower]) * (position - lower));
-    }
+        GrowthLayer.Plot => "this plot's past growth",
+        GrowthLayer.EquivalentPlots => "growth of the same plot in other wards",
+        GrowthLayer.District => "growth of similar plots in this district",
+        GrowthLayer.World => "growth of similar plots on this world",
+        GrowthLayer.Popularity or GrowthLayer.SizeAndBuyers => "growth of similar plots",
+        _ => "your logged periods",
+    };
 }

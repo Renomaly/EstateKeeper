@@ -337,7 +337,8 @@ public sealed class LotteryHistoryTests : IDisposable
 
         var learned = new EntryProjection(history.Data, Clock, Cycle.EndsAt);
         Assert.True(learned.HasLearned);
-        Assert.Equal(20, learned.Project(5, 0.05)!.Likely);
+        // Growth learned from 10 periods (5 early, 20 final) carries most of the weight, shrunk a little towards the built-in curve.
+        Assert.InRange(learned.Project(5, 0.05)!.Likely, 17, 23);
     }
 
     [Fact]
