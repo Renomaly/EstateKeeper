@@ -117,7 +117,7 @@ internal sealed partial class MainWindow
         var line = ImGui.GetTextLineHeightWithSpacing();
         var height = rows.Count == 0 ? line * 2.2f : line * (1.6f + (rows.Count * 3.55f));
         var focused = BeginFocus(AttentionKey);
-        Widgets.Card("##dash-attention", Widgets.CardHeightFor(height), () =>
+        AutoCard("##dash-attention", Theme.Surface, () =>
         {
             if (rows.Count == 0)
             {
@@ -144,7 +144,7 @@ internal sealed partial class MainWindow
 
                 DrawAttentionRow(rows[i], now);
             }
-        });
+        }, estimate: Widgets.CardHeightFor(height));
         EndFocus(focused);
     }
 
@@ -191,7 +191,7 @@ internal sealed partial class MainWindow
         var goals = all.Take(3).ToList();
         var line = ImGui.GetTextLineHeightWithSpacing();
         var height = goals.Count == 0 ? line * 3.2f : line * (1.6f + (goals.Count * 3.4f));
-        Widgets.Card("##dash-goals", Widgets.CardHeightFor(height), () =>
+        AutoCard("##dash-goals", Theme.Surface, () =>
         {
             HeadlineTitle("Housing goals", all.Count > goals.Count ? $"{goals.Count} of {all.Count}" : null);
             if (goals.Count == 0)
@@ -214,7 +214,7 @@ internal sealed partial class MainWindow
 
                 DrawGoalProgress(goals[i]);
             }
-        });
+        }, estimate: Widgets.CardHeightFor(height));
     }
 
     private void DrawGoalProgress(Budget goal)
@@ -255,7 +255,7 @@ internal sealed partial class MainWindow
             plugin.Configuration.WatchedWorlds.Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(w => OpportunitiesOf(w, now)),
             hasHouseGoal);
         var line = ImGui.GetTextLineHeightWithSpacing();
-        Widgets.Card("##dash-opportunity", Widgets.CardHeightFor(line * (best is null ? 3.2f : 4.9f)), () =>
+        AutoCard("##dash-opportunity", Theme.Surface, () =>
         {
             HeadlineTitle("Best opportunity for you", null);
             if (best is null)
@@ -287,7 +287,7 @@ internal sealed partial class MainWindow
             {
                 Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
             }
-        });
+        }, estimate: Widgets.CardHeightFor(line * (best is null ? 3.2f : 4.9f)));
     }
 
     /// <summary>A headline section's title, with an optional quiet note on the right such as "2 actions".</summary>
