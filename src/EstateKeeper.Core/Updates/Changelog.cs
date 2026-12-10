@@ -19,6 +19,7 @@ public static class Changelog
         [
             "Live plot data now stays connected to PaissaDB and receives changes as they happen, the way the PaissaHouse website does, instead of asking for whole worlds every few minutes. Counts update sooner and PaissaDB does far less work.",
             "Projected odds learn faster: final lottery counts from every world on your data centre are kept, not just your watched worlds. They already arrive over the live connection, so nothing extra is downloaded.",
+            "Type /estate backtest to check EstateKeeper's projections against your own finished lotteries. It saves a report in EstateKeeper's data folder.",
             "EstateKeeper now also learns how bidding grows from running entry counts on every world in your data centre, taken from the live connection it already has.",
             "Smarter projected entries: EstateKeeper learns how bidding builds up through each lottery (including plots that usually get a late rush), trusts the current count more as the close nears, and allows for counts that are a few hours old. Plots now show \"Busier than usual\", \"Quieter than usual\" or \"Late rush likely\" when that applies.",
             "The Lottery tab now keeps your record: successful and unsuccessful entries, your win rate, and a breakdown per character.",

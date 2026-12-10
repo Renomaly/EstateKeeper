@@ -12,6 +12,8 @@ public sealed class Plugin : IDalamudPlugin
 {
     private const string CommandName = "/estate";
 
+    private volatile bool backtestRunning;
+
     private readonly WindowSystem windowSystem = new("EstateKeeper");
     private readonly MainWindow mainWindow;
     private readonly ConfigWindow configWindow;
@@ -75,7 +77,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing.",
+            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries.",
         });
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
@@ -160,10 +162,72 @@ public sealed class Plugin : IDalamudPlugin
         {
             capture.Toggle();
         }
+        else if (arg.Equals("backtest", StringComparison.OrdinalIgnoreCase))
+        {
+            RunBacktest();
+        }
         else
         {
             ToggleMainUi();
         }
+    }
+
+    // Replays finished lotteries on this install's own data and writes a Markdown report to the config folder.
+    // Nothing is uploaded; the report is only what this install's data shows.
+    private void RunBacktest()
+    {
+        if (backtestRunning)
+        {
+            ChatGui.Print("The backtest is still running.", "EstateKeeper");
+            return;
+        }
+
+        backtestRunning = true;
+        var now = DateTimeOffset.UtcNow;
+        var data = Store.History.Data;
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<Core.History.LotteryHistoryData>(System.Text.Json.JsonSerializer.Serialize(data))!;
+        snapshot.Outcomes = Core.History.HistoryBundle.Merge(snapshot.Outcomes ?? [], Store.SharedOutcomes);
+        var clock = Store.Clock;
+        var folder = PluginInterface.GetPluginConfigDirectory();
+        ChatGui.Print("Backtest started. This can take a minute.", "EstateKeeper");
+        _ = Task.Run(() =>
+        {
+            string message;
+            try
+            {
+                var report = Core.Evaluation.Evaluator.Run(snapshot, clock, now);
+                var versions = Core.History.Backtest.ScoreVersions(snapshot.Predictions ?? [], snapshot.Outcomes ?? []);
+                var text = new System.Text.StringBuilder(report.ToMarkdown());
+                text.AppendLine().AppendLine("## Recorded live projections by model version").AppendLine();
+                if (versions.Count == 0)
+                {
+                    text.AppendLine("No recorded projection has a confirmed final count yet.");
+                }
+                else
+                {
+                    text.AppendLine("| Version | Projections | MAE | Bias | Coverage |").AppendLine("| --- | --- | --- | --- | --- |");
+                    foreach (var (version, m) in versions)
+                    {
+                        text.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"| {version} | {m.Count}{(m.Reliable ? string.Empty : "*")} | {m.MeanAbsoluteError:0.0} | {m.Bias:+0.0;-0.0;0.0} | {m.Coverage:P0} |");
+                    }
+                }
+
+                var path = Path.Combine(folder, $"backtest-{now:yyyyMMdd-HHmm}.md");
+                File.WriteAllText(path, text.ToString());
+                message = $"Backtest done: {report.Cycles} finished lotteries, {report.Cases} forecasts evaluated. Report saved as {Path.GetFileName(path)} in EstateKeeper's data folder.";
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Backtest failed");
+                message = "The backtest couldn't finish. Details are in the Dalamud log.";
+            }
+
+            Framework.RunOnFrameworkThread(() =>
+            {
+                backtestRunning = false;
+                ChatGui.Print(message, "EstateKeeper");
+            });
+        });
     }
 
     private void OnFrameworkUpdate(IFramework framework)

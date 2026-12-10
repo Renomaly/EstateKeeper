@@ -62,6 +62,21 @@ public sealed record PredictionSettings
 
     /// <summary>Gets the smallest number of locations a reference group needs before popularity is given.</summary>
     public int ReferenceGroupSize { get; init; } = 5;
+
+    /// <summary>Gets how many periods' worth of weight a broader growth layer carries when a more specific one is shrunk towards it.</summary>
+    public double GrowthShrinkWeight { get; init; } = 3;
+
+    /// <summary>Gets how bursty entry arrivals are assumed to be (negative binomial overdispersion) once the period is under way.</summary>
+    public double BaseBurstiness { get; init; } = 0.2;
+
+    /// <summary>Gets the extra burstiness at the very start of the period, fading with the cube of the time left.</summary>
+    public double EarlyBurstiness { get; init; } = 0.8;
+
+    /// <summary>Gets how much a plot's last-day share must exceed its reference group's before a late surge is expected.</summary>
+    public double LateSurgeRatio { get; init; } = 1.4;
+
+    /// <summary>Gets a multiplier on the width of projected ranges (on the log scale, around the likely count), for calibration.</summary>
+    public double IntervalScale { get; init; } = 1;
 }
 
 /// <summary>The layers of the demand model, from most to least specific.</summary>

@@ -126,7 +126,10 @@ public class GrowthModelTests
         var plot = Plot();
         var model = new Builder().Neighbourhood().Periods(plot, 60, Normal).Model(60);
 
-        Assert.True(model.Project(0, ProgressAt(60), plot)!.Likely >= 10);
+        // Halfway through with nobody yet is unusual for a plot that ends near 60, so far fewer are expected, but not zero.
+        var mid = model.Project(0, ProgressAt(60), plot)!;
+        Assert.True(mid.Likely >= 3 && mid.High >= 10, mid.ToString());
+        Assert.True(model.Project(0, ProgressAt(110), plot)!.Likely >= 30);
 
         // Late on, zero still allows for some last-minute entries, but far fewer.
         var late = model.Project(0, ProgressAt(3), plot)!;

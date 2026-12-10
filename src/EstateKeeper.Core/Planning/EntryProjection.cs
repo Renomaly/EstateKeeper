@@ -44,13 +44,14 @@ public sealed record PlotTraits(string World, ResidentialDistrict District, int 
 public sealed class EntryProjection
 {
     /// <summary>The version recorded with each projection, for backtesting. Change it whenever the method changes.</summary>
-    public const string ModelVersion = "hier-3";
+    public const string ModelVersion = "hier-4";
 
     private const int Stages = 5;
 
     private readonly DemandModel demand;
     private readonly GrowthModel growth;
     private readonly LotteryClock clock;
+    private readonly PredictionSettings settings;
     private readonly LotteryCycle current;
     private readonly Dictionary<(string, ResidentialDistrict, int, int), List<LotteryObservation>> thisPeriod = [];
 
@@ -70,6 +71,7 @@ public sealed class EntryProjection
         }
 
         this.clock = clock;
+        this.settings = settings ?? PredictionSettings.Default;
         demand = new DemandModel(history, clock, now, settings);
         growth = new GrowthModel(history, clock, now, demand, settings);
         current = clock.CycleAt(now);
@@ -120,8 +122,9 @@ public sealed class EntryProjection
         if (history is { Confidence: >= 0.3 } past)
         {
             // With enough history (thin history barely knows more than the growth curve, so it is left out), weigh every possible final count by how well it fits both history and the count so far.
-            var p = Posterior(entries, point, staleness, 1 - seen, past);
-            return new ProjectedEntries(p.Low, p.Likely, p.High, true, past.Basis);
+            var p = Posterior(entries, point, staleness, 1 - seen, past, this.settings);
+            // Nobody yet is never projected as certainly nobody: someone can still enter before the close.
+            return new ProjectedEntries(p.Low, p.Likely, Math.Max(p.High, entries == 0 && progress < 1 ? 1 : 0), true, past.Basis);
         }
 
         if (entries <= 0)
@@ -134,8 +137,8 @@ public sealed class EntryProjection
         var mu = Math.Log((entries / point.Share) + 1);
         var sd = Math.Sqrt(point.Spread + (1.0 / (entries + 1)) + staleness);
         int Count(double logValue) => (int)Math.Clamp(Math.Round(Math.Exp(logValue) - 1), entries, Math.Max(entries, 1_000_000));
-        var low = Count(mu - (0.674 * sd));
-        var high = Math.Max(Count(mu + (0.674 * sd)), low);
+        var low = Count(mu - (0.674 * sd * settings.IntervalScale));
+        var high = Math.Max(Count(mu + (0.674 * sd * settings.IntervalScale)), low);
         return new ProjectedEntries(low, Math.Clamp(Count(mu), low, high), high, learnedGrowth || history is not null, basis);
     }
 
@@ -145,13 +148,13 @@ public sealed class EntryProjection
     /// <item>History is the prior: a heavy-tailed (Student t, 3 degrees of freedom) curve on log(final + 1) around
     /// what plots like this usually end with, looser when there is little evidence. Heavy tails let a clearly
     /// different lottery (a quiet plot suddenly busy) move away from history instead of being dragged back.</item>
-    /// <item>The count so far is the evidence: with a final of F, about F × share entries are expected by when it was
-    /// seen. Early arrivals are bursty, so the count is treated as negative binomial, overdispersed further by how
-    /// much the share varies between lotteries at that point. One or two early entries therefore barely move a plot
-    /// that usually ends busy, while a count near the close pins the final down.</item>
+    /// <item>The count so far is the evidence: with a final of F, each entry has arrived by then with a probability
+    /// around the usual share, and that probability varies between lotteries (beta-binomial, looser in the opening
+    /// day). One or two early entries therefore barely move a plot that usually ends busy, while a count near the
+    /// close pins the final down.</item>
     /// </list>
     /// </summary>
-    private static (int Low, int Likely, int High) Posterior(int entries, GrowthPoint point, double staleness, double periodLeft, DemandEstimate past)
+    private static (int Low, int Likely, int High) Posterior(int entries, GrowthPoint point, double staleness, double periodLeft, DemandEstimate past, PredictionSettings settings)
     {
         var muH = Math.Log(past.Typical + 1);
         var sdH = Math.Max(0.15, (Math.Log(past.High + 1) - Math.Log(past.Low + 1)) / 1.349) / Math.Max(0.05, past.Confidence);
@@ -159,7 +162,16 @@ public sealed class EntryProjection
 
         // Overdispersion: arrivals are bursty (base 0.2, much more so in the opening day or so, before the usual rush
         // has had time to arrive) and the share itself varies between lotteries.
-        var r = 1 / (0.2 + (0.8 * Math.Pow(periodLeft, 3)) + point.Spread + staleness);
+        // The count so far is beta-binomial given the final: each of the final's entries has arrived with a probability
+        // around the usual share, and that probability is shared (it varies from lottery to lottery), so early counts are
+        // loose evidence while a count near the close pins the final down.
+        var concentration = 1 / (settings.BaseBurstiness + (settings.EarlyBurstiness * Math.Pow(periodLeft, 3)) + point.Spread + staleness);
+        // Keeping beta at 1 or more makes a higher count always point to a higher final (monotone likelihood ratio).
+        concentration = Math.Max(concentration, 1 / Math.Max(1e-3, 1 - share));
+        var alpha = Math.Max(1e-3, share * concentration);
+        var beta = Math.Max(1, (1 - share) * concentration);
+        var priorBeta = LogBeta(alpha, beta);
+        var logCountFactorial = LogGamma(entries + 1.0);
         var start = Math.Log(entries + 1.0);
         var top = Math.Max(start + 0.5, Math.Log(Math.Min(Math.Max(1_000_000.0, entries), Math.Max(Math.Max(entries, 1) * 60.0, Math.Max(past.High, 1) * 20)) + 1));
         const double step = 0.01;
@@ -169,8 +181,8 @@ public sealed class EntryProjection
             var final = Math.Exp(u) - 1;
             var z = (u - muH) / sdH;
             var prior = -2 * Math.Log(1 + (z * z / 3));
-            var mean = Math.Max(1e-9, final * share);
-            var likelihood = (r * Math.Log(r / (r + mean))) + (entries * Math.Log(mean / (r + mean)));
+            var rest = Math.Max(0, final - entries);
+            var likelihood = LogGamma(final + 1) - logCountFactorial - LogGamma(rest + 1) + LogBeta(entries + alpha, rest + beta) - priorBeta;
             grid.Add((u, prior + likelihood));
         }
 
@@ -192,9 +204,49 @@ public sealed class EntryProjection
             return (int)Math.Round(Math.Exp(grid[^1].U) - 1);
         }
 
-        var low = Quantile(0.25);
-        var high = Math.Max(Quantile(0.75), low);
-        return (low, Math.Clamp(Quantile(0.5), low, high), high);
+        var likely = Quantile(0.5);
+        var low = Scale(Quantile(0.25), likely, entries, settings.IntervalScale);
+        var high = Math.Max(Scale(Quantile(0.75), likely, entries, settings.IntervalScale), low);
+        return (low, Math.Clamp(likely, low, high), high);
+    }
+
+    private static double LogBeta(double a, double b) => LogGamma(a) + LogGamma(b) - LogGamma(a + b);
+
+    // Lanczos approximation (g = 7), accurate to about 15 digits for positive arguments.
+    private static readonly double[] Lanczos =
+    [
+        0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
+        12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
+    ];
+
+    private static double LogGamma(double x)
+    {
+        if (x < 0.5)
+        {
+            return Math.Log(Math.PI / Math.Abs(Math.Sin(Math.PI * x))) - LogGamma(1 - x);
+        }
+
+        x -= 1;
+        var a = Lanczos[0];
+        var t = x + 7.5;
+        for (var i = 1; i < 9; i++)
+        {
+            a += Lanczos[i] / (x + i);
+        }
+
+        return (0.5 * Math.Log(2 * Math.PI)) + ((x + 0.5) * Math.Log(t)) - t + Math.Log(a);
+    }
+
+    /// <summary>Moves a range end towards or away from the likely count on the log scale, never below the count.</summary>
+    public static int Scale(int end, int likely, int entries, double scale)
+    {
+        if (Math.Abs(scale - 1) < 1e-9)
+        {
+            return end;
+        }
+
+        var u = Math.Log(likely + 1) + ((Math.Log(end + 1) - Math.Log(likely + 1)) * scale);
+        return (int)Math.Clamp(Math.Round(Math.Exp(u) - 1), entries, Math.Max(entries, 1_000_000));
     }
 
     /// <summary>Projects a live plot's final count from its PaissaDB count, allowing for how old that count is.</summary>

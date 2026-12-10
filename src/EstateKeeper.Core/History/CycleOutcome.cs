@@ -123,6 +123,36 @@ public sealed class PredictionRecord
     /// <summary>Gets or sets what it was based on.</summary>
     public string Basis { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the hours left before entries closed when the projection was made.</summary>
+    public double? HoursLeft { get; set; }
+
+    /// <summary>Gets or sets the evaluation checkpoint (hours before the close) the projection belongs to; one is kept per checkpoint.</summary>
+    public int? Checkpoint { get; set; }
+
+    /// <summary>Gets or sets how old the count was when the projection was made, in hours.</summary>
+    public double? CountAgeHours { get; set; }
+
+    /// <summary>Gets or sets the plot size.</summary>
+    public PlotSize? Size { get; set; }
+
+    /// <summary>Gets or sets whether private buyers could enter.</summary>
+    public bool? Personal { get; set; }
+
+    /// <summary>Gets or sets whether free companies could enter.</summary>
+    public bool? FreeCompany { get; set; }
+
+    /// <summary>Gets or sets the plot's historical popularity band at the time.</summary>
+    public string? Popularity { get; set; }
+
+    /// <summary>Gets or sets how many confirmed past lotteries the plot itself had.</summary>
+    public int? PlotLotteries { get; set; }
+
+    /// <summary>Gets or sets the demand model's confidence (0 to 1), or null when there was no history.</summary>
+    public double? HistoryConfidence { get; set; }
+
+    /// <summary>Gets or sets how many past periods' worth of growth evidence was behind the projection.</summary>
+    public double? GrowthEvidence { get; set; }
+
     /// <summary>Gets the plot and period it belongs to.</summary>
     [JsonIgnore]
     public PlotCycleKey Key => new PlotCycleKey(World, District, Ward, Plot, CycleStart).Normalised;

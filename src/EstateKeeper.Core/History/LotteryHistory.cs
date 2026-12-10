@@ -111,12 +111,13 @@ public sealed class LotteryHistory
         Version++;
     }
 
-    /// <summary>Stores a projection, once per plot, period, stage and model version.</summary>
+    /// <summary>Stores a projection, once per plot, period, checkpoint (or stage, for older records) and model version.</summary>
     public bool RecordPrediction(PredictionRecord prediction)
     {
         ArgumentNullException.ThrowIfNull(prediction);
         var key = prediction.Key;
-        if (Data.Predictions.Any(p => p.Key == key && p.Stage == prediction.Stage && p.ModelVersion == prediction.ModelVersion))
+        if (Data.Predictions.Any(p => p.Key == key && p.ModelVersion == prediction.ModelVersion
+            && (prediction.Checkpoint is { } c ? p.Checkpoint == c : p.Stage == prediction.Stage)))
         {
             return false;
         }

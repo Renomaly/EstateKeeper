@@ -95,9 +95,6 @@ public sealed class GrowthModel
 
     private const int LayerCount = 7;
 
-    // How many lotteries' worth of weight the broader layer carries when a layer is shrunk towards it.
-    private const double ShrinkWeight = 3;
-
     // Kernel bandwidth on the ln(hours + 1) scale: about ±25% in hours.
     private const double Bandwidth = 0.25;
 
@@ -124,6 +121,7 @@ public sealed class GrowthModel
     private readonly Dictionary<string, List<Point>> index = new(StringComparer.Ordinal);
     private readonly Dictionary<(string, int), (double Mean, double Var, double Weight)> cache = [];
     private readonly double periodHours;
+    private readonly PredictionSettings settings;
 
     /// <summary>Learns growth from the entry-period counts of every confirmed lottery in <paramref name="history"/>.</summary>
     /// <param name="history">Counts and outcomes.</param>
@@ -137,6 +135,7 @@ public sealed class GrowthModel
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(demand);
         settings ??= PredictionSettings.Default;
+        this.settings = settings;
         periodHours = clock.Rules.EntryLength.TotalHours;
 
         var counts = (history.Observations ?? []).Where(o => o.IsUsable && o.Phase == ObservedPhase.Entry && o.Entries >= 0).ToLookup(o => o.Key);
@@ -233,8 +232,8 @@ public sealed class GrowthModel
             }
 
             evidence[i] = w;
-            mean = ((w * m) + (ShrinkWeight * mean)) / (w + ShrinkWeight);
-            variance = ((w * v) + (ShrinkWeight * variance)) / (w + ShrinkWeight);
+            mean = ((w * m) + (settings.GrowthShrinkWeight * mean)) / (w + settings.GrowthShrinkWeight);
+            variance = ((w * v) + (settings.GrowthShrinkWeight * variance)) / (w + settings.GrowthShrinkWeight);
         }
 
         // Early counts are noisy however consistent past periods were (one early group can swing them), so the
@@ -264,7 +263,7 @@ public sealed class GrowthModel
         var reference = At(24, plot with { World = string.Empty }, Popularity.Unknown);
         var late = 1 - specific.Share;
         var usual = 1 - reference.Share;
-        return late >= 0.2 && late >= usual * 1.4;
+        return late >= 0.2 && late >= usual * settings.LateSurgeRatio;
     }
 
     /// <summary>Converts hours before close to the model's time scale.</summary>

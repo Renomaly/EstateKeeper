@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Evaluation;
 using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Net.WebSockets;
@@ -407,13 +408,27 @@ internal sealed class LivePlotService : IDisposable
         {
             var progress = EntryProjection.Progress(current, seen.ObservedAt);
             var traits = new PlotTraits(seen.World, seen.District, seen.Ward, seen.Plot, seen.Size, seen.Personal ?? false, seen.FreeCompany ?? false, seen.Price);
-            if (projection.Project(seen.Entries, progress, traits) is not { } projected)
+            if (projection.Project(seen.Entries, EntryProjection.Progress(current, now), traits, progress) is not { } projected)
             {
                 continue;
             }
 
+            var hoursLeft = (current.ResultsStartAt - now).TotalHours;
+            var demand = projection.HistoryOf(traits);
+            var popularity = projection.PopularityOf(traits);
+            var growth = projection.Growth.At((current.ResultsStartAt - seen.ObservedAt).TotalHours, traits, popularity);
             plugin.Store.History.RecordPrediction(new PredictionRecord
             {
+                HoursLeft = Math.Round(hoursLeft, 2),
+                Checkpoint = Checkpoints.Bucket(hoursLeft),
+                CountAgeHours = Math.Round(Math.Max(0, (now - seen.ObservedAt).TotalHours), 2),
+                Size = seen.Size,
+                Personal = seen.Personal,
+                FreeCompany = seen.FreeCompany,
+                Popularity = popularity.ToString(),
+                PlotLotteries = demand?.History?.Lotteries ?? 0,
+                HistoryConfidence = demand is null ? null : Math.Round(demand.Confidence, 3),
+                GrowthEvidence = Math.Round(growth.Evidence.Sum(), 2),
                 World = seen.World,
                 District = seen.District,
                 Ward = seen.Ward,

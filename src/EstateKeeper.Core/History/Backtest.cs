@@ -1,3 +1,5 @@
+using EstateKeeper.Core.Evaluation;
+
 namespace EstateKeeper.Core.History;
 
 /// <summary>How past projections compared with confirmed final counts.</summary>
@@ -31,5 +33,24 @@ public static class Backtest
         var (count, mae, within) = Summarise(pairs);
         var byStage = pairs.GroupBy(p => p.Stage).ToDictionary(g => g.Key, g => Summarise(g.ToList()));
         return new BacktestResult(count, mae, within, byStage);
+    }
+
+    /// <summary>
+    /// Scores recorded (live, forward) projections per model version, on confirmed outcomes only, so versions can be
+    /// compared on what they really projected at the time.
+    /// </summary>
+    public static IReadOnlyDictionary<string, MetricSet> ScoreVersions(IEnumerable<PredictionRecord> predictions, IEnumerable<CycleOutcome> outcomes)
+    {
+        ArgumentNullException.ThrowIfNull(predictions);
+        ArgumentNullException.ThrowIfNull(outcomes);
+        var finals = outcomes
+            .Where(o => o.Status == OutcomeStatus.Confirmed && o.ConfirmedEntries is not null)
+            .GroupBy(o => o.Key)
+            .ToDictionary(g => g.Key, g => g.First().ConfirmedEntries!.Value);
+        return predictions
+            .Where(p => finals.ContainsKey(p.Key))
+            .GroupBy(p => p.ModelVersion)
+            .OrderBy(g => g.Key, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => MetricSet.Of(g.Select(p => new Scored(finals[p.Key], p.Low, p.Likely, p.High)).ToList()));
     }
 }
