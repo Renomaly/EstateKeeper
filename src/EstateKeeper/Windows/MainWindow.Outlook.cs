@@ -94,10 +94,7 @@ internal sealed partial class MainWindow
 
         var clicked = ImGui.IsItemClicked();
         ImGui.SameLine();
-        var stale = outlook.Freshness == CountFreshness.Stale;
-        ImGui.PushTextWrapPos(0);
-        ImGui.TextColored(stale ? Theme.Results : Theme.Faint, outlook.CompactLine);
-        ImGui.PopTextWrapPos();
+        DrawSummary(outlook.Summary);
         clicked |= ImGui.IsItemClicked();
         if (ImGui.IsItemHovered())
         {
@@ -116,6 +113,76 @@ internal sealed partial class MainWindow
         }
 
         return open;
+    }
+
+    /// <summary>
+    /// Draws a plot's summary pieces on one line, most important first: the winning chance in the prediction colour,
+    /// then neutral details, with only a stale count in amber behind a warning icon. Wraps to the next line when narrow.
+    /// The pieces are one group, so the caller can treat the whole line as one item.
+    /// </summary>
+    private void DrawSummary(IReadOnlyList<SummaryPiece> pieces)
+    {
+        ImGui.BeginGroup();
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var separator = " · ";
+        var lineStart = ImGui.GetCursorPosX();
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            var piece = pieces[i];
+            var caution = piece.Tone == SummaryTone.Caution;
+            float iconWidth = 0;
+            if (caution)
+            {
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    iconWidth = ImGui.CalcTextSize(FontAwesomeIcon.ExclamationTriangle.ToIconString()).X + (spacing / 2);
+                }
+            }
+
+            var width = ImGui.CalcTextSize((i > 0 ? separator : string.Empty) + piece.Text).X + iconWidth;
+            if (i > 0)
+            {
+                ImGui.SameLine(0, 0);
+                if (ImGui.GetContentRegionAvail().X < width)
+                {
+                    ImGui.NewLine();
+                    ImGui.SetCursorPosX(lineStart);
+                }
+                else
+                {
+                    ImGui.TextColored(Theme.Faint, separator);
+                    ImGui.SameLine(0, 0);
+                }
+            }
+
+            if (caution)
+            {
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    ImGui.TextColored(Theme.Caution, FontAwesomeIcon.ExclamationTriangle.ToIconString());
+                }
+
+                ImGui.SameLine(0, spacing / 2);
+            }
+
+            var colour = piece.Tone switch
+            {
+                SummaryTone.Prediction => Theme.Prediction,
+                SummaryTone.Caution => Theme.Caution,
+                SummaryTone.Faint => Theme.Faint,
+                _ => Theme.Muted,
+            };
+            if (piece.Tone == SummaryTone.Prediction)
+            {
+                // Emphasised: drawn twice, a pixel apart, as a bold weight.
+                var at = ImGui.GetCursorScreenPos();
+                ImGui.GetWindowDrawList().AddText(at + new Vector2(1, 0), ImGui.GetColorU32(colour), piece.Text);
+            }
+
+            ImGui.TextColored(colour, piece.Text);
+        }
+
+        ImGui.EndGroup();
     }
 
     private static string SummaryTooltip(PlotOutlook o)

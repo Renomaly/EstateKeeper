@@ -369,42 +369,84 @@ public sealed record PlotOutlook
     public string ProjectedOddsText => ProjectedChanceLow is { } lo && ProjectedChanceHigh is { } hi ? OddsFormat.PercentRange(lo, hi) : "—";
 
     /// <summary>
-    /// Gets the compact one-line summary used in lists, such as
-    /// "14 entries · 8m ago · 6.7% at last count · 29–44 competing expected · 2.2–3.3% winning chance".
+    /// Gets the chance at the last reported count in words, such as "25% at last count if you enter once",
+    /// "uncontested if you enter now" or "8.3% in the draw"; empty when there's no count.
     /// </summary>
-    public string CompactLine
+    public string CurrentLine => CurrentChance switch
+    {
+        { } c when Count.EntriesOpen && c >= 1 => Hypothetical ? "uncontested if you enter now" : "currently uncontested",
+        { } c when Count.EntriesOpen => Hypothetical ? $"{OddsFormat.Percent(c)} at last count if you enter once" : $"{OddsFormat.Percent(c)} at last count",
+        { } d => $"{OddsFormat.Current(d, entriesOpen: false)} in the draw",
+        _ => string.Empty,
+    };
+
+    /// <summary>
+    /// Gets the short pieces of the one-line summary used in lists, most important first: the estimated winning
+    /// chance, the reported entries, the expected competing entries, then how old the count is (a caution when
+    /// stale). The chance at last count is left to the tooltip (<see cref="CurrentLine"/>) unless there's no
+    /// projection to lead with.
+    /// </summary>
+    public IReadOnlyList<SummaryPiece> Summary
     {
         get
         {
-            var parts = new List<string>();
+            var parts = new List<SummaryPiece>();
+            if (Count.EntriesOpen && OthersAtClose is not null && ProjectedChanceLow is not null)
+            {
+                parts.Add(new($"{ProjectedOddsText} winning chance", SummaryTone.Prediction));
+            }
+            else if (CurrentLine.Length > 0)
+            {
+                parts.Add(new(CurrentLine, SummaryTone.Neutral));
+            }
+
             if (Count.Reported is { } r)
             {
                 var entries = string.Create(CultureInfo.InvariantCulture, $"{r} {(r == 1 ? "entry" : "entries")}");
-                parts.Add(Count.EntriesOpen ? $"{entries} · {(Freshness == CountFreshness.Stale ? $"stale, {OddsFormat.Short(CountAge!.Value)}" : OddsFormat.Short(CountAge ?? TimeSpan.Zero))}" : $"{entries} (final)");
+                parts.Add(new(Count.EntriesOpen ? entries : $"{entries} (final)", SummaryTone.Neutral));
             }
             else
             {
-                parts.Add("Entry count unavailable");
+                parts.Add(new("Entry count unavailable", SummaryTone.Faint));
             }
 
-            if (CurrentChance is { } c && Count.EntriesOpen)
+            if (Count.EntriesOpen && OthersAtClose is not null)
             {
-                parts.Add(c >= 1
-                    ? (Hypothetical ? "uncontested if you enter now" : "currently uncontested")
-                    : Hypothetical ? $"{OddsFormat.Percent(c)} at last count if you enter once" : $"{OddsFormat.Percent(c)} at last count");
-            }
-            else if (CurrentChance is { } d)
-            {
-                parts.Add($"{OddsFormat.Current(d, entriesOpen: false)} in the draw");
+                parts.Add(new($"{CompetingText} expected", SummaryTone.Neutral));
             }
 
-            if (OthersAtClose is not null && Count.EntriesOpen)
+            if (Count.EntriesOpen && CountAge is { } age)
             {
-                parts.Add($"{CompetingText} competing expected");
-                parts.Add($"{ProjectedOddsText} winning chance");
+                parts.Add(Freshness == CountFreshness.Stale
+                    ? new(OddsFormat.Short(age).Replace(" ago", " old", StringComparison.Ordinal), SummaryTone.Caution)
+                    : new(OddsFormat.Short(age), SummaryTone.Faint));
             }
 
-            return string.Join(" · ", parts);
+            return parts;
         }
     }
+
+    /// <summary>Gets the one-line summary as plain text, such as "2.2–3.3% winning chance · 14 entries · 29–44 expected · 8m ago".</summary>
+    public string CompactLine => string.Join(" · ", Summary.Select(p => p.Text));
 }
+
+/// <summary>How a piece of a plot's summary line reads.</summary>
+public enum SummaryTone
+{
+    /// <summary>A prediction: shown in the prediction colour, emphasised.</summary>
+    Prediction,
+
+    /// <summary>Plain information.</summary>
+    Neutral,
+
+    /// <summary>Quiet detail.</summary>
+    Faint,
+
+    /// <summary>A reason for caution, such as a stale count.</summary>
+    Caution,
+}
+
+/// <summary>One piece of a plot's summary line.</summary>
+/// <param name="Text">The text.</param>
+/// <param name="Tone">How it reads.</param>
+public sealed record SummaryPiece(string Text, SummaryTone Tone);

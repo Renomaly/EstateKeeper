@@ -167,8 +167,8 @@ public partial class OutlookTests
         Assert.Equal(9, outlook.OthersNow);
         Assert.Equal(3.0 / 12, outlook.CurrentChance!.Value, 9);
         Assert.False(outlook.Hypothetical);
-        Assert.Contains("at last count", outlook.CompactLine);
-        Assert.DoesNotContain("if you enter", outlook.CompactLine);
+        Assert.Contains("at last count", outlook.CurrentLine);
+        Assert.DoesNotContain("if you enter", outlook.CurrentLine);
 
         // The projected final includes your three entries on top of other players'.
         Assert.Equal(outlook.OthersAtClose!.Low + 3, outlook.Projected!.Low);
@@ -217,7 +217,7 @@ public partial class OutlookTests
         var outlook = Outlook(model, plot, 0, 60);
         Assert.Equal(CountFreshness.Recent, outlook.Freshness);
         Assert.Equal(1.0, outlook.CurrentChance);
-        Assert.Equal("uncontested if you enter now", outlook.CompactLine.Split(" · ")[2]);
+        Assert.Equal("uncontested if you enter now", outlook.CurrentLine);
         Assert.NotNull(outlook.Projected);
         Assert.True(outlook.Projected!.High >= 1);
     }
@@ -290,7 +290,7 @@ public partial class OutlookTests
         var outlook = Outlook(new EntryProjection(new LotteryHistoryData(), Clock, Left(100)), Plot(), 0, 100);
         Assert.Equal(ConfidenceLevel.InsufficientData, outlook.Confidence.Level);
         Assert.Equal("Not enough data for a prediction yet.", outlook.Basis);
-        Assert.Equal("uncontested if you enter now", outlook.CompactLine.Split(" · ")[2]);
+        Assert.Equal("uncontested if you enter now", outlook.CurrentLine);
     }
 
     [Fact]
@@ -447,8 +447,9 @@ public partial class OutlookTests
         var model = new Builder().Neighbourhood().Periods(plot, 40, Normal).Now(plot, (40, 14)).Model(36);
         var outlook = Outlook(model, plot, 14, 36, ageHours: 8.0 / 60);
         var line = outlook.CompactLine;
-        Assert.True(line.StartsWith("14 entries · 8m ago · 6.7% at last count if you enter once", StringComparison.Ordinal), line);
-        Assert.Contains($"{outlook.CompetingText} competing expected · {outlook.ProjectedOddsText} winning chance", line);
+        Assert.Equal($"{outlook.ProjectedOddsText} winning chance · 14 entries · {outlook.CompetingText} expected · 8m ago", line);
+        Assert.Equal(SummaryTone.Prediction, outlook.Summary[0].Tone);
+        Assert.Equal("6.7% at last count if you enter once", outlook.CurrentLine);
         Assert.Equal("Updated 8 minutes ago", outlook.UpdatedText);
         Assert.Equal("6.7%", outlook.CurrentOddsText);
         Assert.Equal("8 minutes ago", outlook.AgoText);
