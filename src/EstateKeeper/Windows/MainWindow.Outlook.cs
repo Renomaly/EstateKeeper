@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Planning;
@@ -395,43 +396,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            // Second layer: everything technical, folded away until asked for.
-            ImGuiHelpers.ScaledDummy(2f);
-            if (!Disclosure($"details-{key}", "View prediction details"))
-            {
-                return;
-            }
-
-            ImGuiHelpers.ScaledDummy(2f);
-            DrawWantRow(live);
-            Row("Historical popularity", PlotOutlook.Label(o.Popularity), PopularityColour(o.Popularity),
-                "How busy this plot has been in past lotteries compared with plots of the same size and buyers. This is its history, not the current lottery.");
-            if (o.Count.EntriesOpen)
-            {
-                Row("Bidding trend", PlotOutlook.Label(o.Trend), TrendColour(o.Trend), TrendMeaning(o.Trend), TrendIcon(o.Trend));
-                Row("Based on", o.BasisCount ?? "Current lottery activity", Theme.Text, o.Basis + (o.Notes.Count > 0 ? "\n" + string.Join("\n", o.Notes) : string.Empty));
-                Row("Comparable plots open", o.SupplyText, Theme.Text,
-                    o.Supply is { Known: true }
-                        ? "Other lottery plots on this world this period that compete for the same bidders: same size, open to the same buyers."
-                            + (o.Supply.UsualComparable is null ? string.Empty : "\n\"Usually\" is the middle of past periods EstateKeeper has full data for.")
-                        : "EstateKeeper only counts what's on offer from a full download of the world (your watched worlds). Plots it hasn't seen are never assumed to be unavailable.");
-            }
-
-            if (opportunity is not null)
-            {
-                DrawRecommendation(opportunity, withChecks: false);
-                DrawAlternatives(opportunity, market);
-            }
-
-            if (o.Count.EntriesOpen)
-            {
-                DrawBiddingCurve(live, o, now);
-            }
-
-            ImGui.PushTextWrapPos(0);
-            ImGui.TextColored(Theme.Faint, "Accuracy so far: " + PlotInsights.AccuracySummary(plugin.Store.Projection(now)?.Performance, o.OthersAtClose?.HoursLeft));
-            ImGui.PopTextWrapPos();
-
+            // Your entries stay one click away: they change the numbers above.
             if (o.Count.EntriesOpen)
             {
                 ImGuiHelpers.ScaledDummy(2f);
@@ -439,13 +404,142 @@ internal sealed partial class MainWindow
                 {
                     DrawYourEntries(live, o, now);
                 }
+            }
 
-                if (Disclosure($"more-{key}", "How the prediction was made"))
+            // Second layer: four sections, folded away until asked for. Nothing technical is removed, only tucked in.
+            ImGuiHelpers.ScaledDummy(2f);
+            if (!Disclosure($"details-{key}", "View prediction details"))
+            {
+                return;
+            }
+
+            ImGuiHelpers.ScaledDummy(2f);
+
+            // 1. Why this plot? A checklist of what matters when deciding to bid. Open by default.
+            if (Section($"why-{key}", "Why this plot?", null, Theme.Faint, openByDefault: true))
+            {
+                DrawWantRow(live);
+                void Check(bool? good, string text, string? tip = null)
                 {
-                    DrawAdvanced(o);
+                    var (icon, colour) = good switch
+                    {
+                        true => (FontAwesomeIcon.CheckCircle, Theme.Entry),
+                        false => (FontAwesomeIcon.ExclamationTriangle, Theme.Results),
+                        _ => (FontAwesomeIcon.InfoCircle, Theme.Faint),
+                    };
+                    using (ImRaii.PushFont(UiBuilder.IconFont))
+                    {
+                        ImGui.TextColored(colour, icon.ToIconString());
+                    }
+
+                    ImGui.SameLine();
+                    ImGui.TextColored(Theme.Text, text);
+                    if (tip is not null && ImGui.IsItemHovered())
+                    {
+                        ImGui.SetTooltip(tip);
+                    }
                 }
 
+                if (o.Count.EntriesOpen && rank is not null)
+                {
+                    Check(
+                        rank.Percentile <= 33 ? true : rank.Percentile >= 67 ? false : null,
+                        rank.Percentile <= 33 ? "Lower competition than most similar plots"
+                            : rank.Percentile >= 67 ? "Busier than most similar plots"
+                            : "About as busy as similar plots",
+                        rank.Text);
+                }
+
+                if (opportunity is not null)
+                {
+                    Check(
+                        opportunity.Budget.Fits,
+                        opportunity.Budget.Fits switch
+                        {
+                            true => "Within your available budget",
+                            false => "Over your available budget",
+                            _ => "Gil not known yet",
+                        },
+                        BudgetTip(opportunity.Budget));
+                    Check(
+                        opportunity.Eligibility.Status switch
+                        {
+                            EligibilityStatus.Eligible => true,
+                            EligibilityStatus.Ineligible => false,
+                            _ => null,
+                        },
+                        EligibilityText(opportunity.Eligibility.Status).Text,
+                        opportunity.Eligibility.Reason.Length > 0 ? opportunity.Eligibility.Reason : null);
+                }
+
+                if (o.Count.EntriesOpen && o.Count.Reported is not null)
+                {
+                    Check(!stale, stale ? "Reported entry count is outdated" : "Reported entry count is recent", o.UpdatedText);
+                }
+
+                if (opportunity is not null)
+                {
+                    ImGui.PushTextWrapPos(0);
+                    foreach (var line in opportunity.Explanations)
+                    {
+                        Check(null, line);
+                    }
+
+                    ImGui.PopTextWrapPos();
+                }
+            }
+
+            SectionDivider();
+
+            // 2. Bidding activity: how this lottery is going, the chart and comparable plots.
+            var reports = ReportsThisLottery(live, now);
+            if (Section($"bidding-{key}", "Bidding activity", reports == 1 ? "1 report" : $"{reports} reports", Theme.Faint))
+            {
+                if (o.Count.EntriesOpen)
+                {
+                    Row("Bidding trend", PlotOutlook.Label(o.Trend), TrendColour(o.Trend), TrendMeaning(o.Trend), TrendIcon(o.Trend));
+                }
+
+                Row("Historical popularity", PlotOutlook.Label(o.Popularity), PopularityColour(o.Popularity),
+                    "How busy this plot has been in past lotteries compared with plots of the same size and buyers. This is its history, not the current lottery.");
+                if (o.Count.EntriesOpen)
+                {
+                    Row("Comparable plots open", o.SupplyText, Theme.Text,
+                        o.Supply is { Known: true }
+                            ? "Other lottery plots on this world this period that compete for the same bidders: same size, open to the same buyers."
+                                + (o.Supply.UsualComparable is null ? string.Empty : "\n\"Usually\" is the middle of past periods EstateKeeper has full data for.")
+                            : "EstateKeeper only counts what's on offer from a full download of the world (your watched worlds). Plots it hasn't seen are never assumed to be unavailable.");
+                    DrawBiddingCurve(live, o, now);
+                }
+
+                if (opportunity is not null)
+                {
+                    DrawAlternatives(opportunity, market);
+                }
+            }
+
+            SectionDivider();
+
+            // 3. Prediction reliability: how far to trust the numbers.
+            if (Section($"reliability-{key}", "Prediction reliability", $"{PlotOutlook.Label(o.Confidence.Level)} confidence", ConfidenceColour(o.Confidence.Level)))
+            {
+                if (o.Count.EntriesOpen)
+                {
+                    Row("Based on", o.BasisCount ?? "Current lottery activity", Theme.Text, o.Basis + (o.Notes.Count > 0 ? "\n" + string.Join("\n", o.Notes) : string.Empty));
+                }
+
+                ImGui.PushTextWrapPos(0);
+                ImGui.TextColored(Theme.Muted, "Accuracy so far: " + PlotInsights.AccuracySummary(plugin.Store.Projection(now)?.Performance, o.OthersAtClose?.HoursLeft));
                 ImGui.TextColored(Theme.Faint, "Predictions are estimates, not guarantees.");
+                ImGui.PopTextWrapPos();
+            }
+
+            SectionDivider();
+
+            // 4. Advanced model details: weighting, averaging, range calibration, supply, backtesting and confidence workings.
+            if (Section($"advanced-{key}", "Advanced model details", null, Theme.Faint))
+            {
+                DrawAdvanced(o);
             }
         });
     }
@@ -641,6 +735,73 @@ internal sealed partial class MainWindow
         }
 
         return open;
+    }
+
+    /// <summary>
+    /// A collapsible section heading with an optional note on the right, such as "1 report". Remembers whether it is
+    /// open; <paramref name="openByDefault"/> sections start open.
+    /// </summary>
+    private bool Section(string id, string title, string? note, Vector4 noteColour, bool openByDefault = false)
+    {
+        var stateId = openByDefault ? "closed:" + id : id;
+        var open = openByDefault ? !openDisclosures.Contains(stateId) : openDisclosures.Contains(stateId);
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var height = ImGui.GetTextLineHeight() + (6 * ImGuiHelpers.GlobalScale);
+        var clicked = ImGui.InvisibleButton($"##section-{id}", new Vector2(width, height));
+        var hovered = ImGui.IsItemHovered();
+        var after = ImGui.GetCursorScreenPos();
+        ImGui.SetCursorScreenPos(start + new Vector2(0, 3 * ImGuiHelpers.GlobalScale));
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            ImGui.TextColored(Theme.Muted, (open ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight).ToIconString());
+        }
+
+        ImGui.SameLine();
+        ImGui.TextColored(hovered ? Theme.Accent : Theme.Text, title);
+        if (note is not null)
+        {
+            Widgets.SameLineRight(ImGui.CalcTextSize(note).X);
+            ImGui.TextColored(noteColour, note);
+        }
+
+        ImGui.SetCursorScreenPos(after);
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        if (clicked)
+        {
+            open = !open;
+            if (!openDisclosures.Remove(stateId))
+            {
+                openDisclosures.Add(stateId);
+            }
+        }
+
+        if (open)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+        }
+
+        return open;
+    }
+
+    private static void SectionDivider()
+    {
+        ImGuiHelpers.ScaledDummy(2f);
+        ImGui.Separator();
+        ImGuiHelpers.ScaledDummy(2f);
+    }
+
+    /// <summary>How many entry counts have been reported for this plot so far this lottery.</summary>
+    private int ReportsThisLottery(LivePlot live, DateTimeOffset now)
+    {
+        var cycle = plugin.Store.Clock.CycleAt(now);
+        var seen = plugin.Store.History.Data.Observations
+            .Count(x => x.IsUsable && x.Phase == ObservedPhase.Entry && x.CycleStart == cycle.EntryStartsAt && live.IsAt(x.World, x.District, x.Ward, x.Plot));
+        return Math.Max(seen, live.Entries is null ? 0 : 1);
     }
 
     private static Vector4 ConfidenceColour(ConfidenceLevel level) => level switch
