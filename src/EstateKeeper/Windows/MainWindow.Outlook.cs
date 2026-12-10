@@ -21,6 +21,9 @@ internal sealed partial class MainWindow
 {
     private readonly HashSet<string> expandedPlots = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> openDisclosures = new(StringComparer.Ordinal);
+
+    /// <summary>Which details tab is open on each plot card, by card key.</summary>
+    private readonly Dictionary<string, string> detailTabs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (DateTimeOffset At, EntryProjection Model, string Signature, PlotOutlook? Outlook)> outlookCache = new(StringComparer.OrdinalIgnoreCase);
 
     private const int OutlookBudgetPerFrame = 12;
@@ -501,26 +504,33 @@ internal sealed partial class MainWindow
                 }
             }
 
-            // Second layer: one flat list of sections in the same style, all folded until asked for.
-            ImGuiHelpers.ScaledDummy(4f);
-            SectionDivider();
-
-            // 0. Your entries stay one click away: they change the numbers above.
+            // Second layer: the details sit behind a row of tabs, so only one shows at a time and the card stays short.
+            // None is open until asked for; clicking the open tab closes it again.
+            ImGuiHelpers.ScaledDummy(6f);
+            var reports = ReportsThisLottery(live, now);
+            var tabs = new List<(string Id, string Label, string Tip)>();
             if (o.Count.EntriesOpen)
             {
-                var yoursNote = o.Yours.Total == 0 ? "None yet"
-                    : o.Yours.Planned > 0 ? $"{o.Yours.Submitted} submitted · {o.Yours.Planned} planned"
-                    : $"{o.Yours.Submitted} submitted";
-                if (Section($"yours-{key}", "Your entries", yoursNote, Theme.Faint))
-                {
-                    DrawYourEntries(live, o, now);
-                }
+                tabs.Add(("yours", o.Yours.Total > 0 ? $"Your entries ({o.Yours.Total})" : "Your entries",
+                    o.Yours.Total == 0 ? "No entries recorded yet."
+                        : o.Yours.Planned > 0 ? $"{o.Yours.Submitted} submitted, {o.Yours.Planned} planned."
+                        : $"{o.Yours.Submitted} submitted."));
+            }
 
-                SectionDivider();
+            tabs.Add(("why", "Why this plot?", "What matters when deciding to bid."));
+            tabs.Add(("bidding", "Bidding", reports == 1 ? "1 report this lottery." : $"{reports} reports this lottery."));
+            tabs.Add(("reliability", "Reliability", $"{PlotOutlook.Label(o.Confidence.Level)} confidence. How far to trust these numbers."));
+            tabs.Add(("advanced", "Advanced", "The model's workings."));
+            var tab = DetailTabs(key, tabs);
+
+            // Your entries: they change the numbers above.
+            if (tab == "yours")
+            {
+                DrawYourEntries(live, o, now);
             }
 
             // 1. Why this plot? A checklist of what matters when deciding to bid.
-            if (Section($"why-{key}", "Why this plot?", null, Theme.Faint))
+            if (tab == "why")
             {
                 DrawWantRow(live);
                 void Check(bool? good, string text, string? tip = null, bool critical = false)
@@ -595,11 +605,8 @@ internal sealed partial class MainWindow
                 }
             }
 
-            SectionDivider();
-
             // 2. Bidding activity: how this lottery is going, the chart and comparable plots.
-            var reports = ReportsThisLottery(live, now);
-            if (Section($"bidding-{key}", "Bidding activity", reports == 1 ? "1 report" : $"{reports} reports", Theme.Faint))
+            if (tab == "bidding")
             {
                 if (o.Count.EntriesOpen)
                 {
@@ -641,10 +648,8 @@ internal sealed partial class MainWindow
                 }
             }
 
-            SectionDivider();
-
             // 3. Prediction reliability: how far to trust the numbers, in plain words. Accuracy only once it's measured.
-            if (Section($"reliability-{key}", "Prediction reliability", $"{PlotOutlook.Label(o.Confidence.Level)} confidence", ConfidenceColour(o.Confidence.Level)))
+            if (tab == "reliability")
             {
                 foreach (var row in PredictionReliability.For(o, plugin.Store.Projection(now)?.Performance))
                 {
@@ -668,10 +673,8 @@ internal sealed partial class MainWindow
                 ImGui.PopTextWrapPos();
             }
 
-            SectionDivider();
-
             // 4. Advanced model details: weighting, averaging, range calibration, supply, backtesting and confidence workings.
-            if (Section($"advanced-{key}", "Advanced model details", null, Theme.Faint))
+            if (tab == "advanced")
             {
                 DrawAdvanced(o);
             }
@@ -842,61 +845,80 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// A collapsible section heading with an optional note on the right, such as "1 report". Remembers whether it is
-    /// open; <paramref name="openByDefault"/> sections start open.
+    /// Draws a row of tabs over a thin line and returns the open tab's id, or null when none is open. Nothing is open
+    /// at first; clicking the open tab closes it. Wraps onto a second row when the card is narrow.
     /// </summary>
-    private bool Section(string id, string title, string? note, Vector4 noteColour, bool openByDefault = false)
+    private string? DetailTabs(string key, IReadOnlyList<(string Id, string Label, string Tip)> tabs)
     {
-        var stateId = openByDefault ? "closed:" + id : id;
-        var open = openByDefault ? !openDisclosures.Contains(stateId) : openDisclosures.Contains(stateId);
-        var start = ImGui.GetCursorScreenPos();
-        var width = ImGui.GetContentRegionAvail().X;
-        var height = ImGui.GetTextLineHeight() + (6 * ImGuiHelpers.GlobalScale);
-        var clicked = ImGui.InvisibleButton($"##section-{id}", new Vector2(width, height));
-        var hovered = ImGui.IsItemHovered();
-        var after = ImGui.GetCursorScreenPos();
-        ImGui.SetCursorScreenPos(start + new Vector2(0, 3 * ImGuiHelpers.GlobalScale));
-        using (ImRaii.PushFont(UiBuilder.IconFont))
+        detailTabs.TryGetValue(key, out var open);
+        if (open is not null && tabs.All(t => t.Id != open))
         {
-            ImGui.TextColored(Theme.Muted, (open ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight).ToIconString());
+            open = null;
         }
 
-        ImGui.SameLine();
-        ImGui.TextColored(hovered ? Theme.Accent : Theme.Text, title);
-        if (note is not null)
+        var scale = ImGuiHelpers.GlobalScale;
+        var padX = 10 * scale;
+        var height = ImGui.GetTextLineHeight() + (10 * scale);
+        var draw = ImGui.GetWindowDrawList();
+        var left = ImGui.GetCursorScreenPos().X;
+        var right = left + ImGui.GetContentRegionAvail().X;
+        var line = ImGui.GetColorU32(Theme.WithAlpha(Theme.Muted, 0.35f));
+        var startX = ImGui.GetCursorPosX();
+        for (var i = 0; i < tabs.Count; i++)
         {
-            Widgets.SameLineRight(ImGui.CalcTextSize(note).X);
-            ImGui.TextColored(noteColour, note);
-        }
-
-        ImGui.SetCursorScreenPos(after);
-        if (hovered)
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        }
-
-        if (clicked)
-        {
-            open = !open;
-            if (!openDisclosures.Remove(stateId))
+            var (id, label, tip) = tabs[i];
+            var width = ImGui.CalcTextSize(label).X + (padX * 2);
+            if (i > 0)
             {
-                openDisclosures.Add(stateId);
+                ImGui.SameLine(0, 0);
+                if (ImGui.GetCursorScreenPos().X + width > right)
+                {
+                    ImGui.NewLine();
+                    ImGui.SetCursorPosX(startX);
+                }
+            }
+
+            var at = ImGui.GetCursorScreenPos();
+            if (ImGui.InvisibleButton($"##tab-{id}-{key}", new Vector2(width, height)))
+            {
+                open = open == id ? null : id;
+            }
+
+            var hovered = ImGui.IsItemHovered();
+            var selected = open == id;
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                ImGui.SetTooltip(selected ? tip + "\nClick to close." : tip);
+            }
+
+            var colour = selected ? Theme.Accent : hovered ? Theme.Text : Theme.Muted;
+            draw.AddText(at + new Vector2(padX, 5 * scale), ImGui.GetColorU32(colour), label);
+            draw.AddLine(new Vector2(at.X, at.Y + height - scale), new Vector2(at.X + width, at.Y + height - scale), line, scale);
+            if (selected)
+            {
+                draw.AddRectFilled(new Vector2(at.X, at.Y + height - (2.5f * scale)), new Vector2(at.X + width, at.Y + height), ImGui.GetColorU32(Theme.Accent));
             }
         }
 
-        if (open)
+        // The thin line runs on to the card's right edge, so the row reads as one bar.
+        var end = ImGui.GetItemRectMax();
+        if (end.X < right)
         {
-            ImGuiHelpers.ScaledDummy(2f);
+            draw.AddLine(new Vector2(end.X, end.Y - scale), new Vector2(right, end.Y - scale), line, scale);
+        }
+
+        if (open is null)
+        {
+            detailTabs.Remove(key);
+        }
+        else
+        {
+            detailTabs[key] = open;
+            ImGuiHelpers.ScaledDummy(4f);
         }
 
         return open;
-    }
-
-    private static void SectionDivider()
-    {
-        ImGuiHelpers.ScaledDummy(2f);
-        ImGui.Separator();
-        ImGuiHelpers.ScaledDummy(2f);
     }
 
     /// <summary>How many entry counts have been reported for this plot so far this lottery.</summary>
