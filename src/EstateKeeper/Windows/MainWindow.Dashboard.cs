@@ -226,6 +226,7 @@ internal sealed partial class MainWindow
             return;
         }
 
+        var focused = BeginFocus(AttentionKey);
         Widgets.Eyebrow("Needs attention");
         foreach (var action in actions)
         {
@@ -233,7 +234,11 @@ internal sealed partial class MainWindow
         }
 
         DrawEstateAttention(now);
+        EndFocus(focused);
     }
+
+    /// <summary>The focus key of the Overview's "Needs attention" section.</summary>
+    private const string AttentionKey = "section:attention";
 
     private void DrawActiveEntries(DateTimeOffset now, LotteryState state)
     {
@@ -338,6 +343,11 @@ internal sealed partial class MainWindow
                     : outlook.UpdatedText + (stale ? " · may be out of date" : string.Empty));
         });
 
+        if (ClickLastItem("Open this entry in the Lottery tab"))
+        {
+            Navigate(NavTarget.Entry(entry.Id));
+        }
+
         return chance;
     }
 
@@ -359,6 +369,7 @@ internal sealed partial class MainWindow
             var entered = plugin.Store.Entries.InCycle(now);
             foreach (var plot in shown)
             {
+                var row = RowStart();
                 ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty)} · W{plot.Ward} P{plot.Plot}");
                 var live = plugin.Store.FindLive(plot.World, plot.District, plot.Ward, plot.Plot);
                 var isEntered = entered.Any(e => e.Outcome == EntryOutcome.Entered && plot.IsAt(e.World, e.District, e.Ward, e.Plot));
@@ -367,6 +378,10 @@ internal sealed partial class MainWindow
                     : live is { IsLottery: true } && OutlookOf(live, now) is { CurrentChance: not null } o ? $"{o.CurrentOddsText} if you enter now"
                     : "For sale";
                 ImGui.TextColored(isEntered ? Theme.Muted : live is null ? Theme.Faint : Theme.Entry, $"{plot.Size} · {detail}");
+                if (RowClicked(row, "Open this plot in the Plots tab"))
+                {
+                    Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
+                }
             }
         });
     }
@@ -384,7 +399,7 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Faint, "Set a goal in the Planner tab.");
                 if (ImGui.SmallButton("Open the Planner"))
                 {
-                    tab = 4;
+                    Navigate(NavTarget.Open(MainTab.Planner));
                 }
 
                 return;
@@ -393,16 +408,11 @@ internal sealed partial class MainWindow
             foreach (var goal in goals)
             {
                 var status = BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist));
+                var row = RowStart();
                 ImGui.TextColored(Theme.Text, goal.Name);
                 using (plugin.Fonts.Stat.Push())
                 {
                     ImGui.TextColored(Theme.Text, $"{Gil.Short(status.Available)} / {Gil.Short(status.Needed)}");
-                }
-
-                if (ImGui.IsItemClicked())
-                {
-                    selectedGoal = goal.Id;
-                    tab = 4;
                 }
 
                 Widgets.ProgressLine(status.Progress, status.Funding == Funding.FullyFunded ? Theme.Entry : Theme.Accent);
@@ -410,6 +420,10 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Muted, $"{status.Progress * 100:0}% funded");
                 ImGui.SameLine();
                 ImGui.TextColored(color, $"· {label}");
+                if (RowClicked(row, status.Funding == Funding.FullyFunded ? "Open this goal in the Planner" : "Open this goal's budget in the Planner"))
+                {
+                    Navigate(NavTarget.Goal(goal.Id));
+                }
             }
         });
     }
@@ -430,6 +444,7 @@ internal sealed partial class MainWindow
 
             foreach (var estate in estates)
             {
+                var row = RowStart();
                 ImGui.TextColored(Theme.Text, estate.Label);
                 if (estate.CanBeDemolished)
                 {
@@ -441,6 +456,11 @@ internal sealed partial class MainWindow
                 else
                 {
                     ImGui.TextColored(Theme.Faint, $"{Estate.KindName(estate.Kind)} · no demolition timer");
+                }
+
+                if (RowClicked(row, "Open this estate in the Estates tab"))
+                {
+                    Navigate(NavTarget.Estate(estate.Id));
                 }
             }
         });
@@ -472,9 +492,14 @@ internal sealed partial class MainWindow
 
             foreach (var (plot, outlook) in best)
             {
+                var row = RowStart();
                 ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty)} · W{plot.Ward} P{plot.Plot}");
                 var odds = outlook!.ProjectedChanceLow is not null ? $"{outlook.ProjectedOddsText} at close" : $"{outlook.CurrentOddsText} now";
                 ImGui.TextColored(Theme.Entry, $"{plot.Size} · {Gil.Short(plot.Price)} · {odds}");
+                if (RowClicked(row, "Open this plot's details in the Plots tab"))
+                {
+                    Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
+                }
             }
         });
     }

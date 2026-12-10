@@ -34,6 +34,7 @@ public static class Changelog
             "The What's new window now only shows changes you haven't seen yet.",
             "Faster and lighter with a long lottery history: odds are worked out in the background, and the history is kept in its own compact file that's saved every few minutes instead of with every change.",
             "Settings > Advanced shows how much lottery data EstateKeeper has collected, what it has learned from, and how its projections compared with real final counts once there are enough finished lotteries to say. You can also export a diagnostic report or the history as CSV, rebuild the learning data, or clear the history.",
+            "Click straight through to what you need: an entry or result on the Overview opens that entry, a housing goal opens its budget, a demolition warning or chore opens its estate, and a plot opens its details. Clicking an alert pop-up does the same, and the countdown opens the schedule.",
         ]),
         new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
         [

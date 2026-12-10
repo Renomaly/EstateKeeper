@@ -46,7 +46,7 @@ public sealed class Plugin : IDalamudPlugin
         {
             Store.LoadBundle(Path.Combine(folder.FullName, "history", Core.History.HistoryBundle.FileName));
         }
-        notifier = new DeadlineNotifier(Store, Configuration);
+        notifier = new DeadlineNotifier(Store, Configuration, target => mainWindow.Navigate(target));
         Fonts = new Fonts();
         placards = new PlacardWatcher(this);
         live = new LivePlotService(this);

@@ -191,6 +191,7 @@ internal sealed partial class MainWindow
         var plot = o.Plot;
         var key = PlotKey(plot);
         var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
+        var focused = BeginFocus(key);
         var rowStart = ImGui.GetCursorScreenPos();
         var rowX = ImGui.GetCursorPosX();
         var width = ImGui.GetContentRegionAvail().X;
@@ -306,6 +307,8 @@ internal sealed partial class MainWindow
             DrawPlotDetails(plot, o.Outlook, now, o);
             ImGuiHelpers.ScaledDummy(2f);
         }
+
+        EndFocus(focused);
     }
 
     private static string BadgeHelp(Opportunity o) => o.Badge?.Text switch

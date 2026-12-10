@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
@@ -58,10 +59,13 @@ internal sealed partial class MainWindow
         WatchedPlot? remove = null;
         foreach (var plot in plots)
         {
+            var focused = BeginFocus(NavTarget.PlotKey(plot.World, plot.District, plot.Ward, plot.Plot));
             if (DrawWatchedPlot(plot, now))
             {
                 remove = plot;
             }
+
+            EndFocus(focused);
         }
 
         if (remove is not null)

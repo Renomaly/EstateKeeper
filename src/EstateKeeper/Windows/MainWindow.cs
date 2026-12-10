@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
 
@@ -80,6 +81,7 @@ internal sealed partial class MainWindow : Window
         }
 
         DrawPlotHistory(now);
+        ExpireFocus();
     }
 
     private static string LongLocal(DateTimeOffset instant)
@@ -124,9 +126,10 @@ internal sealed partial class MainWindow : Window
 
         Widgets.SameLineRight(Widgets.PillWidth(phase));
         Widgets.Pill(phase, Theme.PhaseColor(state.Phase));
-        if (compact && ImGui.IsItemHovered())
+        var closes = $"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}";
+        if (ClickLastItem((compact ? closes + "\n\n" : string.Empty) + "Click to open the schedule."))
         {
-            ImGui.SetTooltip($"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}");
+            Navigate(NavTarget.Open(MainTab.Schedule));
         }
     }
 
@@ -152,6 +155,11 @@ internal sealed partial class MainWindow : Window
             Widgets.SameLineRight(ImGui.CalcTextSize(elapsed).X);
             ImGui.TextColored(Theme.Faint, elapsed);
         });
+
+        if (ClickLastItem("Open the schedule"))
+        {
+            Navigate(NavTarget.Open(MainTab.Schedule));
+        }
     }
 
     private void DrawStats(DateTimeOffset now)
@@ -165,8 +173,18 @@ internal sealed partial class MainWindow : Window
             || plugin.Store.Estates.All.Any(e => e.CanBeDemolished && (now - e.LastVisitAt).TotalDays >= 40);
 
         Widgets.StatTile("##stat-active", width, "Active entries", ledger.ActiveCount.ToString(), Theme.Text, () => plugin.Fonts.Stat);
+        if (ClickLastItem("Open your entries in the Lottery tab"))
+        {
+            Navigate(NavTarget.Open(MainTab.Lottery));
+        }
+
         ImGui.SameLine();
         Widgets.StatTile("##stat-gil", width, "Gil deposited", Gil.Short(ledger.GilHeld), Theme.Text, () => plugin.Fonts.Stat);
+        if (ClickLastItem("Open your entries and refunds in the Lottery tab"))
+        {
+            Navigate(NavTarget.Open(MainTab.Lottery));
+        }
+
         ImGui.SameLine();
         Widgets.StatTile(
             "##stat-attention",
@@ -175,5 +193,9 @@ internal sealed partial class MainWindow : Window
             count.ToString(),
             count == 0 ? Theme.Entry : urgent ? Theme.Danger : Theme.Results,
             () => plugin.Fonts.Stat);
+        if (count > 0 && ClickLastItem("Show what needs attention"))
+        {
+            Navigate(new NavTarget(MainTab.Overview, AttentionKey));
+        }
     }
 }

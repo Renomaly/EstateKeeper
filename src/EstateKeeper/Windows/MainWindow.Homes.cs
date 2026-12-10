@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Lottery;
 
@@ -34,10 +35,13 @@ internal sealed partial class MainWindow
         Estate? remove = null;
         foreach (var estate in estates)
         {
+            var focused = BeginFocus(NavTarget.EstateKey(estate.Id));
             if (DrawEstate(estate, now))
             {
                 remove = estate;
             }
+
+            EndFocus(focused);
 
             ImGuiHelpers.ScaledDummy(4f);
         }
@@ -214,6 +218,7 @@ internal sealed partial class MainWindow
     {
         foreach (var estate in plugin.Store.Estates.All.Where(e => e.CanBeDemolished && (now - e.LastVisitAt).TotalDays >= EstateBook.WarningDays[0]))
         {
+            var row = RowStart();
             var color = DemolitionColor(estate, now);
             Widgets.IconTile(FontAwesomeIcon.Home, color);
             ImGui.SameLine();
@@ -224,6 +229,11 @@ internal sealed partial class MainWindow
             var when = estate.DemolitionAt > now ? $"{AlertMessages.Duration(estate.DemolitionAt - now)} left" : "Overdue";
             Widgets.SameLineRight(ImGui.CalcTextSize(when).X);
             ImGui.TextColored(color, when);
+            if (RowClicked(row, "Open this estate in the Estates tab"))
+            {
+                Navigate(NavTarget.Estate(estate.Id));
+            }
+
             ImGuiHelpers.ScaledDummy(2f);
         }
 
@@ -231,6 +241,7 @@ internal sealed partial class MainWindow
         {
             foreach (var chore in estate.Chores.Where(c => c.Remind && c.IsDue(now)))
             {
+                var row = RowStart();
                 Widgets.IconTile(FontAwesomeIcon.Tasks, Theme.Results);
                 ImGui.SameLine();
                 ImGui.BeginGroup();
@@ -242,6 +253,11 @@ internal sealed partial class MainWindow
                 {
                     chore.LastDoneAt = now;
                     plugin.Store.Save();
+                }
+
+                if (RowClicked(row, "Open this estate in the Estates tab"))
+                {
+                    Navigate(NavTarget.Estate(estate.Id));
                 }
 
                 ImGuiHelpers.ScaledDummy(2f);

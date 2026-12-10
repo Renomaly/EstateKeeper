@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
@@ -64,7 +65,9 @@ internal sealed partial class MainWindow
             Widgets.Eyebrow(label);
             foreach (var entry in group)
             {
+                var focused = BeginFocus(NavTarget.EntryKey(entry.Id));
                 DrawEntryRow(entry);
+                EndFocus(focused);
             }
 
             ImGuiHelpers.ScaledDummy(4f);

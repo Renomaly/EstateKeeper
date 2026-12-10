@@ -1,6 +1,7 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
@@ -13,6 +14,7 @@ internal sealed partial class MainWindow
 {
     private void DrawActionRow(ActionItem action, DateTimeOffset now)
     {
+        var row = RowStart();
         var color = action.IsUrgent ? Theme.Danger : Theme.Results;
         var icon = action.Kind switch
         {
@@ -31,6 +33,11 @@ internal sealed partial class MainWindow
         var due = action.DueAt is { } at ? $"Due in {AlertMessages.Duration(at - now)}" : "Overdue";
         Widgets.SameLineRight(Widgets.PillWidth(due));
         Widgets.Pill(due, color);
+        if (RowClicked(row, "Open this entry in the Lottery tab"))
+        {
+            Navigate(NavTarget.For(action));
+        }
+
         ImGuiHelpers.ScaledDummy(2f);
     }
 

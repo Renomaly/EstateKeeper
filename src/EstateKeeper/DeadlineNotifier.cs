@@ -1,4 +1,5 @@
 using Dalamud.Interface.ImGuiNotification;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
@@ -12,15 +13,17 @@ internal sealed class DeadlineNotifier
 
     private readonly EstateStore store;
     private readonly Configuration configuration;
+    private readonly Action<NavTarget> open;
     private static readonly TimeSpan OpportunityInterval = TimeSpan.FromMinutes(5);
 
     private DateTimeOffset nextCheck = DateTimeOffset.MinValue;
     private DateTimeOffset nextOpportunityCheck = DateTimeOffset.MinValue;
 
-    public DeadlineNotifier(EstateStore store, Configuration configuration)
+    public DeadlineNotifier(EstateStore store, Configuration configuration, Action<NavTarget> open)
     {
         this.store = store;
         this.configuration = configuration;
+        this.open = open;
     }
 
     public void Tick(DateTimeOffset now)
@@ -60,14 +63,14 @@ internal sealed class DeadlineNotifier
 
         foreach (var alert in alerts)
         {
-            Show(AlertMessages.Title(alert), Missed(alert.FireAt, now) + AlertMessages.Body(alert, TimeZoneInfo.Local), NotificationType.Info);
+            Show(AlertMessages.Title(alert), Missed(alert.FireAt, now) + AlertMessages.Body(alert, TimeZoneInfo.Local), NotificationType.Info, NavTarget.For(alert));
         }
 
         foreach (var reminder in reminders)
         {
             var name = store.Characters.Find(reminder.Entry.CharacterId)?.Name ?? "your character";
             var type = reminder.Kind == EntryReminderKind.ClaimDeadline ? NotificationType.Warning : NotificationType.Info;
-            Show(EntryReminders.Title(reminder), Missed(reminder.FireAt, now) + EntryReminders.Body(reminder, name, TimeZoneInfo.Local), type);
+            Show(EntryReminders.Title(reminder), Missed(reminder.FireAt, now) + EntryReminders.Body(reminder, name, TimeZoneInfo.Local), type, NavTarget.For(reminder));
         }
 
         foreach (var warning in demolition)
@@ -78,12 +81,13 @@ internal sealed class DeadlineNotifier
             Show(
                 $"House not visited for {warning.Days} days",
                 $"{estate.Label} is demolished in {left} {(left == 1 ? "day" : "days")} unless {who} goes inside.",
-                warning.Days >= 40 ? NotificationType.Warning : NotificationType.Info);
+                warning.Days >= 40 ? NotificationType.Warning : NotificationType.Info,
+                NavTarget.Estate(estate.Id));
         }
 
         foreach (var (estate, chore) in chores)
         {
-            Show($"{chore.Title}", $"Due now at {estate.Label}.", NotificationType.Info);
+            Show($"{chore.Title}", $"Due now at {estate.Label}.", NotificationType.Info, NavTarget.Estate(estate.Id));
         }
 
         var opportunities = CheckOpportunities(now);
@@ -120,7 +124,9 @@ internal sealed class DeadlineNotifier
         var found = OpportunityAlerts.Check(pairs, market, store.Data.OpportunityAlerts, store.Clock.CycleAt(now).EntryStartsAt, now, choices);
         foreach (var alert in found)
         {
-            Show(alert.Title, alert.Body, alert.Kind == OpportunityAlertKind.CompetitionRose ? NotificationType.Warning : NotificationType.Info);
+            var watch = watched.FirstOrDefault(w => w.Id == alert.WatchId);
+            var target = watch is null ? NavTarget.Open(MainTab.Plots) : NavTarget.Plot(watch.World, watch.District, watch.Ward, watch.Plot);
+            Show(alert.Title, alert.Body, alert.Kind == OpportunityAlertKind.CompetitionRose ? NotificationType.Warning : NotificationType.Info, target);
         }
 
         return true;
@@ -146,7 +152,8 @@ internal sealed class DeadlineNotifier
         };
     }
 
-    private void Show(string title, string body, NotificationType type)
+    /// <summary>Shows an alert. Clicking its toast opens EstateKeeper at what the alert is about.</summary>
+    private void Show(string title, string body, NotificationType type, NavTarget target)
     {
         if (configuration.AlertsInChat)
         {
@@ -160,12 +167,17 @@ internal sealed class DeadlineNotifier
 
         if (configuration.AlertsAsToast)
         {
-            Plugin.NotificationManager.AddNotification(new Notification
+            var toast = Plugin.NotificationManager.AddNotification(new Notification
             {
                 Title = title,
                 Content = body,
                 Type = type,
             });
+            toast.Click += _ =>
+            {
+                open(target);
+                toast.DismissNow();
+            };
         }
     }
 

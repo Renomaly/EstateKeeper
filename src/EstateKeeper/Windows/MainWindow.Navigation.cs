@@ -1,0 +1,124 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using EstateKeeper.Core.Dashboard;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// Task-oriented navigation: anything actionable can be clicked to open the tab it belongs to, scrolled to and
+/// briefly highlighted, so the player goes straight to the entry, estate, plot or goal they clicked.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    private static readonly TimeSpan HighlightFor = TimeSpan.FromSeconds(2.5);
+
+    private NavTarget? focus;
+    private DateTimeOffset focusAt;
+    private int focusScrollFrames;
+
+    /// <summary>Opens the window at a target: its tab, and the item to bring into view.</summary>
+    internal void Navigate(NavTarget target)
+    {
+        IsOpen = true;
+        tab = (int)target.Tab;
+        focus = target.Focus is null ? null : target;
+        focusAt = DateTimeOffset.UtcNow;
+
+        // The tab's content size is only known a frame or two after switching, so scrolling is retried briefly.
+        focusScrollFrames = 3;
+
+        if (target.GoalId is { } goal)
+        {
+            selectedGoal = goal;
+            goalSection = (int)target.Section;
+        }
+
+        if (target.FocusesPlot)
+        {
+            expandedPlots.Add(target.Focus!);
+        }
+    }
+
+    /// <summary>
+    /// Call just before drawing an item that can be navigated to. When it is the target, scrolls it into view and
+    /// returns where it starts, for <see cref="EndFocus"/> to highlight.
+    /// </summary>
+    private (Vector2 Start, float Width)? BeginFocus(string key)
+    {
+        if (focus is null || !focus.Matches(key))
+        {
+            return null;
+        }
+
+        if (focusScrollFrames > 0)
+        {
+            ImGui.SetScrollHereY(0.12f);
+            focusScrollFrames--;
+        }
+
+        return (ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
+    }
+
+    /// <summary>Draws a fading outline around the item that was navigated to.</summary>
+    private void EndFocus((Vector2 Start, float Width)? begun)
+    {
+        if (begun is not { } b)
+        {
+            return;
+        }
+
+        var age = DateTimeOffset.UtcNow - focusAt;
+        if (age > HighlightFor)
+        {
+            focus = null;
+            return;
+        }
+
+        var alpha = 1f - (float)(age / HighlightFor);
+        var pad = new Vector2(4, 3) * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+        var end = new Vector2(b.Start.X + b.Width, ImGui.GetCursorScreenPos().Y - ImGui.GetStyle().ItemSpacing.Y);
+        ImGui.GetWindowDrawList().AddRect(b.Start - pad, end + pad, ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, alpha)), 8 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale, ImDrawFlags.None, 2f);
+    }
+
+    /// <summary>Forgets a target whose item was never drawn (for example a plot no longer listed).</summary>
+    private void ExpireFocus()
+    {
+        if (focus is not null && DateTimeOffset.UtcNow - focusAt > HighlightFor)
+        {
+            focus = null;
+        }
+    }
+
+    /// <summary>
+    /// Makes an area clickable without covering the buttons inside it: shows a hand cursor, a light hover tint and a
+    /// tooltip, and returns true when it was clicked.
+    /// </summary>
+    private static bool ClickArea(Vector2 min, Vector2 max, string tooltip)
+    {
+        if (!ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows)
+            || !ImGui.IsMouseHoveringRect(min, max)
+            || ImGui.IsAnyItemHovered()
+            || ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId))
+        {
+            return false;
+        }
+
+        ImGui.GetWindowDrawList().AddRectFilled(min, max, ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.06f)), 6 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
+        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        ImGui.SetTooltip(tooltip);
+        return ImGui.IsMouseClicked(ImGuiMouseButton.Left);
+    }
+
+    /// <summary>Makes the last item (such as a card or tile) clickable. Returns true when it was clicked.</summary>
+    private static bool ClickLastItem(string tooltip) => ClickArea(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), tooltip);
+
+    /// <summary>Starts a clickable row: remembers where it begins and how wide it is.</summary>
+    private static (Vector2 Start, float Width) RowStart() => (ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
+
+    /// <summary>Ends a clickable row started with <see cref="RowStart"/>. Returns true when it was clicked.</summary>
+    private static bool RowClicked((Vector2 Start, float Width) row, string tooltip)
+    {
+        var end = new Vector2(row.Start.X + row.Width, ImGui.GetCursorScreenPos().Y - ImGui.GetStyle().ItemSpacing.Y);
+        return ClickArea(row.Start, end, tooltip);
+    }
+}

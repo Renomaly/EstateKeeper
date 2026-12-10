@@ -56,7 +56,10 @@ internal sealed partial class MainWindow
 
         ImGuiHelpers.ScaledDummy(4f);
         var status = BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist));
-        if (DrawGoalCard(goal, status))
+        var focused = BeginFocus(Core.Dashboard.NavTarget.GoalKey(goal.Id));
+        var removeGoal = DrawGoalCard(goal, status);
+        EndFocus(focused);
+        if (removeGoal)
         {
             goals.Remove(goal);
             selectedGoal = null;
