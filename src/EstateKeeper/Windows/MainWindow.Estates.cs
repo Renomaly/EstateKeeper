@@ -24,6 +24,9 @@ internal sealed partial class MainWindow
     public override void OnOpen()
     {
         plugin.ShowWhatsNewIfUnseen();
+
+        // Opening EstateKeeper is like reopening the PaissaDB website: reconnect if the live connection was closed.
+        plugin.Live.Resume(DateTimeOffset.UtcNow);
         viewedBaseline.Clear();
         foreach (var world in plugin.Store.Data.LiveWorlds)
         {
