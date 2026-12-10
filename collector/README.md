@@ -6,13 +6,13 @@ as it respects rate limits (it waits out any 429, backs off on failures, and rec
 
 - `src/EstateKeeper.Collector`: the program. Writes `counts-YYYY-MM-DD.csv` (UTC day) to its data folder.
 - `push-data.sh`: run daily at about 00:20 UTC; gzips finished days into `counts/YYYY/` in the private data repo.
-- `setup.sh`: installs everything on a fresh Ubuntu 24.04 server. Run it again any time to update.
+- `setup.sh`: installs everything on a fresh Ubuntu 24.04 or Oracle Linux 9 server. Run it again any time to update.
 
 Nothing is published: counts go only to the private `Renomaly/EstateKeeper-Data` repo.
 
 ## Setting it up
 
-1. **Server.** Create the smallest Ubuntu 24.04 server your provider offers (1 CPU and 1 GB of memory is plenty).
+1. **Server.** Create the smallest Ubuntu 24.04 or Oracle Linux 9 server your provider offers (1 CPU and 1 GB of memory is plenty). Sign in as `ubuntu` on Ubuntu, `opc` on Oracle Linux.
 2. **Data repo.** On GitHub, create a new **private** repository `Renomaly/EstateKeeper-Data`. It can be empty.
 3. **Two tokens.** GitHub > Settings > Developer settings > Fine-grained tokens > Generate new token, twice.
    Resource owner Renomaly, "Only select repositories", expiry up to a year:
