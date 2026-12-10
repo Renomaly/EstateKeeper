@@ -8,6 +8,7 @@ using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
+using EstateKeeper.Core.Prediction;
 
 namespace EstateKeeper.Windows;
 
@@ -178,13 +179,6 @@ internal sealed partial class MainWindow
         _ => Theme.Muted,
     };
 
-    private static Vector4 TierColour(OddsTier tier) => tier switch
-    {
-        OddsTier.Good => Theme.Entry,
-        OddsTier.Fair => Theme.Results,
-        _ => Theme.Muted,
-    };
-
     /// <summary>One opportunity row. Clicking it opens the property details below it.</summary>
     private void DrawOpportunityRow(Opportunity o, bool isNew, PlotSort sort, DateTimeOffset now)
     {
@@ -228,12 +222,23 @@ internal sealed partial class MainWindow
         var leftClicked = ImGui.IsItemClicked();
         PlotMenu($"opp-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
 
-        // Odds on the right, coloured by how good they are, then the watch star.
+        // Odds on the right in the prediction colour, with an amber warning when the count is stale or confidence is
+        // low, then the watch star.
         var star = ImGui.GetFrameHeight();
+        var shaky = o.Outlook is { } ol && (ol.Freshness == CountFreshness.Stale || ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData);
+        float warnWidth = 0;
+        if (shaky)
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                warnWidth = ImGui.CalcTextSize(FontAwesomeIcon.ExclamationTriangle.ToIconString()).X + ImGui.GetStyle().ItemSpacing.X;
+            }
+        }
+
         float oddsWidth;
         using (plugin.Fonts.Stat.Push())
         {
-            oddsWidth = ImGui.CalcTextSize(o.Odds).X;
+            oddsWidth = ImGui.CalcTextSize(o.Odds).X + warnWidth;
         }
 
         var labelWidth = ImGui.CalcTextSize(o.OddsLabel).X;
@@ -244,7 +249,22 @@ internal sealed partial class MainWindow
         using (plugin.Fonts.Stat.Push())
         {
             ImGui.SetCursorPosX(x + block - oddsWidth);
-            ImGui.TextColored(TierColour(o.Tier), o.Odds);
+            if (shaky)
+            {
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    ImGui.TextColored(Theme.Caution, FontAwesomeIcon.ExclamationTriangle.ToIconString());
+                }
+
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.SetTooltip(o.Outlook!.Freshness == CountFreshness.Stale ? "The entry count is out of date, so this chance is likely a best case." : "Low prediction confidence: treat this chance as a rough guide.");
+                }
+
+                ImGui.SameLine();
+            }
+
+            ImGui.TextColored(o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, o.Odds);
         }
 
         ImGui.SetCursorPosX(x + block - labelWidth);
@@ -361,7 +381,7 @@ internal sealed partial class MainWindow
     private static (string Text, Vector4 Colour) BudgetText(BudgetFit fit) => fit switch
     {
         { Fits: true } b => ($"Within budget ({Gil.Short(b.Available ?? 0)} available)", Theme.Entry),
-        { Fits: false } b => ($"Over budget ({Gil.Short(b.Available ?? 0)} available)", Theme.Results),
+        { Fits: false } b => ($"Over budget ({Gil.Short(b.Available ?? 0)} available)", Theme.Bad),
         _ => ("Gil not known yet", Theme.Muted),
     };
 

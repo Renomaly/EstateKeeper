@@ -26,6 +26,26 @@ internal static class Theme
     public static readonly Vector4 Results = Rgb(0xFF, 0xB4, 0x54);
     public static readonly Vector4 Danger = Rgb(0xFF, 0x6B, 0x7A);
 
+    // What colours mean, everywhere in EstateKeeper (demolition urgency keeps its own scale):
+    // green = favourable, eligible, affordable; amber = uncertainty, stale data, low confidence;
+    // red = ineligible, unaffordable, critical; purple = predictions, projections and things to click;
+    // grey = neutral or unavailable.
+
+    /// <summary>Favourable conditions, eligible, affordable.</summary>
+    public static readonly Vector4 Good = Entry;
+
+    /// <summary>Uncertainty, stale data, low confidence.</summary>
+    public static readonly Vector4 Caution = Results;
+
+    /// <summary>Ineligible, unaffordable, critical problems.</summary>
+    public static readonly Vector4 Bad = Danger;
+
+    /// <summary>Predictions, projections and interactive elements.</summary>
+    public static readonly Vector4 Prediction = Accent;
+
+    /// <summary>Neutral or unavailable information.</summary>
+    public static readonly Vector4 Neutral = Muted;
+
     private static readonly (ImGuiCol Col, Vector4 Value)[] Colors =
     [
         (ImGuiCol.WindowBg, Background),

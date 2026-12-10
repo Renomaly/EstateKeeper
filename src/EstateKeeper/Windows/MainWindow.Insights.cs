@@ -75,7 +75,7 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal)} · Ward {plot.Ward} · Plot {plot.Plot}");
             var chance = alternative.Outlook?.ProjectedOddsText ?? alternative.Odds;
             Widgets.SameLineRight(ImGui.CalcTextSize(chance).X);
-            ImGui.TextColored(Theme.Entry, chance);
+            ImGui.TextColored(Theme.Prediction, chance);
             if (RowClicked(row, $"{Gil.Full(plot.Price)} · {alternative.Reason}\nClick to show this plot."))
             {
                 Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
