@@ -29,10 +29,8 @@ internal sealed class LivePlotService : IDisposable
     private static readonly TimeSpan ReloadAfterGap = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan MinReloadSpacing = TimeSpan.FromHours(6);
 
-    // A manual Refresh reloads the watched worlds' plot lists, like reloading the PaissaDB website: at most once per
-    // 15 minutes, so the button can't hammer PaissaDB. Live updates keep arriving over the websocket in between.
-    private static readonly TimeSpan ManualReloadSpacing = TimeSpan.FromMinutes(15);
-    private DateTimeOffset? lastManualReload;
+    // Set when the player reconnects by hand (like reloading the PaissaDB website): the plot lists are downloaded again
+    // once, because changes were missed while disconnected. Never while connected: PaissaDB pushes every change.
     private bool reloadRequested;
 
     // Events are collected and written to the lottery history (and disk) in batches.
@@ -123,35 +121,11 @@ internal sealed class LivePlotService : IDisposable
         }
     }
 
-    /// <summary>Gets how long until Refresh may reload the plot lists again, or null when it may now.</summary>
-    public TimeSpan? RefreshWait(DateTimeOffset now) =>
-        lastManualReload is { } at && now - at < ManualReloadSpacing ? ManualReloadSpacing - (now - at) : null;
-
     /// <summary>
-    /// The Plots tab's Refresh: reconnects when disconnected, otherwise reloads the watched worlds' plot lists once
-    /// (at most every 15 minutes).
+    /// The Plots tab's Refresh: reconnects when disconnected. While connected it does nothing, because PaissaDB
+    /// already sends every change (its maintainer asked us not to request the full state again).
     /// </summary>
-    public void RefreshPlots(DateTimeOffset now)
-    {
-        if (!plugin.Configuration.LivePlotData)
-        {
-            return;
-        }
-
-        if (socketState == 0)
-        {
-            RefreshNow(now);
-            return;
-        }
-
-        if (RefreshWait(now) is not null || loading.Count > 0)
-        {
-            return;
-        }
-
-        lastManualReload = now;
-        reloadRequested = true;
-    }
+    public void RefreshPlots(DateTimeOffset now) => RefreshNow(now);
 
     /// <summary>Called every frame on the framework thread.</summary>
     public void Tick(DateTimeOffset now, bool windowOpen)

@@ -183,23 +183,21 @@ internal sealed partial class MainWindow
     };
 
     /// <summary>
-    /// The Refresh button beside the heading. Plots already update live while the game runs; this reconnects when
-    /// disconnected, or reloads the plot lists at most every 15 minutes.
+    /// The Refresh button beside the heading. While connected, plots already update live, so it just says "Live";
+    /// when disconnected it reconnects (and downloads the plot lists again, like reloading the PaissaDB website).
     /// </summary>
     private void DrawRefreshButton(DateTimeOffset now)
     {
         var live = plugin.Live;
-        var wait = live.RefreshWait(now);
-        var busy = live.IsFetching;
-        var label = busy ? "Refreshing…" : wait is { } w ? $"Refresh in {Math.Max(1, (int)Math.Ceiling(w.TotalMinutes))}m" : "Refresh";
+        var label = live.IsFetching ? "Connecting…" : live.IsConnected ? "Live" : "Refresh";
         var width = ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + ImGui.GetFrameHeight();
         ImGui.SameLine();
         Widgets.SameLineRight(width);
-        using (ImRaii.Disabled(busy || (wait is not null && live.IsConnected)))
+        using (ImRaii.Disabled(!live.CanRefreshNow(now)))
         {
             using (ImRaii.PushFont(UiBuilder.IconFont))
             {
-                ImGui.TextColored(Theme.Muted, FontAwesomeIcon.SyncAlt.ToIconString());
+                ImGui.TextColored(live.IsConnected ? Theme.Good : Theme.Muted, (live.IsConnected ? FontAwesomeIcon.Circle : FontAwesomeIcon.SyncAlt).ToIconString());
             }
 
             ImGui.SameLine();
@@ -212,8 +210,8 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             ImGui.SetTooltip(live.IsConnected
-                ? "Plots update live from PaissaDB while the game is running, whether or not this window is open.\nRefresh downloads the full plot list again (at most every 15 minutes)."
-                : "Not connected to PaissaDB. Refresh reconnects.");
+                ? "Connected: plots update live from PaissaDB as soon as it hears of a change, whether or not this window is open."
+                : "Not connected to PaissaDB. Refresh reconnects and downloads the plot lists again.");
         }
     }
 
