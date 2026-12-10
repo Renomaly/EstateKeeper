@@ -61,10 +61,6 @@ internal sealed class LivePlotService : IDisposable
     // unexpected disconnect (sleep, network change).
     private static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(150);
 
-    // PaissaDB closes anonymous connections cleanly after 24 hours. That daily close is expected, so it reconnects
-    // instead of giving up; any other clean close still stops until the player presses Reconnect.
-    private static readonly TimeSpan DailyClose = TimeSpan.FromHours(23);
-    private long connectedAtTicks;
     private long lastMessageTicks;
 
     public LivePlotService(Plugin plugin)
@@ -110,6 +106,21 @@ internal sealed class LivePlotService : IDisposable
         attempts = 0;
         gaveUp = false;
         nextAttempt = now;
+
+        // Like reloading the PaissaDB website: the plot lists are downloaded again, since changes were missed.
+        reloadRequested = true;
+    }
+
+    /// <summary>
+    /// Called when the player opens EstateKeeper. After PaissaDB closed the connection (it closes anonymous ones daily)
+    /// or reconnecting gave up, this reconnects, the way reopening the PaissaDB website does.
+    /// </summary>
+    public void Resume(DateTimeOffset now)
+    {
+        if (gaveUp)
+        {
+            RefreshNow(now);
+        }
     }
 
     /// <summary>Gets how long until Refresh may reload the plot lists again, or null when it may now.</summary>
@@ -227,7 +238,7 @@ internal sealed class LivePlotService : IDisposable
                 // PaissaDB closed the connection on purpose (other than a restart): don't hammer it.
                 gaveUp = true;
                 nextAttempt = null;
-                LastError = "PaissaDB closed the connection. Press Reconnect to try again.";
+                LastError = "PaissaDB closed the connection. Open EstateKeeper or press Refresh to reconnect.";
                 return;
             }
 
@@ -270,9 +281,7 @@ internal sealed class LivePlotService : IDisposable
             await socket.ConnectAsync(SocketUri, token).ConfigureAwait(false);
             if (mine == Volatile.Read(ref generation))
             {
-                var at = DateTimeOffset.UtcNow.UtcTicks;
-                Interlocked.Exchange(ref connectedAtTicks, at);
-                Interlocked.Exchange(ref lastMessageTicks, at);
+                Interlocked.Exchange(ref lastMessageTicks, DateTimeOffset.UtcNow.UtcTicks);
                 socketState = 2;
             }
 
@@ -284,10 +293,10 @@ internal sealed class LivePlotService : IDisposable
                 Interlocked.Exchange(ref lastMessageTicks, DateTimeOffset.UtcNow.UtcTicks);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
-                    // 1012 means the server is restarting, and a close after about a day is PaissaDB's daily limit
-                    // for anonymous connections: reconnect. Any other clean close: stop.
-                    var daily = DateTimeOffset.UtcNow.UtcTicks - Interlocked.Read(ref connectedAtTicks) >= DailyClose.Ticks;
-                    closedCleanly = result.CloseStatus is { } status && status != (WebSocketCloseStatus)1012 && !daily;
+                    // 1012 means the server is restarting: reconnect. Any other clean close (including PaissaDB's daily
+                    // close of anonymous connections after 24 hours): stop, like the PaissaDB website, until the player
+                    // comes back (opens EstateKeeper, presses Refresh or Reconnect).
+                    closedCleanly = result.CloseStatus is { } status && status != (WebSocketCloseStatus)1012;
                     break;
                 }
 
