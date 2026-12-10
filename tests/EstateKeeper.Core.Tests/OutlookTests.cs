@@ -235,7 +235,7 @@ public partial class OutlookTests
         Assert.NotNull(outlook.Projected);
         Assert.Equal(ConfidenceLevel.Low, outlook.Confidence.Level);
         Assert.Contains("Recent observations are unavailable.", outlook.Notes);
-        Assert.StartsWith("Entry count unavailable", outlook.CompactLine);
+        Assert.Contains("Entry count unavailable", outlook.CompactLine, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -259,7 +259,8 @@ public partial class OutlookTests
         Assert.Equal(CountFreshness.Stale, outlook.Freshness);
         Assert.Equal("Updated 19 hours ago", outlook.UpdatedText);
         Assert.Contains("may be out of date", outlook.ReportedText);
-        Assert.Contains("stale", outlook.CompactLine);
+        Assert.Equal(SummaryTone.Caution, outlook.Summary[^1].Tone);
+        Assert.EndsWith(" old", outlook.CompactLine, StringComparison.Ordinal);
         Assert.True(outlook.Confidence.Level <= ConfidenceLevel.Moderate);
         Assert.Contains(outlook.Notes, n => n.StartsWith("Recent observations are unavailable", StringComparison.Ordinal));
         Assert.StartsWith("The last count is 19 hours old", outlook.Insight, StringComparison.Ordinal);
