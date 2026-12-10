@@ -441,7 +441,7 @@ public static class Opportunities
 
         if (o.Relocation is { } move)
         {
-            var cost = move.Refund is not null ? $" After the {(int)Math.Round(RelocationMath.RefundShare * 100)}% refund it costs about {Gil.Short(o.Budget.Cost)}." : string.Empty;
+            var cost = move.Refund is not null && !move.Automatic ? $" After the {(int)Math.Round(RelocationMath.RefundShare * 100)}% refund it costs about {Gil.Short(o.Budget.Cost)}." : string.Empty;
             lines.Add($"{move.Describe(o.Plot.Size)}.{cost}");
         }
 
@@ -474,7 +474,7 @@ public static class Opportunities
             PlotSort.HighestConfidence => ordered.ThenByDescending(o => o.Outlook?.Confidence.Level ?? ConfidenceLevel.InsufficientData).ThenByDescending(o => o.RankingChance ?? -1),
             PlotSort.BestOddsInBudget => ordered.ThenBy(o => o.Budget.Fits switch { true => 0, null => 1, false => 2 }).ThenBy(o => !o.Open).ThenByDescending(o => o.RankingChance ?? o.Outlook?.CurrentChance ?? -1),
             PlotSort.RelativeCompetition => ordered.ThenBy(o => o.Relative is null).ThenBy(o => o.Relative ?? 0),
-            PlotSort.Relocation => ordered.ThenBy(o => o.Relocation is null).ThenBy(o => !o.Open).ThenByDescending(o => o.RankingChance ?? -1),
+            PlotSort.Relocation => ordered.ThenBy(o => o.Relocation is null ? 2 : o.Relocation.Automatic ? 1 : 0).ThenBy(o => !o.Open).ThenByDescending(o => o.RankingChance ?? -1),
             _ => ordered.ThenBy(o => !o.Open).ThenBy(o => o.RankingChance is null).ThenByDescending(o => o.RankingChance ?? o.Outlook?.CurrentChance ?? -1),
         };
         return ordered.ThenBy(o => o.Plot.District).ThenBy(o => o.Plot.Ward).ThenBy(o => o.Plot.Plot).ToList();

@@ -138,29 +138,35 @@ public partial class OutlookTests
     }
 
     [Fact]
-    public void AnAccountWithAPrivateHouseOnTheWorldCantBuyAnother()
+    public void OwningAPrivateHouseMakesAWinARelocation()
     {
+        // Since patch 6.3 owners can still enter: a win moves their house (one private plot per account per world).
         var owner = Character(1, account: "A");
         var house = new Estate { Kind = EstateKind.PersonalHouse, OwnerCharacterId = 1, World = "Alpha", District = ResidentialDistrict.Goblet, Ward = 3, Plot = 9 };
 
-        var blocked = Profile(characters: [owner, Character(2, account: "A")], estates: [house]);
-        var personalOnly = blocked.Eligibility(Open(1));
-        Assert.Equal(EligibilityStatus.Ineligible, personalOnly.Status);
-        Assert.Contains("already owns a private house on Alpha", personalOnly.Reason, StringComparison.Ordinal);
+        var sameAccount = Profile(characters: [owner, Character(2, account: "A")], estates: [house]);
+        var personalOnly = sameAccount.Eligibility(Open(1));
+        Assert.Equal(EligibilityStatus.Eligible, personalOnly.Status);
+        Assert.Contains("move your house in Goblet", personalOnly.Reason, StringComparison.Ordinal);
+        var move = sameAccount.Relocation(Open(1));
+        Assert.NotNull(move);
+        Assert.True(move!.Automatic);
+        Assert.Equal("Winning would relocate your house in Goblet here", move.Describe(PlotSize.Medium));
+        var o = Opportunities.Describe(Open(1), Synth(20), null, 0, sameAccount);
+        Assert.Contains("Winning would relocate your house in Goblet here.", o.Explanations);
 
-        // Free Company houses are counted separately, so a plot FCs may buy isn't ruled out.
-        Assert.NotEqual(EligibilityStatus.Ineligible, blocked.Eligibility(Open(2, fc: true)).Status);
+        // A character on another account would get a new house, so it's not a relocation.
+        var otherAccount = Profile(characters: [owner, Character(2, account: "B")], estates: [house]);
+        Assert.Equal(PlotEligibility.Yes, otherAccount.Eligibility(Open(1)));
+        Assert.Null(otherAccount.Relocation(Open(1)));
 
-        // A character on another account can buy it.
-        Assert.Equal(EligibilityStatus.Eligible, Profile(characters: [owner, Character(2, account: "B")], estates: [house]).Eligibility(Open(1)).Status);
-
-        // Without account labels it can't be told.
+        // Without account labels it can't be told which.
         var unlabelled = Profile(characters: [Character(1), Character(2)], estates: [house]).Eligibility(Open(1));
         Assert.Equal(EligibilityStatus.Unknown, unlabelled.Status);
         Assert.Contains("account labels", unlabelled.Reason, StringComparison.Ordinal);
 
         // A house on another world doesn't matter.
-        Assert.Equal(EligibilityStatus.Eligible, blocked.Eligibility(Open(1, world: "Beta")).Status is EligibilityStatus.Unknown ? EligibilityStatus.Eligible : EligibilityStatus.Ineligible);
+        Assert.Null(sameAccount.Relocation(Open(1, world: "Beta")));
     }
 
     [Fact]
@@ -177,18 +183,19 @@ public partial class OutlookTests
     [Fact]
     public void PlotsThePlayerCantBuyAreNeverRecommended()
     {
-        var house = new Estate { Kind = EstateKind.PersonalHouse, OwnerCharacterId = 1, World = "Alpha", District = ResidentialDistrict.Goblet };
-        var profile = Profile(estates: [house]);
-        var great = Opportunities.Describe(Open(1), Synth(2, typical: 10), null, 0, profile);
-        var ok = Opportunities.Describe(Open(2, fc: true), Synth(30), null, 0, profile);
+        var blocked = Opportunities.Describe(Open(1), Synth(2, typical: 10), null, 0, Profile());
+        blocked = blocked with { Eligibility = new PlotEligibility(EligibilityStatus.Ineligible, "Not for you") };
+        var ok = Opportunities.Describe(Open(2), Synth(30), null, 0, Profile());
 
-        Assert.Equal(EligibilityStatus.Ineligible, great.Eligibility.Status);
-        Assert.Equal(("Can't buy", OpportunityTone.Caution), great.Badge);
-        Assert.Equal(OpportunityTone.Caution, great.Tone);
+        Assert.Equal(("Can't buy", OpportunityTone.Caution), blocked.Badge);
         foreach (var sort in Enum.GetValues<PlotSort>())
         {
-            Assert.Same(ok, Opportunities.Order([great, ok], sort)[0]);
+            Assert.Same(ok, Opportunities.Order([blocked, ok], sort)[0]);
         }
+
+        // Describe turns an ineligible plot's reason line into the restriction.
+        var house = new Estate { Kind = EstateKind.FreeCompanyHouse, OwnerCharacterId = 1, World = "Alpha", District = ResidentialDistrict.Goblet };
+        Assert.Equal(EligibilityStatus.Unknown, Profile(estates: [house]).Eligibility(Open(3, personal: false, fc: true)).Status);
     }
 
     [Fact]
@@ -228,10 +235,12 @@ public partial class OutlookTests
         Assert.True(target.Budget.Fits);
         Assert.Contains(target.Explanations, e => e.StartsWith("Upgrade from your Small house in Mist", StringComparison.Ordinal));
 
-        // Plots that aren't what the goal wants aren't relocation opportunities, and still can't be bought (one house per account per world).
+        Assert.False(target.Relocation.Automatic);
+
+        // A plot the goal doesn't want could still be won, but only as an automatic relocation of the same house.
         var other = Opportunities.Describe(Open(2, size: PlotSize.Small, price: 3_000_000), Synth(2), null, 0, profile);
-        Assert.Null(other.Relocation);
-        Assert.Equal(EligibilityStatus.Ineligible, other.Eligibility.Status);
+        Assert.True(other.Relocation!.Automatic);
+        Assert.Equal(EligibilityStatus.Eligible, other.Eligibility.Status);
 
         var sorted = Opportunities.Order([other, Opportunities.Describe(Open(3), Synth(60), null, 0, Profile()), target], PlotSort.Relocation);
         Assert.Same(target, sorted[0]);
@@ -244,7 +253,9 @@ public partial class OutlookTests
         var plan = new RelocationPlan { EstateId = house.Id, FromSize = PlotSize.Small, TargetSize = PlotSize.Medium, FromPrice = 3_000_000 };
         var profile = Profile(estates: [house], relocations: [plan]);
         Assert.NotNull(profile.Relocation(Open(1)));
-        Assert.Null(profile.Relocation(Open(2, size: PlotSize.Small)));
+        // Smaller than planned: not the planned move, though a win would still relocate the house automatically.
+        Assert.True(profile.Relocation(Open(2, size: PlotSize.Small))!.Automatic);
+        Assert.False(profile.Relocation(Open(1))!.Automatic);
         Assert.Null(profile.Relocation(Open(3, world: "Beta")));
     }
 

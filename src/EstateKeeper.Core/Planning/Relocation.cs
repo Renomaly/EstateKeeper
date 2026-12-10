@@ -42,7 +42,7 @@ public sealed class RelocationPlan
 /// <param name="SizeChanges">Whether the house changes size.</param>
 public sealed record RelocationCost(long Refund, long NetCost, int IndoorOver, int OutdoorOver, bool SizeChanges);
 
-/// <summary>Relocation rules as the design doc lists them; the refund share and item limits are worth checking in game.</summary>
+/// <summary>Relocation rules. The 15% refund matches the official housing guide (Lodestone play guide); the item limits are still worth checking in game.</summary>
 public static class RelocationMath
 {
     /// <summary>Share of the current plot's price refunded on relocation.</summary>

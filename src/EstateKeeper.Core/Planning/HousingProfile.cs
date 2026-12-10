@@ -25,7 +25,7 @@ public enum EligibilityStatus
 /// <param name="Reason">Why, such as "Your account already owns a private house on Adamantoise"; empty when simply eligible.</param>
 public sealed record PlotEligibility(EligibilityStatus Status, string Reason)
 {
-    /// <summary>Plainly eligible.</summary>
+    /// <summary>Plainly eligible (the reason may still note something, such as a win being a relocation).</summary>
     public static readonly PlotEligibility Yes = new(EligibilityStatus.Eligible, string.Empty);
 }
 
@@ -41,11 +41,18 @@ public sealed record BudgetFit(bool? Fits, long? Available, long Cost, string So
 /// <param name="Goal">The housing goal that plans the move, or null when only a relocation plan exists.</param>
 /// <param name="FromSize">The current house's size, when known.</param>
 /// <param name="Refund">Gil back from the current plot, when its price is known.</param>
-public sealed record RelocationMatch(Estate Estate, Budget? Goal, PlotSize? FromSize, long? Refund)
+/// <param name="Automatic">True when no goal or plan asked for it: winning simply moves the house the player already owns on that world.</param>
+public sealed record RelocationMatch(Estate Estate, Budget? Goal, PlotSize? FromSize, long? Refund, bool Automatic = false)
 {
     /// <summary>Gets a short description, such as "Upgrade from your Small house in Mist".</summary>
-    public string Describe(PlotSize to) =>
-        $"{(FromSize is { } from && to > from ? "Upgrade from" : "Move")} your {(FromSize is { } s ? s + " " : string.Empty)}house in {HousingInfo.Name(Estate.District).Replace("The ", string.Empty, StringComparison.Ordinal)}";
+    public string Describe(PlotSize to)
+    {
+        var district = HousingInfo.Name(Estate.District).Replace("The ", string.Empty, StringComparison.Ordinal);
+        var house = Estate.Kind == EstateKind.FreeCompanyHouse ? "Free Company house" : "house";
+        return Automatic
+            ? $"Winning would relocate your {(FromSize is { } f ? f + " " : string.Empty)}{house} in {district} here"
+            : $"{(FromSize is { } from && to > from ? "Upgrade from" : "Move")} your {(FromSize is { } s ? s + " " : string.Empty)}{house} in {district}";
+    }
 }
 
 /// <summary>
@@ -193,7 +200,44 @@ public sealed class HousingProfile
             }
         }
 
+        // Since patch 6.3 there's no relocation menu: winning a plot while owning one of the same kind on that world
+        // moves the existing house there. That applies when every character who could win it already has one.
+        return AutomaticRelocation(plot);
+    }
+
+    /// <summary>The house a win would move automatically, when the player can only buy this plot as a relocation.</summary>
+    private RelocationMatch? AutomaticRelocation(LivePlot plot)
+    {
+        var onWorld = Characters.Where(c => string.Equals(c.HomeWorldName, plot.World, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (plot.AllowsPersonal && onWorld.Count > 0)
+        {
+            var (owners, free) = PrivateOwners(plot, onWorld);
+            if (owners.Count > 0 && free.Count == 0)
+            {
+                return Match(owners[0], null, automatic: true);
+            }
+        }
+
+        if (plot.AllowsFreeCompany && !plot.AllowsPersonal
+            && Estates.FirstOrDefault(e => e.Kind == EstateKind.FreeCompanyHouse && string.Equals(e.World, plot.World, StringComparison.OrdinalIgnoreCase) && !SamePlace(e, plot)) is { } fc)
+        {
+            return Match(fc, null, automatic: true);
+        }
+
         return null;
+    }
+
+    /// <summary>Private houses on the plot's world owned by tracked characters, and the characters there whose account surely has none.</summary>
+    private (List<Estate> Owners, List<TrackedCharacter> Free) PrivateOwners(LivePlot plot, List<TrackedCharacter> onWorld)
+    {
+        var byId = Characters.GroupBy(c => c.ContentId).ToDictionary(x => x.Key, x => x.First());
+        var owned = Estates
+            .Where(e => e.Kind == EstateKind.PersonalHouse && string.Equals(e.World, plot.World, StringComparison.OrdinalIgnoreCase) && byId.ContainsKey(e.OwnerCharacterId) && !SamePlace(e, plot))
+            .ToList();
+        var blockedAccounts = owned.Select(e => AccountOf(byId[e.OwnerCharacterId])).Where(a => a is not null).ToHashSet();
+        var ownerIds = owned.Select(e => e.OwnerCharacterId).ToHashSet();
+        var free = onWorld.Where(c => !ownerIds.Contains(c.ContentId) && (AccountOf(c) is not { } a || !blockedAccounts.Contains(a))).ToList();
+        return (owned, free);
     }
 
     /// <summary>Checks the plot's price (less any relocation refund) against the gil available for it.</summary>
@@ -235,52 +279,38 @@ public sealed class HousingProfile
     private static bool SamePlace(Estate estate, LivePlot plot) =>
         plot.IsAt(estate.World, estate.District, estate.Ward, estate.Plot);
 
-    private RelocationMatch Match(Estate estate, Budget? goal)
+    private RelocationMatch Match(Estate estate, Budget? goal, bool automatic = false)
     {
         var plan = Relocations.FirstOrDefault(r => r.EstateId == estate.Id);
         var refund = plan is { FromPrice: > 0 } ? (long)Math.Round(plan.FromPrice * RelocationMath.RefundShare) : (long?)null;
-        return new RelocationMatch(estate, goal, plan?.FromSize, refund);
+        return new RelocationMatch(estate, goal, plan?.FromSize, refund, automatic);
     }
 
     private PlotEligibility PersonalEligibility(LivePlot plot, List<TrackedCharacter> onWorld)
     {
-        var byId = Characters.GroupBy(c => c.ContentId).ToDictionary(x => x.Key, x => x.First());
-        var owners = Estates
-            .Where(e => e.Kind == EstateKind.PersonalHouse && string.Equals(e.World, plot.World, StringComparison.OrdinalIgnoreCase) && byId.ContainsKey(e.OwnerCharacterId))
-            .Select(e => (Estate: e, Owner: byId[e.OwnerCharacterId]))
-            .ToList();
-        if (owners.Count == 0)
+        var (owners, free) = PrivateOwners(plot, onWorld);
+        if (owners.Count == 0 || free.Any(c => AccountOf(c) is not null))
         {
             return PlotEligibility.Yes;
         }
 
-        // A house that a goal or plan is moving doesn't block the plot that would replace it.
-        if (Relocation(plot) is { } move && move.Estate.Kind == EstateKind.PersonalHouse)
-        {
-            return PlotEligibility.Yes;
-        }
-
-        var blockedAccounts = owners.Select(o => AccountOf(o.Owner)).Where(a => a is not null).ToHashSet();
-        var ownerIds = owners.Select(o => o.Owner.ContentId).ToHashSet();
-        var free = onWorld.Where(c => !ownerIds.Contains(c.ContentId) && (AccountOf(c) is not { } a || !blockedAccounts.Contains(a))).ToList();
+        // Owning a private house on this world doesn't stop an entry: a win relocates that house (patch 6.3 onwards).
         if (free.Count == 0)
         {
-            return new(EligibilityStatus.Ineligible, $"Your account already owns a private house on {plot.World}");
+            return new(EligibilityStatus.Eligible, $"Winning would move your house in {HousingInfo.Name(owners[0].District).Replace("The ", string.Empty, StringComparison.Ordinal)} here, as a relocation");
         }
 
         // Without account labels, EstateKeeper can't tell whether these characters share the owner's account.
-        return free.Any(c => AccountOf(c) is not null)
-            ? PlotEligibility.Yes
-            : new(EligibilityStatus.Unknown, "Add account labels to your characters to check the one-private-house-per-world limit");
+        return new(EligibilityStatus.Unknown, "Add account labels to your characters to tell whether a win would be a new house or a relocation");
     }
 
     private PlotEligibility CompanyEligibility(LivePlot plot)
     {
         var fcHouse = Estates.Any(e => e.Kind == EstateKind.FreeCompanyHouse);
         var wantsFc = Goals.Any(g => g.Buyer == BuyerType.FreeCompany);
-        if (fcHouse && !(Relocation(plot) is { } move && move.Estate.Kind == EstateKind.FreeCompanyHouse))
+        if (fcHouse && !wantsFc)
         {
-            return new(EligibilityStatus.Unknown, "Your Free Company already has a house, and a company can own only one");
+            return new(EligibilityStatus.Unknown, "Your Free Company already has a house, so a win would relocate it; EstateKeeper can't check membership or rank");
         }
 
         return wantsFc

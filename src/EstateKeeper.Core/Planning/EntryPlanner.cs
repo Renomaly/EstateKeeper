@@ -141,8 +141,8 @@ public static class EntryPlanner
             .GroupBy(e => (AccountKey(e.Character), e.Plot.World.ToUpperInvariant()))
             .Select(g => g.First()))
         {
-            warnings.Add($"{AccountName(entry.Character)} already owns a private house on {entry.Plot.World}, so {entry.Character.Name} can't keep a second one there. "
-                + "To move that house to a new plot, plan it as a relocation below instead.");
+            warnings.Add($"{AccountName(entry.Character)} already owns a private house on {entry.Plot.World}. If {entry.Character.Name} wins, the game relocates that house to the new plot "
+                + "(you get about 15% of the old plot's value back) rather than giving you a second one. Plan it as a relocation below to check the cost and furnishings.");
         }
 
         foreach (var shared in entries.GroupBy(e => e.Plot).Where(g => g.Count() > 1))
