@@ -309,7 +309,7 @@ public partial class OutlookTests
         Assert.Equal(OpportunityIndicators.None, lowCount.Indicators & OpportunityIndicators.Favourable);
         Assert.Null(lowCount.Badge);
         Assert.Equal("Not enough data to project yet", lowCount.Reason);
-        Assert.Equal("Current chance", lowCount.OddsLabel);
+        Assert.Equal("Chance at last reported count", lowCount.OddsLabel);
         Assert.Same(projected, Opportunities.Order([lowCount, projected], PlotSort.BestOdds)[0]);
 
         // A projection with no history and only low confidence isn't favourable either.
@@ -328,7 +328,7 @@ public partial class OutlookTests
         var a = Opportunities.Describe(live, one, null, 0, Profile());
         var b = Opportunities.Describe(live, three, null, 0, Profile());
         Assert.Equal(three.ProjectedOddsText, b.Odds);
-        Assert.Equal("Estimated final chance", b.OddsLabel);
+        Assert.Equal("Estimated winning chance", b.OddsLabel);
         Assert.True(b.Outlook!.ProjectedChance > a.Outlook!.ProjectedChance * 2.5);
     }
 

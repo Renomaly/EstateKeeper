@@ -77,7 +77,7 @@ internal sealed class SimulatorWindow : Window
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var half = (ImGui.GetContentRegionAvail().X - spacing) / 2;
         var x = ImGui.GetCursorPosX();
-        Figure("Current chance", OddsFormat.Current(now, entriesOpen: true), now, Theme.Entry, half);
+        Figure("Chance at last reported count", OddsFormat.Current(now, entriesOpen: true), now, Theme.Entry, half);
         ImGui.SameLine(x + half + spacing);
         Figure("Final scenario chance", OddsFormat.Percent(final), final, Theme.Accent, half);
 

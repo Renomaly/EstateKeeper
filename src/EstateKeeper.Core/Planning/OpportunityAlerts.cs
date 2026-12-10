@@ -258,8 +258,8 @@ public static class OpportunityAlerts
 
     private static string Summary(Opportunity o) => o.OddsLabel switch
     {
-        "Estimated final chance" => $"Estimated final chance {o.Odds}.",
-        "Current chance" => $"Current chance {o.Odds}.",
+        "Estimated winning chance" => $"Estimated winning chance {o.Odds}{(o.Outlook?.Hypothetical == false ? string.Empty : " if you enter once")}.",
+        "Chance at last reported count" => $"Chance at last reported count {o.Odds}{(o.Outlook?.Hypothetical == false ? string.Empty : " if you enter once")}.",
         _ => string.Empty,
     };
 }

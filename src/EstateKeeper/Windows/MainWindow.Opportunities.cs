@@ -325,8 +325,9 @@ internal sealed partial class MainWindow
         var lines = new List<string>();
         if (o.Outlook is { } outlook && o.Open)
         {
-            lines.Add($"Last reported entries: {outlook.ReportedText} ({outlook.UpdatedText.ToLowerInvariant()})");
-            lines.Add($"Expected final entries: {outlook.ProjectedText}");
+            lines.Add($"Last reported total entries: {outlook.ReportedText} ({outlook.UpdatedText.ToLowerInvariant()})");
+            lines.Add($"Expected competing entries: {outlook.CompetingText}");
+            lines.Add(outlook.EntriesBasis + ".");
             lines.Add($"Prediction confidence: {PlotOutlook.Label(outlook.Confidence.Level)}");
         }
 

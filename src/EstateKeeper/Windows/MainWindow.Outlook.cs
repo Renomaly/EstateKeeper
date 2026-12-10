@@ -121,7 +121,7 @@ internal sealed partial class MainWindow
     {
         var lines = new List<string>
         {
-            $"Last reported entries: {o.ReportedText} ({o.UpdatedText.ToLowerInvariant()})",
+            $"Last reported total entries: {o.ReportedText} ({o.UpdatedText.ToLowerInvariant()})",
         };
         if (!o.Count.EntriesOpen)
         {
@@ -129,9 +129,10 @@ internal sealed partial class MainWindow
             return string.Join("\n", lines);
         }
 
-        lines.Add($"Expected final entries: {o.ProjectedText}");
-        lines.Add($"Current chance: {o.CurrentOddsText}{(o.Hypothetical ? " if you enter now" : string.Empty)}");
-        lines.Add($"Estimated final chance: {o.ProjectedOddsText}");
+        lines.Add($"Expected competing entries: {o.CompetingText}");
+        lines.Add($"Chance at last reported count: {o.CurrentOddsText}");
+        lines.Add($"Estimated winning chance: {o.ProjectedOddsText}");
+        lines.Add(o.EntriesBasis + ".");
         lines.Add($"Prediction confidence: {PlotOutlook.Label(o.Confidence.Level)}");
         return string.Join("\n", lines);
     }
@@ -248,23 +249,21 @@ internal sealed partial class MainWindow
             if (o.Count.EntriesOpen)
             {
                 var reported = o.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—";
-                var others = o.Hypothetical ? "competing" : "reported";
                 Figure(0, "Estimated winning chance", o.ProjectedOddsText, Theme.Entry,
                     (o.ProjectedChance is { } overall ? $"Your chance at the close: about {OddsFormat.Percent(overall)} overall, averaged over every likely final count.\n" : string.Empty)
                     + "An estimate, not a guarantee.",
-                    o.Hypothetical ? "Assuming you enter once" : $"With your {o.OddsEntries} {(o.OddsEntries == 1 ? "entry" : "entries")}",
+                    o.EntriesBasis,
                     hero: true);
                 Figure(1, "Chance at last reported count", o.CurrentOddsText, Theme.Text,
                     (o.Hypothetical ? "Your chance if you entered now and entries closed right away." : $"Your chance with your {o.OddsEntries} entries if entries closed right now.")
                     + "\nUses the last reported count.",
-                    o.Count.Reported is { } n ? $"Based on {n} {others} {(n == 1 ? "entry" : "entries")}" : "No count reported yet");
+                    o.OthersNow is { } n ? $"Based on {n} competing {(n == 1 ? "entry" : "entries")}" : "No count reported yet");
                 ImGuiHelpers.ScaledDummy(4f);
-                Figure(0, o.Hypothetical ? "Reported competing entries" : "Reported entries", reported, stale ? Theme.Results : Theme.Text,
-                    "The count PaissaDB last had for this plot. It only changes when someone using PaissaHouse looks at the placard, so the real count can be higher."
+                Figure(0, "Last reported total entries", reported, stale ? Theme.Results : Theme.Text,
+                    "The count PaissaDB last had for this plot: everyone's entries, including any of yours it already counts. It only changes when someone using PaissaHouse looks at the placard, so the real count can be higher."
                     + (stale ? "\nThis count may be out of date." : string.Empty));
-                Figure(1, o.Hypothetical ? "Expected competing entries" : "Expected final entries", o.Projected is null ? "—" : o.ProjectedText, Theme.Text,
-                    "Where the count will probably end up when entries close. About half of lotteries finish inside this range; it is wider when less is known."
-                    + (o.Yours.Total > 0 ? $"\nIncludes your {o.Yours.Total} {(o.Yours.Total == 1 ? "entry" : "entries")}." : "\nYour own entry would be one more."));
+                Figure(1, "Expected competing entries", o.OthersAtClose is null ? "—" : o.CompetingText, Theme.Text,
+                    "Other players' entries when entries close, not counting yours. About half of lotteries finish inside this range; it is wider when less is known.");
             }
             else
             {
@@ -312,7 +311,7 @@ internal sealed partial class MainWindow
             if (o.Count.EntriesOpen && rank is not null)
             {
                 Row("Competition", rank.Text, rank.Percentile >= 67 ? Theme.Results : rank.Percentile <= 33 ? Theme.Entry : Theme.Text,
-                    $"Expected final entries compared with {rank.Compared} similar open plots on {live.World}: same size, open to the same buyers.");
+                    $"Expected competing entries compared with {rank.Compared} similar open plots on {live.World}: same size, open to the same buyers.");
             }
 
             if (o.Count.EntriesOpen)
@@ -528,7 +527,7 @@ internal sealed partial class MainWindow
 
         var counted = assumption?.Counted ?? CountedChoice.Auto;
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Already in the count?");
+        ImGui.TextColored(Theme.Muted, "Your entries included in reported count");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(170 * ImGuiHelpers.GlobalScale);
         string Name(CountedChoice c) => c switch

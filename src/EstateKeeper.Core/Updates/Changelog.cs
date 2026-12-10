@@ -49,6 +49,7 @@ public static class Changelog
             "If EstateKeeper can't save (a full disk, or the file open in another program), you now get a warning straight away, a red banner in the window with a Try again button, and a message when saving works again. It keeps retrying every minute.",
             "Predictions are worked out in the background from the start, so opening EstateKeeper never pauses the game. A short note shows while they're being prepared.",
             "A quick setup when you first use EstateKeeper: say whether you're looking for a house, own one, manage a Free Company house or want to relocate, and the Overview and alerts are set up to match. Run it again any time from Settings.",
+            "Clearer plot cards: your estimated winning chance comes first, with what it assumes about your entries (\"Assuming you enter once\" until you have some), and eligibility and budget are shown up front. Expected competing entries never include your own.",
         ]),
         new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
         [
