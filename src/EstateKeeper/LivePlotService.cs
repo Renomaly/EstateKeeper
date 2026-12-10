@@ -50,6 +50,13 @@ internal sealed class LivePlotService : IDisposable
     private DateTimeOffset lastFlush = DateTimeOffset.MinValue;
     private bool gaveUp;
 
+    // PaissaDB sends {"type": "ping"} every minute or so; its README says a client that hears no ping for over 120 s
+    // should reconnect. A little slack is allowed, then the silent connection is dropped and reconnected like any other
+    // unexpected disconnect (sleep, network change).
+    private static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(150);
+
+    private long lastMessageTicks;
+
     public LivePlotService(Plugin plugin)
     {
         this.plugin = plugin;
@@ -131,6 +138,14 @@ internal sealed class LivePlotService : IDisposable
         }
 
         DrainEvents(now);
+
+        if (socketState == 2 && now.UtcTicks - Interlocked.Read(ref lastMessageTicks) > SilenceLimit.Ticks)
+        {
+            // No ping for minutes: the connection is dead. Dropping it counts as an unexpected disconnect.
+            Plugin.Log.Warning("PaissaDB connection went silent; reconnecting.");
+            Interlocked.Exchange(ref lastMessageTicks, now.UtcTicks);
+            session?.Cancel();
+        }
 
         if (socketState == 2)
         {
@@ -230,6 +245,7 @@ internal sealed class LivePlotService : IDisposable
             await socket.ConnectAsync(SocketUri, token).ConfigureAwait(false);
             if (mine == Volatile.Read(ref generation))
             {
+                Interlocked.Exchange(ref lastMessageTicks, DateTimeOffset.UtcNow.UtcTicks);
                 socketState = 2;
             }
 
@@ -238,6 +254,7 @@ internal sealed class LivePlotService : IDisposable
             while (!token.IsCancellationRequested && socket.State == WebSocketState.Open)
             {
                 var result = await socket.ReceiveAsync(buffer, token).ConfigureAwait(false);
+                Interlocked.Exchange(ref lastMessageTicks, DateTimeOffset.UtcNow.UtcTicks);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
                     // 1012 means the server is restarting: reconnect. Any other clean close (including PaissaDB's daily
