@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/EstateKeeper.Collector/EstateKeeper.Collector.csproj" />
     <Project Path="src/EstateKeeper.Core/EstateKeeper.Core.csproj" />
     <Project Path="src/EstateKeeper/EstateKeeper.csproj">
       <Platform Project="x64" />

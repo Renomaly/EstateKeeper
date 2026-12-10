@@ -1,0 +1,50 @@
+# EstateKeeper collector
+
+One always-on PaissaDB websocket connection that records every lottery entry count PaissaDB sends, with PaissaDB's own
+scan time, so EstateKeeper can later ship real growth curves. PaissaDB's maintainer approved this single client as long
+as it respects rate limits (it waits out any 429, backs off on failures, and reconnects after PaissaDB's daily close).
+
+- `src/EstateKeeper.Collector`: the program. Writes `counts-YYYY-MM-DD.csv` (UTC day) to its data folder.
+- `push-data.sh`: run daily at about 00:20 UTC; gzips finished days into `counts/YYYY/` in the private data repo.
+- `setup.sh`: installs everything on a fresh Ubuntu 24.04 server. Run it again any time to update.
+
+Nothing is published: counts go only to the private `Renomaly/EstateKeeper-Data` repo.
+
+## Setting it up
+
+1. **Server.** Create the smallest Ubuntu 24.04 server your provider offers (1 CPU and 1 GB of memory is plenty).
+2. **Data repo.** On GitHub, create a new **private** repository `Renomaly/EstateKeeper-Data`. It can be empty.
+3. **Two tokens.** GitHub > Settings > Developer settings > Fine-grained tokens > Generate new token, twice.
+   Resource owner Renomaly, "Only select repositories", expiry up to a year:
+   - `EstateKeeper collector read`: repository `EstateKeeper`, permission Contents: **Read-only**.
+   - `EstateKeeper collector data`: repository `EstateKeeper-Data`, permission Contents: **Read and write**.
+
+   The server can read the plugin source but can never change it, and can only write to the data repo.
+4. **Run the setup.** Sign in to the server over SSH and paste:
+
+   ```bash
+   read -rsp "Read-only token: " T; echo
+   curl -fsSL -H "Authorization: Bearer $T" -H "Accept: application/vnd.github.raw+json" \
+     https://api.github.com/repos/Renomaly/EstateKeeper/contents/collector/setup.sh -o setup.sh
+   unset T
+   sudo bash setup.sh
+   ```
+
+   It asks for both tokens (typing is hidden), installs .NET 10, builds the collector and starts it.
+
+## Day to day
+
+| What | Command |
+| --- | --- |
+| Watch it live | `sudo journalctl -u estatekeeper-collector -f` |
+| Is it running? | `systemctl status estatekeeper-collector` |
+| Upload finished days now | `sudo systemctl start estatekeeper-push` |
+| Update to the latest code | `sudo bash setup.sh` |
+| New tokens (after expiry) | `sudo bash setup.sh --tokens` |
+
+## File format
+
+`received_at,scanned_at,world_id,world,district_id,ward,plot,size,purchase_system,price,lotto_phase,lotto_phase_until,lotto_entries`
+
+Times are UNIX seconds. Ward and plot are 0-indexed, exactly as PaissaDB sends them. Only lottery plots with an entry
+count are recorded.
