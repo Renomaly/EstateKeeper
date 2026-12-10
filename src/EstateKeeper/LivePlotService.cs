@@ -280,10 +280,10 @@ internal sealed class LivePlotService : IDisposable
                 continue;
             }
 
-            // Every install already receives every world's changes. Final counts (seen during the results period)
-            // from other worlds on the same data centres are kept too, so the odds can learn from far more plots
-            // without asking PaissaDB for anything more. Only final counts: running counts stay limited to watched worlds.
-            if (PaissaFeed.Read(json, id => plugin.Worlds.NameOf((uint)id)) is { Sold: false, Plot: { IsLottery: true, Phase: LottoPhase.Results, Entries: not null } plot })
+            // Every install already receives every world's changes. Counts from other worlds on the same data centres
+            // are kept too (running counts during entries, for learning how bidding grows, and final counts during
+            // results), so the odds learn from far more plots without asking PaissaDB for anything more.
+            if (PaissaFeed.Read(json, id => plugin.Worlds.NameOf((uint)id)) is { Sold: false, Plot: { IsLottery: true, Phase: LottoPhase.Entry or LottoPhase.Results, Entries: not null } plot })
             {
                 neighbourCentres ??= plugin.Configuration.WatchedWorlds.Select(plugin.Worlds.DataCenterOf).Where(d => d.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 if (neighbourCentres.Contains(plugin.Worlds.DataCenterOf(plot.World)))
@@ -400,7 +400,10 @@ internal sealed class LivePlotService : IDisposable
         }
 
         var projection = plugin.Store.Projection(now);
-        foreach (var seen in report.Accepted.Where(o => o.Phase == ObservedPhase.Entry && o.CycleStart == current.EntryStartsAt && o.IsUsable))
+        // Only plots on watched worlds: other worlds' counts train the model but aren't shown, so nothing to check later.
+        var watched = plugin.Configuration.WatchedWorlds;
+        foreach (var seen in report.Accepted.Where(o => o.Phase == ObservedPhase.Entry && o.CycleStart == current.EntryStartsAt && o.IsUsable
+            && watched.Contains(o.World, StringComparer.OrdinalIgnoreCase)))
         {
             var progress = EntryProjection.Progress(current, seen.ObservedAt);
             var traits = new PlotTraits(seen.World, seen.District, seen.Ward, seen.Plot, seen.Size, seen.Personal ?? false, seen.FreeCompany ?? false, seen.Price);
