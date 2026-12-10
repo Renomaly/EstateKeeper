@@ -560,17 +560,28 @@ internal sealed partial class MainWindow
 
             SectionDivider();
 
-            // 3. Prediction reliability: how far to trust the numbers.
+            // 3. Prediction reliability: how far to trust the numbers, in plain words. Accuracy only once it's measured.
             if (Section($"reliability-{key}", "Prediction reliability", $"{PlotOutlook.Label(o.Confidence.Level)} confidence", ConfidenceColour(o.Confidence.Level)))
             {
+                foreach (var row in PredictionReliability.For(o, plugin.Store.Projection(now)?.Performance))
+                {
+                    Row(row.Label, row.Value, row.Tone switch
+                    {
+                        ReliabilityTone.Good => Theme.Good,
+                        ReliabilityTone.Caution => Theme.Caution,
+                        _ => Theme.Muted,
+                    }, row.Tip);
+                }
+
                 if (o.Count.EntriesOpen)
                 {
                     Row("Based on", o.BasisCount ?? "Current lottery activity", Theme.Text, o.Basis + (o.Notes.Count > 0 ? "\n" + string.Join("\n", o.Notes) : string.Empty));
                 }
 
+                ImGuiHelpers.ScaledDummy(2f);
+                ImGui.Separator();
                 ImGui.PushTextWrapPos(0);
-                ImGui.TextColored(Theme.Muted, "Accuracy so far: " + PlotInsights.AccuracySummary(plugin.Store.Projection(now)?.Performance, o.OthersAtClose?.HoursLeft));
-                ImGui.TextColored(Theme.Faint, "Predictions are estimates, not guarantees.");
+                ImGui.TextColored(Theme.Faint, PredictionReliability.Footnote);
                 ImGui.PopTextWrapPos();
             }
 
