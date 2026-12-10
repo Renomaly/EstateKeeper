@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using EstateKeeper.Core.Dashboard;
 
@@ -25,8 +26,9 @@ internal sealed class SetupWindow : Window
         : base("Set up EstateKeeper##ek-setup", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoDocking)
     {
         this.plugin = plugin;
-        Size = new Vector2(500, 470);
+        Size = new Vector2(520, 520);
         SizeCondition = ImGuiCond.Appearing;
+        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(420, 320) };
         BgAlpha = 0.98f;
     }
 
@@ -62,24 +64,55 @@ internal sealed class SetupWindow : Window
         }
     }
 
+    public override void OnOpen()
+    {
+        // Centre it over the game window.
+        var viewport = ImGui.GetMainViewport();
+        Position = viewport.Pos + (viewport.Size / 2) - (new Vector2(520, 520) * ImGuiHelpers.GlobalScale / 2);
+        PositionCondition = ImGuiCond.Appearing;
+    }
+
     public override void Draw()
     {
         using var content = Theme.PushContent();
-        ImGui.PushTextWrapPos(0);
+        var plan = page == 1 ? SetupPlan.For(Answers, plugin.Store.Data.Budgets.Count > 0) : null;
+
+        // The page scrolls; its buttons stay pinned to the bottom so they're visible at any window size or UI scale.
+        var footer = ImGui.GetFrameHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y;
+        using (var body = ImRaii.Child("##setup-body", new Vector2(0, -footer)))
+        {
+            if (body)
+            {
+                ImGui.PushTextWrapPos(0);
+                switch (page)
+                {
+                    case 0:
+                        DrawQuestions();
+                        break;
+                    case 1:
+                        DrawReview(plan!);
+                        break;
+                    default:
+                        DrawDone();
+                        break;
+                }
+
+                ImGui.PopTextWrapPos();
+            }
+        }
+
         switch (page)
         {
             case 0:
-                DrawQuestions();
+                DrawQuestionsButtons();
                 break;
             case 1:
-                DrawReview();
+                DrawReviewButtons(plan!);
                 break;
             default:
-                DrawDone();
+                DrawDoneButtons();
                 break;
         }
-
-        ImGui.PopTextWrapPos();
     }
 
     private SetupAnswers Answers => new(looking, owns, fc, relocating);
@@ -95,7 +128,12 @@ internal sealed class SetupWindow : Window
         Choice("I manage a Free Company house", "The company house's demolition timer, counting visits by any of your characters in the company.", ref fc);
         Choice("I want to relocate", "Finding a better plot for a home you already have, with the relocation refund worked out.", ref relocating);
 
-        ImGuiHelpers.ScaledDummy(8f);
+        ImGuiHelpers.ScaledDummy(4f);
+        ImGui.TextColored(Theme.Faint, "You can run this again from Settings.");
+    }
+
+    private void DrawQuestionsButtons()
+    {
         if (Widgets.PrimaryButton("Next"))
         {
             page = 1;
@@ -106,9 +144,6 @@ internal sealed class SetupWindow : Window
         {
             IsOpen = false;
         }
-
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Faint, "You can run this again from Settings.");
     }
 
     private static void Choice(string label, string detail, ref bool value)
@@ -120,9 +155,8 @@ internal sealed class SetupWindow : Window
         ImGuiHelpers.ScaledDummy(3f);
     }
 
-    private void DrawReview()
+    private void DrawReview(SetupPlan plan)
     {
-        var plan = SetupPlan.For(Answers, plugin.Store.Data.Budgets.Count > 0);
         ImGui.TextColored(Theme.Text, "Here's what EstateKeeper will set up");
         ImGuiHelpers.ScaledDummy(4f);
         foreach (var line in plan.Summary)
@@ -140,7 +174,10 @@ internal sealed class SetupWindow : Window
 
         ImGuiHelpers.ScaledDummy(6f);
         ImGui.TextColored(Theme.Faint, "This replaces your current Overview layout and these alert switches. Everything else stays as it is, and you can change any of it later.");
-        ImGuiHelpers.ScaledDummy(6f);
+    }
+
+    private void DrawReviewButtons(SetupPlan plan)
+    {
         if (Widgets.PrimaryButton("Set it up"))
         {
             Apply(plan);
@@ -210,11 +247,17 @@ internal sealed class SetupWindow : Window
     {
         ImGui.TextColored(Theme.Entry, "All set");
         ImGui.TextColored(Theme.Muted, "Your Overview and alerts are ready. Use Customize on the Overview or Settings > Alerts to fine-tune them.");
-        ImGuiHelpers.ScaledDummy(6f);
-
         if (applied?.SuggestGoal == true)
         {
+            ImGuiHelpers.ScaledDummy(6f);
             ImGui.TextColored(Theme.Muted, "Next, add a housing goal (size, districts, budget) so recommendations, odds and the entry planner fit what you're after.");
+        }
+    }
+
+    private void DrawDoneButtons()
+    {
+        if (applied?.SuggestGoal == true)
+        {
             if (Widgets.PrimaryButton("Add a housing goal"))
             {
                 plugin.OpenMain(NavTarget.Open(MainTab.Planner));
