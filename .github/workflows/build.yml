@@ -33,6 +33,8 @@ jobs:
           dotnet-version: 10.0.x
       - name: Test
         run: dotnet test tests/EstateKeeper.Core.Tests --configuration Release
+      - name: Build the collector
+        run: dotnet build src/EstateKeeper.Collector --configuration Release
 
   plugin:
     name: Plugin build

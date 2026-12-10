@@ -1,0 +1,317 @@
+// EstateKeeper collector: keeps one websocket connection to PaissaDB and writes every lottery entry count it hears,
+// with PaissaDB's scan time, to one CSV file per UTC day. A daily job (collector/push-data.sh) uploads finished days.
+//
+// Approved by PaissaDB's maintainer (one connection, reconnecting after the daily close, as long as rate limits are
+// respected). It sends nothing but the websocket connection and one GET /worlds for world names at start.
+//
+// Usage: EstateKeeper.Collector [data folder]
+using System.Net;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using EstateKeeper.Core.Collector;
+using EstateKeeper.Core.Live;
+
+var dataDir = Path.GetFullPath(args.Length > 0 ? args[0] : "data");
+Directory.CreateDirectory(dataDir);
+
+var version = typeof(CountRecord).Assembly.GetName().Version?.ToString(3) ?? "1.0.0";
+var userAgent = $"EstateKeeper-Collector/{version} (+https://github.com/Renomaly/EstateKeeper)";
+var socketUri = new Uri("wss://paissadb.zhu.codes/ws");
+
+using var stop = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    stop.Cancel();
+};
+AppDomain.CurrentDomain.ProcessExit += (_, _) => stop.Cancel();
+
+using var http = new HttpClient { BaseAddress = new Uri("https://paissadb.zhu.codes/"), Timeout = TimeSpan.FromSeconds(30) };
+http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+
+var names = new WorldNames(Path.Combine(dataDir, "worlds.json"));
+await names.LoadAsync(http, stop.Token).ConfigureAwait(false);
+using var writer = new DailyWriter(dataDir);
+
+Log($"Collector {version} started; writing to {dataDir}");
+var failures = 0;
+while (!stop.IsCancellationRequested)
+{
+    var started = DateTimeOffset.UtcNow;
+    var (end, retryAfter, received) = await RunConnection(stop.Token).ConfigureAwait(false);
+    if (stop.IsCancellationRequested)
+    {
+        break;
+    }
+
+    failures = DateTimeOffset.UtcNow - started >= ReconnectPolicy.HealthyAfter ? 1 : failures + 1;
+    var wait = ReconnectPolicy.Delay(end, failures, retryAfter, Random.Shared.NextDouble());
+    Log($"Connection ended ({end}) after {(DateTimeOffset.UtcNow - started).TotalMinutes:0} min and {received} counts; reconnecting in {wait.TotalSeconds:0} s");
+
+    // World names that were missing at start are fetched again at most once an hour, never in a rate-limit wait.
+    if (end != ConnectionEnd.RateLimited)
+    {
+        await names.RefreshIfMissingAsync(http, stop.Token).ConfigureAwait(false);
+    }
+
+    try
+    {
+        await Task.Delay(wait, stop.Token).ConfigureAwait(false);
+    }
+    catch (OperationCanceledException)
+    {
+        break;
+    }
+}
+
+writer.Flush();
+Log("Collector stopped");
+return 0;
+
+async Task<(ConnectionEnd End, TimeSpan? RetryAfter, int Received)> RunConnection(CancellationToken token)
+{
+    using var socket = new ClientWebSocket();
+    socket.Options.CollectHttpResponseDetails = true;
+    socket.Options.SetRequestHeader("User-Agent", userAgent);
+    socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
+    using var connection = CancellationTokenSource.CreateLinkedTokenSource(token);
+    var lastMessage = DateTimeOffset.UtcNow;
+    var silent = false;
+    var received = 0;
+
+    // PaissaDB pings about once a minute; its README says to reconnect after more than 120 s without one.
+    using var watchdog = new Timer(
+        _ =>
+        {
+            if (DateTimeOffset.UtcNow - lastMessage > TimeSpan.FromSeconds(150) && !connection.IsCancellationRequested)
+            {
+                silent = true;
+                connection.Cancel();
+            }
+        },
+        null,
+        TimeSpan.FromSeconds(15),
+        TimeSpan.FromSeconds(15));
+
+    try
+    {
+        await socket.ConnectAsync(socketUri, connection.Token).ConfigureAwait(false);
+        lastMessage = DateTimeOffset.UtcNow;
+        Log("Connected to PaissaDB");
+
+        var buffer = new byte[16 * 1024];
+        using var message = new MemoryStream();
+        while (socket.State == WebSocketState.Open)
+        {
+            var result = await socket.ReceiveAsync(buffer, connection.Token).ConfigureAwait(false);
+            lastMessage = DateTimeOffset.UtcNow;
+            if (result.MessageType == WebSocketMessageType.Close)
+            {
+                return (result.CloseStatus == (WebSocketCloseStatus)1012 ? ConnectionEnd.Restarting : ConnectionEnd.Closed, null, received);
+            }
+
+            message.Write(buffer, 0, result.Count);
+            if (message.Length > 1 << 20)
+            {
+                message.SetLength(0);
+                continue;
+            }
+
+            if (!result.EndOfMessage)
+            {
+                continue;
+            }
+
+            if (result.MessageType == WebSocketMessageType.Text && Record(Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length)))
+            {
+                received++;
+            }
+
+            message.SetLength(0);
+        }
+
+        return (ConnectionEnd.Closed, null, received);
+    }
+    catch (OperationCanceledException) when (!token.IsCancellationRequested)
+    {
+        return (silent ? ConnectionEnd.Silent : ConnectionEnd.Failed, null, received);
+    }
+    catch (OperationCanceledException)
+    {
+        return (ConnectionEnd.Closed, null, received);
+    }
+    catch (Exception ex) when (ex is WebSocketException or HttpRequestException or IOException)
+    {
+        if (socket.HttpStatusCode == HttpStatusCode.TooManyRequests)
+        {
+            string? retry = null;
+            if (socket.HttpResponseHeaders?.TryGetValue("Retry-After", out var values) == true)
+            {
+                retry = values.FirstOrDefault();
+            }
+
+            return (ConnectionEnd.RateLimited, RetryAfter(retry), received);
+        }
+
+        Log($"Connection error: {ex.GetType().Name}: {ex.Message}");
+        return (ConnectionEnd.Failed, null, received);
+    }
+}
+
+bool Record(string json)
+{
+    try
+    {
+        var (type, plot) = PaissaJson.ParseMessage(json);
+        if (type is not ("plot_open" or "plot_update") || plot is null)
+        {
+            return false;
+        }
+
+        if (CountRecord.From(plot, names.NameOf(plot.WorldId), DateTimeOffset.UtcNow) is not { } record)
+        {
+            return false;
+        }
+
+        writer.Write(record);
+        return true;
+    }
+    catch (JsonException ex)
+    {
+        Log($"Skipped a message PaissaDB sent that couldn't be read: {ex.Message}");
+        return false;
+    }
+}
+
+static TimeSpan? RetryAfter(string? value) =>
+    value is null ? null
+        : int.TryParse(value, out var seconds) ? TimeSpan.FromSeconds(seconds)
+        : DateTimeOffset.TryParse(value, out var at) ? at - DateTimeOffset.UtcNow
+        : null;
+
+static void Log(string text) => Console.WriteLine($"{DateTimeOffset.UtcNow:u} {text}");
+
+/// <summary>World names by PaissaDB id, from <c>GET /worlds</c>, cached on disk so a restart needs no request.</summary>
+internal sealed class WorldNames(string cachePath)
+{
+    private Dictionary<int, string> names = new();
+    private DateTimeOffset lastTry = DateTimeOffset.MinValue;
+    private bool missing;
+
+    public string NameOf(int id)
+    {
+        if (names.TryGetValue(id, out var name))
+        {
+            return name;
+        }
+
+        missing = true;
+        return $"#{id}";
+    }
+
+    public async Task LoadAsync(HttpClient http, CancellationToken token)
+    {
+        if (File.Exists(cachePath))
+        {
+            try
+            {
+                names = Parse(await File.ReadAllTextAsync(cachePath, token).ConfigureAwait(false));
+            }
+            catch (JsonException)
+            {
+                names = new();
+            }
+        }
+
+        if (names.Count == 0)
+        {
+            await FetchAsync(http, token).ConfigureAwait(false);
+        }
+    }
+
+    public async Task RefreshIfMissingAsync(HttpClient http, CancellationToken token)
+    {
+        if (missing && DateTimeOffset.UtcNow - lastTry > TimeSpan.FromHours(1))
+        {
+            await FetchAsync(http, token).ConfigureAwait(false);
+        }
+    }
+
+    private async Task FetchAsync(HttpClient http, CancellationToken token)
+    {
+        lastTry = DateTimeOffset.UtcNow;
+        try
+        {
+            using var response = await http.GetAsync("worlds", token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                Console.WriteLine($"{DateTimeOffset.UtcNow:u} World list request answered {(int)response.StatusCode}; using world ids for now");
+                return;
+            }
+
+            var json = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+            var fetched = Parse(json);
+            if (fetched.Count > 0)
+            {
+                names = fetched;
+                missing = false;
+                await File.WriteAllTextAsync(cachePath, json, token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or IOException)
+        {
+            Console.WriteLine($"{DateTimeOffset.UtcNow:u} Couldn't load the world list ({ex.GetType().Name}); using world ids for now");
+        }
+    }
+
+    private static Dictionary<int, string> Parse(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var result = new Dictionary<int, string>();
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        foreach (var world in document.RootElement.EnumerateArray())
+        {
+            if (world.TryGetProperty("id", out var id) && id.TryGetInt32(out var number)
+                && world.TryGetProperty("name", out var name) && name.GetString() is { Length: > 0 } text)
+            {
+                result[number] = text;
+            }
+        }
+
+        return result;
+    }
+}
+
+/// <summary>Appends records to one CSV file per UTC day, writing the header to each new file. Every line is flushed.</summary>
+internal sealed class DailyWriter(string folder) : IDisposable
+{
+    private StreamWriter? current;
+    private string? currentName;
+
+    public void Write(CountRecord record)
+    {
+        if (record.FileName != currentName)
+        {
+            current?.Dispose();
+            var path = Path.Combine(folder, record.FileName);
+            var isNew = !File.Exists(path) || new FileInfo(path).Length == 0;
+            current = new StreamWriter(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+            currentName = record.FileName;
+            if (isNew)
+            {
+                current.WriteLine(CountRecord.Header);
+            }
+        }
+
+        current!.WriteLine(record.ToCsv());
+    }
+
+    public void Flush() => current?.Flush();
+
+    public void Dispose() => current?.Dispose();
+}
