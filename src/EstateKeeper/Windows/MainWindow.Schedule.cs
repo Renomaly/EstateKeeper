@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(copyLabel);
+            Widgets.Tooltip(copyLabel);
         }
 
         var spacing = 4 * ImGuiHelpers.GlobalScale;

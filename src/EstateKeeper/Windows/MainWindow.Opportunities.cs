@@ -63,7 +63,7 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip((showPlotFilter ? "Hide" : "Change") + " filters and sorting.\n\n" + Opportunities.SortHelp(filter.Sort));
+            Widgets.Tooltip((showPlotFilter ? "Hide" : "Change") + " filters and sorting.\n\n" + Opportunities.SortHelp(filter.Sort));
         }
 
         if (clicked)
@@ -168,7 +168,7 @@ internal sealed partial class MainWindow
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip($"{goal.Size} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
+                Widgets.Tooltip($"{goal.Size} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
             }
         }
     }
@@ -202,7 +202,7 @@ internal sealed partial class MainWindow
             Widgets.Pill(badge.Text, badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone));
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(BadgeHelp(o));
+                Widgets.Tooltip(BadgeHelp(o));
             }
         }
         else if (isNew)
@@ -259,7 +259,7 @@ internal sealed partial class MainWindow
 
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip(o.Outlook!.Freshness == CountFreshness.Stale ? "The entry count is out of date, so this chance is likely a best case." : "Low prediction confidence: treat this chance as a rough guide.");
+                    Widgets.Tooltip(o.Outlook!.Freshness == CountFreshness.Stale ? "The entry count is out of date, so this chance is likely a best case." : "Low prediction confidence: treat this chance as a rough guide.");
                 }
 
                 ImGui.SameLine();
@@ -295,13 +295,13 @@ internal sealed partial class MainWindow
         ImGui.PopStyleColor(2);
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
+            Widgets.Tooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
         }
 
         if (leftHovered || oddsHovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip(RowTooltip(o));
+            Widgets.Tooltip(RowTooltip(o));
         }
 
         if ((leftClicked || oddsClicked) && o.Outlook is not null)

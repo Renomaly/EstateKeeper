@@ -119,7 +119,7 @@ internal sealed partial class MainWindow : Window
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Settings");
+            Widgets.Tooltip("Settings");
         }
 
         var worlds = plugin.Configuration.WatchedWorlds;

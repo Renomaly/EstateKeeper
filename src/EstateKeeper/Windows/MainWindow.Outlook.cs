@@ -103,7 +103,7 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip(SummaryTooltip(outlook) + (open ? "\n\nClick to close the details window." : "\n\nClick to open details in their own window."));
+            Widgets.Tooltip(SummaryTooltip(outlook) + (open ? "\n\nClick to close the details window." : "\n\nClick to open details in their own window."));
         }
 
         if (clicked)
@@ -332,7 +332,7 @@ internal sealed partial class MainWindow
             ImGui.PopStyleColor(2);
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
+                Widgets.Tooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
             }
 
             ImGuiHelpers.ScaledDummy(4f);
@@ -380,7 +380,7 @@ internal sealed partial class MainWindow
                 ImGui.EndGroup();
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip(tip);
+                    Widgets.Tooltip(tip);
                 }
             }
 
@@ -443,7 +443,7 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(colour, value);
                 if (tip is not null && ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip(tip);
+                    Widgets.Tooltip(tip);
                 }
             }
 
@@ -474,7 +474,7 @@ internal sealed partial class MainWindow
 
             if (!stale)
             {
-                Row("Scanned", o.AgoText, Theme.Muted, "When this plot's entry count was last scanned. Counts only change when someone using PaissaHouse looks at the placard.");
+                Row("Scanned", o.AgoText, Theme.Muted, "When the entry count was last scanned. It only changes when a PaissaHouse user opens the placard.");
             }
 
             // One callout: a stale count first, then a late surge warning, otherwise the key insight.
@@ -530,7 +530,7 @@ internal sealed partial class MainWindow
 
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip("Try what-ifs: more of your entries, a late rush, or spreading your entries over several plots.");
+                    Widgets.Tooltip("Try what-ifs: more of your entries, a late rush, or spreading your entries over several plots.");
                 }
             }
 
@@ -580,7 +580,7 @@ internal sealed partial class MainWindow
                     ImGui.TextColored(Theme.Text, text);
                     if (tip is not null && ImGui.IsItemHovered())
                     {
-                        ImGui.SetTooltip(tip);
+                        Widgets.Tooltip(tip);
                     }
                 }
 
@@ -815,7 +815,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("\"Work it out\" counts an entry as included when the count was reported after you recorded the entry.");
+            Widgets.Tooltip("\"Work it out\" counts an entry as included when the count was reported after you recorded the entry.");
         }
 
         if (changed)
@@ -919,7 +919,7 @@ internal sealed partial class MainWindow
             if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                ImGui.SetTooltip(selected ? tip + "\nClick to close." : tip);
+                Widgets.Tooltip(selected ? tip + "\nClick to close." : tip);
             }
 
             var colour = selected ? Theme.Accent : hovered ? Theme.Text : Theme.Muted;

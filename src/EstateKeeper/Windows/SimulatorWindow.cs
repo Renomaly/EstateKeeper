@@ -223,7 +223,7 @@ internal sealed class SimulatorWindow : Window
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip("Keeps the planned entries on this plot's card so its odds include them. Your submitted entries are never changed here.");
+                Widgets.Tooltip("Keeps the planned entries on this plot's card so its odds include them. Your submitted entries are never changed here.");
             }
 
             if (saved is not null)
