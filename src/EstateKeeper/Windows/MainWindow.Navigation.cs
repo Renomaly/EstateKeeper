@@ -116,9 +116,21 @@ internal sealed partial class MainWindow
     private static (Vector2 Start, float Width) RowStart() => (ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
 
     /// <summary>Ends a clickable row started with <see cref="RowStart"/>. Returns true when it was clicked.</summary>
+    /// <remarks>
+    /// The area runs from the row's first line to the bottom of its last item (whichever is lower: the cursor or the
+    /// last item drawn), with even padding all round, so every line of a multi-line row is covered.
+    /// </remarks>
     private static bool RowClicked((Vector2 Start, float Width) row, string tooltip)
     {
-        var end = new Vector2(row.Start.X + row.Width, ImGui.GetCursorScreenPos().Y - ImGui.GetStyle().ItemSpacing.Y);
-        return ClickArea(row.Start, end, tooltip);
+        // Half the gap between rows above and below, so neighbouring rows never overlap; a little more at the sides.
+        var spacing = ImGui.GetStyle().ItemSpacing.Y;
+        var vertical = Math.Min(RowPadding, spacing / 2);
+        var bottom = Math.Max(ImGui.GetCursorScreenPos().Y - spacing, ImGui.GetItemRectMax().Y);
+        var min = new Vector2(row.Start.X - RowPadding, row.Start.Y - vertical);
+        var max = new Vector2(row.Start.X + row.Width + RowPadding, bottom + vertical);
+        return ClickArea(min, max, tooltip);
     }
+
+    /// <summary>The padding at the sides of a clickable row's highlight (and at most this above and below).</summary>
+    private static float RowPadding => 5 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
 }
