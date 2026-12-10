@@ -198,6 +198,19 @@ internal sealed partial class ConfigWindow : Window
             ImGui.PopStyleVar();
             ImGui.PopStyleColor(4);
         }
+
+        ImGuiHelpers.ScaledDummy(12f);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+        if (ImGui.Button("Run setup again", new Vector2(width, ImGui.GetFrameHeight() * 1.2f)))
+        {
+            plugin.Setup.Open();
+        }
+
+        ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Answer a few questions and EstateKeeper sets up the Overview and alerts to match.");
+        }
     }
 
     private void DrawAlerts()

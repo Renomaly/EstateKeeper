@@ -101,6 +101,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether to warn at 30, 40 and 44 days without a visit.</summary>
     public bool DemolitionWarnings { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether the first-time setup wizard was finished or dismissed.</summary>
+    public bool SetupDone { get; set; }
+
     /// <summary>Gets or sets how many lottery cycles the Schedule tab shows (2 to 8).</summary>
     public int ScheduleCycles { get; set; } = 3;
 

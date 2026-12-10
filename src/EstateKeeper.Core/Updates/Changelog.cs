@@ -48,6 +48,7 @@ public static class Changelog
             "Chances never round up to 100% any more. Very likely wins show \">99%\", a plot nobody else has entered shows \"Currently uncontested\" while entries are open, and 100% only appears once entries have closed with you as the only entrant.",
             "If EstateKeeper can't save (a full disk, or the file open in another program), you now get a warning straight away, a red banner in the window with a Try again button, and a message when saving works again. It keeps retrying every minute.",
             "Predictions are worked out in the background from the start, so opening EstateKeeper never pauses the game. A short note shows while they're being prepared.",
+            "A quick setup when you first use EstateKeeper: say whether you're looking for a house, own one, manage a Free Company house or want to relocate, and the Overview and alerts are set up to match. Run it again any time from Settings.",
         ]),
         new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
         [

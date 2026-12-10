@@ -20,6 +20,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ConfigWindow configWindow;
     private readonly WhatsNewWindow whatsNew;
     private readonly SimulatorWindow simulator;
+    private readonly SetupWindow setup;
+    private bool setupOffered;
     private readonly PlacardPrompt placardPrompt;
     private readonly DeadlineNotifier notifier;
     private readonly HousingCapture capture = new();
@@ -66,6 +68,8 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(whatsNew);
         simulator = new SimulatorWindow(this);
         windowSystem.AddWindow(simulator);
+        setup = new SetupWindow(this);
+        windowSystem.AddWindow(setup);
         if (Configuration.SeenRelease is null)
         {
             // Someone updating from before the changelog existed sees the latest update; a new install doesn't.
@@ -147,6 +151,12 @@ public sealed class Plugin : IDalamudPlugin
     internal void SaveConfiguration() => PluginInterface.SavePluginConfig(Configuration);
 
     internal void ToggleMainUi() => mainWindow.Toggle();
+
+    /// <summary>Gets the first-time setup wizard.</summary>
+    internal SetupWindow Setup => setup;
+
+    /// <summary>Opens the main window at a target.</summary>
+    internal void OpenMain(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
 
     /// <summary>Gets the lottery entry simulator.</summary>
     internal SimulatorWindow Simulator => simulator;
@@ -258,6 +268,13 @@ public sealed class Plugin : IDalamudPlugin
     {
         var now = DateTimeOffset.UtcNow;
         ObserveCurrentCharacter(now);
+        if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
+        {
+            // First use: offer the setup wizard once per session until it's finished or closed.
+            setupOffered = true;
+            setup.Open();
+        }
+
         if (ClientState.IsLoggedIn)
         {
             notifier.Tick(now);
