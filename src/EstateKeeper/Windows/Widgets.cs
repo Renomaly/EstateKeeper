@@ -304,6 +304,17 @@ internal static class Widgets
         }
     }
 
+    /// <summary>
+    /// Shows a tooltip that wraps at a readable width instead of one long line.
+    /// </summary>
+    public static void Tooltip(string? text)
+    {
+        using var tooltip = ImRaii.Tooltip();
+        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 22f);
+        ImGui.TextUnformatted(text ?? string.Empty);
+        ImGui.PopTextWrapPos();
+    }
+
     /// <summary>Space between a card's edge and its content.</summary>
     public static Vector2 CardPadding => new Vector2(16, 14) * Scale;
 
@@ -353,7 +364,7 @@ internal static class Widgets
         ImGui.Dummy(new Vector2(size, size));
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(HousingInfo.Name(district));
+            Widgets.Tooltip(HousingInfo.Name(district));
         }
     }
 

@@ -303,7 +303,7 @@ internal sealed partial class ConfigWindow
         ImGui.TextColored(Theme.Text, value);
         if (tip is not null && ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(tip);
+            Widgets.Tooltip(tip);
         }
     }
 
@@ -349,7 +349,7 @@ internal sealed partial class ConfigWindow
     {
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(text);
+            Widgets.Tooltip(text);
         }
     }
 

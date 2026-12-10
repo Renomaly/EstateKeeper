@@ -209,7 +209,7 @@ internal sealed partial class ConfigWindow : Window
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Answer a few questions and EstateKeeper sets up the Overview and alerts to match.");
+            Widgets.Tooltip("Answer a few questions and EstateKeeper sets up the Overview and alerts to match.");
         }
     }
 
@@ -469,7 +469,7 @@ internal sealed partial class ConfigWindow : Window
             ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip($"Stop watching {world}");
+                Widgets.Tooltip($"Stop watching {world}");
             }
         }
 
@@ -574,7 +574,7 @@ internal sealed partial class ConfigWindow : Window
             ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip("Forget this character");
+                Widgets.Tooltip("Forget this character");
             }
 
             ImGuiHelpers.ScaledDummy(4f);

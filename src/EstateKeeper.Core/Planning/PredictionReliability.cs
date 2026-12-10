@@ -80,7 +80,7 @@ public static class PredictionReliability
 
     private static ReliabilityRow Freshness(PlotOutlook o)
     {
-        const string tip = "How long ago this plot's entry count was last scanned. Counts only change when someone using PaissaHouse looks at the placard.";
+        const string tip = "When the entry count was last scanned. It only changes when a PaissaHouse user opens the placard.";
         if (o.CountAge is not { } age || o.Freshness == CountFreshness.Unavailable)
         {
             return new("Data freshness", "No count yet", ReliabilityTone.Caution, tip);

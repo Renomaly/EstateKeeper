@@ -239,7 +239,7 @@ internal sealed partial class MainWindow
             ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip("Goal options");
+                Widgets.Tooltip("Goal options");
             }
 
             DrawGoalMenu(goals, goal, now);
@@ -281,7 +281,7 @@ internal sealed partial class MainWindow
             ImGui.EndGroup();
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip("Gil held in lottery entries. You only get it back if an entry is unsuccessful and you collect the refund.");
+                Widgets.Tooltip("Gil held in lottery entries. You only get it back if an entry is unsuccessful and you collect the refund.");
             }
 
             if (competing.Count > 0)
@@ -291,7 +291,7 @@ internal sealed partial class MainWindow
                     : $"Shares this gil with {competing.Count} other goals");
                 if (ImGui.IsItemHovered())
                 {
-                    ImGui.SetTooltip("These goals count some of the same characters' gil, so the same gil can't pay for both. See Summary.");
+                    Widgets.Tooltip("These goals count some of the same characters' gil, so the same gil can't pay for both. See Summary.");
                 }
             }
 
@@ -386,7 +386,7 @@ internal sealed partial class MainWindow
         {
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip("Link this goal to the one that follows it, such as a small FC house now and a large one later.");
+                Widgets.Tooltip("Link this goal to the one that follows it, such as a small FC house now and a large one later.");
             }
 
             return;
@@ -535,7 +535,7 @@ internal sealed partial class MainWindow
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip("Opens the Plots tab filtered to this goal's size, ownership, districts and price.");
+                Widgets.Tooltip("Opens the Plots tab filtered to this goal's size, ownership, districts and price.");
             }
         }
 

@@ -308,7 +308,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.SetTooltip($"Looks up the lowest market board price on {priceWorld} for each item, and the cheapest on another world in the same region, from Universalis. Only when you click.");
+            Widgets.Tooltip($"Looks up the lowest market board price on {priceWorld} for each item, and the cheapest on another world in the same region, from Universalis. Only when you click.");
         }
 
         ImGui.SameLine();
@@ -320,7 +320,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(
+            Widgets.Tooltip(
                 "Prices come from Universalis, which only knows what players running it have seen on market boards.\n" +
                 "Listings that nobody has confirmed in the last 3 days are ignored, because they have often sold already.\n" +
                 "Click the link icon after the prices to see every listing on Universalis.");
@@ -399,7 +399,7 @@ internal sealed partial class MainWindow
             ImGui.PopStyleColor(2);
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(existing is null ? "Click to add to your wishlist" : "Click to want one more");
+                Widgets.Tooltip(existing is null ? "Click to add to your wishlist" : "Click to want one more");
             }
 
             var end = ImGui.GetCursorScreenPos();
@@ -508,7 +508,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("How many you have");
+            Widgets.Tooltip("How many you have");
         }
 
         ImGui.SameLine();
@@ -523,7 +523,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("How many you want");
+            Widgets.Tooltip("How many you want");
         }
 
         ImGui.SameLine();
@@ -539,7 +539,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Price each, in gil");
+            Widgets.Tooltip("Price each, in gil");
         }
 
         ImGui.SameLine();
@@ -576,7 +576,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip($"Priority: {item.Priority} (click to change)");
+            Widgets.Tooltip($"Priority: {item.Priority} (click to change)");
         }
 
         ImGui.SameLine();
@@ -697,7 +697,7 @@ internal sealed partial class MainWindow
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();
         ImGui.GetWindowDrawList().AddLine(new Vector2(min.X, max.Y), max, ImGui.GetColorU32(ImGuiCol.Text));
-        ImGui.SetTooltip("Open on Universalis");
+        Widgets.Tooltip("Open on Universalis");
         if (ImGui.IsItemClicked())
         {
             Dalamud.Utility.Util.OpenLink(url);

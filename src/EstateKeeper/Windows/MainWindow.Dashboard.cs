@@ -108,7 +108,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Puts your houses first if you own one and aren't house hunting, and entries, plots and odds first if you are.");
+            Widgets.Tooltip("Puts your houses first if you own one and aren't house hunting, and entries, plots and odds first if you are.");
         }
 
         ImGui.Separator();
@@ -125,7 +125,7 @@ internal sealed partial class MainWindow
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(DashboardLayout.ShownByDefault(situation, section) ? "Shown by default" : "Hidden by default. Tick to add it to your Overview.");
+                Widgets.Tooltip(DashboardLayout.ShownByDefault(situation, section) ? "Shown by default" : "Hidden by default. Tick to add it to your Overview.");
             }
 
             ImGui.SameLine(170 * ImGuiHelpers.GlobalScale);
@@ -460,7 +460,7 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered() && characters.Count > 0)
         {
             var current = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0UL;
-            ImGui.SetTooltip(string.Join("\n", characters.Select(c => $"{c.Name} · {c.HomeWorldName} · {(c.ContentId == current ? "online" : $"seen {AlertMessages.Ago(now - c.LastSeen)}")}")));
+            Widgets.Tooltip(string.Join("\n", characters.Select(c => $"{c.Name} · {c.HomeWorldName} · {(c.ContentId == current ? "online" : $"seen {AlertMessages.Ago(now - c.LastSeen)}")}")));
         }
 
         var manage = "Manage characters";

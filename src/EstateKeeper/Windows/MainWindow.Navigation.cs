@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
 
         ImGui.GetWindowDrawList().AddRectFilled(min, max, ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.06f)), 6 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        ImGui.SetTooltip(tooltip);
+        Widgets.Tooltip(tooltip);
         return ImGui.IsMouseClicked(ImGuiMouseButton.Left);
     }
 

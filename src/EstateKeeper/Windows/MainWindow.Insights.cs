@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("The entry planner weighs this against the chance: favourites count double, backups half.");
+            Widgets.Tooltip("The entry planner weighs this against the chance: favourites count double, backups half.");
         }
     }
 

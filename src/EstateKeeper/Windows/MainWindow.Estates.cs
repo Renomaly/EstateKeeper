@@ -60,7 +60,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Try what-ifs for any lottery: your entries and other players' entries. A plot's own Simulate entries button starts from its numbers.");
+            Widgets.Tooltip("Try what-ifs for any lottery: your entries and other players' entries. A plot's own Simulate entries button starts from its numbers.");
         }
 
         Widgets.Eyebrow($"Watchlist · {plots.Count}");
@@ -142,7 +142,7 @@ internal sealed partial class MainWindow
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Stop watching");
+            Widgets.Tooltip("Stop watching");
         }
 
 
@@ -197,7 +197,7 @@ internal sealed partial class MainWindow
         Widgets.Pill(PlotOutlook.Label(outlook.Popularity), busy ? Theme.Results : Theme.Entry);
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Historical popularity: how busy this plot has been in past lotteries compared with plots of the same size and buyers."
+            Widgets.Tooltip("Historical popularity: how busy this plot has been in past lotteries compared with plots of the same size and buyers."
                 + "\nThis is its history, not how busy the current lottery is.");
         }
     }
@@ -214,7 +214,7 @@ internal sealed partial class MainWindow
         Widgets.Pill(PlotOutlook.Label(outlook.Trend), outlook.Trend == BiddingTrend.SlowerThanExpected ? Theme.Entry : Theme.Results);
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Bidding trend this lottery: " + TrendMeaning(outlook.Trend));
+            Widgets.Tooltip("Bidding trend this lottery: " + TrendMeaning(outlook.Trend));
         }
     }
 
@@ -260,7 +260,7 @@ internal sealed partial class MainWindow
 
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             {
-                ImGui.SetTooltip("Install Lifestream (and vnavmesh) to travel to plots in one click.");
+                Widgets.Tooltip("Install Lifestream (and vnavmesh) to travel to plots in one click.");
             }
         }
 
@@ -355,7 +355,7 @@ internal sealed partial class MainWindow
 
                     if (ImGui.IsItemHovered())
                     {
-                        ImGui.SetTooltip(Opportunities.SortHelp(sort));
+                        Widgets.Tooltip(Opportunities.SortHelp(sort));
                     }
                 }
             }

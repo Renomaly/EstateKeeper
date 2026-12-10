@@ -71,7 +71,7 @@ internal sealed partial class MainWindow
 
             if (owners.Contains(character.ContentId) && ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(goal.Buyer == BuyerType.FreeCompany
+                Widgets.Tooltip(goal.Buyer == BuyerType.FreeCompany
                     ? "Their Free Company already owns a house, so winning would mean relocating it."
                     : "Already owns a personal house, so winning would mean relocating it.");
             }

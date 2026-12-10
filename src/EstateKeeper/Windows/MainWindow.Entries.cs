@@ -169,7 +169,7 @@ internal sealed partial class MainWindow
         ImGui.PopStyleColor();
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Delete this record");
+            Widgets.Tooltip("Delete this record");
         }
 
 

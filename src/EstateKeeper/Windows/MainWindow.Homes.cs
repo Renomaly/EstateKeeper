@@ -193,7 +193,7 @@ internal sealed partial class MainWindow
             ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip("Remove from EstateKeeper (it comes back if the game still lists it)");
+                Widgets.Tooltip("Remove from EstateKeeper (it comes back if the game still lists it)");
             }
 
             if (estate.CanBeDemolished)
@@ -252,7 +252,7 @@ internal sealed partial class MainWindow
 
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetTooltip(chore.Remind ? "Reminders on" : "Reminders off");
+                Widgets.Tooltip(chore.Remind ? "Reminders on" : "Reminders off");
             }
 
             ImGui.SameLine();
