@@ -221,7 +221,7 @@ public sealed record PlotOutlook
         }
         else if (freshness == CountFreshness.Stale && age is { } a)
         {
-            notes.Add($"Recent observations are unavailable: the latest count is {OddsFormat.Short(a).Replace(" ago", " old", StringComparison.Ordinal)}.");
+            notes.Add($"Recent observations are unavailable: the latest count was scanned {OddsFormat.Ago(a)}.");
         }
 
         if (p is null)
@@ -291,7 +291,7 @@ public sealed record PlotOutlook
         : Freshness == CountFreshness.Stale ? string.Create(CultureInfo.InvariantCulture, $"{r} (may be out of date)")
         : r.ToString(CultureInfo.InvariantCulture);
 
-    /// <summary>Gets "Updated 8 minutes ago" or "Entry count unavailable".</summary>
+    /// <summary>Gets "Scanned 8 minutes ago" or "Entry count unavailable".</summary>
     public string UpdatedText => CountAge is { } a ? OddsFormat.Updated(a) : "Entry count unavailable";
 
     /// <summary>Gets "8 minutes ago", or "Unavailable" when there is no count.</summary>
@@ -317,7 +317,7 @@ public sealed record PlotOutlook
 
             if (Freshness == CountFreshness.Stale && CountAge is { } age)
             {
-                return $"The last count is {OddsFormat.Ago(age).Replace(" ago", " old", StringComparison.Ordinal)}. The real count is probably higher, so the current chance is likely a best case.";
+                return $"The last count was scanned {OddsFormat.Ago(age)}. The real count is probably higher, so the current chance is likely a best case.";
             }
 
             return Trend switch
@@ -417,9 +417,7 @@ public sealed record PlotOutlook
 
             if (Count.EntriesOpen && CountAge is { } age)
             {
-                parts.Add(Freshness == CountFreshness.Stale
-                    ? new(OddsFormat.Short(age).Replace(" ago", " old", StringComparison.Ordinal), SummaryTone.Caution)
-                    : new(OddsFormat.Short(age), SummaryTone.Faint));
+                parts.Add(new($"scanned {OddsFormat.Ago(age)}", Freshness == CountFreshness.Stale ? SummaryTone.Caution : SummaryTone.Faint, Scan: true));
             }
 
             return parts;
@@ -449,4 +447,5 @@ public enum SummaryTone
 /// <summary>One piece of a plot's summary line.</summary>
 /// <param name="Text">The text.</param>
 /// <param name="Tone">How it reads.</param>
-public sealed record SummaryPiece(string Text, SummaryTone Tone);
+/// <param name="Scan">Whether this piece is the count's age ("scanned 2 hours ago"), drawn with a clock.</param>
+public sealed record SummaryPiece(string Text, SummaryTone Tone, bool Scan = false);

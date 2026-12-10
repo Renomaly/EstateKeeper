@@ -130,12 +130,14 @@ internal sealed partial class MainWindow
         {
             var piece = pieces[i];
             var caution = piece.Tone == SummaryTone.Caution;
+            // A stale count gets the amber warning; a fresh one a quiet clock, as in "scanned 2 hours ago".
+            FontAwesomeIcon? icon = caution ? FontAwesomeIcon.ExclamationTriangle : piece.Scan ? FontAwesomeIcon.Clock : null;
             float iconWidth = 0;
-            if (caution)
+            if (icon is { } measure)
             {
                 using (ImRaii.PushFont(UiBuilder.IconFont))
                 {
-                    iconWidth = ImGui.CalcTextSize(FontAwesomeIcon.ExclamationTriangle.ToIconString()).X + (spacing / 2);
+                    iconWidth = ImGui.CalcTextSize(measure.ToIconString()).X + (spacing / 2);
                 }
             }
 
@@ -155,11 +157,11 @@ internal sealed partial class MainWindow
                 }
             }
 
-            if (caution)
+            if (icon is { } shownIcon)
             {
                 using (ImRaii.PushFont(UiBuilder.IconFont))
                 {
-                    ImGui.TextColored(Theme.Caution, FontAwesomeIcon.ExclamationTriangle.ToIconString());
+                    ImGui.TextColored(caution ? Theme.Caution : Theme.Faint, shownIcon.ToIconString());
                 }
 
                 ImGui.SameLine(0, spacing / 2);
@@ -439,7 +441,7 @@ internal sealed partial class MainWindow
 
             if (!stale)
             {
-                Row("Last reported", o.AgoText, Theme.Muted);
+                Row("Scanned", o.AgoText, Theme.Muted, "When this plot's entry count was last scanned. Counts only change when someone using PaissaHouse looks at the placard.");
             }
 
             // One callout: a stale count first, then a late surge warning, otherwise the key insight.
@@ -449,7 +451,7 @@ internal sealed partial class MainWindow
             var warning = true;
             if (o.Count.EntriesOpen && stale && o.CountAge is { } age)
             {
-                calloutTitle = $"Entry count is {OddsFormat.Ago(age).Replace(" ago", " old", StringComparison.Ordinal)}";
+                calloutTitle = $"Entry count scanned {OddsFormat.Ago(age)}";
                 calloutText = rank is { Percentile: <= 33 }
                     ? "This plot appears less competitive than similar plots, but newer entries may reduce your winning chance."
                     : "The real count is probably higher, so these chances are likely a best case.";
