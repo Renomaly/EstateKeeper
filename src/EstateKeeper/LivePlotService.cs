@@ -56,6 +56,16 @@ internal sealed class LivePlotService : IDisposable
     private DateTimeOffset lastFlush = DateTimeOffset.MinValue;
     private bool gaveUp;
 
+    // PaissaDB sends {"type": "ping"} every 90 seconds. Silence for longer than this means the connection died without
+    // closing (sleep, network change), so it is dropped and reconnected like any other unexpected disconnect.
+    private static readonly TimeSpan SilenceLimit = TimeSpan.FromMinutes(5);
+
+    // PaissaDB closes anonymous connections cleanly after 24 hours. That daily close is expected, so it reconnects
+    // instead of giving up; any other clean close still stops until the player presses Reconnect.
+    private static readonly TimeSpan DailyClose = TimeSpan.FromHours(23);
+    private long connectedAtTicks;
+    private long lastMessageTicks;
+
     public LivePlotService(Plugin plugin)
     {
         this.plugin = plugin;
@@ -152,6 +162,14 @@ internal sealed class LivePlotService : IDisposable
         }
 
         DrainEvents(now);
+
+        if (socketState == 2 && now.UtcTicks - Interlocked.Read(ref lastMessageTicks) > SilenceLimit.Ticks)
+        {
+            // No ping for minutes: the connection is dead. Dropping it counts as an unexpected disconnect.
+            Plugin.Log.Warning("PaissaDB connection went silent; reconnecting.");
+            Interlocked.Exchange(ref lastMessageTicks, now.UtcTicks);
+            session?.Cancel();
+        }
 
         if (socketState == 2)
         {
@@ -251,6 +269,9 @@ internal sealed class LivePlotService : IDisposable
             await socket.ConnectAsync(SocketUri, token).ConfigureAwait(false);
             if (mine == Volatile.Read(ref generation))
             {
+                var at = DateTimeOffset.UtcNow.UtcTicks;
+                Interlocked.Exchange(ref connectedAtTicks, at);
+                Interlocked.Exchange(ref lastMessageTicks, at);
                 socketState = 2;
             }
 
@@ -259,10 +280,13 @@ internal sealed class LivePlotService : IDisposable
             while (!token.IsCancellationRequested && socket.State == WebSocketState.Open)
             {
                 var result = await socket.ReceiveAsync(buffer, token).ConfigureAwait(false);
+                Interlocked.Exchange(ref lastMessageTicks, DateTimeOffset.UtcNow.UtcTicks);
                 if (result.MessageType == WebSocketMessageType.Close)
                 {
-                    // 1012 means the server is restarting: reconnect. Any other clean close: stop.
-                    closedCleanly = result.CloseStatus is { } status && status != (WebSocketCloseStatus)1012;
+                    // 1012 means the server is restarting, and a close after about a day is PaissaDB's daily limit
+                    // for anonymous connections: reconnect. Any other clean close: stop.
+                    var daily = DateTimeOffset.UtcNow.UtcTicks - Interlocked.Read(ref connectedAtTicks) >= DailyClose.Ticks;
+                    closedCleanly = result.CloseStatus is { } status && status != (WebSocketCloseStatus)1012 && !daily;
                     break;
                 }
 
