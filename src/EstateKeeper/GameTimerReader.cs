@@ -12,6 +12,8 @@ namespace EstateKeeper;
 /// </summary>
 internal sealed unsafe class GameTimerReader
 {
+    // Signatures and slot layout from LlamaLibrary's AgentContentsInfo (https://github.com/nt153133/__LlamaLibrary),
+    // MIT licence, Copyright (c) 2022 nt153133.
     // add rcx, <status array offset> / lea r14, [rbx + <deadline array offset>] in the agent's estate loop.
     private const string StatusSignature = "48 81 C1 ?? ?? ?? ?? 41 8B FC 66 0F 6F 05 ?? ?? ?? ?? 41 BC ?? ?? ?? ??";
     private const string DeadlineSignature = "4C 8D B3 ?? ?? ?? ?? 48 2B CE B8 ?? ?? ?? ?? F3 0F 7F 45 ?? 48 81 C1 ?? ?? ?? ?? 41 8B FC 66 0F 6F 05 ?? ?? ?? ?? 41 BC ?? ?? ?? ??";
