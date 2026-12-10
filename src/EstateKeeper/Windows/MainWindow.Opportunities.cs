@@ -351,48 +351,6 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The "Why this plot" part of the details card: eligibility, budget and the explanations.</summary>
-    private static void DrawRecommendation(Opportunity o, bool withChecks = true)
-    {
-        if (o.Explanations.Count == 0 && (!withChecks || (o.Eligibility.Status == EligibilityStatus.Eligible && o.Budget.Fits is null)))
-        {
-            return;
-        }
-
-        ImGuiHelpers.ScaledDummy(4f);
-        ImGui.TextColored(Theme.Muted, "Why this plot");
-        ImGui.PushTextWrapPos(0);
-        foreach (var line in o.Explanations)
-        {
-            ImGui.TextColored(Theme.Accent, "•");
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Text, line);
-        }
-
-        ImGui.PopTextWrapPos();
-        if (!withChecks)
-        {
-            return;
-        }
-
-        var eligibility = EligibilityText(o.Eligibility.Status);
-        ImGui.TextColored(Theme.Muted, "Eligibility");
-        Widgets.SameLineRight(ImGui.CalcTextSize(eligibility.Text).X);
-        ImGui.TextColored(eligibility.Colour, eligibility.Text);
-        if (o.Eligibility.Reason.Length > 0 && ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip(o.Eligibility.Reason);
-        }
-
-        var budget = BudgetText(o.Budget);
-        ImGui.TextColored(Theme.Muted, "Budget");
-        Widgets.SameLineRight(ImGui.CalcTextSize(budget.Text).X);
-        ImGui.TextColored(budget.Colour, budget.Text);
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip(BudgetTip(o.Budget));
-        }
-    }
-
     private static (string Text, Vector4 Colour) EligibilityText(EligibilityStatus status) => status switch
     {
         EligibilityStatus.Eligible => ("Eligible to enter", Theme.Entry),
