@@ -1,5 +1,6 @@
 using EstateKeeper.Core.Evaluation;
 using System.Collections.Concurrent;
+using System.Net;
 using System.Net.Http;
 using System.Net.WebSockets;
 using System.Reflection;
@@ -57,6 +58,28 @@ internal sealed class LivePlotService : IDisposable
 
     private long lastMessageTicks;
 
+    // PaissaDB's maintainer allows reconnects and reloads "as long as your app respects the ratelimits". When PaissaDB
+    // answers 429 Too Many Requests, nothing is sent until its Retry-After has passed (5 minutes if it gives none).
+    private static readonly TimeSpan DefaultBackOff = TimeSpan.FromMinutes(5);
+    private long rateLimitedUntilTicks;
+
+    private bool RateLimited(DateTimeOffset now) => now.UtcTicks < Interlocked.Read(ref rateLimitedUntilTicks);
+
+    private DateTimeOffset RateLimitEnds => new(Interlocked.Read(ref rateLimitedUntilTicks), TimeSpan.Zero);
+
+    private void BackOff(TimeSpan? retryAfter)
+    {
+        var wait = retryAfter is { } r && r > TimeSpan.Zero ? (r < TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : r) : DefaultBackOff;
+        Interlocked.Exchange(ref rateLimitedUntilTicks, (DateTimeOffset.UtcNow + wait).UtcTicks);
+        Plugin.Log.Warning($"PaissaDB asked EstateKeeper to slow down; waiting {wait.TotalMinutes:0} min before sending anything.");
+    }
+
+    private static TimeSpan? RetryAfter(string? value) =>
+        value is null ? null
+            : int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var seconds) ? TimeSpan.FromSeconds(seconds)
+            : DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at - DateTimeOffset.UtcNow
+            : null;
+
     public LivePlotService(Plugin plugin)
     {
         this.plugin = plugin;
@@ -99,7 +122,7 @@ internal sealed class LivePlotService : IDisposable
 
         attempts = 0;
         gaveUp = false;
-        nextAttempt = now;
+        nextAttempt = RateLimited(now) ? RateLimitEnds : now;
 
         // Like reloading the PaissaDB website: the plot lists are downloaded again, since changes were missed.
         reloadRequested = true;
@@ -134,6 +157,11 @@ internal sealed class LivePlotService : IDisposable
         while (loaded.TryDequeue(out var result))
         {
             loading.Remove(result.Name);
+            if (result.Error is { } failed && failed.StartsWith("PaissaDB answered 429", StringComparison.Ordinal))
+            {
+                // Rate limited: load this world again once the wait is over.
+                loadedAt.Remove(result.Name);
+            }
             ApplyLoaded(result.World, result.Error, now);
         }
 
@@ -216,6 +244,12 @@ internal sealed class LivePlotService : IDisposable
             }
 
             nextAttempt = now + TimeSpan.FromMilliseconds((attempts * 1000) + Random.Shared.Next(0, 1000));
+            if (RateLimited(now))
+            {
+                // Told to slow down: one try once the wait is over.
+                nextAttempt = RateLimitEnds;
+                LastError = "PaissaDB asked EstateKeeper to slow down. It will reconnect after a short wait.";
+            }
         }
 
         if (nextAttempt is { } at && now >= at)
@@ -237,9 +271,10 @@ internal sealed class LivePlotService : IDisposable
 
     private async Task RunSocket(int mine, CancellationToken token)
     {
+        using var socket = new ClientWebSocket();
         try
         {
-            using var socket = new ClientWebSocket();
+            socket.Options.CollectHttpResponseDetails = true;
             socket.Options.SetRequestHeader("User-Agent", userAgent);
             socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
             await socket.ConnectAsync(SocketUri, token).ConfigureAwait(false);
@@ -287,6 +322,17 @@ internal sealed class LivePlotService : IDisposable
         }
         catch (Exception ex) when (ex is WebSocketException or HttpRequestException or IOException)
         {
+            if (socket.HttpStatusCode == HttpStatusCode.TooManyRequests)
+            {
+                string? retry = null;
+                if (socket.HttpResponseHeaders?.TryGetValue("Retry-After", out var values) == true)
+                {
+                    retry = values.FirstOrDefault();
+                }
+
+                BackOff(RetryAfter(retry));
+            }
+
             Plugin.Log.Warning($"PaissaDB connection ended: {ex.GetType().Name}");
         }
         finally
@@ -352,6 +398,13 @@ internal sealed class LivePlotService : IDisposable
 
         foreach (var name in plugin.Configuration.WatchedWorlds)
         {
+            if (RateLimited(now))
+            {
+                // Waiting out a 429: worlds load (or reload) once the wait is over.
+                reloadRequested |= forced;
+                break;
+            }
+
             var known = loadedAt.ContainsKey(name);
             var stale = known && forced;
             if ((known && !stale) || loading.Contains(name) || plugin.Worlds.IdOf(name) is not { } id)
@@ -367,7 +420,14 @@ internal sealed class LivePlotService : IDisposable
                 {
                     try
                     {
-                        var json = await http.GetStringAsync($"worlds/{id}", token).ConfigureAwait(false);
+                        using var response = await http.GetAsync($"worlds/{id}", token).ConfigureAwait(false);
+                        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                        {
+                            BackOff(response.Headers.RetryAfter?.Delta ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow));
+                        }
+
+                        response.EnsureSuccessStatusCode();
+                        var json = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
                         loaded.Enqueue((name, PaissaMapping.ToLive(PaissaJson.ParseWorld(json), DateTimeOffset.UtcNow), null));
                     }
                     catch (OperationCanceledException) when (token.IsCancellationRequested)
