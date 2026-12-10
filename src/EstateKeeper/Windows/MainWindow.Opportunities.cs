@@ -108,6 +108,8 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Text, $"Housing opportunities on {world}");
             }
 
+            DrawRefreshButton(now);
+
             ImGui.TextColored(Theme.Faint, $"{shown.Count} of {data.Plots.Count} open plots · last change {AlertMessages.Ago(now - data.FetchedAt)}"
                 + (LifestreamTravel.IsAvailable ? " · right-click to travel" : " · right-click to copy the address"));
             if (filter.Sort == PlotSort.Relocation && !shown.Any(o => o.Relocation is not null))
@@ -179,6 +181,41 @@ internal sealed partial class MainWindow
         OpportunityTone.Caution => Theme.Results,
         _ => Theme.Muted,
     };
+
+    /// <summary>
+    /// The Refresh button beside the heading. Plots already update live while the game runs; this reconnects when
+    /// disconnected, or reloads the plot lists at most every 15 minutes.
+    /// </summary>
+    private void DrawRefreshButton(DateTimeOffset now)
+    {
+        var live = plugin.Live;
+        var wait = live.RefreshWait(now);
+        var busy = live.IsFetching;
+        var label = busy ? "Refreshing…" : wait is { } w ? $"Refresh in {Math.Max(1, (int)Math.Ceiling(w.TotalMinutes))}m" : "Refresh";
+        var width = ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + ImGui.GetFrameHeight();
+        ImGui.SameLine();
+        Widgets.SameLineRight(width);
+        using (ImRaii.Disabled(busy || (wait is not null && live.IsConnected)))
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                ImGui.TextColored(Theme.Muted, FontAwesomeIcon.SyncAlt.ToIconString());
+            }
+
+            ImGui.SameLine();
+            if (ImGui.SmallButton($"{label}##refresh-plots"))
+            {
+                live.RefreshPlots(now);
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            ImGui.SetTooltip(live.IsConnected
+                ? "Plots update live from PaissaDB while the game is running, whether or not this window is open.\nRefresh downloads the full plot list again (at most every 15 minutes)."
+                : "Not connected to PaissaDB. Refresh reconnects.");
+        }
+    }
 
     /// <summary>One opportunity row. Clicking it opens the property details below it.</summary>
     private void DrawOpportunityRow(Opportunity o, bool isNew, PlotSort sort, DateTimeOffset now)

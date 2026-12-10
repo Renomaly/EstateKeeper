@@ -29,6 +29,12 @@ internal sealed class LivePlotService : IDisposable
     private static readonly TimeSpan ReloadAfterGap = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan MinReloadSpacing = TimeSpan.FromHours(6);
 
+    // A manual Refresh reloads the watched worlds' plot lists, like reloading the PaissaDB website: at most once per
+    // 15 minutes, so the button can't hammer PaissaDB. Live updates keep arriving over the websocket in between.
+    private static readonly TimeSpan ManualReloadSpacing = TimeSpan.FromMinutes(15);
+    private DateTimeOffset? lastManualReload;
+    private bool reloadRequested;
+
     // Events are collected and written to the lottery history (and disk) in batches.
     private static readonly TimeSpan FlushEvery = TimeSpan.FromMinutes(2);
 
@@ -93,6 +99,36 @@ internal sealed class LivePlotService : IDisposable
         attempts = 0;
         gaveUp = false;
         nextAttempt = now;
+    }
+
+    /// <summary>Gets how long until Refresh may reload the plot lists again, or null when it may now.</summary>
+    public TimeSpan? RefreshWait(DateTimeOffset now) =>
+        lastManualReload is { } at && now - at < ManualReloadSpacing ? ManualReloadSpacing - (now - at) : null;
+
+    /// <summary>
+    /// The Plots tab's Refresh: reconnects when disconnected, otherwise reloads the watched worlds' plot lists once
+    /// (at most every 15 minutes).
+    /// </summary>
+    public void RefreshPlots(DateTimeOffset now)
+    {
+        if (!plugin.Configuration.LivePlotData)
+        {
+            return;
+        }
+
+        if (socketState == 0)
+        {
+            RefreshNow(now);
+            return;
+        }
+
+        if (RefreshWait(now) is not null || loading.Count > 0)
+        {
+            return;
+        }
+
+        lastManualReload = now;
+        reloadRequested = true;
     }
 
     /// <summary>Called every frame on the framework thread.</summary>
@@ -307,6 +343,8 @@ internal sealed class LivePlotService : IDisposable
         // Back after a long gap: events were missed, so worlds may be loaded again (rarely).
         var gap = disconnectedAt is { } since ? now - since : TimeSpan.Zero;
         disconnectedAt = null;
+        var forced = reloadRequested;
+        reloadRequested = false;
         attempts = 0;
         if (LastError is not null && LastError.StartsWith("Couldn't stay", StringComparison.Ordinal))
         {
@@ -316,7 +354,7 @@ internal sealed class LivePlotService : IDisposable
         foreach (var name in plugin.Configuration.WatchedWorlds)
         {
             var known = loadedAt.TryGetValue(name, out var at);
-            var stale = known && gap >= ReloadAfterGap && now - at >= MinReloadSpacing;
+            var stale = known && (forced || (gap >= ReloadAfterGap && now - at >= MinReloadSpacing));
             if ((known && !stale) || loading.Contains(name) || plugin.Worlds.IdOf(name) is not { } id)
             {
                 continue;
