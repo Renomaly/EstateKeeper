@@ -167,7 +167,7 @@ public partial class OutlookTests
         Assert.Equal(9, outlook.OthersNow);
         Assert.Equal(3.0 / 12, outlook.CurrentChance!.Value, 9);
         Assert.False(outlook.Hypothetical);
-        Assert.Contains("now", outlook.CompactLine);
+        Assert.Contains("at last count", outlook.CompactLine);
         Assert.DoesNotContain("if you enter", outlook.CompactLine);
 
         // The projected final includes your three entries on top of other players'.
