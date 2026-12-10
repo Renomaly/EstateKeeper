@@ -110,6 +110,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether opening a For Sale placard asks to add the plot to the watchlist.</summary>
     public bool AskToWatchPlacards { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether the Watchlist on the Plots tab is folded away.</summary>
+    public bool WatchlistCollapsed { get; set; }
+
+    /// <summary>Gets or sets how the Watchlist is sorted.</summary>
+    public Core.Watchlist.WatchlistSort WatchlistSort { get; set; }
+
     /// <summary>Gets the lottery alerts the player chose.</summary>
     public Core.Lottery.AlertChoices AlertChoices() => new(
         AlertEntryOpens,
