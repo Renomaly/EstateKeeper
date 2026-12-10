@@ -192,7 +192,7 @@ public sealed record PlotOutlook
         }
 
         var lotteries = history?.Layers.Where(l => l.Influence >= 0.05).Sum(l => l.Lotteries) ?? 0;
-        string? count = lotteries > 0 ? string.Create(CultureInfo.InvariantCulture, $"{lotteries} past {(lotteries == 1 ? "lottery" : "lotteries")}") : null;
+        string? count = lotteries > 0 ? string.Create(CultureInfo.InvariantCulture, $"{lotteries} comparable {(lotteries == 1 ? "lottery" : "lotteries")}") : null;
         if (p.CountKnown && (history is null || p.CurrentWeight >= 0.7))
         {
             return ("Based primarily on current lottery activity.", count, notes);
@@ -248,6 +248,44 @@ public sealed record PlotOutlook
 
     /// <summary>Gets "Updated 8 minutes ago" or "Entry count unavailable".</summary>
     public string UpdatedText => CountAge is { } a ? OddsFormat.Updated(a) : "Entry count unavailable";
+
+    /// <summary>Gets "8 minutes ago", or "Unavailable" when there is no count.</summary>
+    public string AgoText => CountAge is { } a ? OddsFormat.Ago(a) : "Unavailable";
+
+    /// <summary>
+    /// Gets the one thing most worth knowing about this plot's prediction, in a sentence, such as a late surge,
+    /// unusual pace, a stale count or thin data. Falls back to what the prediction is based on.
+    /// </summary>
+    public string Insight
+    {
+        get
+        {
+            if (!Count.EntriesOpen)
+            {
+                return "Entries have closed, so this is the final count.";
+            }
+
+            if (Confidence.Level == ConfidenceLevel.InsufficientData)
+            {
+                return "There isn't enough data for a prediction yet. A projection appears once this period's count or past lotteries for plots like this are seen.";
+            }
+
+            if (Freshness == CountFreshness.Stale && CountAge is { } age)
+            {
+                return $"The last count is {OddsFormat.Ago(age).Replace(" ago", " old", StringComparison.Ordinal)}. The real count is probably higher, so current odds are likely a best case.";
+            }
+
+            return Trend switch
+            {
+                BiddingTrend.LateSurgeExpected => "Similar properties historically receive a significant share of their entries in the final day or two, so expect the count to climb late.",
+                BiddingTrend.Accelerating => "Entries are arriving faster than usual for this point in the lottery, so the final count may land toward the top of the range.",
+                BiddingTrend.SlowerThanExpected => "Entries are arriving more slowly than usual for this point in the lottery, so the final count may land toward the bottom of the range.",
+                _ when Count.Reported is null => "This period's entry count hasn't been seen yet, so the projection comes from past lotteries alone.",
+                _ when OthersAtClose?.History is not { Confidence: >= 0.3 } => "There is little history for plots like this, so the range is wide. It narrows as more counts come in.",
+                _ => Basis,
+            };
+        }
+    }
 
     /// <summary>Gets the projected final range, such as "30–45", or "Not enough data".</summary>
     public string ProjectedText => Projected is { } p ? OddsFormat.CountRange(p.Low, p.High) : "Not enough data";

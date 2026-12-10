@@ -117,19 +117,22 @@ public static class OddsFormat
     /// <summary>Formats a count range such as "30–45", or "30" when both ends are equal.</summary>
     public static string CountRange(int low, int high) => low == high ? low.ToString(CultureInfo.InvariantCulture) : string.Create(CultureInfo.InvariantCulture, $"{Math.Min(low, high)}–{Math.Max(low, high)}");
 
-    /// <summary>Formats a count's age: "Updated just now", "Updated 4 minutes ago", "Updated 2 hours ago", "Updated 3 days ago".</summary>
-    public static string Updated(TimeSpan age)
+    /// <summary>Formats a count's age: "just now", "4 minutes ago", "2 hours ago", "3 days ago".</summary>
+    public static string Ago(TimeSpan age)
     {
         if (age < TimeSpan.FromMinutes(1))
         {
-            return "Updated just now";
+            return "just now";
         }
 
         static string Unit(int n, string unit) => n == 1 ? $"1 {unit}" : $"{n} {unit}s";
-        return age.TotalHours < 1 ? $"Updated {Unit((int)(age.TotalMinutes + 1e-6), "minute")} ago"
-            : age.TotalDays < 2 ? $"Updated {Unit((int)(age.TotalHours + 1e-6), "hour")} ago"
-            : $"Updated {Unit((int)(age.TotalDays + 1e-6), "day")} ago";
+        return age.TotalHours < 1 ? $"{Unit((int)(age.TotalMinutes + 1e-6), "minute")} ago"
+            : age.TotalDays < 2 ? $"{Unit((int)(age.TotalHours + 1e-6), "hour")} ago"
+            : $"{Unit((int)(age.TotalDays + 1e-6), "day")} ago";
     }
+
+    /// <summary>Formats a count's age: "Updated just now", "Updated 4 minutes ago", "Updated 2 hours ago".</summary>
+    public static string Updated(TimeSpan age) => "Updated " + Ago(age);
 
     /// <summary>Formats a count's age briefly for compact rows: "4m ago", "2h ago", "3d ago".</summary>
     public static string Short(TimeSpan age) =>

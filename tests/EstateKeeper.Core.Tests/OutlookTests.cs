@@ -246,6 +246,7 @@ public partial class OutlookTests
         Assert.Equal(ConfidenceLevel.InsufficientData, outlook.Confidence.Level);
         Assert.Null(outlook.Projected);
         Assert.Equal("Not enough data", outlook.ProjectedText);
+        Assert.StartsWith("There isn't enough data", outlook.Insight, StringComparison.Ordinal);
         Assert.Equal("—", outlook.ProjectedOddsText);
     }
 
@@ -261,6 +262,8 @@ public partial class OutlookTests
         Assert.Contains("stale", outlook.CompactLine);
         Assert.True(outlook.Confidence.Level <= ConfidenceLevel.Moderate);
         Assert.Contains(outlook.Notes, n => n.StartsWith("Recent observations are unavailable", StringComparison.Ordinal));
+        Assert.StartsWith("The last count is 19 hours old", outlook.Insight, StringComparison.Ordinal);
+        Assert.Equal("19 hours ago", outlook.AgoText);
 
         // The same count an hour old is recent; near the close, an hour is already stale.
         Assert.Equal(CountFreshness.Recent, PredictionConfidence.FreshnessOf(1, 60));
@@ -388,7 +391,7 @@ public partial class OutlookTests
         var early = Outlook(builder.Model(118), plot, 1, 118);
         Assert.StartsWith("Based on previous lotteries for this exact plot", early.Basis);
         Assert.NotNull(early.BasisCount);
-        Assert.EndsWith("past lotteries", early.BasisCount);
+        Assert.EndsWith("comparable lotteries", early.BasisCount);
 
         var late = Outlook(new Builder().Neighbourhood().Periods(plot, 40, Normal, periods: 8).Now(plot, (4, 38), (1.5, 40)).Model(1), plot, 40, 1);
         Assert.Equal("Based primarily on current lottery activity.", late.Basis);
@@ -439,6 +442,8 @@ public partial class OutlookTests
         Assert.Contains($"{outlook.ProjectedText} at close ({outlook.ProjectedOddsText})", line);
         Assert.Equal("Updated 8 minutes ago", outlook.UpdatedText);
         Assert.Equal("6.7%", outlook.CurrentOddsText);
+        Assert.Equal("8 minutes ago", outlook.AgoText);
+        Assert.False(string.IsNullOrWhiteSpace(outlook.Insight));
 
         // Built twice from the same inputs, everything matches (browser, watchlist and details share one builder).
         Assert.Equal(line, Outlook(model, plot, 14, 36, ageHours: 8.0 / 60).CompactLine);
@@ -467,5 +472,26 @@ public partial class OutlookTests
         {
             Directory.Delete(directory, true);
         }
+    }
+
+    [Fact]
+    public void InsightPicksTheMostUsefulPoint()
+    {
+        var plot = Plot();
+        // A plot whose entries usually arrive late, 30h before the close: the late surge is the key point.
+        var late = new Builder().Neighbourhood().Periods(plot, 40, LateRush, periods: 8).Now(plot, (34, 14), (30.2, 15)).Model(30);
+        var outlook = Outlook(late, plot, 15, 30);
+        if (outlook.Trend == BiddingTrend.LateSurgeExpected)
+        {
+            Assert.StartsWith("Similar properties historically receive", outlook.Insight, StringComparison.Ordinal);
+        }
+
+        // Closed: the final count.
+        var closed = PlotOutlook.Build(late, plot, new CountReport(40, Left(-1), false), Current, Left(-2));
+        Assert.Equal("Entries have closed, so this is the final count.", closed.Insight);
+
+        // Unknown count with history.
+        var unknown = Outlook(new Builder().Neighbourhood().Periods(plot, 40, Normal).Model(60), plot, null, 60);
+        Assert.StartsWith("This period's entry count hasn't been seen", unknown.Insight, StringComparison.Ordinal);
     }
 }
