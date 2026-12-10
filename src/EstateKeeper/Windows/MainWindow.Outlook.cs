@@ -172,11 +172,18 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(2f);
         AutoCard($"##details-{key}", Theme.Surface, () =>
         {
-            // Header: district, then ward, plot and world, with the watch star on the right.
+            // Header: district picture, "District — Plot N", world, ward and size, then the price. Watch star on the right.
+            Widgets.DistrictTile(live.District);
+            ImGui.SameLine();
+            ImGui.BeginGroup();
             using (plugin.Fonts.Title.Push())
             {
-                ImGui.TextColored(Theme.Text, Core.Housing.HousingInfo.Name(live.District));
+                ImGui.TextColored(Theme.Text, $"{Core.Housing.HousingInfo.Name(live.District)} — Plot {live.Plot}");
             }
+
+            ImGui.TextColored(Theme.Muted, $"{live.World} · Ward {live.Ward} · {live.Size}");
+            ImGui.TextColored(Theme.Text, Gil.Full(live.Price));
+            ImGui.EndGroup();
 
             var watched = plugin.Store.Watchlist.Find(live.World, ToPlacard(live));
             Widgets.SameLineRight(ImGui.GetFrameHeight());
@@ -202,23 +209,17 @@ internal sealed partial class MainWindow
                 ImGui.SetTooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
             }
 
-            ImGui.TextColored(Theme.Muted, $"{live.World} · Ward {live.Ward} · Plot {live.Plot} · {live.Size}");
-            using (plugin.Fonts.Stat.Push())
-            {
-                ImGui.TextColored(Theme.Text, Gil.Full(live.Price));
-            }
-
             ImGuiHelpers.ScaledDummy(4f);
             ImGui.Separator();
             ImGuiHelpers.ScaledDummy(4f);
 
-            // The four key numbers, two by two (stacked when narrow).
+            // The numbers, two columns (stacked when narrow). The estimated winning chance leads: it's what decides a bid.
             var stale = o.Freshness == CountFreshness.Stale;
             var spacing = ImGui.GetStyle().ItemSpacing.X;
             var narrow = ImGui.GetContentRegionAvail().X < 300 * ImGuiHelpers.GlobalScale;
             var half = (ImGui.GetContentRegionAvail().X - spacing) / 2;
             var startX = ImGui.GetCursorPosX();
-            void Figure(int column, string label, string value, Vector4 colour, string tip)
+            void Figure(int column, string label, string value, Vector4 colour, string tip, string? note = null, bool hero = false)
             {
                 if (column == 1 && !narrow)
                 {
@@ -227,9 +228,14 @@ internal sealed partial class MainWindow
 
                 ImGui.BeginGroup();
                 ImGui.TextColored(Theme.Muted, label);
-                using (plugin.Fonts.Stat.Push())
+                using ((hero ? plugin.Fonts.Hero : plugin.Fonts.Stat).Push())
                 {
                     ImGui.TextColored(colour, value);
+                }
+
+                if (note is not null)
+                {
+                    ImGui.TextColored(Theme.Faint, note);
                 }
 
                 ImGui.EndGroup();
@@ -241,25 +247,31 @@ internal sealed partial class MainWindow
 
             if (o.Count.EntriesOpen)
             {
-                Figure(0, "Last reported entries", o.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—", stale ? Theme.Results : Theme.Text,
+                var reported = o.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—";
+                var others = o.Hypothetical ? "competing" : "reported";
+                Figure(0, "Estimated winning chance", o.ProjectedOddsText, Theme.Entry,
+                    (o.ProjectedChance is { } overall ? $"Your chance at the close: about {OddsFormat.Percent(overall)} overall, averaged over every likely final count.\n" : string.Empty)
+                    + "An estimate, not a guarantee.",
+                    o.Hypothetical ? "Assuming you enter once" : $"With your {o.OddsEntries} {(o.OddsEntries == 1 ? "entry" : "entries")}",
+                    hero: true);
+                Figure(1, "Chance at last reported count", o.CurrentOddsText, Theme.Text,
+                    (o.Hypothetical ? "Your chance if you entered now and entries closed right away." : $"Your chance with your {o.OddsEntries} entries if entries closed right now.")
+                    + "\nUses the last reported count.",
+                    o.Count.Reported is { } n ? $"Based on {n} {others} {(n == 1 ? "entry" : "entries")}" : "No count reported yet");
+                ImGuiHelpers.ScaledDummy(4f);
+                Figure(0, o.Hypothetical ? "Reported competing entries" : "Reported entries", reported, stale ? Theme.Results : Theme.Text,
                     "The count PaissaDB last had for this plot. It only changes when someone using PaissaHouse looks at the placard, so the real count can be higher."
                     + (stale ? "\nThis count may be out of date." : string.Empty));
-                Figure(1, "Expected final entries", o.Projected is null ? "—" : o.ProjectedText, Theme.Text,
+                Figure(1, o.Hypothetical ? "Expected competing entries" : "Expected final entries", o.Projected is null ? "—" : o.ProjectedText, Theme.Text,
                     "Where the count will probably end up when entries close. About half of lotteries finish inside this range; it is wider when less is known."
                     + (o.Yours.Total > 0 ? $"\nIncludes your {o.Yours.Total} {(o.Yours.Total == 1 ? "entry" : "entries")}." : "\nYour own entry would be one more."));
-                ImGuiHelpers.ScaledDummy(4f);
-                Figure(0, "Current chance", o.CurrentOddsText, Theme.Entry,
-                    (o.Hypothetical ? "Your chance if you entered now and entries closed right away." : $"Your chance with your {o.OddsEntries} entries if entries closed right now.")
-                    + "\nUses the last reported count.");
-                Figure(1, "Estimated final chance", o.ProjectedOddsText, Theme.Text,
-                    (o.ProjectedChance is { } overall ? $"Your chance at the close: about {OddsFormat.Percent(overall)} overall, averaged over every likely final count.\n" : string.Empty)
-                    + "An estimate, not a guarantee.");
             }
             else
             {
-                Figure(0, "Final entries", o.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—", Theme.Text, "Entries have closed. This is the count PaissaDB last had for this plot.");
-                Figure(1, "Your chance in the draw", o.CurrentOddsText, Theme.Accent,
-                    o.Yours.Submitted > 0 ? $"With your {o.Yours.Submitted} {(o.Yours.Submitted == 1 ? "entry" : "entries")} among the final count." : "You have no recorded entries on this plot.");
+                Figure(0, "Your chance in the draw", o.CurrentOddsText, Theme.Entry,
+                    o.Yours.Submitted > 0 ? $"With your {o.Yours.Submitted} {(o.Yours.Submitted == 1 ? "entry" : "entries")} among the final count." : "You have no recorded entries on this plot.",
+                    hero: true);
+                Figure(1, "Final entries", o.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—", Theme.Text, "Entries have closed. This is the count PaissaDB last had for this plot.");
             }
 
             ImGuiHelpers.ScaledDummy(4f);
@@ -297,10 +309,10 @@ internal sealed partial class MainWindow
                 }
             }
 
-            if (o.Count.EntriesOpen || o.Yours.Submitted > 0)
+            if (o.Count.EntriesOpen && rank is not null)
             {
-                Row("Your submitted entries", o.Yours.Submitted.ToString(CultureInfo.InvariantCulture), Theme.Text,
-                    "Entries you've made on this plot this period, from your Lottery tab or what you set under Your entries.");
+                Row("Competition", rank.Text, rank.Percentile >= 67 ? Theme.Results : rank.Percentile <= 33 ? Theme.Entry : Theme.Text,
+                    $"Expected final entries compared with {rank.Compared} similar open plots on {live.World}: same size, open to the same buyers.");
             }
 
             if (o.Count.EntriesOpen)
@@ -308,36 +320,72 @@ internal sealed partial class MainWindow
                 Row("Prediction confidence", PlotOutlook.Label(o.Confidence.Level), ConfidenceColour(o.Confidence.Level), string.Join("\n", o.Confidence.Reasons));
             }
 
-            if (o.Count.EntriesOpen && rank is not null)
+            if (o.Count.EntriesOpen || o.Yours.Submitted > 0)
             {
-                Row("Competition", rank.Text, rank.Percentile >= 67 ? Theme.Results : rank.Percentile <= 33 ? Theme.Entry : Theme.Text,
-                    $"Expected final entries compared with {rank.Compared} similar open plots on {live.World}: same size, open to the same buyers.");
+                Row("Your submitted entries", o.Yours.Submitted.ToString(CultureInfo.InvariantCulture), Theme.Text,
+                    "Entries you've made on this plot this period, from your Lottery tab or what you set under Your entries.");
             }
 
-            Row("Last reported", o.AgoText + (stale ? " (may be out of date)" : string.Empty), stale ? Theme.Results : Theme.Muted);
-
-            if (plugin.Store.Projection(now) is { } surgeModel && PlotInsights.SurgeWarning(o, surgeModel.Growth, PlotTraits.Of(live)) is { } surge)
+            if (opportunity is not null)
             {
-                ImGuiHelpers.ScaledDummy(2f);
-                ImGui.PushTextWrapPos(0);
-                ImGui.TextColored(Theme.Results, surge);
-                ImGui.PopTextWrapPos();
+                var (eligibility, eligibilityColour) = EligibilityText(opportunity.Eligibility.Status);
+                Row("Eligibility", eligibility, eligibilityColour, opportunity.Eligibility.Reason.Length > 0 ? opportunity.Eligibility.Reason : null);
+                var (budget, budgetColour) = BudgetText(opportunity.Budget);
+                Row("Budget", budget, budgetColour, BudgetTip(opportunity.Budget));
             }
 
-            // The key insight, in a shaded box.
+            if (!stale)
+            {
+                Row("Last reported", o.AgoText, Theme.Muted);
+            }
+
+            // One callout: a stale count first, then a late surge warning, otherwise the key insight.
+            var surge = plugin.Store.Projection(now) is { } surgeModel ? PlotInsights.SurgeWarning(o, surgeModel.Growth, PlotTraits.Of(live)) : null;
+            string calloutTitle;
+            string calloutText;
+            var warning = true;
+            if (o.Count.EntriesOpen && stale && o.CountAge is { } age)
+            {
+                calloutTitle = $"Entry count is {OddsFormat.Ago(age).Replace(" ago", " old", StringComparison.Ordinal)}";
+                calloutText = rank is { Percentile: <= 33 }
+                    ? "This plot appears less competitive than similar plots, but newer entries may reduce your winning chance."
+                    : "The real count is probably higher, so these chances are likely a best case.";
+            }
+            else if (surge is not null)
+            {
+                calloutTitle = "More entries are likely";
+                calloutText = surge;
+            }
+            else
+            {
+                calloutTitle = "Key insight";
+                calloutText = o.Insight;
+                warning = false;
+            }
+
             ImGuiHelpers.ScaledDummy(4f);
-            AutoCard($"##insight-{key}", Theme.Surface2, () =>
+            AutoCard($"##insight-{key}", warning ? Theme.WithAlpha(Theme.Results, 0.10f) : Theme.Surface2, () =>
             {
-                ImGui.TextColored(Theme.Text, "Key insight");
+                if (warning)
+                {
+                    using (ImRaii.PushFont(UiBuilder.IconFont))
+                    {
+                        ImGui.TextColored(Theme.Results, FontAwesomeIcon.ExclamationTriangle.ToIconString());
+                    }
+
+                    ImGui.SameLine();
+                }
+
+                ImGui.TextColored(warning ? Theme.Results : Theme.Text, calloutTitle);
                 ImGui.PushTextWrapPos(0);
-                ImGui.TextColored(Theme.Muted, o.Insight);
+                ImGui.TextColored(Theme.Muted, calloutText);
                 ImGui.PopTextWrapPos();
             });
 
             if (o.Count.EntriesOpen)
             {
                 ImGuiHelpers.ScaledDummy(2f);
-                if (ImGui.SmallButton($"Simulate entries##sim-{key}"))
+                if (Widgets.PrimaryButton($"Simulate entries##sim-{key}", new Vector2(-1, ImGui.GetFrameHeight() * 1.3f)))
                 {
                     OpenSimulator(live, o, opportunity, market);
                 }
@@ -372,7 +420,7 @@ internal sealed partial class MainWindow
 
             if (opportunity is not null)
             {
-                DrawRecommendation(opportunity);
+                DrawRecommendation(opportunity, withChecks: false);
                 DrawAlternatives(opportunity, market);
             }
 
