@@ -309,7 +309,7 @@ internal sealed partial class MainWindow
 
             Figure(0, "Deposit", Gil.Short(entry.Deposit), Theme.Text);
             Figure(1, "Last reported", count?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—", Theme.Text);
-            Figure(2, "Current chance", chance is { } p ? OddsFormat.Percent(p) : "—", Theme.Results);
+            Figure(2, "Current chance", outlook?.CurrentOddsText ?? "—", Theme.Results);
 
             if (closing is not null)
             {

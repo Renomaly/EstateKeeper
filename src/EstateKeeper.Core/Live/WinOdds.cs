@@ -34,8 +34,8 @@ public static class WinOdds
     }
 
     /// <summary>Formats a chance with more detail for small values, such as "0.95%" or "25%".</summary>
-    public static string PercentFine(double p) => p >= 0.1 ? $"{Math.Round(p * 100):0}%" : p >= 0.0001 ? $"{p * 100:0.##}%" : "<0.01%";
+    public static string PercentFine(double p) => p > 0.99 ? ">99%" : p >= 0.1 ? $"{Math.Round(p * 100):0}%" : p >= 0.0001 ? $"{p * 100:0.##}%" : "<0.01%";
 
-    /// <summary>Formats a probability as a whole percentage, or "<1%".</summary>
-    public static string Percent(double p) => p < 0.005 ? "<1%" : $"{Math.Round(p * 100):0}%";
+    /// <summary>Formats a probability as a whole percentage, "<1%" or ">99%" (never "100%": nothing here is certain).</summary>
+    public static string Percent(double p) => p < 0.005 ? "<1%" : p > 0.99 ? ">99%" : $"{Math.Round(p * 100):0}%";
 }

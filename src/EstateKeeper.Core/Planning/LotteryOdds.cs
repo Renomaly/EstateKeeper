@@ -91,15 +91,26 @@ public static class LotteryOdds
 /// <summary>Formatting shared by every place EstateKeeper shows counts, odds and ages, so they always read the same.</summary>
 public static class OddsFormat
 {
-    /// <summary>Formats a chance: "6.7%" under 10%, "25%" above, "&lt;0.1%" for tiny chances, "100%".</summary>
-    public static string Percent(double p)
+    /// <summary>
+    /// Formats a chance: "6.7%" under 10%, "25%" above, "&lt;0.1%" for tiny chances and "&gt;99%" near the top.
+    /// "100%" is kept for real certainty (<paramref name="certain"/>), so a very likely win never reads as guaranteed.
+    /// </summary>
+    public static string Percent(double p, bool certain = false)
     {
         p = Math.Clamp(p, 0, 1);
-        return p >= 0.995 ? "100%"
+        return p >= 1 && certain ? "100%"
+            : p > 0.99 ? ">99%"
             : p >= 0.1 ? string.Create(CultureInfo.InvariantCulture, $"{Math.Round(p * 100):0}%")
             : p >= 0.001 ? string.Create(CultureInfo.InvariantCulture, $"{p * 100:0.0}%")
             : p > 0 ? "<0.1%" : "0%";
     }
+
+    /// <summary>
+    /// Formats the chance "if entries closed now". With nobody else entered it reads "Currently uncontested" while entries
+    /// are open (anyone can still enter), and "100%" only once entries have closed with the player the sole entrant.
+    /// </summary>
+    public static string Current(double p, bool entriesOpen) =>
+        p >= 1 ? (entriesOpen ? "Currently uncontested" : "100%") : Percent(p);
 
     /// <summary>Formats a range of chances such as "2.2–3.3%", or one value when both ends read the same.</summary>
     public static string PercentRange(double low, double high)
@@ -111,7 +122,7 @@ public static class OddsFormat
 
         var a = Percent(low);
         var b = Percent(high);
-        return a == b ? a : a.StartsWith('<') ? $"{a} to {b}" : $"{a.TrimEnd('%')}–{b}";
+        return a == b ? a : a.StartsWith('<') || b.StartsWith('>') ? $"{a} to {b}" : $"{a.TrimEnd('%')}–{b}";
     }
 
     /// <summary>Formats a count range such as "30–45", or "30" when both ends are equal.</summary>

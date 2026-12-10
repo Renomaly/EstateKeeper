@@ -337,7 +337,7 @@ public sealed record PlotOutlook
     public string ProjectedText => Projected is { } p ? OddsFormat.CountRange(p.Low, p.High) : "Not enough data";
 
     /// <summary>Gets the current odds, such as "6.7%", or "—".</summary>
-    public string CurrentOddsText => CurrentChance is { } c ? OddsFormat.Percent(c) : "—";
+    public string CurrentOddsText => CurrentChance is { } c ? OddsFormat.Current(c, Count.EntriesOpen) : "—";
 
     /// <summary>Gets the projected odds range, such as "2.2–3.3%", or "—".</summary>
     public string ProjectedOddsText => ProjectedChanceLow is { } lo && ProjectedChanceHigh is { } hi ? OddsFormat.PercentRange(lo, hi) : "—";
@@ -363,11 +363,13 @@ public sealed record PlotOutlook
 
             if (CurrentChance is { } c && Count.EntriesOpen)
             {
-                parts.Add(Hypothetical ? $"{OddsFormat.Percent(c)} if you enter now" : $"{OddsFormat.Percent(c)} now");
+                parts.Add(c >= 1
+                    ? (Hypothetical ? "uncontested if you enter now" : "currently uncontested")
+                    : Hypothetical ? $"{OddsFormat.Percent(c)} if you enter now" : $"{OddsFormat.Percent(c)} now");
             }
             else if (CurrentChance is { } d)
             {
-                parts.Add($"{OddsFormat.Percent(d)} in the draw");
+                parts.Add($"{OddsFormat.Current(d, entriesOpen: false)} in the draw");
             }
 
             if (Projected is not null && Count.EntriesOpen)

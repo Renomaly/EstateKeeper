@@ -217,7 +217,7 @@ public partial class OutlookTests
         var outlook = Outlook(model, plot, 0, 60);
         Assert.Equal(CountFreshness.Recent, outlook.Freshness);
         Assert.Equal(1.0, outlook.CurrentChance);
-        Assert.Equal("100% if you enter now", outlook.CompactLine.Split(" · ")[2]);
+        Assert.Equal("uncontested if you enter now", outlook.CompactLine.Split(" · ")[2]);
         Assert.NotNull(outlook.Projected);
         Assert.True(outlook.Projected!.High >= 1);
     }
@@ -290,7 +290,7 @@ public partial class OutlookTests
         var outlook = Outlook(new EntryProjection(new LotteryHistoryData(), Clock, Left(100)), Plot(), 0, 100);
         Assert.Equal(ConfidenceLevel.InsufficientData, outlook.Confidence.Level);
         Assert.Equal("Not enough data for a prediction yet.", outlook.Basis);
-        Assert.Equal("100% if you enter now", outlook.CompactLine.Split(" · ")[2]);
+        Assert.Equal("uncontested if you enter now", outlook.CompactLine.Split(" · ")[2]);
     }
 
     [Fact]
@@ -417,7 +417,18 @@ public partial class OutlookTests
         Assert.Equal("6.7%", OddsFormat.Percent(1.0 / 15));
         Assert.Equal("25%", OddsFormat.Percent(0.25));
         Assert.Equal("<0.1%", OddsFormat.Percent(0.0004));
-        Assert.Equal("100%", OddsFormat.Percent(1));
+        Assert.Equal(">99%", OddsFormat.Percent(1));
+        Assert.Equal(">99%", OddsFormat.Percent(0.996));
+        Assert.Equal(">99%", OddsFormat.Percent(0.9999));
+        Assert.Equal("99%", OddsFormat.Percent(0.99));
+        Assert.Equal("100%", OddsFormat.Percent(1, certain: true));
+        Assert.Equal(">99%", OddsFormat.Percent(0.999, certain: true));
+        Assert.Equal("Currently uncontested", OddsFormat.Current(1, entriesOpen: true));
+        Assert.Equal("100%", OddsFormat.Current(1, entriesOpen: false));
+        Assert.Equal(">99%", OddsFormat.Current(0.995, entriesOpen: false));
+        Assert.Equal("95% to >99%", OddsFormat.PercentRange(0.95, 0.999));
+        Assert.Equal(">99%", EstateKeeper.Core.Live.WinOdds.Percent(0.997));
+        Assert.Equal(">99%", EstateKeeper.Core.Live.WinOdds.PercentFine(0.997));
         Assert.Equal("10–25%", OddsFormat.PercentRange(0.1, 0.25));
         Assert.Equal("50%", OddsFormat.PercentRange(0.5, 0.5));
         Assert.Equal("Updated just now", OddsFormat.Updated(TimeSpan.FromSeconds(20)));
