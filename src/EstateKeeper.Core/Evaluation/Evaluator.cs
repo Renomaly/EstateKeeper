@@ -223,13 +223,14 @@ public static class Evaluator
         var breakdowns = Backtester.Dimensions.ToDictionary(
             d => d.Key,
             d => (IReadOnlyList<(string, MetricSet)>)mine.GroupBy(d.Value)
-                .OrderBy(g => g.Key, StringComparer.Ordinal)
+                .OrderBy(g => Order(g.Key))
+                .ThenBy(g => g.Key, StringComparer.Ordinal)
                 .Select(g => (g.Key, MetricSet.Of(Backtester.ScoresFor(g, model), options.ReliableCount, g.Select(c => c.CycleStart).Distinct().Count())))
                 .ToList());
         return new ModelResult(model, MetricSet.Of(Backtester.ScoresFor(mine, model), options.ReliableCount, mine.Select(c => c.CycleStart).Distinct().Count()), Backtester.RankingFor(mine, model), breakdowns);
     }
 
-    /// <summary>Gets the range width multiplier (0.5 to 3) whose coverage is closest to 50% on the given forecasts.</summary>
+    /// <summary>Gets the range width multiplier (0.2 to 3) whose coverage is closest to 50% on the given forecasts.</summary>
     public static double? CalibrateIntervals(IReadOnlyCollection<EvaluationCase> cases, string model)
     {
         ArgumentNullException.ThrowIfNull(cases);
@@ -241,7 +242,7 @@ public static class Evaluator
 
         double? best = null;
         var bestGap = double.MaxValue;
-        for (var scale = 0.5; scale <= 3.0001; scale += 0.1)
+        for (var scale = 0.2; scale <= 3.0001; scale += 0.1)
         {
             var hits = mine.Count(c =>
             {
@@ -311,7 +312,20 @@ public static class Evaluator
             : new TuningResult(true, trials, [], interval, $"\"{best.Name}\" did best on the tuning lotteries but not on the held-back ones, so it would be overfitting; defaults kept." + IntervalNote(interval));
     }
 
+    // Buckets with a natural order (hours left, count age, history, popularity) keep it; the rest sort by name.
+    private static int Order(string bucket)
+    {
+        string[] known = ["under 1h", "1-6h", "6-24h", "over 24h", "none", "1-2 lotteries", "3+ lotteries", "Unknown", "VeryQuiet", "Quiet", "Average", "Popular", "HighlySought", "Small", "Medium", "Large"];
+        var index = Array.IndexOf(known, bucket);
+        if (index >= 0)
+        {
+            return index;
+        }
+
+        return bucket.EndsWith('h') && int.TryParse(bucket.AsSpan(0, bucket.Length - 1), NumberStyles.None, CultureInfo.InvariantCulture, out var hours) ? -hours : 0;
+    }
+
     private static string IntervalNote(double? scale) => scale is { } s
-        ? $" Ranges: a width multiplier of {s:0.0} brings tuning coverage closest to 50%."
+        ? $" Ranges: a width multiplier of {s:0.0} brings tuning coverage closest to 50%" + (s <= 0.2 || s >= 3 ? " (the edge of the range tried, so the ranges are far off)." : ".")
         : " Ranges: too few tuning forecasts to calibrate.";
 }
