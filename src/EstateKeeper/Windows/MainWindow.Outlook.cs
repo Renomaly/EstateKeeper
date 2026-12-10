@@ -21,6 +21,10 @@ internal sealed partial class MainWindow
     private readonly HashSet<string> openDisclosures = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (DateTimeOffset At, EntryProjection Model, string Signature, PlotOutlook? Outlook)> outlookCache = new(StringComparer.OrdinalIgnoreCase);
 
+    private const int OutlookBudgetPerFrame = 12;
+    private int outlookFrame = -1;
+    private int outlookBudget;
+
     private static string PlotKey(LivePlot plot) => $"{plot.World}|{plot.District}|{plot.Ward}|{plot.Plot}";
 
     /// <summary>Gets the outlook for a live plot, reusing it for a few seconds while nothing it depends on changes.</summary>
@@ -31,11 +35,27 @@ internal sealed partial class MainWindow
         var assumption = plugin.Store.AssumptionFor(live.World, live.District, live.Ward, live.Plot, now);
         var mine = plugin.Store.Entries.InCycle(now).Count(e => live.IsAt(e.World, e.District, e.Ward, e.Plot));
         var signature = string.Create(CultureInfo.InvariantCulture, $"{live.Entries}|{live.LastUpdated.UtcTicks}|{live.Phase}|{mine}|{assumption?.Submitted}|{assumption?.Planned}|{assumption?.Counted}");
-        if (outlookCache.TryGetValue(key, out var cached) && ReferenceEquals(cached.Model, model) && cached.Signature == signature && now - cached.At < TimeSpan.FromSeconds(20))
+        var found = outlookCache.TryGetValue(key, out var cached);
+        if (found && ReferenceEquals(cached.Model, model) && cached.Signature == signature && now - cached.At < TimeSpan.FromSeconds(60))
         {
             return cached.Outlook;
         }
 
+        // Spread recalculation over frames: a long list never rebuilds every plot in one frame. A plot whose count or
+        // model changed is refreshed first time round; ones that only aged a minute can wait a frame or two.
+        var frame = ImGui.GetFrameCount();
+        if (frame != outlookFrame)
+        {
+            outlookFrame = frame;
+            outlookBudget = OutlookBudgetPerFrame;
+        }
+
+        if (found && cached.Signature == signature && outlookBudget <= 0)
+        {
+            return cached.Outlook;
+        }
+
+        outlookBudget--;
         if (outlookCache.Count > 3000)
         {
             outlookCache.Clear();

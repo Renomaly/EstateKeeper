@@ -29,7 +29,6 @@ public static class DataMigrations
             return new MigrationReport(from, from, 0, 0, true);
         }
 
-        data.LotteryHistory ??= new LotteryHistoryData();
         var (migrated, dropped) = MoveEntryHistory(data, clock);
         data.SchemaVersion = EstateData.CurrentSchemaVersion;
         return new MigrationReport(from, data.SchemaVersion, migrated, dropped, false);
@@ -46,7 +45,7 @@ public static class DataMigrations
             return (0, 0);
         }
 
-        var history = new LotteryHistory(data.LotteryHistory!);
+        var history = new LotteryHistory(data.LotteryHistory ??= new LotteryHistoryData());
         var migrated = 0;
         var dropped = 0;
         foreach (var snapshot in old)

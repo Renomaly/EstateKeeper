@@ -93,13 +93,13 @@ public sealed class LotteryHistoryTests : IDisposable
     [Fact]
     public void SurvivesARestartWithoutDuplicating()
     {
-        var file = new JsonFileStore<EstateData>(Path.Combine(directory, "data.json"));
-        var data = new EstateData();
-        new LotteryHistory(data.LotteryHistory!).Record([Live(1, 5, Day(1)), Live(2, 7, Day(1))], Clock, Day(1.1));
+        var file = HistoryStorage.StoreIn(directory);
+        var data = new LotteryHistoryData();
+        new LotteryHistory(data).Record([Live(1, 5, Day(1)), Live(2, 7, Day(1))], Clock, Day(1.1));
         file.Save(data);
 
         var reloaded = file.Load().Value;
-        var history = new LotteryHistory(reloaded.LotteryHistory!);
+        var history = new LotteryHistory(reloaded);
         var report = history.Record([Live(1, 5, Day(1)), Live(2, 7, Day(1))], Clock, Day(1.2));
 
         Assert.Equal(2, report.Duplicates);
@@ -306,13 +306,13 @@ public sealed class LotteryHistoryTests : IDisposable
     public void CorruptedFileIsKeptAsideAndHistoryStartsEmpty()
     {
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, "data.json");
-        File.WriteAllText(path, "{ \"lotteryHistory\": { \"observations\": [ {\"world\": ");
-        var result = new JsonFileStore<EstateData>(path).Load();
+        var file = HistoryStorage.StoreIn(directory);
+        File.WriteAllText(file.Path, "{ \"observations\": [ {\"world\": ");
+        var opened = HistoryStorage.Open(new EstateData(), file);
 
-        Assert.NotNull(result.RecoveredFrom);
-        Assert.True(File.Exists(result.RecoveredFrom));
-        Assert.Empty(new LotteryHistory(result.Value.LotteryHistory!).Data.Observations);
+        Assert.NotNull(opened.RecoveredFrom);
+        Assert.True(File.Exists(opened.RecoveredFrom));
+        Assert.Empty(new LotteryHistory(opened.History).Data.Observations);
     }
 
     [Fact]

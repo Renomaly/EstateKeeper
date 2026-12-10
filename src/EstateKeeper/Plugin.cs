@@ -120,6 +120,7 @@ public sealed class Plugin : IDalamudPlugin
     /// <inheritdoc/>
     public void Dispose()
     {
+        disposed = true;
         capture.Dispose();
         placardPrompt.Detach();
         placards.Dispose();
@@ -133,7 +134,7 @@ public sealed class Plugin : IDalamudPlugin
         CommandManager.RemoveHandler(CommandName);
         windowSystem.RemoveAllWindows();
         Fonts.Dispose();
-        Store.Save();
+        Store.Dispose();
     }
 
     internal void SaveConfiguration() => PluginInterface.SavePluginConfig(Configuration);
@@ -187,8 +188,7 @@ public sealed class Plugin : IDalamudPlugin
 
         backtestRunning = true;
         var now = DateTimeOffset.UtcNow;
-        var data = Store.History.Data;
-        var snapshot = System.Text.Json.JsonSerializer.Deserialize<Core.History.LotteryHistoryData>(System.Text.Json.JsonSerializer.Serialize(data))!;
+        var snapshot = Store.History.Data.Snapshot();
         snapshot.Outcomes = Core.History.HistoryBundle.Merge(snapshot.Outcomes ?? [], Store.SharedOutcomes);
         var clock = Store.Clock;
         var folder = PluginInterface.GetPluginConfigDirectory();
@@ -228,6 +228,11 @@ public sealed class Plugin : IDalamudPlugin
             Framework.RunOnFrameworkThread(() =>
             {
                 backtestRunning = false;
+                if (disposed)
+                {
+                    return;
+                }
+
                 ChatGui.Print(message, "EstateKeeper");
             });
         });
@@ -245,10 +250,13 @@ public sealed class Plugin : IDalamudPlugin
         estates.Tick(now);
         gil.Tick(now);
         MaybeMeasurePerformance(now);
+        Store.MaybeSaveHistory(now);
     }
 
     // Measures how projections did on finished lotteries (in the background, at most once a day, and again after a
     // model change), so ranges are calibrated and confidence reflects real results. Nothing is uploaded.
+    private volatile bool disposed;
+
     private void MaybeMeasurePerformance(DateTimeOffset now)
     {
         if (measuringPerformance || now < nextPerformanceCheck)
@@ -264,7 +272,7 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         measuringPerformance = true;
-        var snapshot = System.Text.Json.JsonSerializer.Deserialize<Core.History.LotteryHistoryData>(System.Text.Json.JsonSerializer.Serialize(Store.History.Data))!;
+        var snapshot = Store.History.Data.Snapshot();
         snapshot.Outcomes = Core.History.HistoryBundle.Merge(snapshot.Outcomes ?? [], Store.SharedOutcomes);
         var clock = Store.Clock;
         _ = Task.Run(() =>
@@ -282,6 +290,11 @@ public sealed class Plugin : IDalamudPlugin
             Framework.RunOnFrameworkThread(() =>
             {
                 measuringPerformance = false;
+                if (disposed)
+                {
+                    return;
+                }
+
                 if (measured is null)
                 {
                     nextPerformanceCheck = DateTimeOffset.UtcNow.AddHours(6);

@@ -25,6 +25,9 @@ public enum OutcomeStatus
 /// <summary>How a plot's lottery period ended, as far as EstateKeeper knows.</summary>
 public sealed class CycleOutcome
 {
+    /// <summary>Gets a copy (every field is a value, so a shallow copy is a full one).</summary>
+    public CycleOutcome Copy() => (CycleOutcome)MemberwiseClone();
+
     /// <summary>Gets or sets the world name.</summary>
     public string World { get; set; } = string.Empty;
 
@@ -158,9 +161,31 @@ public sealed class PredictionRecord
     public PlotCycleKey Key => new PlotCycleKey(World, District, Ward, Plot, CycleStart).Normalised;
 }
 
-/// <summary>Everything EstateKeeper keeps for learning about lotteries. Saved inside the player's data file.</summary>
+/// <summary>
+/// Everything EstateKeeper keeps for learning about lotteries. Since storage schema 3 it is saved in its own file,
+/// lottery-history.json, so the player's main data file stays small and quick to save.
+/// </summary>
 public sealed class LotteryHistoryData
 {
+    /// <summary>The history file format this build writes. Separate from the storage schema and the model version.</summary>
+    public const int CurrentFormat = 1;
+
+    /// <summary>Gets or sets the history file format.</summary>
+    public int Format { get; set; } = CurrentFormat;
+
+    /// <summary>
+    /// Gets a copy that is safe to read on another thread while this one keeps changing: new lists, and copies of the
+    /// outcomes (which are updated in place). Observations, predictions and censuses are never changed once added.
+    /// </summary>
+    public LotteryHistoryData Snapshot() => new()
+    {
+        Format = Format,
+        Observations = [.. Observations ?? []],
+        Outcomes = (Outcomes ?? []).Select(o => o.Copy()).ToList(),
+        Predictions = [.. Predictions ?? []],
+        Supply = [.. Supply ?? []],
+    };
+
     /// <summary>Gets or sets every kept observation.</summary>
     public List<LotteryObservation> Observations { get; set; } = [];
 

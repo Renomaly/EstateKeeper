@@ -63,6 +63,12 @@ public sealed record PredictionSettings
     /// <summary>Gets the smallest number of locations a reference group needs before popularity is given.</summary>
     public int ReferenceGroupSize { get; init; } = 5;
 
+    /// <summary>
+    /// Gets a value indicating whether the broad layers (world, data centre, everything) are gathered once and shared by
+    /// every plot of a kind. A pure speed-up: results are the same either way (the tests check), so leave it on.
+    /// </summary>
+    public bool ShareBroadLayers { get; init; } = true;
+
     /// <summary>Gets how many periods' worth of weight a broader growth layer carries when a more specific one is shrunk towards it.</summary>
     public double GrowthShrinkWeight { get; init; } = 3;
 
@@ -199,6 +205,15 @@ public sealed class DemandModel
     private readonly Dictionary<(Location, PlotSize?, bool, bool, long?), DemandEstimate?> cache = [];
     private readonly Dictionary<string, double[]> referenceGroups = new(StringComparer.Ordinal);
 
+    // Indexes so one estimate only visits its own world's plots of the same kind; the broad data-centre and global
+    // layers are the same for every plot of a kind, so they're gathered (and summarised) once and shared.
+    private readonly Dictionary<(string World, PlotSize? Size, bool Personal, bool FreeCompany), List<Sample>> byWorldKind = [];
+    private readonly Dictionary<(string World, ResidentialDistrict District, PlotSize? Size, bool Personal, bool FreeCompany), List<Sample>> byDistrictKind = [];
+    private readonly Dictionary<Location, List<Sample>> byLocation = [];
+    private readonly Dictionary<string, (List<(double X, double W)> Ring, int Count)> broadRings = new(StringComparer.Ordinal);
+    private readonly Dictionary<List<(double X, double W)>, (double Mean, double Variance, double Effective)?> summaries = new(ReferenceEqualityComparer.Instance);
+    private DateTimeOffset? newestSample;
+
     /// <summary>Learns from the confirmed outcomes in <paramref name="history"/> whose results period has started by <paramref name="now"/>.</summary>
     public DemandModel(LotteryHistoryData history, LotteryClock clock, DateTimeOffset now, PredictionSettings? settings = null)
     {
@@ -277,6 +292,14 @@ public sealed class DemandModel
                     Start = outcome.CycleStart,
                 };
                 samples.Add(sample);
+                Index(byWorldKind, (group.Key.World, sample.Size, sample.Personal, sample.FreeCompany), sample);
+                Index(byDistrictKind, (group.Key.World, group.Key.District, sample.Size, sample.Personal, sample.FreeCompany), sample);
+                Index(byLocation, group.Key, sample);
+                if (newestSample is null || sample.Start > newestSample)
+                {
+                    newestSample = sample.Start;
+                }
+
                 if (!byWorld.TryGetValue(group.Key.World, out var list))
                 {
                     list = [];
@@ -377,12 +400,112 @@ public sealed class DemandModel
         return values.Length >= settings.ReferenceGroupSize ? values : null;
     }
 
+    private static void Index<TKey>(Dictionary<TKey, List<Sample>> index, TKey key, Sample sample)
+        where TKey : notnull
+    {
+        if (!index.TryGetValue(key, out var list))
+        {
+            list = [];
+            index[key] = list;
+        }
+
+        list.Add(sample);
+    }
+
+    private static bool SameKind(Sample sample, PlotTraits plot) =>
+        plot.Size is not null && sample.Size == plot.Size && sample.Personal == plot.Personal && sample.FreeCompany == plot.FreeCompany;
+
     private DemandEstimate? Compute(PlotTraits plot, Location target)
     {
         var dataCentre = dataCentreOf.GetValueOrDefault(target.World);
         var useOtherDivision = DivisionsMatch(plot.District, plot.Plot);
         var verifiedNumber = SameNumberConsistent(plot.District, plot.Plot) is { } size && (plot.Size is null || plot.Size == size);
 
+        // The shared fast path needs every past lottery at this spot to be the same kind as the plot (the usual case).
+        if (!settings.ShareBroadLayers || plot.Size is null || (byLocation.TryGetValue(target, out var own) && own.Any(o => !SameKind(o, plot))))
+        {
+            return ComputeFull(plot, target, dataCentre, verifiedNumber, useOtherDivision);
+        }
+
+        var rings = new List<(double X, double W)>[Layers];
+        for (var i = 0; i < 3; i++)
+        {
+            rings[i] = [];
+        }
+
+        var counts = new int[Layers];
+        DateTimeOffset? newestNear = null;
+        foreach (var sample in byDistrictKind.GetValueOrDefault((target.World, target.District, plot.Size, plot.Personal, plot.FreeCompany)) ?? [])
+        {
+            var (layer, relevance) = Assign(sample, plot, target, dataCentre, verifiedNumber, useOtherDivision);
+            counts[(int)layer]++;
+            if (newestNear is null || sample.Start > newestNear)
+            {
+                newestNear = sample.Start;
+            }
+
+            var weight = sample.Weight * relevance;
+            if (weight > 0)
+            {
+                rings[(int)layer].Add((sample.X, weight));
+            }
+        }
+
+        var kind = $"{plot.Size}|{plot.Personal}|{plot.FreeCompany}";
+        (rings[(int)DemandLayer.World], counts[(int)DemandLayer.World]) = Broad(
+            $"w|{kind}|{target.World}|{target.District}",
+            s => SameKind(s, plot) && s.Location.World == target.World && s.Location.District != target.District,
+            _ => 1,
+            byWorldKind.GetValueOrDefault((target.World, plot.Size, plot.Personal, plot.FreeCompany)) ?? []);
+        if (counts[(int)DemandLayer.World] > 0)
+        {
+            var newestWorld = byWorldKind[(target.World, plot.Size, plot.Personal, plot.FreeCompany)].Max(x => x.Start);
+            newestNear = newestNear is null || newestWorld > newestNear ? newestWorld : newestNear;
+        }
+        (rings[(int)DemandLayer.DataCentre], counts[(int)DemandLayer.DataCentre]) = dataCentre is null
+            ? ([], 0)
+            : Broad($"d|{kind}|{dataCentre}|{target.World}|{target.District}", s => SameKind(s, plot) && s.Location.World != target.World && dataCentreOf.GetValueOrDefault(s.Location.World) == dataCentre,
+                s => s.Location.District == target.District ? 1 : settings.OtherDistrictRelevance);
+        (rings[(int)DemandLayer.Global], counts[(int)DemandLayer.Global]) = Broad(
+            $"g|{kind}|{(dataCentre is null ? "w:" + target.World : "d:" + dataCentre)}",
+            s => !SameKind(s, plot) || (s.Location.World != target.World && (dataCentre is null || dataCentreOf.GetValueOrDefault(s.Location.World) != dataCentre)),
+            s => SameKind(s, plot) ? 1 : s.Size == plot.Size || (s.Personal == plot.Personal && s.FreeCompany == plot.FreeCompany) ? 0.6 : 0.35);
+
+        return Combine(plot, target, rings, counts, newestNear, newestSample);
+    }
+
+    /// <summary>Gathers a broad layer once for every plot that shares it.</summary>
+    private (List<(double X, double W)> Ring, int Count) Broad(string key, Func<Sample, bool> member, Func<Sample, double> relevance, List<Sample>? from = null)
+    {
+        if (broadRings.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        var ring = new List<(double X, double W)>();
+        var count = 0;
+        foreach (var sample in from ?? samples)
+        {
+            if (!member(sample))
+            {
+                continue;
+            }
+
+            count++;
+            var weight = sample.Weight * relevance(sample);
+            if (weight > 0)
+            {
+                ring.Add((sample.X, weight));
+            }
+        }
+
+        known = (ring, count);
+        broadRings[key] = known;
+        return known;
+    }
+
+    private DemandEstimate? ComputeFull(PlotTraits plot, Location target, string? dataCentre, bool verifiedNumber, bool useOtherDivision)
+    {
         var rings = Enumerable.Range(0, Layers).Select(_ => new List<(double X, double W)>()).ToArray();
         var counts = new int[Layers];
         DateTimeOffset? newestNear = null, newestAny = null;
@@ -407,6 +530,11 @@ public sealed class DemandModel
             }
         }
 
+        return Combine(plot, target, rings, counts, newestNear, newestAny);
+    }
+
+    private DemandEstimate? Combine(PlotTraits plot, Location target, List<(double X, double W)>[] rings, int[] counts, DateTimeOffset? newestNear, DateTimeOffset? newestAny)
+    {
         if (rings.All(r => r.Count == 0))
         {
             return null;
@@ -425,7 +553,7 @@ public sealed class DemandModel
                 variance += settings.LayerSpread[layer];
             }
 
-            var stats = Robust(rings[layer]);
+            var stats = layer >= (int)DemandLayer.World ? Summary(rings[layer]) : Robust(rings[layer]);
             if (stats is not { } s)
             {
                 continue;
@@ -520,6 +648,17 @@ public sealed class DemandModel
 
     private double PriceRelevance(long? price, long? target) =>
         price is > 0 && target is > 0 ? Math.Exp(-settings.PriceSensitivity * Math.Abs(Math.Log((double)price.Value / target.Value))) : 1;
+
+    private (double Mean, double Variance, double Effective)? Summary(List<(double X, double W)> ring)
+    {
+        if (!summaries.TryGetValue(ring, out var known))
+        {
+            known = Robust(ring);
+            summaries[ring] = known;
+        }
+
+        return known;
+    }
 
     /// <summary>A weighted mean and spread on the log scale, with lotteries far from the median down-weighted.</summary>
     private (double Mean, double Variance, double Effective)? Robust(List<(double X, double W)> values)

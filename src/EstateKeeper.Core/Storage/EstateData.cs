@@ -13,7 +13,7 @@ namespace EstateKeeper.Core.Storage;
 public sealed class EstateData
 {
     /// <summary>The schema version this build writes.</summary>
-    public const int CurrentSchemaVersion = 2;
+    public const int CurrentSchemaVersion = 3;
 
     /// <summary>Gets or sets the schema version of the stored file.</summary>
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -39,8 +39,11 @@ public sealed class EstateData
     /// <summary>Gets or sets the version 1 entry-count log. Read only to migrate it into <see cref="LotteryHistory"/>; never written.</summary>
     public List<EntrySnapshot>? EntryHistory { get; set; }
 
-    /// <summary>Gets or sets the lottery history: validated observations, outcomes and recorded projections.</summary>
-    public LotteryHistoryData? LotteryHistory { get; set; } = new();
+    /// <summary>
+    /// Gets or sets the lottery history as schemas 2 and earlier stored it. From schema 3 it lives in its own file
+    /// (see <see cref="HistoryStorage"/>): this is only read to move it there, and is then left empty (not written).
+    /// </summary>
+    public LotteryHistoryData? LotteryHistory { get; set; }
 
     /// <summary>Gets or sets the entry planner's plot filter.</summary>
     public PlotFilter PlanFilter { get; set; } = new() { Buyer = BuyerFilter.Personal };

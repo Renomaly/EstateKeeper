@@ -13,13 +13,24 @@ using EstateKeeper.Core.Money;
 namespace EstateKeeper;
 
 /// <summary>Owns the player's tracked data and the objects built on it.</summary>
-internal sealed class EstateStore
+internal sealed class EstateStore : IDisposable
 {
+    private static readonly TimeSpan HistorySaveEvery = TimeSpan.FromMinutes(5);
+
     private readonly JsonFileStore<EstateData> file;
+    private readonly JsonFileStore<LotteryHistoryData> historyFile;
+    private readonly CancellationTokenSource disposing = new();
+    private readonly object historySaveLock = new();
+    private Task? historySave;
+    private int savedHistoryVersion;
+    private DateTimeOffset lastHistorySave = DateTimeOffset.MinValue;
+    private Task? projectionBuild;
+    private int buildingVersion = -1;
 
     public EstateStore(string directory)
     {
         file = new JsonFileStore<EstateData>(Path.Combine(directory, "estate-data.json"));
+        historyFile = HistoryStorage.StoreIn(directory);
 
         var result = file.Load();
         if (result.RecoveredFrom is not null)
@@ -65,18 +76,28 @@ internal sealed class EstateStore
 
         // Wishlist items from before housing goals belong to the first goal.
         HousingGoals.AdoptLooseItems(Data.Budgets, Data.Wishlist);
-        History = new LotteryHistory(Data.LotteryHistory ??= new LotteryHistoryData());
+        // Schema 3: the history has its own compact file; older files carry it inside the main data.
+        var opened = HistoryStorage.Open(Data, historyFile);
+        if (opened.RecoveredFrom is not null)
+        {
+            Plugin.Log.Warning($"Lottery history could not be read and was moved aside as {Path.GetFileName(opened.RecoveredFrom)}. It starts again from new counts.");
+        }
+
+        History = new LotteryHistory(opened.History);
         var cleaned = History.Sanitize();
         if (cleaned.InvalidRemoved + cleaned.DuplicatesRemoved > 0)
         {
             Plugin.Log.Information($"Lottery history cleaned: {cleaned.InvalidRemoved} invalid and {cleaned.DuplicatesRemoved} duplicate records removed.");
         }
 
-        if (migration.Changed)
+        if (migration.Changed || opened.MovedFromMain)
         {
             History.RefreshOutcomes(Clock, DateTimeOffset.UtcNow);
+            SaveHistoryNow();
             Save();
         }
+
+        savedHistoryVersion = History.Version;
         Data.Relocations ??= [];
         Data.OddsAssumptions ??= [];
         Data.OpportunityAlerts ??= [];
@@ -150,21 +171,142 @@ internal sealed class EstateStore
 
     public EntryProjection Projection(DateTimeOffset now)
     {
-        if (projection is null || projectionVersion != History.Version || now - projectionAt > TimeSpan.FromHours(1))
+        // The first build happens here, so numbers are right from the start. Later rebuilds (new counts every couple
+        // of minutes, a new performance measurement, or an hour passing) run in the background on a snapshot, and the
+        // previous projection is used until the new one is ready, so the game never waits on them.
+        if (projection is null)
         {
-            projection = new EntryProjection(History.Data, Clock, now, shared: SharedOutcomes, performance: Data.Performance);
+            projection = Build(History.Data, SharedOutcomes, Data.Performance, now);
             projectionVersion = History.Version;
             projectionAt = now;
+            return projection;
+        }
+
+        var stale = projectionVersion != History.Version || now - projectionAt > TimeSpan.FromHours(1) || performanceChanged;
+        if (stale && projectionBuild is null && !disposing.IsCancellationRequested)
+        {
+            var version = History.Version;
+            var snapshot = History.Data.Snapshot();
+            var shared = SharedOutcomes.ToList();
+            var performance = Data.Performance;
+            var token = disposing.Token;
+            performanceChanged = false;
+            buildingVersion = version;
+            projectionBuild = Task.Run(() =>
+            {
+                try
+                {
+                    var built = Build(snapshot, shared, performance, now);
+                    if (!token.IsCancellationRequested)
+                    {
+                        Plugin.Framework.RunOnFrameworkThread(() =>
+                        {
+                            projection = built;
+                            projectionVersion = version;
+                            projectionAt = now;
+                            projectionBuild = null;
+                        });
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.Warning(ex, "Rebuilding projections failed; keeping the previous ones.");
+                    Plugin.Framework.RunOnFrameworkThread(() =>
+                    {
+                        projectionAt = now;
+                        projectionVersion = version;
+                        projectionBuild = null;
+                    });
+                }
+            }, token);
         }
 
         return projection;
+    }
+
+    private bool performanceChanged;
+
+    private EntryProjection Build(LotteryHistoryData history, IReadOnlyCollection<CycleOutcome> shared, Core.Evaluation.PredictionPerformance? performance, DateTimeOffset now) =>
+        new(history, Clock, now, shared: shared, performance: performance);
+
+    /// <summary>Saves the history in the background when it changed, at most every few minutes.</summary>
+    public void MaybeSaveHistory(DateTimeOffset now)
+    {
+        if (History.Version == savedHistoryVersion || now - lastHistorySave < HistorySaveEvery || historySave is { IsCompleted: false })
+        {
+            return;
+        }
+
+        lastHistorySave = now;
+        var version = History.Version;
+        var snapshot = History.Data.Snapshot();
+        historySave = Task.Run(() =>
+        {
+            if (WriteHistory(snapshot))
+            {
+                savedHistoryVersion = version;
+            }
+        });
+    }
+
+    /// <summary>Saves the history now, on this thread (after a migration, clearing it, or when unloading).</summary>
+    public void SaveHistoryNow()
+    {
+        historySave?.Wait(TimeSpan.FromSeconds(30));
+        if (WriteHistory(History.Data))
+        {
+            savedHistoryVersion = History.Version;
+            lastHistorySave = DateTimeOffset.UtcNow;
+        }
+    }
+
+    private bool WriteHistory(LotteryHistoryData data)
+    {
+        lock (historySaveLock)
+        {
+            try
+            {
+                historyFile.Save(data);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Plugin.Log.Error($"Could not save the lottery history: {ex.GetType().Name}");
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Gets the history file's size in bytes, or null when it doesn't exist yet.</summary>
+    public long? HistoryFileBytes => File.Exists(historyFile.Path) ? new FileInfo(historyFile.Path).Length : null;
+
+    /// <summary>Stops background work and writes anything unsaved.</summary>
+    public void Dispose()
+    {
+        disposing.Cancel();
+        try
+        {
+            projectionBuild?.Wait(TimeSpan.FromSeconds(5));
+        }
+        catch (AggregateException)
+        {
+            // Cancelled or failed: nothing to keep.
+        }
+
+        if (History.Version != savedHistoryVersion)
+        {
+            SaveHistoryNow();
+        }
+
+        Save();
+        disposing.Dispose();
     }
 
     /// <summary>Sets measured projection performance and rebuilds projections with it.</summary>
     public void SetPerformance(Core.Evaluation.PredictionPerformance performance)
     {
         Data.Performance = performance;
-        projection = null;
+        performanceChanged = true;
         Save();
     }
 

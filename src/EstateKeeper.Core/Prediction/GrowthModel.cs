@@ -129,6 +129,8 @@ public sealed class GrowthModel
     /// <param name="now">Now; only periods whose results have started are used.</param>
     /// <param name="demand">The demand model, for popularity bands.</param>
     /// <param name="settings">Model settings.</param>
+    private readonly HashSet<string> sorted = new(StringComparer.Ordinal);
+
     public GrowthModel(LotteryHistoryData history, LotteryClock clock, DateTimeOffset now, DemandModel demand, PredictionSettings? settings = null)
     {
         ArgumentNullException.ThrowIfNull(history);
@@ -297,11 +299,24 @@ public sealed class GrowthModel
 
         // Within a period, nearby counts are averaged (kernel-weighted); the period then counts with its recency
         // weight times how close its nearest counts are, capped at one period's worth.
-        var perPeriod = new Dictionary<int, (double K, double KX, double Weight)>();
-        foreach (var p in index[key])
+        // Points are kept sorted by time, so only those within the kernel's reach are visited.
+        var points = index[key];
+        if (sorted.Add(key))
         {
+            points.Sort((a, b) => a.U.CompareTo(b.U));
+        }
+
+        var perPeriod = new Dictionary<int, (double K, double KX, double Weight)>();
+        for (var i = FirstAtOrAbove(points, u - (3 * Bandwidth)); i < points.Count; i++)
+        {
+            var p = points[i];
             var z = (p.U - u) / Bandwidth;
-            if (Math.Abs(z) > 3)
+            if (z > 3)
+            {
+                break;
+            }
+
+            if (z < -3)
             {
                 continue;
             }
@@ -324,6 +339,25 @@ public sealed class GrowthModel
         var result = sw <= 1e-9 ? (0, 0, 0) : (swx / sw, Math.Max(0, (swxx / sw) - ((swx / sw) * (swx / sw))), sw);
         cache[(key, bucket)] = result;
         return result;
+    }
+
+    private static int FirstAtOrAbove(List<Point> points, double u)
+    {
+        int lo = 0, hi = points.Count;
+        while (lo < hi)
+        {
+            var mid = (lo + hi) / 2;
+            if (points[mid].U < u)
+            {
+                lo = mid + 1;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+
+        return lo;
     }
 
     private (double Mean, double Var) PriorAt(double hours)

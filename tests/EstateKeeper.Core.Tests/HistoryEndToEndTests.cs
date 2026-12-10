@@ -38,20 +38,19 @@ public sealed class HistoryEndToEndTests : IDisposable
             """;
     }
 
-    private static RecordReport Download(EstateData data, DateTimeOffset seen, DateTimeOffset at)
+    private static RecordReport Download(LotteryHistoryData data, DateTimeOffset seen, DateTimeOffset at)
     {
         var live = PaissaMapping.ToLive(PaissaJson.ParseWorld(Response(seen)), at);
-        return new LotteryHistory(data.LotteryHistory!).Record(live.Plots, Clock, at, _ => "Aether");
+        return new LotteryHistory(data).Record(live.Plots, Clock, at, _ => "Aether");
     }
 
     [Fact]
     public void SurvivesRestartsWithoutDuplicatesOrFakeZeros()
     {
-        var path = Path.Combine(directory, "estate-data.json");
         var seen = Cycle.EntryStartsAt.AddDays(1);
 
-        // First session: one download, saved.
-        var store = new JsonFileStore<EstateData>(path);
+        // First session: one download, saved to the history file.
+        var store = HistoryStorage.StoreIn(directory);
         var data = store.Load().Value;
         var first = Download(data, seen, seen.AddMinutes(20));
         Assert.Equal(2, first.Added);
@@ -61,17 +60,17 @@ public sealed class HistoryEndToEndTests : IDisposable
         // Restart: load from disk and download the same response twice more.
         for (var restart = 0; restart < 3; restart++)
         {
-            data = new JsonFileStore<EstateData>(path).Load().Value;
-            Assert.Equal(EstateData.CurrentSchemaVersion, data.SchemaVersion);
-            Assert.Equal(2, data.LotteryHistory!.Observations.Count);
+            data = HistoryStorage.StoreIn(directory).Load().Value;
+            Assert.Equal(LotteryHistoryData.CurrentFormat, data.Format);
+            Assert.Equal(2, data.Observations.Count);
 
             var again = Download(data, seen, seen.AddMinutes(30 + restart));
             Assert.Equal(0, again.Added);
             Assert.Equal(2, again.Duplicates);
-            new JsonFileStore<EstateData>(path).Save(data);
+            HistoryStorage.StoreIn(directory).Save(data);
         }
 
-        var final = new JsonFileStore<EstateData>(path).Load().Value.LotteryHistory!;
+        var final = HistoryStorage.StoreIn(directory).Load().Value;
         Assert.Equal(2, final.Observations.Count);
         Assert.Equal(2, final.Outcomes.Count);
 
@@ -87,22 +86,24 @@ public sealed class HistoryEndToEndTests : IDisposable
         });
 
         // A new sighting later is still recorded after all those restarts.
-        data = new JsonFileStore<EstateData>(path).Load().Value;
+        data = HistoryStorage.StoreIn(directory).Load().Value;
         Assert.Equal(2, Download(data, seen.AddHours(8), seen.AddHours(8.1)).Added);
-        Assert.Equal(4, data.LotteryHistory!.Observations.Count);
+        Assert.Equal(4, data.Observations.Count);
     }
 
     [Fact]
     public void TheSavedFileNeverHoldsUnknownCounts()
     {
-        var path = Path.Combine(directory, "estate-data.json");
         var seen = Cycle.EntryStartsAt.AddDays(1);
-        var data = new EstateData();
+        var data = new LotteryHistoryData();
         Download(data, seen, seen.AddMinutes(5));
-        new JsonFileStore<EstateData>(path).Save(data);
+        var store = HistoryStorage.StoreIn(directory);
+        store.Save(data);
 
-        var json = File.ReadAllText(path);
-        Assert.DoesNotContain("\"entries\": null", json, StringComparison.Ordinal);
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(json, "\"entries\": \\d").Count);
+        // The history file is compact (no indentation): it can hold hundreds of thousands of counts.
+        var json = File.ReadAllText(store.Path);
+        Assert.DoesNotContain("\"entries\":null", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n", json, StringComparison.Ordinal);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(json, "\"entries\":\\d").Count);
     }
 }

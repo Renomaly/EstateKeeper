@@ -8,23 +8,28 @@ namespace EstateKeeper.Core.Storage;
 public sealed class JsonFileStore<T>
     where T : class, new()
 {
-    private static readonly JsonSerializerOptions Options = new()
+    private static readonly JsonSerializerOptions Indented = new()
     {
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    private static readonly JsonSerializerOptions Compact = new(Indented) { WriteIndented = false };
+
     private readonly TimeProvider time;
+    private readonly JsonSerializerOptions options;
 
     /// <summary>Initializes a new instance of the <see cref="JsonFileStore{T}"/> class.</summary>
     /// <param name="path">The file to read and write.</param>
     /// <param name="time">Clock used to name backups of unreadable files.</param>
-    public JsonFileStore(string path, TimeProvider? time = null)
+    /// <param name="compact">Write without indentation (for large files nobody edits by hand).</param>
+    public JsonFileStore(string path, TimeProvider? time = null, bool compact = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         Path = path;
         this.time = time ?? TimeProvider.System;
+        options = compact ? Compact : Indented;
     }
 
     /// <summary>Gets the file path.</summary>
@@ -44,7 +49,7 @@ public sealed class JsonFileStore<T>
         try
         {
             using var stream = File.OpenRead(Path);
-            var value = JsonSerializer.Deserialize<T>(stream, Options);
+            var value = JsonSerializer.Deserialize<T>(stream, options);
             if (value is not null)
             {
                 return new LoadResult(value, null);
@@ -92,7 +97,7 @@ public sealed class JsonFileStore<T>
         var temp = Path + ".tmp";
         using (var stream = File.Create(temp))
         {
-            JsonSerializer.Serialize(stream, value, Options);
+            JsonSerializer.Serialize(stream, value, options);
         }
 
         File.Move(temp, Path, overwrite: true);
