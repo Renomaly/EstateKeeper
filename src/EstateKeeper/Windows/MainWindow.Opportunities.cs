@@ -102,9 +102,10 @@ internal sealed partial class MainWindow
                     filter.Sort)
                 .ToList();
 
+            // The Title font (Trump Gothic) has no middle dot, so headings use plain words.
             using (plugin.Fonts.Title.Push())
             {
-                ImGui.TextColored(Theme.Text, $"Housing opportunities · {world}");
+                ImGui.TextColored(Theme.Text, $"Housing opportunities on {world}");
             }
 
             ImGui.TextColored(Theme.Faint, $"{shown.Count} of {data.Plots.Count} open plots · last change {AlertMessages.Ago(now - data.FetchedAt)}"
