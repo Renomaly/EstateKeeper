@@ -443,13 +443,28 @@ internal sealed partial class MainWindow
         ImGui.PushTextWrapPos(ImGui.GetFontSize() * 26);
         ImGui.TextColored(Theme.Muted, "This can't be undone. Its budget lines and preferences are removed"
             + (items > 0 ? $", and its {items} furnishing wishlist item(s) move to another goal." : ".")
-            + " Archive it instead to keep it for reference.");
+            + " Archiving keeps it for reference: it stops counting towards recommendations and can be made active again later.");
         ImGui.PopTextWrapPos();
         ImGuiHelpers.ScaledDummy(4f);
 
+        // Archive is the gentler choice, so it comes first: the goal is kept for reference but stops counting.
         var deleted = false;
+        if (goal.Status != GoalStatus.Archived)
+        {
+            if (Widgets.PrimaryButton("Archive instead"))
+            {
+                HousingGoals.SetStatus(goals, goal, GoalStatus.Archived, now);
+                showFinishedGoals = true;
+                deletingGoal = null;
+                plugin.Store.Save();
+                ImGui.CloseCurrentPopup();
+            }
+
+            ImGui.SameLine();
+        }
+
         ImGui.PushStyleColor(ImGuiCol.Button, Theme.WithAlpha(Theme.Danger, 0.8f));
-        if (ImGui.Button("Delete"))
+        if (ImGui.Button("Delete permanently"))
         {
             HousingGoals.Remove(goals, goal, now);
             HousingGoals.AdoptLooseItems(goals, plugin.Store.Data.Wishlist);
@@ -459,17 +474,6 @@ internal sealed partial class MainWindow
         }
 
         ImGui.PopStyleColor();
-        ImGui.SameLine();
-        if (goal.Status != GoalStatus.Archived && ImGui.Button("Archive instead"))
-        {
-            HousingGoals.SetStatus(goals, goal, GoalStatus.Archived, now);
-            showFinishedGoals = true;
-            deleted = false;
-            deletingGoal = null;
-            plugin.Store.Save();
-            ImGui.CloseCurrentPopup();
-        }
-
         ImGui.SameLine();
         if (ImGui.Button("Cancel"))
         {
