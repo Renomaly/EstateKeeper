@@ -73,9 +73,10 @@ internal sealed partial class MainWindow
 
     /// <summary>
     /// Draws a plot's compact status line. For lottery plots it is clickable and opens the details panel below it.
-    /// Returns true when the details are open.
+    /// Returns true when the details are open. <paramref name="scope"/> keeps the same plot shown in two places
+    /// (say the watchlist and the plot browser) apart, so each opens on its own.
     /// </summary>
-    private bool DrawPlotStatus(LivePlot live, PlotOutlook? outlook)
+    private bool DrawPlotStatus(LivePlot live, PlotOutlook? outlook, string scope = "")
     {
         if (outlook is null)
         {
@@ -83,7 +84,7 @@ internal sealed partial class MainWindow
             return false;
         }
 
-        var key = PlotKey(live);
+        var key = scope + PlotKey(live);
         var open = expandedPlots.Contains(key);
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
@@ -158,9 +159,13 @@ internal sealed partial class MainWindow
     /// Draws the property details card for a plot whose status line is open: header with the watch star, the four
     /// key numbers, the supporting rows, the key insight, then the optional sections.
     /// </summary>
-    private void DrawPlotDetails(LivePlot live, PlotOutlook o, DateTimeOffset now, Opportunity? opportunity = null)
+    /// <remarks>
+    /// Its ImGui ids come from <paramref name="scope"/> plus the plot: the same plot drawn twice in one window with the
+    /// same ids would share one child window, and the second card's content would be appended to the first.
+    /// </remarks>
+    private void DrawPlotDetails(LivePlot live, PlotOutlook o, DateTimeOffset now, Opportunity? opportunity = null, string scope = "")
     {
-        var key = PlotKey(live);
+        var key = scope + PlotKey(live);
         opportunity ??= OpportunityOf(live, now);
         var market = OpportunitiesOf(live.World, now);
         var rank = opportunity is null ? null : PlotInsights.Competition(opportunity, market);
