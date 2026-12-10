@@ -44,6 +44,7 @@ public static class Changelog
             "More honest demolition timers. A house's timer is marked \"not confirmed\" until EstateKeeper sees a visit, and every date is the earliest the game could demolish it, never a promise that it's safe.",
             "Free Company houses only count visits by characters the game lists as in the company that owns it, and EstateKeeper tells you when none of your characters are members any more or the game stops listing a house.",
             "Record a Square Enix auto-demolition suspension on the Estates tab and the timer stops counting while it lasts, then carries on from the time that was left.",
+            "EstateKeeper reads the demolition notice from the game's own Timers window. Once the game has scheduled a demolition, its exact date replaces EstateKeeper's estimate, and it counts visits by every company member, not just yours.",
         ]),
         new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
         [

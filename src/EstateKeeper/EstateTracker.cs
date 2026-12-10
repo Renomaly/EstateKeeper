@@ -27,7 +27,11 @@ internal sealed unsafe class EstateTracker
     private DateTimeOffset nextScan = DateTimeOffset.MinValue;
     private DateTimeOffset nextOwnedScan = DateTimeOffset.MinValue;
     private ulong ownedScannedFor;
+    private static readonly TimeSpan GameTimerInterval = TimeSpan.FromSeconds(30);
+
     private DateTimeOffset lastVisitSave = DateTimeOffset.MinValue;
+    private DateTimeOffset nextGameTimerRead = DateTimeOffset.MinValue;
+    private GameTimerReader? gameTimers;
 
     public EstateTracker(Plugin plugin)
     {
@@ -52,7 +56,11 @@ internal sealed unsafe class EstateTracker
         }
 
         CheckVisit(characterId, now);
+        ReadGameTimers(characterId, now);
     }
+
+    /// <summary>Describes what the game's Timers data holds, for /estate timers.</summary>
+    public string DescribeGameTimers() => (gameTimers ??= new GameTimerReader()).Describe();
 
     /// <summary>Forgets the character, so the next tick rescans after a character switch.</summary>
     public void Reset() => ownedScannedFor = 0;
@@ -101,6 +109,36 @@ internal sealed unsafe class EstateTracker
 
         plugin.Store.Save();
     }
+
+    private void ReadGameTimers(ulong characterId, DateTimeOffset now)
+    {
+        // Every 30 seconds, and on every scan while the Timers window is open (the game refreshes it then).
+        var open = GameTimerReader.WindowOpen;
+        if (!open && now < nextGameTimerRead)
+        {
+            return;
+        }
+
+        nextGameTimerRead = now + GameTimerInterval;
+        gameTimers ??= new GameTimerReader();
+        var changed = false;
+        foreach (var notice in gameTimers.Read())
+        {
+            var before = Snapshot(plugin.Store.Estates, characterId, notice.Kind);
+            plugin.Store.Estates.ApplyGameNotice(characterId, notice, now);
+            changed |= before != Snapshot(plugin.Store.Estates, characterId, notice.Kind);
+        }
+
+        if (changed)
+        {
+            plugin.Store.Save();
+        }
+    }
+
+    private static (DateTimeOffset?, DateTimeOffset, VisitSource)? Snapshot(EstateBook book, ulong characterId, EstateKind kind) =>
+        book.All.FirstOrDefault(e => e.Kind == kind && e.VisitCounts(characterId)) is { } e
+            ? (e.GameDeadline, e.LastVisitAt, e.LastVisitSource)
+            : null;
 
     private void CheckVisit(ulong characterId, DateTimeOffset now)
     {

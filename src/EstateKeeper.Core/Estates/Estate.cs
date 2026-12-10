@@ -100,6 +100,15 @@ public sealed class Estate
     /// <summary>Gets or sets when the game last listed the home for one of the player's characters.</summary>
     public DateTimeOffset? LastListedAt { get; set; }
 
+    /// <summary>Gets or sets when the game's Timers window says the house will be demolished, while that notice stands.</summary>
+    public DateTimeOffset? GameDeadline { get; set; }
+
+    /// <summary>Gets or sets when EstateKeeper last read the game's demolition notice for this house.</summary>
+    public DateTimeOffset? GameNoticeSeenAt { get; set; }
+
+    /// <summary>Gets or sets when the game's Timers window was last read for this house, notice or not.</summary>
+    public DateTimeOffset? GameCheckedAt { get; set; }
+
     /// <summary>Gets or sets since when the game has stopped listing the home for its owner, or null while it does.</summary>
     public DateTimeOffset? NotListedSince { get; set; }
 

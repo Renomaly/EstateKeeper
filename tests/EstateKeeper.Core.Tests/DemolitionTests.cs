@@ -204,3 +204,101 @@ public class DemolitionTests
         Assert.Contains("in as little as 15 days", body, StringComparison.Ordinal);
     }
 }
+
+public class GameNoticeTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 6, 0, 0, TimeSpan.Zero);
+
+    private static (EstateBook Book, Estate House) FcHouse(DateTimeOffset lastVisit, VisitSource source)
+    {
+        var house = new Estate { Kind = EstateKind.FreeCompanyHouse, OwnerCharacterId = 1, Members = [1], AddedAt = Now.AddDays(-60), LastVisitAt = lastVisit, LastVisitSource = source, Ward = 1, Plot = 1 };
+        return (new EstateBook([house]), house);
+    }
+
+    [Fact]
+    public void DecodesTheFreeCompanyAndPersonalSlots()
+    {
+        var deadline = (ulong)Now.AddDays(10).ToUnixTimeSeconds();
+        var notices = GameNoticeDecoder.Decode([4, 0, 1, 0, 0], [deadline, 0, 0, 0, 0], windowOpen: false);
+
+        var fc = notices.Single(n => n.Kind == EstateKind.FreeCompanyHouse);
+        Assert.Equal(GameNoticeState.Scheduled, fc.State);
+        Assert.Equal(Now.AddDays(10), fc.Deadline);
+        Assert.Equal(GameNoticeState.NotScheduled, notices.Single(n => n.Kind == EstateKind.PersonalHouse).State);
+
+        Assert.All(GameNoticeDecoder.Decode([4, 0, 99, 0, 0], [0, 0, 0, 0, 0], false), n => Assert.Equal(GameNoticeState.Unknown, n.State));
+        Assert.Empty(GameNoticeDecoder.Decode([0, 0], [0, 0], false));
+    }
+
+    [Fact]
+    public void TheGamesDateWinsEvenWhenAnotherMemberVisited()
+    {
+        // EstateKeeper last saw a visit 40 days ago, but another member went in since: the game says 12 days left.
+        var (book, house) = FcHouse(Now.AddDays(-40), VisitSource.Seen);
+        Assert.Same(house, book.ApplyGameNotice(1, new GameNotice(EstateKind.FreeCompanyHouse, GameNoticeState.Scheduled, Now.AddDays(12), false), Now));
+
+        var status = book.Status(house, Now);
+        Assert.True(status.Official);
+        Assert.True(status.Confirmed);
+        Assert.False(status.OthersMayReset);
+        Assert.Equal(Now.AddDays(12), status.EarliestAt);
+        Assert.Equal(DemolitionState.Warning, status.State);
+        Assert.Equal(Now.AddDays(-33), house.LastVisitAt);
+        Assert.Contains("Timers window", DemolitionText.Summary(status, Now, TimeZoneInfo.Utc), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGameDateCloserThanTheCountIsAlsoBelieved()
+    {
+        var (book, house) = FcHouse(Now.AddDays(-5), VisitSource.Assumed);
+        book.ApplyGameNotice(1, new GameNotice(EstateKind.FreeCompanyHouse, GameNoticeState.Scheduled, Now.AddDays(3), false), Now);
+        var status = book.Status(house, Now);
+        Assert.Equal(Now.AddDays(3), status.EarliestAt);
+        Assert.Equal(DemolitionState.Urgent, status.State);
+    }
+
+    [Fact]
+    public void ANonMemberCantApplyTheCompanysNotice()
+    {
+        var (book, house) = FcHouse(Now.AddDays(-5), VisitSource.Seen);
+        Assert.Null(book.ApplyGameNotice(2, new GameNotice(EstateKind.FreeCompanyHouse, GameNoticeState.Scheduled, Now.AddDays(3), false), Now));
+        Assert.Null(house.GameDeadline);
+    }
+
+    [Fact]
+    public void UnbelievableDatesAreIgnored()
+    {
+        var (book, house) = FcHouse(Now.AddDays(-5), VisitSource.Seen);
+        book.ApplyGameNotice(1, new GameNotice(EstateKind.FreeCompanyHouse, GameNoticeState.Scheduled, Now.AddDays(400), false), Now);
+        book.ApplyGameNotice(1, new GameNotice(EstateKind.FreeCompanyHouse, GameNoticeState.Scheduled, Now.AddDays(-30), false), Now);
+        Assert.Null(house.GameDeadline);
+    }
+
+    [Fact]
+    public void ACancelledNoticeOnlyCountsWithTheTimersWindowOpenAndFromWhenItWasLastSeen()
+    {
+        var (book, house) = FcHouse(Now.AddDays(-40), VisitSource.Seen);
+        book.ApplyGameNotice(1, new GameNotice(EstateKind.FreeCompanyHouse, GameNoticeState.Scheduled, Now.AddDays(5), false), Now);
+
+        // Window closed: the data may be stale, so the notice stands.
+        book.ApplyGameNotice(1, new GameNotice(EstateKind.FreeCompanyHouse, GameNoticeState.NotScheduled, null, false), Now.AddDays(2));
+        Assert.Equal(Now.AddDays(5), house.GameDeadline);
+
+        // Window open: someone went in after the notice was last seen (Now), so count from Now.
+        book.ApplyGameNotice(1, new GameNotice(EstateKind.FreeCompanyHouse, GameNoticeState.NotScheduled, null, true), Now.AddDays(2));
+        Assert.Null(house.GameDeadline);
+        Assert.Equal(Now, house.LastVisitAt);
+        Assert.Equal(VisitSource.Game, house.LastVisitSource);
+        Assert.Equal(Now.AddDays(45), book.Status(house, Now.AddDays(2)).EarliestAt);
+    }
+
+    [Fact]
+    public void GoingInsideClearsTheNotice()
+    {
+        var (book, house) = FcHouse(Now.AddDays(-40), VisitSource.Seen);
+        book.ApplyGameNotice(1, new GameNotice(EstateKind.FreeCompanyHouse, GameNoticeState.Scheduled, Now.AddDays(5), false), Now);
+        book.RecordVisit(new HouseVisit(1, string.Empty, house.District, 1, 1), Now.AddHours(1));
+        Assert.Null(house.GameDeadline);
+        Assert.False(book.Status(house, Now.AddHours(2)).Official);
+    }
+}

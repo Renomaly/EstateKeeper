@@ -80,7 +80,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries.",
+            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window.",
         });
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
@@ -103,6 +103,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
+    [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
 
     internal Configuration Configuration { get; }
 
@@ -172,6 +173,12 @@ public sealed class Plugin : IDalamudPlugin
         else if (arg.Equals("backtest", StringComparison.OrdinalIgnoreCase))
         {
             RunBacktest();
+        }
+        else if (arg.Equals("timers", StringComparison.OrdinalIgnoreCase))
+        {
+            var text = estates.DescribeGameTimers();
+            ChatGui.Print(text, "EstateKeeper");
+            Log.Information($"[timers] {text}");
         }
         else
         {

@@ -25,6 +25,8 @@ public static class DemolitionText
         return status.State switch
         {
             DemolitionState.Exempt => "Never demolished for staying away.",
+            _ when status.Official && status.Remaining <= TimeSpan.Zero => $"The game scheduled demolition for {When(status.EarliestAt!.Value, zone)}. Go inside now if it's still standing.",
+            _ when status.Official => $"The game's Timers window shows demolition on {When(status.EarliestAt!.Value, zone)} · {left} left unless {Who(estate, ownerName)} goes inside",
             DemolitionState.NotListed => $"The game hasn't listed this house for {Who(estate, ownerName)} since {Day(estate.NotListedSince!.Value, zone)}. It may have been demolished, sold or given up.",
             DemolitionState.NoMembers => "None of your characters is in the company that owns this house now, so EstateKeeper can't see visits to it.",
             DemolitionState.Suspended => status.Pause?.Until is { } until
@@ -33,6 +35,7 @@ public static class DemolitionText
             DemolitionState.PastDeadline => $"{(int)status.Days} days since the last visit EstateKeeper saw. Go inside now if it's still standing.",
             DemolitionState.Unconfirmed => $"Timer not confirmed: no visit seen yet. Could be demolished in {left} or sooner.",
             _ when !status.Confirmed => $"No visit seen for {(int)status.Days} days · could be demolished in {left} or sooner",
+            _ when estate.LastVisitSource == VisitSource.Game => $"Last visit {AlertMessages.Ago(now - estate.LastVisitAt)} (from the game's timer) · could be demolished in {left} without a visit",
             _ => $"Last visit seen {AlertMessages.Ago(now - estate.LastVisitAt)} · could be demolished in {left} without a visit",
         };
     }
@@ -57,8 +60,15 @@ public static class DemolitionText
             return "Log in on a character in the company so EstateKeeper can count its visits again.";
         }
 
+        if (status.Official)
+        {
+            return $"This date is the game's own, read from {GameTimers}{(estate.GameNoticeSeenAt is { } seen ? $" on {When(seen, zone)}" : string.Empty)}. Going inside on {Who(estate, ownerName)} cancels it.";
+        }
+
         var why = !status.Confirmed
             ? $"EstateKeeper started counting when it found the house on {Day(estate.AddedAt, zone)}. The real last visit may be earlier, so the deadline may be closer. Go inside once on {Who(estate, ownerName)} to confirm it."
+            : estate.LastVisitSource == VisitSource.Game
+                ? "Worked out from the game's own demolition notice, counting from the last time EstateKeeper saw it."
             : status.OthersMayReset
                 ? "Counted from the last visit by your characters that EstateKeeper saw. Other members' visits also reset it, but EstateKeeper can't see them."
                 : "Counted from the last visit EstateKeeper saw.";
@@ -93,6 +103,7 @@ public static class DemolitionText
             DemolitionState.PastDeadline => "Past 45 days",
             DemolitionState.Suspended => status.Pause?.Until is { } until ? $"Resumes {Day(until, zone)}" : "Suspended for now",
             DemolitionState.Unconfirmed => $"{AlertMessages.Duration(status.Remaining)} or sooner",
+            _ when status.Official => $"Game notice: {AlertMessages.Duration(status.Remaining)} left",
             _ => $"Within {AlertMessages.Duration(status.Remaining)}",
         };
     }
@@ -105,12 +116,20 @@ public static class DemolitionText
         var estate = warning.Estate;
         var days = (int)Math.Ceiling(status.Remaining.TotalDays);
         var left = days <= 0 ? "any time now" : $"in as little as {days} {(days == 1 ? "day" : "days")}";
+        if (status.Official)
+        {
+            return ("The game has scheduled demolition", $"{estate.Label} will be demolished in {Math.Max(days, 0)} {(days == 1 ? "day" : "days")} unless {Who(estate, ownerName)} goes inside. This is the game's own notice.");
+        }
+
         var title = status.Confirmed
             ? $"No visit seen for {warning.Days} days"
             : $"House timer not confirmed: {warning.Days} days counted";
         var others = status.OthersMayReset ? " Another member may have visited, but EstateKeeper can't tell." : string.Empty;
         return (title, $"{estate.Label} could be demolished {left} unless {Who(estate, ownerName)} goes inside.{others}");
     }
+
+    private static string When(DateTimeOffset at, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTime(at, zone).ToString("d MMM, h:mm tt", CultureInfo.InvariantCulture);
 
     private static string Day(DateTimeOffset at, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(at, zone).ToString("d MMM", CultureInfo.InvariantCulture);

@@ -281,6 +281,69 @@ public sealed class EstateBook
         {
             house.LastVisitAt = now;
             house.LastVisitSource = VisitSource.Seen;
+            house.GameDeadline = null; // Going inside cancels the game's notice.
+        }
+
+        return house;
+    }
+
+    /// <summary>
+    /// Applies what the game's Timers window says for the logged-in character's personal or Free Company house.
+    /// A scheduled demolition is the game's own answer: its date wins, and the last visit (by anyone) is worked back
+    /// from it. A notice that has gone away only counts as a visit when the Timers window was open (so the data is
+    /// fresh), and then from the last time the notice was seen, so the timer is never made to look later than it is.
+    /// Returns the house it applied to, if any.
+    /// </summary>
+    public Estate? ApplyGameNotice(ulong characterId, GameNotice notice, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        if (notice.State == GameNoticeState.Unknown || notice.Kind is not (EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse))
+        {
+            return null;
+        }
+
+        var house = estates.FirstOrDefault(e => e.Kind == notice.Kind && e.NotListedSince is null && e.VisitCounts(characterId));
+        if (house is null)
+        {
+            return null;
+        }
+
+        if (notice.State == GameNoticeState.Scheduled)
+        {
+            if (notice.Deadline is not { } deadline || deadline < now.AddDays(-1) || deadline > now + Estate.DemolitionAfter + TimeSpan.FromDays(15))
+            {
+                return null; // Not a believable date: ignore the reading rather than trust it.
+            }
+
+            house.GameDeadline = deadline;
+            house.GameNoticeSeenAt = now;
+            house.GameCheckedAt = now;
+            var lastVisit = deadline - Estate.DemolitionAfter;
+            if (house.LastVisitSource == VisitSource.Assumed || lastVisit > house.LastVisitAt)
+            {
+                house.LastVisitAt = lastVisit < now ? lastVisit : now;
+                house.LastVisitSource = VisitSource.Game;
+            }
+
+            return house;
+        }
+
+        if (!notice.WindowOpen)
+        {
+            return house;
+        }
+
+        house.GameCheckedAt = now;
+        if (house.GameDeadline is not null && house.GameNoticeSeenAt is { } seen)
+        {
+            // Someone went inside since the notice was last seen: count from then, the earliest it could have been.
+            if (seen > house.LastVisitAt)
+            {
+                house.LastVisitAt = seen;
+                house.LastVisitSource = VisitSource.Game;
+            }
+
+            house.GameDeadline = null;
         }
 
         return house;

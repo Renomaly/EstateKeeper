@@ -105,7 +105,7 @@ internal sealed partial class ConfigWindow : Window
 
         Widgets.Eyebrow("Read from the game");
         Bullet("The logged-in character's name, home world and gil, and retainer gil when you open a summoning bell.");
-        Bullet("The text of housing placards you open, which homes the game lists for each of your characters, and whether you are at one of your homes (to time demolition reminders).");
+        Bullet("The text of housing placards you open, which homes the game lists for each of your characters, the demolition notice in the game's Timers window, and whether you are at one of your homes (to time demolition reminders).");
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("Fetched from the internet");
