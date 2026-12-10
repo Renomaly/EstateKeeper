@@ -141,12 +141,12 @@ internal sealed partial class ConfigWindow : Window
 
         Widgets.Eyebrow("Reading the numbers");
         Bullet("Last reported entries is the count PaissaDB last had, with how long ago it was updated. Older counts are marked as possibly out of date, because the real count only goes up.");
-        Bullet("Projected final entries, such as 30–45, is where the count will probably land when entries close. About half of lotteries finish inside the range; it is wider when less is known.");
-        Bullet("Current odds are your chance if entries closed right now. Projected odds are your chance at the real close, worked out over every likely final count. Neither is a guarantee.");
+        Bullet("Expected final entries, such as 30–45, is where the count will probably land when entries close. About half of lotteries finish inside the range; it is wider when less is known.");
+        Bullet("Current chance is your chance if entries closed right now. Estimated final chance is your chance at the real close, worked out over every likely final count. Neither is a guarantee.");
         Bullet("Prediction confidence (High, Moderate, Low or Insufficient data) says how far to trust the range. It looks at how much relevant history there is, how recent and consistent it is, how fresh the count is, the time left and, once there are enough finished lotteries, how close past projections were. High is only shown when that evidence is there.");
         Bullet("Historical popularity (Highly sought-after, Popular, Average, Quiet, Very quiet) compares the plot's past lotteries with similar plots. The bidding trend (Accelerating, Steady, Slower than expected, Late surge expected) is about this lottery only.");
         Bullet("Comparable plots open counts the other lottery plots on the world this period of the same size, open to the same buyers. When few are open, bidders tend to bunch up; when many are, they spread out. EstateKeeper only lets this change its projections once finished lotteries show it helps, and only from full world data.");
-        Bullet("Click a plot's odds line to see all of this, what the prediction is based on, and to add your own entries: several characters or your Free Company on one plot, and whether the count already includes them.");
+        Bullet("Click a plot's odds line for the key numbers and a plain-language insight. Open View prediction details for what the prediction is based on, and to add your own entries: several characters or your Free Company on one plot, and whether the count already includes them.");
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("Housing opportunities");

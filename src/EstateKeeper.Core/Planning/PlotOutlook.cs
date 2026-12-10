@@ -15,9 +15,9 @@ public sealed record CountReport(int? Reported, DateTimeOffset? ReportedAt, bool
 /// browser, watchlist, Lottery tab, Overview and property details always agree.
 /// <list type="bullet">
 /// <item>Last reported entries: the count PaissaDB last had, with its age.</item>
-/// <item>Projected final entries: other players' projected final count, plus the player's own entries when they have any.</item>
-/// <item>Current odds: the chance if entries closed now, with the player's entries (or one entry, if they have none yet).</item>
-/// <item>Projected odds: the chance at the real close, averaged over every possible final count.</item>
+/// <item>Expected final entries: other players' projected final count, plus the player's own entries when they have any.</item>
+/// <item>Current chance: the chance if entries closed now, with the player's entries (or one entry, if they have none yet).</item>
+/// <item>Estimated final chance: the chance at the real close, averaged over every possible final count.</item>
 /// </list>
 /// </summary>
 public sealed record PlotOutlook
@@ -317,7 +317,7 @@ public sealed record PlotOutlook
 
             if (Freshness == CountFreshness.Stale && CountAge is { } age)
             {
-                return $"The last count is {OddsFormat.Ago(age).Replace(" ago", " old", StringComparison.Ordinal)}. The real count is probably higher, so current odds are likely a best case.";
+                return $"The last count is {OddsFormat.Ago(age).Replace(" ago", " old", StringComparison.Ordinal)}. The real count is probably higher, so the current chance is likely a best case.";
             }
 
             return Trend switch
@@ -344,7 +344,7 @@ public sealed record PlotOutlook
 
     /// <summary>
     /// Gets the compact one-line summary used in lists, such as
-    /// "14 entries · 8m ago · 6.7% now · 30–45 at close (2.2–3.3%)".
+    /// "14 entries · 8m ago · 6.7% now · 30–45 expected (2.2–3.3% final chance)".
     /// </summary>
     public string CompactLine
     {
@@ -372,7 +372,7 @@ public sealed record PlotOutlook
 
             if (Projected is not null && Count.EntriesOpen)
             {
-                parts.Add($"{ProjectedText} at close ({ProjectedOddsText})");
+                parts.Add($"{ProjectedText} expected ({ProjectedOddsText} final chance)");
             }
 
             return string.Join(" · ", parts);

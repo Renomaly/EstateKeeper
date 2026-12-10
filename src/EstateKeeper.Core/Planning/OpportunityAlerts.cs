@@ -258,8 +258,8 @@ public static class OpportunityAlerts
 
     private static string Summary(Opportunity o) => o.OddsLabel switch
     {
-        "Projected odds" => $"Projected odds {o.Odds}.",
-        "Current odds" => $"Current odds {o.Odds}.",
+        "Estimated final chance" => $"Estimated final chance {o.Odds}.",
+        "Current chance" => $"Current chance {o.Odds}.",
         _ => string.Empty,
     };
 }

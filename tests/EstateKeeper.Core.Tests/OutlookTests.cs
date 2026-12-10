@@ -439,7 +439,7 @@ public partial class OutlookTests
         var outlook = Outlook(model, plot, 14, 36, ageHours: 8.0 / 60);
         var line = outlook.CompactLine;
         Assert.True(line.StartsWith("14 entries · 8m ago · 6.7% if you enter now", StringComparison.Ordinal), line);
-        Assert.Contains($"{outlook.ProjectedText} at close ({outlook.ProjectedOddsText})", line);
+        Assert.Contains($"{outlook.ProjectedText} expected ({outlook.ProjectedOddsText} final chance)", line);
         Assert.Equal("Updated 8 minutes ago", outlook.UpdatedText);
         Assert.Equal("6.7%", outlook.CurrentOddsText);
         Assert.Equal("8 minutes ago", outlook.AgoText);

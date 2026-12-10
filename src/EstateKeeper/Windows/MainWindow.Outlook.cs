@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
@@ -123,9 +124,9 @@ internal sealed partial class MainWindow
             return string.Join("\n", lines);
         }
 
-        lines.Add($"Projected final entries: {o.ProjectedText}");
-        lines.Add($"Current odds: {o.CurrentOddsText}{(o.Hypothetical ? " if you enter now" : string.Empty)}");
-        lines.Add($"Projected odds at close: {o.ProjectedOddsText}");
+        lines.Add($"Expected final entries: {o.ProjectedText}");
+        lines.Add($"Current chance: {o.CurrentOddsText}{(o.Hypothetical ? " if you enter now" : string.Empty)}");
+        lines.Add($"Estimated final chance: {o.ProjectedOddsText}");
         lines.Add($"Prediction confidence: {PlotOutlook.Label(o.Confidence.Level)}");
         return string.Join("\n", lines);
     }
@@ -169,7 +170,7 @@ internal sealed partial class MainWindow
             Widgets.SameLineRight(ImGui.GetFrameHeight());
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
             ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Accent);
-            if (Widgets.IconButton($"##star-{key}", FontAwesomeIcon.Star))
+            if (Widgets.IconButton($"##star-{key}", FontAwesomeIcon.Bookmark))
             {
                 if (watched is null)
                 {
@@ -189,7 +190,12 @@ internal sealed partial class MainWindow
                 ImGui.SetTooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
             }
 
-            ImGui.TextColored(Theme.Muted, $"Ward {live.Ward} · Plot {live.Plot} · {live.World}");
+            ImGui.TextColored(Theme.Muted, $"{live.World} · Ward {live.Ward} · Plot {live.Plot} · {live.Size}");
+            using (plugin.Fonts.Stat.Push())
+            {
+                ImGui.TextColored(Theme.Text, Gil.Full(live.Price));
+            }
+
             ImGuiHelpers.ScaledDummy(4f);
             ImGui.Separator();
             ImGuiHelpers.ScaledDummy(4f);
@@ -226,14 +232,14 @@ internal sealed partial class MainWindow
                 Figure(0, "Last reported entries", o.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—", stale ? Theme.Results : Theme.Text,
                     "The count PaissaDB last had for this plot. It only changes when someone using PaissaHouse looks at the placard, so the real count can be higher."
                     + (stale ? "\nThis count may be out of date." : string.Empty));
-                Figure(1, "Projected final entries", o.Projected is null ? "—" : o.ProjectedText, Theme.Text,
+                Figure(1, "Expected final entries", o.Projected is null ? "—" : o.ProjectedText, Theme.Text,
                     "Where the count will probably end up when entries close. About half of lotteries finish inside this range; it is wider when less is known."
                     + (o.Yours.Total > 0 ? $"\nIncludes your {o.Yours.Total} {(o.Yours.Total == 1 ? "entry" : "entries")}." : "\nYour own entry would be one more."));
                 ImGuiHelpers.ScaledDummy(4f);
-                Figure(0, "Current odds", o.CurrentOddsText, Theme.Text,
+                Figure(0, "Current chance", o.CurrentOddsText, Theme.Entry,
                     (o.Hypothetical ? "Your chance if you entered now and entries closed right away." : $"Your chance with your {o.OddsEntries} entries if entries closed right now.")
                     + "\nUses the last reported count.");
-                Figure(1, "Projected odds", o.ProjectedOddsText, Theme.Accent,
+                Figure(1, "Estimated final chance", o.ProjectedOddsText, Theme.Text,
                     (o.ProjectedChance is { } overall ? $"Your chance at the close: about {OddsFormat.Percent(overall)} overall, averaged over every likely final count.\n" : string.Empty)
                     + "An estimate, not a guarantee.");
             }
@@ -279,18 +285,15 @@ internal sealed partial class MainWindow
                 }
             }
 
-            Row("Historical popularity", PlotOutlook.Label(o.Popularity), PopularityColour(o.Popularity),
-                "How busy this plot has been in past lotteries compared with plots of the same size and buyers. This is its history, not the current lottery.");
+            if (o.Count.EntriesOpen || o.Yours.Submitted > 0)
+            {
+                Row("Your submitted entries", o.Yours.Submitted.ToString(CultureInfo.InvariantCulture), Theme.Text,
+                    "Entries you've made on this plot this period, from your Lottery tab or what you set under Your entries.");
+            }
+
             if (o.Count.EntriesOpen)
             {
-                Row("Bidding trend", PlotOutlook.Label(o.Trend), TrendColour(o.Trend), TrendMeaning(o.Trend), TrendIcon(o.Trend));
                 Row("Prediction confidence", PlotOutlook.Label(o.Confidence.Level), ConfidenceColour(o.Confidence.Level), string.Join("\n", o.Confidence.Reasons));
-                Row("Based on", o.BasisCount ?? "Current lottery activity", Theme.Text, o.Basis + (o.Notes.Count > 0 ? "\n" + string.Join("\n", o.Notes) : string.Empty));
-                Row("Comparable plots open", o.SupplyText, Theme.Text,
-                    o.Supply is { Known: true }
-                        ? "Other lottery plots on this world this period that compete for the same bidders: same size, open to the same buyers."
-                            + (o.Supply.UsualComparable is null ? string.Empty : "\n\"Usually\" is the middle of past periods EstateKeeper has full data for.")
-                        : "EstateKeeper only counts what's on offer from a full download of the world (your watched worlds). Plots it hasn't seen are never assumed to be unavailable.");
             }
 
             Row("Last reported", o.AgoText + (stale ? " (may be out of date)" : string.Empty), stale ? Theme.Results : Theme.Muted);
@@ -299,10 +302,32 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(4f);
             AutoCard($"##insight-{key}", Theme.Surface2, () =>
             {
+                ImGui.TextColored(Theme.Text, "Key insight");
                 ImGui.PushTextWrapPos(0);
                 ImGui.TextColored(Theme.Muted, o.Insight);
                 ImGui.PopTextWrapPos();
             });
+
+            // Second layer: everything technical, folded away until asked for.
+            ImGuiHelpers.ScaledDummy(2f);
+            if (!Disclosure($"details-{key}", "View prediction details"))
+            {
+                return;
+            }
+
+            ImGuiHelpers.ScaledDummy(2f);
+            Row("Historical popularity", PlotOutlook.Label(o.Popularity), PopularityColour(o.Popularity),
+                "How busy this plot has been in past lotteries compared with plots of the same size and buyers. This is its history, not the current lottery.");
+            if (o.Count.EntriesOpen)
+            {
+                Row("Bidding trend", PlotOutlook.Label(o.Trend), TrendColour(o.Trend), TrendMeaning(o.Trend), TrendIcon(o.Trend));
+                Row("Based on", o.BasisCount ?? "Current lottery activity", Theme.Text, o.Basis + (o.Notes.Count > 0 ? "\n" + string.Join("\n", o.Notes) : string.Empty));
+                Row("Comparable plots open", o.SupplyText, Theme.Text,
+                    o.Supply is { Known: true }
+                        ? "Other lottery plots on this world this period that compete for the same bidders: same size, open to the same buyers."
+                            + (o.Supply.UsualComparable is null ? string.Empty : "\n\"Usually\" is the middle of past periods EstateKeeper has full data for.")
+                        : "EstateKeeper only counts what's on offer from a full download of the world (your watched worlds). Plots it hasn't seen are never assumed to be unavailable.");
+            }
 
             if (opportunity is not null)
             {
@@ -317,12 +342,12 @@ internal sealed partial class MainWindow
                     DrawYourEntries(live, o, now);
                 }
 
-                if (Disclosure($"more-{key}", "More detail"))
+                if (Disclosure($"more-{key}", "How the prediction was made"))
                 {
                     DrawAdvanced(o);
                 }
 
-                ImGui.TextColored(Theme.Faint, "Projections are estimates, not guarantees.");
+                ImGui.TextColored(Theme.Faint, "Predictions are estimates, not guarantees.");
             }
         });
     }

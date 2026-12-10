@@ -309,11 +309,11 @@ internal sealed partial class MainWindow
 
             Figure(0, "Deposit", Gil.Short(entry.Deposit), Theme.Text);
             Figure(1, "Last reported", count?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—", Theme.Text);
-            Figure(2, "Current odds", chance is { } p ? OddsFormat.Percent(p) : "—", Theme.Results);
+            Figure(2, "Current chance", chance is { } p ? OddsFormat.Percent(p) : "—", Theme.Results);
 
             if (closing is not null)
             {
-                ImGui.TextColored(Theme.Muted, "Projected odds at close");
+                ImGui.TextColored(Theme.Muted, "Estimated final chance");
                 Widgets.SameLineRight(ImGui.CalcTextSize(closing).X);
                 ImGui.TextColored(Theme.Results, closing);
             }
@@ -441,7 +441,7 @@ internal sealed partial class MainWindow
             {
                 var row = RowStart();
                 ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty)} · W{plot.Ward} P{plot.Plot}");
-                var odds = outlook!.ProjectedChanceLow is not null ? $"{outlook.ProjectedOddsText} at close" : $"{outlook.CurrentOddsText} now";
+                var odds = outlook!.ProjectedChanceLow is not null ? $"{outlook.ProjectedOddsText} final chance" : $"{outlook.CurrentOddsText} chance now";
                 ImGui.TextColored(Theme.Entry, $"{plot.Size} · {Gil.Short(plot.Price)} · {odds}");
                 if (RowClicked(row, "Open this plot's details in the Plots tab"))
                 {

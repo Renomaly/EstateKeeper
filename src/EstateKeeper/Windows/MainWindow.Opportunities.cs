@@ -326,7 +326,7 @@ internal sealed partial class MainWindow
         if (o.Outlook is { } outlook && o.Open)
         {
             lines.Add($"Last reported entries: {outlook.ReportedText} ({outlook.UpdatedText.ToLowerInvariant()})");
-            lines.Add($"Projected final entries: {outlook.ProjectedText}");
+            lines.Add($"Expected final entries: {outlook.ProjectedText}");
             lines.Add($"Prediction confidence: {PlotOutlook.Label(outlook.Confidence.Level)}");
         }
 
