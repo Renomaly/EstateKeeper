@@ -50,7 +50,6 @@ internal sealed partial class MainWindow
     private void DrawPlots()
     {
         var now = DateTimeOffset.UtcNow;
-        var plots = plugin.Store.Watchlist.All;
         var simulate = "Simulate entries";
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - (ImGui.CalcTextSize(simulate).X + (ImGui.GetStyle().FramePadding.X * 2))));
         if (ImGui.SmallButton(simulate))
@@ -63,91 +62,9 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("Try what-ifs for any lottery: your entries and other players' entries. A plot's own Simulate entries button starts from its numbers.");
         }
 
-        Widgets.Eyebrow($"Watchlist · {plots.Count}");
-        if (plots.Count == 0)
-        {
-            Widgets.Hint(plugin.Configuration.AskToWatchPlacards
-                ? "Open a For Sale placard in game, or use the eye on an open plot below, to watch it."
-                : "Asking at placards is off. Turn on \"Ask to watch plots\" in settings, or use the eye on an open plot below.");
-        }
-
-        WatchedPlot? remove = null;
-        foreach (var plot in plots)
-        {
-            var focused = BeginFocus(NavTarget.PlotKey(plot.World, plot.District, plot.Ward, plot.Plot));
-            if (DrawWatchedPlot(plot, now))
-            {
-                remove = plot;
-            }
-
-            EndFocus(focused);
-        }
-
-        if (remove is not null)
-        {
-            plugin.Store.Watchlist.Remove(remove.Id);
-            plugin.Store.Save();
-        }
-
+        DrawWatchlist(now);
         ImGuiHelpers.ScaledDummy(8f);
         DrawOpportunities(now);
-    }
-
-    /// <summary>Draws one watched plot. Returns true when its remove button was clicked.</summary>
-    private bool DrawWatchedPlot(WatchedPlot plot, DateTimeOffset now)
-    {
-        var live = plugin.Store.FindLive(plot.World, plot.District, plot.Ward, plot.Plot);
-        var fetched = plugin.Store.LiveWorld(plot.World);
-
-        var outlook = live is null ? null : OutlookOf(live, now);
-
-        Widgets.DistrictTile(plot.District);
-        ImGui.SameLine();
-        ImGui.BeginGroup();
-        ImGui.TextColored(Theme.Text, plot.Label);
-        DemandPill(outlook);
-        TrendPill(outlook);
-
-        var buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
-        {
-            (true, true) => "Personal or Free Company",
-            (true, false) => "Personal only",
-            (false, true) => "Free Company only",
-            _ => "Buyer type unknown",
-        };
-        ImGui.TextColored(Theme.Muted, $"{plot.World} · {plot.Size} · {buyers}");
-        if (live is not null)
-        {
-            ImGui.TextColored(Theme.Faint, Gil.Full(live.Price));
-            DrawPlotStatus(live, outlook);
-        }
-        else if (fetched is not null && fetched.FetchedAt > plot.LastSeenAt)
-        {
-            ImGui.TextColored(Theme.Results, "Not listed as open on PaissaDB, so it may have sold");
-        }
-        else
-        {
-            ImGui.TextColored(Theme.Faint, $"{Gil.Full(plot.LastPrice)} when seen {AlertMessages.Ago(now - plot.LastSeenAt)}");
-        }
-
-        ImGui.EndGroup();
-        PlotMenu($"watched-{plot.Id}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-
-        var wantWidth = 110 * ImGuiHelpers.GlobalScale;
-        Widgets.SameLineRight(wantWidth + ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X);
-        DrawWantCombo(plot, wantWidth);
-        ImGui.SameLine();
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-        var clicked = Widgets.IconButton($"##unwatch-{plot.Id}", FontAwesomeIcon.TrashAlt);
-        ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Stop watching");
-        }
-
-
-        ImGuiHelpers.ScaledDummy(2f);
-        return clicked;
     }
 
     /// <summary>Entry count and odds, such as "11 entries · 1 in 12 (8%)", or the plot's sale type.</summary>
@@ -232,6 +149,12 @@ internal sealed partial class MainWindow
             return;
         }
 
+        PlotMenuItems(world, district, ward, plot, label);
+    }
+
+    /// <summary>The plot menu's items: travel, lottery history, copy address. Shared by the right-click and ••• menus.</summary>
+    private void PlotMenuItems(string world, ResidentialDistrict district, int ward, int plot, string label)
+    {
         ImGui.TextColored(Theme.Muted, $"{label}, {world}");
         ImGui.Separator();
         if (LifestreamTravel.IsAvailable)
