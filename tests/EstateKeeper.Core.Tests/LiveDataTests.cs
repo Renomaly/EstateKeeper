@@ -64,25 +64,26 @@ public class LiveDataTests
     [InlineData(0, true, 1.0)]
     public void NowOdds(int entries, bool includesYou, double expected)
     {
-        Assert.Equal(expected, WinOdds.Now(entries, includesYou), 6);
+        Assert.Equal(expected, EstateKeeper.Core.Planning.LotteryOdds.Chance(includesYou ? entries - 1 : entries, 1), 6);
     }
 
     [Fact]
     public void AtLeastOneCombinesIndependentPlots()
     {
-        Assert.Equal(0.75, WinOdds.AtLeastOne([0.5, 0.5]), 6);
-        Assert.Equal(0, WinOdds.AtLeastOne([]), 6);
+        Assert.Equal(0.75, EstateKeeper.Core.Planning.LotteryOdds.AtLeastOne([0.5, 0.5]), 6);
+        Assert.Equal(0, EstateKeeper.Core.Planning.LotteryOdds.AtLeastOne([]), 6);
     }
 
     [Theory]
-    [InlineData(0, false, "No other entries yet")]
-    [InlineData(1, true, "No other entries yet")]
-    [InlineData(11, false, "1 in 12 (8%)")]
-    [InlineData(12, true, "1 in 12 (8%)")]
-    [InlineData(400, false, "1 in 401 (<1%)")]
+    [InlineData(0, false, "Currently uncontested")]
+    [InlineData(1, true, "Currently uncontested")]
+    [InlineData(11, false, "1 in 12 (8.3%)")]
+    [InlineData(12, true, "1 in 12 (8.3%)")]
+    [InlineData(400, false, "1 in 401 (0.2%)")]
+    [InlineData(5000, false, "1 in 5001 (<0.1%)")]
     public void DescribesOdds(int entries, bool includesYou, string expected)
     {
-        Assert.Equal(expected, WinOdds.Describe(entries, includesYou));
+        Assert.Equal(expected, EstateKeeper.Core.Planning.OddsFormat.OneIn(entries, includesYou));
     }
 
     [Fact]

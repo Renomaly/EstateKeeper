@@ -176,7 +176,7 @@ internal sealed partial class MainWindow
 
         return live.Phase switch
         {
-            LottoPhase.Entry when live.Entries is { } n => $"{n} {(n == 1 ? "entry" : "entries")}{CountAge(live)} · {WinOdds.Describe(n, includesYou)}",
+            LottoPhase.Entry when live.Entries is { } n => $"{n} {(n == 1 ? "entry" : "entries")}{CountAge(live)} · {OddsFormat.OneIn(n, includesYou)}",
             LottoPhase.Results => live.Entries is { } n ? $"Results period · {n} entries" : "Results period",
             LottoPhase.Unavailable => "Not available until the next entry period",
             _ => "Entry count not known yet",

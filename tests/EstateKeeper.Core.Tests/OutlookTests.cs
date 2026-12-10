@@ -427,8 +427,6 @@ public partial class OutlookTests
         Assert.Equal("100%", OddsFormat.Current(1, entriesOpen: false));
         Assert.Equal(">99%", OddsFormat.Current(0.995, entriesOpen: false));
         Assert.Equal("95% to >99%", OddsFormat.PercentRange(0.95, 0.999));
-        Assert.Equal(">99%", EstateKeeper.Core.Live.WinOdds.Percent(0.997));
-        Assert.Equal(">99%", EstateKeeper.Core.Live.WinOdds.PercentFine(0.997));
         Assert.Equal("10–25%", OddsFormat.PercentRange(0.1, 0.25));
         Assert.Equal("50%", OddsFormat.PercentRange(0.5, 0.5));
         Assert.Equal("Updated just now", OddsFormat.Updated(TimeSpan.FromSeconds(20)));

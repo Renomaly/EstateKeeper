@@ -91,8 +91,8 @@ public class DashboardTests
     [Fact]
     public void SmallOddsKeepTheirDetail()
     {
-        Assert.Equal("0.95%", WinOdds.PercentFine(0.0095));
-        Assert.Equal("25%", WinOdds.PercentFine(0.25));
-        Assert.Equal("<0.01%", WinOdds.PercentFine(0.00001));
+        Assert.Equal("0.9%", EstateKeeper.Core.Planning.OddsFormat.Percent(0.0094));
+        Assert.Equal("25%", EstateKeeper.Core.Planning.OddsFormat.Percent(0.25));
+        Assert.Equal("<0.1%", EstateKeeper.Core.Planning.OddsFormat.Percent(0.00001));
     }
 }

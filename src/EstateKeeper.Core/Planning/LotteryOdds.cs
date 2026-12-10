@@ -88,7 +88,10 @@ public static class LotteryOdds
     }
 }
 
-/// <summary>Formatting shared by every place EstateKeeper shows counts, odds and ages, so they always read the same.</summary>
+/// <summary>
+/// The one place chances, counts and ages are formatted, so odds read the same everywhere in EstateKeeper. Use these
+/// rather than formatting a probability by hand.
+/// </summary>
 public static class OddsFormat
 {
     /// <summary>
@@ -111,6 +114,22 @@ public static class OddsFormat
     /// </summary>
     public static string Current(double p, bool entriesOpen) =>
         p >= 1 ? (entriesOpen ? "Currently uncontested" : "100%") : Percent(p);
+
+    /// <summary>
+    /// Formats the odds on a live count as "1 in 12 (8.3%)", or "Currently uncontested" when nobody else has entered.
+    /// When <paramref name="includesYou"/> is true the count already includes the player's entry; otherwise theirs would be one more.
+    /// </summary>
+    public static string OneIn(int entries, bool includesYou)
+    {
+        var others = Math.Max(0, includesYou ? entries - 1 : entries);
+        if (others == 0)
+        {
+            return "Currently uncontested";
+        }
+
+        var total = others + 1;
+        return string.Create(CultureInfo.InvariantCulture, $"1 in {total} ({Percent(LotteryOdds.Chance(others, 1))})");
+    }
 
     /// <summary>Formats a range of chances such as "2.2–3.3%", or one value when both ends read the same.</summary>
     public static string PercentRange(double low, double high)
