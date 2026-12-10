@@ -17,17 +17,13 @@ namespace EstateKeeper;
 /// load each watched world once, then apply the plot_open, plot_update and plot_sold events PaissaDB pushes.
 /// No polling. Final lottery counts from other worlds on the watched worlds' data centres, which arrive over the
 /// same connection anyway, are kept for learning too. Reconnects like the website does (up to 5 quick tries, and not after a clean close unless the
-/// server is restarting); after that, "Reconnect" in Settings tries again.
+/// server is restarting); after that, opening EstateKeeper, Refresh or Reconnect tries again.
 /// </summary>
 internal sealed class LivePlotService : IDisposable
 {
     private static readonly Uri SocketUri = new("wss://paissadb.zhu.codes/ws");
     private const int MaxReconnects = 5;
     private const int MaxMessageBytes = 1 << 20;
-
-    // A world is only loaded again after a long disconnect, when events were missed, and never more often than this.
-    private static readonly TimeSpan ReloadAfterGap = TimeSpan.FromMinutes(30);
-    private static readonly TimeSpan MinReloadSpacing = TimeSpan.FromHours(6);
 
     // Set when the player reconnects by hand (like reloading the PaissaDB website): the plot lists are downloaded again
     // once, because changes were missed while disconnected. Never while connected: PaissaDB pushes every change.
@@ -348,8 +344,9 @@ internal sealed class LivePlotService : IDisposable
         var stored = plugin.Store.Data.LiveWorlds;
         stored.RemoveAll(w => !plugin.Configuration.WatchedWorlds.Contains(w.World, StringComparer.OrdinalIgnoreCase));
 
-        // Back after a long gap: events were missed, so worlds may be loaded again (rarely).
-        var gap = disconnectedAt is { } since ? now - since : TimeSpan.Zero;
+        // Like the PaissaDB website: each world is loaded once, then kept up to date by events. An automatic reconnect
+        // never reloads; only a reconnect the player asks for does (opening EstateKeeper after a close, Refresh,
+        // Reconnect), the way reloading the website page does.
         disconnectedAt = null;
         var forced = reloadRequested;
         reloadRequested = false;
@@ -361,8 +358,8 @@ internal sealed class LivePlotService : IDisposable
 
         foreach (var name in plugin.Configuration.WatchedWorlds)
         {
-            var known = loadedAt.TryGetValue(name, out var at);
-            var stale = known && (forced || (gap >= ReloadAfterGap && now - at >= MinReloadSpacing));
+            var known = loadedAt.ContainsKey(name);
+            var stale = known && forced;
             if ((known && !stale) || loading.Contains(name) || plugin.Worlds.IdOf(name) is not { } id)
             {
                 continue;
