@@ -71,7 +71,7 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(8f);
-        DrawOpenPlots(now);
+        DrawOpportunities(now);
     }
 
     /// <summary>Draws one watched plot. Returns true when its remove button was clicked.</summary>
@@ -126,7 +126,7 @@ internal sealed partial class MainWindow
 
         if (details && live is not null && outlook is not null)
         {
-            DrawPlotDetails(live, outlook, now);
+            DrawPlotDetails(live, outlook, now, OpportunityOf(live, now));
         }
 
         ImGuiHelpers.ScaledDummy(2f);
@@ -199,123 +199,6 @@ internal sealed partial class MainWindow
         {
             ImGui.SetTooltip("Bidding trend this lottery: " + TrendMeaning(outlook.Trend));
         }
-    }
-
-    private void DrawOpenPlots(DateTimeOffset now)
-    {
-        var config = plugin.Configuration;
-        var worlds = config.WatchedWorlds;
-        Widgets.Eyebrow("Browse open plots");
-        ImGui.TextColored(Theme.Faint, LifestreamTravel.IsAvailable
-            ? "Right-click a plot to travel there with Lifestream."
-            : "Right-click a plot to copy its address. With Lifestream installed you can travel there too.");
-        var filter = plugin.Store.Data.PlotFilter;
-        var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse).ToList();
-        if (goals.Count > 0)
-        {
-            // Housing goals already say what the player is after, so the browser can reuse them.
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "Show plots for:");
-            foreach (var goal in goals)
-            {
-                ImGui.SameLine();
-                if (ImGui.SmallButton($"{goal.Name}##goal-filter-{goal.Id}"))
-                {
-                    HousingGoals.Apply(goal, filter);
-                    plugin.Store.Save();
-                }
-
-                if (ImGui.IsItemHovered())
-                {
-                    ImGui.SetTooltip($"{goal.Size} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
-                }
-            }
-        }
-
-        if (DrawPlotFilter(filter))
-        {
-            plugin.Store.Save();
-        }
-
-        var any = false;
-        foreach (var world in worlds)
-        {
-            var data = plugin.Store.LiveWorld(world);
-            if (data is null)
-            {
-                Widgets.Hint($"{world}: waiting for PaissaDB…");
-                continue;
-            }
-
-            viewedBaseline.TryGetValue(world, out var baseline);
-            var matches = filter.Order(data.Plots.Where(filter.Matches)).ToList();
-
-            ImGui.TextColored(Theme.Muted, $"{world} · {matches.Count} of {data.Plots.Count} open plots · last change {AlertMessages.Ago(now - data.FetchedAt)}");
-            foreach (var plot in matches)
-            {
-                any = true;
-                DrawOpenPlot(plot, baseline is { } seen && plot.FirstSeen > seen, now);
-            }
-        }
-
-        if (!any && worlds.Count > 0)
-        {
-            Widgets.Hint("No open plots match your filter right now.");
-        }
-    }
-
-    private void DrawOpenPlot(LivePlot plot, bool isNew, DateTimeOffset now)
-    {
-        Widgets.DistrictTile(plot.District);
-        ImGui.SameLine();
-        ImGui.BeginGroup();
-        ImGui.TextColored(Theme.Text, plot.Label);
-        if (isNew)
-        {
-            ImGui.SameLine();
-            Widgets.Pill("New", Theme.Accent);
-        }
-
-        var outlook = OutlookOf(plot, now);
-        DemandPill(outlook);
-        TrendPill(outlook);
-
-        var buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
-        {
-            (true, true) => "Personal or FC",
-            (true, false) => "Personal only",
-            (false, true) => "FC only",
-            _ => string.Empty,
-        };
-        ImGui.TextColored(Theme.Muted, $"{plot.Size} · {Gil.Short(plot.Price)} · {buyers}");
-        var details = DrawPlotStatus(plot, outlook);
-        ImGui.EndGroup();
-        PlotMenu($"open-{plot.World}-{plot.Label}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-
-        var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot)) is not null;
-        Widgets.SameLineRight(ImGui.GetFrameHeight());
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-        using (ImRaii.Disabled(watched))
-        {
-            if (Widgets.IconButton($"##watch-{plot.Label}", watched ? FontAwesomeIcon.Check : FontAwesomeIcon.Eye))
-            {
-                plugin.Store.Watchlist.Add(plot.World, ToPlacard(plot), now);
-                plugin.Store.Save();
-            }
-        }
-
-        ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            ImGui.SetTooltip(watched ? "On your watchlist" : "Add to watchlist");
-        }
-
-        if (details && outlook is not null)
-        {
-            DrawPlotDetails(plot, outlook, now);
-        }
-
-        ImGuiHelpers.ScaledDummy(2f);
     }
 
     /// <summary>Right-click menu on a plot row: travel there with Lifestream, or copy its address.</summary>
@@ -440,17 +323,22 @@ internal sealed partial class MainWindow
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, "Sort by");
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
-        using (var combo = ImRaii.Combo("##plotsort", SortName(filter.Sort)))
+        ImGui.SetNextItemWidth(260 * ImGuiHelpers.GlobalScale);
+        using (var combo = ImRaii.Combo("##plotsort", Opportunities.SortName(filter.Sort)))
         {
             if (combo)
             {
                 foreach (var sort in Enum.GetValues<PlotSort>())
                 {
-                    if (ImGui.Selectable(SortName(sort), filter.Sort == sort))
+                    if (ImGui.Selectable(Opportunities.SortName(sort), filter.Sort == sort))
                     {
                         filter.Sort = sort;
                         changed = true;
+                    }
+
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.SetTooltip(Opportunities.SortHelp(sort));
                     }
                 }
             }
@@ -459,14 +347,6 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(2f);
         return changed;
     }
-
-    private static string SortName(PlotSort sort) => sort switch
-    {
-        PlotSort.Cheapest => "Cheapest",
-        PlotSort.Newest => "Newest",
-        PlotSort.Location => "Location",
-        _ => "Best odds",
-    };
 
     private static bool ToggleChip<T>(string label, List<T> selected, T value)
     {

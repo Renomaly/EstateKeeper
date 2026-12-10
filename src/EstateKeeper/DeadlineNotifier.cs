@@ -1,6 +1,7 @@
 using Dalamud.Interface.ImGuiNotification;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper;
 
@@ -11,7 +12,10 @@ internal sealed class DeadlineNotifier
 
     private readonly EstateStore store;
     private readonly Configuration configuration;
+    private static readonly TimeSpan OpportunityInterval = TimeSpan.FromMinutes(5);
+
     private DateTimeOffset nextCheck = DateTimeOffset.MinValue;
+    private DateTimeOffset nextOpportunityCheck = DateTimeOffset.MinValue;
 
     public DeadlineNotifier(EstateStore store, Configuration configuration)
     {
@@ -82,10 +86,44 @@ internal sealed class DeadlineNotifier
             Show($"{chore.Title}", $"Due now at {estate.Label}.", NotificationType.Info);
         }
 
-        if (alerts.Count > 0 || reminders.Count > 0 || demolition.Count > 0 || chores.Count > 0 || since == now)
+        var opportunities = CheckOpportunities(now);
+
+        if (alerts.Count > 0 || reminders.Count > 0 || demolition.Count > 0 || chores.Count > 0 || opportunities || since == now)
         {
             store.Save();
         }
+    }
+
+    /// <summary>
+    /// Optional watchlist opportunity alerts (all off by default), checked every few minutes. The rules that keep them
+    /// rare (quiet first look, once per period, cooldowns, caps, reliable projections only) live in OpportunityAlerts.
+    /// Returns true when saved state changed.
+    /// </summary>
+    private bool CheckOpportunities(DateTimeOffset now)
+    {
+        var choices = configuration.OpportunityChoices();
+        var watched = store.Watchlist.All;
+        if (!choices.Any || watched.Count == 0 || now < nextOpportunityCheck)
+        {
+            return false;
+        }
+
+        nextOpportunityCheck = now + OpportunityInterval;
+        var profile = store.Profile();
+        var market = watched.Select(w => w.World).Distinct(StringComparer.OrdinalIgnoreCase)
+            .SelectMany(world => store.Opportunities(world, now, profile))
+            .ToList();
+        var pairs = watched
+            .Select(w => (w, market.FirstOrDefault(o => o.Plot.IsAt(w.World, w.District, w.Ward, w.Plot))))
+            .Where(p => store.LiveWorld(p.w.World) is not null)
+            .ToList();
+        var found = OpportunityAlerts.Check(pairs, market, store.Data.OpportunityAlerts, store.Clock.CycleAt(now).EntryStartsAt, now, choices);
+        foreach (var alert in found)
+        {
+            Show(alert.Title, alert.Body, alert.Kind == OpportunityAlertKind.CompetitionRose ? NotificationType.Warning : NotificationType.Info);
+        }
+
+        return true;
     }
 
     /// <summary>"While you were away: " for an alert that came due well before this check.</summary>

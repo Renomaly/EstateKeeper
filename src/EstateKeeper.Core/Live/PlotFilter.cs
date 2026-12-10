@@ -18,7 +18,7 @@ public enum BuyerFilter
 /// <summary>How the plot browser orders plots.</summary>
 public enum PlotSort
 {
-    /// <summary>Lottery plots with the fewest entries first, then first-come plots, then by price.</summary>
+    /// <summary>Best projected odds first (the plot browser ranks with predictions; without them, fewest entries first).</summary>
     BestOdds,
 
     /// <summary>Lowest price first.</summary>
@@ -29,6 +29,27 @@ public enum PlotSort
 
     /// <summary>By district, ward and plot.</summary>
     Location,
+
+    /// <summary>Fewest entries expected by the close.</summary>
+    LowestProjected,
+
+    /// <summary>Fewest entries reported now.</summary>
+    LowestCurrent,
+
+    /// <summary>Plots that usually draw the fewest entries.</summary>
+    LowestHistorical,
+
+    /// <summary>Most reliable predictions first.</summary>
+    HighestConfidence,
+
+    /// <summary>Best projected odds among plots the player's gil covers.</summary>
+    BestOddsInBudget,
+
+    /// <summary>Least projected competition compared with other open plots of the same size and buyers.</summary>
+    RelativeCompetition,
+
+    /// <summary>Plots that could replace a house the player owns.</summary>
+    Relocation,
 }
 
 /// <summary>The player's filter for open plots. Empty sets mean "any".</summary>

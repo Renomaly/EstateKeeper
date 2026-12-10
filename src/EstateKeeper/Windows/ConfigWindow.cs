@@ -147,6 +147,13 @@ internal sealed class ConfigWindow : Window
         Bullet("Click a plot's odds line to see all of this, what the prediction is based on, and to add your own entries: several characters or your Free Company on one plot, and whether the count already includes them.");
         ImGuiHelpers.ScaledDummy(8f);
 
+        Widgets.Eyebrow("Housing opportunities");
+        Bullet("The Plots tab ranks open plots by your best projected odds at the close, not by the last reported count alone. Click the filter line to sort by other things: lowest projected or current competition, lowest historical demand, highest confidence, best odds within budget, competition compared with similar plots, or plots that could replace a house you own.");
+        Bullet("Each plot shows one reason, such as \"Lower competition than comparable plots\" (green), \"Accelerating bidding activity\" (amber) or \"Historically sought-after location\" (grey). \"Favourable opportunity\" means good odds backed by a recent count and a moderate or high confidence prediction; \"Possible opportunity\" means it looks good but the evidence is thin. Uncertain predictions are ranked by their cautious end.");
+        Bullet("EstateKeeper uses what you've already set up: your characters' home worlds and account labels, your houses, and your housing goals (size, buyers, districts, world, budget, and a house to replace). Plots your characters can't buy, such as a second private house on one account and world, are hidden. When it can't tell (for example Free Company membership), it says eligibility is unknown rather than guessing.");
+        Bullet("Watchlist alerts for opportunities are optional and off until you turn them on in Alerts.");
+        ImGuiHelpers.ScaledDummy(8f);
+
         Widgets.Eyebrow("It gets better over time");
         Bullet("Every finished lottery EstateKeeper sees teaches it more about each plot, so new installs and rarely seen plots start with rougher guesses that sharpen over the following lotteries. EstateKeeper also checks its own past projections against finished lotteries and adjusts how wide its ranges are.");
         Bullet("Everything is worked out on your computer. Type /estate backtest to check past projections against how your finished lotteries really ended.");
@@ -198,6 +205,14 @@ internal sealed class ConfigWindow : Window
         changed |= Setting("1 hour before results close", "A last call before the results period ends.", Config.AlertResultsCloseHour, v => Config.AlertResultsCloseHour = v);
         changed |= Setting("Winning entry not claimed", "A day and an hour before a won plot is forfeited, while it's still marked as won.", Config.AlertUnclaimedWin, v => Config.AlertUnclaimedWin = v);
         changed |= Setting("Refund not collected", "A week and a day before a losing entry's refund expires.", Config.AlertUncollectedRefund, v => Config.AlertUncollectedRefund = v);
+
+        ImGuiHelpers.ScaledDummy(4f);
+        Widgets.Eyebrow("Watchlist opportunities (optional)");
+        changed |= Setting("Watched plot opens", "When a plot on your watchlist starts taking lottery entries.", Config.AlertWatchedOpens, v => Config.AlertWatchedOpens = v);
+        changed |= Setting("Competition changes", "When a watched plot's projected competition falls or rises a lot. Only from recent counts and confident predictions.", Config.AlertWatchedCompetition, v => Config.AlertWatchedCompetition = v);
+        changed |= Setting("Favourable opportunity", "When a watched plot becomes unusually favourable. Once per lottery.", Config.AlertWatchedFavourable, v => Config.AlertWatchedFavourable = v);
+        changed |= Setting("Better match available", "When another open plot fits the same housing goal with clearly better odds. Once per lottery.", Config.AlertBetterMatch, v => Config.AlertBetterMatch = v);
+        ImGui.TextColored(Theme.Faint, "To avoid spam: at most one alert per plot every 6 hours and a few per lottery.");
 
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.Eyebrow("Property management");

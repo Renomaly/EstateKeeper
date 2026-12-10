@@ -22,9 +22,7 @@ internal sealed class WhatsNewWindow : Window
     }
 
     /// <summary>Gets a value indicating whether there are updates the player hasn't seen.</summary>
-    public bool HasUnseen =>
-        Changelog.Latest > (plugin.Configuration.SeenRelease ?? 0)
-        || Changelog.LatestKeys().Any(k => !(plugin.Configuration.SeenChanges ?? []).Contains(k));
+    public bool HasUnseen => Changelog.Unseen(plugin.Configuration.SeenRelease, plugin.Configuration.SeenChanges).Count > 0;
 
     /// <summary>Gets a value indicating whether a change line hasn't been shown to the player yet.</summary>
     internal static bool IsNew(Configuration config, ChangelogEntry update, string change) =>
@@ -52,13 +50,12 @@ internal sealed class WhatsNewWindow : Window
     public override void Draw()
     {
         using var contentStyle = Theme.PushContent();
-        var updates = Changelog.Since(plugin.Configuration.SeenRelease ?? 0);
+        // Only what's new since the player last closed this window: lines already seen stay in Settings > Changelog.
+        var updates = Changelog.Unseen(plugin.Configuration.SeenRelease, plugin.Configuration.SeenChanges);
         if (updates.Count == 0)
         {
-            updates = [Changelog.Entries[0]];
+            ImGui.TextColored(Theme.Muted, "You're up to date.");
         }
-
-        var config = plugin.Configuration;
 
         var footer = ImGui.GetFrameHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y;
         using (var body = Dalamud.Interface.Utility.Raii.ImRaii.Child("##whats-new-body", new Vector2(0, -footer)))
@@ -67,7 +64,7 @@ internal sealed class WhatsNewWindow : Window
             {
                 foreach (var update in updates)
                 {
-                    DrawEntry(update, change => IsNew(config, update, change));
+                    DrawEntry(update);
                     ImGuiHelpers.ScaledDummy(8f);
                 }
             }

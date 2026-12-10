@@ -79,6 +79,7 @@ internal sealed class EstateStore
         }
         Data.Relocations ??= [];
         Data.OddsAssumptions ??= [];
+        Data.OpportunityAlerts ??= [];
         var cycleStart = Clock.CycleAt(DateTimeOffset.UtcNow).EntryStartsAt;
         Data.OddsAssumptions.RemoveAll(a => a.CycleStart != cycleStart || a.IsDefault);
         Data.PlanFilter ??= new PlotFilter { Buyer = BuyerFilter.Personal };
@@ -222,6 +223,23 @@ internal sealed class EstateStore
         var report = new CountReport(current ? live.Entries : null, current ? live.LastUpdated : null, open);
         var yours = YoursOn(live.World, live.District, live.Ward, live.Plot, report.ReportedAt, now);
         return PlotOutlook.Build(Projection(now), PlotTraits.Of(live), report, cycle, now, yours);
+    }
+
+    /// <summary>Gets what EstateKeeper knows about the player for recommendations: characters, houses, goals, gil and relocation plans.</summary>
+    public HousingProfile Profile() =>
+        HousingProfile.Build(Data.Characters, Data.Estates, Data.Budgets, Data.Relocations, Data.Gil, Data.Entries, Data.Wishlist);
+
+    /// <summary>Builds the housing opportunities for every open plot on a world, with comparisons across the whole world.</summary>
+    public IReadOnlyList<Opportunity> Opportunities(string world, DateTimeOffset now, HousingProfile? profile = null, Func<LivePlot, PlotOutlook?>? outlook = null)
+    {
+        var data = LiveWorld(world);
+        if (data is null)
+        {
+            return [];
+        }
+
+        outlook ??= live => Outlook(live, now);
+        return Core.Planning.Opportunities.Build(data.Plots.Select(p => (p, outlook(p))), profile ?? Profile());
     }
 
     /// <summary>Finds a plot in the last PaissaDB data, if that world has been fetched.</summary>

@@ -133,7 +133,7 @@ internal sealed partial class MainWindow
     /// Draws the property details card for a plot whose status line is open: header with the watch star, the four
     /// key numbers, the supporting rows, the key insight, then the optional sections.
     /// </summary>
-    private void DrawPlotDetails(LivePlot live, PlotOutlook o, DateTimeOffset now)
+    private void DrawPlotDetails(LivePlot live, PlotOutlook o, DateTimeOffset now, Opportunity? opportunity = null)
     {
         var key = PlotKey(live);
         ImGuiHelpers.ScaledDummy(2f);
@@ -283,6 +283,11 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Muted, o.Insight);
                 ImGui.PopTextWrapPos();
             });
+
+            if (opportunity is not null)
+            {
+                DrawRecommendation(opportunity);
+            }
 
             if (o.Count.EntriesOpen)
             {

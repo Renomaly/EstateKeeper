@@ -42,6 +42,22 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether to remind about a refund that hasn't been collected.</summary>
     public bool AlertUncollectedRefund { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether to alert when a watched plot opens for entries (optional, off by default).</summary>
+    public bool AlertWatchedOpens { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to alert when a watched plot's projected competition falls or rises materially.</summary>
+    public bool AlertWatchedCompetition { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to alert when a watched plot becomes a favourable opportunity.</summary>
+    public bool AlertWatchedFavourable { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to alert when another open plot matches the same preferences with clearly better odds.</summary>
+    public bool AlertBetterMatch { get; set; }
+
+    /// <summary>Gets the watchlist opportunity alerts the player chose.</summary>
+    public Core.Planning.OpportunityAlertChoices OpportunityChoices() =>
+        new(AlertWatchedOpens, AlertWatchedCompetition, AlertWatchedFavourable, AlertBetterMatch);
+
     /// <summary>Gets or sets a value indicating whether alerts also play a sound.</summary>
     public bool AlertsWithSound { get; set; }
 

@@ -63,6 +63,9 @@ public sealed class EstateData
     /// <summary>Gets or sets the player's entry assumptions per plot for odds (current period only).</summary>
     public List<OddsAssumption> OddsAssumptions { get; set; } = [];
 
+    /// <summary>Gets or sets what each watched plot's opportunity alerts have already said this lottery period.</summary>
+    public List<OpportunityAlertState> OpportunityAlerts { get; set; } = [];
+
     /// <summary>Gets or sets how projections did on finished lotteries, measured automatically. A cache that can be thrown away.</summary>
     public Evaluation.PredictionPerformance? Performance { get; set; }
 

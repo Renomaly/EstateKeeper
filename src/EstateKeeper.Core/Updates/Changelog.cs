@@ -29,6 +29,9 @@ public static class Changelog
             "Right-click any plot and choose Lottery history to see every past lottery EstateKeeper knows for it, with dates and final entry counts.",
             "Settings > Predictions explains in plain words how projected entries and odds are worked out and what the labels mean.",
             "Live plot data is now always on, so open plots, entry counts and odds work straight away. There's no switch any more; Settings > Live data shows the connection and has a Reconnect button.",
+            "The Plots tab is now a ranked list of housing opportunities: best projected odds first, one plain reason per plot (such as lower competition than comparable plots, or accelerating bidding), and new ways to sort, including lowest projected competition, best odds within budget and relocation opportunities. Plots your characters can't buy are hidden, and click any plot to see why it's recommended.",
+            "Optional watchlist alerts: when a watched plot opens, its projected competition changes a lot, it becomes a favourable opportunity, or another plot fits the same goal with clearly better odds. All off until you turn them on in Settings > Alerts, and limited so they never spam you.",
+            "The What's new window now only shows changes you haven't seen yet.",
         ]),
         new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
         [
@@ -93,4 +96,21 @@ public static class Changelog
     /// <summary>Gets the updates after <paramref name="lastSeen"/>, newest first.</summary>
     public static IReadOnlyList<ChangelogEntry> Since(int lastSeen) =>
         Entries.Where(e => e.Release > lastSeen).OrderByDescending(e => e.Release).ToList();
+
+    /// <summary>
+    /// Gets only what the player hasn't seen, newest first: whole updates after <paramref name="seenRelease"/>, and in
+    /// the newest update only lines whose keys aren't in <paramref name="seenKeys"/> (lines added since it was last
+    /// shown). Updates with nothing new are left out, so this is empty when everything has been seen.
+    /// </summary>
+    public static IReadOnlyList<ChangelogEntry> Unseen(int? seenRelease, IReadOnlyCollection<string>? seenKeys)
+    {
+        var seen = seenRelease ?? 0;
+        var keys = seenKeys ?? [];
+        return Entries
+            .Where(e => e.Release >= seen)
+            .Select(e => e.Release > seen ? e : e with { Changes = e.Release == Latest ? e.Changes.Where(c => !keys.Contains(Key(c))).ToList() : [] })
+            .Where(e => e.Changes.Count > 0)
+            .OrderByDescending(e => e.Release)
+            .ToList();
+    }
 }
