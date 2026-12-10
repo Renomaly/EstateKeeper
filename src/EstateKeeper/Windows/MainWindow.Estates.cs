@@ -181,8 +181,7 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Historical popularity: how busy this plot has been in past lotteries compared with plots of the same size and buyers."
-                + "
-This is its history, not how busy the current lottery is.");
+                + "\nThis is its history, not how busy the current lottery is.");
         }
     }
 
