@@ -147,7 +147,7 @@ internal sealed partial class MainWindow
     /// <summary>"Show plots for" buttons: housing goals already say what the player is after.</summary>
     private void DrawGoalShortcuts(PlotFilter filter)
     {
-        var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse).ToList();
+        var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse && g.IsActive).ToList();
         if (goals.Count == 0)
         {
             return;

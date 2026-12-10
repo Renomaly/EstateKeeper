@@ -50,6 +50,22 @@ public sealed class BudgetLine
     public long Amount { get; set; }
 }
 
+/// <summary>Where a housing goal stands.</summary>
+public enum GoalStatus
+{
+    /// <summary>Being worked towards.</summary>
+    Active,
+
+    /// <summary>Set aside for now: not suggested anywhere, and its gil isn't counted as competing.</summary>
+    Paused,
+
+    /// <summary>Done: the house was bought or the move made.</summary>
+    Completed,
+
+    /// <summary>No longer wanted, but kept for reference.</summary>
+    Archived,
+}
+
 /// <summary>A housing savings goal.</summary>
 public sealed class Budget
 {
@@ -94,6 +110,22 @@ public sealed class Budget
 
     /// <summary>Gets or sets a house the player already owns that this goal would replace (a move or an upgrade), if any.</summary>
     public Guid? ReplacesEstateId { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether this is the player's primary goal; others are secondary.</summary>
+    public bool Primary { get; set; }
+
+    /// <summary>Gets or sets where the goal stands.</summary>
+    public GoalStatus Status { get; set; }
+
+    /// <summary>Gets or sets when the status last changed, if ever.</summary>
+    public DateTimeOffset? StatusChangedAt { get; set; }
+
+    /// <summary>Gets or sets the goal this one leads to, such as a small FC house now and a large one later.</summary>
+    public Guid? NextGoalId { get; set; }
+
+    /// <summary>Gets a value indicating whether the goal is being worked towards.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsActive => Status == GoalStatus.Active;
 
     /// <summary>Gets a value indicating whether this goal is for a house plot rather than an apartment or something else.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

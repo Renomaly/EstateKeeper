@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 
@@ -113,5 +114,156 @@ public static class HousingGoals
 
         parts.Add(goal.World.Length > 0 ? goal.World : "home world");
         return string.Join(" · ", parts);
+    }
+
+    /// <summary>Gets the goals being worked towards, primary first, in the player's order.</summary>
+    public static IReadOnlyList<Budget> Active(IEnumerable<Budget> goals)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        return goals.Where(g => g.IsActive).OrderByDescending(g => g.Primary).ToList();
+    }
+
+    /// <summary>Gets the primary goal: the active goal marked primary, otherwise the first active goal, or null.</summary>
+    public static Budget? PrimaryOf(IEnumerable<Budget> goals)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        var active = goals.Where(g => g.IsActive).ToList();
+        return active.FirstOrDefault(g => g.Primary) ?? active.FirstOrDefault();
+    }
+
+    /// <summary>Makes <paramref name="goal"/> the only primary goal.</summary>
+    public static void SetPrimary(IEnumerable<Budget> goals, Budget goal)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        ArgumentNullException.ThrowIfNull(goal);
+        foreach (var other in goals)
+        {
+            other.Primary = ReferenceEquals(other, goal);
+        }
+    }
+
+    /// <summary>
+    /// Pauses, completes, archives or resumes a goal. A primary goal that stops being active hands primary on to the
+    /// goal it leads to when that one is active, otherwise to the next active goal.
+    /// </summary>
+    public static void SetStatus(IReadOnlyList<Budget> goals, Budget goal, GoalStatus status, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        ArgumentNullException.ThrowIfNull(goal);
+        goal.Status = status;
+        goal.StatusChangedAt = now;
+        if (status == GoalStatus.Active || !goal.Primary)
+        {
+            return;
+        }
+
+        goal.Primary = false;
+        var next = goals.FirstOrDefault(g => g.Id == goal.NextGoalId && g.IsActive) ?? goals.FirstOrDefault(g => g.IsActive);
+        if (next is not null)
+        {
+            SetPrimary(goals, next);
+        }
+    }
+
+    /// <summary>Removes a goal, unlinking any goal that led to it and handing primary on.</summary>
+    public static void Remove(List<Budget> goals, Budget goal, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        ArgumentNullException.ThrowIfNull(goal);
+        SetStatus(goals, goal, GoalStatus.Archived, now);
+        goals.Remove(goal);
+        foreach (var other in goals.Where(g => g.NextGoalId == goal.Id))
+        {
+            other.NextGoalId = goal.NextGoalId;
+        }
+    }
+
+    /// <summary>Gets whether <paramref name="goal"/> can lead to <paramref name="next"/> without making a loop.</summary>
+    public static bool CanLeadTo(IEnumerable<Budget> goals, Budget goal, Budget next)
+    {
+        ArgumentNullException.ThrowIfNull(goal);
+        ArgumentNullException.ThrowIfNull(next);
+        if (goal.Id == next.Id)
+        {
+            return false;
+        }
+
+        var byId = goals.ToDictionary(g => g.Id);
+        var seen = new HashSet<Guid> { goal.Id };
+        for (Guid? id = next.Id; id is { } current && byId.TryGetValue(current, out var step); id = step.NextGoalId)
+        {
+            if (!seen.Add(current))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Gets the path a goal is part of, first step to last: goals that lead to it, the goal, and the goals it leads to.
+    /// A goal on its own is a path of one.
+    /// </summary>
+    public static IReadOnlyList<Budget> Path(IEnumerable<Budget> goals, Budget goal)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        ArgumentNullException.ThrowIfNull(goal);
+        var list = goals.ToList();
+        var byId = list.ToDictionary(g => g.Id);
+        var seen = new HashSet<Guid> { goal.Id };
+
+        var first = goal;
+        while (list.FirstOrDefault(g => g.NextGoalId == first.Id && !seen.Contains(g.Id)) is { } before)
+        {
+            seen.Add(before.Id);
+            first = before;
+        }
+
+        var path = new List<Budget> { first };
+        var visited = new HashSet<Guid> { first.Id };
+        while (path[^1].NextGoalId is { } nextId && byId.TryGetValue(nextId, out var next) && visited.Add(next.Id))
+        {
+            path.Add(next);
+        }
+
+        return path;
+    }
+
+    /// <summary>
+    /// Gets the other active goals that count some of the same characters' gil, so saving for one is saving for both.
+    /// Goals on the same path count too: until the first step is bought, its gil is the next step's gil.
+    /// </summary>
+    public static IReadOnlyList<Budget> Competing(IEnumerable<Budget> goals, Budget goal, IEnumerable<TrackedCharacter> characters)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        ArgumentNullException.ThrowIfNull(goal);
+        var chars = characters.ToList();
+        var mine = BudgetMath.CharactersIn(goal, chars).Select(c => c.ContentId).ToHashSet();
+        return goals
+            .Where(g => g.IsActive && g.Id != goal.Id)
+            .Where(g => (goal.Scope == BudgetScope.Everyone && g.Scope == BudgetScope.Everyone)
+                || BudgetMath.CharactersIn(g, chars).Any(c => mine.Contains(c.ContentId)))
+            .OrderByDescending(g => g.Primary)
+            .ToList();
+    }
+
+    /// <summary>Gets "New purchase" or "Relocation", for a goal that replaces a house the player owns.</summary>
+    public static string PurchaseType(Budget goal)
+    {
+        ArgumentNullException.ThrowIfNull(goal);
+        return goal.ReplacesEstateId is null ? "New purchase" : "Relocation";
+    }
+
+    /// <summary>Gets a goal's one-line summary, such as "Large · Adamantoise · Free Company" or "Large · Home world · Relocation".</summary>
+    public static string Summary(Budget goal)
+    {
+        ArgumentNullException.ThrowIfNull(goal);
+        var size = goal.Size is { } s ? s.ToString() : "Apartment";
+        var world = goal.World.Length > 0 ? goal.World : "Home world";
+        var kind = goal.ReplacesEstateId is not null ? "Relocation"
+            : !goal.IsHouse ? "Personal"
+            : goal.Buyer == BuyerType.FreeCompany ? "Free Company" : "Personal";
+        return $"{size} · {world} · {kind}";
     }
 }

@@ -183,7 +183,7 @@ internal sealed partial class MainWindow
     /// <summary>Am I making progress towards my housing goals?</summary>
     private void DrawGoals()
     {
-        var all = plugin.Store.Data.Budgets;
+        var all = HousingGoals.Active(plugin.Store.Data.Budgets);
         var goals = all.Take(3).ToList();
         var line = ImGui.GetTextLineHeightWithSpacing();
         var height = goals.Count == 0 ? line * 3.2f : line * (1.6f + (goals.Count * 3.4f));
@@ -237,7 +237,7 @@ internal sealed partial class MainWindow
             ImGui.TextColored(labelColor, label);
         }
 
-        if (RowClicked(row, funded ? "Open this goal in the Planner" : "Open this goal's budget in the Planner"))
+        if (RowClicked(row, funded ? "Open this goal in the Planner" : "Open this goal's finances in the Planner"))
         {
             Navigate(NavTarget.Goal(goal.Id));
         }
@@ -246,7 +246,7 @@ internal sealed partial class MainWindow
     /// <summary>Are there any opportunities worth looking at?</summary>
     private void DrawBestOpportunity(DateTimeOffset now, LotteryState state)
     {
-        var hasHouseGoal = plugin.Store.Data.Budgets.Any(g => g.IsHouse);
+        var hasHouseGoal = plugin.Store.Data.Budgets.Any(g => g.IsHouse && g.IsActive);
         var best = BestOpportunity.Pick(
             plugin.Configuration.WatchedWorlds.Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(w => OpportunitiesOf(w, now)),
             hasHouseGoal);

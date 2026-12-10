@@ -13,7 +13,7 @@ public class NavigationTests
     {
         // The main window draws its tabs in this order and switches on the enum's value.
         Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Schedule"], Enum.GetNames<MainTab>());
-        Assert.Equal(["Budget", "Furnishings", "Strategy", "Relocation"], Enum.GetNames<GoalSection>());
+        Assert.Equal(["Summary", "Finances", "Furnishings", "Strategy"], Enum.GetNames<GoalSection>());
     }
 
     [Fact]
@@ -37,13 +37,13 @@ public class NavigationTests
     }
 
     [Fact]
-    public void GoalsOpenTheirBudgetByDefault()
+    public void GoalsOpenTheirFinancesByDefault()
     {
         var id = Guid.NewGuid();
         var target = NavTarget.Goal(id);
         Assert.Equal(MainTab.Planner, target.Tab);
         Assert.Equal(id, target.GoalId);
-        Assert.Equal(GoalSection.Budget, target.Section);
+        Assert.Equal(GoalSection.Finances, target.Section);
         Assert.Equal(GoalSection.Furnishings, NavTarget.Goal(id, GoalSection.Furnishings).Section);
     }
 

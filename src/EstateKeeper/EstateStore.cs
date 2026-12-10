@@ -396,7 +396,7 @@ internal sealed class EstateStore : IDisposable
 
     /// <summary>Gets what EstateKeeper knows about the player for recommendations: characters, houses, goals, gil and relocation plans.</summary>
     public HousingProfile Profile() =>
-        HousingProfile.Build(Data.Characters, Data.Estates, Data.Budgets, Data.Relocations, Data.Gil, Data.Entries, Data.Wishlist);
+        HousingProfile.Build(Data.Characters, Data.Estates, HousingGoals.Active(Data.Budgets), Data.Relocations, Data.Gil, Data.Entries, Data.Wishlist);
 
     /// <summary>Builds the housing opportunities for every open plot on a world, with comparisons across the whole world.</summary>
     public IReadOnlyList<Opportunity> Opportunities(string world, DateTimeOffset now, HousingProfile? profile = null, Func<LivePlot, PlotOutlook?>? outlook = null)

@@ -29,17 +29,17 @@ public enum MainTab
 /// <summary>The sections of a housing goal in the Planner tab, in display order.</summary>
 public enum GoalSection
 {
+    /// <summary>The goal's preferences, path and goals sharing its gil.</summary>
+    Summary,
+
     /// <summary>Gil needed and available.</summary>
-    Budget,
+    Finances,
 
     /// <summary>The goal's furnishing wishlist.</summary>
     Furnishings,
 
     /// <summary>Which plots to enter.</summary>
     Strategy,
-
-    /// <summary>What moving costs.</summary>
-    Relocation,
 }
 
 /// <summary>
@@ -50,7 +50,7 @@ public enum GoalSection
 /// <param name="Focus">The item to bring into view, as a key from <see cref="EntryKey"/>, <see cref="EstateKey"/>, <see cref="PlotKey"/> or <see cref="GoalKey"/>.</param>
 /// <param name="GoalId">For the Planner, the goal to select.</param>
 /// <param name="Section">For the Planner, the goal section to open.</param>
-public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null, GoalSection Section = GoalSection.Budget)
+public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null, GoalSection Section = GoalSection.Finances)
 {
     /// <summary>Gets a target that only opens a tab.</summary>
     public static NavTarget Open(MainTab tab) => new(tab);
@@ -65,8 +65,8 @@ public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId =
     public static NavTarget Plot(string world, ResidentialDistrict district, int ward, int plot) =>
         new(MainTab.Plots, PlotKey(world, district, ward, plot));
 
-    /// <summary>Gets the target for a housing goal, on the Planner tab, at the given section (its budget by default).</summary>
-    public static NavTarget Goal(Guid goalId, GoalSection section = GoalSection.Budget) =>
+    /// <summary>Gets the target for a housing goal, on the Planner tab, at the given section (its finances by default).</summary>
+    public static NavTarget Goal(Guid goalId, GoalSection section = GoalSection.Finances) =>
         new(MainTab.Planner, GoalKey(goalId), goalId, section);
 
     /// <summary>Gets where an Overview action (check a result, claim a plot, collect a refund) leads: that entry.</summary>

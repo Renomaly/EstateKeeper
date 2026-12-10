@@ -85,7 +85,7 @@ internal sealed partial class MainWindow
 
     private DashboardSituation Situation(DateTimeOffset now) => new(
         plugin.Store.Estates.All.Any(e => e.CanBeDemolished),
-        plugin.Store.Data.Budgets.Any(g => g.IsHouse),
+        plugin.Store.Data.Budgets.Any(g => g.IsHouse && g.IsActive),
         plugin.Store.Entries.InCycle(now).Count > 0);
 
     private void DrawDashboardCustomize(DashboardSituation situation)
@@ -415,7 +415,7 @@ internal sealed partial class MainWindow
 
     private (float Rows, Action Body) PlotsCard(DateTimeOffset now, LotteryState state)
     {
-        var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse).ToList();
+        var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse && g.IsActive).ToList();
         var best = plugin.Store.Data.LiveWorlds
             .SelectMany(w => w.Plots)
             .Where(p => p is { IsLottery: true, Phase: LottoPhase.Entry, Entries: not null } && ObservationCheck.CountIsCurrent(p, plugin.Store.Clock, now))
