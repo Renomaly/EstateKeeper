@@ -14,5 +14,11 @@
     <PathMap>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
     <DebugType>embedded</DebugType>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!-- No git commit IDs in the build: not in the version text ("0.1.0.130", not "0.1.0.130+<commit>") and no
+         Source Link data in the embedded symbols. A shipped DLL then can't point at a commit, even one later rewritten. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <EnableSourceLink>false</EnableSourceLink>
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
 </Project>
