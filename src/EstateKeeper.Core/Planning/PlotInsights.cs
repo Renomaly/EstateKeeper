@@ -34,7 +34,7 @@ public static class PlotInsights
     /// Ranks a plot's expected competition among similar open lottery plots on the same world: same size, open to at
     /// least one of the same buyers, still taking entries. Null when fewer than three similar plots have a projection.
     /// </summary>
-    public static CompetitionRank? Competition(Opportunity target, IEnumerable<Opportunity> all)
+    public static CompetitionRank? Competition(Opportunity target, IEnumerable<Opportunity> all, BuyerType? buyer = null)
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(all);
@@ -43,7 +43,7 @@ public static class PlotInsights
             return null;
         }
 
-        var others = Similar(target, all)
+        var others = Comparable(target, all, buyer)
             .Select(o => o.Outlook!.OthersAtClose!.Likely)
             .ToList();
         if (others.Count < Opportunities.MinimumComparable)
@@ -138,12 +138,30 @@ public static class PlotInsights
             $"From {bucket.Lotteries} finished lotteries{stage}: {Math.Round(coverage * 100)}% of final counts landed inside the expected range (about half should), and estimates were typically within {typical}% of the real count.");
     }
 
-    private static IEnumerable<Opportunity> Similar(Opportunity target, IEnumerable<Opportunity> all) => all
-        .Where(o => !ReferenceEquals(o, target) && !o.Plot.IsAt(target.Plot.World, target.Plot.District, target.Plot.Ward, target.Plot.Plot))
-        .Where(o => string.Equals(o.Plot.World, target.Plot.World, StringComparison.OrdinalIgnoreCase))
-        .Where(o => o.Plot.Size == target.Plot.Size)
-        .Where(o => (o.Plot.AllowsPersonal && target.Plot.AllowsPersonal) || (o.Plot.AllowsFreeCompany && target.Plot.AllowsFreeCompany))
-        .Where(o => o.Open && o.Outlook?.OthersAtClose is not null);
+    private static IEnumerable<Opportunity> Similar(Opportunity target, IEnumerable<Opportunity> all) => Comparable(target, all);
+
+    /// <summary>
+    /// Gets the open plots comparable with <paramref name="target"/>: same world and size, open to the same kind of
+    /// buyer. With <paramref name="buyer"/> (the player's own, when known) and a plot open to that buyer, only plots
+    /// open to that buyer count, so a personal buyer isn't compared with FC-only plots.
+    /// </summary>
+    public static IEnumerable<Opportunity> Comparable(Opportunity target, IEnumerable<Opportunity> all, BuyerType? buyer = null)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(all);
+        var mine = buyer switch
+        {
+            BuyerType.Personal when target.Plot.AllowsPersonal => (Personal: true, Company: false),
+            BuyerType.FreeCompany when target.Plot.AllowsFreeCompany => (Personal: false, Company: true),
+            _ => (Personal: target.Plot.AllowsPersonal, Company: target.Plot.AllowsFreeCompany),
+        };
+        return all
+            .Where(o => !ReferenceEquals(o, target) && !o.Plot.IsAt(target.Plot.World, target.Plot.District, target.Plot.Ward, target.Plot.Plot))
+            .Where(o => string.Equals(o.Plot.World, target.Plot.World, StringComparison.OrdinalIgnoreCase))
+            .Where(o => o.Plot.Size == target.Plot.Size)
+            .Where(o => (o.Plot.AllowsPersonal && mine.Personal) || (o.Plot.AllowsFreeCompany && mine.Company))
+            .Where(o => o.Open && o.Outlook?.OthersAtClose is not null);
+    }
 }
 
 /// <summary>

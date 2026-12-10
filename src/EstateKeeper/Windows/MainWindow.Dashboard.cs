@@ -347,7 +347,7 @@ internal sealed partial class MainWindow
         var rows = 1.6f + Math.Max(1, shown.Count) * 2.1f;
         return (rows, () =>
         {
-            SectionTitle(FontAwesomeIcon.Bookmark, "Watchlist", watched.Count.ToString());
+            SectionTitle(FontAwesomeIcon.Star, "Watchlist", watched.Count.ToString());
             ImGui.Separator();
             if (shown.Count == 0)
             {
