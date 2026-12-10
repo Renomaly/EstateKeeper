@@ -133,7 +133,11 @@ internal sealed partial class MainWindow
         var now = DateTimeOffset.UtcNow;
         var live = entry.Outcome == EntryOutcome.Entered ? plugin.Store.FindLive(entry.World, entry.District, entry.Ward, entry.Plot) : null;
         var outlook = live is null ? null : OutlookOf(live, now);
-        var details = live is not null && outlook is not null && DrawPlotStatus(live, outlook, $"entry-{entry.Id}:");
+        if (live is not null && outlook is not null)
+        {
+            DrawPlotStatus(live, outlook);
+        }
+
         ImGui.EndGroup();
 
         var next = EntryLedger.NextOutcomes(entry.Outcome);
@@ -168,10 +172,6 @@ internal sealed partial class MainWindow
             ImGui.SetTooltip("Delete this record");
         }
 
-        if (details)
-        {
-            DrawPlotDetails(live!, outlook!, now, scope: $"entry-{entry.Id}:");
-        }
 
         ImGuiHelpers.ScaledDummy(2f);
     }

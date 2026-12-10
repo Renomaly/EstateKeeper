@@ -113,11 +113,10 @@ internal sealed partial class MainWindow
             _ => "Buyer type unknown",
         };
         ImGui.TextColored(Theme.Muted, $"{plot.World} · {plot.Size} · {buyers}");
-        var details = false;
         if (live is not null)
         {
             ImGui.TextColored(Theme.Faint, Gil.Full(live.Price));
-            details = DrawPlotStatus(live, outlook, $"watch-{plot.Id}:");
+            DrawPlotStatus(live, outlook);
         }
         else if (fetched is not null && fetched.FetchedAt > plot.LastSeenAt)
         {
@@ -143,10 +142,6 @@ internal sealed partial class MainWindow
             ImGui.SetTooltip("Stop watching");
         }
 
-        if (details && live is not null && outlook is not null)
-        {
-            DrawPlotDetails(live, outlook, now, OpportunityOf(live, now), $"watch-{plot.Id}:");
-        }
 
         ImGuiHelpers.ScaledDummy(2f);
         return clicked;

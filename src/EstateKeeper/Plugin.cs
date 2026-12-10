@@ -63,6 +63,7 @@ public sealed class Plugin : IDalamudPlugin
         mainWindow = new MainWindow(this);
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
+        windowSystem.AddWindow(mainWindow.Details);
         windowSystem.AddWindow(configWindow);
         whatsNew = new WhatsNewWindow(this);
         windowSystem.AddWindow(whatsNew);

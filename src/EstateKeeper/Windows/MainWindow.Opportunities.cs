@@ -303,18 +303,14 @@ internal sealed partial class MainWindow
             ImGui.SetTooltip(RowTooltip(o));
         }
 
-        var open = expandedPlots.Contains(key);
         if ((leftClicked || oddsClicked) && o.Outlook is not null)
         {
-            open = !open;
-            if (open)
-            {
-                expandedPlots.Add(key);
-            }
-            else
-            {
-                expandedPlots.Remove(key);
-            }
+            Details.Toggle(plot);
+        }
+        else if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase) && o.Outlook is not null)
+        {
+            pendingDetails = null;
+            Details.Open(plot);
         }
 
         // A thin divider between rows, like the mock-up.
@@ -322,11 +318,6 @@ internal sealed partial class MainWindow
         ImGui.GetWindowDrawList().AddLine(new Vector2(rowStart.X, end.Y + 2), new Vector2(rowStart.X + width, end.Y + 2), ImGui.GetColorU32(Theme.Border));
         ImGuiHelpers.ScaledDummy(4f);
 
-        if (open && o.Outlook is not null)
-        {
-            DrawPlotDetails(plot, o.Outlook, now, o);
-            ImGuiHelpers.ScaledDummy(2f);
-        }
 
         EndFocus(focused);
     }
