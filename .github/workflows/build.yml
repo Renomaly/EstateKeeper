@@ -49,9 +49,25 @@ jobs:
         run: |
           Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile dalamud.zip
           Expand-Archive -Force dalamud.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
-      - name: Build
+      - name: Pick version
         # Every build gets a higher version so Dalamud picks it up as an update.
-        run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release -p:Version=0.1.0.${{ github.run_number }}
+        # Uses the run number, but never less than one above the newest version already
+        # listed, so a recreated repository (run numbers back at 1) still moves forward.
+        shell: pwsh
+        run: |
+          $build = [int]'${{ github.run_number }}'
+          try {
+            $list = Invoke-RestMethod https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/pluginmaster.json
+            $entry = @($list) | Where-Object { $_.InternalName -eq 'EstateKeeper' } | Select-Object -First 1
+            $listed = @($entry.AssemblyVersion, $entry.TestingAssemblyVersion) | Where-Object { $_ } | ForEach-Object { ([version]$_).Revision }
+            $newest = ($listed | Measure-Object -Maximum).Maximum
+            if ($newest -ge $build) { $build = [int]$newest + 1 }
+          }
+          catch { Write-Host "Could not read the plugin list, using the run number: $_" }
+          Write-Host "Version 0.1.0.$build"
+          "PLUGIN_VERSION=0.1.0.$build" | Out-File -Append $env:GITHUB_ENV
+      - name: Build
+        run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release -p:Version=${{ env.PLUGIN_VERSION }}
       - name: Collect plugin files
         shell: pwsh
         run: |
