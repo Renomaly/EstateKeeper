@@ -44,6 +44,18 @@ public sealed record PredictionPerformance(string ModelVersion, DateTimeOffset M
     /// </summary>
     public bool SupplyHelps { get; init; }
 
+    /// <summary>Gets results by plot size (all stages together).</summary>
+    public IReadOnlyList<PerformanceBucket> BySize { get; init; } = [];
+
+    /// <summary>Gets results by who may buy: "private", "free company" or "both" (all stages together).</summary>
+    public IReadOnlyList<PerformanceBucket> ByBuyers { get; init; } = [];
+
+    /// <summary>Gets results for the whole model, all stages together.</summary>
+    public PerformanceBucket? Overall { get; init; }
+
+    /// <summary>Gets simple baselines measured on exactly the same projections, for comparison.</summary>
+    public IReadOnlyList<PerformanceBucket> Baselines { get; init; } = [];
+
     /// <summary>Gets what the with/without supply comparison found, in plain words.</summary>
     public string SupplyNote { get; init; } = "Not measured yet.";
 
@@ -76,7 +88,8 @@ public sealed record PredictionPerformance(string ModelVersion, DateTimeOffset M
         ArgumentNullException.ThrowIfNull(clock);
         var model = new CurrentModel();
         var withSupply = new CurrentModel(PredictionSettings.Default with { UseSupply = true }, WithSupply);
-        var replay = Backtester.Run(data, clock, [model, withSupply], now);
+        IForecastModel[] baselines = [new CurrentCountModel(), new ComparableAverageModel(), new OriginalModel()];
+        var replay = Backtester.Run(data, clock, [model, withSupply, .. baselines], now);
         var cases = replay.Cases.Where(c => c.Forecasts.ContainsKey(model.Name)).ToList();
         var buckets = new List<PerformanceBucket>();
         for (var i = 0; i < Stages.Count; i++)
@@ -89,7 +102,25 @@ public sealed record PredictionPerformance(string ModelVersion, DateTimeOffset M
         }
 
         var (helps, note) = CompareSupply(replay.Cases, model.Name);
-        return new PredictionPerformance(EntryProjection.ModelVersion, now, replay.Cycles.Count, cases.Count, buckets) { SupplyHelps = helps, SupplyNote = note };
+        return new PredictionPerformance(EntryProjection.ModelVersion, now, replay.Cycles.Count, cases.Count, buckets)
+        {
+            SupplyHelps = helps,
+            SupplyNote = note,
+            Overall = Bucket("all stages", cases, model.Name),
+            BySize = cases.GroupBy(c => c.Size?.ToString() ?? "unknown size").OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => Bucket(g.Key, g.ToList(), model.Name)).ToList(),
+            ByBuyers = cases.GroupBy(c => c.Buyers).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => Bucket(g.Key, g.ToList(), model.Name)).ToList(),
+
+            // Baselines only on the projections the model also made, so the comparison is like for like.
+            Baselines = baselines.Select(b => Bucket(b.Name, cases.Where(c => c.Forecasts.ContainsKey(b.Name)).ToList(), b.Name)).ToList(),
+        };
+    }
+
+    /// <summary>Measures one group of projections (no calibration).</summary>
+    private static PerformanceBucket Bucket(string name, List<EvaluationCase> cases, string model)
+    {
+        var lotteries = cases.Select(c => c.CycleStart).Distinct().Count();
+        var metrics = MetricSet.Of(Backtester.ScoresFor(cases, model), MetricSet.ReliableCount, lotteries);
+        return new PerformanceBucket(name, metrics.Count, lotteries, metrics.Coverage, metrics.MeanLogError, 1, metrics.Reliable);
     }
 
     /// <summary>Compares projections with and without supply adjustments on the same forecasts.</summary>

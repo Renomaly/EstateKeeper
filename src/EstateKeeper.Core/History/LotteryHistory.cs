@@ -137,6 +137,27 @@ public sealed class LotteryHistory
         Version++;
     }
 
+    /// <summary>
+    /// Rebuilds what's calculated from the raw counts: removes invalid records and duplicates, then re-derives every
+    /// outcome. The counts themselves are kept. Returns what the clean-up removed.
+    /// </summary>
+    public SanitizeReport Rebuild(LotteryClock clock, DateTimeOffset now)
+    {
+        var report = Sanitize();
+        RefreshOutcomes(clock, now);
+        return report;
+    }
+
+    /// <summary>Deletes everything learned: counts, outcomes, recorded projections and supply. Can't be undone.</summary>
+    public void Clear()
+    {
+        Data.Observations.Clear();
+        Data.Outcomes.Clear();
+        Data.Predictions.Clear();
+        Data.Supply.Clear();
+        Version++;
+    }
+
     /// <summary>Stores a projection, once per plot, period, checkpoint (or stage, for older records) and model version.</summary>
     public bool RecordPrediction(PredictionRecord prediction)
     {

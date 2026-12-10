@@ -9,9 +9,9 @@ using EstateKeeper.Core.Lottery;
 namespace EstateKeeper.Windows;
 
 /// <summary>Settings with a sidebar: Alerts, Worlds, Characters and Schedule.</summary>
-internal sealed class ConfigWindow : Window
+internal sealed partial class ConfigWindow : Window
 {
-    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Live data", "Predictions", "Recommended", "Privacy", "Changelog"];
+    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Live data", "Predictions", "Recommended", "Privacy", "Advanced", "Changelog"];
 
     private readonly Plugin plugin;
     private IDisposable? style;
@@ -79,6 +79,7 @@ internal sealed class ConfigWindow : Window
             case 5: DrawPredictions(); break;
             case 6: DrawRecommended(); break;
             case 7: DrawPrivacy(); break;
+            case 8: DrawAdvanced(); break;
             default: DrawChangelog(); break;
         }
     }
@@ -91,7 +92,8 @@ internal sealed class ConfigWindow : Window
         Widgets.Eyebrow("Stored on your computer");
         Bullet("Your characters (name, home world, an account label if you set one), lottery entries, homes, watchlist, budgets, gil and furnishing wishlist.");
         Bullet("Entry counts EstateKeeper has seen, kept for 120 days, and final lottery counts, kept for 400 days, to improve projected odds. Both include other worlds on your watched worlds' data centres, because PaissaDB's live connection already sends them; nothing extra is downloaded for them.");
-        Bullet("Everything is saved in EstateKeeper's own folder inside Dalamud's plugin config folder, and nowhere else.");
+        Bullet("Everything is saved in EstateKeeper's own folder inside Dalamud's plugin config folder, and nowhere else. The lottery history has its own file there (lottery-history.json), next to your main data file.");
+        Bullet("Diagnostics and history exports (Settings > Advanced) are only written when you click Export, into an exports folder there. Diagnostics contain no character names, gil, entries or houses.");
         if (ImGui.Button("Open the data folder"))
         {
             Dalamud.Utility.Util.OpenLink(Plugin.PluginInterface.GetPluginConfigDirectory());
@@ -392,24 +394,15 @@ internal sealed class ConfigWindow : Window
     // What the lottery history holds, so players can see how much the odds have to learn from.
     private void DrawHistoryStatus()
     {
-        var history = plugin.Store.History.Data;
+        // Counting a large history every frame is slow; the full breakdown lives in Advanced, counted in the background.
         ImGuiHelpers.ScaledDummy(8f);
         Widgets.Eyebrow("Lottery history");
-        var periods = history.Observations.Select(o => o.CycleStart).Distinct().Count();
-        int Count(Core.History.OutcomeStatus status) => history.Outcomes.Count(o => o.Status == status);
-        ImGui.TextColored(Theme.Muted, $"{history.Observations.Count} entry counts over {periods} lottery {(periods == 1 ? "period" : "periods")}");
-        ImGui.TextColored(Theme.Muted, $"{Count(Core.History.OutcomeStatus.Confirmed)} confirmed final counts · {Count(Core.History.OutcomeStatus.LastSeenBeforeClose)} last seen before the close · {Count(Core.History.OutcomeStatus.Partial)} partial · {Count(Core.History.OutcomeStatus.InProgress)} still open");
-        var flagged = history.Observations.Count(o => !o.IsUsable);
-        if (flagged > 0)
-        {
-            ImGui.TextColored(Theme.Faint, $"{flagged} inconsistent counts are kept but not learned from.");
-        }
-
+        ImGui.TextColored(Theme.Muted, $"{plugin.Store.History.Data.Observations.Count:N0} entry counts and {plugin.Store.History.Data.Outcomes.Count:N0} lottery results kept. Details in Advanced.");
         if (plugin.Live.LastRecord is { } last && last.Rejected.Count > 0)
         {
             var skipped = string.Join(", ", last.Rejected.OrderByDescending(r => r.Value).Select(r => $"{r.Value} {RejectText(r.Key)}"));
             ImGui.PushTextWrapPos(0);
-            ImGui.TextColored(Theme.Faint, $"Last download skipped: {skipped}.");
+            ImGui.TextColored(Theme.Faint, $"Last update skipped: {skipped}.");
             ImGui.PopTextWrapPos();
         }
 

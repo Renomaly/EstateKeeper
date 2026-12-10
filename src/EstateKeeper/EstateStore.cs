@@ -277,6 +277,33 @@ internal sealed class EstateStore : IDisposable
         }
     }
 
+    /// <summary>
+    /// Rebuilds what's calculated from the raw counts (outcomes, the model, measured performance). The counts are kept.
+    /// Returns what the clean-up removed.
+    /// </summary>
+    public Core.History.SanitizeReport RebuildLearning(DateTimeOffset now)
+    {
+        var report = History.Rebuild(Clock, now);
+        Data.Performance = null;
+        performanceChanged = true;
+        SaveHistoryNow();
+        Save();
+        return report;
+    }
+
+    /// <summary>Deletes the lottery history after copying its file aside. Your entries, houses and settings are untouched.</summary>
+    public string? ClearHistory(DateTimeOffset now)
+    {
+        SaveHistoryNow();
+        var backup = historyFile.Backup($"before-clear-{now.UtcDateTime:yyyyMMddTHHmmss}");
+        History.Clear();
+        Data.Performance = null;
+        performanceChanged = true;
+        SaveHistoryNow();
+        Save();
+        return backup is null ? null : Path.GetFileName(backup);
+    }
+
     /// <summary>Gets the history file's size in bytes, or null when it doesn't exist yet.</summary>
     public long? HistoryFileBytes => File.Exists(historyFile.Path) ? new FileInfo(historyFile.Path).Length : null;
 

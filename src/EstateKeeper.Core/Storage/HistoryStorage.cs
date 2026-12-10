@@ -53,6 +53,44 @@ public static class HistoryStorage
         return new HistoryOpenResult(history, moved, loaded.RecoveredFrom);
     }
 
+    /// <summary>Writes every kept entry count as CSV (world, district, ward, plot, size, buyers, price, period, phase, time, entries, issue).</summary>
+    public static void WriteObservations(LotteryHistoryData history, TextWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteLine("world,data_centre,district,ward,plot,size,personal,free_company,price,cycle_start,phase,observed_at,entries,issue");
+        foreach (var o in (history.Observations ?? []).OrderBy(o => o.ObservedAt))
+        {
+            writer.WriteLine(string.Join(",",
+                Csv(o.World), Csv(o.DataCenter), o.District, o.Ward, o.Plot, o.Size?.ToString() ?? string.Empty, Flag(o.Personal), Flag(o.FreeCompany),
+                o.Price?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty, Time(o.CycleStart), o.Phase, Time(o.ObservedAt),
+                o.Entries.ToString(System.Globalization.CultureInfo.InvariantCulture), o.Issue));
+        }
+    }
+
+    /// <summary>Writes every per-plot, per-period outcome as CSV.</summary>
+    public static void WriteOutcomes(LotteryHistoryData history, TextWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(writer);
+        writer.WriteLine("world,data_centre,district,ward,plot,size,personal,free_company,price,cycle_start,status,final_entries,at_least");
+        foreach (var o in (history.Outcomes ?? []).OrderBy(o => o.CycleStart).ThenBy(o => o.World, StringComparer.OrdinalIgnoreCase))
+        {
+            writer.WriteLine(string.Join(",",
+                Csv(o.World), Csv(o.DataCenter), o.District, o.Ward, o.Plot, o.Size?.ToString() ?? string.Empty, Flag(o.Personal), Flag(o.FreeCompany),
+                o.Price?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty, Time(o.CycleStart), o.Status,
+                o.ConfirmedEntries?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                o.AtLeast?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty));
+        }
+    }
+
+    private static string Csv(string? value) =>
+        value is null ? string.Empty : value.Contains(',', StringComparison.Ordinal) || value.Contains('"', StringComparison.Ordinal) ? $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : value;
+
+    private static string Flag(bool? value) => value switch { true => "1", false => "0", _ => string.Empty };
+
+    private static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>Counts what a history holds and how big its file is, for the data statistics in settings.</summary>
     public static HistoryStats Stats(LotteryHistoryData history, long? fileBytes)
     {

@@ -257,6 +257,9 @@ public sealed class Plugin : IDalamudPlugin
     // model change), so ranges are calibrated and confidence reflects real results. Nothing is uploaded.
     private volatile bool disposed;
 
+    /// <summary>Asks for projection performance to be measured again at the next opportunity (after a rebuild or clear).</summary>
+    internal void MeasureSoon() => nextPerformanceCheck = DateTimeOffset.MinValue;
+
     private void MaybeMeasurePerformance(DateTimeOffset now)
     {
         if (measuringPerformance || now < nextPerformanceCheck)
