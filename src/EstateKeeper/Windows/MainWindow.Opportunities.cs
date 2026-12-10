@@ -350,9 +350,9 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The "Why this plot" part of the details card: eligibility, budget and the explanations.</summary>
-    private static void DrawRecommendation(Opportunity o)
+    private static void DrawRecommendation(Opportunity o, bool withChecks = true)
     {
-        if (o.Explanations.Count == 0 && o.Eligibility.Status == EligibilityStatus.Eligible && o.Budget.Fits is null)
+        if (o.Explanations.Count == 0 && (!withChecks || (o.Eligibility.Status == EligibilityStatus.Eligible && o.Budget.Fits is null)))
         {
             return;
         }
@@ -368,34 +368,45 @@ internal sealed partial class MainWindow
         }
 
         ImGui.PopTextWrapPos();
-        var eligibility = o.Eligibility.Status switch
+        if (!withChecks)
         {
-            EligibilityStatus.Eligible => ("You can buy this plot", Theme.Entry),
-            EligibilityStatus.Ineligible => ("Not for your characters", Theme.Danger),
-            _ => ("Eligibility unknown", Theme.Results),
-        };
+            return;
+        }
+
+        var eligibility = EligibilityText(o.Eligibility.Status);
         ImGui.TextColored(Theme.Muted, "Eligibility");
-        Widgets.SameLineRight(ImGui.CalcTextSize(eligibility.Item1).X);
-        ImGui.TextColored(eligibility.Item2, eligibility.Item1);
+        Widgets.SameLineRight(ImGui.CalcTextSize(eligibility.Text).X);
+        ImGui.TextColored(eligibility.Colour, eligibility.Text);
         if (o.Eligibility.Reason.Length > 0 && ImGui.IsItemHovered())
         {
             ImGui.SetTooltip(o.Eligibility.Reason);
         }
 
-        var budget = o.Budget switch
-        {
-            { Fits: true } b => ($"Within budget ({Gil.Short(b.Available ?? 0)} available)", Theme.Entry),
-            { Fits: false } b => ($"Over budget ({Gil.Short(b.Available ?? 0)} available)", Theme.Results),
-            _ => ("Gil not known yet", Theme.Muted),
-        };
+        var budget = BudgetText(o.Budget);
         ImGui.TextColored(Theme.Muted, "Budget");
-        Widgets.SameLineRight(ImGui.CalcTextSize(budget.Item1).X);
-        ImGui.TextColored(budget.Item2, budget.Item1);
+        Widgets.SameLineRight(ImGui.CalcTextSize(budget.Text).X);
+        ImGui.TextColored(budget.Colour, budget.Text);
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip(o.Budget.Fits is null
-                ? "Log in with your characters (and set a housing goal) so EstateKeeper can compare prices with your gil."
-                : $"Compared with the gil for {o.Budget.Source}. Lottery deposits you've already placed aren't counted as spendable.");
+            ImGui.SetTooltip(BudgetTip(o.Budget));
         }
     }
+
+    private static (string Text, Vector4 Colour) EligibilityText(EligibilityStatus status) => status switch
+    {
+        EligibilityStatus.Eligible => ("Eligible to enter", Theme.Entry),
+        EligibilityStatus.Ineligible => ("Not for your characters", Theme.Danger),
+        _ => ("Eligibility unknown", Theme.Results),
+    };
+
+    private static (string Text, Vector4 Colour) BudgetText(BudgetFit fit) => fit switch
+    {
+        { Fits: true } b => ($"Within budget ({Gil.Short(b.Available ?? 0)} available)", Theme.Entry),
+        { Fits: false } b => ($"Over budget ({Gil.Short(b.Available ?? 0)} available)", Theme.Results),
+        _ => ("Gil not known yet", Theme.Muted),
+    };
+
+    private static string BudgetTip(BudgetFit fit) => fit.Fits is null
+        ? "Log in with your characters (and set a housing goal) so EstateKeeper can compare prices with your gil."
+        : $"Compared with the gil for {fit.Source}. Lottery deposits you've already placed aren't counted as spendable.";
 }
