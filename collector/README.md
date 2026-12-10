@@ -20,10 +20,16 @@ Nothing is published: counts go only to the private `Renomaly/EstateKeeper-Data`
    - `EstateKeeper collector data`: repository `EstateKeeper-Data`, permission Contents: **Read and write**.
 
    The server can read the plugin source but can never change it, and can only write to the data repo.
-4. **Run the setup.** Sign in to the server over SSH and paste:
+4. **Run the setup.** Sign in to the server over SSH. Paste this line on its own, press Enter, then paste the
+   read-only token (it stays hidden) and press Enter:
 
    ```bash
    read -rsp "Read-only token: " T; echo
+   ```
+
+   Then paste the rest:
+
+   ```bash
    curl -fsSL -H "Authorization: Bearer $T" -H "Accept: application/vnd.github.raw+json" \
      https://api.github.com/repos/Renomaly/EstateKeeper/contents/collector/setup.sh -o setup.sh
    unset T
