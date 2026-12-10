@@ -32,6 +32,8 @@ public static class Changelog
             "The Plots tab is now a ranked list of housing opportunities: best projected odds first, one plain reason per plot (such as lower competition than comparable plots, or accelerating bidding), and new ways to sort, including lowest projected competition, best odds within budget and relocation opportunities. Plots your characters can't buy are hidden, and click any plot to see why it's recommended.",
             "Optional watchlist alerts: when a watched plot opens, its projected competition changes a lot, it becomes a favourable opportunity, or another plot fits the same goal with clearly better odds. All off until you turn them on in Settings > Alerts, and limited so they never spam you.",
             "The What's new window now only shows changes you haven't seen yet.",
+            "Faster and lighter with a long lottery history: odds are worked out in the background, and the history is kept in its own compact file that's saved every few minutes instead of with every change.",
+            "Settings > Advanced shows how much lottery data EstateKeeper has collected, what it has learned from, and how its projections compared with real final counts once there are enough finished lotteries to say. You can also export a diagnostic report or the history as CSV, rebuild the learning data, or clear the history.",
         ]),
         new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
         [
