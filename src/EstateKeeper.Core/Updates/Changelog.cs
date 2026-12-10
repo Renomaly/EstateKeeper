@@ -24,6 +24,7 @@ public static class Changelog
             "Smarter projected entries: EstateKeeper learns how bidding builds up through each lottery (including plots that usually get a late rush), trusts the current count more as the close nears, and allows for counts that are a few hours old. Plots now show \"Busier than usual\", \"Quieter than usual\" or \"Late rush likely\" when that applies.",
             "The Lottery tab now keeps your record: successful and unsuccessful entries, your win rate, and a breakdown per character.",
             "Right-click any plot and choose Lottery history to see every past lottery EstateKeeper knows for it, with dates and final entry counts.",
+            "Settings > Predictions explains in plain words how projected entries and odds are worked out and what the labels mean.",
             "Live plot data is now always on, so open plots, entry counts and odds work straight away. There's no switch any more; Settings > Live data shows the connection and has a Reconnect button.",
         ]),
         new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",

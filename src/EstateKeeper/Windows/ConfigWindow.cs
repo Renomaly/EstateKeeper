@@ -11,7 +11,7 @@ namespace EstateKeeper.Windows;
 /// <summary>Settings with a sidebar: Alerts, Worlds, Characters and Schedule.</summary>
 internal sealed class ConfigWindow : Window
 {
-    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Live data", "Recommended", "Privacy", "Changelog"];
+    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Live data", "Predictions", "Recommended", "Privacy", "Changelog"];
 
     private readonly Plugin plugin;
     private IDisposable? style;
@@ -76,8 +76,9 @@ internal sealed class ConfigWindow : Window
             case 2: DrawCharacters(); break;
             case 3: DrawSchedule(); break;
             case 4: DrawLiveData(); break;
-            case 5: DrawRecommended(); break;
-            case 6: DrawPrivacy(); break;
+            case 5: DrawPredictions(); break;
+            case 6: DrawRecommended(); break;
+            case 7: DrawPrivacy(); break;
             default: DrawChangelog(); break;
         }
     }
@@ -117,6 +118,34 @@ internal sealed class ConfigWindow : Window
 
         Widgets.Eyebrow("Notifications");
         Bullet("Alerts appear in your game chat and as in-game toasts. Nothing is sent outside the game.");
+    }
+
+    private static void DrawPredictions()
+    {
+        Widgets.Hint("Projected entries and odds are EstateKeeper's best guess at how many people will have entered a plot's lottery when entries close. They are estimates, not guarantees.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("What it uses");
+        Bullet("The current entry count for each plot, from PaissaDB's live data.");
+        Bullet("How many entries plots ended with in past lotteries: this plot, the same plot in other wards, and plots like it (same size, same buyers, same area) across your data centre.");
+        Bullet("How entries usually build up over the five days, including plots that tend to get a rush near the end.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("Early vs late in the lottery");
+        Bullet("Early on, most people haven't entered yet, so the guess leans on how plots like this usually end up. A plot with only a few entries on day one can still be projected to get busy.");
+        Bullet("As the close gets nearer, the current count matters more and more, until it is nearly the whole answer.");
+        Bullet("If the latest count is a few hours old, EstateKeeper allows for entries that may have come in since.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("Reading the numbers");
+        Bullet("\"Likely 1 in 12 to 20 at the close\" is a range: the final count will probably land around there, but it can end up above or below it.");
+        Bullet("Popular, Highly sought, Quiet and Very quiet describe how busy a plot has been in past lotteries compared with similar plots.");
+        Bullet("Busier than usual and Quieter than usual mean entries are arriving faster or slower than this plot's history expects at this point. Late rush likely means it usually gets a burst of entries in the last day or two.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+        Widgets.Eyebrow("It gets better over time");
+        Bullet("Every finished lottery EstateKeeper sees teaches it more about each plot, so new installs and rarely seen plots start with rougher guesses that sharpen over the following lotteries.");
+        Bullet("Everything is worked out on your computer. Type /estate backtest to check past projections against how your finished lotteries really ended.");
     }
 
     private static void Bullet(string text)
