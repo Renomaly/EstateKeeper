@@ -221,7 +221,9 @@ internal sealed partial class MainWindow
             var narrow = ImGui.GetContentRegionAvail().X < 300 * ImGuiHelpers.GlobalScale;
             var half = (ImGui.GetContentRegionAvail().X - spacing) / 2;
             var startX = ImGui.GetCursorPosX();
-            void Figure(int column, string label, string value, Vector4 colour, string tip, string? note = null, bool hero = false)
+            // A prediction shown while its count is stale or confidence is low gets an amber warning icon.
+            var shaky = stale || o.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+            void Figure(int column, string label, string value, Vector4 colour, string tip, string? note = null, bool hero = false, bool warn = false)
             {
                 if (column == 1 && !narrow)
                 {
@@ -233,6 +235,15 @@ internal sealed partial class MainWindow
                 using ((hero ? plugin.Fonts.Hero : plugin.Fonts.Stat).Push())
                 {
                     ImGui.TextColored(colour, value);
+                }
+
+                if (warn)
+                {
+                    ImGui.SameLine();
+                    using (ImRaii.PushFont(UiBuilder.IconFont))
+                    {
+                        ImGui.TextColored(Theme.Caution, FontAwesomeIcon.ExclamationTriangle.ToIconString());
+                    }
                 }
 
                 if (note is not null)
@@ -250,11 +261,12 @@ internal sealed partial class MainWindow
             if (o.Count.EntriesOpen)
             {
                 var reported = o.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—";
-                Figure(0, "Estimated winning chance", o.ProjectedOddsText, Theme.Entry,
+                Figure(0, "Estimated winning chance", o.ProjectedOddsText, Theme.Prediction,
                     (o.ProjectedChance is { } overall ? $"Your chance at the close: about {OddsFormat.Percent(overall)} overall, averaged over every likely final count.\n" : string.Empty)
                     + "An estimate, not a guarantee.",
                     o.EntriesBasis,
-                    hero: true);
+                    hero: true,
+                    warn: shaky);
                 Figure(1, "Chance at last reported count", o.CurrentOddsText, Theme.Text,
                     (o.Hypothetical ? "Your chance if you entered now and entries closed right away." : $"Your chance with your {o.OddsEntries} entries if entries closed right now.")
                     + "\nUses the last reported count.",
@@ -268,7 +280,7 @@ internal sealed partial class MainWindow
             }
             else
             {
-                Figure(0, "Your chance in the draw", o.CurrentOddsText, Theme.Entry,
+                Figure(0, "Your chance in the draw", o.CurrentOddsText, Theme.Text,
                     o.Yours.Submitted > 0 ? $"With your {o.Yours.Submitted} {(o.Yours.Submitted == 1 ? "entry" : "entries")} among the final count." : "You have no recorded entries on this plot.",
                     hero: true);
                 Figure(1, "Final entries", o.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—", Theme.Text, "Entries have closed. This is the count PaissaDB last had for this plot.");
@@ -311,7 +323,7 @@ internal sealed partial class MainWindow
 
             if (o.Count.EntriesOpen && rank is not null)
             {
-                Row("Competition", rank.Text, rank.Percentile >= 67 ? Theme.Results : rank.Percentile <= 33 ? Theme.Entry : Theme.Text,
+                Row("Competition", rank.Text, rank.Percentile <= 33 ? Theme.Good : Theme.Text,
                     $"Expected competing entries compared with {rank.Compared} similar open plots on {live.World}: same size, open to the same buyers.");
             }
 
@@ -419,12 +431,12 @@ internal sealed partial class MainWindow
             if (Section($"why-{key}", "Why this plot?", null, Theme.Faint, openByDefault: true))
             {
                 DrawWantRow(live);
-                void Check(bool? good, string text, string? tip = null)
+                void Check(bool? good, string text, string? tip = null, bool critical = false)
                 {
                     var (icon, colour) = good switch
                     {
                         true => (FontAwesomeIcon.CheckCircle, Theme.Entry),
-                        false => (FontAwesomeIcon.ExclamationTriangle, Theme.Results),
+                        false => (FontAwesomeIcon.ExclamationTriangle, critical ? Theme.Bad : Theme.Caution),
                         _ => (FontAwesomeIcon.InfoCircle, Theme.Faint),
                     };
                     using (ImRaii.PushFont(UiBuilder.IconFont))
@@ -460,7 +472,8 @@ internal sealed partial class MainWindow
                             false => "Over your available budget",
                             _ => "Gil not known yet",
                         },
-                        BudgetTip(opportunity.Budget));
+                        BudgetTip(opportunity.Budget),
+                        critical: true);
                     Check(
                         opportunity.Eligibility.Status switch
                         {
@@ -469,7 +482,8 @@ internal sealed partial class MainWindow
                             _ => null,
                         },
                         EligibilityText(opportunity.Eligibility.Status).Text,
-                        opportunity.Eligibility.Reason.Length > 0 ? opportunity.Eligibility.Reason : null);
+                        opportunity.Eligibility.Reason.Length > 0 ? opportunity.Eligibility.Reason : null,
+                        critical: true);
                 }
 
                 if (o.Count.EntriesOpen && o.Count.Reported is not null)
@@ -546,8 +560,8 @@ internal sealed partial class MainWindow
 
     private static Vector4 PopularityColour(Popularity popularity) => popularity switch
     {
-        Popularity.HighlySought or Popularity.Popular => Theme.Results,
-        Popularity.Quiet or Popularity.VeryQuiet => Theme.Entry,
+        Popularity.HighlySought or Popularity.Popular => Theme.Text,
+        Popularity.Quiet or Popularity.VeryQuiet => Theme.Good,
         _ => Theme.Muted,
     };
 
@@ -807,9 +821,9 @@ internal sealed partial class MainWindow
 
     private static Vector4 ConfidenceColour(ConfidenceLevel level) => level switch
     {
-        ConfidenceLevel.High => Theme.Entry,
-        ConfidenceLevel.Moderate => Theme.Results,
-        ConfidenceLevel.Low => Theme.Danger,
+        ConfidenceLevel.High => Theme.Good,
+        ConfidenceLevel.Moderate => Theme.Text,
+        ConfidenceLevel.Low => Theme.Caution,
         _ => Theme.Faint,
     };
 

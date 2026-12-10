@@ -309,13 +309,13 @@ internal sealed partial class MainWindow
 
             Figure(0, "Deposit", Gil.Short(entry.Deposit), Theme.Text);
             Figure(1, "Last reported total", count?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—", Theme.Text);
-            Figure(2, "Chance at last count", outlook?.CurrentOddsText ?? "—", Theme.Results);
+            Figure(2, "Chance at last count", outlook?.CurrentOddsText ?? "—", Theme.Text);
 
             if (closing is not null)
             {
                 ImGui.TextColored(Theme.Muted, "Estimated winning chance");
                 Widgets.SameLineRight(ImGui.CalcTextSize(closing).X);
-                ImGui.TextColored(Theme.Results, closing);
+                ImGui.TextColored(Theme.Prediction, closing);
             }
 
             using (ImRaii.PushFont(UiBuilder.IconFont))
@@ -366,7 +366,7 @@ internal sealed partial class MainWindow
                     : live is null ? "Not for sale right now"
                     : live is { IsLottery: true } && OutlookOf(live, now) is { CurrentChance: not null } o ? $"{o.CurrentOddsText} if you enter now"
                     : "For sale";
-                ImGui.TextColored(isEntered ? Theme.Muted : live is null ? Theme.Faint : Theme.Entry, $"{plot.Size} · {detail}");
+                ImGui.TextColored(isEntered ? Theme.Muted : live is null ? Theme.Faint : Theme.Prediction, $"{plot.Size} · {detail}");
                 if (RowClicked(row, "Open this plot in the Plots tab"))
                 {
                     Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
@@ -435,7 +435,7 @@ internal sealed partial class MainWindow
                 var row = RowStart();
                 ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty)} · W{plot.Ward} P{plot.Plot}");
                 var odds = outlook!.ProjectedChanceLow is not null ? $"{outlook.ProjectedOddsText} winning chance" : $"{outlook.CurrentOddsText} at last count";
-                ImGui.TextColored(Theme.Entry, $"{plot.Size} · {Gil.Short(plot.Price)} · {odds}");
+                ImGui.TextColored(Theme.Prediction, $"{plot.Size} · {Gil.Short(plot.Price)} · {odds}");
                 if (RowClicked(row, "Open this plot's details in the Plots tab"))
                 {
                     Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));

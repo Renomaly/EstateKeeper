@@ -153,7 +153,7 @@ internal sealed class SimulatorWindow : Window
         ImGui.SameLine(x + half + spacing);
         Figure("Additional gil required", cost is { } c ? Gil.Full(c) : "—", null, Theme.Text, half);
         ImGuiHelpers.ScaledDummy(4f);
-        Figure("Chance at reported count", total == 0 ? "—" : OddsFormat.Current(now, entriesOpen: true), total == 0 ? null : now, Theme.Entry, half);
+        Figure("Chance at reported count", total == 0 ? "—" : OddsFormat.Current(now, entriesOpen: true), total == 0 ? null : now, Theme.Text, half);
         ImGui.SameLine(x + half + spacing);
         Figure(
             "Estimated final chance",
@@ -171,7 +171,7 @@ internal sealed class SimulatorWindow : Window
             var (icon, colour, text) = fits switch
             {
                 true => (FontAwesomeIcon.CheckCircle, Theme.Entry, "Within your available budget"),
-                false => (FontAwesomeIcon.ExclamationTriangle, Theme.Results, "Over your available budget"),
+                false => (FontAwesomeIcon.ExclamationTriangle, Theme.Bad, "Over your available budget"),
                 _ => (FontAwesomeIcon.InfoCircle, Theme.Faint, "Log in with your characters so EstateKeeper can check your gil"),
             };
             using (ImRaii.PushFont(UiBuilder.IconFont))
