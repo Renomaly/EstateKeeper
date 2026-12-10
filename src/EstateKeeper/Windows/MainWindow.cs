@@ -66,6 +66,8 @@ internal sealed partial class MainWindow : Window
             return;
         }
 
+        DrawSaveProblem();
+
         // The first projection builds in the background: say so instead of showing blank or "not enough data" odds.
         if (!plugin.Store.PredictionsReady && tab is 0 or 1 or 2 or 4)
         {
@@ -206,5 +208,40 @@ internal sealed partial class MainWindow : Window
         {
             Navigate(new NavTarget(MainTab.Overview, AttentionKey));
         }
+    }
+
+    /// <summary>A red banner on every tab while saving fails, with what's at risk and a Try again button.</summary>
+    private void DrawSaveProblem()
+    {
+        var problems = plugin.Store.SaveHealth.Problems;
+        if (problems.Count == 0)
+        {
+            return;
+        }
+
+        var since = problems.Min(p => p.Since);
+        var lines = problems.Select(p =>
+            $"Saving {Core.Storage.SaveHealth.NameOf(p.File)} is failing: {p.Reason}. Your {Core.Storage.SaveHealth.WhatsAtRisk(p.File)} since {since.ToLocalTime().ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} may be lost if the game closes.").ToList();
+        var height = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * (2.4f + (lines.Count * 2f)));
+        Widgets.Card("##save-problem", height, () =>
+        {
+            ImGui.TextColored(Theme.Danger, "EstateKeeper can't save right now");
+            ImGui.PushTextWrapPos(0);
+            foreach (var line in lines)
+            {
+                ImGui.TextColored(Theme.Text, line);
+            }
+
+            ImGui.PopTextWrapPos();
+            if (ImGui.SmallButton("Try again"))
+            {
+                plugin.Store.Save();
+                plugin.Store.SaveHistoryNow();
+            }
+
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Faint, "EstateKeeper also retries every minute.");
+        }, Theme.Surface3);
+        ImGuiHelpers.ScaledDummy(4f);
     }
 }

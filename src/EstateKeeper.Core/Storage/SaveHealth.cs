@@ -1,0 +1,173 @@
+namespace EstateKeeper.Core.Storage;
+
+/// <summary>A file EstateKeeper saves.</summary>
+public enum SavedFile
+{
+    /// <summary>The main data: lottery entries, estates and visits, housing goals, characters and settings kept with them.</summary>
+    Main,
+
+    /// <summary>The lottery history that predictions learn from.</summary>
+    History,
+}
+
+/// <summary>Something the player should be told about saving.</summary>
+/// <param name="Title">The pop-up title.</param>
+/// <param name="Body">The pop-up text.</param>
+/// <param name="IsError">True for a failure, false when saving works again.</param>
+public sealed record SaveNotice(string Title, string Body, bool IsError);
+
+/// <summary>
+/// Keeps track of failed saves so the player is told, instead of finding out later that changes were lost. A failure is
+/// announced at once, repeated every <see cref="RemindEvery"/> while it lasts, and a working save afterwards is
+/// announced too. Saves can fail on a background thread, so everything here is locked.
+/// </summary>
+public sealed class SaveHealth
+{
+    /// <summary>How often to remind the player while saving still fails.</summary>
+    public static readonly TimeSpan RemindEvery = TimeSpan.FromMinutes(30);
+
+    /// <summary>How often to try saving the main data again while it fails.</summary>
+    public static readonly TimeSpan RetryEvery = TimeSpan.FromMinutes(1);
+
+    private readonly object gate = new();
+    private readonly Dictionary<SavedFile, Failure> failures = [];
+    private readonly Queue<SaveNotice> pending = new();
+    private DateTimeOffset lastReminder;
+    private DateTimeOffset lastRetry;
+
+    /// <summary>Gets a value indicating whether any file is failing to save.</summary>
+    public bool HasProblem
+    {
+        get
+        {
+            lock (gate)
+            {
+                return failures.Count > 0;
+            }
+        }
+    }
+
+    /// <summary>Gets the files failing now, with when they first failed and why.</summary>
+    public IReadOnlyList<(SavedFile File, DateTimeOffset Since, string Reason)> Problems
+    {
+        get
+        {
+            lock (gate)
+            {
+                return failures.OrderBy(f => f.Key).Select(f => (f.Key, f.Value.Since, f.Value.Reason)).ToList();
+            }
+        }
+    }
+
+    /// <summary>Gets what the player loses if the game closes while saving fails.</summary>
+    public static string WhatsAtRisk(SavedFile file) => file switch
+    {
+        SavedFile.Main => "lottery entries, estate visits, housing goals and other changes",
+        _ => "entry counts collected for predictions",
+    };
+
+    /// <summary>Gets the player's name for a file.</summary>
+    public static string NameOf(SavedFile file) => file == SavedFile.Main ? "your EstateKeeper data" : "the lottery history";
+
+    /// <summary>Turns a save exception into a plain reason.</summary>
+    public static string ReasonFor(Exception ex) => ex switch
+    {
+        UnauthorizedAccessException => "Windows didn't allow EstateKeeper to write to its settings folder",
+        IOException io when io.HResult is unchecked((int)0x80070070) or unchecked((int)0x80070027) => "the disk is full",
+        IOException => "the file may be open in another program, or the disk is busy or full",
+        _ => "something unexpected went wrong (details are in the Dalamud log)",
+    };
+
+    /// <summary>Records a failed save.</summary>
+    public void Failed(SavedFile file, string reason, DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            if (failures.TryGetValue(file, out var existing))
+            {
+                existing.Reason = reason;
+                existing.Count++;
+                return;
+            }
+
+            failures[file] = new Failure { Since = now, Reason = reason, Count = 1 };
+            lastReminder = now;
+            pending.Enqueue(new SaveNotice(
+                "EstateKeeper couldn't save",
+                $"Saving {NameOf(file)} failed: {reason}. Your {WhatsAtRisk(file)} since then may be lost if the game closes. EstateKeeper keeps trying.",
+                true));
+        }
+    }
+
+    /// <summary>Records a successful save.</summary>
+    public void Succeeded(SavedFile file)
+    {
+        lock (gate)
+        {
+            if (failures.Remove(file))
+            {
+                pending.Enqueue(new SaveNotice("EstateKeeper is saving again", $"{Capitalise(NameOf(file))} saved successfully. Nothing more was lost.", false));
+            }
+        }
+    }
+
+    /// <summary>Queues a one-off message for the player, such as saved data that couldn't be read at load.</summary>
+    public void Tell(SaveNotice notice)
+    {
+        ArgumentNullException.ThrowIfNull(notice);
+        lock (gate)
+        {
+            pending.Enqueue(notice);
+        }
+    }
+
+    /// <summary>Takes the next thing to tell the player, adding a reminder while saving keeps failing.</summary>
+    public SaveNotice? Next(DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            if (pending.Count > 0)
+            {
+                return pending.Dequeue();
+            }
+
+            if (failures.Count > 0 && now - lastReminder >= RemindEvery)
+            {
+                lastReminder = now;
+                var first = failures.OrderBy(f => f.Value.Since).First();
+                return new SaveNotice(
+                    "EstateKeeper still can't save",
+                    $"Saving {NameOf(first.Key)} has failed since {(int)(now - first.Value.Since).TotalMinutes} minutes ago: {first.Value.Reason}. Open EstateKeeper to try again.",
+                    true);
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the main data should be tried again now (and notes the attempt).</summary>
+    public bool RetryDue(DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            if (!failures.ContainsKey(SavedFile.Main) || now - lastRetry < RetryEvery)
+            {
+                return false;
+            }
+
+            lastRetry = now;
+            return true;
+        }
+    }
+
+    private static string Capitalise(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    private sealed class Failure
+    {
+        public DateTimeOffset Since { get; set; }
+
+        public string Reason { get; set; } = string.Empty;
+
+        public int Count { get; set; }
+    }
+}

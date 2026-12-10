@@ -1,4 +1,5 @@
 using Dalamud.Game.Command;
+using Dalamud.Interface.ImGuiNotification;
 using Dalamud.Interface.Windowing;
 using Dalamud.IoC;
 using Dalamud.Plugin;
@@ -266,6 +267,33 @@ public sealed class Plugin : IDalamudPlugin
         gil.Tick(now);
         MaybeMeasurePerformance(now);
         Store.MaybeSaveHistory(now);
+        WatchSaving(now);
+    }
+
+    // Saving can fail (a full disk, the file open in another program, no permission). Tell the player straight away,
+    // keep retrying, remind them while it lasts, and say when it works again: unsaved entries and visits would be lost.
+    private void WatchSaving(DateTimeOffset now)
+    {
+        var health = Store.SaveHealth;
+        if (health.RetryDue(now))
+        {
+            Store.Save();
+        }
+
+        while (health.Next(now) is { } notice)
+        {
+            NotificationManager.AddNotification(new Notification
+            {
+                Title = notice.Title,
+                Content = notice.Body,
+                Type = notice.IsError ? NotificationType.Error : NotificationType.Success,
+                InitialDuration = notice.IsError ? TimeSpan.FromSeconds(30) : TimeSpan.FromSeconds(8),
+            });
+            if (notice.IsError)
+            {
+                ChatGui.PrintError($"{notice.Title}: {notice.Body}", "EstateKeeper");
+            }
+        }
     }
 
     // Measures how projections did on finished lotteries (in the background, at most once a day, and again after a

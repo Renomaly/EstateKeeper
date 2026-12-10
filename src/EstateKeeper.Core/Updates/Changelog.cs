@@ -46,6 +46,8 @@ public static class Changelog
             "Record a Square Enix auto-demolition suspension on the Estates tab and the timer stops counting while it lasts, then carries on from the time that was left.",
             "EstateKeeper reads the demolition notice from the game's own Timers window. Once the game has scheduled a demolition, its exact date replaces EstateKeeper's estimate, and it counts visits by every company member, not just yours.",
             "Chances never round up to 100% any more. Very likely wins show \">99%\", a plot nobody else has entered shows \"Currently uncontested\" while entries are open, and 100% only appears once entries have closed with you as the only entrant.",
+            "If EstateKeeper can't save (a full disk, or the file open in another program), you now get a warning straight away, a red banner in the window with a Try again button, and a message when saving works again. It keeps retrying every minute.",
+            "Predictions are worked out in the background from the start, so opening EstateKeeper never pauses the game. A short note shows while they're being prepared.",
         ]),
         new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
         [

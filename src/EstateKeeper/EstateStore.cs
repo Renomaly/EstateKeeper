@@ -37,6 +37,10 @@ internal sealed class EstateStore : IDisposable
         {
             // Only the file name is logged; full paths contain the local user name.
             Plugin.Log.Warning($"Saved data could not be read and was moved aside as {Path.GetFileName(result.RecoveredFrom)}.");
+            SaveHealth.Tell(new SaveNotice(
+                "EstateKeeper couldn't read its saved data",
+                $"The file was damaged, so EstateKeeper started fresh and kept the old file as {Path.GetFileName(result.RecoveredFrom)} in its settings folder.",
+                true));
         }
 
         Data = result.Value;
@@ -81,6 +85,10 @@ internal sealed class EstateStore : IDisposable
         if (opened.RecoveredFrom is not null)
         {
             Plugin.Log.Warning($"Lottery history could not be read and was moved aside as {Path.GetFileName(opened.RecoveredFrom)}. It starts again from new counts.");
+            SaveHealth.Tell(new SaveNotice(
+                "EstateKeeper couldn't read its lottery history",
+                $"The history file was damaged, so predictions start again from new counts. The old file was kept as {Path.GetFileName(opened.RecoveredFrom)}.",
+                true));
         }
 
         History = new LotteryHistory(opened.History);
@@ -111,6 +119,9 @@ internal sealed class EstateStore : IDisposable
     private DateTimeOffset projectionAt;
 
     public EstateData Data { get; }
+
+    /// <summary>Gets whether saving works, so the player is warned when it doesn't.</summary>
+    public SaveHealth SaveHealth { get; } = new();
 
     public CharacterRegistry Characters { get; }
 
@@ -270,11 +281,14 @@ internal sealed class EstateStore : IDisposable
             try
             {
                 historyFile.Save(data);
+                SaveHealth.Succeeded(SavedFile.History);
                 return true;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex)
             {
+                // Only the exception type is logged: messages can contain full paths with the local user name.
                 Plugin.Log.Error($"Could not save the lottery history: {ex.GetType().Name}");
+                SaveHealth.Failed(SavedFile.History, SaveHealth.ReasonFor(ex), DateTimeOffset.UtcNow);
                 return false;
             }
         }
@@ -423,20 +437,22 @@ internal sealed class EstateStore : IDisposable
     public LiveWorld? LiveWorld(string world) =>
         Data.LiveWorlds.FirstOrDefault(w => w.World.Equals(world, StringComparison.OrdinalIgnoreCase));
 
-    public void Save()
+    /// <summary>Saves the main data. Returns false (and warns the player through <see cref="SaveHealth"/>) when it fails.</summary>
+    public bool Save()
     {
         Data.LotteryAnchor = Clock.Anchor == LotteryClock.DefaultAnchor ? null : Clock.Anchor;
         try
         {
             file.Save(Data);
+            SaveHealth.Succeeded(SavedFile.Main);
+            return true;
         }
-        catch (IOException ex)
+        catch (Exception ex)
         {
+            // Only the exception type is logged: messages can contain full paths with the local user name.
             Plugin.Log.Error($"Could not save EstateKeeper data: {ex.GetType().Name}");
-        }
-        catch (UnauthorizedAccessException ex)
-        {
-            Plugin.Log.Error($"Could not save EstateKeeper data: {ex.GetType().Name}");
+            SaveHealth.Failed(SavedFile.Main, SaveHealth.ReasonFor(ex), DateTimeOffset.UtcNow);
+            return false;
         }
     }
 }
