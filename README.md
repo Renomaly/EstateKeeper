@@ -89,4 +89,6 @@ Cycles are 9 days: 5 days of entry, then 4 days of results, switching at 14:59 U
 
 EstateKeeper's code is [MIT](LICENSE).
 
-FINAL FANTASY XIV © SQUARE ENIX CO., LTD. All rights reserved. The district images are from FINAL FANTASY XIV. EstateKeeper is an unofficial fan-made tool and is not affiliated with or endorsed by Square Enix.
+The district icons are original artwork made for EstateKeeper (sources in `art/districts`) and are covered by the same licence.
+
+FINAL FANTASY XIV © SQUARE ENIX CO., LTD. All rights reserved. EstateKeeper is an unofficial fan-made tool and is not affiliated with or endorsed by Square Enix.
