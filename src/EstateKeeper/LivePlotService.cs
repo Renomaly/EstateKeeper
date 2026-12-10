@@ -56,9 +56,10 @@ internal sealed class LivePlotService : IDisposable
     private DateTimeOffset lastFlush = DateTimeOffset.MinValue;
     private bool gaveUp;
 
-    // PaissaDB sends {"type": "ping"} every 90 seconds. Silence for longer than this means the connection died without
-    // closing (sleep, network change), so it is dropped and reconnected like any other unexpected disconnect.
-    private static readonly TimeSpan SilenceLimit = TimeSpan.FromMinutes(5);
+    // PaissaDB sends {"type": "ping"} every minute or so; its README says a client that hears no ping for over 120 s
+    // should reconnect. A little slack is allowed, then the silent connection is dropped and reconnected like any other
+    // unexpected disconnect (sleep, network change).
+    private static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(150);
 
     // PaissaDB closes anonymous connections cleanly after 24 hours. That daily close is expected, so it reconnects
     // instead of giving up; any other clean close still stops until the player presses Reconnect.
