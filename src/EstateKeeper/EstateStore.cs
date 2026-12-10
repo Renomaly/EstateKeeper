@@ -169,20 +169,23 @@ internal sealed class EstateStore : IDisposable
         }
     }
 
-    public EntryProjection Projection(DateTimeOffset now)
-    {
-        // The first build happens here, so numbers are right from the start. Later rebuilds (new counts every couple
-        // of minutes, a new performance measurement, or an hour passing) run in the background on a snapshot, and the
-        // previous projection is used until the new one is ready, so the game never waits on them.
-        if (projection is null)
-        {
-            projection = Build(History.Data, SharedOutcomes, Data.Performance, now);
-            projectionVersion = History.Version;
-            projectionAt = now;
-            return projection;
-        }
+    /// <summary>Gets a value indicating whether the first projection has been built. Until then predictions show a loading state.</summary>
+    public bool PredictionsReady => projection is not null;
 
-        var stale = projectionVersion != History.Version || now - projectionAt > TimeSpan.FromHours(1) || performanceChanged;
+    /// <summary>Starts building the first projection in the background, so it is usually ready before anyone looks.</summary>
+    public void StartPredictions() => _ = Projection(DateTimeOffset.UtcNow);
+
+    /// <summary>
+    /// Gets the current projection, or null while the first one is still being built. Every build, the first included,
+    /// runs in the background on a snapshot of the history (new counts every couple of minutes, a new performance
+    /// measurement or an hour passing start a rebuild), and the previous projection is used until the new one is ready,
+    /// so the game never waits on them.
+    /// </summary>
+    public EntryProjection? Projection(DateTimeOffset now)
+    {
+        var stale = projection is null
+            ? projectionVersion == -1 || now - projectionAt > TimeSpan.FromMinutes(1) // first build, or a retry after a failed one
+            : projectionVersion != History.Version || now - projectionAt > TimeSpan.FromHours(1) || performanceChanged;
         if (stale && projectionBuild is null && !disposing.IsCancellationRequested)
         {
             var version = History.Version;
@@ -391,7 +394,7 @@ internal sealed class EstateStore : IDisposable
         var current = ObservationCheck.CountIsCurrent(live, Clock, now);
         var report = new CountReport(current ? live.Entries : null, current ? live.LastUpdated : null, open);
         var yours = YoursOn(live.World, live.District, live.Ward, live.Plot, report.ReportedAt, now);
-        return PlotOutlook.Build(Projection(now), PlotTraits.Of(live), report, cycle, now, yours);
+        return Projection(now) is { } projection ? PlotOutlook.Build(projection, PlotTraits.Of(live), report, cycle, now, yours) : null;
     }
 
     /// <summary>Gets what EstateKeeper knows about the player for recommendations: characters, houses, goals, gil and relocation plans.</summary>

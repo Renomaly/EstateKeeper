@@ -46,7 +46,7 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Muted, finals.Count == 0
             ? "No finished lotteries recorded for this plot yet."
             : $"{finals.Count} finished {(finals.Count == 1 ? "lottery" : "lotteries")} · usually {Median(finals)} entries · from {finals.Min()} to {finals.Max()}");
-        if (plugin.Store.Projection(now).HistoryOf(new PlotTraits(target.World, target.District, target.Ward, target.Plot, null, true, false)) is { History: { } record } && (record.Unsuccessful > 0 || record.Unclaimed > 0))
+        if (plugin.Store.Projection(now)?.HistoryOf(new PlotTraits(target.World, target.District, target.Ward, target.Plot, null, true, false)) is { History: { } record } && (record.Unsuccessful > 0 || record.Unclaimed > 0))
         {
             ImGui.TextColored(Theme.Faint, $"{record.Unsuccessful} with no entries · {record.Unclaimed} likely unclaimed by the winner");
         }

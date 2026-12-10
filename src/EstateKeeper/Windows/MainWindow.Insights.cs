@@ -94,7 +94,11 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var projection = plugin.Store.Projection(now);
+        if (plugin.Store.Projection(now) is not { } projection)
+        {
+            return;
+        }
+
         var traits = PlotTraits.Of(live);
         var curve = PlotInsights.TypicalCurve(projection.Growth, traits, o.Popularity, projected.Likely);
         var period = projection.Growth.PeriodHours;

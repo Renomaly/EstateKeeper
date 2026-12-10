@@ -38,7 +38,12 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var projection = plugin.Store.Projection(now);
+        if (plugin.Store.Projection(now) is not { } projection)
+        {
+            Widgets.Hint(PredictionsLoadingText);
+            return;
+        }
+
         ImGui.TextColored(Theme.Faint, $"Looking for: {goal.Size} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
 
         // Characters.

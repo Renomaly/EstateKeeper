@@ -125,7 +125,9 @@ internal sealed partial class ConfigWindow : Window
     private static void DrawPredictions(Plugin plugin)
     {
         Widgets.Eyebrow("How accurate it has been");
-        Bullet(Core.Planning.PlotInsights.AccuracySummary(plugin.Store.Projection(DateTimeOffset.UtcNow).Performance));
+        Bullet(plugin.Store.Projection(DateTimeOffset.UtcNow) is { } model
+            ? Core.Planning.PlotInsights.AccuracySummary(model.Performance)
+            : "Predictions are still being worked out from your lottery history.");
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Hint("Projected entries and odds are EstateKeeper's best guess at how many people will have entered a plot's lottery when entries close. They are estimates, not guarantees.");

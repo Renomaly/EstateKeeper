@@ -211,12 +211,16 @@ internal sealed partial class ConfigWindow
             return;
         }
 
+        if (store.Projection(now) is not { } projection)
+        {
+            return; // The first projection is still being built; try again next frame.
+        }
+
         analyticsRunning = true;
         var version = store.History.Version;
         var performance = store.Data.Performance;
         var snapshot = store.History.Data.Snapshot();
         var shared = store.SharedOutcomes.ToList();
-        var projection = store.Projection(now);
         var clock = store.Clock;
         var bytes = store.HistoryFileBytes;
         Task.Run(() =>

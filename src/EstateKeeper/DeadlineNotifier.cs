@@ -108,7 +108,7 @@ internal sealed class DeadlineNotifier
     {
         var choices = configuration.OpportunityChoices();
         var watched = store.Watchlist.All;
-        if (!choices.Any || watched.Count == 0 || now < nextOpportunityCheck)
+        if (!choices.Any || watched.Count == 0 || now < nextOpportunityCheck || !store.PredictionsReady)
         {
             return false;
         }

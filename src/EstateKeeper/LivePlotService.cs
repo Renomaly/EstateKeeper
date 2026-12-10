@@ -406,7 +406,11 @@ internal sealed class LivePlotService : IDisposable
             return;
         }
 
-        var projection = plugin.Store.Projection(now);
+        if (plugin.Store.Projection(now) is not { } projection)
+        {
+            return; // Still building the first projection: nothing to record yet.
+        }
+
         // Only plots on watched worlds: other worlds' counts train the model but aren't shown, so nothing to check later.
         var watched = plugin.Configuration.WatchedWorlds;
         foreach (var seen in report.Accepted.Where(o => o.Phase == ObservedPhase.Entry && o.CycleStart == current.EntryStartsAt && o.IsUsable

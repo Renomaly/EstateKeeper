@@ -15,6 +15,8 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow : Window
 {
+    private const string PredictionsLoadingText = "Working out predictions from your lottery history. Odds and expected entries appear in a moment.";
+
     private static readonly string[] Tabs = ["Overview", "Lottery", "Plots", "Estates", "Planner", "Schedule"];
 
     private readonly Plugin plugin;
@@ -62,6 +64,13 @@ internal sealed partial class MainWindow : Window
         if (!content)
         {
             return;
+        }
+
+        // The first projection builds in the background: say so instead of showing blank or "not enough data" odds.
+        if (!plugin.Store.PredictionsReady && tab is 0 or 1 or 2 or 4)
+        {
+            Widgets.Hint(PredictionsLoadingText);
+            ImGuiHelpers.ScaledDummy(2f);
         }
 
         switch (tab)

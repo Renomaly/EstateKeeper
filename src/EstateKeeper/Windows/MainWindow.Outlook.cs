@@ -31,7 +31,11 @@ internal sealed partial class MainWindow
     /// <summary>Gets the outlook for a live plot, reusing it for a few seconds while nothing it depends on changes.</summary>
     private PlotOutlook? OutlookOf(LivePlot live, DateTimeOffset now)
     {
-        var model = plugin.Store.Projection(now);
+        if (plugin.Store.Projection(now) is not { } model)
+        {
+            return null; // Still building the first projection; the loading note explains.
+        }
+
         var key = PlotKey(live);
         var assumption = plugin.Store.AssumptionFor(live.World, live.District, live.Ward, live.Plot, now);
         var mine = plugin.Store.Entries.InCycle(now).Count(e => live.IsAt(e.World, e.District, e.Ward, e.Plot));
@@ -307,7 +311,7 @@ internal sealed partial class MainWindow
 
             Row("Last reported", o.AgoText + (stale ? " (may be out of date)" : string.Empty), stale ? Theme.Results : Theme.Muted);
 
-            if (PlotInsights.SurgeWarning(o, plugin.Store.Projection(now).Growth, PlotTraits.Of(live)) is { } surge)
+            if (plugin.Store.Projection(now) is { } surgeModel && PlotInsights.SurgeWarning(o, surgeModel.Growth, PlotTraits.Of(live)) is { } surge)
             {
                 ImGuiHelpers.ScaledDummy(2f);
                 ImGui.PushTextWrapPos(0);
@@ -373,7 +377,7 @@ internal sealed partial class MainWindow
             }
 
             ImGui.PushTextWrapPos(0);
-            ImGui.TextColored(Theme.Faint, "Accuracy so far: " + PlotInsights.AccuracySummary(plugin.Store.Projection(now).Performance, o.OthersAtClose?.HoursLeft));
+            ImGui.TextColored(Theme.Faint, "Accuracy so far: " + PlotInsights.AccuracySummary(plugin.Store.Projection(now)?.Performance, o.OthersAtClose?.HoursLeft));
             ImGui.PopTextWrapPos();
 
             if (o.Count.EntriesOpen)
@@ -528,7 +532,7 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Muted, $"Overall chance at the close: {OddsFormat.Percent(overall)} (averaged over every likely final count).");
             }
 
-            var measured = plugin.Store.Projection(DateTimeOffset.UtcNow).Performance?.For(p.HoursLeft);
+            var measured = plugin.Store.Projection(DateTimeOffset.UtcNow)?.Performance?.For(p.HoursLeft);
             ImGui.TextColored(Theme.Muted, measured is { Reliable: true }
                 ? $"Range width checked against {measured.Lotteries} finished lotteries at this stage of the lottery."
                 : "Not enough finished lotteries yet to check range widths at this stage; ranges use the model's own spread.");
@@ -542,7 +546,7 @@ internal sealed partial class MainWindow
 
         ImGui.TextColored(Theme.Muted, o.OthersAtClose?.Supply is { Applied: true } supply
             ? $"Housing supply: {supply.Reason} (x{supply.Factor:0.00} on what history expects)."
-            : model.UsesSupply
+            : model?.UsesSupply == true
                 ? $"Housing supply: no adjustment. {o.OthersAtClose?.Supply?.Reason}"
                 : "Housing supply: not used yet. It's only switched on once finished lotteries show it makes projections better.");
 
