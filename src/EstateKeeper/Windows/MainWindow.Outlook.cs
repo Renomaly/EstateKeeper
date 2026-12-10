@@ -170,7 +170,14 @@ internal sealed partial class MainWindow
         var key = scope + PlotKey(live);
         opportunity ??= OpportunityOf(live, now);
         var market = OpportunitiesOf(live.World, now);
-        var rank = opportunity is null ? null : PlotInsights.Competition(opportunity, market);
+        var buyer = Core.Money.HousingGoals.PrimaryOf(plugin.Store.Data.Budgets)?.Buyer;
+        var rank = opportunity is null ? null : PlotInsights.Competition(opportunity, market, buyer);
+        var buyerText = buyer switch
+        {
+            Core.Housing.BuyerType.Personal when live.AllowsPersonal => "open to personal buyers like you",
+            Core.Housing.BuyerType.FreeCompany when live.AllowsFreeCompany => "open to Free Companies like yours",
+            _ => "open to the same buyers",
+        };
         ImGuiHelpers.ScaledDummy(2f);
         AutoCard($"##details-{key}", Theme.Surface, () =>
         {
@@ -178,7 +185,7 @@ internal sealed partial class MainWindow
             Widgets.DistrictTile(live.District);
             ImGui.SameLine();
             ImGui.BeginGroup();
-            using (plugin.Fonts.Title.Push())
+            using (plugin.Fonts.Stat.Push())
             {
                 ImGui.TextColored(Theme.Text, $"{Core.Housing.HousingInfo.Name(live.District)} — Plot {live.Plot}");
             }
@@ -191,7 +198,7 @@ internal sealed partial class MainWindow
             Widgets.SameLineRight(ImGui.GetFrameHeight());
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
             ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Accent);
-            if (Widgets.IconButton($"##star-{key}", FontAwesomeIcon.Bookmark))
+            if (Widgets.IconButton($"##star-{key}", FontAwesomeIcon.Star))
             {
                 if (watched is null)
                 {
@@ -219,7 +226,9 @@ internal sealed partial class MainWindow
             var stale = o.Freshness == CountFreshness.Stale;
             var spacing = ImGui.GetStyle().ItemSpacing.X;
             var narrow = ImGui.GetContentRegionAvail().X < 300 * ImGuiHelpers.GlobalScale;
-            var half = (ImGui.GetContentRegionAvail().X - spacing) / 2;
+            // Numbers and rows keep to a readable width instead of stretching to the card's far edge.
+            var readable = Math.Min(ImGui.GetContentRegionAvail().X, 540 * ImGuiHelpers.GlobalScale);
+            var half = (readable - spacing) / 2;
             var startX = ImGui.GetCursorPosX();
             // A prediction shown while its count is stale or confidence is low gets an amber warning icon.
             var shaky = stale || o.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
@@ -272,7 +281,7 @@ internal sealed partial class MainWindow
                     + "\nUses the last reported count.",
                     o.OthersNow is { } n ? $"Based on {n} competing {(n == 1 ? "entry" : "entries")}" : "No count reported yet");
                 ImGuiHelpers.ScaledDummy(4f);
-                Figure(0, "Last reported total entries", reported, stale ? Theme.Results : Theme.Text,
+                Figure(0, "Last reported total entries", reported, Theme.Text,
                     "The count PaissaDB last had for this plot: everyone's entries, including any of yours it already counts. It only changes when someone using PaissaHouse looks at the placard, so the real count can be higher."
                     + (stale ? "\nThis count may be out of date." : string.Empty));
                 Figure(1, "Expected competing entries", o.OthersAtClose is null ? "—" : o.CompetingText, Theme.Text,
@@ -303,7 +312,7 @@ internal sealed partial class MainWindow
                     }
                 }
 
-                Widgets.SameLineRight(ImGui.CalcTextSize(value).X + iconWidth);
+                ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), startX + readable - ImGui.CalcTextSize(value).X - iconWidth));
                 if (icon is { } shown)
                 {
                     using (ImRaii.PushFont(UiBuilder.IconFont))
@@ -324,7 +333,7 @@ internal sealed partial class MainWindow
             if (o.Count.EntriesOpen && rank is not null)
             {
                 Row("Competition", rank.Text, rank.Percentile <= 33 ? Theme.Good : Theme.Text,
-                    $"Expected competing entries compared with {rank.Compared} similar open plots on {live.World}: same size, open to the same buyers.");
+                    $"Expected competing entries compared with {rank.Compared} similar open plots on {live.World}: same size, {buyerText}.");
             }
 
             if (o.Count.EntriesOpen)
@@ -518,11 +527,28 @@ internal sealed partial class MainWindow
                     "How busy this plot has been in past lotteries compared with plots of the same size and buyers. This is its history, not the current lottery.");
                 if (o.Count.EntriesOpen)
                 {
-                    Row("Comparable plots open", o.SupplyText, Theme.Text,
-                        o.Supply is { Known: true }
+                    Row("Comparable plots open", o.SupplyText, Theme.Prediction,
+                        (o.Supply is { Known: true }
                             ? "Other lottery plots on this world this period that compete for the same bidders: same size, open to the same buyers."
                                 + (o.Supply.UsualComparable is null ? string.Empty : "\n\"Usually\" is the middle of past periods EstateKeeper has full data for.")
-                            : "EstateKeeper only counts what's on offer from a full download of the world (your watched worlds). Plots it hasn't seen are never assumed to be unavailable.");
+                            : "EstateKeeper only counts what's on offer from a full download of the world (your watched worlds). Plots it hasn't seen are never assumed to be unavailable.")
+                        + "\nClick to list them.");
+                    var comparableId = $"comparable-{key}";
+                    if (ImGui.IsItemClicked() && !openDisclosures.Remove(comparableId))
+                    {
+                        openDisclosures.Add(comparableId);
+                    }
+
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    }
+
+                    if (openDisclosures.Contains(comparableId) && opportunity is not null)
+                    {
+                        DrawComparable(opportunity, market, buyer);
+                    }
+
                     DrawBiddingCurve(live, o, now);
                 }
 

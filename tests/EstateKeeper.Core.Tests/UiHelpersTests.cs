@@ -62,6 +62,7 @@ public class UiHelpersTests
     [InlineData(0, "just now")]
     [InlineData(5, "5m ago")]
     [InlineData(185, "3h ago")]
+    [InlineData(1440, "24h ago")]
     [InlineData(2 * 1440 + 30, "2d ago")]
     public void Ago_is_formatted(int minutes, string expected)
     {

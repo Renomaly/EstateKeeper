@@ -57,6 +57,40 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>The open plots this one is compared with, best estimated chance first, each clickable.</summary>
+    private void DrawComparable(Opportunity target, IReadOnlyList<Opportunity> market, Core.Housing.BuyerType? buyer)
+    {
+        var comparable = PlotInsights.Comparable(target, market, buyer)
+            .OrderByDescending(o => o.Outlook?.ProjectedChance ?? 0)
+            .ToList();
+        if (comparable.Count == 0)
+        {
+            ImGui.TextColored(Theme.Faint, "No comparable open plots seen on this world right now.");
+            return;
+        }
+
+        foreach (var other in comparable.Take(12))
+        {
+            var plot = other.Plot;
+            var row = RowStart();
+            ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal)} · Ward {plot.Ward} · Plot {plot.Plot}");
+            var chance = other.Outlook?.ProjectedOddsText ?? other.Odds;
+            Widgets.SameLineRight(ImGui.CalcTextSize(chance).X);
+            ImGui.TextColored(Theme.Prediction, chance);
+            if (RowClicked(row, $"{Gil.Full(plot.Price)} · {other.Reason}\nClick to show this plot."))
+            {
+                Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
+            }
+        }
+
+        if (comparable.Count > 12)
+        {
+            ImGui.TextColored(Theme.Faint, $"And {comparable.Count - 12} more in the Plots tab.");
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+    }
+
     /// <summary>Similar plots on the same world with a clearly better estimated final chance, each clickable.</summary>
     private void DrawAlternatives(Opportunity target, IReadOnlyList<Opportunity> market)
     {

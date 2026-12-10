@@ -264,7 +264,7 @@ public sealed record PlotOutlook
         Popularity.Average => "Average",
         Popularity.Quiet => "Quiet",
         Popularity.VeryQuiet => "Very quiet",
-        _ => "Unknown",
+        _ => "Not enough historical data",
     };
 
     /// <summary>Gets the plain label for a bidding trend.</summary>

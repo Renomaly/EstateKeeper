@@ -79,7 +79,11 @@ public static class AlertMessages
         return $"{span.Minutes}m {span.Seconds:00}s";
     }
 
-    /// <summary>Formats how long ago something happened: "just now", "5m ago", "3h ago", "2d ago".</summary>
+    /// <summary>
+    /// Formats how long ago something happened: "just now", "5m ago", "3h ago", "2d ago". Rounds down, and counts in
+    /// hours until two days, the same as the entry-count ages, so the same moment never reads 23h in one place and
+    /// 1d in another.
+    /// </summary>
     public static string Ago(TimeSpan span)
     {
         if (span < TimeSpan.FromMinutes(1))
@@ -92,6 +96,6 @@ public static class AlertMessages
             return $"{(int)span.TotalMinutes}m ago";
         }
 
-        return span.TotalDays < 1 ? $"{(int)span.TotalHours}h ago" : $"{(int)span.TotalDays}d ago";
+        return span.TotalDays < 2 ? $"{(int)span.TotalHours}h ago" : $"{(int)span.TotalDays}d ago";
     }
 }
