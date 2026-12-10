@@ -13,6 +13,13 @@ GIT_EMAIL="216412033+Renomaly@users.noreply.github.com"
 
 [[ $EUID -eq 0 ]] || { echo "Run this as root: sudo bash setup.sh" >&2; exit 1; }
 
+# Small servers run out of memory installing packages and building .NET; add 2 GB of swap if there is less than 2 GB of RAM and no swap.
+if [[ $(awk '/MemTotal/ {print $2}' /proc/meminfo) -lt 2000000 && $(swapon --show | wc -l) -eq 0 ]]; then
+  echo "==> Adding 2 GB swap"
+  dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
+  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
 echo "==> Installing packages"
 if command -v apt-get >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
@@ -23,13 +30,6 @@ elif command -v dnf >/dev/null; then
   dnf install -y -q git curl ca-certificates gzip sudo tar findutils >/dev/null
 else
   echo "Unsupported system: needs Ubuntu/Debian (apt) or Oracle Linux/RHEL (dnf)." >&2; exit 1
-fi
-
-# Small servers run out of memory building .NET; add 1 GB of swap if there is less than 2 GB of RAM and no swap.
-if [[ $(awk '/MemTotal/ {print $2}' /proc/meminfo) -lt 2000000 && $(swapon --show | wc -l) -eq 0 ]]; then
-  echo "==> Adding 1 GB swap"
-  dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
-  grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 
 echo "==> Creating the service account"
