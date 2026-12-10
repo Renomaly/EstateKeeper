@@ -87,8 +87,12 @@ Cycles are 9 days: 5 days of entry, then 4 days of results, switching at 14:59 U
 
 ## Licence
 
-EstateKeeper's code is [MIT](LICENSE).
+Copyright (C) 2026 Renomaly
 
-The district icons are original artwork made for EstateKeeper (sources in `art/districts`) and are covered by the same licence.
+EstateKeeper is free software: you can redistribute it and/or modify it under the terms of the [GNU Affero General Public License version 3](LICENSE) (AGPL-3.0-only) as published by the Free Software Foundation.
+
+EstateKeeper is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [licence](LICENSE) for details.
+
+The district icons are original artwork made for EstateKeeper (sources in `art/districts`) and are covered by the same licence. Code based on LlamaLibrary keeps its MIT notice, which the AGPL allows.
 
 FINAL FANTASY XIV © SQUARE ENIX CO., LTD. All rights reserved. EstateKeeper is an unofficial fan-made tool and is not affiliated with or endorsed by Square Enix.
