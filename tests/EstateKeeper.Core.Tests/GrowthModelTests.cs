@@ -287,4 +287,36 @@ public class GrowthModelTests
             }
         }
     }
+
+    [Theory]
+    [InlineData("own")]
+    [InlineData("comparables")]
+    [InlineData("finals only")]
+    public void FewEarlyEntriesStillProjectStrongCompetition(string evidence)
+    {
+        var plot = Plot();
+        var builder = new Builder();
+        switch (evidence)
+        {
+            case "own": builder.Periods(plot, 40, Normal); break;
+            case "comparables": builder.Neighbourhood(final: 40); break;
+            default: builder.Periods(plot, 40, Normal, withCounts: false); break;
+        }
+
+        // 6 hours into the period, 0 to 3 entries on a plot whose history says about 40.
+        var model = builder.Model(114);
+        var previous = 0;
+        foreach (var count in new[] { 0, 1, 2, 3 })
+        {
+            var p = model.Project(count, ProgressAt(114), plot)!;
+            Assert.True(p.Likely >= 25, $"{evidence}, {count} early: {p}");
+            Assert.True(p.High >= 40, $"{evidence}, {count} early: {p}");
+            Assert.True(p.Likely >= previous, $"{evidence}: more entries never project fewer ({count}: {p})");
+            previous = p.Likely;
+        }
+
+        // A plot that stays that quiet is believed more as the period goes on.
+        var late = builder.Model(24).Project(1, ProgressAt(24), plot)!;
+        Assert.True(late.Likely <= 10, late.ToString());
+    }
 }

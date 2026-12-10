@@ -44,7 +44,7 @@ public sealed record PlotTraits(string World, ResidentialDistrict District, int 
 public sealed class EntryProjection
 {
     /// <summary>The version recorded with each projection, for backtesting. Change it whenever the method changes.</summary>
-    public const string ModelVersion = "hier-2";
+    public const string ModelVersion = "hier-3";
 
     private const int Stages = 5;
 
@@ -116,49 +116,85 @@ public sealed class EntryProjection
         var learnedGrowth = point.Deepest is not null;
         var basis = history?.Basis ?? (learnedGrowth ? GrowthBasis(point.Deepest!.Value) : string.Empty);
 
+        var staleness = 0.05 * Math.Min(ageHours, 48) / 48;
+        if (history is { Confidence: >= 0.3 } past)
+        {
+            // With enough history (thin history barely knows more than the growth curve, so it is left out), weigh every possible final count by how well it fits both history and the count so far.
+            var p = Posterior(entries, point, staleness, 1 - seen, past);
+            return new ProjectedEntries(p.Low, p.Likely, p.High, true, past.Basis);
+        }
+
         if (entries <= 0)
         {
-            // Nobody yet doesn't mean nobody at the close: plots like this usually draw some of their entries later.
-            if (history is { Confidence: >= 0.3 } t)
-            {
-                var remaining = 1 - point.Share;
-                return new ProjectedEntries(0, (int)Math.Round(t.Typical * remaining), Math.Max(1, (int)Math.Ceiling(t.High * remaining)), true, t.Basis);
-            }
-
+            // Nothing known about the plot and nobody yet: nothing useful to say until late on.
             return progress >= 0.8 ? new ProjectedEntries(0, 0, 1, false) : null;
         }
 
-        // Growth: the count divided by the share usually reached by when it was seen.
-        var muG = Math.Log((entries / point.Share) + 1);
-        var varG = point.Spread + (1.0 / (entries + 1)) + (0.05 * Math.Min(ageHours, 48) / 48);
-        double mu = muG, variance = varG;
-
-        if (history is { } past)
-        {
-            // History given what is already in: a plot past its usual total still draws its usual late share.
-            double Given(double usual) => Math.Max(usual, entries + (usual * (1 - point.Share)));
-            var muH = Math.Log(Given(past.Typical) + 1);
-            var sdH = Math.Max(0.15, (Math.Log(Given(past.High) + 1) - Math.Log(Given(past.Low) + 1)) / 1.349);
-            var varH = sdH * sdH / Math.Max(0.0025, past.Confidence * past.Confidence);
-
-            // When the count clearly disagrees with history (a quiet plot suddenly busy, or a popular one quiet),
-            // trust history less rather than drag the projection back to it.
-            var z = Math.Abs(muG - muH) / Math.Sqrt(varG + varH);
-            if (z > 2)
-            {
-                varH *= (z / 2) * (z / 2);
-            }
-
-            var precision = (1 / varG) + (1 / varH);
-            mu = ((muG / varG) + (muH / varH)) / precision;
-            variance = 1 / precision;
-        }
-
-        var sd = Math.Sqrt(variance);
+        // No history: the count divided by the share usually reached by when it was seen.
+        var mu = Math.Log((entries / point.Share) + 1);
+        var sd = Math.Sqrt(point.Spread + (1.0 / (entries + 1)) + staleness);
         int Count(double logValue) => (int)Math.Clamp(Math.Round(Math.Exp(logValue) - 1), entries, Math.Max(entries, 1_000_000));
         var low = Count(mu - (0.674 * sd));
         var high = Math.Max(Count(mu + (0.674 * sd)), low);
         return new ProjectedEntries(low, Math.Clamp(Count(mu), low, high), high, learnedGrowth || history is not null, basis);
+    }
+
+    /// <summary>
+    /// Works out the likely final count when there is history, over a grid of possible finals (never below the count):
+    /// <list type="bullet">
+    /// <item>History is the prior: a heavy-tailed (Student t, 3 degrees of freedom) curve on log(final + 1) around
+    /// what plots like this usually end with, looser when there is little evidence. Heavy tails let a clearly
+    /// different lottery (a quiet plot suddenly busy) move away from history instead of being dragged back.</item>
+    /// <item>The count so far is the evidence: with a final of F, about F × share entries are expected by when it was
+    /// seen. Early arrivals are bursty, so the count is treated as negative binomial, overdispersed further by how
+    /// much the share varies between lotteries at that point. One or two early entries therefore barely move a plot
+    /// that usually ends busy, while a count near the close pins the final down.</item>
+    /// </list>
+    /// </summary>
+    private static (int Low, int Likely, int High) Posterior(int entries, GrowthPoint point, double staleness, double periodLeft, DemandEstimate past)
+    {
+        var muH = Math.Log(past.Typical + 1);
+        var sdH = Math.Max(0.15, (Math.Log(past.High + 1) - Math.Log(past.Low + 1)) / 1.349) / Math.Max(0.05, past.Confidence);
+        var share = point.Share;
+
+        // Overdispersion: arrivals are bursty (base 0.2, much more so in the opening day or so, before the usual rush
+        // has had time to arrive) and the share itself varies between lotteries.
+        var r = 1 / (0.2 + (0.8 * Math.Pow(periodLeft, 3)) + point.Spread + staleness);
+        var start = Math.Log(entries + 1.0);
+        var top = Math.Max(start + 0.5, Math.Log(Math.Min(Math.Max(1_000_000.0, entries), Math.Max(Math.Max(entries, 1) * 60.0, Math.Max(past.High, 1) * 20)) + 1));
+        const double step = 0.01;
+        var grid = new List<(double U, double LogWeight)>();
+        for (var u = start; u <= top + 1e-9; u += step)
+        {
+            var final = Math.Exp(u) - 1;
+            var z = (u - muH) / sdH;
+            var prior = -2 * Math.Log(1 + (z * z / 3));
+            var mean = Math.Max(1e-9, final * share);
+            var likelihood = (r * Math.Log(r / (r + mean))) + (entries * Math.Log(mean / (r + mean)));
+            grid.Add((u, prior + likelihood));
+        }
+
+        var peak = grid.Max(g => g.LogWeight);
+        var weights = grid.Select(g => Math.Exp(g.LogWeight - peak)).ToList();
+        var total = weights.Sum();
+        int Quantile(double q)
+        {
+            var running = 0.0;
+            for (var i = 0; i < grid.Count; i++)
+            {
+                running += weights[i];
+                if (running >= q * total)
+                {
+                    return (int)Math.Clamp(Math.Round(Math.Exp(grid[i].U) - 1), entries, Math.Max(entries, 1_000_000));
+                }
+            }
+
+            return (int)Math.Round(Math.Exp(grid[^1].U) - 1);
+        }
+
+        var low = Quantile(0.25);
+        var high = Math.Max(Quantile(0.75), low);
+        return (low, Math.Clamp(Quantile(0.5), low, high), high);
     }
 
     /// <summary>Projects a live plot's final count from its PaissaDB count, allowing for how old that count is.</summary>
