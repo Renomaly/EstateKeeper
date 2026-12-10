@@ -161,8 +161,8 @@ public static class OddsFormat
             : $"{Unit((int)(age.TotalDays + 1e-6), "day")} ago";
     }
 
-    /// <summary>Formats a count's age: "Updated just now", "Updated 4 minutes ago", "Updated 2 hours ago".</summary>
-    public static string Updated(TimeSpan age) => "Updated " + Ago(age);
+    /// <summary>Formats a count's age: "Scanned just now", "Scanned 4 minutes ago", "Scanned 2 hours ago".</summary>
+    public static string Updated(TimeSpan age) => "Scanned " + Ago(age);
 
     /// <summary>Formats a count's age briefly for compact rows: "4m ago", "2h ago", "3d ago".</summary>
     public static string Short(TimeSpan age) =>

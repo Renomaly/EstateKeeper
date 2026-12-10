@@ -27,7 +27,7 @@ public class ReliabilityTests
     public void ThinStaleDataReadsAsCaution()
     {
         var rows = PredictionReliability.For(Outlook(TimeSpan.FromHours(23.5), CountFreshness.Stale, 1, 2, 4, null), null);
-        Assert.Equal(("Data freshness", "23 hours old", ReliabilityTone.Caution), (rows[0].Label, rows[0].Value, rows[0].Tone));
+        Assert.Equal(("Data freshness", "Scanned 23 hours ago", ReliabilityTone.Caution), (rows[0].Label, rows[0].Value, rows[0].Tone));
         Assert.Equal(("Historical data", "Limited"), (rows[1].Label, rows[1].Value));
         Assert.Equal(("Forecast range", "Wide"), (rows[2].Label, rows[2].Value));
         Assert.Equal(("Model accuracy", "Not yet measured", ReliabilityTone.Neutral), (rows[3].Label, rows[3].Value, rows[3].Tone));
