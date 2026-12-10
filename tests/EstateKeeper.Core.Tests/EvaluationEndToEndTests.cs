@@ -199,9 +199,9 @@ public class EvaluationEndToEndTests
         Assert.Equal(5, report.EvaluationCycles);
         Assert.True(report.SkippedUnconfirmed > 0);
         Assert.True(report.SkippedNoCount > 0);
-        Assert.Equal(5, report.Results.Count);
+        Assert.Equal(6, report.Results.Count); // current, with supply, four baselines
         Assert.All(report.Results, r => Assert.True(r.Overall.Reliable, r.Model));
-        Assert.Equal(4, report.Comparisons.Count);
+        Assert.Equal(5, report.Comparisons.Count);
         Assert.All(report.Comparisons, c => Assert.Contains(c.Verdict, new[] { "better", "worse", "no clear difference" }));
         Assert.True(report.Tuning.Ran);
         Assert.NotNull(report.Tuning.IntervalScale);

@@ -76,6 +76,16 @@ public sealed record PlotOutlook
     /// <summary>Gets the past lotteries behind it, such as "12 past lotteries", or null when none.</summary>
     public string? BasisCount { get; init; }
 
+    /// <summary>Gets this period's housing supply for plots like this one.</summary>
+    public SupplyPicture? Supply { get; init; }
+
+    /// <summary>Gets unusual conditions this period, in plain sentences (high or low availability, scarce category, quieter than usual).</summary>
+    public IReadOnlyList<string> Conditions { get; init; } = [];
+
+    /// <summary>Gets the comparable-supply line, such as "3 open (usually 5)", or "Not fully known".</summary>
+    public string SupplyText => Supply is not { Known: true } p ? "Not fully known"
+        : string.Create(CultureInfo.InvariantCulture, $"{p.Comparable} other{(p.UsualComparable is { } u ? $" (usually {u:0.#})" : string.Empty)}");
+
     /// <summary>Gets short caveats, such as "Limited historical data available."</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 
@@ -146,6 +156,26 @@ public sealed record PlotOutlook
         }
 
         var (basis, basisCount, notes) = Explain(others, freshness, age);
+        var picture = projection.Supply.Picture(plot);
+        var conditions = Describe(projection.Supply.Conditions(plot), picture, plot);
+        if (projection.SegmentPace(plot, now) is { } pace)
+        {
+            var kind = $"{plot.Size?.ToString().ToLowerInvariant() ?? string.Empty} {(plot.Personal && !plot.FreeCompany ? "private" : !plot.Personal && plot.FreeCompany ? "Free Company" : string.Empty)} plots".Replace("  ", " ", StringComparison.Ordinal).Trim();
+            if (pace.Ratio <= 0.6)
+            {
+                conditions.Add($"Bidding on {kind} on {plot.World} is well below what their history expects by now ({pace.Plots} plots).");
+            }
+            else if (pace.Ratio >= 1.6)
+            {
+                conditions.Add($"Bidding on {kind} on {plot.World} is well above what their history expects by now ({pace.Plots} plots).");
+            }
+        }
+
+        if (others?.Supply is { Applied: true } adjusted)
+        {
+            notes.Add(adjusted.Reason);
+        }
+
         return new PlotOutlook
         {
             Count = count,
@@ -164,7 +194,22 @@ public sealed record PlotOutlook
             Basis = basis,
             BasisCount = basisCount,
             Notes = notes,
+            Supply = picture,
+            Conditions = conditions,
         };
+    }
+
+    private static List<string> Describe(IReadOnlyList<SupplyCondition> conditions, SupplyPicture p, PlotTraits plot)
+    {
+        var size = plot.Size?.ToString().ToLowerInvariant() ?? "this size";
+        var buyers = (plot.Personal, plot.FreeCompany) switch { (true, false) => "private buyers", (false, true) => "Free Companies", _ => "these buyers" };
+        return conditions.Select(c => c switch
+        {
+            SupplyCondition.HighAvailability => string.Create(CultureInfo.InvariantCulture, $"Unusually many plots are open on {plot.World} this period ({p.OpenOnWorld}, usually about {p.UsualOpenOnWorld:0}), which tends to spread bidders out."),
+            SupplyCondition.LowAvailability => string.Create(CultureInfo.InvariantCulture, $"Unusually few plots are open on {plot.World} this period ({p.OpenOnWorld}, usually about {p.UsualOpenOnWorld:0}), which tends to concentrate bidders."),
+            SupplyCondition.ScarceCategory => string.Create(CultureInfo.InvariantCulture, $"This is the only {size} plot open to {buyers} on {plot.World} this period (usually about {p.UsualComparable:0.#} others)."),
+            _ => string.Create(CultureInfo.InvariantCulture, $"{p.Comparable} other {size} plots are open to {buyers} on {plot.World} this period (usually about {p.UsualComparable:0.#})."),
+        }).ToList();
     }
 
     private static (string Basis, string? Count, List<string> Notes) Explain(ProjectedEntries? p, CountFreshness freshness, TimeSpan? age)
@@ -280,6 +325,7 @@ public sealed record PlotOutlook
                 BiddingTrend.LateSurgeExpected => "Similar properties historically receive a significant share of their entries in the final day or two, so expect the count to climb late.",
                 BiddingTrend.Accelerating => "Entries are arriving faster than usual for this point in the lottery, so the final count may land toward the top of the range.",
                 BiddingTrend.SlowerThanExpected => "Entries are arriving more slowly than usual for this point in the lottery, so the final count may land toward the bottom of the range.",
+                _ when Conditions.Count > 0 => Conditions[0],
                 _ when Count.Reported is null => "This period's entry count hasn't been seen yet, so the projection comes from past lotteries alone.",
                 _ when OthersAtClose?.History is not { Confidence: >= 0.3 } => "There is little history for plots like this, so the range is wide. It narrows as more counts come in.",
                 _ => Basis,

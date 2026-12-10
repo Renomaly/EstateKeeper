@@ -97,7 +97,8 @@ public static class Backtester
                 && clock.CycleFrom(o.CycleStart).ResultsStartAt <= at
                 && (!resultsSeen.Contains(o.Key) || resultsSeenBy.Contains(o.Key)))
             .ToList();
-        return new LotteryHistoryData { Observations = observations, Outcomes = outcomes, Predictions = [] };
+        var supply = (data.Supply ?? []).Where(c => c.ObservedAt <= at).ToList();
+        return new LotteryHistoryData { Observations = observations, Outcomes = outcomes, Predictions = [], Supply = supply };
     }
 
     /// <summary>Replays every lottery whose results have started by <paramref name="now"/> (or only <paramref name="cycles"/>).</summary>

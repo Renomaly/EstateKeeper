@@ -374,6 +374,12 @@ internal sealed class LivePlotService : IDisposable
             plugin.Store.History.RefreshOutcomes(plugin.Store.Clock, now);
         }
 
+        // A full download shows every lottery plot open on the world this period: the period's housing supply.
+        if (SupplyCensus.From(world.World, plugin.Worlds.DataCenterOf(world.World), world.Plots, plugin.Store.Clock, now) is { } census)
+        {
+            plugin.Store.History.RecordCensus(census);
+        }
+
         pending.AddRange(world.Plots);
         Flush(now);
     }

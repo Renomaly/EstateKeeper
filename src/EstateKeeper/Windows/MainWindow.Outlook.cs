@@ -266,6 +266,11 @@ internal sealed partial class MainWindow
                 Row("Bidding trend", PlotOutlook.Label(o.Trend), TrendColour(o.Trend), TrendMeaning(o.Trend), TrendIcon(o.Trend));
                 Row("Prediction confidence", PlotOutlook.Label(o.Confidence.Level), ConfidenceColour(o.Confidence.Level), string.Join("\n", o.Confidence.Reasons));
                 Row("Based on", o.BasisCount ?? "Current lottery activity", Theme.Text, o.Basis + (o.Notes.Count > 0 ? "\n" + string.Join("\n", o.Notes) : string.Empty));
+                Row("Comparable plots open", o.SupplyText, Theme.Text,
+                    o.Supply is { Known: true }
+                        ? "Other lottery plots on this world this period that compete for the same bidders: same size, open to the same buyers."
+                            + (o.Supply.UsualComparable is null ? string.Empty : "\n\"Usually\" is the middle of past periods EstateKeeper has full data for.")
+                        : "EstateKeeper only counts what's on offer from a full download of the world (your watched worlds). Plots it hasn't seen are never assumed to be unavailable.");
             }
 
             Row("Last reported", o.AgoText + (stale ? " (may be out of date)" : string.Empty), stale ? Theme.Results : Theme.Muted);
@@ -436,6 +441,18 @@ internal sealed partial class MainWindow
                 ? $"Range width checked against {measured.Lotteries} finished lotteries at this stage of the lottery."
                 : "Not enough finished lotteries yet to check range widths at this stage; ranges use the model's own spread.");
         }
+
+        var model = plugin.Store.Projection(DateTimeOffset.UtcNow);
+        foreach (var condition in o.Conditions)
+        {
+            ImGui.TextColored(Theme.Muted, condition);
+        }
+
+        ImGui.TextColored(Theme.Muted, o.OthersAtClose?.Supply is { Applied: true } supply
+            ? $"Housing supply: {supply.Reason} (x{supply.Factor:0.00} on what history expects)."
+            : model.UsesSupply
+                ? $"Housing supply: no adjustment. {o.OthersAtClose?.Supply?.Reason}"
+                : "Housing supply: not used yet. It's only switched on once finished lotteries show it makes projections better.");
 
         ImGui.TextColored(Theme.Muted, "Confidence:");
         foreach (var reason in o.Confidence.Reasons)

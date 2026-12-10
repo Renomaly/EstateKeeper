@@ -165,7 +165,8 @@ public static class Evaluator
         ArgumentNullException.ThrowIfNull(clock);
         options ??= new BacktestOptions();
         var current = new CurrentModel();
-        var models = new List<IForecastModel> { current };
+        var withSupply = new CurrentModel(PredictionSettings.Default with { UseSupply = true }, PredictionPerformance.WithSupply);
+        var models = new List<IForecastModel> { current, withSupply };
         models.AddRange(Baselines);
 
         var replay = Backtester.Run(data, clock, models, now, options);
@@ -196,6 +197,8 @@ public static class Evaluator
         }
 
         var comparisons = Baselines.Select(b => Backtester.Compare(evaluation, current.Name, b.Name, options.MinCyclesForComparison)).ToList();
+        comparisons.Add(Backtester.Compare(evaluation, withSupply.Name, current.Name, options.MinCyclesForComparison));
+        limitations.Add("Supply: " + PredictionPerformance.CompareSupply(evaluation, current.Name).Note);
         var tuning = split ? Tune(data, clock, now, options, tuningCycles, replay, evaluation) : new TuningResult(false, [], [], null, "Not enough finished lotteries to tune without overfitting; defaults kept.");
 
         return new BacktestReport

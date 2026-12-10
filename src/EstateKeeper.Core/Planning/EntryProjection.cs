@@ -36,6 +36,9 @@ public sealed record ProjectedEntries(int Low, int Likely, int High, bool Learne
     /// <summary>Gets how old the count was, in hours, when the projection was made.</summary>
     public double CountAgeHours { get; init; }
 
+    /// <summary>Gets the housing-supply adjustment applied to what history expects, when one was considered.</summary>
+    public SupplyAdjustment? Supply { get; init; }
+
     /// <summary>Gets the range-width multiplier used (1 unless measured performance calibrated it).</summary>
     public double IntervalScale { get; init; } = 1;
 
@@ -91,6 +94,8 @@ public sealed class EntryProjection
     private readonly Dictionary<(string, ResidentialDistrict, int, int), List<LotteryObservation>> thisPeriod = [];
     private readonly Dictionary<(string, ResidentialDistrict, int, int), int> flaggedThisPeriod = [];
     private readonly PredictionPerformance? performance;
+    private readonly SupplyModel supply;
+    private readonly bool useSupply;
 
     /// <summary>Learns from finished entry periods in <paramref name="history"/>.</summary>
     /// <param name="history">The player's own history.</param>
@@ -106,13 +111,15 @@ public sealed class EntryProjection
         ArgumentNullException.ThrowIfNull(clock);
         if (shared is { Count: > 0 })
         {
-            history = new LotteryHistoryData { Observations = history.Observations, Outcomes = HistoryBundle.Merge(history.Outcomes ?? [], shared), Predictions = history.Predictions };
+            history = new LotteryHistoryData { Observations = history.Observations, Outcomes = HistoryBundle.Merge(history.Outcomes ?? [], shared), Predictions = history.Predictions, Supply = history.Supply };
         }
 
         this.clock = clock;
         this.settings = settings ?? PredictionSettings.Default;
         demand = new DemandModel(history, clock, now, settings);
         growth = new GrowthModel(history, clock, now, demand, settings);
+        supply = new SupplyModel(history, clock, now, demand, this.settings);
+        useSupply = this.settings.UseSupply || this.performance is { SupplyHelps: true };
         current = clock.CycleAt(now);
         foreach (var o in (history.Observations ?? []).Where(o => o.IsUsable && o.Phase == ObservedPhase.Entry && o.CycleStart.ToUniversalTime() == current.EntryStartsAt.ToUniversalTime()).OrderBy(o => o.ObservedAt))
         {
@@ -151,6 +158,35 @@ public sealed class EntryProjection
     /// <summary>Gets a value indicating whether any growth has been learned from logged periods.</summary>
     public bool HasLearned => growth.HasLearned;
 
+    /// <summary>Gets the housing-supply model.</summary>
+    public SupplyModel Supply => supply;
+
+    /// <summary>Gets a value indicating whether supply adjustments are applied (only once backtesting shows they help).</summary>
+    public bool UsesSupply => useSupply;
+
+    /// <summary>Gets what history expects for a plot, adjusted for this period's housing supply when that is switched on.</summary>
+    private (DemandEstimate? Estimate, SupplyAdjustment? Adjustment) HistoryFor(PlotTraits? plot)
+    {
+        if (plot is null || demand.Estimate(plot) is not { } past)
+        {
+            return (null, null);
+        }
+
+        if (!useSupply)
+        {
+            return (past, null);
+        }
+
+        var adjustment = supply.Adjust(plot);
+        if (!adjustment.Applied)
+        {
+            return (past, adjustment);
+        }
+
+        double Shift(double v) => ((v + 1) * adjustment.Factor) - 1;
+        return (past with { Typical = Shift(past.Typical), Low = Math.Max(0, Shift(past.Low)), High = Shift(past.High) }, adjustment);
+    }
+
     /// <summary>Gets the growth model.</summary>
     public GrowthModel Growth => growth;
 
@@ -168,7 +204,7 @@ public sealed class EntryProjection
         var seen = Math.Clamp(Math.Min(seenProgress ?? progress, progress), 0, 1);
         var hoursSeen = (1 - seen) * growth.PeriodHours;
         var ageHours = (progress - seen) * growth.PeriodHours;
-        var history = plot is null ? null : demand.Estimate(plot);
+        var (history, adjustment) = HistoryFor(plot);
         var band = plot is null ? Popularity.Unknown : demand.PopularityOf(plot);
         var point = growth.At(hoursSeen, plot, band);
         var learnedGrowth = point.Deepest is not null;
@@ -190,6 +226,7 @@ public sealed class EntryProjection
                 HoursLeft = hoursLeft,
                 CountAgeHours = ageHours,
                 IntervalScale = scale,
+                Supply = adjustment,
             };
         }
 
@@ -388,7 +425,8 @@ public sealed class EntryProjection
     public ProjectedEntries? ProjectUnknown(PlotTraits plot, DateTimeOffset? now = null)
     {
         ArgumentNullException.ThrowIfNull(plot);
-        if (demand.Estimate(plot) is not { } past)
+        var (estimate, adjustment) = HistoryFor(plot);
+        if (estimate is not { } past)
         {
             return null;
         }
@@ -403,6 +441,7 @@ public sealed class EntryProjection
             CurrentWeight = 0,
             History = past,
             CountKnown = false,
+            Supply = adjustment,
             HoursLeft = now is { } at ? Math.Clamp((current.ResultsStartAt - at).TotalHours, 0, growth.PeriodHours) : growth.PeriodHours,
         };
     }
@@ -468,6 +507,46 @@ public sealed class EntryProjection
         var expectedNow = past is null ? (double?)null : past.Typical * s2;
         var behind = expectedNow is { } en && (c2 + 1.0) / (en + 1.0) <= 0.5 && en - c2 >= 3;
         return behind || (pace <= 0.6 && expectedGain - gain >= 2) ? BiddingTrend.SlowerThanExpected : BiddingTrend.Steady;
+    }
+
+    /// <summary>
+    /// Compares bidding so far this period on plots comparable to <paramref name="plot"/> (same world and size, a shared
+    /// buyer pool, recent counts, plots with history) with what their history expects by now. Returns the ratio of
+    /// counts to expected (below 1 = quieter than usual) and how many plots it covers, or null with fewer than 5.
+    /// </summary>
+    public (double Ratio, int Plots)? SegmentPace(PlotTraits plot, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(plot);
+        if (now < current.EntryStartsAt || now >= current.ResultsStartAt)
+        {
+            return null;
+        }
+
+        var world = plot.World.Trim().ToUpperInvariant();
+        double seen = 0, expected = 0;
+        var plots = 0;
+        foreach (var (key, list) in thisPeriod)
+        {
+            var latest = list[^1];
+            if (key.Item1 != world || latest.Size != plot.Size || now - latest.ObservedAt > TimeSpan.FromHours(6)
+                || !((plot.Personal && latest.Personal == true) || (plot.FreeCompany && latest.FreeCompany == true)))
+            {
+                continue;
+            }
+
+            var traits = new PlotTraits(latest.World, latest.District, latest.Ward, latest.Plot, latest.Size, latest.Personal ?? false, latest.FreeCompany ?? false, latest.Price);
+            if (demand.Estimate(traits) is not { Confidence: >= 0.3 } past)
+            {
+                continue;
+            }
+
+            var share = growth.At((current.ResultsStartAt - latest.ObservedAt).TotalHours, traits, demand.PopularityOf(traits)).Share;
+            seen += list.Max(o => o.Entries);
+            expected += past.Typical * share;
+            plots++;
+        }
+
+        return plots >= 5 && expected > 0 ? ((seen + 1) / (expected + 1), plots) : null;
     }
 
     /// <summary>Says how this plot's demand has compared, historically, with plots of the same size and buyers.</summary>

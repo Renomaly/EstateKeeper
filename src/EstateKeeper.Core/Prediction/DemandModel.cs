@@ -77,6 +77,30 @@ public sealed record PredictionSettings
 
     /// <summary>Gets a multiplier on the width of projected ranges (on the log scale, around the likely count), for calibration.</summary>
     public double IntervalScale { get; init; } = 1;
+
+    /// <summary>
+    /// Gets a value indicating whether to adjust projections for housing supply (Phase 6). Off by default: it is only
+    /// switched on when backtesting on finished lotteries shows it helps (see PredictionPerformance.SupplyHelps).
+    /// </summary>
+    public bool UseSupply { get; init; }
+
+    /// <summary>Gets the largest factor a supply adjustment may move the history estimate by, either way.</summary>
+    public double SupplyMaxFactor { get; init; } = 1.35;
+
+    /// <summary>Gets how much a plot one size away counts as an alternative (a medium for someone after a large).</summary>
+    public double SupplyNeighbourSize { get; init; } = 0.25;
+
+    /// <summary>Gets the fewest plot-period pairs needed to learn the supply effect.</summary>
+    public int SupplyMinPairs { get; init; } = 20;
+
+    /// <summary>Gets the fewest periods with full supply data needed to learn the supply effect.</summary>
+    public int SupplyMinCycles { get; init; } = 4;
+
+    /// <summary>Gets how strongly the learned supply effect is pulled towards no effect (in units of supply variation).</summary>
+    public double SupplyShrink { get; init; } = 2;
+
+    /// <summary>Gets how clear the learned supply effect must be (estimate over its standard error) before it is used.</summary>
+    public double SupplyMinTStat { get; init; } = 1.5;
 }
 
 /// <summary>The layers of the demand model, from most to least specific.</summary>

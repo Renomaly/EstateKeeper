@@ -1,6 +1,7 @@
 using EstateKeeper.Core.History;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
+using EstateKeeper.Core.Prediction;
 
 namespace EstateKeeper.Core.Evaluation;
 
@@ -33,6 +34,19 @@ public sealed record PerformanceBucket(string Name, int Forecasts, int Lotteries
 /// <param name="Buckets">Results by time left, earliest stage first.</param>
 public sealed record PredictionPerformance(string ModelVersion, DateTimeOffset MeasuredAt, int Lotteries, int Forecasts, IReadOnlyList<PerformanceBucket> Buckets)
 {
+    /// <summary>The name of the supply-adjusted model in backtests.</summary>
+    public const string WithSupply = "with supply";
+
+    /// <summary>
+    /// Gets a value indicating whether housing-supply adjustments measurably improved projections on finished
+    /// lotteries: clearly smaller errors (95% interval across lotteries) and at least 2% lower mean log error.
+    /// Supply adjustments are only switched on when this is true.
+    /// </summary>
+    public bool SupplyHelps { get; init; }
+
+    /// <summary>Gets what the with/without supply comparison found, in plain words.</summary>
+    public string SupplyNote { get; init; } = "Not measured yet.";
+
     /// <summary>Mean log error at or below which projections count as good (about 20% off on average).</summary>
     public const double GoodLogError = 0.2;
 
@@ -61,7 +75,8 @@ public sealed record PredictionPerformance(string ModelVersion, DateTimeOffset M
         ArgumentNullException.ThrowIfNull(data);
         ArgumentNullException.ThrowIfNull(clock);
         var model = new CurrentModel();
-        var replay = Backtester.Run(data, clock, [model], now);
+        var withSupply = new CurrentModel(PredictionSettings.Default with { UseSupply = true }, WithSupply);
+        var replay = Backtester.Run(data, clock, [model, withSupply], now);
         var cases = replay.Cases.Where(c => c.Forecasts.ContainsKey(model.Name)).ToList();
         var buckets = new List<PerformanceBucket>();
         for (var i = 0; i < Stages.Count; i++)
@@ -73,6 +88,29 @@ public sealed record PredictionPerformance(string ModelVersion, DateTimeOffset M
             buckets.Add(new PerformanceBucket(Stages[i], metrics.Count, lotteries, metrics.Coverage, metrics.MeanLogError, scale, metrics.Reliable));
         }
 
-        return new PredictionPerformance(EntryProjection.ModelVersion, now, replay.Cycles.Count, cases.Count, buckets);
+        var (helps, note) = CompareSupply(replay.Cases, model.Name);
+        return new PredictionPerformance(EntryProjection.ModelVersion, now, replay.Cycles.Count, cases.Count, buckets) { SupplyHelps = helps, SupplyNote = note };
+    }
+
+    /// <summary>Compares projections with and without supply adjustments on the same forecasts.</summary>
+    public static (bool Helps, string Note) CompareSupply(IReadOnlyCollection<EvaluationCase> cases, string baseline)
+    {
+        ArgumentNullException.ThrowIfNull(cases);
+        var both = cases.Where(c => c.Forecasts.ContainsKey(baseline) && c.Forecasts.ContainsKey(WithSupply)).ToList();
+        var changed = both.Count(c => c.Forecasts[baseline] != c.Forecasts[WithSupply]);
+        if (changed == 0)
+        {
+            return (false, both.Count == 0
+                ? "No finished lotteries to compare yet; supply adjustments stay off."
+                : "Supply adjustments changed no projections (no clear supply effect in the data, or too little full supply data); they stay off.");
+        }
+
+        var comparison = Backtester.Compare(both, WithSupply, baseline, 5);
+        var without = MetricSet.Of(Backtester.ScoresFor(both, baseline)).MeanLogError ?? 0;
+        var with = MetricSet.Of(Backtester.ScoresFor(both, WithSupply)).MeanLogError ?? 0;
+        var helps = comparison.Verdict == "better" && with <= without * 0.98;
+        var verdict = helps ? "they are switched on" : "they stay off";
+        return (helps, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"With supply vs without on {both.Count} projections from {comparison.Cycles} lotteries ({changed} changed): mean log error {with:0.000} vs {without:0.000}, per-lottery difference in absolute error {comparison.MeanDifference:+0.00;-0.00;0.00} ({comparison.Verdict}); {verdict}."));
     }
 }

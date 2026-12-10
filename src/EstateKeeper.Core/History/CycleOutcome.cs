@@ -169,4 +169,7 @@ public sealed class LotteryHistoryData
 
     /// <summary>Gets or sets projections made, for backtesting.</summary>
     public List<PredictionRecord> Predictions { get; set; } = [];
+
+    /// <summary>Gets or sets which lottery plots were open on each fully downloaded world, per period (housing supply).</summary>
+    public List<SupplyCensus> Supply { get; set; } = [];
 }

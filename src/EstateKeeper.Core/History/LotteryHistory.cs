@@ -103,6 +103,32 @@ public sealed class LotteryHistory
         return report;
     }
 
+    /// <summary>
+    /// Keeps a full world download's open lottery plots as that period's housing supply. One census per world and
+    /// period. Plots don't open during a period, but won plots can drop off the list during results, so a later
+    /// download only replaces an earlier one when it lists more plots.
+    /// </summary>
+    public bool RecordCensus(SupplyCensus census)
+    {
+        ArgumentNullException.ThrowIfNull(census);
+        Data.Supply ??= [];
+        var existing = Data.Supply.FirstOrDefault(c => c.World.Equals(census.World, StringComparison.OrdinalIgnoreCase) && c.CycleStart == census.CycleStart);
+        if (existing is not null && existing.Plots.Count >= census.Plots.Count)
+        {
+            return false;
+        }
+
+        if (existing is not null)
+        {
+            Data.Supply.Remove(existing);
+        }
+
+        Data.Supply.Add(census);
+        Data.Supply.RemoveAll(c => census.ObservedAt - c.CycleStart > KeepOutcomes);
+        Version++;
+        return true;
+    }
+
     /// <summary>Re-derives every outcome, for example after a schedule change or migration.</summary>
     public void RefreshOutcomes(LotteryClock clock, DateTimeOffset now)
     {
