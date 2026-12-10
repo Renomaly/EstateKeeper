@@ -78,6 +78,15 @@ Settings and tracked data stay on your computer, in Dalamud's plugin config fold
 
 Cycles are 9 days: 5 days of entry, then 4 days of results, switching at 14:59 UTC. The clock counts from a known entry period (21 Aug 2026) and can be corrected from live data if the schedule ever shifts.
 
+## Credits
+
+- Live plot availability and lottery entry counts come from [PaissaDB](https://zhu.codes/paissa), run by zhu.exe.
+- The game Timers window offsets are based on [LlamaLibrary](https://github.com/nt153133/__LlamaLibrary)'s AgentContentsInfo (MIT licence, Copyright (c) 2022 nt153133).
+- Built on [Dalamud](https://github.com/goatcorp/Dalamud) and [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs).
+- Optional travel to plots uses [Lifestream](https://github.com/NightmareXIV/Lifestream) when it's installed.
+
 ## Licence
 
-[MIT](LICENSE).
+EstateKeeper's code is [MIT](LICENSE).
+
+FINAL FANTASY XIV © SQUARE ENIX CO., LTD. All rights reserved. The district images are from FINAL FANTASY XIV. EstateKeeper is an unofficial fan-made tool and is not affiliated with or endorsed by Square Enix.
