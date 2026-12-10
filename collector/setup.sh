@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up (or updates) the EstateKeeper collector on a fresh Ubuntu 24.04 server. Run as root: sudo bash setup.sh
+# Sets up (or updates) the EstateKeeper collector on a fresh Ubuntu 24.04 or Oracle Linux 9 server. Run as root: sudo bash setup.sh
 # Safe to run again: it pulls the latest source, rebuilds, and restarts. Pass --tokens to replace the saved tokens.
 set -euo pipefail
 
@@ -14,14 +14,21 @@ GIT_EMAIL="216412033+Renomaly@users.noreply.github.com"
 [[ $EUID -eq 0 ]] || { echo "Run this as root: sudo bash setup.sh" >&2; exit 1; }
 
 echo "==> Installing packages"
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq git curl ca-certificates gzip libicu74 >/dev/null || apt-get install -y -qq git curl ca-certificates gzip >/dev/null
+if command -v apt-get >/dev/null; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -qq
+  apt-get install -y -qq git curl ca-certificates gzip sudo >/dev/null
+elif command -v dnf >/dev/null; then
+  # Oracle Linux / RHEL family (Oracle Cloud's default image).
+  dnf install -y -q git curl ca-certificates gzip sudo tar findutils >/dev/null
+else
+  echo "Unsupported system: needs Ubuntu/Debian (apt) or Oracle Linux/RHEL (dnf)." >&2; exit 1
+fi
 
 # Small servers run out of memory building .NET; add 1 GB of swap if there is less than 2 GB of RAM and no swap.
 if [[ $(awk '/MemTotal/ {print $2}' /proc/meminfo) -lt 2000000 && $(swapon --show | wc -l) -eq 0 ]]; then
   echo "==> Adding 1 GB swap"
-  fallocate -l 1G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
+  dd if=/dev/zero of=/swapfile bs=1M count=1024 status=none && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
   grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 
