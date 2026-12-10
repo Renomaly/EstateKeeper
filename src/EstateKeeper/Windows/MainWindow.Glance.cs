@@ -20,6 +20,9 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
+    /// <summary>The focus key of the Overview's "Needs your attention" section.</summary>
+    private const string AttentionKey = "section:attention";
+
     /// <summary>One thing the player needs to do: what, where, by when, and where clicking it leads.</summary>
     private sealed record AttentionRow(
         FontAwesomeIcon Icon,
