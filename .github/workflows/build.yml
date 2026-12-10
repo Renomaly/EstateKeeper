@@ -53,11 +53,16 @@ jobs:
         # Every build gets a higher version so Dalamud picks it up as an update.
         # Uses the run number, but never less than one above the newest version already
         # listed, so a recreated repository (run numbers back at 1) still moves forward.
+        # Reads the list through the API: raw.githubusercontent.com caches for minutes, so two quick builds could get
+        # the same version.
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $build = [int]'${{ github.run_number }}'
           try {
-            $list = Invoke-RestMethod https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/pluginmaster.json
+            $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github.raw+json' }
+            $list = Invoke-RestMethod -Headers $headers https://api.github.com/repos/Renomaly/Renomaly-Plugins/contents/pluginmaster.json
             $entry = @($list) | Where-Object { $_.InternalName -eq 'EstateKeeper' } | Select-Object -First 1
             $listed = @($entry.AssemblyVersion, $entry.TestingAssemblyVersion) | Where-Object { $_ } | ForEach-Object { ([version]$_).Revision }
             $newest = ($listed | Measure-Object -Maximum).Maximum
