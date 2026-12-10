@@ -264,24 +264,26 @@ internal sealed partial class MainWindow
     private static List<string> RelocationWarnings(RelocationPlan plan, RelocationCost cost, Estate? estate)
     {
         var warnings = new List<string>();
-        if (cost.IndoorOver > 0)
+        if (cost.IndoorOver > 0 || cost.OutdoorOver > 0)
         {
-            warnings.Add($"{cost.IndoorOver} indoor furnishings over the {RelocationMath.IndoorCarried} that move with the house.");
+            warnings.Add($"The move can't finish until the house and its storeroom hold at most {RelocationMath.IndoorCarried} indoor and {RelocationMath.OutdoorCarried} outdoor furnishings "
+                + $"({cost.IndoorOver} indoor and {cost.OutdoorOver} outdoor too many). Chocobo stables and aetherytes don't count.");
         }
 
-        if (cost.OutdoorOver > 0)
+        var limit = RelocationMath.StoreroomLimit(plan.TargetSize);
+        if (plan.TargetSize < plan.FromSize && (plan.IndoorItems > limit.Indoor || plan.OutdoorItems > limit.Outdoor))
         {
-            warnings.Add($"{cost.OutdoorOver} outdoor furnishings over the {RelocationMath.OutdoorCarried} that move with the house.");
+            warnings.Add($"A {plan.TargetSize} house's storeroom normally holds {limit.Indoor} indoor and {limit.Outdoor} outdoor items. Everything moves, but you can't store more until you're back under that.");
         }
 
         if (cost.SizeChanges)
         {
-            warnings.Add($"The house changes size ({plan.FromSize} to {plan.TargetSize}): its exterior and layout won't carry over as they are.");
+            warnings.Add($"The house changes size ({plan.FromSize} to {plan.TargetSize}): standard exterior fixtures change to suit the new plot, unique ones carry over, and interior fixtures on floors the new house doesn't have are removed.");
         }
 
         if (estate?.Kind == EstateKind.FreeCompanyHouse)
         {
-            warnings.Add("A Free Company house can only move to a plot open to Free Companies.");
+            warnings.Add("A Free Company house can only move to a plot open to Free Companies, by a member with permission to buy and relinquish land.");
         }
 
         return warnings;

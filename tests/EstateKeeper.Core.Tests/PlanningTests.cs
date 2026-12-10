@@ -180,4 +180,14 @@ public class PlanningTests
         Assert.Equal(0, cost.OutdoorOver);
         Assert.True(cost.SizeChanges);
     }
+
+    [Fact]
+    public void ARefundBiggerThanTheNewPlotIsNotPaidOut()
+    {
+        var cost = RelocationMath.Cost(new RelocationPlan { FromSize = PlotSize.Large, FromPrice = 50_000_000, TargetSize = PlotSize.Small, TargetPrice = 3_000_000 });
+        Assert.Equal(7_500_000, cost.Refund);
+        Assert.Equal(0, cost.NetCost);
+        Assert.Equal((200, 20), RelocationMath.StoreroomLimit(PlotSize.Small));
+        Assert.Equal((400, 40), RelocationMath.StoreroomLimit(PlotSize.Large));
+    }
 }
