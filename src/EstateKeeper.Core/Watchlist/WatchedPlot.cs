@@ -2,6 +2,22 @@ using EstateKeeper.Core.Housing;
 
 namespace EstateKeeper.Core.Watchlist;
 
+/// <summary>How the Watchlist is sorted.</summary>
+public enum WatchlistSort
+{
+    /// <summary>Favourites first, then would-like, then backups.</summary>
+    Preference,
+
+    /// <summary>Best estimated winning chance first.</summary>
+    WinningChance,
+
+    /// <summary>Cheapest first.</summary>
+    Price,
+
+    /// <summary>Fewest expected competing entries first.</summary>
+    Competition,
+}
+
 /// <summary>How much the player wants a watched plot.</summary>
 public enum PlotWant
 {
