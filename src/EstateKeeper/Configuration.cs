@@ -87,8 +87,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the player's own order of Overview sections, or null to arrange them for the player's situation.</summary>
     public List<Core.Dashboard.DashboardSection>? DashboardOrder { get; set; }
 
-    /// <summary>Gets or sets Overview sections the player has hidden.</summary>
+    /// <summary>Gets or sets Overview sections hidden with an older version; turned into <see cref="DashboardChoices"/> on first use.</summary>
     public List<Core.Dashboard.DashboardSection>? HiddenDashboard { get; set; }
+
+    /// <summary>Gets or sets the Overview sections the player chose to show or hide, or null for the defaults.</summary>
+    public Dictionary<Core.Dashboard.DashboardSection, bool>? DashboardChoices { get; set; }
 
     public List<string>? SeenChanges { get; set; }
 

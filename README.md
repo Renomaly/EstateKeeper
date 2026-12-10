@@ -12,7 +12,7 @@ Status: in development. Stable is Release 3; everything below marked *(testing)*
 
 ### Dashboard and navigation
 - `/estate` opens the main window: Overview, Lottery, Plots, Estates, Housing Planner and Schedule tabs. `/estate config` opens settings.
-- Overview dashboard: what needs attention, your entries with deposits and odds, watchlist, housing goals, estates and the best plots for your goals. It puts owners' houses or hunters' plots first, and Customize hides or reorders sections.
+- Overview dashboard that answers three questions at a glance: what needs your attention (with deadlines), progress towards your housing goals, and the best opportunity for you *(testing)*. Owners also see their estates. Entries, watchlist, best plots and characters can be added with Customize, which also reorders sections. Everything on it clicks through to the entry, estate, goal or plot it's about *(testing)*.
 - What's new window after an update, and a full changelog in Settings.
 
 ### Lottery

@@ -23,6 +23,9 @@ public enum DashboardSection
 
     /// <summary>Tracked characters.</summary>
     Characters,
+
+    /// <summary>The single best open plot for the player, with one reason why.</summary>
+    Opportunity,
 }
 
 /// <summary>What the dashboard knows about the player, to put what matters most to them first.</summary>
@@ -37,39 +40,64 @@ public static class DashboardLayout
     /// <summary>Gets the sections that sit side by side in pairs rather than across the full width.</summary>
     public static IReadOnlySet<DashboardSection> HalfWidth { get; } = new HashSet<DashboardSection>
     {
-        DashboardSection.Estates, DashboardSection.Plots, DashboardSection.Watchlist, DashboardSection.Goals,
+        DashboardSection.Estates, DashboardSection.Plots, DashboardSection.Watchlist,
     };
 
     /// <summary>
-    /// Gets the order that suits the player: owners who aren't house hunting see their houses first;
-    /// house hunters see entries, plots and odds first. What needs attention always comes first.
+    /// Gets the order that suits the player. The Overview answers three questions first: is there anything to do
+    /// (Attention), am I making progress (Goals) and is anything worth a look (Opportunity). Owners who aren't house
+    /// hunting see their houses before goals; house hunters see goals and the best opportunity first.
     /// </summary>
     public static IReadOnlyList<DashboardSection> Suggested(DashboardSituation situation)
     {
         ArgumentNullException.ThrowIfNull(situation);
-        if (situation.OwnsHouse && !situation.HasHouseGoal && !situation.HasEntries)
+        if (IsSettledOwner(situation))
         {
-            return [DashboardSection.Attention, DashboardSection.Estates, DashboardSection.Goals, DashboardSection.Entries, DashboardSection.Watchlist, DashboardSection.Plots, DashboardSection.Characters];
+            return [DashboardSection.Attention, DashboardSection.Estates, DashboardSection.Goals, DashboardSection.Opportunity, DashboardSection.Entries, DashboardSection.Watchlist, DashboardSection.Plots, DashboardSection.Characters];
         }
 
         if (situation.OwnsHouse)
         {
-            return [DashboardSection.Attention, DashboardSection.Entries, DashboardSection.Estates, DashboardSection.Goals, DashboardSection.Plots, DashboardSection.Watchlist, DashboardSection.Characters];
+            return [DashboardSection.Attention, DashboardSection.Goals, DashboardSection.Opportunity, DashboardSection.Estates, DashboardSection.Entries, DashboardSection.Plots, DashboardSection.Watchlist, DashboardSection.Characters];
         }
 
-        return [DashboardSection.Attention, DashboardSection.Entries, DashboardSection.Plots, DashboardSection.Watchlist, DashboardSection.Goals, DashboardSection.Estates, DashboardSection.Characters];
+        return [DashboardSection.Attention, DashboardSection.Goals, DashboardSection.Opportunity, DashboardSection.Entries, DashboardSection.Plots, DashboardSection.Watchlist, DashboardSection.Estates, DashboardSection.Characters];
     }
 
     /// <summary>
-    /// Gets the sections to draw: the player's own order when they set one (with any sections added since then
-    /// placed where the suggestion puts them), otherwise the suggested order; hidden sections left out.
+    /// Gets whether a section shows before the player chooses: only what answers the three questions, so the Overview
+    /// is useful in ten seconds. Owners also see their estates; owners who aren't house hunting don't get an opportunity.
+    /// Everything else stays available in Customize.
     /// </summary>
-    public static IReadOnlyList<DashboardSection> Resolve(DashboardSituation situation, IReadOnlyList<DashboardSection>? custom, IEnumerable<DashboardSection> hidden)
+    public static bool ShownByDefault(DashboardSituation situation, DashboardSection section)
     {
-        ArgumentNullException.ThrowIfNull(hidden);
-        var hide = hidden.ToHashSet();
-        return Full(situation, custom).Where(s => !hide.Contains(s)).ToList();
+        ArgumentNullException.ThrowIfNull(situation);
+        return section switch
+        {
+            DashboardSection.Attention or DashboardSection.Goals => true,
+            DashboardSection.Opportunity => !IsSettledOwner(situation),
+            DashboardSection.Estates => situation.OwnsHouse,
+            _ => false,
+        };
     }
+
+    /// <summary>Gets whether a section shows: the player's own choice when they made one, otherwise the default.</summary>
+    public static bool IsShown(DashboardSituation situation, DashboardSection section, IReadOnlyDictionary<DashboardSection, bool>? choices) =>
+        choices is not null && choices.TryGetValue(section, out var shown) ? shown : ShownByDefault(situation, section);
+
+    /// <summary>
+    /// Gets the sections to draw: the player's own order when they set one (with any sections added since then
+    /// placed where the suggestion puts them), otherwise the suggested order; sections that aren't shown left out.
+    /// </summary>
+    public static IReadOnlyList<DashboardSection> Resolve(DashboardSituation situation, IReadOnlyList<DashboardSection>? custom, IReadOnlyDictionary<DashboardSection, bool>? choices) =>
+        Full(situation, custom).Where(s => IsShown(situation, s, choices)).ToList();
+
+    /// <summary>Turns the old list of hidden sections into choices: each was hidden on purpose.</summary>
+    public static Dictionary<DashboardSection, bool> ChoicesFromHidden(IEnumerable<DashboardSection>? hidden) =>
+        (hidden ?? []).Where(Enum.IsDefined).Distinct().ToDictionary(s => s, _ => false);
+
+    private static bool IsSettledOwner(DashboardSituation situation) =>
+        situation.OwnsHouse && !situation.HasHouseGoal && !situation.HasEntries;
 
     /// <summary>Gets every section in display order, hidden ones included.</summary>
     public static List<DashboardSection> Full(DashboardSituation situation, IReadOnlyList<DashboardSection>? custom)

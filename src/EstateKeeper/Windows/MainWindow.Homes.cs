@@ -213,58 +213,6 @@ internal sealed partial class MainWindow
         return days >= 40 ? Theme.Danger : days >= 30 ? Theme.Results : Theme.Entry;
     }
 
-    /// <summary>Estates and chores that need attention, for the Overview.</summary>
-    private void DrawEstateAttention(DateTimeOffset now)
-    {
-        foreach (var estate in plugin.Store.Estates.All.Where(e => e.CanBeDemolished && (now - e.LastVisitAt).TotalDays >= EstateBook.WarningDays[0]))
-        {
-            var row = RowStart();
-            var color = DemolitionColor(estate, now);
-            Widgets.IconTile(FontAwesomeIcon.Home, color);
-            ImGui.SameLine();
-            ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, "Visit your house");
-            ImGui.TextColored(Theme.Muted, $"{estate.Label} · last visit {AlertMessages.Ago(now - estate.LastVisitAt)}");
-            ImGui.EndGroup();
-            var when = estate.DemolitionAt > now ? $"{AlertMessages.Duration(estate.DemolitionAt - now)} left" : "Overdue";
-            Widgets.SameLineRight(ImGui.CalcTextSize(when).X);
-            ImGui.TextColored(color, when);
-            if (RowClicked(row, "Open this estate in the Estates tab"))
-            {
-                Navigate(NavTarget.Estate(estate.Id));
-            }
-
-            ImGuiHelpers.ScaledDummy(2f);
-        }
-
-        foreach (var estate in plugin.Store.Estates.All)
-        {
-            foreach (var chore in estate.Chores.Where(c => c.Remind && c.IsDue(now)))
-            {
-                var row = RowStart();
-                Widgets.IconTile(FontAwesomeIcon.Tasks, Theme.Results);
-                ImGui.SameLine();
-                ImGui.BeginGroup();
-                ImGui.TextColored(Theme.Text, chore.Title);
-                ImGui.TextColored(Theme.Muted, estate.Label);
-                ImGui.EndGroup();
-                Widgets.SameLineRight(ImGui.CalcTextSize("Done").X + (ImGui.GetStyle().FramePadding.X * 2));
-                if (ImGui.SmallButton($"Done##ov-{chore.Id}"))
-                {
-                    chore.LastDoneAt = now;
-                    plugin.Store.Save();
-                }
-
-                if (RowClicked(row, "Open this estate in the Estates tab"))
-                {
-                    Navigate(NavTarget.Estate(estate.Id));
-                }
-
-                ImGuiHelpers.ScaledDummy(2f);
-            }
-        }
-    }
-
     /// <summary>Gets how many estate items need attention.</summary>
     private int EstateAttentionCount(DateTimeOffset now) =>
         plugin.Store.Estates.All.Count(e => e.CanBeDemolished && (now - e.LastVisitAt).TotalDays >= EstateBook.WarningDays[0])

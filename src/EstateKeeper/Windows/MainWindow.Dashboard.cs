@@ -27,7 +27,7 @@ internal sealed partial class MainWindow
 
         var situation = Situation(now);
         var config = plugin.Configuration;
-        var sections = DashboardLayout.Resolve(situation, config.DashboardOrder, config.HiddenDashboard ?? []);
+        var sections = DashboardLayout.Resolve(situation, config.DashboardOrder, DashboardChoices());
 
         // A small "Customize" link above the first section.
         var customize = "Customize";
@@ -61,8 +61,26 @@ internal sealed partial class MainWindow
                 DrawFullSection(section, now, state);
             }
 
+
             ImGuiHelpers.ScaledDummy(6f);
         }
+    }
+
+    /// <summary>
+    /// Gets the player's own show/hide choices, or null for the defaults. A list hidden with an older version is
+    /// kept as choices, so sections hidden on purpose stay hidden.
+    /// </summary>
+    private Dictionary<DashboardSection, bool>? DashboardChoices()
+    {
+        var config = plugin.Configuration;
+        if (config.HiddenDashboard is { Count: > 0 } hidden && config.DashboardChoices is null)
+        {
+            config.DashboardChoices = DashboardLayout.ChoicesFromHidden(hidden);
+            config.HiddenDashboard = null;
+            plugin.SaveConfiguration();
+        }
+
+        return config.DashboardChoices;
     }
 
     private DashboardSituation Situation(DateTimeOffset now) => new(
@@ -79,7 +97,7 @@ internal sealed partial class MainWindow
         }
 
         var config = plugin.Configuration;
-        var hidden = config.HiddenDashboard ??= [];
+        var choices = DashboardChoices();
         var auto = config.DashboardOrder is null;
         ImGui.TextColored(Theme.Text, "Overview sections");
         if (ImGui.Checkbox("Arrange for my situation", ref auto))
@@ -97,16 +115,17 @@ internal sealed partial class MainWindow
         var order = DashboardLayout.Full(situation, config.DashboardOrder);
         foreach (var section in order)
         {
-            var shown = !hidden.Contains(section);
+            var shown = DashboardLayout.IsShown(situation, section, choices);
             if (ImGui.Checkbox($"{SectionName(section)}##show-{section}", ref shown))
             {
-                hidden.RemoveAll(s => s == section);
-                if (!shown)
-                {
-                    hidden.Add(section);
-                }
-
+                choices = config.DashboardChoices ??= [];
+                choices[section] = shown;
                 plugin.SaveConfiguration();
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(DashboardLayout.ShownByDefault(situation, section) ? "Shown by default" : "Hidden by default. Tick to add it to your Overview.");
             }
 
             ImGui.SameLine(170 * ImGuiHelpers.GlobalScale);
@@ -128,14 +147,15 @@ internal sealed partial class MainWindow
         if (ImGui.SmallButton("Reset"))
         {
             config.DashboardOrder = null;
-            hidden.Clear();
+            config.DashboardChoices = null;
             plugin.SaveConfiguration();
         }
     }
 
     private static string SectionName(DashboardSection section) => section switch
     {
-        DashboardSection.Attention => "Needs attention",
+        DashboardSection.Attention => "Needs your attention",
+        DashboardSection.Opportunity => "Best opportunity for you",
         DashboardSection.Entries => "Active lottery entries",
         DashboardSection.Estates => "Your estates",
         DashboardSection.Plots => "Best plots for you",
@@ -149,6 +169,8 @@ internal sealed partial class MainWindow
         switch (section)
         {
             case DashboardSection.Attention: DrawAttention(now); break;
+            case DashboardSection.Goals: DrawGoals(); break;
+            case DashboardSection.Opportunity: DrawBestOpportunity(now, state); break;
             case DashboardSection.Entries: DrawActiveEntries(now, state); break;
             default: DrawCharacterFooter(now); break;
         }
@@ -174,7 +196,6 @@ internal sealed partial class MainWindow
     private (float Rows, Action Body) HalfCard(DashboardSection section, DateTimeOffset now, LotteryState state) => section switch
     {
         DashboardSection.Watchlist => WatchlistCard(now),
-        DashboardSection.Goals => GoalsCard(),
         DashboardSection.Estates => EstatesCard(now),
         _ => PlotsCard(now, state),
     };
@@ -207,38 +228,6 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Muted, count);
         }
     }
-
-    private void DrawAttention(DateTimeOffset now)
-    {
-        var actions = plugin.Store.Entries.ActionItems(now);
-        if (actions.Count == 0 && EstateAttentionCount(now) == 0)
-        {
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(Theme.Entry, FontAwesomeIcon.CheckCircle.ToIconString());
-            }
-
-            ImGui.SameLine();
-            ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, "You're all caught up");
-            ImGui.TextColored(Theme.Muted, "No results, refunds or deadlines need attention.");
-            ImGui.EndGroup();
-            return;
-        }
-
-        var focused = BeginFocus(AttentionKey);
-        Widgets.Eyebrow("Needs attention");
-        foreach (var action in actions)
-        {
-            DrawActionRow(action, now);
-        }
-
-        DrawEstateAttention(now);
-        EndFocus(focused);
-    }
-
-    /// <summary>The focus key of the Overview's "Needs attention" section.</summary>
-    private const string AttentionKey = "section:attention";
 
     private void DrawActiveEntries(DateTimeOffset now, LotteryState state)
     {
@@ -381,48 +370,6 @@ internal sealed partial class MainWindow
                 if (RowClicked(row, "Open this plot in the Plots tab"))
                 {
                     Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
-                }
-            }
-        });
-    }
-
-    private (float Rows, Action Body) GoalsCard()
-    {
-        var goals = plugin.Store.Data.Budgets.Take(3).ToList();
-        var rows = 1.6f + Math.Max(1, goals.Count) * 3.4f;
-        return (rows, () =>
-        {
-            SectionTitle(FontAwesomeIcon.Bullseye, "Housing goals", plugin.Store.Data.Budgets.Count.ToString());
-            ImGui.Separator();
-            if (goals.Count == 0)
-            {
-                ImGui.TextColored(Theme.Faint, "Set a goal in the Planner tab.");
-                if (ImGui.SmallButton("Open the Planner"))
-                {
-                    Navigate(NavTarget.Open(MainTab.Planner));
-                }
-
-                return;
-            }
-
-            foreach (var goal in goals)
-            {
-                var status = BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist));
-                var row = RowStart();
-                ImGui.TextColored(Theme.Text, goal.Name);
-                using (plugin.Fonts.Stat.Push())
-                {
-                    ImGui.TextColored(Theme.Text, $"{Gil.Short(status.Available)} / {Gil.Short(status.Needed)}");
-                }
-
-                Widgets.ProgressLine(status.Progress, status.Funding == Funding.FullyFunded ? Theme.Entry : Theme.Accent);
-                var (label, color) = FundingLabel(status.Funding);
-                ImGui.TextColored(Theme.Muted, $"{status.Progress * 100:0}% funded");
-                ImGui.SameLine();
-                ImGui.TextColored(color, $"· {label}");
-                if (RowClicked(row, status.Funding == Funding.FullyFunded ? "Open this goal in the Planner" : "Open this goal's budget in the Planner"))
-                {
-                    Navigate(NavTarget.Goal(goal.Id));
                 }
             }
         });
