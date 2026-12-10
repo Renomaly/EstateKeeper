@@ -19,7 +19,11 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private readonly HashSet<string> expandedPlots = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>A plot to pop out once its row is drawn, after navigating to it.</summary>
+    private string? pendingDetails;
+
+    /// <summary>Gets the pop-out window that shows a plot's details card.</summary>
+    internal PlotDetailsWindow Details { get; }
     private readonly HashSet<string> openDisclosures = new(StringComparer.Ordinal);
 
     /// <summary>Which details tab is open on each plot card, by card key.</summary>
@@ -76,23 +80,20 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Draws a plot's compact status line. For lottery plots it is clickable and opens the details panel below it.
-    /// Returns true when the details are open. <paramref name="scope"/> keeps the same plot shown in two places
-    /// (say the watchlist and the plot browser) apart, so each opens on its own.
+    /// Draws a plot's compact status line. For lottery plots it is clickable and opens or closes the details window.
     /// </summary>
-    private bool DrawPlotStatus(LivePlot live, PlotOutlook? outlook, string scope = "")
+    private void DrawPlotStatus(LivePlot live, PlotOutlook? outlook)
     {
         if (outlook is null)
         {
             ImGui.TextColored(Theme.Faint, LiveSummary(live, includesYou: false));
-            return false;
+            return;
         }
 
-        var key = scope + PlotKey(live);
-        var open = expandedPlots.Contains(key);
+        var open = Details.Shows(live);
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
-            ImGui.TextColored(Theme.Faint, (open ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight).ToIconString());
+            ImGui.TextColored(open ? Theme.Accent : Theme.Faint, FontAwesomeIcon.ExternalLinkAlt.ToIconString());
         }
 
         var clicked = ImGui.IsItemClicked();
@@ -102,20 +103,49 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.SetTooltip(SummaryTooltip(outlook) + (open ? "\n\nClick to hide details." : "\n\nClick for details."));
+            ImGui.SetTooltip(SummaryTooltip(outlook) + (open ? "\n\nClick to close the details window." : "\n\nClick to open details in their own window."));
         }
 
-        if (clicked && !expandedPlots.Remove(key))
+        if (clicked)
         {
-            expandedPlots.Add(key);
-            open = true;
+            Details.Toggle(live);
         }
-        else if (clicked)
+    }
+
+    /// <summary>Draws the details window's content: the plot's card, then a Close button.</summary>
+    private void DrawDetailsWindow(PlotDetailsWindow window)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var live = plugin.Store.FindLive(window.World, window.District, window.Ward, window.Plot);
+        var outlook = live is null ? null : OutlookOf(live, now);
+        var closeHeight = ImGui.GetFrameHeightWithSpacing() + (8 * ImGuiHelpers.GlobalScale);
+        using (var body = ImRaii.Child("##details-body", new Vector2(-1, -closeHeight)))
         {
-            open = false;
+            if (body)
+            {
+                if (live is null)
+                {
+                    ImGui.TextColored(Theme.Muted, "This plot isn't listed as open any more, so there are no details to show.");
+                }
+                else if (outlook is null)
+                {
+                    ImGui.TextColored(Theme.Faint, PredictionsLoadingText);
+                }
+                else
+                {
+                    DrawPlotDetails(live, outlook, now, scope: "pop:");
+                }
+            }
         }
 
-        return open;
+        // Its own Close button, as well as the title bar's X.
+        ImGuiHelpers.ScaledDummy(4f);
+        var width = 90 * ImGuiHelpers.GlobalScale;
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - width));
+        if (ImGui.Button("Close##details-close", new Vector2(width, 0)))
+        {
+            window.IsOpen = false;
+        }
     }
 
     /// <summary>

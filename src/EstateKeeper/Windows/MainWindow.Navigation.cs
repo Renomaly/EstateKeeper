@@ -35,7 +35,7 @@ internal sealed partial class MainWindow
 
         if (target.FocusesPlot)
         {
-            expandedPlots.Add(target.Focus!);
+            pendingDetails = target.Focus;
         }
     }
 
