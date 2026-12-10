@@ -282,12 +282,13 @@ internal static class Widgets
     }
 
     /// <summary>Draws a rounded surface card of fixed height with inner padding on every side.</summary>
-    public static void Card(string id, float height, Action body, Vector4? background = null, bool scroll = true)
+    /// <remarks><paramref name="width"/> is the card's outer width; -1 fills the available width.</remarks>
+    public static void Card(string id, float height, Action body, Vector4? background = null, bool scroll = true, float width = -1)
     {
         var pad = CardPadding;
 
         ImGui.PushStyleColor(ImGuiCol.ChildBg, background ?? Theme.Surface);
-        using var outer = ImRaii.Child(id, new Vector2(-1, height), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+        using var outer = ImRaii.Child(id, new Vector2(width, height), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
         ImGui.PopStyleColor();
         if (!outer)
         {

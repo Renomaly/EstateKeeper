@@ -213,7 +213,7 @@ internal sealed partial class MainWindow
     /// <paramref name="estimate"/> is the height used until the content has been measured once; <paramref name="height"/>
     /// draws the card at a given height instead (for side-by-side cards that should match), while still measuring.
     /// </remarks>
-    private void AutoCard(string id, Vector4 background, Action body, float? estimate = null, float? height = null)
+    private void AutoCard(string id, Vector4 background, Action body, float? estimate = null, float? height = null, float width = -1)
     {
         var pad = Widgets.CardPadding;
         var measured = MeasuredHeight(id, estimate);
@@ -226,8 +226,12 @@ internal sealed partial class MainWindow
             {
                 cardHeights[id] = needed;
             }
-        }, background, scroll: false);
+        }, background, scroll: false, width);
     }
+
+    /// <summary>The widest the plot details card's content gets, so every part of it shares the same edges.</summary>
+    private const float DetailsWidth = 640f;
+
     /// <summary>The content height a card needed last frame, or <paramref name="estimate"/> (200 px) before it has been drawn.</summary>
     private float MeasuredHeight(string id, float? estimate = null) =>
         cardHeights.TryGetValue(id, out var known) ? known : estimate ?? (200 * ImGuiHelpers.GlobalScale);
@@ -255,6 +259,8 @@ internal sealed partial class MainWindow
             _ => "open to the same buyers",
         };
         ImGuiHelpers.ScaledDummy(2f);
+        // One width for the whole card: numbers, rows, callout, button and sections all share the same edges.
+        var cardWidth = Math.Min(ImGui.GetContentRegionAvail().X, (DetailsWidth * ImGuiHelpers.GlobalScale) + (Widgets.CardPadding.X * 2));
         AutoCard($"##details-{key}", Theme.Surface, () =>
         {
             // Header: district picture, "District — Plot N", world, ward and size, then the price. Watch star on the right.
@@ -302,8 +308,8 @@ internal sealed partial class MainWindow
             var stale = o.Freshness == CountFreshness.Stale;
             var spacing = ImGui.GetStyle().ItemSpacing.X;
             var narrow = ImGui.GetContentRegionAvail().X < 300 * ImGuiHelpers.GlobalScale;
-            // Numbers and rows keep to a readable width instead of stretching to the card's far edge.
-            var readable = Math.Min(ImGui.GetContentRegionAvail().X, 540 * ImGuiHelpers.GlobalScale);
+            // The card itself is capped at a readable width, so numbers and rows use all of it.
+            var readable = ImGui.GetContentRegionAvail().X;
             var half = (readable - spacing) / 2;
             var startX = ImGui.GetCursorPosX();
             // A prediction shown while its count is stale or confidence is low gets an amber warning icon.
@@ -493,27 +499,26 @@ internal sealed partial class MainWindow
                 }
             }
 
-            // Your entries stay one click away: they change the numbers above.
+            // Second layer: one flat list of sections in the same style, all folded until asked for.
+            ImGuiHelpers.ScaledDummy(4f);
+            SectionDivider();
+
+            // 0. Your entries stay one click away: they change the numbers above.
             if (o.Count.EntriesOpen)
             {
-                ImGuiHelpers.ScaledDummy(2f);
-                if (Disclosure($"yours-{key}", o.Yours.Total > 0 ? $"Your entries ({o.Yours.Total})" : "Your entries"))
+                var yoursNote = o.Yours.Total == 0 ? "None yet"
+                    : o.Yours.Planned > 0 ? $"{o.Yours.Submitted} submitted · {o.Yours.Planned} planned"
+                    : $"{o.Yours.Submitted} submitted";
+                if (Section($"yours-{key}", "Your entries", yoursNote, Theme.Faint))
                 {
                     DrawYourEntries(live, o, now);
                 }
+
+                SectionDivider();
             }
 
-            // Second layer: four sections, folded away until asked for. Nothing technical is removed, only tucked in.
-            ImGuiHelpers.ScaledDummy(2f);
-            if (!Disclosure($"details-{key}", "View prediction details"))
-            {
-                return;
-            }
-
-            ImGuiHelpers.ScaledDummy(2f);
-
-            // 1. Why this plot? A checklist of what matters when deciding to bid. Open by default.
-            if (Section($"why-{key}", "Why this plot?", null, Theme.Faint, openByDefault: true))
+            // 1. Why this plot? A checklist of what matters when deciding to bid.
+            if (Section($"why-{key}", "Why this plot?", null, Theme.Faint))
             {
                 DrawWantRow(live);
                 void Check(bool? good, string text, string? tip = null, bool critical = false)
@@ -668,7 +673,7 @@ internal sealed partial class MainWindow
             {
                 DrawAdvanced(o);
             }
-        });
+        }, width: cardWidth);
     }
 
     private static Vector4 PopularityColour(Popularity popularity) => popularity switch
@@ -832,37 +837,6 @@ internal sealed partial class MainWindow
 
         ImGui.TextColored(Theme.Faint, $"Model {EntryProjection.ModelVersion}. Settings > Predictions explains how this works.");
         ImGui.PopTextWrapPos();
-    }
-
-    /// <summary>A small clickable "▸ label" that remembers whether it is open.</summary>
-    private bool Disclosure(string id, string label)
-    {
-        var open = openDisclosures.Contains(id);
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            ImGui.TextColored(Theme.Accent, (open ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight).ToIconString());
-        }
-
-        var clicked = ImGui.IsItemClicked();
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Accent, label);
-        clicked |= ImGui.IsItemClicked();
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        }
-
-        if (clicked && !openDisclosures.Remove(id))
-        {
-            openDisclosures.Add(id);
-            open = true;
-        }
-        else if (clicked)
-        {
-            open = false;
-        }
-
-        return open;
     }
 
     /// <summary>
