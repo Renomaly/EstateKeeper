@@ -17,7 +17,7 @@ namespace EstateKeeper;
 /// load each watched world once, then apply the plot_open, plot_update and plot_sold events PaissaDB pushes.
 /// No polling. Final lottery counts from other worlds on the watched worlds' data centres, which arrive over the
 /// same connection anyway, are kept for learning too. Reconnects like the website does (up to 5 quick tries, and not after a clean close unless the
-/// server is restarting); after that, opening EstateKeeper, Refresh or Reconnect tries again.
+/// server is restarting); after that, opening EstateKeeper or Reconnect in Settings tries again.
 /// </summary>
 internal sealed class LivePlotService : IDisposable
 {
@@ -110,12 +110,6 @@ internal sealed class LivePlotService : IDisposable
         }
     }
 
-    /// <summary>
-    /// The Plots tab's Refresh: reconnects when disconnected. While connected it does nothing, because PaissaDB
-    /// already sends every change (its maintainer asked us not to request the full state again).
-    /// </summary>
-    public void RefreshPlots(DateTimeOffset now) => RefreshNow(now);
-
     /// <summary>Called every frame on the framework thread.</summary>
     public void Tick(DateTimeOffset now, bool windowOpen)
     {
@@ -193,7 +187,7 @@ internal sealed class LivePlotService : IDisposable
                 // PaissaDB closed the connection on purpose (other than a restart): don't hammer it.
                 gaveUp = true;
                 nextAttempt = null;
-                LastError = "PaissaDB closed the connection. Open EstateKeeper or press Refresh to reconnect.";
+                LastError = "PaissaDB closed the connection. Open EstateKeeper again or press Reconnect to reconnect.";
                 return;
             }
 
@@ -248,7 +242,7 @@ internal sealed class LivePlotService : IDisposable
                 {
                     // 1012 means the server is restarting: reconnect. Any other clean close (including PaissaDB's daily
                     // close of anonymous connections after 24 hours): stop, like the PaissaDB website, until the player
-                    // comes back (opens EstateKeeper, presses Refresh or Reconnect).
+                    // comes back (opens EstateKeeper or presses Reconnect).
                     closedCleanly = result.CloseStatus is { } status && status != (WebSocketCloseStatus)1012;
                     break;
                 }
@@ -328,7 +322,7 @@ internal sealed class LivePlotService : IDisposable
         stored.RemoveAll(w => !plugin.Configuration.WatchedWorlds.Contains(w.World, StringComparer.OrdinalIgnoreCase));
 
         // Like the PaissaDB website: each world is loaded once, then kept up to date by events. An automatic reconnect
-        // never reloads; only a reconnect the player asks for does (opening EstateKeeper after a close, Refresh,
+        // never reloads; only a reconnect the player asks for does (opening EstateKeeper after a close, or
         // Reconnect), the way reloading the website page does.
         disconnectedAt = null;
         var forced = reloadRequested;

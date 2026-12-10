@@ -108,8 +108,6 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Text, $"Housing opportunities on {world}");
             }
 
-            DrawRefreshButton(now);
-
             ImGui.TextColored(Theme.Faint, $"{shown.Count} of {data.Plots.Count} open plots · last change {AlertMessages.Ago(now - data.FetchedAt)}"
                 + (LifestreamTravel.IsAvailable ? " · right-click to travel" : " · right-click to copy the address"));
             if (filter.Sort == PlotSort.Relocation && !shown.Any(o => o.Relocation is not null))
@@ -181,39 +179,6 @@ internal sealed partial class MainWindow
         OpportunityTone.Caution => Theme.Results,
         _ => Theme.Muted,
     };
-
-    /// <summary>
-    /// The Refresh button beside the heading. While connected, plots already update live, so it just says "Live";
-    /// when disconnected it reconnects (and downloads the plot lists again, like reloading the PaissaDB website).
-    /// </summary>
-    private void DrawRefreshButton(DateTimeOffset now)
-    {
-        var live = plugin.Live;
-        var label = live.IsFetching ? "Connecting…" : live.IsConnected ? "Live" : "Refresh";
-        var width = ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + ImGui.GetFrameHeight();
-        ImGui.SameLine();
-        Widgets.SameLineRight(width);
-        using (ImRaii.Disabled(!live.CanRefreshNow(now)))
-        {
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(live.IsConnected ? Theme.Good : Theme.Muted, (live.IsConnected ? FontAwesomeIcon.Circle : FontAwesomeIcon.SyncAlt).ToIconString());
-            }
-
-            ImGui.SameLine();
-            if (ImGui.SmallButton($"{label}##refresh-plots"))
-            {
-                live.RefreshPlots(now);
-            }
-        }
-
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            ImGui.SetTooltip(live.IsConnected
-                ? "Connected: plots update live from PaissaDB as soon as it hears of a change, whether or not this window is open."
-                : "Not connected to PaissaDB. Refresh reconnects and downloads the plot lists again.");
-        }
-    }
 
     /// <summary>One opportunity row. Clicking it opens the property details below it.</summary>
     private void DrawOpportunityRow(Opportunity o, bool isNew, PlotSort sort, DateTimeOffset now)
