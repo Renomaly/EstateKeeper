@@ -157,6 +157,9 @@ internal sealed partial class MainWindow
     private void DrawPlotDetails(LivePlot live, PlotOutlook o, DateTimeOffset now, Opportunity? opportunity = null)
     {
         var key = PlotKey(live);
+        opportunity ??= OpportunityOf(live, now);
+        var market = OpportunitiesOf(live.World, now);
+        var rank = opportunity is null ? null : PlotInsights.Competition(opportunity, market);
         ImGuiHelpers.ScaledDummy(2f);
         AutoCard($"##details-{key}", Theme.Surface, () =>
         {
@@ -296,7 +299,21 @@ internal sealed partial class MainWindow
                 Row("Prediction confidence", PlotOutlook.Label(o.Confidence.Level), ConfidenceColour(o.Confidence.Level), string.Join("\n", o.Confidence.Reasons));
             }
 
+            if (o.Count.EntriesOpen && rank is not null)
+            {
+                Row("Competition", rank.Text, rank.Percentile >= 67 ? Theme.Results : rank.Percentile <= 33 ? Theme.Entry : Theme.Text,
+                    $"Expected final entries compared with {rank.Compared} similar open plots on {live.World}: same size, open to the same buyers.");
+            }
+
             Row("Last reported", o.AgoText + (stale ? " (may be out of date)" : string.Empty), stale ? Theme.Results : Theme.Muted);
+
+            if (PlotInsights.SurgeWarning(o, plugin.Store.Projection(now).Growth, PlotTraits.Of(live)) is { } surge)
+            {
+                ImGuiHelpers.ScaledDummy(2f);
+                ImGui.PushTextWrapPos(0);
+                ImGui.TextColored(Theme.Results, surge);
+                ImGui.PopTextWrapPos();
+            }
 
             // The key insight, in a shaded box.
             ImGuiHelpers.ScaledDummy(4f);
@@ -308,6 +325,20 @@ internal sealed partial class MainWindow
                 ImGui.PopTextWrapPos();
             });
 
+            if (o.Count.EntriesOpen)
+            {
+                ImGuiHelpers.ScaledDummy(2f);
+                if (ImGui.SmallButton($"Simulate entries##sim-{key}"))
+                {
+                    OpenSimulator(live, o, opportunity, market);
+                }
+
+                if (ImGui.IsItemHovered())
+                {
+                    ImGui.SetTooltip("Try what-ifs: more of your entries, a late rush, or spreading your entries over several plots.");
+                }
+            }
+
             // Second layer: everything technical, folded away until asked for.
             ImGuiHelpers.ScaledDummy(2f);
             if (!Disclosure($"details-{key}", "View prediction details"))
@@ -316,6 +347,7 @@ internal sealed partial class MainWindow
             }
 
             ImGuiHelpers.ScaledDummy(2f);
+            DrawWantRow(live);
             Row("Historical popularity", PlotOutlook.Label(o.Popularity), PopularityColour(o.Popularity),
                 "How busy this plot has been in past lotteries compared with plots of the same size and buyers. This is its history, not the current lottery.");
             if (o.Count.EntriesOpen)
@@ -332,7 +364,17 @@ internal sealed partial class MainWindow
             if (opportunity is not null)
             {
                 DrawRecommendation(opportunity);
+                DrawAlternatives(opportunity, market);
             }
+
+            if (o.Count.EntriesOpen)
+            {
+                DrawBiddingCurve(live, o, now);
+            }
+
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextColored(Theme.Faint, "Accuracy so far: " + PlotInsights.AccuracySummary(plugin.Store.Projection(now).Performance, o.OthersAtClose?.HoursLeft));
+            ImGui.PopTextWrapPos();
 
             if (o.Count.EntriesOpen)
             {

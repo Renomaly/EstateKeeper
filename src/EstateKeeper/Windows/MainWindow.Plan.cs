@@ -99,7 +99,10 @@ internal sealed partial class MainWindow
             .SelectMany(w => w.Plots)
             .Where(p => p.IsLottery && p.Phase is LottoPhase.Entry or LottoPhase.Unknown && p.Entries is not null && HousingGoals.Wants(goal, p))
             .Where(p => ObservationCheck.CountIsCurrent(p, plugin.Store.Clock, now))
-            .Select(p => new PlanCandidate(p, projection.ProjectLive(p, p.Entries!.Value, state.Cycle, now)?.Likely ?? Math.Max(1, p.Entries!.Value)))
+            .Select(p => new PlanCandidate(
+                p,
+                projection.ProjectLive(p, p.Entries!.Value, state.Cycle, now)?.Likely ?? Math.Max(1, p.Entries!.Value),
+                Core.Watchlist.WatchedPlot.WeightOf(plugin.Store.Watchlist.Find(p.World, ToPlacard(p))?.Want ?? Core.Watchlist.PlotWant.Normal)))
             .ToList();
 
         ImGuiHelpers.ScaledDummy(4f);
@@ -127,10 +130,11 @@ internal sealed partial class MainWindow
             Widgets.Avatar(entry.Character.Name, Theme.Accent);
             ImGui.SameLine();
             ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, $"{entry.Character.Name} → {entry.Plot.Label}");
+            var want = plugin.Store.Watchlist.Find(entry.Plot.World, ToPlacard(entry.Plot))?.Want ?? Core.Watchlist.PlotWant.Normal;
+            ImGui.TextColored(Theme.Text, $"{entry.Character.Name} → {entry.Plot.Label}{(want == Core.Watchlist.PlotWant.Normal ? string.Empty : $" ({Core.Watchlist.WatchedPlot.NameOf(want).ToLowerInvariant()})")}");
             var count = entry.Plot.Entries ?? 0;
             var projected = projection.ProjectLive(entry.Plot, count, state.Cycle, now);
-            var projectedText = projected is null ? string.Empty : $" · {OddsFormat.CountRange(projected.Low, projected.High)} at close";
+            var projectedText = projected is null ? string.Empty : $" · {OddsFormat.CountRange(projected.Low, projected.High)} expected";
             ImGui.TextColored(Theme.Faint, $"{entry.Plot.World} · {entry.Plot.Size} · {Gil.Full(entry.Plot.Price)} · {count} {(count == 1 ? "entry" : "entries")}{CountAge(entry.Plot)}{projectedText}");
             ImGui.EndGroup();
             var odds = OddsFormat.Percent(entry.Odds);
@@ -141,6 +145,7 @@ internal sealed partial class MainWindow
 
         ImGui.TextColored(Theme.Entry, $"Chance at least one wins: {OddsFormat.Percent(plan.AtLeastOne)}");
         ImGui.TextColored(Theme.Muted, $"Deposits: {Gil.Full(plan.TotalDeposit)}, refunded in full for entries that lose.");
+        ImGui.TextColored(Theme.Faint, "Favourite watched plots count double and backups half, so a house you really want can beat a slightly better chance.");
         ImGui.TextColored(Theme.Faint, projection.HasLearned
             ? "Projections use how counts grew in earlier entry periods EstateKeeper has seen."
             : "Projections use a built-in guess until EstateKeeper has seen a few entry periods.");

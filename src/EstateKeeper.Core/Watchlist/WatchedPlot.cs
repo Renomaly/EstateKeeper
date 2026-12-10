@@ -2,6 +2,19 @@ using EstateKeeper.Core.Housing;
 
 namespace EstateKeeper.Core.Watchlist;
 
+/// <summary>How much the player wants a watched plot.</summary>
+public enum PlotWant
+{
+    /// <summary>A plot the player would be happy with.</summary>
+    Normal,
+
+    /// <summary>A favourite: worth a lower chance to get.</summary>
+    Favourite,
+
+    /// <summary>A fallback: only worth it when the chance is clearly better.</summary>
+    Backup,
+}
+
 /// <summary>A plot the player is keeping an eye on.</summary>
 public sealed class WatchedPlot
 {
@@ -37,6 +50,25 @@ public sealed class WatchedPlot
 
     /// <summary>Gets or sets when the placard was last seen.</summary>
     public DateTimeOffset LastSeenAt { get; set; }
+
+    /// <summary>Gets or sets how much the player wants this plot, which the entry planner weighs against its chance.</summary>
+    public PlotWant Want { get; set; }
+
+    /// <summary>Gets how much a plot's chance counts for in the entry planner: favourites double, backups half.</summary>
+    public static double WeightOf(PlotWant want) => want switch
+    {
+        PlotWant.Favourite => 2.0,
+        PlotWant.Backup => 0.5,
+        _ => 1.0,
+    };
+
+    /// <summary>Gets a short name for a want level.</summary>
+    public static string NameOf(PlotWant want) => want switch
+    {
+        PlotWant.Favourite => "Favourite",
+        PlotWant.Backup => "Backup",
+        _ => "Would like",
+    };
 
     /// <summary>Gets a short label such as "Mist, Ward 12, Plot 19".</summary>
     public string Label => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}";

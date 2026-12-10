@@ -48,6 +48,18 @@ internal sealed partial class MainWindow
     {
         var now = DateTimeOffset.UtcNow;
         var plots = plugin.Store.Watchlist.All;
+        var simulate = "Entry simulator";
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - (ImGui.CalcTextSize(simulate).X + (ImGui.GetStyle().FramePadding.X * 2))));
+        if (ImGui.SmallButton(simulate))
+        {
+            plugin.Simulator.Open();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetTooltip("Try what-ifs for any lottery: your entries, other players' entries and a late rush. Open a plot's details to start from its numbers.");
+        }
+
         Widgets.Eyebrow($"Watchlist · {plots.Count}");
         if (plots.Count == 0)
         {
@@ -119,7 +131,10 @@ internal sealed partial class MainWindow
         ImGui.EndGroup();
         PlotMenu($"watched-{plot.Id}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
 
-        Widgets.SameLineRight(ImGui.GetFrameHeight());
+        var wantWidth = 110 * ImGuiHelpers.GlobalScale;
+        Widgets.SameLineRight(wantWidth + ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.X);
+        DrawWantCombo(plot, wantWidth);
+        ImGui.SameLine();
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         var clicked = Widgets.IconButton($"##unwatch-{plot.Id}", FontAwesomeIcon.TrashAlt);
         ImGui.PopStyleColor();

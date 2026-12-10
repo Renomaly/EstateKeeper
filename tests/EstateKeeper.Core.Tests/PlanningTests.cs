@@ -190,4 +190,32 @@ public class PlanningTests
         Assert.Equal((200, 20), RelocationMath.StoreroomLimit(PlotSize.Small));
         Assert.Equal((400, 40), RelocationMath.StoreroomLimit(PlotSize.Large));
     }
+
+    [Fact]
+    public void FavouritePlotsCanBeatASlightlyBetterChance()
+    {
+        var favourite = Plot(1, 10);
+        var other = Plot(2, 8);
+
+        // Without preferences the quieter plot wins.
+        var plain = EntryPlanner.Plan([Character("Alex")], [new PlanCandidate(favourite, 10), new PlanCandidate(other, 8)], null);
+        Assert.Same(other, plain.Entries[0].Plot);
+
+        // A favourite counts double, so it wins out over a slightly better chance.
+        var weighted = EntryPlanner.Plan(
+            [Character("Alex")],
+            [new PlanCandidate(favourite, 10, Watchlist.WatchedPlot.WeightOf(Watchlist.PlotWant.Favourite)), new PlanCandidate(other, 8)],
+            null);
+        Assert.Same(favourite, weighted.Entries[0].Plot);
+
+        // But not over a far better one.
+        var far = EntryPlanner.Plan(
+            [Character("Alex")],
+            [new PlanCandidate(favourite, 40, Watchlist.WatchedPlot.WeightOf(Watchlist.PlotWant.Favourite)), new PlanCandidate(other, 4)],
+            null);
+        Assert.Same(other, far.Entries[0].Plot);
+
+        // Backups count half.
+        Assert.Equal(0.5, Watchlist.WatchedPlot.WeightOf(Watchlist.PlotWant.Backup));
+    }
 }

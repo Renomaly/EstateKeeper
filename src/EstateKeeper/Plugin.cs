@@ -18,6 +18,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MainWindow mainWindow;
     private readonly ConfigWindow configWindow;
     private readonly WhatsNewWindow whatsNew;
+    private readonly SimulatorWindow simulator;
     private readonly PlacardPrompt placardPrompt;
     private readonly DeadlineNotifier notifier;
     private readonly HousingCapture capture = new();
@@ -60,6 +61,8 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(configWindow);
         whatsNew = new WhatsNewWindow(this);
         windowSystem.AddWindow(whatsNew);
+        simulator = new SimulatorWindow(this);
+        windowSystem.AddWindow(simulator);
         if (Configuration.SeenRelease is null)
         {
             // Someone updating from before the changelog existed sees the latest update; a new install doesn't.
@@ -140,6 +143,9 @@ public sealed class Plugin : IDalamudPlugin
     internal void SaveConfiguration() => PluginInterface.SavePluginConfig(Configuration);
 
     internal void ToggleMainUi() => mainWindow.Toggle();
+
+    /// <summary>Gets the lottery entry simulator.</summary>
+    internal SimulatorWindow Simulator => simulator;
 
     /// <summary>Opens the "what's new" window if there's an update the player hasn't seen.</summary>
     internal void ShowWhatsNewIfUnseen()

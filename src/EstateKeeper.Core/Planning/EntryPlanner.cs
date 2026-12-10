@@ -7,7 +7,8 @@ namespace EstateKeeper.Core.Planning;
 /// <summary>A plot the planner may use, with how many other entries it expects there when entries close.</summary>
 /// <param name="Plot">The plot.</param>
 /// <param name="ExpectedOthers">Projected entries by other players (not counting the player's planned ones).</param>
-public sealed record PlanCandidate(LivePlot Plot, double ExpectedOthers);
+/// <param name="Weight">How much the player wants it: 1 normally, more for a favourite, less for a backup.</param>
+public sealed record PlanCandidate(LivePlot Plot, double ExpectedOthers, double Weight = 1);
 
 /// <summary>One character's suggested entry.</summary>
 /// <param name="Character">The character.</param>
@@ -69,7 +70,8 @@ public static class EntryPlanner
                     var others = Math.Max(candidate.ExpectedOthers, MinimumOthers);
                     var mine = ours.GetValueOrDefault(candidate.Plot);
                     // The plot's miss factor others / (others + mine) shrinks; its log drops by this much.
-                    var gain = Math.Log((others + mine + 1) / (others + mine));
+                    // Favourite plots count for more and backups for less, so a much-wanted house can win out over a slightly better chance.
+                    var gain = Math.Log((others + mine + 1) / (others + mine)) * Math.Max(0.01, candidate.Weight);
                     if (best is null || gain > best.Value.Gain + 1e-12 || (Math.Abs(gain - best.Value.Gain) <= 1e-12 && candidate.Plot.Price < best.Value.Candidate.Plot.Price))
                     {
                         best = (character, candidate, gain);

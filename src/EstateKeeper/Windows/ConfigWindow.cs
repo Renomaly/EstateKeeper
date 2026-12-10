@@ -76,7 +76,7 @@ internal sealed partial class ConfigWindow : Window
             case 2: DrawCharacters(); break;
             case 3: DrawSchedule(); break;
             case 4: DrawLiveData(); break;
-            case 5: DrawPredictions(); break;
+            case 5: DrawPredictions(plugin); break;
             case 6: DrawRecommended(); break;
             case 7: DrawPrivacy(); break;
             case 8: DrawAdvanced(); break;
@@ -122,8 +122,12 @@ internal sealed partial class ConfigWindow : Window
         Bullet("Alerts appear in your game chat and as in-game toasts. Nothing is sent outside the game.");
     }
 
-    private static void DrawPredictions()
+    private static void DrawPredictions(Plugin plugin)
     {
+        Widgets.Eyebrow("How accurate it has been");
+        Bullet(Core.Planning.PlotInsights.AccuracySummary(plugin.Store.Projection(DateTimeOffset.UtcNow).Performance));
+        ImGuiHelpers.ScaledDummy(8f);
+
         Widgets.Hint("Projected entries and odds are EstateKeeper's best guess at how many people will have entered a plot's lottery when entries close. They are estimates, not guarantees.");
         ImGuiHelpers.ScaledDummy(8f);
 
@@ -154,6 +158,9 @@ internal sealed partial class ConfigWindow : Window
         Bullet("Each plot shows one reason, such as \"Lower competition than comparable plots\" (green), \"Accelerating bidding activity\" (amber) or \"Historically sought-after location\" (grey). \"Favourable opportunity\" means good odds backed by a recent count and a moderate or high confidence prediction; \"Possible opportunity\" means it looks good but the evidence is thin. Uncertain predictions are ranked by their cautious end.");
         Bullet("EstateKeeper uses what you've already set up: your characters' home worlds and account labels, your houses, and your housing goals (size, buyers, districts, world, budget, and a house to replace). If an account already owns a private house on that world, a win moves that house (the game relocates it), so those plots are shown as relocations. When it can't tell (for example Free Company membership), it says eligibility is unknown rather than guessing.");
         Bullet("Watchlist alerts for opportunities are optional and off until you turn them on in Alerts.");
+        Bullet("Plot details also show how a plot's expected competition compares with similar open plots, similar plots with a better chance, a warning when a count is early and most entries usually come later, and a chart of how bidding usually builds up.");
+        Bullet("Mark watched plots as Favourite, Would like or Backup. The entry planner weighs that against the chance: favourites count double, backups half.");
+        Bullet("The Entry simulator (Plots tab, or Simulate entries on a plot) is a what-if calculator: change your entries, other players' entries and a late rush, and compare stacking your entries on one plot with spreading them.");
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("It gets better over time");
