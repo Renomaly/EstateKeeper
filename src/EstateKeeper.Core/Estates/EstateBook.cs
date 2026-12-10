@@ -16,31 +16,93 @@ public sealed record HouseVisit(ulong CharacterId, string World, ResidentialDist
 /// <param name="FireAt">When the warning fires.</param>
 public sealed record DemolitionWarning(Estate Estate, int Days, DateTimeOffset FireAt);
 
+/// <summary>What the game listed as a character's home of one kind when EstateKeeper last asked.</summary>
+/// <param name="Kind">The kind of home.</param>
+/// <param name="World">The world, or null when the game listed none of this kind.</param>
+/// <param name="Address">The address, or null when the game listed none of this kind.</param>
+public sealed record OwnedListing(EstateKind Kind, string? World, HouseAddress? Address)
+{
+    /// <summary>Gets a value indicating whether the game listed a home of this kind.</summary>
+    public bool Listed => World is not null && Address is not null;
+}
+
 /// <summary>The player's estates, backed by the saved list.</summary>
 public sealed class EstateBook
 {
     /// <summary>Days without a visit at which EstateKeeper warns.</summary>
     public static readonly int[] WarningDays = [30, 40, 44];
 
+    /// <summary>
+    /// Scans in a row (two minutes apart) in which the game must list nothing before EstateKeeper believes a home
+    /// is gone or a character has left a company. Guards against data that isn't loaded yet just after login.
+    /// </summary>
+    public const int MissesBeforeGone = 3;
+
     private readonly List<Estate> estates;
+    private readonly List<DemolitionPause> pauses;
+    private readonly Dictionary<(ulong Character, EstateKind Kind), int> misses = new();
 
     /// <summary>Initializes a new instance of the <see cref="EstateBook"/> class.</summary>
-    public EstateBook(List<Estate> estates)
+    public EstateBook(List<Estate> estates, List<DemolitionPause>? pauses = null)
     {
         this.estates = estates ?? throw new ArgumentNullException(nameof(estates));
+        this.pauses = pauses ?? [];
+        foreach (var estate in estates)
+        {
+            estate.Members ??= [];
+            estate.DataCentre ??= string.Empty;
+
+            // Before membership was tracked, the character who found a company house is the one known member.
+            if (estate.Kind == EstateKind.FreeCompanyHouse && estate.Members.Count == 0 && estate.OwnerCharacterId != 0)
+            {
+                estate.Members.Add(estate.OwnerCharacterId);
+            }
+
+            // Before visit sources were kept, a clock that moved after the house was found came from a seen visit.
+            if (estate.LastVisitSource == VisitSource.Assumed && estate.LastVisitAt > estate.AddedAt.AddMinutes(1))
+            {
+                estate.LastVisitSource = VisitSource.Seen;
+            }
+        }
     }
 
-    /// <summary>Gets the estates: houses first, closest to demolition first.</summary>
+    /// <summary>Gets the recorded demolition suspensions.</summary>
+    public IReadOnlyList<DemolitionPause> Pauses => pauses;
+
+    /// <summary>Gets the estates: houses first, fewest days left first.</summary>
     public IReadOnlyList<Estate> All => estates
         .OrderBy(e => e.CanBeDemolished ? 0 : 1)
-        .ThenBy(e => e.CanBeDemolished ? e.DemolitionAt : DateTimeOffset.MaxValue)
+        .ThenBy(e => e.CanBeDemolished ? e.LastVisitAt : DateTimeOffset.MaxValue)
         .ThenBy(e => e.Label, StringComparer.OrdinalIgnoreCase)
         .ToList();
 
     /// <summary>Finds an estate.</summary>
     public Estate? Find(Guid id) => estates.FirstOrDefault(e => e.Id == id);
 
-    /// <summary>Adds an estate. The visit clock starts now, since the player usually adds it from inside.</summary>
+    /// <summary>Works out an estate's demolition status.</summary>
+    public DemolitionStatus Status(Estate estate, DateTimeOffset now) => DemolitionClock.StatusOf(estate, pauses, now);
+
+    /// <summary>Gets every estate's demolition status, most serious first.</summary>
+    public IReadOnlyList<DemolitionStatus> Statuses(DateTimeOffset now) => estates
+        .Select(e => Status(e, now))
+        .OrderBy(s => s.Rank)
+        .ThenByDescending(s => s.Counted)
+        .ThenBy(s => s.Estate.Label, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    /// <summary>Records a suspension.</summary>
+    public void AddPause(DemolitionPause pause)
+    {
+        ArgumentNullException.ThrowIfNull(pause);
+        pauses.Add(pause);
+    }
+
+    /// <summary>Removes a suspension.</summary>
+    public bool RemovePause(Guid id) => pauses.RemoveAll(p => p.Id == id) > 0;
+
+    /// <summary>
+    /// Adds an estate. The clock starts now but is only an assumption until EstateKeeper sees a visit.
+    /// </summary>
     /// <exception cref="InvalidOperationException">The address is out of range or already recorded.</exception>
     public Estate Add(Estate estate, DateTimeOffset now)
     {
@@ -71,6 +133,12 @@ public sealed class EstateBook
         if (estate.LastVisitAt == default)
         {
             estate.LastVisitAt = now;
+            estate.LastVisitSource = VisitSource.Assumed;
+        }
+
+        if (estate.Kind == EstateKind.FreeCompanyHouse && estate.Members.Count == 0 && estate.OwnerCharacterId != 0)
+        {
+            estate.Members.Add(estate.OwnerCharacterId);
         }
 
         estates.Add(estate);
@@ -80,7 +148,8 @@ public sealed class EstateBook
     /// <summary>
     /// Records an estate the game says a character owns. Adds it if new (returns true), and keeps an
     /// existing record in step if the character has relocated. Free Company houses are shared, so one
-    /// record covers every character in the company.
+    /// record covers every character in the company, and the character is noted as a member.
+    /// A new record's clock is an assumption until a visit is seen.
     /// </summary>
     public (Estate Estate, bool IsNew) Observe(ulong characterId, EstateKind kind, string world, HouseAddress address, DateTimeOffset now)
     {
@@ -91,11 +160,23 @@ public sealed class EstateBook
                 : e.OwnerCharacterId == characterId));
         if (existing is not null)
         {
+            var moved = !string.Equals(existing.World, world, StringComparison.OrdinalIgnoreCase) || existing.District != address.District
+                || existing.Ward != address.Ward || existing.Plot != address.Plot || existing.Room != address.Room;
+            if (moved && existing.NotListedSince is not null)
+            {
+                // The old home went away and this is a different one: nothing is known about its visits.
+                existing.LastVisitAt = now;
+                existing.LastVisitSource = VisitSource.Assumed;
+            }
+
             existing.World = world;
             existing.District = address.District;
             existing.Ward = address.Ward;
             existing.Plot = address.Plot;
             existing.Room = address.Room;
+            existing.LastListedAt = now;
+            existing.NotListedSince = null;
+            AddMember(existing, characterId);
             return (existing, false);
         }
 
@@ -110,15 +191,78 @@ public sealed class EstateBook
             Room = address.Room,
             AddedAt = now,
             LastVisitAt = now,
+            LastVisitSource = VisitSource.Assumed,
+            LastListedAt = now,
         };
+        AddMember(estate, characterId);
         estates.Add(estate);
         return (estate, true);
+    }
+
+    /// <summary>
+    /// Brings the records in line with what the game lists for <paramref name="characterId"/>. Each listing is one kind
+    /// the game answered for (leave out kinds it couldn't be asked about). Listed homes are observed; a company house the
+    /// character no longer belongs to stops counting their visits; a home the owner's listing has dropped is marked as
+    /// possibly gone. Nothing is believed gone until it has been missing for <see cref="MissesBeforeGone"/> scans.
+    /// Returns the homes found for the first time.
+    /// </summary>
+    public IReadOnlyList<Estate> Reconcile(ulong characterId, IEnumerable<OwnedListing> listings, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(listings);
+        var found = new List<Estate>();
+        foreach (var listing in listings)
+        {
+            var key = (characterId, listing.Kind);
+            if (listing.Listed)
+            {
+                misses.Remove(key);
+                var (estate, isNew) = Observe(characterId, listing.Kind, listing.World!, listing.Address!, now);
+                if (isNew)
+                {
+                    found.Add(estate);
+                }
+
+                if (listing.Kind == EstateKind.FreeCompanyHouse)
+                {
+                    // In a company that owns a different house: definitely not a member of any other.
+                    foreach (var other in estates.Where(e => e.Kind == EstateKind.FreeCompanyHouse && e != estate))
+                    {
+                        other.Members.Remove(characterId);
+                    }
+                }
+
+                continue;
+            }
+
+            misses[key] = misses.GetValueOrDefault(key) + 1;
+            if (misses[key] < MissesBeforeGone)
+            {
+                continue;
+            }
+
+            if (listing.Kind == EstateKind.FreeCompanyHouse)
+            {
+                foreach (var house in estates.Where(e => e.Kind == EstateKind.FreeCompanyHouse))
+                {
+                    house.Members.Remove(characterId);
+                }
+            }
+            else
+            {
+                foreach (var home in estates.Where(e => e.Kind == listing.Kind && e.OwnerCharacterId == characterId && e.NotListedSince is null))
+                {
+                    home.NotListedSince = now;
+                }
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Removes an estate.</summary>
     public bool Remove(Guid id) => estates.RemoveAll(e => e.Id == id) > 0;
 
-    /// <summary>Finds the house at a visit's address that the visiting character's entry counts for.</summary>
+    /// <summary>Finds the house at a visit's address whose timer the visiting character's entry resets.</summary>
     public Estate? HouseFor(HouseVisit visit)
     {
         ArgumentNullException.ThrowIfNull(visit);
@@ -126,22 +270,26 @@ public sealed class EstateBook
             e.CanBeDemolished
             && string.Equals(e.World, visit.World, StringComparison.OrdinalIgnoreCase)
             && e.District == visit.District && e.Ward == visit.Ward && e.Plot == visit.Plot
-            && (e.AnyCharacterCounts || e.OwnerCharacterId == visit.CharacterId));
+            && e.VisitCounts(visit.CharacterId));
     }
 
     /// <summary>Records a visit. Returns the house whose timer was reset, if any.</summary>
     public Estate? RecordVisit(HouseVisit visit, DateTimeOffset now)
     {
         var house = HouseFor(visit);
-        if (house is not null && now > house.LastVisitAt)
+        if (house is not null && now >= house.LastVisitAt)
         {
             house.LastVisitAt = now;
+            house.LastVisitSource = VisitSource.Seen;
         }
 
         return house;
     }
 
-    /// <summary>Demolition warnings that fire in (<paramref name="since"/>, <paramref name="now"/>] for houses not yet demolished.</summary>
+    /// <summary>
+    /// Demolition warnings that fire in (<paramref name="since"/>, <paramref name="now"/>]. Days are counted the way the
+    /// game counts them (suspensions left out). Houses the game no longer lists get no more warnings.
+    /// </summary>
     public IReadOnlyList<DemolitionWarning> DueWarnings(DateTimeOffset since, DateTimeOffset now)
     {
         var due = new List<DemolitionWarning>();
@@ -150,12 +298,19 @@ public sealed class EstateBook
             return due;
         }
 
-        foreach (var estate in estates.Where(e => e.CanBeDemolished && e.DemolitionAt > now))
+        foreach (var estate in estates.Where(e => e.CanBeDemolished && e.NotListedSince is null))
         {
+            var covering = pauses.Where(p => p.Covers(estate.DataCentre)).ToList();
+            if (DemolitionClock.Counted(estate.LastVisitAt, covering, now) >= Estate.DemolitionAfter)
+            {
+                continue;
+            }
+
             // Only the most recent warning, so a long break doesn't produce three at once.
             var latest = WarningDays
-                .Select(d => new DemolitionWarning(estate, d, estate.LastVisitAt + TimeSpan.FromDays(d)))
-                .Where(w => w.FireAt > since && w.FireAt <= now)
+                .Select(d => (Days: d, At: DemolitionClock.WhenCounted(estate.LastVisitAt, covering, TimeSpan.FromDays(d))))
+                .Where(w => w.At is { } at && at > since && at <= now)
+                .Select(w => new DemolitionWarning(estate, w.Days, w.At!.Value))
                 .OrderByDescending(w => w.Days)
                 .FirstOrDefault();
             if (latest is not null)
@@ -173,6 +328,14 @@ public sealed class EstateBook
             .SelectMany(e => e.Chores.Select(c => (Estate: e, Chore: c)))
             .Where(x => x.Chore.Remind && x.Chore.LastDoneAt is not null && x.Chore.DueAt(now) > since && x.Chore.DueAt(now) <= now)
             .ToList();
+
+    private static void AddMember(Estate estate, ulong characterId)
+    {
+        if (estate.Kind == EstateKind.FreeCompanyHouse && characterId != 0 && !estate.Members.Contains(characterId))
+        {
+            estate.Members.Add(characterId);
+        }
+    }
 
     private static bool SameAddress(Estate a, Estate b) =>
         string.Equals(a.World, b.World, StringComparison.OrdinalIgnoreCase) && a.District == b.District && a.Ward == b.Ward

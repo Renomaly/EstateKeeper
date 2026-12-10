@@ -1,6 +1,7 @@
 using Dalamud.Interface.ImGuiNotification;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
+using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
 
@@ -76,12 +77,12 @@ internal sealed class DeadlineNotifier
         foreach (var warning in demolition)
         {
             var estate = warning.Estate;
-            var who = estate.AnyCharacterCounts ? "any of your characters in the company" : store.Characters.Find(estate.OwnerCharacterId)?.Name ?? "its owner";
-            var left = (int)Math.Ceiling((estate.DemolitionAt - now).TotalDays);
+            var status = store.Estates.Status(estate, now);
+            var (title, body) = DemolitionText.Warning(warning, status, store.Characters.Find(estate.OwnerCharacterId)?.Name);
             Show(
-                $"House not visited for {warning.Days} days",
-                $"{estate.Label} is demolished in {left} {(left == 1 ? "day" : "days")} unless {who} goes inside.",
-                warning.Days >= 40 ? NotificationType.Warning : NotificationType.Info,
+                title,
+                Missed(warning.FireAt, now) + body,
+                warning.Days >= 40 || !status.Confirmed ? NotificationType.Warning : NotificationType.Info,
                 NavTarget.Estate(estate.Id));
         }
 

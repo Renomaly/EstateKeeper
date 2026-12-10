@@ -25,7 +25,8 @@ public class EstateBookTests
         var house = book.Add(House(), Now);
 
         Assert.Equal(Now, house.LastVisitAt);
-        Assert.Equal(Now.AddDays(45), house.DemolitionAt);
+        Assert.Equal(VisitSource.Assumed, house.LastVisitSource);
+        Assert.Equal(Now.AddDays(45), book.Status(house, Now).EarliestAt);
     }
 
     [Fact]
@@ -56,12 +57,14 @@ public class EstateBookTests
     }
 
     [Fact]
-    public void AnyCharacterResetsAFreeCompanyHouse()
+    public void OnlyCompanyMembersResetAFreeCompanyHouse()
     {
         var book = new EstateBook([]);
         var house = book.Add(House(owner: 1, kind: EstateKind.FreeCompanyHouse), Now);
 
-        Assert.Same(house, book.RecordVisit(new HouseVisit(7, "Adamantoise", ResidentialDistrict.Mist, 12, 19), Now.AddDays(3)));
+        Assert.Null(book.RecordVisit(new HouseVisit(7, "Adamantoise", ResidentialDistrict.Mist, 12, 19), Now.AddDays(3)));
+        Assert.Same(house, book.RecordVisit(new HouseVisit(1, "Adamantoise", ResidentialDistrict.Mist, 12, 19), Now.AddDays(3)));
+        Assert.Equal(VisitSource.Seen, house.LastVisitSource);
     }
 
     [Fact]

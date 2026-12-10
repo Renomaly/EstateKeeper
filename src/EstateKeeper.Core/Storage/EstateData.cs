@@ -27,6 +27,9 @@ public sealed class EstateData
     /// <summary>Gets or sets the player's estates.</summary>
     public List<Estate> Estates { get; set; } = [];
 
+    /// <summary>Gets or sets the auto-demolition suspensions the player recorded.</summary>
+    public List<DemolitionPause> DemolitionPauses { get; set; } = [];
+
     /// <summary>Gets or sets the last gil read for each character.</summary>
     public List<GilSnapshot> Gil { get; set; } = [];
 

@@ -105,7 +105,7 @@ internal sealed partial class ConfigWindow : Window
 
         Widgets.Eyebrow("Read from the game");
         Bullet("The logged-in character's name, home world and gil, and retainer gil when you open a summoning bell.");
-        Bullet("The text of housing placards you open, and whether you are at one of your homes (to time demolition reminders).");
+        Bullet("The text of housing placards you open, which homes the game lists for each of your characters, and whether you are at one of your homes (to time demolition reminders).");
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("Fetched from the internet");
@@ -225,7 +225,7 @@ internal sealed partial class ConfigWindow : Window
 
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.Eyebrow("Property management");
-        changed |= Setting("Auto-demolition warning", "When a house hasn't been visited for 30, 40 and 44 days. Houses are demolished at 45.", Config.DemolitionWarnings, v => Config.DemolitionWarnings = v);
+        changed |= Setting("Auto-demolition warning", "When EstateKeeper hasn't seen a visit for 30, 40 and 44 days. Houses can be demolished at 45. It can only see visits by your characters, so treat these as a backup to the game's own Timers notice.", Config.DemolitionWarnings, v => Config.DemolitionWarnings = v);
         changed |= Setting("Ask to watch plots", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
 
         ImGuiHelpers.ScaledDummy(4f);

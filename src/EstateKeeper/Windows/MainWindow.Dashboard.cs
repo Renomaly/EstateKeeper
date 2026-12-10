@@ -377,7 +377,7 @@ internal sealed partial class MainWindow
 
     private (float Rows, Action Body) EstatesCard(DateTimeOffset now)
     {
-        var estates = plugin.Store.Estates.All.OrderBy(e => e.CanBeDemolished ? e.DemolitionAt : DateTimeOffset.MaxValue).Take(4).ToList();
+        var estates = plugin.Store.Estates.Statuses(now).Take(4).ToList();
         var rows = 1.6f + Math.Max(1, estates.Count) * 2.1f;
         return (rows, () =>
         {
@@ -389,21 +389,14 @@ internal sealed partial class MainWindow
                 return;
             }
 
-            foreach (var estate in estates)
+            foreach (var status in estates)
             {
+                var estate = status.Estate;
                 var row = RowStart();
                 ImGui.TextColored(Theme.Text, estate.Label);
-                if (estate.CanBeDemolished)
-                {
-                    var left = estate.DemolitionAt - now;
-                    ImGui.TextColored(DemolitionColor(estate, now), left > TimeSpan.Zero
-                        ? $"Visited {AlertMessages.Ago(now - estate.LastVisitAt)} · {AlertMessages.Duration(left)} until demolition"
-                        : "Visit now: past the demolition timer");
-                }
-                else
-                {
-                    ImGui.TextColored(Theme.Faint, $"{Estate.KindName(estate.Kind)} · no demolition timer");
-                }
+                ImGui.TextColored(
+                    estate.CanBeDemolished ? DemolitionColor(status) : Theme.Faint,
+                    estate.CanBeDemolished ? DemolitionText.Summary(status, now, TimeZoneInfo.Local, plugin.Store.Characters.Find(estate.OwnerCharacterId)?.Name) : $"{Estate.KindName(estate.Kind)} · no demolition timer");
 
                 if (RowClicked(row, "Open this estate in the Estates tab"))
                 {

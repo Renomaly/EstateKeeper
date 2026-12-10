@@ -79,8 +79,29 @@ public sealed class Estate
     /// <summary>Gets or sets when it was added.</summary>
     public DateTimeOffset AddedAt { get; set; }
 
-    /// <summary>Gets or sets when a counting visit was last seen.</summary>
+    /// <summary>
+    /// Gets or sets when the demolition clock last restarted: a visit EstateKeeper saw, or (see
+    /// <see cref="LastVisitSource"/>) when it found the house and had to assume.
+    /// </summary>
     public DateTimeOffset LastVisitAt { get; set; }
+
+    /// <summary>Gets or sets whether <see cref="LastVisitAt"/> is a visit EstateKeeper saw or only an assumption.</summary>
+    public VisitSource LastVisitSource { get; set; }
+
+    /// <summary>Gets or sets the data centre, used to match recorded demolition suspensions.</summary>
+    public string DataCentre { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets, for a Free Company house, the characters the game last listed as in the company that owns it.
+    /// Only their visits reset its timer.
+    /// </summary>
+    public List<ulong> Members { get; set; } = [];
+
+    /// <summary>Gets or sets when the game last listed the home for one of the player's characters.</summary>
+    public DateTimeOffset? LastListedAt { get; set; }
+
+    /// <summary>Gets or sets since when the game has stopped listing the home for its owner, or null while it does.</summary>
+    public DateTimeOffset? NotListedSince { get; set; }
 
     /// <summary>Gets or sets the upkeep chores.</summary>
     public List<Chore> Chores { get; set; } = [];
@@ -88,11 +109,13 @@ public sealed class Estate
     /// <summary>Gets a value indicating whether the game can demolish it for not being visited.</summary>
     public bool CanBeDemolished => Kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse;
 
-    /// <summary>Gets a value indicating whether any of the player's characters entering counts as a visit.</summary>
-    public bool AnyCharacterCounts => Kind == EstateKind.FreeCompanyHouse;
-
-    /// <summary>Gets when the house would be demolished without another visit.</summary>
-    public DateTimeOffset DemolitionAt => LastVisitAt + DemolitionAfter;
+    /// <summary>
+    /// Gets a value indicating whether a character going inside resets the timer: the owner of a personal house,
+    /// or a character the game lists as in the company that owns a Free Company house.
+    /// </summary>
+    public bool VisitCounts(ulong characterId) => CanBeDemolished && (Kind == EstateKind.FreeCompanyHouse
+        ? Members.Contains(characterId)
+        : OwnerCharacterId == characterId);
 
     /// <summary>Gets a label such as "Mist, Ward 12, Plot 19" or "The Goblet, Ward 3, Apartment 42".</summary>
     public string Label => Kind switch

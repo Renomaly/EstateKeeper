@@ -69,19 +69,23 @@ internal sealed partial class MainWindow
             });
         }
 
-        foreach (var estate in plugin.Store.Estates.All.Where(e => e.CanBeDemolished && (now - e.LastVisitAt).TotalDays >= EstateBook.WarningDays[0]))
+        foreach (var status in plugin.Store.Estates.Statuses(now).Where(s => s.NeedsAttention))
         {
-            var left = estate.DemolitionAt - now;
+            var estate = status.Estate;
+            var color = DemolitionColor(status);
+            var where = status.Confirmed
+                ? $"{estate.Label} · last visit seen {AlertMessages.Ago(now - estate.LastVisitAt)}"
+                : $"{estate.Label} · no visit seen yet";
             rows.Add(new(
                 FontAwesomeIcon.Home,
-                DemolitionColor(estate, now),
-                "Visit your house",
-                $"{estate.Label} · last visit {AlertMessages.Ago(now - estate.LastVisitAt)}",
-                left > TimeSpan.Zero ? $"Demolition in {AlertMessages.Duration(left)}" : "Past the demolition timer",
-                DemolitionColor(estate, now),
+                color,
+                DemolitionText.Action(status),
+                where,
+                DemolitionText.Due(status, TimeZoneInfo.Local),
+                color,
                 NavTarget.Estate(estate.Id),
-                (now - estate.LastVisitAt).TotalDays >= 40 ? 0 : 1,
-                estate.DemolitionAt));
+                status.IsUrgent ? 0 : 1,
+                status.EarliestAt ?? DateTimeOffset.MaxValue));
         }
 
         foreach (var estate in plugin.Store.Estates.All)

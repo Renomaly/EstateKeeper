@@ -41,6 +41,9 @@ public static class Changelog
             "Mark watched plots as Favourite, Would like or Backup, and the entry planner weighs that against the chance.",
             "Entry simulator (Plots tab, or Simulate entries on a plot): try your entries, other players' entries and a late rush, and see whether stacking your entries on one plot or spreading them gives the better chance.",
             "Click straight through to what you need: an entry or result on the Overview opens that entry, a housing goal opens its budget, a demolition warning or chore opens its estate, and a plot opens its details. Clicking an alert pop-up does the same, and the countdown opens the schedule.",
+            "More honest demolition timers. A house's timer is marked \"not confirmed\" until EstateKeeper sees a visit, and every date is the earliest the game could demolish it, never a promise that it's safe.",
+            "Free Company houses only count visits by characters the game lists as in the company that owns it, and EstateKeeper tells you when none of your characters are members any more or the game stops listing a house.",
+            "Record a Square Enix auto-demolition suspension on the Estates tab and the timer stops counting while it lasts, then carries on from the time that was left.",
         ]),
         new(3, new DateOnly(2026, 12, 9), "Housing goals, smarter odds and a new dashboard",
         [

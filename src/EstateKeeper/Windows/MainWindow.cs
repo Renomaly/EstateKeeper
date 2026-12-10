@@ -170,7 +170,7 @@ internal sealed partial class MainWindow : Window
         var width = (ImGui.GetContentRegionAvail().X - (spacing * 2)) / 3;
         var count = attention.Count + EstateAttentionCount(now);
         var urgent = attention.Any(a => a.IsUrgent)
-            || plugin.Store.Estates.All.Any(e => e.CanBeDemolished && (now - e.LastVisitAt).TotalDays >= 40);
+            || plugin.Store.Estates.Statuses(now).Any(s => s.IsUrgent);
 
         Widgets.StatTile("##stat-active", width, "Active entries", ledger.ActiveCount.ToString(), Theme.Text, () => plugin.Fonts.Stat);
         if (ClickLastItem("Open your entries in the Lottery tab"))

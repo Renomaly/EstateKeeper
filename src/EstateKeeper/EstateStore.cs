@@ -62,7 +62,7 @@ internal sealed class EstateStore : IDisposable
         Entries = new EntryLedger(Data.Entries, Clock);
         Watchlist = new PlotWatchlist(Data.Watchlist ??= []);
         Data.LiveWorlds ??= [];
-        Estates = new EstateBook(Data.Estates ??= []);
+        Estates = new EstateBook(Data.Estates ??= [], Data.DemolitionPauses ??= []);
         Data.PlotFilter ??= new PlotFilter();
         Data.Gil ??= [];
         Data.Budgets ??= [];

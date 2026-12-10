@@ -5,7 +5,8 @@ using Lumina.Excel.Sheets;
 namespace EstateKeeper;
 
 /// <summary>
-/// Finds the current character's estates from the game, and resets a house's demolition timer when a
+/// Finds the current character's estates from the game, notes which characters are in the company that owns a
+/// Free Company house, notices when the game stops listing a home, and resets a house's demolition timer when a
 /// character whose visit counts is inside it. Read-only: it never moves the player or changes anything.
 /// </summary>
 internal sealed unsafe class EstateTracker
@@ -61,13 +62,21 @@ internal sealed unsafe class EstateTracker
 
     private void ScanOwned(ulong characterId, DateTimeOffset now)
     {
-        var changed = false;
+        var listings = new List<OwnedListing>();
         foreach (var (type, kind) in OwnedKinds)
         {
-            var address = HouseAddress.Decode((ulong)HousingManager.GetOwnedHouseId(type));
+            var raw = (ulong)HousingManager.GetOwnedHouseId(type);
+            if (raw == 0 || raw == ulong.MaxValue)
+            {
+                // The game lists none of this kind. EstateBook only believes it after several scans in a row.
+                listings.Add(new OwnedListing(kind, null, null));
+                continue;
+            }
+
+            var address = HouseAddress.Decode(raw);
             if (address is null || (kind == EstateKind.Apartment) != address.IsApartment)
             {
-                continue;
+                continue; // Can't read it: say nothing either way.
             }
 
             var world = WorldName(address.WorldId);
@@ -76,18 +85,21 @@ internal sealed unsafe class EstateTracker
                 continue;
             }
 
-            var (estate, isNew) = plugin.Store.Estates.Observe(characterId, kind, world, address, now);
-            changed = true;
-            if (isNew)
-            {
-                Plugin.ChatGui.Print($"Found your {Estate.KindName(kind).ToLowerInvariant()}: {estate.Label}. It's on the Estates tab.", "EstateKeeper");
-            }
+            listings.Add(new OwnedListing(kind, world, address));
         }
 
-        if (changed)
+        var estates = plugin.Store.Estates;
+        foreach (var estate in estates.Reconcile(characterId, listings, now))
         {
-            plugin.Store.Save();
+            Plugin.ChatGui.Print($"Found your {Estate.KindName(estate.Kind).ToLowerInvariant()}: {estate.Label}. Go inside once so EstateKeeper can confirm its demolition timer.", "EstateKeeper");
         }
+
+        foreach (var estate in estates.All.Where(e => e.DataCentre.Length == 0))
+        {
+            estate.DataCentre = plugin.Worlds.DataCenterOf(estate.World);
+        }
+
+        plugin.Store.Save();
     }
 
     private void CheckVisit(ulong characterId, DateTimeOffset now)
@@ -105,8 +117,9 @@ internal sealed unsafe class EstateTracker
         }
 
         var visit = new HouseVisit(characterId, WorldName(address.WorldId), address.District, address.Ward, address.Plot);
+        var before = plugin.Store.Estates.HouseFor(visit)?.LastVisitSource;
         var house = plugin.Store.Estates.RecordVisit(visit, now);
-        if (house is not null && now - lastVisitSave >= SaveVisitEvery)
+        if (house is not null && (before == VisitSource.Assumed || now - lastVisitSave >= SaveVisitEvery))
         {
             lastVisitSave = now;
             plugin.Store.Save();

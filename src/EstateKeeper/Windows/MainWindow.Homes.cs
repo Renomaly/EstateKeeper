@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Lottery;
@@ -21,6 +22,10 @@ internal sealed partial class MainWindow
     private Guid? addingChoreTo;
     private string choreTitle = string.Empty;
     private int choreHours = 24;
+    private string pauseCentre = string.Empty;
+    private string pauseFromText = string.Empty;
+    private string pauseToText = string.Empty;
+    private string pauseResumeText = string.Empty;
 
     private void DrawYourEstates(DateTimeOffset now)
     {
@@ -51,24 +56,131 @@ internal sealed partial class MainWindow
             plugin.Store.Estates.Remove(remove.Id);
             plugin.Store.Save();
         }
+
+        if (estates.Any(e => e.CanBeDemolished))
+        {
+            ImGuiHelpers.ScaledDummy(6f);
+            DrawDemolitionPauses(estates, now);
+        }
     }
+
+    private void DrawDemolitionPauses(IReadOnlyList<Estate> estates, DateTimeOffset now)
+    {
+        var book = plugin.Store.Estates;
+        Widgets.Eyebrow("Auto-demolition suspensions");
+        Widgets.Hint("Square Enix sometimes suspends auto-demolition for a data centre, for example after a natural disaster. "
+            + "If they announce one for yours, record it here: EstateKeeper stops counting while it lasts and carries on from the time that was left, like the game does. "
+            + "Until you record one, EstateKeeper assumes the timer is running.");
+
+        DemolitionPause? remove = null;
+        foreach (var pause in book.Pauses.OrderBy(p => p.From))
+        {
+            ImGui.AlignTextToFramePadding();
+            Widgets.Dot(pause.IsActive(now) ? Theme.Results : Theme.Muted);
+            ImGui.SameLine();
+            var where = pause.DataCentre.Length == 0 ? "All data centres" : pause.DataCentre;
+            var until = pause.Until is { } u ? $"until {LocalDay(u)}" : "until further notice";
+            ImGui.TextColored(Theme.Text, $"{where} · from {LocalDay(pause.From)} {until}");
+            if (pause.Until is null)
+            {
+                ImGui.SameLine();
+                ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
+                ImGui.InputTextWithHint($"##pause-until-{pause.Id}", "YYYY-MM-DD", ref pauseResumeText, 10);
+                ImGui.SameLine();
+                if (ImGui.SmallButton($"Set resume date##{pause.Id}") && ParseLocalDay(pauseResumeText) is { } resume && resume > pause.From)
+                {
+                    pause.Until = resume;
+                    pauseResumeText = string.Empty;
+                    plugin.Store.Save();
+                }
+            }
+
+            ImGui.SameLine();
+            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
+            if (Widgets.IconButton($"##remove-pause-{pause.Id}", FontAwesomeIcon.Times))
+            {
+                remove = pause;
+            }
+
+            ImGui.PopStyleColor();
+        }
+
+        if (remove is not null)
+        {
+            book.RemovePause(remove.Id);
+            plugin.Store.Save();
+        }
+
+        var centres = estates.Where(e => e.CanBeDemolished).Select(e => e.DataCentre).Where(d => d.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).Prepend(string.Empty).ToList();
+        if (!centres.Contains(pauseCentre, StringComparer.OrdinalIgnoreCase))
+        {
+            pauseCentre = centres.Count > 1 ? centres[1] : string.Empty;
+        }
+
+        ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
+        using (var combo = ImRaii.Combo("##pause-centre", pauseCentre.Length == 0 ? "All data centres" : pauseCentre))
+        {
+            if (combo)
+            {
+                foreach (var centre in centres)
+                {
+                    if (ImGui.Selectable(centre.Length == 0 ? "All data centres" : centre, centre == pauseCentre))
+                    {
+                        pauseCentre = centre;
+                    }
+                }
+            }
+        }
+
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
+        ImGui.InputTextWithHint("##pause-from", "From YYYY-MM-DD", ref pauseFromText, 10);
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
+        ImGui.InputTextWithHint("##pause-to", "Resumes (optional)", ref pauseToText, 10);
+        ImGui.SameLine();
+        var from = ParseLocalDay(pauseFromText);
+        var to = pauseToText.Trim().Length == 0 ? null : ParseLocalDay(pauseToText);
+        var valid = from is not null && (pauseToText.Trim().Length == 0 || (to is not null && to > from));
+        using (ImRaii.Disabled(!valid))
+        {
+            if (ImGui.SmallButton("Record suspension") && valid)
+            {
+                book.AddPause(new DemolitionPause { DataCentre = pauseCentre, From = from!.Value, Until = to });
+                pauseFromText = string.Empty;
+                pauseToText = string.Empty;
+                plugin.Store.Save();
+            }
+        }
+    }
+
+    private static string LocalDay(DateTimeOffset at) =>
+        at.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static DateTimeOffset? ParseLocalDay(string text) =>
+        DateTime.TryParseExact(text.Trim(), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day)
+            ? new DateTimeOffset(DateTime.SpecifyKind(day, DateTimeKind.Local))
+            : null;
 
     /// <summary>Draws an estate card. Returns true when its remove button was clicked.</summary>
     private bool DrawEstate(Estate estate, DateTimeOffset now)
     {
         var removed = false;
         var owner = plugin.Store.Characters.Find(estate.OwnerCharacterId)?.Name ?? "Unknown character";
-        var lines = 3.4f + (estate.Chores.Count * 1.25f) + (addingChoreTo == estate.Id ? 1.4f : 1.2f) + (estate.CanBeDemolished ? 1.1f : 0f);
+        var status = plugin.Store.Estates.Status(estate, now);
+        var caveat = DemolitionText.Caveat(status, TimeZoneInfo.Local, owner);
+        var lines = 3.4f + (estate.Chores.Count * 1.25f) + (addingChoreTo == estate.Id ? 1.4f : 1.2f) + (estate.CanBeDemolished ? 1.1f : 0f) + CaveatLines(caveat);
         var height = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * lines);
 
         Widgets.Card($"##estate-{estate.Id}", height, () =>
         {
-            var color = DemolitionColor(estate, now);
+            var color = DemolitionColor(status);
             Widgets.IconTile(estate.Kind is EstateKind.Apartment or EstateKind.PrivateChamber ? FontAwesomeIcon.Building : FontAwesomeIcon.Home, color);
             ImGui.SameLine();
             ImGui.BeginGroup();
             ImGui.TextColored(Theme.Text, estate.Label);
-            ImGui.TextColored(Theme.Muted, $"{Estate.KindName(estate.Kind)} · {estate.World} · {(estate.AnyCharacterCounts ? "shared by the company" : owner)}");
+            ImGui.TextColored(Theme.Muted, $"{Estate.KindName(estate.Kind)} · {estate.World} · {(estate.Kind == EstateKind.FreeCompanyHouse ? MembersText(estate) : owner)}");
             ImGui.EndGroup();
 
             Widgets.SameLineRight(ImGui.GetFrameHeight());
@@ -86,17 +198,19 @@ internal sealed partial class MainWindow
 
             if (estate.CanBeDemolished)
             {
-                var days = (now - estate.LastVisitAt).TotalDays;
-                var left = estate.DemolitionAt - now;
-                var text = left <= TimeSpan.Zero
-                    ? "Past 45 days. Visit now if it's still standing."
-                    : $"Last visit {AlertMessages.Ago(now - estate.LastVisitAt)} · demolished in {AlertMessages.Duration(left)} without a visit";
-                ImGui.TextColored(color, text);
-                Widgets.ProgressLine((float)Math.Clamp(days / Estate.DemolitionAfter.TotalDays, 0, 1), color);
+                ImGui.TextColored(color, DemolitionText.Summary(status, now, TimeZoneInfo.Local, owner));
+                Widgets.ProgressLine((float)Math.Clamp(status.Days / Estate.DemolitionAfter.TotalDays, 0, 1), color);
             }
             else
             {
-                ImGui.TextColored(Theme.Faint, "Never demolished for staying away.");
+                ImGui.TextColored(Theme.Faint, DemolitionText.Summary(status, now, TimeZoneInfo.Local, owner));
+            }
+
+            if (caveat is not null)
+            {
+                ImGui.PushTextWrapPos(0);
+                ImGui.TextColored(Theme.Faint, caveat);
+                ImGui.PopTextWrapPos();
             }
 
             ImGuiHelpers.ScaledDummy(2f);
@@ -202,19 +316,40 @@ internal sealed partial class MainWindow
         }
     }
 
-    private static System.Numerics.Vector4 DemolitionColor(Estate estate, DateTimeOffset now)
+    private static System.Numerics.Vector4 DemolitionColor(DemolitionStatus status) => status.State switch
     {
-        if (!estate.CanBeDemolished)
+        DemolitionState.Exempt => Theme.Accent,
+        _ when status.IsUrgent => Theme.Danger,
+        DemolitionState.Counting => Theme.Entry,
+        DemolitionState.Suspended when !status.NeedsAttention => Theme.Muted,
+        _ => Theme.Results,
+    };
+
+    private string MembersText(Estate estate)
+    {
+        if (estate.Members.Count == 0)
         {
-            return Theme.Accent;
+            return "none of your characters is a member now";
         }
 
-        var days = (now - estate.LastVisitAt).TotalDays;
-        return days >= 40 ? Theme.Danger : days >= 30 ? Theme.Results : Theme.Entry;
+        var names = estate.Members.Select(id => plugin.Store.Characters.Find(id)?.Name).OfType<string>().ToList();
+        return names.Count == 0 ? "shared by the company" : $"members: {string.Join(", ", names)}";
+    }
+
+    /// <summary>Estimates how many wrapped lines a caveat takes on a card.</summary>
+    private static float CaveatLines(string? caveat)
+    {
+        if (caveat is null)
+        {
+            return 0f;
+        }
+
+        var width = Math.Max(100f, ImGui.GetContentRegionAvail().X * 0.9f);
+        return (float)Math.Ceiling(ImGui.CalcTextSize(caveat).X / width) * 1.0f;
     }
 
     /// <summary>Gets how many estate items need attention.</summary>
     private int EstateAttentionCount(DateTimeOffset now) =>
-        plugin.Store.Estates.All.Count(e => e.CanBeDemolished && (now - e.LastVisitAt).TotalDays >= EstateBook.WarningDays[0])
+        plugin.Store.Estates.Statuses(now).Count(s => s.NeedsAttention)
         + plugin.Store.Estates.All.Sum(e => e.Chores.Count(c => c.Remind && c.IsDue(now)));
 }
