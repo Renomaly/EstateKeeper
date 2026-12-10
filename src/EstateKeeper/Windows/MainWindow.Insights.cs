@@ -289,18 +289,11 @@ internal sealed partial class MainWindow
     /// <summary>Opens the entry simulator filled in from a plot.</summary>
     private void OpenSimulator(LivePlot live, PlotOutlook o, Opportunity? opportunity, IReadOnlyList<Opportunity> market)
     {
-        var reported = o.OthersNow ?? o.Count.Reported ?? 0;
-        var expectedExtra = o.OthersAtClose is { } p ? Math.Max(0, p.Likely - reported) : 0;
         var similar = opportunity is null
             ? []
             : PlotInsights.BetterAlternatives(opportunity, market, 8)
                 .Select(a => a.Outlook?.OthersAtClose?.Likely ?? 0)
                 .ToList();
-        plugin.Simulator.Open(
-            $"{live.Label}, {live.World} · {live.Size}",
-            reported,
-            Math.Max(1, o.Yours.Total),
-            expectedExtra,
-            similar);
+        plugin.Simulator.Open(live, o, opportunity?.Budget.Available, similar);
     }
 }

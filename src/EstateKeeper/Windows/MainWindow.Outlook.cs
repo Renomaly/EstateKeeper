@@ -605,19 +605,20 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Faint, "from your Lottery tab");
         }
 
-        var planned = assumption?.Planned ?? 0;
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Planned");
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(width);
-        if (ImGui.InputInt($"##planned-{id}", ref planned, 1))
+        if (assumption is { Planned: > 0 } plan)
         {
-            store.EditAssumption(live.World, live.District, live.Ward, live.Plot, now).Planned = Math.Clamp(planned, 0, 40);
-            changed = true;
-        }
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Muted, $"Planned: {plan.Planned}");
+            ImGui.SameLine();
+            if (ImGui.SmallButton($"Clear##clear-planned-{id}"))
+            {
+                store.EditAssumption(live.World, live.District, live.Ward, live.Plot, now).Planned = 0;
+                changed = true;
+            }
 
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Faint, "more entries you still mean to make");
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Faint, "saved from Simulate entries");
+        }
 
         var counted = assumption?.Counted ?? CountedChoice.Auto;
         ImGui.AlignTextToFramePadding();
