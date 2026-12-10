@@ -164,4 +164,14 @@ public static class EntrySimulator
         var miss = othersPerPlot.Aggregate(1.0, (m, others) => m * (Math.Max(0, others) / (Math.Max(0, others) + 1.0)));
         return 1 - miss;
     }
+
+    /// <summary>
+    /// Gets the chance range at the close for <paramref name="yours"/> entries when other players end with between
+    /// <paramref name="othersLow"/> and <paramref name="othersHigh"/> entries: the low chance comes from the busy end.
+    /// </summary>
+    public static (double Low, double High) FinalRange(int othersLow, int othersHigh, int yours) =>
+        (Chance(Math.Max(othersLow, othersHigh), yours), Chance(Math.Min(othersLow, othersHigh), yours));
+
+    /// <summary>Gets the gil the extra entries need: each entry is a deposit of the plot's price (refunded if it doesn't win).</summary>
+    public static long DepositFor(int entries, long price) => Math.Max(0, entries) * Math.Max(0, price);
 }

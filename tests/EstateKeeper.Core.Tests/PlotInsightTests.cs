@@ -54,6 +54,10 @@ public partial class OutlookTests
         Assert.Equal(2.0 / 16, EntrySimulator.Chance(14, 2), 6);
         Assert.Equal(2.0 / 26, EntrySimulator.Chance(24, 2), 6);
         Assert.Equal(0, EntrySimulator.Chance(10, 0));
+        var (low, high) = EntrySimulator.FinalRange(1, 4, 1);
+        Assert.Equal(0.2, low, 6);
+        Assert.Equal(0.5, high, 6);
+        Assert.Equal(6_375_000, EntrySimulator.DepositFor(2, 3_187_500));
 
         // Two entries on one plot with 24 others, or one each on two such plots.
         var stacked = EntrySimulator.Chance(24, 2);

@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
     {
         var now = DateTimeOffset.UtcNow;
         var plots = plugin.Store.Watchlist.All;
-        var simulate = "Entry simulator";
+        var simulate = "Simulate entries";
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - (ImGui.CalcTextSize(simulate).X + (ImGui.GetStyle().FramePadding.X * 2))));
         if (ImGui.SmallButton(simulate))
         {
@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            ImGui.SetTooltip("Try what-ifs for any lottery: your entries, other players' entries and a late rush. Open a plot's details to start from its numbers.");
+            ImGui.SetTooltip("Try what-ifs for any lottery: your entries and other players' entries. A plot's own Simulate entries button starts from its numbers.");
         }
 
         Widgets.Eyebrow($"Watchlist · {plots.Count}");
