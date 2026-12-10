@@ -54,7 +54,7 @@ internal sealed partial class MainWindow
             else if (DashboardLayout.HalfWidth.Contains(section))
             {
                 var card = HalfCard(section, now, state);
-                Widgets.Card($"##dash-{section}", Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * card.Rows), card.Body);
+                AutoCard($"##dash-{section}", Theme.Surface, card.Body, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * card.Rows));
             }
             else
             {
@@ -180,7 +180,10 @@ internal sealed partial class MainWindow
     {
         var a = HalfCard(left, now, state);
         var b = HalfCard(right, now, state);
-        var height = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * Math.Max(a.Rows, b.Rows));
+        // Side by side, both cards take the taller one's measured height, so neither scrolls or clips.
+        var estimateA = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * a.Rows);
+        var estimateB = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * b.Rows);
+        var height = Math.Max(MeasuredHeight($"##dash-{left}", estimateA), MeasuredHeight($"##dash-{right}", estimateB));
         using var table = ImRaii.Table($"##dash-pair-{left}-{right}", 2, ImGuiTableFlags.SizingStretchSame);
         if (!table)
         {
@@ -188,9 +191,9 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TableNextColumn();
-        Widgets.Card($"##dash-{left}", height, a.Body);
+        AutoCard($"##dash-{left}", Theme.Surface, a.Body, estimateA, height);
         ImGui.TableNextColumn();
-        Widgets.Card($"##dash-{right}", height, b.Body);
+        AutoCard($"##dash-{right}", Theme.Surface, b.Body, estimateB, height);
     }
 
     private (float Rows, Action Body) HalfCard(DashboardSection section, DateTimeOffset now, LotteryState state) => section switch
@@ -273,7 +276,7 @@ internal sealed partial class MainWindow
 
         var line = ImGui.GetTextLineHeightWithSpacing();
         var rows = 6.6f + (closing is null ? 0 : 1) + 1;
-        Widgets.Card($"##dash-entry-{entry.Id}", Widgets.CardHeightFor(line * rows), () =>
+        AutoCard($"##dash-entry-{entry.Id}", Theme.Surface, () =>
         {
             Widgets.DistrictTile(entry.District);
             ImGui.SameLine();
@@ -330,7 +333,7 @@ internal sealed partial class MainWindow
                 : outlook is null
                     ? "Entry count unavailable"
                     : outlook.UpdatedText + (stale ? " · may be out of date" : string.Empty));
-        });
+        }, estimate: Widgets.CardHeightFor(line * rows));
 
         if (ClickLastItem("Open this entry in the Lottery tab"))
         {

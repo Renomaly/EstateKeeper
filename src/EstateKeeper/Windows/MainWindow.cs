@@ -146,7 +146,7 @@ internal sealed partial class MainWindow : Window
 
     private void DrawHero(LotteryState state)
     {
-        Widgets.Card("##hero", 176 * ImGuiHelpers.GlobalScale, () =>
+        AutoCard("##hero", Theme.Surface, () =>
         {
             var isEntry = state.Phase == LotteryPhase.Entry;
             var color = Theme.PhaseColor(state.Phase);
@@ -165,7 +165,7 @@ internal sealed partial class MainWindow : Window
             var elapsed = $"{state.Progress * 100:0}% elapsed";
             Widgets.SameLineRight(ImGui.CalcTextSize(elapsed).X);
             ImGui.TextColored(Theme.Faint, elapsed);
-        });
+        }, 176 * ImGuiHelpers.GlobalScale);
 
         if (ClickLastItem("Open the schedule"))
         {
@@ -223,7 +223,7 @@ internal sealed partial class MainWindow : Window
         var lines = problems.Select(p =>
             $"Saving {Core.Storage.SaveHealth.NameOf(p.File)} is failing: {p.Reason}. Your {Core.Storage.SaveHealth.WhatsAtRisk(p.File)} since {since.ToLocalTime().ToString("h:mm tt", System.Globalization.CultureInfo.InvariantCulture)} may be lost if the game closes.").ToList();
         var height = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * (2.4f + (lines.Count * 2f)));
-        Widgets.Card("##save-problem", height, () =>
+        AutoCard("##save-problem", Theme.Surface3, () =>
         {
             ImGui.TextColored(Theme.Danger, "EstateKeeper can't save right now");
             ImGui.PushTextWrapPos(0);
@@ -241,7 +241,7 @@ internal sealed partial class MainWindow : Window
 
             ImGui.SameLine();
             ImGui.TextColored(Theme.Faint, "EstateKeeper also retries every minute.");
-        }, Theme.Surface3);
+        }, height);
         ImGuiHelpers.ScaledDummy(4f);
     }
 }

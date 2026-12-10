@@ -142,20 +142,29 @@ internal sealed partial class MainWindow
     private readonly Dictionary<string, float> cardHeights = new(StringComparer.Ordinal);
 
     /// <summary>A rounded card that sizes itself to its content (measured each frame, settles after one).</summary>
-    private void AutoCard(string id, Vector4 background, Action body)
+    /// <remarks>
+    /// <paramref name="estimate"/> is the height used until the content has been measured once; <paramref name="height"/>
+    /// draws the card at a given height instead (for side-by-side cards that should match), while still measuring.
+    /// </remarks>
+    private void AutoCard(string id, Vector4 background, Action body, float? estimate = null, float? height = null)
     {
         var pad = Widgets.CardPadding;
-        var height = cardHeights.TryGetValue(id, out var known) ? known : 200 * ImGuiHelpers.GlobalScale;
-        Widgets.Card(id, height, () =>
+        var measured = MeasuredHeight(id, estimate);
+        var drawn = height ?? measured;
+        Widgets.Card(id, drawn, () =>
         {
             body();
             var needed = ImGui.GetCursorPosY() + (pad.Y * 2) + (2 * ImGuiHelpers.GlobalScale);
-            if (Math.Abs(needed - height) > 0.5f)
+            if (Math.Abs(needed - measured) > 0.5f)
             {
                 cardHeights[id] = needed;
             }
         }, background, scroll: false);
     }
+    /// <summary>The content height a card needed last frame, or <paramref name="estimate"/> (200 px) before it has been drawn.</summary>
+    private float MeasuredHeight(string id, float? estimate = null) =>
+        cardHeights.TryGetValue(id, out var known) ? known : estimate ?? (200 * ImGuiHelpers.GlobalScale);
+
 
     /// <summary>
     /// Draws the property details card for a plot whose status line is open: header with the watch star, the four
