@@ -138,13 +138,16 @@ internal sealed class ConfigWindow : Window
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("Reading the numbers");
-        Bullet("\"Likely 1 in 12 to 20 at the close\" is a range: the final count will probably land around there, but it can end up above or below it.");
-        Bullet("Popular, Highly sought, Quiet and Very quiet describe how busy a plot has been in past lotteries compared with similar plots.");
-        Bullet("Busier than usual and Quieter than usual mean entries are arriving faster or slower than this plot's history expects at this point. Late rush likely means it usually gets a burst of entries in the last day or two.");
+        Bullet("Last reported entries is the count PaissaDB last had, with how long ago it was updated. Older counts are marked as possibly out of date, because the real count only goes up.");
+        Bullet("Projected final entries, such as 30–45, is where the count will probably land when entries close. About half of lotteries finish inside the range; it is wider when less is known.");
+        Bullet("Current odds are your chance if entries closed right now. Projected odds are your chance at the real close, worked out over every likely final count. Neither is a guarantee.");
+        Bullet("Prediction confidence (High, Moderate, Low or Insufficient data) says how far to trust the range. It looks at how much relevant history there is, how recent and consistent it is, how fresh the count is, the time left and, once there are enough finished lotteries, how close past projections were. High is only shown when that evidence is there.");
+        Bullet("Historical popularity (Highly sought-after, Popular, Average, Quiet, Very quiet) compares the plot's past lotteries with similar plots. The bidding trend (Accelerating, Steady, Slower than expected, Late surge expected) is about this lottery only.");
+        Bullet("Click a plot's odds line to see all of this, what the prediction is based on, and to add your own entries: several characters or your Free Company on one plot, and whether the count already includes them.");
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("It gets better over time");
-        Bullet("Every finished lottery EstateKeeper sees teaches it more about each plot, so new installs and rarely seen plots start with rougher guesses that sharpen over the following lotteries.");
+        Bullet("Every finished lottery EstateKeeper sees teaches it more about each plot, so new installs and rarely seen plots start with rougher guesses that sharpen over the following lotteries. EstateKeeper also checks its own past projections against finished lotteries and adjusts how wide its ranges are.");
         Bullet("Everything is worked out on your computer. Type /estate backtest to check past projections against how your finished lotteries really ended.");
     }
 

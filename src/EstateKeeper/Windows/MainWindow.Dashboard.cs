@@ -247,12 +247,13 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var odds = new List<double>();
+        // Entries on the same plot share one draw, so chances are combined per plot, not per entry.
+        var odds = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
         {
             if (DrawEntryCard(entry, now, state) is { } chance)
             {
-                odds.Add(chance);
+                odds[$"{entry.World}|{entry.District}|{entry.Ward}|{entry.Plot}"] = chance;
             }
 
             ImGuiHelpers.ScaledDummy(4f);
@@ -260,7 +261,7 @@ internal sealed partial class MainWindow
 
         if (odds.Count > 1)
         {
-            ImGui.TextColored(Theme.Entry, $"Chance at least one wins if entries stopped now: {WinOdds.PercentFine(WinOdds.AtLeastOne(odds))}");
+            ImGui.TextColored(Theme.Entry, $"Chance at least one wins if entries closed now: {OddsFormat.Percent(LotteryOdds.AtLeastOne(odds.Values))}");
         }
     }
 
@@ -269,18 +270,12 @@ internal sealed partial class MainWindow
     {
         var character = plugin.Store.Characters.Find(entry.CharacterId);
         var live = plugin.Store.FindLive(entry.World, entry.District, entry.Ward, entry.Plot);
-        var current = live is { IsLottery: true, Entries: { } } && ObservationCheck.CountIsCurrent(live, plugin.Store.Clock, now);
-        var count = current ? live!.Entries!.Value : (int?)null;
-        double? chance = entry.Outcome == EntryOutcome.Entered && count is { } n ? WinOdds.Now(n, includesYou: true) : null;
-
-        string? closing = null;
-        if (entry.Outcome == EntryOutcome.Entered && count is { } c && state.Phase == LotteryPhase.Entry
-            && plugin.Store.Projection(now).ProjectLive(live!, c, state.Cycle, now) is { } projected)
-        {
-            var best = WinOdds.Now(Math.Max(c, projected.Low), includesYou: true);
-            var worst = WinOdds.Now(Math.Max(c, projected.High), includesYou: true);
-            closing = Math.Abs(best - worst) < 1e-9 ? WinOdds.PercentFine(best) : $"{WinOdds.PercentFine(worst)}–{WinOdds.PercentFine(best)}";
-        }
+        var outlook = live is not null && entry.Outcome == EntryOutcome.Entered ? OutlookOf(live, now) : null;
+        var count = outlook?.Count.Reported;
+        var chance = outlook?.CurrentChance;
+        var closing = outlook is { Count.EntriesOpen: true, ProjectedChanceLow: not null } && state.Phase == LotteryPhase.Entry
+            ? $"{outlook.ProjectedOddsText} · {PlotOutlook.Label(outlook.Confidence.Level).ToLowerInvariant()} confidence"
+            : null;
 
         var line = ImGui.GetTextLineHeightWithSpacing();
         var rows = 6.6f + (closing is null ? 0 : 1) + 1;
@@ -319,12 +314,12 @@ internal sealed partial class MainWindow
             }
 
             Figure(0, "Deposit", Gil.Short(entry.Deposit), Theme.Text);
-            Figure(1, "Participants", count?.ToString() ?? "—", Theme.Text);
-            Figure(2, "Current odds", chance is { } p ? WinOdds.PercentFine(p) : "—", Theme.Results);
+            Figure(1, "Last reported", count?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—", Theme.Text);
+            Figure(2, "Current odds", chance is { } p ? OddsFormat.Percent(p) : "—", Theme.Results);
 
             if (closing is not null)
             {
-                ImGui.TextColored(Theme.Muted, "Estimated closing odds");
+                ImGui.TextColored(Theme.Muted, "Projected odds at close");
                 Widgets.SameLineRight(ImGui.CalcTextSize(closing).X);
                 ImGui.TextColored(Theme.Results, closing);
             }
@@ -335,11 +330,12 @@ internal sealed partial class MainWindow
             }
 
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, live is null
+            var stale = outlook?.Freshness == Core.Prediction.CountFreshness.Stale;
+            ImGui.TextColored(stale ? Theme.Results : Theme.Faint, live is null
                 ? "Not seen in PaissaDB's open plots right now"
-                : current
-                    ? $"Participant count last observed {AlertMessages.Ago(now - live.LastUpdated)}"
-                    : "Participant count not seen yet this period");
+                : outlook is null
+                    ? "Entry count unavailable"
+                    : outlook.UpdatedText + (stale ? " · may be out of date" : string.Empty));
         });
 
         return chance;
@@ -368,7 +364,7 @@ internal sealed partial class MainWindow
                 var isEntered = entered.Any(e => e.Outcome == EntryOutcome.Entered && plot.IsAt(e.World, e.District, e.Ward, e.Plot));
                 var detail = isEntered ? "Entered"
                     : live is null ? "Not for sale right now"
-                    : live is { IsLottery: true, Entries: { } n } && ObservationCheck.CountIsCurrent(live, plugin.Store.Clock, now) ? $"{WinOdds.PercentFine(WinOdds.Now(n, includesYou: false))} odds if you enter now"
+                    : live is { IsLottery: true } && OutlookOf(live, now) is { CurrentChance: not null } o ? $"{o.CurrentOddsText} if you enter now"
                     : "For sale";
                 ImGui.TextColored(isEntered ? Theme.Muted : live is null ? Theme.Faint : Theme.Entry, $"{plot.Size} · {detail}");
             }
@@ -453,13 +449,13 @@ internal sealed partial class MainWindow
     private (float Rows, Action Body) PlotsCard(DateTimeOffset now, LotteryState state)
     {
         var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse).ToList();
-        var projection = plugin.Store.Projection(now);
         var best = plugin.Store.Data.LiveWorlds
             .SelectMany(w => w.Plots)
             .Where(p => p is { IsLottery: true, Phase: LottoPhase.Entry, Entries: not null } && ObservationCheck.CountIsCurrent(p, plugin.Store.Clock, now))
             .Where(p => goals.Count == 0 || goals.Any(g => HousingGoals.Wants(g, p)))
-            .Select(p => (Plot: p, Close: projection.ProjectLive(p, p.Entries!.Value, state.Cycle, now)?.Likely ?? p.Entries!.Value))
-            .OrderBy(x => x.Close)
+            .Select(p => (Plot: p, Outlook: OutlookOf(p, now)))
+            .Where(x => x.Outlook is not null)
+            .OrderByDescending(x => x.Outlook!.ProjectedChance ?? x.Outlook.CurrentChance ?? 0)
             .ThenBy(x => x.Plot.Price)
             .Take(3)
             .ToList();
@@ -474,10 +470,11 @@ internal sealed partial class MainWindow
                 return;
             }
 
-            foreach (var (plot, close) in best)
+            foreach (var (plot, outlook) in best)
             {
                 ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty)} · W{plot.Ward} P{plot.Plot}");
-                ImGui.TextColored(Theme.Entry, $"{plot.Size} · {Gil.Short(plot.Price)} · about {WinOdds.PercentFine(WinOdds.Now(Math.Max(close, plot.Entries!.Value), includesYou: false))} at the close");
+                var odds = outlook!.ProjectedChanceLow is not null ? $"{outlook.ProjectedOddsText} at close" : $"{outlook.CurrentOddsText} now";
+                ImGui.TextColored(Theme.Entry, $"{plot.Size} · {Gil.Short(plot.Price)} · {odds}");
             }
         });
     }

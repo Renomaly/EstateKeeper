@@ -127,11 +127,10 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Text, entry.PlotLabel);
         ImGui.TextColored(Theme.Muted, $"{character?.Name ?? "Unknown character"} · {entry.World} · {HousingInfo.Name(entry.Buyer)} · {entry.Size}");
         ImGui.TextColored(Theme.Faint, Gil.Full(entry.Deposit));
-        if (LiveOddsLine(entry) is { } odds)
-        {
-            ImGui.TextColored(Theme.Entry, odds);
-        }
-
+        var now = DateTimeOffset.UtcNow;
+        var live = entry.Outcome == EntryOutcome.Entered ? plugin.Store.FindLive(entry.World, entry.District, entry.Ward, entry.Plot) : null;
+        var outlook = live is null ? null : OutlookOf(live, now);
+        var details = live is not null && outlook is not null && DrawPlotStatus(live, outlook);
         ImGui.EndGroup();
 
         var next = EntryLedger.NextOutcomes(entry.Outcome);
@@ -166,48 +165,12 @@ internal sealed partial class MainWindow
             ImGui.SetTooltip("Delete this record");
         }
 
+        if (details)
+        {
+            DrawPlotDetails(live!, outlook!, now);
+        }
+
         ImGuiHelpers.ScaledDummy(2f);
-    }
-
-    /// <summary>Live entry count and odds for an entry still waiting on its result, if PaissaDB has it.</summary>
-    private string? LiveOddsLine(LotteryEntry entry)
-    {
-        if (entry.Outcome != EntryOutcome.Entered
-            || plugin.Store.FindLive(entry.World, entry.District, entry.Ward, entry.Plot) is not { IsLottery: true, Entries: { } n } live)
-        {
-            return null;
-        }
-
-        if (!ObservationCheck.CountIsCurrent(live, plugin.Store.Clock, DateTimeOffset.UtcNow))
-        {
-            return "Entry count not seen yet this period";
-        }
-
-        var line = $"{n} {(n == 1 ? "entry" : "entries")}{CountAge(live)} · {WinOdds.Describe(n, includesYou: true)}";
-        return ProjectedOddsText(n, includesYou: true, live) is { } projected ? $"{line} · {projected}" : line;
-    }
-
-    /// <summary>Describes the odds when entries close, such as "likely 1 in 20 to 30 at the close", or null outside entry periods.</summary>
-    private string? ProjectedOddsText(int entries, bool includesYou, LivePlot? plot = null)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var state = plugin.Store.Clock.StateAt(now);
-        if (state.Phase != LotteryPhase.Entry
-            || (plot is null ? plugin.Store.Projection(now).Project(entries, EntryProjection.Progress(state.Cycle, now)) : plugin.Store.Projection(now).ProjectLive(plot, entries, state.Cycle, now)) is not { } projected)
-        {
-            return null;
-        }
-
-        var extra = includesYou ? 0 : 1;
-        var basis = projected.Basis.Length > 0 ? $" (from {projected.Basis})" : string.Empty;
-        if (projected.High + extra <= 1)
-        {
-            return "likely uncontested" + basis;
-        }
-
-        var low = Math.Max(1, projected.Low + extra);
-        var high = Math.Max(1, projected.High + extra);
-        return (low == high ? $"likely 1 in {low} at the close" : $"likely 1 in {low} to {high} at the close") + basis;
     }
 
     private static string ActionLabel(EntryOutcome outcome) => outcome switch

@@ -80,15 +80,14 @@ internal sealed partial class MainWindow
         var live = plugin.Store.FindLive(plot.World, plot.District, plot.Ward, plot.Plot);
         var fetched = plugin.Store.LiveWorld(plot.World);
 
+        var outlook = live is null ? null : OutlookOf(live, now);
+
         Widgets.DistrictTile(plot.District);
         ImGui.SameLine();
         ImGui.BeginGroup();
         ImGui.TextColored(Theme.Text, plot.Label);
-        if (live is not null)
-        {
-            DemandPill(live);
-            TrendPill(live);
-        }
+        DemandPill(outlook);
+        TrendPill(outlook);
 
         var buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
         {
@@ -98,9 +97,11 @@ internal sealed partial class MainWindow
             _ => "Buyer type unknown",
         };
         ImGui.TextColored(Theme.Muted, $"{plot.World} · {plot.Size} · {buyers}");
+        var details = false;
         if (live is not null)
         {
-            ImGui.TextColored(Theme.Faint, $"{Gil.Full(live.Price)} · {OddsLine(live)}");
+            ImGui.TextColored(Theme.Faint, Gil.Full(live.Price));
+            details = DrawPlotStatus(live, outlook);
         }
         else if (fetched is not null && fetched.FetchedAt > plot.LastSeenAt)
         {
@@ -121,6 +122,11 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered())
         {
             ImGui.SetTooltip("Stop watching");
+        }
+
+        if (details && live is not null && outlook is not null)
+        {
+            DrawPlotDetails(live, outlook, now);
         }
 
         ImGuiHelpers.ScaledDummy(2f);
@@ -158,83 +164,42 @@ internal sealed partial class MainWindow
         };
     }
 
-    /// <summary>"Popular" or "Quiet" when past entry periods show plots like this one end with clearly more or fewer entries.</summary>
-    private void DemandPill(LivePlot plot)
+    /// <summary>
+    /// A pill when the plot's history clearly stands out (Highly sought-after, Popular, Quiet, Very quiet). Average and
+    /// Unknown show nothing, to keep rows uncluttered; the details panel always shows it.
+    /// </summary>
+    private static void DemandPill(PlotOutlook? outlook)
     {
-        if (!plot.IsLottery)
+        if (outlook is null || outlook.Popularity is Popularity.Unknown or Popularity.Average)
         {
             return;
         }
 
-        var traits = PlotTraits.Of(plot);
-        var projection = plugin.Store.Projection(DateTimeOffset.UtcNow);
-        var popularity = projection.PopularityOf(traits);
-        var (label, colour, meaning) = popularity switch
+        var busy = outlook.Popularity is Popularity.HighlySought or Popularity.Popular;
+        ImGui.SameLine();
+        Widgets.Pill(PlotOutlook.Label(outlook.Popularity), busy ? Theme.Results : Theme.Entry);
+        if (ImGui.IsItemHovered())
         {
-            Popularity.HighlySought => ("Highly sought", Theme.Results, "among the busiest tenth"),
-            Popularity.Popular => ("Popular", Theme.Results, "busier than most"),
-            Popularity.Quiet => ("Quiet", Theme.Entry, "quieter than most"),
-            Popularity.VeryQuiet => ("Very quiet", Theme.Entry, "among the quietest tenth"),
-            _ => (null, Theme.Muted, null),
-        };
-        if (label is null)
+            ImGui.SetTooltip("Historical popularity: how busy this plot has been in past lotteries compared with plots of the same size and buyers."
+                + "
+This is its history, not how busy the current lottery is.");
+        }
+    }
+
+    /// <summary>A pill when this lottery's bidding is clearly off its usual pace, or a late surge is expected. Steady shows nothing.</summary>
+    private static void TrendPill(PlotOutlook? outlook)
+    {
+        if (outlook is null || !outlook.Count.EntriesOpen || outlook.Trend is not (BiddingTrend.Accelerating or BiddingTrend.SlowerThanExpected or BiddingTrend.LateSurgeExpected))
         {
             return;
         }
 
         ImGui.SameLine();
-        Widgets.Pill(label, colour);
+        Widgets.Pill(PlotOutlook.Label(outlook.Trend), outlook.Trend == BiddingTrend.SlowerThanExpected ? Theme.Entry : Theme.Results);
         if (ImGui.IsItemHovered())
         {
-            var basis = projection.HistoryOf(traits)?.Basis;
-            ImGui.SetTooltip($"In past lotteries this plot has been {meaning} compared with other {plot.Size.ToString().ToLowerInvariant()} plots for the same buyers"
-                + (string.IsNullOrEmpty(basis) ? "." : $", judging from {basis}.")
-                + "\nThis is its history, not how busy the current lottery is.");
+            ImGui.SetTooltip("Bidding trend this lottery: " + TrendMeaning(outlook.Trend));
         }
-    }
-
-    /// <summary>A small pill when this lottery's bidding is clearly off its usual pace, or a late rush is likely.</summary>
-    private void TrendPill(LivePlot plot)
-    {
-        if (plot is not { IsLottery: true, Phase: LottoPhase.Entry })
-        {
-            return;
-        }
-
-        var now = DateTimeOffset.UtcNow;
-        var (label, colour, meaning) = plugin.Store.Projection(now).TrendOf(PlotTraits.Of(plot), now) switch
-        {
-            BiddingTrend.Accelerating => ("Busier than usual", Theme.Results, "Entries are coming in faster than this plot's history expects at this point in the lottery."),
-            BiddingTrend.SlowerThanExpected => ("Quieter than usual", Theme.Entry, "Entries are coming in slower than this plot's history expects at this point in the lottery."),
-            BiddingTrend.LateSurgeExpected => ("Late rush likely", Theme.Results, "Plots like this have usually drawn a large share of their entries in the last day."),
-            _ => ((string?)null, Theme.Muted, string.Empty),
-        };
-        if (label is null)
-        {
-            return;
-        }
-
-        ImGui.SameLine();
-        Widgets.Pill(label, colour);
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetTooltip(meaning);
-        }
-    }
-
-    /// <summary>The plot's current odds, plus the projected odds at the close while entries are open.</summary>
-    private string OddsLine(LivePlot live)
-    {
-        // A count from an earlier period says nothing about this one: show it as unknown, never as a low count.
-        if (live is { IsLottery: true, Phase: LottoPhase.Entry or LottoPhase.Results } && !ObservationCheck.CountIsCurrent(live, plugin.Store.Clock, DateTimeOffset.UtcNow))
-        {
-            return "Entry count not seen yet this period";
-        }
-
-        var line = LiveSummary(live, includesYou: false);
-        return live is { IsLottery: true, Phase: LottoPhase.Entry, Entries: { } n } && ProjectedOddsText(n, includesYou: false, live) is { } projected
-            ? $"{line} · {projected}"
-            : line;
     }
 
     private void DrawOpenPlots(DateTimeOffset now)
@@ -312,8 +277,9 @@ internal sealed partial class MainWindow
             Widgets.Pill("New", Theme.Accent);
         }
 
-        DemandPill(plot);
-        TrendPill(plot);
+        var outlook = OutlookOf(plot, now);
+        DemandPill(outlook);
+        TrendPill(outlook);
 
         var buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
         {
@@ -323,7 +289,7 @@ internal sealed partial class MainWindow
             _ => string.Empty,
         };
         ImGui.TextColored(Theme.Muted, $"{plot.Size} · {Gil.Short(plot.Price)} · {buyers}");
-        ImGui.TextColored(Theme.Faint, OddsLine(plot));
+        var details = DrawPlotStatus(plot, outlook);
         ImGui.EndGroup();
         PlotMenu($"open-{plot.World}-{plot.Label}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
 
@@ -343,6 +309,11 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             ImGui.SetTooltip(watched ? "On your watchlist" : "Add to watchlist");
+        }
+
+        if (details && outlook is not null)
+        {
+            DrawPlotDetails(plot, outlook, now);
         }
 
         ImGuiHelpers.ScaledDummy(2f);

@@ -121,6 +121,9 @@ public sealed record DemandEstimate(double Typical, double Low, double High, dou
     internal double Mean { get; init; }
 
     internal double SpecificSamples { get; init; }
+
+    /// <summary>Gets when the most recent past lottery behind this estimate (from this world, or anywhere when none) opened.</summary>
+    public DateTimeOffset? Newest { get; init; }
 }
 
 /// <summary>A plot's own lottery record.</summary>
@@ -245,7 +248,10 @@ public sealed class DemandModel
                     outcome.Price,
                     Math.Log(final + 1.0),
                     Recency(outcome.CycleStart, now) * reliability * repeat,
-                    final);
+                    final)
+                {
+                    Start = outcome.CycleStart,
+                };
                 samples.Add(sample);
                 if (!byWorld.TryGetValue(group.Key.World, out var list))
                 {
@@ -355,10 +361,21 @@ public sealed class DemandModel
 
         var rings = Enumerable.Range(0, Layers).Select(_ => new List<(double X, double W)>()).ToArray();
         var counts = new int[Layers];
+        DateTimeOffset? newestNear = null, newestAny = null;
         foreach (var sample in samples)
         {
             var (layer, relevance) = Assign(sample, plot, target, dataCentre, verifiedNumber, useOtherDivision);
             counts[(int)layer]++;
+            if (newestAny is null || sample.Start > newestAny)
+            {
+                newestAny = sample.Start;
+            }
+
+            if (layer <= DemandLayer.World && (newestNear is null || sample.Start > newestNear))
+            {
+                newestNear = sample.Start;
+            }
+
             var weight = sample.Weight * relevance;
             if (weight > 0)
             {
@@ -433,6 +450,7 @@ public sealed class DemandModel
         {
             Mean = mu,
             SpecificSamples = effective[0] + effective[1],
+            Newest = newestNear ?? newestAny,
         };
     }
 
@@ -585,5 +603,8 @@ public sealed class DemandModel
         public static Location Of(string world, ResidentialDistrict district, int ward, int plot) => new(Norm(world), district, ward, plot);
     }
 
-    private sealed record Sample(Location Location, PlotSize? Size, bool Personal, bool FreeCompany, long? Price, double X, double Weight, int Final);
+    private sealed record Sample(Location Location, PlotSize? Size, bool Personal, bool FreeCompany, long? Price, double X, double Weight, int Final)
+    {
+        public DateTimeOffset Start { get; init; }
+    }
 }

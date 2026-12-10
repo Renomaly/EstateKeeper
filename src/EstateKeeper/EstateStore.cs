@@ -78,6 +78,9 @@ internal sealed class EstateStore
             Save();
         }
         Data.Relocations ??= [];
+        Data.OddsAssumptions ??= [];
+        var cycleStart = Clock.CycleAt(DateTimeOffset.UtcNow).EntryStartsAt;
+        Data.OddsAssumptions.RemoveAll(a => a.CycleStart != cycleStart || a.IsDefault);
         Data.PlanFilter ??= new PlotFilter { Buyer = BuyerFilter.Personal };
     }
 
@@ -148,12 +151,77 @@ internal sealed class EstateStore
     {
         if (projection is null || projectionVersion != History.Version || now - projectionAt > TimeSpan.FromHours(1))
         {
-            projection = new EntryProjection(History.Data, Clock, now, shared: SharedOutcomes);
+            projection = new EntryProjection(History.Data, Clock, now, shared: SharedOutcomes, performance: Data.Performance);
             projectionVersion = History.Version;
             projectionAt = now;
         }
 
         return projection;
+    }
+
+    /// <summary>Sets measured projection performance and rebuilds projections with it.</summary>
+    public void SetPerformance(Core.Evaluation.PredictionPerformance performance)
+    {
+        Data.Performance = performance;
+        projection = null;
+        Save();
+    }
+
+    /// <summary>Gets the player's assumptions for a plot this period, or null when none were set.</summary>
+    public OddsAssumption? AssumptionFor(string world, ResidentialDistrict district, int ward, int plot, DateTimeOffset now)
+    {
+        var start = Clock.CycleAt(now).EntryStartsAt;
+        return Data.OddsAssumptions.FirstOrDefault(a => a.CycleStart == start && a.IsAt(world, district, ward, plot));
+    }
+
+    /// <summary>Gets or creates the player's assumptions for a plot this period, to edit.</summary>
+    public OddsAssumption EditAssumption(string world, ResidentialDistrict district, int ward, int plot, DateTimeOffset now)
+    {
+        if (AssumptionFor(world, district, ward, plot, now) is { } found)
+        {
+            return found;
+        }
+
+        var created = new OddsAssumption { World = world, District = district, Ward = ward, Plot = plot, CycleStart = Clock.CycleAt(now).EntryStartsAt };
+        Data.OddsAssumptions.Add(created);
+        return created;
+    }
+
+    /// <summary>
+    /// Gets the player's entries on a plot this period: the Lottery tab's entries (or the number they typed), more
+    /// planned, and how many the reported count already includes.
+    /// </summary>
+    public YourEntries YoursOn(string world, ResidentialDistrict district, int ward, int plot, DateTimeOffset? countReportedAt, DateTimeOffset now)
+    {
+        var recorded = Entries.InCycle(now)
+            .Where(e => e.World.Equals(world, StringComparison.OrdinalIgnoreCase) && e.District == district && e.Ward == ward && e.Plot == plot)
+            .Select(e => e.RecordedAt)
+            .ToList();
+        var assumption = AssumptionFor(world, district, ward, plot, now);
+        if (assumption?.Submitted is { } typed)
+        {
+            // Typed by the player: without recording times, Auto treats them as counted only if the count is newer than all recorded ones.
+            var times = Enumerable.Range(0, Math.Max(0, typed)).Select(i => i < recorded.Count ? recorded[i] : now).ToList();
+            return YourEntries.From(times, assumption.Planned, assumption.Counted, countReportedAt);
+        }
+
+        return YourEntries.From(recorded, assumption?.Planned ?? 0, assumption?.Counted ?? CountedChoice.Auto, countReportedAt);
+    }
+
+    /// <summary>Builds the shared outlook for a live lottery plot: count, projection, odds, confidence and explanation.</summary>
+    public PlotOutlook? Outlook(LivePlot live, DateTimeOffset now)
+    {
+        if (live is not { IsLottery: true } || live.Phase is not (LottoPhase.Entry or LottoPhase.Results))
+        {
+            return null;
+        }
+
+        var cycle = Clock.CycleAt(now);
+        var open = Clock.StateAt(now).Phase == LotteryPhase.Entry && live.Phase == LottoPhase.Entry;
+        var current = ObservationCheck.CountIsCurrent(live, Clock, now);
+        var report = new CountReport(current ? live.Entries : null, current ? live.LastUpdated : null, open);
+        var yours = YoursOn(live.World, live.District, live.Ward, live.Plot, report.ReportedAt, now);
+        return PlotOutlook.Build(Projection(now), PlotTraits.Of(live), report, cycle, now, yours);
     }
 
     /// <summary>Finds a plot in the last PaissaDB data, if that world has been fetched.</summary>

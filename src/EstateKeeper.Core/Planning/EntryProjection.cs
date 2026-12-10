@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Evaluation;
 using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
@@ -12,7 +13,41 @@ namespace EstateKeeper.Core.Planning;
 /// <param name="High">The high end of the likely range.</param>
 /// <param name="Learned">Whether the growth came from logged cycles rather than the built-in guess.</param>
 /// <param name="Basis">What the projection leans on, such as "12 similar plots", or empty for the built-in guess.</param>
-public sealed record ProjectedEntries(int Low, int Likely, int High, bool Learned, string Basis = "");
+public sealed record ProjectedEntries(int Low, int Likely, int High, bool Learned, string Basis = "")
+{
+    /// <summary>
+    /// Gets the whole spread of possible final counts with their chances (adding up to 1), so odds can be worked out
+    /// over every possible final rather than only the likely one. Empty when not known.
+    /// </summary>
+    public IReadOnlyList<(int Final, double Chance)> Distribution { get; init; } = [];
+
+    /// <summary>Gets how much the current lottery's count (rather than history) decided the projection, from 0 to 1.</summary>
+    public double CurrentWeight { get; init; }
+
+    /// <summary>Gets what history says plots like this usually end with, when it was used.</summary>
+    public DemandEstimate? History { get; init; }
+
+    /// <summary>Gets whether this period's count was known (false for a projection from history alone).</summary>
+    public bool CountKnown { get; init; } = true;
+
+    /// <summary>Gets the hours left until entries close when the projection was made.</summary>
+    public double HoursLeft { get; init; }
+
+    /// <summary>Gets how old the count was, in hours, when the projection was made.</summary>
+    public double CountAgeHours { get; init; }
+
+    /// <summary>Gets the range-width multiplier used (1 unless measured performance calibrated it).</summary>
+    public double IntervalScale { get; init; } = 1;
+
+    /// <summary>Gets the same projection shifted by a fixed number of entries (such as the player's own), range and spread included.</summary>
+    public ProjectedEntries Plus(int extra) => extra == 0 ? this : this with
+    {
+        Low = Low + extra,
+        Likely = Likely + extra,
+        High = High + extra,
+        Distribution = Distribution.Select(d => (d.Final + extra, d.Chance)).ToList(),
+    };
+}
 
 
 /// <summary>What the projection knows about a plot besides its count.</summary>
@@ -54,6 +89,8 @@ public sealed class EntryProjection
     private readonly PredictionSettings settings;
     private readonly LotteryCycle current;
     private readonly Dictionary<(string, ResidentialDistrict, int, int), List<LotteryObservation>> thisPeriod = [];
+    private readonly Dictionary<(string, ResidentialDistrict, int, int), int> flaggedThisPeriod = [];
+    private readonly PredictionPerformance? performance;
 
     /// <summary>Learns from finished entry periods in <paramref name="history"/>.</summary>
     /// <param name="history">The player's own history.</param>
@@ -61,8 +98,10 @@ public sealed class EntryProjection
     /// <param name="now">Now.</param>
     /// <param name="settings">Model settings, or null for the defaults.</param>
     /// <param name="shared">Past lotteries shipped with EstateKeeper (see <see cref="HistoryBundle"/>), learned from like the player's own.</param>
-    public EntryProjection(LotteryHistoryData history, LotteryClock clock, DateTimeOffset now, PredictionSettings? settings = null, IReadOnlyCollection<CycleOutcome>? shared = null)
+    /// <param name="performance">How past projections did, measured on finished lotteries; calibrates range widths. Null for none.</param>
+    public EntryProjection(LotteryHistoryData history, LotteryClock clock, DateTimeOffset now, PredictionSettings? settings = null, IReadOnlyCollection<CycleOutcome>? shared = null, PredictionPerformance? performance = null)
     {
+        this.performance = performance is { } m && m.ModelVersion == ModelVersion ? m : null;
         ArgumentNullException.ThrowIfNull(history);
         ArgumentNullException.ThrowIfNull(clock);
         if (shared is { Count: > 0 })
@@ -86,6 +125,23 @@ public sealed class EntryProjection
 
             list.Add(o);
         }
+
+        foreach (var o in (history.Observations ?? []).Where(o => !o.IsUsable && o.Phase == ObservedPhase.Entry && o.CycleStart.ToUniversalTime() == current.EntryStartsAt.ToUniversalTime()))
+        {
+            var key = (o.World.Trim().ToUpperInvariant(), o.District, o.Ward, o.Plot);
+            flaggedThisPeriod[key] = flaggedThisPeriod.GetValueOrDefault(key) + 1;
+        }
+    }
+
+    /// <summary>Gets the measured performance in use, if any.</summary>
+    public PredictionPerformance? Performance => performance;
+
+    /// <summary>Gets how many counts have been seen for a plot this period, and how many of those were flagged as unreliable.</summary>
+    public (int Usable, int Flagged) ObservationsThisPeriod(PlotTraits plot)
+    {
+        ArgumentNullException.ThrowIfNull(plot);
+        var key = (plot.World.Trim().ToUpperInvariant(), plot.District, plot.Ward, plot.Plot);
+        return (thisPeriod.TryGetValue(key, out var list) ? list.Count : 0, flaggedThisPeriod.GetValueOrDefault(key));
     }
 
     /// <summary>Gets how far through the entry period an instant is, from 0 to 1.</summary>
@@ -119,27 +175,62 @@ public sealed class EntryProjection
         var basis = history?.Basis ?? (learnedGrowth ? GrowthBasis(point.Deepest!.Value) : string.Empty);
 
         var staleness = 0.05 * Math.Min(ageHours, 48) / 48;
+        var hoursLeft = (1 - progress) * growth.PeriodHours;
+        var scale = settings.IntervalScale * (performance?.ScaleFor(hoursLeft) ?? 1);
         if (history is { Confidence: >= 0.3 } past)
         {
             // With enough history (thin history barely knows more than the growth curve, so it is left out), weigh every possible final count by how well it fits both history and the count so far.
-            var p = Posterior(entries, point, staleness, 1 - seen, past, this.settings);
+            var p = Posterior(entries, point, staleness, 1 - seen, past, this.settings, scale);
             // Nobody yet is never projected as certainly nobody: someone can still enter before the close.
-            return new ProjectedEntries(p.Low, p.Likely, Math.Max(p.High, entries == 0 && progress < 1 ? 1 : 0), true, past.Basis);
+            return new ProjectedEntries(p.Low, p.Likely, Math.Max(p.High, entries == 0 && progress < 1 ? 1 : 0), true, past.Basis)
+            {
+                Distribution = p.Distribution,
+                CurrentWeight = p.CurrentWeight,
+                History = past,
+                HoursLeft = hoursLeft,
+                CountAgeHours = ageHours,
+                IntervalScale = scale,
+            };
         }
 
         if (entries <= 0)
         {
             // Nothing known about the plot and nobody yet: nothing useful to say until late on.
-            return progress >= 0.8 ? new ProjectedEntries(0, 0, 1, false) : null;
+            return progress >= 0.8
+                ? new ProjectedEntries(0, 0, 1, false) { Distribution = [(0, 0.5), (1, 0.5)], CurrentWeight = 1, History = history, HoursLeft = hoursLeft, CountAgeHours = ageHours }
+                : null;
         }
 
         // No history: the count divided by the share usually reached by when it was seen.
         var mu = Math.Log((entries / point.Share) + 1);
         var sd = Math.Sqrt(point.Spread + (1.0 / (entries + 1)) + staleness);
         int Count(double logValue) => (int)Math.Clamp(Math.Round(Math.Exp(logValue) - 1), entries, Math.Max(entries, 1_000_000));
-        var low = Count(mu - (0.674 * sd * settings.IntervalScale));
-        var high = Math.Max(Count(mu + (0.674 * sd * settings.IntervalScale)), low);
-        return new ProjectedEntries(low, Math.Clamp(Count(mu), low, high), high, learnedGrowth || history is not null, basis);
+        var low = Count(mu - (0.674 * sd * scale));
+        var high = Math.Max(Count(mu + (0.674 * sd * scale)), low);
+        return new ProjectedEntries(low, Math.Clamp(Count(mu), low, high), high, learnedGrowth || history is not null, basis)
+        {
+            Distribution = LogNormal(mu, sd * scale, entries),
+            CurrentWeight = 1,
+            History = history,
+            HoursLeft = hoursLeft,
+            CountAgeHours = ageHours,
+            IntervalScale = scale,
+        };
+    }
+
+    /// <summary>A log-normal spread on log(final + 1), as whole counts no lower than <paramref name="floor"/>.</summary>
+    private static List<(int Final, double Chance)> LogNormal(double mu, double sd, int floor)
+    {
+        var points = new Dictionary<int, double>();
+        for (var i = -40; i <= 40; i++)
+        {
+            var z = i / 10.0;
+            var final = (int)Math.Clamp(Math.Round(Math.Exp(mu + (z * sd)) - 1), floor, Math.Max(floor, 1_000_000));
+            points[final] = points.GetValueOrDefault(final) + Math.Exp(-z * z / 2);
+        }
+
+        var total = points.Values.Sum();
+        return points.OrderBy(p => p.Key).Select(p => (p.Key, p.Value / total)).ToList();
     }
 
     /// <summary>
@@ -154,7 +245,7 @@ public sealed class EntryProjection
     /// close pins the final down.</item>
     /// </list>
     /// </summary>
-    private static (int Low, int Likely, int High) Posterior(int entries, GrowthPoint point, double staleness, double periodLeft, DemandEstimate past, PredictionSettings settings)
+    private static (int Low, int Likely, int High, List<(int Final, double Chance)> Distribution, double CurrentWeight) Posterior(int entries, GrowthPoint point, double staleness, double periodLeft, DemandEstimate past, PredictionSettings settings, double scale)
     {
         var muH = Math.Log(past.Typical + 1);
         var sdH = Math.Max(0.15, (Math.Log(past.High + 1) - Math.Log(past.Low + 1)) / 1.349) / Math.Max(0.05, past.Confidence);
@@ -176,6 +267,7 @@ public sealed class EntryProjection
         var top = Math.Max(start + 0.5, Math.Log(Math.Min(Math.Max(1_000_000.0, entries), Math.Max(Math.Max(entries, 1) * 60.0, Math.Max(past.High, 1) * 20)) + 1));
         const double step = 0.01;
         var grid = new List<(double U, double LogWeight)>();
+        var priorGrid = new List<double>();
         for (var u = start; u <= top + 1e-9; u += step)
         {
             var final = Math.Exp(u) - 1;
@@ -184,6 +276,7 @@ public sealed class EntryProjection
             var rest = Math.Max(0, final - entries);
             var likelihood = LogGamma(final + 1) - logCountFactorial - LogGamma(rest + 1) + LogBeta(entries + alpha, rest + beta) - priorBeta;
             grid.Add((u, prior + likelihood));
+            priorGrid.Add(prior);
         }
 
         var peak = grid.Max(g => g.LogWeight);
@@ -205,9 +298,40 @@ public sealed class EntryProjection
         }
 
         var likely = Quantile(0.5);
-        var low = Scale(Quantile(0.25), likely, entries, settings.IntervalScale);
-        var high = Math.Max(Scale(Quantile(0.75), likely, entries, settings.IntervalScale), low);
-        return (low, Math.Clamp(likely, low, high), high);
+        var low = Scale(Quantile(0.25), likely, entries, scale);
+        var high = Math.Max(Scale(Quantile(0.75), likely, entries, scale), low);
+
+        // The full spread, widened or narrowed around the likely count like the range, as whole counts.
+        var points = new Dictionary<int, double>();
+        var centre = Math.Log(likely + 1);
+        for (var i = 0; i < grid.Count; i++)
+        {
+            if (weights[i] < 1e-9 * total)
+            {
+                continue;
+            }
+
+            var u = centre + ((grid[i].U - centre) * scale);
+            var final = (int)Math.Clamp(Math.Round(Math.Exp(u) - 1), entries, Math.Max(entries, 1_000_000));
+            points[final] = points.GetValueOrDefault(final) + (weights[i] / total);
+        }
+
+        var sum = points.Values.Sum();
+        var distribution = points.OrderBy(p => p.Key).Select(p => (p.Key, p.Value / sum)).ToList();
+
+        // How much the count narrowed things down compared with history alone (on the same grid): 0 = history only, 1 = count only.
+        var priorPeak = priorGrid.Max();
+        var priorWeights = priorGrid.Select(w => Math.Exp(w - priorPeak)).ToList();
+        double Variance(IReadOnlyList<double> w)
+        {
+            var t = w.Sum();
+            var mean = grid.Select((g, i) => g.U * w[i]).Sum() / t;
+            return grid.Select((g, i) => (g.U - mean) * (g.U - mean) * w[i]).Sum() / t;
+        }
+
+        var priorVariance = Variance(priorWeights);
+        var currentWeight = priorVariance <= 1e-12 ? 1 : Math.Clamp(1 - (Variance(weights) / priorVariance), 0, 1);
+        return (low, Math.Clamp(likely, low, high), high, distribution, currentWeight);
     }
 
     private static double LogBeta(double a, double b) => LogGamma(a) + LogGamma(b) - LogGamma(a + b);
@@ -261,7 +385,7 @@ public sealed class EntryProjection
     /// Projects the final count when this period's count isn't known (not zero: unknown). Only history can say
     /// anything then; returns null when there is none.
     /// </summary>
-    public ProjectedEntries? ProjectUnknown(PlotTraits plot)
+    public ProjectedEntries? ProjectUnknown(PlotTraits plot, DateTimeOffset? now = null)
     {
         ArgumentNullException.ThrowIfNull(plot);
         if (demand.Estimate(plot) is not { } past)
@@ -271,7 +395,16 @@ public sealed class EntryProjection
 
         var low = (int)Math.Round(past.Low);
         var high = Math.Max(low, (int)Math.Round(past.High));
-        return new ProjectedEntries(low, Math.Clamp((int)Math.Round(past.Typical), low, high), high, true, past.Basis);
+        var mu = Math.Log(past.Typical + 1);
+        var sd = Math.Max(0.15, (Math.Log(past.High + 1) - Math.Log(past.Low + 1)) / 1.349);
+        return new ProjectedEntries(low, Math.Clamp((int)Math.Round(past.Typical), low, high), high, true, past.Basis)
+        {
+            Distribution = LogNormal(mu, sd, 0),
+            CurrentWeight = 0,
+            History = past,
+            CountKnown = false,
+            HoursLeft = now is { } at ? Math.Clamp((current.ResultsStartAt - at).TotalHours, 0, growth.PeriodHours) : growth.PeriodHours,
+        };
     }
 
     /// <summary>

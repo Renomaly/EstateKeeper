@@ -130,16 +130,16 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Text, $"{entry.Character.Name} → {entry.Plot.Label}");
             var count = entry.Plot.Entries ?? 0;
             var projected = projection.ProjectLive(entry.Plot, count, state.Cycle, now);
-            var projectedText = projected is null ? string.Empty : $" · about {projected.Likely} at the close";
+            var projectedText = projected is null ? string.Empty : $" · {OddsFormat.CountRange(projected.Low, projected.High)} at close";
             ImGui.TextColored(Theme.Faint, $"{entry.Plot.World} · {entry.Plot.Size} · {Gil.Full(entry.Plot.Price)} · {count} {(count == 1 ? "entry" : "entries")}{CountAge(entry.Plot)}{projectedText}");
             ImGui.EndGroup();
-            var odds = WinOdds.Percent(entry.Odds);
+            var odds = OddsFormat.Percent(entry.Odds);
             Widgets.SameLineRight(Widgets.PillWidth(odds));
             Widgets.Pill(odds, Theme.Entry);
             ImGuiHelpers.ScaledDummy(2f);
         }
 
-        ImGui.TextColored(Theme.Entry, $"Chance at least one wins: {WinOdds.Percent(plan.AtLeastOne)}");
+        ImGui.TextColored(Theme.Entry, $"Chance at least one wins: {OddsFormat.Percent(plan.AtLeastOne)}");
         ImGui.TextColored(Theme.Muted, $"Deposits: {Gil.Full(plan.TotalDeposit)}, refunded in full for entries that lose.");
         ImGui.TextColored(Theme.Faint, projection.HasLearned
             ? "Projections use how counts grew in earlier entry periods EstateKeeper has seen."

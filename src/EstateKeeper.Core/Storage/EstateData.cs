@@ -60,6 +60,12 @@ public sealed class EstateData
     /// <summary>Gets or sets the start of a known entry period, or null to use the built-in default.</summary>
     public DateTimeOffset? LotteryAnchor { get; set; }
 
+    /// <summary>Gets or sets the player's entry assumptions per plot for odds (current period only).</summary>
+    public List<OddsAssumption> OddsAssumptions { get; set; } = [];
+
+    /// <summary>Gets or sets how projections did on finished lotteries, measured automatically. A cache that can be thrown away.</summary>
+    public Evaluation.PredictionPerformance? Performance { get; set; }
+
     /// <summary>Gets or sets when deadline alerts were last checked.</summary>
     public DateTimeOffset? LastAlertCheck { get; set; }
 }

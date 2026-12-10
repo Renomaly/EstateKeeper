@@ -1,0 +1,137 @@
+using System.Globalization;
+
+namespace EstateKeeper.Core.Planning;
+
+/// <summary>Whether the player's submitted entries are already in the reported entry count.</summary>
+public enum CountedChoice
+{
+    /// <summary>Work it out: an entry is counted when the count was reported after the entry was recorded.</summary>
+    Auto,
+
+    /// <summary>All submitted entries are already in the count.</summary>
+    Yes,
+
+    /// <summary>None of them are in the count yet.</summary>
+    No,
+}
+
+/// <summary>The player's own entries on one plot.</summary>
+/// <param name="Submitted">Entries already submitted (from different characters, or a Free Company).</param>
+/// <param name="Planned">More entries the player still plans to make.</param>
+/// <param name="SubmittedCounted">How many of the submitted entries the reported count already includes.</param>
+public sealed record YourEntries(int Submitted, int Planned, int SubmittedCounted)
+{
+    /// <summary>Gets no entries.</summary>
+    public static YourEntries None { get; } = new(0, 0, 0);
+
+    /// <summary>Gets every entry the player will have once the planned ones are made.</summary>
+    public int Total => Math.Max(0, Submitted) + Math.Max(0, Planned);
+
+    /// <summary>Builds the player's entries, working out how many are counted from <paramref name="choice"/>.</summary>
+    /// <param name="submittedAt">When each submitted entry was recorded.</param>
+    /// <param name="planned">More entries planned.</param>
+    /// <param name="choice">Whether the submitted entries are in the count.</param>
+    /// <param name="countReportedAt">When the count was reported, if known.</param>
+    public static YourEntries From(IReadOnlyCollection<DateTimeOffset> submittedAt, int planned, CountedChoice choice, DateTimeOffset? countReportedAt)
+    {
+        ArgumentNullException.ThrowIfNull(submittedAt);
+        var counted = choice switch
+        {
+            CountedChoice.Yes => submittedAt.Count,
+            CountedChoice.No => 0,
+            _ => countReportedAt is { } at ? submittedAt.Count(s => s <= at) : 0,
+        };
+        return new YourEntries(submittedAt.Count, Math.Max(0, planned), counted);
+    }
+}
+
+/// <summary>
+/// Lottery odds. Each plot draws one winner uniformly from all entries, so with k of the N entries the chance is
+/// k / N. Entries on different plots are independent draws.
+/// </summary>
+public static class LotteryOdds
+{
+    /// <summary>Gets the entries by other players in a reported count, never counting the player's own twice.</summary>
+    public static int OthersIn(int reported, YourEntries yours)
+    {
+        ArgumentNullException.ThrowIfNull(yours);
+        return Math.Max(0, reported - Math.Clamp(yours.SubmittedCounted, 0, yours.Submitted));
+    }
+
+    /// <summary>Gets the chance of winning with <paramref name="yours"/> entries against <paramref name="others"/> other entries.</summary>
+    public static double Chance(double others, int yours) => yours <= 0 ? 0 : yours / (Math.Max(0, others) + yours);
+
+    /// <summary>
+    /// Gets the chance of winning averaged over every possible final count of other entries, weighted by how likely
+    /// each is. This is the true chance given the projection; it differs from the chance at the likely count, because
+    /// odds fall faster on a quiet plot than they rise on a busy one.
+    /// </summary>
+    public static double Expected(IEnumerable<(int Final, double Chance)> othersAtClose, int yours)
+    {
+        ArgumentNullException.ThrowIfNull(othersAtClose);
+        var total = 0.0;
+        var weight = 0.0;
+        foreach (var (final, chance) in othersAtClose)
+        {
+            total += chance * Chance(final, yours);
+            weight += chance;
+        }
+
+        return weight <= 0 ? 0 : total / weight;
+    }
+
+    /// <summary>Gets the chance that at least one of several independent entries wins.</summary>
+    public static double AtLeastOne(IEnumerable<double> chances)
+    {
+        ArgumentNullException.ThrowIfNull(chances);
+        return 1.0 - chances.Aggregate(1.0, (miss, p) => miss * (1.0 - Math.Clamp(p, 0, 1)));
+    }
+}
+
+/// <summary>Formatting shared by every place EstateKeeper shows counts, odds and ages, so they always read the same.</summary>
+public static class OddsFormat
+{
+    /// <summary>Formats a chance: "6.7%" under 10%, "25%" above, "&lt;0.1%" for tiny chances, "100%".</summary>
+    public static string Percent(double p)
+    {
+        p = Math.Clamp(p, 0, 1);
+        return p >= 0.995 ? "100%"
+            : p >= 0.1 ? string.Create(CultureInfo.InvariantCulture, $"{Math.Round(p * 100):0}%")
+            : p >= 0.001 ? string.Create(CultureInfo.InvariantCulture, $"{p * 100:0.0}%")
+            : p > 0 ? "<0.1%" : "0%";
+    }
+
+    /// <summary>Formats a range of chances such as "2.2–3.3%", or one value when both ends read the same.</summary>
+    public static string PercentRange(double low, double high)
+    {
+        if (low > high)
+        {
+            (low, high) = (high, low);
+        }
+
+        var a = Percent(low);
+        var b = Percent(high);
+        return a == b ? a : a.StartsWith('<') ? $"{a} to {b}" : $"{a.TrimEnd('%')}–{b}";
+    }
+
+    /// <summary>Formats a count range such as "30–45", or "30" when both ends are equal.</summary>
+    public static string CountRange(int low, int high) => low == high ? low.ToString(CultureInfo.InvariantCulture) : string.Create(CultureInfo.InvariantCulture, $"{Math.Min(low, high)}–{Math.Max(low, high)}");
+
+    /// <summary>Formats a count's age: "Updated just now", "Updated 4 minutes ago", "Updated 2 hours ago", "Updated 3 days ago".</summary>
+    public static string Updated(TimeSpan age)
+    {
+        if (age < TimeSpan.FromMinutes(1))
+        {
+            return "Updated just now";
+        }
+
+        static string Unit(int n, string unit) => n == 1 ? $"1 {unit}" : $"{n} {unit}s";
+        return age.TotalHours < 1 ? $"Updated {Unit((int)(age.TotalMinutes + 1e-6), "minute")} ago"
+            : age.TotalDays < 2 ? $"Updated {Unit((int)(age.TotalHours + 1e-6), "hour")} ago"
+            : $"Updated {Unit((int)(age.TotalDays + 1e-6), "day")} ago";
+    }
+
+    /// <summary>Formats a count's age briefly for compact rows: "4m ago", "2h ago", "3d ago".</summary>
+    public static string Short(TimeSpan age) =>
+        age < TimeSpan.FromMinutes(1) ? "just now" : age.TotalHours < 1 ? $"{(int)(age.TotalMinutes + 1e-6)}m ago" : age.TotalDays < 2 ? $"{(int)(age.TotalHours + 1e-6)}h ago" : $"{(int)(age.TotalDays + 1e-6)}d ago";
+}

@@ -174,6 +174,9 @@ public sealed class Plugin : IDalamudPlugin
 
     // Replays finished lotteries on this install's own data and writes a Markdown report to the config folder.
     // Nothing is uploaded; the report is only what this install's data shows.
+    private bool measuringPerformance;
+    private DateTimeOffset nextPerformanceCheck = DateTimeOffset.MinValue;
+
     private void RunBacktest()
     {
         if (backtestRunning)
@@ -241,6 +244,55 @@ public sealed class Plugin : IDalamudPlugin
         live.Tick(now, mainWindow.IsOpen);
         estates.Tick(now);
         gil.Tick(now);
+        MaybeMeasurePerformance(now);
+    }
+
+    // Measures how projections did on finished lotteries (in the background, at most once a day, and again after a
+    // model change), so ranges are calibrated and confidence reflects real results. Nothing is uploaded.
+    private void MaybeMeasurePerformance(DateTimeOffset now)
+    {
+        if (measuringPerformance || now < nextPerformanceCheck)
+        {
+            return;
+        }
+
+        nextPerformanceCheck = now.AddMinutes(10);
+        var current = Store.Data.Performance;
+        if (current is not null && current.ModelVersion == Core.Planning.EntryProjection.ModelVersion && now - current.MeasuredAt < TimeSpan.FromDays(1))
+        {
+            return;
+        }
+
+        measuringPerformance = true;
+        var snapshot = System.Text.Json.JsonSerializer.Deserialize<Core.History.LotteryHistoryData>(System.Text.Json.JsonSerializer.Serialize(Store.History.Data))!;
+        snapshot.Outcomes = Core.History.HistoryBundle.Merge(snapshot.Outcomes ?? [], Store.SharedOutcomes);
+        var clock = Store.Clock;
+        _ = Task.Run(() =>
+        {
+            Core.Evaluation.PredictionPerformance? measured = null;
+            try
+            {
+                measured = Core.Evaluation.PredictionPerformance.Measure(snapshot, clock, now);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Measuring projection performance failed");
+            }
+
+            Framework.RunOnFrameworkThread(() =>
+            {
+                measuringPerformance = false;
+                if (measured is null)
+                {
+                    nextPerformanceCheck = DateTimeOffset.UtcNow.AddHours(6);
+                }
+                else
+                {
+                    Store.SetPerformance(measured);
+                    Log.Information($"Projection performance measured: {measured.Lotteries} finished lotteries, {measured.Forecasts} projections.");
+                }
+            });
+        });
     }
 
     private void ObserveCurrentCharacter(DateTimeOffset now)
