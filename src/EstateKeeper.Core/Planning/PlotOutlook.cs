@@ -14,10 +14,10 @@ public sealed record CountReport(int? Reported, DateTimeOffset? ReportedAt, bool
 /// Everything EstateKeeper shows about a lottery plot's competition and odds, worked out in one place so the plot
 /// browser, watchlist, Lottery tab, Overview and property details always agree.
 /// <list type="bullet">
-/// <item>Last reported entries: the count PaissaDB last had, with its age.</item>
-/// <item>Expected final entries: other players' projected final count, plus the player's own entries when they have any.</item>
-/// <item>Current chance: the chance if entries closed now, with the player's entries (or one entry, if they have none yet).</item>
-/// <item>Estimated final chance: the chance at the real close, averaged over every possible final count.</item>
+/// <item>Last reported total entries: the count PaissaDB last had (everyone's, the player's included), with its age.</item>
+/// <item>Expected competing entries: other players' projected final count, never including the player's own.</item>
+/// <item>Chance at last reported count: the chance if entries closed now, with the player's entries (or one entry, if they have none yet).</item>
+/// <item>Estimated winning chance: the chance at the real close, averaged over every possible final count.</item>
 /// </list>
 /// </summary>
 public sealed record PlotOutlook
@@ -336,6 +336,32 @@ public sealed record PlotOutlook
     /// <summary>Gets the projected final range, such as "30–45", or "Not enough data".</summary>
     public string ProjectedText => Projected is { } p ? OddsFormat.CountRange(p.Low, p.High) : "Not enough data";
 
+    /// <summary>Gets other players' projected final entries as a range, such as "29–44", or "Not enough data". Never includes the player's own.</summary>
+    public string CompetingText => OthersAtClose is { } p ? OddsFormat.CountRange(p.Low, p.High) : "Not enough data";
+
+    /// <summary>
+    /// Gets what the chances assume about the player's own entries: "Assuming you enter once" with none, otherwise
+    /// their submitted and planned entries, such as "With your 2 submitted entries and 1 planned".
+    /// </summary>
+    public string EntriesBasis
+    {
+        get
+        {
+            if (Hypothetical)
+            {
+                return "Assuming you enter once";
+            }
+
+            static string Of(int n) => n == 1 ? "1 entry" : string.Create(CultureInfo.InvariantCulture, $"{n} entries");
+            return (Yours.Submitted, Yours.Planned) switch
+            {
+                (> 0, > 0) => string.Create(CultureInfo.InvariantCulture, $"With your {Of(Yours.Submitted).Replace("entr", "submitted entr", StringComparison.Ordinal)} and {Yours.Planned} planned"),
+                (> 0, _) => $"With your {Of(Yours.Submitted).Replace("entr", "submitted entr", StringComparison.Ordinal)}",
+                _ => $"With your {Of(Yours.Planned).Replace("entr", "planned entr", StringComparison.Ordinal)}",
+            };
+        }
+    }
+
     /// <summary>Gets the current odds, such as "6.7%", or "—".</summary>
     public string CurrentOddsText => CurrentChance is { } c ? OddsFormat.Current(c, Count.EntriesOpen) : "—";
 
@@ -344,7 +370,7 @@ public sealed record PlotOutlook
 
     /// <summary>
     /// Gets the compact one-line summary used in lists, such as
-    /// "14 entries · 8m ago · 6.7% now · 30–45 expected (2.2–3.3% final chance)".
+    /// "14 entries · 8m ago · 6.7% at last count · 29–44 competing expected · 2.2–3.3% winning chance".
     /// </summary>
     public string CompactLine
     {
@@ -365,16 +391,17 @@ public sealed record PlotOutlook
             {
                 parts.Add(c >= 1
                     ? (Hypothetical ? "uncontested if you enter now" : "currently uncontested")
-                    : Hypothetical ? $"{OddsFormat.Percent(c)} if you enter now" : $"{OddsFormat.Percent(c)} now");
+                    : Hypothetical ? $"{OddsFormat.Percent(c)} at last count if you enter once" : $"{OddsFormat.Percent(c)} at last count");
             }
             else if (CurrentChance is { } d)
             {
                 parts.Add($"{OddsFormat.Current(d, entriesOpen: false)} in the draw");
             }
 
-            if (Projected is not null && Count.EntriesOpen)
+            if (OthersAtClose is not null && Count.EntriesOpen)
             {
-                parts.Add($"{ProjectedText} expected ({ProjectedOddsText} final chance)");
+                parts.Add($"{CompetingText} competing expected");
+                parts.Add($"{ProjectedOddsText} winning chance");
             }
 
             return string.Join(" · ", parts);

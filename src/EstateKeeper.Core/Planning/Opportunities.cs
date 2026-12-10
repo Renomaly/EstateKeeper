@@ -105,7 +105,7 @@ public sealed record Opportunity
     /// <summary>Gets the odds shown on the right, such as "20–33%", or "—".</summary>
     public required string Odds { get; init; }
 
-    /// <summary>Gets the label under the odds: "Estimated final chance", "Current chance", "First come" or "Not enough data".</summary>
+    /// <summary>Gets the label under the odds: "Estimated winning chance", "Chance at last reported count", "First come" or "Not enough data".</summary>
     public required string OddsLabel { get; init; }
 
     /// <summary>Gets whether the player can buy the plot.</summary>
@@ -218,8 +218,8 @@ public static class Opportunities
         var chance = outlook?.ProjectedChance;
         var tier = chance is not { } c ? OddsTier.Unknown : c >= GoodOdds ? OddsTier.Good : c >= FairOdds ? OddsTier.Fair : OddsTier.Low;
         var (odds, label) = !plot.IsLottery ? ("—", "First come")
-            : outlook?.ProjectedChanceLow is not null ? (outlook.ProjectedOddsText, "Estimated final chance")
-            : outlook?.CurrentChance is not null ? (outlook.CurrentOddsText, "Current chance")
+            : outlook?.ProjectedChanceLow is not null ? (outlook.ProjectedOddsText, "Estimated winning chance")
+            : outlook?.CurrentChance is not null ? (outlook.CurrentOddsText, "Chance at last reported count")
             : ("—", "Not enough data");
 
         var opportunity = new Opportunity
