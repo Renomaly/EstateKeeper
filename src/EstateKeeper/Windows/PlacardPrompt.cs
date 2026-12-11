@@ -61,7 +61,7 @@ internal sealed class PlacardPrompt : Window
 
         if (ImGui.IsItemClicked())
         {
-            var address = TravelAddress.Copyable(seen.World, info.District, info.Ward, info.Plot);
+            var address = TravelAddress.Copyable(info.District, info.Ward, info.Plot);
             ImGui.SetClipboardText(address);
             Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
             {

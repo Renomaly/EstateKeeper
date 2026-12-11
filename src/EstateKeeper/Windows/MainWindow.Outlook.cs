@@ -343,7 +343,7 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Text, $"{Core.Housing.HousingInfo.Name(live.District)} — Plot {live.Plot}");
             }
 
-            CopyAddressOnClick(live.World, live.District, live.Ward, live.Plot);
+            CopyAddressOnClick(live.District, live.Ward, live.Plot);
 
             ImGui.TextColored(Theme.Muted, $"{live.World} · Ward {live.Ward} · {live.Size}");
             ImGui.TextColored(Theme.Text, Gil.Full(live.Price));

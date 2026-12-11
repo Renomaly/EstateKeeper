@@ -217,15 +217,15 @@ internal sealed partial class MainWindow
 
         if (ImGui.MenuItem("Copy address"))
         {
-            ImGui.SetClipboardText(TravelAddress.Copyable(world, district, ward, plot));
+            ImGui.SetClipboardText(TravelAddress.Copyable(district, ward, plot));
         }
     }
 
     /// <summary>
     /// Makes the text just drawn a copy-the-address link (Renomaly, 2026-12-11): a hand cursor on hover, and a click copies
-    /// "District · W11 P26 · World" with a small "Copied" notice, the same as clicking the address on a placard.
+    /// "District · W11 P26" with a small "Copied" notice, the same as clicking the address on a placard.
     /// </summary>
-    private static void CopyAddressOnClick(string world, ResidentialDistrict district, int ward, int plot)
+    private static void CopyAddressOnClick(ResidentialDistrict district, int ward, int plot)
     {
         if (ImGui.IsItemHovered())
         {
@@ -238,7 +238,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var address = TravelAddress.Copyable(world, district, ward, plot);
+        var address = TravelAddress.Copyable(district, ward, plot);
         ImGui.SetClipboardText(address);
         Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
         {
