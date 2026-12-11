@@ -482,6 +482,7 @@ internal sealed partial class MainWindow
     {
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var half = (ImGui.GetContentRegionAvail().X - spacing) / 2;
+        cardChanceScale = ChanceScaleFor(shown);
         for (var i = 0; i < shown.Count; i += 2)
         {
             var pair = shown.Skip(i).Take(2).ToList();
@@ -506,12 +507,24 @@ internal sealed partial class MainWindow
 
     private static string CardId(Opportunity o) => "##plot-card-" + PlotKey(o.Plot);
 
-    /// <summary>The highest chance the card's range bar shows. Every card shares it, so bars compare honestly.</summary>
-    private const double ChanceScale = 0.20;
+    /// <summary>The highest chance the cards' range bars show. Every card in the list shares it, so bars compare honestly.</summary>
+    private double cardChanceScale = 0.2;
+
+    /// <summary>The bar scale for a list: the highest forecast rounded up to 10, 20, 30, 50, 75 or 100%.</summary>
+    private static double ChanceScaleFor(IEnumerable<Opportunity> shown)
+    {
+        var top = shown
+            .Select(o => o.Outlook is { } ol ? (ol.Count.EntriesOpen ? ol.ProjectedChanceHigh ?? ol.ProjectedChance : null) ?? ol.CurrentChance : null)
+            .Where(c => c is not null)
+            .Select(c => c!.Value)
+            .DefaultIfEmpty(0)
+            .Max();
+        return new[] { 0.1, 0.2, 0.3, 0.5, 0.75 }.FirstOrDefault(step => top <= step, 1.0);
+    }
 
     /// <summary>
     /// One plot card (Renomaly's concept, 2026-12-11), in four parts: identity (ward and plot, then district, size and
-    /// price, one tag), estimated chance with its forecast range on a shared 0-20% bar, competition (entries, scan
+    /// price, one tag), estimated chance with its forecast range on a bar every card shares, competition (entries, scan
     /// age, one line against the usual count) and actions (Details, Simulate, Travel, star). Every card has the same
     /// rows, so they are all the same height.
     /// </summary>
@@ -530,6 +543,7 @@ internal sealed partial class MainWindow
         {
             AutoCard(CardId(o), shown ? Theme.Surface2 : Theme.Surface, () =>
             {
+                using var tight = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 3 * ImGuiHelpers.GlobalScale));
                 // 1. Identity: the plot leads, the district sits under it with size and price. One tag on the right.
                 Widgets.DistrictTile(plot.District);
                 ImGui.SameLine();
@@ -553,31 +567,28 @@ internal sealed partial class MainWindow
                 ImGuiHelpers.ScaledDummy(4f);
 
                 // 2 and 3 side by side: chance on the left, competition on the right, a thin rule between.
-                var spacing = ImGui.GetStyle().ItemSpacing.X;
-                var column = (ImGui.GetContentRegionAvail().X - (spacing * 3)) / 2;
-                var top = ImGui.GetCursorScreenPos();
-                using (ImRaii.Group())
+                // A table keeps each column to its own width, so right-aligned text stays inside it.
+                using (var body = ImRaii.Table($"##card-body-{key}", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchSame))
                 {
-                    DrawCardChance(o, column);
+                    if (body)
+                    {
+                        ImGui.TableNextRow();
+                        ImGui.TableNextColumn();
+                        DrawCardChance(o, ImGui.GetContentRegionAvail().X - ImGui.GetStyle().CellPadding.X);
+                        ImGui.TableNextColumn();
+                        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (6 * ImGuiHelpers.GlobalScale));
+                        using (ImRaii.Group())
+                        {
+                            DrawCardCompetition(o, sort, ImGui.GetContentRegionAvail().X);
+                        }
+                    }
                 }
-
-                var bottom = ImGui.GetItemRectMax().Y;
-                ImGui.SameLine(0, spacing * 1.5f);
-                var rule = ImGui.GetCursorScreenPos().X;
-                ImGui.SameLine(0, spacing * 3);
-                using (ImRaii.Group())
-                {
-                    DrawCardCompetition(o, sort, column);
-                }
-
-                bottom = Math.Max(bottom, ImGui.GetItemRectMax().Y);
-                ImGui.GetWindowDrawList().AddLine(new Vector2(rule, top.Y), new Vector2(rule, bottom), ImGui.GetColorU32(Theme.Border), 1f);
 
                 // 4. Actions, under a rule. The star sits at the far right.
-                ImGuiHelpers.ScaledDummy(4f);
+                ImGuiHelpers.ScaledDummy(3f);
                 var line = ImGui.GetCursorScreenPos();
                 ImGui.GetWindowDrawList().AddLine(line, line + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
-                ImGuiHelpers.ScaledDummy(5f);
+                ImGuiHelpers.ScaledDummy(4f);
                 buttonHovered = DrawCardActions(o, key, shown, now);
             }, height: height, width: width);
         }
@@ -622,7 +633,7 @@ internal sealed partial class MainWindow
             }
 
             ImGui.TextColored(Theme.Faint, "No lottery: first buyer wins");
-            ChanceBar(null, null, null, width);
+            ChanceBar(null, null, null, width, cardChanceScale);
             return;
         }
 
@@ -642,30 +653,32 @@ internal sealed partial class MainWindow
 
         var low = projected is not null ? outlook!.ProjectedChanceLow : null;
         var high = projected is not null ? outlook!.ProjectedChanceHigh : null;
-        ChanceBar(low, high, chance, width);
+        ChanceBar(low, high, chance, width, cardChanceScale);
         var range = low is { } l && high is { } h
             ? $"Likely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}"
             : chance is not null ? "At the current count" : "No entry count yet";
         ImGui.TextColored(Theme.Muted, range);
-        Widgets.SameLineRight(ImGui.CalcTextSize("20%").X);
-        ImGui.TextColored(Theme.Faint, "20%");
+        var end = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{cardChanceScale * 100:0}%");
+        Widgets.SameLineRight(ImGui.CalcTextSize(end).X);
+        ImGui.TextColored(Theme.Faint, end);
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip("Every card's bar runs from 0% to 20%, so bars compare fairly. Higher chances fill it.");
+            Widgets.Tooltip($"Every card's bar runs from 0% to {end}, so bars compare fairly.");
         }
     }
 
-    /// <summary>A track from 0 to 20% with the forecast range shaded and a dot at the estimate.</summary>
-    private static void ChanceBar(double? low, double? high, double? chance, float width)
+    /// <summary>A track from 0 to the list's shared top with the forecast range shaded and a dot at the estimate.</summary>
+    private static void ChanceBar(double? low, double? high, double? chance, float width, double top)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var height = 6 * scale;
-        var pos = ImGui.GetCursorScreenPos() + new Vector2(0, 4 * scale);
+        var pos = ImGui.GetCursorScreenPos() + new Vector2(0, 2 * scale);
         var draw = ImGui.GetWindowDrawList();
-        float X(double p) => pos.X + (float)(Math.Clamp(p / ChanceScale, 0, 1) * width);
+        float X(double p) => pos.X + (float)(Math.Clamp(p / top, 0, 1) * width);
 
         draw.AddRectFilled(pos, pos + new Vector2(width, height), ImGui.GetColorU32(Theme.Surface3), height / 2);
-        for (var tick = 0.05; tick < ChanceScale; tick += 0.05)
+        var step = top <= 0.2 ? 0.05 : top <= 0.5 ? 0.1 : 0.25;
+        for (var tick = step; tick < top - 0.001; tick += step)
         {
             var x = X(tick);
             draw.AddLine(new Vector2(x, pos.Y + (1.5f * scale)), new Vector2(x, pos.Y + height - (1.5f * scale)), ImGui.GetColorU32(Theme.WithAlpha(Theme.Faint, 0.5f)), 1f);
@@ -684,7 +697,7 @@ internal sealed partial class MainWindow
             draw.AddCircleFilled(new Vector2(x, pos.Y + (height / 2)), height * 0.85f, ImGui.GetColorU32(Theme.Accent));
         }
 
-        ImGui.Dummy(new Vector2(width, height + (8 * scale)));
+        ImGui.Dummy(new Vector2(width, height + (4 * scale)));
     }
 
     /// <summary>"Competition": the entries, the scan age on its own line, then one line against the typical count.</summary>
