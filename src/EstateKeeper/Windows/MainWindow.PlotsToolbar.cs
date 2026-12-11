@@ -412,7 +412,7 @@ internal sealed partial class MainWindow
         return changed;
     }
 
-    /// <summary>"17 of 60 plots" on the left; Reset filters and the Table / List / Split switch on the right.</summary>
+    /// <summary>"17 of 60 plots" on the left; Reset filters and the Table / Cards / Split switch on the right.</summary>
     private void DrawCountRow(PlotFilter filter, PlotSearch search, int shownCount, LiveWorld? data, DateTimeOffset now, ref bool changed)
     {
         ImGui.AlignTextToFramePadding();
@@ -434,7 +434,7 @@ internal sealed partial class MainWindow
         var modes = new (PlotsView View, string Label, string Tip)[]
         {
             (PlotsView.Table, "Table", "Compact table: the most plots at a glance."),
-            (PlotsView.Comfortable, "List", "Comfortable list: plot cards, two per row."),
+            (PlotsView.Comfortable, "Cards", "Cards view: one card per plot, as many columns as the window fits."),
             (PlotsView.Split, "Split", "Split view: the plot list with the selected plot's details beside it. Needs a wider window; narrower ones show the table."),
         };
         var spacing = ImGui.GetStyle().ItemSpacing.X;

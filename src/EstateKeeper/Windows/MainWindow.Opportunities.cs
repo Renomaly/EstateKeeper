@@ -477,32 +477,42 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The plot list as cards, two to a row, each a little more than a table row: where, what, chance, count, reason.</summary>
+    /// <summary>
+    /// The card grid. Columns follow the space: as many as fit at a minimum usable card width (set in font sizes,
+    /// so it grows with the player's font), one in a narrow window, three or more in a wide one.
+    /// </summary>
     private void DrawOpportunityCards(string world, List<Opportunity> shown, DateTimeOffset? baseline, PlotSort sort, DateTimeOffset now)
     {
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var half = (ImGui.GetContentRegionAvail().X - spacing) / 2;
+        var available = ImGui.GetContentRegionAvail().X;
+        var minimum = ImGui.GetFontSize() * CardMinWidthEms;
+        var columns = Math.Clamp((int)((available + spacing) / (minimum + spacing)), 1, 4);
+        var width = (available - (spacing * (columns - 1))) / columns;
         cardChanceScale = ChanceScaleFor(shown);
-        for (var i = 0; i < shown.Count; i += 2)
+        for (var i = 0; i < shown.Count; i += columns)
         {
-            var pair = shown.Skip(i).Take(2).ToList();
+            var row = shown.Skip(i).Take(columns).ToList();
 
-            // Both cards in a row share the taller one's height, so the grid stays even.
-            var height = pair.Max(o => MeasuredHeight(CardId(o), 110 * ImGuiHelpers.GlobalScale));
+            // Cards in a row share the tallest one's height, so the grid stays even.
+            var height = row.Max(o => MeasuredHeight(CardId(o), ImGui.GetFontSize() * 14));
             var x = ImGui.GetCursorPosX();
-            for (var j = 0; j < pair.Count; j++)
+            for (var j = 0; j < row.Count; j++)
             {
                 if (j > 0)
                 {
-                    ImGui.SameLine(x + half + spacing);
+                    ImGui.SameLine(x + ((width + spacing) * j));
                 }
 
-                var o = pair[j];
-                DrawOpportunityCard(o, baseline is { } seen && o.Plot.FirstSeen > seen, sort, now, half, height);
+                var o = row[j];
+                DrawOpportunityCard(o, baseline is { } seen && o.Plot.FirstSeen > seen, sort, now, width, height);
             }
 
-            ImGuiHelpers.ScaledDummy(2f);
+            ImGui.Dummy(new Vector2(0, spacing * 0.25f));
         }
     }
+
+    /// <summary>The narrowest a plot card gets, in font sizes: room for the two columns and the three action buttons.</summary>
+    private const float CardMinWidthEms = 24f;
 
     private static string CardId(Opportunity o) => "##plot-card-" + PlotKey(o.Plot);
 
@@ -936,14 +946,14 @@ internal sealed partial class MainWindow
         return hovered;
     }
 
-    /// <summary>Below this width, List view keeps the table and opens details in their own window.</summary>
+    /// <summary>Below this width, Split view keeps the table and opens details in their own window.</summary>
     private const float SplitMinWidth = 680f;
 
-    // The plot selected in List view's split layout, by its key.
+    // The plot selected in Split view, by its key.
     private string? selectedPlot;
 
     /// <summary>
-    /// List view's split layout: compact plot rows on the left, and the selected plot's details on the right, so
+    /// Split view: compact plot rows on the left, and the selected plot's details on the right, so
     /// choosing a plot never pushes the others down the page.
     /// </summary>
     private void DrawPlotSplit(string world, List<Opportunity> shown, DateTimeOffset? baseline, DateTimeOffset now, Action footer)
