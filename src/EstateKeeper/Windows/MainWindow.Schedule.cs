@@ -6,7 +6,7 @@ using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Schedule tab: lottery cycles as entry and results blocks side by side.</summary>
+/// <summary>The Schedule (opened from the calendar button): lottery cycles as entry and results blocks side by side.</summary>
 internal sealed partial class MainWindow
 {
     private static readonly Vector4 EntryBlock = new(0.13f, 0.48f, 0.37f, 1f);

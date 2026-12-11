@@ -25,7 +25,7 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 ## Features
 
 ### Dashboard and navigation
-- `/estate` opens the main window: Overview, Lottery, Plots, Estates, Housing Planner and Schedule tabs. `/estate config` opens settings.
+- `/estate` opens the main window: Overview, Lottery, Plots, Estates and Housing Planner tabs, with the lottery schedule behind the calendar button beside Settings. `/estate config` opens settings.
 - Overview dashboard that answers three questions at a glance: what needs your attention (with deadlines), progress towards your housing goals, and the best opportunity for you. Owners also see their estates. More sections can be added and reordered with Customize. Everything on it clicks through to the entry, estate, goal or plot it's about.
 - First-time setup: say whether you're looking, own a house, manage an FC house or want to relocate, and the Overview and alerts are set up to match.
 - What's new window after an update (only changes you haven't seen), and a full changelog in Settings.

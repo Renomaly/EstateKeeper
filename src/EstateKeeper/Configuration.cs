@@ -122,7 +122,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the first-time setup wizard was finished or dismissed.</summary>
     public bool SetupDone { get; set; }
 
-    /// <summary>Gets or sets how many lottery cycles the Schedule tab shows (2 to 8).</summary>
+    /// <summary>Gets or sets how many lottery cycles the Schedule shows (2 to 8).</summary>
     public int ScheduleCycles { get; set; } = 3;
 
     /// <summary>Gets or sets a value indicating whether opening a For Sale placard asks to add the plot to the watchlist.</summary>
