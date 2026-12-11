@@ -421,6 +421,20 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         ImGui.SetCursorPosY(textY);
         ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
+
+        // "Ward 6 · Plot 1" only copies the address (Renomaly, 2026-12-11); the rest of the row selects it. The row's
+        // selectable owns the hover, so test the text's rectangle directly.
+        var addressHovered = ImGui.IsMouseHoveringRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax()) && ImGui.IsWindowHovered();
+        if (addressHovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip("Click to copy the address.");
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            {
+                CopyAddress(plot.District, plot.Ward, plot.Plot);
+            }
+        }
+
         if (listDistrict is null)
         {
             ImGui.SameLine();
@@ -530,7 +544,7 @@ internal sealed partial class MainWindow
             Widgets.Tooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
         }
 
-        if (hovered && !starHovered && !ImGui.IsAnyItemActive())
+        if (hovered && !starHovered && !addressHovered && !ImGui.IsAnyItemActive())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             if (RowTooltip(o, sort, TagOf(o)) is { Length: > 0 } tip)
@@ -539,7 +553,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (clicked && o.Outlook is not null)
+        if (clicked && !addressHovered && o.Outlook is not null)
         {
             Details.Toggle(plot);
         }
