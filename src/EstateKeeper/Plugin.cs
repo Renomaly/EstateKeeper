@@ -329,7 +329,7 @@ public sealed class Plugin : IDalamudPlugin
                 {
                     Key = "save-error",
                     Duration = null,
-                    Buttons = [new AlertButton("Open folder", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true }), Primary: true)],
+                    Buttons = [new AlertButton("Open folder", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true }), Primary: true, Closes: false)],
                 });
             }
             else

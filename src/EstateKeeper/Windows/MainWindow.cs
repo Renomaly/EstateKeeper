@@ -132,16 +132,26 @@ internal sealed partial class MainWindow : Window
             phase += $" · {AlertMessages.Countdown(state.Remaining)} left";
         }
 
-        Widgets.SameLineRight(Widgets.PillWidth(phase) + ((ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight()) * 2));
-        Widgets.Pill(phase, Theme.PhaseColor(state.Phase));
-        var closes = $"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}";
-        if (ClickLastItem((compact ? closes + "\n\n" : string.Empty) + "Click to open the schedule."))
+        // The Overview shows the phase in its countdown, so the pill only appears on the other tabs (Renomaly, 2026-12-11).
+        var buttons = (ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight()) * 2;
+        if (compact)
         {
-            Navigate(NavTarget.Open(MainTab.Schedule));
+            Widgets.SameLineRight(Widgets.PillWidth(phase) + buttons);
+            Widgets.Pill(phase, Theme.PhaseColor(state.Phase));
+            var closes = $"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}";
+            if (ClickLastItem(closes + "\n\nClick to open the schedule."))
+            {
+                Navigate(NavTarget.Open(MainTab.Schedule));
+            }
+
+            ImGui.SameLine();
+        }
+        else
+        {
+            Widgets.SameLineRight(buttons - ImGui.GetStyle().ItemSpacing.X);
         }
 
         // The calendar opens the Schedule, in accent while it's showing; a second click goes back.
-        ImGui.SameLine();
         var onSchedule = tab == (int)MainTab.Schedule;
         ImGui.PushStyleColor(ImGuiCol.Button, onSchedule ? Theme.Accent : new Vector4(0, 0, 0, 0));
         ImGui.PushStyleColor(ImGuiCol.Text, onSchedule ? Theme.OnAccent : ImGui.GetStyle().Colors[(int)ImGuiCol.Text]);

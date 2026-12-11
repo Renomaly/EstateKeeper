@@ -74,7 +74,7 @@ internal sealed class DeadlineNotifier
             var target = NavTarget.For(alert);
             Show(new AlertToast(AlertTone.Deadline, FontAwesomeIcon.Stopwatch, "Lottery", AlertMessages.Title(alert), Missed(alert.FireAt, now) + AlertMessages.Body(alert, TimeZoneInfo.Local), target)
             {
-                Buttons = [new AlertButton("Open Lottery", () => open(target), Primary: true)],
+                Buttons = [new AlertButton("Open Lottery", () => open(target), Primary: true, Closes: false)],
                 Snooze = alert.Kind == DeadlineKind.EntryCloses,
             });
         }
@@ -88,7 +88,7 @@ internal sealed class DeadlineNotifier
             Show(new AlertToast(urgent ? AlertTone.Deadline : AlertTone.Info, urgent ? FontAwesomeIcon.Stopwatch : FontAwesomeIcon.Ticket, "Lottery", EntryReminders.Title(reminder), Missed(reminder.FireAt, now) + EntryReminders.Body(reminder, name, TimeZoneInfo.Local), target)
             {
                 Plot = new AlertPlot(entry.District, entry.Ward, entry.Plot, $"{HousingInfo.Name(entry.District)} · {entry.Size} · {name}"),
-                Buttons = WithTravel([new AlertButton("Open entry", () => open(target), Primary: true)], entry.World, entry.District, entry.Ward, entry.Plot),
+                Buttons = WithTravel([new AlertButton("Open entry", () => open(target), Primary: true, Closes: false)], entry.World, entry.District, entry.Ward, entry.Plot),
                 Duration = reminder.Kind == EntryReminderKind.ClaimDeadline ? null : TimeSpan.FromSeconds(15),
             });
         }
@@ -108,7 +108,7 @@ internal sealed class DeadlineNotifier
                     ValueColour = Theme.Bad,
                     Note = left is null ? null : "earliest demolition",
                 },
-                Buttons = [new AlertButton("Open Estates", () => open(target), Primary: true)],
+                Buttons = [new AlertButton("Open Estates", () => open(target), Primary: true, Closes: false)],
                 Duration = null,
             });
         }
@@ -118,7 +118,7 @@ internal sealed class DeadlineNotifier
             var target = NavTarget.Estate(estate.Id);
             Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Your home", chore.Title, $"Due now at {estate.Label}.", target)
             {
-                Buttons = [new AlertButton("Open Estates", () => open(target), Primary: true)],
+                Buttons = [new AlertButton("Open Estates", () => open(target), Primary: true, Closes: false)],
             });
         }
 
@@ -166,7 +166,7 @@ internal sealed class DeadlineNotifier
                 target = NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot);
             }
 
-            var buttons = new List<AlertButton> { new("Open plot", () => open(target), Primary: true) };
+            var buttons = new List<AlertButton> { new("Open plot", () => open(target), Primary: true, Closes: false) };
             if (alert.Better is { } suggested)
             {
                 var plot = suggested.Plot;
@@ -181,11 +181,11 @@ internal sealed class DeadlineNotifier
             }
             else if (rose && watch is not null)
             {
-                buttons.Add(new AlertButton("Compare", () => plugin.OpenCompare(watch.Id)));
+                buttons.Add(new AlertButton("Compare", () => plugin.OpenCompare(watch.Id), Closes: false));
             }
             else if (watch is not null)
             {
-                buttons.Add(new AlertButton("Map", () => PlotMap.Toggle(watch.District, watch.Plot)));
+                buttons.Add(new AlertButton("Map", () => PlotMap.Toggle(watch.District, watch.Plot), Closes: false));
             }
 
             buttons.Add(new AlertButton("Not now", () => { }));
@@ -250,7 +250,7 @@ internal sealed class DeadlineNotifier
                 {
                     Plugin.ChatGui.Print($"Travelling to {HousingInfo.Name(district)}, Ward {ward}, Plot {plot}, {world} with Lifestream.", "EstateKeeper");
                 }
-            }));
+            }, Closes: false));
         }
 
         return buttons;
