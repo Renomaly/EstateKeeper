@@ -1,0 +1,27 @@
+name: Move release tags
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit the tags should point at
+        required: true
+      tags:
+        description: Space-separated tag names
+        required: true
+permissions:
+  contents: write
+jobs:
+  retag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Move tags
+        env:
+          SHA: ${{ inputs.sha }}
+          TAGS: ${{ inputs.tags }}
+        run: |
+          for tag in $TAGS; do
+            git push -f origin "$SHA:refs/tags/$tag"
+          done
