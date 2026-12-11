@@ -288,38 +288,88 @@ internal sealed partial class MainWindow
     /// </summary>
     private void DrawOpportunityTable(string world, List<Opportunity> shown, DateTimeOffset? baseline, PlotSort sort, DateTimeOffset now)
     {
-        var scale = ImGuiHelpers.GlobalScale;
+        // Renomaly's approved concept (2026-12-11): one line per plot; entries and scan age side by side, then the chance
+        // and its likely range. Click a header to sort by it; the sorted column is highlighted.
+        var font = ImGui.GetFontSize();
         var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.SizingFixedFit;
-        using var table = ImRaii.Table($"##plots-table-{world}", 7, flags);
+        using var table = ImRaii.Table($"##plots-table-{world}", 8, flags);
         if (!table)
         {
             return;
         }
 
         ImGui.TableSetupColumn("Plot", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("Size", ImGuiTableColumnFlags.WidthFixed, 44 * scale);
-        ImGui.TableSetupColumn("Price", ImGuiTableColumnFlags.WidthFixed, 56 * scale);
-        ImGui.TableSetupColumn("Entries", ImGuiTableColumnFlags.WidthFixed, 56 * scale);
-        ImGui.TableSetupColumn("Chance", ImGuiTableColumnFlags.WidthFixed, 72 * scale);
-        ImGui.TableSetupColumn("Scanned", ImGuiTableColumnFlags.WidthFixed, 84 * scale);
+        ImGui.TableSetupColumn("Size", ImGuiTableColumnFlags.WidthFixed, font * 2.4f);
+        ImGui.TableSetupColumn("Price", ImGuiTableColumnFlags.WidthFixed, font * 4.2f);
+        ImGui.TableSetupColumn("Entries", ImGuiTableColumnFlags.WidthFixed, font * 4f);
+        ImGui.TableSetupColumn("Scanned", ImGuiTableColumnFlags.WidthFixed, font * 6.2f);
+        ImGui.TableSetupColumn("Chance", ImGuiTableColumnFlags.WidthFixed, font * 4.8f);
+        ImGui.TableSetupColumn("Likely", ImGuiTableColumnFlags.WidthFixed, font * 5.6f);
         ImGui.TableSetupColumn("##star", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
 
-        // Header: small muted labels, numbers right-aligned like their columns.
+        // Header: muted labels, numbers right-aligned like their columns; sortable ones click.
+        var headers = new (string Label, bool Right, PlotSort? Sort)[]
+        {
+            ("Plot", false, PlotSort.Location),
+            ("Size", false, null),
+            ("Price", true, PlotSort.Cheapest),
+            ("Entries", true, PlotSort.LowestCurrent),
+            ("Scanned", true, null),
+            ("Chance", true, PlotSort.BestOdds),
+            ("Likely", true, null),
+        };
+        var sortedColumn = sort switch
+        {
+            PlotSort.Location => 0,
+            PlotSort.Cheapest => 2,
+            PlotSort.LowestCurrent => 3,
+            PlotSort.BestOdds or PlotSort.BestOddsInBudget => 5,
+            _ => -1,
+        };
         ImGui.TableNextRow();
-        ImGui.TableNextColumn();
-        ImGui.TextColored(Theme.Faint, "Plot");
-        ImGui.TableNextColumn();
-        ImGui.TextColored(Theme.Faint, "Size");
-        string[] numeric = ["Price", "Entries", "Chance", "Scanned"];
-        foreach (var label in numeric)
+        for (var i = 0; i < headers.Length; i++)
         {
             ImGui.TableNextColumn();
-            RightText(label, Theme.Faint);
-            if (label == "Chance" && ImGui.IsItemHovered())
+            var (label, right, columnSort) = headers[i];
+            var sorted = i == sortedColumn;
+            var caret = FontAwesomeIcon.CaretDown.ToIconString();
+            float caretWidth = 0;
+            if (sorted)
             {
-                Widgets.Tooltip(PlotOutlook.AssumptionIsObvious
-                    ? "Your estimated chance of winning when entries close."
-                    : "Your estimated chance of winning when entries close, if you enter once.");
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    caretWidth = ImGui.CalcTextSize(caret).X + (3 * ImGuiHelpers.GlobalScale);
+                }
+            }
+
+            if (right)
+            {
+                var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(label).X - caretWidth;
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, offset));
+            }
+
+            ImGui.TextColored(sorted ? Theme.Accent : Theme.Faint, label);
+            var clicked = columnSort is not null && ImGui.IsItemClicked();
+            var hovered = columnSort is not null && ImGui.IsItemHovered();
+            if (sorted)
+            {
+                ImGui.SameLine(0, 3 * ImGuiHelpers.GlobalScale);
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    ImGui.TextColored(Theme.Accent, caret);
+                }
+            }
+
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip("Sort by " + Opportunities.SortName(columnSort!.Value).ToLowerInvariant() + ".");
+            }
+
+            if (clicked && columnSort is { } newSort && newSort != sort)
+            {
+                plugin.Store.Data.PlotFilter.Sort = newSort;
+                plugin.Store.Save();
             }
         }
 
@@ -336,7 +386,7 @@ internal sealed partial class MainWindow
         var plot = o.Plot;
         var key = PlotKey(plot);
         var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
-        var rowHeight = ImGui.GetFrameHeight();
+        var rowHeight = ImGui.GetFrameHeight() + (4 * ImGuiHelpers.GlobalScale);
         ImGui.TableNextRow(ImGuiTableRowFlags.None, rowHeight);
         ImGui.TableNextColumn();
 
@@ -348,86 +398,103 @@ internal sealed partial class MainWindow
         var selected = focused || (o.Outlook is not null && Details.Shows(plot));
         var clicked = ImGui.Selectable($"##plot-row-{key}", selected, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowItemOverlap, new Vector2(0, rowHeight));
         var hovered = ImGui.IsItemHovered();
+        if (selected)
+        {
+            // The accent bar on the selected row's left edge.
+            var min = ImGui.GetItemRectMin();
+            ImGui.GetWindowDrawList().AddRectFilled(min, new Vector2(min.X + (3 * ImGuiHelpers.GlobalScale), ImGui.GetItemRectMax().Y), ImGui.GetColorU32(Theme.Accent));
+        }
+
         PlotMenu($"opp-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
         ImGui.SameLine(0, 0);
-        ImGui.AlignTextToFramePadding();
+        var middle = (rowHeight - ImGui.GetTextLineHeight()) / 2;
+
+        // Plot: district icon, "Ward 11 · Plot 26" bright, the district name when the list mixes them, the one tag.
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (6 * ImGuiHelpers.GlobalScale));
+        var rowTop = ImGui.GetCursorPosY();
+        ImGui.SetCursorPosY(rowTop + ((rowHeight - (20 * ImGuiHelpers.GlobalScale)) / 2) - 2);
+        Widgets.DistrictIcon(plot.District);
+        ImGui.SameLine();
+        ImGui.SetCursorPosY(rowTop + middle - 2);
+        ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
         if (listDistrict is null)
         {
-            Widgets.DistrictIcon(plot.District);
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District));
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Muted, $"W{plot.Ward} P{plot.Plot}");
+            ImGui.TextColored(Theme.Muted, HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal));
         }
-        else
-        {
-            ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
-        }
+
         if (TagOf(o) is { } rowTag)
         {
-            ImGui.SameLine();
+            ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                ImGui.TextColored(TagColour(rowTag), TagIcon(rowTag.Kind).ToIconString());
+            }
+
+            ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
             ImGui.TextColored(TagColour(rowTag), rowTag.Text);
         }
 
-        // Size.
-        ImGui.TableNextColumn();
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, plot.Size switch { PlotSize.Small => "S", PlotSize.Medium => "M", _ => "L" });
-
-        // Price.
-        ImGui.TableNextColumn();
-        ImGui.AlignTextToFramePadding();
-        RightText(Gil.Short(plot.Price), Theme.Text);
-
-        // Entries: the count, or a dash when nobody has scanned it.
-        ImGui.TableNextColumn();
-        ImGui.AlignTextToFramePadding();
-        var outlook = o.Outlook;
-        RightText(plot.IsLottery && outlook?.Count.Reported is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—", Theme.Text);
-
-        // Chance: the likely estimate in the prediction colour, a small warning first when confidence is low.
-        ImGui.TableNextColumn();
-        ImGui.AlignTextToFramePadding();
-        var shaky = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
-        var chance = !plot.IsLottery ? "FCFS"
-            : outlook?.ProjectedChance is { } c && outlook.Count.EntriesOpen ? OddsFormat.Percent(c)
-            : outlook?.CurrentChance is { } current ? OddsFormat.Percent(current)
-            : "—";
-        var chanceColour = !plot.IsLottery || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction;
-        if (shaky)
+        void Cell()
         {
-            // Low confidence isn't a problem, just a rough estimate: a quiet "~" before the chance.
-            var tilde = "~";
-            var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(tilde + chance).X;
+            ImGui.TableNextColumn();
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + middle - 2);
+        }
+
+        // Size and price, muted.
+        Cell();
+        ImGui.TextColored(Theme.Muted, plot.Size switch { PlotSize.Small => "S", PlotSize.Medium => "M", _ => "L" });
+        Cell();
+        RightText(Gil.Short(plot.Price), Theme.Muted);
+
+        // Entries: a bright number, or a dash when nobody has scanned it.
+        var outlook = o.Outlook;
+        Cell();
+        if (!plot.IsLottery)
+        {
+            RightText("FCFS", Theme.Faint);
+        }
+        else
+        {
+            RightText(outlook?.Count.Reported is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—", outlook?.Count.Reported is null ? Theme.Faint : Theme.Text);
+        }
+
+        // Scanned: the back-arrow clock and age, grey when fresh, amber when stale, red after a day.
+        Cell();
+        if (plot.IsLottery && outlook?.CountAge is { } age && outlook.Count.Reported is not null)
+        {
+            var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
+            ClockAge(ShortAge(age), colour, rightAlign: true);
+        }
+        else
+        {
+            RightText(plot.IsLottery ? "Not scanned" : string.Empty, Theme.Faint);
+        }
+
+        // Chance in accent, a faint "~" first when it's a rough estimate; then its likely range.
+        Cell();
+        var shaky = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+        var projected = outlook is { Count.EntriesOpen: true } ? outlook.ProjectedChance : null;
+        var chanceValue = !plot.IsLottery ? null : projected ?? outlook?.CurrentChance;
+        var chance = chanceValue is { } c ? OddsFormat.Percent(c) : "—";
+        var chanceColour = chanceValue is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction;
+        if (shaky && chanceValue is not null)
+        {
+            var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize("~" + chance).X;
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, offset));
-            ImGui.TextColored(Theme.Faint, tilde);
+            ImGui.TextColored(Theme.Faint, "~");
             ImGui.SameLine(0, 0);
             ImGui.TextColored(chanceColour, chance);
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip("Rough estimate: there's little data on this plot so far.");
-            }
         }
         else
         {
             RightText(chance, chanceColour);
         }
 
-        // Scanned: a short age, amber when it may be out of date, red after a day.
-        ImGui.TableNextColumn();
-        ImGui.AlignTextToFramePadding();
-        if (plot.IsLottery && outlook?.CountAge is { } age && outlook.Count.Reported is not null)
+        Cell();
+        if (projected is not null && outlook!.ProjectedChanceLow is { } low && outlook.ProjectedChanceHigh is { } high)
         {
-            var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Faint;
-            ClockAge(ShortAge(age), colour, rightAlign: true);
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip($"Entry count scanned {OddsFormat.Ago(age)}." + (outlook.Freshness == CountFreshness.Stale ? " It may be out of date." : string.Empty));
-            }
-        }
-        else
-        {
-            RightText("—", Theme.Faint);
+            RightText($"{OddsFormat.Percent(low).TrimEnd('%')}–{OddsFormat.Percent(high)}", Theme.Faint);
         }
 
         // Star.
