@@ -200,7 +200,7 @@ internal sealed partial class MainWindow
 
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             {
-                Widgets.Tooltip("Install Lifestream (and vnavmesh) to travel to plots in one click.");
+                Widgets.Tooltip("Install Lifestream to travel to plots in one click.");
             }
         }
 
