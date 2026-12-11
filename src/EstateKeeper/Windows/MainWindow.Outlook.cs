@@ -386,7 +386,6 @@ internal sealed partial class MainWindow
 
             if (o.Count.EntriesOpen)
             {
-                var reported = o.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—";
                 Figure(0, "Estimated winning chance", o.ProjectedOddsText, Theme.Prediction,
                     (o.ProjectedChance is { } overall ? $"Your chance at the close: about {OddsFormat.Percent(overall)} overall, averaged over every likely final count.\n" : string.Empty)
                     + "An estimate, not a guarantee.",
@@ -398,7 +397,7 @@ internal sealed partial class MainWindow
                     + "\nUses the last reported count.",
                     o.OthersNow is { } n ? $"Based on {n} competing {(n == 1 ? "entry" : "entries")}" : "No count reported yet");
                 ImGuiHelpers.ScaledDummy(4f);
-                Figure(0, "Last reported total entries", reported, Theme.Text,
+                Figure(0, o.UpdatedText, o.Count.Reported is { } bids ? $"{bids} {(bids == 1 ? "bid" : "bids")}" : "—", Theme.Text,
                     "The count PaissaDB last had for this plot: everyone's entries, including any of yours it already counts. It only changes when someone using PaissaHouse looks at the placard, so the real count can be higher."
                     + (stale ? "\nThis count may be out of date." : string.Empty));
                 Figure(1, "Expected competing entries", o.OthersAtClose is null ? "—" : o.CompetingText, Theme.Text,
@@ -475,7 +474,7 @@ internal sealed partial class MainWindow
                 Row("Budget", budget, budgetColour, BudgetTip(opportunity.Budget));
             }
 
-            if (!stale)
+            if (!stale && !o.Count.EntriesOpen)
             {
                 Row("Scanned", o.AgoText, Theme.Muted, "When the entry count was last scanned. It only changes when a PaissaHouse user opens the placard.");
             }
