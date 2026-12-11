@@ -363,10 +363,10 @@ internal sealed partial class MainWindow
         {
             ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
         }
-        if (o.Badge is { } badge)
+        if (TagOf(o) is { } rowTag)
         {
             ImGui.SameLine();
-            ImGui.TextColored(badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone), BadgeShort(badge.Text));
+            ImGui.TextColored(TagColour(rowTag), rowTag.Text);
         }
 
         // Size.
@@ -459,7 +459,7 @@ internal sealed partial class MainWindow
         if (hovered && !starHovered && !ImGui.IsAnyItemActive())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            if (RowTooltip(o, sort) is { Length: > 0 } tip)
+            if (RowTooltip(o, sort, TagOf(o)) is { Length: > 0 } tip)
             {
                 Widgets.Tooltip(tip);
             }
@@ -556,11 +556,23 @@ internal sealed partial class MainWindow
                     ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(plot.District)} · {plot.Size} · {Gil.Short(plot.Price)}");
                 }
 
-                if (o.Badge is { } badge)
+                if (TagOf(o) is { } tag)
                 {
-                    var tag = BadgeShort(badge.Text);
-                    Widgets.SameLineRight(Widgets.PillWidth(tag));
-                    Widgets.Pill(tag, badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone));
+                    var icon = TagIcon(tag.Kind).ToIconString();
+                    float iconWidth;
+                    using (ImRaii.PushFont(UiBuilder.IconFont))
+                    {
+                        iconWidth = ImGui.CalcTextSize(icon).X;
+                    }
+
+                    Widgets.SameLineRight(iconWidth + (5 * ImGuiHelpers.GlobalScale) + ImGui.CalcTextSize(tag.Text).X);
+                    using (ImRaii.PushFont(UiBuilder.IconFont))
+                    {
+                        ImGui.TextColored(TagColour(tag), icon);
+                    }
+
+                    ImGui.SameLine(0, 5 * ImGuiHelpers.GlobalScale);
+                    ImGui.TextColored(TagColour(tag), tag.Text);
                 }
 
                 ImGuiHelpers.ScaledDummy(4f);
@@ -598,7 +610,7 @@ internal sealed partial class MainWindow
         if (hovered && !buttonHovered && !ImGui.IsAnyItemHovered())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            if (RowTooltip(o, sort, reasonShown: !plot.IsLottery || sort == PlotSort.Relocation) is { Length: > 0 } tip)
+            if (RowTooltip(o, sort, TagOf(o), reasonShown: !plot.IsLottery || sort == PlotSort.Relocation) is { Length: > 0 } tip)
             {
                 Widgets.Tooltip(tip);
             }
@@ -1091,8 +1103,7 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
         }
 
-        var tag = o.Badge is { } badge ? (BadgeShort(badge.Text), badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone))
-            : ((string, Vector4)?)null;
+        var tag = TagOf(o) is { } splitTag ? (splitTag.Text, TagColour(splitTag)) : ((string, Vector4)?)null;
         if (tag is { } t)
         {
             ImGui.SameLine();
@@ -1190,33 +1201,41 @@ internal sealed partial class MainWindow
         : age.TotalDays < 1 ? $"{(int)age.TotalHours}h ago"
         : $"{(int)age.TotalDays}d ago";
 
-    /// <summary>A badge in a word or two, to fit beside the plot's name; the tooltip says the rest.</summary>
-    private static string BadgeShort(string badge) => badge switch
+    /// <summary>The plot's one tag, in priority order (Renomaly 2026-12-11). Favourites on the watchlist count as dream plots.</summary>
+    private PlotTag? TagOf(Opportunity o) =>
+        PlotTags.Pick(o, plugin.Store.Watchlist.Find(o.Plot.World, ToPlacard(o.Plot))?.Want == Core.Watchlist.PlotWant.Favourite);
+
+    private static readonly Vector4 DreamPink = new(0xF0 / 255f, 0x8F / 255f, 0xB0 / 255f, 1f);
+
+    private static Vector4 TagColour(PlotTag tag) => tag.Kind switch
     {
-        "Favourable opportunity" => "Favourable",
-        "Possible opportunity" => "Possible",
-        "Unusually high competition" => "High competition",
-        _ => badge,
+        PlotTagKind.EntrySubmitted or PlotTagKind.LowCompetition => Theme.Good,
+        PlotTagKind.DreamPlot => DreamPink,
+        PlotTagKind.MatchesGoal => Theme.Accent,
+        PlotTagKind.CantBuy => Theme.Bad,
+        _ => Theme.Caution,
     };
 
-    private static string BadgeHelp(Opportunity o) => o.Badge?.Text switch
+    private static FontAwesomeIcon TagIcon(PlotTagKind kind) => kind switch
     {
-        "Favourable opportunity" => "Good projected odds, or clearly less competition than comparable plots, backed by a recent count and a moderate or high confidence prediction.",
-        "Possible opportunity" => "Looks favourable, but the evidence is limited (low confidence, an old count, or little history). Treat it as a lead, not a sure thing.",
-        "Unusually high competition" => "This lottery is drawing, or is projected to draw, many more entries than this plot usually does.",
-        "Can't buy" => o.Eligibility.Reason,
-        _ => string.Empty,
+        PlotTagKind.EntrySubmitted => FontAwesomeIcon.CheckCircle,
+        PlotTagKind.DreamPlot => FontAwesomeIcon.Heart,
+        PlotTagKind.MatchesGoal => FontAwesomeIcon.Bullseye,
+        PlotTagKind.LowCompetition => FontAwesomeIcon.ArrowTrendDown,
+        PlotTagKind.HighDemand => FontAwesomeIcon.ArrowTrendUp,
+        PlotTagKind.CantBuy => FontAwesomeIcon.Ban,
+        _ => FontAwesomeIcon.ExclamationTriangle,
     };
 
-    private static string RowTooltip(Opportunity o, PlotSort sort, bool reasonShown = false)
+    private static string RowTooltip(Opportunity o, PlotSort sort, PlotTag? tag, bool reasonShown = false)
     {
         // Only what the row doesn't already show: no entry count or scan time, no chance, and no "low confidence" when
         // the "~" already says it. The table has no room for the reason line, so it leads here.
         var lines = new List<string>();
         var lowConfidence = o.Outlook is { } ol && ol.Count.EntriesOpen && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
-        if (o.Badge is { } badge && BadgeHelp(o) is { Length: > 0 } help)
+        if (tag is not null)
         {
-            lines.Add($"{badge.Text}: {help}");
+            lines.Add($"{tag.Text}: {tag.Description}");
         }
 
         if (!reasonShown && o.Reason is not ("Entry count may be out of date" or "Entry count unavailable"))
