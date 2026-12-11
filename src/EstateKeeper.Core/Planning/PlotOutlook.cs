@@ -334,7 +334,26 @@ public sealed record PlotOutlook
     }
 
     /// <summary>Gets the projected final range, such as "30–45", or "Not enough data".</summary>
-    public string ProjectedText => Projected is { } p ? OddsFormat.CountRange(p.Low, p.High) : "Not enough data";
+    public string ProjectedText => ExpectedTotal is { } p ? OddsFormat.CountRange(p.Low, p.High) : "Not enough data";
+
+    /// <summary>
+    /// Gets the expected total at the close (everyone's entries, the player's included), never below the reported
+    /// count: entries can't be withdrawn, so a total lower than what's already reported is impossible.
+    /// </summary>
+    public (int Low, int High)? ExpectedTotal
+    {
+        get
+        {
+            if (Projected is not { } p)
+            {
+                return null;
+            }
+
+            var floor = Count.EntriesOpen ? Count.Reported ?? 0 : 0;
+            var low = Math.Max(p.Low, floor);
+            return (low, Math.Max(p.High, low));
+        }
+    }
 
     /// <summary>Gets other players' projected final entries as a range, such as "29–44", or "Not enough data". Never includes the player's own.</summary>
     public string CompetingText => OthersAtClose is { } p ? OddsFormat.CountRange(p.Low, p.High) : "Not enough data";
@@ -412,7 +431,7 @@ public sealed record PlotOutlook
 
             if (Count.EntriesOpen && OthersAtClose is not null)
             {
-                parts.Add(new($"{CompetingText} expected", SummaryTone.Neutral));
+                parts.Add(new($"{ProjectedText} expected", SummaryTone.Neutral));
             }
 
             if (Count.EntriesOpen && CountAge is { } age)
