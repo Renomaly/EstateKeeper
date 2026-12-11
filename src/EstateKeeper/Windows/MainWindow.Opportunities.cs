@@ -24,6 +24,9 @@ internal sealed partial class MainWindow
 
     // The Plots tab's page: 0 Browse plots, 1 Watchlist, 2 Compare. Navigation sets the pending page for one frame.
     private int plotsSection;
+
+    /// <summary>The one district the current plot list shows, so rows can leave it out; null when it mixes districts.</summary>
+    private ResidentialDistrict? listDistrict;
     private int? pendingPlotsSection;
     private bool showUnbuyable;
 
@@ -212,6 +215,22 @@ internal sealed partial class MainWindow
             if (shown.Count > 0)
             {
                 any = true;
+
+                // One district: name it once as a heading and leave it off the rows. Several: each row keeps it,
+                // so a list sorted by chance still says where each plot is.
+                var districts = shown.Select(o => o.Plot.District).Distinct().ToList();
+                listDistrict = districts.Count == 1 ? districts[0] : null;
+                if (listDistrict is { } only && !plugin.Configuration.PlotsAsCards)
+                {
+                    ImGuiHelpers.ScaledDummy(2f);
+                    Widgets.DistrictIcon(only);
+                    ImGui.SameLine();
+                    ImGui.TextColored(Theme.Text, HousingInfo.Name(only));
+                    ImGui.SameLine();
+                    ImGui.TextColored(Theme.Faint, $"{shown.Count} {(shown.Count == 1 ? "plot" : "plots")}");
+                    ImGuiHelpers.ScaledDummy(2f);
+                }
+
                 if (plugin.Configuration.PlotsAsCards)
                 {
                     DrawOpportunityCards(world, shown, baseline, filter.Sort, now);
@@ -387,11 +406,18 @@ internal sealed partial class MainWindow
         PlotMenu($"opp-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
         ImGui.SameLine(0, 0);
         ImGui.AlignTextToFramePadding();
-        Widgets.DistrictIcon(plot.District);
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District));
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Muted, $"W{plot.Ward} P{plot.Plot}");
+        if (listDistrict is null)
+        {
+            Widgets.DistrictIcon(plot.District);
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District));
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Muted, $"W{plot.Ward} P{plot.Plot}");
+        }
+        else
+        {
+            ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
+        }
         if (o.Badge is { } badge)
         {
             ImGui.SameLine();
@@ -794,8 +820,8 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// One plot in the split layout's list: "W13 · P9" and the chance on top, the district beneath, then size and price
-    /// with the scan age on the right. The selected one is highlighted. Returns true when clicked.
+    /// One plot in the split layout's list, two lines: where it is (district only when the list mixes districts), tag
+    /// and chance; then size, price and entry count with the scan age on the right. The selected one is highlighted. Returns true when clicked.
     /// </summary>
     private bool DrawSplitRow(Opportunity o, bool selected, bool isNew, DateTimeOffset now)
     {
@@ -805,7 +831,7 @@ internal sealed partial class MainWindow
         var pad = new Vector2(8, 6) * scale;
         var line = ImGui.GetTextLineHeightWithSpacing();
         var width = ImGui.GetContentRegionAvail().X;
-        var size = new Vector2(width, (line * 3) + (pad.Y * 2) - ImGui.GetStyle().ItemSpacing.Y);
+        var size = new Vector2(width, (line * 2) + (pad.Y * 2) - ImGui.GetStyle().ItemSpacing.Y);
         var start = ImGui.GetCursorScreenPos();
         var focused = BeginFocus(key);
 
@@ -831,47 +857,62 @@ internal sealed partial class MainWindow
         using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, dim ? 0.55f : 1f);
         var outlook = o.Outlook;
 
-        // Line 1: icon, "W13 · P9", tag; chance on the right.
-        ImGui.SetCursorScreenPos(start + pad);
-        Widgets.DistrictIcon(plot.District);
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Text, $"W{plot.Ward} · P{plot.Plot}");
-        if (o.Badge is { } badge)
-        {
-            ImGui.SameLine();
-            ImGui.TextColored(badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone), BadgeShort(badge.Text));
-        }
-        else if (isNew)
-        {
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Accent, "New");
-        }
-
+        // Line 1: where (icon and district only when the list mixes districts), the tag if it fits; chance on the right.
         var chance = !plot.IsLottery ? "FCFS"
             : outlook?.ProjectedChance is { } c && outlook.Count.EntriesOpen ? OddsFormat.Percent(c)
             : outlook?.CurrentChance is { } current ? OddsFormat.Percent(current)
             : "—";
         var right = start.X + width - pad.X;
-        draw.AddText(new Vector2(right - ImGui.CalcTextSize(chance).X, start.Y + pad.Y), ImGui.GetColorU32(!plot.IsLottery || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction), chance);
-
-        // Line 2: district.
-        ImGui.SetCursorScreenPos(new Vector2(start.X + pad.X, start.Y + pad.Y + line));
-        ImGui.TextColored(Theme.Muted, HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal));
-        if (plot.IsLottery)
+        var chanceWidth = ImGui.CalcTextSize(chance).X;
+        ImGui.SetCursorScreenPos(start + pad);
+        if (listDistrict is null)
         {
-            // The entry count, the number most people look for first.
-            var entries = outlook?.Count.Reported is { } n ? $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")}" : "No count yet";
-            draw.AddText(new Vector2(right - ImGui.CalcTextSize(entries).X, start.Y + pad.Y + line), ImGui.GetColorU32(outlook?.Count.Reported is null ? Theme.Faint : Theme.Text), entries);
+            Widgets.DistrictIcon(plot.District);
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal));
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Muted, $"W{plot.Ward} · P{plot.Plot}");
+        }
+        else
+        {
+            ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
         }
 
-        // Line 3: size and price; the entry count's scan age on the right.
+        var tag = o.Badge is { } badge ? (BadgeShort(badge.Text), badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone))
+            : isNew ? ("New", Theme.Accent)
+            : ((string, Vector4)?)null;
+        if (tag is { } t)
+        {
+            ImGui.SameLine();
+            if (ImGui.GetCursorScreenPos().X + ImGui.CalcTextSize(t.Item1).X + (8 * scale) < right - chanceWidth)
+            {
+                ImGui.TextColored(t.Item2, t.Item1);
+            }
+            else
+            {
+                ImGui.NewLine();
+            }
+        }
+
+        draw.AddText(new Vector2(right - chanceWidth, start.Y + pad.Y), ImGui.GetColorU32(!plot.IsLottery || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction), chance);
+
+        // Line 2: size, price and the entry count; the count's scan age on the right.
         var size3 = plot.Size switch { PlotSize.Small => "S", PlotSize.Medium => "M", _ => "L" };
-        ImGui.SetCursorScreenPos(new Vector2(start.X + pad.X, start.Y + pad.Y + (line * 2)));
-        ImGui.TextColored(Theme.Muted, $"{size3} · {Gil.Short(plot.Price)}");
+        var y2 = start.Y + pad.Y + line;
+        var x = start.X + pad.X;
+        var basics = $"{size3} · {Gil.Short(plot.Price)}" + (plot.IsLottery ? " · " : string.Empty);
+        draw.AddText(new Vector2(x, y2), ImGui.GetColorU32(Theme.Muted), basics);
+        if (plot.IsLottery)
+        {
+            x += ImGui.CalcTextSize(basics).X;
+            var entries = outlook?.Count.Reported is { } n ? $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")}" : "no count yet";
+            draw.AddText(new Vector2(x, y2), ImGui.GetColorU32(outlook?.Count.Reported is null ? Theme.Faint : Theme.Text), entries);
+        }
+
         var (age, ageColour) = plot.IsLottery && outlook?.CountAge is { } a && outlook.Count.Reported is not null
             ? (ShortAge(a), a > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Faint)
             : ("—", Theme.Faint);
-        ImGui.SetCursorScreenPos(new Vector2(right - (age == "—" ? ImGui.CalcTextSize(age).X : ClockAgeWidth(age)), start.Y + pad.Y + (line * 2)));
+        ImGui.SetCursorScreenPos(new Vector2(right - (age == "—" ? ImGui.CalcTextSize(age).X : ClockAgeWidth(age)), y2));
         if (age == "—")
         {
             ImGui.TextColored(ageColour, age);
