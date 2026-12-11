@@ -1,4 +1,4 @@
-using Dalamud.Game.ClientState.Objects.Enums;
+using Dalamud.Game.ClientState.Objects.SubKinds;
 using EstateKeeper.Core.Estates;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
@@ -101,7 +101,7 @@ internal sealed unsafe class VisitorAlerts
         var players = new Dictionary<ulong, string>();
         foreach (var obj in Plugin.ObjectTable)
         {
-            if (obj.ObjectIndex > LastWorldIndex || obj.ObjectKind != ObjectKind.Player || obj.GameObjectId == me)
+            if (obj.ObjectIndex > LastWorldIndex || obj is not IPlayerCharacter || obj.GameObjectId == me)
             {
                 continue;
             }
