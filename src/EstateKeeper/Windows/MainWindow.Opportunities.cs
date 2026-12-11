@@ -862,6 +862,17 @@ internal sealed partial class MainWindow
         var outlook = o.Outlook;
         var hovered = false;
 
+        // Buttons run along one line and wrap when a large font leaves too little room, keeping space for the star.
+        void Next(FontAwesomeIcon icon, string text)
+        {
+            ImGui.SameLine();
+            var needed = ImGuiComponents.GetIconButtonWithTextWidth(icon, text) + ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight();
+            if (ImGui.GetCursorPosX() + needed > ImGui.GetWindowContentRegionMax().X)
+            {
+                ImGui.NewLine();
+            }
+        }
+
         using (ImRaii.Disabled(outlook is null))
         {
             if (shown)
@@ -886,7 +897,7 @@ internal sealed partial class MainWindow
 
         if (outlook is { Count.EntriesOpen: true })
         {
-            ImGui.SameLine();
+            Next(FontAwesomeIcon.ChartLine, "Simulate");
             if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ChartLine, $"Simulate##card-sim-{key}"))
             {
                 OpenSimulator(plot, outlook, o, OpportunitiesOf(plot.World, now));
@@ -901,8 +912,8 @@ internal sealed partial class MainWindow
 
         if (LifestreamTravel.IsAvailable)
         {
-            ImGui.SameLine();
             var busy = LifestreamTravel.IsBusy;
+            Next(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt, busy ? "Stop" : "Travel");
             if (ImGuiComponents.IconButtonWithText(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt, (busy ? "Stop" : "Travel") + $"##card-travel-{key}"))
             {
                 if (busy)
