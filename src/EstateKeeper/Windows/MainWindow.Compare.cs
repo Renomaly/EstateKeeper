@@ -75,6 +75,8 @@ internal sealed partial class MainWindow
                 var current = i < chosen.Count ? chosen[i] : null;
                 if (current is not null)
                 {
+                    Widgets.DistrictIcon(current.District);
+                    ImGui.SameLine();
                     ImGui.TextColored(Theme.Text, HousingInfo.Name(current.District));
                     ImGui.TextColored(Theme.Muted, $"Ward {current.Ward} · Plot {current.Plot}" + (config.WatchedWorlds.Count > 1 ? $" · {current.World}" : string.Empty));
                 }

@@ -17,6 +17,7 @@
     <Content Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- District pictures for plot rows. -->
     <Content Include="images\districts\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="images\districts\compact\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Past lottery results shipped with the plugin, when there are any (see HistoryBundle). -->
     <Content Include="history\*.csv.gz" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
