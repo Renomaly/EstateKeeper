@@ -75,11 +75,11 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 
 On the way next:
 
-1. **Lottery strategy planner**: see whether to put all your entries on one plot or spread them over several.
-2. **Furnishing inventory and Re:MakePlace import**: see what you own, then turn a design into a shopping list with what to craft, what to buy and the total cost.
-3. **Gardening tracker**: what's planted where, with watering and harvest reminders.
-4. **Dream plots**: follow a plot even while someone owns it, and get told when it opens up.
-5. **Home health card**: demolition protection, garden, stable and furnishing space for each home at a glance.
+1. **Plot notes and ratings**: your own notes and ratings for plots, and a list of plots you've visited in person.
+2. **More for your home**: guest access and permission settings, a journal of renovations, and a directory of friends' and FC houses.
+3. **Price drop alerts and layout backup**: alerts when a wishlist furnishing gets cheaper, and a backup of your furniture layout.
+4. **Login summary**: one housing summary when you log in instead of separate alerts.
+5. **More languages**: support for French, German and Japanese game clients.
 
 ## Data and privacy
 
