@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
@@ -199,6 +200,19 @@ internal sealed partial class MainWindow
 
         if (mode == PlotsView.Comfortable)
         {
+            // Rough estimates carry a faint "~" on their cards; say what it means once, not on every card.
+            if (shown.Any(o => o.Outlook is { Count.EntriesOpen: true } ol && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData))
+            {
+                const string Legend = "~ rough estimate: little data on this plot so far";
+                var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(Legend).X;
+                if (offset > 0)
+                {
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
+                }
+
+                ImGui.TextColored(Theme.Faint, Legend);
+            }
+
             DrawOpportunityCards(world, shown, baseline, filter.Sort, now);
         }
         else if (mode == PlotsView.Split && ImGui.GetContentRegionAvail().X >= SplitMinWidth * ImGuiHelpers.GlobalScale)
@@ -355,11 +369,6 @@ internal sealed partial class MainWindow
             ImGui.SameLine();
             ImGui.TextColored(badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone), BadgeShort(badge.Text));
         }
-        else if (isNew)
-        {
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Accent, "New");
-        }
 
         // Size.
         ImGui.TableNextColumn();
@@ -497,6 +506,15 @@ internal sealed partial class MainWindow
 
     private static string CardId(Opportunity o) => "##plot-card-" + PlotKey(o.Plot);
 
+    /// <summary>The highest chance the card's range bar shows. Every card shares it, so bars compare honestly.</summary>
+    private const double ChanceScale = 0.20;
+
+    /// <summary>
+    /// One plot card (Renomaly's concept, 2026-12-11), in four parts: identity (ward and plot, then district, size and
+    /// price, one tag), estimated chance with its forecast range on a shared 0-20% bar, competition (entries, scan
+    /// age, one line against the usual count) and actions (Details, Simulate, Travel, star). Every card has the same
+    /// rows, so they are all the same height.
+    /// </summary>
     private void DrawOpportunityCard(Opportunity o, bool isNew, PlotSort sort, DateTimeOffset now, float width, float height)
     {
         var plot = o.Plot;
@@ -504,143 +522,358 @@ internal sealed partial class MainWindow
         var focused = BeginFocus(key);
         var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
         var start = ImGui.GetCursorScreenPos();
-        var starHovered = false;
+        var buttonHovered = false;
         var outlook = o.Outlook;
-        var shown = o.Outlook is not null && Details.Shows(plot);
+        var shown = outlook is not null && Details.Shows(plot);
 
         using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, dim ? 0.55f : 1f))
         {
             AutoCard(CardId(o), shown ? Theme.Surface2 : Theme.Surface, () =>
             {
-                // Header: district tile, name and tag, "Ward 5 · Plot 12 · Small · 3.5M", star on the right.
+                // 1. Identity: the plot leads, the district sits under it with size and price. One tag on the right.
                 Widgets.DistrictTile(plot.District);
                 ImGui.SameLine();
-                ImGui.BeginGroup();
-                ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District));
+                using (ImRaii.Group())
+                {
+                    using (plugin.Fonts.Stat.Push())
+                    {
+                        ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
+                    }
+
+                    ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(plot.District)} · {plot.Size} · {Gil.Short(plot.Price)}");
+                }
+
                 if (o.Badge is { } badge)
                 {
-                    ImGui.SameLine();
-                    ImGui.TextColored(badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone), BadgeShort(badge.Text));
+                    var tag = BadgeShort(badge.Text);
+                    Widgets.SameLineRight(Widgets.PillWidth(tag));
+                    Widgets.Pill(tag, badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone));
                 }
-                else if (isNew)
+
+                ImGuiHelpers.ScaledDummy(4f);
+
+                // 2 and 3 side by side: chance on the left, competition on the right, a thin rule between.
+                var spacing = ImGui.GetStyle().ItemSpacing.X;
+                var column = (ImGui.GetContentRegionAvail().X - (spacing * 3)) / 2;
+                var top = ImGui.GetCursorScreenPos();
+                using (ImRaii.Group())
                 {
-                    ImGui.SameLine();
-                    ImGui.TextColored(Theme.Accent, "New");
+                    DrawCardChance(o, column);
                 }
 
-                ImGui.TextColored(Theme.Muted, $"Ward {plot.Ward} · Plot {plot.Plot} · {plot.Size} · {Gil.Short(plot.Price)}");
-                ImGui.EndGroup();
-
-                Widgets.SameLineRight(ImGui.GetFrameHeight());
-                var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot));
-                ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-                ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Accent);
-                if (Widgets.IconButton($"##card-star-{key}", FontAwesomeIcon.Star))
+                var bottom = ImGui.GetItemRectMax().Y;
+                ImGui.SameLine(0, spacing * 1.5f);
+                var rule = ImGui.GetCursorScreenPos().X;
+                ImGui.SameLine(0, spacing * 3);
+                using (ImRaii.Group())
                 {
-                    if (watched is null)
-                    {
-                        plugin.Store.Watchlist.Add(plot.World, ToPlacard(plot), now);
-                    }
-                    else
-                    {
-                        plugin.Store.Watchlist.Remove(watched.Id);
-                    }
-
-                    plugin.Store.Save();
+                    DrawCardCompetition(o, sort, column);
                 }
 
-                ImGui.PopStyleColor(2);
-                starHovered = ImGui.IsItemHovered();
-                if (starHovered)
-                {
-                    Widgets.Tooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
-                }
+                bottom = Math.Max(bottom, ImGui.GetItemRectMax().Y);
+                ImGui.GetWindowDrawList().AddLine(new Vector2(rule, top.Y), new Vector2(rule, bottom), ImGui.GetColorU32(Theme.Border), 1f);
 
-                ImGuiHelpers.ScaledDummy(2f);
-
-                // The chance large on the left, the entry count and its scan age on the right.
-                var chance = !plot.IsLottery ? "First come, first served"
-                    : outlook?.ProjectedChance is { } c && outlook.Count.EntriesOpen ? OddsFormat.Percent(c)
-                    : outlook?.CurrentChance is { } current ? OddsFormat.Percent(current)
-                    : "—";
-                using (plugin.Fonts.Stat.Push())
-                {
-                    ImGui.TextColored(!plot.IsLottery || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, chance);
-                }
-
-                if (outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData)
-                {
-                    ImGui.SameLine();
-                    ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight() - (2 * ImGuiHelpers.GlobalScale)));
-                    ImGui.TextColored(Theme.Faint, "rough estimate");
-                    if (ImGui.IsItemHovered())
-                    {
-                        Widgets.Tooltip("There's little data on this plot so far, so treat this chance as a rough guide.");
-                    }
-                }
-
-                if (plot.IsLottery)
-                {
-                    var stale = outlook?.Freshness == CountFreshness.Stale;
-                    var colour = stale ? Theme.Caution : Theme.Muted;
-                    var count = outlook?.Count.Reported is { } n ? $"{n} {(n == 1 ? "entry" : "entries")} · " : "No entry count yet";
-                    var age = outlook?.CountAge is { } a && outlook.Count.Reported is not null ? $"scanned {OddsFormat.Ago(a)}" : null;
-                    ImGui.SameLine();
-                    var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(count).X - (age is null ? 0 : ClockAgeWidth(age));
-                    if (offset > 0)
-                    {
-                        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
-                    }
-
-                    ImGui.TextColored(colour, age is null ? count.TrimEnd(' ', '·') : count);
-                    if (age is not null)
-                    {
-                        ImGui.SameLine(0, 0);
-                        ClockAge(age, colour);
-                    }
-                }
-
-                // The reason, unless it only repeats the count line.
-                if (o.Reason is not ("Entry count may be out of date" or "Entry count unavailable"))
-                {
-                    ImGui.PushTextWrapPos(0);
-                    ImGui.TextColored(ToneColour(o.Tone), o.Reason);
-                    ImGui.PopTextWrapPos();
-                }
-
-                if (sort == PlotSort.Relocation && o.Relocation is { } move)
-                {
-                    ImGui.PushTextWrapPos(0);
-                    ImGui.TextColored(Theme.Faint, $"{move.Describe(plot.Size)} · costs about {Gil.Short(o.Budget.Cost)} after the refund");
-                    ImGui.PopTextWrapPos();
-                }
+                // 4. Actions, under a rule. The star sits at the far right.
+                ImGuiHelpers.ScaledDummy(4f);
+                var line = ImGui.GetCursorScreenPos();
+                ImGui.GetWindowDrawList().AddLine(line, line + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
+                ImGuiHelpers.ScaledDummy(5f);
+                buttonHovered = DrawCardActions(o, key, shown, now);
             }, height: height, width: width);
         }
 
-        // The whole card opens the details, except the star.
+        // The rest of the card opens the details too.
         var hovered = ImGui.IsMouseHoveringRect(start, start + new Vector2(width, height)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
         PlotMenu($"card-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-        if (hovered && !starHovered)
+        if (hovered && !buttonHovered && !ImGui.IsAnyItemHovered())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            if (RowTooltip(o, sort, reasonShown: true) is { Length: > 0 } tip)
+            if (RowTooltip(o, sort, reasonShown: !plot.IsLottery || sort == PlotSort.Relocation) is { Length: > 0 } tip)
             {
                 Widgets.Tooltip(tip);
             }
 
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && o.Outlook is not null)
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && outlook is not null)
             {
                 Details.Toggle(plot);
             }
         }
 
-        if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase) && o.Outlook is not null)
+        if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase) && outlook is not null)
         {
             pendingDetails = null;
             Details.Open(plot);
         }
 
         EndFocus(focused);
+    }
+
+    /// <summary>"Estimated chance", the % (a faint ~ when it's a rough estimate), the range bar and "Likely 9–15%".</summary>
+    private void DrawCardChance(Opportunity o, float width)
+    {
+        var plot = o.Plot;
+        var outlook = o.Outlook;
+        ImGui.TextColored(Theme.Faint, "Estimated chance");
+        if (!plot.IsLottery)
+        {
+            using (plugin.Fonts.Stat.Push())
+            {
+                ImGui.TextColored(Theme.Neutral, "First come");
+            }
+
+            ImGui.TextColored(Theme.Faint, "No lottery: first buyer wins");
+            ChanceBar(null, null, null, width);
+            return;
+        }
+
+        var projected = outlook is { Count.EntriesOpen: true } ? outlook.ProjectedChance : null;
+        var chance = projected ?? outlook?.CurrentChance;
+        var rough = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+        using (plugin.Fonts.Hero.Push())
+        {
+            if (rough && chance is not null)
+            {
+                ImGui.TextColored(Theme.Faint, "~");
+                ImGui.SameLine(0, 1);
+            }
+
+            ImGui.TextColored(chance is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, chance is { } c ? OddsFormat.Percent(c) : "—");
+        }
+
+        var low = projected is not null ? outlook!.ProjectedChanceLow : null;
+        var high = projected is not null ? outlook!.ProjectedChanceHigh : null;
+        ChanceBar(low, high, chance, width);
+        var range = low is { } l && high is { } h
+            ? $"Likely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}"
+            : chance is not null ? "At the current count" : "No entry count yet";
+        ImGui.TextColored(Theme.Muted, range);
+        Widgets.SameLineRight(ImGui.CalcTextSize("20%").X);
+        ImGui.TextColored(Theme.Faint, "20%");
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("Every card's bar runs from 0% to 20%, so bars compare fairly. Higher chances fill it.");
+        }
+    }
+
+    /// <summary>A track from 0 to 20% with the forecast range shaded and a dot at the estimate.</summary>
+    private static void ChanceBar(double? low, double? high, double? chance, float width)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var height = 6 * scale;
+        var pos = ImGui.GetCursorScreenPos() + new Vector2(0, 4 * scale);
+        var draw = ImGui.GetWindowDrawList();
+        float X(double p) => pos.X + (float)(Math.Clamp(p / ChanceScale, 0, 1) * width);
+
+        draw.AddRectFilled(pos, pos + new Vector2(width, height), ImGui.GetColorU32(Theme.Surface3), height / 2);
+        for (var tick = 0.05; tick < ChanceScale; tick += 0.05)
+        {
+            var x = X(tick);
+            draw.AddLine(new Vector2(x, pos.Y + (1.5f * scale)), new Vector2(x, pos.Y + height - (1.5f * scale)), ImGui.GetColorU32(Theme.WithAlpha(Theme.Faint, 0.5f)), 1f);
+        }
+
+        if (low is { } l && high is { } h)
+        {
+            var from = X(l);
+            var to = Math.Max(X(h), from + height);
+            draw.AddRectFilled(new Vector2(from, pos.Y), new Vector2(to, pos.Y + height), ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.45f)), height / 2);
+        }
+
+        if (chance is { } c)
+        {
+            var x = Math.Clamp(X(c), pos.X + (height / 2), pos.X + width - (height / 2));
+            draw.AddCircleFilled(new Vector2(x, pos.Y + (height / 2)), height * 0.85f, ImGui.GetColorU32(Theme.Accent));
+        }
+
+        ImGui.Dummy(new Vector2(width, height + (8 * scale)));
+    }
+
+    /// <summary>"Competition": the entries, the scan age on its own line, then one line against the typical count.</summary>
+    private void DrawCardCompetition(Opportunity o, PlotSort sort, float width)
+    {
+        var plot = o.Plot;
+        var outlook = o.Outlook;
+        ImGui.TextColored(Theme.Faint, "Competition");
+        var reported = plot.IsLottery ? outlook?.Count.Reported : null;
+        using (plugin.Fonts.Stat.Push())
+        {
+            ImGui.TextColored(reported is null ? Theme.Neutral : Theme.Text, reported is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—");
+        }
+
+        ImGui.SameLine();
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight() - (2 * ImGuiHelpers.GlobalScale)));
+        ImGui.TextColored(Theme.Muted, reported == 1 ? "entry" : "entries");
+
+        // Scan age on its own line: amber when stale, red after a day.
+        if (reported is not null && outlook?.CountAge is { } age)
+        {
+            var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
+            ClockAge(ShortAge(age), colour);
+        }
+        else
+        {
+            ImGui.TextColored(Theme.Faint, plot.IsLottery ? "Not scanned yet" : "First come, first served");
+        }
+
+        // One line, always there, so every card is the same height.
+        var (text, tone) = CompetitionLine(o, sort);
+        var clipped = text;
+        if (ImGui.CalcTextSize(text).X > width)
+        {
+            var cut = text;
+            while (cut.Length > 1 && ImGui.CalcTextSize(cut + "…").X > width)
+            {
+                cut = cut[..^1];
+            }
+
+            clipped = cut.TrimEnd() + "…";
+        }
+
+        ImGui.TextColored(tone, clipped);
+        if (ImGui.IsItemHovered() && CompetitionHelp(o) is { } help)
+        {
+            Widgets.Tooltip((clipped != text ? text + "\n\n" : string.Empty) + help);
+        }
+    }
+
+    /// <summary>What the typical-competition line compares, with the expected final count it doesn't show.</summary>
+    private static string? CompetitionHelp(Opportunity o)
+    {
+        if (o.Outlook is not { OthersAtClose.History: { Confidence: >= 0.3 } history } outlook)
+        {
+            return null;
+        }
+
+        var usual = (int)Math.Round(history.Typical);
+        return outlook.Count.EntriesOpen
+            ? outlook.OthersAtClose?.Likely is { } likely
+                ? $"Compares the expected count when entries close (~{likely}) with this plot's usual final count (~{usual}), not today's count."
+                : $"This plot usually ends with about {usual} entries."
+            : $"Compares this lottery's final count with this plot's usual final count (~{usual}).";
+    }
+
+    /// <summary>How this lottery compares with the plot's usual count, or the relocation summary when sorting by it.</summary>
+    private static (string Text, Vector4 Tone) CompetitionLine(Opportunity o, PlotSort sort)
+    {
+        if (sort == PlotSort.Relocation && o.Relocation is { } move)
+        {
+            return ($"{move.Describe(o.Plot.Size)} · about {Gil.Short(o.Budget.Cost)}", Theme.Muted);
+        }
+
+        var outlook = o.Outlook;
+        if (!o.Plot.IsLottery || outlook is null)
+        {
+            return (o.Reason, ToneColour(o.Tone));
+        }
+
+        if (outlook.OthersAtClose?.History is not { Confidence: >= 0.3 } history)
+        {
+            return ("Limited historical data", Theme.Faint);
+        }
+
+        // Final against final: the projected count at the close (or the closed count) against the usual final count.
+        // A half-way count is never compared with a finished one.
+        var usual = (int)Math.Round(history.Typical);
+        double? expected = outlook.Count.EntriesOpen ? outlook.OthersAtClose?.Likely : outlook.Count.Reported;
+        if (expected is not { } final || usual <= 0)
+        {
+            return ($"Usually ~{usual} entries", Theme.Muted);
+        }
+
+        var ratio = final / usual;
+        return ratio < 0.8 ? ($"Below typical competition (~{usual})", Theme.Good)
+            : ratio > 1.25 ? ($"Above typical competition (~{usual})", Theme.Caution)
+            : ($"Typical competition (~{usual})", Theme.Muted);
+    }
+
+    /// <summary>Details (accent while open), Simulate, Travel and the watch star. Returns true while one is hovered.</summary>
+    private bool DrawCardActions(Opportunity o, string key, bool shown, DateTimeOffset now)
+    {
+        var plot = o.Plot;
+        var outlook = o.Outlook;
+        var hovered = false;
+
+        using (ImRaii.Disabled(outlook is null))
+        {
+            if (shown)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
+                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
+                ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
+            }
+
+            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ListAlt, $"Details##card-details-{key}") && outlook is not null)
+            {
+                Details.Toggle(plot);
+            }
+
+            if (shown)
+            {
+                ImGui.PopStyleColor(3);
+            }
+        }
+
+        hovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
+
+        if (outlook is { Count.EntriesOpen: true })
+        {
+            ImGui.SameLine();
+            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ChartLine, $"Simulate##card-sim-{key}"))
+            {
+                OpenSimulator(plot, outlook, o, OpportunitiesOf(plot.World, now));
+            }
+
+            hovered |= ImGui.IsItemHovered();
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Try what-ifs: more of your entries, a late rush, or spreading your entries over several plots.");
+            }
+        }
+
+        if (LifestreamTravel.IsAvailable)
+        {
+            ImGui.SameLine();
+            var busy = LifestreamTravel.IsBusy;
+            if (ImGuiComponents.IconButtonWithText(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt, (busy ? "Stop" : "Travel") + $"##card-travel-{key}"))
+            {
+                if (busy)
+                {
+                    LifestreamTravel.Abort();
+                }
+                else if (LifestreamTravel.GoTo(plot.World, plot.District, plot.Ward, plot.Plot))
+                {
+                    Plugin.ChatGui.Print($"Travelling to {plot.Label}, {plot.World} with Lifestream.", "EstateKeeper");
+                }
+            }
+
+            hovered |= ImGui.IsItemHovered();
+        }
+
+        Widgets.SameLineRight(ImGui.GetFrameHeight());
+        var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot));
+        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
+        ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Accent);
+        if (Widgets.IconButton($"##card-star-{key}", FontAwesomeIcon.Star))
+        {
+            if (watched is null)
+            {
+                plugin.Store.Watchlist.Add(plot.World, ToPlacard(plot), now);
+            }
+            else
+            {
+                plugin.Store.Watchlist.Remove(watched.Id);
+            }
+
+            plugin.Store.Save();
+        }
+
+        ImGui.PopStyleColor(2);
+        if (ImGui.IsItemHovered())
+        {
+            hovered = true;
+            Widgets.Tooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
+        }
+
+        return hovered;
     }
 
     /// <summary>Below this width, List view keeps the table and opens details in their own window.</summary>
@@ -811,7 +1044,6 @@ internal sealed partial class MainWindow
         }
 
         var tag = o.Badge is { } badge ? (BadgeShort(badge.Text), badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone))
-            : isNew ? ("New", Theme.Accent)
             : ((string, Vector4)?)null;
         if (tag is { } t)
         {

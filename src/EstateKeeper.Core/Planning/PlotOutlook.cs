@@ -259,7 +259,7 @@ public sealed record PlotOutlook
     /// <summary>Gets the plain label for a popularity level.</summary>
     public static string Label(Popularity popularity) => popularity switch
     {
-        Popularity.HighlySought => "Highly sought-after",
+        Popularity.HighlySought => "High demand",
         Popularity.Popular => "Popular",
         Popularity.Average => "Average",
         Popularity.Quiet => "Quiet",
