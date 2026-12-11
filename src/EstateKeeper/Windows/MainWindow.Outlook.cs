@@ -389,6 +389,16 @@ internal sealed partial class MainWindow
                     ImGui.TextColored(Theme.Text, $"Ward {live.Ward} · Plot {live.Plot}");
                 }
 
+                // The tag sits beside the address (Renomaly, 2026-12-11), centred on it.
+                if (opportunity is not null && TagOf(opportunity) is { } tag)
+                {
+                    var nameHeight = ImGui.GetItemRectSize().Y;
+                    ImGui.SameLine(0, 10 * scale);
+                    var pillHeight = ImGui.GetTextLineHeight() + (4 * scale);
+                    ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((nameHeight - pillHeight) / 2));
+                    TagPill(tag);
+                }
+
                 var buyers = (live.AllowsFreeCompany, live.AllowsPersonal) switch
                 {
                     (true, true) => " · FC and private",
@@ -430,13 +440,6 @@ internal sealed partial class MainWindow
             if (ImGui.IsItemHovered())
             {
                 Widgets.Tooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
-            }
-
-            if (opportunity is not null && TagOf(opportunity) is { } tag)
-            {
-                ImGuiHelpers.ScaledDummy(2f);
-                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (ImGui.GetFrameHeight() * 1.5f) + ImGui.GetStyle().ItemSpacing.X);
-                TagPill(tag);
             }
 
             // Actions in one row under the header (Renomaly, 2026-12-11: Map and Travel are used most, so they must show
