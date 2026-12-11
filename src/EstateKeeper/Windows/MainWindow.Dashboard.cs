@@ -373,14 +373,25 @@ internal sealed partial class MainWindow
             foreach (var plot in shown)
             {
                 var row = RowStart();
-                ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty)} · W{plot.Ward} P{plot.Plot}");
                 var live = plugin.Store.FindLive(plot.World, plot.District, plot.Ward, plot.Plot);
+                var outlook = live is { IsLottery: true } ? OutlookOf(live, now) : null;
+
+                // Line 1: where, with the entry count's scan age on the right.
+                ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty)} · W{plot.Ward} P{plot.Plot}");
+                if (outlook?.CountAge is { } age && outlook.Count.Reported is not null)
+                {
+                    ImGui.SameLine();
+                    ClockAge(ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == Core.Prediction.CountFreshness.Stale ? Theme.Caution : Theme.Faint, rightAlign: true);
+                }
+
+                // Line 2: size, entries and your chance.
                 var isEntered = entered.Any(e => e.Outcome == EntryOutcome.Entered && plot.IsAt(e.World, e.District, e.Ward, e.Plot));
+                var entries = outlook?.Count.Reported is { } n ? $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")} · " : string.Empty;
                 var detail = isEntered ? "Entered"
                     : live is null ? "Not for sale right now"
-                    : live is { IsLottery: true } && OutlookOf(live, now) is { CurrentChance: not null } o ? $"{o.CurrentOddsText} if you enter now"
+                    : outlook is { CurrentChance: not null } o ? $"{o.CurrentOddsText} if you enter now"
                     : "For sale";
-                ImGui.TextColored(isEntered ? Theme.Muted : live is null ? Theme.Faint : Theme.Prediction, $"{plot.Size} · {detail}");
+                ImGui.TextColored(isEntered ? Theme.Muted : live is null ? Theme.Faint : Theme.Prediction, $"{plot.Size} · {entries}{detail}");
                 if (RowClicked(row, "Open this plot in the Plots tab"))
                 {
                     Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
