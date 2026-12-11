@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EstateKeeper: FFXIV housing plugin and lottery tracker for Dalamud</title>
+<meta name="description" content="EstateKeeper is a free FFXIV housing plugin for Dalamud. Track housing lottery entries and deadlines across characters, see live entry counts from PaissaHouse, estimated win chances, and demolition reminders.">
+<link rel="canonical" href="https://renomaly.github.io/EstateKeeper/">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="EstateKeeper">
+<meta property="og:title" content="EstateKeeper: FFXIV housing plugin and lottery tracker">
+<meta property="og:description" content="A Dalamud plugin for Final Fantasy XIV housing: plot watchlist, live entry counts, estimated win chances, lottery deadlines and demolition reminders.">
+<meta property="og:url" content="https://renomaly.github.io/EstateKeeper/">
+<meta property="og:image" content="https://renomaly.github.io/EstateKeeper/img/icon.png">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="theme-color" content="#1b1e27">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "EstateKeeper",
+  "alternateName": "EstateKeeper FFXIV housing plugin",
+  "applicationCategory": "GameApplication",
+  "applicationSubCategory": "Dalamud plugin",
+  "operatingSystem": "Windows",
+  "description": "A Dalamud plugin for Final Fantasy XIV that manages housing ownership and the housing lottery: plot watchlist, live entry counts from PaissaDB, estimated win chances, lottery deadlines and reminders, lottery record per character, and demolition reminders.",
+  "url": "https://renomaly.github.io/EstateKeeper/",
+  "downloadUrl": "https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/pluginmaster.json",
+  "codeRepository": "https://github.com/Renomaly/EstateKeeper",
+  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+  "author": { "@type": "Person", "name": "Renomaly", "url": "https://github.com/Renomaly" },
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "image": "https://renomaly.github.io/EstateKeeper/img/icon.png"
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Is there an FFXIV housing plugin for the housing lottery?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. EstateKeeper is a free Dalamud plugin for Final Fantasy XIV housing. It tracks lottery deadlines and your entries on every character, shows live entry counts for open plots from PaissaDB (the service behind PaissaHouse), estimates your chance of winning, and reminds you before your house is at risk of demolition." }
+    },
+    {
+      "@type": "Question",
+      "name": "How do I install EstateKeeper?",
+      "acceptedAnswer": { "@type": "Answer", "text": "In game, type /xlsettings, open the Experimental tab, add https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/pluginmaster.json under Custom Plugin Repositories, tick Enabled, click + and Save and Close. Then open /xlplugins, search for EstateKeeper and install it. Type /estate to open it." }
+    },
+    {
+      "@type": "Question",
+      "name": "Does EstateKeeper replace PaissaHouse?",
+      "acceptedAnswer": { "@type": "Answer", "text": "No. EstateKeeper reads plot availability and entry counts from PaissaDB, the crowdsourced service behind PaissaHouse, and builds lottery planning, reminders and estate management on top of it." }
+    },
+    {
+      "@type": "Question",
+      "name": "Is EstateKeeper free?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Yes. EstateKeeper is free and open source under the GNU AGPL v3." }
+    }
+  ]
+}
+</script>
+<style>
+:root {
+  --bg: #14161d;
+  --panel: #1d2029;
+  --panel-2: #232733;
+  --line: #2e3342;
+  --text: #e6e8ef;
+  --muted: #a3a9ba;
+  --accent: #9aa4ff;
+  --accent-2: #3ddc97;
+  --radius: 14px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+a { color: var(--accent); }
+a:hover { color: #c3c9ff; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+header.top {
+  border-bottom: 1px solid var(--line);
+  background: rgba(20, 22, 29, .92);
+  position: sticky; top: 0; z-index: 10;
+  backdrop-filter: blur(6px);
+}
+header.top .wrap { display: flex; align-items: center; gap: 12px; height: 60px; }
+header.top img { width: 32px; height: 32px; border-radius: 8px; }
+header.top .brand { font-weight: 700; font-size: 18px; color: var(--text); text-decoration: none; }
+header.top nav { margin-left: auto; display: flex; gap: 20px; font-size: 15px; }
+header.top nav a { color: var(--muted); text-decoration: none; }
+header.top nav a:hover { color: var(--text); }
+
+.hero { padding: 72px 0 56px; }
+.hero .wrap { display: grid; grid-template-columns: 1fr 260px; gap: 48px; align-items: center; }
+.eyebrow { color: var(--accent-2); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; font-size: 13px; margin: 0 0 12px; }
+h1 { font-size: 44px; line-height: 1.15; margin: 0 0 18px; letter-spacing: -.01em; }
+.lead { font-size: 19px; color: var(--muted); margin: 0 0 28px; max-width: 600px; }
+.hero-icon { width: 260px; height: 260px; border-radius: 48px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+.btn {
+  display: inline-block; padding: 12px 22px; border-radius: 10px; font-weight: 600;
+  text-decoration: none; border: 1px solid var(--line); color: var(--text); background: var(--panel-2);
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #141626; }
+.btn.primary:hover { background: #b3baff; color: #141626; }
+.btn:hover { color: var(--text); border-color: #444b60; }
+
+.districts { display: flex; gap: 10px; margin-top: 32px; }
+.districts img { width: 44px; height: 44px; border-radius: 10px; }
+
+section { padding: 56px 0; border-top: 1px solid var(--line); }
+h2 { font-size: 30px; margin: 0 0 8px; }
+.section-lead { color: var(--muted); margin: 0 0 32px; max-width: 720px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+.card h3 { margin: 0 0 8px; font-size: 18px; }
+.card p { margin: 0; color: var(--muted); font-size: 15px; }
+.card .tag { display: inline-block; font-size: 12px; font-weight: 600; color: var(--accent-2); margin-bottom: 8px; text-transform: uppercase; letter-spacing: .04em; }
+
+ol.steps { counter-reset: step; list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; max-width: 760px; }
+ol.steps li { counter-increment: step; position: relative; padding: 16px 18px 16px 62px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+ol.steps li::before {
+  content: counter(step); position: absolute; left: 18px; top: 14px; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--accent); color: #141626; font-weight: 700; display: grid; place-items: center;
+}
+code, .url { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 14px; }
+code { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+.copy-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.url { flex: 1 1 420px; background: #0f1116; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: nowrap; }
+.copy-btn { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 0 16px; font: inherit; font-weight: 600; cursor: pointer; min-height: 42px; }
+.copy-btn:hover { border-color: #444b60; }
+.note { color: var(--muted); font-size: 15px; margin-top: 18px; max-width: 760px; }
+
+ol.upcoming { margin: 0; padding-left: 22px; max-width: 760px; display: grid; gap: 10px; }
+ol.upcoming li::marker { color: var(--accent); font-weight: 700; }
+ol.upcoming span { color: var(--muted); }
+
+.faq details { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; max-width: 760px; margin-bottom: 12px; }
+.faq summary { cursor: pointer; font-weight: 600; }
+.faq details p { color: var(--muted); margin: 10px 0 0; }
+
+footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--muted); font-size: 14px; }
+footer p { margin: 6px 0; }
+
+@media (max-width: 800px) {
+  .hero { padding: 44px 0 36px; }
+  .hero .wrap { grid-template-columns: 1fr; gap: 28px; }
+  .hero-icon { width: 120px; height: 120px; border-radius: 26px; order: -1; }
+  h1 { font-size: 32px; }
+  .lead { font-size: 17px; }
+  header.top nav { display: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <img src="img/icon.png" alt="" width="32" height="32">
+    <a class="brand" href="#">EstateKeeper</a>
+    <nav aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#upcoming">Upcoming</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/Renomaly/EstateKeeper">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">FFXIV housing plugin for Dalamud</p>
+      <h1>EstateKeeper: your FFXIV housing and lottery tracker</h1>
+      <p class="lead">Never miss a housing opportunity. Never forget a lottery entry. Never accidentally lose your home. EstateKeeper is a free Final Fantasy XIV plugin that keeps the whole housing lottery and home ownership experience in one window.</p>
+      <div class="buttons">
+        <a class="btn primary" href="#install">Install EstateKeeper</a>
+        <a class="btn" href="https://github.com/Renomaly/EstateKeeper">View on GitHub</a>
+      </div>
+      <div class="districts" aria-label="Housing districts">
+        <img src="img/mist.svg" alt="Mist" title="Mist" width="44" height="44">
+        <img src="img/lavender-beds.svg" alt="The Lavender Beds" title="The Lavender Beds" width="44" height="44">
+        <img src="img/goblet.svg" alt="The Goblet" title="The Goblet" width="44" height="44">
+        <img src="img/shirogane.svg" alt="Shirogane" title="Shirogane" width="44" height="44">
+        <img src="img/empyreum.svg" alt="Empyreum" title="Empyreum" width="44" height="44">
+      </div>
+    </div>
+    <img class="hero-icon" src="img/icon.png" alt="EstateKeeper icon: a house with a clock" width="260" height="260">
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <h2>What the housing plugin does</h2>
+    <p class="section-lead">EstateKeeper is a Dalamud housing lottery tracker and estate manager. Plot availability and entry counts come from PaissaDB, the crowdsourced service behind PaissaHouse, so you see what's open without leaving the game.</p>
+    <div class="grid">
+      <div class="card">
+        <span class="tag">Plots</span>
+        <h3>Plot watchlist</h3>
+        <p>Keep an eye on the plots you want, open or not, marked Favourite, Would like or Backup, with optional alerts when a watched plot opens or its competition changes.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Plots</span>
+        <h3>Live entry counts from PaissaHouse</h3>
+        <p>Every open plot shows its lottery entries and when they were scanned, such as "140 entries, 25m ago", read live from PaissaDB.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Predictions</span>
+        <h3>Estimated win chance</h3>
+        <p>Expected final entries and an estimated chance of winning for every lottery plot, with a likely range, learned from past lotteries on the plot, its ward and your world.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Plots</span>
+        <h3>Compare plots</h3>
+        <p>Put up to three watched plots side by side, with the best chance, fewest entries and lowest price marked.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Lottery</span>
+        <h3>Lottery deadlines and reminders</h3>
+        <p>A countdown and full schedule of the 9-day lottery cycle, with alerts before entries and results close, and reminders for the claim deadline and refund window.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Lottery</span>
+        <h3>Lottery record per character</h3>
+        <p>Record entries on every character, then results, claims and refunds. See your wins, losses, win rate and a breakdown per character.</p>
+      </div>
+      <div class="card">
+        <span class="tag">In game</span>
+        <h3>Placard pop-up</h3>
+        <p>Open a For Sale placard and EstateKeeper shows the plot's entries and your chance, so you can watch the plot or record your entry in one click.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Estates</span>
+        <h3>Demolition and upkeep reminders</h3>
+        <p>Tracks the houses, apartments and private chambers your characters own, and warns you at 30, 40 and 44 days without a visit so you never lose your home.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Planner</span>
+        <h3>Housing goals and budget</h3>
+        <p>Plan a housing goal with a gil budget read from your characters and retainers, a furnishing wishlist with market prices, an entry strategy and relocation costs.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2>How to install EstateKeeper</h2>
+    <p class="section-lead">EstateKeeper is in a custom Dalamud plugin repository, not Dalamud's official list. You need XIVLauncher with Dalamud.</p>
+    <ol class="steps">
+      <li>In game, type <code>/xlsettings</code> and open the <strong>Experimental</strong> tab.</li>
+      <li>Under <strong>Custom Plugin Repositories</strong>, paste this URL, tick <strong>Enabled</strong> and click the <strong>+</strong> button:
+        <div class="copy-row">
+          <div class="url" id="repo-url">https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/pluginmaster.json</div>
+          <button class="copy-btn" type="button" data-copy="repo-url">Copy</button>
+        </div>
+      </li>
+      <li>Click <strong>Save and Close</strong>, then type <code>/xlplugins</code>, search for <strong>EstateKeeper</strong> and install it.</li>
+      <li>Type <code>/estate</code> to open it.</li>
+    </ol>
+    <p class="note">To try new features before they reach everyone, turn on <strong>Get plugin testing builds</strong> in the same Experimental tab, then pick the testing version of EstateKeeper in the plugin installer.</p>
+  </div>
+</section>
+
+<section id="upcoming">
+  <div class="wrap">
+    <h2>Upcoming features</h2>
+    <p class="section-lead">On the way next:</p>
+    <ol class="upcoming">
+      <li><strong>Plot notes and ratings</strong>: <span>your own notes and ratings for plots, and a list of plots you've visited in person.</span></li>
+      <li><strong>More for your home</strong>: <span>guest access and permission settings, a journal of renovations, and a directory of friends' and FC houses.</span></li>
+      <li><strong>Price drop alerts and layout backup</strong>: <span>alerts when a wishlist furnishing gets cheaper, and a backup of your furniture layout.</span></li>
+      <li><strong>Login summary</strong>: <span>one housing summary when you log in instead of separate alerts.</span></li>
+      <li><strong>More languages</strong>: <span>support for French, German and Japanese game clients.</span></li>
+    </ol>
+  </div>
+</section>
+
+<section id="faq" class="faq">
+  <div class="wrap">
+    <h2>Questions</h2>
+    <details>
+      <summary>Is there an FFXIV housing plugin for the housing lottery?</summary>
+      <p>Yes. EstateKeeper is a free Dalamud plugin for Final Fantasy XIV housing. It tracks lottery deadlines and your entries on every character, shows live entry counts for open plots, estimates your chance of winning, and reminds you before your house is at risk of demolition.</p>
+    </details>
+    <details>
+      <summary>Does EstateKeeper replace PaissaHouse?</summary>
+      <p>No. EstateKeeper reads plot availability and entry counts from PaissaDB, the crowdsourced service behind PaissaHouse, and builds lottery planning, reminders and estate management on top of it.</p>
+    </details>
+    <details>
+      <summary>Where is my data stored?</summary>
+      <p>Settings and tracked data stay on your computer, in Dalamud's plugin config folder. The Privacy page in EstateKeeper's settings lists everything it stores, reads and fetches.</p>
+    </details>
+    <details>
+      <summary>Is it free?</summary>
+      <p>Yes. EstateKeeper is free and open source under the GNU AGPL v3. The source is on <a href="https://github.com/Renomaly/EstateKeeper">GitHub</a>.</p>
+    </details>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p><strong>Credits.</strong> Live plot availability and lottery entry counts come from <a href="https://zhu.codes/paissa">PaissaDB</a>, run by zhu.exe. The game Timers window offsets are based on <a href="https://github.com/nt153133/__LlamaLibrary">LlamaLibrary</a> (MIT licence, Copyright (c) 2022 nt153133).</p>
+    <p>Copyright (C) 2026 Renomaly. Licensed under the <a href="https://github.com/Renomaly/EstateKeeper/blob/main/LICENSE">GNU AGPL v3</a>. <a href="https://github.com/Renomaly/EstateKeeper">Source on GitHub</a> · <a href="https://github.com/Renomaly/EstateKeeper/issues">Report an issue</a></p>
+  </div>
+</footer>
+
+<script>
+document.querySelectorAll('.copy-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var text = document.getElementById(btn.dataset.copy).textContent.trim();
+    navigator.clipboard.writeText(text).then(function () {
+      btn.textContent = 'Copied';
+      setTimeout(function () { btn.textContent = 'Copy'; }, 1600);
+    });
+  });
+});
+</script>
+</body>
+</html>
