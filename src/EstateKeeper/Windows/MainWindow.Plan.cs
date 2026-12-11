@@ -139,7 +139,7 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Text, $"{entry.Character.Name} → {entry.Plot.Label}{(want == Core.Watchlist.PlotWant.Normal ? string.Empty : $" ({Core.Watchlist.WatchedPlot.NameOf(want).ToLowerInvariant()})")}");
             var count = entry.Plot.Entries ?? 0;
             var projected = projection.ProjectLive(entry.Plot, count, state.Cycle, now);
-            var projectedText = projected is null ? string.Empty : $" · {OddsFormat.CountRange(projected.Low, projected.High)} expected";
+            var projectedText = projected is null ? string.Empty : $" · {OddsFormat.CountRange(Math.Max(projected.Low, count), Math.Max(projected.High, count))} expected";
             ImGui.TextColored(Theme.Faint, $"{entry.Plot.World} · {entry.Plot.Size} · {Gil.Full(entry.Plot.Price)} · {count} {(count == 1 ? "entry" : "entries")}{CountAge(entry.Plot)}{projectedText}");
             ImGui.EndGroup();
             var odds = OddsFormat.Percent(entry.Odds);

@@ -38,8 +38,7 @@ internal sealed partial class MainWindow
         var cycle = store.Clock.CycleAt(now);
         var entryLength = (float)store.Clock.Rules.EntryLength.TotalHours;
         var elapsed = (float)Math.Clamp((now - cycle.EntryStartsAt).TotalHours, 0, entryLength);
-        var mine = o.Yours.Submitted;
-        var band = o.Count.EntriesOpen && o.OthersAtClose is { } close ? (Low: close.Low + mine, High: close.High + mine) : ((int Low, int High)?)null;
+        var band = o.Count.EntriesOpen ? o.ExpectedTotal : null;
 
         // The scale fits everything drawn, with a little headroom, and at least 10 so a quiet plot doesn't look busy.
         var values = new List<int> { 10 };
