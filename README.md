@@ -77,25 +77,10 @@ Gardening (planting tracker, watering and harvest reminders, seed suggestions, o
 
 Settings and tracked data stay on your computer, in Dalamud's plugin config folder (`estate-data.json`, with lottery history in `lottery-history.json`).
 
-## Lottery schedule
-
-Cycles are 9 days: 5 days of entry, then 4 days of results, switching at 14:59 UTC. The clock counts from a known entry period (21 Aug 2026) and can be corrected from live data if the schedule ever shifts.
-
 ## Credits
 
 - Live plot availability and lottery entry counts come from [PaissaDB](https://zhu.codes/paissa), run by zhu.exe.
 - The game Timers window offsets are based on [LlamaLibrary](https://github.com/nt153133/__LlamaLibrary)'s AgentContentsInfo (MIT licence, Copyright (c) 2022 nt153133).
-- Built on [Dalamud](https://github.com/goatcorp/Dalamud) and [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs).
-- Optional travel to plots uses [Lifestream](https://github.com/NightmareXIV/Lifestream) when it's installed.
-
-## For developers
-
-```sh
-dotnet test tests/EstateKeeper.Core.Tests
-dotnet build src/EstateKeeper/EstateKeeper.csproj -c Release
-```
-
-The plugin builds with [Dalamud.NET.Sdk](https://github.com/goatcorp/Dalamud.NET.Sdk) 15 and .NET 10. `src/EstateKeeper.Collector` is a server-side PaissaDB client that gathers entry counts for the predictions shipped with each release; its setup is in [`collector/README.md`](collector/README.md).
 
 ## Licence
 
