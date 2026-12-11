@@ -977,6 +977,18 @@ internal sealed partial class MainWindow
             }
         }
 
+        Next(FontAwesomeIcon.MapMarkedAlt, "Map");
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.MapMarkedAlt, $"Map##card-map-{key}"))
+        {
+            PlotMap.Open(plot.District, plot.Plot);
+        }
+
+        hovered |= ImGui.IsItemHovered();
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("Open the game's map of the district with a flag on this plot.");
+        }
+
         if (LifestreamTravel.IsAvailable)
         {
             var busy = LifestreamTravel.IsBusy;

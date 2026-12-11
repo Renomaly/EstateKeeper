@@ -174,6 +174,11 @@ internal sealed partial class MainWindow
     {
         ImGui.TextColored(Theme.Muted, $"{label}, {world}");
         ImGui.Separator();
+        if (ImGui.MenuItem("Show on map"))
+        {
+            PlotMap.Open(district, plot);
+        }
+
         if (LifestreamTravel.IsAvailable)
         {
             if (LifestreamTravel.IsBusy)
