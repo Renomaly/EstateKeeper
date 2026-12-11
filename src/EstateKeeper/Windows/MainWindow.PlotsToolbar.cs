@@ -12,7 +12,7 @@ using EstateKeeper.Core.Planning;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The Browse plots toolbar (Renomaly's mock-up, 2026-12-11): Districts, Size, Ownership and Sort by dropdowns, a ward or
+/// The Browse toolbar (Renomaly's mock-up, 2026-12-11): Districts, Size, Ownership and Sort by dropdowns, a ward or
 /// plot search with Filters and Presets beside it, then "17 of 60 plots", Reset filters and the view switch.
 /// It sits above the results and doesn't scroll with them.
 /// </summary>

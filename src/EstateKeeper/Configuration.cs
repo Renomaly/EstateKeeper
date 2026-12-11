@@ -131,10 +131,10 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the Watchlist on the Plots tab is folded away (no longer used: the Watchlist has its own page).</summary>
     public bool WatchlistCollapsed { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether Browse plots shows cards (two columns) instead of the compact list.</summary>
+    /// <summary>Gets or sets a value indicating whether Browse shows cards (two columns) instead of the compact list.</summary>
     public bool PlotsAsCards { get; set; }
 
-    /// <summary>Gets or sets how Browse plots is laid out, as last picked (null: from <see cref="PlotsAsCards"/> for older settings, else the compact table).</summary>
+    /// <summary>Gets or sets how Browse is laid out, as last picked (null: from <see cref="PlotsAsCards"/> for older settings, else the compact table).</summary>
     public PlotsView? PlotsView { get; set; }
 
     /// <summary>Gets or sets the watched plots on the Compare page, up to three (null: the first three watched).</summary>
@@ -176,7 +176,7 @@ public sealed class Configuration : IPluginConfiguration
     }
 }
 
-/// <summary>The Browse plots layouts.</summary>
+/// <summary>The Browse layouts.</summary>
 public enum PlotsView
 {
     /// <summary>Compact table: one short row per plot, maximum density.</summary>
