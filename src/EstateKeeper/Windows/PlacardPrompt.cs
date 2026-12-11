@@ -61,7 +61,14 @@ internal sealed class PlacardPrompt : Window
 
         if (ImGui.IsItemClicked())
         {
-            ImGui.SetClipboardText(TravelAddress.Copyable(seen.World, info.District, info.Ward, info.Plot));
+            var address = TravelAddress.Copyable(seen.World, info.District, info.Ward, info.Plot);
+            ImGui.SetClipboardText(address);
+            Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
+            {
+                Title = "EstateKeeper",
+                Content = $"Copied {address}",
+                Type = Dalamud.Interface.ImGuiNotification.NotificationType.Success,
+            });
         }
         ImGui.TextColored(Theme.Muted, $"{seen.World} · {info.Size} · {Gil.Full(info.Price)}");
         ImGuiHelpers.ScaledDummy(4f);

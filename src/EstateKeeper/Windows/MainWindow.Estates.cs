@@ -221,6 +221,33 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// Makes the text just drawn a copy-the-address link (Renomaly, 2026-12-11): a hand cursor on hover, and a click copies
+    /// "District · W11 P26 · World" with a small "Copied" notice, the same as clicking the address on a placard.
+    /// </summary>
+    private static void CopyAddressOnClick(string world, ResidentialDistrict district, int ward, int plot)
+    {
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip("Click to copy the address.");
+        }
+
+        if (!ImGui.IsItemClicked())
+        {
+            return;
+        }
+
+        var address = TravelAddress.Copyable(world, district, ward, plot);
+        ImGui.SetClipboardText(address);
+        Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
+        {
+            Title = "EstateKeeper",
+            Content = $"Copied {address}",
+            Type = Dalamud.Interface.ImGuiNotification.NotificationType.Success,
+        });
+    }
+
     private static PlacardInfo ToPlacard(LivePlot plot) =>
         new(plot.District, plot.Ward, plot.Plot, plot.Size, plot.Price, plot.AllowsFreeCompany, plot.AllowsPersonal);
 
