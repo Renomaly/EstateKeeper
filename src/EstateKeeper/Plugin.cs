@@ -28,6 +28,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly PlacardWatcher placards;
     private readonly LivePlotService live;
     private readonly EstateTracker estates;
+    private readonly VisitorAlerts visitors;
     private readonly GilWatcher gil;
     private readonly PriceService prices;
     private FurnitureCatalog? furniture;
@@ -58,6 +59,7 @@ public sealed class Plugin : IDalamudPlugin
         placards = new PlacardWatcher(this);
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
+        visitors = new VisitorAlerts(this);
         gil = new GilWatcher(this);
         prices = new PriceService(this);
 
@@ -283,6 +285,11 @@ public sealed class Plugin : IDalamudPlugin
         }
         live.Tick(now, mainWindow.IsOpen);
         estates.Tick(now);
+        if (ClientState.IsLoggedIn)
+        {
+            visitors.Tick(now);
+        }
+
         gil.Tick(now);
         MaybeMeasurePerformance(now);
         Store.MaybeSaveHistory(now);

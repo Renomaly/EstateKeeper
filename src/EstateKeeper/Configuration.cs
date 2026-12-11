@@ -58,6 +58,24 @@ public sealed class Configuration : IPluginConfiguration
     public Core.Planning.OpportunityAlertChoices OpportunityChoices() =>
         new(AlertWatchedOpens, AlertWatchedCompetition, AlertWatchedFavourable, AlertBetterMatch);
 
+    /// <summary>Gets or sets a value indicating whether a sound plays when someone arrives at or leaves your home while you're inside.</summary>
+    public bool VisitorAlerts { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether visitor alerts sound when someone arrives.</summary>
+    public bool VisitorArrivals { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether visitor alerts sound when someone leaves.</summary>
+    public bool VisitorDepartures { get; set; } = true;
+
+    /// <summary>Gets or sets the chat sound effect (1 to 16) for an arrival.</summary>
+    public int VisitorArrivalSound { get; set; } = 2;
+
+    /// <summary>Gets or sets the chat sound effect (1 to 16) for a departure.</summary>
+    public int VisitorLeaveSound { get; set; } = 4;
+
+    /// <summary>Gets or sets a value indicating whether visitor alerts also name the player in chat (only you see it).</summary>
+    public bool VisitorChat { get; set; }
+
     /// <summary>Gets or sets a value indicating whether alerts also play a sound.</summary>
     public bool AlertsWithSound { get; set; }
 

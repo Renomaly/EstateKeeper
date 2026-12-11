@@ -248,6 +248,26 @@ internal sealed partial class ConfigWindow : Window
         changed |= Setting("Ask to watch plots", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
 
         ImGuiHelpers.ScaledDummy(4f);
+        Widgets.Eyebrow("Visitors");
+        changed |= Setting("Visitor alerts", "While you're inside one of your homes, play a sound when another player arrives or leaves.", Config.VisitorAlerts, v => Config.VisitorAlerts = v);
+        if (Config.VisitorAlerts)
+        {
+            changed |= Setting("When someone arrives", "Plays the sound below.", Config.VisitorArrivals, v => Config.VisitorArrivals = v);
+            if (Config.VisitorArrivals)
+            {
+                changed |= SoundPicker("##visitor-arrive", Config.VisitorArrivalSound, v => Config.VisitorArrivalSound = v);
+            }
+
+            changed |= Setting("When someone leaves", "Plays the sound below.", Config.VisitorDepartures, v => Config.VisitorDepartures = v);
+            if (Config.VisitorDepartures)
+            {
+                changed |= SoundPicker("##visitor-leave", Config.VisitorLeaveSound, v => Config.VisitorLeaveSound = v);
+            }
+
+            changed |= Setting("Name them in chat", "Also prints who arrived or left in your chat log, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
         Widgets.Eyebrow("Notification method");
         changed |= Setting("Chat message", "Printed in your chat log, visible only to you.", Config.AlertsInChat, v => Config.AlertsInChat = v);
         changed |= Setting("Pop-up notification", "A notification in the corner of the screen.", Config.AlertsAsToast, v => Config.AlertsAsToast = v);
@@ -322,6 +342,27 @@ internal sealed partial class ConfigWindow : Window
         ("Lifestream", "Lifestream", "Lets you right-click a plot in EstateKeeper and travel there: it teleports, changes world, picks the ward and walks to the plot. Comes from its author's own plugin repository."),
         ("vnavmesh", "vnavmesh", "Lifestream uses it to walk from the aetheryte to the plot. Comes from its author's own plugin repository."),
     ];
+
+    /// <summary>A sound slider (the 16 chat sound effects) with a Play button. Returns true on change.</summary>
+    private static bool SoundPicker(string id, int value, Action<int> set)
+    {
+        var sound = value;
+        var changed = false;
+        ImGui.SetNextItemWidth(140 * ImGuiHelpers.GlobalScale);
+        if (ImGui.SliderInt(id, ref sound, 1, 16, "Sound %d"))
+        {
+            set(sound);
+            changed = true;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Play" + id))
+        {
+            DeadlineNotifier.PlaySound(sound);
+        }
+
+        return changed;
+    }
 
     private void DrawRecommended()
     {
