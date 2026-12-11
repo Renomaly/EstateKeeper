@@ -3,7 +3,9 @@ name: Build
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**']
   pull_request:
+    paths-ignore: ['docs/**']
   # Every push builds a testing version (only people who opted in get it).
   # A stable update only happens when started by hand:
   # Actions -> Build -> Run workflow, pick the branch, and tick "publish".
