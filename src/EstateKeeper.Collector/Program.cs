@@ -40,6 +40,7 @@ http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
 var names = new WorldNames(Path.Combine(dataDir, "worlds.json"));
 await names.LoadAsync(http, stop.Token).ConfigureAwait(false);
 using var writer = new DailyWriter(dataDir);
+var status = new CollectorStatus(Path.Combine(dataDir, "status.json"), version);
 
 Log($"Collector {version} started; writing to {dataDir}");
 var failures = 0;
@@ -52,7 +53,8 @@ while (!stop.IsCancellationRequested)
         break;
     }
 
-    failures = DateTimeOffset.UtcNow - started >= ReconnectPolicy.HealthyAfter ? 1 : failures + 1;
+    status.Disconnected(DateTimeOffset.UtcNow);
+    failures = end == ConnectionEnd.Planned || DateTimeOffset.UtcNow - started >= ReconnectPolicy.HealthyAfter ? 1 : failures + 1;
     var wait = ReconnectPolicy.Delay(end, failures, retryAfter, Random.Shared.NextDouble());
     Log($"Connection ended ({end}) after {(DateTimeOffset.UtcNow - started).TotalMinutes:0} min and {received} counts; reconnecting in {wait.TotalSeconds:0} s");
 
@@ -73,6 +75,8 @@ while (!stop.IsCancellationRequested)
 }
 
 writer.Flush();
+status.Disconnected(DateTimeOffset.UtcNow);
+status.Save(DateTimeOffset.UtcNow);
 Log("Collector stopped");
 return 0;
 
@@ -85,15 +89,25 @@ async Task<(ConnectionEnd End, TimeSpan? RetryAfter, int Received)> RunConnectio
     using var connection = CancellationTokenSource.CreateLinkedTokenSource(token);
     var lastMessage = DateTimeOffset.UtcNow;
     var silent = false;
+    var planned = false;
+    var renewAt = DateTimeOffset.MaxValue;
     var received = 0;
 
     // PaissaDB pings about once a minute; its README says to reconnect after more than 120 s without one.
     using var watchdog = new Timer(
         _ =>
         {
-            if (DateTimeOffset.UtcNow - lastMessage > TimeSpan.FromSeconds(150) && !connection.IsCancellationRequested)
+            var now = DateTimeOffset.UtcNow;
+            status.Tick(now, lastMessage);
+            if (now - lastMessage > TimeSpan.FromSeconds(150) && !connection.IsCancellationRequested)
             {
                 silent = true;
+                connection.Cancel();
+            }
+            else if (now >= renewAt && !connection.IsCancellationRequested)
+            {
+                // Our own daily reconnect, so PaissaDB's 24-hour close never lands near a lottery close.
+                planned = true;
                 connection.Cancel();
             }
         },
@@ -105,7 +119,9 @@ async Task<(ConnectionEnd End, TimeSpan? RetryAfter, int Received)> RunConnectio
     {
         await socket.ConnectAsync(socketUri, connection.Token).ConfigureAwait(false);
         lastMessage = DateTimeOffset.UtcNow;
-        Log("Connected to PaissaDB");
+        renewAt = ReconnectPolicy.PlannedReconnect(lastMessage);
+        status.Connected(lastMessage);
+        Log($"Connected to PaissaDB; will reconnect at {renewAt:u}");
 
         var buffer = new byte[16 * 1024];
         using var message = new MemoryStream();
@@ -133,6 +149,7 @@ async Task<(ConnectionEnd End, TimeSpan? RetryAfter, int Received)> RunConnectio
             if (result.MessageType == WebSocketMessageType.Text && Record(Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length)))
             {
                 received++;
+                status.Counted(DateTimeOffset.UtcNow);
             }
 
             message.SetLength(0);
@@ -142,6 +159,21 @@ async Task<(ConnectionEnd End, TimeSpan? RetryAfter, int Received)> RunConnectio
     }
     catch (OperationCanceledException) when (!token.IsCancellationRequested)
     {
+        if (planned)
+        {
+            try
+            {
+                using var bye = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "daily reconnect", bye.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or IOException or InvalidOperationException)
+            {
+                // The socket is dropped either way.
+            }
+
+            return (ConnectionEnd.Planned, null, received);
+        }
+
         return (silent ? ConnectionEnd.Silent : ConnectionEnd.Failed, null, received);
     }
     catch (OperationCanceledException)
@@ -383,4 +415,139 @@ internal sealed class DailyWriter(string folder) : IDisposable
     }
 
     public void Dispose() => current?.Dispose();
+}
+
+/// <summary>
+/// A small health file (status.json) the daily upload carries to the data repo, so a check there can tell when the
+/// collector stops hearing PaissaDB: when it last heard anything, when it last saved a count, and per UTC day how many
+/// counts it saved, how often it connected and how long it was connected. Written every five minutes.
+/// </summary>
+internal sealed class CollectorStatus(string path, string version)
+{
+    private readonly object gate = new();
+    private readonly SortedDictionary<string, DayStats> days = new(StringComparer.Ordinal);
+    private DateTimeOffset? connectedSince;
+    private DateTimeOffset lastMessage;
+    private DateTimeOffset? lastCount;
+    private DateTimeOffset lastSaved = DateTimeOffset.MinValue;
+    private DateTimeOffset accountedTo;
+
+    public void Connected(DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            connectedSince = now;
+            accountedTo = now;
+            Day(now).Connections++;
+        }
+
+        Save(now);
+    }
+
+    public void Disconnected(DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            Account(now);
+            connectedSince = null;
+        }
+    }
+
+    public void Counted(DateTimeOffset now)
+    {
+        lock (gate)
+        {
+            lastCount = now;
+            Day(now).Counts++;
+        }
+    }
+
+    public void Tick(DateTimeOffset now, DateTimeOffset heard)
+    {
+        lock (gate)
+        {
+            lastMessage = heard;
+            Account(now);
+        }
+
+        if (now - lastSaved >= TimeSpan.FromMinutes(5))
+        {
+            Save(now);
+        }
+    }
+
+    public void Save(DateTimeOffset now)
+    {
+        string json;
+        lock (gate)
+        {
+            lastSaved = now;
+            while (days.Count > 7)
+            {
+                days.Remove(days.Keys.First());
+            }
+
+            json = JsonSerializer.Serialize(new
+            {
+                updated = now,
+                version,
+                connected = connectedSince is not null,
+                connectedSince,
+                lastMessage = lastMessage == default ? (DateTimeOffset?)null : lastMessage,
+                lastCount,
+                days = days.ToDictionary(d => d.Key, d => new { counts = d.Value.Counts, connections = d.Value.Connections, connectedMinutes = (int)(d.Value.ConnectedSeconds / 60) }),
+            }, new JsonSerializerOptions { WriteIndented = true });
+        }
+
+        try
+        {
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, json);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch (IOException ex)
+        {
+            Console.WriteLine($"{DateTimeOffset.UtcNow:u} Couldn't write status.json: {ex.Message}");
+        }
+    }
+
+    // Adds connected time up to now, split across UTC days.
+    private void Account(DateTimeOffset now)
+    {
+        if (connectedSince is null || now <= accountedTo)
+        {
+            return;
+        }
+
+        var from = accountedTo;
+        while (from < now)
+        {
+            var dayEnd = new DateTimeOffset(from.UtcDateTime.Date, TimeSpan.Zero).AddDays(1);
+            var to = dayEnd < now ? dayEnd : now;
+            Day(from).ConnectedSeconds += (to - from).TotalSeconds;
+            from = to;
+        }
+
+        accountedTo = now;
+    }
+
+    private DayStats Day(DateTimeOffset at)
+    {
+        var key = at.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        if (!days.TryGetValue(key, out var stats))
+        {
+            days[key] = stats = new DayStats();
+        }
+
+        return stats;
+    }
+
+    private sealed class DayStats
+    {
+        public int Counts { get; set; }
+
+        public int Connections { get; set; }
+
+        public double ConnectedSeconds { get; set; }
+    }
 }

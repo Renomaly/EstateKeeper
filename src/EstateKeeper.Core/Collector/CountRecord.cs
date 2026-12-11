@@ -121,6 +121,9 @@ public enum ConnectionEnd
 
     /// <summary>PaissaDB answered 429 Too Many Requests.</summary>
     RateLimited,
+
+    /// <summary>The collector's own daily reconnect, timed so PaissaDB's 24-hour close never lands near a lottery close.</summary>
+    Planned,
 }
 
 /// <summary>
@@ -139,6 +142,32 @@ public static class ReconnectPolicy
     /// <summary>A connection that lasted this long counts as healthy, so the failure count starts again.</summary>
     public static readonly TimeSpan HealthyAfter = TimeSpan.FromMinutes(10);
 
+    /// <summary>The time of day (UTC) of the collector's own daily reconnect: an hour after the lottery's 14:59 UTC boundary.</summary>
+    public static readonly TimeSpan DailyReconnectAt = TimeSpan.FromHours(16);
+
+    /// <summary>The longest a connection is kept before the collector reconnects itself, safely under PaissaDB's 24 hours.</summary>
+    public static readonly TimeSpan MaxConnectionLife = TimeSpan.FromHours(23.5);
+
+    /// <summary>
+    /// Gets when to reconnect a connection made at <paramref name="connectedAt"/>: the next 16:00 UTC, or sooner if
+    /// that is more than 23.5 hours away. PaissaDB closes anonymous connections after exactly 24 hours, and a close in
+    /// the last minutes of an entry period would lose the final counts, the most valuable ones. Reconnecting first,
+    /// at a quiet time, means its close never comes. Any connection made after about 15:30 is renewed no earlier than 15:30
+    /// the next day, still after the 14:59 boundary.
+    /// </summary>
+    public static DateTimeOffset PlannedReconnect(DateTimeOffset connectedAt)
+    {
+        var utc = connectedAt.ToUniversalTime();
+        var next = new DateTimeOffset(utc.Date, TimeSpan.Zero) + DailyReconnectAt;
+        if (next <= utc + TimeSpan.FromMinutes(1))
+        {
+            next = next.AddDays(1);
+        }
+
+        var latest = utc + MaxConnectionLife;
+        return next > latest ? latest : next;
+    }
+
     /// <summary>
     /// Gets the wait before the next attempt. <paramref name="failures"/> is the number of failed attempts in a row,
     /// counting this one; <paramref name="jitter"/> is a random number from 0 to 1.
@@ -151,6 +180,8 @@ public static class ReconnectPolicy
             case ConnectionEnd.RateLimited:
                 var wait = retryAfter is { } r && r > TimeSpan.Zero ? r : DefaultRateLimitWait;
                 return (wait < TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : wait) + spread;
+            case ConnectionEnd.Planned:
+                return TimeSpan.FromSeconds(2) + spread;
             case ConnectionEnd.Closed or ConnectionEnd.Restarting when failures <= 1:
                 return TimeSpan.FromSeconds(5) + spread;
             default:
