@@ -59,7 +59,7 @@ internal sealed partial class MainWindow
         {
             if (bar)
             {
-                string[] labels = [$"Browse plots ({open})###plots-browse", $"Watchlist ({watched})###plots-watchlist", "Compare###plots-compare"];
+                string[] labels = [$"Browse ({open})###plots-browse", $"Watchlist ({watched})###plots-watchlist", "Compare###plots-compare"];
                 for (var i = 0; i < labels.Length; i++)
                 {
                     var flags = pendingPlotsSection == i ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;

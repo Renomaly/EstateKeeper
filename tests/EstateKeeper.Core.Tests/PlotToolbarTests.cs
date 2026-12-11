@@ -6,7 +6,7 @@ using Xunit;
 
 namespace EstateKeeper.Core.Tests;
 
-/// <summary>The Browse plots toolbar: search box, reset and presets.</summary>
+/// <summary>The Browse toolbar: search box, reset and presets.</summary>
 public class PlotToolbarTests
 {
     private static LivePlot At(ResidentialDistrict district, int ward, int plot) =>

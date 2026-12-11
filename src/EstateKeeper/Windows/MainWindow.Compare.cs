@@ -25,7 +25,7 @@ internal sealed partial class MainWindow
         var watched = plugin.Store.Watchlist.All;
         if (watched.Count == 0)
         {
-            Widgets.Hint("Compare works on your Watchlist. Star up to three plots in Browse plots, then compare them here side by side.");
+            Widgets.Hint("Compare works on your Watchlist. Star up to three plots in Browse, then compare them here side by side.");
             return;
         }
 

@@ -22,10 +22,10 @@ internal sealed partial class MainWindow
     private string plotSearchText = string.Empty;
     private bool plotsWorldTabSynced;
 
-    // The Plots tab's page: 0 Browse plots, 1 Watchlist, 2 Compare. Navigation sets the pending page for one frame.
+    // The Plots tab's page: 0 Browse, 1 Watchlist, 2 Compare. Navigation sets the pending page for one frame.
     private int plotsSection;
 
-    /// <summary>The Browse plots layout last picked. Older settings that chose Cards keep them; everyone else starts on the compact table.</summary>
+    /// <summary>The Browse layout last picked. Older settings that chose Cards keep them; everyone else starts on the compact table.</summary>
     private PlotsView CurrentPlotsView =>
         plugin.Configuration.PlotsView ?? (plugin.Configuration.PlotsAsCards ? PlotsView.Comfortable : PlotsView.Table);
 

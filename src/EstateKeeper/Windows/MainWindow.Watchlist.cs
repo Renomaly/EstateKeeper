@@ -17,7 +17,7 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The Watchlist page of the Plots tab: compact cards, one per watched plot, sortable, and never affected by the
-/// Browse plots filters. Plots that aren't open right now stay on it.
+/// Browse filters. Plots that aren't open right now stay on it.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -74,8 +74,8 @@ internal sealed partial class MainWindow
         if (plots.Count == 0)
         {
             Widgets.Hint(plugin.Configuration.AskToWatchPlacards
-                ? "Open a For Sale placard in game, star a plot in Browse plots, or use Add a plot to watch one."
-                : "Star a plot in Browse plots, or use Add a plot to watch one. (Asking at placards is off in settings.)");
+                ? "Open a For Sale placard in game, star a plot in Browse, or use Add a plot to watch one."
+                : "Star a plot in Browse, or use Add a plot to watch one. (Asking at placards is off in settings.)");
             return;
         }
 

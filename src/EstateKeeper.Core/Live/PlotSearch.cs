@@ -5,7 +5,7 @@ using EstateKeeper.Core.Housing;
 namespace EstateKeeper.Core.Live;
 
 /// <summary>
-/// The Browse plots search box: "11" finds ward 11 or plot 11, "11 26" or "W11 P26" ward 11 plot 26, and district
+/// The Browse search box: "11" finds ward 11 or plot 11, "11 26" or "W11 P26" ward 11 plot 26, and district
 /// names ("goblet 5", "lavender") narrow it further. Words it doesn't know match nothing, so a typo shows an empty
 /// list instead of every plot.
 /// </summary>
