@@ -41,18 +41,28 @@ internal sealed partial class MainWindow
                 () => OwnershipCombo(filter, cell),
                 () => SortCombo(filter, cell),
             };
+            // Each cell is placed by position, not SameLine: SameLine would carry the combo's frame padding over to
+            // the next cell's label and push it lower than the first one.
+            var left = ImGui.GetCursorPosX();
+            var rowTop = ImGui.GetCursorPosY();
+            var bottom = rowTop;
             for (var i = 0; i < cells.Length; i++)
             {
-                if (i % perRow != 0)
+                if (i % perRow == 0 && i > 0)
                 {
-                    ImGui.SameLine();
+                    rowTop = bottom;
                 }
 
+                ImGui.SetCursorPos(new Vector2(left + ((i % perRow) * (cell + spacing)), rowTop));
                 using (ImRaii.Group())
                 {
                     changed |= cells[i]();
                 }
+
+                bottom = Math.Max(bottom, ImGui.GetCursorPosY());
             }
+
+            ImGui.SetCursorPos(new Vector2(left, bottom));
 
             ImGuiHelpers.ScaledDummy(2f);
             changed |= DrawSearchRow(filter, width);
@@ -237,7 +247,7 @@ internal sealed partial class MainWindow
         ImGui.SetNextItemWidth(Math.Max(80 * ImGuiHelpers.GlobalScale, width - filtersWidth - presetsWidth - (spacing * 2)));
         using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2((padding.X * 2) + iconWidth, padding.Y)))
         {
-            ImGui.InputTextWithHint("##plot-search", "Search ward or plot…", ref plotSearchText, 40);
+            ImGui.InputTextWithHint("##plot-search", "Search ward or plot", ref plotSearchText, 40);
         }
 
         if (ImGui.IsItemHovered())
@@ -245,15 +255,15 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("A ward or plot number, like 11, \"11 26\" or W11 P26. Add a district name to narrow it, like Goblet 11.");
         }
 
-        ImGui.SameLine();
-        var next = ImGui.GetCursorScreenPos();
-        ImGui.SetCursorScreenPos(boxPos + padding);
+        // Drawn straight onto the frame, centred in its height.
+        var boxHeight = ImGui.GetFrameHeight();
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
-            ImGui.TextColored(Theme.Faint, icon);
+            var iconHeight = ImGui.CalcTextSize(icon).Y;
+            ImGui.GetWindowDrawList().AddText(new Vector2(boxPos.X + padding.X, boxPos.Y + ((boxHeight - iconHeight) / 2)), ImGui.GetColorU32(Theme.Faint), icon);
         }
 
-        ImGui.SetCursorScreenPos(next);
+        ImGui.SameLine();
 
         // Filters: the options that don't need a dropdown of their own. Accent while open.
         var open = showMoreFilters;
