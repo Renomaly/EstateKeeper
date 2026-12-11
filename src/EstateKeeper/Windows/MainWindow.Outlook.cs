@@ -115,6 +115,9 @@ internal sealed partial class MainWindow
     // True while the details window shows the entry simulator instead of the plot's card.
     private bool simulating;
 
+    // True while the Plots tab's side panel shows the entry simulator instead of the selected plot's details.
+    private bool panelSimulating;
+
     /// <summary>Draws the details window's content: the plot's card (or its entry simulator), then a Close button.</summary>
     private void DrawDetailsWindow(PlotDetailsWindow window)
     {
@@ -560,12 +563,30 @@ internal sealed partial class MainWindow
                 ImGuiHelpers.ScaledDummy(2f);
                 if (Widgets.PrimaryButton($"Simulate entries##sim-{key}", new Vector2(-1, ImGui.GetFrameHeight() * 1.3f)))
                 {
-                    OpenSimulator(live, o, opportunity, market);
+                    OpenSimulator(live, o, opportunity, market, inPanel: scope == "side:");
                 }
 
                 if (ImGui.IsItemHovered())
                 {
                     Widgets.Tooltip("Try what-ifs: more of your entries, a late rush, or spreading your entries over several plots.");
+                }
+            }
+
+            // Travel there with Lifestream, when it's installed.
+            if (LifestreamTravel.IsAvailable)
+            {
+                ImGuiHelpers.ScaledDummy(2f);
+                var busy = LifestreamTravel.IsBusy;
+                if (ImGui.Button((busy ? "Stop travelling" : "Travel to plot") + $"##travel-{key}", new Vector2(-1, 0)))
+                {
+                    if (busy)
+                    {
+                        LifestreamTravel.Abort();
+                    }
+                    else if (LifestreamTravel.GoTo(live.World, live.District, live.Ward, live.Plot))
+                    {
+                        Plugin.ChatGui.Print($"Travelling to {live.Label}, {live.World} with Lifestream.", "EstateKeeper");
+                    }
                 }
             }
 
