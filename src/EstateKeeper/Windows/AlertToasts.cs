@@ -39,7 +39,10 @@ internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plo
     /// <summary>Gets the small line under the value, such as "4 entries" or "left to enter".</summary>
     public string? Note { get; init; }
 
-    /// <summary>Gets the scan age after the note ("2h ago"), shown with the History icon, or null.</summary>
+    /// <summary>Gets the plot's entry count, shown in its own column (number bright) with the scan age under it.</summary>
+    public int? Entries { get; init; }
+
+    /// <summary>Gets the scan age under the entry count ("2h ago"), shown with the History icon, or null.</summary>
     public string? Age { get; init; }
 
     public Vector4 AgeColour { get; init; } = Theme.Muted;
@@ -262,43 +265,57 @@ internal sealed class AlertToasts
         return height;
     }
 
-    /// <summary>The plot strip: district tile, Ward · Plot over its detail line, and the value with its note on the right.</summary>
+    /// <summary>
+    /// The plot strip: district icon, Ward · Plot over its detail line (no district name: the icon says it), then the
+    /// entry count with its scan age in its own column, then the value with its note on the right. Each column has its
+    /// own space, so nothing runs together.
+    /// </summary>
     private void DrawPlot(AlertPlot plot, long id)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var tile = ImGui.GetFrameHeight() * 1.5f;
+        var line = ImGui.GetTextLineHeight();
         var pad = new Vector2(10, 8) * scale;
-        using var child = ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface2)
-            .Push(ImGuiCol.Text, Theme.Text);
+        var rowGap = 3 * scale;
+        var height = (line * 2) + rowGap + (pad.Y * 2) + (2 * scale);
+        using var child = ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface2);
         using var rounding = ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 8 * scale)
             .Push(ImGuiStyleVar.WindowPadding, pad)
-            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(8, 1) * scale);
-        using var strip = ImRaii.Child($"##alert-plot-{id}", new Vector2(-1, tile + (pad.Y * 2)), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoInputs);
+            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(6, 0) * scale);
+        using var strip = ImRaii.Child($"##alert-plot-{id}", new Vector2(-1, height), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoInputs);
         if (!strip)
         {
             return;
         }
 
-        var top = ImGui.GetCursorPos();
-        Widgets.DistrictTile(plot.District);
-        ImGui.SameLine();
-        using (ImRaii.Group())
-        {
-            ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
-            ImGui.TextColored(Theme.Muted, plot.Detail);
-        }
+        var origin = ImGui.GetCursorScreenPos();
+        var y1 = origin.Y;
+        var y2 = origin.Y + line + rowGap;
+        var right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
+        var gap = 14 * scale;
 
-        var rightEdge = ImGui.GetWindowContentRegionMax().X;
+        // Right column: the value over its note.
+        float valueWidth = 0;
         if (plot.Value is { } value)
         {
-            float valueWidth;
             using (plugin.Fonts.Stat.Push())
             {
                 valueWidth = ImGui.CalcTextSize(value).X;
             }
 
-            var tilde = plot.Rough ? Widgets.TildeWidth() : 0;
-            ImGui.SetCursorPos(new Vector2(rightEdge - valueWidth - tilde, top.Y - (2 * scale)));
+            valueWidth += plot.Rough ? Widgets.TildeWidth() : 0;
+        }
+
+        var noteWidth = plot.Note is { } n ? ImGui.CalcTextSize(n).X : 0;
+        var rightWidth = Math.Max(valueWidth, noteWidth);
+        if (plot.Value is { } shown)
+        {
+            float statHeight;
+            using (plugin.Fonts.Stat.Push())
+            {
+                statHeight = ImGui.GetTextLineHeight();
+            }
+
+            ImGui.SetCursorScreenPos(new Vector2(right - valueWidth, y1 - Math.Max(0, statHeight - line) + (1 * scale)));
             if (plot.Rough)
             {
                 Widgets.Tilde(Theme.Faint);
@@ -307,41 +324,61 @@ internal sealed class AlertToasts
 
             using (plugin.Fonts.Stat.Push())
             {
-                ImGui.TextColored(plot.ValueColour, value);
+                ImGui.TextColored(plot.ValueColour, shown);
             }
         }
 
-        if (plot.Note is not null || plot.Age is not null)
+        if (plot.Note is { } note)
         {
-            var note = plot.Note ?? string.Empty;
-            var ageText = plot.Age is { } a ? (note.Length > 0 ? " · " : string.Empty) + a : null;
-            float icon = 0;
-            if (ageText is not null)
+            ImGui.SetCursorScreenPos(new Vector2(right - noteWidth, y2));
+            ImGui.TextColored(Theme.Muted, note);
+        }
+
+        // Middle column: the entry count (number bright) over the scan age.
+        var limit = right - rightWidth - (rightWidth > 0 ? gap : 0);
+        if (plot.Entries is { } entries)
+        {
+            var number = entries.ToString(CultureInfo.InvariantCulture);
+            var word = entries == 1 ? " entry" : " entries";
+            var entriesWidth = ImGui.CalcTextSize(number + word).X;
+            float iconWidth;
+            using (ImRaii.PushFont(UiBuilder.IconFont))
             {
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    icon = ImGui.CalcTextSize(FontAwesomeIcon.History.ToIconString()).X + (4 * scale);
-                }
+                iconWidth = ImGui.CalcTextSize(FontAwesomeIcon.History.ToIconString()).X + (4 * scale);
             }
 
-            var total = ImGui.CalcTextSize(note).X + (ageText is null ? 0 : icon + ImGui.CalcTextSize(ageText).X);
-            ImGui.SetCursorPos(new Vector2(rightEdge - total, top.Y + tile - ImGui.GetTextLineHeight()));
-            ImGui.TextColored(Theme.Muted, note);
-            if (ageText is not null)
+            var ageWidth = plot.Age is { } a ? iconWidth + ImGui.CalcTextSize(a).X : 0;
+            var midWidth = Math.Max(entriesWidth, ageWidth);
+            var x = limit - midWidth;
+            ImGui.SetCursorScreenPos(new Vector2(x, y1));
+            ImGui.TextColored(Theme.Text, number);
+            ImGui.SameLine(0, 0);
+            ImGui.TextColored(Theme.Muted, word);
+            if (plot.Age is { } age)
             {
-                var sep = note.Length > 0 ? " · " : string.Empty;
-                ImGui.SameLine(0, 0);
-                ImGui.TextColored(Theme.Muted, sep);
-                ImGui.SameLine(0, 0);
+                ImGui.SetCursorScreenPos(new Vector2(x, y2));
                 using (ImRaii.PushFont(UiBuilder.IconFont))
                 {
                     ImGui.TextColored(plot.AgeColour, FontAwesomeIcon.History.ToIconString());
                 }
 
                 ImGui.SameLine(0, 4 * scale);
-                ImGui.TextColored(plot.AgeColour, plot.Age!);
+                ImGui.TextColored(plot.AgeColour, age);
             }
+
+            limit = x - gap;
         }
+
+        // Left: icon, then Ward · Plot over the detail line, clipped before the next column.
+        ImGui.SetCursorScreenPos(new Vector2(origin.X, origin.Y + ((line + rowGap) / 2)));
+        Widgets.DistrictIcon(plot.District);
+        var textX = ImGui.GetItemRectMax().X + (8 * scale);
+        ImGui.PushClipRect(new Vector2(textX, origin.Y - pad.Y), new Vector2(limit, origin.Y + height), true);
+        ImGui.SetCursorScreenPos(new Vector2(textX, y1));
+        ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
+        ImGui.SetCursorScreenPos(new Vector2(textX, y2));
+        ImGui.TextColored(Theme.Muted, plot.Detail);
+        ImGui.PopClipRect();
     }
 
     private static void Badge(FontAwesomeIcon icon, Vector4 colour)

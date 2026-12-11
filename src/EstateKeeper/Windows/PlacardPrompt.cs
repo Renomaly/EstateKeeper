@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using Dalamud.Interface;
 using EstateKeeper.Core.Dashboard;
@@ -57,10 +56,9 @@ internal sealed class PlacardPrompt
         {
             Key = Key,
             Duration = null,
-            Plot = new AlertPlot(info.District, info.Ward, info.Plot, $"{HousingInfo.Name(info.District)} · {info.Size} · {Gil.Short(info.Price)}")
+            Plot = new AlertPlot(info.District, info.Ward, info.Plot, $"{info.Size} · {Gil.Short(info.Price)}")
             {
-                Value = entries?.ToString(CultureInfo.InvariantCulture),
-                Note = entries is null ? null : entries == 1 ? "entry" : "entries",
+                Entries = entries,
             },
             Buttons =
             [
