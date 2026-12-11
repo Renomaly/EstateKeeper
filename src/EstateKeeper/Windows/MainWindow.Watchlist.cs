@@ -16,8 +16,8 @@ using EstateKeeper.Core.Watchlist;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The Watchlist at the top of the Plots tab: a collapsible section of compact cards, one per watched plot, sortable,
-/// and never affected by the search filters below it. Plots that aren't open right now stay on it.
+/// The Watchlist page of the Plots tab: compact cards, one per watched plot, sortable, and never affected by the
+/// Browse plots filters. Plots that aren't open right now stay on it.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -34,81 +34,48 @@ internal sealed partial class MainWindow
     {
         var config = plugin.Configuration;
         var plots = plugin.Store.Watchlist.All;
-        var open = !config.WatchlistCollapsed;
         var scale = ImGuiHelpers.GlobalScale;
 
-        // Header: chevron, "Watchlist", count. Clicking it folds the section; the choice is remembered.
-        var start = ImGui.GetCursorScreenPos();
-        using (ImRaii.PushFont(UiBuilder.IconFont))
+        // The page's tab already says "Watchlist (N)", so the header only holds sort and Add, with a short note.
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Faint, "Plots you're keeping an eye on, open or not.");
+
+        var sortWidth = 130 * scale;
+        var addLabel = "Add a plot";
+        var addWidth = ImGui.CalcTextSize(addLabel).X + (ImGui.GetStyle().FramePadding.X * 2);
+        Widgets.SameLineRight(sortWidth + addWidth + ImGui.GetStyle().ItemSpacing.X);
+        var sort = (int)config.WatchlistSort;
+        ImGui.SetNextItemWidth(sortWidth);
+        if (Choice("##watch-sort", ref sort, WatchlistSortNames))
         {
-            ImGui.TextColored(Theme.Muted, (open ? FontAwesomeIcon.ChevronDown : FontAwesomeIcon.ChevronRight).ToIconString());
+            config.WatchlistSort = (WatchlistSort)sort;
+            plugin.SaveConfiguration();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("Sort the Watchlist.");
         }
 
         ImGui.SameLine();
-        using (plugin.Fonts.Stat.Push())
+        if (ImGui.Button(addLabel))
         {
-            ImGui.TextColored(Theme.Text, "Watchlist");
+            ImGui.OpenPopup("##watch-add");
         }
 
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Faint, plots.Count == 1 ? "1 plot" : $"{plots.Count} plots");
-        var headerEnd = ImGui.GetItemRectMax();
-        if (ImGui.IsMouseHoveringRect(start, headerEnd) && ImGui.IsWindowHovered())
+        if (ImGui.IsItemHovered())
         {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
-            {
-                config.WatchlistCollapsed = open;
-                plugin.SaveConfiguration();
-                open = !open;
-            }
+            Widgets.Tooltip("Watch a plot by its address, even if it isn't for sale right now.");
         }
 
-        // Sort and Add on the right.
-        if (open)
-        {
-            var sortWidth = 130 * scale;
-            var addLabel = "Add a plot";
-            var addWidth = ImGui.CalcTextSize(addLabel).X + (ImGui.GetStyle().FramePadding.X * 2);
-            Widgets.SameLineRight(sortWidth + addWidth + ImGui.GetStyle().ItemSpacing.X);
-            var sort = (int)config.WatchlistSort;
-            ImGui.SetNextItemWidth(sortWidth);
-            if (Choice("##watch-sort", ref sort, WatchlistSortNames))
-            {
-                config.WatchlistSort = (WatchlistSort)sort;
-                plugin.SaveConfiguration();
-            }
-
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip("Sort the Watchlist.");
-            }
-
-            ImGui.SameLine();
-            if (ImGui.Button(addLabel))
-            {
-                ImGui.OpenPopup("##watch-add");
-            }
-
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip("Watch a plot by its address, even if it isn't for sale right now.");
-            }
-
-            DrawAddWatchPopup(now);
-        }
-
-        if (!open)
-        {
-            return;
-        }
+        DrawAddWatchPopup(now);
 
         ImGuiHelpers.ScaledDummy(2f);
         if (plots.Count == 0)
         {
             Widgets.Hint(plugin.Configuration.AskToWatchPlacards
-                ? "Open a For Sale placard in game, star an open plot below, or use Add a plot to watch one."
-                : "Star an open plot below, or use Add a plot to watch one. (Asking at placards is off in settings.)");
+                ? "Open a For Sale placard in game, star a plot in Browse plots, or use Add a plot to watch one."
+                : "Star a plot in Browse plots, or use Add a plot to watch one. (Asking at placards is off in settings.)");
             return;
         }
 
