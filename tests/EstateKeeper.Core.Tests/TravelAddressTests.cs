@@ -17,8 +17,8 @@ public class TravelAddressTests
     [Fact]
     public void CopiesShortAddresses()
     {
-        Assert.Equal("Lavender Beds · W9 P33 · Adamantoise", TravelAddress.Copyable("Adamantoise", ResidentialDistrict.LavenderBeds, 9, 33));
-        Assert.Equal("Mist · W1 P2 · Adamantoise", TravelAddress.Copyable("Adamantoise", ResidentialDistrict.Mist, 1, 2));
+        Assert.Equal("Lavender Beds · W9 P33", TravelAddress.Copyable(ResidentialDistrict.LavenderBeds, 9, 33));
+        Assert.Equal("Mist · W1 P2", TravelAddress.Copyable(ResidentialDistrict.Mist, 1, 2));
     }
 }
 

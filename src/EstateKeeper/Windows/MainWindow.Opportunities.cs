@@ -637,7 +637,7 @@ internal sealed partial class MainWindow
                         ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
                     }
 
-                    CopyAddressOnClick(plot.World, plot.District, plot.Ward, plot.Plot);
+                    CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
 
                     ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(plot.District)} · {plot.Size} · {Gil.Short(plot.Price)}");
                 }

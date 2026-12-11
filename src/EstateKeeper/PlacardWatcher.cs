@@ -108,7 +108,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         node->NodeFlags |= NodeFlags.EmitsEvents | NodeFlags.RespondToMouse | NodeFlags.HasCollision;
         var addon = (nint)unit;
         var target = (nint)node;
-        var address = TravelAddress.Copyable(seen.World, seen.Info.District, seen.Info.Ward, seen.Info.Plot);
+        var address = TravelAddress.Copyable(seen.Info.District, seen.Info.Ward, seen.Info.Plot);
         void Add(AddonEventType kind, Action action)
         {
             if (Plugin.AddonEventManager.AddEvent(addon, target, kind, (_, _) => action()) is { } handle)
