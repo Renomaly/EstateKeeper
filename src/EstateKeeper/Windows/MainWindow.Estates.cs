@@ -233,11 +233,15 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("Click to copy the address.");
         }
 
-        if (!ImGui.IsItemClicked())
+        if (ImGui.IsItemClicked())
         {
-            return;
+            CopyAddress(district, ward, plot);
         }
+    }
 
+    /// <summary>Copies "District · W11 P26" and shows a small "Copied" notice.</summary>
+    private static void CopyAddress(ResidentialDistrict district, int ward, int plot)
+    {
         var address = TravelAddress.Copyable(district, ward, plot);
         ImGui.SetClipboardText(address);
         Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
