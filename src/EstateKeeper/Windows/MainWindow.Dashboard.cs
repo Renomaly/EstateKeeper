@@ -460,7 +460,8 @@ internal sealed partial class MainWindow
                 var row = RowStart();
                 ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty)} · W{plot.Ward} P{plot.Plot}");
                 var odds = outlook!.ProjectedChanceLow is not null ? $"{outlook.ProjectedOddsText} winning chance" : $"{outlook.CurrentOddsText} at last count";
-                ImGui.TextColored(Theme.Prediction, $"{plot.Size} · {Gil.Short(plot.Price)} · {odds}");
+                var entries = outlook.Count.Reported is { } n ? $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")} · " : string.Empty;
+                ImGui.TextColored(Theme.Prediction, $"{plot.Size} · {Gil.Short(plot.Price)} · {entries}{odds}");
                 if (RowClicked(row, "Open this plot's details in the Plots tab"))
                 {
                     Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));

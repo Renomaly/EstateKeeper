@@ -857,6 +857,12 @@ internal sealed partial class MainWindow
         // Line 2: district.
         ImGui.SetCursorScreenPos(new Vector2(start.X + pad.X, start.Y + pad.Y + line));
         ImGui.TextColored(Theme.Muted, HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal));
+        if (plot.IsLottery)
+        {
+            // The entry count, the number most people look for first.
+            var entries = outlook?.Count.Reported is { } n ? $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")}" : "No count yet";
+            draw.AddText(new Vector2(right - ImGui.CalcTextSize(entries).X, start.Y + pad.Y + line), ImGui.GetColorU32(outlook?.Count.Reported is null ? Theme.Faint : Theme.Text), entries);
+        }
 
         // Line 3: size and price; the entry count's scan age on the right.
         var size3 = plot.Size switch { PlotSize.Small => "S", PlotSize.Medium => "M", _ => "L" };
