@@ -1,0 +1,368 @@
+using System.Globalization;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Housing;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>What an alert is about, which sets its colour bar.</summary>
+internal enum AlertTone
+{
+    /// <summary>Good news about a plot (green).</summary>
+    Opportunity,
+
+    /// <summary>A lottery deadline or a change worth a look (amber).</summary>
+    Deadline,
+
+    /// <summary>A risk to the player's home (red).</summary>
+    Risk,
+
+    /// <summary>Everything else (accent).</summary>
+    Info,
+}
+
+/// <summary>The plot strip inside an alert: district icon, Ward · Plot, a line under it, and one value on the right.</summary>
+internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plot, string Detail)
+{
+    /// <summary>Gets the big value on the right (a chance, a time left), or null for none.</summary>
+    public string? Value { get; init; }
+
+    public Vector4 ValueColour { get; init; } = Theme.Prediction;
+
+    /// <summary>Gets a value indicating whether the value is a rough estimate (a faint ~ before it).</summary>
+    public bool Rough { get; init; }
+
+    /// <summary>Gets the small line under the value, such as "4 entries" or "left to enter".</summary>
+    public string? Note { get; init; }
+
+    /// <summary>Gets the scan age after the note ("2h ago"), shown with the History icon, or null.</summary>
+    public string? Age { get; init; }
+
+    public Vector4 AgeColour { get; init; } = Theme.Muted;
+}
+
+/// <summary>A button on an alert. Pressing it runs the action and closes the alert unless it says otherwise.</summary>
+internal sealed record AlertButton(string Label, Action Run, bool Primary = false);
+
+/// <summary>One EstateKeeper alert pop-up.</summary>
+internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string Kind, string Title, string Body, NavTarget Target)
+{
+    public AlertPlot? Plot { get; init; }
+
+    public IReadOnlyList<AlertButton> Buttons { get; init; } = [];
+
+    /// <summary>Gets how long the alert shows, or null to keep it until the player acts.</summary>
+    public TimeSpan? Duration { get; init; } = TimeSpan.FromSeconds(12);
+
+    /// <summary>Gets a value indicating whether the alert offers "Remind me in 1h".</summary>
+    public bool Snooze { get; init; }
+}
+
+/// <summary>
+/// EstateKeeper's own alert pop-ups (Renomaly's concept, 2026-12-11): solid cards in the plot-card style, stacked in a
+/// corner of the screen, three at most with the rest waiting. Each has a colour bar for its kind, a plot strip when it is
+/// about a plot, buttons, and a countdown line that pauses while hovered. Clicking the card opens EstateKeeper at what
+/// it is about. Quick confirmations such as "Copied" stay as Dalamud notifications. Dalamud already hides plugin UI in
+/// cutscenes and group pose, and these go with it.
+/// </summary>
+internal sealed class AlertToasts
+{
+    private const int MaxShown = 3;
+    private static readonly TimeSpan SnoozeFor = TimeSpan.FromHours(1);
+
+    private readonly Plugin plugin;
+    private readonly List<Live> shown = [];
+    private readonly List<(AlertToast Toast, DateTimeOffset At)> snoozed = [];
+    private long nextId;
+
+    public AlertToasts(Plugin plugin) => this.plugin = plugin;
+
+    public void Add(AlertToast toast) => shown.Add(new Live(toast, nextId++));
+
+    /// <summary>Draws the stack. Called from the UI draw loop.</summary>
+    public void Draw()
+    {
+        var now = DateTimeOffset.UtcNow;
+        for (var i = snoozed.Count - 1; i >= 0; i--)
+        {
+            if (snoozed[i].At <= now)
+            {
+                Add(snoozed[i].Toast);
+                snoozed.RemoveAt(i);
+            }
+        }
+
+        if (shown.Count == 0)
+        {
+            return;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var viewport = ImGui.GetMainViewport();
+        var margin = 18 * scale;
+        var gap = 10 * scale;
+        var width = 380 * scale;
+        var corner = plugin.Configuration.AlertCorner;
+        var right = corner is AlertCorner.BottomRight or AlertCorner.TopRight;
+        var bottom = corner is AlertCorner.BottomRight or AlertCorner.BottomLeft;
+        var x = right ? viewport.WorkPos.X + viewport.WorkSize.X - margin : viewport.WorkPos.X + margin;
+        var y = bottom ? viewport.WorkPos.Y + viewport.WorkSize.Y - margin : viewport.WorkPos.Y + margin;
+        var delta = (float)ImGui.GetIO().DeltaTime;
+
+        foreach (var live in shown.Take(MaxShown).ToList())
+        {
+            ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(right ? 1 : 0, bottom ? 1 : 0));
+            ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, viewport.WorkSize.Y));
+            var height = DrawOne(live, width, delta);
+            y += (bottom ? -1 : 1) * (height + gap);
+        }
+    }
+
+    private float DrawOne(Live live, float width, float delta)
+    {
+        var toast = live.Toast;
+        var scale = ImGuiHelpers.GlobalScale;
+        var colour = ToneColour(toast.Tone);
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing
+            | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.AlwaysAutoResize;
+
+        using var bg = ImRaii.PushColor(ImGuiCol.WindowBg, Theme.WithAlpha(Theme.Surface, 0.97f))
+            .Push(ImGuiCol.Border, Theme.Border);
+        using var style = ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, 10 * scale)
+            .Push(ImGuiStyleVar.WindowBorderSize, 1f)
+            .Push(ImGuiStyleVar.WindowPadding, new Vector2(18, 12) * scale)
+            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(6, 4) * scale);
+
+        var height = 0f;
+        if (ImGui.Begin($"##estatekeeper-alert-{live.Id}", flags))
+        {
+            var pos = ImGui.GetWindowPos();
+            var size = ImGui.GetWindowSize();
+            height = size.Y;
+            var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
+            var draw = ImGui.GetWindowDrawList();
+
+            // Colour bar on the left and the countdown line along the bottom.
+            draw.AddRectFilled(pos, new Vector2(pos.X + (4 * scale), pos.Y + size.Y), ImGui.GetColorU32(colour), 10 * scale, ImDrawFlags.RoundCornersLeft);
+            if (toast.Duration is { } duration)
+            {
+                if (!hovered)
+                {
+                    live.Elapsed += delta;
+                }
+
+                var left = Math.Clamp(1f - (live.Elapsed / (float)duration.TotalSeconds), 0f, 1f);
+                var line = new Vector2(pos.X + (4 * scale), pos.Y + size.Y - (2 * scale));
+                draw.AddRectFilled(line, new Vector2(line.X + ((size.X - (4 * scale)) * left), pos.Y + size.Y - (1 * scale)), ImGui.GetColorU32(Theme.WithAlpha(colour, 0.6f)));
+                if (left <= 0)
+                {
+                    Close(live);
+                }
+            }
+
+            // Top line: kind icon, "ESTATEKEEPER · KIND", close.
+            Badge(toast.Icon, colour);
+            ImGui.SameLine();
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (3 * scale));
+            ImGui.TextColored(Theme.Faint, $"ESTATEKEEPER · {toast.Kind.ToUpperInvariant()}");
+            ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - ImGui.GetFrameHeight());
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - (3 * scale));
+            using (ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, Theme.Faint))
+            {
+                if (Widgets.IconButton($"##alert-close-{live.Id}", FontAwesomeIcon.Times))
+                {
+                    Close(live);
+                }
+            }
+
+            ImGuiHelpers.ScaledDummy(1f);
+            using (plugin.Fonts.Stat.Push())
+            {
+                ImGui.PushTextWrapPos(0);
+                ImGui.TextColored(Theme.Text, toast.Title);
+                ImGui.PopTextWrapPos();
+            }
+
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextColored(Theme.Muted, toast.Body);
+            ImGui.PopTextWrapPos();
+
+            if (toast.Plot is { } plot)
+            {
+                ImGuiHelpers.ScaledDummy(2f);
+                DrawPlot(plot, live.Id);
+            }
+
+            // Buttons: the first is primary (accent). Each closes the alert after it runs.
+            ImGuiHelpers.ScaledDummy(2f);
+            var buttons = toast.Buttons.ToList();
+            if (toast.Snooze)
+            {
+                buttons.Add(new AlertButton("Remind me in 1h", () => snoozed.Add((toast, DateTimeOffset.UtcNow + SnoozeFor))));
+            }
+
+            for (var i = 0; i < buttons.Count; i++)
+            {
+                if (i > 0)
+                {
+                    ImGui.SameLine();
+                }
+
+                var button = buttons[i];
+                using var accent = button.Primary
+                    ? ImRaii.PushColor(ImGuiCol.Button, Theme.Accent).Push(ImGuiCol.ButtonHovered, Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent)
+                    : ImRaii.PushColor(ImGuiCol.Button, Theme.Surface3);
+                if (ImGui.Button($"{button.Label}##alert-{live.Id}-{i}"))
+                {
+                    button.Run();
+                    Close(live);
+                }
+            }
+
+            ImGuiHelpers.ScaledDummy(3f);
+
+            // The rest of the card opens EstateKeeper at what the alert is about.
+            if (hovered && !ImGui.IsAnyItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                {
+                    plugin.OpenAt(toast.Target);
+                    Close(live);
+                }
+            }
+        }
+
+        ImGui.End();
+        return height;
+    }
+
+    /// <summary>The plot strip: district tile, Ward · Plot over its detail line, and the value with its note on the right.</summary>
+    private void DrawPlot(AlertPlot plot, long id)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var tile = ImGui.GetFrameHeight() * 1.5f;
+        var pad = new Vector2(10, 8) * scale;
+        using var child = ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface2)
+            .Push(ImGuiCol.Text, Theme.Text);
+        using var rounding = ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 8 * scale)
+            .Push(ImGuiStyleVar.WindowPadding, pad)
+            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(8, 1) * scale);
+        using var strip = ImRaii.Child($"##alert-plot-{id}", new Vector2(-1, tile + (pad.Y * 2)), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoInputs);
+        if (!strip)
+        {
+            return;
+        }
+
+        var top = ImGui.GetCursorPos();
+        Widgets.DistrictTile(plot.District);
+        ImGui.SameLine();
+        using (ImRaii.Group())
+        {
+            ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
+            ImGui.TextColored(Theme.Muted, plot.Detail);
+        }
+
+        var rightEdge = ImGui.GetWindowContentRegionMax().X;
+        if (plot.Value is { } value)
+        {
+            float valueWidth;
+            using (plugin.Fonts.Stat.Push())
+            {
+                valueWidth = ImGui.CalcTextSize(value).X;
+            }
+
+            var tilde = plot.Rough ? Widgets.TildeWidth() : 0;
+            ImGui.SetCursorPos(new Vector2(rightEdge - valueWidth - tilde, top.Y - (2 * scale)));
+            if (plot.Rough)
+            {
+                Widgets.Tilde(Theme.Faint);
+                ImGui.SameLine(0, 0);
+            }
+
+            using (plugin.Fonts.Stat.Push())
+            {
+                ImGui.TextColored(plot.ValueColour, value);
+            }
+        }
+
+        if (plot.Note is not null || plot.Age is not null)
+        {
+            var note = plot.Note ?? string.Empty;
+            var ageText = plot.Age is { } a ? (note.Length > 0 ? " · " : string.Empty) + a : null;
+            float icon = 0;
+            if (ageText is not null)
+            {
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    icon = ImGui.CalcTextSize(FontAwesomeIcon.History.ToIconString()).X + (4 * scale);
+                }
+            }
+
+            var total = ImGui.CalcTextSize(note).X + (ageText is null ? 0 : icon + ImGui.CalcTextSize(ageText).X);
+            ImGui.SetCursorPos(new Vector2(rightEdge - total, top.Y + tile - ImGui.GetTextLineHeight()));
+            ImGui.TextColored(Theme.Muted, note);
+            if (ageText is not null)
+            {
+                var sep = note.Length > 0 ? " · " : string.Empty;
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Muted, sep);
+                ImGui.SameLine(0, 0);
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    ImGui.TextColored(plot.AgeColour, FontAwesomeIcon.History.ToIconString());
+                }
+
+                ImGui.SameLine(0, 4 * scale);
+                ImGui.TextColored(plot.AgeColour, plot.Age!);
+            }
+        }
+    }
+
+    private static void Badge(FontAwesomeIcon icon, Vector4 colour)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var size = 22 * scale;
+        var pos = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(pos, pos + new Vector2(size, size), ImGui.GetColorU32(Theme.WithAlpha(colour, 0.14f)), 6 * scale);
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            var text = icon.ToIconString();
+            ImGui.SetCursorScreenPos(pos + ((new Vector2(size, size) - ImGui.CalcTextSize(text)) / 2));
+            ImGui.TextColored(colour, text);
+        }
+
+        ImGui.SetCursorScreenPos(pos);
+        ImGui.Dummy(new Vector2(size, size));
+    }
+
+    private void Close(Live live) => shown.Remove(live);
+
+    private static Vector4 ToneColour(AlertTone tone) => tone switch
+    {
+        AlertTone.Opportunity => Theme.Good,
+        AlertTone.Deadline => Theme.Caution,
+        AlertTone.Risk => Theme.Bad,
+        _ => Theme.Accent,
+    };
+
+    /// <summary>"2h ago" for a scan age.</summary>
+    internal static string Ago(TimeSpan age) =>
+        age.TotalHours < 1 ? $"{Math.Max(1, (int)age.TotalMinutes).ToString(CultureInfo.InvariantCulture)}m ago"
+        : age.TotalDays < 1 ? $"{((int)age.TotalHours).ToString(CultureInfo.InvariantCulture)}h ago"
+        : $"{((int)age.TotalDays).ToString(CultureInfo.InvariantCulture)}d ago";
+
+    private sealed class Live(AlertToast toast, long id)
+    {
+        public AlertToast Toast { get; } = toast;
+
+        public long Id { get; } = id;
+
+        public float Elapsed { get; set; }
+    }
+}

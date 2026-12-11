@@ -295,7 +295,25 @@ internal sealed partial class ConfigWindow : Window
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.Eyebrow("Notification method");
         changed |= Setting("Chat message", "Printed in your chat log, visible only to you.", Config.AlertsInChat, v => Config.AlertsInChat = v);
-        changed |= Setting("Pop-up notification", "A notification in the corner of the screen.", Config.AlertsAsToast, v => Config.AlertsAsToast = v);
+        changed |= Setting("Pop-up notification", "An EstateKeeper card in a corner of the screen. Click it to open what it's about.", Config.AlertsAsToast, v => Config.AlertsAsToast = v);
+        if (Config.AlertsAsToast)
+        {
+            string[] corners = ["Bottom right", "Top right", "Bottom left", "Top left"];
+            var corner = (int)Config.AlertCorner;
+            ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
+            using var combo = ImRaii.Combo("Corner##alert-corner", corners[Math.Clamp(corner, 0, corners.Length - 1)]);
+            if (combo)
+            {
+                for (var i = 0; i < corners.Length; i++)
+                {
+                    if (ImGui.Selectable(corners[i], i == corner))
+                    {
+                        Config.AlertCorner = (AlertCorner)i;
+                        changed = true;
+                    }
+                }
+            }
+        }
         changed |= Setting("Sound notification", "Plays a chat sound effect with each alert.", Config.AlertsWithSound, v => Config.AlertsWithSound = v);
         if (Config.AlertsWithSound)
         {
