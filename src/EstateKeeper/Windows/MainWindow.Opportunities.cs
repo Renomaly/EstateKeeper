@@ -21,6 +21,10 @@ internal sealed partial class MainWindow
     private readonly Dictionary<string, (DateTimeOffset At, DateTimeOffset Fetched, IReadOnlyList<Opportunity> List)> opportunityCache = new(StringComparer.OrdinalIgnoreCase);
     private bool showPlotFilter;
     private bool plotsWorldTabSynced;
+
+    // The Plots tab's page: 0 Browse plots, 1 Watchlist, 2 Compare. Navigation sets the pending page for one frame.
+    private int plotsSection;
+    private int? pendingPlotsSection;
     private bool showUnbuyable;
 
     /// <summary>Gets a world's opportunities, rebuilt at most every 20 seconds or when its data changes.</summary>
@@ -153,6 +157,8 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Text, $"Housing opportunities on {world}");
             }
 
+            DrawConnectionStatus();
+
             ImGui.TextColored(Theme.Faint, $"{shown.Count} of {data.Plots.Count} open plots · ranked by {Opportunities.SortName(filter.Sort).ToLowerInvariant()} · last change {AlertMessages.Ago(now - data.FetchedAt)}");
             if (ImGui.IsItemHovered())
             {
@@ -193,6 +199,36 @@ internal sealed partial class MainWindow
         if (!any && worlds.Count > 0)
         {
             Widgets.Hint("No open plots match your filter right now.");
+        }
+    }
+
+    /// <summary>"Connected" (or Connecting… / Not connected) at the right of the heading, so a quiet list is explained.</summary>
+    private void DrawConnectionStatus()
+    {
+        var live = plugin.Live;
+        var (text, colour) = live.IsConnected ? ("Connected", Theme.Entry)
+            : live.IsFetching ? ("Connecting…", Theme.Muted)
+            : ("Not connected", Theme.Caution);
+        var icon = (live.IsConnected ? FontAwesomeIcon.CheckCircle : FontAwesomeIcon.Circle).ToIconString();
+        float iconWidth;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            iconWidth = ImGui.CalcTextSize(icon).X;
+        }
+
+        Widgets.SameLineRight(iconWidth + ImGui.GetStyle().ItemSpacing.X + ImGui.CalcTextSize(text).X);
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            ImGui.TextColored(colour, icon);
+        }
+
+        ImGui.SameLine();
+        ImGui.TextColored(colour, text);
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(live.IsConnected
+                ? "Connected to PaissaDB. New plots and entry counts arrive as players scan them."
+                : $"{live.Status}. Settings > Live data can reconnect.");
         }
     }
 

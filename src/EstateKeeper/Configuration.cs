@@ -110,8 +110,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether opening a For Sale placard asks to add the plot to the watchlist.</summary>
     public bool AskToWatchPlacards { get; set; } = true;
 
-    /// <summary>Gets or sets a value indicating whether the Watchlist on the Plots tab is folded away.</summary>
+    /// <summary>Gets or sets a value indicating whether the Watchlist on the Plots tab is folded away (no longer used: the Watchlist has its own page).</summary>
     public bool WatchlistCollapsed { get; set; }
+
+    /// <summary>Gets or sets the watched plots on the Compare page, up to three (null: the first three watched).</summary>
+    public List<Guid>? ComparePlots { get; set; }
 
     /// <summary>Gets or sets how the Watchlist is sorted.</summary>
     public Core.Watchlist.WatchlistSort WatchlistSort { get; set; }

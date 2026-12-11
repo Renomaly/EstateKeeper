@@ -50,9 +50,38 @@ internal sealed partial class MainWindow
     private void DrawPlots()
     {
         var now = DateTimeOffset.UtcNow;
-        DrawWatchlist(now);
-        ImGuiHelpers.ScaledDummy(8f);
-        DrawOpportunities(now);
+
+        // Finding plots and keeping track of the ones you like are separate jobs, so each has its own page.
+        var open = plugin.Configuration.WatchedWorlds.Sum(w => plugin.Store.LiveWorld(w)?.Plots.Count ?? 0);
+        var watched = plugin.Store.Watchlist.All.Count;
+        var section = plotsSection;
+        using (var bar = ImRaii.TabBar("##plots-sections"))
+        {
+            if (bar)
+            {
+                string[] labels = [$"Browse plots ({open})###plots-browse", $"Watchlist ({watched})###plots-watchlist", "Compare###plots-compare"];
+                for (var i = 0; i < labels.Length; i++)
+                {
+                    var flags = pendingPlotsSection == i ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                    if (ImGui.BeginTabItem(labels[i], flags))
+                    {
+                        section = i;
+                        ImGui.EndTabItem();
+                    }
+                }
+
+                pendingPlotsSection = null;
+            }
+        }
+
+        plotsSection = section;
+        ImGuiHelpers.ScaledDummy(4f);
+        switch (section)
+        {
+            case 1: DrawWatchlist(now); break;
+            case 2: DrawCompare(now); break;
+            default: DrawOpportunities(now); break;
+        }
     }
 
     /// <summary>Entry count and odds, such as "11 entries · 1 in 12 (8%)", or the plot's sale type.</summary>

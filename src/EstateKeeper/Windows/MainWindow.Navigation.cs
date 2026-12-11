@@ -33,9 +33,17 @@ internal sealed partial class MainWindow
             goalSection = (int)target.Section;
         }
 
+        if (target.Tab == MainTab.Plots)
+        {
+            pendingPlotsSection = 0;
+        }
+
         if (target.FocusesPlot)
         {
             pendingDetails = target.Focus;
+
+            // A watched plot is found on the Watchlist page; any other plot on Browse plots.
+            pendingPlotsSection = plugin.Store.Watchlist.All.Any(p => NavTarget.PlotKey(p.World, p.District, p.Ward, p.Plot) == target.Focus) ? 1 : 0;
         }
     }
 
