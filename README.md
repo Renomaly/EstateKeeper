@@ -71,8 +71,49 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 - Notifications in two tabs, Lottery and Property Management, sent by chat, pop-up or sound; missed alerts are shown at next login.
 - Privacy page listing what EstateKeeper stores, reads, ships and fetches. Recommended plugins with install buttons.
 
-### Planned
-Gardening (planting tracker, watering and harvest reminders, seed suggestions, optional auto-gardening, crossbreeding planner), FC airship and submarine voyages, chocobo stable reminders, furnishing layout backup, aquarium tracker, dream plot tracking, and housing NPCs and seasonal decor.
+## Planned features
+
+Ideas on the way. Nothing here is promised or scheduled yet.
+
+**Lottery and plots**
+- Lottery strategy planner: compare putting all your entries on one plot with spreading them over several.
+- Nearby amenities for each plot: marketboards, summoning bells and aethernet shards.
+- Your own plot notes, ratings and a list of plots you've visited in person.
+- Neighbourhood details: the sizes of nearby plots and which ones become free.
+- Dream plots: follow a plot even while someone owns it, and get told when it opens up.
+- Which districts and plot sizes usually have the least competition on your world.
+- Recently viewed plots, a link to each plot's online listing, and a small lottery countdown overlay.
+
+**Your home**
+- One health card per home: demolition protection, garden, stable and furnishing space at a glance.
+- Visit history, a relocation checklist and how many furnishings are placed and stored.
+- Guest access and permission settings, a journal of renovations, and a directory of friends' and FC houses.
+- Your own recurring chores with reminders, and reminders for apartments and private chambers.
+- A checklist for new homeowners and quiet hours for notifications.
+
+**Garden and extras**
+- Gardening tracker with watering and harvest reminders, seed suggestions and a crossbreeding planner.
+- Optional automatic planting, watering and harvesting (off unless you turn it on).
+- Chocobo stable, aquarium, housing NPC and seasonal decoration reminders.
+
+**Decorating**
+- Furnishing inventory: everything you own, placed, stored or in your bags and retainers.
+- Import a Re:MakePlace design to see what you own, what to craft, what to buy and the total cost.
+- Decorating projects by room, with items collected and cost left.
+- Where each furnishing comes from, crafting materials, Artisan crafting lists and duplicate warnings.
+- Price drop alerts for your wishlist, and a backup of your furniture layout.
+
+**Free Companies** (optional sharing, never required)
+- FC housing fund, a shared plot shortlist and a shared furnishing wishlist.
+- Coordinate members' lottery entries, shared chores and who contributed what.
+- Workshop projects and submarine and airship reminders.
+- Housing alerts in Discord.
+
+**Everywhere**
+- One housing summary when you log in instead of separate alerts.
+- Full backup and restore when you move to a new computer.
+- French, German and Japanese game clients.
+- The Schedule as a calendar button beside Settings.
 
 ## Data and privacy
 
