@@ -411,7 +411,10 @@ internal sealed partial class MainWindow
                 lines.Add($"Expected competing entries: {outlook.CompetingText}");
             }
 
-            lines.Add(outlook.EntriesBasis + ".");
+            if (outlook.EntriesBasis.Length > 0)
+            {
+                lines.Add(outlook.EntriesBasis + ".");
+            }
             if (!lowConfidence)
             {
                 lines.Add($"Prediction confidence: {PlotOutlook.Label(outlook.Confidence.Level)}");

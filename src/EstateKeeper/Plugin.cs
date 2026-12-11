@@ -267,6 +267,8 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnFrameworkUpdate(IFramework framework)
     {
+        // With one character, "Assuming you enter once" goes without saying.
+        Core.Planning.PlotOutlook.AssumptionIsObvious = Store.Characters.All.Count <= 1;
         var now = DateTimeOffset.UtcNow;
         ObserveCurrentCharacter(now);
         if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
