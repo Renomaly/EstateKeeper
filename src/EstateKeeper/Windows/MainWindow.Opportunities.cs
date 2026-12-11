@@ -25,6 +25,10 @@ internal sealed partial class MainWindow
     // The Plots tab's page: 0 Browse plots, 1 Watchlist, 2 Compare. Navigation sets the pending page for one frame.
     private int plotsSection;
 
+    /// <summary>The Browse plots layout last picked. Older settings that chose Cards keep them; everyone else starts on the compact table.</summary>
+    private PlotsView CurrentPlotsView =>
+        plugin.Configuration.PlotsView ?? (plugin.Configuration.PlotsAsCards ? PlotsView.Comfortable : PlotsView.Table);
+
     /// <summary>The one district the current plot list shows, so rows can leave it out; null when it mixes districts.</summary>
     private ResidentialDistrict? listDistrict;
     private int? pendingPlotsSection;
@@ -79,23 +83,33 @@ internal sealed partial class MainWindow
             showPlotFilter = !showPlotFilter;
         }
 
-        // List or Cards, on the right of the filter line. The choice is remembered.
-        var listLabel = "List";
-        var cardsLabel = "Cards";
-        var toggleWidth = ImGui.CalcTextSize(listLabel).X + ImGui.CalcTextSize(cardsLabel).X + (ImGui.GetStyle().FramePadding.X * 4) + ImGui.GetStyle().ItemSpacing.X;
+        // Table, List or Split, on the right of the filter line. The last pick is remembered.
+        var modes = new (PlotsView View, string Label, string Tip)[]
+        {
+            (PlotsView.Table, "Table", "Compact table: the most plots at a glance."),
+            (PlotsView.Comfortable, "List", "Comfortable list: plot cards, two per row."),
+            (PlotsView.Split, "Split", "Split view: the plot list with the selected plot's details beside it. Needs a wider window; narrower ones show the table."),
+        };
+        var toggleWidth = modes.Sum(m => ImGui.CalcTextSize(m.Label).X + (ImGui.GetStyle().FramePadding.X * 2)) + (ImGui.GetStyle().ItemSpacing.X * (modes.Length - 1));
         Widgets.SameLineRight(toggleWidth);
-        var cards = plugin.Configuration.PlotsAsCards;
-        if (Chip($"{listLabel}##plots-view-list", !cards) && cards)
+        var view = CurrentPlotsView;
+        for (var m = 0; m < modes.Length; m++)
         {
-            plugin.Configuration.PlotsAsCards = false;
-            plugin.SaveConfiguration();
-        }
+            if (m > 0)
+            {
+                ImGui.SameLine();
+            }
 
-        ImGui.SameLine();
-        if (Chip($"{cardsLabel}##plots-view-cards", cards) && !cards)
-        {
-            plugin.Configuration.PlotsAsCards = true;
-            plugin.SaveConfiguration();
+            if (Chip($"{modes[m].Label}##plots-view-{m}", view == modes[m].View) && view != modes[m].View)
+            {
+                plugin.Configuration.PlotsView = modes[m].View;
+                plugin.SaveConfiguration();
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(modes[m].Tip);
+            }
         }
 
         ImGuiHelpers.ScaledDummy(2f);
@@ -220,7 +234,8 @@ internal sealed partial class MainWindow
                 // so a list sorted by chance still says where each plot is.
                 var districts = shown.Select(o => o.Plot.District).Distinct().ToList();
                 listDistrict = districts.Count == 1 ? districts[0] : null;
-                if (listDistrict is { } only && !plugin.Configuration.PlotsAsCards)
+                var mode = CurrentPlotsView;
+                if (listDistrict is { } only && mode != PlotsView.Comfortable)
                 {
                     ImGuiHelpers.ScaledDummy(2f);
                     Widgets.DistrictIcon(only);
@@ -231,13 +246,14 @@ internal sealed partial class MainWindow
                     ImGuiHelpers.ScaledDummy(2f);
                 }
 
-                if (plugin.Configuration.PlotsAsCards)
+                if (mode == PlotsView.Comfortable)
                 {
                     DrawOpportunityCards(world, shown, baseline, filter.Sort, now);
                 }
-                else if (ImGui.GetContentRegionAvail().X >= SplitMinWidth * ImGuiHelpers.GlobalScale)
+                else if (mode == PlotsView.Split && ImGui.GetContentRegionAvail().X >= SplitMinWidth * ImGuiHelpers.GlobalScale)
                 {
-                    // List view with room to spare: the list on the left, the selected plot's details beside it.
+                    // Split view with room to spare: the list on the left, the selected plot's details beside it.
+                    // A narrow window falls back to the table.
                     DrawPlotSplit(world, shown, baseline, now, Footer);
                     continue;
                 }
