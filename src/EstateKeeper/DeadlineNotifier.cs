@@ -1,4 +1,7 @@
-using Dalamud.Interface.ImGuiNotification;
+using Dalamud.Interface;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Prediction;
+using EstateKeeper.Windows;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
@@ -15,16 +18,18 @@ internal sealed class DeadlineNotifier
     private readonly EstateStore store;
     private readonly Configuration configuration;
     private readonly Action<NavTarget> open;
+    private readonly Action<AlertToast> post;
     private static readonly TimeSpan OpportunityInterval = TimeSpan.FromMinutes(5);
 
     private DateTimeOffset nextCheck = DateTimeOffset.MinValue;
     private DateTimeOffset nextOpportunityCheck = DateTimeOffset.MinValue;
 
-    public DeadlineNotifier(EstateStore store, Configuration configuration, Action<NavTarget> open)
+    public DeadlineNotifier(EstateStore store, Configuration configuration, Action<NavTarget> open, Action<AlertToast> post)
     {
         this.store = store;
         this.configuration = configuration;
         this.open = open;
+        this.post = post;
     }
 
     public void Tick(DateTimeOffset now)
@@ -64,14 +69,26 @@ internal sealed class DeadlineNotifier
 
         foreach (var alert in alerts)
         {
-            Show(AlertMessages.Title(alert), Missed(alert.FireAt, now) + AlertMessages.Body(alert, TimeZoneInfo.Local), NotificationType.Info, NavTarget.For(alert));
+            var target = NavTarget.For(alert);
+            Show(new AlertToast(AlertTone.Deadline, FontAwesomeIcon.Stopwatch, "Lottery", AlertMessages.Title(alert), Missed(alert.FireAt, now) + AlertMessages.Body(alert, TimeZoneInfo.Local), target)
+            {
+                Buttons = [new AlertButton("Open Lottery", () => open(target), Primary: true)],
+                Snooze = alert.Kind == DeadlineKind.EntryCloses,
+            });
         }
 
         foreach (var reminder in reminders)
         {
             var name = store.Characters.Find(reminder.Entry.CharacterId)?.Name ?? "your character";
-            var type = reminder.Kind == EntryReminderKind.ClaimDeadline ? NotificationType.Warning : NotificationType.Info;
-            Show(EntryReminders.Title(reminder), Missed(reminder.FireAt, now) + EntryReminders.Body(reminder, name, TimeZoneInfo.Local), type, NavTarget.For(reminder));
+            var entry = reminder.Entry;
+            var target = NavTarget.For(reminder);
+            var urgent = reminder.Kind is EntryReminderKind.ClaimDeadline or EntryReminderKind.RefundExpiring;
+            Show(new AlertToast(urgent ? AlertTone.Deadline : AlertTone.Info, urgent ? FontAwesomeIcon.Stopwatch : FontAwesomeIcon.Ticket, "Lottery", EntryReminders.Title(reminder), Missed(reminder.FireAt, now) + EntryReminders.Body(reminder, name, TimeZoneInfo.Local), target)
+            {
+                Plot = new AlertPlot(entry.District, entry.Ward, entry.Plot, $"{HousingInfo.Name(entry.District)} · {entry.Size} · {name}"),
+                Buttons = [new AlertButton("Open entry", () => open(target), Primary: true)],
+                Duration = reminder.Kind == EntryReminderKind.ClaimDeadline ? null : TimeSpan.FromSeconds(15),
+            });
         }
 
         foreach (var warning in demolition)
@@ -79,16 +96,28 @@ internal sealed class DeadlineNotifier
             var estate = warning.Estate;
             var status = store.Estates.Status(estate, now);
             var (title, body) = DemolitionText.Warning(warning, status, store.Characters.Find(estate.OwnerCharacterId)?.Name);
-            Show(
-                title,
-                Missed(warning.FireAt, now) + body,
-                warning.Days >= 40 || !status.Confirmed ? NotificationType.Warning : NotificationType.Info,
-                NavTarget.Estate(estate.Id));
+            var target = NavTarget.Estate(estate.Id);
+            var left = status.EarliestAt is { } earliest ? Math.Max(0, (int)Math.Ceiling((earliest - now).TotalDays)) : (int?)null;
+            Show(new AlertToast(warning.Days >= 40 || !status.Confirmed ? AlertTone.Risk : AlertTone.Deadline, FontAwesomeIcon.Home, "Your home", title, Missed(warning.FireAt, now) + body, target)
+            {
+                Plot = new AlertPlot(estate.District, estate.Ward, estate.Plot, $"{HousingInfo.Name(estate.District)} · {Estate.KindName(estate.Kind)}")
+                {
+                    Value = left is { } d ? (d == 1 ? "1 day" : $"{d} days") : null,
+                    ValueColour = Theme.Bad,
+                    Note = left is null ? null : "earliest demolition",
+                },
+                Buttons = [new AlertButton("Open Estates", () => open(target), Primary: true)],
+                Duration = null,
+            });
         }
 
         foreach (var (estate, chore) in chores)
         {
-            Show($"{chore.Title}", $"Due now at {estate.Label}.", NotificationType.Info, NavTarget.Estate(estate.Id));
+            var target = NavTarget.Estate(estate.Id);
+            Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Your home", chore.Title, $"Due now at {estate.Label}.", target)
+            {
+                Buttons = [new AlertButton("Open Estates", () => open(target), Primary: true)],
+            });
         }
 
         var opportunities = CheckOpportunities(now);
@@ -127,7 +156,21 @@ internal sealed class DeadlineNotifier
         {
             var watch = watched.FirstOrDefault(w => w.Id == alert.WatchId);
             var target = watch is null ? NavTarget.Open(MainTab.Plots) : NavTarget.Plot(watch.World, watch.District, watch.Ward, watch.Plot);
-            Show(alert.Title, alert.Body, alert.Kind == OpportunityAlertKind.CompetitionRose ? NotificationType.Warning : NotificationType.Info, target);
+            var rose = alert.Kind == OpportunityAlertKind.CompetitionRose;
+            var o = pairs.FirstOrDefault(p => p.w.Id == alert.WatchId).Item2;
+            var buttons = new List<AlertButton> { new("Open plot", () => open(target), Primary: true) };
+            if (watch is not null)
+            {
+                buttons.Add(new AlertButton("Map", () => PlotMap.Toggle(watch.District, watch.Plot)));
+            }
+
+            buttons.Add(new AlertButton("Not now", () => { }));
+            Show(new AlertToast(rose ? AlertTone.Deadline : AlertTone.Opportunity, rose ? FontAwesomeIcon.ArrowTrendUp : FontAwesomeIcon.ArrowTrendDown, "Plot opportunity", alert.Title, alert.Body, target)
+            {
+                Plot = o is null ? null : OpportunityStrip(o),
+                Buttons = buttons,
+                Duration = TimeSpan.FromSeconds(15),
+            });
         }
 
         return true;
@@ -153,12 +196,12 @@ internal sealed class DeadlineNotifier
         };
     }
 
-    /// <summary>Shows an alert. Clicking its toast opens EstateKeeper at what the alert is about.</summary>
-    private void Show(string title, string body, NotificationType type, NavTarget target)
+    /// <summary>Shows an alert: chat line, sound, and EstateKeeper's own pop-up, which opens what it's about when clicked.</summary>
+    private void Show(AlertToast toast)
     {
         if (configuration.AlertsInChat)
         {
-            Plugin.ChatGui.Print($"{title}: {body}", "EstateKeeper");
+            Plugin.ChatGui.Print($"{toast.Title}: {toast.Body}", "EstateKeeper");
         }
 
         if (configuration.AlertsWithSound)
@@ -168,18 +211,27 @@ internal sealed class DeadlineNotifier
 
         if (configuration.AlertsAsToast)
         {
-            var toast = Plugin.NotificationManager.AddNotification(new Notification
-            {
-                Title = title,
-                Content = body,
-                Type = type,
-            });
-            toast.Click += _ =>
-            {
-                open(target);
-                toast.DismissNow();
-            };
+            post(toast);
         }
+    }
+
+    /// <summary>The plot strip for an opportunity alert: chance on the right, entries and scan age under it.</summary>
+    private static AlertPlot OpportunityStrip(Opportunity o)
+    {
+        var plot = o.Plot;
+        var outlook = o.Outlook;
+        var chance = outlook is null ? null : (outlook.Count.EntriesOpen ? outlook.ProjectedChance : null) ?? outlook.CurrentChance;
+        var rough = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+        var entries = outlook?.Count.Reported;
+        var age = outlook?.CountAge;
+        return new AlertPlot(plot.District, plot.Ward, plot.Plot, $"{HousingInfo.Name(plot.District)} · {plot.Size} · {Gil.Short(plot.Price)}")
+        {
+            Value = chance is { } c ? OddsFormat.Percent(c) : null,
+            Rough = rough && chance is not null,
+            Note = entries is { } n ? (n == 1 ? "1 entry" : $"{n} entries") : null,
+            Age = entries is not null && age is { } a ? AlertToasts.Ago(a) : null,
+            AgeColour = age is { } g && g > TimeSpan.FromDays(1) ? Theme.Bad : outlook?.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted,
+        };
     }
 
     /// <summary>Plays one of the 16 chat sound effects (the ones &lt;se.1&gt; to &lt;se.16&gt; play).</summary>

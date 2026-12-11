@@ -18,6 +18,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether deadline alerts show as toasts.</summary>
     public bool AlertsAsToast { get; set; } = true;
 
+    /// <summary>Gets or sets the corner of the screen EstateKeeper's alert pop-ups stack in.</summary>
+    public AlertCorner AlertCorner { get; set; } = AlertCorner.BottomRight;
+
     /// <summary>Gets or sets a value indicating whether to alert when an entry period begins.</summary>
     public bool AlertEntryOpens { get; set; }
 
@@ -187,4 +190,20 @@ public enum PlotsView
 
     /// <summary>Split view: the plot list with the selected plot's details beside it (larger windows).</summary>
     Split = 2,
+}
+
+/// <summary>Which corner of the screen EstateKeeper's alerts stack in.</summary>
+public enum AlertCorner
+{
+    /// <summary>Bottom right (default).</summary>
+    BottomRight,
+
+    /// <summary>Top right.</summary>
+    TopRight,
+
+    /// <summary>Bottom left.</summary>
+    BottomLeft,
+
+    /// <summary>Top left.</summary>
+    TopLeft,
 }

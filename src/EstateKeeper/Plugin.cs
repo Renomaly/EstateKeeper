@@ -24,6 +24,7 @@ public sealed class Plugin : IDalamudPlugin
     private bool setupOffered;
     private readonly PlacardPrompt placardPrompt;
     private readonly DeadlineNotifier notifier;
+    private readonly AlertToasts toasts;
     private readonly HousingCapture capture = new();
     private readonly PlacardWatcher placards;
     private readonly LivePlotService live;
@@ -54,8 +55,9 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         Store.StartPredictions();
-        notifier = new DeadlineNotifier(Store, Configuration, target => mainWindow.Navigate(target));
+        notifier = new DeadlineNotifier(Store, Configuration, target => mainWindow.Navigate(target), toast => toasts.Add(toast));
         Fonts = new Fonts();
+        toasts = new AlertToasts(this);
         placards = new PlacardWatcher(this);
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
@@ -94,6 +96,7 @@ public sealed class Plugin : IDalamudPlugin
         });
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
+        PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
         Framework.Update += OnFrameworkUpdate;
@@ -122,6 +125,9 @@ public sealed class Plugin : IDalamudPlugin
 
     internal Fonts Fonts { get; }
 
+    /// <summary>Opens EstateKeeper at what an alert is about.</summary>
+    internal void OpenAt(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
+
     internal PlacardWatcher Placards => placards;
 
     internal LivePlotService Live => live;
@@ -144,6 +150,7 @@ public sealed class Plugin : IDalamudPlugin
         Framework.Update -= OnFrameworkUpdate;
         ClientState.Logout -= OnLogout;
         PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
+        PluginInterface.UiBuilder.Draw -= toasts.Draw;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         CommandManager.RemoveHandler(CommandName);
