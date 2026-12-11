@@ -116,7 +116,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            void Row(string label, Func<CompareColumn, (string Text, Vector4 Colour)> value, Func<CompareColumn, string?>? tip = null)
+            void Row(string label, Func<CompareColumn, (string Text, Vector4 Colour)> value, Func<CompareColumn, string?>? tip = null, bool clock = false)
             {
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
@@ -125,9 +125,16 @@ internal sealed partial class MainWindow
                 {
                     ImGui.TableNextColumn();
                     var (text, colour) = value(row);
-                    ImGui.PushTextWrapPos(0);
-                    ImGui.TextColored(colour, text);
-                    ImGui.PopTextWrapPos();
+                    if (clock && text != "—")
+                    {
+                        ClockAge(text, colour);
+                    }
+                    else
+                    {
+                        ImGui.PushTextWrapPos(0);
+                        ImGui.TextColored(colour, text);
+                        ImGui.PopTextWrapPos();
+                    }
                     if (tip?.Invoke(row) is { Length: > 0 } t && ImGui.IsItemHovered())
                     {
                         Widgets.Tooltip(t);
@@ -154,7 +161,7 @@ internal sealed partial class MainWindow
                 : none);
             Row("Scanned", r => r.Outlook?.CountAge is { } age
                 ? (OddsFormat.Ago(age), r.Outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Text)
-                : none);
+                : none, clock: true);
             Row("Expected entries", r => r.Outlook is { Count.EntriesOpen: true, ExpectedTotal: not null } o ? (o.ProjectedText, Theme.Text) : none);
             Row("Estimated chance", r => r.Outlook switch
             {
