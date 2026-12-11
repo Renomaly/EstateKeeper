@@ -113,7 +113,7 @@ public static class CountBundle
         var claims = new Dictionary<PlotCycleKey, PlotClaim>();
         foreach (var r in records)
         {
-            if (r.World.StartsWith('#') || LivePlot.DistrictWithId(r.DistrictId) is not { } district)
+            if (r.World.StartsWith('#') || PaissaMapping.DistrictWithId(r.DistrictId) is not { } district)
             {
                 continue; // a world without a known name can't be matched to the player's worlds
             }
@@ -150,7 +150,7 @@ public static class CountBundle
                 LottoPhase = r.Phase,
                 LottoPhaseUntil = r.PhaseUntil,
             };
-            if (LivePlot.ToPlot(r.World, district, paissa) is { } live
+            if (PaissaMapping.ToPlot(r.World, district, paissa) is { } live
                 && ObservationCheck.Check(live, clock, r.ReceivedAt, null, out var observation) == RejectReason.None
                 && observation!.ObservedAt >= cutoff)
             {
