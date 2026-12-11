@@ -619,6 +619,7 @@ internal sealed partial class MainWindow
         var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
         var start = ImGui.GetCursorScreenPos();
         var buttonHovered = false;
+        var addressHovered = false;
         var outlook = o.Outlook;
         var shown = outlook is not null && Details.Shows(plot);
 
@@ -637,10 +638,12 @@ internal sealed partial class MainWindow
                         ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
                     }
 
-                    CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
-
                     ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(plot.District)} · {plot.Size} · {Gil.Short(plot.Price)}");
                 }
+
+                // The plot name and the line under it only copy the address (Renomaly, 2026-12-11); they don't open details.
+                addressHovered = ImGui.IsItemHovered();
+                CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
 
                 if (TagOf(o) is { } tag)
                 {
@@ -693,7 +696,7 @@ internal sealed partial class MainWindow
         // The rest of the card opens the details too.
         var hovered = ImGui.IsMouseHoveringRect(start, start + new Vector2(width, height)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
         PlotMenu($"card-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-        if (hovered && !buttonHovered && !ImGui.IsAnyItemHovered())
+        if (hovered && !buttonHovered && !addressHovered && !ImGui.IsAnyItemHovered())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             if (RowTooltip(o, sort, TagOf(o), reasonShown: !plot.IsLottery || sort == PlotSort.Relocation) is { Length: > 0 } tip)
