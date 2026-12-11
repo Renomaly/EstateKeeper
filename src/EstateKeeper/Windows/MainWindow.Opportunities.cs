@@ -212,7 +212,38 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Muted, $"Ward {plot.Ward} · Plot {plot.Plot} · {plot.Size} · {Gil.Short(plot.Price)}");
-        ImGui.TextColored(ToneColour(o.Tone), o.Reason);
+
+        // The entry count at a glance with when it was scanned; amber when it may be out of date.
+        var stale = o.Outlook?.Freshness == CountFreshness.Stale;
+        if (plot.IsLottery && o.Outlook is { } count)
+        {
+            var countColour = stale ? Theme.Results : Theme.Text;
+            if (count.Count.Reported is { } n)
+            {
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    ImGui.TextColored(stale ? Theme.Results : Theme.Faint, FontAwesomeIcon.Clock.ToIconString());
+                }
+
+                ImGui.SameLine();
+                ImGui.TextColored(countColour, $"{n} {(n == 1 ? "entry" : "entries")}{(count.Count.EntriesOpen ? string.Empty : " (final)")}");
+                if (count.CountAge is { } age)
+                {
+                    ImGui.SameLine(0, 0);
+                    ImGui.TextColored(stale ? Theme.Results : Theme.Faint, $" · scanned {OddsFormat.Ago(age)}");
+                }
+            }
+            else
+            {
+                ImGui.TextColored(Theme.Faint, "Entry count unavailable");
+            }
+        }
+
+        // The reason line, unless it only repeats what the count line already says.
+        if (o.Reason is not ("Entry count may be out of date" or "Entry count unavailable"))
+        {
+            ImGui.TextColored(ToneColour(o.Tone), o.Reason);
+        }
         if (sort == PlotSort.Relocation && o.Relocation is { } move)
         {
             ImGui.TextColored(Theme.Faint, $"{move.Describe(plot.Size)} · costs about {Gil.Short(o.Budget.Cost)} after the refund");
