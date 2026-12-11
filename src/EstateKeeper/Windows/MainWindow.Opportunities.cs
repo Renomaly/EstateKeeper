@@ -463,7 +463,7 @@ internal sealed partial class MainWindow
         if (plot.IsLottery && outlook?.CountAge is { } age && outlook.Count.Reported is not null)
         {
             var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Faint;
-            RightText(ShortAge(age), colour);
+            ClockAge(ShortAge(age), colour, rightAlign: true);
             if (ImGui.IsItemHovered())
             {
                 Widgets.Tooltip($"Entry count scanned {OddsFormat.Ago(age)}." + (outlook.Freshness == CountFreshness.Stale ? " It may be out of date." : string.Empty));
@@ -637,17 +637,22 @@ internal sealed partial class MainWindow
                 if (plot.IsLottery)
                 {
                     var stale = outlook?.Freshness == CountFreshness.Stale;
-                    var count = outlook?.Count.Reported is { } n ? $"{n} {(n == 1 ? "entry" : "entries")}" : "No entry count yet";
-                    var age = outlook?.CountAge is { } a && outlook.Count.Reported is not null ? $" · scanned {OddsFormat.Ago(a)}" : string.Empty;
-                    var line = count + age;
+                    var colour = stale ? Theme.Caution : Theme.Muted;
+                    var count = outlook?.Count.Reported is { } n ? $"{n} {(n == 1 ? "entry" : "entries")} · " : "No entry count yet";
+                    var age = outlook?.CountAge is { } a && outlook.Count.Reported is not null ? $"scanned {OddsFormat.Ago(a)}" : null;
                     ImGui.SameLine();
-                    var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(line).X;
+                    var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(count).X - (age is null ? 0 : ClockAgeWidth(age));
                     if (offset > 0)
                     {
                         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
                     }
 
-                    ImGui.TextColored(stale ? Theme.Caution : Theme.Muted, line);
+                    ImGui.TextColored(colour, age is null ? count.TrimEnd(' ', '·') : count);
+                    if (age is not null)
+                    {
+                        ImGui.SameLine(0, 0);
+                        ClockAge(age, colour);
+                    }
                 }
 
                 // The reason, unless it only repeats the count line.
@@ -873,12 +878,52 @@ internal sealed partial class MainWindow
         var (age, ageColour) = plot.IsLottery && outlook?.CountAge is { } a && outlook.Count.Reported is not null
             ? (ShortAge(a), a > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Faint)
             : ("—", Theme.Faint);
-        draw.AddText(new Vector2(right - ImGui.CalcTextSize(age).X, start.Y + pad.Y + (line * 2)), ImGui.GetColorU32(ageColour), age);
+        ImGui.SetCursorScreenPos(new Vector2(right - (age == "—" ? ImGui.CalcTextSize(age).X : ClockAgeWidth(age)), start.Y + pad.Y + (line * 2)));
+        if (age == "—")
+        {
+            ImGui.TextColored(ageColour, age);
+        }
+        else
+        {
+            ClockAge(age, ageColour);
+        }
 
         ImGui.SetCursorPos(after);
         ImGuiHelpers.ScaledDummy(1f);
         EndFocus(focused);
         return clicked;
+    }
+
+    /// <summary>A small clock icon and a scan age, such as "25m" or "scanned 2 hours ago", in one colour.</summary>
+    private static void ClockAge(string text, Vector4 colour, bool rightAlign = false)
+    {
+        if (rightAlign)
+        {
+            var offset = ImGui.GetContentRegionAvail().X - ClockAgeWidth(text);
+            if (offset > 0)
+            {
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
+            }
+        }
+
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            ImGui.TextColored(colour, FontAwesomeIcon.Clock.ToIconString());
+        }
+
+        ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
+        ImGui.TextColored(colour, text);
+    }
+
+    private static float ClockAgeWidth(string text)
+    {
+        float icon;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            icon = ImGui.CalcTextSize(FontAwesomeIcon.Clock.ToIconString()).X;
+        }
+
+        return icon + (4 * ImGuiHelpers.GlobalScale) + ImGui.CalcTextSize(text).X;
     }
 
     /// <summary>Text pushed to the right edge of the current column.</summary>
