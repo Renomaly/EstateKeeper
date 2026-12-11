@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Characters;
+using EstateKeeper.Core.Collector;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.History;
@@ -158,6 +159,40 @@ internal sealed class EstateStore : IDisposable
         }
     }
 
+    /// <summary>Gets the collected entry counts shipped with EstateKeeper (how each lottery grew, and claims), if any.</summary>
+    public CountBundleData BundledCounts { get; private set; } = new();
+
+    /// <summary>Loads the collected counts shipped in the plugin folder, if there are any.</summary>
+    public void LoadCountBundle(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                using var stream = File.OpenRead(path);
+                BundledCounts = CountBundle.Read(stream);
+                Plugin.Log.Information($"Loaded {BundledCounts.Observations.Count} collected entry counts shipped with EstateKeeper.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            Plugin.Log.Warning($"Couldn't read the shipped entry counts: {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// Gets a copy of the history with the shipped final counts and collected counts added, for building projections,
+    /// backtests and performance checks. The player's own records win where both have the same period or moment.
+    /// </summary>
+    public LotteryHistoryData SnapshotWithShared(DateTimeOffset now)
+    {
+        var snapshot = History.Data.Snapshot();
+        snapshot.Outcomes = HistoryBundle.Merge(snapshot.Outcomes ?? [], SharedOutcomes);
+        snapshot.Observations ??= [];
+        CountBundle.AddTo(snapshot.Observations, BundledCounts.Observations, now);
+        return snapshot;
+    }
+
     /// <summary>Gets a world's data centre, for the shipped history. Set by the plugin.</summary>
     public Func<string, string?>? DataCenterOf { get; set; }
 
@@ -201,6 +236,8 @@ internal sealed class EstateStore : IDisposable
         {
             var version = History.Version;
             var snapshot = History.Data.Snapshot();
+            snapshot.Observations ??= [];
+            CountBundle.AddTo(snapshot.Observations, BundledCounts.Observations, now);
             var shared = SharedOutcomes.ToList();
             var performance = Data.Performance;
             var token = disposing.Token;

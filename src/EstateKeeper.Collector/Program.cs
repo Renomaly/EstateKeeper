@@ -5,12 +5,19 @@
 // respected). It sends nothing but the websocket connection and one GET /worlds for world names at start.
 //
 // Usage: EstateKeeper.Collector [data folder]
+//        EstateKeeper.Collector bundle <counts folder> <output folder>   (CI: builds the files shipped with the plugin)
+using System.IO.Compression;
 using System.Net;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using EstateKeeper.Core.Collector;
 using EstateKeeper.Core.Live;
+
+if (args.Length > 0 && args[0] == "bundle")
+{
+    return Bundle(args);
+}
 
 var dataDir = Path.GetFullPath(args.Length > 0 ? args[0] : "data");
 Directory.CreateDirectory(dataDir);
@@ -177,6 +184,45 @@ bool Record(string json)
         Log($"Skipped a message PaissaDB sent that couldn't be read: {ex.Message}");
         return false;
     }
+}
+
+// Reads every collector file under a folder (.csv or .csv.gz) and writes the two files the plugin ships with:
+// the growth counts (CountBundle) and the final counts (HistoryBundle), both limited to their own time windows.
+static int Bundle(string[] args)
+{
+    if (args.Length < 3)
+    {
+        Console.Error.WriteLine("Usage: EstateKeeper.Collector bundle <counts folder> <output folder>");
+        return 2;
+    }
+
+    var now = DateTimeOffset.UtcNow;
+    var files = Directory.EnumerateFiles(args[1], "counts-*.csv*", SearchOption.AllDirectories).Order(StringComparer.Ordinal).ToList();
+    var records = new List<CountRecord>();
+    foreach (var file in files)
+    {
+        using var stream = File.OpenRead(file);
+        using var input = file.EndsWith(".gz", StringComparison.Ordinal) ? new GZipStream(stream, CompressionMode.Decompress) : (Stream)stream;
+        using var reader = new StreamReader(input, Encoding.UTF8);
+        records.AddRange(CountBundle.ReadCollectorCsv(reader));
+    }
+
+    var clock = new EstateKeeper.Core.Lottery.LotteryClock();
+    var data = CountBundle.Build(records, clock, now);
+    var finals = EstateKeeper.Core.History.HistoryBundle.Recent(CountBundle.Finals(CountBundle.Build(records, clock, now, now.AddYears(-EstateKeeper.Core.History.HistoryBundle.YearsKept))), now).ToList();
+    Directory.CreateDirectory(args[2]);
+    using (var output = File.Create(Path.Combine(args[2], CountBundle.FileName)))
+    {
+        CountBundle.Write(output, data);
+    }
+
+    using (var output = File.Create(Path.Combine(args[2], EstateKeeper.Core.History.HistoryBundle.FileName)))
+    {
+        EstateKeeper.Core.History.HistoryBundle.Write(output, finals);
+    }
+
+    Console.WriteLine($"Read {records.Count} lines from {files.Count} files: shipping {data.Observations.Count} counts, {data.Claims.Count} claims and {finals.Count} final counts.");
+    return 0;
 }
 
 static TimeSpan? RetryAfter(string? value) =>

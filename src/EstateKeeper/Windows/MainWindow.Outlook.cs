@@ -412,6 +412,9 @@ internal sealed partial class MainWindow
                 Figure(1, "Final entries", o.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—", Theme.Text, "Entries have closed. This is the count PaissaDB last had for this plot.");
             }
 
+            ImGuiHelpers.ScaledDummy(6f);
+            DrawBidGraph(live, o, now);
+
             ImGuiHelpers.ScaledDummy(4f);
             ImGui.Separator();
             ImGuiHelpers.ScaledDummy(4f);

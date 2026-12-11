@@ -41,6 +41,7 @@ jobs:
     runs-on: windows-latest
     env:
       PLUGINS_REPO_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
+      DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
@@ -73,6 +74,17 @@ jobs:
           catch { Write-Host "Could not read the plugin list, using the run number: $_" }
           Write-Host "Version 0.1.0.$build"
           "PLUGIN_VERSION=0.1.0.$build" | Out-File -Append $env:GITHUB_ENV
+      - name: Bundle collected counts
+        # The collector's daily files (private EstateKeeper-Data repo) become the growth counts and final counts
+        # shipped in the plugin's history folder. Skipped when the read-only DATA_REPO_TOKEN secret isn't set.
+        if: env.DATA_REPO_TOKEN != ''
+        shell: pwsh
+        run: |
+          git -c "http.extraheader=Authorization: Basic $([Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:DATA_REPO_TOKEN")))" clone -q --depth 1 https://github.com/Renomaly/EstateKeeper-Data.git collected
+          if (-not (Test-Path collected/counts)) { Write-Host "No collected counts yet"; exit 0 }
+          dotnet run --project src/EstateKeeper.Collector --configuration Release -- bundle collected/counts src/EstateKeeper/history
+          if ($LASTEXITCODE -ne 0) { throw "Bundling the collected counts failed" }
+          Get-ChildItem src/EstateKeeper/history | ForEach-Object { Write-Host "$($_.Name): $([math]::Round($_.Length / 1KB)) KB" }
       - name: Build
         run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release -p:Version=${{ env.PLUGIN_VERSION }}
       - name: Collect plugin files

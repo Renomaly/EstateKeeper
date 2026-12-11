@@ -103,7 +103,11 @@ internal sealed partial class ConfigWindow : Window
         ImGui.TextColored(Theme.Faint, "To delete it all, close the game and delete that folder.");
         ImGuiHelpers.ScaledDummy(8f);
 
-        Widgets.Eyebrow("Read from the game");
+        Widgets.Eyebrow("Shipped with EstateKeeper");
+        Bullet("Past lottery counts for all worlds, so predictions and bid graphs don't start from nothing. They come from PaissaDB's public live data, recorded by one EstateKeeper collector with PaissaDB's maintainer's permission, and are bundled into plugin updates. They contain plots, times and counts only, never players.");
+        ImGuiHelpers.ScaledDummy(8f);
+
+                Widgets.Eyebrow("Read from the game");
         Bullet("The logged-in character's name, home world and gil, and retainer gil when you open a summoning bell.");
         Bullet("The text of housing placards you open, which homes the game lists for each of your characters, the demolition notice in the game's Timers window, and whether you are at one of your homes (to time demolition reminders).");
         ImGuiHelpers.ScaledDummy(8f);

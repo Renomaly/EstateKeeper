@@ -49,6 +49,7 @@ public sealed class Plugin : IDalamudPlugin
         if (PluginInterface.AssemblyLocation.Directory is { } folder)
         {
             Store.LoadBundle(Path.Combine(folder.FullName, "history", Core.History.HistoryBundle.FileName));
+            Store.LoadCountBundle(Path.Combine(folder.FullName, "history", Core.Collector.CountBundle.FileName));
         }
 
         Store.StartPredictions();
@@ -215,8 +216,7 @@ public sealed class Plugin : IDalamudPlugin
 
         backtestRunning = true;
         var now = DateTimeOffset.UtcNow;
-        var snapshot = Store.History.Data.Snapshot();
-        snapshot.Outcomes = Core.History.HistoryBundle.Merge(snapshot.Outcomes ?? [], Store.SharedOutcomes);
+        var snapshot = Store.SnapshotWithShared(now);
         var clock = Store.Clock;
         var folder = PluginInterface.GetPluginConfigDirectory();
         ChatGui.Print("Backtest started. This can take a minute.", "EstateKeeper");
@@ -336,8 +336,7 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         measuringPerformance = true;
-        var snapshot = Store.History.Data.Snapshot();
-        snapshot.Outcomes = Core.History.HistoryBundle.Merge(snapshot.Outcomes ?? [], Store.SharedOutcomes);
+        var snapshot = Store.SnapshotWithShared(now);
         var clock = Store.Clock;
         _ = Task.Run(() =>
         {
