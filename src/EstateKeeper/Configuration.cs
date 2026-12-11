@@ -116,6 +116,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets how the Watchlist is sorted.</summary>
     public Core.Watchlist.WatchlistSort WatchlistSort { get; set; }
 
+    /// <summary>Gets or sets which watched world the Plots tab shows, when more than one is watched (null: the first).</summary>
+    public string? PlotsWorld { get; set; }
+
     /// <summary>Gets the lottery alerts the player chose.</summary>
     public Core.Lottery.AlertChoices AlertChoices() => new(
         AlertEntryOpens,

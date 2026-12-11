@@ -20,6 +20,7 @@ internal sealed partial class MainWindow
 {
     private readonly Dictionary<string, (DateTimeOffset At, DateTimeOffset Fetched, IReadOnlyList<Opportunity> List)> opportunityCache = new(StringComparer.OrdinalIgnoreCase);
     private bool showPlotFilter;
+    private bool plotsWorldTabSynced;
     private bool showUnbuyable;
 
     /// <summary>Gets a world's opportunities, rebuilt at most every 20 seconds or when its data changes.</summary>
@@ -89,8 +90,45 @@ internal sealed partial class MainWindow
 
         ImGuiHelpers.ScaledDummy(4f);
         DrawEntriesClosedNotice(now);
+
+        // One watched world at a time: a tab per world when there are several.
+        var shownWorlds = worlds;
+        if (worlds.Count > 1)
+        {
+            var selected = worlds.FirstOrDefault(w => w.Equals(plugin.Configuration.PlotsWorld, StringComparison.OrdinalIgnoreCase)) ?? worlds[0];
+            using (var bar = ImRaii.TabBar("##plots-worlds"))
+            {
+                if (bar)
+                {
+                    var chosen = selected;
+                    foreach (var world in worlds)
+                    {
+                        var count = plugin.Store.LiveWorld(world) is not null ? OpportunitiesOf(world, now).Count(o => filter.Matches(o.Plot)) : 0;
+                        // The saved world is selected once when the tab first draws; after that ImGui keeps the choice.
+                        var flags = !plotsWorldTabSynced && world.Equals(selected, StringComparison.OrdinalIgnoreCase) ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                        if (ImGui.BeginTabItem($"{world} ({count})##plots-world-{world}", flags))
+                        {
+                            chosen = world;
+                            ImGui.EndTabItem();
+                        }
+                    }
+
+                    var syncing = !plotsWorldTabSynced;
+                    plotsWorldTabSynced = true;
+                    if (!syncing && !chosen.Equals(selected, StringComparison.OrdinalIgnoreCase))
+                    {
+                        selected = chosen;
+                        plugin.Configuration.PlotsWorld = chosen;
+                        plugin.SaveConfiguration();
+                    }
+                }
+            }
+
+            shownWorlds = [selected];
+        }
+
         var any = false;
-        foreach (var world in worlds)
+        foreach (var world in shownWorlds)
         {
             var data = plugin.Store.LiveWorld(world);
             if (data is null)
