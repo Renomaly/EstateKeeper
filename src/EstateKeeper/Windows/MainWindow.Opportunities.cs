@@ -400,23 +400,34 @@ internal sealed partial class MainWindow
 
     private static string RowTooltip(Opportunity o)
     {
+        // Only what the row doesn't already show: no entry count or scan time, no chance, no reason line repeated in
+        // longer words, and no "low confidence" when the warning icon already says it.
         var lines = new List<string>();
+        var lowConfidence = o.Outlook is { } ol && ol.Count.EntriesOpen && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
         if (o.Outlook is { } outlook && o.Open)
         {
-            lines.Add($"Entries: {outlook.ReportedText} ({outlook.UpdatedText.ToLowerInvariant()})");
-            lines.Add($"Expected competing entries: {outlook.CompetingText}");
+            if (outlook.OthersAtClose is not null)
+            {
+                lines.Add($"Expected competing entries: {outlook.CompetingText}");
+            }
+
             lines.Add(outlook.EntriesBasis + ".");
-            lines.Add($"Prediction confidence: {PlotOutlook.Label(outlook.Confidence.Level)}");
+            if (!lowConfidence)
+            {
+                lines.Add($"Prediction confidence: {PlotOutlook.Label(outlook.Confidence.Level)}");
+            }
         }
 
-        if (o.Explanations.Count > 0)
+        var repeats = RowRepeats(o, lowConfidence);
+        var extra = o.Explanations.Where(e => !repeats.Any(r => e.StartsWith(r, StringComparison.Ordinal))).ToList();
+        if (extra.Count > 0)
         {
             if (lines.Count > 0)
             {
                 lines.Add(string.Empty);
             }
 
-            lines.AddRange(o.Explanations.Select(e => "• " + e));
+            lines.AddRange(extra.Select(e => "• " + e));
         }
 
         if (o.Outlook is not null)
@@ -426,6 +437,29 @@ internal sealed partial class MainWindow
         }
 
         return string.Join("\n", lines);
+    }
+
+    /// <summary>The starts of explanations that only repeat what the row shows (its reason line, count line or warning).</summary>
+    private static List<string> RowRepeats(Opportunity o, bool lowConfidence)
+    {
+        var repeats = new List<string> { "The last entry count is out of date", "There's no current entry count" };
+        if (lowConfidence)
+        {
+            repeats.Add("Limited recent observations");
+        }
+
+        repeats.AddRange(o.Reason switch
+        {
+            "Lower competition than comparable plots" => new[] { "Projected competition is lower" },
+            "Higher competition than comparable plots" => new[] { "Projected competition is higher" },
+            "Slower bidding than usual" => new[] { "Current competition is unusually low" },
+            "Accelerating bidding activity" or "Late surge in bidding expected" => new[] { "Entries are arriving faster" },
+            "Below-average historical demand" => new[] { "This plot historically attracts fewer" },
+            "Historically sought-after location" => new[] { "This plot has historically attracted more" },
+            "Few comparable plots open this lottery" => new[] { "Few comparable properties are open" },
+            _ => Array.Empty<string>(),
+        });
+        return repeats;
     }
 
     /// <summary>The "Why this plot" part of the details card: eligibility, budget and the explanations.</summary>
