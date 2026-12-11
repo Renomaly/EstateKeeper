@@ -343,16 +343,7 @@ internal static class Widgets
     public static void DistrictTile(ResidentialDistrict district)
     {
         var size = ImGui.GetFrameHeight() * 1.5f;
-        var file = district switch
-        {
-            ResidentialDistrict.Mist => "mist",
-            ResidentialDistrict.LavenderBeds => "lavender-beds",
-            ResidentialDistrict.Goblet => "goblet",
-            ResidentialDistrict.Shirogane => "shirogane",
-            _ => "empyreum",
-        };
-        var path = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "images", "districts", file + ".png");
-        var wrap = Plugin.TextureProvider.GetFromFile(path).GetWrapOrDefault();
+        var wrap = DistrictImage(district, compact: false);
         if (wrap is null)
         {
             IconTile(FontAwesomeIcon.MapMarkerAlt, Theme.Accent);
@@ -366,6 +357,36 @@ internal static class Widgets
         {
             Widgets.Tooltip(HousingInfo.Name(district));
         }
+    }
+
+    /// <summary>The district's compact icon, sized to a line of text, for tables and other tight rows.</summary>
+    public static void DistrictIcon(ResidentialDistrict district)
+    {
+        var size = ImGui.GetTextLineHeight() * 1.15f;
+        var wrap = DistrictImage(district, compact: true);
+        var pos = ImGui.GetCursorScreenPos();
+        pos.Y += (ImGui.GetTextLineHeight() - size) / 2;
+        if (wrap is not null)
+        {
+            ImGui.GetWindowDrawList().AddImageRounded(wrap.Handle, pos, pos + new Vector2(size, size), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 4 * Scale);
+        }
+
+        ImGui.Dummy(new Vector2(size, ImGui.GetTextLineHeight()));
+    }
+
+    private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? DistrictImage(ResidentialDistrict district, bool compact)
+    {
+        var file = district switch
+        {
+            ResidentialDistrict.Mist => "mist",
+            ResidentialDistrict.LavenderBeds => "lavender-beds",
+            ResidentialDistrict.Goblet => "goblet",
+            ResidentialDistrict.Shirogane => "shirogane",
+            _ => "empyreum",
+        };
+        var folder = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "images", "districts");
+        var path = compact ? Path.Combine(folder, "compact", file + ".png") : Path.Combine(folder, file + ".png");
+        return Plugin.TextureProvider.GetFromFile(path).GetWrapOrDefault();
     }
 
     /// <summary>Draws a filled rounded block with two lines of text, sized to <paramref name="size"/>.</summary>

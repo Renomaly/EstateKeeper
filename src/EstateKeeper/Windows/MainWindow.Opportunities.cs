@@ -350,6 +350,8 @@ internal sealed partial class MainWindow
         PlotMenu($"opp-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
         ImGui.SameLine(0, 0);
         ImGui.AlignTextToFramePadding();
+        Widgets.DistrictIcon(plot.District);
+        ImGui.SameLine();
         ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District));
         ImGui.SameLine();
         ImGui.TextColored(Theme.Muted, $"W{plot.Ward} P{plot.Plot}");

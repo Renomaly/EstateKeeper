@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+<defs><linearGradient id="m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5fb4e6"/><stop offset="1" stop-color="#cdeefa"/></linearGradient>
+<clipPath id="c"><rect width="24" height="24" rx="6"/></clipPath></defs>
+<g clip-path="url(#c)"><rect width="24" height="24" fill="url(#m)"/>
+<path d="M14 6.5 L22 4.5 L22 9.5Z" fill="#fff3b0" opacity=".7"/>
+<polygon points="8,19 14,19 13,7 9,7" fill="#fafafa"/>
+<polygon points="8.5,15 13.5,15 13.2,11.5 8.8,11.5" fill="#d6453d"/>
+<rect x="8.5" y="4.5" width="5" height="3" rx=".5" fill="#ffe08a"/>
+<path d="M8 4.8 L11 1.6 L14 4.8Z" fill="#d6453d"/>
+<rect x="0" y="18" width="24" height="6" fill="#2f7fb8"/>
+<path d="M-1 20 q2.5 -1.6 5 0 t5 0 t5 0 t5 0 t5 0" stroke="#e8f7ff" stroke-width="1.3" fill="none"/></g></svg>
