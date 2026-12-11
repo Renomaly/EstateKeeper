@@ -337,7 +337,7 @@ internal sealed partial class MainWindow
         ImGui.TableSetupColumn("Price", ImGuiTableColumnFlags.WidthFixed, 56 * scale);
         ImGui.TableSetupColumn("Entries", ImGuiTableColumnFlags.WidthFixed, 56 * scale);
         ImGui.TableSetupColumn("Chance", ImGuiTableColumnFlags.WidthFixed, 72 * scale);
-        ImGui.TableSetupColumn("Scanned", ImGuiTableColumnFlags.WidthFixed, 60 * scale);
+        ImGui.TableSetupColumn("Scanned", ImGuiTableColumnFlags.WidthFixed, 84 * scale);
         ImGui.TableSetupColumn("##star", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
 
         // Header: small muted labels, numbers right-aligned like their columns.
@@ -894,7 +894,7 @@ internal sealed partial class MainWindow
         return clicked;
     }
 
-    /// <summary>A small clock icon and a scan age, such as "25m" or "scanned 2 hours ago", in one colour.</summary>
+    /// <summary>A small "history" clock (with a backwards arrow, so it reads as past, not a countdown) and a scan age, such as "25m" or "scanned 2 hours ago", in one colour.</summary>
     private static void ClockAge(string text, Vector4 colour, bool rightAlign = false)
     {
         if (rightAlign)
@@ -908,7 +908,7 @@ internal sealed partial class MainWindow
 
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
-            ImGui.TextColored(colour, FontAwesomeIcon.Clock.ToIconString());
+            ImGui.TextColored(colour, FontAwesomeIcon.History.ToIconString());
         }
 
         ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
@@ -920,7 +920,7 @@ internal sealed partial class MainWindow
         float icon;
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
-            icon = ImGui.CalcTextSize(FontAwesomeIcon.Clock.ToIconString()).X;
+            icon = ImGui.CalcTextSize(FontAwesomeIcon.History.ToIconString()).X;
         }
 
         return icon + (4 * ImGuiHelpers.GlobalScale) + ImGui.CalcTextSize(text).X;
@@ -938,11 +938,11 @@ internal sealed partial class MainWindow
         ImGui.TextColored(colour, text);
     }
 
-    /// <summary>"25m", "9h", "3d".</summary>
+    /// <summary>"25m ago", "9h ago", "3d ago": always says "ago", so it can't be read as time left.</summary>
     private static string ShortAge(TimeSpan age) =>
-        age.TotalHours < 1 ? $"{Math.Max(1, (int)age.TotalMinutes)}m"
-        : age.TotalDays < 1 ? $"{(int)age.TotalHours}h"
-        : $"{(int)age.TotalDays}d";
+        age.TotalHours < 1 ? $"{Math.Max(1, (int)age.TotalMinutes)}m ago"
+        : age.TotalDays < 1 ? $"{(int)age.TotalHours}h ago"
+        : $"{(int)age.TotalDays}d ago";
 
     /// <summary>A badge in a word or two, to fit beside the plot's name; the tooltip says the rest.</summary>
     private static string BadgeShort(string badge) => badge switch
