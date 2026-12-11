@@ -439,6 +439,103 @@ internal sealed partial class MainWindow
                 TagPill(tag);
             }
 
+            // Actions in one row under the header (Renomaly, 2026-12-11: Map and Travel are used most, so they must show
+            // without scrolling): Simulate (primary), Map (accent while shown), Travel, Record my entry.
+            ImGuiHelpers.ScaledDummy(4f);
+            void Next(FontAwesomeIcon icon, string text)
+            {
+                ImGui.SameLine();
+                if (ImGui.GetCursorPosX() + ImGuiComponents.GetIconButtonWithTextWidth(icon, text) > ImGui.GetWindowContentRegionMax().X)
+                {
+                    ImGui.NewLine();
+                }
+            }
+
+            void Accent(bool on, Action draw)
+            {
+                if (on)
+                {
+                    ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
+                    ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
+                    ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
+                }
+
+                draw();
+                if (on)
+                {
+                    ImGui.PopStyleColor(3);
+                }
+            }
+
+            var first = true;
+            if (o.Count.EntriesOpen)
+            {
+                Accent(true, () =>
+                {
+                    if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ChartLine, $"Simulate entries##sim-{key}"))
+                    {
+                        OpenSimulator(live, o, opportunity, market, inPanel: scope == "side:");
+                    }
+                });
+
+                if (ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip("Try what-ifs: more of your entries, a late rush, or spreading your entries over several plots.");
+                }
+
+                first = false;
+            }
+
+            if (!first)
+            {
+                Next(FontAwesomeIcon.MapMarkedAlt, "Map");
+            }
+
+            var mapShown = PlotMap.IsShowing(live.District, live.Plot);
+            Accent(mapShown, () =>
+            {
+                if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.MapMarkedAlt, $"Map##map-{key}"))
+                {
+                    PlotMap.Toggle(live.District, live.Plot);
+                }
+            });
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(mapShown ? "Close the map." : "Open the game's map of the district with a flag on this plot.");
+            }
+
+            if (LifestreamTravel.IsAvailable)
+            {
+                var busy = LifestreamTravel.IsBusy;
+                Next(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt, busy ? "Stop" : "Travel");
+                if (ImGuiComponents.IconButtonWithText(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt, (busy ? "Stop" : "Travel") + $"##travel-{key}"))
+                {
+                    if (busy)
+                    {
+                        LifestreamTravel.Abort();
+                    }
+                    else if (LifestreamTravel.GoTo(live.World, live.District, live.Ward, live.Plot))
+                    {
+                        Plugin.ChatGui.Print($"Travelling to {live.Label}, {live.World} with Lifestream.", "EstateKeeper");
+                    }
+                }
+            }
+
+            if (o.Count.EntriesOpen)
+            {
+                Next(FontAwesomeIcon.Ticket, "Record my entry");
+                if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Ticket, $"Record my entry##record-{key}"))
+                {
+                    detailTabs[key] = "yours";
+                }
+
+                if (ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip("Count the entries you've made on this plot, so the chances use them.");
+                }
+            }
+
             ImGuiHelpers.ScaledDummy(4f);
 
             // The two answers side by side (stacked when narrow): estimated chance, then competition.
@@ -690,102 +787,6 @@ internal sealed partial class MainWindow
                     ImGui.PopTextWrapPos();
                 }
             });
-
-            // Actions in one row, with icons: Simulate (primary), Map (accent while shown), Travel, Record my entry.
-            ImGuiHelpers.ScaledDummy(4f);
-            void Next(FontAwesomeIcon icon, string text)
-            {
-                ImGui.SameLine();
-                if (ImGui.GetCursorPosX() + ImGuiComponents.GetIconButtonWithTextWidth(icon, text) > ImGui.GetWindowContentRegionMax().X)
-                {
-                    ImGui.NewLine();
-                }
-            }
-
-            void Accent(bool on, Action draw)
-            {
-                if (on)
-                {
-                    ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
-                    ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
-                    ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
-                }
-
-                draw();
-                if (on)
-                {
-                    ImGui.PopStyleColor(3);
-                }
-            }
-
-            var first = true;
-            if (o.Count.EntriesOpen)
-            {
-                Accent(true, () =>
-                {
-                    if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ChartLine, $"Simulate entries##sim-{key}"))
-                    {
-                        OpenSimulator(live, o, opportunity, market, inPanel: scope == "side:");
-                    }
-                });
-
-                if (ImGui.IsItemHovered())
-                {
-                    Widgets.Tooltip("Try what-ifs: more of your entries, a late rush, or spreading your entries over several plots.");
-                }
-
-                first = false;
-            }
-
-            if (!first)
-            {
-                Next(FontAwesomeIcon.MapMarkedAlt, "Map");
-            }
-
-            var mapShown = PlotMap.IsShowing(live.District, live.Plot);
-            Accent(mapShown, () =>
-            {
-                if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.MapMarkedAlt, $"Map##map-{key}"))
-                {
-                    PlotMap.Toggle(live.District, live.Plot);
-                }
-            });
-
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(mapShown ? "Close the map." : "Open the game's map of the district with a flag on this plot.");
-            }
-
-            if (LifestreamTravel.IsAvailable)
-            {
-                var busy = LifestreamTravel.IsBusy;
-                Next(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt, busy ? "Stop" : "Travel");
-                if (ImGuiComponents.IconButtonWithText(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt, (busy ? "Stop" : "Travel") + $"##travel-{key}"))
-                {
-                    if (busy)
-                    {
-                        LifestreamTravel.Abort();
-                    }
-                    else if (LifestreamTravel.GoTo(live.World, live.District, live.Ward, live.Plot))
-                    {
-                        Plugin.ChatGui.Print($"Travelling to {live.Label}, {live.World} with Lifestream.", "EstateKeeper");
-                    }
-                }
-            }
-
-            if (o.Count.EntriesOpen)
-            {
-                Next(FontAwesomeIcon.Ticket, "Record my entry");
-                if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Ticket, $"Record my entry##record-{key}"))
-                {
-                    detailTabs[key] = "yours";
-                }
-
-                if (ImGui.IsItemHovered())
-                {
-                    Widgets.Tooltip("Count the entries you've made on this plot, so the chances use them.");
-                }
-            }
 
             // Supporting rows in the detail sections: label on the left, value on the right.
             void Row(string label, string value, Vector4 colour, string? tip = null, FontAwesomeIcon? icon = null)
