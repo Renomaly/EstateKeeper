@@ -10,7 +10,7 @@
     <!-- Plugin manifest fields, read by DalamudPackager. -->
     <Author>Renomaly</Author>
     <Name>EstateKeeper</Name>
-    <Punchline>Plan housing lotteries, bids and estate upkeep across all your characters.</Punchline>
+    <Punchline>Plan housing lotteries, entries and estate upkeep across all your characters.</Punchline>
     <Description>Tracks lottery deadlines, entries across your characters, claim and demolition reminders, housing budgets and furnishing wishlists. Plot availability comes from PaissaDB, the service behind PaissaHouse.</Description>
     <RepoUrl>https://github.com/Renomaly/EstateKeeper</RepoUrl>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

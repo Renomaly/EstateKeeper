@@ -603,7 +603,7 @@ internal sealed partial class MainWindow
                         : $"{o.Yours.Submitted} submitted."));
             }
 
-            tabs.Add(("why", "Why this plot?", "What matters when deciding to bid."));
+            tabs.Add(("why", "Why this plot?", "What matters when deciding to enter."));
             tabs.Add(("bidding", "Bidding", reports == 1 ? "1 report this lottery." : $"{reports} reports this lottery."));
             tabs.Add(("reliability", "Reliability", $"{PlotOutlook.Label(o.Confidence.Level)} confidence. How far to trust these numbers."));
             tabs.Add(("advanced", "Advanced", "The model's workings."));
