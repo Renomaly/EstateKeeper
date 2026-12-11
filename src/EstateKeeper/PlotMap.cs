@@ -1,5 +1,6 @@
 using Dalamud.Game.Text.SeStringHandling.Payloads;
 using EstateKeeper.Core.Housing;
+using FFXIVClientStructs.FFXIV.Component.GUI;
 using Lumina.Excel.Sheets;
 
 namespace EstateKeeper;
@@ -8,8 +9,13 @@ namespace EstateKeeper;
 /// Opens the game's own map of a residential district with a flag on a plot, the same way a map link in chat does.
 /// Plot positions come from the game's HousingMapMarkerInfo sheet (one row per district, one subrow per plot).
 /// </summary>
-internal static class PlotMap
+internal static unsafe class PlotMap
 {
+    private const string MapWindow = "AreaMap";
+
+    /// <summary>The plot whose flag EstateKeeper last put on the map.</summary>
+    private static (ResidentialDistrict District, int Plot)? shownPlot;
+
     private static readonly Dictionary<(ResidentialDistrict, int), (uint Territory, uint Map, float X, float Z)> Cache = [];
 
     /// <summary>The district's territory, as PaissaDB also numbers them.</summary>
@@ -25,6 +31,41 @@ internal static class PlotMap
     /// <summary>Says whether the game data has a map position for this plot.</summary>
     public static bool Has(ResidentialDistrict district, int plot) => Find(district, plot) is not null;
 
+    /// <summary>Says whether the game's map is open showing this plot's flag (as far as EstateKeeper put it there).</summary>
+    public static bool IsShowing(ResidentialDistrict district, int plot) => shownPlot == (district, plot) && MapOpen();
+
+    /// <summary>
+    /// The Map button (Renomaly, 2026-12-11): opens the map on the plot, or closes it when it's already open on that plot.
+    /// With the map open on another plot, it moves the flag to this one.
+    /// </summary>
+    public static void Toggle(ResidentialDistrict district, int plot)
+    {
+        if (IsShowing(district, plot))
+        {
+            Close();
+            return;
+        }
+
+        Open(district, plot);
+    }
+
+    private static bool MapOpen()
+    {
+        var addon = Plugin.GameGui.GetAddonByName(MapWindow);
+        return addon.Address != nint.Zero && ((AtkUnitBase*)addon.Address)->IsVisible;
+    }
+
+    private static void Close()
+    {
+        var addon = Plugin.GameGui.GetAddonByName(MapWindow);
+        if (addon.Address != nint.Zero)
+        {
+            ((AtkUnitBase*)addon.Address)->Close(true);
+        }
+
+        shownPlot = null;
+    }
+
     /// <summary>Opens the map with a flag on the plot. Returns false when the plot's position isn't known.</summary>
     public static bool Open(ResidentialDistrict district, int plot)
     {
@@ -36,7 +77,9 @@ internal static class PlotMap
         try
         {
             var link = new MapLinkPayload(spot.Territory, spot.Map, (int)(spot.X * 1000), (int)(spot.Z * 1000));
-            return Plugin.GameGui.OpenMapWithMapLink(link);
+            var opened = Plugin.GameGui.OpenMapWithMapLink(link);
+            shownPlot = opened ? (district, plot) : null;
+            return opened;
         }
         catch (Exception ex)
         {
