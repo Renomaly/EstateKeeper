@@ -411,27 +411,31 @@ internal sealed partial class MainWindow
 
         // Plot: district icon, "Ward 11 · Plot 26" bright, the district name when the list mixes them, the one tag.
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (6 * ImGuiHelpers.GlobalScale));
-        var rowTop = ImGui.GetCursorPosY();
-        ImGui.SetCursorPosY(rowTop + ((rowHeight - (20 * ImGuiHelpers.GlobalScale)) / 2) - 2);
+        // Every piece sits on one text line: ImGui.SameLine returns to the line's first Y, so each item resets it.
+        var textY = ImGui.GetCursorPosY() + middle - 2;
+        ImGui.SetCursorPosY(textY);
         Widgets.DistrictIcon(plot.District);
         ImGui.SameLine();
-        ImGui.SetCursorPosY(rowTop + middle - 2);
+        ImGui.SetCursorPosY(textY);
         ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
         if (listDistrict is null)
         {
             ImGui.SameLine();
+            ImGui.SetCursorPosY(textY);
             ImGui.TextColored(Theme.Muted, HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal));
         }
 
         if (TagOf(o) is { } rowTag)
         {
             ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
+            ImGui.SetCursorPosY(textY);
             using (ImRaii.PushFont(UiBuilder.IconFont))
             {
                 ImGui.TextColored(TagColour(rowTag), TagIcon(rowTag.Kind).ToIconString());
             }
 
             ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
+            ImGui.SetCursorPosY(textY);
             ImGui.TextColored(TagColour(rowTag), rowTag.Text);
         }
 
