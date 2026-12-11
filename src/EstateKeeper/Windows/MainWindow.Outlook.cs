@@ -672,7 +672,6 @@ internal sealed partial class MainWindow
                         DrawComparable(opportunity, market, buyer);
                     }
 
-                    DrawBiddingCurve(live, o, now);
                 }
 
                 if (opportunity is not null)
