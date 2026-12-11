@@ -53,8 +53,16 @@ internal sealed partial class MainWindow : Window
         style = null;
     }
 
+    // Whether a popup (a right-click or ••• menu) was open when this frame began. Choosing a menu item closes the popup
+    // during the frame, and that same click must not also reach the row or card under it (Renomaly, 2026-12-11).
+    private static bool popupAtFrameStart;
+
+    /// <summary>A left click meant for the row or card under the mouse, not one that just chose a menu item.</summary>
+    private static bool RowClick() => !popupAtFrameStart && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
+
     public override void Draw()
     {
+        popupAtFrameStart = ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
         using var contentStyle = Theme.PushContent();
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);

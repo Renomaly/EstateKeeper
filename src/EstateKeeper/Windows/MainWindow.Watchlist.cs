@@ -363,7 +363,7 @@ internal sealed partial class MainWindow
         if (hovered && !addressHovered && !controlsHovered && !ImGui.IsPopupOpen($"##watchmenu-{plot.Id}") && live is { IsLottery: true } && outlook is not null)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            if (RowClick())
             {
                 Details.Toggle(live);
             }

@@ -133,7 +133,7 @@ internal sealed partial class MainWindow
         ImGui.GetWindowDrawList().AddRectFilled(min, max, ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.06f)), 6 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         Widgets.Tooltip(tooltip);
-        return ImGui.IsMouseClicked(ImGuiMouseButton.Left);
+        return RowClick();
     }
 
     /// <summary>Makes the last item (such as a card or tile) clickable. Returns true when it was clicked.</summary>

@@ -429,7 +429,7 @@ internal sealed partial class MainWindow
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             Widgets.Tooltip("Click to copy the address.");
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            if (RowClick())
             {
                 CopyAddress(plot.District, plot.Ward, plot.Plot);
             }
@@ -718,7 +718,7 @@ internal sealed partial class MainWindow
                 Widgets.Tooltip(tip);
             }
 
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && outlook is not null)
+            if (RowClick() && outlook is not null)
             {
                 Details.Toggle(plot);
             }
@@ -1253,7 +1253,7 @@ internal sealed partial class MainWindow
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 Widgets.Tooltip("Click to copy the address.");
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                if (RowClick())
                 {
                     CopyAddress(plot.District, plot.Ward, plot.Plot);
                 }

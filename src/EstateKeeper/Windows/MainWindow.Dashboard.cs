@@ -481,7 +481,7 @@ internal sealed partial class MainWindow
         if (hovered && !addressHovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            if (RowClick())
             {
                 Navigate(NavTarget.Entry(entry.Id));
             }
