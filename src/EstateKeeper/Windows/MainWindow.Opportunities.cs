@@ -200,18 +200,17 @@ internal sealed partial class MainWindow
 
         if (mode == PlotsView.Comfortable)
         {
-            // Rough estimates carry a faint "~" on their cards; say what it means once, not on every card.
+            // Said once above the cards rather than on each: the one-entry default, and what "~" means.
+            var legend = "Chances assume one entry until you enter or plan entries";
             if (shown.Any(o => o.Outlook is { Count.EntriesOpen: true } ol && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData))
             {
-                const string Legend = "~ rough estimate: little data on this plot so far";
-                var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(Legend).X;
-                if (offset > 0)
-                {
-                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
-                }
-
-                ImGui.TextColored(Theme.Faint, Legend);
+                legend += " · ~ rough estimate, little data so far";
             }
+
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextColored(Theme.Faint, legend);
+            ImGui.PopTextWrapPos();
+            ImGuiHelpers.ScaledDummy(2f);
 
             DrawOpportunityCards(world, shown, baseline, filter.Sort, now);
         }
@@ -651,6 +650,10 @@ internal sealed partial class MainWindow
             ImGui.TextColored(chance is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, chance is { } c ? OddsFormat.Percent(c) : "—");
         }
 
+        // What the chance assumes about the player's own entries, on every card: one hypothetical entry until they
+        // enter, then their real submitted (and planned) entries.
+        DrawEntriesAssumption(outlook);
+
         var low = projected is not null ? outlook!.ProjectedChanceLow : null;
         var high = projected is not null ? outlook!.ProjectedChanceHigh : null;
         ChanceBar(low, high, chance, width, cardChanceScale);
@@ -665,6 +668,38 @@ internal sealed partial class MainWindow
         {
             Widgets.Tooltip($"Every card's bar runs from 0% to {end}, so bars compare fairly.");
         }
+    }
+
+    /// <summary>"1 hypothetical entry", or "✓ 2 submitted entries" / "1 planned entry" once the player has entered or plans to.</summary>
+    private static void DrawEntriesAssumption(PlotOutlook? outlook)
+    {
+        static string Of(int n, string kind) => n == 1 ? $"1 {kind} entry" : $"{n} {kind} entries";
+        if (outlook is null || outlook.Hypothetical)
+        {
+            ImGui.TextColored(Theme.Faint, "With 1 hypothetical entry");
+            return;
+        }
+
+        var yours = outlook.Yours;
+        if (yours.Submitted > 0)
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                ImGui.TextColored(Theme.Good, FontAwesomeIcon.CheckCircle.ToIconString());
+            }
+
+            ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
+            ImGui.TextColored(Theme.Good, Of(yours.Submitted, "submitted"));
+            if (yours.Planned > 0)
+            {
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Muted, $" · {yours.Planned} planned");
+            }
+
+            return;
+        }
+
+        ImGui.TextColored(Theme.Accent, "With " + Of(yours.Planned, "planned"));
     }
 
     /// <summary>A track from 0 to the list's shared top with the forecast range shaded and a dot at the estimate.</summary>
