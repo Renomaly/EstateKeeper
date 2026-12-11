@@ -76,6 +76,25 @@ internal sealed partial class MainWindow
             showPlotFilter = !showPlotFilter;
         }
 
+        // List or Cards, on the right of the filter line. The choice is remembered.
+        var listLabel = "List";
+        var cardsLabel = "Cards";
+        var toggleWidth = ImGui.CalcTextSize(listLabel).X + ImGui.CalcTextSize(cardsLabel).X + (ImGui.GetStyle().FramePadding.X * 4) + ImGui.GetStyle().ItemSpacing.X;
+        Widgets.SameLineRight(toggleWidth);
+        var cards = plugin.Configuration.PlotsAsCards;
+        if (Chip($"{listLabel}##plots-view-list", !cards) && cards)
+        {
+            plugin.Configuration.PlotsAsCards = false;
+            plugin.SaveConfiguration();
+        }
+
+        ImGui.SameLine();
+        if (Chip($"{cardsLabel}##plots-view-cards", cards) && !cards)
+        {
+            plugin.Configuration.PlotsAsCards = true;
+            plugin.SaveConfiguration();
+        }
+
         ImGuiHelpers.ScaledDummy(2f);
         if (DrawQuickFilters(filter))
         {
@@ -175,7 +194,14 @@ internal sealed partial class MainWindow
             if (shown.Count > 0)
             {
                 any = true;
-                DrawOpportunityTable(world, shown, baseline, filter.Sort, now);
+                if (plugin.Configuration.PlotsAsCards)
+                {
+                    DrawOpportunityCards(world, shown, baseline, filter.Sort, now);
+                }
+                else
+                {
+                    DrawOpportunityTable(world, shown, baseline, filter.Sort, now);
+                }
             }
 
             if (cantBuy > 0)
@@ -483,6 +509,179 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>The plot list as cards, two to a row, each a little more than a table row: where, what, chance, count, reason.</summary>
+    private void DrawOpportunityCards(string world, List<Opportunity> shown, DateTimeOffset? baseline, PlotSort sort, DateTimeOffset now)
+    {
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var half = (ImGui.GetContentRegionAvail().X - spacing) / 2;
+        for (var i = 0; i < shown.Count; i += 2)
+        {
+            var pair = shown.Skip(i).Take(2).ToList();
+
+            // Both cards in a row share the taller one's height, so the grid stays even.
+            var height = pair.Max(o => MeasuredHeight(CardId(o), 110 * ImGuiHelpers.GlobalScale));
+            var x = ImGui.GetCursorPosX();
+            for (var j = 0; j < pair.Count; j++)
+            {
+                if (j > 0)
+                {
+                    ImGui.SameLine(x + half + spacing);
+                }
+
+                var o = pair[j];
+                DrawOpportunityCard(o, baseline is { } seen && o.Plot.FirstSeen > seen, sort, now, half, height);
+            }
+
+            ImGuiHelpers.ScaledDummy(2f);
+        }
+    }
+
+    private static string CardId(Opportunity o) => "##plot-card-" + PlotKey(o.Plot);
+
+    private void DrawOpportunityCard(Opportunity o, bool isNew, PlotSort sort, DateTimeOffset now, float width, float height)
+    {
+        var plot = o.Plot;
+        var key = PlotKey(plot);
+        var focused = BeginFocus(key);
+        var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
+        var start = ImGui.GetCursorScreenPos();
+        var starHovered = false;
+        var outlook = o.Outlook;
+        var shown = o.Outlook is not null && Details.Shows(plot);
+
+        using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, dim ? 0.55f : 1f))
+        {
+            AutoCard(CardId(o), shown ? Theme.Surface2 : Theme.Surface, () =>
+            {
+                // Header: district tile, name and tag, "Ward 5 · Plot 12 · Small · 3.5M", star on the right.
+                Widgets.DistrictTile(plot.District);
+                ImGui.SameLine();
+                ImGui.BeginGroup();
+                ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District));
+                if (o.Badge is { } badge)
+                {
+                    ImGui.SameLine();
+                    ImGui.TextColored(badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone), BadgeShort(badge.Text));
+                }
+                else if (isNew)
+                {
+                    ImGui.SameLine();
+                    ImGui.TextColored(Theme.Accent, "New");
+                }
+
+                ImGui.TextColored(Theme.Muted, $"Ward {plot.Ward} · Plot {plot.Plot} · {plot.Size} · {Gil.Short(plot.Price)}");
+                ImGui.EndGroup();
+
+                Widgets.SameLineRight(ImGui.GetFrameHeight());
+                var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot));
+                ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
+                ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Accent);
+                if (Widgets.IconButton($"##card-star-{key}", FontAwesomeIcon.Star))
+                {
+                    if (watched is null)
+                    {
+                        plugin.Store.Watchlist.Add(plot.World, ToPlacard(plot), now);
+                    }
+                    else
+                    {
+                        plugin.Store.Watchlist.Remove(watched.Id);
+                    }
+
+                    plugin.Store.Save();
+                }
+
+                ImGui.PopStyleColor(2);
+                starHovered = ImGui.IsItemHovered();
+                if (starHovered)
+                {
+                    Widgets.Tooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
+                }
+
+                ImGuiHelpers.ScaledDummy(2f);
+
+                // The chance large on the left, the entry count and its scan age on the right.
+                var chance = !plot.IsLottery ? "First come, first served"
+                    : outlook?.ProjectedChance is { } c && outlook.Count.EntriesOpen ? OddsFormat.Percent(c)
+                    : outlook?.CurrentChance is { } current ? OddsFormat.Percent(current)
+                    : "—";
+                using (plugin.Fonts.Stat.Push())
+                {
+                    ImGui.TextColored(!plot.IsLottery || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, chance);
+                }
+
+                if (outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData)
+                {
+                    ImGui.SameLine();
+                    using (ImRaii.PushFont(UiBuilder.IconFont))
+                    {
+                        ImGui.TextColored(Theme.Caution, FontAwesomeIcon.ExclamationTriangle.ToIconString());
+                    }
+
+                    if (ImGui.IsItemHovered())
+                    {
+                        Widgets.Tooltip("Low prediction confidence: treat this chance as a rough guide.");
+                    }
+                }
+
+                if (plot.IsLottery)
+                {
+                    var stale = outlook?.Freshness == CountFreshness.Stale;
+                    var count = outlook?.Count.Reported is { } n ? $"{n} {(n == 1 ? "entry" : "entries")}" : "No entry count yet";
+                    var age = outlook?.CountAge is { } a && outlook.Count.Reported is not null ? $" · scanned {OddsFormat.Ago(a)}" : string.Empty;
+                    var line = count + age;
+                    ImGui.SameLine();
+                    var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(line).X;
+                    if (offset > 0)
+                    {
+                        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
+                    }
+
+                    ImGui.TextColored(stale ? Theme.Caution : Theme.Muted, line);
+                }
+
+                // The reason, unless it only repeats the count line.
+                if (o.Reason is not ("Entry count may be out of date" or "Entry count unavailable"))
+                {
+                    ImGui.PushTextWrapPos(0);
+                    ImGui.TextColored(ToneColour(o.Tone), o.Reason);
+                    ImGui.PopTextWrapPos();
+                }
+
+                if (sort == PlotSort.Relocation && o.Relocation is { } move)
+                {
+                    ImGui.PushTextWrapPos(0);
+                    ImGui.TextColored(Theme.Faint, $"{move.Describe(plot.Size)} · costs about {Gil.Short(o.Budget.Cost)} after the refund");
+                    ImGui.PopTextWrapPos();
+                }
+            }, height: height, width: width);
+        }
+
+        // The whole card opens the details, except the star.
+        var hovered = ImGui.IsMouseHoveringRect(start, start + new Vector2(width, height)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
+        PlotMenu($"card-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
+        if (hovered && !starHovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            if (RowTooltip(o, sort, reasonShown: true) is { Length: > 0 } tip)
+            {
+                Widgets.Tooltip(tip);
+            }
+
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && o.Outlook is not null)
+            {
+                Details.Toggle(plot);
+            }
+        }
+
+        if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase) && o.Outlook is not null)
+        {
+            pendingDetails = null;
+            Details.Open(plot);
+        }
+
+        EndFocus(focused);
+    }
+
     /// <summary>Text pushed to the right edge of the current column.</summary>
     private static void RightText(string text, Vector4 colour)
     {
@@ -519,7 +718,7 @@ internal sealed partial class MainWindow
         _ => string.Empty,
     };
 
-    private static string RowTooltip(Opportunity o, PlotSort sort)
+    private static string RowTooltip(Opportunity o, PlotSort sort, bool reasonShown = false)
     {
         // Only what the row doesn't already show: no entry count or scan time, no chance, and no "low confidence" when
         // the warning icon already says it. The table has no room for the reason line, so it leads here.
@@ -530,12 +729,12 @@ internal sealed partial class MainWindow
             lines.Add($"{badge.Text}: {help}");
         }
 
-        if (o.Reason is not ("Entry count may be out of date" or "Entry count unavailable"))
+        if (!reasonShown && o.Reason is not ("Entry count may be out of date" or "Entry count unavailable"))
         {
             lines.Add(o.Reason);
         }
 
-        if (sort == PlotSort.Relocation && o.Relocation is { } move)
+        if (!reasonShown && sort == PlotSort.Relocation && o.Relocation is { } move)
         {
             lines.Add($"{move.Describe(o.Plot.Size)}, costing about {Gil.Short(o.Budget.Cost)} after the refund.");
         }

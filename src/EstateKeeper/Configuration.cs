@@ -113,6 +113,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the Watchlist on the Plots tab is folded away (no longer used: the Watchlist has its own page).</summary>
     public bool WatchlistCollapsed { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether Browse plots shows cards (two columns) instead of the compact list.</summary>
+    public bool PlotsAsCards { get; set; }
+
     /// <summary>Gets or sets the watched plots on the Compare page, up to three (null: the first three watched).</summary>
     public List<Guid>? ComparePlots { get; set; }
 
