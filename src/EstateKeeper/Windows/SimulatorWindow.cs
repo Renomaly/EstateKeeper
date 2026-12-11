@@ -153,7 +153,7 @@ internal sealed class SimulatorWindow : Window
         ImGui.SameLine(x + half + spacing);
         Figure("Additional gil required", cost is { } c ? Gil.Full(c) : "—", null, Theme.Text, half);
         ImGuiHelpers.ScaledDummy(4f);
-        Figure("Chance at reported count", total == 0 ? "—" : OddsFormat.Current(now, entriesOpen: true), total == 0 ? null : now, Theme.Text, half);
+        Figure("Chance if entries closed now", total == 0 ? "—" : OddsFormat.Current(now, entriesOpen: true), total == 0 ? null : now, Theme.Text, half);
         ImGui.SameLine(x + half + spacing);
         Figure(
             "Estimated final chance",
@@ -237,7 +237,7 @@ internal sealed class SimulatorWindow : Window
         ImGuiHelpers.ScaledDummy(2f);
         ImGui.PushTextWrapPos(0);
         ImGui.TextColored(Theme.Faint, "A what-if, not a prediction, and nothing here changes your recorded entries. Each entry needs a different eligible character (one entry per character per plot) and a deposit of the plot's price, refunded if it doesn't win. "
-            + (plot is null ? "Other players' entries are whatever you set above." : "Other players' entries come from the last reported count and the plot's expected range at the close."));
+            + (plot is null ? "Other players' entries are whatever you set above." : "Other players' entries come from the latest entry count and the plot's expected range at the close."));
         ImGui.PopTextWrapPos();
     }
 

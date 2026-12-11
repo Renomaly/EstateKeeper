@@ -236,7 +236,7 @@ internal sealed partial class MainWindow
                 if (outlook.Count.EntriesOpen)
                 {
                     Figure(0, "Estimated chance", outlook.ProjectedOddsText, outlook.ProjectedChance is null ? Theme.Text : Theme.Prediction);
-                    Figure(1, "Reported entries", reported, Theme.Text);
+                    Figure(1, "Entries", reported, Theme.Text);
                     Figure(2, "Expected entries", outlook.OthersAtClose is null ? "—" : outlook.CompetingText, Theme.Text);
                 }
                 else

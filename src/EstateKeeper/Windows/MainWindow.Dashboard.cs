@@ -328,10 +328,10 @@ internal sealed partial class MainWindow
 
             // Bids: the count, with when it was scanned in place of a label (amber when it may be out of date).
             var stale = outlook?.Freshness == Core.Prediction.CountFreshness.Stale;
-            var bids = count is { } c ? $"{c.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(c == 1 ? "bid" : "bids")}" : "—";
+            var entriesText = count is { } c ? $"{c.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(c == 1 ? "entry" : "entries")}" : "—";
             var scanned = live is null ? "Not open right now" : outlook is null ? "Count unavailable" : outlook.UpdatedText;
             Figure(0, "Deposit", Gil.Short(entry.Deposit), Theme.Text);
-            Figure(1, scanned, bids, Theme.Text, stale ? "May be out of date" : null, FontAwesomeIcon.Clock, stale ? Theme.Results : Theme.Faint);
+            Figure(1, scanned, entriesText, Theme.Text, stale ? "May be out of date" : null, FontAwesomeIcon.Clock, stale ? Theme.Results : Theme.Faint);
             if (ImGui.IsItemHovered())
             {
                 Widgets.Tooltip("Everyone's entries on this plot, yours included, as last scanned by a PaissaHouse user. The real count can be higher.");
@@ -341,7 +341,7 @@ internal sealed partial class MainWindow
             if (ImGui.IsItemHovered())
             {
                 Widgets.Tooltip(estimate
-                    ? $"Your chance when entries close, from the expected final count. With {count?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "the current"} bids it would be {outlook!.CurrentOddsText}."
+                    ? $"Your chance when entries close, from the expected final count. With {count?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "the current"} entries it would be {outlook!.CurrentOddsText}."
                     : "Your chance in the draw with the count as it stands.");
             }
         }, estimate: Widgets.CardHeightFor(line * rows));
