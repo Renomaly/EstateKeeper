@@ -69,8 +69,13 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.ChatGui.LogMessage -= OnLogMessage;
     }
 
+    // Whether this opening of the placard has been announced (PlacardRead). Reset when it closes, so reopening the same
+    // placard offers the watch card again.
+    private bool announced;
+
     private void OnPlacardClosing(AddonEvent type, AddonArgs args)
     {
+        announced = false;
         RemoveAddressEvents();
         PlacardClosed?.Invoke();
     }
@@ -191,6 +196,13 @@ internal sealed unsafe class PlacardWatcher : IDisposable
                 MakeAddressClickable(unit, last);
             }
 
+            if (!announced)
+            {
+                announced = true;
+                var w = unit->RootNode != null ? unit->RootNode->Width * unit->Scale : 0f;
+                PlacardRead?.Invoke(last, new System.Numerics.Vector2(unit->X + w + 8, unit->Y));
+            }
+
             return;
         }
 
@@ -202,6 +214,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         MakeAddressClickable(unit, Last);
 
         var width = unit->RootNode != null ? unit->RootNode->Width * unit->Scale : 0f;
+        announced = true;
         PlacardRead?.Invoke(Last, new System.Numerics.Vector2(unit->X + width + 8, unit->Y));
     }
 

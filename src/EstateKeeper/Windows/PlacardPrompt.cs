@@ -45,7 +45,8 @@ internal sealed class PlacardPrompt
 
         shown = seen.Info;
         var info = seen.Info;
-        var entries = plugin.Store.FindLive(seen.World, info.District, info.Ward, info.Plot)?.Entries;
+        // The placard's own count is the freshest; PaissaDB's is the fallback.
+        var entries = info.Participants ?? plugin.Store.FindLive(seen.World, info.District, info.Ward, info.Plot)?.Entries;
         plugin.Toasts.Add(new AlertToast(
             AlertTone.Info,
             FontAwesomeIcon.Star,
@@ -59,7 +60,7 @@ internal sealed class PlacardPrompt
             Plot = new AlertPlot(info.District, info.Ward, info.Plot, $"{HousingInfo.Name(info.District)} · {info.Size} · {Gil.Short(info.Price)}")
             {
                 Value = entries?.ToString(CultureInfo.InvariantCulture),
-                Note = entries is null ? null : entries == 1 ? "entry so far" : "entries so far",
+                Note = entries is null ? null : entries == 1 ? "entry" : "entries",
             },
             Buttons =
             [
