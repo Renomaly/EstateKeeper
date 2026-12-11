@@ -201,15 +201,18 @@ internal sealed partial class MainWindow
         if (mode == PlotsView.Comfortable)
         {
             // Said once above the cards rather than on each: the one-entry default, and what "~" means.
-            var legend = "Chances assume one entry until you enter or plan entries";
+            ImGui.TextColored(Theme.Faint, "Chances assume one entry until you enter or plan entries");
             if (shown.Any(o => o.Outlook is { Count.EntriesOpen: true } ol && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData))
             {
-                legend += " · ~ rough estimate, little data so far";
+                // The same drawn "~" as on the cards.
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Faint, " · ");
+                ImGui.SameLine(0, 0);
+                Widgets.Tilde(Theme.Faint);
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Faint, "rough estimate, little data so far");
             }
 
-            ImGui.PushTextWrapPos(0);
-            ImGui.TextColored(Theme.Faint, legend);
-            ImGui.PopTextWrapPos();
             ImGuiHelpers.ScaledDummy(2f);
 
             DrawOpportunityCards(world, shown, baseline, filter.Sort, now);
@@ -484,9 +487,9 @@ internal sealed partial class MainWindow
         var chanceColour = chanceValue is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction;
         if (shaky && chanceValue is not null)
         {
-            var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize("~" + chance).X;
+            var offset = ImGui.GetContentRegionAvail().X - Widgets.TildeWidth() - ImGui.CalcTextSize(chance).X;
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, offset));
-            ImGui.TextColored(Theme.Faint, "~");
+            Widgets.Tilde(Theme.Faint);
             ImGui.SameLine(0, 0);
             ImGui.TextColored(chanceColour, chance);
         }
@@ -736,8 +739,8 @@ internal sealed partial class MainWindow
         {
             if (rough && chance is not null)
             {
-                ImGui.TextColored(Theme.Faint, "~");
-                ImGui.SameLine(0, 1);
+                Widgets.Tilde(Theme.Faint);
+                ImGui.SameLine(0, 0);
             }
 
             ImGui.TextColored(chance is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, chance is { } c ? OddsFormat.Percent(c) : "—");
@@ -1269,7 +1272,7 @@ internal sealed partial class MainWindow
         TextAt(chanceX, y1, chance is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, chanceText);
         if (rough)
         {
-            RightAt(chanceX - scale, y1, Theme.Faint, "~");
+            Widgets.DrawTilde(new Vector2(chanceX - Widgets.TildeWidth(), y1), Theme.Faint);
         }
 
         if (projected is not null && outlook!.ProjectedChanceLow is { } low && outlook.ProjectedChanceHigh is { } high)

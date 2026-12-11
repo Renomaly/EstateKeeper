@@ -374,6 +374,40 @@ internal static class Widgets
         ImGui.Dummy(new Vector2(size, ImGui.GetTextLineHeight()));
     }
 
+    /// <summary>Width of <see cref="DrawTilde"/> for the current font, gap after it included.</summary>
+    public static float TildeWidth() => ImGui.GetTextLineHeight() * 0.62f;
+
+    /// <summary>
+    /// A "~" drawn as a wave as wide as a digit and centred on the digits' height. The game font's own "~" is tiny and
+    /// sits up high like a superscript (Renomaly, 2026-12-11). Top-left is the text line's top-left, in screen space.
+    /// </summary>
+    public static void DrawTilde(Vector2 topLeft, Vector4 colour)
+    {
+        var h = ImGui.GetTextLineHeight();
+        var width = h * 0.5f;
+        var amplitude = h * 0.075f;
+        var middle = topLeft.Y + (h * 0.54f);
+        var thickness = Math.Max(1.2f * Scale, h * 0.085f);
+        var col = ImGui.GetColorU32(colour);
+        var draw = ImGui.GetWindowDrawList();
+        const int steps = 14;
+        var previous = new Vector2(topLeft.X, middle);
+        for (var i = 1; i <= steps; i++)
+        {
+            var t = i / (float)steps;
+            var point = new Vector2(topLeft.X + (t * width), middle - (MathF.Sin(t * MathF.PI * 2) * amplitude));
+            draw.AddLine(previous, point, col, thickness);
+            previous = point;
+        }
+    }
+
+    /// <summary><see cref="DrawTilde"/> as a layout item at the cursor; follow it with SameLine(0, 0).</summary>
+    public static void Tilde(Vector4 colour)
+    {
+        DrawTilde(ImGui.GetCursorScreenPos(), colour);
+        ImGui.Dummy(new Vector2(TildeWidth(), ImGui.GetTextLineHeight()));
+    }
+
     private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? DistrictImage(ResidentialDistrict district, bool compact)
     {
         var file = district switch
