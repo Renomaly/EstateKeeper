@@ -104,12 +104,31 @@ internal sealed partial class MainWindow : Window
 
     private void DrawHeader(LotteryState state, bool compact)
     {
-        using (plugin.Fonts.Title.Push())
+        // The window's title bar already says EstateKeeper, so the header starts with the watched worlds.
+        var worlds = plugin.Configuration.WatchedWorlds;
+        var directory = plugin.Worlds;
+        var label = worlds.Count == 0
+            ? "No worlds watched. Add one in Settings."
+            : string.Join("  ·  ", worlds.Distinct(StringComparer.OrdinalIgnoreCase).Select(w => directory.DataCenterOf(w) is { Length: > 0 } dc ? $"{w} · {dc}" : w));
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, label);
+
+        // Away from the Overview, the countdown lives in the phase pill. Settings sits at the far right.
+        var phase = state.Phase == LotteryPhase.Entry ? "Entry period" : "Results period";
+        if (compact)
         {
-            ImGui.TextColored(Theme.Text, "EstateKeeper");
+            phase += $" · {AlertMessages.Countdown(state.Remaining)} left";
         }
 
-        Widgets.SameLineRight(ImGui.GetFrameHeight());
+        Widgets.SameLineRight(Widgets.PillWidth(phase) + ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight());
+        Widgets.Pill(phase, Theme.PhaseColor(state.Phase));
+        var closes = $"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}";
+        if (ClickLastItem((compact ? closes + "\n\n" : string.Empty) + "Click to open the schedule."))
+        {
+            Navigate(NavTarget.Open(MainTab.Schedule));
+        }
+
+        ImGui.SameLine();
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         if (Widgets.IconButton("##settings", FontAwesomeIcon.Cog))
         {
@@ -120,28 +139,6 @@ internal sealed partial class MainWindow : Window
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip("Settings");
-        }
-
-        var worlds = plugin.Configuration.WatchedWorlds;
-        var directory = plugin.Worlds;
-        var label = worlds.Count == 0
-            ? "No worlds watched. Add one in Settings."
-            : string.Join("  ·  ", worlds.Distinct(StringComparer.OrdinalIgnoreCase).Select(w => directory.DataCenterOf(w) is { Length: > 0 } dc ? $"{w} · {dc}" : w));
-        ImGui.TextColored(Theme.Muted, label);
-
-        // Away from the Overview, the countdown lives in the phase pill.
-        var phase = state.Phase == LotteryPhase.Entry ? "Entry period" : "Results period";
-        if (compact)
-        {
-            phase += $" · {AlertMessages.Countdown(state.Remaining)} left";
-        }
-
-        Widgets.SameLineRight(Widgets.PillWidth(phase));
-        Widgets.Pill(phase, Theme.PhaseColor(state.Phase));
-        var closes = $"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}";
-        if (ClickLastItem((compact ? closes + "\n\n" : string.Empty) + "Click to open the schedule."))
-        {
-            Navigate(NavTarget.Open(MainTab.Schedule));
         }
     }
 
