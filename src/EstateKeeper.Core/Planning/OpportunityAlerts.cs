@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Core.Planning;
@@ -77,6 +78,9 @@ public sealed record OpportunityAlert(OpportunityAlertKind Kind, Guid WatchId, s
 /// </summary>
 public static class OpportunityAlerts
 {
+    /// <summary>How long before entries close favourable alerts start.</summary>
+    public static readonly TimeSpan LastDay = TimeSpan.FromDays(1);
+
     /// <summary>Shortest gap between two alerts about the same plot.</summary>
     public static readonly TimeSpan PlotCooldown = TimeSpan.FromHours(6);
 
@@ -121,6 +125,8 @@ public static class OpportunityAlerts
         var list = watched.ToList();
         var ids = list.Select(w => w.Watch.Id).ToHashSet();
         states.RemoveAll(s => !ids.Contains(s.WatchId));
+        // The last day of the entry period, when favourable alerts may go out.
+        var lastDay = now >= cycleStart + LotteryRules.Default.EntryLength - LastDay;
         var sentThisCycle = states.Where(s => s.CycleStart == cycleStart).Sum(s => s.Shown);
         var alerts = new List<OpportunityAlert>();
         var suggested = new HashSet<LiveKey>();
@@ -152,7 +158,7 @@ public static class OpportunityAlerts
                 continue;
             }
 
-            var candidate = Next(watch, opportunity!, state, market, choices, suggested);
+            var candidate = Next(watch, opportunity!, state, market, choices, suggested, lastDay);
             if (!state.SeenOpen)
             {
                 state.SeenOpen = true;
@@ -192,7 +198,7 @@ public static class OpportunityAlerts
     }
 
     /// <summary>Picks the most important alert for a watched plot right now, or null.</summary>
-    private static OpportunityAlert? Next(WatchedPlot watch, Opportunity o, OpportunityAlertState state, IReadOnlyList<Opportunity> market, OpportunityAlertChoices choices, HashSet<LiveKey> suggested)
+    private static OpportunityAlert? Next(WatchedPlot watch, Opportunity o, OpportunityAlertState state, IReadOnlyList<Opportunity> market, OpportunityAlertChoices choices, HashSet<LiveKey> suggested, bool lastDay)
     {
         var name = $"{watch.Label}, {watch.World}";
         if (choices.NowOpen && !state.SeenOpen && !state.Sent.Contains(OpportunityAlertKind.NowOpen))
@@ -206,7 +212,8 @@ public static class OpportunityAlerts
             return null;
         }
 
-        if (choices.Favourable && o.StrongOpportunity && !state.Sent.Contains(OpportunityAlertKind.Favourable))
+        // Only on the last day of entries (Renomaly, 2026-12-11): earlier counts are too young for "favourable" to mean much.
+        if (choices.Favourable && lastDay && o.StrongOpportunity && !state.Sent.Contains(OpportunityAlertKind.Favourable))
         {
             return new(OpportunityAlertKind.Favourable, watch.Id, "Favourable opportunity", $"{name} looks favourable: {o.Reason.ToLowerInvariant()}. {Summary(o)}");
         }
