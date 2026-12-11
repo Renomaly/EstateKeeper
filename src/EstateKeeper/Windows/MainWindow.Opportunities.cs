@@ -345,7 +345,7 @@ internal sealed partial class MainWindow
 
         // The whole row is one clickable selectable; the star on the right still takes its own clicks.
         var selected = focused || (o.Outlook is not null && Details.Shows(plot));
-        var clicked = ImGui.Selectable($"##plot-row-{key}", selected, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowOverlap, new Vector2(0, rowHeight));
+        var clicked = ImGui.Selectable($"##plot-row-{key}", selected, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowItemOverlap, new Vector2(0, rowHeight));
         var hovered = ImGui.IsItemHovered();
         PlotMenu($"opp-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
         ImGui.SameLine(0, 0);
