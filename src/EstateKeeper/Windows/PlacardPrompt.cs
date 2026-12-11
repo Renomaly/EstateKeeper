@@ -53,6 +53,16 @@ internal sealed class PlacardPrompt : Window
         ImGui.TextColored(Theme.Text, "Add this plot to your watchlist?");
         ImGuiHelpers.ScaledDummy(2f);
         ImGui.TextColored(Theme.Text, info.Label);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip("Click to copy the address.");
+        }
+
+        if (ImGui.IsItemClicked())
+        {
+            ImGui.SetClipboardText(TravelAddress.Copyable(seen.World, info.District, info.Ward, info.Plot));
+        }
         ImGui.TextColored(Theme.Muted, $"{seen.World} · {info.Size} · {Gil.Full(info.Price)}");
         ImGuiHelpers.ScaledDummy(4f);
 
