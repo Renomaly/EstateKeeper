@@ -69,6 +69,7 @@ internal sealed class EstateStore : IDisposable
         Data.LiveWorlds ??= [];
         Estates = new EstateBook(Data.Estates ??= [], Data.DemolitionPauses ??= []);
         Data.PlotFilter ??= new PlotFilter();
+        Data.PlotPresets ??= [];
         Data.Gil ??= [];
         Data.Budgets ??= [];
         Data.Wishlist ??= [];

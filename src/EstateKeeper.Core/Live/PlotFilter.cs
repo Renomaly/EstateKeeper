@@ -73,6 +73,57 @@ public sealed class PlotFilter
     /// <summary>Gets or sets how the browser orders plots.</summary>
     public PlotSort Sort { get; set; }
 
+    /// <summary>Gets a value indicating whether anything narrows the list (the sort order doesn't count).</summary>
+    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || Buyer != BuyerFilter.Any || !EnterableOnly;
+
+    /// <summary>Gets how many of the options behind the Filters button are in use.</summary>
+    public int ExtraFilterCount => (MaxPrice > 0 ? 1 : 0) + (EnterableOnly ? 0 : 1);
+
+    /// <summary>Gets a copy that can be changed without touching this one.</summary>
+    public PlotFilter Clone() => new()
+    {
+        Districts = [.. Districts],
+        Sizes = [.. Sizes],
+        MaxPrice = MaxPrice,
+        Buyer = Buyer,
+        EnterableOnly = EnterableOnly,
+        Sort = Sort,
+    };
+
+    /// <summary>Copies every setting, sort included, from another filter.</summary>
+    public void CopyFrom(PlotFilter other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        Districts = [.. other.Districts];
+        Sizes = [.. other.Sizes];
+        MaxPrice = other.MaxPrice;
+        Buyer = other.Buyer;
+        EnterableOnly = other.EnterableOnly;
+        Sort = other.Sort;
+    }
+
+    /// <summary>Clears every filter and keeps the sort order.</summary>
+    public void Reset()
+    {
+        Districts = [];
+        Sizes = [];
+        MaxPrice = 0;
+        Buyer = BuyerFilter.Any;
+        EnterableOnly = true;
+    }
+
+    /// <summary>Says whether another filter shows the same plots in the same order (list order doesn't matter).</summary>
+    public bool SameAs(PlotFilter other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Districts.ToHashSet().SetEquals(other.Districts)
+            && Sizes.ToHashSet().SetEquals(other.Sizes)
+            && MaxPrice == other.MaxPrice
+            && Buyer == other.Buyer
+            && EnterableOnly == other.EnterableOnly
+            && Sort == other.Sort;
+    }
+
     /// <summary>Orders plots by <see cref="Sort"/>.</summary>
     public IEnumerable<LivePlot> Order(IEnumerable<LivePlot> plots)
     {

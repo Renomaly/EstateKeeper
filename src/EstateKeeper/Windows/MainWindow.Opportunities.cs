@@ -19,7 +19,7 @@ namespace EstateKeeper.Windows;
 internal sealed partial class MainWindow
 {
     private readonly Dictionary<string, (DateTimeOffset At, DateTimeOffset Fetched, IReadOnlyList<Opportunity> List)> opportunityCache = new(StringComparer.OrdinalIgnoreCase);
-    private bool showPlotFilter;
+    private string plotSearchText = string.Empty;
     private bool plotsWorldTabSynced;
 
     // The Plots tab's page: 0 Browse plots, 1 Watchlist, 2 Compare. Navigation sets the pending page for one frame.
@@ -61,217 +61,160 @@ internal sealed partial class MainWindow
     {
         var filter = plugin.Store.Data.PlotFilter;
         var worlds = plugin.Configuration.WatchedWorlds;
-
-        // The filter summary line, like "FC · Medium · Best projected odds". Click it to change the filter.
-        using (ImRaii.PushFont(UiBuilder.IconFont))
+        if (worlds.Count == 0)
         {
-            ImGui.TextColored(showPlotFilter ? Theme.Accent : Theme.Muted, FontAwesomeIcon.Filter.ToIconString());
+            Widgets.Hint("No worlds watched. Add one in Settings to browse its plots.");
+            return;
         }
 
-        var clicked = ImGui.IsItemClicked();
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Muted, Opportunities.FilterSummary(filter));
-        clicked |= ImGui.IsItemClicked();
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip((showPlotFilter ? "Hide" : "Change") + " filters and sorting.\n\n" + Opportunities.SortHelp(filter.Sort));
-        }
-
-        if (clicked)
-        {
-            showPlotFilter = !showPlotFilter;
-        }
-
-        // Table, List or Split, on the right of the filter line. The last pick is remembered.
-        var modes = new (PlotsView View, string Label, string Tip)[]
-        {
-            (PlotsView.Table, "Table", "Compact table: the most plots at a glance."),
-            (PlotsView.Comfortable, "List", "Comfortable list: plot cards, two per row."),
-            (PlotsView.Split, "Split", "Split view: the plot list with the selected plot's details beside it. Needs a wider window; narrower ones show the table."),
-        };
-        var toggleWidth = modes.Sum(m => ImGui.CalcTextSize(m.Label).X + (ImGui.GetStyle().FramePadding.X * 2)) + (ImGui.GetStyle().ItemSpacing.X * (modes.Length - 1));
-        Widgets.SameLineRight(toggleWidth);
-        var view = CurrentPlotsView;
-        for (var m = 0; m < modes.Length; m++)
-        {
-            if (m > 0)
-            {
-                ImGui.SameLine();
-            }
-
-            if (Chip($"{modes[m].Label}##plots-view-{m}", view == modes[m].View) && view != modes[m].View)
-            {
-                plugin.Configuration.PlotsView = modes[m].View;
-                plugin.SaveConfiguration();
-            }
-
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(modes[m].Tip);
-            }
-        }
-
-        ImGuiHelpers.ScaledDummy(2f);
-        if (DrawQuickFilters(filter))
-        {
-            plugin.Store.Save();
-        }
-
-        if (showPlotFilter)
-        {
-            ImGuiHelpers.ScaledDummy(2f);
-            DrawGoalShortcuts(filter);
-            if (DrawPlotFilter(filter))
-            {
-                plugin.Store.Save();
-            }
-        }
-
-        ImGuiHelpers.ScaledDummy(4f);
-        DrawEntriesClosedNotice(now);
+        var search = PlotSearch.Parse(plotSearchText);
+        bool Shows(LivePlot plot) => filter.Matches(plot) && search.Matches(plot);
 
         // One watched world at a time: a tab per world when there are several.
-        var shownWorlds = worlds;
+        var world = worlds.FirstOrDefault(w => w.Equals(plugin.Configuration.PlotsWorld, StringComparison.OrdinalIgnoreCase)) ?? worlds[0];
         if (worlds.Count > 1)
         {
-            var selected = worlds.FirstOrDefault(w => w.Equals(plugin.Configuration.PlotsWorld, StringComparison.OrdinalIgnoreCase)) ?? worlds[0];
-            using (var bar = ImRaii.TabBar("##plots-worlds"))
+            using var bar = ImRaii.TabBar("##plots-worlds");
+            if (bar)
             {
-                if (bar)
+                var chosen = world;
+                foreach (var tabWorld in worlds)
                 {
-                    var chosen = selected;
-                    foreach (var world in worlds)
+                    var count = plugin.Store.LiveWorld(tabWorld) is not null ? OpportunitiesOf(tabWorld, now).Count(o => Shows(o.Plot)) : 0;
+                    // The saved world is selected once when the tab first draws; after that ImGui keeps the choice.
+                    var flags = !plotsWorldTabSynced && tabWorld.Equals(world, StringComparison.OrdinalIgnoreCase) ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                    if (ImGui.BeginTabItem($"{tabWorld} ({count})##plots-world-{tabWorld}", flags))
                     {
-                        var count = plugin.Store.LiveWorld(world) is not null ? OpportunitiesOf(world, now).Count(o => filter.Matches(o.Plot)) : 0;
-                        // The saved world is selected once when the tab first draws; after that ImGui keeps the choice.
-                        var flags = !plotsWorldTabSynced && world.Equals(selected, StringComparison.OrdinalIgnoreCase) ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                        if (ImGui.BeginTabItem($"{world} ({count})##plots-world-{world}", flags))
-                        {
-                            chosen = world;
-                            ImGui.EndTabItem();
-                        }
-                    }
-
-                    var syncing = !plotsWorldTabSynced;
-                    plotsWorldTabSynced = true;
-                    if (!syncing && !chosen.Equals(selected, StringComparison.OrdinalIgnoreCase))
-                    {
-                        selected = chosen;
-                        plugin.Configuration.PlotsWorld = chosen;
-                        plugin.SaveConfiguration();
+                        chosen = tabWorld;
+                        ImGui.EndTabItem();
                     }
                 }
-            }
 
-            shownWorlds = [selected];
+                var syncing = !plotsWorldTabSynced;
+                plotsWorldTabSynced = true;
+                if (!syncing && !chosen.Equals(world, StringComparison.OrdinalIgnoreCase))
+                {
+                    world = chosen;
+                    plugin.Configuration.PlotsWorld = chosen;
+                    plugin.SaveConfiguration();
+                }
+            }
         }
 
-        var any = false;
-        foreach (var world in shownWorlds)
-        {
-            var data = plugin.Store.LiveWorld(world);
-            if (data is null)
-            {
-                Widgets.Hint($"{world}: waiting for PaissaDB…");
-                continue;
-            }
+        var data = plugin.Store.LiveWorld(world);
 
-            viewedBaseline.TryGetValue(world, out var baseline);
-            var all = OpportunitiesOf(world, now);
-            var matching = all.Where(o => filter.Matches(o.Plot)).ToList();
-            var cantBuy = matching.Count(o => o.Eligibility.Status == EligibilityStatus.Ineligible);
-            var overBudget = filter.Sort == PlotSort.BestOddsInBudget ? matching.Count(o => o.Budget.Fits == false && o.Eligibility.Status != EligibilityStatus.Ineligible) : 0;
-            var shown = Opportunities.Order(
+        // The Title font (Trump Gothic) has no middle dot, so headings use plain words.
+        using (plugin.Fonts.Title.Push())
+        {
+            ImGui.TextColored(Theme.Text, $"Housing opportunities on {world}");
+        }
+
+        DrawConnectionStatus();
+        ImGuiHelpers.ScaledDummy(2f);
+
+        List<Opportunity> matching = [];
+        List<Opportunity> shown = [];
+        void Build()
+        {
+            search = PlotSearch.Parse(plotSearchText);
+            matching = data is null ? [] : OpportunitiesOf(world, now).Where(o => Shows(o.Plot)).ToList();
+            shown = Opportunities.Order(
                     matching.Where(o => (showUnbuyable || o.Eligibility.Status != EligibilityStatus.Ineligible) && (filter.Sort != PlotSort.BestOddsInBudget || o.Budget.Fits != false)),
                     filter.Sort)
                 .ToList();
-
-            // The Title font (Trump Gothic) has no middle dot, so headings use plain words.
-            using (plugin.Fonts.Title.Push())
-            {
-                ImGui.TextColored(Theme.Text, $"Housing opportunities on {world}");
-            }
-
-            DrawConnectionStatus();
-
-            ImGui.TextColored(Theme.Faint, $"{shown.Count} of {data.Plots.Count} open plots · ranked by {Opportunities.SortName(filter.Sort).ToLowerInvariant()} · last change {AlertMessages.Ago(now - data.FetchedAt)}");
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(Opportunities.SortHelp(filter.Sort) + "\n\nClick a plot for details. "
-                    + (LifestreamTravel.IsAvailable ? "Right-click to travel there." : "Right-click to copy its address."));
-            }
-
-            if (filter.Sort == PlotSort.Relocation && !shown.Any(o => o.Relocation is not null))
-            {
-                Widgets.Hint("No relocation targets. Set a housing goal to replace one of your houses (Planner > Goals & budgets), or add a relocation plan.");
-            }
-
-            ImGuiHelpers.ScaledDummy(2f);
-            void Footer()
-            {
-                if (cantBuy > 0)
-                {
-                    ImGui.TextColored(Theme.Faint, $"{cantBuy} {(cantBuy == 1 ? "plot" : "plots")} {(showUnbuyable ? "shown that" : "hidden:")} your characters can't buy.");
-                    ImGui.SameLine();
-                    if (ImGui.SmallButton((showUnbuyable ? "Hide" : "Show") + "##unbuyable-" + world))
-                    {
-                        showUnbuyable = !showUnbuyable;
-                    }
-                }
-
-                if (overBudget > 0)
-                {
-                    ImGui.TextColored(Theme.Faint, $"{overBudget} over your budget hidden. Pick another sort to see them.");
-                }
-            }
-
-            if (shown.Count > 0)
-            {
-                any = true;
-
-                // One district: name it once as a heading and leave it off the rows. Several: each row keeps it,
-                // so a list sorted by chance still says where each plot is.
-                var districts = shown.Select(o => o.Plot.District).Distinct().ToList();
-                listDistrict = districts.Count == 1 ? districts[0] : null;
-                var mode = CurrentPlotsView;
-                if (listDistrict is { } only && mode != PlotsView.Comfortable)
-                {
-                    ImGuiHelpers.ScaledDummy(2f);
-                    Widgets.DistrictIcon(only);
-                    ImGui.SameLine();
-                    ImGui.TextColored(Theme.Text, HousingInfo.Name(only));
-                    ImGui.SameLine();
-                    ImGui.TextColored(Theme.Faint, $"{shown.Count} {(shown.Count == 1 ? "plot" : "plots")}");
-                    ImGuiHelpers.ScaledDummy(2f);
-                }
-
-                if (mode == PlotsView.Comfortable)
-                {
-                    DrawOpportunityCards(world, shown, baseline, filter.Sort, now);
-                }
-                else if (mode == PlotsView.Split && ImGui.GetContentRegionAvail().X >= SplitMinWidth * ImGuiHelpers.GlobalScale)
-                {
-                    // Split view with room to spare: the list on the left, the selected plot's details beside it.
-                    // A narrow window falls back to the table.
-                    DrawPlotSplit(world, shown, baseline, now, Footer);
-                    continue;
-                }
-                else
-                {
-                    DrawOpportunityTable(world, shown, baseline, filter.Sort, now);
-                }
-            }
-
-            Footer();
-
-            ImGuiHelpers.ScaledDummy(6f);
         }
 
-        if (!any && worlds.Count > 0)
+        Build();
+
+        // The toolbar stays put; only the results below it scroll.
+        if (DrawPlotsToolbar(filter, search, shown.Count, data, now))
         {
-            Widgets.Hint("No open plots match your filter right now.");
+            plugin.Store.Save();
+            Build();
         }
+
+        ImGuiHelpers.ScaledDummy(2f);
+        using var results = ImRaii.Child("##plots-results", new Vector2(-1, -1), false);
+        if (!results)
+        {
+            return;
+        }
+
+        DrawEntriesClosedNotice(now);
+        if (data is null)
+        {
+            Widgets.Hint($"{world}: waiting for PaissaDB…");
+            return;
+        }
+
+        viewedBaseline.TryGetValue(world, out var baseline);
+        var cantBuy = matching.Count(o => o.Eligibility.Status == EligibilityStatus.Ineligible);
+        var overBudget = filter.Sort == PlotSort.BestOddsInBudget ? matching.Count(o => o.Budget.Fits == false && o.Eligibility.Status != EligibilityStatus.Ineligible) : 0;
+
+        if (filter.Sort == PlotSort.Relocation && !shown.Any(o => o.Relocation is not null))
+        {
+            Widgets.Hint("No relocation targets. Set a housing goal to replace one of your houses (Planner > Goals & budgets), or add a relocation plan.");
+        }
+
+        void Footer()
+        {
+            if (cantBuy > 0)
+            {
+                ImGui.TextColored(Theme.Faint, $"{cantBuy} {(cantBuy == 1 ? "plot" : "plots")} {(showUnbuyable ? "shown that" : "hidden:")} your characters can't buy.");
+                ImGui.SameLine();
+                if (ImGui.SmallButton((showUnbuyable ? "Hide" : "Show") + "##unbuyable-" + world))
+                {
+                    showUnbuyable = !showUnbuyable;
+                }
+            }
+
+            if (overBudget > 0)
+            {
+                ImGui.TextColored(Theme.Faint, $"{overBudget} over your budget hidden. Pick another sort to see them.");
+            }
+        }
+
+        if (shown.Count == 0)
+        {
+            Widgets.Hint(search.IsEmpty ? "No open plots match your filters right now." : $"No open plots match \"{search.Text}\". Try a ward or plot number, like 11 or W11 P26.");
+            Footer();
+            return;
+        }
+
+        // One district: name it once as a heading and leave it off the rows. Several: each row keeps it,
+        // so a list sorted by chance still says where each plot is.
+        var districts = shown.Select(o => o.Plot.District).Distinct().ToList();
+        listDistrict = districts.Count == 1 ? districts[0] : null;
+        var mode = CurrentPlotsView;
+        if (listDistrict is { } only && mode != PlotsView.Comfortable)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            Widgets.DistrictIcon(only);
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Text, HousingInfo.Name(only));
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Faint, $"{shown.Count} {(shown.Count == 1 ? "plot" : "plots")}");
+            ImGuiHelpers.ScaledDummy(2f);
+        }
+
+        if (mode == PlotsView.Comfortable)
+        {
+            DrawOpportunityCards(world, shown, baseline, filter.Sort, now);
+        }
+        else if (mode == PlotsView.Split && ImGui.GetContentRegionAvail().X >= SplitMinWidth * ImGuiHelpers.GlobalScale)
+        {
+            // Split view with room to spare: the list on the left, the selected plot's details beside it.
+            // A narrow window falls back to the table.
+            DrawPlotSplit(world, shown, baseline, now, Footer);
+            return;
+        }
+        else
+        {
+            DrawOpportunityTable(world, shown, baseline, filter.Sort, now);
+        }
+
+        Footer();
+        ImGuiHelpers.ScaledDummy(6f);
     }
 
     /// <summary>"Connected" (or Connecting… / Not connected) at the right of the heading, so a quiet list is explained.</summary>
@@ -316,33 +259,6 @@ internal sealed partial class MainWindow
         var opens = cycle.EndsAt;
         Widgets.Hint($"Entries are closed. They reopen in {AlertMessages.Duration(opens - now)} ({opens.ToLocalTime():ddd d MMM, h:mm tt}). Plots below are in their results period.");
         ImGuiHelpers.ScaledDummy(2f);
-    }
-
-    /// <summary>"Show plots for" buttons: housing goals already say what the player is after.</summary>
-    private void DrawGoalShortcuts(PlotFilter filter)
-    {
-        var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse && g.IsActive).ToList();
-        if (goals.Count == 0)
-        {
-            return;
-        }
-
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Show plots for:");
-        foreach (var goal in goals)
-        {
-            ImGui.SameLine();
-            if (ImGui.SmallButton($"{goal.Name}##goal-filter-{goal.Id}"))
-            {
-                HousingGoals.Apply(goal, filter);
-                plugin.Store.Save();
-            }
-
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip($"{goal.Size} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
-            }
-        }
     }
 
     private static Vector4 ToneColour(OpportunityTone tone) => tone switch
