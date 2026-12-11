@@ -583,9 +583,10 @@ internal sealed partial class MainWindow
 
             // See where it is: the game's map with a flag on the plot.
             ImGuiHelpers.ScaledDummy(2f);
-            if (ImGui.Button($"Show on map##map-{key}", new Vector2(-1, 0)))
+            var mapLabel = PlotMap.IsShowing(live.District, live.Plot) ? "Close map" : "Show on map";
+            if (ImGui.Button($"{mapLabel}##map-{key}", new Vector2(-1, 0)))
             {
-                PlotMap.Open(live.District, live.Plot);
+                PlotMap.Toggle(live.District, live.Plot);
             }
 
             // Travel there with Lifestream, when it's installed.

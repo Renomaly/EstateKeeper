@@ -984,16 +984,30 @@ internal sealed partial class MainWindow
             }
         }
 
+        // Map toggles (Renomaly, 2026-12-11): accent while the map shows this plot, and a second click closes it.
         Next(FontAwesomeIcon.MapMarkedAlt, "Map");
+        var mapShown = PlotMap.IsShowing(plot.District, plot.Plot);
+        if (mapShown)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
+        }
+
         if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.MapMarkedAlt, $"Map##card-map-{key}"))
         {
-            PlotMap.Open(plot.District, plot.Plot);
+            PlotMap.Toggle(plot.District, plot.Plot);
+        }
+
+        if (mapShown)
+        {
+            ImGui.PopStyleColor(3);
         }
 
         hovered |= ImGui.IsItemHovered();
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip("Open the game's map of the district with a flag on this plot.");
+            Widgets.Tooltip(mapShown ? "Close the map." : "Open the game's map of the district with a flag on this plot.");
         }
 
         if (LifestreamTravel.IsAvailable)
