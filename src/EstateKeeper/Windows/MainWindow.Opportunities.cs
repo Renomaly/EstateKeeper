@@ -958,7 +958,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Below this width, Split view keeps the table and opens details in their own window.</summary>
-    private const float SplitMinWidth = 680f;
+    private const float SplitMinWidth = 760f;
 
     // The plot selected in Split view, by its key.
     private string? selectedPlot;
@@ -987,7 +987,7 @@ internal sealed partial class MainWindow
         }
 
         var height = Math.Max(ImGui.GetContentRegionAvail().Y, 360 * scale);
-        var listWidth = Math.Clamp(ImGui.GetContentRegionAvail().X * 0.38f, 230 * scale, 320 * scale);
+        var listWidth = Math.Clamp(ImGui.GetContentRegionAvail().X * 0.45f, ImGui.GetFontSize() * 26, ImGui.GetContentRegionAvail().X * 0.6f);
         using (var list = ImRaii.Child($"##plots-split-list-{world}", new Vector2(listWidth, height), false))
         {
             if (list)
@@ -1071,99 +1071,127 @@ internal sealed partial class MainWindow
     /// </summary>
     private bool DrawSplitRow(Opportunity o, bool selected, bool isNew, DateTimeOffset now)
     {
+        // Renomaly's approved concept (2026-12-11): two lines in three fixed columns, so a glance down the list reads
+        // entries and scan age in one column and the chance in the next.
         var plot = o.Plot;
         var key = PlotKey(plot);
         var scale = ImGuiHelpers.GlobalScale;
-        var pad = new Vector2(8, 6) * scale;
-        var line = ImGui.GetTextLineHeightWithSpacing();
+        var font = ImGui.GetFontSize();
+        var pad = new Vector2(10, 7) * scale;
+        var line = ImGui.GetTextLineHeight() + (3 * scale);
         var width = ImGui.GetContentRegionAvail().X;
-        var size = new Vector2(width, (line * 2) + (pad.Y * 2) - ImGui.GetStyle().ItemSpacing.Y);
+        var size = new Vector2(width, (line * 2) + (pad.Y * 2));
         var start = ImGui.GetCursorScreenPos();
         var focused = BeginFocus(key);
 
-        // The selectable takes the clicks; the card behind it and the text over it are drawn by hand.
+        // The selectable takes the clicks; the row behind it and the text over it are drawn by hand.
         ImGui.PushStyleColor(ImGuiCol.Header, new Vector4(0, 0, 0, 0));
         ImGui.PushStyleColor(ImGuiCol.HeaderHovered, new Vector4(0, 0, 0, 0));
         ImGui.PushStyleColor(ImGuiCol.HeaderActive, new Vector4(0, 0, 0, 0));
-        var clicked = ImGui.Selectable($"##split-row-{key}", selected, ImGuiSelectableFlags.None, size);
+        var clicked = ImGui.Selectable($"##split-row-{key}", selected, ImGuiSelectableFlags.AllowItemOverlap, size);
         ImGui.PopStyleColor(3);
         var hovered = ImGui.IsItemHovered();
         PlotMenu($"split-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
         var after = ImGui.GetCursorPos();
 
         var draw = ImGui.GetWindowDrawList();
-        var background = selected ? Theme.Surface3 : hovered ? Theme.Surface2 : Theme.Surface;
+        var background = selected ? Theme.Surface2 : hovered ? Theme.Surface2 : Theme.Surface;
         draw.AddRectFilled(start, start + size, ImGui.GetColorU32(background), 6 * scale);
         if (selected)
         {
-            draw.AddRect(start, start + size, ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.6f)), 6 * scale);
+            draw.AddRectFilled(start, start + new Vector2(3 * scale, size.Y), ImGui.GetColorU32(Theme.Accent), 2 * scale);
         }
 
         var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
         using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, dim ? 0.55f : 1f);
         var outlook = o.Outlook;
 
-        // Line 1: where (icon and district only when the list mixes districts), the tag if it fits; chance on the right.
-        var chance = !plot.IsLottery ? "FCFS"
-            : outlook?.ProjectedChance is { } c && outlook.Count.EntriesOpen ? OddsFormat.Percent(c)
-            : outlook?.CurrentChance is { } current ? OddsFormat.Percent(current)
-            : "—";
+        // Fixed columns, in font sizes: chance on the right, entries and scan age before it, the plot on the left.
         var right = start.X + width - pad.X;
-        var chanceWidth = ImGui.CalcTextSize(chance).X;
-        ImGui.SetCursorScreenPos(start + pad);
-        if (listDistrict is null)
+        var chanceRight = right;
+        var entriesRight = right - (font * 6.6f);
+        var y1 = start.Y + pad.Y;
+        var y2 = y1 + line;
+        void TextAt(float x, float y, Vector4 colour, string text) => draw.AddText(new Vector2(x, y), ImGui.GetColorU32(colour), text);
+        void RightAt(float x, float y, Vector4 colour, string text) => TextAt(x - ImGui.CalcTextSize(text).X, y, colour, text);
+
+        // Left: district icon, "Ward 11 · Plot 26" and the tag; then district (when the list mixes them), size, price.
+        var iconSize = 24 * scale;
+        ImGui.SetCursorScreenPos(new Vector2(start.X + pad.X, start.Y + ((size.Y - iconSize) / 2)));
+        Widgets.DistrictIcon(plot.District);
+        var x = start.X + pad.X + iconSize + (8 * scale);
+        var leftLimit = entriesRight - (font * 6.2f);
+        var name = $"Ward {plot.Ward} · Plot {plot.Plot}";
+        TextAt(x, y1, Theme.Text, name);
+        if (TagOf(o) is { } tag)
         {
-            Widgets.DistrictIcon(plot.District);
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal));
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Muted, $"W{plot.Ward} · P{plot.Plot}");
+            var tagX = x + ImGui.CalcTextSize(name).X + (8 * scale);
+            var icon = TagIcon(tag.Kind).ToIconString();
+            float iconWidth;
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                iconWidth = ImGui.CalcTextSize(icon).X;
+            }
+
+            // Only when it fits before the entries column; the hover names it otherwise.
+            if (tagX + iconWidth + (4 * scale) + ImGui.CalcTextSize(tag.Text).X < leftLimit)
+            {
+                ImGui.SetCursorScreenPos(new Vector2(tagX, y1));
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    ImGui.TextColored(TagColour(tag), icon);
+                }
+
+                TextAt(tagX + iconWidth + (4 * scale), y1, TagColour(tag), tag.Text);
+            }
+        }
+
+        var where = (listDistrict is null ? HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal) + " · " : string.Empty)
+            + $"{plot.Size} · {Gil.Short(plot.Price)}";
+        TextAt(x, y2, Theme.Muted, where);
+
+        // Middle: "8 entries" (the number bright), then the scan age with the back-arrow clock.
+        if (!plot.IsLottery)
+        {
+            RightAt(entriesRight, y1, Theme.Muted, "First come");
+            RightAt(entriesRight, y2, Theme.Faint, "No lottery");
+        }
+        else if (outlook?.Count.Reported is { } n)
+        {
+            var word = n == 1 ? " entry" : " entries";
+            var number = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var wordX = entriesRight - ImGui.CalcTextSize(word).X;
+            TextAt(wordX, y1, Theme.Muted, word);
+            RightAt(wordX, y1, Theme.Text, number);
+            if (outlook.CountAge is { } a)
+            {
+                var age = ShortAge(a);
+                var colour = a > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
+                ImGui.SetCursorScreenPos(new Vector2(entriesRight - ClockAgeWidth(age), y2));
+                ClockAge(age, colour);
+            }
         }
         else
         {
-            ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
+            RightAt(entriesRight, y1, Theme.Faint, "No count yet");
+            RightAt(entriesRight, y2, Theme.Faint, "Not scanned");
         }
 
-        var tag = TagOf(o) is { } splitTag ? (splitTag.Text, TagColour(splitTag)) : ((string, Vector4)?)null;
-        if (tag is { } t)
+        // Right: the estimated chance (a faint ~ when rough), then its likely range.
+        var projected = outlook is { Count.EntriesOpen: true } ? outlook.ProjectedChance : null;
+        var chance = !plot.IsLottery ? null : projected ?? outlook?.CurrentChance;
+        var chanceText = chance is { } c ? OddsFormat.Percent(c) : "—";
+        var rough = chance is not null && outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+        var chanceX = chanceRight - ImGui.CalcTextSize(chanceText).X;
+        TextAt(chanceX, y1, chance is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, chanceText);
+        if (rough)
         {
-            ImGui.SameLine();
-            if (ImGui.GetCursorScreenPos().X + ImGui.CalcTextSize(t.Item1).X + (8 * scale) < right - chanceWidth)
-            {
-                ImGui.TextColored(t.Item2, t.Item1);
-            }
-            else
-            {
-                ImGui.NewLine();
-            }
+            RightAt(chanceX - scale, y1, Theme.Faint, "~");
         }
 
-        draw.AddText(new Vector2(right - chanceWidth, start.Y + pad.Y), ImGui.GetColorU32(!plot.IsLottery || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction), chance);
-
-        // Line 2: size, price and the entry count; the count's scan age on the right.
-        var size3 = plot.Size switch { PlotSize.Small => "S", PlotSize.Medium => "M", _ => "L" };
-        var y2 = start.Y + pad.Y + line;
-        var x = start.X + pad.X;
-        var basics = $"{size3} · {Gil.Short(plot.Price)}" + (plot.IsLottery ? " · " : string.Empty);
-        draw.AddText(new Vector2(x, y2), ImGui.GetColorU32(Theme.Muted), basics);
-        if (plot.IsLottery)
+        if (projected is not null && outlook!.ProjectedChanceLow is { } low && outlook.ProjectedChanceHigh is { } high)
         {
-            x += ImGui.CalcTextSize(basics).X;
-            var entries = outlook?.Count.Reported is { } n ? $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")}" : "no count yet";
-            draw.AddText(new Vector2(x, y2), ImGui.GetColorU32(outlook?.Count.Reported is null ? Theme.Faint : Theme.Text), entries);
-        }
-
-        var (age, ageColour) = plot.IsLottery && outlook?.CountAge is { } a && outlook.Count.Reported is not null
-            ? (ShortAge(a), a > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Faint)
-            : ("—", Theme.Faint);
-        ImGui.SetCursorScreenPos(new Vector2(right - (age == "—" ? ImGui.CalcTextSize(age).X : ClockAgeWidth(age)), y2));
-        if (age == "—")
-        {
-            ImGui.TextColored(ageColour, age);
-        }
-        else
-        {
-            ClockAge(age, ageColour);
+            RightAt(chanceRight, y2, Theme.Faint, $"Likely {OddsFormat.Percent(low).TrimEnd('%')}–{OddsFormat.Percent(high)}");
         }
 
         ImGui.SetCursorPos(after);
