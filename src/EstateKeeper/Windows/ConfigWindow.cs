@@ -221,52 +221,74 @@ internal sealed partial class ConfigWindow : Window
     {
         var changed = false;
 
-        Widgets.Eyebrow("Lottery entry");
-        changed |= Setting("Entry period begins", "When a new 5-day entry period opens.", Config.AlertEntryOpens, v => Config.AlertEntryOpens = v);
-        changed |= Setting("24 hours before entries close", "A day's notice to place any remaining entries.", Config.AlertEntryCloseDay, v => Config.AlertEntryCloseDay = v);
-        changed |= Setting("1 hour before entries close", "A last call before entries close.", Config.AlertEntryCloseHour, v => Config.AlertEntryCloseHour = v);
-
-        ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Eyebrow("Lottery results");
-        changed |= Setting("Results period begins", "When results are in. With entries recorded, you get one per entry instead.", Config.AlertResultsOpen, v => Config.AlertResultsOpen = v);
-        changed |= Setting("24 hours before results close", "A day's notice before the results period ends.", Config.AlertResultsCloseDay, v => Config.AlertResultsCloseDay = v);
-        changed |= Setting("1 hour before results close", "A last call before the results period ends.", Config.AlertResultsCloseHour, v => Config.AlertResultsCloseHour = v);
-        changed |= Setting("Winning entry not claimed", "A day and an hour before a won plot is forfeited, while it's still marked as won.", Config.AlertUnclaimedWin, v => Config.AlertUnclaimedWin = v);
-        changed |= Setting("Refund not collected", "A week and a day before a losing entry's refund expires.", Config.AlertUncollectedRefund, v => Config.AlertUncollectedRefund = v);
-
-        ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Eyebrow("Watchlist opportunities (optional)");
-        changed |= Setting("Watched plot opens", "When a plot on your watchlist starts taking lottery entries.", Config.AlertWatchedOpens, v => Config.AlertWatchedOpens = v);
-        changed |= Setting("Competition changes", "When a watched plot's projected competition falls or rises a lot. Only from recent counts and confident predictions.", Config.AlertWatchedCompetition, v => Config.AlertWatchedCompetition = v);
-        changed |= Setting("Favourable opportunity", "When a watched plot becomes unusually favourable. Once per lottery.", Config.AlertWatchedFavourable, v => Config.AlertWatchedFavourable = v);
-        changed |= Setting("Better match available", "When another open plot fits the same housing goal with clearly better odds. Once per lottery.", Config.AlertBetterMatch, v => Config.AlertBetterMatch = v);
-        ImGui.TextColored(Theme.Faint, "To avoid spam: at most one alert per plot every 6 hours and a few per lottery.");
-
-        ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Eyebrow("Property management");
-        changed |= Setting("Auto-demolition warning", "When EstateKeeper hasn't seen a visit for 30, 40 and 44 days. Houses can be demolished at 45. It can only see visits by your characters, so treat these as a backup to the game's own Timers notice.", Config.DemolitionWarnings, v => Config.DemolitionWarnings = v);
-        changed |= Setting("Ask to watch plots", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
-
-        if (Features.VisitorAlerts)
+        // Two tabs, by what the alerts are about; how they reach you is shared, below both.
+        using (var bar = ImRaii.TabBar("##alert-tabs"))
         {
-            ImGuiHelpers.ScaledDummy(4f);
-            Widgets.Eyebrow("Visitors");
-            changed |= Setting("Visitor alerts", "While you're inside one of your homes, play a sound when another player arrives or leaves.", Config.VisitorAlerts, v => Config.VisitorAlerts = v);
-            if (Config.VisitorAlerts)
+            if (bar)
             {
-                changed |= Setting("When someone arrives", "Plays the sound below.", Config.VisitorArrivals, v => Config.VisitorArrivals = v);
-                if (Config.VisitorArrivals)
+                using (var tab = ImRaii.TabItem("Lottery##alerts-lottery"))
                 {
-                    changed |= SoundPicker("##visitor-arrive", Config.VisitorArrivalSound, v => Config.VisitorArrivalSound = v);
+                    if (tab)
+                    {
+                        Widgets.Eyebrow("Lottery entry");
+                        changed |= Setting("Entry period begins", "When a new 5-day entry period opens.", Config.AlertEntryOpens, v => Config.AlertEntryOpens = v);
+                        changed |= Setting("24 hours before entries close", "A day's notice to place any remaining entries.", Config.AlertEntryCloseDay, v => Config.AlertEntryCloseDay = v);
+                        changed |= Setting("1 hour before entries close", "A last call before entries close.", Config.AlertEntryCloseHour, v => Config.AlertEntryCloseHour = v);
+
+                        ImGuiHelpers.ScaledDummy(4f);
+                        Widgets.Eyebrow("Lottery results");
+                        changed |= Setting("Results period begins", "When results are in. With entries recorded, you get one per entry instead.", Config.AlertResultsOpen, v => Config.AlertResultsOpen = v);
+                        changed |= Setting("24 hours before results close", "A day's notice before the results period ends.", Config.AlertResultsCloseDay, v => Config.AlertResultsCloseDay = v);
+                        changed |= Setting("1 hour before results close", "A last call before the results period ends.", Config.AlertResultsCloseHour, v => Config.AlertResultsCloseHour = v);
+                        changed |= Setting("Winning entry not claimed", "A day and an hour before a won plot is forfeited, while it's still marked as won.", Config.AlertUnclaimedWin, v => Config.AlertUnclaimedWin = v);
+                        changed |= Setting("Refund not collected", "A week and a day before a losing entry's refund expires.", Config.AlertUncollectedRefund, v => Config.AlertUncollectedRefund = v);
+
+                        ImGuiHelpers.ScaledDummy(4f);
+                        Widgets.Eyebrow("Watchlist opportunities (optional)");
+                        changed |= Setting("Watched plot opens", "When a plot on your watchlist starts taking lottery entries.", Config.AlertWatchedOpens, v => Config.AlertWatchedOpens = v);
+                        changed |= Setting("Competition changes", "When a watched plot's projected competition falls or rises a lot. Only from recent counts and confident predictions.", Config.AlertWatchedCompetition, v => Config.AlertWatchedCompetition = v);
+                        changed |= Setting("Favourable opportunity", "When a watched plot becomes unusually favourable. Once per lottery.", Config.AlertWatchedFavourable, v => Config.AlertWatchedFavourable = v);
+                        changed |= Setting("Better match available", "When another open plot fits the same housing goal with clearly better odds. Once per lottery.", Config.AlertBetterMatch, v => Config.AlertBetterMatch = v);
+                        ImGui.TextColored(Theme.Faint, "To avoid spam: at most one alert per plot every 6 hours and a few per lottery.");
+                        changed |= Setting("Ask to watch plots", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
+
+                        ImGuiHelpers.ScaledDummy(4f);
+                        ImGui.Separator();
+                        changed |= Setting("Only notify me about relevant lottery activity", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);
+                    }
                 }
 
-                changed |= Setting("When someone leaves", "Plays the sound below.", Config.VisitorDepartures, v => Config.VisitorDepartures = v);
-                if (Config.VisitorDepartures)
+                using (var tab = ImRaii.TabItem("Property Management##alerts-property"))
                 {
-                    changed |= SoundPicker("##visitor-leave", Config.VisitorLeaveSound, v => Config.VisitorLeaveSound = v);
-                }
+                    if (tab)
+                    {
+                        Widgets.Eyebrow("Estates");
+                        changed |= Setting("Auto-demolition warning", "When EstateKeeper hasn't seen a visit for 30, 40 and 44 days. Houses can be demolished at 45. It can only see visits by your characters, so treat these as a backup to the game's own Timers notice.", Config.DemolitionWarnings, v => Config.DemolitionWarnings = v);
 
-                changed |= Setting("Name them in chat", "Also prints who arrived or left in your chat log, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
+                        if (Features.VisitorAlerts)
+                        {
+                            ImGuiHelpers.ScaledDummy(4f);
+                            Widgets.Eyebrow("Visitors");
+                            changed |= Setting("Visitor alerts", "While you're inside one of your homes, play a sound when another player arrives or leaves.", Config.VisitorAlerts, v => Config.VisitorAlerts = v);
+                            if (Config.VisitorAlerts)
+                            {
+                                changed |= Setting("When someone arrives", "Plays the sound below.", Config.VisitorArrivals, v => Config.VisitorArrivals = v);
+                                if (Config.VisitorArrivals)
+                                {
+                                    changed |= SoundPicker("##visitor-arrive", Config.VisitorArrivalSound, v => Config.VisitorArrivalSound = v);
+                                }
+
+                                changed |= Setting("When someone leaves", "Plays the sound below.", Config.VisitorDepartures, v => Config.VisitorDepartures = v);
+                                if (Config.VisitorDepartures)
+                                {
+                                    changed |= SoundPicker("##visitor-leave", Config.VisitorLeaveSound, v => Config.VisitorLeaveSound = v);
+                                }
+
+                                changed |= Setting("Name them in chat", "Also prints who arrived or left in your chat log, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -292,9 +314,6 @@ internal sealed partial class ConfigWindow : Window
             }
         }
 
-        ImGuiHelpers.ScaledDummy(4f);
-        ImGui.Separator();
-        changed |= Setting("Only notify me about relevant lottery activity", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);
 
         if (changed)
         {
