@@ -383,9 +383,9 @@ internal sealed partial class MainWindow
             var readable = ImGui.GetContentRegionAvail().X;
             var half = (readable - spacing) / 2;
             var startX = ImGui.GetCursorPosX();
-            // A prediction shown while its count is stale or confidence is low gets an amber warning icon.
-            var shaky = stale || o.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
-            void Figure(int column, string label, string value, Vector4 colour, string tip, string? note = null, bool hero = false, bool warn = false)
+            // A stale count is a real problem (amber warning); low confidence just means "rough estimate", said quietly.
+            var rough = o.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+            void Figure(int column, string label, string value, Vector4 colour, string tip, string? note = null, bool hero = false, bool warn = false, string? quiet = null)
             {
                 if (column == 1 && !narrow)
                 {
@@ -394,9 +394,11 @@ internal sealed partial class MainWindow
 
                 ImGui.BeginGroup();
                 ImGui.TextColored(Theme.Muted, label);
+                float valueHeight;
                 using ((hero ? plugin.Fonts.Hero : plugin.Fonts.Stat).Push())
                 {
                     ImGui.TextColored(colour, value);
+                    valueHeight = ImGui.GetItemRectSize().Y;
                 }
 
                 if (warn)
@@ -406,6 +408,12 @@ internal sealed partial class MainWindow
                     {
                         ImGui.TextColored(Theme.Caution, FontAwesomeIcon.ExclamationTriangle.ToIconString());
                     }
+                }
+                else if (quiet is not null)
+                {
+                    ImGui.SameLine();
+                    ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, valueHeight - ImGui.GetTextLineHeight() - (2 * ImGuiHelpers.GlobalScale)));
+                    ImGui.TextColored(Theme.Faint, quiet);
                 }
 
                 if (note is not null)
@@ -427,7 +435,8 @@ internal sealed partial class MainWindow
                     + "An estimate, not a guarantee.",
                     o.EntriesBasis.Length > 0 ? o.EntriesBasis : null,
                     hero: true,
-                    warn: shaky);
+                    warn: stale,
+                    quiet: rough ? "rough estimate" : null);
                 Figure(1, "Chance if entries closed now", o.CurrentOddsText, Theme.Text,
                     (o.Hypothetical ? "Your chance if you entered now and entries closed right away." : $"Your chance with your {o.OddsEntries} entries if entries closed right now.")
                     + "\nUses the latest entry count.",
@@ -1019,7 +1028,7 @@ internal sealed partial class MainWindow
     {
         ConfidenceLevel.High => Theme.Good,
         ConfidenceLevel.Moderate => Theme.Text,
-        ConfidenceLevel.Low => Theme.Caution,
+        ConfidenceLevel.Low => Theme.Muted,
         _ => Theme.Faint,
     };
 

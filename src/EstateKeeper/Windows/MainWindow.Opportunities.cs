@@ -430,27 +430,17 @@ internal sealed partial class MainWindow
         var chanceColour = !plot.IsLottery || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction;
         if (shaky)
         {
-            string icon = FontAwesomeIcon.ExclamationTriangle.ToIconString();
-            float iconWidth;
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                iconWidth = ImGui.CalcTextSize(icon).X;
-            }
-
-            var offset = ImGui.GetContentRegionAvail().X - iconWidth - ImGui.GetStyle().ItemSpacing.X - ImGui.CalcTextSize(chance).X;
+            // Low confidence isn't a problem, just a rough estimate: a quiet "~" before the chance.
+            var tilde = "~";
+            var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(tilde + chance).X;
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, offset));
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(Theme.Caution, icon);
-            }
-
+            ImGui.TextColored(Theme.Faint, tilde);
+            ImGui.SameLine(0, 0);
+            ImGui.TextColored(chanceColour, chance);
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip("Low prediction confidence: treat this chance as a rough guide.");
+                Widgets.Tooltip("Rough estimate: there's little data on this plot so far.");
             }
-
-            ImGui.SameLine();
-            ImGui.TextColored(chanceColour, chance);
         }
         else
         {
@@ -623,14 +613,11 @@ internal sealed partial class MainWindow
                 if (outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData)
                 {
                     ImGui.SameLine();
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        ImGui.TextColored(Theme.Caution, FontAwesomeIcon.ExclamationTriangle.ToIconString());
-                    }
-
+                    ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight() - (2 * ImGuiHelpers.GlobalScale)));
+                    ImGui.TextColored(Theme.Faint, "rough estimate");
                     if (ImGui.IsItemHovered())
                     {
-                        Widgets.Tooltip("Low prediction confidence: treat this chance as a rough guide.");
+                        Widgets.Tooltip("There's little data on this plot so far, so treat this chance as a rough guide.");
                     }
                 }
 
@@ -965,7 +952,7 @@ internal sealed partial class MainWindow
     private static string RowTooltip(Opportunity o, PlotSort sort, bool reasonShown = false)
     {
         // Only what the row doesn't already show: no entry count or scan time, no chance, and no "low confidence" when
-        // the warning icon already says it. The table has no room for the reason line, so it leads here.
+        // the "~" already says it. The table has no room for the reason line, so it leads here.
         var lines = new List<string>();
         var lowConfidence = o.Outlook is { } ol && ol.Count.EntriesOpen && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
         if (o.Badge is { } badge && BadgeHelp(o) is { Length: > 0 } help)
