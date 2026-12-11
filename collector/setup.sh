@@ -26,6 +26,18 @@ if command -v apt-get >/dev/null; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
   apt-get install -y -qq git curl ca-certificates gzip sudo >/dev/null
+  # Security updates install themselves daily. When one needs a reboot, it happens at 16:30 UTC: just after the
+  # collector's own 16:00 reconnect and far from the lottery's 14:59 UTC boundary. The collector starts again by itself.
+  apt-get install -y -qq unattended-upgrades >/dev/null
+  cat > /etc/apt/apt.conf.d/20auto-upgrades <<'APT'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT
+  cat > /etc/apt/apt.conf.d/52estatekeeper-upgrades <<'APT'
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "16:30";
+APT
+  timedatectl set-timezone UTC 2>/dev/null || true
 elif command -v dnf >/dev/null; then
   # Oracle Linux / RHEL family (Oracle Cloud's default image).
   dnf install -y -q git curl ca-certificates gzip sudo tar findutils >/dev/null

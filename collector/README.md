@@ -63,5 +63,8 @@ per UTC day the counts saved, connections and minutes connected. The daily uploa
 "Collector health" workflow fails (GitHub emails you) when there's been no upload for 36 hours, the collector wasn't
 hearing PaissaDB, it was connected for under 20 hours on the last full day, or it saved no counts that day.
 
+Security updates install automatically every day (Ubuntu's unattended upgrades). If one needs a restart, the server
+restarts at 16:30 UTC and the collector starts again by itself.
+
 It reconnects on its own once a day at 16:00 UTC (or within 23.5 hours of connecting), so PaissaDB's 24-hour close
 never cuts the connection in the last minutes of an entry period.
