@@ -224,7 +224,7 @@ internal sealed partial class MainWindow
     {
         var lines = new List<string>
         {
-            $"Last reported total entries: {o.ReportedText} ({o.UpdatedText.ToLowerInvariant()})",
+            $"Entries: {o.ReportedText} ({o.UpdatedText.ToLowerInvariant()})",
         };
         if (!o.Count.EntriesOpen)
         {
@@ -233,7 +233,7 @@ internal sealed partial class MainWindow
         }
 
         lines.Add($"Expected competing entries: {o.CompetingText}");
-        lines.Add($"Chance at last reported count: {o.CurrentOddsText}");
+        lines.Add($"Chance if entries closed now: {o.CurrentOddsText}");
         lines.Add($"Estimated winning chance: {o.ProjectedOddsText}");
         lines.Add(o.EntriesBasis + ".");
         lines.Add($"Prediction confidence: {PlotOutlook.Label(o.Confidence.Level)}");
@@ -392,12 +392,12 @@ internal sealed partial class MainWindow
                     o.EntriesBasis,
                     hero: true,
                     warn: shaky);
-                Figure(1, "Chance at last reported count", o.CurrentOddsText, Theme.Text,
+                Figure(1, "Chance if entries closed now", o.CurrentOddsText, Theme.Text,
                     (o.Hypothetical ? "Your chance if you entered now and entries closed right away." : $"Your chance with your {o.OddsEntries} entries if entries closed right now.")
-                    + "\nUses the last reported count.",
+                    + "\nUses the latest entry count.",
                     o.OthersNow is { } n ? $"Based on {n} competing {(n == 1 ? "entry" : "entries")}" : "No count reported yet");
                 ImGuiHelpers.ScaledDummy(4f);
-                Figure(0, o.UpdatedText, o.Count.Reported is { } bids ? $"{bids} {(bids == 1 ? "bid" : "bids")}" : "—", Theme.Text,
+                Figure(0, o.UpdatedText, o.Count.Reported is { } bids ? $"{bids} {(bids == 1 ? "entry" : "entries")}" : "—", Theme.Text,
                     "The count PaissaDB last had for this plot: everyone's entries, including any of yours it already counts. It only changes when someone using PaissaHouse looks at the placard, so the real count can be higher."
                     + (stale ? "\nThis count may be out of date." : string.Empty));
                 Figure(1, "Expected competing entries", o.OthersAtClose is null ? "—" : o.CompetingText, Theme.Text,
@@ -622,7 +622,7 @@ internal sealed partial class MainWindow
 
                 if (o.Count.EntriesOpen && o.Count.Reported is not null)
                 {
-                    Check(!stale, stale ? "Reported entry count is outdated" : "Reported entry count is recent", o.UpdatedText);
+                    Check(!stale, stale ? "Entry count is outdated" : "Entry count is recent", o.UpdatedText);
                 }
 
                 if (opportunity is not null)
@@ -745,7 +745,7 @@ internal sealed partial class MainWindow
         var changed = false;
 
         ImGui.PushTextWrapPos(0);
-        ImGui.TextColored(Theme.Faint, "Count every entry you make on this plot: each of your characters and your Free Company. Entries already in the reported count are never counted twice.");
+        ImGui.TextColored(Theme.Faint, "Count every entry you make on this plot: each of your characters and your Free Company. Entries already in the count are never counted twice.");
         ImGui.PopTextWrapPos();
 
         var submitted = assumption?.Submitted ?? recorded;
@@ -790,7 +790,7 @@ internal sealed partial class MainWindow
 
         var counted = assumption?.Counted ?? CountedChoice.Auto;
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Your entries included in reported count");
+        ImGui.TextColored(Theme.Muted, "Your entries already in the count");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(170 * ImGuiHelpers.GlobalScale);
         string Name(CountedChoice c) => c switch
@@ -816,7 +816,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip("\"Work it out\" counts an entry as included when the count was reported after you recorded the entry.");
+            Widgets.Tooltip("\"Work it out\" counts an entry as included when the count was scanned after you recorded the entry.");
         }
 
         if (changed)

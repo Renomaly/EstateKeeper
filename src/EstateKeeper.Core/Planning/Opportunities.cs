@@ -219,7 +219,7 @@ public static class Opportunities
         var tier = chance is not { } c ? OddsTier.Unknown : c >= GoodOdds ? OddsTier.Good : c >= FairOdds ? OddsTier.Fair : OddsTier.Low;
         var (odds, label) = !plot.IsLottery ? ("—", "First come")
             : outlook?.ProjectedChanceLow is not null ? (outlook.ProjectedOddsText, "Estimated winning chance")
-            : outlook?.CurrentChance is not null ? (outlook.CurrentOddsText, "Chance at last reported count")
+            : outlook?.CurrentChance is not null ? (outlook.CurrentOddsText, "Chance if entries closed now")
             : ("—", "Not enough data");
 
         var opportunity = new Opportunity
