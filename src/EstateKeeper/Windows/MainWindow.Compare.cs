@@ -118,7 +118,13 @@ internal sealed partial class MainWindow
             var scale = ImGuiHelpers.GlobalScale;
             using var tight = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 3 * scale));
 
-            // Identity: Ward · Plot copies the address; the ▾ at the right swaps or removes the plot.
+            // Identity: Ward · Plot copies the address; the ▾ at the top right swaps or removes the plot. The ▾ is
+            // placed first at a fixed spot, so a long line or the Best badge can't push it off the card.
+            var top = ImGui.GetCursorPos();
+            ImGui.SetCursorPos(new Vector2(ImGui.GetWindowContentRegionMax().X - ImGui.GetFrameHeight(), top.Y));
+            ComparePicker(slot, plot, chosen, watched, ref picked, wide: false);
+            ImGui.SetCursorPos(top);
+            ImGui.PushClipRect(ImGui.GetWindowPos() + ImGui.GetWindowContentRegionMin(), ImGui.GetWindowPos() + new Vector2(ImGui.GetWindowContentRegionMax().X - ImGui.GetFrameHeight() - (4 * scale), ImGui.GetWindowContentRegionMax().Y), true);
             Widgets.DistrictTile(plot.District);
             ImGui.SameLine();
             using (ImRaii.Group())
@@ -140,8 +146,7 @@ internal sealed partial class MainWindow
                 BestPill();
             }
 
-            Widgets.SameLineRight(ImGui.GetFrameHeight());
-            ComparePicker(slot, plot, chosen, watched, ref picked, wide: false);
+            ImGui.PopClipRect();
 
             // One tag line, kept even when empty so the sections line up across cards.
             if (row.Opportunity is { } o && TagOf(o) is { } tag)

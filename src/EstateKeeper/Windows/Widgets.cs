@@ -43,9 +43,16 @@ internal static class Widgets
     /// </summary>
     public static bool IconButton(string id, FontAwesomeIcon icon)
     {
+        // The icon is drawn centred on the button by hand: the icon font's line metrics differ from the text font's,
+        // so a labelled button puts the glyph off-centre in its hover box.
         var size = new Vector2(ImGui.GetFrameHeight());
+        var clicked = ImGui.Button(id.StartsWith("##", StringComparison.Ordinal) ? id : "##" + id, size);
+        var min = ImGui.GetItemRectMin();
         using var font = ImRaii.PushFont(UiBuilder.IconFont);
-        return ImGui.Button($"{icon.ToIconString()}{id}", size);
+        var text = icon.ToIconString();
+        var glyph = ImGui.CalcTextSize(text);
+        ImGui.GetWindowDrawList().AddText(min + ((size - glyph) / 2), ImGui.GetColorU32(ImGuiCol.Text), text);
+        return clicked;
     }
 
     /// <summary>

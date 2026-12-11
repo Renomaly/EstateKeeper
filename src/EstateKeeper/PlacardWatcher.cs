@@ -231,7 +231,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
                 $"This character has already entered this cycle. Was it Ward {last.Info.Ward} · Plot {last.Info.Plot}? Record it in one click.",
                 target)
             {
-                Buttons = [new Windows.AlertButton("Record it", () => plugin.OpenAt(target), Primary: true), new Windows.AlertButton("Not now", () => { })],
+                Buttons = [new Windows.AlertButton("Record it", () => plugin.OpenAt(target), Primary: true, Closes: false), new Windows.AlertButton("Not now", () => { })],
                 Duration = TimeSpan.FromSeconds(20),
             });
         }

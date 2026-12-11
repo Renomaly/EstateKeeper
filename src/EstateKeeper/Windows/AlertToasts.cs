@@ -45,8 +45,8 @@ internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plo
     public Vector4 AgeColour { get; init; } = Theme.Muted;
 }
 
-/// <summary>A button on an alert. Pressing it runs the action and closes the alert unless it says otherwise.</summary>
-internal sealed record AlertButton(string Label, Action Run, bool Primary = false);
+/// <summary>A button on an alert. Pressing it runs the action; it closes the alert when <c>Closes</c> (not for Open, Map, Travel).</summary>
+internal sealed record AlertButton(string Label, Action Run, bool Primary = false, bool Closes = true);
 
 /// <summary>One EstateKeeper alert pop-up.</summary>
 internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string Kind, string Title, string Body, NavTarget Target)
@@ -215,7 +215,7 @@ internal sealed class AlertToasts
                 DrawPlot(plot, live.Id);
             }
 
-            // Buttons: the first is primary (accent). Each closes the alert after it runs.
+            // Buttons: the first is primary (accent).
             ImGuiHelpers.ScaledDummy(2f);
             var buttons = toast.Buttons.ToList();
             if (toast.Snooze)
@@ -237,7 +237,10 @@ internal sealed class AlertToasts
                 if (ImGui.Button($"{button.Label}##alert-{live.Id}-{i}"))
                 {
                     button.Run();
-                    Close(live);
+                    if (button.Closes)
+                    {
+                        Close(live);
+                    }
                 }
             }
 
@@ -249,8 +252,8 @@ internal sealed class AlertToasts
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
                 {
+                    // Opens what it's about and leaves the card up; only ✕ or a finishing button closes it.
                     plugin.OpenAt(toast.Target);
-                    Close(live);
                 }
             }
         }
