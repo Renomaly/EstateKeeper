@@ -491,6 +491,27 @@ public partial class OutlookTests
     }
 
     [Fact]
+    public void FavourableAlertsWaitForTheLastDayOfEntries()
+    {
+        var live = Open(1);
+        var watch = Watch(live);
+        var favourableOnly = new OpportunityAlertChoices(false, false, true, false);
+        Opportunity Good() => Opportunities.Describe(live, Synth(10, typical: 40), null, 0, Profile());
+
+        // Two days into the entry period: a favourable plot says nothing yet.
+        var early = new List<OpportunityAlertState>();
+        var earlyCycle = Moment.AddDays(-2);
+        OpportunityAlerts.Check([(watch, Good())], [], early, earlyCycle, Moment, favourableOnly);
+        Assert.Empty(OpportunityAlerts.Check([(watch, Good())], [], early, earlyCycle, Moment.AddHours(7), favourableOnly));
+
+        // Within the last day before entries close: it's said.
+        var late = new List<OpportunityAlertState>();
+        var lateCycle = Moment.AddDays(-4).AddHours(-6);
+        OpportunityAlerts.Check([(watch, Good())], [], late, lateCycle, Moment, favourableOnly);
+        Assert.Equal([OpportunityAlertKind.Favourable], OpportunityAlerts.Check([(watch, Good())], [], late, lateCycle, Moment.AddHours(7), favourableOnly).Select(a => a.Kind));
+    }
+
+    [Fact]
     public void AlertsAreOptionalAndIgnoreUnreliableNumbers()
     {
         var live = Open(1);

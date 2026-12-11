@@ -247,7 +247,7 @@ internal sealed partial class ConfigWindow : Window
                         Widgets.Eyebrow("Watchlist opportunities (optional)");
                         changed |= Setting("Watched plot opens", "When a plot on your watchlist starts taking lottery entries.", Config.AlertWatchedOpens, v => Config.AlertWatchedOpens = v);
                         changed |= Setting("Competition changes", "When a watched plot's projected competition falls or rises a lot. Only from recent counts and confident predictions.", Config.AlertWatchedCompetition, v => Config.AlertWatchedCompetition = v);
-                        changed |= Setting("Favourable opportunity", "When a watched plot becomes unusually favourable. Once per lottery.", Config.AlertWatchedFavourable, v => Config.AlertWatchedFavourable = v);
+                        changed |= Setting("Favourable opportunity", "When a watched plot looks unusually favourable on the last day of entries, once counts mean something. Once per lottery.", Config.AlertWatchedFavourable, v => Config.AlertWatchedFavourable = v);
                         changed |= Setting("Better match available", "When another open plot fits the same housing goal with clearly better odds. Once per lottery.", Config.AlertBetterMatch, v => Config.AlertBetterMatch = v);
                         ImGui.TextColored(Theme.Faint, "To avoid spam: at most one alert per plot every 6 hours and a few per lottery.");
                         changed |= Setting("Ask to watch plots", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
