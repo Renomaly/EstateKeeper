@@ -87,7 +87,7 @@ internal sealed class DeadlineNotifier
             var urgent = reminder.Kind is EntryReminderKind.ClaimDeadline or EntryReminderKind.RefundExpiring;
             Show(new AlertToast(urgent ? AlertTone.Deadline : AlertTone.Info, urgent ? FontAwesomeIcon.Stopwatch : FontAwesomeIcon.Ticket, "Lottery", EntryReminders.Title(reminder), Missed(reminder.FireAt, now) + EntryReminders.Body(reminder, name, TimeZoneInfo.Local), target)
             {
-                Plot = new AlertPlot(entry.District, entry.Ward, entry.Plot, $"{HousingInfo.Name(entry.District)} · {entry.Size} · {name}"),
+                Plot = new AlertPlot(entry.District, entry.Ward, entry.Plot, $"{entry.Size} · {name}"),
                 Buttons = WithTravel([new AlertButton("Open entry", () => open(target), Primary: true, Closes: false)], entry.World, entry.District, entry.Ward, entry.Plot),
                 Duration = reminder.Kind == EntryReminderKind.ClaimDeadline ? null : TimeSpan.FromSeconds(15),
             });
@@ -102,7 +102,7 @@ internal sealed class DeadlineNotifier
             var left = status.EarliestAt is { } earliest ? Math.Max(0, (int)Math.Ceiling((earliest - now).TotalDays)) : (int?)null;
             Show(new AlertToast(warning.Days >= 40 || !status.Confirmed ? AlertTone.Risk : AlertTone.Deadline, FontAwesomeIcon.Home, "Your home", title, Missed(warning.FireAt, now) + body, target)
             {
-                Plot = new AlertPlot(estate.District, estate.Ward, estate.Plot, $"{HousingInfo.Name(estate.District)} · {Estate.KindName(estate.Kind)}")
+                Plot = new AlertPlot(estate.District, estate.Ward, estate.Plot, Estate.KindName(estate.Kind))
                 {
                     Value = left is { } d ? (d == 1 ? "1 day" : $"{d} days") : null,
                     ValueColour = Theme.Bad,
@@ -268,11 +268,14 @@ internal sealed class DeadlineNotifier
         var rough = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
         var entries = outlook?.Count.Reported;
         var age = outlook?.CountAge;
-        return new AlertPlot(plot.District, plot.Ward, plot.Plot, $"{HousingInfo.Name(plot.District)} · {plot.Size} · {Gil.Short(plot.Price)}")
+        return new AlertPlot(plot.District, plot.Ward, plot.Plot, $"{plot.Size} · {Gil.Short(plot.Price)}")
         {
             Value = chance is { } c ? OddsFormat.Percent(c) : null,
             Rough = rough && chance is not null,
-            Note = entries is { } n ? (n == 1 ? "1 entry" : $"{n} entries") : null,
+            Note = outlook is { Count.EntriesOpen: true, ProjectedChanceLow: { } l, ProjectedChanceHigh: { } h } && chance is not null
+                ? $"Likely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}"
+                : null,
+            Entries = entries,
             Age = entries is not null && age is { } a ? AlertToasts.Ago(a) : null,
             AgeColour = age is { } g && g > TimeSpan.FromDays(1) ? Theme.Bad : outlook?.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted,
         };
