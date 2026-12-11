@@ -117,7 +117,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Opens the entry simulator filled in from a plot.</summary>
+    /// <summary>Opens the entry simulator filled in from a plot, in the details window in place of the card.</summary>
     private void OpenSimulator(LivePlot live, PlotOutlook o, Opportunity? opportunity, IReadOnlyList<Opportunity> market)
     {
         var similar = opportunity is null
@@ -125,6 +125,11 @@ internal sealed partial class MainWindow
             : PlotInsights.BetterAlternatives(opportunity, market, 8)
                 .Select(a => a.Outlook?.OthersAtClose?.Likely ?? 0)
                 .ToList();
-        plugin.Simulator.Open(live, o, opportunity?.Budget.Available, similar);
+        plugin.Simulator.Load(live, o, opportunity?.Budget.Available, similar);
+        simulating = true;
+        if (!Details.Shows(live))
+        {
+            Details.Open(live);
+        }
     }
 }

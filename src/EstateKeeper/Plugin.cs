@@ -19,7 +19,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MainWindow mainWindow;
     private readonly ConfigWindow configWindow;
     private readonly WhatsNewWindow whatsNew;
-    private readonly SimulatorWindow simulator;
+    private readonly EntrySimulatorView simulator;
     private readonly SetupWindow setup;
     private bool setupOffered;
     private readonly PlacardPrompt placardPrompt;
@@ -68,8 +68,7 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(configWindow);
         whatsNew = new WhatsNewWindow(this);
         windowSystem.AddWindow(whatsNew);
-        simulator = new SimulatorWindow(this);
-        windowSystem.AddWindow(simulator);
+        simulator = new EntrySimulatorView(this);
         setup = new SetupWindow(this);
         windowSystem.AddWindow(setup);
         if (Configuration.SeenRelease is null)
@@ -161,7 +160,7 @@ public sealed class Plugin : IDalamudPlugin
     internal void OpenMain(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
 
     /// <summary>Gets the lottery entry simulator.</summary>
-    internal SimulatorWindow Simulator => simulator;
+    internal EntrySimulatorView Simulator => simulator;
 
     /// <summary>Opens the "what's new" window if there's an update the player hasn't seen.</summary>
     internal void ShowWhatsNewIfUnseen()

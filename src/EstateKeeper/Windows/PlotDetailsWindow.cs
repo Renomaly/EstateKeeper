@@ -25,6 +25,9 @@ internal sealed class PlotDetailsWindow : Window
         BgAlpha = 0.98f;
     }
 
+    /// <summary>Gets or sets what to do when the window closes (by any means).</summary>
+    public Action? Closed { get; set; }
+
     /// <summary>Gets the world of the plot shown.</summary>
     public string World { get; private set; } = string.Empty;
 
@@ -63,6 +66,8 @@ internal sealed class PlotDetailsWindow : Window
         IsOpen = true;
         BringToFront();
     }
+
+    public override void OnClose() => Closed?.Invoke();
 
     public override void PreDraw() => style = Theme.Push();
 
