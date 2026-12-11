@@ -70,4 +70,21 @@ public class PlacardReaderTests
     {
         Assert.Null(PlacardReader.Parse(["Plot 61, 9th Ward, Mist", "3,000,000 Gil"]));
     }
+
+    [Fact]
+    public void ReadsTheEntryCountFromTheLotteryLine()
+    {
+        var info = PlacardReader.Parse(["Plot 44, 29th Ward, The Goblet", "Small", "3,750,000 Gil",
+            "Available to free companies. Available to private buyers.\nSelling via lottery. (Current participants: 2)\nAccepting entries until 1:59 a.m. 13/12/2026."]);
+
+        Assert.NotNull(info);
+        Assert.Equal(2, info.Participants);
+        Assert.True(info.AllowsPersonal);
+    }
+
+    [Fact]
+    public void HasNoEntryCountWithoutALotteryLine()
+    {
+        Assert.Null(PlacardReader.Parse(["Plot 1, 1st Ward, Mist", "Small", "3,000,000 Gil"])!.Participants);
+    }
 }

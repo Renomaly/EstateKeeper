@@ -23,6 +23,9 @@ public sealed record PlacardInfo(
     /// <summary>Gets a short label such as "The Lavender Beds, Ward 14, Plot 27".</summary>
     public string Label => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}";
 
+    /// <summary>Gets the entry count the placard shows ("Current participants: 2"), or null when it shows none.</summary>
+    public int? Participants { get; init; }
+
     /// <summary>Gets the buyer type to record: personal when private buyers may enter, else Free Company.</summary>
     public BuyerType DefaultBuyer => AllowsPersonal || !AllowsFreeCompany ? BuyerType.Personal : BuyerType.FreeCompany;
 }
@@ -50,6 +53,7 @@ public static partial class PlacardReader
         PlotSize? size = null;
         long? price = null;
         bool freeCompany = false, personal = false;
+        int? participants = null;
 
         foreach (var raw in lines)
         {
@@ -57,6 +61,13 @@ public static partial class PlacardReader
             if (line.Length == 0)
             {
                 continue;
+            }
+
+            // The lottery line can share a text node with the buyer line, so it's searched for anywhere.
+            var count = ParticipantsPattern().Match(line);
+            if (count.Success)
+            {
+                participants = int.Parse(count.Groups["count"].Value, CultureInfo.InvariantCulture);
             }
 
             var match = AddressPattern().Match(line);
@@ -91,11 +102,14 @@ public static partial class PlacardReader
             return null;
         }
 
-        return new PlacardInfo(a.District, a.Ward, a.Plot, size ?? PlotSize.Small, p, freeCompany, personal);
+        return new PlacardInfo(a.District, a.Ward, a.Plot, size ?? PlotSize.Small, p, freeCompany, personal) { Participants = participants };
     }
 
     [GeneratedRegex(@"^Plot (?<plot>\d+), (?<ward>\d+)(?:st|nd|rd|th) Ward(?: \(Subdivision\))?, (?<district>.+)$", RegexOptions.CultureInvariant)]
     private static partial Regex AddressPattern();
+
+    [GeneratedRegex(@"Current participants: (?<count>\d+)", RegexOptions.CultureInvariant)]
+    private static partial Regex ParticipantsPattern();
 
     [GeneratedRegex(@"^(?<amount>\d{1,3}(?:,\d{3})*) Gil$", RegexOptions.CultureInvariant)]
     private static partial Regex PricePattern();
