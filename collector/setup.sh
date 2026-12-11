@@ -12,6 +12,7 @@ GIT_NAME="Renomaly"
 GIT_EMAIL="216412033+Renomaly@users.noreply.github.com"
 
 [[ $EUID -eq 0 ]] || { echo "Run this as root: sudo bash setup.sh" >&2; exit 1; }
+cd /  # the service account can't read /root, which made dotnet-install print harmless "find" warnings
 
 # Small servers run out of memory installing packages and building .NET; add 2 GB of swap if there is less than 2 GB of RAM and no swap.
 if [[ $(awk '/MemTotal/ {print $2}' /proc/meminfo) -lt 2000000 && $(swapon --show | wc -l) -eq 0 ]]; then
