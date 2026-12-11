@@ -71,6 +71,12 @@ internal sealed partial class MainWindow
             showPlotFilter = !showPlotFilter;
         }
 
+        ImGuiHelpers.ScaledDummy(2f);
+        if (DrawQuickFilters(filter))
+        {
+            plugin.Store.Save();
+        }
+
         if (showPlotFilter)
         {
             ImGuiHelpers.ScaledDummy(2f);
@@ -82,6 +88,7 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(4f);
+        DrawEntriesClosedNotice(now);
         var any = false;
         foreach (var world in worlds)
         {
@@ -108,8 +115,13 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Text, $"Housing opportunities on {world}");
             }
 
-            ImGui.TextColored(Theme.Faint, $"{shown.Count} of {data.Plots.Count} open plots · last change {AlertMessages.Ago(now - data.FetchedAt)}"
-                + (LifestreamTravel.IsAvailable ? " · right-click to travel" : " · right-click to copy the address"));
+            ImGui.TextColored(Theme.Faint, $"{shown.Count} of {data.Plots.Count} open plots · ranked by {Opportunities.SortName(filter.Sort).ToLowerInvariant()} · last change {AlertMessages.Ago(now - data.FetchedAt)}");
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(Opportunities.SortHelp(filter.Sort) + "\n\nClick a plot for details. "
+                    + (LifestreamTravel.IsAvailable ? "Right-click to travel there." : "Right-click to copy its address."));
+            }
+
             if (filter.Sort == PlotSort.Relocation && !shown.Any(o => o.Relocation is not null))
             {
                 Widgets.Hint("No relocation targets. Set a housing goal to replace one of your houses (Planner > Goals & budgets), or add a relocation plan.");
@@ -144,6 +156,20 @@ internal sealed partial class MainWindow
         {
             Widgets.Hint("No open plots match your filter right now.");
         }
+    }
+
+    /// <summary>In the results period nothing can be entered, so say when entries reopen rather than look empty.</summary>
+    private void DrawEntriesClosedNotice(DateTimeOffset now)
+    {
+        var cycle = plugin.Store.Clock.CycleAt(now);
+        if (cycle.PhaseAt(now) != LotteryPhase.Results)
+        {
+            return;
+        }
+
+        var opens = cycle.EndsAt;
+        Widgets.Hint($"Entries are closed. They reopen in {AlertMessages.Duration(opens - now)} ({opens.ToLocalTime():ddd d MMM, h:mm tt}). Plots below are in their results period.");
+        ImGuiHelpers.ScaledDummy(2f);
     }
 
     /// <summary>"Show plots for" buttons: housing goals already say what the player is after.</summary>
@@ -254,10 +280,14 @@ internal sealed partial class MainWindow
         var leftClicked = ImGui.IsItemClicked();
         PlotMenu($"opp-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
 
-        // Odds on the right in the prediction colour, with an amber warning when the count is stale or confidence is
-        // low, then the watch star.
+        // The chance on the right: the likely value large in the prediction colour, its range small beneath (or what
+        // the number is, when it isn't the estimate the list is ranked by). An amber warning only for low confidence:
+        // a stale count already shows in amber on the count line.
         var star = ImGui.GetFrameHeight();
-        var shaky = o.Outlook is { } ol && (ol.Freshness == CountFreshness.Stale || ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData);
+        var shaky = o.Outlook is { } ol && ol.Count.EntriesOpen && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+        var estimate = o.OddsLabel == "Estimated winning chance" && o.Outlook?.ProjectedChance is not null;
+        var big = estimate ? OddsFormat.Percent(o.Outlook!.ProjectedChance!.Value) : o.Odds;
+        var small = estimate ? o.Odds : o.OddsLabel;
         float warnWidth = 0;
         if (shaky)
         {
@@ -270,10 +300,10 @@ internal sealed partial class MainWindow
         float oddsWidth;
         using (plugin.Fonts.Stat.Push())
         {
-            oddsWidth = ImGui.CalcTextSize(o.Odds).X + warnWidth;
+            oddsWidth = ImGui.CalcTextSize(big).X + warnWidth;
         }
 
-        var labelWidth = ImGui.CalcTextSize(o.OddsLabel).X;
+        var labelWidth = ImGui.CalcTextSize(small).X;
         var block = Math.Max(oddsWidth, labelWidth);
         ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), rowX + width - block - star - (ImGui.GetStyle().ItemSpacing.X * 2)));
         ImGui.BeginGroup();
@@ -290,17 +320,22 @@ internal sealed partial class MainWindow
 
                 if (ImGui.IsItemHovered())
                 {
-                    Widgets.Tooltip(o.Outlook!.Freshness == CountFreshness.Stale ? "The entry count is out of date, so this chance is likely a best case." : "Low prediction confidence: treat this chance as a rough guide.");
+                    Widgets.Tooltip("Low prediction confidence: treat this chance as a rough guide.");
                 }
 
                 ImGui.SameLine();
             }
 
-            ImGui.TextColored(o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, o.Odds);
+            ImGui.TextColored(o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, big);
         }
 
         ImGui.SetCursorPosX(x + block - labelWidth);
-        ImGui.TextColored(Theme.Faint, o.OddsLabel);
+        ImGui.TextColored(Theme.Faint, small);
+        if (estimate && ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("Likely range of your chance at the close.");
+        }
+
         ImGui.EndGroup();
         var oddsHovered = ImGui.IsItemHovered();
         var oddsClicked = ImGui.IsItemClicked();
