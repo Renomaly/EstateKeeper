@@ -438,6 +438,7 @@ internal sealed class CollectorStatus(string path, string version)
         {
             connectedSince = now;
             accountedTo = now;
+            lastMessage = now;
             Day(now).Connections++;
         }
 
