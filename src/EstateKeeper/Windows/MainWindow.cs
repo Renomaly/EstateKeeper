@@ -11,13 +11,17 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The EstateKeeper dashboard: a pinned header and tabs over scrolling content. The Overview adds the lottery countdown and three summary tiles;
-/// the other tabs show the countdown in the header's phase pill. Tabs: Overview, Lottery, Plots, Estates, Planner and Schedule.
+/// the other tabs show the countdown in the header's phase pill. Tabs: Overview, Lottery, Plots, Estates and Planner; the Schedule opens from the calendar button beside Settings.
 /// </summary>
 internal sealed partial class MainWindow : Window
 {
     private const string PredictionsLoadingText = "Working out predictions from your lottery history. Odds and expected entries appear in a moment.";
 
-    private static readonly string[] Tabs = ["Overview", "Lottery", "Plots", "Estates", "Planner", "Schedule"];
+    private static readonly string[] Tabs = ["Overview", "Lottery", "Plots", "Estates", "Planner"];
+
+    // The Schedule is no longer a tab (Renomaly, 2026-12-11): the calendar button beside Settings opens it, and opening it
+    // again goes back to the tab you were on.
+    private int tabBeforeSchedule;
 
     private readonly Plugin plugin;
     private IDisposable? style;
@@ -89,7 +93,15 @@ internal sealed partial class MainWindow : Window
             case 2: DrawPlots(); break;
             case 3: DrawEstates(); break;
             case 4: DrawPlanner(now, state); break;
-            default: DrawSchedule(now); break;
+            default:
+                using (plugin.Fonts.Stat.Push())
+                {
+                    ImGui.TextColored(Theme.Text, "Schedule");
+                }
+
+                ImGuiHelpers.ScaledDummy(2f);
+                DrawSchedule(now);
+                break;
         }
 
         DrawPlotHistory(now);
@@ -120,12 +132,35 @@ internal sealed partial class MainWindow : Window
             phase += $" · {AlertMessages.Countdown(state.Remaining)} left";
         }
 
-        Widgets.SameLineRight(Widgets.PillWidth(phase) + ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight());
+        Widgets.SameLineRight(Widgets.PillWidth(phase) + ((ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight()) * 2));
         Widgets.Pill(phase, Theme.PhaseColor(state.Phase));
         var closes = $"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}";
         if (ClickLastItem((compact ? closes + "\n\n" : string.Empty) + "Click to open the schedule."))
         {
             Navigate(NavTarget.Open(MainTab.Schedule));
+        }
+
+        // The calendar opens the Schedule, in accent while it's showing; a second click goes back.
+        ImGui.SameLine();
+        var onSchedule = tab == (int)MainTab.Schedule;
+        ImGui.PushStyleColor(ImGuiCol.Button, onSchedule ? Theme.Accent : new Vector4(0, 0, 0, 0));
+        ImGui.PushStyleColor(ImGuiCol.Text, onSchedule ? Theme.OnAccent : ImGui.GetStyle().Colors[(int)ImGuiCol.Text]);
+        if (Widgets.IconButton("##schedule", FontAwesomeIcon.CalendarAlt))
+        {
+            if (onSchedule)
+            {
+                tab = tabBeforeSchedule;
+            }
+            else
+            {
+                Navigate(NavTarget.Open(MainTab.Schedule));
+            }
+        }
+
+        ImGui.PopStyleColor(2);
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(onSchedule ? "Close the schedule" : "Schedule");
         }
 
         ImGui.SameLine();

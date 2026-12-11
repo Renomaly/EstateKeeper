@@ -668,7 +668,7 @@ internal sealed partial class ConfigWindow : Window
         Widgets.Hint("The switch time can move by an hour when your clocks change for daylight saving.");
 
         ImGuiHelpers.ScaledDummy(6f);
-        Widgets.Eyebrow("Schedule tab");
+        Widgets.Eyebrow("Schedule");
         var cycles = Config.ScheduleCycles;
         ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
         if (ImGui.SliderInt("Cycles shown", ref cycles, 2, 8))
