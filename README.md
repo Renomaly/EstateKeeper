@@ -6,7 +6,7 @@ A Dalamud plugin for Final Fantasy XIV that manages the housing ownership and lo
 
 Plot availability comes from [PaissaDB](https://github.com/zhudotexe/FFXIV_PaissaDB), the service behind PaissaHouse. EstateKeeper reads it; it does not duplicate PaissaHouse's crowdsourcing.
 
-Status: in development. Stable is Release 6. Anything marked *(testing)* is in the Dalamud testing channel only.
+Status: in development. Stable is Release 7. Anything marked *(testing)* is in the Dalamud testing channel only.
 
 ## Install
 
@@ -41,7 +41,7 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 - Plots tab with three pages:
   - **Browse**: housing opportunities ranked by estimated chance, one tab per watched world. Three views: **Table** (one line per plot; click a heading to sort), **Cards** (as many plot cards per row as fit) and **Split** (plot list with the selected plot's details beside it). A filter bar with Districts, Size, Ownership and Sort by, a ward or plot search, extra filters, and presets (built-in, one per housing goal, and your own). Each plot gets at most one tag, such as Dream plot, Matches your goal, Low competition or High demand. Plots your characters can't buy are hidden.
   - **Watchlist**: plots you're keeping an eye on, open or not, marked Favourite, Would like or Backup.
-  - **Compare**: up to three watched plots side by side.
+  - **Compare**: up to three watched plots side by side as cards, with the best chance, fewest entries and lowest price marked.
 - Every plot shows its entries and when they were scanned ("140 entries", "25m ago"), in amber when the count may be out of date and red after a day. Rough estimates carry a quiet "~".
 - Plot cards show the estimated chance with a likely range bar, the entries it assumes (one until you enter), and how competition compares with the plot's usual final count.
 - Plot details: estimated winning chance with its range, chance if entries closed now, expected entries, confidence, eligibility, budget, a key insight and a graph of entries over the entry period. Simulate entries (what-ifs for your entries, a late rush, stacking or spreading) opens in place.
@@ -68,7 +68,7 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 - Relocation planner: cost after the refund, and furnishings that won't come along.
 
 ### Settings and privacy
-- Notifications in two tabs, Lottery and Property Management, sent by chat, pop-up or sound; missed alerts are shown at next login.
+- Notifications in two tabs, Lottery and Property Management, sent by chat, sound or EstateKeeper's own pop-up cards (with the plot, its chance and quick buttons); missed alerts are shown at next login.
 - Privacy page listing what EstateKeeper stores, reads, ships and fetches. Recommended plugins with install buttons.
 
 ## Upcoming features

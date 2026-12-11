@@ -15,6 +15,16 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(7, new DateOnly(2026, 12, 11), "Alerts in EstateKeeper's own style",
+        [
+            "Alerts are now EstateKeeper cards in a corner of the screen: a colour for each kind, the plot with its chance and entries, and buttons such as Open plot, Map, Travel and Remind me in 1h. Click a card to open what it's about. Choose the corner in Settings > Alerts.",
+            "Demolition warnings, unclaimed wins and save problems stay on screen until you deal with them.",
+            "Opening a For Sale placard offers to watch the plot on a card, with the entry count read straight from the placard.",
+            "Compare shows each plot as its own card: estimated chance, competition, fit for you and how sure the estimate is, with Best marking the highest chance, fewest entries and lowest price.",
+            "The Overview watchlist shows each plot like the Plots tab: entries, scan age and chance at a glance. Click a plot's address to copy it.",
+            "In the table, click the ward and plot to copy the address.",
+            "The Schedule is now the calendar button beside Settings instead of a tab.",
+        ]),
         new(6, new DateOnly(2026, 12, 11), "Copy plot addresses in one click",
         [
             "Click the address on a For Sale placard to copy it, such as \"Lavender Beds · W9 P33\". A small notice confirms it was copied.",
