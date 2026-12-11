@@ -104,7 +104,7 @@ internal sealed partial class ConfigWindow : Window
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("Shipped with EstateKeeper");
-        Bullet("Past lottery counts for all worlds, so predictions and bid graphs don't start from nothing. They come from PaissaDB's public live data, recorded by one EstateKeeper collector with PaissaDB's maintainer's permission, and are bundled into plugin updates. They contain plots, times and counts only, never players.");
+        Bullet("Past lottery counts for all worlds, so predictions and bid graphs don't start from nothing. They come from PaissaDB's public live data, recorded by one EstateKeeper collector with PaissaDB's maintainer's permission, and added to plugin updates as they build up. They contain plots, times and counts only, never players.");
         ImGuiHelpers.ScaledDummy(8f);
 
                 Widgets.Eyebrow("Read from the game");
