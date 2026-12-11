@@ -79,7 +79,6 @@ Ideas on the way. Nothing here is promised or scheduled yet.
 - Lottery strategy planner: compare putting all your entries on one plot with spreading them over several.
 - Nearby amenities for each plot: marketboards, summoning bells and aethernet shards.
 - Your own plot notes, ratings and a list of plots you've visited in person.
-- Neighbourhood details: the sizes of nearby plots and which ones become free.
 - Dream plots: follow a plot even while someone owns it, and get told when it opens up.
 - Which districts and plot sizes usually have the least competition on your world.
 - Recently viewed plots, a link to each plot's online listing, and a small lottery countdown overlay.
