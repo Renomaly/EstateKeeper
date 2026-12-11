@@ -8,6 +8,20 @@ Plot availability comes from [PaissaDB](https://github.com/zhudotexe/FFXIV_Paiss
 
 Status: in development. Stable is Release 4 (0.1.0.197). Anything marked *(testing)* is in the Dalamud testing channel only.
 
+## Install
+
+EstateKeeper is in a custom plugin repository, not Dalamud's official list.
+
+1. In game, type `/xlsettings` and open the **Experimental** tab.
+2. Under **Custom Plugin Repositories**, paste this URL, tick **Enabled** and click the **+** button:
+   ```
+   https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/pluginmaster.json
+   ```
+3. Click **Save and Close**, then type `/xlplugins`, search for **EstateKeeper** and install it.
+4. Type `/estate` to open it.
+
+To try features before they reach stable, turn on **Get plugin testing builds** in the same Experimental tab, then pick the testing version of EstateKeeper in the plugin installer.
+
 ## Features
 
 ### Dashboard and navigation
@@ -59,32 +73,9 @@ Status: in development. Stable is Release 4 (0.1.0.197). Anything marked *(testi
 ### Planned
 Gardening (planting tracker, watering and harvest reminders, seed suggestions, optional auto-gardening, crossbreeding planner), FC airship and submarine voyages, chocobo stable reminders, furnishing layout backup, aquarium tracker, dream plot tracking, and housing NPCs and seasonal decor.
 
-## Collector
-
-`src/EstateKeeper.Collector` is a small always-on PaissaDB client, run on a server with PaissaDB's maintainer's permission. It records lottery entry counts as they change, uploads them daily to a private data repository, and the plugin build bundles the past 120 days of counts (and up to 3 years of final results) into each release, so predictions and entry graphs don't start from nothing. Setup steps are in [`collector/README.md`](collector/README.md).
-
-## Layout
-
-| Path | What it is |
-| --- | --- |
-| `src/EstateKeeper.Core` | Game-independent logic (lottery clock, alerts, predictions, planning, evaluation, storage). Builds and tests on any OS. |
-| `src/EstateKeeper` | The Dalamud plugin: windows, commands, notifications. Needs a Dalamud install to build. |
-| `src/EstateKeeper.Collector` | The PaissaDB collector and the `bundle` command the build uses. |
-| `collector` | Server setup and daily upload scripts for the collector. |
-| `tests/EstateKeeper.Core.Tests` | Unit tests for the core library. |
-
-## Building
-
-```sh
-dotnet test tests/EstateKeeper.Core.Tests
-dotnet build src/EstateKeeper/EstateKeeper.csproj -c Release
-```
-
-The plugin build uses [Dalamud.NET.Sdk](https://github.com/goatcorp/Dalamud.NET.Sdk) 15 and .NET 10. It finds Dalamud through XIVLauncher's dev hooks folder, or through the `DALAMUD_HOME` environment variable.
-
 ## Data and privacy
 
-Settings and tracked data stay on your computer, in Dalamud's plugin config folder (`estate-data.json`, with lottery history in `lottery-history.json`). Builds are deterministic and map source paths to `/_/`, so compiled files carry no local folder names.
+Settings and tracked data stay on your computer, in Dalamud's plugin config folder (`estate-data.json`, with lottery history in `lottery-history.json`).
 
 ## Lottery schedule
 
@@ -97,14 +88,15 @@ Cycles are 9 days: 5 days of entry, then 4 days of results, switching at 14:59 U
 - Built on [Dalamud](https://github.com/goatcorp/Dalamud) and [FFXIVClientStructs](https://github.com/aers/FFXIVClientStructs).
 - Optional travel to plots uses [Lifestream](https://github.com/NightmareXIV/Lifestream) when it's installed.
 
+## For developers
+
+```sh
+dotnet test tests/EstateKeeper.Core.Tests
+dotnet build src/EstateKeeper/EstateKeeper.csproj -c Release
+```
+
+The plugin builds with [Dalamud.NET.Sdk](https://github.com/goatcorp/Dalamud.NET.Sdk) 15 and .NET 10. `src/EstateKeeper.Collector` is a server-side PaissaDB client that gathers entry counts for the predictions shipped with each release; its setup is in [`collector/README.md`](collector/README.md).
+
 ## Licence
 
-Copyright (C) 2026 Renomaly
-
-EstateKeeper is free software: you can redistribute it and/or modify it under the terms of the [GNU Affero General Public License version 3](LICENSE) (AGPL-3.0-only) as published by the Free Software Foundation.
-
-EstateKeeper is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the [licence](LICENSE) for details.
-
-The district icons are original artwork made for EstateKeeper (sources in `art/districts`) and are covered by the same licence. Code based on LlamaLibrary keeps its MIT notice, which the AGPL allows.
-
-FINAL FANTASY XIV © SQUARE ENIX CO., LTD. All rights reserved. EstateKeeper is an unofficial fan-made tool and is not affiliated with or endorsed by Square Enix.
+Copyright (C) 2026 Renomaly. Licensed under the [GNU AGPL v3](LICENSE) (AGPL-3.0-only), including the original district icons. Code based on LlamaLibrary keeps its MIT notice.
