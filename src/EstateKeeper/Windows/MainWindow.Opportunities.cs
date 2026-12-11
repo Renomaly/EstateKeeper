@@ -1188,7 +1188,9 @@ internal sealed partial class MainWindow
     /// One plot in the split layout's list, two lines: where it is (district only when the list mixes districts), tag
     /// and chance; then size, price and entry count with the scan age on the right. The selected one is highlighted. Returns true when clicked.
     /// </summary>
-    private bool DrawSplitRow(Opportunity o, bool selected, bool isNew, DateTimeOffset now)
+    /// <param name="showDistrict">Overrides whether line 2 starts with the district (default: when the list mixes them).</param>
+    /// <param name="copyName">Clicking "Ward · Plot" copies the address instead of counting as a row click.</param>
+    private bool DrawSplitRow(Opportunity o, bool selected, bool isNew, DateTimeOffset now, bool? showDistrict = null, bool copyName = false)
     {
         // Renomaly's approved concept (2026-12-11): two lines in three fixed columns, so a glance down the list reads
         // entries and scan age in one column and the chance in the next.
@@ -1242,6 +1244,22 @@ internal sealed partial class MainWindow
         var leftLimit = entriesRight - (font * 6.2f);
         var name = $"Ward {plot.Ward} · Plot {plot.Plot}";
         TextAt(x, y1, Theme.Text, name);
+        var nameHovered = false;
+        if (copyName)
+        {
+            var nameMin = new Vector2(x, y1);
+            nameHovered = ImGui.IsMouseHoveringRect(nameMin, nameMin + ImGui.CalcTextSize(name)) && ImGui.IsWindowHovered();
+            if (nameHovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip("Click to copy the address.");
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                {
+                    CopyAddress(plot.District, plot.Ward, plot.Plot);
+                }
+            }
+        }
+
         if (TagOf(o) is { } tag)
         {
             var tagX = x + ImGui.CalcTextSize(name).X + (8 * scale);
@@ -1265,7 +1283,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        var where = (listDistrict is null ? HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal) + " · " : string.Empty)
+        var where = (showDistrict ?? listDistrict is null ? HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal) + " · " : string.Empty)
             + $"{plot.Size} · {Gil.Short(plot.Price)}";
         TextAt(x, y2, Theme.Muted, where);
 
@@ -1316,7 +1334,7 @@ internal sealed partial class MainWindow
         ImGui.SetCursorPos(after);
         ImGuiHelpers.ScaledDummy(1f);
         EndFocus(focused);
-        return clicked;
+        return clicked && !nameHovered;
     }
 
     /// <summary>A small "history" clock (with a backwards arrow, so it reads as past, not a countdown) and a scan age, such as "25m" or "scanned 2 hours ago", in one colour.</summary>

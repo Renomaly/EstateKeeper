@@ -354,11 +354,15 @@ internal sealed partial class MainWindow
         return chance;
     }
 
+    /// <summary>
+    /// The Overview's watchlist (Renomaly's approved concept, 2026-12-11): the same two-line rows as the Plots tab's Split
+    /// list (plot, tag, district; entries and scan age; chance and likely range), then a legend and "Open watchlist".
+    /// </summary>
     private (float Rows, Action Body) WatchlistCard(DateTimeOffset now)
     {
         var watched = plugin.Store.Watchlist.All;
         var shown = watched.Take(4).ToList();
-        var rows = 1.6f + Math.Max(1, shown.Count) * 2.1f;
+        var rows = 3f + (Math.Max(1, shown.Count) * 2.6f);
         return (rows, () =>
         {
             SectionTitle(FontAwesomeIcon.Star, "Watchlist", watched.Count.ToString());
@@ -369,33 +373,66 @@ internal sealed partial class MainWindow
                 return;
             }
 
-            var entered = plugin.Store.Entries.InCycle(now);
+            var rough = false;
             foreach (var plot in shown)
             {
-                var row = RowStart();
-                var live = plugin.Store.FindLive(plot.World, plot.District, plot.Ward, plot.Plot);
-                var outlook = live is { IsLottery: true } ? OutlookOf(live, now) : null;
-
-                // Line 1: where, with the entry count's scan age on the right.
-                ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty)} · W{plot.Ward} P{plot.Plot}");
-                if (outlook?.CountAge is { } age && outlook.Count.Reported is not null)
+                var opportunity = OpportunitiesOf(plot.World, now)
+                    .FirstOrDefault(o => o.Plot.District == plot.District && o.Plot.Ward == plot.Ward && o.Plot.Plot == plot.Plot);
+                if (opportunity is not null)
                 {
-                    ImGui.SameLine();
-                    ClockAge(ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == Core.Prediction.CountFreshness.Stale ? Theme.Caution : Theme.Faint, rightAlign: true);
+                    rough |= opportunity.Outlook is { Count.EntriesOpen: true } ol && ol.Confidence.Level is Core.Prediction.ConfidenceLevel.Low or Core.Prediction.ConfidenceLevel.InsufficientData;
+                    if (DrawSplitRow(opportunity, false, false, now, showDistrict: true, copyName: true))
+                    {
+                        Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
+                    }
+
+                    continue;
                 }
 
-                // Line 2: size, entries and your chance.
-                var isEntered = entered.Any(e => e.Outcome == EntryOutcome.Entered && plot.IsAt(e.World, e.District, e.Ward, e.Plot));
-                var entries = outlook?.Count.Reported is { } n ? $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")} · " : string.Empty;
-                var detail = isEntered ? "Entered"
-                    : live is null ? "Not for sale right now"
-                    : outlook is { CurrentChance: not null } o ? $"{o.CurrentOddsText} if you enter now"
-                    : "For sale";
-                ImGui.TextColored(isEntered ? Theme.Muted : live is null ? Theme.Faint : Theme.Prediction, $"{plot.Size} · {entries}{detail}");
+                // Not for sale right now: where it is, and that it isn't listed.
+                var row = RowStart();
+                Widgets.DistrictIcon(plot.District);
+                ImGui.SameLine();
+                using (ImRaii.Group())
+                {
+                    ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
+                    CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
+                    ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal)} · {plot.Size}");
+                }
+
+                Widgets.SameLineRight(ImGui.CalcTextSize("Not for sale right now").X);
+                ImGui.TextColored(Theme.Faint, "Not for sale right now");
                 if (RowClicked(row, "Open this plot in the Plots tab"))
                 {
                     Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
                 }
+            }
+
+            // The one-entry assumption and the "~", once, then a way to the full watchlist.
+            ImGuiHelpers.ScaledDummy(2f);
+            ImGui.TextColored(Theme.Faint, "Chances assume one entry until you enter");
+            if (rough)
+            {
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Faint, " · ");
+                ImGui.SameLine(0, 0);
+                Widgets.Tilde(Theme.Faint);
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Faint, "rough estimate");
+            }
+
+            const string OpenLabel = "Open watchlist ›";
+            Widgets.SameLineRight(ImGui.CalcTextSize(OpenLabel).X);
+            ImGui.TextColored(Theme.Accent, OpenLabel);
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            if (ImGui.IsItemClicked())
+            {
+                Navigate(NavTarget.Open(MainTab.Plots));
+                pendingPlotsSection = 1;
             }
         });
     }
