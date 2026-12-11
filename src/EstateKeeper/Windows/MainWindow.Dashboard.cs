@@ -12,6 +12,7 @@ using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
+using EstateKeeper.Core.Prediction;
 
 namespace EstateKeeper.Windows;
 
@@ -232,6 +233,11 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// The Overview's active entries (Renomaly's approved concept, 2026-12-11): one card with a summary strip (deposits at
+    /// stake, when entries close, when results arrive, best chance), then one row per entry in the Plots tab's style
+    /// (plot and details; who entered; entries and scan age; chance and likely range), then a legend.
+    /// </summary>
     private void DrawActiveEntries(DateTimeOffset now, LotteryState state)
     {
         var entries = plugin.Store.Entries.InCycle(now);
@@ -244,114 +250,242 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // Entries on the same plot share one draw, so chances are combined per plot, not per entry.
-        var odds = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in entries)
+        var rows = entries.Select(e => EntryRow.Of(this, e, now, state)).ToList();
+
+        // Entries on the same plot share one draw, so "at least one wins" combines chances per plot.
+        var perPlot = rows.Where(r => r.Chance is not null)
+            .GroupBy(r => $"{r.Entry.World}|{r.Entry.District}|{r.Entry.Ward}|{r.Entry.Plot}", StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First().Chance!.Value)
+            .ToList();
+        var best = rows.Where(r => r.Chance is not null).OrderByDescending(r => r.Chance).FirstOrDefault();
+        var anyRough = rows.Any(r => r.Rough);
+
+        var line = ImGui.GetTextLineHeightWithSpacing();
+        AutoCard("##dash-entries", Theme.Surface, () =>
         {
-            if (DrawEntryCard(entry, now, state) is { } chance)
+            var scale = ImGuiHelpers.GlobalScale;
+
+            // Summary strip.
+            var stake = entries.Where(e => e.Outcome == EntryOutcome.Entered).Sum(e => e.Deposit);
+            var figures = new List<(string Label, string Value, Vector4 Colour, string? Tip)>
             {
-                odds[$"{entry.World}|{entry.District}|{entry.Ward}|{entry.Plot}"] = chance;
+                ("Deposits at stake", Gil.Short(stake), Theme.Text, "Refunded if you don't win. Not spendable until then."),
+                state.Phase == LotteryPhase.Entry
+                    ? ("Entries close in", AlertMessages.Countdown(state.Remaining), Theme.Entry, LongLocal(state.Cycle.ResultsStartAt))
+                    : ("Results close in", AlertMessages.Countdown(state.Remaining), Theme.Results, LongLocal(state.Cycle.EndsAt)),
+            };
+            if (state.Phase == LotteryPhase.Entry)
+            {
+                figures.Add(("Results from", LongLocal(state.Cycle.ResultsStartAt), Theme.Text, null));
             }
 
-            ImGuiHelpers.ScaledDummy(4f);
-        }
+            if (best is not null)
+            {
+                figures.Add(("Best chance", (best.Rough ? "~" : string.Empty) + OddsFormat.Percent(best.Chance!.Value), Theme.Prediction,
+                    perPlot.Count > 1 ? $"Chance at least one of your plots wins: {OddsFormat.Percent(LotteryOdds.AtLeastOne(perPlot))}" : null));
+            }
 
-        if (odds.Count > 1)
+            var gap = 28 * scale;
+            for (var i = 0; i < figures.Count; i++)
+            {
+                if (i > 0)
+                {
+                    ImGui.SameLine(0, gap);
+                }
+
+                var (label, value, colour, tip) = figures[i];
+                using (ImRaii.Group())
+                {
+                    ImGui.TextColored(Theme.Muted, label);
+                    using (plugin.Fonts.Stat.Push())
+                    {
+                        ImGui.TextColored(colour, value);
+                    }
+                }
+
+                if (tip is not null && ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip(tip);
+                }
+            }
+
+            ImGuiHelpers.ScaledDummy(3f);
+            Rule();
+
+            foreach (var row in rows)
+            {
+                DrawEntryRow(row);
+            }
+
+            Rule();
+            ImGui.TextColored(Theme.Faint, "Chances use your submitted entries" + (anyRough ? " ·" : string.Empty));
+            if (anyRough)
+            {
+                ImGui.SameLine(0, 4 * scale);
+                Widgets.Tilde(Theme.Faint);
+                ImGui.SameLine(0, 2 * scale);
+                ImGui.TextColored(Theme.Faint, "rough estimate");
+            }
+
+            const string open = "Record an entry ›";
+            Widgets.SameLineRight(ImGui.CalcTextSize(open).X);
+            ImGui.TextColored(Theme.Accent, open);
+            if (ClickLastItem("Open the Lottery tab to record or check your entries"))
+            {
+                Navigate(NavTarget.Open(MainTab.Lottery));
+            }
+        }, estimate: Widgets.CardHeightFor(line * (5 + (rows.Count * 2.4f))));
+    }
+
+    /// <summary>A thin full-width rule.</summary>
+    private static void Rule()
+    {
+        var at = ImGui.GetCursorScreenPos();
+        ImGui.GetWindowDrawList().AddLine(at, at + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
+        ImGuiHelpers.ScaledDummy(4f);
+    }
+
+    /// <summary>One entry on the Overview: everything a row shows, worked out once.</summary>
+    private sealed record EntryRow(LotteryEntry Entry, string? Character, int? Count, TimeSpan? Age, bool Stale, double? Chance, double? Low, double? High, bool Rough)
+    {
+        public static EntryRow Of(MainWindow window, LotteryEntry entry, DateTimeOffset now, LotteryState state)
         {
-            ImGui.TextColored(Theme.Entry, $"Chance at least one wins if entries closed now: {OddsFormat.Percent(LotteryOdds.AtLeastOne(odds.Values))}");
+            var character = window.plugin.Store.Characters.Find(entry.CharacterId)?.Name;
+            var live = window.plugin.Store.FindLive(entry.World, entry.District, entry.Ward, entry.Plot);
+            var outlook = live is not null && entry.Outcome == EntryOutcome.Entered ? window.OutlookOf(live, now) : null;
+
+            // While entries are open, the estimate at the close; afterwards, the chance at the final count.
+            var estimate = outlook is { Count.EntriesOpen: true, ProjectedChance: not null } && state.Phase == LotteryPhase.Entry;
+            var chance = estimate ? outlook!.ProjectedChance : outlook?.CurrentChance;
+            var rough = estimate && outlook!.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+            return new EntryRow(
+                entry,
+                character,
+                outlook?.Count.Reported,
+                outlook?.CountAge,
+                outlook?.Freshness == CountFreshness.Stale,
+                chance,
+                estimate ? outlook!.ProjectedChanceLow : null,
+                estimate ? outlook!.ProjectedChanceHigh : null,
+                rough && chance is not null);
         }
     }
 
-    /// <summary>Draws one entry with its deposit, participants and odds. Returns the current chance of winning, when known.</summary>
-    private double? DrawEntryCard(LotteryEntry entry, DateTimeOffset now, LotteryState state)
+    /// <summary>
+    /// One entry row: icon, "Ward · Plot" (click to copy) over district · size · buyer · deposit; who entered; entries
+    /// over the scan age; chance over the likely range. Clicking the row opens the entry on the Lottery tab.
+    /// </summary>
+    private void DrawEntryRow(EntryRow row)
     {
-        var character = plugin.Store.Characters.Find(entry.CharacterId);
-        var live = plugin.Store.FindLive(entry.World, entry.District, entry.Ward, entry.Plot);
-        var outlook = live is not null && entry.Outcome == EntryOutcome.Entered ? OutlookOf(live, now) : null;
-        var count = outlook?.Count.Reported;
-        var chance = outlook?.CurrentChance;
-        // One chance: the estimate at the close while entries are open, otherwise the chance at the count (the draw's odds).
-        var estimate = outlook is { Count.EntriesOpen: true, ProjectedChanceLow: not null } && state.Phase == LotteryPhase.Entry;
-        var chanceText = outlook is null ? "—" : estimate ? outlook.ProjectedOddsText : outlook.CurrentOddsText;
-        var chanceNote = estimate ? $"{PlotOutlook.Label(outlook!.Confidence.Level)} confidence" : null;
-
-        var line = ImGui.GetTextLineHeightWithSpacing();
-        var rows = 6.6f + 1;
-        AutoCard($"##dash-entry-{entry.Id}", Theme.Surface, () =>
+        var entry = row.Entry;
+        var scale = ImGuiHelpers.GlobalScale;
+        var line = ImGui.GetTextLineHeight();
+        var height = (line * 2) + (12 * scale);
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var draw = ImGui.GetWindowDrawList();
+        var hovered = ImGui.IsMouseHoveringRect(start, start + new Vector2(width, height)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
+        if (hovered)
         {
-            Widgets.DistrictTile(entry.District);
-            ImGui.SameLine();
-            ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, HousingInfo.Name(entry.District));
-            ImGui.TextColored(Theme.Muted, $"Ward {entry.Ward} · Plot {entry.Plot} · {entry.Size} · {HousingInfo.Name(entry.Buyer)}");
-            ImGui.TextColored(Theme.Muted, character?.Name ?? "Unknown character");
-            ImGui.EndGroup();
-            var status = OutcomeLabel(entry.Outcome);
-            Widgets.SameLineRight(Widgets.PillWidth(status));
-            Widgets.Pill(status, OutcomeColor(entry.Outcome));
-            ImGui.Separator();
-
-            var spacing = ImGui.GetStyle().ItemSpacing.X;
-            var width = (ImGui.GetContentRegionAvail().X - (spacing * 2)) / 3;
-            var startX = ImGui.GetCursorPosX();
-            void Figure(int column, string label, string value, Vector4 color, string? note = null, FontAwesomeIcon? icon = null, Vector4? labelColor = null)
-            {
-                if (column > 0)
-                {
-                    ImGui.SameLine(startX + (column * (width + spacing)));
-                }
-
-                ImGui.BeginGroup();
-                if (icon is { } i)
-                {
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        ImGui.TextColored(labelColor ?? Theme.Muted, i.ToIconString());
-                    }
-
-                    ImGui.SameLine();
-                }
-
-                ImGui.TextColored(labelColor ?? Theme.Muted, label);
-                using (plugin.Fonts.Stat.Push())
-                {
-                    ImGui.TextColored(color, value);
-                }
-
-                if (note is not null)
-                {
-                    ImGui.TextColored(Theme.Faint, note);
-                }
-
-                ImGui.EndGroup();
-            }
-
-            // Bids: the count, with when it was scanned in place of a label (amber when it may be out of date).
-            var stale = outlook?.Freshness == Core.Prediction.CountFreshness.Stale;
-            var entriesText = count is { } c ? $"{c.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(c == 1 ? "entry" : "entries")}" : "—";
-            var scanned = live is null ? "Not open right now" : outlook is null ? "Count unavailable" : outlook.UpdatedText;
-            Figure(0, "Deposit", Gil.Short(entry.Deposit), Theme.Text);
-            Figure(1, scanned, entriesText, Theme.Text, stale ? "May be out of date" : null, FontAwesomeIcon.Clock, stale ? Theme.Results : Theme.Faint);
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip("Everyone's entries on this plot, yours included, as last scanned by a PaissaHouse user. The real count can be higher.");
-            }
-
-            Figure(2, estimate ? "Estimated winning chance" : "Winning chance", chanceText, estimate ? Theme.Prediction : Theme.Text, chanceNote);
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(estimate
-                    ? $"Your chance when entries close, from the expected final count. With {count?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "the current"} entries it would be {outlook!.CurrentOddsText}."
-                    : "Your chance in the draw with the count as it stands.");
-            }
-        }, estimate: Widgets.CardHeightFor(line * rows));
-
-        if (ClickLastItem("Open this entry in the Lottery tab"))
-        {
-            Navigate(NavTarget.Entry(entry.Id));
+            draw.AddRectFilled(start, start + new Vector2(width, height), ImGui.GetColorU32(Theme.Surface2), 8 * scale);
         }
 
-        return chance;
+        var pad = 6 * scale;
+        var y1 = start.Y + (6 * scale);
+        var y2 = y1 + line;
+
+        // Columns: plot (the rest), who (24%), entries (17%), chance (15%).
+        var chanceRight = start.X + width - pad;
+        var chanceWidth = width * 0.15f;
+        var entriesX = chanceRight - chanceWidth - (width * 0.17f);
+        var whoX = entriesX - (width * 0.24f);
+
+        // Plot.
+        ImGui.SetCursorScreenPos(new Vector2(start.X + pad, start.Y + ((height - line) / 2)));
+        Widgets.DistrictIcon(entry.District);
+        var textX = ImGui.GetItemRectMax().X + (8 * scale);
+        ImGui.SetCursorScreenPos(new Vector2(textX, y1));
+        ImGui.TextColored(Theme.Text, $"Ward {entry.Ward} · Plot {entry.Plot}");
+        var addressHovered = ImGui.IsItemHovered();
+        CopyAddressOnClick(entry.District, entry.Ward, entry.Plot);
+        ImGui.SetCursorScreenPos(new Vector2(textX, y2));
+        var district = HousingInfo.Name(entry.District);
+        if (district.StartsWith("The ", StringComparison.Ordinal))
+        {
+            district = district[4..];
+        }
+
+        ImGui.TextColored(Theme.Muted, $"{district} · {entry.Size} · {(entry.Buyer == BuyerType.FreeCompany ? "FC" : "Personal")} · {Gil.Short(entry.Deposit)}");
+
+        // Who entered: a green tick while entered, otherwise the outcome in its colour.
+        var who = row.Character ?? "Unknown character";
+        ImGui.SetCursorScreenPos(new Vector2(whoX, start.Y + ((height - line) / 2)));
+        if (entry.Outcome == EntryOutcome.Entered)
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                ImGui.TextColored(Theme.Good, FontAwesomeIcon.Check.ToIconString());
+            }
+
+            ImGui.SameLine(0, 5 * scale);
+            ImGui.TextColored(Theme.Text, who);
+        }
+        else
+        {
+            ImGui.TextColored(OutcomeColor(entry.Outcome), $"{OutcomeLabel(entry.Outcome)} · {who}");
+        }
+
+        // Entries, with the scan age under it.
+        ImGui.SetCursorScreenPos(new Vector2(entriesX, y1));
+        if (row.Count is { } n)
+        {
+            ImGui.TextColored(Theme.Text, n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            ImGui.SameLine(0, 4 * scale);
+            ImGui.TextColored(Theme.Muted, n == 1 ? "entry" : "entries");
+        }
+        else
+        {
+            ImGui.TextColored(Theme.Faint, "—");
+        }
+
+        ImGui.SetCursorScreenPos(new Vector2(entriesX, y2));
+        if (row.Count is not null && row.Age is { } age)
+        {
+            ClockAge(ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : row.Stale ? Theme.Caution : Theme.Muted);
+        }
+        else
+        {
+            ImGui.TextColored(Theme.Faint, entry.Outcome == EntryOutcome.Entered ? "Not scanned yet" : string.Empty);
+        }
+
+        // Chance, right-aligned, with the likely range under it.
+        var chance = row.Chance is { } c ? OddsFormat.Percent(c) : "—";
+        var chanceTextWidth = ImGui.CalcTextSize(chance).X + (row.Rough ? Widgets.TildeWidth() : 0);
+        ImGui.SetCursorScreenPos(new Vector2(chanceRight - chanceTextWidth, y1));
+        if (row.Rough)
+        {
+            Widgets.Tilde(Theme.Faint);
+            ImGui.SameLine(0, 0);
+        }
+
+        ImGui.TextColored(row.Chance is null ? Theme.Faint : Theme.Prediction, chance);
+        if (row.Low is { } l && row.High is { } h)
+        {
+            var likely = $"Likely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}";
+            ImGui.SetCursorScreenPos(new Vector2(chanceRight - ImGui.CalcTextSize(likely).X, y2));
+            ImGui.TextColored(Theme.Faint, likely);
+        }
+
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(width, height));
+        if (hovered && !addressHovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            {
+                Navigate(NavTarget.Entry(entry.Id));
+            }
+        }
     }
 
     /// <summary>
