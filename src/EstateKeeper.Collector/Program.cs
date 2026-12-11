@@ -1,5 +1,5 @@
 // EstateKeeper collector: keeps one websocket connection to PaissaDB and writes every lottery entry count it hears,
-// with PaissaDB's scan time, to one CSV file per UTC day. A daily job (collector/push-data.sh) uploads finished days.
+// with PaissaDB's scan time, plus when lottery plots are claimed (sold), to one CSV file per UTC day. A daily job (collector/push-data.sh) uploads finished days.
 //
 // Approved by PaissaDB's maintainer (one connection, reconnecting after the daily close, as long as rate limits are
 // respected). It sends nothing but the websocket connection and one GET /worlds for world names at start.
@@ -164,12 +164,7 @@ bool Record(string json)
     try
     {
         var (type, plot) = PaissaJson.ParseMessage(json);
-        if (type is not ("plot_open" or "plot_update") || plot is null)
-        {
-            return false;
-        }
-
-        if (CountRecord.From(plot, names.NameOf(plot.WorldId), DateTimeOffset.UtcNow) is not { } record)
+        if (plot is null || CountRecord.From(type, plot, names.NameOf(plot.WorldId), DateTimeOffset.UtcNow) is not { } record)
         {
             return false;
         }
@@ -299,6 +294,7 @@ internal sealed class DailyWriter(string folder) : IDisposable
         {
             current?.Dispose();
             var path = Path.Combine(folder, record.FileName);
+            SetAsideOldFormat(path);
             var isNew = !File.Exists(path) || new FileInfo(path).Length == 0;
             current = new StreamWriter(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
             currentName = record.FileName;
@@ -312,6 +308,33 @@ internal sealed class DailyWriter(string folder) : IDisposable
     }
 
     public void Flush() => current?.Flush();
+
+    // A file started by an older collector has a different header; it is renamed (counts-DATE-old.csv, uploaded like
+    // any finished day) so one file never mixes two formats.
+    private static void SetAsideOldFormat(string path)
+    {
+        if (!File.Exists(path) || new FileInfo(path).Length == 0)
+        {
+            return;
+        }
+
+        string? header;
+        using (var reader = new StreamReader(path))
+        {
+            header = reader.ReadLine();
+        }
+
+        if (header != CountRecord.Header)
+        {
+            var aside = Path.ChangeExtension(path, null) + "-old.csv";
+            for (var n = 2; File.Exists(aside); n++)
+            {
+                aside = Path.ChangeExtension(path, null) + $"-old{n}.csv";
+            }
+
+            File.Move(path, aside);
+        }
+    }
 
     public void Dispose() => current?.Dispose();
 }
