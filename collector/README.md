@@ -43,6 +43,7 @@ Nothing is published: counts go only to the private `Renomaly/EstateKeeper-Data`
 | What | Command |
 | --- | --- |
 | Watch it live | `sudo journalctl -u estatekeeper-collector -f` |
+| Health at a glance | `cat /var/lib/estatekeeper/data/status.json` |
 | Is it running? | `systemctl status estatekeeper-collector` |
 | Upload finished days now | `sudo systemctl start estatekeeper-push` |
 | Update to the latest code | `sudo bash setup.sh` |
@@ -54,3 +55,13 @@ Nothing is published: counts go only to the private `Renomaly/EstateKeeper-Data`
 
 Times are UNIX seconds. Ward and plot are 0-indexed, exactly as PaissaDB sends them. Only lottery plots with an entry
 count are recorded.
+
+## Health
+
+The collector writes `status.json` every five minutes: when it last heard PaissaDB, when it last saved a count, and
+per UTC day the counts saved, connections and minutes connected. The daily upload carries it to the data repo, whose
+"Collector health" workflow fails (GitHub emails you) when there's been no upload for 36 hours, the collector wasn't
+hearing PaissaDB, it was connected for under 20 hours on the last full day, or it saved no counts that day.
+
+It reconnects on its own once a day at 16:00 UTC (or within 23.5 hours of connecting), so PaissaDB's 24-hour close
+never cuts the connection in the last minutes of an entry period.

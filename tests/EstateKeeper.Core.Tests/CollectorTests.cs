@@ -65,6 +65,24 @@ public class CollectorTests
         Assert.Equal(Received, CountRecord.From("plot_update", plot, "#73", Received)!.ScannedAt);
     }
 
+    [Theory]
+    [InlineData("2026-12-11T15:10:00Z", "2026-12-11T16:00:00Z")]
+    [InlineData("2026-12-11T15:59:30Z", "2026-12-12T15:29:30Z")]
+    [InlineData("2026-12-11T16:20:00Z", "2026-12-12T15:50:00Z")]
+    [InlineData("2026-12-11T03:00:00Z", "2026-12-11T16:00:00Z")]
+    [InlineData("2026-12-11T14:58:00Z", "2026-12-11T16:00:00Z")]
+    public void DailyReconnectNeverLetsTheCloseLandNearTheLotteryBoundary(string connected, string expected)
+    {
+        var at = DateTimeOffset.Parse(connected, System.Globalization.CultureInfo.InvariantCulture);
+        var planned = ReconnectPolicy.PlannedReconnect(at);
+        Assert.Equal(DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), planned);
+        Assert.True(planned - at < TimeSpan.FromHours(24));
+
+        // PaissaDB would close at +24 h; we always leave first, and never between 14:00 and 15:15 UTC.
+        Assert.False(planned.UtcDateTime.TimeOfDay > TimeSpan.FromHours(14) && planned.UtcDateTime.TimeOfDay < TimeSpan.FromHours(15.25));
+        Assert.Equal(TimeSpan.FromSeconds(2), ReconnectPolicy.Delay(ConnectionEnd.Planned, 1, null, 0));
+    }
+
     [Fact]
     public void RateLimitsWaitForRetryAfterOrFiveMinutes()
     {
