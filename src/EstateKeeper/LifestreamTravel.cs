@@ -4,7 +4,7 @@ namespace EstateKeeper;
 
 /// <summary>
 /// Optional travel through the Lifestream plugin. Lifestream teleports, changes world if needed, picks the
-/// ward at the aetheryte and walks to the plot (using vnavmesh). EstateKeeper only hands it the address.
+/// ward at the aetheryte and walks to the plot. EstateKeeper only hands it the address.
 /// </summary>
 internal static class LifestreamTravel
 {
