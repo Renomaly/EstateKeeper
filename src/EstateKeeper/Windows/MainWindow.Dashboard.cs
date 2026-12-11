@@ -270,12 +270,13 @@ internal sealed partial class MainWindow
         var outlook = live is not null && entry.Outcome == EntryOutcome.Entered ? OutlookOf(live, now) : null;
         var count = outlook?.Count.Reported;
         var chance = outlook?.CurrentChance;
-        var closing = outlook is { Count.EntriesOpen: true, ProjectedChanceLow: not null } && state.Phase == LotteryPhase.Entry
-            ? $"{outlook.ProjectedOddsText} · {PlotOutlook.Label(outlook.Confidence.Level).ToLowerInvariant()} confidence"
-            : null;
+        // One chance: the estimate at the close while entries are open, otherwise the chance at the count (the draw's odds).
+        var estimate = outlook is { Count.EntriesOpen: true, ProjectedChanceLow: not null } && state.Phase == LotteryPhase.Entry;
+        var chanceText = outlook is null ? "—" : estimate ? outlook.ProjectedOddsText : outlook.CurrentOddsText;
+        var chanceNote = estimate ? $"{PlotOutlook.Label(outlook!.Confidence.Level)} confidence" : null;
 
         var line = ImGui.GetTextLineHeightWithSpacing();
-        var rows = 6.6f + (closing is null ? 0 : 1) + 1;
+        var rows = 6.6f + 1;
         AutoCard($"##dash-entry-{entry.Id}", Theme.Surface, () =>
         {
             Widgets.DistrictTile(entry.District);
@@ -293,7 +294,7 @@ internal sealed partial class MainWindow
             var spacing = ImGui.GetStyle().ItemSpacing.X;
             var width = (ImGui.GetContentRegionAvail().X - (spacing * 2)) / 3;
             var startX = ImGui.GetCursorPosX();
-            void Figure(int column, string label, string value, Vector4 color)
+            void Figure(int column, string label, string value, Vector4 color, string? note = null, FontAwesomeIcon? icon = null, Vector4? labelColor = null)
             {
                 if (column > 0)
                 {
@@ -301,38 +302,48 @@ internal sealed partial class MainWindow
                 }
 
                 ImGui.BeginGroup();
-                ImGui.TextColored(Theme.Muted, label);
+                if (icon is { } i)
+                {
+                    using (ImRaii.PushFont(UiBuilder.IconFont))
+                    {
+                        ImGui.TextColored(labelColor ?? Theme.Muted, i.ToIconString());
+                    }
+
+                    ImGui.SameLine();
+                }
+
+                ImGui.TextColored(labelColor ?? Theme.Muted, label);
                 using (plugin.Fonts.Stat.Push())
                 {
                     ImGui.TextColored(color, value);
                 }
 
+                if (note is not null)
+                {
+                    ImGui.TextColored(Theme.Faint, note);
+                }
+
                 ImGui.EndGroup();
             }
 
-            Figure(0, "Deposit", Gil.Short(entry.Deposit), Theme.Text);
-            Figure(1, "Last reported total", count?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "—", Theme.Text);
-            Figure(2, "Chance at last count", outlook?.CurrentOddsText ?? "—", Theme.Text);
-
-            if (closing is not null)
-            {
-                ImGui.TextColored(Theme.Muted, "Estimated winning chance");
-                Widgets.SameLineRight(ImGui.CalcTextSize(closing).X);
-                ImGui.TextColored(Theme.Prediction, closing);
-            }
-
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(Theme.Faint, FontAwesomeIcon.Clock.ToIconString());
-            }
-
-            ImGui.SameLine();
+            // Bids: the count, with when it was scanned in place of a label (amber when it may be out of date).
             var stale = outlook?.Freshness == Core.Prediction.CountFreshness.Stale;
-            ImGui.TextColored(stale ? Theme.Results : Theme.Faint, live is null
-                ? "Not seen in PaissaDB's open plots right now"
-                : outlook is null
-                    ? "Entry count unavailable"
-                    : outlook.UpdatedText + (stale ? " · may be out of date" : string.Empty));
+            var bids = count is { } c ? $"{c.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(c == 1 ? "bid" : "bids")}" : "—";
+            var scanned = live is null ? "Not open right now" : outlook is null ? "Count unavailable" : outlook.UpdatedText;
+            Figure(0, "Deposit", Gil.Short(entry.Deposit), Theme.Text);
+            Figure(1, scanned, bids, Theme.Text, stale ? "May be out of date" : null, FontAwesomeIcon.Clock, stale ? Theme.Results : Theme.Faint);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Everyone's entries on this plot, yours included, as last scanned by a PaissaHouse user. The real count can be higher.");
+            }
+
+            Figure(2, estimate ? "Estimated winning chance" : "Winning chance", chanceText, estimate ? Theme.Prediction : Theme.Text, chanceNote);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(estimate
+                    ? $"Your chance when entries close, from the expected final count. With {count?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "the current"} bids it would be {outlook!.CurrentOddsText}."
+                    : "Your chance in the draw with the count as it stands.");
+            }
         }, estimate: Widgets.CardHeightFor(line * rows));
 
         if (ClickLastItem("Open this entry in the Lottery tab"))
