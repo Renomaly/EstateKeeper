@@ -25,12 +25,12 @@ public class CollectorTests
     [Fact]
     public void LotteryCountsBecomeOneCsvLineWithRawPaissaValues()
     {
-        var record = CountRecord.From(Lottery(), "Adamantoise", Received);
+        var record = CountRecord.From("plot_update", Lottery(), "Adamantoise", Received);
 
         Assert.NotNull(record);
         Assert.Equal("counts-2026-12-11.csv", record.FileName);
         Assert.Equal(
-            $"{Received.ToUnixTimeSeconds()},1797000000,73,Adamantoise,340,8,32,2,7,47500000,1,1797100000,14",
+            $"{Received.ToUnixTimeSeconds()},1797000000,73,Adamantoise,340,8,32,2,7,47500000,1,1797100000,14,update",
             record.ToCsv());
         Assert.Equal(CountRecord.Header.Split(',').Length, record.ToCsv().Split(',').Length);
     }
@@ -38,9 +38,21 @@ public class CollectorTests
     [Fact]
     public void FirstComeFirstServedAndCountlessEventsAreSkipped()
     {
-        Assert.Null(CountRecord.From(Lottery(system: 6), "Adamantoise", Received));
-        Assert.Null(CountRecord.From(Lottery(entries: null), "Adamantoise", Received));
-        Assert.Null(CountRecord.From(Lottery(phase: null), "Adamantoise", Received));
+        Assert.Null(CountRecord.From("plot_update", Lottery(system: 6), "Adamantoise", Received));
+        Assert.Null(CountRecord.From("plot_update", Lottery(entries: null), "Adamantoise", Received));
+        Assert.Null(CountRecord.From("plot_update", Lottery(phase: null), "Adamantoise", Received));
+    }
+
+    [Fact]
+    public void ClaimsAreRecordedEvenWithoutACount()
+    {
+        var sold = CountRecord.From("plot_sold", Lottery(entries: null, phase: null), "Adamantoise", Received);
+
+        Assert.NotNull(sold);
+        Assert.Equal("sold", sold.Event);
+        Assert.EndsWith(",47500000,,1797100000,,sold", sold.ToCsv(), StringComparison.Ordinal);
+        Assert.Null(CountRecord.From("plot_sold", Lottery(system: 6), "Adamantoise", Received));
+        Assert.Null(CountRecord.From("ping", Lottery(), "Adamantoise", Received));
     }
 
     [Fact]
@@ -48,7 +60,7 @@ public class CollectorTests
     {
         var plot = Lottery();
         plot.LastUpdatedTime = 0;
-        Assert.Equal(Received, CountRecord.From(plot, "#73", Received)!.ScannedAt);
+        Assert.Equal(Received, CountRecord.From("plot_update", plot, "#73", Received)!.ScannedAt);
     }
 
     [Fact]

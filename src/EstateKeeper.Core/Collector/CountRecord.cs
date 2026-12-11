@@ -18,9 +18,10 @@ namespace EstateKeeper.Core.Collector;
 /// <param name="Size">0 small, 1 medium, 2 large.</param>
 /// <param name="PurchaseSystem">Bit flags: 1 lottery, 2 free company, 4 individual.</param>
 /// <param name="Price">The price in gil.</param>
-/// <param name="Phase">The lottery phase: 1 entry, 2 results, 3 unavailable.</param>
+/// <param name="Phase">The lottery phase: 1 entry, 2 results, 3 unavailable; null when a sold event carries none.</param>
 /// <param name="PhaseUntil">When the phase ends (UNIX seconds), if known.</param>
-/// <param name="Entries">The entry count.</param>
+/// <param name="Entries">The entry count; null when a sold event carries none.</param>
+/// <param name="Event">What PaissaDB reported: "open", "update" or "sold" (the plot was claimed or bought).</param>
 public sealed record CountRecord(
     DateTimeOffset ReceivedAt,
     DateTimeOffset ScannedAt,
@@ -32,21 +33,35 @@ public sealed record CountRecord(
     int Size,
     int PurchaseSystem,
     long Price,
-    int Phase,
+    int? Phase,
     long? PhaseUntil,
-    int Entries)
+    int? Entries,
+    string Event)
 {
     /// <summary>The CSV header line.</summary>
-    public const string Header = "received_at,scanned_at,world_id,world,district_id,ward,plot,size,purchase_system,price,lotto_phase,lotto_phase_until,lotto_entries";
+    public const string Header = "received_at,scanned_at,world_id,world,district_id,ward,plot,size,purchase_system,price,lotto_phase,lotto_phase_until,lotto_entries,event";
 
     /// <summary>
-    /// Makes a record from a websocket plot event, or returns null when it isn't a lottery count (first come, first
-    /// served plots, or an event without an entry count or phase).
+    /// Makes a record from a websocket plot event (<c>plot_open</c>, <c>plot_update</c> or <c>plot_sold</c>), or returns
+    /// null when it isn't about a lottery plot. Open and update events need an entry count and phase; a sold event is
+    /// kept without them, because it marks when the lottery's winner claimed the plot.
     /// </summary>
-    public static CountRecord? From(PaissaPlot plot, string world, DateTimeOffset receivedAt)
+    public static CountRecord? From(string type, PaissaPlot plot, string world, DateTimeOffset receivedAt)
     {
         ArgumentNullException.ThrowIfNull(plot);
-        if ((plot.PurchaseSystem & 1) == 0 || plot.LottoEntries is not { } entries || plot.LottoPhase is not { } phase)
+        var kind = type switch
+        {
+            "plot_open" => "open",
+            "plot_update" => "update",
+            "plot_sold" => "sold",
+            _ => null,
+        };
+        if (kind is null || (plot.PurchaseSystem & 1) == 0)
+        {
+            return null;
+        }
+
+        if (kind != "sold" && (plot.LottoEntries is null || plot.LottoPhase is null))
         {
             return null;
         }
@@ -54,7 +69,7 @@ public sealed record CountRecord(
         var scanned = plot.LastUpdatedTime > 0
             ? DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Round(plot.LastUpdatedTime * 1000))
             : receivedAt;
-        return new(receivedAt, scanned, plot.WorldId, world, plot.DistrictId, plot.WardNumber, plot.PlotNumber, plot.Size, plot.PurchaseSystem, plot.Price, phase, plot.LottoPhaseUntil, entries);
+        return new(receivedAt, scanned, plot.WorldId, world, plot.DistrictId, plot.WardNumber, plot.PlotNumber, plot.Size, plot.PurchaseSystem, plot.Price, plot.LottoPhase, plot.LottoPhaseUntil, plot.LottoEntries, kind);
     }
 
     /// <summary>Gets the name of the daily file this record belongs in, by the UTC day it was received: "counts-2026-12-11.csv".</summary>
@@ -82,9 +97,10 @@ public sealed record CountRecord(
             Size.ToString(CultureInfo.InvariantCulture),
             PurchaseSystem.ToString(CultureInfo.InvariantCulture),
             Price.ToString(CultureInfo.InvariantCulture),
-            Phase.ToString(CultureInfo.InvariantCulture),
+            Phase?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
             PhaseUntil?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-            Entries.ToString(CultureInfo.InvariantCulture));
+            Entries?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            Event);
     }
 }
 
