@@ -182,7 +182,7 @@ public enum PlotsView
     /// <summary>Compact table: one short row per plot, maximum density.</summary>
     Table = 0,
 
-    /// <summary>Comfortable list: plot cards, two per row.</summary>
+    /// <summary>Cards view: plot cards in as many columns as fit.</summary>
     Comfortable = 1,
 
     /// <summary>Split view: the plot list with the selected plot's details beside it (larger windows).</summary>
