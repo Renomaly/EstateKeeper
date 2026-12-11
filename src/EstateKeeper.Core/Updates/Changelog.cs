@@ -15,6 +15,25 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(5, new DateOnly(2026, 12, 11), "A faster way to browse plots",
+        [
+            "Browse plots your way: Table (one line per plot), Cards (bigger cards that fit as many per row as your window allows) or Split (a plot list with the chosen plot's details beside it). EstateKeeper remembers your last pick. The Browse plots page is now just Browse.",
+            "A new filter bar: Districts, Size, Ownership and Sort by dropdowns, a search box for a ward or plot (such as \"11 26\" or \"Goblet 11\"), a Filters button for max price and plots accepting entries, and Reset filters.",
+            "Presets: one click for Affordable small houses, Large FC houses or Best winning odds, one for each of your housing goals, and your own saved filters.",
+            "Click a column heading in the Table view to sort by plot, price, entries or chance.",
+            "Redesigned plot cards: the plot, its estimated chance with a likely range bar, the entries and how long ago they were scanned, how the competition compares with the plot's usual final count, and Details, Simulate, Map and Travel buttons.",
+            "Each card says what its chance assumes: one entry until you enter, then your submitted or planned entries.",
+            "Competition is only compared final count to final count: while entries are open, the expected count at the close is compared with the plot's usual final count, never today's partial count.",
+            "Each plot gets at most one tag, in order of importance: Entry submitted, Dream plot, Matches your goal, Low competition, High demand or Outdated report.",
+            "Map button: opens the game's map of the district with a flag on the plot. Click it again to close the map. Also in plot details and the right-click menu.",
+            "Every plot shows its entry count, and scan times read \"25m ago\" with a history icon, in amber when they may be out of date and red after a day.",
+            "The Overview watchlist shows each plot's entries and how long ago they were scanned.",
+            "When a list shows one district, the district becomes a heading instead of repeating on every row.",
+            "Rough estimates are marked with a quiet \"~\" instead of a warning sign. Warnings are kept for counts that are out of date.",
+            "\"Highly sought-after\" is now \"High demand\".",
+            "The main window no longer repeats the EstateKeeper title inside the window.",
+            "vnavmesh is no longer listed under Recommended plugins: Lifestream travels to plots on its own.",
+        ]),
         new(4, new DateOnly(2026, 12, 11), "Live plot data and a new Plots tab",
         [
             "Live plot data now stays connected to PaissaDB and receives changes as they happen, the way the PaissaHouse website does, instead of asking for whole worlds every few minutes. It's always on: Settings > Live data shows the connection and has a Reconnect button.",

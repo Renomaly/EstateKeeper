@@ -6,7 +6,7 @@ A Dalamud plugin for Final Fantasy XIV that manages the housing ownership and lo
 
 Plot availability comes from [PaissaDB](https://github.com/zhudotexe/FFXIV_PaissaDB), the service behind PaissaHouse. EstateKeeper reads it; it does not duplicate PaissaHouse's crowdsourcing.
 
-Status: in development. Stable is Release 4 (0.1.0.197). Anything marked *(testing)* is in the Dalamud testing channel only.
+Status: in development. Stable is Release 5. Anything marked *(testing)* is in the Dalamud testing channel only.
 
 ## Install
 
@@ -39,17 +39,18 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 ### Plots
 - Live plot data from PaissaDB over its websocket, the way the PaissaHouse website does it, with the connection status shown on the Plots tab.
 - Plots tab with three pages:
-  - **Browse plots**: housing opportunities ranked by estimated chance, with one plain reason per plot, quick filters and sorts (lowest competition, best chance within budget, relocation opportunities and more). One tab per watched world. **List** view is a compact list with the selected plot's details in a side panel; **Cards** view shows two plot cards per row. Plots your characters can't buy are hidden.
+  - **Browse**: housing opportunities ranked by estimated chance, one tab per watched world. Three views: **Table** (one line per plot; click a heading to sort), **Cards** (as many plot cards per row as fit) and **Split** (plot list with the selected plot's details beside it). A filter bar with Districts, Size, Ownership and Sort by, a ward or plot search, extra filters, and presets (built-in, one per housing goal, and your own). Each plot gets at most one tag, such as Dream plot, Matches your goal, Low competition or High demand. Plots your characters can't buy are hidden.
   - **Watchlist**: plots you're keeping an eye on, open or not, marked Favourite, Would like or Backup.
   - **Compare**: up to three watched plots side by side.
-- Every count shows when it was scanned ("140 entries", "scanned 2 hours ago"), in amber when it may be out of date.
+- Every plot shows its entries and when they were scanned ("140 entries", "25m ago"), in amber when the count may be out of date and red after a day. Rough estimates carry a quiet "~".
+- Plot cards show the estimated chance with a likely range bar, the entries it assumes (one until you enter), and how competition compares with the plot's usual final count.
 - Plot details: estimated winning chance with its range, chance if entries closed now, expected entries, confidence, eligibility, budget, a key insight and a graph of entries over the entry period. Simulate entries (what-ifs for your entries, a late rush, stacking or spreading) opens in place.
-- Travel to a plot with Lifestream (button or right-click), copy its address or see its lottery history.
+- See a plot on the game's map, travel there with Lifestream, copy its address or see its lottery history.
 - Optional watchlist alerts: a watched plot opens, its competition changes, or a better plot fits the same goal.
 
 ### Predictions
 - Expected final entries and winning chances for every lottery plot, learned from the plot itself, the same spot in other wards, similar plots, your world and your data centre, with recent lotteries counting more. Expected entries are totals and never below the current count.
-- Popularity (Highly sought-after to Very quiet) and entry trends (Accelerating, Slower than expected, Late surge expected).
+- Popularity (High demand to Very quiet) and entry trends (Accelerating, Slower than expected, Late surge expected).
 - Add your own entries (several characters, an FC, planned entries) without double counting.
 - Housing supply: how many comparable plots are open this period, and unusual periods flagged.
 - `/estate backtest` replays your finished lotteries and reports how the estimates compared with real counts. Settings > Predictions explains the method in plain words; Settings > Advanced shows collected data and accuracy, and exports diagnostics or history as CSV.
