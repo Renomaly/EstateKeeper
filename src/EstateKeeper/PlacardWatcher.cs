@@ -105,7 +105,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             return;
         }
 
-        node->NodeFlags |= NodeFlags.EventsEnabled | NodeFlags.RespondToMouse | NodeFlags.HasCollision;
+        node->NodeFlags |= NodeFlags.EmitsEvents | NodeFlags.RespondToMouse | NodeFlags.HasCollision;
         var addon = (nint)unit;
         var target = (nint)node;
         var address = TravelAddress.Copyable(seen.World, seen.Info.District, seen.Info.Ward, seen.Info.Plot);
