@@ -279,7 +279,8 @@ internal sealed partial class MainWindow
             ImGui.BeginGroup();
             ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District));
             var world = plugin.Configuration.WatchedWorlds.Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1 ? $" · {plot.World}" : string.Empty;
-            ImGui.TextColored(Theme.Muted, $"{plot.Size} · Ward {plot.Ward} · Plot {plot.Plot} · {Gil.Short(plot.Price)}{world}");
+            var entries = plot.IsLottery && best.Outlook?.Count.Reported is { } n ? $" · {n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")}" : string.Empty;
+            ImGui.TextColored(Theme.Muted, $"{plot.Size} · Ward {plot.Ward} · Plot {plot.Plot} · {Gil.Short(plot.Price)}{entries}{world}");
             ImGui.TextColored(best.Tone == OpportunityTone.Good ? Theme.Entry : Theme.Muted, best.Reason);
             ImGui.EndGroup();
             DrawChevron(row);
