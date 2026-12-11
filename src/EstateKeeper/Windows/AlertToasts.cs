@@ -58,6 +58,9 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
     /// <summary>Gets how long the alert shows, or null to keep it until the player acts.</summary>
     public TimeSpan? Duration { get; init; } = TimeSpan.FromSeconds(12);
 
+    /// <summary>Gets a key: a new alert with the same key replaces the old one, and <see cref="AlertToasts.Dismiss"/> closes it.</summary>
+    public string? Key { get; init; }
+
     /// <summary>Gets a value indicating whether the alert offers "Remind me in 1h".</summary>
     public bool Snooze { get; init; }
 }
@@ -81,7 +84,22 @@ internal sealed class AlertToasts
 
     public AlertToasts(Plugin plugin) => this.plugin = plugin;
 
-    public void Add(AlertToast toast) => shown.Add(new Live(toast, nextId++));
+    public void Add(AlertToast toast)
+    {
+        if (toast.Key is { } key)
+        {
+            Dismiss(key);
+        }
+
+        shown.Add(new Live(toast, nextId++));
+    }
+
+    /// <summary>Closes the alert with this key, if it's showing or waiting.</summary>
+    public void Dismiss(string key)
+    {
+        shown.RemoveAll(l => l.Toast.Key == key);
+        snoozed.RemoveAll(s => s.Toast.Key == key);
+    }
 
     /// <summary>Draws the stack. Called from the UI draw loop.</summary>
     public void Draw()

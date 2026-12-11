@@ -15,6 +15,7 @@ internal sealed class DeadlineNotifier
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);
 
+    private readonly Plugin plugin;
     private readonly EstateStore store;
     private readonly Configuration configuration;
     private readonly Action<NavTarget> open;
@@ -24,10 +25,11 @@ internal sealed class DeadlineNotifier
     private DateTimeOffset nextCheck = DateTimeOffset.MinValue;
     private DateTimeOffset nextOpportunityCheck = DateTimeOffset.MinValue;
 
-    public DeadlineNotifier(EstateStore store, Configuration configuration, Action<NavTarget> open, Action<AlertToast> post)
+    public DeadlineNotifier(Plugin plugin, Action<NavTarget> open, Action<AlertToast> post)
     {
-        this.store = store;
-        this.configuration = configuration;
+        this.plugin = plugin;
+        store = plugin.Store;
+        configuration = plugin.Configuration;
         this.open = open;
         this.post = post;
     }
@@ -86,7 +88,7 @@ internal sealed class DeadlineNotifier
             Show(new AlertToast(urgent ? AlertTone.Deadline : AlertTone.Info, urgent ? FontAwesomeIcon.Stopwatch : FontAwesomeIcon.Ticket, "Lottery", EntryReminders.Title(reminder), Missed(reminder.FireAt, now) + EntryReminders.Body(reminder, name, TimeZoneInfo.Local), target)
             {
                 Plot = new AlertPlot(entry.District, entry.Ward, entry.Plot, $"{HousingInfo.Name(entry.District)} · {entry.Size} · {name}"),
-                Buttons = [new AlertButton("Open entry", () => open(target), Primary: true)],
+                Buttons = WithTravel([new AlertButton("Open entry", () => open(target), Primary: true)], entry.World, entry.District, entry.Ward, entry.Plot),
                 Duration = reminder.Kind == EntryReminderKind.ClaimDeadline ? null : TimeSpan.FromSeconds(15),
             });
         }
@@ -157,9 +159,31 @@ internal sealed class DeadlineNotifier
             var watch = watched.FirstOrDefault(w => w.Id == alert.WatchId);
             var target = watch is null ? NavTarget.Open(MainTab.Plots) : NavTarget.Plot(watch.World, watch.District, watch.Ward, watch.Plot);
             var rose = alert.Kind == OpportunityAlertKind.CompetitionRose;
-            var o = pairs.FirstOrDefault(p => p.w.Id == alert.WatchId).Item2;
+            var o = alert.Better ?? pairs.FirstOrDefault(p => p.w.Id == alert.WatchId).Item2;
+            if (alert.Better is { } better)
+            {
+                var plot = better.Plot;
+                target = NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot);
+            }
+
             var buttons = new List<AlertButton> { new("Open plot", () => open(target), Primary: true) };
-            if (watch is not null)
+            if (alert.Better is { } suggested)
+            {
+                var plot = suggested.Plot;
+                if (store.Watchlist.Find(plot.World, ToPlacard(plot)) is null)
+                {
+                    buttons.Add(new AlertButton("Watch it", () =>
+                    {
+                        store.Watchlist.Add(plot.World, ToPlacard(plot), DateTimeOffset.UtcNow);
+                        store.Save();
+                    }));
+                }
+            }
+            else if (rose && watch is not null)
+            {
+                buttons.Add(new AlertButton("Compare", () => plugin.OpenCompare(watch.Id)));
+            }
+            else if (watch is not null)
             {
                 buttons.Add(new AlertButton("Map", () => PlotMap.Toggle(watch.District, watch.Plot)));
             }
@@ -214,6 +238,26 @@ internal sealed class DeadlineNotifier
             post(toast);
         }
     }
+
+    /// <summary>Adds Travel (through Lifestream) when it's loaded.</summary>
+    private static List<AlertButton> WithTravel(List<AlertButton> buttons, string world, ResidentialDistrict district, int ward, int plot)
+    {
+        if (LifestreamTravel.IsAvailable && world.Length > 0)
+        {
+            buttons.Add(new AlertButton("Travel", () =>
+            {
+                if (LifestreamTravel.GoTo(world, district, ward, plot))
+                {
+                    Plugin.ChatGui.Print($"Travelling to {HousingInfo.Name(district)}, Ward {ward}, Plot {plot}, {world} with Lifestream.", "EstateKeeper");
+                }
+            }));
+        }
+
+        return buttons;
+    }
+
+    private static PlacardInfo ToPlacard(Core.Live.LivePlot plot) =>
+        new(plot.District, plot.Ward, plot.Plot, plot.Size, plot.Price, plot.AllowsFreeCompany, plot.AllowsPersonal);
 
     /// <summary>The plot strip for an opportunity alert: chance on the right, entries and scan age under it.</summary>
     private static AlertPlot OpportunityStrip(Opportunity o)

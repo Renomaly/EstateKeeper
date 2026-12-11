@@ -91,6 +91,23 @@ internal sealed unsafe class VisitorAlerts
         if (plugin.Configuration.VisitorChat)
         {
             Plugin.ChatGui.Print($"{string.Join(", ", names)} {what}.", "EstateKeeper");
+
+            // With names on, a card too (Renomaly, 2026-12-11). One card per kind, replaced as people come and go.
+            if (plugin.Configuration.AlertsAsToast)
+            {
+                var arrived = what == "arrived";
+                plugin.Toasts.Add(new Windows.AlertToast(
+                    arrived ? Windows.AlertTone.Opportunity : Windows.AlertTone.Info,
+                    Dalamud.Interface.FontAwesomeIcon.User,
+                    "Visitors",
+                    arrived ? (names.Count == 1 ? "Someone arrived" : $"{names.Count} people arrived") : (names.Count == 1 ? "Someone left" : $"{names.Count} people left"),
+                    $"{string.Join(", ", names)} {(arrived ? "entered" : "left")} your home.",
+                    Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Estates))
+                {
+                    Key = "visitors-" + what,
+                    Duration = TimeSpan.FromSeconds(8),
+                });
+            }
         }
     }
 

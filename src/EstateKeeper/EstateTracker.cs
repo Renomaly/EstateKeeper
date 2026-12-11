@@ -99,7 +99,22 @@ internal sealed unsafe class EstateTracker
         var estates = plugin.Store.Estates;
         foreach (var estate in estates.Reconcile(characterId, listings, now))
         {
-            Plugin.ChatGui.Print($"Found your {Estate.KindName(estate.Kind).ToLowerInvariant()}: {estate.Label}. Go inside once so EstateKeeper can confirm its demolition timer.", "EstateKeeper");
+            var found = $"Found your {Estate.KindName(estate.Kind).ToLowerInvariant()}";
+            const string hint = "Go inside once so EstateKeeper can confirm its demolition timer.";
+            if (plugin.Configuration.AlertsInChat || !plugin.Configuration.AlertsAsToast)
+            {
+                Plugin.ChatGui.Print($"{found}: {estate.Label}. {hint}", "EstateKeeper");
+            }
+
+            if (plugin.Configuration.AlertsAsToast)
+            {
+                var target = Core.Dashboard.NavTarget.Estate(estate.Id);
+                plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, Dalamud.Interface.FontAwesomeIcon.Home, "Your home", found, $"{estate.Label}. {hint}", target)
+                {
+                    Buttons = [new Windows.AlertButton("Open Estates", () => plugin.OpenAt(target), Primary: true)],
+                    Duration = TimeSpan.FromSeconds(20),
+                });
+            }
         }
 
         foreach (var estate in estates.All.Where(e => e.DataCentre.Length == 0))
