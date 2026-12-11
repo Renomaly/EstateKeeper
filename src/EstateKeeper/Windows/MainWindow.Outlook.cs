@@ -235,7 +235,10 @@ internal sealed partial class MainWindow
         lines.Add($"Expected competing entries: {o.CompetingText}");
         lines.Add($"Chance if entries closed now: {o.CurrentOddsText}");
         lines.Add($"Estimated winning chance: {o.ProjectedOddsText}");
-        lines.Add(o.EntriesBasis + ".");
+        if (o.EntriesBasis.Length > 0)
+        {
+            lines.Add(o.EntriesBasis + ".");
+        }
         lines.Add($"Prediction confidence: {PlotOutlook.Label(o.Confidence.Level)}");
         return string.Join("\n", lines);
     }
@@ -389,7 +392,7 @@ internal sealed partial class MainWindow
                 Figure(0, "Estimated winning chance", o.ProjectedOddsText, Theme.Prediction,
                     (o.ProjectedChance is { } overall ? $"Your chance at the close: about {OddsFormat.Percent(overall)} overall, averaged over every likely final count.\n" : string.Empty)
                     + "An estimate, not a guarantee.",
-                    o.EntriesBasis,
+                    o.EntriesBasis.Length > 0 ? o.EntriesBasis : null,
                     hero: true,
                     warn: shaky);
                 Figure(1, "Chance if entries closed now", o.CurrentOddsText, Theme.Text,

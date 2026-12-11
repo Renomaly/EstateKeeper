@@ -359,6 +359,12 @@ public sealed record PlotOutlook
     public string CompetingText => OthersAtClose is { } p ? OddsFormat.CountRange(p.Low, p.High) : "Not enough data";
 
     /// <summary>
+    /// Gets or sets whether "Assuming you enter once" goes without saying: with only one character, one entry is all
+    /// they can make (a Free Company's entry is for the simulator). Set by the plugin from the tracked characters.
+    /// </summary>
+    public static bool AssumptionIsObvious { get; set; }
+
+    /// <summary>
     /// Gets what the chances assume about the player's own entries: "Assuming you enter once" with none, otherwise
     /// their submitted and planned entries, such as "With your 2 submitted entries and 1 planned".
     /// </summary>
@@ -368,7 +374,7 @@ public sealed record PlotOutlook
         {
             if (Hypothetical)
             {
-                return "Assuming you enter once";
+                return AssumptionIsObvious ? string.Empty : "Assuming you enter once";
             }
 
             static string Of(int n) => n == 1 ? "1 entry" : string.Create(CultureInfo.InvariantCulture, $"{n} entries");
@@ -394,7 +400,7 @@ public sealed record PlotOutlook
     public string CurrentLine => CurrentChance switch
     {
         { } c when Count.EntriesOpen && c >= 1 => Hypothetical ? "uncontested if you enter now" : "currently uncontested",
-        { } c when Count.EntriesOpen => Hypothetical ? $"{OddsFormat.Percent(c)} at last count if you enter once" : $"{OddsFormat.Percent(c)} at last count",
+        { } c when Count.EntriesOpen => Hypothetical ? $"{OddsFormat.Percent(c)} at last count{(AssumptionIsObvious ? string.Empty : " if you enter once")}" : $"{OddsFormat.Percent(c)} at last count",
         { } d => $"{OddsFormat.Current(d, entriesOpen: false)} in the draw",
         _ => string.Empty,
     };
