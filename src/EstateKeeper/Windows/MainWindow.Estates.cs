@@ -50,18 +50,6 @@ internal sealed partial class MainWindow
     private void DrawPlots()
     {
         var now = DateTimeOffset.UtcNow;
-        var simulate = "Simulate entries";
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - (ImGui.CalcTextSize(simulate).X + (ImGui.GetStyle().FramePadding.X * 2))));
-        if (ImGui.SmallButton(simulate))
-        {
-            plugin.Simulator.Open();
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Try what-ifs for any lottery: your entries and other players' entries. A plot's own Simulate entries button starts from its numbers.");
-        }
-
         DrawWatchlist(now);
         ImGuiHelpers.ScaledDummy(8f);
         DrawOpportunities(now);
@@ -69,8 +57,8 @@ internal sealed partial class MainWindow
 
     /// <summary>Entry count and odds, such as "11 entries · 1 in 12 (8%)", or the plot's sale type.</summary>
     /// <summary>
-    /// " (counted 3h ago)" when PaissaDB's count is more than half an hour old. Counts only change when
-    /// someone running PaissaHouse walks past the plot, so an old count can be lower than the real one.
+    /// " · scanned 3 hours ago" when PaissaDB's count is more than half an hour old. Counts only change when
+    /// someone running PaissaHouse opens the placard, so an old count can be lower than the real one.
     /// </summary>
     private static string CountAge(LivePlot live)
     {
@@ -78,8 +66,8 @@ internal sealed partial class MainWindow
         return live.LastUpdated == default || age < TimeSpan.FromMinutes(30) || age > TimeSpan.FromDays(30)
             ? string.Empty
             : age > TimeSpan.FromDays(1)
-                ? $" (counted {AlertMessages.Ago(age)}, may be out of date)"
-                : $" (counted {AlertMessages.Ago(age)})";
+                ? $" · scanned {OddsFormat.Ago(age)} (may be out of date)"
+                : $" · scanned {OddsFormat.Ago(age)}";
     }
 
     private static string LiveSummary(LivePlot live, bool includesYou)
@@ -203,39 +191,66 @@ internal sealed partial class MainWindow
         new(plot.District, plot.Ward, plot.Plot, plot.Size, plot.Price, plot.AllowsFreeCompany, plot.AllowsPersonal);
 
     /// <summary>Draws the filter controls. Returns true when something changed.</summary>
-    private static bool DrawPlotFilter(PlotFilter filter)
+    /// <summary>
+    /// The always-visible quick filters: sizes, buyers and districts as one-click chips, wrapping onto a new line when
+    /// the window is narrow. The rest (price, sorting) stays behind the filter icon.
+    /// </summary>
+    private static bool DrawQuickFilters(PlotFilter filter)
     {
         var changed = false;
+        var right = ImGui.GetWindowContentRegionMax().X;
+        void Next(string nextLabel)
+        {
+            var nextWidth = ImGui.CalcTextSize(nextLabel).X + (ImGui.GetStyle().FramePadding.X * 2);
+            ImGui.SameLine();
+            if (ImGui.GetCursorPosX() + nextWidth > right)
+            {
+                ImGui.NewLine();
+            }
+        }
+
+        var first = true;
+        void Place(string label)
+        {
+            if (!first)
+            {
+                Next(label.Split("##")[0]);
+            }
+
+            first = false;
+        }
+
+        foreach (var size in Enum.GetValues<PlotSize>())
+        {
+            var label = $"{size}##s{size}";
+            Place(label);
+            changed |= ToggleChip(label, filter.Sizes, size);
+        }
+
+        foreach (var buyer in new[] { BuyerFilter.Personal, BuyerFilter.FreeCompany })
+        {
+            var label = buyer == BuyerFilter.Personal ? "Personal##bP" : "FC##bF";
+            Place(label);
+            if (Chip(label, filter.Buyer == buyer))
+            {
+                filter.Buyer = filter.Buyer == buyer ? BuyerFilter.Any : buyer;
+                changed = true;
+            }
+        }
 
         foreach (var district in Enum.GetValues<ResidentialDistrict>())
         {
-            changed |= ToggleChip($"{HousingInfo.Name(district).Replace("The ", string.Empty)}##d{district}", filter.Districts, district);
-            ImGui.SameLine();
+            var label = $"{HousingInfo.Name(district).Replace("The ", string.Empty, StringComparison.Ordinal)}##d{district}";
+            Place(label);
+            changed |= ToggleChip(label, filter.Districts, district);
         }
 
-        ImGui.NewLine();
-        foreach (var size in Enum.GetValues<PlotSize>())
-        {
-            changed |= ToggleChip($"{size}##s{size}", filter.Sizes, size);
-            ImGui.SameLine();
-        }
+        return changed;
+    }
 
-        ImGui.TextColored(Theme.Faint, "·");
-        ImGui.SameLine();
-        foreach (var buyer in Enum.GetValues<BuyerFilter>())
-        {
-            var label = buyer switch { BuyerFilter.Personal => "Personal", BuyerFilter.FreeCompany => "FC", _ => "Anyone" };
-            var active = filter.Buyer == buyer;
-            if (Chip($"{label}##b{buyer}", active))
-            {
-                filter.Buyer = buyer;
-                changed = true;
-            }
-
-            ImGui.SameLine();
-        }
-
-        ImGui.NewLine();
+    private static bool DrawPlotFilter(PlotFilter filter)
+    {
+        var changed = false;
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, "Max price");
         ImGui.SameLine();
