@@ -172,10 +172,10 @@ internal sealed partial class MainWindow
             }
 
             ImGuiHelpers.ScaledDummy(2f);
-            foreach (var o in shown)
+            if (shown.Count > 0)
             {
                 any = true;
-                DrawOpportunityRow(o, baseline is { } seen && o.Plot.FirstSeen > seen, filter.Sort, now);
+                DrawOpportunityTable(world, shown, baseline, filter.Sort, now);
             }
 
             if (cantBuy > 0)
@@ -281,140 +281,162 @@ internal sealed partial class MainWindow
     };
 
     /// <summary>One opportunity row. Clicking it opens the property details below it.</summary>
-    private void DrawOpportunityRow(Opportunity o, bool isNew, PlotSort sort, DateTimeOffset now)
+    /// <summary>
+    /// The plot list as a compact table, one short row per plot: plot, size, price, entries, chance, scan age, star.
+    /// Everything else is in the tooltip and the details window, opened by clicking the row.
+    /// </summary>
+    private void DrawOpportunityTable(string world, List<Opportunity> shown, DateTimeOffset? baseline, PlotSort sort, DateTimeOffset now)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.SizingFixedFit;
+        using var table = ImRaii.Table($"##plots-table-{world}", 7, flags);
+        if (!table)
+        {
+            return;
+        }
+
+        ImGui.TableSetupColumn("Plot", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("Size", ImGuiTableColumnFlags.WidthFixed, 44 * scale);
+        ImGui.TableSetupColumn("Price", ImGuiTableColumnFlags.WidthFixed, 56 * scale);
+        ImGui.TableSetupColumn("Entries", ImGuiTableColumnFlags.WidthFixed, 56 * scale);
+        ImGui.TableSetupColumn("Chance", ImGuiTableColumnFlags.WidthFixed, 72 * scale);
+        ImGui.TableSetupColumn("Scanned", ImGuiTableColumnFlags.WidthFixed, 60 * scale);
+        ImGui.TableSetupColumn("##star", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
+
+        // Header: small muted labels, numbers right-aligned like their columns.
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        ImGui.TextColored(Theme.Faint, "Plot");
+        ImGui.TableNextColumn();
+        ImGui.TextColored(Theme.Faint, "Size");
+        string[] numeric = ["Price", "Entries", "Chance", "Scanned"];
+        foreach (var label in numeric)
+        {
+            ImGui.TableNextColumn();
+            RightText(label, Theme.Faint);
+            if (label == "Chance" && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(PlotOutlook.AssumptionIsObvious
+                    ? "Your estimated chance of winning when entries close."
+                    : "Your estimated chance of winning when entries close, if you enter once.");
+            }
+        }
+
+        ImGui.TableNextColumn();
+
+        foreach (var o in shown)
+        {
+            DrawOpportunityTableRow(o, baseline is { } seen && o.Plot.FirstSeen > seen, sort, now);
+        }
+    }
+
+    private void DrawOpportunityTableRow(Opportunity o, bool isNew, PlotSort sort, DateTimeOffset now)
     {
         var plot = o.Plot;
         var key = PlotKey(plot);
         var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
-        var focused = BeginFocus(key);
-        var rowStart = ImGui.GetCursorScreenPos();
-        var rowX = ImGui.GetCursorPosX();
-        var width = ImGui.GetContentRegionAvail().X;
+        var rowHeight = ImGui.GetFrameHeight();
+        ImGui.TableNextRow(ImGuiTableRowFlags.None, rowHeight);
+        ImGui.TableNextColumn();
 
+        // Scroll to a plot that was navigated to, and keep it selected while it's highlighted.
+        var focused = BeginFocus(key) is not null;
         using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, dim ? 0.55f : 1f);
-        Widgets.DistrictTile(plot.District);
-        ImGui.SameLine();
-        ImGui.BeginGroup();
+
+        // The whole row is one clickable selectable; the star on the right still takes its own clicks.
+        var selected = focused || (o.Outlook is not null && Details.Shows(plot));
+        var clicked = ImGui.Selectable($"##plot-row-{key}", selected, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowOverlap, new Vector2(0, rowHeight));
+        var hovered = ImGui.IsItemHovered();
+        PlotMenu($"opp-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
+        ImGui.SameLine(0, 0);
+        ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District));
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Muted, $"W{plot.Ward} P{plot.Plot}");
         if (o.Badge is { } badge)
         {
             ImGui.SameLine();
-            Widgets.Pill(badge.Text, badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone));
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(BadgeHelp(o));
-            }
+            ImGui.TextColored(badge.Tone == OpportunityTone.Neutral ? Theme.Accent : ToneColour(badge.Tone), BadgeShort(badge.Text));
         }
         else if (isNew)
         {
             ImGui.SameLine();
-            Widgets.Pill("New", Theme.Accent);
+            ImGui.TextColored(Theme.Accent, "New");
         }
 
-        ImGui.TextColored(Theme.Muted, $"Ward {plot.Ward} · Plot {plot.Plot} · {plot.Size} · {Gil.Short(plot.Price)}");
+        // Size.
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Text, plot.Size switch { PlotSize.Small => "S", PlotSize.Medium => "M", _ => "L" });
 
-        // The entry count at a glance with when it was scanned; amber when it may be out of date.
-        var stale = o.Outlook?.Freshness == CountFreshness.Stale;
-        if (plot.IsLottery && o.Outlook is { } count)
-        {
-            var countColour = stale ? Theme.Results : Theme.Text;
-            if (count.Count.Reported is { } n)
-            {
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    ImGui.TextColored(stale ? Theme.Results : Theme.Faint, FontAwesomeIcon.Clock.ToIconString());
-                }
+        // Price.
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        RightText(Gil.Short(plot.Price), Theme.Text);
 
-                ImGui.SameLine();
-                ImGui.TextColored(countColour, $"{n} {(n == 1 ? "entry" : "entries")}{(count.Count.EntriesOpen ? string.Empty : " (final)")}");
-                if (count.CountAge is { } age)
-                {
-                    ImGui.SameLine(0, 0);
-                    ImGui.TextColored(stale ? Theme.Results : Theme.Faint, $" · scanned {OddsFormat.Ago(age)}");
-                }
-            }
-            else
-            {
-                ImGui.TextColored(Theme.Faint, "Entry count unavailable");
-            }
-        }
+        // Entries: the count, or a dash when nobody has scanned it.
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        var outlook = o.Outlook;
+        RightText(plot.IsLottery && outlook?.Count.Reported is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—", Theme.Text);
 
-        // The reason line, unless it only repeats what the count line already says.
-        if (o.Reason is not ("Entry count may be out of date" or "Entry count unavailable"))
-        {
-            ImGui.TextColored(ToneColour(o.Tone), o.Reason);
-        }
-        if (sort == PlotSort.Relocation && o.Relocation is { } move)
-        {
-            ImGui.TextColored(Theme.Faint, $"{move.Describe(plot.Size)} · costs about {Gil.Short(o.Budget.Cost)} after the refund");
-        }
-
-        ImGui.EndGroup();
-        var leftHovered = ImGui.IsItemHovered();
-        var leftClicked = ImGui.IsItemClicked();
-        PlotMenu($"opp-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-
-        // The chance on the right: the likely value large in the prediction colour, its range small beneath (or what
-        // the number is, when it isn't the estimate the list is ranked by). An amber warning only for low confidence:
-        // a stale count already shows in amber on the count line.
-        var star = ImGui.GetFrameHeight();
-        var shaky = o.Outlook is { } ol && ol.Count.EntriesOpen && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
-        var estimate = o.OddsLabel == "Estimated winning chance" && o.Outlook?.ProjectedChance is not null;
-        var big = estimate ? OddsFormat.Percent(o.Outlook!.ProjectedChance!.Value) : o.Odds;
-        var small = estimate ? o.Odds : o.OddsLabel;
-        float warnWidth = 0;
+        // Chance: the likely estimate in the prediction colour, a small warning first when confidence is low.
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        var shaky = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+        var chance = !plot.IsLottery ? "FCFS"
+            : outlook?.ProjectedChance is { } c && outlook.Count.EntriesOpen ? OddsFormat.Percent(c)
+            : outlook?.CurrentChance is { } current ? OddsFormat.Percent(current)
+            : "—";
+        var chanceColour = !plot.IsLottery || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction;
         if (shaky)
         {
+            string icon = FontAwesomeIcon.ExclamationTriangle.ToIconString();
+            float iconWidth;
             using (ImRaii.PushFont(UiBuilder.IconFont))
             {
-                warnWidth = ImGui.CalcTextSize(FontAwesomeIcon.ExclamationTriangle.ToIconString()).X + ImGui.GetStyle().ItemSpacing.X;
+                iconWidth = ImGui.CalcTextSize(icon).X;
             }
-        }
 
-        float oddsWidth;
-        using (plugin.Fonts.Stat.Push())
-        {
-            oddsWidth = ImGui.CalcTextSize(big).X + warnWidth;
-        }
-
-        var labelWidth = ImGui.CalcTextSize(small).X;
-        var block = Math.Max(oddsWidth, labelWidth);
-        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), rowX + width - block - star - (ImGui.GetStyle().ItemSpacing.X * 2)));
-        ImGui.BeginGroup();
-        var x = ImGui.GetCursorPosX();
-        using (plugin.Fonts.Stat.Push())
-        {
-            ImGui.SetCursorPosX(x + block - oddsWidth);
-            if (shaky)
+            var offset = ImGui.GetContentRegionAvail().X - iconWidth - ImGui.GetStyle().ItemSpacing.X - ImGui.CalcTextSize(chance).X;
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, offset));
+            using (ImRaii.PushFont(UiBuilder.IconFont))
             {
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    ImGui.TextColored(Theme.Caution, FontAwesomeIcon.ExclamationTriangle.ToIconString());
-                }
-
-                if (ImGui.IsItemHovered())
-                {
-                    Widgets.Tooltip("Low prediction confidence: treat this chance as a rough guide.");
-                }
-
-                ImGui.SameLine();
+                ImGui.TextColored(Theme.Caution, icon);
             }
 
-            ImGui.TextColored(o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, big);
-        }
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Low prediction confidence: treat this chance as a rough guide.");
+            }
 
-        ImGui.SetCursorPosX(x + block - labelWidth);
-        ImGui.TextColored(Theme.Faint, small);
-        if (estimate && ImGui.IsItemHovered())
+            ImGui.SameLine();
+            ImGui.TextColored(chanceColour, chance);
+        }
+        else
         {
-            Widgets.Tooltip("Likely range of your chance at the close.");
+            RightText(chance, chanceColour);
         }
 
-        ImGui.EndGroup();
-        var oddsHovered = ImGui.IsItemHovered();
-        var oddsClicked = ImGui.IsItemClicked();
+        // Scanned: a short age, amber when it may be out of date, red after a day.
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        if (plot.IsLottery && outlook?.CountAge is { } age && outlook.Count.Reported is not null)
+        {
+            var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Faint;
+            RightText(ShortAge(age), colour);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip($"Entry count scanned {OddsFormat.Ago(age)}." + (outlook.Freshness == CountFreshness.Stale ? " It may be out of date." : string.Empty));
+            }
+        }
+        else
+        {
+            RightText("—", Theme.Faint);
+        }
 
-        ImGui.SameLine();
+        // Star.
+        ImGui.TableNextColumn();
         var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot));
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Accent);
@@ -433,18 +455,22 @@ internal sealed partial class MainWindow
         }
 
         ImGui.PopStyleColor(2);
-        if (ImGui.IsItemHovered())
+        var starHovered = ImGui.IsItemHovered();
+        if (starHovered)
         {
             Widgets.Tooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
         }
 
-        if (leftHovered || oddsHovered)
+        if (hovered && !starHovered && !ImGui.IsAnyItemActive())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip(RowTooltip(o));
+            if (RowTooltip(o, sort) is { Length: > 0 } tip)
+            {
+                Widgets.Tooltip(tip);
+            }
         }
 
-        if ((leftClicked || oddsClicked) && o.Outlook is not null)
+        if (clicked && o.Outlook is not null)
         {
             Details.Toggle(plot);
         }
@@ -453,15 +479,34 @@ internal sealed partial class MainWindow
             pendingDetails = null;
             Details.Open(plot);
         }
-
-        // A thin divider between rows, like the mock-up.
-        var end = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddLine(new Vector2(rowStart.X, end.Y + 2), new Vector2(rowStart.X + width, end.Y + 2), ImGui.GetColorU32(Theme.Border));
-        ImGuiHelpers.ScaledDummy(4f);
-
-
-        EndFocus(focused);
     }
+
+    /// <summary>Text pushed to the right edge of the current column.</summary>
+    private static void RightText(string text, Vector4 colour)
+    {
+        var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(text).X;
+        if (offset > 0)
+        {
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
+        }
+
+        ImGui.TextColored(colour, text);
+    }
+
+    /// <summary>"25m", "9h", "3d".</summary>
+    private static string ShortAge(TimeSpan age) =>
+        age.TotalHours < 1 ? $"{Math.Max(1, (int)age.TotalMinutes)}m"
+        : age.TotalDays < 1 ? $"{(int)age.TotalHours}h"
+        : $"{(int)age.TotalDays}d";
+
+    /// <summary>A badge in a word or two, to fit beside the plot's name; the tooltip says the rest.</summary>
+    private static string BadgeShort(string badge) => badge switch
+    {
+        "Favourable opportunity" => "Favourable",
+        "Possible opportunity" => "Possible",
+        "Unusually high competition" => "High competition",
+        _ => badge,
+    };
 
     private static string BadgeHelp(Opportunity o) => o.Badge?.Text switch
     {
@@ -472,12 +517,32 @@ internal sealed partial class MainWindow
         _ => string.Empty,
     };
 
-    private static string RowTooltip(Opportunity o)
+    private static string RowTooltip(Opportunity o, PlotSort sort)
     {
-        // Only what the row doesn't already show: no entry count or scan time, no chance, no reason line repeated in
-        // longer words, and no "low confidence" when the warning icon already says it.
+        // Only what the row doesn't already show: no entry count or scan time, no chance, and no "low confidence" when
+        // the warning icon already says it. The table has no room for the reason line, so it leads here.
         var lines = new List<string>();
         var lowConfidence = o.Outlook is { } ol && ol.Count.EntriesOpen && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+        if (o.Badge is { } badge && BadgeHelp(o) is { Length: > 0 } help)
+        {
+            lines.Add($"{badge.Text}: {help}");
+        }
+
+        if (o.Reason is not ("Entry count may be out of date" or "Entry count unavailable"))
+        {
+            lines.Add(o.Reason);
+        }
+
+        if (sort == PlotSort.Relocation && o.Relocation is { } move)
+        {
+            lines.Add($"{move.Describe(o.Plot.Size)}, costing about {Gil.Short(o.Budget.Cost)} after the refund.");
+        }
+
+        if (lines.Count > 0)
+        {
+            lines.Add(string.Empty);
+        }
+
         if (o.Outlook is { } outlook && o.Open)
         {
             if (outlook.OthersAtClose is not null)
@@ -513,7 +578,13 @@ internal sealed partial class MainWindow
             lines.Add("Click for details.");
         }
 
-        return string.Join("\n", lines);
+        var text = string.Join("\n", lines).Trim('\n');
+        while (text.Contains("\n\n\n", StringComparison.Ordinal))
+        {
+            text = text.Replace("\n\n\n", "\n\n", StringComparison.Ordinal);
+        }
+
+        return text;
     }
 
     /// <summary>The starts of explanations that only repeat what the row shows (its reason line, count line or warning).</summary>
