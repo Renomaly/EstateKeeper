@@ -15,6 +15,14 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(8, new DateOnly(2026, 12, 12), "Cleaner plot details, watchlist and entries",
+        [
+            "Plot details lead with the two answers that matter: your estimated chance with its likely range, and the competition with its scan age and expected count at close. Fit for you and How sure sit side by side, and Simulate, Map, Travel and Record my entry have icons.",
+            "The Watchlist is one row per plot: entries and scan age, expected at close, chance, your rating and a menu with Compare.",
+            "Active lottery entries on the Overview show what's at stake, when entries close and when results arrive, then one row per entry with who entered, entries and chance.",
+            "Alert cards show the entry count in its own column, so it's easy to read.",
+            "Favourable opportunity alerts now only arrive on the last day of entries, when counts mean something.",
+        ]),
         new(7, new DateOnly(2026, 12, 11), "Alerts in EstateKeeper's own style",
         [
             "Alerts are now EstateKeeper cards in a corner of the screen: a colour for each kind, the plot with its chance and entries, and buttons such as Open plot, Map, Travel and Remind me in 1h. Click a card to open what it's about. Choose the corner in Settings > Alerts.",
