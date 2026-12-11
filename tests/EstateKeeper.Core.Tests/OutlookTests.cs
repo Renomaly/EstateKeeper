@@ -436,7 +436,7 @@ public partial class OutlookTests
         Assert.Equal("Scanned 2 hours ago", OddsFormat.Updated(TimeSpan.FromHours(2.2)));
         Assert.Equal("Scanned 19 hours ago", OddsFormat.Updated(TimeSpan.FromHours(19)));
         Assert.Equal("Scanned 3 days ago", OddsFormat.Updated(TimeSpan.FromDays(3)));
-        Assert.Equal("Highly sought-after", PlotOutlook.Label(Popularity.HighlySought));
+        Assert.Equal("High demand", PlotOutlook.Label(Popularity.HighlySought));
         Assert.Equal("Late surge expected", PlotOutlook.Label(BiddingTrend.LateSurgeExpected));
         Assert.Equal("Insufficient data", PlotOutlook.Label(ConfidenceLevel.InsufficientData));
     }

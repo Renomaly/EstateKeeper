@@ -116,7 +116,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// A pill when the plot's history clearly stands out (Highly sought-after, Popular, Quiet, Very quiet). Average and
+    /// A pill when the plot's history clearly stands out (High demand, Popular, Quiet, Very quiet). Average and
     /// Unknown show nothing, to keep rows uncluttered; the details panel always shows it.
     /// </summary>
     private static void DemandPill(PlotOutlook? outlook)
