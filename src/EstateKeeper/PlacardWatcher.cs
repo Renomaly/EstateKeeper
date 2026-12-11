@@ -1,3 +1,4 @@
+using Dalamud.Game.Addon.Events;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.Chat;
@@ -32,9 +33,14 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
     private readonly Plugin plugin;
 
+    // The click handlers on the placard's address line (Renomaly, 2026-12-11: click the address to copy it).
+    private readonly List<IAddonEventHandle> addressEvents = [];
+    private string? pendingClipboard;
+
     public PlacardWatcher(Plugin plugin)
     {
         this.plugin = plugin;
+        Plugin.PluginInterface.UiBuilder.Draw += FlushClipboard;
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRefresh, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRequestedUpdate, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
@@ -55,13 +61,111 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
     public void Dispose()
     {
+        RemoveAddressEvents();
+        Plugin.PluginInterface.UiBuilder.Draw -= FlushClipboard;
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostRefresh, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostRequestedUpdate, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
         Plugin.ChatGui.LogMessage -= OnLogMessage;
     }
 
-    private void OnPlacardClosing(AddonEvent type, AddonArgs args) => PlacardClosed?.Invoke();
+    private void OnPlacardClosing(AddonEvent type, AddonArgs args)
+    {
+        RemoveAddressEvents();
+        PlacardClosed?.Invoke();
+    }
+
+    /// <summary>The clipboard is set from the draw thread, where ImGui is ready.</summary>
+    private void FlushClipboard()
+    {
+        if (pendingClipboard is { } text)
+        {
+            pendingClipboard = null;
+            Dalamud.Bindings.ImGui.ImGui.SetClipboardText(text);
+        }
+    }
+
+    private void RemoveAddressEvents()
+    {
+        foreach (var handle in addressEvents)
+        {
+            Plugin.AddonEventManager.RemoveEvent(handle);
+        }
+
+        addressEvents.Clear();
+    }
+
+    /// <summary>Makes the placard's "Plot 33, 9th Ward, The Lavender Beds" line clickable: a click copies the address.</summary>
+    private void MakeAddressClickable(AtkUnitBase* unit, SeenPlacard seen)
+    {
+        RemoveAddressEvents();
+        var node = FindAddressNode(&unit->UldManager, 0);
+        if (node == null)
+        {
+            return;
+        }
+
+        node->NodeFlags |= NodeFlags.EventsEnabled | NodeFlags.RespondToMouse | NodeFlags.HasCollision;
+        var addon = (nint)unit;
+        var target = (nint)node;
+        var address = TravelAddress.Copyable(seen.World, seen.Info.District, seen.Info.Ward, seen.Info.Plot);
+        void Add(AddonEventType kind, Action action)
+        {
+            if (Plugin.AddonEventManager.AddEvent(addon, target, kind, (_, _) => action()) is { } handle)
+            {
+                addressEvents.Add(handle);
+            }
+        }
+
+        Add(AddonEventType.MouseOver, () => Plugin.AddonEventManager.SetCursor(AddonCursorType.Clickable));
+        Add(AddonEventType.MouseOut, () => Plugin.AddonEventManager.ResetCursor());
+        Add(AddonEventType.MouseClick, () =>
+        {
+            pendingClipboard = address;
+            Plugin.NotificationManager.AddNotification(new Notification
+            {
+                Title = "EstateKeeper",
+                Content = $"Copied {address}",
+                Type = NotificationType.Success,
+            });
+        });
+    }
+
+    private static AtkResNode* FindAddressNode(AtkUldManager* manager, int depth)
+    {
+        if (manager == null || depth > 4)
+        {
+            return null;
+        }
+
+        for (var i = 0; i < manager->NodeListCount; i++)
+        {
+            var node = manager->NodeList[i];
+            if (node == null || !node->IsVisible())
+            {
+                continue;
+            }
+
+            if (node->Type == NodeType.Text)
+            {
+                var text = ((AtkTextNode*)node)->NodeText.ToString();
+                if (text.Contains("Plot", StringComparison.Ordinal) && text.Contains("Ward", StringComparison.Ordinal))
+                {
+                    return node;
+                }
+            }
+            else if ((ushort)node->Type >= 1000 && ((AtkComponentNode*)node)->Component != null)
+            {
+                var found = FindAddressNode(&((AtkComponentNode*)node)->Component->UldManager, depth + 1);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+        }
+
+        return null;
+    }
 
     private void OnPlacardChanged(AddonEvent type, AddonArgs args)
     {
@@ -82,6 +186,11 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         var characterId = Plugin.PlayerState.ContentId;
         if (Last is { } last && last.Info == info && last.CharacterId == characterId)
         {
+            if (addressEvents.Count == 0)
+            {
+                MakeAddressClickable(unit, last);
+            }
+
             return;
         }
 
@@ -90,6 +199,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             : plugin.Store.Characters.Find(characterId)?.HomeWorldName ?? string.Empty;
         Last = new SeenPlacard(info, characterId, world, DateTimeOffset.UtcNow);
         Plugin.Log.Debug($"Read placard: {info.Label}, {info.Size}, {info.Price} gil");
+        MakeAddressClickable(unit, Last);
 
         var width = unit->RootNode != null ? unit->RootNode->Width * unit->Scale : 0f;
         PlacardRead?.Invoke(Last, new System.Numerics.Vector2(unit->X + width + 8, unit->Y));
