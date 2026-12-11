@@ -112,7 +112,10 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Draws the details window's content: the plot's card, then a Close button.</summary>
+    // True while the details window shows the entry simulator instead of the plot's card.
+    private bool simulating;
+
+    /// <summary>Draws the details window's content: the plot's card (or its entry simulator), then a Close button.</summary>
     private void DrawDetailsWindow(PlotDetailsWindow window)
     {
         var now = DateTimeOffset.UtcNow;
@@ -131,8 +134,34 @@ internal sealed partial class MainWindow
                 {
                     ImGui.TextColored(Theme.Faint, PredictionsLoadingText);
                 }
+                else if (simulating && plugin.Simulator.Shows(live))
+                {
+                    // The simulator takes over the window; Back returns to the plot's card.
+                    using (ImRaii.PushFont(UiBuilder.IconFont))
+                    {
+                        ImGui.TextColored(Theme.Accent, FontAwesomeIcon.ArrowLeft.ToIconString());
+                    }
+
+                    var backClicked = ImGui.IsItemClicked();
+                    ImGui.SameLine();
+                    ImGui.TextColored(Theme.Accent, "Back to plot");
+                    backClicked |= ImGui.IsItemClicked();
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    }
+
+                    if (backClicked)
+                    {
+                        simulating = false;
+                    }
+
+                    ImGuiHelpers.ScaledDummy(4f);
+                    plugin.Simulator.Draw();
+                }
                 else
                 {
+                    simulating = false;
                     DrawPlotDetails(live, outlook, now, scope: "pop:");
                 }
             }
@@ -145,6 +174,7 @@ internal sealed partial class MainWindow
         if (ImGui.Button("Close##details-close", new Vector2(width, 0)))
         {
             window.IsOpen = false;
+            simulating = false;
         }
     }
 

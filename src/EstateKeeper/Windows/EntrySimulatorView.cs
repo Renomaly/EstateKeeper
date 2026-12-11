@@ -4,7 +4,6 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
-using Dalamud.Interface.Windowing;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Planning;
@@ -12,17 +11,16 @@ using EstateKeeper.Core.Planning;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// Simulate lottery entries: try how many entries to make on a plot and see the cost and the odds. Opened for a plot
-/// from its Simulate entries button, or empty from the Plots tab for any lottery. Everything here is hypothetical: it
+/// Simulate lottery entries: try how many entries to make on a plot and see the cost and the odds. Shown inside the
+/// plot details window in place of the card, from the card's Simulate entries button. Everything here is hypothetical: it
 /// never changes recorded entries. Planned entries are only kept when the player saves them to the plot.
 /// </summary>
-internal sealed class SimulatorWindow : Window
+internal sealed class EntrySimulatorView
 {
     private const int MaxEntries = 300;
     private const int UnknownCharacterCap = 8;
 
     private readonly Plugin plugin;
-    private IDisposable? style;
 
     // The plot being simulated, or null for a free "any lottery" calculation.
     private LivePlot? plot;
@@ -37,36 +35,20 @@ internal sealed class SimulatorWindow : Window
     private IReadOnlyList<int> alternatives = [];
     private string? saved;
 
-    public SimulatorWindow(Plugin plugin)
-        : base("Simulate lottery entries##ek-simulator", ImGuiWindowFlags.NoCollapse)
+    public EntrySimulatorView(Plugin plugin)
     {
         this.plugin = plugin;
-        Size = new Vector2(460, 540);
-        SizeCondition = ImGuiCond.FirstUseEver;
-        SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(380, 360) };
-        BgAlpha = 0.98f;
     }
 
-    /// <summary>Opens the simulator for any lottery, with sliders for other players' entries.</summary>
-    public void Open()
-    {
-        plot = null;
-        alternatives = [];
-        available = null;
-        saved = null;
-        submitted = 0;
-        planned = Math.Max(1, planned);
-        CountCharacters(null);
-        IsOpen = true;
-        BringToFront();
-    }
+    /// <summary>Gets whether the simulator is loaded with this plot.</summary>
+    public bool Shows(LivePlot live) => plot is { } p && live.IsAt(p.World, p.District, p.Ward, p.Plot);
 
     /// <summary>
-    /// Opens the simulator for a plot: other players' entries now and their expected range at the close, the
+    /// Loads the simulator with a plot: other players' entries now and their expected range at the close, the
     /// player's submitted and planned entries, and the gil they have for it. <paramref name="similarOthers"/> are
     /// similar plots' expected final counts, for the stack-or-spread comparison.
     /// </summary>
-    public void Open(LivePlot live, PlotOutlook outlook, long? availableGil, IReadOnlyList<int>? similarOthers = null)
+    public void Load(LivePlot live, PlotOutlook outlook, long? availableGil, IReadOnlyList<int>? similarOthers = null)
     {
         ArgumentNullException.ThrowIfNull(live);
         ArgumentNullException.ThrowIfNull(outlook);
@@ -81,22 +63,11 @@ internal sealed class SimulatorWindow : Window
         alternatives = similarOthers ?? [];
         saved = null;
         CountCharacters(live.World);
-        IsOpen = true;
-        BringToFront();
     }
 
-    public override void PreDraw() => style = Theme.Push();
-
-    public override void PostDraw()
+    /// <summary>Draws the simulator. The caller provides the window and its content style.</summary>
+    public void Draw()
     {
-        style?.Dispose();
-        style = null;
-    }
-
-    public override void Draw()
-    {
-        using var content = Theme.PushContent();
-
         if (plot is { } p)
         {
             using (plugin.Fonts.Title.Push())

@@ -28,7 +28,7 @@ internal sealed partial class MainWindow : Window
     {
         this.plugin = plugin;
         BgAlpha = 0.98f;
-        Details = new PlotDetailsWindow(DrawDetailsWindow);
+        Details = new PlotDetailsWindow(DrawDetailsWindow) { Closed = () => simulating = false };
 
         // Only the tab content scrolls; the header and tabs stay put.
         Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
