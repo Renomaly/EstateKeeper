@@ -16,6 +16,20 @@ internal sealed partial class MainWindow
     private DateTimeOffset focusAt;
     private int focusScrollFrames;
 
+    /// <summary>Opens the Plots tab's Compare page with this watched plot first in it.</summary>
+    internal void OpenCompare(Guid watchId)
+    {
+        Navigate(NavTarget.Open(MainTab.Plots));
+        pendingPlotsSection = 2;
+        var config = plugin.Configuration;
+        var chosen = config.ComparePlots ?? plugin.Store.Watchlist.All.Take(CompareSlots).Select(p => p.Id).ToList();
+        if (!chosen.Contains(watchId))
+        {
+            config.ComparePlots = [watchId, .. chosen.Take(CompareSlots - 1)];
+            plugin.SaveConfiguration();
+        }
+    }
+
     /// <summary>Opens the window at a target: its tab, and the item to bring into view.</summary>
     internal void Navigate(NavTarget target)
     {

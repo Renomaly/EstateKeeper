@@ -55,7 +55,7 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         Store.StartPredictions();
-        notifier = new DeadlineNotifier(Store, Configuration, target => mainWindow.Navigate(target), toast => toasts.Add(toast));
+        notifier = new DeadlineNotifier(this, target => mainWindow.Navigate(target), toast => toasts.Add(toast));
         Fonts = new Fonts();
         toasts = new AlertToasts(this);
         placards = new PlacardWatcher(this);
@@ -88,7 +88,6 @@ public sealed class Plugin : IDalamudPlugin
             SaveConfiguration();
         }
         placardPrompt = new PlacardPrompt(this);
-        windowSystem.AddWindow(placardPrompt);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
@@ -124,6 +123,12 @@ public sealed class Plugin : IDalamudPlugin
     internal EstateStore Store { get; }
 
     internal Fonts Fonts { get; }
+
+    /// <summary>Gets EstateKeeper's own alert pop-ups.</summary>
+    internal AlertToasts Toasts => toasts;
+
+    /// <summary>Opens the Plots tab's Compare page with this watched plot in it.</summary>
+    internal void OpenCompare(Guid watchId) => mainWindow.OpenCompare(watchId);
 
     /// <summary>Opens EstateKeeper at what an alert is about.</summary>
     internal void OpenAt(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
@@ -316,13 +321,29 @@ public sealed class Plugin : IDalamudPlugin
 
         while (health.Next(now) is { } notice)
         {
-            NotificationManager.AddNotification(new Notification
+            if (notice.IsError)
             {
-                Title = notice.Title,
-                Content = notice.Body,
-                Type = notice.IsError ? NotificationType.Error : NotificationType.Success,
-                InitialDuration = notice.IsError ? TimeSpan.FromSeconds(30) : TimeSpan.FromSeconds(8),
-            });
+                // A card that stays until saving works again (Renomaly, 2026-12-11).
+                var folder = PluginInterface.GetPluginConfigDirectory();
+                toasts.Add(new AlertToast(AlertTone.Risk, Dalamud.Interface.FontAwesomeIcon.Save, "Your data", notice.Title, notice.Body, Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview))
+                {
+                    Key = "save-error",
+                    Duration = null,
+                    Buttons = [new AlertButton("Open folder", () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true }), Primary: true)],
+                });
+            }
+            else
+            {
+                toasts.Dismiss("save-error");
+                NotificationManager.AddNotification(new Notification
+                {
+                    Title = notice.Title,
+                    Content = notice.Body,
+                    Type = NotificationType.Success,
+                    InitialDuration = TimeSpan.FromSeconds(8),
+                });
+            }
+
             if (notice.IsError)
             {
                 ChatGui.PrintError($"{notice.Title}: {notice.Body}", "EstateKeeper");

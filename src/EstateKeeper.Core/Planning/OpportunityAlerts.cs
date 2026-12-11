@@ -62,7 +62,11 @@ public sealed class OpportunityAlertState
 /// <param name="WatchId">The watched plot it is about.</param>
 /// <param name="Title">The title.</param>
 /// <param name="Body">The message.</param>
-public sealed record OpportunityAlert(OpportunityAlertKind Kind, Guid WatchId, string Title, string Body);
+public sealed record OpportunityAlert(OpportunityAlertKind Kind, Guid WatchId, string Title, string Body)
+{
+    /// <summary>Gets the better plot a <see cref="OpportunityAlertKind.BetterMatch"/> alert suggests.</summary>
+    public Opportunity? Better { get; init; }
+}
 
 /// <summary>
 /// Phase 7 watchlist alerts. Everything is optional and off by default. To keep alerts rare and meaningful:
@@ -224,7 +228,10 @@ public static class OpportunityAlerts
         {
             suggested.Add(LiveKey.Of(better));
             return new(OpportunityAlertKind.BetterMatch, watch.Id, "A better match is open",
-                $"{better.Plot.Label}, {better.Plot.World} matches the same preferences as {watch.Label} with better projected odds ({better.Odds} vs {o.Odds}).");
+                $"{better.Plot.Label}, {better.Plot.World} matches the same preferences as {watch.Label} with better projected odds ({better.Odds} vs {o.Odds}).")
+            {
+                Better = better,
+            };
         }
 
         return null;

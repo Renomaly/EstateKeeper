@@ -222,11 +222,17 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         if (!last.AlreadyEntered)
         {
             last.AlreadyEntered = true;
-            Plugin.NotificationManager.AddNotification(new Notification
+            var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
+            plugin.Toasts.Add(new Windows.AlertToast(
+                Windows.AlertTone.Deadline,
+                Dalamud.Interface.FontAwesomeIcon.ExclamationTriangle,
+                "Placard",
+                "Already entered this lottery",
+                $"This character has already entered this cycle. Was it Ward {last.Info.Ward} · Plot {last.Info.Plot}? Record it in one click.",
+                target)
             {
-                Title = "EstateKeeper",
-                Content = $"This character has already entered this cycle. Was it {last.Info.Label}? Open /estate to record it in one click.",
-                Type = NotificationType.Info,
+                Buttons = [new Windows.AlertButton("Record it", () => plugin.OpenAt(target), Primary: true), new Windows.AlertButton("Not now", () => { })],
+                Duration = TimeSpan.FromSeconds(20),
             });
         }
     }

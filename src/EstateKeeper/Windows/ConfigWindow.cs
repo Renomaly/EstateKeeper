@@ -284,7 +284,7 @@ internal sealed partial class ConfigWindow : Window
                                     changed |= SoundPicker("##visitor-leave", Config.VisitorLeaveSound, v => Config.VisitorLeaveSound = v);
                                 }
 
-                                changed |= Setting("Name them in chat", "Also prints who arrived or left in your chat log, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
+                                changed |= Setting("Name them", "Shows who arrived or left in your chat log and on an EstateKeeper card, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
                             }
                         }
                     }

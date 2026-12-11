@@ -1,25 +1,24 @@
+using System.Globalization;
 using System.Numerics;
-using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Utility;
-using Dalamud.Interface.Windowing;
+using Dalamud.Interface;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>A small popup beside a For Sale placard asking whether to watch the plot.</summary>
-internal sealed class PlacardPrompt : Window
+/// <summary>
+/// Offers to watch a plot when the player opens its For Sale placard, as an EstateKeeper alert card (Renomaly,
+/// 2026-12-11). The card stays while the placard is open and closes with it.
+/// </summary>
+internal sealed class PlacardPrompt
 {
+    private const string Key = "placard-watch";
     private readonly Plugin plugin;
-    private IDisposable? style;
-    private SeenPlacard? placard;
+    private PlacardInfo? shown;
 
     public PlacardPrompt(Plugin plugin)
-        : base("EstateKeeper##placard-prompt", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing)
     {
         this.plugin = plugin;
-        BgAlpha = 0.98f;
-        RespectCloseHotkey = false;
-        ShowCloseButton = false;
         plugin.Placards.PlacardRead += OnPlacardRead;
         plugin.Placards.PlacardClosed += Hide;
     }
@@ -28,77 +27,6 @@ internal sealed class PlacardPrompt : Window
     {
         plugin.Placards.PlacardRead -= OnPlacardRead;
         plugin.Placards.PlacardClosed -= Hide;
-    }
-
-    public override void PreDraw() => style = Theme.Push();
-
-    public override void PostDraw()
-    {
-        style?.Dispose();
-        style = null;
-    }
-
-    public override bool DrawConditions() => placard is not null;
-
-    public override void Draw()
-    {
-        using var contentStyle = Theme.PushContent();
-        if (placard is not { } seen)
-        {
-            return;
-        }
-
-        var info = seen.Info;
-        Widgets.Eyebrow("EstateKeeper");
-        ImGui.TextColored(Theme.Text, "Add this plot to your watchlist?");
-        ImGuiHelpers.ScaledDummy(2f);
-        ImGui.TextColored(Theme.Text, info.Label);
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip("Click to copy the address.");
-        }
-
-        if (ImGui.IsItemClicked())
-        {
-            var address = TravelAddress.Copyable(info.District, info.Ward, info.Plot);
-            ImGui.SetClipboardText(address);
-            Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
-            {
-                Title = "EstateKeeper",
-                Content = $"Copied {address}",
-                Type = Dalamud.Interface.ImGuiNotification.NotificationType.Success,
-            });
-        }
-        ImGui.TextColored(Theme.Muted, $"{seen.World} · {info.Size} · {Gil.Full(info.Price)}");
-        ImGuiHelpers.ScaledDummy(4f);
-
-        if (Widgets.PrimaryButton("Add to watchlist"))
-        {
-            plugin.Store.Watchlist.Add(seen.World, info, DateTimeOffset.UtcNow);
-            plugin.Store.Save();
-            Plugin.ChatGui.Print($"Watching {info.Label}.", "EstateKeeper");
-            Hide();
-        }
-
-        ImGui.SameLine();
-        if (ImGui.Button("Not now"))
-        {
-            Hide();
-        }
-
-        ImGuiHelpers.ScaledDummy(2f);
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
-        ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
-        if (ImGui.SmallButton("Don't ask again"))
-        {
-            plugin.Configuration.AskToWatchPlacards = false;
-            plugin.SaveConfiguration();
-            Plugin.ChatGui.Print("EstateKeeper won't ask about placards any more. Turn it back on in /estate config.", "EstateKeeper");
-            Hide();
-        }
-
-        ImGui.PopStyleColor(2);
     }
 
     private void OnPlacardRead(SeenPlacard seen, Vector2 nextToPlacard)
@@ -110,20 +38,51 @@ internal sealed class PlacardPrompt : Window
             return;
         }
 
-        if (!plugin.Configuration.AskToWatchPlacards || placard?.Info == seen.Info)
+        if (!plugin.Configuration.AskToWatchPlacards || shown == seen.Info)
         {
             return;
         }
 
-        placard = seen;
-        Position = nextToPlacard;
-        PositionCondition = ImGuiCond.Always;
-        IsOpen = true;
+        shown = seen.Info;
+        var info = seen.Info;
+        var entries = plugin.Store.FindLive(seen.World, info.District, info.Ward, info.Plot)?.Entries;
+        plugin.Toasts.Add(new AlertToast(
+            AlertTone.Info,
+            FontAwesomeIcon.Star,
+            "Placard",
+            "Watch this plot?",
+            "You're looking at a plot that's for sale.",
+            NavTarget.Plot(seen.World, info.District, info.Ward, info.Plot))
+        {
+            Key = Key,
+            Duration = null,
+            Plot = new AlertPlot(info.District, info.Ward, info.Plot, $"{HousingInfo.Name(info.District)} · {info.Size} · {Gil.Short(info.Price)}")
+            {
+                Value = entries?.ToString(CultureInfo.InvariantCulture),
+                Note = entries is null ? null : entries == 1 ? "entry so far" : "entries so far",
+            },
+            Buttons =
+            [
+                new AlertButton("Add to watchlist", () =>
+                {
+                    plugin.Store.Watchlist.Add(seen.World, info, DateTimeOffset.UtcNow);
+                    plugin.Store.Save();
+                    Plugin.ChatGui.Print($"Watching {info.Label}.", "EstateKeeper");
+                }, Primary: true),
+                new AlertButton("Not now", () => { }),
+                new AlertButton("Don't ask again", () =>
+                {
+                    plugin.Configuration.AskToWatchPlacards = false;
+                    plugin.SaveConfiguration();
+                    Plugin.ChatGui.Print("EstateKeeper won't ask about placards any more. Turn it back on in /estate config.", "EstateKeeper");
+                }),
+            ],
+        });
     }
 
     private void Hide()
     {
-        placard = null;
-        IsOpen = false;
+        shown = null;
+        plugin.Toasts.Dismiss(Key);
     }
 }
