@@ -285,7 +285,7 @@ public sealed class Plugin : IDalamudPlugin
         }
         live.Tick(now, mainWindow.IsOpen);
         estates.Tick(now);
-        if (ClientState.IsLoggedIn)
+        if (ClientState.IsLoggedIn && Features.VisitorAlerts)
         {
             visitors.Tick(now);
         }

@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <!-- Testing builds pass TestingFeatures=true; stable builds and local builds leave untested features out. -->
+  <PropertyGroup Condition="'$(TestingFeatures)' == 'true'">
+    <DefineConstants>$(DefineConstants);TESTING_FEATURES</DefineConstants>
+  </PropertyGroup>
+
   <PropertyGroup>
     <Version>0.1.0.0</Version>
     <!-- Plugin manifest fields, read by DalamudPackager. -->

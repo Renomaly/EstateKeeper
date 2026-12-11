@@ -247,24 +247,27 @@ internal sealed partial class ConfigWindow : Window
         changed |= Setting("Auto-demolition warning", "When EstateKeeper hasn't seen a visit for 30, 40 and 44 days. Houses can be demolished at 45. It can only see visits by your characters, so treat these as a backup to the game's own Timers notice.", Config.DemolitionWarnings, v => Config.DemolitionWarnings = v);
         changed |= Setting("Ask to watch plots", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
 
-        ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Eyebrow("Visitors");
-        changed |= Setting("Visitor alerts", "While you're inside one of your homes, play a sound when another player arrives or leaves.", Config.VisitorAlerts, v => Config.VisitorAlerts = v);
-        if (Config.VisitorAlerts)
+        if (Features.VisitorAlerts)
         {
-            changed |= Setting("When someone arrives", "Plays the sound below.", Config.VisitorArrivals, v => Config.VisitorArrivals = v);
-            if (Config.VisitorArrivals)
+            ImGuiHelpers.ScaledDummy(4f);
+            Widgets.Eyebrow("Visitors");
+            changed |= Setting("Visitor alerts", "While you're inside one of your homes, play a sound when another player arrives or leaves.", Config.VisitorAlerts, v => Config.VisitorAlerts = v);
+            if (Config.VisitorAlerts)
             {
-                changed |= SoundPicker("##visitor-arrive", Config.VisitorArrivalSound, v => Config.VisitorArrivalSound = v);
-            }
+                changed |= Setting("When someone arrives", "Plays the sound below.", Config.VisitorArrivals, v => Config.VisitorArrivals = v);
+                if (Config.VisitorArrivals)
+                {
+                    changed |= SoundPicker("##visitor-arrive", Config.VisitorArrivalSound, v => Config.VisitorArrivalSound = v);
+                }
 
-            changed |= Setting("When someone leaves", "Plays the sound below.", Config.VisitorDepartures, v => Config.VisitorDepartures = v);
-            if (Config.VisitorDepartures)
-            {
-                changed |= SoundPicker("##visitor-leave", Config.VisitorLeaveSound, v => Config.VisitorLeaveSound = v);
-            }
+                changed |= Setting("When someone leaves", "Plays the sound below.", Config.VisitorDepartures, v => Config.VisitorDepartures = v);
+                if (Config.VisitorDepartures)
+                {
+                    changed |= SoundPicker("##visitor-leave", Config.VisitorLeaveSound, v => Config.VisitorLeaveSound = v);
+                }
 
-            changed |= Setting("Name them in chat", "Also prints who arrived or left in your chat log, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
+                changed |= Setting("Name them in chat", "Also prints who arrived or left in your chat log, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
+            }
         }
 
         ImGuiHelpers.ScaledDummy(4f);
