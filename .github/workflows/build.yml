@@ -39,6 +39,9 @@ jobs:
   plugin:
     name: Plugin build
     runs-on: windows-latest
+    # Publishing makes a GitHub Release on this repository for the zip (download counts come from those).
+    permissions:
+      contents: write
     env:
       PLUGINS_REPO_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
       DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
@@ -121,10 +124,12 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
-        run: ./.github/scripts/Publish-Plugin.ps1 -Channel testing -Zip latest.zip -Manifest dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png
+          RELEASE_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/Publish-Plugin.ps1 -ReleaseRepo ${{ github.repository }} -Channel testing -Zip latest.zip -Manifest dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png
       - name: Publish to Renomaly-Plugins
         if: github.event_name == 'workflow_dispatch' && inputs.publish && env.PLUGINS_REPO_TOKEN != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
-        run: ./.github/scripts/Publish-Plugin.ps1 -Channel ${{ inputs.channel }} -Zip latest.zip -Manifest dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png
+          RELEASE_TOKEN: ${{ github.token }}
+        run: ./.github/scripts/Publish-Plugin.ps1 -ReleaseRepo ${{ github.repository }} -Channel ${{ inputs.channel }} -Zip latest.zip -Manifest dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png
