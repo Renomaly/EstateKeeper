@@ -3,19 +3,21 @@
   Publishes a packaged plugin to the shared Renomaly/Renomaly-Plugins custom repository.
 
 .DESCRIPTION
-  Uploads the zip to the plugin's own release on Renomaly-Plugins (tag = lowercase
-  plugin name), then updates the plugin's entry in pluginmaster.json so Dalamud sees
-  the new version. Needs GH_TOKEN with Contents: read and write on Renomaly-Plugins.
+  Uploads the zip as a GitHub Release asset on the plugin's own repository (-ReleaseRepo, using
+  RELEASE_TOKEN), then updates the plugin's entry in pluginmaster.json on Renomaly-Plugins (using
+  GH_TOKEN) so Dalamud sees the new version and how many times it has been downloaded.
 
-  -Channel stable  : everyone gets the build (latest.zip).
-  -Channel testing : only people who opted in to testing versions get it (testing.zip);
-                     the stable version stays as it was.
+  -Channel stable  : everyone gets the build. Each stable version gets its own release, v<version>.
+  -Channel testing : only people who opted in to testing versions get it. One rolling release,
+                     "testing", is replaced each time; downloads of the builds it replaced are
+                     carried forward in its notes, so the total never goes down.
 #>
 param(
     [Parameter(Mandatory)] [string] $Zip,
     [Parameter(Mandatory)] [string] $Manifest,
     [string] $Icon,
     [string] $Repo = 'Renomaly/Renomaly-Plugins',
+    [Parameter(Mandatory)] [string] $ReleaseRepo,
     [ValidateSet('stable', 'testing')] [string] $Channel = 'stable'
 )
 
@@ -31,25 +33,77 @@ if ($Icon) { $Icon = (Resolve-Path $Icon).Path }
 $plugin = Get-Content $Manifest -Raw | ConvertFrom-Json
 $name = $plugin.InternalName
 $tag = $name.ToLowerInvariant()
-$assetName = if ($Channel -eq 'testing') { 'testing.zip' } else { 'latest.zip' }
-$download = "https://github.com/$Repo/releases/download/$tag/$assetName"
 $version = $plugin.AssemblyVersion
+$releaseTag = if ($Channel -eq 'testing') { 'testing' } else { "v$version" }
+$assetName = "$name.zip"
+$download = "https://github.com/$ReleaseRepo/releases/download/$releaseTag/$assetName"
+$carriedMarker = 'carried-downloads:'
 
-# The zip is uploaded before the plugin list points at it, so Dalamud never sees a version
-# it cannot download. A brand-new, empty repository cannot hold a release yet; then the
-# upload waits until after the first commit.
+# Runs a block with the token for the plugin's own repository, where the releases live.
+function Use-ReleaseToken([scriptblock] $Block) {
+    $saved = $env:GH_TOKEN
+    $env:GH_TOKEN = $env:RELEASE_TOKEN
+    try { & $Block } finally { $env:GH_TOKEN = $saved }
+}
+
+# The zip is uploaded before the plugin list points at it, so Dalamud never sees a version it cannot download.
 $upload = Join-Path ([IO.Path]::GetTempPath()) $assetName
 Copy-Item $Zip $upload -Force
-function Publish-Zip {
-    gh release view $tag --repo $Repo *> $null
-    if ($LASTEXITCODE -ne 0) {
-        Invoke-Checked gh release create $tag --repo $Repo --title $name --latest=false --notes "Latest $name builds. Install through the custom plugin repository; see the README."
+Use-ReleaseToken {
+    if ($Channel -eq 'testing') {
+        # One rolling release: move its tag to this build, keep a running count of replaced downloads, swap the zip.
+        Invoke-Checked git tag -f testing
+        Invoke-Checked git push -f --quiet origin refs/tags/testing
+        $carried = 0
+        gh release view testing --repo $ReleaseRepo *> $null
+        if ($LASTEXITCODE -eq 0) {
+            $release = gh api "repos/$ReleaseRepo/releases/tags/testing" | ConvertFrom-Json
+            if ($release.body -match "$carriedMarker\s*(\d+)") { $carried = [long]$Matches[1] }
+            $carried += ($release.assets | Measure-Object download_count -Sum).Sum
+        }
+        else {
+            Invoke-Checked gh release create testing --repo $ReleaseRepo --prerelease --latest=false --title "$name testing" --notes "rolling"
+        }
+        $notes = "The newest $name testing build ($version). Install through the custom plugin repository and turn on testing versions; this release is replaced with every build.`n`n<!-- $carriedMarker $carried -->"
+        Invoke-Checked gh release edit testing --repo $ReleaseRepo --title "$name testing ($version)" --prerelease --notes $notes
+        Invoke-Checked gh release upload testing $upload --repo $ReleaseRepo --clobber
     }
-    Invoke-Checked gh release upload $tag $upload --repo $Repo --clobber
+    else {
+        gh release view $releaseTag --repo $ReleaseRepo *> $null
+        if ($LASTEXITCODE -ne 0) {
+            Invoke-Checked gh release create $releaseTag --repo $ReleaseRepo --target $env:GITHUB_SHA --latest --title "$name $version" --notes "$name $version. Install or update through the custom plugin repository; see the README. What's new is shown in the plugin."
+        }
+        Invoke-Checked gh release upload $releaseTag $upload --repo $ReleaseRepo --clobber
+    }
 }
-$uploaded = $false
-gh api "repos/$Repo/commits?per_page=1" *> $null
-if ($LASTEXITCODE -eq 0) { Publish-Zip; $uploaded = $true }
+
+# Every download so far: all release zips on the plugin's repository, what the rolling testing release replaced,
+# and the zips from before releases moved there (on the plugin list's own repository).
+function Get-DownloadCount {
+    $fromReleases = Use-ReleaseToken {
+        $sum = 0
+        $page = 1
+        while ($true) {
+            $releases = @(gh api "repos/$ReleaseRepo/releases?per_page=100&page=$page" | ConvertFrom-Json)
+            foreach ($release in $releases) {
+                $sum += [long](($release.assets | Measure-Object download_count -Sum).Sum)
+                if ($release.body -match "$carriedMarker\s*(\d+)") { $sum += [long]$Matches[1] }
+            }
+            if ($releases.Count -lt 100) { break }
+            $page++
+        }
+        $sum
+    }
+    $legacy = 0
+    gh release view $tag --repo $Repo *> $null
+    if ($LASTEXITCODE -eq 0) {
+        $old = gh api "repos/$Repo/releases/tags/$tag" | ConvertFrom-Json
+        $legacy = [long](($old.assets | Measure-Object download_count -Sum).Sum)
+    }
+    return [long]$fromReleases + $legacy
+}
+$downloads = Get-DownloadCount
+Write-Host "$name has been downloaded $downloads times"
 
 # 1. pluginmaster.json gets this plugin's entry, replacing the old one and keeping the others.
 $work = Join-Path ([IO.Path]::GetTempPath()) 'plugin-repo'
@@ -102,6 +156,7 @@ try {
             $entry['DownloadLinkTesting'] = $download
         }
         if ($Icon) { $entry['IconUrl'] = "https://raw.githubusercontent.com/$Repo/main/icons/$tag.png" }
+        $entry['DownloadCount'] = $downloads
         $entry['LastUpdate'] = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
         $all = @($entries) + [pscustomobject]$entry | Sort-Object InternalName
@@ -133,4 +188,3 @@ finally {
     Pop-Location
 }
 
-if (-not $uploaded) { Publish-Zip }
