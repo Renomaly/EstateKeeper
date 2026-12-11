@@ -166,7 +166,7 @@ internal sealed partial class ConfigWindow : Window
         Bullet("Watchlist alerts for opportunities are optional and off until you turn them on in Alerts.");
         Bullet("Plot details also show how a plot's expected competition compares with similar open plots, similar plots with a better chance, a warning when a count is early and most entries usually come later, and a bid graph: this lottery's entries over the entry period, the expected range at the close and the plot's last few lotteries.");
         Bullet("Mark watched plots as Favourite, Would like or Backup. The entry planner weighs that against the chance: favourites count double, backups half.");
-        Bullet("The Entry simulator (Plots tab, or Simulate entries on a plot) is a what-if calculator: change your entries, other players' entries and a late rush, and compare stacking your entries on one plot with spreading them.");
+        Bullet("The Entry simulator (Simulate entries on a plot's details) is a what-if calculator: change your entries, other players' entries and a late rush, and compare stacking your entries on one plot with spreading them.");
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("It gets better over time");
