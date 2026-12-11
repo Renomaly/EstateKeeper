@@ -118,7 +118,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Opens the entry simulator filled in from a plot, in the details window in place of the card.</summary>
-    private void OpenSimulator(LivePlot live, PlotOutlook o, Opportunity? opportunity, IReadOnlyList<Opportunity> market)
+    private void OpenSimulator(LivePlot live, PlotOutlook o, Opportunity? opportunity, IReadOnlyList<Opportunity> market, bool inPanel = false)
     {
         var similar = opportunity is null
             ? []
@@ -126,6 +126,13 @@ internal sealed partial class MainWindow
                 .Select(a => a.Outlook?.OthersAtClose?.Likely ?? 0)
                 .ToList();
         plugin.Simulator.Load(live, o, opportunity?.Budget.Available, similar);
+        if (inPanel)
+        {
+            // The Plots tab's side panel swaps to the simulator in place.
+            panelSimulating = true;
+            return;
+        }
+
         simulating = true;
         if (!Details.Shows(live))
         {
