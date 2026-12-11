@@ -15,6 +15,12 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(6, new DateOnly(2026, 12, 11), "Copy plot addresses in one click",
+        [
+            "Click the address on a For Sale placard to copy it, such as \"Lavender Beds · W9 P33\". A small notice confirms it was copied.",
+            "Click a plot's name on its card or at the top of its details to copy its address the same way. Right-click any plot for Copy address too.",
+            "EstateKeeper's icon now shows in Dalamud's list of installed plugins.",
+        ]),
         new(5, new DateOnly(2026, 12, 11), "A faster way to browse plots",
         [
             "Browse plots your way: Table (one line per plot), Cards (bigger cards that fit as many per row as your window allows) or Split (a plot list with the chosen plot's details beside it). EstateKeeper remembers your last pick. The Browse plots page is now just Browse.",
