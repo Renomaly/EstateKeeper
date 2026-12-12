@@ -1,5 +1,5 @@
 using EstateKeeper.Windows;
-using NAudio.Wave;
+using System.Runtime.InteropServices;
 
 namespace EstateKeeper;
 
@@ -18,11 +18,14 @@ internal enum AlertSound
 /// they're heard even when the game's own sound is muted (Renomaly, 2026-12-12). Only muting the game in the Windows
 /// volume mixer silences them. Players can't change the sounds, only switch them off.
 /// </summary>
-internal static class AlertSounds
+internal static partial class AlertSounds
 {
-    private const float Volume = 0.8f;
+    private const uint SndAsync = 0x0001;
+    private const uint SndNoDefault = 0x0002;
+    private const uint SndMemory = 0x0004;
 
-    private static readonly Dictionary<AlertSound, byte[]?> Loaded = [];
+    // Each sound's bytes, pinned for good: Windows reads them while an asynchronous sound plays.
+    private static readonly Dictionary<AlertSound, GCHandle?> Loaded = [];
 
     /// <summary>The sound for an alert card's kind.</summary>
     public static AlertSound For(AlertTone tone) => tone switch
@@ -38,20 +41,14 @@ internal static class AlertSounds
     {
         try
         {
-            if (Load(sound) is not { } bytes)
+            if (Load(sound) is not { } pinned)
             {
                 return;
             }
 
-            var reader = new WaveFileReader(new MemoryStream(bytes, writable: false));
-            var output = new WaveOutEvent { Volume = Volume };
-            output.PlaybackStopped += (_, _) =>
-            {
-                output.Dispose();
-                reader.Dispose();
-            };
-            output.Init(reader);
-            output.Play();
+            // Windows' own player: not the game's audio, so the game's mute doesn't silence it. A new sound replaces
+            // one still playing.
+            PlaySound(pinned.AddrOfPinnedObject(), nint.Zero, SndMemory | SndAsync | SndNoDefault);
         }
         catch (Exception ex)
         {
@@ -59,7 +56,11 @@ internal static class AlertSounds
         }
     }
 
-    private static byte[]? Load(AlertSound sound)
+    [LibraryImport("winmm.dll", EntryPoint = "PlaySoundW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PlaySound(nint sound, nint module, uint flags);
+
+    private static GCHandle? Load(AlertSound sound)
     {
         lock (Loaded)
         {
@@ -76,11 +77,14 @@ internal static class AlertSounds
                 AlertSound.Visitor => "visitor",
                 _ => "other",
             };
-            byte[]? bytes = null;
+            GCHandle? bytes = null;
             try
             {
                 var path = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "sounds", file + ".wav");
-                bytes = File.Exists(path) ? File.ReadAllBytes(path) : null;
+                if (File.Exists(path))
+                {
+                    bytes = GCHandle.Alloc(File.ReadAllBytes(path), GCHandleType.Pinned);
+                }
             }
             catch (Exception ex)
             {
