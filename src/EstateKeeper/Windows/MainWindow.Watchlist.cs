@@ -350,23 +350,26 @@ internal sealed partial class MainWindow
             noteHovered = DrawAddNoteLink(plot, new Vector2(subEnd + (12 * scale), y2), plotRight);
         }
 
+        // The number columns and the controls sit centred in the row, however tall the pills and note make it (Renomaly, 2026-12-12).
+        var cy1 = start.Y + ((height - (line * 2)) / 2);
+        var cy2 = cy1 + line;
         var rough = false;
         if (live is null)
         {
-            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, y1));
+            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, cy1));
             ImGui.TextColored(Theme.Muted, "Not for sale right now");
-            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, y2));
+            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, cy2));
             ImGui.TextColored(Theme.Faint, fetched is not null && plot.LastSeenAt != default && fetched.FetchedAt > plot.LastSeenAt ? "It may have sold" : "Shows again if it opens");
         }
         else if (!live.IsLottery)
         {
-            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, midY));
+            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, cy1 + (line / 2)));
             ImGui.TextColored(Theme.Muted, "First come, first served");
         }
         else
         {
             // Entries over the scan age.
-            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, y1));
+            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, cy1));
             if (outlook?.Count.Reported is { } n)
             {
                 ImGui.TextColored(Theme.Text, n.ToString(CultureInfo.InvariantCulture));
@@ -378,7 +381,7 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Faint, "—");
             }
 
-            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, y2));
+            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, cy2));
             if (outlook?.Count.Reported is not null && outlook.CountAge is { } age)
             {
                 ClockAge(ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted);
@@ -389,9 +392,9 @@ internal sealed partial class MainWindow
             }
 
             // Expected at close.
-            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.CloseX, y1));
+            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.CloseX, cy1));
             ImGui.TextColored(Theme.Faint, outlook is { Count.EntriesOpen: true } ? "Expected" : "Final");
-            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.CloseX, y2));
+            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.CloseX, cy2));
             ImGui.TextColored(Theme.Text, outlook is { Count.EntriesOpen: true, ExpectedTotal: not null } ? outlook.ProjectedText : outlook?.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—");
 
             // Chance over the likely range.
@@ -400,7 +403,7 @@ internal sealed partial class MainWindow
             rough = open && chance is not null && outlook!.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
             var text = chance is { } c ? OddsFormat.Percent(c) : "—";
             var textWidth = ImGui.CalcTextSize(text).X + (rough ? Widgets.TildeWidth() : 0);
-            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.ChanceRight - textWidth, y1));
+            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.ChanceRight - textWidth, cy1));
             if (rough)
             {
                 Widgets.Tilde(Theme.Faint);
@@ -411,13 +414,14 @@ internal sealed partial class MainWindow
             if (open && outlook!.ProjectedChanceLow is { } l && outlook.ProjectedChanceHigh is { } h)
             {
                 var likely = $"Likely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}";
-                ImGui.SetCursorScreenPos(new Vector2(start.X + cols.ChanceRight - ImGui.CalcTextSize(likely).X, y2));
+                ImGui.SetCursorScreenPos(new Vector2(start.X + cols.ChanceRight - ImGui.CalcTextSize(likely).X, cy2));
                 ImGui.TextColored(Theme.Faint, likely);
             }
         }
 
         // Your rating and the ••• menu.
-        var controlsY = start.Y + (3 * scale);
+        var controlsBlock = ImGui.GetFrameHeight() + (plot.VisitedAt is not null ? (4 * scale) + line : 0);
+        var controlsY = start.Y + ((height - controlsBlock) / 2);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.RatingX, controlsY));
         DrawWantCombo(plot, cols.RatingWidth);
         var controlsHovered = ImGui.IsItemHovered();
@@ -425,7 +429,7 @@ internal sealed partial class MainWindow
         {
             DrawVisitedAt(plot, start.X + cols.RatingX + ImGui.GetStyle().FramePadding.X, controlsY + ImGui.GetFrameHeight() + (4 * scale), now);
         }
-        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.MenuX, controlsY));
+        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.MenuX, start.Y + ((height - ImGui.GetFrameHeight()) / 2)));
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         if (Widgets.IconButton($"##watchmore-{plot.Id}", FontAwesomeIcon.EllipsisH))
         {
