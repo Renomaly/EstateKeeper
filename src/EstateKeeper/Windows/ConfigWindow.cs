@@ -447,6 +447,7 @@ internal sealed partial class ConfigWindow : Window
                         ImGui.Separator();
                         changed |= CompactSetting("Only when it's relevant to me", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);
                         changed |= CompactSetting("Offer to watch plots from placards", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
+                        changed |= CompactSetting("Offer to attach screenshots to watched plots", "When you take a screenshot with the game's screenshot key within 15 minutes of opening a watched plot's placard, an EstateKeeper card shows the picture and offers to attach it to that plot.", Config.OfferPlotPhotos, v => Config.OfferPlotPhotos = v);
                     }
                 }
 

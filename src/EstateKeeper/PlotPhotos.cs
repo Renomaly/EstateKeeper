@@ -215,7 +215,7 @@ internal sealed class PlotPhotos : IDisposable
             return;
         }
 
-        if (lastPlacard is not { } placard || now - placard.At > OfferWindow)
+        if (!plugin.Configuration.OfferPlotPhotos || lastPlacard is not { } placard || now - placard.At > OfferWindow)
         {
             return;
         }
@@ -257,6 +257,12 @@ internal sealed class PlotPhotos : IDisposable
                     }
                 }, Primary: true),
                 new AlertButton("Not now", () => { }),
+                new AlertButton("Don't ask again", () =>
+                {
+                    plugin.Configuration.OfferPlotPhotos = false;
+                    plugin.SaveConfiguration();
+                    Plugin.ChatGui.Print("EstateKeeper won't offer to attach screenshots any more. Turn it back on in /estate config, Notifications.", "EstateKeeper");
+                }),
             ],
         });
     }
