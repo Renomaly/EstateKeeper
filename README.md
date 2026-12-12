@@ -35,7 +35,8 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 ### Lottery
 - Lottery countdown and full schedule (9-day cycles: 5 days entry, 4 days results), with alerts before entries and results close.
 - Record entries for every character, then results, claims and refunds, with reminders for the claim deadline and the refund window.
-- Reads For Sale placards: watch a plot or record your entry in one click. `/estate capture` records placard and chat data to help automate entry recording.
+- Reads For Sale placards: watch a plot or record your entry in one click.
+- Entries record themselves when the game confirms them, with your lottery number. After the draw, opening the placard marks a losing entry and collecting the deposit marks it refunded.
 - Lottery record: successful and unsuccessful entries, win rate and a breakdown per character.
 
 ### Plots
@@ -48,6 +49,7 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 - Plot cards show the estimated chance with a likely range bar, the entries it assumes (one until you enter), and how competition compares with the plot's usual final count.
 - Plot details: estimated winning chance with its range, chance if entries closed now, expected entries, confidence, eligibility, budget, a key insight and a graph of entries over the entry period. Simulate entries (what-ifs for your entries, a late rush, stacking or spreading) opens in place.
 - See a plot on the game's map, travel there with Lifestream, copy its address or see its lottery history.
+- Plot notes: a rating, a note, your own viewing checklist with must-haves, the date you last visited and photos (screenshots taken at the plot are offered to attach). They stay saved if you stop watching the plot.
 - Optional watchlist alerts: a watched plot opens, its competition changes, or a better plot fits the same goal.
 
 ### Predictions
@@ -60,7 +62,9 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 ### Estates
 - Tracks houses, apartments and private chambers your characters own, and when each was last visited.
 - Demolition warnings at 30, 40 and 44 days without a visit, read alongside the game's own Timers notice once it schedules a demolition. Record a Square Enix auto-demolition suspension to pause the timer.
-- Visitor alerts: a sound when someone arrives at or leaves your home while you're inside *(testing)*.
+- Visitor alerts: a doorbell when someone arrives at your home and a chime when they leave while you're inside, optionally naming them.
+- Home notes on each of your homes.
+- Address Book: friends' houses from the Friend List right-click menu, houses bookmarked from their placard and your own FC house, with Travel to the door and notes. A floating button opens it from anywhere.
 
 ### Housing Planner
 - Housing goals as projects (primary and secondary, pause, complete, archive, linked paths) with Budget, Furnishings, Strategy and Relocation sections. Goal preferences are reused across the plugin.
@@ -70,18 +74,16 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 - Relocation planner: cost after the refund, and furnishings that won't come along.
 
 ### Settings and privacy
-- Notifications in two tabs, Lottery and Property Management, sent by chat, sound or EstateKeeper's own pop-up cards (with the plot, its chance and quick buttons); missed alerts are shown at next login.
+- Notifications in two tabs, Lottery and Property Management, sent by chat, EstateKeeper's own sounds (heard even with the game muted) or its own pop-up cards (with the plot, its chance and quick buttons); missed alerts are shown at next login.
 - Privacy page listing what EstateKeeper stores, reads, ships and fetches. Recommended plugins with install buttons.
 
 ## Upcoming features
 
 On the way next:
 
-1. **Plot notes and ratings**: your own notes and ratings for plots, and a list of plots you've visited in person.
-2. **More for your home**: notes for each of your homes and an address book of friends' and FC houses.
-3. **Price drop alerts and layout backup**: alerts when a wishlist furnishing gets cheaper, and a backup of your furniture layout.
-4. **Login summary**: one housing summary when you log in instead of separate alerts.
-5. **More languages**: support for French, German and Japanese game clients.
+1. **Price drop alerts and layout backup**: alerts when a wishlist furnishing gets cheaper, and a backup of your furniture layout.
+2. **Login summary**: one housing summary when you log in instead of separate alerts.
+3. **More languages**: support for French, German and Japanese game clients.
 
 ## Data and privacy
 
