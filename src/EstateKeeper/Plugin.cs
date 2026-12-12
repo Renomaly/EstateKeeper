@@ -30,6 +30,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly LivePlotService live;
     private readonly EstateTracker estates;
     private readonly VisitorAlerts visitors;
+    private readonly PlotPhotos photos;
     private readonly GilWatcher gil;
     private readonly PriceService prices;
     private readonly FriendDirectory friends;
@@ -71,6 +72,7 @@ public sealed class Plugin : IDalamudPlugin
         gil = new GilWatcher(this);
         prices = new PriceService(this);
         friends = new FriendDirectory(this);
+        photos = new PlotPhotos(this);
 
         mainWindow = new MainWindow(this);
         configWindow = new ConfigWindow(this);
@@ -104,6 +106,7 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawDirectoryButton;
+        PluginInterface.UiBuilder.Draw += mainWindow.DrawPhotoViewer;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
         Framework.Update += OnFrameworkUpdate;
@@ -129,6 +132,8 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IGameInteropProvider GameInterop { get; private set; } = null!;
 
     [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
+
+    [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
 
     internal Configuration Configuration { get; }
 
@@ -164,6 +169,9 @@ public sealed class Plugin : IDalamudPlugin
 
     internal PlacardWatcher Placards => placards;
 
+    /// <summary>Gets the photos attached to watched plots.</summary>
+    internal PlotPhotos Photos => photos;
+
     internal LivePlotService Live => live;
 
     internal PriceService Prices => prices;
@@ -186,7 +194,9 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
         PluginInterface.UiBuilder.Draw -= toasts.Draw;
         PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
+        PluginInterface.UiBuilder.Draw -= mainWindow.DrawPhotoViewer;
         friends.Dispose();
+        photos.Dispose();
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         CommandManager.RemoveHandler(CommandName);

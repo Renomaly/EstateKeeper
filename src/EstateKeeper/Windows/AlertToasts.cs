@@ -67,6 +67,9 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
     /// <summary>Gets a key: a new alert with the same key replaces the old one, and <see cref="AlertToasts.Dismiss"/> closes it.</summary>
     public string? Key { get; init; }
 
+    /// <summary>Gets an image file shown above the plot strip, such as a just-taken screenshot, or null.</summary>
+    public string? Image { get; init; }
+
     /// <summary>Gets a value indicating whether the alert offers "Remind me in 1h".</summary>
     public bool Snooze { get; init; }
 }
@@ -214,6 +217,16 @@ internal sealed class AlertToasts
             ImGui.PushTextWrapPos(0);
             ImGui.TextColored(Theme.Muted, toast.Body);
             ImGui.PopTextWrapPos();
+
+            if (toast.Image is { } image && PlotPhotos.Texture(image) is { } texture && texture.Width > 0)
+            {
+                ImGuiHelpers.ScaledDummy(2f);
+                var width = 320 * scale;
+                var at = ImGui.GetCursorScreenPos();
+                var imageSize = new Vector2(width, width * texture.Height / texture.Width);
+                ImGui.GetWindowDrawList().AddImageRounded(texture.Handle, at, at + imageSize, Vector2.Zero, Vector2.One, 0xFFFFFFFF, 6 * scale);
+                ImGui.Dummy(imageSize);
+            }
 
             if (toast.Plot is { } plot)
             {

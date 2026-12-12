@@ -26,6 +26,11 @@ internal sealed partial class MainWindow
     private string watchNoteDraft = string.Empty;
     private bool watchNoteFocus;
     private int watchVisitedFilter;
+    private Guid? viewerPlot;
+    private int viewerIndex;
+    private bool viewerOpen;
+    private string viewerCaption = string.Empty;
+    private int pickerCount = 12;
 
     private static float MarkPillHeight => ImGui.GetTextLineHeight() + (4 * ImGuiHelpers.GlobalScale);
 
@@ -323,6 +328,9 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Faint, "Click once to tick, again to cross, again to clear. Visits are recorded when you open the plot's placard.");
 
         ImGuiHelpers.ScaledDummy(4f);
+        DrawPhotoStrip(watched, key);
+
+        ImGuiHelpers.ScaledDummy(4f);
         ImGui.TextColored(Theme.Muted, "Note");
         var note = watched.Note;
         if (ImGui.InputTextMultiline($"##details-note-{key}{watched.Id}", ref note, 500, new Vector2(-1, ImGui.GetTextLineHeight() * 3.2f)))
@@ -337,5 +345,266 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Faint, "Shown on the Watchlist row. Stays on your computer.");
+    }
+
+    /// <summary>
+    /// Draws a photo cropped to fill <paramref name="size"/> (a placeholder while it loads), with rounded corners.
+    /// Returns true when clicked.
+    /// </summary>
+    private static bool PhotoThumb(string id, string path, Vector2 size, string? caption = null)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(id, size);
+        var hovered = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        var rounding = 6 * scale;
+        if (PlotPhotos.Texture(path) is { } texture && texture.Width > 0 && texture.Height > 0)
+        {
+            // Crop the middle so the picture fills the box without stretching.
+            var boxRatio = size.X / size.Y;
+            var imageRatio = (float)texture.Width / texture.Height;
+            Vector2 uv0, uv1;
+            if (imageRatio > boxRatio)
+            {
+                var cut = (1 - (boxRatio / imageRatio)) / 2;
+                uv0 = new Vector2(cut, 0);
+                uv1 = new Vector2(1 - cut, 1);
+            }
+            else
+            {
+                var cut = (1 - (imageRatio / boxRatio)) / 2;
+                uv0 = new Vector2(0, cut);
+                uv1 = new Vector2(1, 1 - cut);
+            }
+
+            draw.AddImageRounded(texture.Handle, at, at + size, uv0, uv1, hovered ? 0xFFFFFFFF : 0xF0E6E6E6, rounding);
+        }
+        else
+        {
+            draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Theme.Surface3), rounding);
+        }
+
+        if (caption is { Length: > 0 } && size.Y > ImGui.GetTextLineHeight() * 2.5f)
+        {
+            var line = ImGui.GetTextLineHeight();
+            draw.PushClipRect(at, at + size, true);
+            draw.AddRectFilled(new Vector2(at.X, at.Y + size.Y - line - (6 * scale)), at + size, ImGui.GetColorU32(new Vector4(0, 0, 0, 0.45f)), rounding, ImDrawFlags.RoundCornersBottom);
+            draw.AddText(new Vector2(at.X + (6 * scale), at.Y + size.Y - line - (3 * scale)), 0xFFFFFFFF, caption);
+            draw.PopClipRect();
+        }
+
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        return clicked;
+    }
+
+    private void OpenPhoto(WatchedPlot plot, int index)
+    {
+        viewerPlot = plot.Id;
+        viewerIndex = index;
+        viewerOpen = true;
+        viewerCaption = plot.Photos[index].Caption;
+    }
+
+    /// <summary>The "PHOTOS · N" strip in Your notes: thumbnails (click to open big), then "+ Add photo".</summary>
+    private void DrawPhotoStrip(WatchedPlot plot, string key)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.TextColored(Theme.Muted, plot.Photos.Count == 0 ? "Photos" : $"Photos · {plot.Photos.Count}");
+        var thumb = new Vector2(118, 66) * scale;
+        var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+        var startX = ImGui.GetCursorPosX();
+        for (var i = 0; i <= plot.Photos.Count; i++)
+        {
+            if (i > 0)
+            {
+                ImGui.SameLine(0, 8 * scale);
+                if (ImGui.GetCursorPosX() + thumb.X > right)
+                {
+                    ImGui.NewLine();
+                    ImGui.SetCursorPosX(startX);
+                }
+            }
+
+            if (i < plot.Photos.Count)
+            {
+                var photo = plot.Photos[i];
+                if (PhotoThumb($"##photo-{key}{photo.Id}", plugin.Photos.PathOf(photo), thumb, photo.Caption.Length > 0 ? photo.Caption : photo.TakenAt.ToLocalTime().ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture)))
+                {
+                    OpenPhoto(plot, i);
+                }
+
+                continue;
+            }
+
+            // "+ Add photo": a dashed-looking box that opens the list of recent screenshots.
+            var at = ImGui.GetCursorScreenPos();
+            if (ImGui.InvisibleButton($"##photo-add-{key}{plot.Id}", thumb))
+            {
+                pickerCount = 12;
+                ImGui.OpenPopup($"##photo-picker-{key}{plot.Id}");
+            }
+
+            var hovered = ImGui.IsItemHovered();
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRect(at, at + thumb, ImGui.GetColorU32(hovered ? Theme.Accent : Theme.Border), 6 * scale, ImDrawFlags.None, 1.5f);
+            const string add = "+ Add photo";
+            var size = ImGui.CalcTextSize(add);
+            draw.AddText(at + ((thumb - size) / 2), ImGui.GetColorU32(hovered ? Theme.Accent : Theme.Muted), add);
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip("Attach one of your game screenshots. Tip: take one with the game's screenshot key right after opening the plot's placard, and EstateKeeper offers to attach it.");
+            }
+        }
+
+        DrawPhotoPicker(plot, key);
+    }
+
+    /// <summary>The list of recent game screenshots, newest first. Clicking one attaches it.</summary>
+    private void DrawPhotoPicker(WatchedPlot plot, string key)
+    {
+        using var popup = ImRaii.Popup($"##photo-picker-{key}{plot.Id}");
+        if (!popup)
+        {
+            return;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.TextColored(Theme.Text, $"Attach a screenshot to Ward {plot.Ward} · Plot {plot.Plot}");
+        ImGui.TextColored(Theme.Faint, "Your newest game screenshots first. EstateKeeper keeps its own copy.");
+        ImGuiHelpers.ScaledDummy(4f);
+        var files = PlotPhotos.Recent(pickerCount);
+        if (files.Count == 0)
+        {
+            ImGui.TextColored(Theme.Muted, "No screenshots found. Take one with the game's screenshot key, then try again.");
+            return;
+        }
+
+        var thumb = new Vector2(160, 90) * scale;
+        for (var i = 0; i < files.Count; i++)
+        {
+            if (i % 3 != 0)
+            {
+                ImGui.SameLine(0, 8 * scale);
+            }
+
+            var file = files[i];
+            using (ImRaii.Group())
+            {
+                if (PhotoThumb($"##pick-{i}", file.FullName, thumb))
+                {
+                    if (plugin.Photos.Attach(plot, file.FullName) is not null)
+                    {
+                        ImGui.CloseCurrentPopup();
+                    }
+                }
+
+                ImGui.TextColored(Theme.Faint, file.LastWriteTime.ToString("d MMM, HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+
+        if (files.Count == pickerCount && pickerCount < 60)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            if (ImGui.Button("Show older"))
+            {
+                pickerCount += 12;
+            }
+        }
+    }
+
+    /// <summary>The photo viewer: one photo big, ‹ › to step through, its caption, and Remove.</summary>
+    internal void DrawPhotoViewer()
+    {
+        if (!viewerOpen || viewerPlot is not { } id)
+        {
+            return;
+        }
+
+        var plot = plugin.Store.Watchlist.All.FirstOrDefault(p => p.Id == id);
+        if (plot is null || plot.Photos.Count == 0)
+        {
+            viewerOpen = false;
+            return;
+        }
+
+        viewerIndex = Math.Clamp(viewerIndex, 0, plot.Photos.Count - 1);
+        var photo = plot.Photos[viewerIndex];
+        var scale = ImGuiHelpers.GlobalScale;
+        using var colours = ImRaii.PushColor(ImGuiCol.WindowBg, Theme.WithAlpha(Theme.Surface, 0.98f))
+            .Push(ImGuiCol.TitleBg, Theme.Surface).Push(ImGuiCol.TitleBgActive, Theme.Surface2).Push(ImGuiCol.Border, Theme.Border);
+        ImGui.SetNextWindowSize(new Vector2(720, 470) * scale, ImGuiCond.FirstUseEver);
+        ImGui.SetNextWindowSizeConstraints(new Vector2(320, 240) * scale, new Vector2(4000, 4000));
+        if (ImGui.Begin($"Ward {plot.Ward} · Plot {plot.Plot}, {Core.Housing.HousingInfo.Name(plot.District)}###estatekeeper-photo", ref viewerOpen, ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoSavedSettings))
+        {
+            var footer = ImGui.GetFrameHeightWithSpacing() + (6 * scale);
+            var avail = ImGui.GetContentRegionAvail() - new Vector2(0, footer);
+            if (PlotPhotos.Texture(plugin.Photos.PathOf(photo)) is { } texture && texture.Width > 0)
+            {
+                var fit = Math.Min(avail.X / texture.Width, avail.Y / texture.Height);
+                var size = new Vector2(texture.Width, texture.Height) * fit;
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ((avail.X - size.X) / 2));
+                ImGui.Image(texture.Handle, size);
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, avail.Y - size.Y - ImGui.GetStyle().ItemSpacing.Y));
+            }
+            else
+            {
+                ImGui.Dummy(avail);
+            }
+
+            ImGuiHelpers.ScaledDummy(2f);
+            using (ImRaii.Disabled(plot.Photos.Count < 2))
+            {
+                if (Widgets.IconButton("##photo-prev", FontAwesomeIcon.ChevronLeft))
+                {
+                    OpenPhoto(plot, (viewerIndex + plot.Photos.Count - 1) % plot.Photos.Count);
+                }
+
+                ImGui.SameLine();
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Muted, $"{viewerIndex + 1} of {plot.Photos.Count}");
+                ImGui.SameLine();
+                if (Widgets.IconButton("##photo-next", FontAwesomeIcon.ChevronRight))
+                {
+                    OpenPhoto(plot, (viewerIndex + 1) % plot.Photos.Count);
+                }
+            }
+
+            ImGui.SameLine(0, 14 * scale);
+            var removeWidth = Dalamud.Interface.Components.ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.TrashAlt, "Remove");
+            ImGui.SetNextItemWidth(Math.Max(80 * scale, ImGui.GetContentRegionAvail().X - removeWidth - (10 * scale)));
+            if (ImGui.InputTextWithHint("##photo-caption", "Add a caption, such as View from the yard", ref viewerCaption, 80))
+            {
+                photo.Caption = viewerCaption;
+            }
+
+            if (ImGui.IsItemDeactivatedAfterEdit())
+            {
+                photo.Caption = viewerCaption.Trim();
+                plugin.Store.Save();
+            }
+
+            ImGui.SameLine();
+            if (Dalamud.Interface.Components.ImGuiComponents.IconButtonWithText(FontAwesomeIcon.TrashAlt, "Remove") && ImGui.GetIO().KeyShift)
+            {
+                plugin.Photos.Remove(plot, photo);
+                if (plot.Photos.Count > 0)
+                {
+                    OpenPhoto(plot, Math.Min(viewerIndex, plot.Photos.Count - 1));
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Hold Shift and click to remove this photo. EstateKeeper's copy is deleted; your original screenshot stays.");
+            }
+        }
+
+        ImGui.End();
     }
 }

@@ -159,6 +159,9 @@ public sealed class WatchedPlot
     /// <summary>Gets or sets the viewing checklist items the plot doesn't have.</summary>
     public List<ViewingItem> Crossed { get; set; } = [];
 
+    /// <summary>Gets or sets the screenshots attached to the plot, oldest first.</summary>
+    public List<PlotPhoto> Photos { get; set; } = [];
+
     /// <summary>Gets the marked checklist items in checklist order, ticked or crossed.</summary>
     public IEnumerable<(ViewingItem Item, bool Yes)> Marks => Viewing.All
         .Where(i => Ticked.Contains(i) || Crossed.Contains(i))

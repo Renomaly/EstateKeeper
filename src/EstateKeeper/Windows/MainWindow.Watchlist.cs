@@ -157,6 +157,7 @@ internal sealed partial class MainWindow
         {
             plugin.Store.Watchlist.Remove(remove.Id);
             plugin.Store.Save();
+            plugin.Photos.Sweep();
         }
     }
 
@@ -287,6 +288,38 @@ internal sealed partial class MainWindow
             subEnd += (7 * scale) + (line * 2.2f);
         }
 
+        // The first photo, small, with how many there are, at the right of the plot column.
+        var plotRight = start.X + cols.EntriesX - (8 * scale);
+        var photoHovered = false;
+        if (plot.Photos.Count > 0)
+        {
+            var thumb = new Vector2(line * 2.6f, (line * 2) + (4 * scale));
+            var count = plot.Photos.Count.ToString(CultureInfo.InvariantCulture);
+            var countWidth = plot.Photos.Count > 1 ? ImGui.CalcTextSize(count).X + (5 * scale) : 0;
+            var thumbX = plotRight - countWidth - thumb.X;
+            if (thumbX > subEnd + (10 * scale))
+            {
+                ImGui.SetCursorScreenPos(new Vector2(thumbX, start.Y + ((twoLines - thumb.Y) / 2)));
+                if (PhotoThumb($"##rowphoto-{plot.Id}", plugin.Photos.PathOf(plot.Photos[0]), thumb))
+                {
+                    OpenPhoto(plot, 0);
+                }
+
+                photoHovered = ImGui.IsItemHovered();
+                if (photoHovered)
+                {
+                    Widgets.Tooltip(plot.Photos.Count == 1 ? "Open the photo" : $"Open {plot.Photos.Count} photos");
+                }
+
+                if (countWidth > 0)
+                {
+                    draw.AddText(new Vector2(thumbX + thumb.X + (5 * scale), start.Y + ((twoLines - line) / 2)), ImGui.GetColorU32(Theme.Muted), count);
+                }
+
+                plotRight = thumbX - (8 * scale);
+            }
+        }
+
         // Checklist pills, then the note (click to edit). With no note, "+ Add a note" shows beside the sub line on hover.
         var notesRight = start.X + cols.RatingX - (12 * scale);
         var y3 = start.Y + twoLines - (2 * scale);
@@ -302,7 +335,7 @@ internal sealed partial class MainWindow
         }
         else if (hovered)
         {
-            noteHovered = DrawAddNoteLink(plot, new Vector2(subEnd + (12 * scale), y2), start.X + cols.EntriesX - (8 * scale));
+            noteHovered = DrawAddNoteLink(plot, new Vector2(subEnd + (12 * scale), y2), plotRight);
         }
 
         var rough = false;
@@ -419,7 +452,7 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(start);
         ImGui.Dummy(new Vector2(width, height));
         PlotMenu($"watchrow-{plot.Id}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-        if (hovered && !addressHovered && !controlsHovered && !noteHovered && !editingNote && !ImGui.IsPopupOpen($"##watchmenu-{plot.Id}") && live is { IsLottery: true } && outlook is not null)
+        if (hovered && !addressHovered && !controlsHovered && !noteHovered && !photoHovered && !editingNote && !ImGui.IsPopupOpen($"##watchmenu-{plot.Id}") && live is { IsLottery: true } && outlook is not null)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             if (RowClick())
