@@ -61,7 +61,7 @@ internal sealed unsafe class FriendDirectory : IDisposable
 
     private delegate nint EstateListDelegate(nint a1, nint packet);
 
-    private sealed record Request(ulong ContentId, string Name, string HomeWorld, DateTimeOffset At);
+    private sealed record Request(ulong ContentId, string Name, string HomeWorld, bool FreeCompany, DateTimeOffset At);
 
     private sealed record Reply(ulong ContentId, ulong FreeCompanyHouse, ulong PrivateHouse);
 
@@ -82,22 +82,37 @@ internal sealed unsafe class FriendDirectory : IDisposable
         var contentId = target.TargetContentId;
         var name = target.TargetName;
         var world = target.TargetHomeWorld.ValueNullable is { } w ? w.Name.ToString() : string.Empty;
-        if (DirectoryBook.HasFriend(plugin.Store.Data, contentId))
+        // The friend's own house and their Free Company's house are separate choices (Renomaly, 2026-12-12).
+        var data = plugin.Store.Data;
+        var hasHouse = data.Directory.Exists(h => h.FriendContentId == contentId && h.Group != DirectoryGroup.FreeCompany);
+        var hasCompany = data.Directory.Exists(h => h.FriendContentId == contentId && h.Group == DirectoryGroup.FreeCompany);
+        if (estateListHook is not null && !hasHouse)
+        {
+            args.AddMenuItem(new MenuItem
+            {
+                Name = "Add house to Directory",
+                PrefixChar = 'E',
+                OnClicked = _ => Ask(contentId, name, world, freeCompany: false),
+            });
+        }
+
+        if (estateListHook is not null && !hasCompany)
+        {
+            args.AddMenuItem(new MenuItem
+            {
+                Name = "Add FC house to Directory",
+                PrefixChar = 'E',
+                OnClicked = _ => Ask(contentId, name, world, freeCompany: true),
+            });
+        }
+
+        if (hasHouse || hasCompany)
         {
             args.AddMenuItem(new MenuItem
             {
                 Name = "Remove from Directory",
                 PrefixChar = 'E',
                 OnClicked = _ => RemoveFriend(contentId, name),
-            });
-        }
-        else if (estateListHook is not null)
-        {
-            args.AddMenuItem(new MenuItem
-            {
-                Name = "Add house to Directory",
-                PrefixChar = 'E',
-                OnClicked = _ => Ask(contentId, name, world),
             });
         }
     }
@@ -112,7 +127,7 @@ internal sealed unsafe class FriendDirectory : IDisposable
         }
     }
 
-    private void Ask(ulong contentId, string name, string world)
+    private void Ask(ulong contentId, string name, string world, bool freeCompany)
     {
         var agent = AgentFriendlist.Instance();
         if (agent == null)
@@ -121,7 +136,7 @@ internal sealed unsafe class FriendDirectory : IDisposable
         }
 
         reply = null;
-        pending = new Request(contentId, name, world, DateTimeOffset.UtcNow);
+        pending = new Request(contentId, name, world, freeCompany, DateTimeOffset.UtcNow);
         agent->OpenFriendEstateTeleportation(contentId);
     }
 
@@ -179,53 +194,32 @@ internal sealed unsafe class FriendDirectory : IDisposable
 
     private void AddHouses(Request request, Reply r, DateTimeOffset now)
     {
-        var data = plugin.Store.Data;
-        var added = new List<string>();
-        var already = 0;
-        foreach (var (raw, freeCompany) in new[] { (r.PrivateHouse, false), (r.FreeCompanyHouse, true) })
+        var kind = request.FreeCompany ? "FC house" : "house";
+        if (HouseAddress.Decode(request.FreeCompany ? r.FreeCompanyHouse : r.PrivateHouse) is not { IsApartment: false } address)
         {
-            if (HouseAddress.Decode(raw) is not { IsApartment: false } address)
-            {
-                continue;
-            }
-
-            var world = address.WorldId > 0 && EstateTracker.WorldName(address.WorldId) is { Length: > 0 } named ? named : request.HomeWorld;
-            var house = new DirectoryHouse
-            {
-                Name = DirectoryBook.FriendHouseName(request.Name, freeCompany),
-                Group = freeCompany ? DirectoryGroup.FreeCompany : DirectoryGroup.Friend,
-                World = world,
-                District = address.District,
-                Ward = address.Ward,
-                Plot = address.Plot,
-                FriendContentId = request.ContentId,
-                AddedAt = now,
-            };
-            var (saved, isNew) = DirectoryBook.Add(data, house);
-            if (isNew)
-            {
-                added.Add($"{saved.Name} ({Core.Housing.HousingInfo.Name(saved.District)}, W{saved.Ward} P{saved.Plot})");
-            }
-            else
-            {
-                already++;
-            }
+            Notify(request.FreeCompany
+                ? $"{request.Name}'s Free Company has no house."
+                : $"{request.Name} has no house of their own. Apartments can't be added.", NotificationType.Info);
+            return;
         }
 
-        if (added.Count > 0)
+        var world = address.WorldId > 0 && EstateTracker.WorldName(address.WorldId) is { Length: > 0 } named ? named : request.HomeWorld;
+        var house = new DirectoryHouse
         {
-            plugin.Store.Save();
-            Notify($"Added to your Directory: {string.Join(", ", added)}.", NotificationType.Success);
-        }
-        else if (already > 0)
-        {
-            plugin.Store.Save();
-            Notify($"{request.Name}'s house is already in your Directory.", NotificationType.Info);
-        }
-        else
-        {
-            Notify($"{request.Name} has no house EstateKeeper can add. Apartments can't be added.", NotificationType.Info);
-        }
+            Name = DirectoryBook.FriendHouseName(request.Name, request.FreeCompany),
+            Group = request.FreeCompany ? DirectoryGroup.FreeCompany : DirectoryGroup.Friend,
+            World = world,
+            District = address.District,
+            Ward = address.Ward,
+            Plot = address.Plot,
+            FriendContentId = request.ContentId,
+            AddedAt = now,
+        };
+        var (saved, isNew) = DirectoryBook.Add(plugin.Store.Data, house);
+        plugin.Store.Save();
+        Notify(isNew
+            ? $"Added {saved.Name} ({Core.Housing.HousingInfo.Name(saved.District)}, W{saved.Ward} P{saved.Plot}) to your Directory."
+            : $"{request.Name}'s {kind} is already in your Directory as {saved.Name}.", isNew ? NotificationType.Success : NotificationType.Info);
     }
 
     private static void CloseTeleportWindow()
