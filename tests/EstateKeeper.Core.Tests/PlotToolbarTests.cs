@@ -47,10 +47,32 @@ public class PlotToolbarTests
     {
         var filter = new PlotFilter { Sizes = [PlotSize.Large], Buyer = BuyerFilter.FreeCompany, MaxPrice = 5, EnterableOnly = false, Sort = PlotSort.Cheapest };
         Assert.True(filter.HasFilters);
-        Assert.Equal(2, filter.ExtraFilterCount);
+        Assert.Equal(1, filter.ExtraFilterCount);
         filter.Reset();
         Assert.False(filter.HasFilters);
+        Assert.Equal(PlotCycle.This, filter.Cycle);
         Assert.Equal(PlotSort.Cheapest, filter.Sort);
+    }
+
+    [Fact]
+    public void CycleChipsSplitPlotsByLotteryPeriod()
+    {
+        var open = At(ResidentialDistrict.Mist, 1, 1);
+        open.IsLottery = true;
+        open.Phase = LottoPhase.Entry;
+        var later = At(ResidentialDistrict.Mist, 1, 2);
+        later.IsLottery = true;
+        later.Phase = LottoPhase.Unavailable;
+        var filter = new PlotFilter();
+        Assert.Equal(PlotCycle.This, filter.Cycle);
+        Assert.True(filter.Matches(open));
+        Assert.False(filter.Matches(later));
+        filter.Cycle = PlotCycle.Next;
+        Assert.True(filter.HasFilters);
+        Assert.False(filter.Matches(open));
+        Assert.True(filter.Matches(later));
+        filter.Cycle = PlotCycle.All;
+        Assert.True(filter.Matches(open) && filter.Matches(later));
     }
 
     [Fact]

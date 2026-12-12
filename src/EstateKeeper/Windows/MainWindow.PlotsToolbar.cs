@@ -323,14 +323,6 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Faint, "(0 = any)");
         }
 
-        ImGui.SameLine();
-        var enterable = filter.EnterableOnly;
-        if (ImGui.Checkbox("Accepting entries only", ref enterable))
-        {
-            filter.EnterableOnly = enterable;
-            changed = true;
-        }
-
         return changed;
     }
 
@@ -425,6 +417,37 @@ internal sealed partial class MainWindow
     /// <summary>"17 of 60 plots" on the left; Reset filters and the Table / Cards / Split switch on the right.</summary>
     private void DrawCountRow(PlotFilter filter, PlotSearch search, int shownCount, LiveWorld? data, DateTimeOffset now, ref bool changed)
     {
+        // Cycle chips (Renomaly's approved concept, 2026-12-12): All / This cycle / Next cycle, each with its count.
+        var cycles = new (PlotCycle Cycle, string Label, string Tip)[]
+        {
+            (PlotCycle.All, "All", "Every plot, whatever its lottery period."),
+            (PlotCycle.This, "This cycle", "Plots accepting entries now."),
+            (PlotCycle.Next, "Next cycle", "Plots you can only enter when entries reopen."),
+        };
+        for (var c = 0; c < cycles.Length; c++)
+        {
+            if (c > 0)
+            {
+                ImGui.SameLine();
+            }
+
+            var probe = filter.Clone();
+            probe.Cycle = cycles[c].Cycle;
+            var count = data?.Plots.Count(p => probe.Matches(p) && search.Matches(p)) ?? 0;
+            var on = filter.Cycle == cycles[c].Cycle;
+            if (Chip($"{cycles[c].Label}  {count}##plots-cycle-{c}", on) && !on)
+            {
+                filter.Cycle = cycles[c].Cycle;
+                changed = true;
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(cycles[c].Tip);
+            }
+        }
+
+        ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X * 2);
         ImGui.AlignTextToFramePadding();
         var total = data?.Plots.Count ?? 0;
         ImGui.TextColored(Theme.Faint, $"{shownCount} of {total} {(total == 1 ? "plot" : "plots")}");
