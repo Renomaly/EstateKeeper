@@ -279,10 +279,7 @@ internal sealed partial class MainWindow
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             var tip = item.MustHave ? (item.Description.Length > 0 ? $"Must-have. {item.Description}" : "Must-have") : item.Description;
-            if (tip.Length > 0)
-            {
-                Widgets.Tooltip(tip);
-            }
+            Widgets.Tooltip((tip.Length > 0 ? tip + "\n\n" : string.Empty) + "Click once to tick, again to cross, again to clear.");
         }
 
         if (clicked)
@@ -298,15 +295,41 @@ internal sealed partial class MainWindow
     private void DrawYourNotes(WatchedPlot? watched, string key, DateTimeOffset now)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        ImGuiHelpers.ScaledDummy(6f);
-        ImGui.TextColored(Theme.Faint, "YOUR NOTES");
         if (watched is null)
         {
-            ImGui.TextColored(Theme.Muted, "Star this plot to rate it, keep a note and tick off a viewing checklist.");
+            if (DetailFold("notes", key, "Your notes", [("Star this plot to add notes", Theme.Faint)]))
+            {
+                ImGui.TextColored(Theme.Muted, "Star this plot to rate it, keep a note and tick off a viewing checklist.");
+                ImGuiHelpers.ScaledDummy(4f);
+            }
+
             return;
         }
 
-        ImGuiHelpers.ScaledDummy(2f);
+        // Summary: rating, then how much of the checklist is filled in.
+        var all = Checklist;
+        var ticked = all.Count(c => watched.MarkOf(c.Id) == ViewingMark.Yes);
+        var summary = new List<(string, Vector4)> { (WatchedPlot.NameOf(watched.Want), Theme.Muted) };
+        if (all.Count > 0)
+        {
+            summary.Add(($"{ticked} of {all.Count} ticked", Theme.Muted));
+        }
+
+        if (DetailFold("notes", key, "Your notes", summary))
+        {
+            DrawNotesBody(watched, key, now, scale);
+            ImGuiHelpers.ScaledDummy(4f);
+        }
+
+        if (DetailFold("photos", key, "Photos", [(watched.Photos.Count switch { 0 => "None yet", 1 => "1 photo", var n => $"{n} photos" }, Theme.Muted)]))
+        {
+            DrawPhotoStrip(watched, key, label: false);
+            ImGuiHelpers.ScaledDummy(4f);
+        }
+    }
+
+    private void DrawNotesBody(WatchedPlot watched, string key, DateTimeOffset now, float scale)
+    {
         ImGui.TextColored(Theme.Muted, "Your rating");
         ImGui.SameLine(0, 10 * scale);
         foreach (var want in new[] { PlotWant.Favourite, PlotWant.Normal, PlotWant.Backup })
@@ -334,16 +357,25 @@ internal sealed partial class MainWindow
         ImGui.NewLine();
         ImGuiHelpers.ScaledDummy(4f);
         ImGui.TextColored(Theme.Muted, "Viewing checklist");
-        ImGui.SameLine(0, 10 * scale);
-        var visitedAt = ImGui.GetCursorScreenPos();
-        var visitedText = watched.VisitedAt is { } v ? Viewing.VisitedText(v, now) : "Not visited yet";
-        float iconWidth;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
+        if (ImGui.IsItemHovered())
         {
-            iconWidth = watched.VisitedAt is null ? 0 : (ImGui.CalcTextSize(FontAwesomeIcon.ShoePrints.ToIconString()).X * 0.8f) + (5 * scale);
+            Widgets.Tooltip("Visits are recorded when you open the plot's placard.");
         }
 
-        DrawVisited(watched, visitedAt.X + ((iconWidth + ImGui.CalcTextSize(visitedText).X) / 2), visitedAt.Y, now);
+        // Only a real visit is shown here; "Not visited yet" just took up room (Renomaly, 2026-12-12).
+        if (watched.VisitedAt is { } v)
+        {
+            ImGui.SameLine(0, 10 * scale);
+            var visitedAt = ImGui.GetCursorScreenPos();
+            var visitedText = Viewing.VisitedText(v, now);
+            float iconWidth;
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                iconWidth = (ImGui.CalcTextSize(FontAwesomeIcon.ShoePrints.ToIconString()).X * 0.8f) + (5 * scale);
+            }
+
+            DrawVisited(watched, visitedAt.X + ((iconWidth + ImGui.CalcTextSize(visitedText).X) / 2), visitedAt.Y, now);
+        }
 
         // "Edit checklist" on the right: one list of the player's own criteria for every plot.
         const string edit = "Edit checklist";
@@ -407,11 +439,6 @@ internal sealed partial class MainWindow
             ImGui.TextColored(colour, text);
         }
 
-        ImGui.TextColored(Theme.Faint, "Click once to tick, again to cross, again to clear. Visits are recorded when you open the plot's placard.");
-
-        ImGuiHelpers.ScaledDummy(4f);
-        DrawPhotoStrip(watched, key);
-
         ImGuiHelpers.ScaledDummy(4f);
         ImGui.TextColored(Theme.Muted, "Note");
         var note = watched.Note;
@@ -426,7 +453,10 @@ internal sealed partial class MainWindow
             plugin.Store.Save();
         }
 
-        ImGui.TextColored(Theme.Faint, "Shown on the Watchlist row. Stays on your computer.");
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("Shown on the Watchlist row. Stays on your computer.");
+        }
     }
 
     /// <summary>
@@ -493,10 +523,14 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The "PHOTOS · N" strip in Your notes: thumbnails (click to open big), then "+ Add photo".</summary>
-    private void DrawPhotoStrip(WatchedPlot plot, string key)
+    private void DrawPhotoStrip(WatchedPlot plot, string key, bool label = true)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        ImGui.TextColored(Theme.Muted, plot.Photos.Count == 0 ? "Photos" : $"Photos · {plot.Photos.Count}");
+        if (label)
+        {
+            ImGui.TextColored(Theme.Muted, plot.Photos.Count == 0 ? "Photos" : $"Photos · {plot.Photos.Count}");
+        }
+
         var thumb = new Vector2(118, 66) * scale;
         var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
         var startX = ImGui.GetCursorPosX();
