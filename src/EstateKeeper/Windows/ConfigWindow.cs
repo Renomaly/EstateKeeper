@@ -734,8 +734,9 @@ internal sealed partial class ConfigWindow : Window
         // One card per data centre, as many across as fit (1 to 4).
         var avail = ImGui.GetContentRegionAvail().X;
         var gap = 10 * scale;
-        var columns = Math.Clamp((int)((avail + gap) / ((180 * scale) + gap)), 1, 4);
-        var cardWidth = (avail - (gap * (columns - 1))) / columns;
+        // Cards keep a narrow fixed width (Renomaly: "don't make the rows too wide"), as many across as fit.
+        var cardWidth = Math.Min(avail, 200 * scale);
+        var columns = Math.Clamp((int)((avail + gap) / (cardWidth + gap)), 1, 4);
         var line = ImGui.GetTextLineHeight();
         var header = line + (12 * scale);
         var rowHeight = line + (10 * scale);
