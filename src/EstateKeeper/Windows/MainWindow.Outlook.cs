@@ -786,6 +786,8 @@ internal sealed partial class MainWindow
                 }
             });
 
+            DrawYourNotes(plugin.Store.Watchlist.Find(live.World, ToPlacard(live)), key, now);
+
             // Supporting rows in the detail sections: label on the left, value on the right.
             void Row(string label, string value, Vector4 colour, string? tip = null, FontAwesomeIcon? icon = null)
             {

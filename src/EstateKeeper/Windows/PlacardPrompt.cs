@@ -65,7 +65,7 @@ internal sealed class PlacardPrompt
             [
                 new AlertButton("Add to watchlist", () =>
                 {
-                    plugin.Store.Watchlist.Add(seen.World, info, DateTimeOffset.UtcNow);
+                    plugin.Store.Watchlist.Add(seen.World, info, DateTimeOffset.UtcNow, visited: true);
                     plugin.Store.Save();
                     Plugin.ChatGui.Print($"Watching {info.Label}.", "EstateKeeper");
                 }, Primary: true),
