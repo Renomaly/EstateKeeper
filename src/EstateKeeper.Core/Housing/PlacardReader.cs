@@ -177,4 +177,11 @@ public static partial class PlacardReader
 
     [GeneratedRegex(@"^(?<amount>\d{1,3}(?:,\d{3})*) Gil$", RegexOptions.CultureInvariant)]
     private static partial Regex PricePattern();
+
+    /// <summary>Reads the gil amount from "You obtain 47,500,000 gil.", or null for any other message.</summary>
+    public static long? ParseGilObtained(string message)
+    {
+        var match = Regex.Match(message ?? string.Empty, @"^You obtain (?<gil>[\d,]+) gil\.");
+        return match.Success && long.TryParse(match.Groups["gil"].Value.Replace(",", string.Empty, StringComparison.Ordinal), out var gil) ? gil : null;
+    }
 }

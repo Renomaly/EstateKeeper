@@ -32,6 +32,16 @@ public class LotteryResultTests
         Assert.Equal((1, (bool?)false), PlacardReader.ParseResult("The winning number is...1. May you have better luck in the future!"));
 
     [Fact]
+    public void ReadsALossWithALongerNumber() =>
+        Assert.Equal((102, (bool?)false), PlacardReader.ParseResult("The winning number is...102. May you have better luck in the future!"));
+
+    [Theory]
+    [InlineData("You obtain 47,500,000 gil.", 47_500_000L)]
+    [InlineData("You obtain 3,750,000 gil.", 3_750_000L)]
+    [InlineData("You obtain a potion.", null)]
+    public void ReadsTheRefundedAmount(string message, long? gil) => Assert.Equal(gil, PlacardReader.ParseGilObtained(message));
+
+    [Fact]
     public void UnknownWordingLeavesTheOutcomeOpen() =>
         Assert.Equal((7, (bool?)null), PlacardReader.ParseResult("The winning number is...7."));
 
