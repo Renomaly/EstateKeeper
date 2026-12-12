@@ -88,7 +88,7 @@ internal sealed partial class MainWindow
         ImGui.InputTextWithHint("##directory-search", "Search names, notes or addresses", ref directorySearch, 80);
         ImGui.SameLine();
         ImGui.SetNextItemWidth(groupWidth);
-        Choice("##directory-group", ref directoryGroup, ["All groups", "Friends", "Free Companies", "Favourites"]);
+        Choice("##directory-group", ref directoryGroup, ["All groups", "Friends", "Free Companies", "Places"]);
         ImGuiHelpers.ScaledDummy(4f);
         if (SavedHouses.Count == 0)
         {
@@ -138,20 +138,22 @@ internal sealed partial class MainWindow
     /// <summary>The saved houses that match a search and group (0 = all), grouped and sorted by name.</summary>
     private List<DirectoryHouse> DirectoryShown(string search, int group) =>
         SavedHouses.Where(h => (group == 0 || (int)h.Group == group - 1) && h.Matches(search))
-            .OrderBy(h => h.Group).ThenBy(h => h.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            .OrderBy(h => !h.Pinned).ThenBy(h => h.Group).ThenBy(h => h.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     /// <summary>Rows under group headings. Compact drops the note column and the button words (the floating Directory).</summary>
     private void DrawDirectoryList(List<DirectoryHouse> shown, bool compact)
     {
         DirectoryHouse? remove = null;
-        DirectoryGroup? heading = null;
+        string? heading = null;
         foreach (var house in shown)
         {
-            if (heading != house.Group)
+            // Pinned houses come first under their own heading (Renomaly, 2026-12-12), then the groups.
+            var title = house.Pinned ? "Pinned" : DirectoryHouse.GroupName(house.Group);
+            if (heading != title)
             {
-                heading = house.Group;
-                ImGuiHelpers.ScaledDummy(heading == shown[0].Group ? 0f : 4f);
-                ImGui.TextColored(Theme.Faint, DirectoryHouse.GroupName(house.Group).ToUpperInvariant());
+                ImGuiHelpers.ScaledDummy(heading is null ? 0f : 4f);
+                heading = title;
+                ImGui.TextColored(Theme.Faint, title.ToUpperInvariant());
             }
 
             if (DrawDirectoryRow(house, compact))
@@ -237,6 +239,12 @@ internal sealed partial class MainWindow
         {
             if (menu)
             {
+                if (ImGui.MenuItem(house.Pinned ? "Unpin" : "Pin to top"))
+                {
+                    house.Pinned = !house.Pinned;
+                    plugin.Store.Save();
+                }
+
                 if (ImGui.MenuItem("Rename or edit"))
                 {
                     StartEditing(house, compact);
@@ -321,6 +329,7 @@ internal sealed partial class MainWindow
             Plot = house.Plot,
             Note = house.Note,
             AddedAt = house.AddedAt,
+            Pinned = house.Pinned,
             FriendContentId = house.FriendContentId,
             EstateId = house.EstateId,
         };
@@ -357,7 +366,7 @@ internal sealed partial class MainWindow
 
         var group = (int)draft.Group;
         ImGui.SetNextItemWidth(field);
-        if (Choice("Group", ref group, ["Friend", "Free Company", "Favourite"]))
+        if (Choice("Group", ref group, ["Friend", "Free Company", "Place"]))
         {
             draft.Group = (DirectoryGroup)group;
         }
