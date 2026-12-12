@@ -25,11 +25,11 @@ public class PlotNotesTests
     public void MarksFollowChecklistOrder()
     {
         var plot = new WatchedPlot();
-        plot.Cycle(ViewingItem.GoodNeighbours);
-        plot.Cycle(ViewingItem.GoodNeighbours);
-        plot.Cycle(ViewingItem.NearAetheryte);
+        plot.Cycle(ViewingItem.UpgradePotential);
+        plot.Cycle(ViewingItem.UpgradePotential);
+        plot.Cycle(ViewingItem.PreferredDistrict);
 
-        Assert.Equal([(ViewingItem.NearAetheryte, true), (ViewingItem.GoodNeighbours, false)], plot.Marks.ToList());
+        Assert.Equal([(ViewingItem.PreferredDistrict, true), (ViewingItem.UpgradePotential, false)], plot.Marks.ToList());
     }
 
     [Fact]
