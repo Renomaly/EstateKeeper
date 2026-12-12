@@ -21,6 +21,15 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the corner of the screen EstateKeeper's alert pop-ups stack in.</summary>
     public AlertCorner AlertCorner { get; set; } = AlertCorner.BottomRight;
 
+    /// <summary>Gets or sets whether the floating Directory button is on screen.</summary>
+    public bool DirectoryButton { get; set; } = true;
+
+    /// <summary>Gets or sets whether the Directory button stays where it is.</summary>
+    public bool DirectoryButtonLocked { get; set; }
+
+    /// <summary>Gets or sets where the Directory button sits on screen, or null for its starting place.</summary>
+    public System.Numerics.Vector2? DirectoryButtonPosition { get; set; }
+
     /// <summary>Gets or sets a value indicating whether to alert when an entry period begins.</summary>
     public bool AlertEntryOpens { get; set; }
 

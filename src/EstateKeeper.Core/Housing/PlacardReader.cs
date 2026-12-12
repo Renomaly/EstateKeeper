@@ -44,6 +44,27 @@ public static partial class PlacardReader
         ["Empyreum"] = ResidentialDistrict.Empyreum,
     };
 
+    /// <summary>Finds the address on any placard, for sale or owned: "Plot 12, 5th Ward, Mist".</summary>
+    public static (ResidentialDistrict District, int Ward, int Plot)? ParseAddress(IEnumerable<string> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        foreach (var raw in lines)
+        {
+            var match = AddressPattern().Match(raw.Trim());
+            if (match.Success && Districts.TryGetValue(match.Groups["district"].Value.Trim(), out var district))
+            {
+                var ward = int.Parse(match.Groups["ward"].Value, CultureInfo.InvariantCulture);
+                var plot = int.Parse(match.Groups["plot"].Value, CultureInfo.InvariantCulture);
+                if (ward is >= 1 and <= HousingInfo.Wards && plot is >= 1 and <= HousingInfo.PlotsPerWard)
+                {
+                    return (district, ward, plot);
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Parses the placard's text lines. Returns null until the address and price have loaded.</summary>
     public static PlacardInfo? Parse(IEnumerable<string> lines)
     {

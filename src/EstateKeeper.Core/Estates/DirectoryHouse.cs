@@ -45,6 +45,12 @@ public sealed class DirectoryHouse
     /// <summary>Gets or sets a short note, such as "Open Fri 9pm".</summary>
     public string Note { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the friend it came from (their content id), or 0. Lets the Friend List offer "Remove".</summary>
+    public ulong FriendContentId { get; set; }
+
+    /// <summary>Gets or sets the player's own estate it shows (their Free Company house), or null.</summary>
+    public Guid? EstateId { get; set; }
+
     /// <summary>Gets or sets when it was added.</summary>
     public DateTimeOffset AddedAt { get; set; }
 
@@ -63,6 +69,10 @@ public sealed class DirectoryHouse
         DirectoryGroup.FreeCompany => "FC",
         _ => "Favourite",
     };
+
+    /// <summary>Gets whether it is at this address.</summary>
+    public bool IsAt(string world, ResidentialDistrict district, int ward, int plot) =>
+        District == district && Ward == ward && Plot == plot && string.Equals(World, world, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Gets whether the house matches a search: words in its name, note, world or address, any case.</summary>
     public bool Matches(string search)
