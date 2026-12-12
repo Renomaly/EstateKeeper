@@ -27,6 +27,13 @@
     <Content Include="images\districts\compact\*.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- Past lottery results shipped with the plugin, when there are any (see HistoryBundle). -->
     <Content Include="history\*.csv.gz" CopyToOutputDirectory="PreserveNewest" />
+    <!-- EstateKeeper's own alert sounds, made for it (Renomaly approved them, 2026-12-12). -->
+    <Content Include="sounds\*.wav" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Plays the alert sounds through Windows, so they're heard even with the game muted. -->
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
   </ItemGroup>
 
   <ItemGroup>

@@ -70,20 +70,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether visitor alerts sound when someone leaves.</summary>
     public bool VisitorDepartures { get; set; } = true;
 
-    /// <summary>Gets or sets the chat sound effect (1 to 16) for an arrival.</summary>
-    public int VisitorArrivalSound { get; set; } = 2;
-
-    /// <summary>Gets or sets the chat sound effect (1 to 16) for a departure.</summary>
-    public int VisitorLeaveSound { get; set; } = 4;
-
     /// <summary>Gets or sets a value indicating whether visitor alerts also name the player in chat (only you see it).</summary>
     public bool VisitorChat { get; set; }
 
     /// <summary>Gets or sets a value indicating whether alerts also play a sound.</summary>
     public bool AlertsWithSound { get; set; }
-
-    /// <summary>Gets or sets which chat sound effect (1 to 16) alerts play.</summary>
-    public int AlertSound { get; set; } = 6;
 
     /// <summary>
     /// Gets or sets a value indicating whether lottery alerts only fire when they matter: entry reminders

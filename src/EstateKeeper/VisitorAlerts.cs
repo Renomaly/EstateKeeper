@@ -71,21 +71,21 @@ internal sealed unsafe class VisitorAlerts
 
         if (arrived.Count > 0 && config.VisitorArrivals)
         {
-            Notify(arrived, "arrived", config.VisitorArrivalSound, now);
+            Notify(arrived, "arrived", AlertSound.Visitor, now);
         }
 
         if (left.Count > 0 && config.VisitorDepartures)
         {
-            Notify(left, "left", config.VisitorLeaveSound, now);
+            Notify(left, "left", AlertSound.Other, now);
         }
     }
 
-    private void Notify(List<string> names, string what, int sound, DateTimeOffset now)
+    private void Notify(List<string> names, string what, AlertSound sound, DateTimeOffset now)
     {
         if (now - lastSound >= SoundGap)
         {
             lastSound = now;
-            DeadlineNotifier.PlaySound(sound);
+            AlertSounds.Play(sound);
         }
 
         if (plugin.Configuration.VisitorChat)

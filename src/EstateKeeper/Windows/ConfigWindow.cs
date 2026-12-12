@@ -272,17 +272,8 @@ internal sealed partial class ConfigWindow : Window
                             changed |= Setting("Visitor alerts", "While you're inside one of your homes, play a sound when another player arrives or leaves.", Config.VisitorAlerts, v => Config.VisitorAlerts = v);
                             if (Config.VisitorAlerts)
                             {
-                                changed |= Setting("When someone arrives", "Plays the sound below.", Config.VisitorArrivals, v => Config.VisitorArrivals = v);
-                                if (Config.VisitorArrivals)
-                                {
-                                    changed |= SoundPicker("##visitor-arrive", Config.VisitorArrivalSound, v => Config.VisitorArrivalSound = v);
-                                }
-
-                                changed |= Setting("When someone leaves", "Plays the sound below.", Config.VisitorDepartures, v => Config.VisitorDepartures = v);
-                                if (Config.VisitorDepartures)
-                                {
-                                    changed |= SoundPicker("##visitor-leave", Config.VisitorLeaveSound, v => Config.VisitorLeaveSound = v);
-                                }
+                                changed |= Setting("When someone arrives", "Plays EstateKeeper's doorbell.", Config.VisitorArrivals, v => Config.VisitorArrivals = v);
+                                changed |= Setting("When someone leaves", "Plays a soft chime.", Config.VisitorDepartures, v => Config.VisitorDepartures = v);
 
                                 changed |= Setting("Name them", "Shows who arrived or left in your chat log and on an EstateKeeper card, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
                             }
@@ -314,24 +305,7 @@ internal sealed partial class ConfigWindow : Window
                 }
             }
         }
-        changed |= Setting("Sound notification", "Plays a chat sound effect with each alert.", Config.AlertsWithSound, v => Config.AlertsWithSound = v);
-        if (Config.AlertsWithSound)
-        {
-            var sound = Config.AlertSound;
-            ImGui.SetNextItemWidth(140 * ImGuiHelpers.GlobalScale);
-            if (ImGui.SliderInt("##alert-sound", ref sound, 1, 16, "Sound %d"))
-            {
-                Config.AlertSound = sound;
-                changed = true;
-            }
-
-            ImGui.SameLine();
-            if (ImGui.SmallButton("Play"))
-            {
-                DeadlineNotifier.PlaySound(Config.AlertSound);
-            }
-        }
-
+        changed |= Setting("Sound notification", "Plays EstateKeeper's own sound for each kind of alert: opportunities, deadlines, homes at risk and everything else. You'll hear it even with the game muted.", Config.AlertsWithSound, v => Config.AlertsWithSound = v);
 
         if (changed)
         {
@@ -381,27 +355,6 @@ internal sealed partial class ConfigWindow : Window
         ("Allagan Tools", "InventoryTools", "Tracks items across your characters and retainers, handy for knowing which furnishings you already own."),
         ("Lifestream", "Lifestream", "Lets you right-click a plot in EstateKeeper and travel there: it teleports, changes world, picks the ward and walks to the plot. Comes from its author's own plugin repository."),
     ];
-
-    /// <summary>A sound slider (the 16 chat sound effects) with a Play button. Returns true on change.</summary>
-    private static bool SoundPicker(string id, int value, Action<int> set)
-    {
-        var sound = value;
-        var changed = false;
-        ImGui.SetNextItemWidth(140 * ImGuiHelpers.GlobalScale);
-        if (ImGui.SliderInt(id, ref sound, 1, 16, "Sound %d"))
-        {
-            set(sound);
-            changed = true;
-        }
-
-        ImGui.SameLine();
-        if (ImGui.SmallButton("Play" + id))
-        {
-            DeadlineNotifier.PlaySound(sound);
-        }
-
-        return changed;
-    }
 
     private void DrawRecommended()
     {
