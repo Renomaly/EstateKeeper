@@ -11,7 +11,7 @@ namespace EstateKeeper.Windows;
 /// <summary>Settings with a sidebar: Alerts, Worlds, Characters and Schedule.</summary>
 internal sealed partial class ConfigWindow : Window
 {
-    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Address Book", "Schedule", "Live data", "Predictions", "Recommended", "Privacy", "Advanced", "Changelog"];
+    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Live data", "Predictions", "Recommended", "Privacy", "Advanced", "Changelog"];
 
     private readonly Plugin plugin;
     private IDisposable? style;
@@ -74,13 +74,12 @@ internal sealed partial class ConfigWindow : Window
             case 0: DrawAlerts(); break;
             case 1: DrawWorlds(); break;
             case 2: DrawCharacters(); break;
-            case 3: DrawDirectorySettings(); break;
-            case 4: DrawSchedule(); break;
-            case 5: DrawLiveData(); break;
-            case 6: DrawPredictions(plugin); break;
-            case 7: DrawRecommended(); break;
-            case 8: DrawPrivacy(); break;
-            case 9: DrawAdvanced(); break;
+            case 3: DrawSchedule(); break;
+            case 4: DrawLiveData(); break;
+            case 5: DrawPredictions(plugin); break;
+            case 6: DrawRecommended(); break;
+            case 7: DrawPrivacy(); break;
+            case 8: DrawAdvanced(); break;
             default: DrawChangelog(); break;
         }
     }
@@ -328,17 +327,6 @@ internal sealed partial class ConfigWindow : Window
         }
 
         return changed;
-    }
-
-    private void DrawDirectorySettings()
-    {
-        Widgets.Eyebrow("Address Book button");
-        var changed = Setting("Show the Address Book button on screen", "A small button you can drag anywhere. Click it for the Address Book without opening EstateKeeper.",
-            Config.DirectoryButton, v => Config.DirectoryButton = v);
-        if (changed)
-        {
-            plugin.SaveConfiguration();
-        }
     }
 
     private void DrawAlerts()

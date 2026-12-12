@@ -146,7 +146,7 @@ internal sealed partial class MainWindow
                     config.DirectoryButton = false;
                     quickOpen = false;
                     plugin.SaveConfiguration();
-                    Plugin.ChatGui.Print("The Address Book button is hidden. Turn it back on in Settings > Address Book.", "EstateKeeper");
+                    Plugin.ChatGui.Print("The Address Book button is hidden. Turn it back on from the Address Book page in EstateKeeper.", "EstateKeeper");
                 }
             }
         }
