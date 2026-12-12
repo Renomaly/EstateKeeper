@@ -296,7 +296,8 @@ internal sealed partial class MainWindow
         // Renomaly's approved concept (2026-12-11): one line per plot; entries and scan age side by side, then the chance
         // and its likely range. Click a header to sort by it; the sorted column is highlighted.
         var font = ImGui.GetFontSize();
-        var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.SizingFixedFit;
+        var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.SizingFixedFit
+            | ImGuiTableFlags.Hideable | ImGuiTableFlags.NoSavedSettings;
         using var table = ImRaii.Table($"##plots-table-{world}", 8, flags);
         if (!table)
         {
@@ -313,19 +314,19 @@ internal sealed partial class MainWindow
         ImGui.TableSetupColumn("##star", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
 
         // Narrow windows (Renomaly, 2026-12-12): the plot name keeps room; Likely, then Size, then Price drop out.
+        // ImGui only hides columns of a Hideable table, and the choice is set every frame so they come back when wider.
         var avail = ImGui.GetContentRegionAvail().X;
-        var plotNeeds = font * 13f;
+        var plotNeeds = font * 11f;
         var fixedWidth = (font * (2.4f + 4.2f + 4f + 6.2f + 4.8f + 5.6f)) + ImGui.GetFrameHeight() + (ImGui.GetStyle().CellPadding.X * 16);
         var drop = new[] { (Column: 6, Width: font * 5.6f), (Column: 1, Width: font * 2.4f), (Column: 2, Width: font * 4.2f) };
         foreach (var (column, width) in drop)
         {
-            if (avail - fixedWidth >= plotNeeds)
+            var show = avail - fixedWidth >= plotNeeds;
+            ImGui.TableSetColumnEnabled(column, show);
+            if (!show)
             {
-                break;
+                fixedWidth -= width + (ImGui.GetStyle().CellPadding.X * 2);
             }
-
-            ImGui.TableSetColumnEnabled(column, false);
-            fixedWidth -= width + (ImGui.GetStyle().CellPadding.X * 2);
         }
 
         // Header: muted labels, numbers right-aligned like their columns; sortable ones click.
