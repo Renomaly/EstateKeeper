@@ -42,8 +42,12 @@ public static class DirectoryBook
     }
 
     /// <summary>Removes every house that came from this friend. Returns how many.</summary>
-    public static int RemoveFriend(EstateData data, ulong contentId) =>
-        contentId == 0 ? 0 : data.Directory.RemoveAll(h => h.FriendContentId == contentId);
+    public static int RemoveFriend(EstateData data, ulong contentId)
+    {
+        var houses = contentId == 0 ? [] : data.Directory.FindAll(h => h.FriendContentId == contentId);
+        houses.ForEach(h => Remove(data, h));
+        return houses.Count;
+    }
 
     /// <summary>Gets whether any saved house came from this friend.</summary>
     public static bool HasFriend(EstateData data, ulong contentId) =>
