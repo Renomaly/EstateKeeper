@@ -229,9 +229,43 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Text, "Directory");
-        Widgets.SameLineRight(ImGui.GetFrameHeight());
+        // Lock and Reset position live here, beside close (Renomaly, 2026-12-12), not only in Settings.
+        var config = plugin.Configuration;
+        var frame = ImGui.GetFrameHeight();
+        Widgets.SameLineRight((frame * 3) + (ImGui.GetStyle().ItemSpacing.X * 2));
         using (ImRaii.PushColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0)))
         {
+            using (ImRaii.PushColor(ImGuiCol.Text, config.DirectoryButtonLocked ? Theme.Accent : Theme.Muted))
+            {
+                if (Widgets.IconButton("##quick-directory-lock", config.DirectoryButtonLocked ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen))
+                {
+                    config.DirectoryButtonLocked = !config.DirectoryButtonLocked;
+                    plugin.SaveConfiguration();
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(config.DirectoryButtonLocked ? "Position locked. Click to unlock." : "Lock the button's position");
+            }
+
+            ImGui.SameLine();
+            using (ImRaii.PushColor(ImGuiCol.Text, Theme.Muted))
+            using (ImRaii.Disabled(config.DirectoryButtonPosition is null))
+            {
+                if (Widgets.IconButton("##quick-directory-reset", FontAwesomeIcon.Undo))
+                {
+                    config.DirectoryButtonPosition = null;
+                    plugin.SaveConfiguration();
+                }
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                Widgets.Tooltip("Reset the button's position");
+            }
+
+            ImGui.SameLine();
             if (Widgets.IconButton("##quick-directory-close", FontAwesomeIcon.Times))
             {
                 quickOpen = false;
