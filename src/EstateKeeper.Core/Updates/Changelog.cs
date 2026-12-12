@@ -15,6 +15,11 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(11, new DateOnly(2026, 12, 12), "Your home world first",
+        [
+            "A new install starts by showing open plots on your character's home world, instead of always starting on Adamantoise.",
+            "If you removed Adamantoise from your watched worlds, it no longer comes back after a restart.",
+        ]),
         new(10, new DateOnly(2026, 12, 12), "Who can buy, at a glance",
         [
             "Every plot shows who can buy it with small icons after its size and price: one person for personal buyers, two for free companies. Hover them for the words.",
