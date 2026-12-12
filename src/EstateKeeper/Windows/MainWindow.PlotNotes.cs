@@ -46,11 +46,6 @@ internal sealed partial class MainWindow
 
     private static string OneLine(string note) => string.Join(" · ", note.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
-    /// <summary>The checklist marks as small green ✓ / red ✕ pills on one line, up to <paramref name="right"/>.</summary>
-    private static readonly Vector4 MustGold = new(0.88f, 0.71f, 0.29f, 1f);
-
-    private static readonly Vector4 MustGold = new(0.88f, 0.71f, 0.29f, 1f);
-
     /// <summary>
     /// The checklist on a Watchlist row (Renomaly chose "Score with dots", 2026-12-12): must-have status and "3 of 6", then
     /// one dot per criterion (green ticked, red crossed, grey not checked, gold ring for must-haves). Hover lists them.
