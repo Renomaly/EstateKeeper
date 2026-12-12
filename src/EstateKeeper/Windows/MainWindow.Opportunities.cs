@@ -551,11 +551,8 @@ internal sealed partial class MainWindow
 
         if (hovered && !starHovered && !addressHovered && !ImGui.IsAnyItemActive())
         {
+            // No hover summary on plot rows (Renomaly, 2026-12-12): the row already shows it; the details hold the rest.
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            if (RowTooltip(o, sort, TagOf(o)) is { Length: > 0 } tip)
-            {
-                Widgets.Tooltip(tip);
-            }
         }
 
         if (clicked && !addressHovered && o.Outlook is not null)
@@ -715,13 +712,7 @@ internal sealed partial class MainWindow
         }
 
         // Only the Details button opens the details; a click elsewhere on the card does nothing (Renomaly, 2026-12-12).
-        var hovered = ImGui.IsMouseHoveringRect(start, start + new Vector2(width, height)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
         PlotMenu($"card-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label, clickable: false);
-        if (hovered && !buttonHovered && !addressHovered && !ImGui.IsAnyItemHovered()
-            && RowTooltip(o, sort, TagOf(o), reasonShown: !plot.IsLottery || sort == PlotSort.Relocation) is { Length: > 0 } tip)
-        {
-            Widgets.Tooltip(tip);
-        }
 
         if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase) && outlook is not null)
         {
@@ -1412,99 +1403,6 @@ internal sealed partial class MainWindow
         PlotTagKind.CantBuy => FontAwesomeIcon.Ban,
         _ => FontAwesomeIcon.ExclamationTriangle,
     };
-
-    private static string RowTooltip(Opportunity o, PlotSort sort, PlotTag? tag, bool reasonShown = false)
-    {
-        // Only what the row doesn't already show: no entry count or scan time, no chance, and no "low confidence" when
-        // the "~" already says it. The table has no room for the reason line, so it leads here.
-        var lines = new List<string>();
-        var lowConfidence = o.Outlook is { } ol && ol.Count.EntriesOpen && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
-        if (tag is not null)
-        {
-            lines.Add($"{tag.Text}: {tag.Description}");
-        }
-
-        if (!reasonShown && o.Reason is not ("Entry count may be out of date" or "Entry count unavailable"))
-        {
-            lines.Add(o.Reason);
-        }
-
-        if (!reasonShown && sort == PlotSort.Relocation && o.Relocation is { } move)
-        {
-            lines.Add($"{move.Describe(o.Plot.Size)}, costing about {Gil.Short(o.Budget.Cost)} after the refund.");
-        }
-
-        if (lines.Count > 0)
-        {
-            lines.Add(string.Empty);
-        }
-
-        if (o.Outlook is { } outlook && o.Open)
-        {
-            if (outlook.OthersAtClose is not null)
-            {
-                lines.Add($"Expected competing entries: {outlook.CompetingText}");
-            }
-
-            if (outlook.EntriesBasis.Length > 0)
-            {
-                lines.Add(outlook.EntriesBasis + ".");
-            }
-            if (!lowConfidence)
-            {
-                lines.Add($"Prediction confidence: {PlotOutlook.Label(outlook.Confidence.Level)}");
-            }
-        }
-
-        var repeats = RowRepeats(o, lowConfidence);
-        var extra = o.Explanations.Where(e => !repeats.Any(r => e.StartsWith(r, StringComparison.Ordinal))).ToList();
-        if (extra.Count > 0)
-        {
-            if (lines.Count > 0)
-            {
-                lines.Add(string.Empty);
-            }
-
-            lines.AddRange(extra.Select(e => "• " + e));
-        }
-
-        if (o.Outlook is not null)
-        {
-            lines.Add(string.Empty);
-            lines.Add("Click for details.");
-        }
-
-        var text = string.Join("\n", lines).Trim('\n');
-        while (text.Contains("\n\n\n", StringComparison.Ordinal))
-        {
-            text = text.Replace("\n\n\n", "\n\n", StringComparison.Ordinal);
-        }
-
-        return text;
-    }
-
-    /// <summary>The starts of explanations that only repeat what the row shows (its reason line, count line or warning).</summary>
-    private static List<string> RowRepeats(Opportunity o, bool lowConfidence)
-    {
-        var repeats = new List<string> { "The last entry count is out of date", "There's no current entry count" };
-        if (lowConfidence)
-        {
-            repeats.Add("Limited recent observations");
-        }
-
-        repeats.AddRange(o.Reason switch
-        {
-            "Lower competition than comparable plots" => new[] { "Projected competition is lower" },
-            "Higher competition than comparable plots" => new[] { "Projected competition is higher" },
-            "Slower bidding than usual" => new[] { "Current competition is unusually low" },
-            "Accelerating bidding activity" or "Late surge in bidding expected" => new[] { "Entries are arriving faster" },
-            "Below-average historical demand" => new[] { "This plot historically attracts fewer" },
-            "Historically sought-after location" => new[] { "This plot has historically attracted more" },
-            "Few comparable plots open this lottery" => new[] { "Few comparable properties are open" },
-            _ => Array.Empty<string>(),
-        });
-        return repeats;
-    }
 
     /// <summary>The "Why this plot" part of the details card: eligibility, budget and the explanations.</summary>
     private static (string Text, Vector4 Colour) EligibilityText(EligibilityStatus status) => status switch
