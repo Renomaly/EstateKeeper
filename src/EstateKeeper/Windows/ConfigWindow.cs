@@ -16,6 +16,7 @@ internal sealed partial class ConfigWindow : Window
     private readonly Plugin plugin;
     private IDisposable? style;
     private string worldFilter = string.Empty;
+    private int worldRegion = -1;
     private int section;
 
     public ConfigWindow(Plugin plugin)
@@ -673,46 +674,140 @@ internal sealed partial class ConfigWindow : Window
         ImGuiHelpers.ScaledDummy(6f);
         Widgets.Eyebrow("Add a world");
         ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint("##world-filter", "Search worlds or data centers", ref worldFilter, 32);
+        ImGui.InputTextWithHint("##world-filter", "Search worlds or data centres", ref worldFilter, 32);
 
-        Widgets.Card("##world-list", ImGui.GetContentRegionAvail().Y, DrawWorldList);
+        // Region tabs like the official server status page (Renomaly, 2026-12-12); a search looks across every region.
+        var directory = plugin.Worlds;
+        if (worldRegion < 0)
+        {
+            var home = Plugin.PlayerState.HomeWorld is { IsValid: true } hw ? hw.Value.Name.ToString() : Config.WatchedWorlds.FirstOrDefault() ?? string.Empty;
+            var homeRegion = directory.RegionOf(home);
+            worldRegion = Math.Max(0, Array.FindIndex(WorldRegions, r => r.Key == homeRegion));
+            if (homeRegion is null)
+            {
+                worldRegion = 2;
+            }
+        }
+
+        var labels = WorldRegions.Select(r =>
+        {
+            var watched = Config.WatchedWorlds.Count(w => directory.RegionOf(w) == r.Key);
+            return watched > 0 ? $"{r.Label}  {watched}" : r.Label;
+        }).ToList();
+        var searching = worldFilter.Trim().Length > 0;
+        using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, searching ? 0.45f : 1f))
+        {
+            Widgets.Segmented("world-region", labels, ref worldRegion);
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        using (var list = ImRaii.Child("##world-list", new Vector2(-1, ImGui.GetContentRegionAvail().Y), false))
+        {
+            if (list)
+            {
+                DrawWorldList();
+            }
+        }
     }
+
+    private static readonly (string Key, string Label)[] WorldRegions =
+        [("Europe", "Europe"), ("Oceania", "Oceania"), ("North-America", "North America"), ("Japan", "Japan")];
 
     private void DrawWorldList()
     {
         var directory = plugin.Worlds;
+        var scale = ImGuiHelpers.GlobalScale;
         var filter = worldFilter.Trim();
-        string? lastDataCenter = null;
-        foreach (var entry in directory.Worlds)
+        var region = WorldRegions[Math.Clamp(worldRegion, 0, WorldRegions.Length - 1)].Key;
+        var centres = directory.Worlds
+            .Where(w => filter.Length > 0
+                ? w.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || w.DataCenter.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                : Core.Money.UniversalisPrices.RegionName(w.DataCenter, w.Region) == region)
+            .GroupBy(w => w.DataCenter)
+            .ToList();
+        if (centres.Count == 0)
         {
-            if (Config.WatchedWorlds.Contains(entry.Name, StringComparer.OrdinalIgnoreCase))
+            ImGui.TextColored(Theme.Faint, filter.Length > 0 ? "No world or data centre matches." : "No worlds in this region.");
+            return;
+        }
+
+        // One card per data centre, as many across as fit (1 to 4).
+        var avail = ImGui.GetContentRegionAvail().X;
+        var gap = 10 * scale;
+        var columns = Math.Clamp((int)((avail + gap) / ((180 * scale) + gap)), 1, 4);
+        var cardWidth = (avail - (gap * (columns - 1))) / columns;
+        var line = ImGui.GetTextLineHeight();
+        var header = line + (12 * scale);
+        var rowHeight = line + (10 * scale);
+        var draw = ImGui.GetWindowDrawList();
+        string? add = null;
+        var origin = ImGui.GetCursorScreenPos();
+        var rowTop = origin.Y;
+        var rowTallest = 0f;
+        for (var i = 0; i < centres.Count; i++)
+        {
+            var column = i % columns;
+            if (column == 0 && i > 0)
             {
-                continue;
+                rowTop += rowTallest + gap;
+                rowTallest = 0;
             }
 
-            if (filter.Length > 0 &&
-                !entry.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) &&
-                !entry.DataCenter.Contains(filter, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
+            var centre = centres[i];
+            var worlds = centre.ToList();
+            var at = new Vector2(origin.X + (column * (cardWidth + gap)), rowTop);
+            var height = header + (worlds.Count * rowHeight) + (4 * scale);
+            rowTallest = Math.Max(rowTallest, height);
+            var rounding = 8 * scale;
+            draw.AddRectFilled(at, at + new Vector2(cardWidth, height), ImGui.GetColorU32(Theme.Surface), rounding);
+            draw.AddRect(at, at + new Vector2(cardWidth, height), ImGui.GetColorU32(Theme.Border), rounding);
+            draw.AddRectFilled(at, at + new Vector2(cardWidth, header), ImGui.GetColorU32(Theme.Surface3), rounding, ImDrawFlags.RoundCornersTop);
+            var title = centre.Key;
+            var titleWidth = ImGui.CalcTextSize(title).X;
+            draw.AddText(new Vector2(at.X + ((cardWidth - titleWidth) / 2), at.Y + ((header - line) / 2)), ImGui.GetColorU32(Theme.Text), title);
 
-            if (entry.DataCenter != lastDataCenter)
+            for (var r = 0; r < worlds.Count; r++)
             {
-                if (lastDataCenter is not null)
+                var world = worlds[r];
+                var top = new Vector2(at.X, at.Y + header + (r * rowHeight));
+                if (r > 0)
                 {
-                    ImGuiHelpers.ScaledDummy(2f);
+                    draw.AddLine(top + new Vector2(8 * scale, 0), top + new Vector2(cardWidth - (8 * scale), 0), ImGui.GetColorU32(Theme.Border), 1f);
                 }
 
-                ImGui.TextColored(Theme.Faint, entry.DataCenter.ToUpperInvariant());
-                lastDataCenter = entry.DataCenter;
-            }
+                var watching = Config.WatchedWorlds.Contains(world.Name, StringComparer.OrdinalIgnoreCase);
+                ImGui.SetCursorScreenPos(top + new Vector2(1, 1));
+                var clicked = ImGui.InvisibleButton($"##add-{world.Name}", new Vector2(cardWidth - 2, rowHeight - 2));
+                var hovered = ImGui.IsItemHovered();
+                if (hovered && !watching)
+                {
+                    draw.AddRectFilled(top + new Vector2(1, 1), top + new Vector2(cardWidth - 1, rowHeight - 1), ImGui.GetColorU32(Theme.Surface2));
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    Widgets.Tooltip($"Watch {world.Name}");
+                }
+                else if (hovered)
+                {
+                    Widgets.Tooltip("Already watching. Remove it from the list above.");
+                }
 
-            if (ImGui.Selectable($"{entry.Name}##add-{entry.Name}"))
-            {
-                Config.WatchedWorlds.Add(entry.Name);
-                plugin.SaveConfiguration();
+                var textY = top.Y + ((rowHeight - line) / 2);
+                draw.AddText(new Vector2(top.X + (12 * scale), textY), ImGui.GetColorU32(Theme.Text), world.Name);
+                var mark = watching ? "✓ Watching" : "+";
+                var markWidth = ImGui.CalcTextSize(mark).X;
+                draw.AddText(new Vector2(top.X + cardWidth - markWidth - (12 * scale), textY), ImGui.GetColorU32(watching ? Theme.Good : Theme.Accent), mark);
+                if (clicked && !watching)
+                {
+                    add = world.Name;
+                }
             }
+        }
+
+        ImGui.SetCursorScreenPos(new Vector2(origin.X, rowTop + rowTallest));
+        ImGuiHelpers.ScaledDummy(4f);
+        if (add is not null)
+        {
+            Config.WatchedWorlds.Add(add);
+            plugin.SaveConfiguration();
         }
     }
 
