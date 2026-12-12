@@ -10,7 +10,13 @@ public sealed class Configuration : IPluginConfiguration
     public int Version { get; set; } = 1;
 
     /// <summary>Gets or sets the worlds whose housing EstateKeeper follows.</summary>
-    public List<string> WatchedWorlds { get; set; } = ["Adamantoise"];
+    public List<string> WatchedWorlds { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets whether the watched worlds have been started. A fresh install starts with the logged-in character's
+    /// home world (Renomaly, 2026-12-12), not a fixed world.
+    /// </summary>
+    public bool WorldsSeeded { get; set; }
 
     /// <summary>Gets or sets a value indicating whether deadline alerts print to chat.</summary>
     public bool AlertsInChat { get; set; } = true;
