@@ -131,9 +131,13 @@ internal sealed unsafe class EstateTracker
             }
         }
 
-        foreach (var estate in estates.All.Where(e => e.DataCentre.Length == 0))
+        // Refreshed every time: builds before 0.1.0.316 saved the region's first data centre instead of the world's own.
+        foreach (var estate in estates.All)
         {
-            estate.DataCentre = plugin.Worlds.DataCenterOf(estate.World);
+            if (plugin.Worlds.DataCenterOf(estate.World) is { Length: > 0 } centre && centre != estate.DataCentre)
+            {
+                estate.DataCentre = centre;
+            }
         }
 
         plugin.Store.Save();
