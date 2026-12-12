@@ -312,39 +312,41 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(2f);
     }
 
-    /// <summary>A plot's tag as a tinted pill: icon and text in the tag's colour.</summary>
-    private static void TagPill(PlotTag tag)
+    /// <summary>
+    /// A plot's tag as a tinted pill: icon and text in the tag's colour, both centred in the pill. Drawn at
+    /// <paramref name="at"/> without moving the layout cursor.
+    /// </summary>
+    private static void TagPill(PlotTag tag, Vector2 at)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var colour = TagColour(tag);
+        var colour = ImGui.GetColorU32(TagColour(tag));
         var icon = TagIcon(tag.Kind).ToIconString();
-        float iconWidth;
+        Vector2 iconSize;
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
-            iconWidth = ImGui.CalcTextSize(icon).X;
+            iconSize = ImGui.CalcTextSize(icon);
         }
 
-        var pad = new Vector2(9, 2) * scale;
+        var textSize = ImGui.CalcTextSize(tag.Text);
+        var pad = new Vector2(9, 3) * scale;
         var gap = 5 * scale;
-        var size = new Vector2(iconWidth + gap + ImGui.CalcTextSize(tag.Text).X, ImGui.GetTextLineHeight()) + (pad * 2);
-        var pos = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddRectFilled(pos, pos + size, ImGui.GetColorU32(Theme.WithAlpha(colour, 0.12f)), size.Y / 2);
-        ImGui.SetCursorScreenPos(pos + pad);
+        var size = new Vector2(iconSize.X + gap + textSize.X + (pad.X * 2), TagPillHeight());
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Theme.WithAlpha(TagColour(tag), 0.12f)), size.Y / 2);
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
-            ImGui.TextColored(colour, icon);
+            draw.AddText(new Vector2(at.X + pad.X, at.Y + ((size.Y - iconSize.Y) / 2)), colour, icon);
         }
 
-        ImGui.SameLine(0, gap);
-        ImGui.TextColored(colour, tag.Text);
-        if (ImGui.IsItemHovered() && tag.Description is { Length: > 0 } d)
+        draw.AddText(new Vector2(at.X + pad.X + iconSize.X + gap, at.Y + ((size.Y - textSize.Y) / 2)), colour, tag.Text);
+        if (ImGui.IsMouseHoveringRect(at, at + size) && ImGui.IsWindowHovered() && tag.Description is { Length: > 0 } d)
         {
             Widgets.Tooltip(d);
         }
-
-        ImGui.SetCursorScreenPos(pos);
-        ImGui.Dummy(size);
     }
+
+    /// <summary>The height <see cref="TagPill"/> draws at.</summary>
+    private static float TagPillHeight() => ImGui.GetTextLineHeight() + (6 * ImGuiHelpers.GlobalScale);
 
     /// <summary>The content height a card needed last frame, or <paramref name="estimate"/> (200 px) before it has been drawn.</summary>
     private float MeasuredHeight(string id, float? estimate = null) =>
@@ -392,11 +394,9 @@ internal sealed partial class MainWindow
                 // The tag sits beside the address (Renomaly, 2026-12-11), centred on it.
                 if (opportunity is not null && TagOf(opportunity) is { } tag)
                 {
-                    var nameHeight = ImGui.GetItemRectSize().Y;
-                    ImGui.SameLine(0, 10 * scale);
-                    var pillHeight = ImGui.GetTextLineHeight() + (4 * scale);
-                    ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((nameHeight - pillHeight) / 2));
-                    TagPill(tag);
+                    var nameMin = ImGui.GetItemRectMin();
+                    var nameMax = ImGui.GetItemRectMax();
+                    TagPill(tag, new Vector2(nameMax.X + (10 * scale), nameMin.Y + ((nameMax.Y - nameMin.Y - TagPillHeight()) / 2)));
                 }
 
                 var buyers = (live.AllowsFreeCompany, live.AllowsPersonal) switch
