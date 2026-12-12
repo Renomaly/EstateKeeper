@@ -129,8 +129,10 @@ try {
             $entry['DownloadLinkTesting'] = $download
         }
         if ($Icon) { $entry['IconUrl'] = "https://raw.githubusercontent.com/$Repo/main/icons/$tag.png" }
-        # No download count (Renomaly, 2026-12-12): every update and testing build counted, so it misled.
-        $entry.Remove('DownloadCount')
+        # Download count (Renomaly, 2026-12-13): only the current stable version's downloads. A new stable starts at 0;
+        # a testing publish leaves it alone. The Download count workflow refreshes it a few times a day.
+        if ($Channel -eq 'stable') { $entry['DownloadCount'] = 0 }
+        elseif (-not $entry.Contains('DownloadCount')) { $entry['DownloadCount'] = 0 }
         $entry['LastUpdate'] = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
         $all = @($entries) + [pscustomobject]$entry | Sort-Object InternalName
