@@ -11,7 +11,7 @@ public enum DirectoryGroup
     /// <summary>A Free Company's house.</summary>
     FreeCompany,
 
-    /// <summary>Anything else worth going back to: venues, shops, gardens.</summary>
+    /// <summary>A place worth going back to (shown as "Places"): venues, shops, gardens. Saved data keeps the name Favourite.</summary>
     Favourite,
 }
 
@@ -51,6 +51,9 @@ public sealed class DirectoryHouse
     /// <summary>Gets or sets the player's own estate it shows (their Free Company house), or null.</summary>
     public Guid? EstateId { get; set; }
 
+    /// <summary>Gets or sets whether it is pinned to the top of the Address Book.</summary>
+    public bool Pinned { get; set; }
+
     /// <summary>Gets or sets when it was added.</summary>
     public DateTimeOffset AddedAt { get; set; }
 
@@ -59,7 +62,7 @@ public sealed class DirectoryHouse
     {
         DirectoryGroup.Friend => "Friends",
         DirectoryGroup.FreeCompany => "Free Companies",
-        _ => "Favourites",
+        _ => "Places",
     };
 
     /// <summary>Gets the group's name as a tag on one house.</summary>
@@ -67,7 +70,7 @@ public sealed class DirectoryHouse
     {
         DirectoryGroup.Friend => "Friend",
         DirectoryGroup.FreeCompany => "FC",
-        _ => "Favourite",
+        _ => "Place",
     };
 
     /// <summary>Gets whether it is at this address.</summary>

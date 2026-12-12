@@ -170,7 +170,7 @@ internal sealed partial class MainWindow
         var line = ImGui.GetTextLineHeight();
         var frame = ImGui.GetFrameHeight();
         var shown = DirectoryShown(quickSearch, 0);
-        var groups = shown.Select(h => h.Group).Distinct().Count();
+        var groups = shown.Select(h => h.Pinned ? -1 : (int)h.Group).Distinct().Count();
         var rowHeight = (line * 2) + (6 * scale) + style.ItemSpacing.Y;
         var listHeight = shown.Count == 0
             ? (line * 4) + (style.ItemSpacing.Y * 3)
