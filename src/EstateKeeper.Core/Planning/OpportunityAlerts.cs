@@ -116,8 +116,14 @@ public static class OpportunityAlerts
         List<OpportunityAlertState> states,
         DateTimeOffset cycleStart,
         DateTimeOffset now,
-        OpportunityAlertChoices choices)
+        OpportunityAlertChoices choices,
+        List<string>? sentPairs = null)
     {
+        // Better-match pairs already suggested this lottery, by address (Renomaly, 2026-12-12): unwatching and watching a
+        // plot again gives it a new id and a fresh state, which used to repeat the same suggestion minutes later.
+        sentPairs ??= [];
+        var cycleTag = cycleStart.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) + "|";
+        sentPairs.RemoveAll(k => !k.StartsWith(cycleTag, StringComparison.Ordinal));
         ArgumentNullException.ThrowIfNull(watched);
         ArgumentNullException.ThrowIfNull(market);
         ArgumentNullException.ThrowIfNull(states);
@@ -158,7 +164,7 @@ public static class OpportunityAlerts
                 continue;
             }
 
-            var candidate = Next(watch, opportunity!, state, market, choices, suggested, lastDay);
+            var candidate = Next(watch, opportunity!, state, market, choices, suggested, lastDay, sentPairs, cycleTag);
             if (!state.SeenOpen)
             {
                 state.SeenOpen = true;
@@ -181,6 +187,11 @@ public static class OpportunityAlerts
             }
 
             alerts.Add(candidate);
+            if (candidate.Better is { } chosen)
+            {
+                sentPairs.Add(PairKey(cycleTag, watch, chosen));
+            }
+
             state.LastAlertAt = now;
             state.Shown++;
             if (candidate.Kind is OpportunityAlertKind.CompetitionDropped or OpportunityAlertKind.CompetitionRose)
@@ -198,7 +209,10 @@ public static class OpportunityAlerts
     }
 
     /// <summary>Picks the most important alert for a watched plot right now, or null.</summary>
-    private static OpportunityAlert? Next(WatchedPlot watch, Opportunity o, OpportunityAlertState state, IReadOnlyList<Opportunity> market, OpportunityAlertChoices choices, HashSet<LiveKey> suggested, bool lastDay)
+    private static string PairKey(string cycleTag, WatchedPlot watch, Opportunity better) =>
+        $"{cycleTag}{watch.World.ToUpperInvariant()} {watch.District} {watch.Ward} {watch.Plot}>{better.Plot.World.ToUpperInvariant()} {better.Plot.District} {better.Plot.Ward} {better.Plot.Plot}";
+
+    private static OpportunityAlert? Next(WatchedPlot watch, Opportunity o, OpportunityAlertState state, IReadOnlyList<Opportunity> market, OpportunityAlertChoices choices, HashSet<LiveKey> suggested, bool lastDay, List<string> sentPairs, string cycleTag)
     {
         var name = $"{watch.Label}, {watch.World}";
         if (choices.NowOpen && !state.SeenOpen && !state.Sent.Contains(OpportunityAlertKind.NowOpen))
@@ -231,7 +245,8 @@ public static class OpportunityAlerts
             }
         }
 
-        if (choices.BetterMatch && !state.Sent.Contains(OpportunityAlertKind.BetterMatch) && BetterThan(o, market, suggested) is { } better)
+        if (choices.BetterMatch && !state.Sent.Contains(OpportunityAlertKind.BetterMatch) && BetterThan(o, market, suggested) is { } better
+            && !sentPairs.Contains(PairKey(cycleTag, watch, better)))
         {
             suggested.Add(LiveKey.Of(better));
             return new(OpportunityAlertKind.BetterMatch, watch.Id, "A better match is open",

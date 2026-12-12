@@ -161,13 +161,16 @@ internal sealed class DeadlineNotifier
             .Select(w => (w, market.FirstOrDefault(o => o.Plot.IsAt(w.World, w.District, w.Ward, w.Plot))))
             .Where(p => store.LiveWorld(p.w.World) is not null)
             .ToList();
-        var found = OpportunityAlerts.Check(pairs, market, store.Data.OpportunityAlerts, store.Clock.CycleAt(now).EntryStartsAt, now, choices);
+        var found = OpportunityAlerts.Check(pairs, market, store.Data.OpportunityAlerts, store.Clock.CycleAt(now).EntryStartsAt, now, choices, store.Data.OpportunityPairsSent ??= []);
         // Plots the player checked and crossed on a must-have get no favourable or better-match alerts.
         var checklist = store.Data.ViewingChecklist ?? [];
         bool Missing(Core.Live.LivePlot? plot) => plot is not null
             && Core.Watchlist.ViewingChecklist.RuledOut(watched.FirstOrDefault(w => w.IsAt(plot.World, plot.District, plot.Ward, plot.Plot)), checklist);
+        // Once this character has entered this lottery, suggesting other plots is no use (it can only enter once).
+        var entered = Plugin.PlayerState.IsLoaded && store.Entries.InCycle(now).Any(e => e.CharacterId == Plugin.PlayerState.ContentId);
         found = found.Where(a => a.Kind switch
         {
+            OpportunityAlertKind.BetterMatch or OpportunityAlertKind.Favourable when entered => false,
             OpportunityAlertKind.Favourable => !watched.Any(w => w.Id == a.WatchId && Core.Watchlist.ViewingChecklist.RuledOut(w, checklist)),
             OpportunityAlertKind.BetterMatch => !Missing(a.Better?.Plot),
             _ => true,
