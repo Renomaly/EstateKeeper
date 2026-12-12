@@ -126,7 +126,7 @@ public static partial class PlacardReader
         return new PlacardInfo(a.District, a.Ward, a.Plot, size ?? PlotSize.Small, p, freeCompany, personal) { Participants = participants };
     }
 
-    [GeneratedRegex(@"^Plot (?<plot>\d+), (?<ward>\d+)(?:st|nd|rd|th) Ward(?: \(Subdivision\))?, (?<district>.+)$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^Plot (?<plot>\d+), (?<ward>\d+)(?:st|nd|rd|th) Ward(?: \(Subdivision\))?, (?<district>.+?)(?: \((?:Small|Medium|Large)\))?$", RegexOptions.CultureInvariant)]
     private static partial Regex AddressPattern();
 
     [GeneratedRegex(@"Current participants: (?<count>\d+)", RegexOptions.CultureInvariant)]

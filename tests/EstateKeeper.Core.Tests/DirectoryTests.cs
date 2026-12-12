@@ -102,4 +102,8 @@ public class DirectoryTests
     [Fact]
     public void OwnedPlacardAddressIsRead() =>
         Assert.Equal((ResidentialDistrict.Mist, 5, 12), PlacardReader.ParseAddress(["Starlight Cafe", "Plot 12, 5th Ward, Mist", "Welcome!"]));
+
+    [Fact]
+    public void EstateProfileAddressWithSizeIsRead() =>
+        Assert.Equal((ResidentialDistrict.Mist, 9, 8), PlacardReader.ParseAddress(["--W--9-8", "Plot 8, 9th Ward, Mist (Small)", "No greeting has been written."]));
 }

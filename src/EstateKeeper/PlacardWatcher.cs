@@ -42,6 +42,8 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     // What the game last sent for a placard: its house id and the estate's name, owner and type.
     private SignboardDetails? signboard;
 
+    private long nextAddressScan;
+
     private delegate void ReadSignboardDelegate(nint agent, nint packet);
 
     private readonly Dalamud.Hooking.Hook<ReadSignboardDelegate>? readSignboardHook;
@@ -143,11 +145,6 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     /// </summary>
     private void DrawAddressLink()
     {
-        if (placardAddress is not { } address)
-        {
-            return;
-        }
-
         var addon = Plugin.GameGui.GetAddonByName(PlacardAddon);
         if (addon.Address == nint.Zero)
         {
@@ -156,6 +153,25 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
         var unit = (AtkUnitBase*)addon.Address;
         if (!unit->IsVisible)
+        {
+            return;
+        }
+
+        // An owned house's Estate Profile may not raise the events a for-sale placard does, so its address is also
+        // read here, a few times a second, until found.
+        if (placardAddress is null && Environment.TickCount64 >= nextAddressScan)
+        {
+            nextAddressScan = Environment.TickCount64 + 300;
+            var lines = new List<string>();
+            CollectText(&unit->UldManager, lines, 0);
+            if (PlacardReader.Parse(lines) is null && PlacardReader.ParseAddress(lines) is { } owned)
+            {
+                placardAddress = TravelAddress.Copyable(owned.District, owned.Ward, owned.Plot);
+                placardHouse = (OwnedPlacardWorld(owned), owned.District, owned.Ward, owned.Plot);
+            }
+        }
+
+        if (placardAddress is not { } address)
         {
             return;
         }
