@@ -57,7 +57,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
         Plugin.ChatGui.LogMessage += OnLogMessage;
 
-        // Optional: the estate's name for "Add to Directory". Without it the house is named after its address.
+        // Optional: the estate's name for "Add to Address Book". Without it the house is named after its address.
         try
         {
             var address = (nint)FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentHousingSignboard.MemberFunctionPointers.ReadPacket;
@@ -69,7 +69,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
         catch (Exception ex)
         {
-            Plugin.Log.Warning(ex, "Couldn't read placard names; Directory houses from placards are named by address.");
+            Plugin.Log.Warning(ex, "Couldn't read placard names; Address Book houses from placards are named by address.");
         }
     }
 
@@ -260,7 +260,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         if (hovered)
         {
             Dalamud.Bindings.ImGui.ImGui.SetMouseCursor(Dalamud.Bindings.ImGui.ImGuiMouseCursor.Hand);
-            Dalamud.Bindings.ImGui.ImGui.SetTooltip(saved is null ? "Add to Directory" : $"In your Directory as {saved.Name}. Click to remove it.");
+            Dalamud.Bindings.ImGui.ImGui.SetTooltip(saved is null ? "Add to Address Book" : $"In your Address Book as {saved.Name}. Click to remove it.");
         }
 
         if (!clicked)
@@ -272,7 +272,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         {
             Core.Estates.DirectoryBook.Remove(data, saved);
             plugin.Store.Save();
-            Notify($"Removed {saved.Name} from your Directory");
+            Notify($"Removed {saved.Name} from your Address Book");
             return;
         }
 
@@ -288,7 +288,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         };
         Core.Estates.DirectoryBook.Add(data, house);
         plugin.Store.Save();
-        Notify($"Added {house.Name} to your Directory");
+        Notify($"Added {house.Name} to your Address Book");
     }
 
     private static void Notify(string text) => Plugin.NotificationManager.AddNotification(new Notification

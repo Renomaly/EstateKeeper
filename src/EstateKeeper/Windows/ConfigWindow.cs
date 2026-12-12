@@ -11,7 +11,7 @@ namespace EstateKeeper.Windows;
 /// <summary>Settings with a sidebar: Alerts, Worlds, Characters and Schedule.</summary>
 internal sealed partial class ConfigWindow : Window
 {
-    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Directory", "Schedule", "Live data", "Predictions", "Recommended", "Privacy", "Advanced", "Changelog"];
+    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Address Book", "Schedule", "Live data", "Predictions", "Recommended", "Privacy", "Advanced", "Changelog"];
 
     private readonly Plugin plugin;
     private IDisposable? style;
@@ -220,8 +220,8 @@ internal sealed partial class ConfigWindow : Window
 
     private void DrawDirectorySettings()
     {
-        Widgets.Eyebrow("Directory button");
-        var changed = Setting("Show the Directory button on screen", "A small button you can drag anywhere. Click it for the Directory without opening EstateKeeper.",
+        Widgets.Eyebrow("Address Book button");
+        var changed = Setting("Show the Address Book button on screen", "A small button you can drag anywhere. Click it for the Address Book without opening EstateKeeper.",
             Config.DirectoryButton, v => Config.DirectoryButton = v);
         if (changed)
         {
