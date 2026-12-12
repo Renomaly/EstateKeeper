@@ -52,6 +52,19 @@ public enum PlotSort
     Relocation,
 }
 
+/// <summary>Which lottery cycle the Browse list shows (Renomaly's approved concept, 2026-12-12).</summary>
+public enum PlotCycle
+{
+    /// <summary>Every plot.</summary>
+    All,
+
+    /// <summary>Plots accepting entries now.</summary>
+    This,
+
+    /// <summary>Plots that can only be entered when entries reopen.</summary>
+    Next,
+}
+
 /// <summary>The player's filter for open plots. Empty sets mean "any".</summary>
 public sealed class PlotFilter
 {
@@ -70,14 +83,29 @@ public sealed class PlotFilter
     /// <summary>Gets or sets a value indicating whether to show only lottery plots that are accepting entries.</summary>
     public bool EnterableOnly { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether to show only lottery plots that open at the next entry period.</summary>
+    public bool NextCycleOnly { get; set; }
+
+    /// <summary>Gets or sets the Browse cycle chips: All, This cycle (accepting entries) or Next cycle (opens when entries reopen).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public PlotCycle Cycle
+    {
+        get => NextCycleOnly ? PlotCycle.Next : EnterableOnly ? PlotCycle.This : PlotCycle.All;
+        set
+        {
+            EnterableOnly = value == PlotCycle.This;
+            NextCycleOnly = value == PlotCycle.Next;
+        }
+    }
+
     /// <summary>Gets or sets how the browser orders plots.</summary>
     public PlotSort Sort { get; set; }
 
     /// <summary>Gets a value indicating whether anything narrows the list (the sort order doesn't count).</summary>
-    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || Buyer != BuyerFilter.Any || !EnterableOnly;
+    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || Buyer != BuyerFilter.Any || Cycle != PlotCycle.This;
 
     /// <summary>Gets how many of the options behind the Filters button are in use.</summary>
-    public int ExtraFilterCount => (MaxPrice > 0 ? 1 : 0) + (EnterableOnly ? 0 : 1);
+    public int ExtraFilterCount => MaxPrice > 0 ? 1 : 0;
 
     /// <summary>Gets a copy that can be changed without touching this one.</summary>
     public PlotFilter Clone() => new()
@@ -87,6 +115,7 @@ public sealed class PlotFilter
         MaxPrice = MaxPrice,
         Buyer = Buyer,
         EnterableOnly = EnterableOnly,
+        NextCycleOnly = NextCycleOnly,
         Sort = Sort,
     };
 
@@ -99,6 +128,7 @@ public sealed class PlotFilter
         MaxPrice = other.MaxPrice;
         Buyer = other.Buyer;
         EnterableOnly = other.EnterableOnly;
+        NextCycleOnly = other.NextCycleOnly;
         Sort = other.Sort;
     }
 
@@ -110,6 +140,7 @@ public sealed class PlotFilter
         MaxPrice = 0;
         Buyer = BuyerFilter.Any;
         EnterableOnly = true;
+        NextCycleOnly = false;
     }
 
     /// <summary>Says whether another filter shows the same plots in the same order (list order doesn't matter).</summary>
@@ -121,6 +152,7 @@ public sealed class PlotFilter
             && MaxPrice == other.MaxPrice
             && Buyer == other.Buyer
             && EnterableOnly == other.EnterableOnly
+            && NextCycleOnly == other.NextCycleOnly
             && Sort == other.Sort;
     }
 
@@ -152,6 +184,7 @@ public sealed class PlotFilter
                 BuyerFilter.FreeCompany => plot.AllowsFreeCompany,
                 _ => true,
             }
-            && (!EnterableOnly || !plot.IsLottery || plot.Phase is LottoPhase.Entry or LottoPhase.Unknown);
+            && (!EnterableOnly || !plot.IsLottery || plot.Phase is LottoPhase.Entry or LottoPhase.Unknown)
+            && (!NextCycleOnly || (plot.IsLottery && plot.Phase == LottoPhase.Unavailable));
     }
 }
