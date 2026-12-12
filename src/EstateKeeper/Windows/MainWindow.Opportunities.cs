@@ -122,6 +122,8 @@ internal sealed partial class MainWindow
             shown = Opportunities.Order(
                     matching.Where(o => (showUnbuyable || o.Eligibility.Status != EligibilityStatus.Ineligible) && (filter.Sort != PlotSort.BestOddsInBudget || o.Budget.Fits != false)),
                     filter.Sort)
+                // Plots the player checked and crossed on a must-have go below the rest (not when sorted by location).
+                .OrderBy(o => filter.Sort != PlotSort.Location && MustHavesOf(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot).IsMissing ? 1 : 0)
                 .ToList();
         }
 
@@ -1380,7 +1382,10 @@ internal sealed partial class MainWindow
 
     /// <summary>The plot's one tag, in priority order (Renomaly 2026-12-11). Favourites on the watchlist count as dream plots.</summary>
     private PlotTag? TagOf(Opportunity o) =>
-        PlotTags.Pick(o, plugin.Store.Watchlist.Find(o.Plot.World, ToPlacard(o.Plot))?.Want == Core.Watchlist.PlotWant.Favourite);
+        PlotTags.Pick(
+            o,
+            plugin.Store.Watchlist.Find(o.Plot.World, ToPlacard(o.Plot))?.Want == Core.Watchlist.PlotWant.Favourite,
+            MustHavesOf(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot).Missing.FirstOrDefault()?.Name);
 
     private static readonly Vector4 DreamPink = new(0xF0 / 255f, 0x8F / 255f, 0xB0 / 255f, 1f);
 
@@ -1389,7 +1394,7 @@ internal sealed partial class MainWindow
         PlotTagKind.EntrySubmitted or PlotTagKind.LowCompetition => Theme.Good,
         PlotTagKind.DreamPlot => DreamPink,
         PlotTagKind.MatchesGoal => Theme.Accent,
-        PlotTagKind.CantBuy => Theme.Bad,
+        PlotTagKind.CantBuy or PlotTagKind.MissingMustHave => Theme.Bad,
         _ => Theme.Caution,
     };
 
@@ -1401,6 +1406,7 @@ internal sealed partial class MainWindow
         PlotTagKind.LowCompetition => FontAwesomeIcon.ArrowTrendDown,
         PlotTagKind.HighDemand => FontAwesomeIcon.ArrowTrendUp,
         PlotTagKind.CantBuy => FontAwesomeIcon.Ban,
+        PlotTagKind.MissingMustHave => FontAwesomeIcon.TimesCircle,
         _ => FontAwesomeIcon.ExclamationTriangle,
     };
 

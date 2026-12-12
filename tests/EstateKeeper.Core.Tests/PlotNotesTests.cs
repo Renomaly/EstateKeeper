@@ -87,6 +87,41 @@ public class PlotNotesTests
     }
 
     [Fact]
+    public void MustHavesCountOnlyWhatWasChecked()
+    {
+        var checklist = ViewingChecklist.Defaults();
+        checklist[0].MustHave = true;
+        checklist[1].MustHave = true;
+        var plot = new WatchedPlot { Want = PlotWant.Backup };
+
+        var none = ViewingChecklist.MustHaves(plot, checklist);
+        Assert.False(none.IsMissing);
+        Assert.False(none.AnyChecked);
+        Assert.Equal(2, none.Unchecked.Count);
+        Assert.Equal(0.5, ViewingChecklist.PlannerWeight(plot, checklist));
+
+        plot.Cycle(checklist[0].Id);
+        plot.Cycle(checklist[1].Id);
+        var met = ViewingChecklist.MustHaves(plot, checklist);
+        Assert.True(met.AllMet);
+        Assert.Equal(1.0, ViewingChecklist.PlannerWeight(plot, checklist));
+
+        plot.Cycle(checklist[1].Id);
+        var missing = ViewingChecklist.MustHaves(plot, checklist);
+        Assert.True(missing.IsMissing);
+        Assert.Equal("Near friends / FC", missing.Missing[0].Name);
+    }
+
+    [Fact]
+    public void NoMustHavesMeansNoStatus()
+    {
+        var status = ViewingChecklist.MustHaves(new WatchedPlot(), ViewingChecklist.Defaults());
+
+        Assert.Equal(0, status.Total);
+        Assert.False(status.AllMet);
+    }
+
+    [Fact]
     public void ChecklistStopsAtTwelve()
     {
         var data = new EstateKeeper.Core.Storage.EstateData();

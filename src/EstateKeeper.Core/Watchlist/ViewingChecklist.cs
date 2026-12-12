@@ -13,6 +13,31 @@ public sealed class ViewingCriterion
 
     /// <summary>Gets or sets the optional hover description.</summary>
     public string Description { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether the plot must have it; the rest are nice to have.</summary>
+    public bool MustHave { get; set; }
+}
+
+/// <summary>Where a watched plot stands on the player's must-haves. Only criteria the player has checked count.</summary>
+/// <param name="Met">Must-haves ticked on the plot.</param>
+/// <param name="Missing">Must-haves crossed on the plot.</param>
+/// <param name="Unchecked">Must-haves not checked yet.</param>
+public sealed record MustHaveStatus(IReadOnlyList<ViewingCriterion> Met, IReadOnlyList<ViewingCriterion> Missing, IReadOnlyList<ViewingCriterion> Unchecked)
+{
+    /// <summary>Gets the status of a plot that isn't watched, or of a checklist with no must-haves.</summary>
+    public static MustHaveStatus None { get; } = new([], [], []);
+
+    /// <summary>Gets how many must-haves there are.</summary>
+    public int Total => Met.Count + Missing.Count + Unchecked.Count;
+
+    /// <summary>Gets a value indicating whether the plot was checked and lacks a must-have.</summary>
+    public bool IsMissing => Missing.Count > 0;
+
+    /// <summary>Gets a value indicating whether every must-have was checked and ticked.</summary>
+    public bool AllMet => Total > 0 && Met.Count == Total;
+
+    /// <summary>Gets a value indicating whether any must-have was checked on the plot.</summary>
+    public bool AnyChecked => Met.Count + Missing.Count > 0;
 }
 
 /// <summary>A ready-made checklist the player can start from.</summary>
@@ -117,6 +142,30 @@ public static class ViewingChecklist
         }
 
         return changed;
+    }
+
+    /// <summary>Where a plot stands on the must-haves. A plot that isn't watched has nothing checked.</summary>
+    public static MustHaveStatus MustHaves(WatchedPlot? plot, IEnumerable<ViewingCriterion> checklist)
+    {
+        var must = checklist.Where(c => c.MustHave).ToList();
+        if (must.Count == 0)
+        {
+            return MustHaveStatus.None;
+        }
+
+        return plot is null
+            ? new([], [], must)
+            : new(must.Where(c => plot.Yes.Contains(c.Id)).ToList(), must.Where(c => plot.No.Contains(c.Id)).ToList(), must.Where(c => plot.MarkOf(c.Id) == ViewingMark.None).ToList());
+    }
+
+    /// <summary>
+    /// How much a plot counts for in the entry planner: its rating's weight, raised to at least "Would like" when every
+    /// must-have is ticked. Plots missing a must-have are left out of the plan before this is asked.
+    /// </summary>
+    public static double PlannerWeight(WatchedPlot? plot, IEnumerable<ViewingCriterion> checklist)
+    {
+        var weight = WatchedPlot.WeightOf(plot?.Want ?? PlotWant.Normal);
+        return MustHaves(plot, checklist).AllMet ? Math.Max(weight, WatchedPlot.WeightOf(PlotWant.Normal)) : weight;
     }
 
     /// <summary>Adds a criterion, unless the checklist is full. Returns it, or null.</summary>

@@ -100,14 +100,23 @@ internal sealed partial class MainWindow
         }
 
         // Candidates: lottery plots in their entry phase with a known count.
-        var candidates = plugin.Store.Data.LiveWorlds
+        // Plots the player checked and crossed on a must-have are left out (and listed below the plan); every must-have
+        // ticked lifts a plot to at least "Would like". Must-haves not checked yet change nothing.
+        var eligible = plugin.Store.Data.LiveWorlds
             .SelectMany(w => w.Plots)
             .Where(p => p.IsLottery && p.Phase is LottoPhase.Entry or LottoPhase.Unknown && p.Entries is not null && HousingGoals.Wants(goal, p))
             .Where(p => ObservationCheck.CountIsCurrent(p, plugin.Store.Clock, now))
+            .ToList();
+        var skipped = eligible
+            .Select(p => (Plot: p, Must: MustHavesOf(p.World, p.District, p.Ward, p.Plot)))
+            .Where(x => x.Must.IsMissing)
+            .ToList();
+        var candidates = eligible
+            .Where(p => !skipped.Any(x => ReferenceEquals(x.Plot, p)))
             .Select(p => new PlanCandidate(
                 p,
                 projection.ProjectLive(p, p.Entries!.Value, state.Cycle, now)?.Likely ?? Math.Max(1, p.Entries!.Value),
-                Core.Watchlist.WatchedPlot.WeightOf(plugin.Store.Watchlist.Find(p.World, ToPlacard(p))?.Want ?? Core.Watchlist.PlotWant.Normal)))
+                Core.Watchlist.ViewingChecklist.PlannerWeight(plugin.Store.Watchlist.Find(p.World, ToPlacard(p)), Checklist)))
             .ToList();
 
         ImGuiHelpers.ScaledDummy(4f);
@@ -119,7 +128,9 @@ internal sealed partial class MainWindow
 
         if (candidates.Count == 0)
         {
-            Widgets.Hint("No lottery plots on your characters' worlds match this goal right now.");
+            Widgets.Hint(skipped.Count > 0
+                ? "Every plot that matches this goal is missing one of your must-haves."
+                : "No lottery plots on your characters' worlds match this goal right now.");
             return;
         }
 
@@ -158,6 +169,13 @@ internal sealed partial class MainWindow
         {
             ImGui.PushTextWrapPos();
             ImGui.TextColored(Theme.Results, warning);
+            ImGui.PopTextWrapPos();
+        }
+
+        foreach (var (plot, must) in skipped)
+        {
+            ImGui.PushTextWrapPos();
+            ImGui.TextColored(Theme.Faint, $"Skipped Ward {plot.Ward} · Plot {plot.Plot}: no {string.Join(", ", must.Missing.Select(c => c.Name.ToLowerInvariant()))}");
             ImGui.PopTextWrapPos();
         }
     }
