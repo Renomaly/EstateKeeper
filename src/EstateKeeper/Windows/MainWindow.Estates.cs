@@ -169,7 +169,7 @@ internal sealed partial class MainWindow
         PlotMenuItems(world, district, ward, plot, label);
     }
 
-    /// <summary>The plot menu's items: travel, lottery history, copy address. Shared by the right-click and ••• menus.</summary>
+    /// <summary>The plot menu's items: map, travel, lottery history (the address is copied by clicking it on the plot). Shared by the right-click and ••• menus.</summary>
     private void PlotMenuItems(string world, ResidentialDistrict district, int ward, int plot, string label)
     {
         ImGui.TextColored(Theme.Muted, $"{label}, {world}");
@@ -213,11 +213,6 @@ internal sealed partial class MainWindow
         {
             historyPlot = (world, district, ward, plot, label);
             openHistory = true;
-        }
-
-        if (ImGui.MenuItem("Copy address"))
-        {
-            ImGui.SetClipboardText(TravelAddress.Copyable(district, ward, plot));
         }
     }
 

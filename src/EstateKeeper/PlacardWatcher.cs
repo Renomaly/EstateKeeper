@@ -1,4 +1,3 @@
-using Dalamud.Game.Addon.Events;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.Chat;
@@ -33,14 +32,13 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
     private readonly Plugin plugin;
 
-    // The click handlers on the placard's address line (Renomaly, 2026-12-11: click the address to copy it).
-    private readonly List<IAddonEventHandle> addressEvents = [];
-    private string? pendingClipboard;
+    // The address that a click on the placard's address line copies (Renomaly, 2026-12-11), while the placard is open.
+    private string? placardAddress;
 
     public PlacardWatcher(Plugin plugin)
     {
         this.plugin = plugin;
-        Plugin.PluginInterface.UiBuilder.Draw += FlushClipboard;
+        Plugin.PluginInterface.UiBuilder.Draw += DrawAddressLink;
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRefresh, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRequestedUpdate, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
@@ -61,8 +59,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
     public void Dispose()
     {
-        RemoveAddressEvents();
-        Plugin.PluginInterface.UiBuilder.Draw -= FlushClipboard;
+        Plugin.PluginInterface.UiBuilder.Draw -= DrawAddressLink;
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostRefresh, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostRequestedUpdate, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
@@ -76,64 +73,86 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     private void OnPlacardClosing(AddonEvent type, AddonArgs args)
     {
         announced = false;
-        RemoveAddressEvents();
+        placardAddress = null;
         PlacardClosed?.Invoke();
     }
 
-    /// <summary>The clipboard is set from the draw thread, where ImGui is ready.</summary>
-    private void FlushClipboard()
+    /// <summary>
+    /// Makes the placard's "Plot 33, 9th Ward, The Lavender Beds" line a copy link: an invisible ImGui window over the
+    /// line shows a hand cursor and copies the address on click. ImGui sits above the game's windows, so this works
+    /// without the game passing mouse events to the text.
+    /// </summary>
+    private void DrawAddressLink()
     {
-        if (pendingClipboard is { } text)
+        if (placardAddress is not { } address)
         {
-            pendingClipboard = null;
-            Dalamud.Bindings.ImGui.ImGui.SetClipboardText(text);
-        }
-    }
-
-    private void RemoveAddressEvents()
-    {
-        foreach (var handle in addressEvents)
-        {
-            Plugin.AddonEventManager.RemoveEvent(handle);
+            return;
         }
 
-        addressEvents.Clear();
-    }
+        var addon = Plugin.GameGui.GetAddonByName(PlacardAddon);
+        if (addon.Address == nint.Zero)
+        {
+            return;
+        }
 
-    /// <summary>Makes the placard's "Plot 33, 9th Ward, The Lavender Beds" line clickable: a click copies the address.</summary>
-    private void MakeAddressClickable(AtkUnitBase* unit, SeenPlacard seen)
-    {
-        RemoveAddressEvents();
+        var unit = (AtkUnitBase*)addon.Address;
+        if (!unit->IsVisible)
+        {
+            return;
+        }
+
         var node = FindAddressNode(&unit->UldManager, 0);
         if (node == null)
         {
             return;
         }
 
-        node->NodeFlags |= NodeFlags.EmitsEvents | NodeFlags.RespondToMouse | NodeFlags.HasCollision;
-        var addon = (nint)unit;
-        var target = (nint)node;
-        var address = TravelAddress.Copyable(seen.Info.District, seen.Info.Ward, seen.Info.Plot);
-        void Add(AddonEventType kind, Action action)
+        // The line's text, not the whole text box, is the link.
+        var text = (AtkTextNode*)node;
+        ushort textWidth = 0, textHeight = 0;
+        text->GetTextDrawSize(&textWidth, &textHeight);
+        var scale = node->ScaleX * unit->Scale;
+        var size = new System.Numerics.Vector2(
+            (textWidth > 0 ? textWidth : node->Width) * scale,
+            (textHeight > 0 ? textHeight : node->Height) * scale);
+        if (size.X < 1 || size.Y < 1)
         {
-            if (Plugin.AddonEventManager.AddEvent(addon, target, kind, (_, _) => action()) is { } handle)
+            return;
+        }
+
+        var pos = new System.Numerics.Vector2(node->ScreenX, node->ScreenY);
+        Dalamud.Bindings.ImGui.ImGui.SetNextWindowPos(pos);
+        Dalamud.Bindings.ImGui.ImGui.SetNextWindowSize(size);
+        using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(Dalamud.Bindings.ImGui.ImGuiStyleVar.WindowPadding, System.Numerics.Vector2.Zero)
+            .Push(Dalamud.Bindings.ImGui.ImGuiStyleVar.WindowMinSize, System.Numerics.Vector2.One)
+            .Push(Dalamud.Bindings.ImGui.ImGuiStyleVar.WindowBorderSize, 0f);
+        const Dalamud.Bindings.ImGui.ImGuiWindowFlags flags = Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoDecoration
+            | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoBackground
+            | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoSavedSettings
+            | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoFocusOnAppearing
+            | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoNav
+            | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoMove;
+        if (Dalamud.Bindings.ImGui.ImGui.Begin("##estatekeeper-placard-address", flags))
+        {
+            if (Dalamud.Bindings.ImGui.ImGui.InvisibleButton("##copy-address", size))
             {
-                addressEvents.Add(handle);
+                Dalamud.Bindings.ImGui.ImGui.SetClipboardText(address);
+                Plugin.NotificationManager.AddNotification(new Notification
+                {
+                    Title = "EstateKeeper",
+                    Content = $"Copied {address}",
+                    Type = NotificationType.Success,
+                });
+            }
+
+            if (Dalamud.Bindings.ImGui.ImGui.IsItemHovered())
+            {
+                Dalamud.Bindings.ImGui.ImGui.SetMouseCursor(Dalamud.Bindings.ImGui.ImGuiMouseCursor.Hand);
+                Dalamud.Bindings.ImGui.ImGui.SetTooltip("Click to copy the address");
             }
         }
 
-        Add(AddonEventType.MouseOver, () => Plugin.AddonEventManager.SetCursor(AddonCursorType.Clickable));
-        Add(AddonEventType.MouseOut, () => Plugin.AddonEventManager.ResetCursor());
-        Add(AddonEventType.MouseClick, () =>
-        {
-            pendingClipboard = address;
-            Plugin.NotificationManager.AddNotification(new Notification
-            {
-                Title = "EstateKeeper",
-                Content = $"Copied {address}",
-                Type = NotificationType.Success,
-            });
-        });
+        Dalamud.Bindings.ImGui.ImGui.End();
     }
 
     private static AtkResNode* FindAddressNode(AtkUldManager* manager, int depth)
@@ -191,10 +210,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         var characterId = Plugin.PlayerState.ContentId;
         if (Last is { } last && last.Info == info && last.CharacterId == characterId)
         {
-            if (addressEvents.Count == 0)
-            {
-                MakeAddressClickable(unit, last);
-            }
+            placardAddress = TravelAddress.Copyable(last.Info.District, last.Info.Ward, last.Info.Plot);
 
             if (!announced)
             {
@@ -211,7 +227,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             : plugin.Store.Characters.Find(characterId)?.HomeWorldName ?? string.Empty;
         Last = new SeenPlacard(info, characterId, world, DateTimeOffset.UtcNow);
         Plugin.Log.Debug($"Read placard: {info.Label}, {info.Size}, {info.Price} gil");
-        MakeAddressClickable(unit, Last);
+        placardAddress = TravelAddress.Copyable(info.District, info.Ward, info.Plot);
 
         var width = unit->RootNode != null ? unit->RootNode->Width * unit->Scale : 0f;
         announced = true;
