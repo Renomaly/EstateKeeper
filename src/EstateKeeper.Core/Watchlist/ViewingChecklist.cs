@@ -159,14 +159,12 @@ public static class ViewingChecklist
     }
 
     /// <summary>
-    /// How much a plot counts for in the entry planner: its rating's weight, raised to at least "Would like" when every
-    /// must-have is ticked. Plots missing a must-have are left out of the plan before this is asked.
+    /// Whether a plot is ruled out by a must-have: the player checked it and crossed a must-have, and didn't rate it a
+    /// favourite. The player's own rating always wins over the checklist (Renomaly, 2026-12-12): the checklist informs
+    /// the decision, it never overrides it.
     /// </summary>
-    public static double PlannerWeight(WatchedPlot? plot, IEnumerable<ViewingCriterion> checklist)
-    {
-        var weight = WatchedPlot.WeightOf(plot?.Want ?? PlotWant.Normal);
-        return MustHaves(plot, checklist).AllMet ? Math.Max(weight, WatchedPlot.WeightOf(PlotWant.Normal)) : weight;
-    }
+    public static bool RuledOut(WatchedPlot? plot, IEnumerable<ViewingCriterion> checklist) =>
+        plot is not null && plot.Want != PlotWant.Favourite && MustHaves(plot, checklist).IsMissing;
 
     /// <summary>Adds a criterion, unless the checklist is full. Returns it, or null.</summary>
     public static ViewingCriterion? Add(EstateData data, string name, string description = "")
