@@ -176,7 +176,7 @@ internal sealed partial class MainWindow
             ? (line * 4) + (style.ItemSpacing.Y * 3)
             : (shown.Count * rowHeight) + (shown.Count(h => h.Note.Length > 0 || noteEditing == h.Id) * (frame + (2 * scale)))
                 + (groups * (line + style.ItemSpacing.Y)) + ((groups - 1) * 4 * scale);
-        var chrome = (style.WindowPadding.Y * 2) + frame + frame + line + (style.ItemSpacing.Y * 5) + (10 * scale);
+        var chrome = (style.WindowPadding.Y * 2) + frame + frame + line + (style.ItemSpacing.Y * 5) + (20 * scale);
         var screen = max - min;
         var width = Math.Min(360 * scale, screen.X);
         var height = Math.Min(chrome + listHeight, Math.Max(frame * 6, screen.Y * 0.7f));
@@ -277,7 +277,7 @@ internal sealed partial class MainWindow
         ImGui.InputTextWithHint("##quick-directory-search", "Search", ref quickSearch, 80);
         ImGuiHelpers.ScaledDummy(2f);
 
-        var footer = ImGui.GetTextLineHeight() + ImGui.GetStyle().ItemSpacing.Y + (6 * scale);
+        var footer = ImGui.GetTextLineHeight() + ImGui.GetStyle().ItemSpacing.Y + (16 * scale);
         using (var list = ImRaii.Child("##quick-directory-list", new Vector2(-1, -footer), false))
         {
             if (list)
@@ -302,17 +302,21 @@ internal sealed partial class MainWindow
         DrawDirectoryEditor(compact: true);
         var rule = ImGui.GetCursorScreenPos();
         ImGui.GetWindowDrawList().AddLine(rule, rule + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
-        ImGuiHelpers.ScaledDummy(4f);
+
+        // Centred vertically between the divider and the popup's bottom edge (Renomaly, 2026-12-12).
+        var footerSpace = ImGui.GetContentRegionAvail().Y + ImGui.GetStyle().WindowPadding.Y;
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + System.Math.Max(0f, (footerSpace - ImGui.GetTextLineHeight()) / 2f));
         const string open = "Open full Address Book ›";
-        var openWidth = ImGui.CalcTextSize(open).X;
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + System.Math.Max(0f, (ImGui.GetContentRegionAvail().X - openWidth) / 2f));
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + System.Math.Max(0f, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(open).X));
         ImGui.TextColored(Theme.Accent, open);
-        if (ImGui.IsItemHovered())
+        var openHovered = ImGui.IsItemHovered();
+        var openClicked = ImGui.IsItemClicked();
+        if (openHovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
-        if (ImGui.IsItemClicked())
+        if (openClicked)
         {
             quickOpen = false;
             OpenDirectory();
