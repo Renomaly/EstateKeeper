@@ -6,7 +6,7 @@ A Dalamud plugin for Final Fantasy XIV that manages the housing ownership and lo
 
 Plot availability comes from [PaissaDB](https://github.com/zhudotexe/FFXIV_PaissaDB), the service behind PaissaHouse. EstateKeeper reads it; it does not duplicate PaissaHouse's crowdsourcing.
 
-Status: in development. Stable is Release 9. Anything marked *(testing)* is in the Dalamud testing channel only.
+Status: in development. Stable is Release 10. Anything marked *(testing)* is in the Dalamud testing channel only.
 
 ## Install
 
