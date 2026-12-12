@@ -714,21 +714,13 @@ internal sealed partial class MainWindow
             }, height: height, width: width);
         }
 
-        // The rest of the card opens the details too.
+        // Only the Details button opens the details; a click elsewhere on the card does nothing (Renomaly, 2026-12-12).
         var hovered = ImGui.IsMouseHoveringRect(start, start + new Vector2(width, height)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
-        PlotMenu($"card-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-        if (hovered && !buttonHovered && !addressHovered && !ImGui.IsAnyItemHovered())
+        PlotMenu($"card-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label, clickable: false);
+        if (hovered && !buttonHovered && !addressHovered && !ImGui.IsAnyItemHovered()
+            && RowTooltip(o, sort, TagOf(o), reasonShown: !plot.IsLottery || sort == PlotSort.Relocation) is { Length: > 0 } tip)
         {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            if (RowTooltip(o, sort, TagOf(o), reasonShown: !plot.IsLottery || sort == PlotSort.Relocation) is { Length: > 0 } tip)
-            {
-                Widgets.Tooltip(tip);
-            }
-
-            if (RowClick() && outlook is not null)
-            {
-                Details.Toggle(plot);
-            }
+            Widgets.Tooltip(tip);
         }
 
         if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase) && outlook is not null)

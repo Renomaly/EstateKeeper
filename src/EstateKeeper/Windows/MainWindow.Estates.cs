@@ -153,9 +153,9 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Right-click menu on a plot row: show it on the map, travel there with Lifestream, or see its lottery history.</summary>
-    private void PlotMenu(string id, string world, ResidentialDistrict district, int ward, int plot, string label)
+    private void PlotMenu(string id, string world, ResidentialDistrict district, int ward, int plot, string label, bool clickable = true)
     {
-        if (ImGui.IsItemHovered())
+        if (clickable && ImGui.IsItemHovered())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
