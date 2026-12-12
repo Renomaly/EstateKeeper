@@ -292,14 +292,49 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The "Your notes" section of the plot details: rating, viewing checklist with the visit, and the note.</summary>
-    private void DrawYourNotes(WatchedPlot? watched, string key, DateTimeOffset now)
+    private void DrawYourNotes(WatchedPlot? watched, string key, DateTimeOffset now, WatchedPlot? kept = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         if (watched is null)
         {
-            if (DetailFold("notes", key, "Your notes", [("Star this plot to add notes", Theme.Faint)]))
+            // Notes from an earlier watch are kept for this address and come back when it's starred again (Renomaly, 2026-12-12).
+            var keptSummary = new List<(string, Vector4)>();
+            if (kept is not null)
             {
-                ImGui.TextColored(Theme.Muted, "Star this plot to rate it, keep a note and tick off a viewing checklist.");
+                keptSummary.Add(("Kept from before", Theme.Muted));
+                if (kept.Yes.Count > 0)
+                {
+                    keptSummary.Add(($"{kept.Yes.Count} ticked", Theme.Muted));
+                }
+
+                if (kept.Photos.Count > 0)
+                {
+                    keptSummary.Add((kept.Photos.Count == 1 ? "1 photo" : $"{kept.Photos.Count} photos", Theme.Muted));
+                }
+            }
+            else
+            {
+                keptSummary.Add(("Star this plot to add notes", Theme.Faint));
+            }
+
+            if (DetailFold("notes", key, "Your notes", keptSummary))
+            {
+                ImGui.PushTextWrapPos(0);
+                if (kept is not null)
+                {
+                    if (kept.Note.Length > 0)
+                    {
+                        ImGui.TextColored(Theme.Text, kept.Note);
+                    }
+
+                    ImGui.TextColored(Theme.Muted, "Star this plot again to bring back your note, checklist, visit and photos.");
+                }
+                else
+                {
+                    ImGui.TextColored(Theme.Muted, "Star this plot to rate it, keep a note and tick off a viewing checklist.");
+                }
+
+                ImGui.PopTextWrapPos();
                 ImGuiHelpers.ScaledDummy(4f);
             }
 

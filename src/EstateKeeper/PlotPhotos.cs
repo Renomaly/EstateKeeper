@@ -132,7 +132,7 @@ internal sealed class PlotPhotos : IDisposable
     {
         try
         {
-            var used = plugin.Store.Watchlist.All.SelectMany(p => p.Photos).Select(p => p.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var used = plugin.Store.Watchlist.All.Concat(plugin.Store.Watchlist.Kept).SelectMany(p => p.Photos).Select(p => p.FileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var file in Directory.EnumerateFiles(Folder))
             {
                 var name = Path.GetFileName(file);
