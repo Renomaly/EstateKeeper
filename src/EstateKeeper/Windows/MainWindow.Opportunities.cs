@@ -435,6 +435,11 @@ internal sealed partial class MainWindow
             }
         }
 
+        // Who can buy it, as icons (Renomaly, 2026-12-12).
+        ImGui.SameLine(0, 7 * ImGuiHelpers.GlobalScale);
+        ImGui.SetCursorPosY(textY);
+        Widgets.BuyerIcons(plot.AllowsPersonal, plot.AllowsFreeCompany, Theme.Muted);
+
         if (listDistrict is null)
         {
             ImGui.SameLine();
@@ -653,6 +658,8 @@ internal sealed partial class MainWindow
                     }
 
                     ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(plot.District)} · {plot.Size} · {Gil.Short(plot.Price)}");
+                    ImGui.SameLine(0, 7 * ImGuiHelpers.GlobalScale);
+                    Widgets.BuyerIcons(plot.AllowsPersonal, plot.AllowsFreeCompany, Theme.Muted);
                 }
 
                 // The plot name and the line under it only copy the address (Renomaly, 2026-12-11); they don't open details.
@@ -1286,6 +1293,7 @@ internal sealed partial class MainWindow
         var where = (showDistrict ?? listDistrict is null ? HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal) + " · " : string.Empty)
             + $"{plot.Size} · {Gil.Short(plot.Price)}";
         TextAt(x, y2, Theme.Muted, where);
+        Widgets.DrawBuyerIcons(new Vector2(x + ImGui.CalcTextSize(where).X + (7 * ImGuiHelpers.GlobalScale), y2), plot.AllowsPersonal, plot.AllowsFreeCompany, Theme.Muted);
 
         // Middle: "8 entries" (the number bright), then the scan age with the back-arrow clock.
         if (!plot.IsLottery)

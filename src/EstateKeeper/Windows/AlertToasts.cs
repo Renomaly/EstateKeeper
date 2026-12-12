@@ -46,6 +46,9 @@ internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plo
     public string? Age { get; init; }
 
     public Vector4 AgeColour { get; init; } = Theme.Muted;
+
+    /// <summary>Gets who can buy the plot (personal, free company), shown as icons after the detail line, or null.</summary>
+    public (bool Personal, bool FreeCompany)? Buyers { get; init; }
 }
 
 /// <summary>A button on an alert. Pressing it runs the action; it closes the alert when <c>Closes</c> (not for Open, Map, Travel).</summary>
@@ -378,6 +381,11 @@ internal sealed class AlertToasts
         ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
         ImGui.SetCursorScreenPos(new Vector2(textX, y2));
         ImGui.TextColored(Theme.Muted, plot.Detail);
+        if (plot.Buyers is { } buyers)
+        {
+            Widgets.DrawBuyerIcons(new Vector2(ImGui.GetItemRectMax().X + (6 * scale), y2), buyers.Personal, buyers.FreeCompany, Theme.Muted);
+        }
+
         ImGui.PopClipRect();
     }
 

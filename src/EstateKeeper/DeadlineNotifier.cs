@@ -270,6 +270,7 @@ internal sealed class DeadlineNotifier
         var age = outlook?.CountAge;
         return new AlertPlot(plot.District, plot.Ward, plot.Plot, $"{plot.Size} · {Gil.Short(plot.Price)}")
         {
+            Buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany),
             Value = chance is { } c ? OddsFormat.Percent(c) : null,
             Rough = rough && chance is not null,
             Note = outlook is { Count.EntriesOpen: true, ProjectedChanceLow: { } l, ProjectedChanceHigh: { } h } && chance is not null

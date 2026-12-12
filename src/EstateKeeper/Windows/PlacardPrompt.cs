@@ -58,6 +58,7 @@ internal sealed class PlacardPrompt
             Duration = null,
             Plot = new AlertPlot(info.District, info.Ward, info.Plot, $"{info.Size} · {Gil.Short(info.Price)}")
             {
+                Buyers = (info.AllowsPersonal, info.AllowsFreeCompany),
                 Entries = entries,
             },
             Buttons =

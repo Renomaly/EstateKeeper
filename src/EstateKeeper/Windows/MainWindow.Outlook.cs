@@ -399,13 +399,6 @@ internal sealed partial class MainWindow
                     TagPill(tag, new Vector2(nameMax.X + (10 * scale), nameMin.Y + ((nameMax.Y - nameMin.Y - TagPillHeight()) / 2)));
                 }
 
-                var buyers = (live.AllowsFreeCompany, live.AllowsPersonal) switch
-                {
-                    (true, true) => " · FC and private",
-                    (true, false) => " · FC only",
-                    (false, true) => " · Private only",
-                    _ => string.Empty,
-                };
                 var world = plugin.Configuration.WatchedWorlds.Count > 1 ? $" · {live.World}" : string.Empty;
                 var district = Core.Housing.HousingInfo.Name(live.District);
                 if (district.StartsWith("The ", StringComparison.Ordinal))
@@ -413,7 +406,9 @@ internal sealed partial class MainWindow
                     district = district[4..];
                 }
 
-                ImGui.TextColored(Theme.Muted, $"{district} · {live.Size} · {Gil.Short(live.Price)}{buyers}{world}");
+                ImGui.TextColored(Theme.Muted, $"{district} · {live.Size} · {Gil.Short(live.Price)}{world}");
+                ImGui.SameLine(0, 7 * scale);
+                Widgets.BuyerIcons(live.AllowsPersonal, live.AllowsFreeCompany, Theme.Muted);
             }
 
             CopyAddressOnClick(live.District, live.Ward, live.Plot);
