@@ -308,8 +308,9 @@ internal sealed partial class ConfigWindow : Window
     }
 
     /// <summary>A one-line setting: label with its explanation on hover, switch on the right.</summary>
-    private static bool CompactSetting(string label, string help, bool value, Action<bool> set)
+    private static bool CompactSetting(string label, string help, bool value, Action<bool> set, Action? extra = null)
     {
+        // Kept clear of the scrollbar, so every switch on the page lines up in one column.
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Text, label);
@@ -318,7 +319,13 @@ internal sealed partial class ConfigWindow : Window
             Widgets.Tooltip(help);
         }
 
-        Widgets.SameLineRight(ImGui.GetFrameHeight() * 0.8f * 1.8f);
+        if (extra is not null)
+        {
+            ImGui.SameLine(0, 10 * scale);
+            extra();
+        }
+
+        Widgets.SameLineRight(ImGui.GetFrameHeight() * 0.8f * 1.8f + (18 * scale));
         var current = value;
         var changed = Widgets.Toggle($"##{label}", ref current);
         if (changed)
@@ -327,6 +334,68 @@ internal sealed partial class ConfigWindow : Window
         }
 
         return changed;
+    }
+
+    private bool CornerCombo()
+    {
+        string[] corners = ["Bottom right", "Top right", "Bottom left", "Top left"];
+        var corner = (int)Config.AlertCorner;
+        var changed = false;
+        ImGui.SetNextItemWidth(130 * ImGuiHelpers.GlobalScale);
+        using var combo = ImRaii.Combo("##alert-corner", corners[Math.Clamp(corner, 0, corners.Length - 1)]);
+        if (ImGui.IsItemHovered() && !combo)
+        {
+            Widgets.Tooltip("Which corner of the screen pop-ups appear in.");
+        }
+
+        if (combo)
+        {
+            for (var i = 0; i < corners.Length; i++)
+            {
+                if (ImGui.Selectable(corners[i], i == corner))
+                {
+                    Config.AlertCorner = (AlertCorner)i;
+                    changed = true;
+                }
+            }
+        }
+
+        return changed;
+    }
+
+    private bool DemolitionDay(bool day) => Config.DemolitionWarnings && day;
+
+    // The day chips sit on top of the old on/off switch: turning one on from all-off starts with only that day,
+    // and turning the last one off turns demolition warnings off.
+    private void SetDemolitionDay(bool on, Action set)
+    {
+        if (on && !Config.DemolitionWarnings)
+        {
+            Config.DemolitionWarn30 = Config.DemolitionWarn40 = Config.DemolitionWarn44 = false;
+            Config.DemolitionWarnings = true;
+        }
+
+        set();
+        if (!Config.DemolitionWarn30 && !Config.DemolitionWarn40 && !Config.DemolitionWarn44)
+        {
+            Config.DemolitionWarnings = false;
+        }
+    }
+
+    // Same idea for visitors: the two sound chips replace the Visitor alerts switch.
+    private void SetVisitorSound(bool on, Action set)
+    {
+        if (on && !Config.VisitorAlerts)
+        {
+            Config.VisitorArrivals = Config.VisitorDepartures = false;
+            Config.VisitorAlerts = true;
+        }
+
+        set();
+        if (!Config.VisitorArrivals && !Config.VisitorDepartures)
+        {
+            Config.VisitorAlerts = false;
+        }
     }
 
     private void DrawAlerts()
@@ -385,21 +454,27 @@ internal sealed partial class ConfigWindow : Window
                 {
                     if (tab)
                     {
-                        Widgets.Eyebrow("Estates");
-                        changed |= Setting("Auto-demolition warning", "When EstateKeeper hasn't seen a visit for 30, 40 and 44 days. Houses can be demolished at 45. It can only see visits by your characters, so treat these as a backup to the game's own Timers notice.", Config.DemolitionWarnings, v => Config.DemolitionWarnings = v);
+                        // Same chip style as Lottery (Renomaly approved the mock-up, 2026-12-12).
+                        Widgets.Eyebrow("Your homes");
+                        changed |= ChipLine("No visit for",
+                        [
+                            ("30 days", "A first notice that a home hasn't had a visit from your characters for 30 days. Houses can be demolished at 45. Treat these as a backup to the game's own Timers notice.", DemolitionDay(Config.DemolitionWarn30), v => SetDemolitionDay(v, () => Config.DemolitionWarn30 = v)),
+                            ("40 days", "A reminder at 40 days without a visit. Houses can be demolished at 45.", DemolitionDay(Config.DemolitionWarn40), v => SetDemolitionDay(v, () => Config.DemolitionWarn40 = v)),
+                            ("44 days", "A last call. Houses can be demolished at 45 days without a visit.", DemolitionDay(Config.DemolitionWarn44), v => SetDemolitionDay(v, () => Config.DemolitionWarn44 = v)),
+                        ]);
 
                         if (Features.VisitorAlerts)
                         {
                             ImGuiHelpers.ScaledDummy(4f);
                             Widgets.Eyebrow("Visitors");
-                            changed |= Setting("Visitor alerts", "While you're inside one of your homes, play a sound when another player arrives or leaves.", Config.VisitorAlerts, v => Config.VisitorAlerts = v);
-                            if (Config.VisitorAlerts)
-                            {
-                                changed |= Setting("When someone arrives", "Plays EstateKeeper's doorbell.", Config.VisitorArrivals, v => Config.VisitorArrivals = v);
-                                changed |= Setting("When someone leaves", "Plays a soft chime.", Config.VisitorDepartures, v => Config.VisitorDepartures = v);
-
-                                changed |= Setting("Name them", "Shows who arrived or left in your chat log and on an EstateKeeper card, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
-                            }
+                            changed |= ChipLine("Play a sound",
+                            [
+                                ("Someone arrives", "While you're inside one of your homes, play EstateKeeper's doorbell when another player arrives.", Config.VisitorAlerts && Config.VisitorArrivals, v => SetVisitorSound(v, () => Config.VisitorArrivals = v)),
+                                ("Someone leaves", "While you're inside one of your homes, play a soft chime when another player leaves.", Config.VisitorAlerts && Config.VisitorDepartures, v => SetVisitorSound(v, () => Config.VisitorDepartures = v)),
+                            ]);
+                            ImGuiHelpers.ScaledDummy(4f);
+                            ImGui.Separator();
+                            changed |= CompactSetting("Name visitors", "Shows who arrived or left in your chat log and on an EstateKeeper card, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
                         }
                     }
                 }
@@ -408,27 +483,11 @@ internal sealed partial class ConfigWindow : Window
 
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.Eyebrow("Notification method");
-        changed |= Setting("Chat message", "Printed in your chat log, visible only to you.", Config.AlertsInChat, v => Config.AlertsInChat = v);
-        changed |= Setting("Pop-up notification", "An EstateKeeper card in a corner of the screen. Click it to open what it's about.", Config.AlertsAsToast, v => Config.AlertsAsToast = v);
-        if (Config.AlertsAsToast)
-        {
-            string[] corners = ["Bottom right", "Top right", "Bottom left", "Top left"];
-            var corner = (int)Config.AlertCorner;
-            ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
-            using var combo = ImRaii.Combo("Corner##alert-corner", corners[Math.Clamp(corner, 0, corners.Length - 1)]);
-            if (combo)
-            {
-                for (var i = 0; i < corners.Length; i++)
-                {
-                    if (ImGui.Selectable(corners[i], i == corner))
-                    {
-                        Config.AlertCorner = (AlertCorner)i;
-                        changed = true;
-                    }
-                }
-            }
-        }
-        changed |= Setting("Sound notification", "Plays EstateKeeper's own sound for each kind of alert: opportunities, deadlines, homes at risk and everything else. You'll hear it even with the game muted.", Config.AlertsWithSound, v => Config.AlertsWithSound = v);
+        var cornerChanged = false;
+        changed |= CompactSetting("Chat message", "Printed in your chat log, visible only to you.", Config.AlertsInChat, v => Config.AlertsInChat = v);
+        changed |= CompactSetting("Pop-up notification", "An EstateKeeper card in a corner of the screen. Click it to open what it's about.", Config.AlertsAsToast, v => Config.AlertsAsToast = v, Config.AlertsAsToast ? () => cornerChanged = CornerCombo() : null);
+        changed |= cornerChanged;
+        changed |= CompactSetting("Sound notification", "Plays EstateKeeper's own sound for each kind of alert: opportunities, deadlines, homes at risk and everything else. You'll hear it even with the game muted.", Config.AlertsWithSound, v => Config.AlertsWithSound = v);
 
         if (changed)
         {
@@ -440,35 +499,6 @@ internal sealed partial class ConfigWindow : Window
             ImGuiHelpers.ScaledDummy(6f);
             Widgets.Pill("Alerts are off", Theme.Results);
         }
-    }
-
-    private static bool Setting(string label, string help, bool value, Action<bool> set)
-    {
-        // Keep the toggle clear of the scrollbar, and wrap the help text before it.
-        var gap = 18 * ImGuiHelpers.GlobalScale;
-        var toggleWidth = ImGui.GetFrameHeight() * 0.8f * 1.8f;
-        var startX = ImGui.GetCursorPosX();
-        var textWidth = ImGui.GetContentRegionAvail().X - toggleWidth - (gap * 2);
-
-        ImGui.BeginGroup();
-        ImGui.PushTextWrapPos(startX + textWidth);
-        ImGui.TextColored(Theme.Text, label);
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
-        ImGui.TextWrapped(help);
-        ImGui.PopStyleColor();
-        ImGui.PopTextWrapPos();
-        ImGui.EndGroup();
-
-        Widgets.SameLineRight(toggleWidth + gap);
-        var current = value;
-        var changed = Widgets.Toggle($"##{label}", ref current);
-        if (changed)
-        {
-            set(current);
-        }
-
-        ImGuiHelpers.ScaledDummy(4f);
-        return changed;
     }
 
     /// <summary>Plugins that work well alongside EstateKeeper, all from Dalamud's main plugin list.</summary>
