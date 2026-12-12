@@ -5,7 +5,7 @@
 .DESCRIPTION
   Uploads the zip as a GitHub Release asset on the plugin's own repository (-ReleaseRepo, using
   RELEASE_TOKEN), then updates the plugin's entry in pluginmaster.json on Renomaly-Plugins (using
-  GH_TOKEN) so Dalamud sees the new version and how many times it has been downloaded.
+  GH_TOKEN) so Dalamud sees the new version.
 
   -Channel stable  : everyone gets the build. Each stable version gets its own release, v<version>.
   -Channel testing : only people who opted in to testing versions get it. One rolling release,
@@ -77,33 +77,6 @@ Use-ReleaseToken {
     }
 }
 
-# Every download so far: all release zips on the plugin's repository, what the rolling testing release replaced,
-# and the zips from before releases moved there (on the plugin list's own repository).
-function Get-DownloadCount {
-    $fromReleases = Use-ReleaseToken {
-        $sum = 0
-        $page = 1
-        while ($true) {
-            $releases = @(gh api "repos/$ReleaseRepo/releases?per_page=100&page=$page" | ConvertFrom-Json)
-            foreach ($release in $releases) {
-                $sum += [long](($release.assets | Measure-Object download_count -Sum).Sum)
-                if ($release.body -match "$carriedMarker\s*(\d+)") { $sum += [long]$Matches[1] }
-            }
-            if ($releases.Count -lt 100) { break }
-            $page++
-        }
-        $sum
-    }
-    $legacy = 0
-    gh release view $tag --repo $Repo *> $null
-    if ($LASTEXITCODE -eq 0) {
-        $old = gh api "repos/$Repo/releases/tags/$tag" | ConvertFrom-Json
-        $legacy = [long](($old.assets | Measure-Object download_count -Sum).Sum)
-    }
-    return [long]$fromReleases + $legacy
-}
-$downloads = Get-DownloadCount
-Write-Host "$name has been downloaded $downloads times"
 
 # 1. pluginmaster.json gets this plugin's entry, replacing the old one and keeping the others.
 $work = Join-Path ([IO.Path]::GetTempPath()) 'plugin-repo'
@@ -156,7 +129,8 @@ try {
             $entry['DownloadLinkTesting'] = $download
         }
         if ($Icon) { $entry['IconUrl'] = "https://raw.githubusercontent.com/$Repo/main/icons/$tag.png" }
-        $entry['DownloadCount'] = $downloads
+        # No download count (Renomaly, 2026-12-12): every update and testing build counted, so it misled.
+        $entry.Remove('DownloadCount')
         $entry['LastUpdate'] = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 
         $all = @($entries) + [pscustomobject]$entry | Sort-Object InternalName
