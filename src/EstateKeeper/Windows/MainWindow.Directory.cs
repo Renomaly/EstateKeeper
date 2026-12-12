@@ -250,11 +250,6 @@ internal sealed partial class MainWindow
                     StartEditing(house, compact);
                 }
 
-                if (ImGui.MenuItem("Copy address"))
-                {
-                    CopyAddress(house.District, house.Ward, house.Plot);
-                }
-
                 if (ImGui.MenuItem("Show on map"))
                 {
                     PlotMap.Open(house.District, house.Plot);
@@ -297,6 +292,13 @@ internal sealed partial class MainWindow
         draw.AddText(new Vector2(textX, y2), ImGui.GetColorU32(Theme.Muted), address);
         draw.PopClipRect();
 
+        // Clicking the address copies it, as on plot cards (Renomaly, 2026-12-12).
+        var addressWidth = Math.Min(ImGui.CalcTextSize(address).X, Math.Max(1, noteX - (8 * scale) - textX));
+        ImGui.SetCursorScreenPos(new Vector2(textX, y2));
+        ImGui.InvisibleButton($"##dir-copy-{house.Id}", new Vector2(addressWidth, line));
+        var addressHovered = ImGui.IsItemHovered();
+        CopyAddressOnClick(house.District, house.Ward, house.Plot);
+
         // Middle: the short note.
         if (!compact && house.Note.Length > 0)
         {
@@ -305,7 +307,7 @@ internal sealed partial class MainWindow
             draw.PopClipRect();
         }
 
-        if (compact && house.Note.Length > 0 && ImGui.IsMouseHoveringRect(start, new Vector2(right, start.Y + height)) && ImGui.IsWindowHovered())
+        if (compact && !addressHovered && house.Note.Length > 0 && ImGui.IsMouseHoveringRect(start, new Vector2(right, start.Y + height)) && ImGui.IsWindowHovered())
         {
             Widgets.Tooltip(house.Note);
         }
@@ -362,13 +364,6 @@ internal sealed partial class MainWindow
         if (ImGui.InputTextWithHint("Name", "Lyra's house", ref name, 60))
         {
             draft.Name = name;
-        }
-
-        var group = (int)draft.Group;
-        ImGui.SetNextItemWidth(field);
-        if (Choice("Group", ref group, ["Friend", "Free Company", "Place"]))
-        {
-            draft.Group = (DirectoryGroup)group;
         }
 
         var note = draft.Note;
