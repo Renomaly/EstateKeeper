@@ -298,6 +298,7 @@ internal sealed partial class MainWindow
             }
         }
 
+        DrawDirectoryEditor(compact: true);
         var rule = ImGui.GetCursorScreenPos();
         ImGui.GetWindowDrawList().AddLine(rule, rule + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
         ImGuiHelpers.ScaledDummy(4f);
