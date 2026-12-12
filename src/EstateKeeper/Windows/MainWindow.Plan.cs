@@ -100,8 +100,8 @@ internal sealed partial class MainWindow
         }
 
         // Candidates: lottery plots in their entry phase with a known count.
-        // Plots the player checked and crossed on a must-have are left out (and listed below the plan); every must-have
-        // ticked lifts a plot to at least "Would like". Must-haves not checked yet change nothing.
+        // Plots the player checked and crossed on a must-have are left out (and listed below the plan), unless rated
+        // Favourite: the rating always wins. Must-haves not checked yet change nothing, and ticks never change weights.
         var eligible = plugin.Store.Data.LiveWorlds
             .SelectMany(w => w.Plots)
             .Where(p => p.IsLottery && p.Phase is LottoPhase.Entry or LottoPhase.Unknown && p.Entries is not null && HousingGoals.Wants(goal, p))
@@ -109,14 +109,14 @@ internal sealed partial class MainWindow
             .ToList();
         var skipped = eligible
             .Select(p => (Plot: p, Must: MustHavesOf(p.World, p.District, p.Ward, p.Plot)))
-            .Where(x => x.Must.IsMissing)
+            .Where(x => RuledOut(x.Plot.World, x.Plot.District, x.Plot.Ward, x.Plot.Plot))
             .ToList();
         var candidates = eligible
             .Where(p => !skipped.Any(x => ReferenceEquals(x.Plot, p)))
             .Select(p => new PlanCandidate(
                 p,
                 projection.ProjectLive(p, p.Entries!.Value, state.Cycle, now)?.Likely ?? Math.Max(1, p.Entries!.Value),
-                Core.Watchlist.ViewingChecklist.PlannerWeight(plugin.Store.Watchlist.Find(p.World, ToPlacard(p)), Checklist)))
+                Core.Watchlist.WatchedPlot.WeightOf(plugin.Store.Watchlist.Find(p.World, ToPlacard(p))?.Want ?? Core.Watchlist.PlotWant.Normal)))
             .ToList();
 
         ImGuiHelpers.ScaledDummy(4f);
@@ -170,6 +170,17 @@ internal sealed partial class MainWindow
             ImGui.PushTextWrapPos();
             ImGui.TextColored(Theme.Results, warning);
             ImGui.PopTextWrapPos();
+        }
+
+        foreach (var kept in eligible.Where(p => !skipped.Any(x => ReferenceEquals(x.Plot, p))))
+        {
+            var keptMust = MustHavesOf(kept.World, kept.District, kept.Ward, kept.Plot);
+            if (keptMust.IsMissing && plan.Entries.Any(e => ReferenceEquals(e.Plot, kept)))
+            {
+                ImGui.PushTextWrapPos();
+                ImGui.TextColored(Theme.Faint, $"Ward {kept.Ward} · Plot {kept.Plot} has no {string.Join(", ", keptMust.Missing.Select(c => c.Name.ToLowerInvariant()))}, but it's your favourite, so it stays in.");
+                ImGui.PopTextWrapPos();
+            }
         }
 
         foreach (var (plot, must) in skipped)

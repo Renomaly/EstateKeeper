@@ -942,7 +942,7 @@ internal sealed partial class MainWindow
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             Widgets.Tooltip(on
-                ? "A must-have. Plots you've checked and crossed on it are ranked lower, left out of the entry planner and skip favourable alerts."
+                ? "A must-have. Plots you've checked and crossed on it are ranked lower, left out of the entry planner and skip favourable alerts, unless you rated them Favourite: your rating always wins."
                 : "Make this a must-have. Only plots you've actually checked are affected.");
         }
 
@@ -977,6 +977,10 @@ internal sealed partial class MainWindow
             ? $"{(left == 1 ? "1 must-have" : $"{left} must-haves")} not checked yet: {string.Join(", ", must.Unchecked.Select(c => c.Name))}"
             : $"{must.Met.Count} of {must.Total} must-haves checked", Theme.Faint);
     }
+
+    /// <summary>Whether a must-have rules the plot out (checked, crossed, and not a favourite).</summary>
+    private bool RuledOut(string world, Core.Housing.ResidentialDistrict district, int ward, int plot) =>
+        ViewingChecklist.RuledOut(plugin.Store.Watchlist.All.FirstOrDefault(p => p.IsAt(world, district, ward, plot)), Checklist);
 
     /// <summary>Where a plot stands on the player's must-haves.</summary>
     private MustHaveStatus MustHavesOf(string world, Core.Housing.ResidentialDistrict district, int ward, int plot) =>
@@ -1040,6 +1044,10 @@ internal sealed partial class MainWindow
             {
                 ImGui.SameLine();
                 BestPill();
+                if (ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip("The best checklist here: every must-have ticked and the most ticks. It only compares checklists; your own rating is separate and always wins.");
+                }
             }
         }
 

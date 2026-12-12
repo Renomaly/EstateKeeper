@@ -26,7 +26,7 @@ public enum PlotTagKind
     /// <summary>The entry count is stale.</summary>
     OutdatedReport,
 
-    /// <summary>The player checked the plot and crossed one of their must-haves (shown after Entry submitted).</summary>
+    /// <summary>The player checked the plot and crossed one of their must-haves (after Dream plot: the rating wins).</summary>
     MissingMustHave,
 }
 
@@ -54,14 +54,14 @@ public static class PlotTags
             return new(PlotTagKind.EntrySubmitted, "Entry submitted", "You already have an active lottery entry.", OpportunityTone.Good);
         }
 
-        if (missingMustHave is not null)
-        {
-            return new(PlotTagKind.MissingMustHave, "Missing a must-have", $"You checked this plot and it doesn't have: {missingMustHave}.", OpportunityTone.Caution);
-        }
-
         if (favourite)
         {
             return new(PlotTagKind.DreamPlot, "Dream plot", "A favourite on your watchlist.", OpportunityTone.Neutral);
+        }
+
+        if (missingMustHave is not null)
+        {
+            return new(PlotTagKind.MissingMustHave, "Missing a must-have", $"You checked this plot and it doesn't have: {missingMustHave}.", OpportunityTone.Caution);
         }
 
         if (o.Goals.Count > 0 && o.Budget.Fits != false)

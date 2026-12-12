@@ -123,7 +123,7 @@ internal sealed partial class MainWindow
                     matching.Where(o => (showUnbuyable || o.Eligibility.Status != EligibilityStatus.Ineligible) && (filter.Sort != PlotSort.BestOddsInBudget || o.Budget.Fits != false)),
                     filter.Sort)
                 // Plots the player checked and crossed on a must-have go below the rest (not when sorted by location).
-                .OrderBy(o => filter.Sort != PlotSort.Location && MustHavesOf(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot).IsMissing ? 1 : 0)
+                .OrderBy(o => filter.Sort != PlotSort.Location && RuledOut(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot) ? 1 : 0)
                 .ToList();
         }
 

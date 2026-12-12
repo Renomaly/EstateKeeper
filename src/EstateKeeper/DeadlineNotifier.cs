@@ -164,10 +164,10 @@ internal sealed class DeadlineNotifier
         // Plots the player checked and crossed on a must-have get no favourable or better-match alerts.
         var checklist = store.Data.ViewingChecklist ?? [];
         bool Missing(Core.Live.LivePlot? plot) => plot is not null
-            && Core.Watchlist.ViewingChecklist.MustHaves(watched.FirstOrDefault(w => w.IsAt(plot.World, plot.District, plot.Ward, plot.Plot)), checklist).IsMissing;
+            && Core.Watchlist.ViewingChecklist.RuledOut(watched.FirstOrDefault(w => w.IsAt(plot.World, plot.District, plot.Ward, plot.Plot)), checklist);
         found = found.Where(a => a.Kind switch
         {
-            OpportunityAlertKind.Favourable => !watched.Any(w => w.Id == a.WatchId && Core.Watchlist.ViewingChecklist.MustHaves(w, checklist).IsMissing),
+            OpportunityAlertKind.Favourable => !watched.Any(w => w.Id == a.WatchId && Core.Watchlist.ViewingChecklist.RuledOut(w, checklist)),
             OpportunityAlertKind.BetterMatch => !Missing(a.Better?.Plot),
             _ => true,
         }).ToList();

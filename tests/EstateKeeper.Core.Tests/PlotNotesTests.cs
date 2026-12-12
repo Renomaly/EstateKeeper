@@ -98,18 +98,21 @@ public class PlotNotesTests
         Assert.False(none.IsMissing);
         Assert.False(none.AnyChecked);
         Assert.Equal(2, none.Unchecked.Count);
-        Assert.Equal(0.5, ViewingChecklist.PlannerWeight(plot, checklist));
 
         plot.Cycle(checklist[0].Id);
         plot.Cycle(checklist[1].Id);
         var met = ViewingChecklist.MustHaves(plot, checklist);
         Assert.True(met.AllMet);
-        Assert.Equal(1.0, ViewingChecklist.PlannerWeight(plot, checklist));
 
         plot.Cycle(checklist[1].Id);
         var missing = ViewingChecklist.MustHaves(plot, checklist);
         Assert.True(missing.IsMissing);
         Assert.Equal("Near friends / FC", missing.Missing[0].Name);
+        Assert.True(ViewingChecklist.RuledOut(plot, checklist));
+
+        // The player's own rating wins: a favourite is never ruled out by the checklist.
+        plot.Want = PlotWant.Favourite;
+        Assert.False(ViewingChecklist.RuledOut(plot, checklist));
     }
 
     [Fact]

@@ -253,7 +253,7 @@ internal sealed partial class MainWindow
         var hasHouseGoal = plugin.Store.Data.Budgets.Any(g => g.IsHouse && g.IsActive);
         var best = BestOpportunity.Pick(
             plugin.Configuration.WatchedWorlds.Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(w => OpportunitiesOf(w, now))
-                .Where(o => !MustHavesOf(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot).IsMissing),
+                .Where(o => !RuledOut(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot)),
             hasHouseGoal);
         var line = ImGui.GetTextLineHeightWithSpacing();
         AutoCard("##dash-opportunity", Theme.Surface, () =>
