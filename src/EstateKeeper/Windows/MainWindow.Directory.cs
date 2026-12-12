@@ -100,7 +100,9 @@ internal sealed partial class MainWindow
         var toggleWidth = ImGui.GetFrameHeight() * 0.8f * 1.8f;
         var groupWidth = 140 * scale;
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var buttonWidth = ImGui.CalcTextSize(buttonLabel).X + spacing + toggleWidth;
+        const string dutyLabel = "Hide in duties";
+        var buttonWidth = ImGui.CalcTextSize(buttonLabel).X + spacing + toggleWidth
+            + (plugin.Configuration.DirectoryButton ? (spacing * 2) + ImGui.CalcTextSize(dutyLabel).X + spacing + toggleWidth : 0);
         ImGui.SetNextItemWidth(Math.Max(120 * scale, ImGui.GetContentRegionAvail().X - groupWidth - buttonWidth - (spacing * 3)));
         ImGui.InputTextWithHint("##directory-search", "Search names, notes or addresses", ref directorySearch, 80);
         ImGui.SameLine();
@@ -128,6 +130,33 @@ internal sealed partial class MainWindow
         {
             Widgets.Tooltip(hint);
         }
+
+        if (plugin.Configuration.DirectoryButton)
+        {
+            const string dutyHint = "Hide the floating button in duties and combat. It always hides during cutscenes.";
+            ImGui.SameLine(0, spacing * 2);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Muted, dutyLabel);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(dutyHint);
+            }
+
+            ImGui.SameLine();
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetFrameHeight() - (ImGui.GetFrameHeight() * 0.8f)) / 2));
+            var hideInDuty = plugin.Configuration.DirectoryButtonHideInDuty;
+            if (Widgets.Toggle("##directory-button-duty", ref hideInDuty))
+            {
+                plugin.Configuration.DirectoryButtonHideInDuty = hideInDuty;
+                plugin.SaveConfiguration();
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(dutyHint);
+            }
+        }
+
         ImGuiHelpers.ScaledDummy(4f);
         if (SavedHouses.Count == 0)
         {
