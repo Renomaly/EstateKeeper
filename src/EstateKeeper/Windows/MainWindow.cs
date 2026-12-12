@@ -67,7 +67,8 @@ internal sealed partial class MainWindow : Window
     {
         // Was Settings in front of this window before the click? The gear then closes it, otherwise brings it forward
         // (Renomaly, 2026-12-12). Latched while the mouse is down, because the click itself focuses this window.
-        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        // The release frame counts as part of the click too: the button fires then, after this window took focus.
+        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left) && !ImGui.IsMouseReleased(ImGuiMouseButton.Left))
         {
             settingsOnTop = plugin.ConfigLastFocusedFrame > mainFocusedFrame;
         }
