@@ -223,7 +223,6 @@ internal sealed partial class ConfigWindow : Window
         Widgets.Eyebrow("Directory button");
         var changed = Setting("Show the Directory button on screen", "A small button you can drag anywhere. Click it for the Directory without opening EstateKeeper.",
             Config.DirectoryButton, v => Config.DirectoryButton = v);
-        Widgets.Hint("Lock and reset its position from the buttons at the top of the Directory it opens.");
         if (changed)
         {
             plugin.SaveConfiguration();
