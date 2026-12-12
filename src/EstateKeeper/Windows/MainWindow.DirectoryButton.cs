@@ -304,7 +304,8 @@ internal sealed partial class MainWindow
         ImGui.GetWindowDrawList().AddLine(rule, rule + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
         ImGuiHelpers.ScaledDummy(4f);
         const string open = "Open full Address Book ›";
-        Widgets.SameLineRight(ImGui.CalcTextSize(open).X);
+        var openWidth = ImGui.CalcTextSize(open).X;
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + System.Math.Max(0f, (ImGui.GetContentRegionAvail().X - openWidth) / 2f));
         ImGui.TextColored(Theme.Accent, open);
         if (ImGui.IsItemHovered())
         {
