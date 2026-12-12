@@ -6,7 +6,7 @@ A Dalamud plugin for Final Fantasy XIV that manages the housing ownership and lo
 
 Plot availability comes from [PaissaDB](https://github.com/zhudotexe/FFXIV_PaissaDB), the service behind PaissaHouse. EstateKeeper reads it; it does not duplicate PaissaHouse's crowdsourcing.
 
-> **EstateKeeper never updates PaissaDB.** EstateKeeper does not report anything to PaissaDB. When you open a placard or walk through a ward with EstateKeeper, it reads what's on screen for you and sends nothing: no entry counts, no plots, nothing about you. It never uploads anything at all; it only downloads the public plot list, the same list everyone gets. Entry counts are reported only by players who install the separate PaissaHouse plugin. If you want to help keep counts up to date, that's the plugin to install; EstateKeeper won't do it for you.
+> **EstateKeeper never updates PaissaDB.** It reads placards and wards for you only, and never uploads anything. It just downloads the public plot list. Entry counts come from players using the separate PaissaHouse plugin, so install that if you want to help keep them up to date.
 
 Status: in development. Stable is Release 11. Anything marked *(testing)* is in the Dalamud testing channel only.
 
@@ -85,7 +85,7 @@ On the way next:
 
 ## Data and privacy
 
-EstateKeeper does not report anything to PaissaDB. When you open a placard or walk through a ward with EstateKeeper, it reads what's on screen for you and sends nothing: no entry counts, no plots, nothing about you. It never uploads anything at all; it only downloads the public plot list, the same list everyone gets. Entry counts are reported only by players who install the separate PaissaHouse plugin. If you want to help keep counts up to date, that's the plugin to install; EstateKeeper won't do it for you.
+EstateKeeper never updates PaissaDB. It reads placards and wards for you only, and never uploads anything. It just downloads the public plot list. Entry counts come from players using the separate PaissaHouse plugin, so install that if you want to help keep them up to date.
 
 Settings and tracked data stay on your computer, in Dalamud's plugin config folder (`estate-data.json`, with lottery history in `lottery-history.json`).
 
