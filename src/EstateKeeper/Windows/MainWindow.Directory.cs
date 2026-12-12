@@ -28,6 +28,19 @@ internal sealed partial class MainWindow
     private bool openEditor;
     private bool editorCompact;
 
+    // The note being written in place on a row.
+    private static readonly Vector4 NoteColour = new(0.79f, 0.73f, 0.54f, 1f);
+    private Guid? noteEditing;
+    private string noteDraft = string.Empty;
+    private bool noteFocus;
+
+    private void StartNote(DirectoryHouse house)
+    {
+        noteEditing = house.Id;
+        noteDraft = house.Note;
+        noteFocus = true;
+    }
+
     private List<DirectoryHouse> SavedHouses => plugin.Store.Data.Directory;
 
     private void DrawEstatesPages(DateTimeOffset now)
@@ -174,7 +187,12 @@ internal sealed partial class MainWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
         var line = ImGui.GetTextLineHeight();
-        var height = (line * 2) + (6 * scale);
+        // Two lines (name, address), plus the note as a third line when there is one or it's being written
+        // (Renomaly chose this layout, 2026-12-12).
+        var editingNote = noteEditing == house.Id;
+        var twoLines = (line * 2) + (6 * scale);
+        var noteHeight = editingNote ? ImGui.GetFrameHeight() + (2 * scale) : house.Note.Length > 0 ? line + (2 * scale) : 0;
+        var height = twoLines + noteHeight;
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
         var removed = false;
@@ -184,7 +202,7 @@ internal sealed partial class MainWindow
         var travelWidth = compact ? frame : ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.MapMarkerAlt, "Travel");
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var actionsWidth = travelWidth + frame + spacing;
-        var buttonsY = start.Y + ((height - frame) / 2);
+        var buttonsY = start.Y + ((twoLines - frame) / 2);
         ImGui.SetCursorScreenPos(new Vector2(start.X + width - actionsWidth, buttonsY));
         var lifestream = LifestreamTravel.IsAvailable;
         using (ImRaii.Disabled(!lifestream))
@@ -227,7 +245,7 @@ internal sealed partial class MainWindow
                     plugin.Store.Save();
                 }
 
-                if (ImGui.MenuItem("Rename or edit"))
+                if (ImGui.MenuItem("Rename"))
                 {
                     StartEditing(house, compact);
                 }
@@ -248,8 +266,8 @@ internal sealed partial class MainWindow
         // Left: district icon, name + tag over the address.
         var textX = start.X + (24 * scale) + (8 * scale);
         var right = start.X + width - actionsWidth - (12 * scale);
-        var noteX = compact ? right : start.X + (width * 0.5f);
-        ImGui.SetCursorScreenPos(new Vector2(start.X, start.Y + ((height - (24 * scale)) / 2)));
+        var noteX = right;
+        ImGui.SetCursorScreenPos(new Vector2(start.X, start.Y + ((twoLines - (24 * scale)) / 2)));
         Widgets.DistrictIcon(house.District);
         var draw = ImGui.GetWindowDrawList();
         draw.PushClipRect(new Vector2(textX, start.Y), new Vector2(noteX - (8 * scale), start.Y + height), true);
@@ -278,20 +296,72 @@ internal sealed partial class MainWindow
         var addressWidth = Math.Min(ImGui.CalcTextSize(address).X, Math.Max(1, noteX - (8 * scale) - textX));
         ImGui.SetCursorScreenPos(new Vector2(textX, y2));
         ImGui.InvisibleButton($"##dir-copy-{house.Id}", new Vector2(addressWidth, line));
-        var addressHovered = ImGui.IsItemHovered();
         CopyAddressOnClick(house.District, house.Ward, house.Plot);
 
-        // Middle: the short note.
-        if (!compact && house.Note.Length > 0)
+        // The note: a third line, click it to edit in place. With no note, "+ Add a note" shows beside the address on hover.
+        var y3 = y2 + line + (2 * scale);
+        if (editingNote)
         {
-            draw.PushClipRect(new Vector2(noteX, start.Y), new Vector2(right, start.Y + height), true);
-            draw.AddText(new Vector2(noteX, start.Y + ((height - line) / 2)), ImGui.GetColorU32(Theme.Muted), house.Note);
-            draw.PopClipRect();
-        }
+            ImGui.SetCursorScreenPos(new Vector2(textX, y3));
+            ImGui.SetNextItemWidth(Math.Max(80 * scale, right - textX));
+            if (noteFocus)
+            {
+                ImGui.SetKeyboardFocusHere();
+                noteFocus = false;
+            }
 
-        if (compact && !addressHovered && house.Note.Length > 0 && ImGui.IsMouseHoveringRect(start, new Vector2(right, start.Y + height)) && ImGui.IsWindowHovered())
+            var done = ImGui.InputTextWithHint($"##dir-note-{house.Id}", "Open Fri 9pm, ask for Mira", ref noteDraft, 120, ImGuiInputTextFlags.EnterReturnsTrue);
+            var cancel = ImGui.IsItemActive() && ImGui.IsKeyPressed(ImGuiKey.Escape);
+            if (cancel)
+            {
+                noteEditing = null;
+            }
+            else if (done || ImGui.IsItemDeactivated())
+            {
+                house.Note = noteDraft.Trim();
+                noteEditing = null;
+                plugin.Store.Save();
+            }
+        }
+        else if (house.Note.Length > 0)
         {
-            Widgets.Tooltip(house.Note);
+            draw.PushClipRect(new Vector2(textX, y3), new Vector2(right, y3 + line), true);
+            draw.AddText(new Vector2(textX, y3), ImGui.GetColorU32(NoteColour), house.Note);
+            draw.PopClipRect();
+            ImGui.SetCursorScreenPos(new Vector2(textX, y3));
+            ImGui.InvisibleButton($"##dir-note-edit-{house.Id}", new Vector2(Math.Max(1, Math.Min(ImGui.CalcTextSize(house.Note).X, right - textX)), line));
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.TextInput);
+                Widgets.Tooltip("Click to edit the note");
+            }
+
+            if (ImGui.IsItemClicked())
+            {
+                StartNote(house);
+            }
+        }
+        else if (ImGui.IsMouseHoveringRect(start, start + new Vector2(width, height)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows))
+        {
+            const string add = "+ Add a note";
+            var addX = textX + addressWidth + (10 * scale);
+            var addWidth = ImGui.CalcTextSize(add).X;
+            if (addX + addWidth < right)
+            {
+                ImGui.SetCursorScreenPos(new Vector2(addX, y2));
+                ImGui.InvisibleButton($"##dir-note-add-{house.Id}", new Vector2(addWidth, line));
+                var addHovered = ImGui.IsItemHovered();
+                draw.AddText(new Vector2(addX, y2), ImGui.GetColorU32(addHovered ? Theme.Accent : Theme.Faint), add);
+                if (addHovered)
+                {
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                }
+
+                if (ImGui.IsItemClicked())
+                {
+                    StartNote(house);
+                }
+            }
         }
 
         ImGui.SetCursorScreenPos(start);
@@ -337,7 +407,7 @@ internal sealed partial class MainWindow
 
         var scale = ImGuiHelpers.GlobalScale;
         var field = 220 * scale;
-        ImGui.TextColored(Theme.Text, "Rename or edit");
+        ImGui.TextColored(Theme.Text, "Rename");
         ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(draft.District)}, Ward {draft.Ward}, Plot {draft.Plot} · {draft.World}");
         ImGuiHelpers.ScaledDummy(2f);
 
@@ -346,13 +416,6 @@ internal sealed partial class MainWindow
         if (ImGui.InputTextWithHint("Name", "Lyra's house", ref name, 60))
         {
             draft.Name = name;
-        }
-
-        var note = draft.Note;
-        ImGui.SetNextItemWidth(field);
-        if (ImGui.InputTextWithHint("Note", "Open Fri 9pm", ref note, 80))
-        {
-            draft.Note = note;
         }
 
         ImGuiHelpers.ScaledDummy(4f);
@@ -364,7 +427,6 @@ internal sealed partial class MainWindow
                 if (ImGui.Button("Save") && valid)
                 {
                     draft.Name = draft.Name.Trim();
-                    draft.Note = draft.Note.Trim();
                     var index = SavedHouses.FindIndex(h => h.Id == draft.Id);
                     if (index >= 0)
                     {
