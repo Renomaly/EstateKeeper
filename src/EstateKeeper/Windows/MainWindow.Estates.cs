@@ -47,6 +47,8 @@ internal sealed partial class MainWindow
 
     private void DrawEstates() => DrawEstatesPages(DateTimeOffset.UtcNow);
 
+    private bool plotsShown;
+
     private void DrawPlots()
     {
         var now = DateTimeOffset.UtcNow;
@@ -54,6 +56,15 @@ internal sealed partial class MainWindow
         // Finding plots and keeping track of the ones you like are separate jobs, so each has its own page.
         var open = plugin.Configuration.WatchedWorlds.Sum(w => plugin.Store.LiveWorld(w)?.Plots.Count ?? 0);
         var watched = plugin.Store.Watchlist.All.Count;
+        // The first time the Plots tab shows in a session it opens on Browse (Renomaly, 2026-12-12), unless something
+        // asked for a particular page.
+        if (!plotsShown)
+        {
+            plotsShown = true;
+            pendingPlotsSection ??= 0;
+            plotsSection = pendingPlotsSection.Value;
+        }
+
         var section = plotsSection;
         using (var bar = ImRaii.TabBar("##plots-sections"))
         {
