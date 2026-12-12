@@ -111,8 +111,12 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Faint, "Plot");
             ImGui.SetCursorScreenPos(new Vector2(start.X + layout.EntriesX, start.Y));
             ImGui.TextColored(Theme.Faint, "Entries");
-            ImGui.SetCursorScreenPos(new Vector2(start.X + layout.CloseX, start.Y));
-            ImGui.TextColored(Theme.Faint, "At close");
+            if (layout.ShowClose)
+            {
+                ImGui.SetCursorScreenPos(new Vector2(start.X + layout.CloseX, start.Y));
+                ImGui.TextColored(Theme.Faint, "At close");
+            }
+
             ImGui.SetCursorScreenPos(new Vector2(start.X + layout.ChanceRight - ImGui.CalcTextSize("Chance").X, start.Y));
             ImGui.TextColored(Theme.Faint, "Chance");
             ImGui.SetCursorScreenPos(new Vector2(start.X + layout.RatingX + ((layout.RatingWidth - ImGui.CalcTextSize("Your rating").X) / 2), start.Y));
@@ -162,8 +166,10 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Where each Watchlist column sits, from the row's left edge.</summary>
-    private sealed record WatchColumns(float TextX, float EntriesX, float CloseX, float ChanceRight, float RatingX, float RatingWidth, float MenuX)
+    private sealed record WatchColumns(float TextX, float EntriesX, float CloseX, float ChanceRight, float RatingX, float RatingWidth, float MenuX, bool ShowClose)
     {
+        // Narrow windows (Renomaly, 2026-12-12): columns first shrink to fixed widths, then "At close" drops out, so the
+        // plot column keeps room; anything still too long is clipped at the Entries column.
         public static WatchColumns For(float width, float scale)
         {
             var menu = ImGui.GetFrameHeight();
@@ -172,10 +178,26 @@ internal sealed partial class MainWindow
             var menuX = width - menu;
             var ratingX = menuX - gap - rating;
             var chanceRight = ratingX - gap;
+            var textX = (6 * scale) + (ImGui.GetTextLineHeight() * 1.15f) + (10 * scale);
+            var plotNeeds = 250 * scale;
+
             var closeX = chanceRight - (width * 0.13f) - (width * 0.11f);
             var entriesX = closeX - (width * 0.15f);
-            var textX = (6 * scale) + (ImGui.GetTextLineHeight() * 1.15f) + (10 * scale);
-            return new WatchColumns(textX, entriesX, closeX, chanceRight, ratingX, rating, menuX);
+            if (entriesX - textX >= plotNeeds)
+            {
+                return new WatchColumns(textX, entriesX, closeX, chanceRight, ratingX, rating, menuX, true);
+            }
+
+            var chanceLeft = chanceRight - (100 * scale);
+            closeX = chanceLeft - (80 * scale);
+            entriesX = closeX - (90 * scale);
+            if (entriesX - textX >= plotNeeds)
+            {
+                return new WatchColumns(textX, entriesX, closeX, chanceRight, ratingX, rating, menuX, true);
+            }
+
+            entriesX = chanceLeft - (90 * scale);
+            return new WatchColumns(textX, entriesX, chanceLeft, chanceRight, ratingX, rating, menuX, false);
         }
     }
 
@@ -249,7 +271,8 @@ internal sealed partial class MainWindow
         var y2 = y1 + line;
         var midY = start.Y + ((twoLines - line) / 2);
 
-        // Plot.
+        // Plot. Clipped at the Entries column, so a long tag or sub line never runs into the numbers.
+        ImGui.PushClipRect(start, new Vector2(start.X + cols.EntriesX - (8 * scale), start.Y + height), true);
         ImGui.SetCursorScreenPos(new Vector2(start.X + (6 * scale), midY));
         Widgets.DistrictIcon(plot.District);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TextX, y1));
@@ -288,6 +311,8 @@ internal sealed partial class MainWindow
             Widgets.DrawBuyerIcons(new Vector2(subEnd + (7 * ImGuiHelpers.GlobalScale), y2), live.AllowsPersonal, live.AllowsFreeCompany, Theme.Muted);
             subEnd += (7 * scale) + (line * 2.2f);
         }
+
+        ImGui.PopClipRect();
 
         // The first photo, small, with how many there are, at the right of the plot column.
         var plotRight = start.X + cols.EntriesX - (8 * scale);
@@ -380,11 +405,14 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Faint, "Not scanned yet");
             }
 
-            // Expected at close.
-            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.CloseX, cy1));
-            ImGui.TextColored(Theme.Faint, outlook is { Count.EntriesOpen: true } ? "Expected" : "Final");
-            ImGui.SetCursorScreenPos(new Vector2(start.X + cols.CloseX, cy2));
-            ImGui.TextColored(Theme.Text, outlook is { Count.EntriesOpen: true, ExpectedTotal: not null } ? outlook.ProjectedText : outlook?.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—");
+            // Expected at close (dropped in narrow windows).
+            if (cols.ShowClose)
+            {
+                ImGui.SetCursorScreenPos(new Vector2(start.X + cols.CloseX, cy1));
+                ImGui.TextColored(Theme.Faint, outlook is { Count.EntriesOpen: true } ? "Expected" : "Final");
+                ImGui.SetCursorScreenPos(new Vector2(start.X + cols.CloseX, cy2));
+                ImGui.TextColored(Theme.Text, outlook is { Count.EntriesOpen: true, ExpectedTotal: not null } ? outlook.ProjectedText : outlook?.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—");
+            }
 
             // Chance over the likely range.
             var open = outlook is { Count.EntriesOpen: true };
