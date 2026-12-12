@@ -95,13 +95,39 @@ internal sealed partial class MainWindow
             plugin.Store.Save();
         }
 
+        // The floating button's switch lives here, by the list it opens (Renomaly, 2026-12-12), not in Settings.
+        const string buttonLabel = "Floating button";
+        var toggleWidth = ImGui.GetFrameHeight() * 0.8f * 1.8f;
         var groupWidth = 140 * scale;
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        ImGui.SetNextItemWidth(Math.Max(120 * scale, ImGui.GetContentRegionAvail().X - groupWidth - spacing));
+        var buttonWidth = ImGui.CalcTextSize(buttonLabel).X + spacing + toggleWidth;
+        ImGui.SetNextItemWidth(Math.Max(120 * scale, ImGui.GetContentRegionAvail().X - groupWidth - buttonWidth - (spacing * 3)));
         ImGui.InputTextWithHint("##directory-search", "Search names, notes or addresses", ref directorySearch, 80);
         ImGui.SameLine();
         ImGui.SetNextItemWidth(groupWidth);
         Choice("##directory-group", ref directoryGroup, ["All groups", "Friends", "Free Companies", "Places"]);
+        ImGui.SameLine(0, spacing * 2);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, buttonLabel);
+        var hint = "A small button you can drag anywhere on screen. Click it for the Address Book without opening EstateKeeper.";
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(hint);
+        }
+
+        ImGui.SameLine();
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetFrameHeight() - (ImGui.GetFrameHeight() * 0.8f)) / 2));
+        var buttonOn = plugin.Configuration.DirectoryButton;
+        if (Widgets.Toggle("##directory-button-toggle", ref buttonOn))
+        {
+            plugin.Configuration.DirectoryButton = buttonOn;
+            plugin.SaveConfiguration();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(hint);
+        }
         ImGuiHelpers.ScaledDummy(4f);
         if (SavedHouses.Count == 0)
         {
