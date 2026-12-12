@@ -218,6 +218,118 @@ internal sealed partial class ConfigWindow : Window
         }
     }
 
+    /// <summary>One line of tick-chips under an optional label; chips wrap onto the next line when they don't fit.</summary>
+    private static bool ChipLine(string? label, (string Text, string Tip, bool Value, Action<bool> Set)[] chips)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var gap = 6 * scale;
+        var indent = ImGui.GetCursorPosX() + (label is null ? 0 : 88 * scale);
+        if (label is not null)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Muted, label);
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(indent);
+        }
+
+        var changed = false;
+        var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+        for (var i = 0; i < chips.Length; i++)
+        {
+            var (text, tip, value, set) = chips[i];
+            var width = ChipWidth(text);
+            if (i > 0)
+            {
+                ImGui.SameLine(0, gap);
+                if (ImGui.GetCursorPosX() + width > right)
+                {
+                    ImGui.NewLine();
+                    ImGui.SetCursorPosX(indent);
+                }
+            }
+
+            if (Chip($"{text}##chip-{label}-{i}", text, tip, value, width))
+            {
+                set(!value);
+                changed = true;
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+        return changed;
+    }
+
+    private static float ChipWidth(string text)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        float check;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            check = ImGui.CalcTextSize(FontAwesomeIcon.Check.ToIconString()).X * 0.8f;
+        }
+
+        return ImGui.CalcTextSize(text).X + check + (26 * scale);
+    }
+
+    /// <summary>A rounded tick-chip: accent outline and a check when on. Returns true when clicked.</summary>
+    private static bool Chip(string id, string text, string tip, bool on, float width)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var height = ImGui.GetFrameHeight();
+        var at = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(id, new Vector2(width, height));
+        var hovered = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        var fill = on ? new Vector4(0.17f, 0.20f, 0.34f, 1f) : hovered ? Theme.Surface3 : Theme.Surface2;
+        draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(fill), height / 2);
+        draw.AddRect(at, at + new Vector2(width, height), ImGui.GetColorU32(on ? Theme.Accent : Theme.Border), height / 2, ImDrawFlags.None, 1f);
+        var x = at.X + (10 * scale);
+        var textY = at.Y + ((height - ImGui.GetTextLineHeight()) / 2);
+        var iconSize = ImGui.GetTextLineHeight() * 0.8f;
+        string icon = FontAwesomeIcon.Check.ToIconString();
+        float iconWidth;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            iconWidth = ImGui.CalcTextSize(icon).X * (iconSize / ImGui.GetFontSize());
+        }
+
+        if (on)
+        {
+            draw.AddText(UiBuilder.IconFont, iconSize, new Vector2(x, at.Y + ((height - iconSize) / 2)), ImGui.GetColorU32(Theme.Accent), icon);
+        }
+
+        draw.AddText(new Vector2(x + iconWidth + (6 * scale), textY), ImGui.GetColorU32(on ? Theme.Text : Theme.Muted), text);
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip(tip);
+        }
+
+        return clicked;
+    }
+
+    /// <summary>A one-line setting: label with its explanation on hover, switch on the right.</summary>
+    private static bool CompactSetting(string label, string help, bool value, Action<bool> set)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Text, label);
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(help);
+        }
+
+        Widgets.SameLineRight(ImGui.GetFrameHeight() * 0.8f * 1.8f);
+        var current = value;
+        var changed = Widgets.Toggle($"##{label}", ref current);
+        if (changed)
+        {
+            set(current);
+        }
+
+        return changed;
+    }
+
     private void DrawDirectorySettings()
     {
         Widgets.Eyebrow("Address Book button");
@@ -242,31 +354,42 @@ internal sealed partial class ConfigWindow : Window
                 {
                     if (tab)
                     {
-                        Widgets.Eyebrow("Lottery entry");
-                        changed |= Setting("Entry period begins", "When a new 5-day entry period opens.", Config.AlertEntryOpens, v => Config.AlertEntryOpens = v);
-                        changed |= Setting("24 hours before entries close", "A day's notice to place any remaining entries.", Config.AlertEntryCloseDay, v => Config.AlertEntryCloseDay = v);
-                        changed |= Setting("1 hour before entries close", "A last call before entries close.", Config.AlertEntryCloseHour, v => Config.AlertEntryCloseHour = v);
+                        // Timeline chips (Renomaly chose this layout, 2026-12-12): each phase is one line of tick-chips for
+                        // when to be reminded; each chip's sentence is its hover.
+                        Widgets.Eyebrow("Remind me");
+                        changed |= ChipLine("Entries",
+                        [
+                            ("Open", "When a new 5-day entry period opens.", Config.AlertEntryOpens, v => Config.AlertEntryOpens = v),
+                            ("24h before close", "A day's notice to place any remaining entries.", Config.AlertEntryCloseDay, v => Config.AlertEntryCloseDay = v),
+                            ("1h before close", "A last call before entries close.", Config.AlertEntryCloseHour, v => Config.AlertEntryCloseHour = v),
+                        ]);
+                        changed |= ChipLine("Results",
+                        [
+                            ("Open", "When results are in. With entries recorded, you get one per entry instead.", Config.AlertResultsOpen, v => Config.AlertResultsOpen = v),
+                            ("24h before close", "A day's notice before the results period ends.", Config.AlertResultsCloseDay, v => Config.AlertResultsCloseDay = v),
+                            ("1h before close", "A last call before the results period ends.", Config.AlertResultsCloseHour, v => Config.AlertResultsCloseHour = v),
+                        ]);
+                        changed |= ChipLine("Don't miss",
+                        [
+                            ("Unclaimed win", "A day and an hour before a won plot is forfeited, while it's still marked as won.", Config.AlertUnclaimedWin, v => Config.AlertUnclaimedWin = v),
+                            ("Uncollected refund", "A week and a day before a losing entry's refund expires.", Config.AlertUncollectedRefund, v => Config.AlertUncollectedRefund = v),
+                        ]);
 
                         ImGuiHelpers.ScaledDummy(4f);
-                        Widgets.Eyebrow("Lottery results");
-                        changed |= Setting("Results period begins", "When results are in. With entries recorded, you get one per entry instead.", Config.AlertResultsOpen, v => Config.AlertResultsOpen = v);
-                        changed |= Setting("24 hours before results close", "A day's notice before the results period ends.", Config.AlertResultsCloseDay, v => Config.AlertResultsCloseDay = v);
-                        changed |= Setting("1 hour before results close", "A last call before the results period ends.", Config.AlertResultsCloseHour, v => Config.AlertResultsCloseHour = v);
-                        changed |= Setting("Winning entry not claimed", "A day and an hour before a won plot is forfeited, while it's still marked as won.", Config.AlertUnclaimedWin, v => Config.AlertUnclaimedWin = v);
-                        changed |= Setting("Refund not collected", "A week and a day before a losing entry's refund expires.", Config.AlertUncollectedRefund, v => Config.AlertUncollectedRefund = v);
-
-                        ImGuiHelpers.ScaledDummy(4f);
-                        Widgets.Eyebrow("Watchlist opportunities (optional)");
-                        changed |= Setting("Watched plot opens", "When a plot on your watchlist starts taking lottery entries.", Config.AlertWatchedOpens, v => Config.AlertWatchedOpens = v);
-                        changed |= Setting("Competition changes", "When a watched plot's projected competition falls or rises a lot. Only from recent counts and confident predictions.", Config.AlertWatchedCompetition, v => Config.AlertWatchedCompetition = v);
-                        changed |= Setting("Favourable opportunity", "When a watched plot looks unusually favourable on the last day of entries, once counts mean something. Once per lottery.", Config.AlertWatchedFavourable, v => Config.AlertWatchedFavourable = v);
-                        changed |= Setting("Better match available", "When another open plot fits the same housing goal with clearly better odds. Once per lottery.", Config.AlertBetterMatch, v => Config.AlertBetterMatch = v);
-                        ImGui.TextColored(Theme.Faint, "To avoid spam: at most one alert per plot every 6 hours and a few per lottery.");
-                        changed |= Setting("Ask to watch plots", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
+                        Widgets.Eyebrow("Watchlist");
+                        changed |= ChipLine(null,
+                        [
+                            ("Plot opens", "When a plot on your watchlist starts taking lottery entries.", Config.AlertWatchedOpens, v => Config.AlertWatchedOpens = v),
+                            ("Competition changes", "When a watched plot's projected competition falls or rises a lot. Only from recent counts and confident predictions.", Config.AlertWatchedCompetition, v => Config.AlertWatchedCompetition = v),
+                            ("Favourable on the last day", "When a watched plot looks unusually favourable on the last day of entries, once counts mean something. Once per lottery.", Config.AlertWatchedFavourable, v => Config.AlertWatchedFavourable = v),
+                            ("Better match", "When another open plot fits the same housing goal with clearly better odds. Once per lottery.", Config.AlertBetterMatch, v => Config.AlertBetterMatch = v),
+                        ]);
+                        ImGui.TextColored(Theme.Faint, "At most one watchlist alert per plot every 6 hours, and a few per lottery.");
 
                         ImGuiHelpers.ScaledDummy(4f);
                         ImGui.Separator();
-                        changed |= Setting("Only notify me about relevant lottery activity", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);
+                        changed |= CompactSetting("Only when it's relevant to me", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);
+                        changed |= CompactSetting("Offer to watch plots from placards", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
                     }
                 }
 
