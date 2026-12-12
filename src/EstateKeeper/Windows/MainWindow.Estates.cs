@@ -45,7 +45,7 @@ internal sealed partial class MainWindow
         plugin.Store.Save();
     }
 
-    private void DrawEstates() => DrawYourEstates(DateTimeOffset.UtcNow);
+    private void DrawEstates() => DrawEstatesPages(DateTimeOffset.UtcNow);
 
     private void DrawPlots()
     {

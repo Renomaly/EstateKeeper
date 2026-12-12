@@ -115,6 +115,12 @@ public sealed class Estate
     /// <summary>Gets or sets the upkeep chores.</summary>
     public List<Chore> Chores { get; set; } = [];
 
+    /// <summary>Gets or sets the player's own notes about this home (Renomaly, 2026-12-12: notes, not a log of changes).</summary>
+    public string Notes { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets when the notes were last changed.</summary>
+    public DateTimeOffset? NotesEditedAt { get; set; }
+
     /// <summary>Gets a value indicating whether the game can demolish it for not being visited.</summary>
     public bool CanBeDemolished => Kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse;
 

@@ -12,6 +12,14 @@ public static class TravelAddress
         return $"{world.Trim()}, {CityWord(district)}, W{ward}, P{plot}";
     }
 
+    /// <summary>Gets a ward address such as "Adamantoise, Mist, W5": Lifestream teleports to that ward without walking to a plot.</summary>
+    public static string Ward(string world, ResidentialDistrict district, int ward)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(world);
+        ArgumentOutOfRangeException.ThrowIfLessThan(ward, 1);
+        return $"{world.Trim()}, {CityWord(district)}, W{ward}";
+    }
+
     /// <summary>Gets the address to copy and share, such as "Lavender Beds · W9 P33" (no world: Renomaly, 2026-12-11).</summary>
     public static string Copyable(ResidentialDistrict district, int ward, int plot) =>
         $"{HousingInfo.Name(district).Replace("The ", string.Empty, StringComparison.Ordinal)} · W{ward} P{plot}";

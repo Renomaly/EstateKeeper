@@ -170,7 +170,7 @@ internal sealed partial class MainWindow
         var owner = plugin.Store.Characters.Find(estate.OwnerCharacterId)?.Name ?? "Unknown character";
         var status = plugin.Store.Estates.Status(estate, now);
         var caveat = DemolitionText.Caveat(status, TimeZoneInfo.Local, owner);
-        var lines = 3.4f + (estate.Chores.Count * 1.25f) + (addingChoreTo == estate.Id ? 1.4f : 1.2f) + (estate.CanBeDemolished ? 1.1f : 0f) + CaveatLines(caveat);
+        var lines = 3.4f + NotesLines + (estate.Chores.Count * 1.25f) + (addingChoreTo == estate.Id ? 1.4f : 1.2f) + (estate.CanBeDemolished ? 1.1f : 0f) + CaveatLines(caveat);
         var height = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * lines);
 
         Widgets.Card($"##estate-{estate.Id}", height, () =>
@@ -215,9 +215,53 @@ internal sealed partial class MainWindow
 
             ImGuiHelpers.ScaledDummy(2f);
             DrawChores(estate, now);
+            DrawHomeNotes(estate, now);
         });
 
         return removed;
+    }
+
+    // The notes box: its label line, the box itself and a little space.
+    private const float NotesLines = 5.4f;
+
+    private bool notesChanged;
+
+    /// <summary>
+    /// The home's notes (Renomaly's approved concept, 2026-12-12): free text, kept as typed and saved when you click away.
+    /// </summary>
+    private void DrawHomeNotes(Estate estate, DateTimeOffset now)
+    {
+        ImGuiHelpers.ScaledDummy(4f);
+        ImGui.TextColored(Theme.Faint, "NOTES");
+        if (estate.NotesEditedAt is { } edited)
+        {
+            var when = $"Saved · edited {LocalDay(edited)}";
+            Widgets.SameLineRight(ImGui.CalcTextSize(when).X);
+            ImGui.TextColored(Theme.Faint, when);
+        }
+
+        var notes = estate.Notes;
+        var size = new Vector2(-1, ImGui.GetTextLineHeight() * 3.6f);
+        using (ImRaii.PushColor(ImGuiCol.FrameBg, Theme.Background))
+        {
+            if (ImGui.InputTextMultiline($"##notes-{estate.Id}", ref notes, 4000, size))
+            {
+                estate.Notes = notes;
+                estate.NotesEditedAt = now;
+                notesChanged = true;
+            }
+        }
+
+        if (notes.Length == 0 && !ImGui.IsItemActive())
+        {
+            ImGui.GetWindowDrawList().AddText(ImGui.GetItemRectMin() + ImGui.GetStyle().FramePadding, ImGui.GetColorU32(Theme.Faint), "Anything you want to remember about this home...");
+        }
+
+        if (ImGui.IsItemDeactivated() && notesChanged)
+        {
+            notesChanged = false;
+            plugin.Store.Save();
+        }
     }
 
     private void DrawChores(Estate estate, DateTimeOffset now)

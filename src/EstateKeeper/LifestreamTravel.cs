@@ -54,6 +54,32 @@ internal static class LifestreamTravel
         }
     }
 
+    /// <summary>
+    /// Asks Lifestream to teleport to a ward without walking to a plot (the Directory's Teleport, Renomaly 2026-12-12).
+    /// Returns false (and says why in chat) if it couldn't.
+    /// </summary>
+    public static bool GoToWard(string world, ResidentialDistrict district, int ward)
+    {
+        if (!IsAvailable)
+        {
+            Plugin.ChatGui.PrintError("Teleporting to a ward needs the Lifestream plugin.", "EstateKeeper");
+            return false;
+        }
+
+        try
+        {
+            Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand")
+                .InvokeAction(TravelAddress.Ward(world, district, ward));
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Lifestream ward teleport failed");
+            Plugin.ChatGui.PrintError("Lifestream couldn't start the trip. Check that it's up to date.", "EstateKeeper");
+            return false;
+        }
+    }
+
     /// <summary>Stops a trip in progress.</summary>
     public static void Abort()
     {
