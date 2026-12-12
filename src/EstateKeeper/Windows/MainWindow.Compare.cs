@@ -118,6 +118,18 @@ internal sealed partial class MainWindow
             var scale = ImGuiHelpers.GlobalScale;
             using var tight = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 3 * scale));
 
+            // The first photo on top, so views sit side by side (Renomaly's approved concept, 2026-12-12).
+            if (plot.Photos.Count > 0)
+            {
+                var photoWidth = ImGui.GetContentRegionAvail().X;
+                if (PhotoThumb($"##comparephoto-{slot}", plugin.Photos.PathOf(plot.Photos[0]), new Vector2(photoWidth, photoWidth * 0.5625f), plot.Photos.Count > 1 ? $"1 of {plot.Photos.Count}" : null))
+                {
+                    OpenPhoto(plot, 0);
+                }
+
+                ImGuiHelpers.ScaledDummy(2f);
+            }
+
             // Identity: Ward · Plot copies the address; the ▾ at the top right swaps or removes the plot. The ▾ is
             // placed first at a fixed spot, so a long line or the Best badge can't push it off the card.
             var top = ImGui.GetCursorPos();
