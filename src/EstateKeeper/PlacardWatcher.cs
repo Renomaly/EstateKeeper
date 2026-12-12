@@ -35,6 +35,18 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     // The address that a click on the placard's address line copies (Renomaly, 2026-12-11), while the placard is open.
     private string? placardAddress;
 
+    // The owned house on the open placard, which the quiet bookmark beside the address adds to the Directory.
+    private (string World, ResidentialDistrict District, int Ward, int Plot)? placardHouse;
+
+    // What the game last sent for a placard: its house id and the estate's name, owner and type.
+    private SignboardDetails? signboard;
+
+    private delegate void ReadSignboardDelegate(nint agent, nint packet);
+
+    private readonly Dalamud.Hooking.Hook<ReadSignboardDelegate>? readSignboardHook;
+
+    private sealed record SignboardDetails(ulong HouseId, string Name, string Owner, byte EstateType);
+
     public PlacardWatcher(Plugin plugin)
     {
         this.plugin = plugin;
@@ -43,6 +55,50 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRequestedUpdate, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
         Plugin.ChatGui.LogMessage += OnLogMessage;
+
+        // Optional: the estate's name for "Add to Directory". Without it the house is named after its address.
+        try
+        {
+            var address = (nint)FFXIVClientStructs.FFXIV.Client.UI.Agent.AgentHousingSignboard.MemberFunctionPointers.ReadPacket;
+            if (address != nint.Zero)
+            {
+                readSignboardHook = Plugin.GameInterop.HookFromAddress<ReadSignboardDelegate>(address, OnReadSignboard);
+                readSignboardHook.Enable();
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Couldn't read placard names; Directory houses from placards are named by address.");
+        }
+    }
+
+    private void OnReadSignboard(nint agent, nint packet)
+    {
+        try
+        {
+            if (packet != nint.Zero)
+            {
+                signboard = new SignboardDetails(
+                    (ulong)System.Runtime.InteropServices.Marshal.ReadInt64(packet),
+                    ReadText(packet + 0x17, 21),
+                    ReadText(packet + 0xEF, 31),
+                    System.Runtime.InteropServices.Marshal.ReadByte(packet + 0x16));
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Couldn't read the placard's details.");
+        }
+
+        readSignboardHook!.Original(agent, packet);
+    }
+
+    private static string ReadText(nint at, int max)
+    {
+        var bytes = new byte[max];
+        System.Runtime.InteropServices.Marshal.Copy(at, bytes, 0, max);
+        var end = Array.IndexOf(bytes, (byte)0);
+        return System.Text.Encoding.UTF8.GetString(bytes, 0, end < 0 ? max : end).Trim();
     }
 
     /// <summary>Raised when a placard's details have loaded. The vector is the screen point just right of the placard window.</summary>
@@ -64,6 +120,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostRequestedUpdate, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
         Plugin.ChatGui.LogMessage -= OnLogMessage;
+        readSignboardHook?.Dispose();
     }
 
     // Whether this opening of the placard has been announced (PlacardRead). Reset when it closes, so reopening the same
@@ -74,6 +131,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     {
         announced = false;
         placardAddress = null;
+        placardHouse = null;
         PlacardClosed?.Invoke();
     }
 
@@ -121,8 +179,11 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
 
         var pos = new System.Numerics.Vector2(node->ScreenX, node->ScreenY);
+        var house = placardHouse;
+        var mark = size.Y;
+        var gap = size.Y * 0.4f;
         Dalamud.Bindings.ImGui.ImGui.SetNextWindowPos(pos);
-        Dalamud.Bindings.ImGui.ImGui.SetNextWindowSize(size);
+        Dalamud.Bindings.ImGui.ImGui.SetNextWindowSize(house is null ? size : size + new System.Numerics.Vector2(gap + mark, 0));
         using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(Dalamud.Bindings.ImGui.ImGuiStyleVar.WindowPadding, System.Numerics.Vector2.Zero)
             .Push(Dalamud.Bindings.ImGui.ImGuiStyleVar.WindowMinSize, System.Numerics.Vector2.One)
             .Push(Dalamud.Bindings.ImGui.ImGuiStyleVar.WindowBorderSize, 0f);
@@ -150,9 +211,109 @@ internal sealed unsafe class PlacardWatcher : IDisposable
                 Dalamud.Bindings.ImGui.ImGui.SetMouseCursor(Dalamud.Bindings.ImGui.ImGuiMouseCursor.Hand);
                 Dalamud.Bindings.ImGui.ImGui.SetTooltip("Click to copy the address");
             }
+
+            if (house is { } h)
+            {
+                Dalamud.Bindings.ImGui.ImGui.SameLine(0, gap);
+                DrawDirectoryMark(h, mark);
+            }
         }
 
         Dalamud.Bindings.ImGui.ImGui.End();
+    }
+
+    /// <summary>
+    /// A small, faint bookmark beside the placard's address (Renomaly, 2026-12-12: "doesn't stand out"). Click adds the
+    /// house to the Directory, or takes it out again; it's filled in once saved.
+    /// </summary>
+    private void DrawDirectoryMark((string World, ResidentialDistrict District, int Ward, int Plot) h, float size)
+    {
+        var data = plugin.Store.Data;
+        var saved = Core.Estates.DirectoryBook.Find(data, h.World, h.District, h.Ward, h.Plot);
+        var at = Dalamud.Bindings.ImGui.ImGui.GetCursorScreenPos();
+        var clicked = Dalamud.Bindings.ImGui.ImGui.InvisibleButton("##directory-mark", new System.Numerics.Vector2(size));
+        var hovered = Dalamud.Bindings.ImGui.ImGui.IsItemHovered();
+        var icon = Dalamud.Interface.FontAwesomeIcon.Bookmark.ToIconString();
+        var colour = saved is not null ? Windows.Theme.Accent : hovered ? Windows.Theme.Text : Windows.Theme.Faint;
+        var iconSize = size * 0.78f;
+        var font = Dalamud.Interface.UiBuilder.IconFont;
+        var draw = Dalamud.Bindings.ImGui.ImGui.GetWindowDrawList();
+        if (saved is null)
+        {
+            // An outline, drawn as a bookmark shape so it reads as "not saved yet" without the regular icon font.
+            var w = iconSize * 0.62f;
+            var left = at.X + ((size - w) / 2);
+            var top = at.Y + ((size - iconSize) / 2);
+            var c = Dalamud.Bindings.ImGui.ImGui.GetColorU32(colour);
+            draw.AddLine(new(left, top), new(left + w, top), c, 1.4f);
+            draw.AddLine(new(left, top), new(left, top + iconSize), c, 1.4f);
+            draw.AddLine(new(left + w, top), new(left + w, top + iconSize), c, 1.4f);
+            draw.AddLine(new(left, top + iconSize), new(left + (w / 2), top + (iconSize * 0.72f)), c, 1.4f);
+            draw.AddLine(new(left + w, top + iconSize), new(left + (w / 2), top + (iconSize * 0.72f)), c, 1.4f);
+        }
+        else
+        {
+            draw.AddText(font, iconSize, at + new System.Numerics.Vector2((size - (iconSize * 0.75f)) / 2, (size - iconSize) / 2), Dalamud.Bindings.ImGui.ImGui.GetColorU32(colour), icon);
+        }
+
+        if (hovered)
+        {
+            Dalamud.Bindings.ImGui.ImGui.SetMouseCursor(Dalamud.Bindings.ImGui.ImGuiMouseCursor.Hand);
+            Dalamud.Bindings.ImGui.ImGui.SetTooltip(saved is null ? "Add to Directory" : $"In your Directory as {saved.Name}. Click to remove it.");
+        }
+
+        if (!clicked)
+        {
+            return;
+        }
+
+        if (saved is not null)
+        {
+            Core.Estates.DirectoryBook.Remove(data, saved);
+            plugin.Store.Save();
+            Notify($"Removed {saved.Name} from your Directory");
+            return;
+        }
+
+        var house = new Core.Estates.DirectoryHouse
+        {
+            Name = PlacardHouseName(h),
+            Group = Core.Estates.DirectoryGroup.Favourite,
+            World = h.World,
+            District = h.District,
+            Ward = h.Ward,
+            Plot = h.Plot,
+            AddedAt = DateTimeOffset.UtcNow,
+        };
+        Core.Estates.DirectoryBook.Add(data, house);
+        plugin.Store.Save();
+        Notify($"Added {house.Name} to your Directory");
+    }
+
+    private static void Notify(string text) => Plugin.NotificationManager.AddNotification(new Notification
+    {
+        Title = "EstateKeeper",
+        Content = text,
+        Type = NotificationType.Success,
+    });
+
+    /// <summary>The estate's own name from the placard, else its owner's, else its address.</summary>
+    private string PlacardHouseName((string World, ResidentialDistrict District, int Ward, int Plot) h)
+    {
+        if (signboard is { } s && Core.Estates.HouseAddress.Decode(s.HouseId) is { } a && a.District == h.District && a.Ward == h.Ward && a.Plot == h.Plot)
+        {
+            if (s.Name.Length > 0)
+            {
+                return s.Name;
+            }
+
+            if (s.Owner.Length > 0)
+            {
+                return s.EstateType == 0 ? s.Owner : Core.Estates.DirectoryBook.FriendHouseName(s.Owner, false);
+            }
+        }
+
+        return $"{HousingInfo.Name(h.District)}, W{h.Ward} P{h.Plot}";
     }
 
     private static AtkResNode* FindAddressNode(AtkUldManager* manager, int depth)
@@ -204,8 +365,17 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         var info = PlacardReader.Parse(lines);
         if (info is null)
         {
+            // Not for sale: an owned house. Its address can be copied, and it can go in the Directory.
+            if (PlacardReader.ParseAddress(lines) is { } owned)
+            {
+                placardAddress = TravelAddress.Copyable(owned.District, owned.Ward, owned.Plot);
+                placardHouse = (OwnedPlacardWorld(owned), owned.District, owned.Ward, owned.Plot);
+            }
+
             return;
         }
+
+        placardHouse = null;
 
         var characterId = Plugin.PlayerState.ContentId;
         if (Last is { } last && last.Info == info && last.CharacterId == characterId)
@@ -232,6 +402,20 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         var width = unit->RootNode != null ? unit->RootNode->Width * unit->Scale : 0f;
         announced = true;
         PlacardRead?.Invoke(Last, new System.Numerics.Vector2(unit->X + width + 8, unit->Y));
+    }
+
+    /// <summary>The world an owned placard's house is on: from the game's house id when it matches, else where you are.</summary>
+    private string OwnedPlacardWorld((ResidentialDistrict District, int Ward, int Plot) owned)
+    {
+        if (signboard is { } s && Core.Estates.HouseAddress.Decode(s.HouseId) is { WorldId: > 0 } a
+            && a.District == owned.District && a.Ward == owned.Ward && a.Plot == owned.Plot && EstateTracker.WorldName(a.WorldId) is { Length: > 0 } name)
+        {
+            return name;
+        }
+
+        return Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid
+            ? player.CurrentWorld.Value.Name.ToString()
+            : string.Empty;
     }
 
     private void OnLogMessage(ILogMessage message)

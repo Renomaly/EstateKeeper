@@ -18,17 +18,13 @@ internal sealed partial class MainWindow
     private static readonly Vector4 FriendColour = new(0.71f, 0.66f, 1f, 1f);
     private static readonly Vector4 CompanyColour = new(0.42f, 0.77f, 0.94f, 1f);
 
-    private static readonly ResidentialDistrict[] Districts =
-        [ResidentialDistrict.Mist, ResidentialDistrict.LavenderBeds, ResidentialDistrict.Goblet, ResidentialDistrict.Shirogane, ResidentialDistrict.Empyreum];
-
     private int estatesSection;
     private int? pendingEstatesSection;
     private string directorySearch = string.Empty;
     private int directoryGroup;
 
-    // The Add / Edit form.
+    // The Edit form.
     private DirectoryHouse? editing;
-    private bool editingIsNew;
     private bool openEditor;
 
     private List<DirectoryHouse> SavedHouses => plugin.Store.Data.Directory;
@@ -79,37 +75,23 @@ internal sealed partial class MainWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
 
-        // Toolbar: search, group, Add a house.
-        var addLabel = "Add a house";
-        var addWidth = ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Plus, addLabel);
+        // Toolbar: search and group. Houses come from the Friend List, placards and your Free Company, never typed in.
+        if (Core.Estates.DirectoryBook.SyncOwned(plugin.Store.Data, now))
+        {
+            plugin.Store.Save();
+        }
+
         var groupWidth = 140 * scale;
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        ImGui.SetNextItemWidth(Math.Max(120 * scale, ImGui.GetContentRegionAvail().X - addWidth - groupWidth - (spacing * 2)));
+        ImGui.SetNextItemWidth(Math.Max(120 * scale, ImGui.GetContentRegionAvail().X - groupWidth - spacing));
         ImGui.InputTextWithHint("##directory-search", "Search names, notes or addresses", ref directorySearch, 80);
         ImGui.SameLine();
         ImGui.SetNextItemWidth(groupWidth);
         Choice("##directory-group", ref directoryGroup, ["All groups", "Friends", "Free Companies", "Favourites"]);
-        ImGui.SameLine();
-        bool add;
-        using (ImRaii.PushColor(ImGuiCol.Button, Theme.Accent).Push(ImGuiCol.ButtonHovered, Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent))
-        {
-            add = ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Plus, addLabel);
-        }
-
-        if (add)
-        {
-            StartAdding(now);
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Save a house by its address. Inside a house, or just after reading its placard, the address is filled in for you.");
-        }
-
         ImGuiHelpers.ScaledDummy(4f);
         if (SavedHouses.Count == 0)
         {
-            Widgets.Hint("Save friends', Free Company and favourite houses here, then Teleport to their ward or Travel to the door in one click. Teleport and Travel use the Lifestream plugin. Everything stays on your PC.");
+            Widgets.Hint(DirectoryHowTo);
         }
         else
         {
@@ -125,9 +107,31 @@ internal sealed partial class MainWindow
 
             ImGuiHelpers.ScaledDummy(2f);
             ImGui.TextColored(Theme.Faint, "Teleport takes you to the house's ward. Travel goes all the way to the door. Both use Lifestream.");
+            ImGui.TextColored(Theme.Faint, DirectoryHowTo);
         }
 
-        DrawDirectoryEditor(now);
+        DrawHiddenCompanyHouses(now);
+        DrawDirectoryEditor();
+    }
+
+    private const string DirectoryHowTo =
+        "To add a house, right-click a friend in your Friend List and choose \"Add house to Directory\", or click the small bookmark beside the address on any house placard. Your Free Company house is listed for you.";
+
+    /// <summary>A quiet "add it back" line for each of your Free Company houses you removed.</summary>
+    private void DrawHiddenCompanyHouses(DateTimeOffset now)
+    {
+        foreach (var estate in Core.Estates.DirectoryBook.Hidden(plugin.Store.Data))
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            ImGui.TextColored(Theme.Faint, $"Your Free Company house ({HousingInfo.Name(estate.District)}, W{estate.Ward} P{estate.Plot}) is hidden.");
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Accent, "Add it back");
+            if (ClickLastItem("List it in the Directory again"))
+            {
+                Core.Estates.DirectoryBook.Restore(plugin.Store.Data, estate.Id, now);
+                plugin.Store.Save();
+            }
+        }
     }
 
     /// <summary>The saved houses that match a search and group (0 = all), grouped and sorted by name.</summary>
@@ -157,7 +161,7 @@ internal sealed partial class MainWindow
 
         if (remove is not null)
         {
-            SavedHouses.Remove(remove);
+            Core.Estates.DirectoryBook.Remove(plugin.Store.Data, remove);
             plugin.Store.Save();
         }
     }
@@ -232,7 +236,7 @@ internal sealed partial class MainWindow
         {
             if (menu)
             {
-                if (ImGui.MenuItem("Edit"))
+                if (!compact && ImGui.MenuItem("Edit"))
                 {
                     StartEditing(house);
                 }
@@ -302,36 +306,6 @@ internal sealed partial class MainWindow
         return removed;
     }
 
-    /// <summary>The house the player is in, or whose placard they just read: what "Add this house" fills in.</summary>
-    private (string World, ResidentialDistrict District, int Ward, int Plot)? HereHouse(DateTimeOffset now)
-    {
-        if (EstateTracker.HouseInside() is { } inside)
-        {
-            return inside;
-        }
-
-        return plugin.Placards.Last is { } seen && now - seen.SeenAt < TimeSpan.FromMinutes(15)
-            ? (seen.World, seen.Info.District, seen.Info.Ward, seen.Info.Plot)
-            : null;
-    }
-
-    /// <summary>Opens the form for a new house, filled in with where the player is when it can be.</summary>
-    private void StartAdding(DateTimeOffset now)
-    {
-        var world = Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid ? player.CurrentWorld.Value.Name.ToString() : string.Empty;
-        editing = new DirectoryHouse { World = world, AddedAt = now };
-        if (HereHouse(now) is { } here)
-        {
-            editing.World = here.World;
-            editing.District = here.District;
-            editing.Ward = here.Ward;
-            editing.Plot = here.Plot;
-        }
-
-        editingIsNew = true;
-        openEditor = true;
-    }
-
     private void StartEditing(DirectoryHouse house)
     {
         editing = new DirectoryHouse
@@ -345,13 +319,14 @@ internal sealed partial class MainWindow
             Plot = house.Plot,
             Note = house.Note,
             AddedAt = house.AddedAt,
+            FriendContentId = house.FriendContentId,
+            EstateId = house.EstateId,
         };
-        editingIsNew = false;
         openEditor = true;
     }
 
-    /// <summary>The Add / Edit form, as a popup over the current window.</summary>
-    private void DrawDirectoryEditor(DateTimeOffset now)
+    /// <summary>The Edit form (name, group, note), as a popup over the current window. The address can't be typed in.</summary>
+    private void DrawDirectoryEditor()
     {
         if (openEditor)
         {
@@ -367,7 +342,8 @@ internal sealed partial class MainWindow
 
         var scale = ImGuiHelpers.GlobalScale;
         var field = 220 * scale;
-        ImGui.TextColored(Theme.Text, editingIsNew ? "Add a house" : "Edit house");
+        ImGui.TextColored(Theme.Text, "Edit house");
+        ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(draft.District)}, Ward {draft.Ward}, Plot {draft.Plot} · {draft.World}");
         ImGuiHelpers.ScaledDummy(2f);
 
         var name = draft.Name;
@@ -384,34 +360,6 @@ internal sealed partial class MainWindow
             draft.Group = (DirectoryGroup)group;
         }
 
-        var world = draft.World;
-        ImGui.SetNextItemWidth(field);
-        if (ImGui.InputTextWithHint("World", "Adamantoise", ref world, 30))
-        {
-            draft.World = world.Trim();
-        }
-
-        var district = Math.Max(0, Array.IndexOf(Districts, draft.District));
-        ImGui.SetNextItemWidth(field);
-        if (Choice("District", ref district, Districts.Select(HousingInfo.Name).ToArray()))
-        {
-            draft.District = Districts[district];
-        }
-
-        var ward = draft.Ward;
-        ImGui.SetNextItemWidth(field);
-        if (ImGui.InputInt("Ward", ref ward))
-        {
-            draft.Ward = Math.Clamp(ward, 1, HousingInfo.Wards);
-        }
-
-        var plot = draft.Plot;
-        ImGui.SetNextItemWidth(field);
-        if (ImGui.InputInt("Plot", ref plot))
-        {
-            draft.Plot = Math.Clamp(plot, 1, HousingInfo.PlotsPerWard);
-        }
-
         var note = draft.Note;
         ImGui.SetNextItemWidth(field);
         if (ImGui.InputTextWithHint("Note", "Open Fri 9pm", ref note, 80))
@@ -419,21 +367,13 @@ internal sealed partial class MainWindow
             draft.Note = note;
         }
 
-        if (editingIsNew && HereHouse(now) is { } here && ImGui.SmallButton("Use the house I'm at"))
-        {
-            draft.World = here.World;
-            draft.District = here.District;
-            draft.Ward = here.Ward;
-            draft.Plot = here.Plot;
-        }
-
         ImGuiHelpers.ScaledDummy(4f);
-        var valid = draft.Name.Trim().Length > 0 && draft.World.Length > 0;
+        var valid = draft.Name.Trim().Length > 0;
         using (ImRaii.Disabled(!valid))
         {
             using (ImRaii.PushColor(ImGuiCol.Button, Theme.Accent).Push(ImGuiCol.ButtonHovered, Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent))
             {
-                if (ImGui.Button(editingIsNew ? "Add" : "Save") && valid)
+                if (ImGui.Button("Save") && valid)
                 {
                     draft.Name = draft.Name.Trim();
                     draft.Note = draft.Note.Trim();
@@ -441,10 +381,6 @@ internal sealed partial class MainWindow
                     if (index >= 0)
                     {
                         SavedHouses[index] = draft;
-                    }
-                    else
-                    {
-                        SavedHouses.Add(draft);
                     }
 
                     plugin.Store.Save();

@@ -32,6 +32,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly VisitorAlerts visitors;
     private readonly GilWatcher gil;
     private readonly PriceService prices;
+    private readonly FriendDirectory friends;
     private FurnitureCatalog? furniture;
     private ulong lastObservedContentId;
     private WorldDirectory? worlds;
@@ -64,6 +65,7 @@ public sealed class Plugin : IDalamudPlugin
         visitors = new VisitorAlerts(this);
         gil = new GilWatcher(this);
         prices = new PriceService(this);
+        friends = new FriendDirectory(this);
 
         mainWindow = new MainWindow(this);
         configWindow = new ConfigWindow(this);
@@ -96,6 +98,7 @@ public sealed class Plugin : IDalamudPlugin
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
+        PluginInterface.UiBuilder.Draw += mainWindow.DrawDirectoryButton;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
         Framework.Update += OnFrameworkUpdate;
@@ -117,6 +120,10 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
+
+    [PluginService] internal static IGameInteropProvider GameInterop { get; private set; } = null!;
+
+    [PluginService] internal static IContextMenu ContextMenu { get; private set; } = null!;
 
     internal Configuration Configuration { get; }
 
@@ -156,6 +163,8 @@ public sealed class Plugin : IDalamudPlugin
         ClientState.Logout -= OnLogout;
         PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
         PluginInterface.UiBuilder.Draw -= toasts.Draw;
+        PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
+        friends.Dispose();
         PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         CommandManager.RemoveHandler(CommandName);
