@@ -1,0 +1,45 @@
+name: Download count
+
+# Dalamud shows pluginmaster.json's DownloadCount. Renomaly's rule (2026-12-13): it counts only the current stable
+# version's downloads, so this copies that release's download count into pluginmaster.json a few times a day.
+on:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugins-repo
+  cancel-in-progress: false
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
+    steps:
+      - name: Update DownloadCount
+        if: env.GH_TOKEN != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            rm -rf plugins
+            git clone --quiet --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/Renomaly/Renomaly-Plugins.git" plugins
+            cd plugins
+            version=$(jq -r '.[] | select(.InternalName == "EstateKeeper") | .AssemblyVersion' pluginmaster.json)
+            count=$(GH_TOKEN='${{ github.token }}' gh api "repos/${{ github.repository }}/releases/tags/v${version}" \
+              --jq '[.assets[] | select(.name == "EstateKeeper.zip") | .download_count] | add // 0')
+            current=$(jq -r '.[] | select(.InternalName == "EstateKeeper") | .DownloadCount // 0' pluginmaster.json)
+            echo "Stable $version: $count downloads (listed: $current)"
+            if [ "$count" = "$current" ]; then exit 0; fi
+            jq --indent 2 --argjson n "$count" 'map(if .InternalName == "EstateKeeper" then .DownloadCount = $n else . end)' \
+              pluginmaster.json > pm.tmp && mv pm.tmp pluginmaster.json
+            git -c user.name=Renomaly -c user.email=216412033+Renomaly@users.noreply.github.com \
+              commit --quiet -am "EstateKeeper download count: $count"
+            if git push --quiet origin HEAD; then exit 0; fi
+            cd ..
+          done
+          exit 1
