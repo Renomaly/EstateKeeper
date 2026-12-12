@@ -49,7 +49,7 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(2f);
 
         var rows = chosen.Select(p => CompareColumn.Of(this, p, now)).ToList();
-        var best = CompareBest.Of(rows);
+        var best = CompareBest.Of(rows, Checklist);
         var addSlot = chosen.Count < CompareSlots && watched.Count > chosen.Count;
         var slots = rows.Count + (addSlot ? 1 : 0);
 
@@ -92,7 +92,7 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(2f);
-        ImGui.TextColored(Theme.Faint, "Best marks the highest chance, the fewest entries and the lowest price. Click Ward · Plot to copy the address.");
+        ImGui.TextColored(Theme.Faint, "Best marks the highest chance, the fewest entries, the lowest price and the best checklist. Click Ward · Plot to copy the address.");
 
         if (changed is not null)
         {
@@ -267,6 +267,9 @@ internal sealed partial class MainWindow
             CompareValue("Can you enter", row.Opportunity is { } e ? EligibilityShort(e.Eligibility.Status) : ("—", Theme.Faint), row.Opportunity?.Eligibility.Reason);
             CompareValue("Budget", row.Opportunity is { } b ? BudgetShort(b.Budget) : ("—", Theme.Faint), row.Opportunity is { } bt ? BudgetTip(bt.Budget) : null);
             CompareValue("Your rating", (WatchedPlot.NameOf(plot.Want), Theme.Text));
+
+            // Your checklist: the same criteria in the same order on every card, so rows line up across plots.
+            DrawCompareChecklist(plot, best.Checklist == slot, slot);
 
             // How sure.
             CompareSection("How sure");
@@ -484,9 +487,9 @@ internal sealed partial class MainWindow
     };
 
     /// <summary>Which card is best on chance, entries and price. Only marked with two or more plots and a clear winner.</summary>
-    private sealed record CompareBest(int? Chance, int? Entries, int? Price)
+    private sealed record CompareBest(int? Chance, int? Entries, int? Price, int? Checklist = null)
     {
-        public static CompareBest Of(List<CompareColumn> rows)
+        public static CompareBest Of(List<CompareColumn> rows, List<ViewingCriterion> checklist)
         {
             if (rows.Count < 2)
             {
@@ -509,7 +512,11 @@ internal sealed partial class MainWindow
             return new CompareBest(
                 Pick(rows, r => r.Live is { IsLottery: true } && r.Outlook is { } o ? (o.Count.EntriesOpen ? o.ProjectedChance : null) ?? o.CurrentChance : null, highest: true),
                 Pick(rows, r => r.Live is { IsLottery: true } && r.Outlook?.Count.Reported is { } n ? n : null, highest: false),
-                Pick(rows, r => r.Price > 0 ? r.Price : null, highest: false));
+                Pick(rows, r => r.Price > 0 ? r.Price : null, highest: false),
+                // Checklist: every must-have ticked and the most ticks, among plots that were checked.
+                Pick(rows, r => r.Plot.HasMarks && !ViewingChecklist.MustHaves(r.Plot, checklist).IsMissing
+                    && (ViewingChecklist.MustHaves(r.Plot, checklist) is var m && (m.Total == 0 || m.AllMet))
+                    ? r.Plot.Yes.Count(id => checklist.Any(c => c.Id == id)) : null, highest: true));
         }
     }
 

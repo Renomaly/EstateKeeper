@@ -981,4 +981,143 @@ internal sealed partial class MainWindow
     /// <summary>Where a plot stands on the player's must-haves.</summary>
     private MustHaveStatus MustHavesOf(string world, Core.Housing.ResidentialDistrict district, int ward, int plot) =>
         ViewingChecklist.MustHaves(plugin.Store.Watchlist.All.FirstOrDefault(p => p.IsAt(world, district, ward, plot)), Checklist);
+
+    /// <summary>
+    /// The "Your checklist" section of a Compare card (Renomaly's approved concept, 2026-12-12): visit on the right,
+    /// a summary line (must-haves, ticks, Best), one row per criterion with ✓ / ✕ / Not checked (click to change),
+    /// then the note on one line.
+    /// </summary>
+    private void DrawCompareChecklist(WatchedPlot plot, bool best, int slot)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var now = DateTimeOffset.UtcNow;
+        var checklist = Checklist.OrderByDescending(c => c.MustHave).ToList();
+
+        // Section label with the visit on the right.
+        ImGuiHelpers.ScaledDummy(5f);
+        var rule = ImGui.GetCursorScreenPos();
+        var areaRight = rule.X + ImGui.GetContentRegionAvail().X;
+        ImGui.GetWindowDrawList().AddLine(rule, new Vector2(areaRight, rule.Y), ImGui.GetColorU32(Theme.Border), 1f);
+        ImGui.Dummy(new Vector2(0, 5 * scale));
+        ImGui.TextColored(Theme.Faint, "YOUR CHECKLIST");
+        var labelY = ImGui.GetItemRectMin().Y;
+        var visited = plot.VisitedAt is { } v ? Viewing.VisitedText(v, now) : "Not visited yet";
+        float shoe;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            shoe = plot.VisitedAt is null ? 0 : (ImGui.CalcTextSize(FontAwesomeIcon.ShoePrints.ToIconString()).X * 0.8f) + (5 * scale);
+        }
+
+        var visitedWidth = shoe + ImGui.CalcTextSize(visited).X;
+        DrawVisited(plot, areaRight - (visitedWidth / 2), labelY, now);
+
+        if (checklist.Count == 0)
+        {
+            ImGui.TextColored(Theme.Faint, "Your checklist is empty");
+            return;
+        }
+
+        // Summary.
+        var must = ViewingChecklist.MustHaves(plot, checklist);
+        var ticked = checklist.Count(c => plot.Yes.Contains(c.Id));
+        if (!plot.HasMarks)
+        {
+            ImGui.TextColored(Theme.Faint, "Not checked yet");
+        }
+        else
+        {
+            if (must.Total > 0 && must.AnyChecked && (must.IsMissing || must.AllMet))
+            {
+                var (text, colour) = MustHaveLine(must, full: false);
+                ImGui.TextColored(colour, text);
+                ImGui.SameLine(0, 4 * scale);
+                ImGui.TextColored(Theme.Faint, "·");
+                ImGui.SameLine(0, 4 * scale);
+            }
+
+            ImGui.TextColored(Theme.Text, $"{ticked} of {checklist.Count} ticked");
+            if (best)
+            {
+                ImGui.SameLine();
+                BestPill();
+            }
+        }
+
+        // One row per criterion.
+        var iconSize = ImGui.GetTextLineHeight() * 0.8f;
+        foreach (var criterion in checklist)
+        {
+            var x = ImGui.GetCursorScreenPos();
+            if (criterion.MustHave)
+            {
+                ImGui.GetWindowDrawList().AddText(UiBuilder.IconFont, iconSize, new Vector2(x.X, x.Y + (ImGui.GetTextLineHeight() * 0.1f)), ImGui.GetColorU32(MustGold), FontAwesomeIcon.Star.ToIconString());
+                ImGui.SetCursorScreenPos(new Vector2(x.X + iconSize + (5 * scale), x.Y));
+            }
+
+            ImGui.TextColored(Theme.Muted, criterion.Name);
+            if (ImGui.IsItemHovered() && (criterion.MustHave || criterion.Description.Length > 0))
+            {
+                Widgets.Tooltip(criterion.MustHave ? (criterion.Description.Length > 0 ? $"Must-have. {criterion.Description}" : "Must-have") : criterion.Description);
+            }
+
+            var mark = plot.MarkOf(criterion.Id);
+            string value;
+            float valueWidth;
+            if (mark == ViewingMark.None)
+            {
+                value = "Not checked";
+                valueWidth = ImGui.CalcTextSize(value).X;
+            }
+            else
+            {
+                value = (mark == ViewingMark.Yes ? FontAwesomeIcon.Check : FontAwesomeIcon.Times).ToIconString();
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    valueWidth = ImGui.CalcTextSize(value).X;
+                }
+            }
+
+            Widgets.SameLineRight(valueWidth);
+            var at = ImGui.GetCursorScreenPos();
+            if (ImGui.InvisibleButton($"##cmp-check-{slot}-{criterion.Id}", new Vector2(valueWidth, ImGui.GetTextLineHeight())))
+            {
+                plot.Cycle(criterion.Id);
+                plugin.Store.Save();
+            }
+
+            var hovered = ImGui.IsItemHovered();
+            var draw = ImGui.GetWindowDrawList();
+            if (mark == ViewingMark.None)
+            {
+                draw.AddText(at, ImGui.GetColorU32(hovered ? Theme.Muted : Theme.Faint), value);
+            }
+            else
+            {
+                draw.AddText(UiBuilder.IconFont, ImGui.GetFontSize(), at, ImGui.GetColorU32(mark == ViewingMark.Yes ? YesText : NoText), value);
+            }
+
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip("Click to tick, again to cross, again to clear");
+            }
+        }
+
+        // The note on one line.
+        if (plot.Note.Length > 0)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            var at = ImGui.GetCursorScreenPos();
+            var line = OneLine(plot.Note);
+            var draw = ImGui.GetWindowDrawList();
+            draw.PushClipRect(at, new Vector2(areaRight, at.Y + ImGui.GetTextLineHeight()), true);
+            draw.AddText(at, ImGui.GetColorU32(NoteColour), line);
+            draw.PopClipRect();
+            ImGui.Dummy(new Vector2(Math.Max(1, areaRight - at.X), ImGui.GetTextLineHeight()));
+            if (ImGui.IsItemHovered() && ImGui.CalcTextSize(line).X > areaRight - at.X)
+            {
+                Widgets.Tooltip(plot.Note);
+            }
+        }
+    }
 }
