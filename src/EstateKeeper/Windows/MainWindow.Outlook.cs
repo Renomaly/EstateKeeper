@@ -780,7 +780,7 @@ internal sealed partial class MainWindow
                 ImGuiHelpers.ScaledDummy(4f);
             }
 
-            DrawYourNotes(plugin.Store.Watchlist.Find(live.World, ToPlacard(live)), key, now);
+            DrawYourNotes(plugin.Store.Watchlist.Find(live.World, ToPlacard(live)), key, now, plugin.Store.Watchlist.FindKept(live.World, ToPlacard(live)));
             var close = ImGui.GetCursorScreenPos();
             ImGui.GetWindowDrawList().AddLine(close, close + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
 

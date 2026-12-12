@@ -65,7 +65,7 @@ internal sealed class EstateStore : IDisposable
             Plugin.Log.Information($"Saved data migrated from schema {migration.FromVersion} to {migration.ToVersion}: {migration.ObservationsMigrated} entry counts kept, {migration.ObservationsDropped} dropped.");
         }
         Entries = new EntryLedger(Data.Entries, Clock);
-        Watchlist = new PlotWatchlist(Data.Watchlist ??= []);
+        Watchlist = new PlotWatchlist(Data.Watchlist ??= [], Data.KeptPlotNotes ??= []);
         ViewingChecklist.Ensure(Data);
         Data.LiveWorlds ??= [];
         Estates = new EstateBook(Data.Estates ??= [], Data.DemolitionPauses ??= []);

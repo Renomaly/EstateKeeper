@@ -6,11 +6,28 @@ namespace EstateKeeper.Core.Watchlist;
 public sealed class PlotWatchlist
 {
     private readonly List<WatchedPlot> plots;
+    private readonly List<WatchedPlot> kept;
 
     /// <summary>Initializes a new instance of the <see cref="PlotWatchlist"/> class.</summary>
-    public PlotWatchlist(List<WatchedPlot> plots)
+    /// <param name="plots">The watched plots.</param>
+    /// <param name="kept">
+    /// Notes, checklist marks, visits and photos of plots no longer watched, kept by address so they come back when the
+    /// same plot is watched again (Renomaly, 2026-12-12).
+    /// </param>
+    public PlotWatchlist(List<WatchedPlot> plots, List<WatchedPlot>? kept = null)
     {
         this.plots = plots ?? throw new ArgumentNullException(nameof(plots));
+        this.kept = kept ?? [];
+    }
+
+    /// <summary>Gets the kept notes of plots no longer watched.</summary>
+    public IReadOnlyList<WatchedPlot> Kept => kept;
+
+    /// <summary>Finds kept notes for an address that isn't watched, if any.</summary>
+    public WatchedPlot? FindKept(string world, PlacardInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        return kept.FirstOrDefault(p => p.IsAt(world, info.District, info.Ward, info.Plot));
     }
 
     /// <summary>Gets the watched plots, sorted by world, district, ward and plot.</summary>
@@ -48,6 +65,7 @@ public sealed class PlotWatchlist
                 Plot = info.Plot,
                 AddedAt = now,
             };
+            Restore(plot);
             plots.Add(plot);
         }
 
@@ -90,12 +108,62 @@ public sealed class PlotWatchlist
         }
 
         var added = new WatchedPlot { World = world, District = district, Ward = ward, Plot = plot, Size = size, AddedAt = now };
+        Restore(added);
         plots.Add(added);
         return added;
     }
 
-    /// <summary>Removes a watched plot.</summary>
-    public bool Remove(Guid id) => plots.RemoveAll(p => p.Id == id) > 0;
+    /// <summary>Stops watching a plot. Its note, checklist marks, visit and photos are kept for its address.</summary>
+    public bool Remove(Guid id)
+    {
+        var plot = plots.FirstOrDefault(p => p.Id == id);
+        if (plot is null)
+        {
+            return false;
+        }
+
+        plots.Remove(plot);
+        if (plot.HasNotes)
+        {
+            kept.RemoveAll(k => k.IsAt(plot.World, plot.District, plot.Ward, plot.Plot));
+            kept.Add(new WatchedPlot
+            {
+                World = plot.World,
+                District = plot.District,
+                Ward = plot.Ward,
+                Plot = plot.Plot,
+                Size = plot.Size,
+                Note = plot.Note,
+                VisitedAt = plot.VisitedAt,
+                Yes = [.. plot.Yes],
+                No = [.. plot.No],
+                Photos = [.. plot.Photos],
+            });
+        }
+
+        return true;
+    }
+
+    /// <summary>Forgets the kept notes and photos of a plot that isn't watched.</summary>
+    public bool Forget(string world, ResidentialDistrict district, int ward, int plot) =>
+        kept.RemoveAll(k => k.IsAt(world, district, ward, plot)) > 0;
+
+    // Brings back what was kept for this address the last time it was watched.
+    private void Restore(WatchedPlot plot)
+    {
+        var old = kept.FirstOrDefault(k => k.IsAt(plot.World, plot.District, plot.Ward, plot.Plot));
+        if (old is null)
+        {
+            return;
+        }
+
+        plot.Note = old.Note;
+        plot.VisitedAt = old.VisitedAt;
+        plot.Yes = [.. old.Yes];
+        plot.No = [.. old.No];
+        plot.Photos = [.. old.Photos];
+        kept.Remove(old);
+    }
 
     private static void Refresh(WatchedPlot plot, PlacardInfo info, DateTimeOffset now)
     {

@@ -57,4 +57,38 @@ public class PlotWatchlistTests
         Assert.Single(list.All);
         Assert.Equal("Mist, Ward 2, Plot 5", list.All[0].Label);
     }
+
+    [Fact]
+    public void UnwatchingKeepsNotesForTheAddress()
+    {
+        var kept = new List<WatchedPlot>();
+        var list = new PlotWatchlist([], kept);
+        var plot = list.Add("Adamantoise", Plot33, Now, visited: true);
+        var criterion = Guid.NewGuid();
+        plot.Note = "Corner plot";
+        plot.Yes.Add(criterion);
+        plot.Photos.Add(new PlotPhoto { Extension = ".png" });
+
+        Assert.True(list.Remove(plot.Id));
+        Assert.Empty(list.All);
+        Assert.Single(kept);
+        Assert.Equal("Corner plot", list.FindKept("Adamantoise", Plot33)!.Note);
+
+        var again = list.Add("Adamantoise", Plot33, Now.AddDays(5));
+        Assert.Equal("Corner plot", again.Note);
+        Assert.Equal(Now, again.VisitedAt);
+        Assert.Contains(criterion, again.Yes);
+        Assert.Single(again.Photos);
+        Assert.Empty(kept);
+    }
+
+    [Fact]
+    public void UnwatchingAnEmptyPlotKeepsNothing()
+    {
+        var kept = new List<WatchedPlot>();
+        var list = new PlotWatchlist([], kept);
+        var plot = list.Add("Adamantoise", Plot33, Now);
+        list.Remove(plot.Id);
+        Assert.Empty(kept);
+    }
 }

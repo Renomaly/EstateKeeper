@@ -146,6 +146,9 @@ public sealed class WatchedPlot
     /// <summary>Gets a value indicating whether any criterion is ticked or crossed.</summary>
     public bool HasMarks => Yes.Count > 0 || No.Count > 0;
 
+    /// <summary>Gets a value indicating whether the player has written, ticked, visited or photographed anything here.</summary>
+    public bool HasNotes => HasMarks || Note.Length > 0 || VisitedAt is not null || Photos.Count > 0;
+
     /// <summary>Gets the marked criteria in checklist order, ticked or crossed.</summary>
     public IEnumerable<(ViewingCriterion Criterion, bool Yes)> Marks(IEnumerable<ViewingCriterion> checklist) => checklist
         .Where(c => Yes.Contains(c.Id) || No.Contains(c.Id))
