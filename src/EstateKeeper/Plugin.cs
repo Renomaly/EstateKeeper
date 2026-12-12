@@ -233,9 +233,13 @@ public sealed class Plugin : IDalamudPlugin
     /// Opens Settings on top of everything; if it's open but behind another window, brings it forward instead of closing it.
     /// Only a Settings window already in front closes (Renomaly, 2026-12-12).
     /// </summary>
-    internal void ToggleConfigUi()
+    internal int ConfigLastFocusedFrame => configWindow.IsOpen ? configWindow.LastFocusedFrame : -1;
+
+    internal void ToggleConfigUi() => ToggleConfigUi(configWindow.IsFocused);
+
+    internal void ToggleConfigUi(bool onTop)
     {
-        if (configWindow.IsOpen && configWindow.IsFocused)
+        if (configWindow.IsOpen && onTop)
         {
             configWindow.IsOpen = false;
             return;
