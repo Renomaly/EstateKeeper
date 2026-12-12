@@ -221,9 +221,9 @@ internal sealed class AlertToasts
             if (toast.Image is { } image && PlotPhotos.Texture(image) is { } texture && texture.Width > 0)
             {
                 ImGuiHelpers.ScaledDummy(2f);
-                var width = 320 * scale;
+                var imageWidth = 320 * scale;
                 var at = ImGui.GetCursorScreenPos();
-                var imageSize = new Vector2(width, width * texture.Height / texture.Width);
+                var imageSize = new Vector2(imageWidth, imageWidth * texture.Height / texture.Width);
                 ImGui.GetWindowDrawList().AddImageRounded(texture.Handle, at, at + imageSize, Vector2.Zero, Vector2.One, 0xFFFFFFFF, 6 * scale);
                 ImGui.Dummy(imageSize);
             }
