@@ -252,8 +252,8 @@ internal sealed class AlertToasts
 
             ImGuiHelpers.ScaledDummy(3f);
 
-            // The rest of the card opens EstateKeeper at what the alert is about.
-            if (hovered && !ImGui.IsAnyItemHovered())
+            // Only a card's buttons open things (Renomaly, 2026-12-12). A card with no buttons still opens what it's about.
+            if (toast.Buttons is not { Count: > 0 } && hovered && !ImGui.IsAnyItemHovered())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
