@@ -1,0 +1,26 @@
+using EstateKeeper.Core.Housing;
+using Xunit;
+
+namespace EstateKeeper.Core.Tests;
+
+public class EntrySubmittedTests
+{
+    [Fact]
+    public void ReadsTheConfirmation()
+    {
+        var parsed = PlacardReader.ParseEntrySubmitted("You have submitted a lottery entry for plot 1, ward 6, Empyreum. Your lottery number is 5. Results will be available from 2:00 a.m. 13/12/2026.");
+        Assert.Equal((ResidentialDistrict.Empyreum, 6, 1, (int?)5), parsed);
+    }
+
+    [Fact]
+    public void ReadsDistrictsWithThe()
+    {
+        var parsed = PlacardReader.ParseEntrySubmitted("You have submitted a lottery entry for plot 33, ward 9, the Lavender Beds. Your lottery number is 12.");
+        Assert.Equal(ResidentialDistrict.LavenderBeds, parsed?.District);
+        Assert.Equal(12, parsed?.Number);
+    }
+
+    [Fact]
+    public void IgnoresOtherMessages() =>
+        Assert.Null(PlacardReader.ParseEntrySubmitted("The status of your lottery entry can be confirmed at any time via the Estate tab of the Timers interface."));
+}

@@ -58,6 +58,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostRequestedUpdate, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
         Plugin.ChatGui.LogMessage += OnLogMessage;
+        Plugin.ChatGui.ChatMessage += OnChatMessage;
 
         // Optional: the estate's name for "Add to Address Book". Without it the house is named after its address.
         try
@@ -123,6 +124,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostRequestedUpdate, PlacardAddon, OnPlacardChanged);
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
         Plugin.ChatGui.LogMessage -= OnLogMessage;
+        Plugin.ChatGui.ChatMessage -= OnChatMessage;
         readSignboardHook?.Dispose();
     }
 
@@ -433,6 +435,82 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         return Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid
             ? player.CurrentWorld.Value.Name.ToString()
             : string.Empty;
+    }
+
+    /// <summary>
+    /// Records an entry by itself when the game confirms it (Renomaly's capture, 2026-12-12): "You have submitted a lottery
+    /// entry for plot 1, ward 6, Empyreum. Your lottery number is 5." The plot's size, price and buyers come from the
+    /// placard just read; nothing is guessed if that placard isn't the same plot.
+    /// </summary>
+    private void OnChatMessage(IHandleableChatMessage message)
+    {
+        if ((int)message.LogKind != 57 || PlacardReader.ParseEntrySubmitted(message.Message.TextValue) is not { } entered)
+        {
+            return;
+        }
+
+        try
+        {
+            RecordSubmitted(entered.District, entered.Ward, entered.Plot, entered.Number);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Plugin.Log.Warning($"Couldn't record the lottery entry automatically: {ex.Message}");
+        }
+    }
+
+    private void RecordSubmitted(ResidentialDistrict district, int ward, int plotNumber, int? number)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var characterId = Plugin.PlayerState.ContentId;
+        var ledger = plugin.Store.Entries;
+        if (ledger.InCycle(now).FirstOrDefault(e => e.CharacterId == characterId) is { } existing)
+        {
+            // Already recorded by hand: just keep the lottery number if it's the same plot.
+            if (existing.District == district && existing.Ward == ward && existing.Plot == plotNumber && number is not null)
+            {
+                existing.LotteryNumber = number;
+                plugin.Store.Save();
+            }
+
+            return;
+        }
+
+        if (Last is not { } last || last.CharacterId != characterId
+            || last.Info.District != district || last.Info.Ward != ward || last.Info.Plot != plotNumber
+            || now - last.SeenAt > TimeSpan.FromMinutes(30))
+        {
+            Plugin.Log.Information("Lottery entry confirmed, but the placard for it wasn't read; record it in the Lottery tab.");
+            return;
+        }
+
+        var entry = ledger.Add(new Core.Entries.LotteryEntry
+        {
+            CharacterId = characterId,
+            World = last.World,
+            District = district,
+            Ward = ward,
+            Plot = plotNumber,
+            Size = last.Info.Size,
+            Buyer = last.Info.DefaultBuyer,
+            Deposit = last.Info.Price,
+            LotteryNumber = number,
+            Detected = true,
+        }, now);
+        plugin.Store.Save();
+
+        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
+        var buyer = entry.Buyer == BuyerType.FreeCompany ? "Free Company" : "Personal";
+        plugin.Toasts.Add(new Windows.AlertToast(
+            Windows.AlertTone.Info,
+            FontAwesomeIcon.CheckCircle,
+            "Lottery",
+            "Entry recorded",
+            $"Ward {ward} · Plot {plotNumber}, {buyer}{(number is { } n ? $", lottery number {n}" : string.Empty)}. EstateKeeper will track the deposit, results and refund.",
+            target)
+        {
+            Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+        });
     }
 
     private void OnLogMessage(ILogMessage message)

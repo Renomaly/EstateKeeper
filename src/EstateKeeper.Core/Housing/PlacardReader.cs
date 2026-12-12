@@ -33,6 +33,26 @@ public sealed record PlacardInfo(
 /// <summary>Reads plot details from the text of the game's placard window (English client).</summary>
 public static partial class PlacardReader
 {
+    /// <summary>
+    /// Reads the game's confirmation after a lottery entry (Renomaly's capture, 2026-12-12): "You have submitted a lottery
+    /// entry for plot 1, ward 6, Empyreum. Your lottery number is 5. Results will be available from …". English client.
+    /// </summary>
+    public static (ResidentialDistrict District, int Ward, int Plot, int? Number)? ParseEntrySubmitted(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var match = SubmittedPattern().Match(message);
+        if (!match.Success || !Districts.TryGetValue(match.Groups["district"].Value.Trim(), out var district))
+        {
+            return null;
+        }
+
+        int? number = match.Groups["number"].Success ? int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture) : null;
+        return (district, int.Parse(match.Groups["ward"].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups["plot"].Value, CultureInfo.InvariantCulture), number);
+    }
+
+    [GeneratedRegex(@"You have submitted a lottery entry for plot (?<plot>\d+), ward (?<ward>\d+), (?<district>[^.]+)\.(?: Your lottery number is (?<number>\d+)\.)?", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex SubmittedPattern();
+
     private static readonly Dictionary<string, ResidentialDistrict> Districts = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Mist"] = ResidentialDistrict.Mist,
