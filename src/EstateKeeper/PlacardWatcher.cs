@@ -446,6 +446,18 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     /// </summary>
     private void OnChatMessage(IHandleableChatMessage message)
     {
+        // The refund's real amount follows log message 1258 as "You obtain N gil." The placard's price after the draw
+        // can differ from the deposit paid (Renomaly's capture: 7,346,661 shown, 47,500,000 returned).
+        if ((int)message.LogKind == 62 && lastRefund is { } refund && DateTimeOffset.UtcNow - refund.At < TimeSpan.FromSeconds(10)
+            && PlacardReader.ParseGilObtained(message.Message.TextValue) is { } gil
+            && plugin.Store.Entries.Find(refund.Entry) is { } refunded)
+        {
+            refunded.Deposit = gil;
+            plugin.Store.Save();
+            lastRefund = null;
+            return;
+        }
+
         if ((int)message.LogKind != 57 || PlacardReader.ParseEntrySubmitted(message.Message.TextValue) is not { } entered)
         {
             return;
@@ -481,8 +493,9 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         ledger.SetOutcome(entry.Id, Core.Entries.EntryOutcome.Refunded);
         plugin.Store.Save();
         lastLoss = null;
+        lastRefund = (entry.Id, now);
         plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, FontAwesomeIcon.CheckCircle, "Lottery", "Deposit refunded",
-            $"{entry.Deposit:N0} gil back from Ward {entry.Ward} · Plot {entry.Plot}.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery)));
+            $"Your deposit for Ward {entry.Ward} · Plot {entry.Plot} is back.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery)));
     }
 
     private void RecordSubmitted(ResidentialDistrict district, int ward, int plotNumber, int? number)
@@ -544,6 +557,9 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
     /// <summary>The entry the placard just showed a result for, while its deposit may still come back.</summary>
     private (Guid Entry, DateTimeOffset At)? lastLoss;
+
+    /// <summary>The entry just marked refunded, waiting for the "You obtain N gil." line with the real amount.</summary>
+    private (Guid Entry, DateTimeOffset At)? lastRefund;
 
     /// <summary>
     /// Marks results by itself (Renomaly's capture, 2026-12-12): after the draw, opening the plot's placard shows "The
