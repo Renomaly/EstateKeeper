@@ -128,6 +128,15 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether to warn at 30, 40 and 44 days without a visit.</summary>
     public bool DemolitionWarnings { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether to warn at 30 days without a visit.</summary>
+    public bool DemolitionWarn30 { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to warn at 40 days without a visit.</summary>
+    public bool DemolitionWarn40 { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether to warn at 44 days without a visit.</summary>
+    public bool DemolitionWarn44 { get; set; } = true;
+
     /// <summary>Gets or sets a value indicating whether the first-time setup wizard was finished or dismissed.</summary>
     public bool SetupDone { get; set; }
 

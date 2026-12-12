@@ -65,7 +65,14 @@ internal sealed class DeadlineNotifier
             alerts.RemoveAll(a => a.Kind == DeadlineKind.ResultsOpen);
         }
 
-        var demolition = configuration.DemolitionWarnings ? store.Estates.DueWarnings(since, now) : [];
+        var demolition = configuration.DemolitionWarnings
+            ? store.Estates.DueWarnings(since, now).Where(w => w.Days switch
+            {
+                30 => configuration.DemolitionWarn30,
+                40 => configuration.DemolitionWarn40,
+                _ => configuration.DemolitionWarn44,
+            }).ToList()
+            : [];
         var chores = store.Estates.DueChores(since, now);
         store.Data.LastAlertCheck = now;
 
