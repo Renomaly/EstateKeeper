@@ -304,7 +304,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         };
         Core.Estates.DirectoryBook.Add(data, house);
         plugin.Store.Save();
-        Notify($"Added {house.Name} to your Address Book");
+        plugin.AnnounceAddressBookAdd(house);
     }
 
     private static void Notify(string text) => Plugin.NotificationManager.AddNotification(new Notification
