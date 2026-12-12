@@ -60,6 +60,9 @@ public sealed class EstateData
     /// <summary>Gets or sets the notes, checklist marks, visits and photos of plots no longer watched, kept by address.</summary>
     public List<WatchedPlot>? KeptPlotNotes { get; set; }
 
+    /// <summary>Gets or sets the better-match suggestions already shown this lottery, by address pair.</summary>
+    public List<string>? OpportunityPairsSent { get; set; }
+
     /// <summary>Gets or sets the player's own viewing checklist, or null before it's set up (then the default six).</summary>
     public List<ViewingCriterion>? ViewingChecklist { get; set; }
 
