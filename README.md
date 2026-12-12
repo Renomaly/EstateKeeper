@@ -6,6 +6,8 @@ A Dalamud plugin for Final Fantasy XIV that manages the housing ownership and lo
 
 Plot availability comes from [PaissaDB](https://github.com/zhudotexe/FFXIV_PaissaDB), the service behind PaissaHouse. EstateKeeper reads it; it does not duplicate PaissaHouse's crowdsourcing.
 
+> **Privacy: nothing leaves your PC.** EstateKeeper never uploads or shares anything you do. Your entries, watchlist, characters and the plots you look at stay on your PC and are never sent to PaissaDB, PaissaHouse or anyone else. It only downloads public plot data: the full list of open plots for the worlds you watch, the same list everyone gets. You don't need PaissaHouse installed. PaissaHouse is a separate plugin: if you use it, it shares the wards you walk through, as it always has.
+
 Status: in development. Stable is Release 10. Anything marked *(testing)* is in the Dalamud testing channel only.
 
 ## Install
@@ -82,6 +84,8 @@ On the way next:
 5. **More languages**: support for French, German and Japanese game clients.
 
 ## Data and privacy
+
+EstateKeeper never uploads or shares anything you do. Your entries, watchlist, characters and the plots you look at stay on your PC and are never sent to PaissaDB, PaissaHouse or anyone else. It only downloads public plot data: the full list of open plots for the worlds you watch, the same list everyone gets. You don't need PaissaHouse installed. PaissaHouse is a separate plugin: if you use it, it shares the wards you walk through, as it always has.
 
 Settings and tracked data stay on your computer, in Dalamud's plugin config folder (`estate-data.json`, with lottery history in `lottery-history.json`).
 

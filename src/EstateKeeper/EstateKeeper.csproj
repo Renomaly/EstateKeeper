@@ -11,7 +11,7 @@
     <Author>Renomaly</Author>
     <Name>EstateKeeper</Name>
     <Punchline>Plan housing lotteries, entries and estate upkeep across all your characters.</Punchline>
-    <Description>Your FFXIV housing companion. Browse open plots ranked by your estimated winning chance, with entry counts, when they were scanned and expected entries at the close; compare plots side by side and keep a watchlist. Track lottery deadlines and entries across all your characters, results, claims and refunds, and get demolition reminders for your homes. Plan budgets, housing goals, furnishings and relocations. Plot data comes live from PaissaDB, the service behind PaissaHouse.</Description>
+    <Description>Your FFXIV housing companion. Browse open plots ranked by your estimated winning chance, with entry counts, when they were scanned and expected entries at the close; compare plots side by side and keep a watchlist. Track lottery deadlines and entries across all your characters, results, claims and refunds, and get demolition reminders for your homes. Plan budgets, housing goals, furnishings and relocations. Plot data comes live from PaissaDB, the service behind PaissaHouse. Privacy: EstateKeeper never uploads or shares anything. Your entries, watchlist, characters and the plots you look at stay on your PC and are never sent to PaissaDB or anyone else. It only downloads the public list of open plots, the same list everyone gets. PaissaHouse is not needed.</Description>
     <RepoUrl>https://github.com/Renomaly/EstateKeeper</RepoUrl>
     <!-- Installed plugins take their icon from the packaged manifest, not the repo listing. -->
     <IconUrl>https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/icons/estatekeeper.png</IconUrl>
