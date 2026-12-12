@@ -161,6 +161,16 @@ internal sealed class DeadlineNotifier
             .Where(p => store.LiveWorld(p.w.World) is not null)
             .ToList();
         var found = OpportunityAlerts.Check(pairs, market, store.Data.OpportunityAlerts, store.Clock.CycleAt(now).EntryStartsAt, now, choices);
+        // Plots the player checked and crossed on a must-have get no favourable or better-match alerts.
+        var checklist = store.Data.ViewingChecklist ?? [];
+        bool Missing(Core.Live.LivePlot? plot) => plot is not null
+            && Core.Watchlist.ViewingChecklist.MustHaves(watched.FirstOrDefault(w => w.IsAt(plot.World, plot.District, plot.Ward, plot.Plot)), checklist).IsMissing;
+        found = found.Where(a => a.Kind switch
+        {
+            OpportunityAlertKind.Favourable => !watched.Any(w => w.Id == a.WatchId && Core.Watchlist.ViewingChecklist.MustHaves(w, checklist).IsMissing),
+            OpportunityAlertKind.BetterMatch => !Missing(a.Better?.Plot),
+            _ => true,
+        }).ToList();
         foreach (var alert in found)
         {
             var watch = watched.FirstOrDefault(w => w.Id == alert.WatchId);

@@ -25,6 +25,9 @@ public enum PlotTagKind
 
     /// <summary>The entry count is stale.</summary>
     OutdatedReport,
+
+    /// <summary>The player checked the plot and crossed one of their must-haves (shown after Entry submitted).</summary>
+    MissingMustHave,
 }
 
 /// <summary>A plot's tag: what it is, its words, a one-line explanation and its tone.</summary>
@@ -36,7 +39,8 @@ public static class PlotTags
     /// <summary>Gets the tag for an opportunity, or null when nothing applies.</summary>
     /// <param name="o">The opportunity.</param>
     /// <param name="favourite">Whether the plot is a favourite on the watchlist.</param>
-    public static PlotTag? Pick(Opportunity o, bool favourite)
+    /// <param name="missingMustHave">The first must-have the player crossed on the plot, or null.</param>
+    public static PlotTag? Pick(Opportunity o, bool favourite, string? missingMustHave = null)
     {
         ArgumentNullException.ThrowIfNull(o);
         var outlook = o.Outlook;
@@ -48,6 +52,11 @@ public static class PlotTags
         if (outlook?.Yours.Submitted > 0)
         {
             return new(PlotTagKind.EntrySubmitted, "Entry submitted", "You already have an active lottery entry.", OpportunityTone.Good);
+        }
+
+        if (missingMustHave is not null)
+        {
+            return new(PlotTagKind.MissingMustHave, "Missing a must-have", $"You checked this plot and it doesn't have: {missingMustHave}.", OpportunityTone.Caution);
         }
 
         if (favourite)

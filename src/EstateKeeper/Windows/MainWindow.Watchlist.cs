@@ -151,7 +151,7 @@ internal sealed partial class MainWindow
                 ImGui.SameLine(0, 2 * scale);
                 ImGui.TextColored(Theme.Faint, "rough estimate · click a row for details");
             }
-        }, estimate: Widgets.CardHeightFor(line * (4 + sorted.Sum(p => 2.4f + (p.HasMarks ? 1.2f : 0) + (p.Note.Length > 0 ? 1.1f : 0)))));
+        }, estimate: Widgets.CardHeightFor(line * (4 + sorted.Sum(p => 2.4f + (p.HasMarks ? 1.2f : 0) + (ViewingChecklist.MustHaves(p, Checklist).AnyChecked ? 1.1f : 0) + (p.Note.Length > 0 ? 1.1f : 0)))));
 
         if (remove is not null)
         {
@@ -226,9 +226,12 @@ internal sealed partial class MainWindow
         var twoLines = (line * 2) + (14 * scale);
         var hasMarks = plot.HasMarks;
         var editingNote = watchNoteEditing == plot.Id;
+        var must = ViewingChecklist.MustHaves(plot, Checklist);
+        var mustLine = must.AnyChecked ? MustHaveLine(must, full: false) : default;
+        var mustHeight = must.AnyChecked ? line + (3 * scale) : 0;
         var marksHeight = hasMarks ? MarkPillHeight + (4 * scale) : 0;
         var noteHeight = editingNote ? ImGui.GetFrameHeight() + (4 * scale) : plot.Note.Length > 0 ? line + (4 * scale) : 0;
-        var height = twoLines + marksHeight + noteHeight;
+        var height = twoLines + mustHeight + marksHeight + noteHeight;
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
         var draw = ImGui.GetWindowDrawList();
@@ -323,6 +326,14 @@ internal sealed partial class MainWindow
         // Checklist pills, then the note (click to edit). With no note, "+ Add a note" shows beside the sub line on hover.
         var notesRight = start.X + cols.RatingX - (12 * scale);
         var y3 = start.Y + twoLines - (2 * scale);
+        if (must.AnyChecked)
+        {
+            draw.PushClipRect(new Vector2(start.X + cols.TextX, y3), new Vector2(notesRight, y3 + line), true);
+            draw.AddText(new Vector2(start.X + cols.TextX, y3), ImGui.GetColorU32(mustLine.Colour), mustLine.Text);
+            draw.PopClipRect();
+            y3 += mustHeight;
+        }
+
         if (hasMarks)
         {
             DrawMarkPills(plot, new Vector2(start.X + cols.TextX, y3), notesRight);

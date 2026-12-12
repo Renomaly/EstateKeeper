@@ -19,6 +19,8 @@ internal sealed partial class MainWindow
     private static readonly Vector4 NoText = new(0.89f, 0.63f, 0.63f, 1f);
     private static readonly Vector4 NoFill = new(0.18f, 0.12f, 0.13f, 1f);
     private static readonly Vector4 NoBorder = new(0.62f, 0.31f, 0.34f, 1f);
+    private static readonly Vector4 MustGold = new(0.88f, 0.71f, 0.29f, 1f);
+    private static readonly Vector4 MustFill = new(0.17f, 0.15f, 0.09f, 1f);
 
     private static readonly string[] WatchVisitedNames = ["All", "Visited", "Not visited yet"];
 
@@ -221,7 +223,14 @@ internal sealed partial class MainWindow
             iconWidth = mark == ViewingMark.None ? 0 : (ImGui.CalcTextSize(icon).X * (iconSize / ImGui.GetFontSize())) + (5 * scale);
         }
 
-        var width = ImGui.CalcTextSize(text).X + iconWidth + (22 * scale);
+        var star = FontAwesomeIcon.Star.ToIconString();
+        float starWidth;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            starWidth = item.MustHave ? (ImGui.CalcTextSize(star).X * (iconSize / ImGui.GetFontSize())) + (4 * scale) : 0;
+        }
+
+        var width = ImGui.CalcTextSize(text).X + iconWidth + starWidth + (22 * scale);
         var at = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton($"##viewing-{scope}{plot.Id}-{item.Id}", new Vector2(width, height));
         var hovered = ImGui.IsItemHovered();
@@ -235,6 +244,12 @@ internal sealed partial class MainWindow
         draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(fill), height / 2);
         draw.AddRect(at, at + new Vector2(width, height), ImGui.GetColorU32(border), height / 2, ImDrawFlags.None, 1f);
         var x = at.X + (11 * scale);
+        if (item.MustHave)
+        {
+            draw.AddText(UiBuilder.IconFont, iconSize, new Vector2(x, at.Y + ((height - iconSize) / 2)), ImGui.GetColorU32(MustGold), star);
+            x += starWidth;
+        }
+
         if (mark != ViewingMark.None)
         {
             draw.AddText(UiBuilder.IconFont, iconSize, new Vector2(x, at.Y + ((height - iconSize) / 2)), ImGui.GetColorU32(colour), icon);
@@ -245,9 +260,10 @@ internal sealed partial class MainWindow
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            if (item.Description.Length > 0)
+            var tip = item.MustHave ? (item.Description.Length > 0 ? $"Must-have. {item.Description}" : "Must-have") : item.Description;
+            if (tip.Length > 0)
             {
-                Widgets.Tooltip(item.Description);
+                Widgets.Tooltip(tip);
             }
         }
 
@@ -343,7 +359,7 @@ internal sealed partial class MainWindow
 
         var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
         var startX = ImGui.GetCursorPosX();
-        var checklist = Checklist;
+        var checklist = Checklist.OrderByDescending(c => c.MustHave).ToList();
         if (checklist.Count == 0)
         {
             ImGui.TextColored(Theme.Faint, "Your checklist is empty. Use Edit checklist to add criteria.");
@@ -364,6 +380,13 @@ internal sealed partial class MainWindow
             }
 
             ViewingChip(watched, item, key);
+        }
+
+        var must = ViewingChecklist.MustHaves(watched, Checklist);
+        if (must.Total > 0)
+        {
+            var (text, colour) = MustHaveLine(must, full: true);
+            ImGui.TextColored(colour, text);
         }
 
         ImGui.TextColored(Theme.Faint, "Click once to tick, again to cross, again to clear. Visits are recorded when you open the plot's placard.");
@@ -781,7 +804,7 @@ internal sealed partial class MainWindow
 
                 ImGui.SameLine();
                 var description = criterion.Description;
-                ImGui.SetNextItemWidth(Math.Max(60 * scale, ImGui.GetContentRegionAvail().X - frame - (12 * scale)));
+                ImGui.SetNextItemWidth(Math.Max(60 * scale, ImGui.GetContentRegionAvail().X - frame - MustToggleWidth() - (18 * scale)));
                 using (ImRaii.PushColor(ImGuiCol.Text, Theme.Muted))
                 {
                     if (ImGui.InputTextWithHint("##description", "Hover description (optional)", ref description, 120))
@@ -795,6 +818,12 @@ internal sealed partial class MainWindow
                     criterion.Description = criterion.Description.Trim();
                     plugin.Store.Save();
                 }
+            }
+
+            ImGui.SameLine();
+            if (MustToggle(criterion))
+            {
+                plugin.Store.Save();
             }
 
             ImGui.SameLine();
@@ -873,4 +902,83 @@ internal sealed partial class MainWindow
             }
         }
     }
+
+    private static float MustToggleWidth()
+    {
+        float star;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            star = ImGui.CalcTextSize(FontAwesomeIcon.Star.ToIconString()).X * 0.8f;
+        }
+
+        return star + ImGui.CalcTextSize("Must-have").X + (20 * ImGuiHelpers.GlobalScale);
+    }
+
+    /// <summary>The "★ Must-have" pill in the checklist editor. Returns true when it was switched.</summary>
+    private static bool MustToggle(ViewingCriterion criterion)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var width = MustToggleWidth();
+        var height = ImGui.GetFrameHeight();
+        var at = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton("##must", new Vector2(width, height));
+        var hovered = ImGui.IsItemHovered();
+        var on = criterion.MustHave;
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(on ? MustFill : hovered ? Theme.Surface3 : Vector4.Zero), height / 2);
+        draw.AddRect(at, at + new Vector2(width, height), ImGui.GetColorU32(on ? MustGold : Theme.Border), height / 2, ImDrawFlags.None, 1f);
+        var colour = ImGui.GetColorU32(on ? MustGold : Theme.Faint);
+        var iconSize = ImGui.GetTextLineHeight() * 0.8f;
+        var x = at.X + (10 * scale);
+        draw.AddText(UiBuilder.IconFont, iconSize, new Vector2(x, at.Y + ((height - iconSize) / 2)), colour, FontAwesomeIcon.Star.ToIconString());
+        float star;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            star = ImGui.CalcTextSize(FontAwesomeIcon.Star.ToIconString()).X * 0.8f;
+        }
+
+        draw.AddText(new Vector2(x + star + (4 * scale), at.Y + ((height - ImGui.GetTextLineHeight()) / 2)), colour, "Must-have");
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip(on
+                ? "A must-have. Plots you've checked and crossed on it are ranked lower, left out of the entry planner and skip favourable alerts."
+                : "Make this a must-have. Only plots you've actually checked are affected.");
+        }
+
+        if (clicked)
+        {
+            criterion.MustHave = !on;
+        }
+
+        return clicked;
+    }
+
+    /// <summary>The must-have status line: all met, the missing ones, or how many are checked.</summary>
+    private static (string Text, Vector4 Colour) MustHaveLine(MustHaveStatus must, bool full)
+    {
+        if (must.IsMissing)
+        {
+            return ($"✕ {string.Join(", ", must.Missing.Select(c => c.Name))}", NoText);
+        }
+
+        if (must.AllMet)
+        {
+            return ("★ All must-haves", YesText);
+        }
+
+        if (!must.AnyChecked)
+        {
+            return (full ? (must.Total == 1 ? "1 must-have not checked yet" : $"{must.Total} must-haves not checked yet") : string.Empty, Theme.Faint);
+        }
+
+        var left = must.Unchecked.Count;
+        return (full
+            ? $"{(left == 1 ? "1 must-have" : $"{left} must-haves")} not checked yet: {string.Join(", ", must.Unchecked.Select(c => c.Name))}"
+            : $"{must.Met.Count} of {must.Total} must-haves checked", Theme.Faint);
+    }
+
+    /// <summary>Where a plot stands on the player's must-haves.</summary>
+    private MustHaveStatus MustHavesOf(string world, Core.Housing.ResidentialDistrict district, int ward, int plot) =>
+        ViewingChecklist.MustHaves(plugin.Store.Watchlist.All.FirstOrDefault(p => p.IsAt(world, district, ward, plot)), Checklist);
 }
