@@ -30,6 +30,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets whether the floating Directory button is on screen.</summary>
     public bool DirectoryButton { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether the floating Address Book button hides in duties and combat.</summary>
+    public bool DirectoryButtonHideInDuty { get; set; } = true;
+
     /// <summary>Gets or sets whether the Directory button stays where it is.</summary>
     public bool DirectoryButtonLocked { get; set; }
 

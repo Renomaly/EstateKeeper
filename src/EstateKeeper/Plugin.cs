@@ -135,6 +135,8 @@ public sealed class Plugin : IDalamudPlugin
 
     [PluginService] internal static IGameConfig GameConfig { get; private set; } = null!;
 
+    [PluginService] internal static ICondition Condition { get; private set; } = null!;
+
     internal Configuration Configuration { get; }
 
     internal EstateStore Store { get; }
