@@ -31,6 +31,9 @@ internal sealed partial class MainWindow
     private bool viewerOpen;
     private string viewerCaption = string.Empty;
     private int pickerCount = 12;
+    private string? checklistPending;
+
+    private List<ViewingCriterion> Checklist => plugin.Store.Data.ViewingChecklist ??= ViewingChecklist.Defaults();
 
     private static float MarkPillHeight => ImGui.GetTextLineHeight() + (4 * ImGuiHelpers.GlobalScale);
 
@@ -44,7 +47,7 @@ internal sealed partial class MainWindow
     private static string OneLine(string note) => string.Join(" · ", note.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     /// <summary>The checklist marks as small green ✓ / red ✕ pills on one line, up to <paramref name="right"/>.</summary>
-    private static void DrawMarkPills(WatchedPlot plot, Vector2 at, float right)
+    private void DrawMarkPills(WatchedPlot plot, Vector2 at, float right)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetWindowDrawList();
@@ -52,11 +55,11 @@ internal sealed partial class MainWindow
         var height = MarkPillHeight;
         var iconSize = line * 0.7f;
         var x = at.X;
-        var marks = plot.Marks.ToList();
+        var marks = plot.Marks(Checklist).ToList();
         for (var i = 0; i < marks.Count; i++)
         {
-            var (item, yes) = marks[i];
-            var text = Viewing.Name(item);
+            var (criterion, yes) = marks[i];
+            var text = criterion.Name;
             var icon = (yes ? FontAwesomeIcon.Check : FontAwesomeIcon.Times).ToIconString();
             float iconWidth;
             using (ImRaii.PushFont(UiBuilder.IconFont))
@@ -204,11 +207,11 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>A checklist chip in the details: click once for ✓, twice for ✕, three times to clear.</summary>
-    private bool ViewingChip(WatchedPlot plot, ViewingItem item, string scope)
+    private bool ViewingChip(WatchedPlot plot, ViewingCriterion item, string scope)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var mark = plot.MarkOf(item);
-        var text = Viewing.Name(item);
+        var mark = plot.MarkOf(item.Id);
+        var text = item.Name;
         var height = ImGui.GetFrameHeight();
         var iconSize = ImGui.GetTextLineHeight() * 0.75f;
         var icon = (mark == ViewingMark.No ? FontAwesomeIcon.Times : FontAwesomeIcon.Check).ToIconString();
@@ -220,7 +223,7 @@ internal sealed partial class MainWindow
 
         var width = ImGui.CalcTextSize(text).X + iconWidth + (22 * scale);
         var at = ImGui.GetCursorScreenPos();
-        var clicked = ImGui.InvisibleButton($"##viewing-{scope}{plot.Id}-{item}", new Vector2(width, height));
+        var clicked = ImGui.InvisibleButton($"##viewing-{scope}{plot.Id}-{item.Id}", new Vector2(width, height));
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
         var (fill, border, colour) = mark switch
@@ -242,12 +245,15 @@ internal sealed partial class MainWindow
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip(Viewing.Description(item));
+            if (item.Description.Length > 0)
+            {
+                Widgets.Tooltip(item.Description);
+            }
         }
 
         if (clicked)
         {
-            plot.Cycle(item);
+            plot.Cycle(item.Id);
             plugin.Store.Save();
         }
 
@@ -304,17 +310,52 @@ internal sealed partial class MainWindow
         }
 
         DrawVisited(watched, visitedAt.X + ((iconWidth + ImGui.CalcTextSize(visitedText).X) / 2), visitedAt.Y, now);
-        ImGui.NewLine();
+
+        // "Edit checklist" on the right: one list of the player's own criteria for every plot.
+        const string edit = "Edit checklist";
+        float pencil;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            pencil = ImGui.CalcTextSize(FontAwesomeIcon.Pen.ToIconString()).X * 0.8f;
+        }
+
+        var editWidth = pencil + (5 * scale) + ImGui.CalcTextSize(edit).X;
+        Widgets.SameLineRight(editWidth);
+        var editAt = ImGui.GetCursorScreenPos();
+        if (ImGui.InvisibleButton($"##checklist-edit-{key}", new Vector2(editWidth, ImGui.GetTextLineHeight())))
+        {
+            checklistPending = null;
+            ImGui.OpenPopup($"##checklist-editor-{key}");
+        }
+
+        var editHovered = ImGui.IsItemHovered();
+        var editColour = ImGui.GetColorU32(editHovered ? Theme.AccentHover : Theme.Accent);
+        var editLine = ImGui.GetTextLineHeight();
+        ImGui.GetWindowDrawList().AddText(UiBuilder.IconFont, editLine * 0.8f, new Vector2(editAt.X, editAt.Y + (editLine * 0.1f)), editColour, FontAwesomeIcon.Pen.ToIconString());
+        ImGui.GetWindowDrawList().AddText(new Vector2(editAt.X + pencil + (5 * scale), editAt.Y), editColour, edit);
+        if (editHovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip("Add, rename, reorder or remove criteria, or start from a ready-made set. One list for every plot.");
+        }
+
+        DrawChecklistEditor(key);
 
         var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
         var startX = ImGui.GetCursorPosX();
-        for (var i = 0; i < Viewing.All.Count; i++)
+        var checklist = Checklist;
+        if (checklist.Count == 0)
         {
-            var item = Viewing.All[i];
+            ImGui.TextColored(Theme.Faint, "Your checklist is empty. Use Edit checklist to add criteria.");
+        }
+
+        for (var i = 0; i < checklist.Count; i++)
+        {
+            var item = checklist[i];
             if (i > 0)
             {
                 ImGui.SameLine(0, 6 * scale);
-                var next = ImGui.CalcTextSize(Viewing.Name(item)).X + (44 * scale);
+                var next = ImGui.CalcTextSize(item.Name).X + (44 * scale);
                 if (ImGui.GetCursorPosX() + next > right)
                 {
                     ImGui.NewLine();
@@ -606,5 +647,230 @@ internal sealed partial class MainWindow
         }
 
         ImGui.End();
+    }
+
+    /// <summary>
+    /// The checklist editor (Renomaly's approved concept, 2026-12-12): ready-made sets, then one row per criterion with a
+    /// drag handle, its name and hover description edited in place, and ✕. Removing a ticked criterion, or replacing the
+    /// list with a set while plots have ticks, asks first.
+    /// </summary>
+    private void DrawChecklistEditor(string key)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.SetNextWindowSizeConstraints(new Vector2(520 * scale, 0), new Vector2(720 * scale, 900 * scale));
+        using var popup = ImRaii.Popup($"##checklist-editor-{key}");
+        if (!popup)
+        {
+            return;
+        }
+
+        var data = plugin.Store.Data;
+        var list = Checklist;
+        using (plugin.Fonts.Stat.Push())
+        {
+            ImGui.TextColored(Theme.Text, "Your viewing checklist");
+        }
+
+        ImGui.TextColored(Theme.Muted, "These criteria show on every plot you watch.");
+        ImGuiHelpers.ScaledDummy(4f);
+
+        // Ready-made sets.
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Start from a set:");
+        foreach (var set in ViewingChecklist.Sets)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button($"{set.Name}##checklist-set-{set.Name}"))
+            {
+                if (ViewingChecklist.PlotsMarked(data) > 0)
+                {
+                    checklistPending = "set:" + set.Name;
+                }
+                else
+                {
+                    ViewingChecklist.Apply(data, set);
+                    plugin.Store.Save();
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(string.Join("\n", set.Items.Select(i => i.Name)));
+            }
+        }
+
+        if (checklistPending is { } pending && pending.StartsWith("set:", StringComparison.Ordinal))
+        {
+            var set = ViewingChecklist.Sets.First(s => "set:" + s.Name == pending);
+            var marked = ViewingChecklist.PlotsMarked(data);
+            ImGui.TextColored(Theme.Caution, $"Replace your checklist with {set.Name}? Ticks on {(marked == 1 ? "1 plot" : $"{marked} plots")} are cleared where a criterion goes.");
+            if (ImGui.Button("Replace##checklist-set-yes"))
+            {
+                ViewingChecklist.Apply(data, set);
+                plugin.Store.Save();
+                checklistPending = null;
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Cancel##checklist-set-no"))
+            {
+                checklistPending = null;
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+
+        // One row per criterion.
+        var frame = ImGui.GetFrameHeight();
+        var nameWidth = 170 * scale;
+        Guid? remove = null;
+        for (var i = 0; i < list.Count; i++)
+        {
+            var criterion = list[i];
+            using var id = ImRaii.PushId(criterion.Id.ToString());
+            var rowStart = ImGui.GetCursorScreenPos();
+            var rowWidth = ImGui.GetContentRegionAvail().X;
+            var rowHeight = frame + (8 * scale);
+            ImGui.GetWindowDrawList().AddRectFilled(rowStart, rowStart + new Vector2(rowWidth, rowHeight), ImGui.GetColorU32(Theme.Surface2), 7 * scale);
+            ImGui.SetCursorScreenPos(rowStart + new Vector2(8 * scale, 4 * scale));
+
+            // Drag handle: drag up or down to reorder.
+            var handleAt = ImGui.GetCursorScreenPos();
+            ImGui.InvisibleButton("##handle", new Vector2(frame * 0.7f, frame));
+            var handleActive = ImGui.IsItemActive();
+            if (ImGui.IsItemHovered() || handleActive)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeNS);
+            }
+
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                var grip = FontAwesomeIcon.GripVertical.ToIconString();
+                var gripSize = ImGui.CalcTextSize(grip);
+                ImGui.GetWindowDrawList().AddText(handleAt + new Vector2(((frame * 0.7f) - gripSize.X) / 2, (frame - gripSize.Y) / 2), ImGui.GetColorU32(handleActive ? Theme.Accent : Theme.Faint), grip);
+            }
+
+            if (handleActive && ImGui.IsMouseDragging(ImGuiMouseButton.Left))
+            {
+                var delta = ImGui.GetMouseDragDelta(ImGuiMouseButton.Left).Y;
+                var target = delta < -rowHeight / 2 ? i - 1 : delta > rowHeight / 2 ? i + 1 : i;
+                if (target != i && target >= 0 && target < list.Count)
+                {
+                    ViewingChecklist.Move(data, i, target);
+                    ImGui.ResetMouseDragDelta(ImGuiMouseButton.Left);
+                    plugin.Store.Save();
+                }
+            }
+
+            // Name and description, edited in place; they look like plain text until hovered or clicked.
+            using (ImRaii.PushColor(ImGuiCol.FrameBg, Vector4.Zero).Push(ImGuiCol.FrameBgHovered, Theme.Surface3).Push(ImGuiCol.FrameBgActive, Theme.Background))
+            {
+                ImGui.SameLine();
+                var name = criterion.Name;
+                ImGui.SetNextItemWidth(nameWidth);
+                if (ImGui.InputTextWithHint("##name", "Name", ref name, 32))
+                {
+                    criterion.Name = name;
+                }
+
+                if (ImGui.IsItemDeactivatedAfterEdit())
+                {
+                    criterion.Name = criterion.Name.Trim().Length > 0 ? criterion.Name.Trim() : "Untitled";
+                    plugin.Store.Save();
+                }
+
+                ImGui.SameLine();
+                var description = criterion.Description;
+                ImGui.SetNextItemWidth(Math.Max(60 * scale, ImGui.GetContentRegionAvail().X - frame - (12 * scale)));
+                using (ImRaii.PushColor(ImGuiCol.Text, Theme.Muted))
+                {
+                    if (ImGui.InputTextWithHint("##description", "Hover description (optional)", ref description, 120))
+                    {
+                        criterion.Description = description;
+                    }
+                }
+
+                if (ImGui.IsItemDeactivatedAfterEdit())
+                {
+                    criterion.Description = criterion.Description.Trim();
+                    plugin.Store.Save();
+                }
+            }
+
+            ImGui.SameLine();
+            using (ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, Theme.Faint))
+            {
+                if (Widgets.IconButton("##remove", FontAwesomeIcon.Times))
+                {
+                    if (ViewingChecklist.PlotsMarked(data, criterion.Id) > 0)
+                    {
+                        checklistPending = "remove:" + criterion.Id;
+                    }
+                    else
+                    {
+                        remove = criterion.Id;
+                    }
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Remove this criterion");
+            }
+
+            ImGui.SetCursorScreenPos(rowStart + new Vector2(0, rowHeight + (5 * scale)));
+            ImGui.Dummy(Vector2.Zero);
+
+            if (checklistPending == "remove:" + criterion.Id)
+            {
+                var marked = ViewingChecklist.PlotsMarked(data, criterion.Id);
+                ImGui.TextColored(Theme.Caution, $"Remove {criterion.Name}? It's ticked or crossed on {(marked == 1 ? "1 plot" : $"{marked} plots")}.");
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Remove##confirm"))
+                {
+                    remove = criterion.Id;
+                    checklistPending = null;
+                }
+
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Keep##cancel"))
+                {
+                    checklistPending = null;
+                }
+            }
+        }
+
+        if (remove is { } gone)
+        {
+            ViewingChecklist.Remove(data, gone);
+            plugin.Store.Save();
+        }
+
+        // Add a criterion.
+        using (ImRaii.Disabled(list.Count >= ViewingChecklist.Max))
+        {
+            using (ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, Theme.Accent))
+            {
+                if (ImGui.Button("+ Add a criterion"))
+                {
+                    ViewingChecklist.Add(data, "New criterion");
+                    plugin.Store.Save();
+                }
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Faint, $"{list.Count} of {ViewingChecklist.Max} max");
+        Widgets.SameLineRight(ImGui.CalcTextSize("Done").X + (ImGui.GetStyle().FramePadding.X * 2));
+        using (ImRaii.PushColor(ImGuiCol.Button, Theme.Accent).Push(ImGuiCol.ButtonHovered, Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent))
+        {
+            if (ImGui.Button("Done"))
+            {
+                checklistPending = null;
+                plugin.Store.Save();
+                ImGui.CloseCurrentPopup();
+            }
+        }
     }
 }

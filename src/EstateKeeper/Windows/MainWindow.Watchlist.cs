@@ -151,7 +151,7 @@ internal sealed partial class MainWindow
                 ImGui.SameLine(0, 2 * scale);
                 ImGui.TextColored(Theme.Faint, "rough estimate · click a row for details");
             }
-        }, estimate: Widgets.CardHeightFor(line * (4 + sorted.Sum(p => 2.4f + (p.Marks.Any() ? 1.2f : 0) + (p.Note.Length > 0 ? 1.1f : 0)))));
+        }, estimate: Widgets.CardHeightFor(line * (4 + sorted.Sum(p => 2.4f + (p.HasMarks ? 1.2f : 0) + (p.Note.Length > 0 ? 1.1f : 0)))));
 
         if (remove is not null)
         {
@@ -224,7 +224,7 @@ internal sealed partial class MainWindow
         var line = ImGui.GetTextLineHeight();
         // Two lines, then the checklist pills and the note when there are any (Renomaly's approved concept, 2026-12-12).
         var twoLines = (line * 2) + (14 * scale);
-        var hasMarks = plot.Marks.Any();
+        var hasMarks = plot.HasMarks;
         var editingNote = watchNoteEditing == plot.Id;
         var marksHeight = hasMarks ? MarkPillHeight + (4 * scale) : 0;
         var noteHeight = editingNote ? ImGui.GetFrameHeight() + (4 * scale) : plot.Note.Length > 0 ? line + (4 * scale) : 0;

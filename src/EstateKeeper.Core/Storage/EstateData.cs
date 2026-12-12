@@ -57,6 +57,9 @@ public sealed class EstateData
     /// <summary>Gets or sets the watched plots.</summary>
     public List<WatchedPlot> Watchlist { get; set; } = [];
 
+    /// <summary>Gets or sets the player's own viewing checklist, or null before it's set up (then the default six).</summary>
+    public List<ViewingCriterion>? ViewingChecklist { get; set; }
+
     /// <summary>Gets or sets the Directory: friends', Free Company and favourite houses to travel to.</summary>
     public List<EstateKeeper.Core.Estates.DirectoryHouse> Directory { get; set; } = [];
 
