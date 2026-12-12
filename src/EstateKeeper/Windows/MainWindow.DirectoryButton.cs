@@ -174,7 +174,8 @@ internal sealed partial class MainWindow
         var rowHeight = (line * 2) + (6 * scale) + style.ItemSpacing.Y;
         var listHeight = shown.Count == 0
             ? (line * 4) + (style.ItemSpacing.Y * 3)
-            : (shown.Count * rowHeight) + (groups * (line + style.ItemSpacing.Y)) + ((groups - 1) * 4 * scale);
+            : (shown.Count * rowHeight) + (shown.Count(h => h.Note.Length > 0 || noteEditing == h.Id) * (frame + (2 * scale)))
+                + (groups * (line + style.ItemSpacing.Y)) + ((groups - 1) * 4 * scale);
         var chrome = (style.WindowPadding.Y * 2) + frame + frame + line + (style.ItemSpacing.Y * 5) + (10 * scale);
         var screen = max - min;
         var width = Math.Min(360 * scale, screen.X);
