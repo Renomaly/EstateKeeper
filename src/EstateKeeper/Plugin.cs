@@ -142,6 +142,23 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Opens the Plots tab's Compare page with this watched plot in it.</summary>
     internal void OpenCompare(Guid watchId) => mainWindow.OpenCompare(watchId);
 
+    /// <summary>Opens EstateKeeper on the Address Book.</summary>
+    internal void OpenAddressBook() => mainWindow.OpenDirectory();
+
+    /// <summary>EstateKeeper's own alert for a house just added to the Address Book (Renomaly, 2026-12-12).</summary>
+    internal void AnnounceAddressBookAdd(Core.Estates.DirectoryHouse house) => toasts.Add(new AlertToast(
+        AlertTone.Info,
+        Dalamud.Interface.FontAwesomeIcon.AddressBook,
+        "Address Book",
+        $"Added {house.Name}",
+        $"{Core.Housing.HousingInfo.Name(house.District)}, Ward {house.Ward}, Plot {house.Plot}. It's in your Address Book, ready to travel to.",
+        Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Estates))
+    {
+        Buttons = [new AlertButton("Open Address Book", OpenAddressBook, Primary: true)],
+        Duration = TimeSpan.FromSeconds(8),
+        Key = $"address-book-{house.Id}",
+    });
+
     /// <summary>Opens EstateKeeper at what an alert is about.</summary>
     internal void OpenAt(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
 

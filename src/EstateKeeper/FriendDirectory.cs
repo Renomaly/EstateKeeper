@@ -217,9 +217,14 @@ internal sealed unsafe class FriendDirectory : IDisposable
         };
         var (saved, isNew) = DirectoryBook.Add(plugin.Store.Data, house);
         plugin.Store.Save();
-        Notify(isNew
-            ? $"Added {saved.Name} ({Core.Housing.HousingInfo.Name(saved.District)}, W{saved.Ward} P{saved.Plot}) to your Address Book."
-            : $"{request.Name}'s {kind} is already in your Address Book as {saved.Name}.", isNew ? NotificationType.Success : NotificationType.Info);
+        if (isNew)
+        {
+            plugin.AnnounceAddressBookAdd(saved);
+        }
+        else
+        {
+            Notify($"{request.Name}'s {kind} is already in your Address Book as {saved.Name}.", NotificationType.Info);
+        }
     }
 
     private static void CloseTeleportWindow()
