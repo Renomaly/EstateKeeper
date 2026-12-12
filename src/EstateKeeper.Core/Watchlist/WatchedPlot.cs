@@ -31,7 +31,7 @@ public enum PlotWant
     Backup,
 }
 
-/// <summary>Something to check when viewing a plot in person. Saved as numbers, so values keep their numbers.</summary>
+/// <summary>The first, fixed checklist items (testing builds 0.1.0.315-321); only read to carry old ticks over.</summary>
 public enum ViewingItem
 {
     /// <summary>Close to friends' homes or the Free Company house.</summary>
@@ -66,42 +66,9 @@ public enum ViewingMark
     No,
 }
 
-/// <summary>The viewing checklist's items, names and descriptions.</summary>
+/// <summary>Visit wording for the viewing checklist.</summary>
 public static class Viewing
 {
-    /// <summary>Gets every checklist item, in the order shown.</summary>
-    public static IReadOnlyList<ViewingItem> All { get; } =
-    [
-        ViewingItem.PreferredDistrict,
-        ViewingItem.NearFriends,
-        ViewingItem.NiceView,
-        ViewingItem.NearAmenities,
-        ViewingItem.MarketBoardClose,
-        ViewingItem.UpgradePotential,
-    ];
-
-    /// <summary>Gets an item's short name.</summary>
-    public static string Name(ViewingItem item) => item switch
-    {
-        ViewingItem.NearFriends => "Near friends / FC",
-        ViewingItem.NiceView => "Nice view",
-        ViewingItem.PreferredDistrict => "Preferred district",
-        ViewingItem.MarketBoardClose => "Market board close",
-        ViewingItem.UpgradePotential => "Upgrade potential",
-        _ => "Near amenities",
-    };
-
-    /// <summary>Gets what an item means.</summary>
-    public static string Description(ViewingItem item) => item switch
-    {
-        ViewingItem.NearFriends => "Close to your friends' homes or your Free Company house.",
-        ViewingItem.NiceView => "A view you like from the yard or the door.",
-        ViewingItem.PreferredDistrict => "In the district you'd most like to live in.",
-        ViewingItem.MarketBoardClose => "A short walk to the ward's market board.",
-        ViewingItem.UpgradePotential => "Suitable as a temporary home before relocating to a plot you like more.",
-        _ => "Close to the ward's shops, crafting stations and other handy spots.",
-    };
-
     /// <summary>Gets when a plot was visited, such as "Visited today", "Visited yesterday" or "Visited 3 days ago".</summary>
     public static string VisitedText(DateTimeOffset visitedAt, DateTimeOffset now)
     {
@@ -161,45 +128,57 @@ public sealed class WatchedPlot
     /// <summary>Gets or sets when the player last opened the plot's placard in person, or null if they never have.</summary>
     public DateTimeOffset? VisitedAt { get; set; }
 
-    /// <summary>Gets or sets the viewing checklist items the plot has.</summary>
+    /// <summary>Gets or sets old fixed-checklist ticks, carried over to <see cref="Yes"/> on load.</summary>
     public List<ViewingItem> Ticked { get; set; } = [];
 
-    /// <summary>Gets or sets the viewing checklist items the plot doesn't have.</summary>
+    /// <summary>Gets or sets old fixed-checklist crosses, carried over to <see cref="No"/> on load.</summary>
     public List<ViewingItem> Crossed { get; set; } = [];
+
+    /// <summary>Gets or sets the checklist criteria the plot has.</summary>
+    public List<Guid> Yes { get; set; } = [];
+
+    /// <summary>Gets or sets the checklist criteria the plot doesn't have.</summary>
+    public List<Guid> No { get; set; } = [];
 
     /// <summary>Gets or sets the screenshots attached to the plot, oldest first.</summary>
     public List<PlotPhoto> Photos { get; set; } = [];
 
-    /// <summary>Gets the marked checklist items in checklist order, ticked or crossed.</summary>
-    public IEnumerable<(ViewingItem Item, bool Yes)> Marks => Viewing.All
-        .Where(i => Ticked.Contains(i) || Crossed.Contains(i))
-        .Select(i => (i, Ticked.Contains(i)));
+    /// <summary>Gets a value indicating whether any criterion is ticked or crossed.</summary>
+    public bool HasMarks => Yes.Count > 0 || No.Count > 0;
 
-    /// <summary>Gets how a checklist item is marked.</summary>
-    public ViewingMark MarkOf(ViewingItem item) => Ticked.Contains(item) ? ViewingMark.Yes : Crossed.Contains(item) ? ViewingMark.No : ViewingMark.None;
+    /// <summary>Gets the marked criteria in checklist order, ticked or crossed.</summary>
+    public IEnumerable<(ViewingCriterion Criterion, bool Yes)> Marks(IEnumerable<ViewingCriterion> checklist) => checklist
+        .Where(c => Yes.Contains(c.Id) || No.Contains(c.Id))
+        .Select(c => (c, Yes.Contains(c.Id)));
 
-    /// <summary>Moves a checklist item on: unmarked, then ticked, then crossed, then unmarked again.</summary>
-    public ViewingMark Cycle(ViewingItem item)
+    /// <summary>Gets how a criterion is marked.</summary>
+    public ViewingMark MarkOf(Guid criterion) => Yes.Contains(criterion) ? ViewingMark.Yes : No.Contains(criterion) ? ViewingMark.No : ViewingMark.None;
+
+    /// <summary>Moves a criterion on: unmarked, then ticked, then crossed, then unmarked again.</summary>
+    public ViewingMark Cycle(Guid criterion)
     {
-        var next = MarkOf(item) switch
+        var next = MarkOf(criterion) switch
         {
             ViewingMark.None => ViewingMark.Yes,
             ViewingMark.Yes => ViewingMark.No,
             _ => ViewingMark.None,
         };
-        Ticked.Remove(item);
-        Crossed.Remove(item);
+        Yes.Remove(criterion);
+        No.Remove(criterion);
         if (next == ViewingMark.Yes)
         {
-            Ticked.Add(item);
+            Yes.Add(criterion);
         }
         else if (next == ViewingMark.No)
         {
-            Crossed.Add(item);
+            No.Add(criterion);
         }
 
         return next;
     }
+
+    /// <summary>Clears a criterion's tick or cross. Returns whether it had one.</summary>
+    public bool Clear(Guid criterion) => Yes.Remove(criterion) | No.Remove(criterion);
 
     /// <summary>Gets how much a plot's chance counts for in the entry planner: favourites double, backups half.</summary>
     public static double WeightOf(PlotWant want) => want switch

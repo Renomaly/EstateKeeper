@@ -13,23 +13,90 @@ public class PlotNotesTests
     public void ChecklistCyclesTickCrossClear()
     {
         var plot = new WatchedPlot();
+        var id = Guid.NewGuid();
 
-        Assert.Equal(ViewingMark.Yes, plot.Cycle(ViewingItem.NiceView));
-        Assert.Equal(ViewingMark.No, plot.Cycle(ViewingItem.NiceView));
-        Assert.Equal(ViewingMark.None, plot.Cycle(ViewingItem.NiceView));
-        Assert.Empty(plot.Ticked);
-        Assert.Empty(plot.Crossed);
+        Assert.Equal(ViewingMark.Yes, plot.Cycle(id));
+        Assert.Equal(ViewingMark.No, plot.Cycle(id));
+        Assert.Equal(ViewingMark.None, plot.Cycle(id));
+        Assert.False(plot.HasMarks);
     }
 
     [Fact]
     public void MarksFollowChecklistOrder()
     {
+        var checklist = ViewingChecklist.Defaults();
         var plot = new WatchedPlot();
-        plot.Cycle(ViewingItem.UpgradePotential);
-        plot.Cycle(ViewingItem.UpgradePotential);
-        plot.Cycle(ViewingItem.PreferredDistrict);
+        plot.Cycle(checklist[5].Id);
+        plot.Cycle(checklist[5].Id);
+        plot.Cycle(checklist[0].Id);
 
-        Assert.Equal([(ViewingItem.PreferredDistrict, true), (ViewingItem.UpgradePotential, false)], plot.Marks.ToList());
+        var marks = plot.Marks(checklist).Select(m => (m.Criterion.Name, m.Yes)).ToList();
+        Assert.Equal([("Preferred district", true), ("Upgrade potential", false)], marks);
+    }
+
+    [Fact]
+    public void OldFixedTicksCarryOver()
+    {
+        var plot = new WatchedPlot { Ticked = [ViewingItem.NiceView], Crossed = [ViewingItem.NearFriends] };
+        var data = new EstateKeeper.Core.Storage.EstateData { Watchlist = [plot] };
+
+        Assert.True(ViewingChecklist.Ensure(data));
+
+        Assert.Equal(6, data.ViewingChecklist!.Count);
+        Assert.Equal(["Nice view"], plot.Marks(data.ViewingChecklist).Where(m => m.Yes).Select(m => m.Criterion.Name));
+        Assert.Equal(["Near friends / FC"], plot.Marks(data.ViewingChecklist).Where(m => !m.Yes).Select(m => m.Criterion.Name));
+        Assert.Empty(plot.Ticked);
+        Assert.False(ViewingChecklist.Ensure(data));
+    }
+
+    [Fact]
+    public void RenamingAndMovingKeepTicks()
+    {
+        var plot = new WatchedPlot();
+        var data = new EstateKeeper.Core.Storage.EstateData { Watchlist = [plot] };
+        ViewingChecklist.Ensure(data);
+        var view = data.ViewingChecklist![2];
+        plot.Cycle(view.Id);
+
+        view.Name = "Sea view";
+        ViewingChecklist.Move(data, 2, 0);
+
+        Assert.Equal(view.Id, data.ViewingChecklist[0].Id);
+        Assert.Equal(ViewingMark.Yes, plot.MarkOf(view.Id));
+    }
+
+    [Fact]
+    public void RemovingAndReplacingClearTicks()
+    {
+        var plot = new WatchedPlot();
+        var data = new EstateKeeper.Core.Storage.EstateData { Watchlist = [plot] };
+        ViewingChecklist.Ensure(data);
+        var first = data.ViewingChecklist![0].Id;
+        var second = data.ViewingChecklist[1].Id;
+        plot.Cycle(first);
+        plot.Cycle(second);
+        Assert.Equal(1, ViewingChecklist.PlotsMarked(data, first));
+
+        ViewingChecklist.Remove(data, first);
+        Assert.Equal(ViewingMark.None, plot.MarkOf(first));
+        Assert.Equal(5, data.ViewingChecklist.Count);
+
+        ViewingChecklist.Apply(data, ViewingChecklist.Sets.First(s => s.Name == "Venue"));
+        Assert.False(plot.HasMarks);
+        Assert.Equal("Easy to find", data.ViewingChecklist![0].Name);
+    }
+
+    [Fact]
+    public void ChecklistStopsAtTwelve()
+    {
+        var data = new EstateKeeper.Core.Storage.EstateData();
+        ViewingChecklist.Ensure(data);
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.NotNull(ViewingChecklist.Add(data, $"Extra {i}"));
+        }
+
+        Assert.Null(ViewingChecklist.Add(data, "One too many"));
     }
 
     [Fact]
