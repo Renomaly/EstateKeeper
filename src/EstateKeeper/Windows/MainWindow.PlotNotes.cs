@@ -37,8 +37,6 @@ internal sealed partial class MainWindow
 
     private List<ViewingCriterion> Checklist => plugin.Store.Data.ViewingChecklist ??= ViewingChecklist.Defaults();
 
-    private static float MarkPillHeight => ImGui.GetTextLineHeight() + (4 * ImGuiHelpers.GlobalScale);
-
     private void StartWatchNote(WatchedPlot plot)
     {
         watchNoteEditing = plot.Id;
@@ -49,43 +47,83 @@ internal sealed partial class MainWindow
     private static string OneLine(string note) => string.Join(" · ", note.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     /// <summary>The checklist marks as small green ✓ / red ✕ pills on one line, up to <paramref name="right"/>.</summary>
-    private void DrawMarkPills(WatchedPlot plot, Vector2 at, float right)
+    private static readonly Vector4 MustGold = new(0.88f, 0.71f, 0.29f, 1f);
+
+    private static readonly Vector4 MustGold = new(0.88f, 0.71f, 0.29f, 1f);
+
+    /// <summary>
+    /// The checklist on a Watchlist row (Renomaly chose "Score with dots", 2026-12-12): must-have status and "3 of 6", then
+    /// one dot per criterion (green ticked, red crossed, grey not checked, gold ring for must-haves). Hover lists them.
+    /// Returns the x where it ends.
+    /// </summary>
+    private float DrawChecklistScore(WatchedPlot plot, Vector2 at, float right)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetWindowDrawList();
         var line = ImGui.GetTextLineHeight();
-        var height = MarkPillHeight;
-        var iconSize = line * 0.7f;
-        var x = at.X;
-        var marks = plot.Marks(Checklist).ToList();
-        for (var i = 0; i < marks.Count; i++)
+        var checklist = Checklist.OrderByDescending(c => c.MustHave).ToList();
+        if (checklist.Count == 0)
         {
-            var (criterion, yes) = marks[i];
-            var text = criterion.Name;
-            var icon = (yes ? FontAwesomeIcon.Check : FontAwesomeIcon.Times).ToIconString();
-            float iconWidth;
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                iconWidth = ImGui.CalcTextSize(icon).X * (iconSize / ImGui.GetFontSize());
-            }
-
-            var width = (14 * scale) + iconWidth + (4 * scale) + ImGui.CalcTextSize(text).X;
-            if (x + width > right)
-            {
-                var more = $"+{marks.Count - i}";
-                if (x + ImGui.CalcTextSize(more).X <= right)
-                {
-                    draw.AddText(new Vector2(x, at.Y + 2 * scale), ImGui.GetColorU32(Theme.Faint), more);
-                }
-
-                break;
-            }
-
-            draw.AddRectFilled(new Vector2(x, at.Y), new Vector2(x + width, at.Y + height), ImGui.GetColorU32(yes ? YesFill : NoFill), height / 2);
-            draw.AddText(UiBuilder.IconFont, iconSize, new Vector2(x + (7 * scale), at.Y + ((height - iconSize) / 2)), ImGui.GetColorU32(yes ? YesText : NoText), icon);
-            draw.AddText(new Vector2(x + (7 * scale) + iconWidth + (4 * scale), at.Y + ((height - line) / 2)), ImGui.GetColorU32(yes ? YesText : NoText), text);
-            x += width + (5 * scale);
+            return at.X;
         }
+
+        var must = ViewingChecklist.MustHaves(plot, Checklist);
+        var ticked = checklist.Count(c => plot.MarkOf(c.Id) == ViewingMark.Yes);
+        var x = at.X;
+        draw.PushClipRect(new Vector2(at.X, at.Y - 2), new Vector2(right, at.Y + line + 2), true);
+        if (must.AnyChecked)
+        {
+            var (text, colour) = MustHaveLine(must, full: false);
+            if (text.StartsWith("★ ", StringComparison.Ordinal))
+            {
+                draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(MustGold), "★");
+                x += ImGui.CalcTextSize("★ ").X;
+                text = text[2..];
+            }
+
+            draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(colour), text);
+            x += ImGui.CalcTextSize(text).X;
+            draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(Theme.Faint), " · ");
+            x += ImGui.CalcTextSize(" · ").X;
+        }
+
+        var score = $"{ticked} of {checklist.Count}";
+        draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(ticked > 0 ? YesText : Theme.Muted), score);
+        x += ImGui.CalcTextSize(score).X + (7 * scale);
+
+        var radius = line * 0.22f;
+        var cy = at.Y + (line / 2);
+        foreach (var criterion in checklist)
+        {
+            var mark = plot.MarkOf(criterion.Id);
+            var fill = mark switch { ViewingMark.Yes => YesBorder, ViewingMark.No => NoText, _ => Theme.Surface3 };
+            var centre = new Vector2(x + radius, cy);
+            draw.AddCircleFilled(centre, radius, ImGui.GetColorU32(fill));
+            if (criterion.MustHave)
+            {
+                draw.AddCircle(centre, radius + (2 * scale), ImGui.GetColorU32(MustGold), 0, 1.5f * scale);
+            }
+
+            x += (radius * 2) + ((criterion.MustHave ? 6 : 4) * scale);
+        }
+
+        draw.PopClipRect();
+        var end = Math.Min(x, right);
+        if (ImGui.IsMouseHoveringRect(new Vector2(at.X, at.Y), new Vector2(end, at.Y + line)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows))
+        {
+            var lines = checklist.Where(c => plot.MarkOf(c.Id) != ViewingMark.None)
+                .Select(c => $"{(c.MustHave ? "★ " : string.Empty)}{(plot.MarkOf(c.Id) == ViewingMark.Yes ? "✓" : "✕")} {c.Name}")
+                .ToList();
+            var notChecked = checklist.Where(c => plot.MarkOf(c.Id) == ViewingMark.None).Select(c => c.Name).ToList();
+            if (notChecked.Count > 0)
+            {
+                lines.Add($"Not checked: {string.Join(", ", notChecked)}");
+            }
+
+            Widgets.Tooltip(string.Join("\n", lines));
+        }
+
+        return end;
     }
 
     /// <summary>"Visited 2 days ago" in green, or a faint "Not visited yet", centred on <paramref name="centreX"/>.</summary>
