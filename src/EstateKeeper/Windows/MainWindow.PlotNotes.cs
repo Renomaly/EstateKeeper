@@ -740,7 +740,7 @@ internal sealed partial class MainWindow
             var handleActive = ImGui.IsItemActive();
             if (ImGui.IsItemHovered() || handleActive)
             {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeNS);
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             }
 
             using (ImRaii.PushFont(UiBuilder.IconFont))
