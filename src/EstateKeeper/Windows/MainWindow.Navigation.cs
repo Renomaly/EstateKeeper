@@ -59,10 +59,21 @@ internal sealed partial class MainWindow
 
         if (target.FocusesPlot)
         {
-            pendingDetails = target.Focus;
-
             // A watched plot is found on the Watchlist page; any other plot on Browse.
-            pendingPlotsSection = plugin.Store.Watchlist.All.Any(p => NavTarget.PlotKey(p.World, p.District, p.Ward, p.Plot) == target.Focus) ? 1 : 0;
+            var watched = plugin.Store.Watchlist.All.FirstOrDefault(p => target.Matches(NavTarget.PlotKey(p.World, p.District, p.Ward, p.Plot)));
+            pendingPlotsSection = watched is null ? 0 : 1;
+
+            // A watched plot's card opens straight away. Waiting for its row let Browse, still drawn for the frame
+            // before the Watchlist page shows, take the request (and put it in its hidden Split panel).
+            if (watched is not null && plugin.Store.FindLive(watched.World, watched.District, watched.Ward, watched.Plot) is { IsLottery: true } live)
+            {
+                pendingDetails = null;
+                Details.Open(live);
+            }
+            else
+            {
+                pendingDetails = target.Focus;
+            }
         }
     }
 
