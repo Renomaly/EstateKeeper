@@ -8,13 +8,16 @@ internal sealed class WorldDirectory
 {
     public WorldDirectory()
     {
+        // The World sheet's DataCenter column holds the first data centre of the region (Aether for every North
+        // American world, Elemental for Japan, Chaos for Europe); the world's own data centre is LogicalDataCenter.
         Worlds = Plugin.DataManager.GetExcelSheet<World>()
             .Where(w => w.IsPublic)
-            .Select(w => new WorldEntry(
-                w.RowId,
-                w.Name.ToString(),
-                w.DataCenter.IsValid ? w.DataCenter.Value.Name.ToString() : string.Empty,
-                w.DataCenter.IsValid ? w.DataCenter.Value.Region.RowId : 0u))
+            .Select(w => (World: w, Centre: w.LogicalDataCenter.IsValid && w.LogicalDataCenter.RowId != 0 ? w.LogicalDataCenter : w.DataCenter))
+            .Select(x => new WorldEntry(
+                x.World.RowId,
+                x.World.Name.ToString(),
+                x.Centre.IsValid ? x.Centre.Value.Name.ToString() : string.Empty,
+                x.Centre.IsValid ? x.Centre.Value.Region.RowId : 0u))
             .Where(w => w.Name.Length > 0 && w.DataCenter.Length > 0 && !IsTestWorld(w))
             .OrderBy(w => w.DataCenter, StringComparer.OrdinalIgnoreCase)
             .ThenBy(w => w.Name, StringComparer.OrdinalIgnoreCase)
