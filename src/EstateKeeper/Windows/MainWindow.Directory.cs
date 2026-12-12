@@ -11,7 +11,7 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The Estates tab's pages: your homes, and the Directory of friends', Free Company and favourite houses with one-click
-/// Teleport (to the ward) and Travel (to the door) through Lifestream (Renomaly's approved concept, 2026-12-12).
+/// Travel to the door through Lifestream (Renomaly's approved concept, 2026-12-12; the ward Teleport button was dropped).
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -107,7 +107,7 @@ internal sealed partial class MainWindow
             }
 
             ImGuiHelpers.ScaledDummy(2f);
-            ImGui.TextColored(Theme.Faint, "Teleport takes you to the house's ward. Travel goes all the way to the door. Both use Lifestream.");
+            ImGui.TextColored(Theme.Faint, "Travel takes you all the way to the door, using the Lifestream plugin.");
             ImGui.TextColored(Theme.Faint, DirectoryHowTo);
         }
 
@@ -179,42 +179,24 @@ internal sealed partial class MainWindow
         var width = ImGui.GetContentRegionAvail().X;
         var removed = false;
 
-        // Actions on the right: Teleport (accent), Travel, •••.
+        // Actions on the right: Travel to the door (accent, the one main button; Renomaly, 2026-12-12), then •••.
         var frame = ImGui.GetFrameHeight();
-        var teleportWidth = compact ? frame : ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.PaperPlane, "Teleport");
         var travelWidth = compact ? frame : ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.MapMarkerAlt, "Travel");
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var actionsWidth = teleportWidth + travelWidth + frame + (spacing * 2);
+        var actionsWidth = travelWidth + frame + spacing;
         var buttonsY = start.Y + ((height - frame) / 2);
         ImGui.SetCursorScreenPos(new Vector2(start.X + width - actionsWidth, buttonsY));
         var lifestream = LifestreamTravel.IsAvailable;
         using (ImRaii.Disabled(!lifestream))
         {
-            bool teleport;
+            bool travel;
             using (ImRaii.PushColor(ImGuiCol.Button, Theme.Accent).Push(ImGuiCol.ButtonHovered, Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent))
             {
-                teleport = compact
-                    ? Widgets.IconButton($"##dir-teleport-{house.Id}", FontAwesomeIcon.PaperPlane)
-                    : ImGuiComponents.IconButtonWithText(FontAwesomeIcon.PaperPlane, $"Teleport##dir-teleport-{house.Id}");
+                travel = compact
+                    ? Widgets.IconButton($"##dir-travel-{house.Id}", FontAwesomeIcon.MapMarkerAlt)
+                    : ImGuiComponents.IconButtonWithText(FontAwesomeIcon.MapMarkerAlt, $"Travel##dir-travel-{house.Id}");
             }
 
-            if (teleport && LifestreamTravel.GoToWard(house.World, house.District, house.Ward))
-            {
-                Plugin.ChatGui.Print($"Teleporting to {HousingInfo.Name(house.District)}, Ward {house.Ward} for {house.Name} with Lifestream.", "EstateKeeper");
-            }
-        }
-
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            Widgets.Tooltip(lifestream ? $"Teleport to Ward {house.Ward}" : "Install Lifestream to teleport in one click.");
-        }
-
-        ImGui.SameLine();
-        using (ImRaii.Disabled(!lifestream))
-        {
-            var travel = compact
-                ? Widgets.IconButton($"##dir-travel-{house.Id}", FontAwesomeIcon.MapMarkerAlt)
-                : ImGuiComponents.IconButtonWithText(FontAwesomeIcon.MapMarkerAlt, $"Travel##dir-travel-{house.Id}");
             if (travel && LifestreamTravel.GoTo(house.World, house.District, house.Ward, house.Plot))
             {
                 Plugin.ChatGui.Print($"Travelling to {house.Name} with Lifestream.", "EstateKeeper");
@@ -223,7 +205,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip(lifestream ? "Travel all the way to the door" : "Install Lifestream to travel in one click.");
+            Widgets.Tooltip(lifestream ? "Travel to the door" : "Install Lifestream to travel in one click.");
         }
 
         ImGui.SameLine();
