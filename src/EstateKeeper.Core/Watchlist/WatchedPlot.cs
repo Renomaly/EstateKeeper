@@ -31,26 +31,26 @@ public enum PlotWant
     Backup,
 }
 
-/// <summary>Something to check when viewing a plot in person.</summary>
+/// <summary>Something to check when viewing a plot in person. Saved as numbers, so values keep their numbers.</summary>
 public enum ViewingItem
 {
-    /// <summary>Close to a ward aetheryte or shard.</summary>
-    NearAetheryte,
+    /// <summary>Close to friends' homes or the Free Company house.</summary>
+    NearFriends = 0,
 
     /// <summary>A view the player likes.</summary>
-    NiceView,
+    NiceView = 1,
 
-    /// <summary>Not on a busy path or beside a crowded venue.</summary>
-    QuietStreet,
+    /// <summary>In the district the player likes best.</summary>
+    PreferredDistrict = 2,
 
     /// <summary>A short walk to the ward's market board.</summary>
-    MarketBoardClose,
+    MarketBoardClose = 3,
 
-    /// <summary>A yard that's easy to decorate.</summary>
-    EasyYardLayout,
+    /// <summary>Room to grow later.</summary>
+    UpgradePotential = 4,
 
-    /// <summary>Tidy, welcoming houses around it.</summary>
-    GoodNeighbours,
+    /// <summary>Close to the ward's shops and other handy spots.</summary>
+    NearAmenities = 5,
 }
 
 /// <summary>How a viewing checklist item was marked.</summary>
@@ -70,28 +70,36 @@ public enum ViewingMark
 public static class Viewing
 {
     /// <summary>Gets every checklist item, in the order shown.</summary>
-    public static IReadOnlyList<ViewingItem> All { get; } = Enum.GetValues<ViewingItem>();
+    public static IReadOnlyList<ViewingItem> All { get; } =
+    [
+        ViewingItem.PreferredDistrict,
+        ViewingItem.NearFriends,
+        ViewingItem.NiceView,
+        ViewingItem.NearAmenities,
+        ViewingItem.MarketBoardClose,
+        ViewingItem.UpgradePotential,
+    ];
 
     /// <summary>Gets an item's short name.</summary>
     public static string Name(ViewingItem item) => item switch
     {
-        ViewingItem.NearAetheryte => "Near aetheryte",
+        ViewingItem.NearFriends => "Near friends / FC",
         ViewingItem.NiceView => "Nice view",
-        ViewingItem.QuietStreet => "Quiet street",
+        ViewingItem.PreferredDistrict => "Preferred district",
         ViewingItem.MarketBoardClose => "Market board close",
-        ViewingItem.EasyYardLayout => "Easy yard layout",
-        _ => "Good neighbours",
+        ViewingItem.UpgradePotential => "Upgrade potential",
+        _ => "Near amenities",
     };
 
     /// <summary>Gets what an item means.</summary>
     public static string Description(ViewingItem item) => item switch
     {
-        ViewingItem.NearAetheryte => "Close to a ward aetheryte or shard, so it's quick to get to.",
+        ViewingItem.NearFriends => "Close to your friends' homes or your Free Company house.",
         ViewingItem.NiceView => "A view you like from the yard or the door.",
-        ViewingItem.QuietStreet => "Not on a busy path or right beside a crowded venue.",
+        ViewingItem.PreferredDistrict => "In the district you'd most like to live in.",
         ViewingItem.MarketBoardClose => "A short walk to the ward's market board.",
-        ViewingItem.EasyYardLayout => "A yard that's easy to decorate: flat and open, not cut up by paths, slopes or trees.",
-        _ => "The houses around it look tidy and welcoming.",
+        ViewingItem.UpgradePotential => "Room to grow later, such as a bigger plot nearby you could move up to.",
+        _ => "Close to the ward's shops, crafting stations and other handy spots.",
     };
 
     /// <summary>Gets when a plot was visited, such as "Visited today", "Visited yesterday" or "Visited 3 days ago".</summary>
