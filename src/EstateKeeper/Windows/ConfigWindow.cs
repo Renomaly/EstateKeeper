@@ -43,8 +43,16 @@ internal sealed partial class ConfigWindow : Window
         style = null;
     }
 
+    /// <summary>Gets the last frame Settings had focus, to tell whether it sits above the main window.</summary>
+    internal int LastFocusedFrame { get; private set; } = -1;
+
     public override void Draw()
     {
+        if (ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
+        {
+            LastFocusedFrame = ImGui.GetFrameCount();
+        }
+
         using var contentStyle = Theme.PushContent();
         var scale = ImGuiHelpers.GlobalScale;
 

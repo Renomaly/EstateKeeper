@@ -60,8 +60,23 @@ internal sealed partial class MainWindow : Window
     /// <summary>A left click meant for the row or card under the mouse, not one that just chose a menu item.</summary>
     private static bool RowClick() => !popupAtFrameStart && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
 
+    private int mainFocusedFrame = -1;
+    private bool settingsOnTop;
+
     public override void Draw()
     {
+        // Was Settings in front of this window before the click? The gear then closes it, otherwise brings it forward
+        // (Renomaly, 2026-12-12). Latched while the mouse is down, because the click itself focuses this window.
+        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            settingsOnTop = plugin.ConfigLastFocusedFrame > mainFocusedFrame;
+        }
+
+        if (ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows))
+        {
+            mainFocusedFrame = ImGui.GetFrameCount();
+        }
+
         popupAtFrameStart = ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
         using var contentStyle = Theme.PushContent();
         var now = DateTimeOffset.UtcNow;
@@ -185,7 +200,7 @@ internal sealed partial class MainWindow : Window
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         if (Widgets.IconButton("##settings", FontAwesomeIcon.Cog))
         {
-            plugin.ToggleConfigUi();
+            plugin.ToggleConfigUi(settingsOnTop);
         }
 
         ImGui.PopStyleColor();
