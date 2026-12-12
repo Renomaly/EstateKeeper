@@ -39,6 +39,17 @@ internal sealed partial class MainWindow
         // The page's tab already says "Watchlist (N)", so the header only holds sort and Add, with a short note.
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Faint, plots.Count == 1 ? "1 plot you're keeping an eye on" : $"{plots.Count} plots you're keeping an eye on");
+        if (plots.Count > 0)
+        {
+            for (var i = 0; i < WatchVisitedNames.Length; i++)
+            {
+                ImGui.SameLine(0, (i == 0 ? 10 : 4) * scale);
+                if (Chip($"{WatchVisitedNames[i]}##watch-visited-{i}", watchVisitedFilter == i))
+                {
+                    watchVisitedFilter = i;
+                }
+            }
+        }
 
         var sortWidth = 150 * scale;
         var addLabel = "Add a plot";
@@ -87,7 +98,9 @@ internal sealed partial class MainWindow
 
         // One card of rows (Renomaly's approved concept, 2026-12-11), like the Split list.
         WatchedPlot? remove = null;
-        var sorted = SortWatchlist(plots, config.WatchlistSort, now).ToList();
+        var sorted = SortWatchlist(plots, config.WatchlistSort, now)
+            .Where(p => watchVisitedFilter switch { 1 => p.VisitedAt is not null, 2 => p.VisitedAt is null, _ => true })
+            .ToList();
         var line = ImGui.GetTextLineHeightWithSpacing();
         var anyRough = false;
         AutoCard("##watch-rows", Theme.Surface, () =>
@@ -106,6 +119,15 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Faint, "Your rating");
             ImGuiHelpers.ScaledDummy(2f);
             DetailRule();
+
+            if (sorted.Count == 0)
+            {
+                ImGuiHelpers.ScaledDummy(4f);
+                ImGui.TextColored(Theme.Muted, watchVisitedFilter == 1
+                    ? "You haven't visited any watched plots yet. Visits are recorded when you open a plot's placard in person."
+                    : "You've visited every plot on your watchlist.");
+                ImGuiHelpers.ScaledDummy(4f);
+            }
 
             foreach (var plot in sorted)
             {
@@ -129,7 +151,7 @@ internal sealed partial class MainWindow
                 ImGui.SameLine(0, 2 * scale);
                 ImGui.TextColored(Theme.Faint, "rough estimate · click a row for details");
             }
-        }, estimate: Widgets.CardHeightFor(line * (4 + (sorted.Count * 2.4f))));
+        }, estimate: Widgets.CardHeightFor(line * (4 + sorted.Sum(p => 2.4f + (p.Marks.Any() ? 1.2f : 0) + (p.Note.Length > 0 ? 1.1f : 0)))));
 
         if (remove is not null)
         {
@@ -199,7 +221,13 @@ internal sealed partial class MainWindow
         var unwatch = false;
         var scale = ImGuiHelpers.GlobalScale;
         var line = ImGui.GetTextLineHeight();
-        var height = (line * 2) + (14 * scale);
+        // Two lines, then the checklist pills and the note when there are any (Renomaly's approved concept, 2026-12-12).
+        var twoLines = (line * 2) + (14 * scale);
+        var hasMarks = plot.Marks.Any();
+        var editingNote = watchNoteEditing == plot.Id;
+        var marksHeight = hasMarks ? MarkPillHeight + (4 * scale) : 0;
+        var noteHeight = editingNote ? ImGui.GetFrameHeight() + (4 * scale) : plot.Note.Length > 0 ? line + (4 * scale) : 0;
+        var height = twoLines + marksHeight + noteHeight;
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
         var draw = ImGui.GetWindowDrawList();
@@ -217,7 +245,7 @@ internal sealed partial class MainWindow
 
         var y1 = start.Y + (7 * scale);
         var y2 = y1 + line;
-        var midY = start.Y + ((height - line) / 2);
+        var midY = start.Y + ((twoLines - line) / 2);
 
         // Plot.
         ImGui.SetCursorScreenPos(new Vector2(start.X + (6 * scale), midY));
@@ -252,9 +280,29 @@ internal sealed partial class MainWindow
         var sub = $"{district} · {plot.Size}" + (price > 0 ? $" · {Gil.Short(price)}" : string.Empty) + (plugin.Configuration.WatchedWorlds.Count > 1 ? $" · {plot.World}" : string.Empty);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TextX, y2));
         ImGui.TextColored(Theme.Muted, sub);
+        var subEnd = ImGui.GetItemRectMax().X;
         if (live is not null)
         {
-            Widgets.DrawBuyerIcons(new Vector2(ImGui.GetItemRectMax().X + (7 * ImGuiHelpers.GlobalScale), y2), live.AllowsPersonal, live.AllowsFreeCompany, Theme.Muted);
+            Widgets.DrawBuyerIcons(new Vector2(subEnd + (7 * ImGuiHelpers.GlobalScale), y2), live.AllowsPersonal, live.AllowsFreeCompany, Theme.Muted);
+            subEnd += (7 * scale) + (line * 2.2f);
+        }
+
+        // Checklist pills, then the note (click to edit). With no note, "+ Add a note" shows beside the sub line on hover.
+        var notesRight = start.X + cols.RatingX - (12 * scale);
+        var y3 = start.Y + twoLines - (2 * scale);
+        if (hasMarks)
+        {
+            DrawMarkPills(plot, new Vector2(start.X + cols.TextX, y3), notesRight);
+        }
+
+        var noteHovered = false;
+        if (editingNote || plot.Note.Length > 0)
+        {
+            noteHovered = DrawWatchNoteLine(plot, new Vector2(start.X + cols.TextX, y3 + marksHeight), notesRight);
+        }
+        else if (hovered)
+        {
+            noteHovered = DrawAddNoteLink(plot, new Vector2(subEnd + (12 * scale), y2), start.X + cols.EntriesX - (8 * scale));
         }
 
         var rough = false;
@@ -324,10 +372,12 @@ internal sealed partial class MainWindow
         }
 
         // Your rating and the ••• menu.
-        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.RatingX, start.Y + ((height - ImGui.GetFrameHeight()) / 2)));
+        var controlsY = start.Y + (3 * scale);
+        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.RatingX, controlsY));
         DrawWantCombo(plot, cols.RatingWidth);
         var controlsHovered = ImGui.IsItemHovered();
-        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.MenuX, start.Y + ((height - ImGui.GetFrameHeight()) / 2)));
+        DrawVisited(plot, start.X + cols.RatingX + (cols.RatingWidth / 2), controlsY + ImGui.GetFrameHeight() + (1 * scale), now);
+        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.MenuX, controlsY));
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         if (Widgets.IconButton($"##watchmore-{plot.Id}", FontAwesomeIcon.EllipsisH))
         {
@@ -352,6 +402,11 @@ internal sealed partial class MainWindow
                     plugin.OpenCompare(plot.Id);
                 }
 
+                if (ImGui.MenuItem(plot.Note.Length > 0 ? "Edit note" : "Add a note"))
+                {
+                    StartWatchNote(plot);
+                }
+
                 PlotMenuItems(plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
                 ImGui.Separator();
                 if (ImGui.MenuItem("Stop watching"))
@@ -364,7 +419,7 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(start);
         ImGui.Dummy(new Vector2(width, height));
         PlotMenu($"watchrow-{plot.Id}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-        if (hovered && !addressHovered && !controlsHovered && !ImGui.IsPopupOpen($"##watchmenu-{plot.Id}") && live is { IsLottery: true } && outlook is not null)
+        if (hovered && !addressHovered && !controlsHovered && !noteHovered && !editingNote && !ImGui.IsPopupOpen($"##watchmenu-{plot.Id}") && live is { IsLottery: true } && outlook is not null)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             if (RowClick())

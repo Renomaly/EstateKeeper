@@ -31,8 +31,11 @@ public sealed class PlotWatchlist
     /// <summary>Gets a value indicating whether the placard's plot is watched.</summary>
     public bool Contains(string world, PlacardInfo info) => Find(world, info) is not null;
 
-    /// <summary>Adds the placard's plot, or refreshes it if it is already watched.</summary>
-    public WatchedPlot Add(string world, PlacardInfo info, DateTimeOffset now)
+    /// <summary>
+    /// Adds the placard's plot, or refreshes it if it is already watched. <paramref name="visited"/> is true when the
+    /// player is standing at the placard in person.
+    /// </summary>
+    public WatchedPlot Add(string world, PlacardInfo info, DateTimeOffset now, bool visited = false)
     {
         var plot = Find(world, info);
         if (plot is null)
@@ -49,10 +52,18 @@ public sealed class PlotWatchlist
         }
 
         Refresh(plot, info, now);
+        if (visited)
+        {
+            plot.VisitedAt = now;
+        }
+
         return plot;
     }
 
-    /// <summary>Updates a watched plot's price and buyer types if its placard was seen again. Returns whether it is watched.</summary>
+    /// <summary>
+    /// Updates a watched plot's price and buyer types when the player opens its placard in person, and records the visit.
+    /// Returns whether it is watched.
+    /// </summary>
     public bool Seen(string world, PlacardInfo info, DateTimeOffset now)
     {
         var plot = Find(world, info);
@@ -62,6 +73,7 @@ public sealed class PlotWatchlist
         }
 
         Refresh(plot, info, now);
+        plot.VisitedAt = now;
         return true;
     }
 
