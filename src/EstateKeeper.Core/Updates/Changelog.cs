@@ -15,6 +15,12 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(9, new DateOnly(2026, 12, 12), "Map and Travel within reach",
+        [
+            "Plot details show Simulate entries, Map, Travel and Record my entry right under the plot's name, so they're there without scrolling. The plot's tag sits beside its address.",
+            "Show on map from a right-click menu opens the map again, without also opening the plot card.",
+            "Open plot on an alert opens the plot card for plots on your watchlist too.",
+        ]),
         new(8, new DateOnly(2026, 12, 12), "Cleaner plot details, watchlist and entries",
         [
             "Plot details lead with the two answers that matter: your estimated chance with its likely range, and the competition with its scan age and expected count at close. Fit for you and How sure sit side by side, and Simulate, Map, Travel and Record my entry have icons.",
