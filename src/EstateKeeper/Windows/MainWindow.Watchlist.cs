@@ -223,7 +223,8 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var line = ImGui.GetTextLineHeight();
         // Two lines, then the checklist pills and the note when there are any (Renomaly's approved concept, 2026-12-12).
-        var twoLines = (line * 2) + (14 * scale);
+        // A visited plot gets a little more height, so "Visited today" has room under the rating (Renomaly, 2026-12-12).
+        var twoLines = (line * 2) + (14 * scale) + (plot.VisitedAt is not null ? 9 * scale : 0);
         var hasMarks = plot.HasMarks;
         var editingNote = watchNoteEditing == plot.Id;
         var must = ViewingChecklist.MustHaves(plot, Checklist);
@@ -420,7 +421,10 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.RatingX, controlsY));
         DrawWantCombo(plot, cols.RatingWidth);
         var controlsHovered = ImGui.IsItemHovered();
-        DrawVisited(plot, start.X + cols.RatingX + (cols.RatingWidth / 2), controlsY + ImGui.GetFrameHeight() + (1 * scale), now);
+        if (plot.VisitedAt is not null)
+        {
+            DrawVisitedAt(plot, start.X + cols.RatingX + ImGui.GetStyle().FramePadding.X, controlsY + ImGui.GetFrameHeight() + (4 * scale), now);
+        }
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.MenuX, controlsY));
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         if (Widgets.IconButton($"##watchmore-{plot.Id}", FontAwesomeIcon.EllipsisH))
