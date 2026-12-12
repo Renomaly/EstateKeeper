@@ -26,6 +26,7 @@ internal sealed partial class MainWindow
     // The Edit form.
     private DirectoryHouse? editing;
     private bool openEditor;
+    private bool editorCompact;
 
     private List<DirectoryHouse> SavedHouses => plugin.Store.Data.Directory;
 
@@ -236,9 +237,9 @@ internal sealed partial class MainWindow
         {
             if (menu)
             {
-                if (!compact && ImGui.MenuItem("Edit"))
+                if (ImGui.MenuItem("Rename or edit"))
                 {
-                    StartEditing(house);
+                    StartEditing(house, compact);
                 }
 
                 if (ImGui.MenuItem("Copy address"))
@@ -306,8 +307,9 @@ internal sealed partial class MainWindow
         return removed;
     }
 
-    private void StartEditing(DirectoryHouse house)
+    private void StartEditing(DirectoryHouse house, bool compact)
     {
+        editorCompact = compact;
         editing = new DirectoryHouse
         {
             Id = house.Id,
@@ -326,9 +328,9 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The Edit form (name, group, note), as a popup over the current window. The address can't be typed in.</summary>
-    private void DrawDirectoryEditor()
+    private void DrawDirectoryEditor(bool compact = false)
     {
-        if (openEditor)
+        if (openEditor && editorCompact == compact)
         {
             openEditor = false;
             ImGui.OpenPopup("##directory-editor");
@@ -342,7 +344,7 @@ internal sealed partial class MainWindow
 
         var scale = ImGuiHelpers.GlobalScale;
         var field = 220 * scale;
-        ImGui.TextColored(Theme.Text, "Edit house");
+        ImGui.TextColored(Theme.Text, "Rename or edit");
         ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(draft.District)}, Ward {draft.Ward}, Plot {draft.Plot} · {draft.World}");
         ImGuiHelpers.ScaledDummy(2f);
 
