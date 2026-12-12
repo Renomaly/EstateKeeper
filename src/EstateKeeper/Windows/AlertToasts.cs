@@ -70,8 +70,11 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
     /// <summary>Gets an image file shown above the plot strip, such as a just-taken screenshot, or null.</summary>
     public string? Image { get; init; }
 
-    /// <summary>Gets a value indicating whether the alert offers "Remind me in 1h".</summary>
+    /// <summary>Gets a value indicating whether the alert offers "Remind me in …".</summary>
     public bool Snooze { get; init; }
+
+    /// <summary>Gets the deadline the alert is about, if any: "Remind me" never lands after it.</summary>
+    public DateTimeOffset? Due { get; init; }
 }
 
 /// <summary>
@@ -84,7 +87,29 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
 internal sealed class AlertToasts
 {
     private const int MaxShown = 3;
-    private static readonly TimeSpan SnoozeFor = TimeSpan.FromHours(1);
+    private static readonly TimeSpan[] SnoozeLengths = [TimeSpan.FromHours(1), TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(15)];
+
+    /// <summary>
+    /// The longest reminder (1h, 30m, 15m) that still comes at least 10 minutes before the deadline, or null when none
+    /// fits (Renomaly, 2026-12-12: "Remind me in 1h" at 1 hour left would land after entries close).
+    /// </summary>
+    private static TimeSpan? SnoozeLength(DateTimeOffset? due, DateTimeOffset now)
+    {
+        if (due is not { } deadline)
+        {
+            return SnoozeLengths[0];
+        }
+
+        foreach (var length in SnoozeLengths)
+        {
+            if (now + length <= deadline - TimeSpan.FromMinutes(10))
+            {
+                return length;
+            }
+        }
+
+        return null;
+    }
 
     private readonly Plugin plugin;
     private readonly List<Live> shown = [];
@@ -237,9 +262,10 @@ internal sealed class AlertToasts
             // Buttons: the first is primary (accent).
             ImGuiHelpers.ScaledDummy(2f);
             var buttons = toast.Buttons.ToList();
-            if (toast.Snooze)
+            if (toast.Snooze && SnoozeLength(toast.Due, DateTimeOffset.UtcNow) is { } length)
             {
-                buttons.Add(new AlertButton("Remind me in 1h", () => snoozed.Add((toast, DateTimeOffset.UtcNow + SnoozeFor))));
+                var label = length >= TimeSpan.FromHours(1) ? "Remind me in 1h" : $"Remind me in {(int)length.TotalMinutes}m";
+                buttons.Add(new AlertButton(label, () => snoozed.Add((toast, DateTimeOffset.UtcNow + length))));
             }
 
             for (var i = 0; i < buttons.Count; i++)

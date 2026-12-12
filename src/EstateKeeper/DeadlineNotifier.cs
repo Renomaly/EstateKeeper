@@ -83,6 +83,7 @@ internal sealed class DeadlineNotifier
             {
                 Buttons = [new AlertButton("Open Lottery", () => open(target), Primary: true, Closes: false)],
                 Snooze = alert.Kind == DeadlineKind.EntryCloses,
+                Due = alert.DueAt,
             });
         }
 
