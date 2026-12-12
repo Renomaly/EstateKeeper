@@ -50,6 +50,29 @@ public static partial class PlacardReader
         return (district, int.Parse(match.Groups["ward"].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups["plot"].Value, CultureInfo.InvariantCulture), number);
     }
 
+    /// <summary>
+    /// Reads the result the game shows at the placard after the draw (Renomaly's capture, 2026-12-13): "The winning number
+    /// is...1. May you have better luck in the future!" is a loss. Won is true or false when the wording says so, null when
+    /// it doesn't (the winning wording hasn't been seen yet).
+    /// </summary>
+    public static (int WinningNumber, bool? Won)? ParseResult(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var match = ResultPattern().Match(message);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        bool? won = message.Contains("better luck", StringComparison.OrdinalIgnoreCase) ? false
+            : message.Contains("congratulations", StringComparison.OrdinalIgnoreCase) ? true
+            : null;
+        return (int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture), won);
+    }
+
+    [GeneratedRegex(@"The winning number is\.*\s*(?<number>\d+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex ResultPattern();
+
     [GeneratedRegex(@"You have submitted a lottery entry for plot (?<plot>\d+), ward (?<ward>\d+), (?<district>[^.]+)\.(?: Your lottery number is (?<number>\d+)\.)?", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex SubmittedPattern();
 

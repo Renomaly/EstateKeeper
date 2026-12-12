@@ -24,3 +24,17 @@ public class EntrySubmittedTests
     public void IgnoresOtherMessages() =>
         Assert.Null(PlacardReader.ParseEntrySubmitted("The status of your lottery entry can be confirmed at any time via the Estate tab of the Timers interface."));
 }
+
+public class LotteryResultTests
+{
+    [Fact]
+    public void ReadsALoss() =>
+        Assert.Equal((1, (bool?)false), PlacardReader.ParseResult("The winning number is...1. May you have better luck in the future!"));
+
+    [Fact]
+    public void UnknownWordingLeavesTheOutcomeOpen() =>
+        Assert.Equal((7, (bool?)null), PlacardReader.ParseResult("The winning number is...7."));
+
+    [Fact]
+    public void IgnoresOtherPrompts() => Assert.Null(PlacardReader.ParseResult("Do you wish to deposit 3,750,000 gil?"));
+}

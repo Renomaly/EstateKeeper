@@ -59,6 +59,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
         Plugin.ChatGui.LogMessage += OnLogMessage;
         Plugin.ChatGui.ChatMessage += OnChatMessage;
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "SelectYesno", OnYesNo);
 
         // Optional: the estate's name for "Add to Address Book". Without it the house is named after its address.
         try
@@ -125,6 +126,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PreFinalize, PlacardAddon, OnPlacardClosing);
         Plugin.ChatGui.LogMessage -= OnLogMessage;
         Plugin.ChatGui.ChatMessage -= OnChatMessage;
+        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, "SelectYesno", OnYesNo);
         readSignboardHook?.Dispose();
     }
 
@@ -459,6 +461,30 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
     }
 
+    private void OnDepositReturned()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var ledger = plugin.Store.Entries;
+        var entry = lastLoss is { } loss && now - loss.At < TimeSpan.FromMinutes(10) ? ledger.Find(loss.Entry) : null;
+        if (entry is null && Last is { } last && last.CharacterId == Plugin.PlayerState.ContentId && now - last.SeenAt < TimeSpan.FromMinutes(5))
+        {
+            // A loss marked earlier (or by hand) whose deposit is collected now, at that plot's placard.
+            entry = ledger.All.FirstOrDefault(e => e.CharacterId == last.CharacterId && e.Outcome == Core.Entries.EntryOutcome.Lost
+                && e.District == last.Info.District && e.Ward == last.Info.Ward && e.Plot == last.Info.Plot);
+        }
+
+        if (entry is not { Outcome: Core.Entries.EntryOutcome.Lost })
+        {
+            return;
+        }
+
+        ledger.SetOutcome(entry.Id, Core.Entries.EntryOutcome.Refunded);
+        plugin.Store.Save();
+        lastLoss = null;
+        plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, FontAwesomeIcon.CheckCircle, "Lottery", "Deposit refunded",
+            $"{entry.Deposit:N0} gil back from Ward {entry.Ward} · Plot {entry.Plot}.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery)));
+    }
+
     private void RecordSubmitted(ResidentialDistrict district, int ward, int plotNumber, int? number)
     {
         var now = DateTimeOffset.UtcNow;
@@ -513,8 +539,99 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         });
     }
 
+    // "You obtain N gil." right after collecting a losing deposit at the placard (log message 1258, Renomaly's capture).
+    private const uint DepositReturnedMessage = 1258;
+
+    /// <summary>The entry the placard just showed a result for, while its deposit may still come back.</summary>
+    private (Guid Entry, DateTimeOffset At)? lastLoss;
+
+    /// <summary>
+    /// Marks results by itself (Renomaly's capture, 2026-12-12): after the draw, opening the plot's placard shows "The
+    /// winning number is...1. May you have better luck in the future!" for an entry that lost.
+    /// </summary>
+    private void OnYesNo(AddonEvent type, AddonArgs args)
+    {
+        try
+        {
+            var unit = (AtkUnitBase*)args.Addon.Address;
+            if (unit == null || unit->AtkValuesCount == 0)
+            {
+                return;
+            }
+
+            var value = unit->AtkValues[0];
+            if (value.Type is not (AtkValueType.String or AtkValueType.ManagedString or AtkValueType.String8))
+            {
+                return;
+            }
+
+            if (PlacardReader.ParseResult(value.String.ToString()) is { } result)
+            {
+                RecordResult(result.WinningNumber, result.Won);
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            Plugin.Log.Warning($"Couldn't record the lottery result automatically: {ex.Message}");
+        }
+    }
+
+    private void RecordResult(int winning, bool? won)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var characterId = Plugin.PlayerState.ContentId;
+        if (Last is not { } last || last.CharacterId != characterId || now - last.SeenAt > TimeSpan.FromMinutes(5))
+        {
+            return;
+        }
+
+        var ledger = plugin.Store.Entries;
+        var entry = ledger.All
+            .Where(e => e.CharacterId == characterId && e.Outcome == Core.Entries.EntryOutcome.Entered
+                && e.District == last.Info.District && e.Ward == last.Info.Ward && e.Plot == last.Info.Plot
+                && now - e.CycleStart < TimeSpan.FromDays(10))
+            .OrderByDescending(e => e.CycleStart)
+            .FirstOrDefault();
+        if (entry is null)
+        {
+            return;
+        }
+
+        // The wording says win or lose; failing that, the lottery number EstateKeeper saw at entry decides.
+        var outcome = won ?? (entry.LotteryNumber is { } mine ? mine == winning : (bool?)null);
+        if (outcome is not { } isWin)
+        {
+            return;
+        }
+
+        ledger.SetOutcome(entry.Id, isWin ? Core.Entries.EntryOutcome.Won : Core.Entries.EntryOutcome.Lost);
+        plugin.Store.Save();
+        lastLoss = isWin ? null : (entry.Id, now);
+
+        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
+        var yours = entry.LotteryNumber is { } n ? $" Yours was {n}." : string.Empty;
+        plugin.Toasts.Add(new Windows.AlertToast(
+            isWin ? Windows.AlertTone.Opportunity : Windows.AlertTone.Info,
+            isWin ? FontAwesomeIcon.Trophy : FontAwesomeIcon.Ticket,
+            "Lottery",
+            isWin ? "You won the lottery!" : "Not this time",
+            isWin
+                ? $"Ward {entry.Ward} · Plot {entry.Plot} is yours. Claim it at the placard before the results period ends."
+                : $"Ward {entry.Ward} · Plot {entry.Plot}: the winning number was {winning}.{yours} Your deposit can be collected at the placard.",
+            target)
+        {
+            Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+        });
+    }
+
     private void OnLogMessage(ILogMessage message)
     {
+        if (message.LogMessageId == DepositReturnedMessage)
+        {
+            OnDepositReturned();
+            return;
+        }
+
         if (message.LogMessageId != AlreadyEnteredMessage || Last is not { } last || last.CharacterId != Plugin.PlayerState.ContentId)
         {
             return;
