@@ -15,6 +15,13 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(10, new DateOnly(2026, 12, 12), "Who can buy, at a glance",
+        [
+            "Every plot shows who can buy it with small icons after its size and price: one person for personal buyers, two for free companies. Hover them for the words.",
+            "Copy a placard's address by clicking its address line. Copy address has left the right-click menus, since clicking a plot's address copies it everywhere.",
+            "In the Cards view only the Details button opens a plot's details, and on alert cards only the buttons act, so a stray click does nothing.",
+            "Open plot on an alert now opens the plot's card every time.",
+        ]),
         new(9, new DateOnly(2026, 12, 12), "Map and Travel within reach",
         [
             "Plot details show Simulate entries, Map, Travel and Record my entry right under the plot's name, so they're there without scrolling. The plot's tag sits beside its address.",
