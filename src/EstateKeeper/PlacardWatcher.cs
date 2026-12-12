@@ -1,6 +1,7 @@
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.Chat;
+using Dalamud.Interface;
 using Dalamud.Interface.ImGuiNotification;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
