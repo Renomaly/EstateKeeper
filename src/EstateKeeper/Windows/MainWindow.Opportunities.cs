@@ -312,6 +312,22 @@ internal sealed partial class MainWindow
         ImGui.TableSetupColumn("Likely", ImGuiTableColumnFlags.WidthFixed, font * 5.6f);
         ImGui.TableSetupColumn("##star", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
 
+        // Narrow windows (Renomaly, 2026-12-12): the plot name keeps room; Likely, then Size, then Price drop out.
+        var avail = ImGui.GetContentRegionAvail().X;
+        var plotNeeds = font * 13f;
+        var fixedWidth = (font * (2.4f + 4.2f + 4f + 6.2f + 4.8f + 5.6f)) + ImGui.GetFrameHeight() + (ImGui.GetStyle().CellPadding.X * 16);
+        var drop = new[] { (Column: 6, Width: font * 5.6f), (Column: 1, Width: font * 2.4f), (Column: 2, Width: font * 4.2f) };
+        foreach (var (column, width) in drop)
+        {
+            if (avail - fixedWidth >= plotNeeds)
+            {
+                break;
+            }
+
+            ImGui.TableSetColumnEnabled(column, false);
+            fixedWidth -= width + (ImGui.GetStyle().CellPadding.X * 2);
+        }
+
         // Header: muted labels, numbers right-aligned like their columns; sortable ones click.
         var headers = new (string Label, bool Right, PlotSort? Sort)[]
         {
