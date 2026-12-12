@@ -46,7 +46,7 @@ public enum ViewingItem
     /// <summary>A short walk to the ward's market board.</summary>
     MarketBoardClose = 3,
 
-    /// <summary>Room to grow later.</summary>
+    /// <summary>Suitable as a temporary home before relocating.</summary>
     UpgradePotential = 4,
 
     /// <summary>Close to the ward's shops and other handy spots.</summary>
@@ -98,7 +98,7 @@ public static class Viewing
         ViewingItem.NiceView => "A view you like from the yard or the door.",
         ViewingItem.PreferredDistrict => "In the district you'd most like to live in.",
         ViewingItem.MarketBoardClose => "A short walk to the ward's market board.",
-        ViewingItem.UpgradePotential => "Room to grow later, such as a bigger plot nearby you could move up to.",
+        ViewingItem.UpgradePotential => "Suitable as a temporary home before relocating to a plot you like more.",
         _ => "Close to the ward's shops, crafting stations and other handy spots.",
     };
 
