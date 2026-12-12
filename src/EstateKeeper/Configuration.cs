@@ -131,6 +131,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether a screenshot taken soon after opening a watched plot's placard offers to attach it.</summary>
     public bool OfferPlotPhotos { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets the plot details sections the player has flipped from their default (Your notes starts open, the rest folded).
+    /// </summary>
+    public List<string> DetailsFoldsToggled { get; set; } = [];
+
     /// <summary>Gets or sets a value indicating whether to warn at 30 days without a visit.</summary>
     public bool DemolitionWarn30 { get; set; } = true;
 
