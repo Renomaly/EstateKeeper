@@ -419,11 +419,15 @@ internal static class Widgets
 
     private static float BuyerIconSize => ImGui.GetTextLineHeight() * 0.78f;
 
+    // The single person glyph is drawn larger than each figure in the two-person glyph, so it is scaled down to match
+    // the front figure of the pair (Renomaly, 2026-12-12), bottoms lined up.
+    private static float BuyerIconScale(FontAwesomeIcon icon) => icon == FontAwesomeIcon.User ? 0.8f : 1f;
+
     private static float BuyerIconWidth(FontAwesomeIcon icon)
     {
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
-            return ImGui.CalcTextSize(icon.ToIconString()).X * (BuyerIconSize / ImGui.GetFontSize());
+            return ImGui.CalcTextSize(icon.ToIconString()).X * (BuyerIconSize * BuyerIconScale(icon) / ImGui.GetFontSize());
         }
     }
 
@@ -458,7 +462,8 @@ internal static class Widgets
                 continue;
             }
 
-            draw.AddText(UiBuilder.IconFont, size, new Vector2(x, y), col, icon.ToIconString());
+            var iconSize = size * BuyerIconScale(icon);
+            draw.AddText(UiBuilder.IconFont, iconSize, new Vector2(x, y + (size - iconSize)), col, icon.ToIconString());
             x += BuyerIconWidth(icon) + (3 * Scale);
         }
 
