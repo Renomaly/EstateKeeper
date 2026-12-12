@@ -8,9 +8,9 @@ namespace EstateKeeper;
 
 /// <summary>
 /// Adds friends' houses to the Directory straight from the game's Friend List (Renomaly, 2026-12-12): right-click a
-/// friend, "Add house to Directory". The friends list itself carries no addresses, so EstateKeeper asks the game for the
+/// friend, "Add house to Address Book". The friends list itself carries no addresses, so EstateKeeper asks the game for the
 /// friend's estates the way the Friend List's own estate teleport does, reads the reply, and closes that window again.
-/// "Remove from Directory" appears on friends already saved.
+/// "Remove from Address Book" appears on friends already saved.
 /// </summary>
 internal sealed unsafe class FriendDirectory : IDisposable
 {
@@ -90,7 +90,7 @@ internal sealed unsafe class FriendDirectory : IDisposable
         {
             args.AddMenuItem(new MenuItem
             {
-                Name = "Add house to Directory",
+                Name = "Add house to Address Book",
                 PrefixChar = 'E',
                 OnClicked = _ => Ask(contentId, name, world, freeCompany: false),
             });
@@ -100,7 +100,7 @@ internal sealed unsafe class FriendDirectory : IDisposable
         {
             args.AddMenuItem(new MenuItem
             {
-                Name = "Add FC house to Directory",
+                Name = "Add FC house to Address Book",
                 PrefixChar = 'E',
                 OnClicked = _ => Ask(contentId, name, world, freeCompany: true),
             });
@@ -110,7 +110,7 @@ internal sealed unsafe class FriendDirectory : IDisposable
         {
             args.AddMenuItem(new MenuItem
             {
-                Name = "Remove from Directory",
+                Name = "Remove from Address Book",
                 PrefixChar = 'E',
                 OnClicked = _ => RemoveFriend(contentId, name),
             });
@@ -123,7 +123,7 @@ internal sealed unsafe class FriendDirectory : IDisposable
         if (removed > 0)
         {
             plugin.Store.Save();
-            Notify($"Removed {name}'s {(removed == 1 ? "house" : "houses")} from your Directory.", NotificationType.Success);
+            Notify($"Removed {name}'s {(removed == 1 ? "house" : "houses")} from your Address Book.", NotificationType.Success);
         }
     }
 
@@ -218,8 +218,8 @@ internal sealed unsafe class FriendDirectory : IDisposable
         var (saved, isNew) = DirectoryBook.Add(plugin.Store.Data, house);
         plugin.Store.Save();
         Notify(isNew
-            ? $"Added {saved.Name} ({Core.Housing.HousingInfo.Name(saved.District)}, W{saved.Ward} P{saved.Plot}) to your Directory."
-            : $"{request.Name}'s {kind} is already in your Directory as {saved.Name}.", isNew ? NotificationType.Success : NotificationType.Info);
+            ? $"Added {saved.Name} ({Core.Housing.HousingInfo.Name(saved.District)}, W{saved.Ward} P{saved.Plot}) to your Address Book."
+            : $"{request.Name}'s {kind} is already in your Address Book as {saved.Name}.", isNew ? NotificationType.Success : NotificationType.Info);
     }
 
     private static void CloseTeleportWindow()

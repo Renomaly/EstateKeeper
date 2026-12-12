@@ -36,7 +36,7 @@ internal sealed partial class MainWindow
         {
             if (bar)
             {
-                string[] labels = ["Your homes###estates-homes", $"Directory ({SavedHouses.Count})###estates-directory"];
+                string[] labels = ["Your homes###estates-homes", $"Address Book ({SavedHouses.Count})###estates-directory"];
                 for (var i = 0; i < labels.Length; i++)
                 {
                     var flags = pendingEstatesSection == i ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
@@ -115,7 +115,7 @@ internal sealed partial class MainWindow
     }
 
     private const string DirectoryHowTo =
-        "To add a house, right-click a friend in your Friend List and choose \"Add house to Directory\", or click the small bookmark beside the address on any house placard. Your Free Company house is listed for you.";
+        "To add a house, right-click a friend in your Friend List and choose \"Add house to Address Book\", or click the small bookmark beside the address on any house placard. Your Free Company house is listed for you.";
 
     /// <summary>A quiet "add it back" line for each of your Free Company houses you removed.</summary>
     private void DrawHiddenCompanyHouses(DateTimeOffset now)
@@ -126,7 +126,7 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Faint, $"Your Free Company house ({HousingInfo.Name(estate.District)}, W{estate.Ward} P{estate.Plot}) is hidden.");
             ImGui.SameLine();
             ImGui.TextColored(Theme.Accent, "Add it back");
-            if (ClickLastItem("List it in the Directory again"))
+            if (ClickLastItem("List it in the Address Book again"))
             {
                 Core.Estates.DirectoryBook.Restore(plugin.Store.Data, estate.Id, now);
                 plugin.Store.Save();

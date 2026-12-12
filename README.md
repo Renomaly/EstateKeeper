@@ -78,7 +78,7 @@ To try features before they reach stable, turn on **Get plugin testing builds** 
 On the way next:
 
 1. **Plot notes and ratings**: your own notes and ratings for plots, and a list of plots you've visited in person.
-2. **More for your home**: notes for each of your homes and a directory of friends' and FC houses.
+2. **More for your home**: notes for each of your homes and an address book of friends' and FC houses.
 3. **Price drop alerts and layout backup**: alerts when a wishlist furnishing gets cheaper, and a backup of your furniture layout.
 4. **Login summary**: one housing summary when you log in instead of separate alerts.
 5. **More languages**: support for French, German and Japanese game clients.

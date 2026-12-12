@@ -120,8 +120,8 @@ internal sealed partial class MainWindow
         if (hovered && !buttonDragged && !quickOpen)
         {
             Widgets.Tooltip(config.DirectoryButtonLocked
-                ? "Directory\nRight-click: Unlock position · Hide"
-                : "Directory\nDrag to move it anywhere.\nRight-click: Lock position · Hide");
+                ? "Address Book\nRight-click: Unlock position · Hide"
+                : "Address Book\nDrag to move it anywhere.\nRight-click: Lock position · Hide");
         }
 
         using (var menu = ImRaii.Popup("##directory-button-menu"))
@@ -134,7 +134,7 @@ internal sealed partial class MainWindow
                     plugin.SaveConfiguration();
                 }
 
-                if (ImGui.MenuItem("Open full Directory"))
+                if (ImGui.MenuItem("Open full Address Book"))
                 {
                     quickOpen = false;
                     OpenDirectory();
@@ -146,7 +146,7 @@ internal sealed partial class MainWindow
                     config.DirectoryButton = false;
                     quickOpen = false;
                     plugin.SaveConfiguration();
-                    Plugin.ChatGui.Print("The Directory button is hidden. Turn it back on in Settings > Directory.", "EstateKeeper");
+                    Plugin.ChatGui.Print("The Address Book button is hidden. Turn it back on in Settings > Address Book.", "EstateKeeper");
                 }
             }
         }
@@ -228,7 +228,7 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, "Directory");
+        ImGui.TextColored(Theme.Text, "Address Book");
         // Lock and Reset position live here, beside close (Renomaly, 2026-12-12), not only in Settings.
         var config = plugin.Configuration;
         var frame = ImGui.GetFrameHeight();
@@ -284,7 +284,7 @@ internal sealed partial class MainWindow
                 if (SavedHouses.Count == 0)
                 {
                     ImGui.PushTextWrapPos(0);
-                    ImGui.TextColored(Theme.Muted, "No houses yet. Right-click a friend in your Friend List and choose \"Add house to Directory\", or click the bookmark beside the address on a house placard.");
+                    ImGui.TextColored(Theme.Muted, "No houses yet. Right-click a friend in your Friend List and choose \"Add house to Address Book\", or click the bookmark beside the address on a house placard.");
                     ImGui.PopTextWrapPos();
                 }
                 else if (shown.Count == 0)
@@ -301,7 +301,7 @@ internal sealed partial class MainWindow
         var rule = ImGui.GetCursorScreenPos();
         ImGui.GetWindowDrawList().AddLine(rule, rule + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
         ImGuiHelpers.ScaledDummy(4f);
-        const string open = "Open full Directory ›";
+        const string open = "Open full Address Book ›";
         Widgets.SameLineRight(ImGui.CalcTextSize(open).X);
         ImGui.TextColored(Theme.Accent, open);
         if (ImGui.IsItemHovered())
