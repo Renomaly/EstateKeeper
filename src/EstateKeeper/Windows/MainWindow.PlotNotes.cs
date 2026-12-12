@@ -89,6 +89,24 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>"Visited 2 days ago" in green, or a faint "Not visited yet", centred on <paramref name="centreX"/>.</summary>
+    private static void DrawVisitedAt(WatchedPlot plot, float left, float y, DateTimeOffset now)
+    {
+        if (plot.VisitedAt is not { } visited)
+        {
+            return;
+        }
+
+        var text = Viewing.VisitedText(visited, now);
+        float iconWidth;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            iconWidth = ImGui.CalcTextSize(FontAwesomeIcon.ShoePrints.ToIconString()).X * 0.8f;
+        }
+
+        var total = iconWidth + (5 * ImGuiHelpers.GlobalScale) + ImGui.CalcTextSize(text).X;
+        DrawVisited(plot, left + (total / 2), y, now);
+    }
+
     private static void DrawVisited(WatchedPlot plot, float centreX, float y, DateTimeOffset now)
     {
         var scale = ImGuiHelpers.GlobalScale;
