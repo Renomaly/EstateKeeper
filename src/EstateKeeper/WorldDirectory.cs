@@ -44,7 +44,7 @@ internal sealed class WorldDirectory
             var id = Convert.ToUInt32(row.ReadColumn(LogicalDataCenterColumn), System.Globalization.CultureInfo.InvariantCulture);
             return id != 0 && centres.GetRowOrDefault(id) is { } centre && centre.Name.ToString().Length > 0 ? centre : null;
         }
-        catch (Exception ex) when (ex is InvalidCastException or FormatException or OverflowException or ArgumentException)
+        catch (Exception ex) when (ex is InvalidCastException or InvalidOperationException or FormatException or OverflowException or ArgumentException)
         {
             return null;
         }
