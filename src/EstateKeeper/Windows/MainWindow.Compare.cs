@@ -136,6 +136,11 @@ internal sealed partial class MainWindow
 
                 var world = plugin.Configuration.WatchedWorlds.Count > 1 ? $" · {plot.World}" : string.Empty;
                 ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(plot.District)} · {row.Size}{(row.Price > 0 ? $" · {Gil.Short(row.Price)}" : string.Empty)}{world}");
+                if (live is not null)
+                {
+                    ImGui.SameLine(0, 7 * scale);
+                    Widgets.BuyerIcons(live.AllowsPersonal, live.AllowsFreeCompany, Theme.Muted);
+                }
             }
 
             CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);

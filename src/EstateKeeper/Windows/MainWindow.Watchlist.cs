@@ -252,6 +252,10 @@ internal sealed partial class MainWindow
         var sub = $"{district} · {plot.Size}" + (price > 0 ? $" · {Gil.Short(price)}" : string.Empty) + (plugin.Configuration.WatchedWorlds.Count > 1 ? $" · {plot.World}" : string.Empty);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TextX, y2));
         ImGui.TextColored(Theme.Muted, sub);
+        if (live is not null)
+        {
+            Widgets.DrawBuyerIcons(new Vector2(ImGui.GetItemRectMax().X + (7 * ImGuiHelpers.GlobalScale), y2), live.AllowsPersonal, live.AllowsFreeCompany, Theme.Muted);
+        }
 
         var rough = false;
         if (live is null)

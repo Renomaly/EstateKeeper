@@ -408,6 +408,77 @@ internal static class Widgets
         }
     }
 
+    /// <summary>"FC only", "Personal only" or "FC or personal": what <see cref="BuyerIcons"/> shows, for its hover.</summary>
+    public static string BuyersText(bool personal, bool freeCompany) => (personal, freeCompany) switch
+    {
+        (true, true) => "FC or personal",
+        (false, true) => "FC only",
+        (true, false) => "Personal only",
+        _ => string.Empty,
+    };
+
+    private static float BuyerIconSize => ImGui.GetTextLineHeight() * 0.78f;
+
+    private static float BuyerIconWidth(FontAwesomeIcon icon)
+    {
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            return ImGui.CalcTextSize(icon.ToIconString()).X * (BuyerIconSize / ImGui.GetFontSize());
+        }
+    }
+
+    /// <summary>Width of <see cref="DrawBuyerIcons"/>.</summary>
+    public static float BuyerIconsWidth(bool personal, bool freeCompany)
+    {
+        var width = (personal ? BuyerIconWidth(FontAwesomeIcon.User) : 0) + (freeCompany ? BuyerIconWidth(FontAwesomeIcon.Users) : 0);
+        return personal && freeCompany ? width + (3 * Scale) : width;
+    }
+
+    /// <summary>
+    /// Who can buy a plot, as small icons (Renomaly's approved concept, 2026-12-12): one person for personal buyers,
+    /// two for free companies, personal first when both can. Top-left is the text line's top-left, in screen space.
+    /// Shows the words on hover. Returns the width drawn.
+    /// </summary>
+    public static float DrawBuyerIcons(Vector2 topLeft, bool personal, bool freeCompany, Vector4 colour)
+    {
+        if (!personal && !freeCompany)
+        {
+            return 0;
+        }
+
+        var size = BuyerIconSize;
+        var y = topLeft.Y + ((ImGui.GetTextLineHeight() - size) / 2) + (0.5f * Scale);
+        var x = topLeft.X;
+        var draw = ImGui.GetWindowDrawList();
+        var col = ImGui.GetColorU32(colour);
+        foreach (var (shown, icon) in new[] { (personal, FontAwesomeIcon.User), (freeCompany, FontAwesomeIcon.Users) })
+        {
+            if (!shown)
+            {
+                continue;
+            }
+
+            draw.AddText(UiBuilder.IconFont, size, new Vector2(x, y), col, icon.ToIconString());
+            x += BuyerIconWidth(icon) + (3 * Scale);
+        }
+
+        var width = BuyerIconsWidth(personal, freeCompany);
+        if (ImGui.IsMouseHoveringRect(topLeft, topLeft + new Vector2(width, ImGui.GetTextLineHeight())) && ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
+        {
+            Tooltip(BuyersText(personal, freeCompany));
+        }
+
+        return width;
+    }
+
+    /// <summary><see cref="DrawBuyerIcons"/> as a layout item at the cursor, after SameLine.</summary>
+    public static void BuyerIcons(bool personal, bool freeCompany, Vector4 colour)
+    {
+        var at = ImGui.GetCursorScreenPos();
+        DrawBuyerIcons(at, personal, freeCompany, colour);
+        ImGui.Dummy(new Vector2(Math.Max(1, BuyerIconsWidth(personal, freeCompany)), ImGui.GetTextLineHeight()));
+    }
+
     /// <summary><see cref="DrawTilde"/> as a layout item at the cursor; follow it with SameLine(0, 0).</summary>
     public static void Tilde(Vector4 colour)
     {
