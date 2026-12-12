@@ -15,6 +15,25 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(12, new DateOnly(2026, 12, 12), "Notes, photos, Address Book and sounds",
+        [
+            "Plot notes: give each watched plot a rating, a note, a viewing checklist and the date you last visited it. Edit the checklist to suit you, start from a set (Decorating, Free Company, Venue) and mark must-haves. The Watchlist shows each plot's checklist as a score with dots, and Compare puts the checklists side by side.",
+            "Plot photos: take a screenshot after opening a watched plot's placard and EstateKeeper offers to attach it to that plot. You can also add photos yourself from plot details.",
+            "Your notes, checklist, visits and photos stay saved when you stop watching a plot, and come back if you watch the same address again.",
+            "Address Book: save friends' houses from the Friend List right-click menu (their own house and their FC house are separate choices), bookmark houses from their placard, and see your own FC house listed. Travel to the door, copy the address, add a note or pin a house to the top. A floating button opens it from anywhere and hides in duties, combat and cutscenes.",
+            "Home notes: write free-form notes on each of your homes.",
+            "Visitor alerts: hear a doorbell when someone arrives at your home and a soft chime when they leave, and optionally see who it was. Turn them on in Settings > Notifications > Property Management.",
+            "EstateKeeper has its own alert sounds, one for each kind of alert, and you'll hear them even with the game muted.",
+            "Lottery entries record themselves: when the game confirms your entry, EstateKeeper saves it with your lottery number. After the draw, opening the placard marks a losing entry as lost, and collecting your deposit marks it refunded with the amount you got back.",
+            "Browse has All, This cycle and Next cycle chips, each with its count.",
+            "Plot details are folded into short sections (Fit for you, How sure, Your notes, Photos), each with a one-line summary.",
+            "Settings > Worlds has region tabs and a card for each data centre, and each world now shows its own data centre.",
+            "Notification settings use simple chips: choose when lottery alerts arrive and at 30, 40 or 44 days without a visit.",
+            "Remind me on an alert never offers a time after entries close, better-match alerts come once per pair of plots each lottery, and they stop once you've entered.",
+            "Narrow windows: the Browse table and the Watchlist drop less important columns instead of overlapping.",
+            "The Settings button brings Settings to the front, and closes it if it's already there.",
+            "A world whose plot data fails to download is tried again instead of waiting forever.",
+        ]),
         new(11, new DateOnly(2026, 12, 12), "Your home world first",
         [
             "A new install starts by showing open plots on your character's home world, instead of always starting on Adamantoise.",
