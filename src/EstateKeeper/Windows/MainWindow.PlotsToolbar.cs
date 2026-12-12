@@ -431,7 +431,7 @@ internal sealed partial class MainWindow
         if (data is not null && ImGui.IsItemHovered())
         {
             Widgets.Tooltip($"Open plots on this world. Last change {AlertMessages.Ago(now - data.FetchedAt)}.\n\nClick a plot for details. "
-                + (LifestreamTravel.IsAvailable ? "Right-click to travel there." : "Right-click to copy its address."));
+                + (LifestreamTravel.IsAvailable ? "Right-click to show it on the map or travel there." : "Right-click to show it on the map."));
         }
 
         var all = PlotPresets.All(plugin.Store.Data.Budgets, plugin.Store.Data.PlotPresets);

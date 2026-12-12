@@ -152,7 +152,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Right-click menu on a plot row: travel there with Lifestream, or copy its address.</summary>
+    /// <summary>Right-click menu on a plot row: show it on the map, travel there with Lifestream, or see its lottery history.</summary>
     private void PlotMenu(string id, string world, ResidentialDistrict district, int ward, int plot, string label)
     {
         if (ImGui.IsItemHovered())
