@@ -330,6 +330,7 @@ internal sealed partial class MainWindow
 
     private void DrawNotesBody(WatchedPlot watched, string key, DateTimeOffset now, float scale)
     {
+        ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, "Your rating");
         ImGui.SameLine(0, 10 * scale);
         foreach (var want in new[] { PlotWant.Favourite, PlotWant.Normal, PlotWant.Backup })
