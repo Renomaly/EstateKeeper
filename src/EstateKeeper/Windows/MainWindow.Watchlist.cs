@@ -369,6 +369,16 @@ internal sealed partial class MainWindow
             }
         }
 
+        // An alert's "Open plot" (or any link to this plot) opens its card once the row is drawn.
+        if (pendingDetails is not null && string.Equals(pendingDetails, NavTarget.PlotKey(plot.World, plot.District, plot.Ward, plot.Plot), StringComparison.OrdinalIgnoreCase))
+        {
+            pendingDetails = null;
+            if (live is { IsLottery: true } && outlook is not null)
+            {
+                Details.Open(live);
+            }
+        }
+
         return (unwatch, rough);
     }
 
