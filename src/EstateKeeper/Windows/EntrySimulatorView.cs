@@ -240,34 +240,37 @@ internal sealed class EntrySimulatorView
         ImGui.EndGroup();
         var groupHeight = ImGui.GetItemRectSize().Y;
 
+        var end = ImGui.GetCursorPos();
         ImGui.SameLine();
+
+        // −, the number and + share one line, centred on the label's two lines: each is placed at the same y,
+        // since SameLine would put later items back at the top of the row.
         var y = ImGui.GetCursorPosY() + ((groupHeight - button) / 2);
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - controls));
-        ImGui.SetCursorPosY(y);
+        var x = ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - controls);
+        ImGui.SetCursorPos(new Vector2(x, y));
         using (ImRaii.Disabled(value <= min))
         {
-            if (ImGui.Button($"-##{id}-down", new Vector2(button, button)))
+            if (Widgets.IconButton($"##{id}-down", FontAwesomeIcon.Minus))
             {
                 value--;
             }
         }
 
-        ImGui.SameLine();
         var text = value.ToString(CultureInfo.InvariantCulture);
-        var textX = ImGui.GetCursorPosX() + ((valueWidth - ImGui.CalcTextSize(text).X) / 2);
-        ImGui.SetCursorPosX(textX);
-        ImGui.AlignTextToFramePadding();
+        var textSize = ImGui.CalcTextSize(text);
+        ImGui.SetCursorPos(new Vector2(x + button + spacing + ((valueWidth - textSize.X) / 2), y + ((button - textSize.Y) / 2)));
         ImGui.TextColored(Theme.Text, text);
-        ImGui.SameLine();
-        ImGui.SetCursorPosX(textX - ((valueWidth - ImGui.CalcTextSize(text).X) / 2) + valueWidth + spacing);
+
+        ImGui.SetCursorPos(new Vector2(x + button + spacing + valueWidth + spacing, y));
         using (ImRaii.Disabled(value >= max))
         {
-            if (ImGui.Button($"+##{id}-up", new Vector2(button, button)))
+            if (Widgets.IconButton($"##{id}-up", FontAwesomeIcon.Plus))
             {
                 value++;
             }
         }
 
+        ImGui.SetCursorPos(end);
         value = Math.Clamp(value, min, Math.Max(min, max));
         ImGuiHelpers.ScaledDummy(2f);
     }
