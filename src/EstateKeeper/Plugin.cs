@@ -47,6 +47,11 @@ public sealed class Plugin : IDalamudPlugin
             .Where(w => !string.IsNullOrWhiteSpace(w))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        if (Configuration.WatchedWorlds.Count > 0)
+        {
+            Configuration.WorldsSeeded = true;
+        }
+
         Store = new EstateStore(PluginInterface.GetPluginConfigDirectory());
         Store.DataCenterOf = world => Worlds.DataCenterOf(world) is { Length: > 0 } dc ? dc : null;
         if (PluginInterface.AssemblyLocation.Directory is { } folder)
@@ -288,12 +293,32 @@ public sealed class Plugin : IDalamudPlugin
         });
     }
 
+    /// <summary>On a fresh install, watches the logged-in character's home world for open plots.</summary>
+    private void SeedWatchedWorlds()
+    {
+        if (Configuration.WorldsSeeded || !ClientState.IsLoggedIn || ObjectTable.LocalPlayer is not { } player || !player.HomeWorld.IsValid)
+        {
+            return;
+        }
+
+        var home = player.HomeWorld.Value.Name.ToString();
+        if (home.Length == 0)
+        {
+            return;
+        }
+
+        Configuration.WatchedWorlds.Add(home);
+        Configuration.WorldsSeeded = true;
+        SaveConfiguration();
+    }
+
     private void OnFrameworkUpdate(IFramework framework)
     {
         // With one character, "Assuming you enter once" goes without saying.
         Core.Planning.PlotOutlook.AssumptionIsObvious = Store.Characters.All.Count <= 1;
         var now = DateTimeOffset.UtcNow;
         ObserveCurrentCharacter(now);
+        SeedWatchedWorlds();
         if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
         {
             // First use: offer the setup wizard once per session until it's finished or closed.
