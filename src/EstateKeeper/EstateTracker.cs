@@ -65,7 +65,21 @@ internal sealed unsafe class EstateTracker
     /// <summary>Forgets the character, so the next tick rescans after a character switch.</summary>
     public void Reset() => ownedScannedFor = 0;
 
-    private static string WorldName(uint id) =>
+    /// <summary>Gets the house the player is standing inside, if any (not apartments).</summary>
+    internal static (string World, Core.Housing.ResidentialDistrict District, int Ward, int Plot)? HouseInside()
+    {
+        var housing = HousingManager.Instance();
+        if (housing == null || !housing->IsInside())
+        {
+            return null;
+        }
+
+        return HouseAddress.Decode((ulong)housing->GetCurrentIndoorHouseId()) is { IsApartment: false } a
+            ? (WorldName(a.WorldId), a.District, a.Ward, a.Plot)
+            : null;
+    }
+
+    internal static string WorldName(uint id) =>
         Plugin.DataManager.GetExcelSheet<World>().GetRowOrDefault(id) is { } world ? world.Name.ToString() : string.Empty;
 
     private void ScanOwned(ulong characterId, DateTimeOffset now)

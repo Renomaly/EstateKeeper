@@ -57,6 +57,9 @@ public sealed class EstateData
     /// <summary>Gets or sets the watched plots.</summary>
     public List<WatchedPlot> Watchlist { get; set; } = [];
 
+    /// <summary>Gets or sets the Directory: friends', Free Company and favourite houses to travel to.</summary>
+    public List<EstateKeeper.Core.Estates.DirectoryHouse> Directory { get; set; } = [];
+
     /// <summary>Gets or sets the last open plots fetched from PaissaDB, per world. A cache that can be thrown away.</summary>
     public List<LiveWorld> LiveWorlds { get; set; } = [];
 
