@@ -32,7 +32,9 @@ internal sealed partial class MainWindow
             var width = ImGui.GetContentRegionAvail().X;
 
             // Four dropdowns side by side, or two by two when the window is narrow.
-            var perRow = (width - (spacing * 3)) / 4 < 110 * scale ? 2 : 4;
+            // The Sort by combo shows its whole choice ("Best projected odds") or the row goes two by two.
+            var sortNeeds = ImGui.CalcTextSize(Opportunities.SortName(filter.Sort)).X + ImGui.GetFrameHeight() + (ImGui.GetStyle().FramePadding.X * 3);
+            var perRow = (width - (spacing * 3)) / 4 < Math.Max(110 * scale, sortNeeds) ? 2 : 4;
             var cell = (width - (spacing * (perRow - 1))) / perRow;
             var cells = new Func<bool>[]
             {
@@ -475,7 +477,18 @@ internal sealed partial class MainWindow
         var canReset = filter.HasFilters || !search.IsEmpty;
         const string ResetLabel = "Reset filters";
         var resetWidth = canReset ? ImGui.CalcTextSize(ResetLabel).X + (spacing * 2) : 0;
-        Widgets.SameLineRight(resetWidth + chipsWidth);
+        // Reset filters and the view switch go right; when they don't fit beside the count, they take their own line.
+        ImGui.SameLine();
+        if (ImGui.GetContentRegionAvail().X < resetWidth + chipsWidth + (spacing * 2))
+        {
+            ImGui.NewLine();
+        }
+
+        var offset = ImGui.GetContentRegionAvail().X - (resetWidth + chipsWidth);
+        if (offset > 0)
+        {
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
+        }
 
         if (canReset)
         {
