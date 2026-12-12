@@ -162,6 +162,21 @@ internal sealed class LivePlotService : IDisposable
                 // Rate limited: load this world again once the wait is over.
                 loadedAt.Remove(result.Name);
             }
+            else if (result.World is null)
+            {
+                // The download failed or was cut off (a reconnect cancels it): try this world again shortly, gently,
+                // instead of leaving it "waiting for PaissaDB" for the rest of the session.
+                loadedAt.Remove(result.Name);
+                var tries = failedLoads.GetValueOrDefault(result.Name) + 1;
+                failedLoads[result.Name] = tries;
+                retryLoadAt[result.Name] = now + TimeSpan.FromSeconds(Math.Min(300, 15 * tries));
+                Plugin.Log.Information($"Loading {result.Name} from PaissaDB didn't finish{(result.Error is { } e ? $" ({e})" : string.Empty)}; trying again.");
+            }
+            else
+            {
+                failedLoads.Remove(result.Name);
+                retryLoadAt.Remove(result.Name);
+            }
             ApplyLoaded(result.World, result.Error, now);
         }
 
@@ -379,6 +394,11 @@ internal sealed class LivePlotService : IDisposable
     private string? WatchedWorldName(int id) =>
         plugin.Configuration.WatchedWorlds.FirstOrDefault(name => plugin.Worlds.IdOf(name) == (uint)id);
 
+    // Worlds whose download failed, how many times, and when to try again.
+    private readonly Dictionary<string, int> failedLoads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTimeOffset> retryLoadAt = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> unknownWorlds = new(StringComparer.OrdinalIgnoreCase);
+
     private void LoadWorldsAsNeeded(DateTimeOffset now)
     {
         var stored = plugin.Store.Data.LiveWorlds;
@@ -407,8 +427,18 @@ internal sealed class LivePlotService : IDisposable
 
             var known = loadedAt.ContainsKey(name);
             var stale = known && forced;
-            if ((known && !stale) || loading.Contains(name) || plugin.Worlds.IdOf(name) is not { } id)
+            if ((known && !stale) || loading.Contains(name) || (retryLoadAt.TryGetValue(name, out var retry) && now < retry))
             {
+                continue;
+            }
+
+            if (plugin.Worlds.IdOf(name) is not { } id)
+            {
+                if (unknownWorlds.Add(name))
+                {
+                    Plugin.Log.Warning($"Can't load {name} from PaissaDB: the game doesn't list a world by that name.");
+                }
+
                 continue;
             }
 
@@ -439,6 +469,12 @@ internal sealed class LivePlotService : IDisposable
                         loaded.Enqueue((name, null, ex is HttpRequestException { StatusCode: { } code }
                             ? $"PaissaDB answered {(int)code} for {name}"
                             : $"Could not load {name} from PaissaDB ({ex.GetType().Name})"));
+                    }
+                    catch (Exception ex)
+                    {
+                        // Anything else (an unexpected answer) must still end the load, or the world waits forever.
+                        Plugin.Log.Warning(ex, $"Loading {name} from PaissaDB failed.");
+                        loaded.Enqueue((name, null, $"Could not read {name} from PaissaDB ({ex.GetType().Name})"));
                     }
                 },
                 token);
