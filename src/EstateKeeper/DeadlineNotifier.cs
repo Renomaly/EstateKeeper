@@ -230,7 +230,7 @@ internal sealed class DeadlineNotifier
 
         if (configuration.AlertsWithSound)
         {
-            PlaySound(configuration.AlertSound);
+            AlertSounds.Play(AlertSounds.For(toast.Tone));
         }
 
         if (configuration.AlertsAsToast)
@@ -282,7 +282,4 @@ internal sealed class DeadlineNotifier
         };
     }
 
-    /// <summary>Plays one of the 16 chat sound effects (the ones &lt;se.1&gt; to &lt;se.16&gt; play).</summary>
-    internal static unsafe void PlaySound(int effect) =>
-        FFXIVClientStructs.FFXIV.Client.UI.UIGlobals.PlayChatSoundEffect((uint)Math.Clamp(effect, 1, 16));
 }
