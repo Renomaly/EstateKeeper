@@ -29,9 +29,8 @@ GTOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 REPO = os.environ.get("GITHUB_REPOSITORY", "Renomaly/EstateKeeper")
 DEVELOPER = os.environ.get("DEVELOPER_LOGIN", REPO.split("/")[0])
 GUILD = kit.GUILD_ID
-FORUM = kit.BUG_FORUM_ID
 MARK = re.compile(r"<!-- caretaker (\{.*?\}) -->")
-LABELS = {"bug": "d73a4a", "discord": "5865f2"}
+LABELS = {"bug": "d73a4a", "discord": "5865f2", "testing": "3ddc97"}
 
 
 def http(method, url, headers, body=None, ok=()):
@@ -124,16 +123,52 @@ def linked_issues():
         page += 1
 
 
-def forum_threads():
+def bug_forums():
+    """The bug forums by channel ID: their name, bridge settings and tags (name -> id)."""
+    forums = {}
+    for ch in discord("GET", f"/guilds/{GUILD}/channels") or []:
+        if ch.get("type") == 15 and ch.get("name") in kit.BUG_FORUMS:
+            forums[ch["id"]] = {"name": ch["name"], **kit.BUG_FORUMS[ch["name"]],
+                                "tags": {t["name"]: t["id"] for t in ch.get("available_tags", [])}}
+    return forums
+
+
+def forum_threads(forums):
     threads = {}
     active = discord("GET", f"/guilds/{GUILD}/threads/active")
     for t in active.get("threads", []):
-        if t.get("parent_id") == FORUM:
+        if t.get("parent_id") in forums:
             threads[t["id"]] = t
-    archived = discord("GET", f"/channels/{FORUM}/threads/archived/public?limit=50", ok=(403,))
-    for t in (archived or {}).get("threads", []):
-        threads.setdefault(t["id"], t)
+    for forum in forums:
+        archived = discord("GET", f"/channels/{forum}/threads/archived/public?limit=50", ok=(403,))
+        for t in (archived or {}).get("threads", []):
+            threads.setdefault(t["id"], t)
     return threads
+
+
+def set_status(thread, forums, status):
+    """Swaps the post's status tag (New, Confirmed, Fixed...) for another, keeping any other tags."""
+    forum = forums.get(thread.get("parent_id"))
+    if not forum or status not in forum["tags"]:
+        return False
+    status_ids = {forum["tags"][n] for n in ["New", *kit.STATUS_TAGS] if n in forum["tags"]}
+    applied = [x for x in thread.get("applied_tags", []) if x not in status_ids]
+    applied.append(forum["tags"][status])
+    if sorted(applied) == sorted(thread.get("applied_tags", [])):
+        return True
+    body = {"applied_tags": applied[:5]}
+    archived = thread.get("thread_metadata", {}).get("archived")
+    if archived:
+        body["archived"] = False
+    try:
+        discord("PATCH", f"/channels/{thread['id']}", body)
+        if archived:
+            discord("PATCH", f"/channels/{thread['id']}", {"archived": True})
+        return True
+    except RuntimeError as e:
+        print(f"::warning::Couldn't set the {status} tag on {thread['id']} "
+              f"(Caretaker needs Manage Threads): {e}")
+        return False
 
 
 def messages_after(thread_id, after):
@@ -158,10 +193,9 @@ def main():
     me = discord("GET", "/users/@me")
     ensure_labels()
     issues = linked_issues()
-    threads = forum_threads()
-    tags = {t["id"]: t["name"] for t in
-            (discord("GET", f"/channels/{FORUM}") or {}).get("available_tags", [])}
-    created = relayed_in = relayed_out = 0
+    forums = bug_forums()
+    threads = forum_threads(forums)
+    created = relayed_in = relayed_out = retagged = 0
     content_warned = False
 
     # 1. New Discord posts -> new issues
@@ -176,19 +210,22 @@ def main():
             print("::warning::Message text is empty. Turn on Message Content Intent for Caretaker "
                   "in the Discord Developer Portal (Bot page).")
             content_warned = True
-        tag_names = [tags.get(x, "") for x in t.get("applied_tags", [])]
+        forum = forums[t["parent_id"]]
+        names = {v: k for k, v in forum["tags"].items()}
+        tag_names = [names.get(x, "") for x in t.get("applied_tags", [])]
         tag_line = f"**Discord tags:** {', '.join(n for n in tag_names if n)}\n\n" if tag_names else ""
         replies = [m for m in msgs if m["id"] != tid and not m["author"].get("bot")]
         state = {"thread": tid, "last_discord": (replies[-1]["id"] if replies else tid),
                  "last_comment": 0, "closed": False}
-        body = (f"_Reported on the Renomaly Plugins Discord in #bug-reports "
+        body = (f"_Reported on the Renomaly Plugins Discord in #{forum['name']} "
                 f"([open the post](https://discord.com/channels/{GUILD}/{tid}))._\n\n"
                 f"{tag_line}{message_block(starter)}\n\n"
                 + "".join(f"---\n**Reply on Discord:**\n\n{message_block(m)}\n\n" for m in replies)
                 + "<!-- caretaker " + json.dumps(state, separators=(",", ":")) + " -->")
         title = for_github(t.get("name") or "Bug report from Discord")[:200]
         issue = github("POST", f"/repos/{REPO}/issues",
-                       {"title": title, "body": body, "labels": ["bug", "discord"]})
+                       {"title": title, "body": body,
+                        "labels": ["bug", "discord"] + ([forum["label"]] if forum["label"] else [])})
         issues[tid] = issue
         created += 1
         print(f"Created issue #{issue['number']} for Discord post {tid}")
@@ -219,17 +256,33 @@ def main():
             post(tid, for_discord(c["body"]))
             relayed_out += 1
 
-        # Closing or reopening is tracked quietly; nothing is posted on Discord.
+        # Closing or reopening posts nothing; it only changes the post's tag:
+        # fixed -> Fixed (in testing), closed as not planned -> Can't reproduce, reopened -> Confirmed.
         is_closed = issue["state"] == "closed"
         if bool(state.get("closed")) != is_closed:
-            state["closed"] = is_closed
-            changed = True
+            thread = threads.get(tid) or discord("GET", f"/channels/{tid}", ok=(404, 403))
+            forum = forums.get((thread or {}).get("parent_id"))
+            done = True
+            if thread and forum:
+                if not is_closed:
+                    status = "Confirmed"
+                elif issue.get("state_reason") == "not_planned":
+                    status = "Can't reproduce"
+                else:
+                    status = forum["fixed"]
+                done = set_status(thread, forums, status)
+                if done:
+                    retagged += 1
+                    print(f"Issue #{issue['number']}: tagged {status} on Discord")
+            if done:  # otherwise try again next run
+                state["closed"] = is_closed
+                changed = True
 
         if changed:
             write_state(issue, state)
 
     print(f"New issues: {created}. Discord replies copied: {relayed_in}. "
-          f"Developer replies posted: {relayed_out}.")
+          f"Developer replies posted: {relayed_out}. Tags changed: {retagged}.")
     return 0
 
 
