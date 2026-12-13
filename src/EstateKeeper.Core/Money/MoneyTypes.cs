@@ -190,6 +190,9 @@ public sealed class WishlistItem
     /// <summary>Gets or sets the housing goal this item is budgeted under.</summary>
     public Guid? GoalId { get; set; }
 
+    /// <summary>Gets or sets the decorating project it belongs to, or null for the unsorted wishlist.</summary>
+    public Guid? ProjectId { get; set; }
+
     /// <summary>Gets how many are still needed.</summary>
     public int Remaining => Math.Max(0, Quantity - Acquired);
 

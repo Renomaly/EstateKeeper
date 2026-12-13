@@ -40,6 +40,12 @@ internal sealed class FurnitureCatalog
 
     public Furnishing? Find(uint itemId) => all.FirstOrDefault(f => f.ItemId == itemId);
 
+    /// <summary>Finds a furnishing by its exact name (any case), for layout files that only name items.</summary>
+    public Furnishing? FindByName(string name) => all.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Gets every furnishing's item id.</summary>
+    public HashSet<uint> AllIds() => all.Select(f => f.ItemId).ToHashSet();
+
     /// <summary>Gets whether the item can be listed on the market board.</summary>
     public bool IsMarketable(uint itemId) => Find(itemId)?.Marketable ?? true;
 
