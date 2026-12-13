@@ -48,6 +48,9 @@ internal sealed unsafe class ShoppingRun
     private bool worldStarted;
     private bool menuTried;
     private int walkRefusals;
+    private float walkBest = float.MaxValue;
+    private long walkBestAt;
+    private int walkStuck;
     private List<MarketStop> market = [];
     private Dictionary<uint, IReadOnlyList<WorldPrice>> alternatives = [];
     private readonly Dictionary<uint, HashSet<string>> tried = [];
@@ -640,6 +643,13 @@ internal sealed unsafe class ShoppingRun
 
     private void Go(Step next, string? status = null)
     {
+        if (next != step)
+        {
+            walkBest = float.MaxValue;
+            walkBestAt = Environment.TickCount64;
+            walkStuck = 0;
+        }
+
         step = next;
         stepStarted = Environment.TickCount64;
         if (status is not null)
@@ -802,7 +812,9 @@ internal sealed unsafe class ShoppingRun
         }
 
         var npc = FindNpc(stop);
-        var target = npc?.Position ?? new Vector3(stop.Vendor.Vendor.X, stop.Vendor.Vendor.Y, stop.Vendor.Vendor.Z);
+        var target = npc?.Position
+            ?? plugin.Sources.NearestSpot(stop.Vendor.Vendor, me.Position)
+            ?? new Vector3(stop.Vendor.Vendor.X, stop.Vendor.Vendor.Y, stop.Vendor.Vendor.Z);
         if (npc is not null && Vector3.Distance(me.Position, target) <= InteractRange)
         {
             StopWalking();
@@ -849,12 +861,33 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
+        var distance = Plugin.ObjectTable.LocalPlayer is { } me ? Vector3.Distance(me.Position, target) : float.MaxValue;
+        var now = Environment.TickCount64;
+        if (distance < walkBest - 1f)
+        {
+            walkBest = distance;
+            walkBestAt = now;
+        }
+
         if (NavmeshWalker.IsMoving)
         {
+            // No closer for 8 seconds while vnavmesh says it's moving: stuck on something. Stop and path again,
+            // and give up after three tries instead of running into a wall until the step's time limit.
+            if (now - walkBestAt > 8_000)
+            {
+                StopWalking();
+                walkBestAt = now;
+                Plugin.Log.Information($"{Tag} stuck {distance:0.0} yalms from {what}, try {walkStuck + 1}");
+                if (++walkStuck >= 3)
+                {
+                    Stop($"got stuck on the way to {what}, {distance:0} yalms away. Walk there yourself, then start the run again.");
+                }
+            }
+
             return;
         }
 
-        Plugin.Log.Information($"{Tag} walk to {what} at {target}");
+        Plugin.Log.Information($"{Tag} walk to {what} at {target} ({distance:0.0} yalms)");
         if (NavmeshWalker.MoveCloseTo(target, 2.5f))
         {
             walkStarted = true;
