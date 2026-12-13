@@ -169,8 +169,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the gil the shopping run never spends below (Renomaly, 2026-12-13; editable in Phase 4).</summary>
     public long ShoppingMinGil { get; set; } = 100_000;
 
-    /// <summary>Gets or sets a value indicating whether the shopping run finds shop lines by item id instead of name (experimental, `/estate shopcheck mode`).</summary>
-    public bool ShopLookupById { get; set; }
+    /// <summary>
+    /// Gets or sets a value indicating whether the shopping run finds shop lines by name instead of item id. Item ids
+    /// (values 441 on) were confirmed in game on 2026-12-14, so id is the default; `/estate shopcheck mode name` switches.
+    /// </summary>
+    public bool ShopLookupByName { get; set; }
 
     /// <summary>Gets or sets how many values the shop buy callback sends, 3 or 4 (experimental, `/estate shopcheck args`).</summary>
     public int ShopCallbackArgs { get; set; } = 4;
