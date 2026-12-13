@@ -94,16 +94,20 @@ internal sealed class PriceService : IDisposable
         _ = Task.Run(async () =>
         {
             var place = region.Replace('-', ' ');
-            var cheapest = new Dictionary<uint, WorldPrice>();
+            var cheapest = new Dictionary<uint, IReadOnlyList<WorldPrice>>();
             string? error = null;
             foreach (var batch in ids.Chunk(ElsewhereBatch))
             {
                 try
                 {
                     var json = await http.GetStringAsync($"{Uri.EscapeDataString(region)}/{string.Join(',', batch)}?listings={ElsewhereListings}&entries=0").ConfigureAwait(false);
-                    foreach (var (id, found) in UniversalisPrices.CheapestElsewhere(json, string.Empty, DateTimeOffset.UtcNow, 1))
+                    // The next cheapest worlds too, so a shopping run can move on when one runs out (Renomaly, 2026-12-13).
+                    foreach (var (id, found) in UniversalisPrices.CheapestElsewhere(json, string.Empty, DateTimeOffset.UtcNow, 6))
                     {
-                        cheapest[id] = found[0];
+                        if (found.Count > 0)
+                        {
+                            cheapest[id] = found;
+                        }
                     }
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
@@ -117,10 +121,12 @@ internal sealed class PriceService : IDisposable
                 var now = DateTimeOffset.UtcNow;
                 foreach (var item in plugin.Store.Data.Wishlist)
                 {
-                    if (cheapest.TryGetValue(item.ItemId, out var best))
+                    if (cheapest.TryGetValue(item.ItemId, out var found))
                     {
+                        var best = found[0];
                         item.EstimatedPrice = best.Price;
                         item.PriceWorld = best.World;
+                        item.Elsewhere = [.. found.Skip(1)];
                         item.PriceDataCentre = place;
                         item.PriceFetchedAt = now;
                     }

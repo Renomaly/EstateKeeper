@@ -46,7 +46,9 @@ internal sealed unsafe class ShoppingRun
     private long spentOfItem;
     private bool worldStarted;
     private bool menuTried;
-    private IReadOnlyList<MarketStop> market = [];
+    private List<MarketStop> market = [];
+    private Dictionary<uint, IReadOnlyList<WorldPrice>> alternatives = [];
+    private readonly Dictionary<uint, HashSet<string>> tried = [];
     private int marketIndex;
     private int capPercent = 10;
     private bool returnHome = true;
@@ -204,7 +206,11 @@ internal sealed unsafe class ShoppingRun
             stops = stops.Where(s => s.World.Equals(world, StringComparison.OrdinalIgnoreCase)).ToList();
         }
 
-        return new RunPlan(merchants, stops, unpriced, stale, marketNeeds.Where(n => !stops.Any(s => s.Items.Contains(n))).ToList());
+        var others = list
+            .Where(i => i.ItemId != 0 && i.Elsewhere is { Count: > 0 })
+            .GroupBy(i => i.ItemId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyList<WorldPrice>)g.First().Elsewhere.Where(w => w.Price > 0).OrderBy(w => w.Price).ToList());
+        return new RunPlan(others, merchants, stops, unpriced, stale, marketNeeds.Where(n => !stops.Any(s => s.Items.Contains(n))).ToList());
     }
 
     /// <summary>Starts a run.</summary>
@@ -224,7 +230,13 @@ internal sealed unsafe class ShoppingRun
         }
 
         route = planned.Merchants;
-        market = planned.Market;
+        market = [.. planned.Market];
+        alternatives = planned.Alternatives.ToDictionary(p => p.Key, p => p.Value);
+        tried.Clear();
+        foreach (var need in market.SelectMany(m => m.Items))
+        {
+            Tried(need.ItemId).Add(need.World);
+        }
         capPercent = cap;
         returnHome = goHome;
         homeWorld = Plugin.ObjectTable.LocalPlayer is { } player && player.HomeWorld.IsValid ? player.HomeWorld.Value.Name.ToString() : string.Empty;
@@ -972,7 +984,9 @@ internal sealed unsafe class ShoppingRun
         for (var i = itemIndex; i < stop.Items.Count; i++)
         {
             var need = stop.Items[i];
-            results.Add(new ShoppingResult(need.Name, need.Quantity, i == itemIndex ? boughtOfItem : 0, i == itemIndex ? spentOfItem : 0, stop.World, why));
+            var bought = i == itemIndex ? boughtOfItem : 0;
+            var problem = TryNextWorld(need, need.Quantity - bought) is { } nextWorld ? $"{why.TrimEnd('.')}. Trying {nextWorld} next" : why;
+            results.Add(new ShoppingResult(need.Name, need.Quantity, bought, i == itemIndex ? spentOfItem : 0, stop.World, problem));
         }
 
         Plugin.Log.Information($"{Tag} skip {stop.World}: {why}");
@@ -1123,8 +1137,58 @@ internal sealed unsafe class ShoppingRun
         nextTick = Environment.TickCount64 + 800;
     }
 
+    private HashSet<string> Tried(uint itemId)
+    {
+        if (!tried.TryGetValue(itemId, out var worlds))
+        {
+            tried[itemId] = worlds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        return worlds;
+    }
+
+    /// <summary>
+    /// Queues what's still needed of an item on the next cheapest world not yet tried (Renomaly, 2026-12-13: "go to
+    /// the next cheapest world"). Up to three more worlds per item. Returns that world, or null.
+    /// </summary>
+    private string? TryNextWorld(MarketNeed need, int left)
+    {
+        var worlds = Tried(need.ItemId);
+        if (left <= 0 || worlds.Count >= 4 || !alternatives.TryGetValue(need.ItemId, out var options))
+        {
+            return null;
+        }
+
+        var here = CurrentWorld();
+        var next = options.FirstOrDefault(o => !worlds.Contains(o.World) && (CanChangeWorld || o.World.Equals(here, StringComparison.OrdinalIgnoreCase)));
+        if (next is null)
+        {
+            return null;
+        }
+
+        worlds.Add(next.World);
+        var line = new MarketNeed(need.ItemId, need.Name, left, next.Price, next.World);
+        var later = market.FindIndex(marketIndex + 1, m => m.World.Equals(next.World, StringComparison.OrdinalIgnoreCase));
+        if (later >= 0)
+        {
+            market[later] = market[later] with { Items = [.. market[later].Items, line] };
+        }
+        else
+        {
+            market.Add(new MarketStop(next.World, plugin.Worlds.DataCenterOf(next.World), [line]));
+        }
+
+        Plugin.Log.Information($"{Tag} {need.Name}: {left} more on {next.World} at {next.Price:N0}");
+        return next.World;
+    }
+
     private void MarketResult(MarketNeed need, string? problem)
     {
+        if (problem is not null && TryNextWorld(need, need.Quantity - boughtOfItem) is { } nextWorld)
+        {
+            problem += $". Trying {nextWorld} next";
+        }
+
         results.Add(new ShoppingResult(need.Name, need.Quantity, boughtOfItem, spentOfItem, market[marketIndex].World, problem));
         if (problem is not null)
         {
@@ -1271,12 +1335,13 @@ internal sealed unsafe class ShoppingRun
     }
 
     /// <summary>What a run will do: merchants, then market boards by world.</summary>
+    /// <param name="Alternatives">The next cheapest worlds for each item, cheapest first.</param>
     /// <param name="Merchants">The merchant route.</param>
     /// <param name="Market">The worlds to visit, in order.</param>
     /// <param name="Unpriced">Market items with no price yet.</param>
     /// <param name="PricesStale">Whether any market price is over an hour old.</param>
     /// <param name="Unreachable">Market items on worlds EstateKeeper can't travel to (no Lifestream).</param>
-    internal sealed record RunPlan(ShoppingRoute<Merchant> Merchants, IReadOnlyList<MarketStop> Market, IReadOnlyList<string> Unpriced, bool PricesStale, IReadOnlyList<MarketNeed> Unreachable)
+    internal sealed record RunPlan(IReadOnlyDictionary<uint, IReadOnlyList<WorldPrice>> Alternatives, ShoppingRoute<Merchant> Merchants, IReadOnlyList<MarketStop> Market, IReadOnlyList<string> Unpriced, bool PricesStale, IReadOnlyList<MarketNeed> Unreachable)
     {
         /// <summary>Gets the run's total at the prices seen.</summary>
         public long Total => Merchants.Total + Market.Sum(m => m.Total);
