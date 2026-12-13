@@ -76,6 +76,63 @@ internal sealed class PriceService : IDisposable
         });
     }
 
+    /// <summary>
+    /// Updates every market item with the cheapest listing on any world of the physical data centre
+    /// <paramref name="region"/> (a Universalis region name such as "North-America"), Renomaly 2026-12-13:
+    /// the home world only wins when it is the cheapest.
+    /// </summary>
+    public void RefreshDataCentre(string region)
+    {
+        var ids = plugin.Store.Data.Wishlist.Where(w => w.ItemId != 0 && plugin.Furniture.IsMarketable(w.ItemId)).Select(w => w.ItemId).Distinct().ToList();
+        if (IsFetching || ids.Count == 0 || region.Length == 0)
+        {
+            return;
+        }
+
+        IsFetching = true;
+        Status = null;
+        _ = Task.Run(async () =>
+        {
+            var place = region.Replace('-', ' ');
+            var cheapest = new Dictionary<uint, WorldPrice>();
+            string? error = null;
+            foreach (var batch in ids.Chunk(ElsewhereBatch))
+            {
+                try
+                {
+                    var json = await http.GetStringAsync($"{Uri.EscapeDataString(region)}/{string.Join(',', batch)}?listings={ElsewhereListings}&entries=0").ConfigureAwait(false);
+                    foreach (var (id, found) in UniversalisPrices.CheapestElsewhere(json, string.Empty, DateTimeOffset.UtcNow, 1))
+                    {
+                        cheapest[id] = found[0];
+                    }
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+                {
+                    error = $"Universalis could not be reached ({ex.GetType().Name})";
+                }
+            }
+
+            await Plugin.Framework.RunOnFrameworkThread(() =>
+            {
+                var now = DateTimeOffset.UtcNow;
+                foreach (var item in plugin.Store.Data.Wishlist)
+                {
+                    if (cheapest.TryGetValue(item.ItemId, out var best))
+                    {
+                        item.EstimatedPrice = best.Price;
+                        item.PriceWorld = best.World;
+                        item.PriceDataCentre = place;
+                        item.PriceFetchedAt = now;
+                    }
+                }
+
+                IsFetching = false;
+                Status = error ?? $"Cheapest {place} prices for {cheapest.Count} of the items. Items nobody sells in {place} keep their old price.";
+                plugin.Store.Save();
+            }).ConfigureAwait(false);
+        });
+    }
+
     public void Dispose() => http.Dispose();
 
     private void Apply(Dictionary<uint, long> home, Dictionary<uint, IReadOnlyList<WorldPrice>> elsewhere, string? error, string world)
@@ -88,6 +145,7 @@ internal sealed class PriceService : IDisposable
                 item.EstimatedPrice = price;
                 item.PriceFetchedAt = now;
                 item.PriceWorld = world;
+                item.PriceDataCentre = null;
             }
             else if (error is null)
             {

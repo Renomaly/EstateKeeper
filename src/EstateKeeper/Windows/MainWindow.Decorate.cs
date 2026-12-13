@@ -355,8 +355,11 @@ internal sealed partial class MainWindow
         var style = ImGui.GetStyle();
         var artisan = ArtisanLoaded();
         var priceWorld = PriceWorld();
-        var pricesLabel = plugin.Prices.IsFetching ? "Fetching prices…" : "Fetch prices";
-        var width = (150 * scale) + style.ItemSpacing.X + ImGui.CalcTextSize(pricesLabel).X + ImGui.CalcTextSize("+ Add item").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
+        var pricesLabel = plugin.Prices.IsFetching ? "Fetching prices…" : $"{priceWorld} prices";
+        var dataCentre = priceWorld.Length > 0 ? plugin.Worlds.RegionOf(priceWorld) ?? string.Empty : string.Empty;
+        var dcLabel = $"Cheapest in {dataCentre.Replace('-', ' ')}";
+        var width = (150 * scale) + style.ItemSpacing.X + ImGui.CalcTextSize(pricesLabel).X
+            + (dataCentre.Length > 0 ? ImGui.CalcTextSize(dcLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0) + ImGui.CalcTextSize("+ Add item").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
             + (artisan ? ImGui.CalcTextSize("Copy for Artisan").X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0)
             + (project is null ? 0 : ImGui.GetFrameHeight() + style.ItemSpacing.X);
         Widgets.SameLineRight(width);
@@ -377,6 +380,23 @@ internal sealed partial class MainWindow
             Widgets.Tooltip(priceWorld.Length == 0
                 ? "Pick a price world first."
                 : $"Looks up the lowest market board price on {priceWorld} for every wishlist item, from Universalis. Only when you click.");
+        }
+
+        if (dataCentre.Length > 0)
+        {
+            ImGui.SameLine();
+            using (ImRaii.Disabled(plugin.Prices.IsFetching || items.Count == 0))
+            {
+                if (ImGui.Button(dcLabel))
+                {
+                    plugin.Prices.RefreshDataCentre(dataCentre);
+                }
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                Widgets.Tooltip($"Finds the cheapest listing for every wishlist item on any world of the {dataCentre.Replace('-', ' ')} data centres, from Universalis. {priceWorld} is only used when it's the cheapest.");
+            }
         }
 
         if (artisan)
@@ -637,7 +657,19 @@ internal sealed partial class MainWindow
             RightAlign($"{item.EstimatedPrice:N0}", Theme.Text);
             if (item.PriceWorld is { Length: > 0 } world)
             {
-                RightAlign(world, Theme.Faint);
+                if (item.PriceDataCentre is { Length: > 0 } dc)
+                {
+                    var home = string.Equals(world, PriceWorld(), StringComparison.OrdinalIgnoreCase);
+                    RightAlign(world, home ? Theme.Faint : Theme.Entry);
+                    if (ImGui.IsItemHovered())
+                    {
+                        Widgets.Tooltip(home ? $"Your price world is the cheapest in {dc}." : $"The cheapest in {dc}.");
+                    }
+                }
+                else
+                {
+                    RightAlign(world, Theme.Faint);
+                }
             }
         }
         else
