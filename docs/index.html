@@ -163,6 +163,60 @@ footer p { margin: 6px 0; }
   .lead { font-size: 17px; }
   header.top nav { display: none; }
 }
+
+/* ---- redesign ---- */
+.wrap { max-width: 1120px; }
+.hero { padding: 88px 0 64px; background: radial-gradient(900px 420px at 80% 20%, rgba(154,164,255,.16), transparent 70%), radial-gradient(700px 360px at 10% 100%, rgba(61,220,151,.08), transparent 70%); }
+.hero .wrap { grid-template-columns: 1fr 300px; }
+h1 { font-size: 50px; }
+.hero-icon { width: 300px; height: 300px; }
+.facts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; padding: 0; list-style: none; }
+.facts li { background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--muted); }
+.facts li b { color: var(--text); font-weight: 600; }
+.districts { margin-top: 22px; }
+.districts img { width: 40px; height: 40px; }
+
+.callout { display: grid; grid-template-columns: 6px 1fr; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin: 0 0 48px; }
+.callout::before { content: ""; background: var(--accent-2); }
+.callout div { padding: 20px 24px; }
+.callout h3 { margin: 0 0 6px; font-size: 18px; }
+.callout p { margin: 0; color: var(--muted); }
+
+.chapter { display: grid; grid-template-columns: 300px 1fr; gap: 40px; padding: 36px 0; border-top: 1px dashed var(--line); }
+.chapter:first-of-type { border-top: 0; padding-top: 0; }
+.chapter-head .num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; font-weight: 800; color: #141626; background: var(--c); margin-bottom: 14px; }
+.chapter-head h3 { font-size: 24px; margin: 0 0 8px; line-height: 1.25; }
+.chapter-head p { color: var(--muted); margin: 0; }
+.chapter.find { --c: #9aa4ff; } .chapter.win { --c: #f3c969; } .chapter.keep { --c: #3ddc97; }
+.items { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.item { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 12px; padding: 16px 18px; }
+.item h4 { margin: 0 0 6px; font-size: 16px; }
+.item p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+.item.wide { grid-column: 1 / -1; }
+.install-grid > *, .two-col > *, .chapter > *, .items > *, ol.steps li, .url { min-width: 0; }
+
+.install-grid { display: grid; grid-template-columns: 1fr 300px; gap: 28px; align-items: start; }
+.side { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
+.side h3 { margin: 0 0 10px; font-size: 17px; }
+.side ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; display: grid; gap: 6px; }
+.side .note { margin-top: 14px; font-size: 14px; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; }
+.two-col ol.upcoming li { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; list-style-position: inside; }
+.two-col ol.upcoming { padding-left: 0; }
+.cta { text-align: center; padding: 56px 0; }
+.cta h2 { margin-bottom: 10px; }
+.cta p { color: var(--muted); margin: 0 0 22px; }
+.cta .buttons { justify-content: center; }
+
+@media (max-width: 900px) {
+  .chapter, .install-grid, .two-col { grid-template-columns: 1fr; gap: 20px; }
+  .hero .wrap { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .items { grid-template-columns: 1fr; }
+  h1 { font-size: 32px; }
+  .hero-icon { width: 110px; height: 110px; }
+}
 </style>
 </head>
 <body>
@@ -192,6 +246,11 @@ footer p { margin: 6px 0; }
         <a class="btn primary" href="#install">Install EstateKeeper</a>
         <a class="btn" href="https://github.com/Renomaly/EstateKeeper">View on GitHub</a>
       </div>
+      <ul class="facts">
+        <li><b>Free</b> and open source</li>
+        <li><b>Never uploads</b> anything</li>
+        <li>Every character, every world</li>
+      </ul>
       <div class="districts" aria-label="Housing districts">
         <img src="img/mist.svg" alt="Mist" title="Mist" width="44" height="44">
         <img src="img/lavender-beds.svg" alt="The Lavender Beds" title="The Lavender Beds" width="44" height="44">
@@ -208,82 +267,35 @@ footer p { margin: 6px 0; }
   <div class="wrap">
     <h2>What the housing plugin does</h2>
     <p class="section-lead">EstateKeeper is a Dalamud housing lottery tracker and estate manager. Plot availability and entry counts come from PaissaDB, the crowdsourced service behind PaissaHouse, so you see what's open without leaving the game.</p>
-    <p class="section-lead"><strong>EstateKeeper never updates PaissaDB.</strong> It reads placards and wards for you only, and never uploads anything. It just downloads the public plot list. Entry counts come from players using the separate PaissaHouse plugin, so install that if you want to help keep them up to date.</p>
-    <div class="grid">
-      <div class="card">
-        <span class="tag">Overview</span>
-        <h3>Everything at a glance</h3>
-        <p>The Overview answers three questions: what needs your attention, how close you are to your housing goals, and the best opportunity for you right now. A quick setup on first use tailors it to whether you're house hunting, own a home or run a Free Company house.</p>
+    <div class="callout"><div><h3>EstateKeeper never updates PaissaDB.</h3><p>It reads placards and wards for you only, and never uploads anything. It just downloads the public plot list. Entry counts come from players using the separate PaissaHouse plugin, so install that if you want to help keep them up to date.</p></div></div>
+    <div class="chapter find">
+      <div class="chapter-head"><span class="num">1</span><h3>Find the right plot</h3><p>See what's open on your worlds, shortlist the plots you like and check them out in person.</p></div>
+      <div class="items">
+        <div class="item wide"><h4>Everything at a glance</h4><p>The Overview answers three questions: what needs your attention, how close you are to your housing goals, and the best opportunity for you right now. A quick setup on first use tailors it to whether you're house hunting, own a home or run a Free Company house.</p></div>
+        <div class="item"><h4>Browse open plots your way</h4><p>Pick Table, Cards or Split view, filter by district, size and who can buy, and use one-click presets such as Best winning odds or Large FC houses. Switch between This cycle and Next cycle in one click.</p></div>
+        <div class="item"><h4>Plot watchlist</h4><p>Keep an eye on the plots you want, open or not, marked Favourite, Would like or Backup, with optional alerts when a watched plot opens or its competition changes.</p></div>
+        <div class="item"><h4>Live entry counts from PaissaHouse</h4><p>Every open plot shows its lottery entries and when they were scanned, such as "140 entries, 25m ago", read live from PaissaDB.</p></div>
+        <div class="item"><h4>Compare plots</h4><p>Put up to three watched plots side by side, with the best chance, fewest entries and lowest price marked.</p></div>
+        <div class="item"><h4>Plot notes, checklist and photos</h4><p>Rate watched plots, write notes, tick your own viewing checklist with must-haves, and attach screenshots you take at the plot. Your notes stay even if you stop watching.</p></div>
+        <div class="item"><h4>Map and travel</h4><p>Show any plot on the game map with a flag, or travel straight to it with Lifestream. Click an address anywhere to copy it.</p></div>
       </div>
-      <div class="card">
-        <span class="tag">Plots</span>
-        <h3>Browse open plots your way</h3>
-        <p>Pick Table, Cards or Split view, filter by district, size and who can buy, and use one-click presets such as Best winning odds or Large FC houses. Switch between This cycle and Next cycle in one click.</p>
+    </div>
+    <div class="chapter win">
+      <div class="chapter-head"><span class="num">2</span><h3>Enter the lottery with a plan</h3><p>Know your chances, never miss a deadline and keep track of every entry on every character.</p></div>
+      <div class="items">
+        <div class="item"><h4>Estimated win chance</h4><p>Expected final entries and an estimated chance of winning for every lottery plot, with a likely range, learned from past lotteries on the plot, its ward and your world.</p></div>
+        <div class="item"><h4>Lottery deadlines and reminders</h4><p>A countdown and full schedule of the 9-day lottery cycle, with alerts before entries and results close, and reminders for the claim deadline and refund window.</p></div>
+        <div class="item"><h4>Lottery record per character</h4><p>Entries record themselves when the game confirms them, and losses and refunds are marked when you check the placard. Claims are tracked on every character. See your wins, losses, win rate and a breakdown per character.</p></div>
+        <div class="item"><h4>Placard pop-up</h4><p>Open a For Sale placard and EstateKeeper shows the plot's entries and your chance, so you can watch the plot or record your entry in one click.</p></div>
+        <div class="item wide"><h4>Housing goals and budget</h4><p>Plan a housing goal with a gil budget read from your characters and retainers, a furnishing wishlist with market prices and relocation costs. The entry planner suggests which plot each of your characters should enter for the best chance that at least one wins.</p></div>
       </div>
-      <div class="card">
-        <span class="tag">Plots</span>
-        <h3>Plot watchlist</h3>
-        <p>Keep an eye on the plots you want, open or not, marked Favourite, Would like or Backup, with optional alerts when a watched plot opens or its competition changes.</p>
-      </div>
-      <div class="card">
-        <span class="tag">Plots</span>
-        <h3>Live entry counts from PaissaHouse</h3>
-        <p>Every open plot shows its lottery entries and when they were scanned, such as "140 entries, 25m ago", read live from PaissaDB.</p>
-      </div>
-      <div class="card">
-        <span class="tag">Predictions</span>
-        <h3>Estimated win chance</h3>
-        <p>Expected final entries and an estimated chance of winning for every lottery plot, with a likely range, learned from past lotteries on the plot, its ward and your world.</p>
-      </div>
-      <div class="card">
-        <span class="tag">Plots</span>
-        <h3>Compare plots</h3>
-        <p>Put up to three watched plots side by side, with the best chance, fewest entries and lowest price marked.</p>
-      </div>
-      <div class="card">
-        <span class="tag">In game</span>
-        <h3>Map and travel</h3>
-        <p>Show any plot on the game map with a flag, or travel straight to it with Lifestream. Click an address anywhere to copy it.</p>
-      </div>
-      <div class="card">
-        <span class="tag">Lottery</span>
-        <h3>Lottery deadlines and reminders</h3>
-        <p>A countdown and full schedule of the 9-day lottery cycle, with alerts before entries and results close, and reminders for the claim deadline and refund window.</p>
-      </div>
-      <div class="card">
-        <span class="tag">Lottery</span>
-        <h3>Lottery record per character</h3>
-        <p>Entries record themselves when the game confirms them, and losses and refunds are marked when you check the placard. Claims are tracked on every character. See your wins, losses, win rate and a breakdown per character.</p>
-      </div>
-      <div class="card">
-        <span class="tag">Alerts</span>
-        <h3>Alerts with their own sounds</h3>
-        <p>Alerts arrive as cards in the corner of your choice, with buttons to open the plot, show it on the map, travel or remind you later. Each kind of alert has its own EstateKeeper sound, heard even with the game muted.</p>
-      </div>
-      <div class="card">
-        <span class="tag">In game</span>
-        <h3>Placard pop-up</h3>
-        <p>Open a For Sale placard and EstateKeeper shows the plot's entries and your chance, so you can watch the plot or record your entry in one click.</p>
-      </div>
-      <div class="card">
-        <span class="tag">Plots</span>
-        <h3>Plot notes, checklist and photos</h3>
-        <p>Rate watched plots, write notes, tick your own viewing checklist with must-haves, and attach screenshots you take at the plot. Your notes stay even if you stop watching.</p>
-      </div>
-      <div class="card">
-        <span class="tag">Estates</span>
-        <h3>Address Book and visitor alerts</h3>
-        <p>Save friends' and FC houses from the Friend List or a placard and travel to the door. Hear a doorbell when someone visits your home, and keep notes on each of your homes.</p>
-      </div>
-      <div class="card">
-        <span class="tag">Estates</span>
-        <h3>Demolition and upkeep reminders</h3>
-        <p>Tracks the houses, apartments and private chambers your characters own, and warns you at 30, 40 and 44 days without a visit so you never lose your home.</p>
-      </div>
-      <div class="card">
-        <span class="tag">Planner</span>
-        <h3>Housing goals and budget</h3>
-        <p>Plan a housing goal with a gil budget read from your characters and retainers, a furnishing wishlist with market prices and relocation costs. The entry planner suggests which plot each of your characters should enter for the best chance that at least one wins.</p>
+    </div>
+    <div class="chapter keep">
+      <div class="chapter-head"><span class="num">3</span><h3>Keep your home</h3><p>Look after the homes you own, and the friends' homes you visit.</p></div>
+      <div class="items">
+        <div class="item"><h4>Demolition and upkeep reminders</h4><p>Tracks the houses, apartments and private chambers your characters own, and warns you at 30, 40 and 44 days without a visit so you never lose your home.</p></div>
+        <div class="item"><h4>Address Book and visitor alerts</h4><p>Save friends' and FC houses from the Friend List or a placard and travel to the door. Hear a doorbell when someone visits your home, and keep notes on each of your homes.</p></div>
+        <div class="item wide"><h4>Alerts with their own sounds</h4><p>Alerts arrive as cards in the corner of your choice, with buttons to open the plot, show it on the map, travel or remind you later. Each kind of alert has its own EstateKeeper sound, heard even with the game muted.</p></div>
       </div>
     </div>
   </div>
@@ -293,6 +305,7 @@ footer p { margin: 6px 0; }
   <div class="wrap">
     <h2>How to install EstateKeeper</h2>
     <p class="section-lead">EstateKeeper is in a custom Dalamud plugin repository, not Dalamud's official list. You need XIVLauncher with Dalamud.</p>
+    <div class="install-grid">
     <ol class="steps">
       <li>In game, type <code>/xlsettings</code> and open the <strong>Experimental</strong> tab.</li>
       <li>Under <strong>Custom Plugin Repositories</strong>, paste this URL, tick <strong>Enabled</strong> and click the <strong>+</strong> button:
@@ -304,12 +317,25 @@ footer p { margin: 6px 0; }
       <li>Click <strong>Save and Close</strong>, then type <code>/xlplugins</code>, search for <strong>EstateKeeper</strong> and install it.</li>
       <li>Type <code>/estate</code> to open it.</li>
     </ol>
-    <p class="note">To try new features before they reach everyone, turn on <strong>Get plugin testing builds</strong> in the same Experimental tab, then pick the testing version of EstateKeeper in the plugin installer.</p>
+    <aside class="side">
+      <h3>What you need</h3>
+      <ul>
+        <li>Final Fantasy XIV on Windows</li>
+        <li>XIVLauncher with Dalamud</li>
+        <li>Optional: Lifestream, to travel to plots</li>
+        <li>Optional: PaissaHouse, to help keep entry counts up to date</li>
+      </ul>
+      <p class="note">To try new features before they reach everyone, turn on <strong>Get plugin testing builds</strong> in the same Experimental tab, then pick the testing version of EstateKeeper in the plugin installer.</p>
+    </aside>
+    </div>
   </div>
 </section>
 
-<section id="upcoming">
-  <div class="wrap">
+
+
+<section id="faq" class="faq">
+  <div class="wrap two-col">
+    <div id="upcoming">
     <h2>Upcoming features</h2>
     <p class="section-lead">On the way next:</p>
     <ol class="upcoming">
@@ -318,10 +344,7 @@ footer p { margin: 6px 0; }
       <li><strong>More languages</strong>: <span>support for French, German and Japanese game clients.</span></li>
     </ol>
   </div>
-</section>
-
-<section id="faq" class="faq">
-  <div class="wrap">
+    <div>
     <h2>Questions</h2>
     <details>
       <summary>Is there an FFXIV housing plugin for the housing lottery?</summary>
@@ -339,6 +362,18 @@ footer p { margin: 6px 0; }
       <summary>Is it free?</summary>
       <p>Yes. EstateKeeper is free and open source under the GNU AGPL v3. The source is on <a href="https://github.com/Renomaly/EstateKeeper">GitHub</a>.</p>
     </details>
+  </div>
+  </div>
+</section>
+
+<section class="cta">
+  <div class="wrap">
+    <h2>Ready to find your home?</h2>
+    <p>Install EstateKeeper in under a minute.</p>
+    <div class="buttons">
+      <a class="btn primary" href="#install">Install EstateKeeper</a>
+      <a class="btn" href="https://github.com/Renomaly/EstateKeeper">View on GitHub</a>
+    </div>
   </div>
 </section>
 </main>
