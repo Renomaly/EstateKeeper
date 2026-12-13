@@ -8,7 +8,7 @@ Plot availability comes from [PaissaDB](https://github.com/zhudotexe/FFXIV_Paiss
 
 > **EstateKeeper never updates PaissaDB.** It reads placards and wards for you only, and never uploads anything. It just downloads the public plot list. Entry counts come from players using the separate PaissaHouse plugin, so install that if you want to help keep them up to date.
 
-Status: in development. Stable is Release 11. Anything marked *(testing)* is in the Dalamud testing channel only.
+Status: in development. Stable is Release 12. Anything marked *(testing)* is in the Dalamud testing channel only.
 
 ## Install
 
