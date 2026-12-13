@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.Text.SeStringHandling.Payloads;
 using Dalamud.Interface;
 using Dalamud.Interface.ImGuiFileDialog;
 using Dalamud.Interface.Utility;
@@ -693,12 +694,16 @@ internal sealed partial class MainWindow
 
             if (sources.GilPrice(item.ItemId) is { } gil)
             {
-                Chip($"Gil shop · {gil:N0}", Theme.Shop);
+                var vendors = sources.GilVendors(item.ItemId);
+                Chip(vendors.Count > 0 ? $"Gil shop · {gil:N0} · {vendors[0].Label}" : $"Gil shop · {gil:N0}", Theme.Shop);
+                VendorTooltip(vendors, $"item{item.ItemId}gil");
             }
 
             if (sources.SpecialCost(item.ItemId) is { } cost)
             {
-                Chip($"Special shop · {cost}", Theme.Shop);
+                var vendors = sources.SpecialVendors(item.ItemId);
+                Chip(vendors.Count > 0 ? $"{cost} · {vendors[0].Label}" : $"Special shop · {cost}", Theme.Shop);
+                VendorTooltip(vendors, $"item{item.ItemId}special");
             }
 
             if (plugin.Furniture.IsMarketable(item.ItemId) && item.EstimatedPrice > 0 && item.PriceWorld is not null)
@@ -717,6 +722,74 @@ internal sealed partial class MainWindow
             ImGui.PushTextWrapPos();
             ImGui.TextColored(Theme.Muted, FurnishingInventory.Describe(where));
             ImGui.PopTextWrapPos();
+        }
+    }
+
+    /// <summary>
+    /// Hover lists every merchant with map coordinates; a click flags the first one on the map,
+    /// or opens a list to pick from when several sell it.
+    /// </summary>
+    private static void VendorTooltip(IReadOnlyList<ItemSources.Vendor> vendors, string id)
+    {
+        if (vendors.Count == 0)
+        {
+            return;
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.BeginTooltip();
+            ImGui.TextColored(Theme.Muted, vendors.Count == 1 ? "Sold by" : $"Sold by {vendors.Count} merchants");
+            foreach (var vendor in vendors.Take(8))
+            {
+                ImGui.TextUnformatted(vendor.Coords.Length > 0 ? $"{vendor.Label} ({vendor.Coords})" : vendor.Label);
+            }
+
+            if (vendors.Count > 8)
+            {
+                ImGui.TextColored(Theme.Muted, $"and {vendors.Count - 8} more");
+            }
+
+            ImGui.TextColored(Theme.Muted, "Click to flag on the map");
+            ImGui.EndTooltip();
+        }
+
+        if (ImGui.IsItemClicked())
+        {
+            if (vendors.Count(v => v.Map != 0) > 1)
+            {
+                ImGui.OpenPopup($"##vendors{id}");
+            }
+            else if (vendors.FirstOrDefault(v => v.Map != 0) is { } only)
+            {
+                FlagVendor(only);
+            }
+        }
+
+        if (ImGui.BeginPopup($"##vendors{id}"))
+        {
+            foreach (var vendor in vendors.Where(v => v.Map != 0))
+            {
+                if (ImGui.Selectable($"{vendor.Label} ({vendor.Coords})##{vendor.Territory}{vendor.X}{vendor.Name}"))
+                {
+                    FlagVendor(vendor);
+                }
+            }
+
+            ImGui.EndPopup();
+        }
+    }
+
+    private static void FlagVendor(ItemSources.Vendor vendor)
+    {
+        try
+        {
+            Plugin.GameGui.OpenMapWithMapLink(new MapLinkPayload(vendor.Territory, vendor.Map, (int)(vendor.X * 1000), (int)(vendor.Z * 1000)));
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Couldn't flag the merchant on the map.");
         }
     }
 
