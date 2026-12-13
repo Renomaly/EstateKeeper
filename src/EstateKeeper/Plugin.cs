@@ -19,6 +19,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly MainWindow mainWindow;
     private readonly ConfigWindow configWindow;
     private readonly WhatsNewWindow whatsNew;
+    private readonly ShoppingWindow shoppingWindow;
     private readonly EntrySimulatorView simulator;
     private readonly SetupWindow setup;
     private bool setupOffered;
@@ -85,6 +86,8 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(configWindow);
         whatsNew = new WhatsNewWindow(this);
         windowSystem.AddWindow(whatsNew);
+        shoppingWindow = new ShoppingWindow(this);
+        windowSystem.AddWindow(shoppingWindow);
         simulator = new EntrySimulatorView(this);
         setup = new SetupWindow(this);
         windowSystem.AddWindow(setup);
@@ -104,7 +107,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window.",
+            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window, \"/estate shop\" to show the shopping run window.",
         });
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
@@ -190,7 +193,25 @@ public sealed class Plugin : IDalamudPlugin
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
 
     /// <summary>Gets the automatic shopping run, set up the first time it's needed.</summary>
-    internal ShoppingRun Shopping => shopping ??= new ShoppingRun(this);
+    internal ShoppingRun Shopping => shopping ??= CreateShopping();
+
+    /// <summary>Hides the main window, for the shopping run's "Hide the main EstateKeeper window".</summary>
+    internal void HideMainWindow() => mainWindow.IsOpen = false;
+
+    private ShoppingRun CreateShopping()
+    {
+        var run = new ShoppingRun(this);
+        run.Started += () =>
+        {
+            shoppingWindow.IsOpen = true;
+            shoppingWindow.BringToFront();
+            if (Configuration.ShoppingHideMain)
+            {
+                mainWindow.IsOpen = false;
+            }
+        };
+        return run;
+    }
 
     /// <inheritdoc/>
     public void Dispose()
@@ -274,6 +295,10 @@ public sealed class Plugin : IDalamudPlugin
         else if (arg.Equals("backtest", StringComparison.OrdinalIgnoreCase))
         {
             RunBacktest();
+        }
+        else if (arg.Equals("shop", StringComparison.OrdinalIgnoreCase))
+        {
+            shoppingWindow.IsOpen = !shoppingWindow.IsOpen;
         }
         else if (arg.Equals("timers", StringComparison.OrdinalIgnoreCase))
         {

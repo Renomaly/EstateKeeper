@@ -1,0 +1,248 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using Dalamud.Interface.Windowing;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// The shopping run's own window (Renomaly approved shopping-window-concept.png, 2026-12-13): pops out on Start with
+/// Pause, Resume and Stop, the item being bought, what's next with Universalis links, and what's done. When the run
+/// ends it shows the report. Closing it doesn't stop the run; "/estate shop" opens it again.
+/// </summary>
+internal sealed class ShoppingWindow : Window
+{
+    private readonly Plugin plugin;
+    private IDisposable? style;
+
+    public ShoppingWindow(Plugin plugin)
+        : base("EstateKeeper · Shopping run###estatekeeper-shopping", ImGuiWindowFlags.NoCollapse)
+    {
+        this.plugin = plugin;
+        Size = new Vector2(520, 560);
+        SizeCondition = ImGuiCond.FirstUseEver;
+        BgAlpha = 1f;
+    }
+
+    public override void PreDraw()
+    {
+        var run = plugin.Shopping;
+        WindowName = (run.ProjectName.Length > 0 ? $"EstateKeeper · Shopping run · {run.ProjectName}" : "EstateKeeper · Shopping run") + "###estatekeeper-shopping";
+        style = Theme.Push();
+    }
+
+    public override void PostDraw()
+    {
+        style?.Dispose();
+        style = null;
+    }
+
+    public override void Draw()
+    {
+        var run = plugin.Shopping;
+        var config = plugin.Configuration;
+        var style = ImGui.GetStyle();
+
+        if (!run.Running && run.Report is null)
+        {
+            Widgets.Hint("No shopping run yet. Start one from a project in the Decorate tab.");
+            return;
+        }
+
+        // Header: step, Pause/Resume and Stop.
+        var (current, total) = run.Steps;
+        if (run.Running)
+        {
+            ImGui.TextColored(Theme.Text, $"Step {current} of {total}");
+        }
+        else
+        {
+            ImGui.TextColored(Theme.Text, "Run finished");
+        }
+
+        if (run.Running)
+        {
+            var pauseLabel = run.Paused ? "Resume" : run.PausePending ? "Pausing" : "Pause";
+            var width = ImGui.CalcTextSize(pauseLabel).X + ImGui.CalcTextSize("Stop").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
+            Widgets.SameLineRight(width);
+            using (ImRaii.Disabled(run.PausePending))
+            {
+                if (run.Paused ? Widgets.PrimaryButton(pauseLabel) : ImGui.Button(pauseLabel))
+                {
+                    if (run.Paused)
+                    {
+                        run.Resume();
+                    }
+                    else
+                    {
+                        run.Pause();
+                    }
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(run.Paused ? "Carry on from the same item." : "Finishes the purchase in progress, then waits where you are.");
+            }
+
+            ImGui.SameLine();
+            using (ImRaii.PushColor(ImGuiCol.Text, Theme.Danger))
+            {
+                if (ImGui.Button("Stop"))
+                {
+                    run.Stop();
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Ends the run. Everything bought so far stays bought.");
+            }
+        }
+
+        if (run.Status is { } status)
+        {
+            ImGui.TextColored(run.Paused ? Theme.Results : Theme.Muted, status);
+        }
+
+        var results = run.Report ?? run.Results;
+        var now = run.Now;
+        var bought = results.Sum(r => r.Bought) + (now?.Bought ?? 0);
+        var spent = results.Sum(r => r.Spent);
+        var planned = run.Planned;
+        var fraction = run.Running ? (float)(current - 1) / Math.Max(1, total) : 1f;
+        ImGui.SetNextItemWidth(-1);
+        Widgets.ProgressLine(fraction, Theme.Entry);
+        var gil = InventoryGil();
+        ImGui.TextColored(Theme.Faint, $"{bought} of {planned.Pieces} pieces bought · {spent:N0} of {ShortGil(planned.Gil)} gil spent{(gil is { } have ? $" · you have {ShortGil(have)}" : string.Empty)}");
+        ImGuiHelpers.ScaledDummy(4f);
+
+        // Now.
+        if (now is { } item)
+        {
+            using (ImRaii.PushColor(ImGuiCol.ChildBg, Theme.WithAlpha(Theme.Entry, 0.08f)))
+            using (var card = ImRaii.Child("##shop-now", new Vector2(-1, ImGui.GetTextLineHeightWithSpacing() * 4.3f), true))
+            {
+                if (card)
+                {
+                    ImGui.TextColored(Theme.Entry, "NOW");
+                    ImGui.TextColored(Theme.Text, item.Name);
+                    ImGui.SameLine(0, 0);
+                    ImGui.TextColored(Theme.Muted, $" · buying {Math.Min(item.Bought + 1, item.Wanted)} of {item.Wanted} · {item.Where}");
+                    var cheapest = run.CheapestSeen is { } seen ? $" · cheapest listing {seen:N0}" : string.Empty;
+                    ImGui.TextColored(Theme.Faint, item.Cap is { } cap ? $"Up to {cap:N0} each{cheapest}" : cheapest.TrimStart(' ', '·'));
+                    Link("Open on Universalis", item.ItemId);
+                }
+            }
+        }
+
+        // Next.
+        var upcoming = run.Upcoming;
+        if (upcoming.Count > 0 || run.ReturnsTo is not null)
+        {
+            Widgets.Eyebrow("Next");
+            using var table = ImRaii.Table("##shop-next", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
+            if (table)
+            {
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1f);
+                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 1.1f);
+                ImGui.TableSetupColumn("Link", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Universalis").X);
+                foreach (var next in upcoming.Take(12))
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted($"{next.Name} ×{next.Quantity}");
+                    ImGui.TableNextColumn();
+                    ImGui.TextColored(Theme.Faint, $"{next.Where} · up to {next.Cap:N0}");
+                    ImGui.TableNextColumn();
+                    Link($"Universalis##next-{next.ItemId}-{next.Where}", next.ItemId);
+                }
+
+                if (upcoming.Count > 12)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextColored(Theme.Faint, $"and {upcoming.Count - 12} more");
+                }
+
+                if (run.ReturnsTo is { } home)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted($"Return to {home}");
+                    ImGui.TableNextColumn();
+                    ImGui.TextColored(Theme.Faint, "home world");
+                }
+            }
+        }
+
+        // Done.
+        if (results.Count > 0)
+        {
+            Widgets.Eyebrow(run.Running ? "Done" : $"Report · bought {results.Sum(r => r.Bought)} of {results.Sum(r => r.Wanted)} · {spent:N0} gil");
+            using var table = ImRaii.Table("##shop-done", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
+            if (table)
+            {
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1f);
+                ImGui.TableSetupColumn("Result", ImGuiTableColumnFlags.WidthStretch, 1.3f);
+                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+                foreach (var line in results.Reverse())
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted($"{line.Name} ×{line.Wanted}");
+                    ImGui.TableNextColumn();
+                    var ok = line.Bought >= line.Wanted;
+                    ImGui.PushStyleColor(ImGuiCol.Text, ok ? Theme.Entry : Theme.Results);
+                    ImGui.TextWrapped(ok ? $"bought · {line.Spent:N0}" : $"{line.Bought} of {line.Wanted} · {line.Problem}");
+                    ImGui.PopStyleColor();
+                    ImGui.TableNextColumn();
+                    ImGui.TextColored(Theme.Faint, line.Where);
+                }
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(6f);
+        var hide = config.ShoppingHideMain;
+        if (ImGui.Checkbox("Hide the main EstateKeeper window while the run goes", ref hide))
+        {
+            config.ShoppingHideMain = hide;
+            plugin.SaveConfiguration();
+            if (hide && run.Running)
+            {
+                plugin.HideMainWindow();
+            }
+        }
+
+    }
+
+    private static unsafe long? InventoryGil()
+    {
+        try
+        {
+            return FFXIVClientStructs.FFXIV.Client.Game.InventoryManager.Instance()->GetGil();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static string ShortGil(long gil) => EstateKeeper.Core.Housing.Gil.Short(gil);
+
+    private static void Link(string label, uint itemId)
+    {
+        var text = label.Split("##")[0];
+        ImGui.TextColored(Theme.Accent, text);
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        if (ImGui.IsItemClicked())
+        {
+            Dalamud.Utility.Util.OpenLink($"https://universalis.app/market/{itemId}");
+        }
+    }
+}
