@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
@@ -467,6 +468,7 @@ internal sealed partial class MainWindow
         if (ImGui.Button("Delete permanently"))
         {
             HousingGoals.Remove(goals, goal, now);
+            DecorProjects.SyncGoals(plugin.Store.Data.DecorProjects, plugin.Store.Data.Wishlist, goals.Select(g => g.Id));
             HousingGoals.AdoptLooseItems(goals, plugin.Store.Data.Wishlist);
             selectedGoal = null;
             editingBudget = null;

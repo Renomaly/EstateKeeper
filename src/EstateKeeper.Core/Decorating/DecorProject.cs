@@ -116,18 +116,32 @@ public static class DecorProjects
     }
 
     /// <summary>
-    /// Keeps every project item's housing goal the same as its project's, so goal budgets keep counting them.
+    /// Keeps every project item's housing goal the same as its project's, so goal budgets count exactly the items of
+    /// the projects linked to them: linking, moving to another goal and unlinking (no goal) all reach the items.
+    /// When <paramref name="goalIds"/> is given, a project linked to a goal that no longer exists is unlinked first.
     /// Returns true when anything changed.
     /// </summary>
     /// <param name="projects">Every project.</param>
     /// <param name="wishlist">The whole wishlist.</param>
-    /// <returns>True when an item's goal changed.</returns>
-    public static bool SyncGoals(IEnumerable<DecorProject> projects, IEnumerable<WishlistItem> wishlist)
+    /// <param name="goalIds">Every housing goal that exists, or null to leave project links alone.</param>
+    /// <returns>True when a project's or an item's goal changed.</returns>
+    public static bool SyncGoals(IEnumerable<DecorProject> projects, IEnumerable<WishlistItem> wishlist, IEnumerable<Guid>? goalIds = null)
     {
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentNullException.ThrowIfNull(wishlist);
-        var goals = projects.Where(p => p.GoalId is not null).ToDictionary(p => p.Id, p => p.GoalId);
+        var list = projects.ToList();
         var changed = false;
+        if (goalIds is not null)
+        {
+            var existing = goalIds.ToHashSet();
+            foreach (var project in list.Where(p => p.GoalId is { } id && !existing.Contains(id)))
+            {
+                project.GoalId = null;
+                changed = true;
+            }
+        }
+
+        var goals = list.ToDictionary(p => p.Id, p => p.GoalId);
         foreach (var item in wishlist)
         {
             if (item.ProjectId is { } id && goals.TryGetValue(id, out var goal) && item.GoalId != goal)
@@ -138,5 +152,34 @@ public static class DecorProjects
         }
 
         return changed;
+    }
+
+    /// <summary>
+    /// Deletes a project. Its items are removed with it, or kept in the Unsorted wishlist, where they keep the housing
+    /// goal the project counted towards (none if it had none).
+    /// </summary>
+    /// <param name="projects">Every project.</param>
+    /// <param name="wishlist">The whole wishlist.</param>
+    /// <param name="project">The project to delete.</param>
+    /// <param name="keepItems">Whether to keep its items.</param>
+    public static void Delete(List<DecorProject> projects, List<WishlistItem> wishlist, DecorProject project, bool keepItems)
+    {
+        ArgumentNullException.ThrowIfNull(projects);
+        ArgumentNullException.ThrowIfNull(wishlist);
+        ArgumentNullException.ThrowIfNull(project);
+        foreach (var item in wishlist.Where(w => w.ProjectId == project.Id).ToList())
+        {
+            if (keepItems)
+            {
+                item.ProjectId = null;
+                item.GoalId = project.GoalId;
+            }
+            else
+            {
+                wishlist.Remove(item);
+            }
+        }
+
+        projects.Remove(project);
     }
 }

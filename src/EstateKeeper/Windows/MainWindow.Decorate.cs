@@ -323,19 +323,7 @@ internal sealed partial class MainWindow
 
         void Finish(bool removeItems)
         {
-            foreach (var item in items)
-            {
-                if (removeItems)
-                {
-                    data.Wishlist.Remove(item);
-                }
-                else
-                {
-                    item.ProjectId = null;
-                }
-            }
-
-            data.DecorProjects.Remove(project);
+            DecorProjects.Delete(data.DecorProjects, data.Wishlist, project, keepItems: !removeItems);
             if (decorProject == project.Id)
             {
                 decorProject = UnsortedProject;
@@ -1022,6 +1010,7 @@ internal sealed partial class MainWindow
                 if (ImGui.Selectable("None", project.GoalId is null))
                 {
                     project.GoalId = null;
+                    DecorProjects.SyncGoals(data.DecorProjects, data.Wishlist);
                     plugin.Store.Save();
                 }
 
@@ -1110,7 +1099,7 @@ internal sealed partial class MainWindow
                         Name = f.Name,
                         Outdoor = f.Outdoor,
                         ProjectId = project?.Id,
-                        GoalId = project?.GoalId ?? data.Budgets.FirstOrDefault()?.Id,
+                        GoalId = project is null ? data.Budgets.FirstOrDefault()?.Id : project.GoalId,
                     });
                 }
 
@@ -1589,10 +1578,7 @@ internal sealed partial class MainWindow
                     if (ImGui.MenuItem($"{project.Name}##move-{project.Id}"))
                     {
                         item.ProjectId = project.Id;
-                        if (project.GoalId is { } goal)
-                        {
-                            item.GoalId = goal;
-                        }
+                        item.GoalId = project.GoalId;
 
                         plugin.Store.Save();
                     }
