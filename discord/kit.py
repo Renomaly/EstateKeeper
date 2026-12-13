@@ -54,6 +54,8 @@ CATEGORIES = [
     {"name": "ESTATEKEEPER", "access": "public", "channels": [
         {"name": "faq", "type": "text", "access": "readonly",
          "topic": "EstateKeeper install, data and privacy questions."},
+        {"name": "roadmap", "type": "text", "access": "readonly",
+         "topic": "What's planned for EstateKeeper. Updated as features ship."},
         {"name": "help", "type": "forum", "access": "public",
          "tags": ["Install", "Lottery", "Plots", "Estates", "Address Book", "Alerts", "Solved"],
          "topic": "One question per post. Pick a tag, tell us your EstateKeeper version and whether "
@@ -168,4 +170,50 @@ This is the new home for help, bug reports, ideas and chat for Renomaly's plugin
 **On the way next:** price drop alerts and layout backup, a login summary, and more languages.
 
 New here? The EstateKeeper install guide is in #faq. Good luck in the next lottery!"""),
+    ("ESTATEKEEPER", "roadmap", """# EstateKeeper roadmap
+
+What's planned, roughly in order. Plans can change, and nothing here has a date yet. Ideas welcome in #suggestions.
+
+**Up next**
+- Market price drop alerts for your wishlist, and furnishing layout backup
+- Login summary: one housing update when you log in instead of separate alerts
+- French, German and Japanese game clients
+
+**Lottery and plots**
+- Lottery strategy planner: one plot or spread your entries, and your chance that at least one wins
+- Compact lottery countdown overlay
+- Dream plot tracking: watch a plot even while it's owned, and hear when it opens
+- Saved search alerts: save what you want and get told when a matching plot opens
+- Housing market insights: which districts and sizes get the fewest entries on your world
+
+**Your homes**
+- Private chambers and apartments get their own reminders
+- Your own recurring chores per home
+- Estate health card for each home
+- Visit history for each home
+- Furnishing capacity: placed and stored items against the limits
+- Relocation readiness check
+- Quick travel to your own homes
+- New homeowner checklist"""),
+    ("ESTATEKEEPER", "roadmap", """**Gardening**
+- Gardening tracker: what's planted where, with watering and harvest reminders and seed suggestions
+- Plant, water and harvest for you on request (optional, off by default)
+
+**Decorating**
+- Full furnishing catalogue search
+- Marketboard price history
+
+**Alerts, data and help**
+- Quiet hours for alerts
+- Full backup and restore for moving to a new PC
+- Housing help and tooltips where terms appear
+
+**Later**
+- Nearby amenities for each plot
+- Crossbreeding planner
+- Chocobo stable reminders
+- FC planning you can share with your FC: lottery plans, plot shortlist, furnishing wishlist and estate chores (opt in, nothing uploaded)
+- Housing alerts sent to your own Discord
+- PC companion app: notifications while the game is closed
+- Move-out helper for emptying a house into retainers"""),
 ]
