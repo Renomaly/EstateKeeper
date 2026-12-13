@@ -144,18 +144,23 @@ internal sealed partial class MainWindow
             return false;
         }
 
-        if (ImGui.Selectable("Any", filter.Sizes.Count == 0) && filter.Sizes.Count > 0)
+        if (ImGui.Selectable("Any", filter.Sizes.Count == 0, ImGuiSelectableFlags.DontClosePopups) && filter.Sizes.Count > 0)
         {
             filter.Sizes = [];
             changed = true;
         }
 
+        ImGui.Separator();
+
+        // Several can be ticked, like districts (Renomaly, 2026-12-13).
         foreach (var size in Enum.GetValues<PlotSize>())
         {
-            var only = filter.Sizes.Count == 1 && filter.Sizes[0] == size;
-            if (ImGui.Selectable($"{size}##filter-s-{size}", only) && !only)
+            var on = filter.Sizes.Contains(size);
+            if (ImGui.Checkbox($"{size}##filter-s-{size}", ref on))
             {
-                filter.Sizes = [size];
+                // A new list each time: a goal's or preset's filter may share its list.
+                filter.Sizes = on ? [.. filter.Sizes, size] : filter.Sizes.Where(s => s != size).ToList();
+
                 changed = true;
             }
         }
