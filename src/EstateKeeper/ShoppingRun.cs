@@ -177,6 +177,15 @@ internal sealed unsafe class ShoppingRun
             needs,
             id => sources.GilOffers(id).Select(o => new Merchant(o.Vendor, o.ShopId)),
             stop => Reach(stop.Vendor));
+        // A merchant with several shops (the Housing merchant) is one visit: keep their stops together.
+        merchants = merchants with
+        {
+            Stops = merchants.Stops
+                .OrderBy(st => Reach(st.Vendor.Vendor) ?? int.MaxValue)
+                .ThenBy(st => st.Vendor.Vendor.Label, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(st => st.Vendor.ShopId)
+                .ToList(),
+        };
         var atMerchants = merchants.Stops.SelectMany(s => s.Items).Select(i => i.ItemId).ToHashSet();
 
         var world = CurrentWorld();
