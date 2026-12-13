@@ -169,6 +169,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the shopping run returns to the home world when done.</summary>
     public bool ShoppingReturnHome { get; set; } = true;
 
+    /// <summary>Gets or sets how a Decorate project's items are grouped: 0 none, 1 cheapest world, 2 data centre, 3 where to get it.</summary>
+    public int DecorGroupBy { get; set; } = 1;
+
+    /// <summary>Gets or sets how a Decorate project's items are sorted: 0 name, 1 price, 2 cost to finish.</summary>
+    public int DecorSortBy { get; set; } = 2;
+
     /// <summary>Gets or sets how Browse is laid out, as last picked (null: from <see cref="PlotsAsCards"/> for older settings, else the compact table).</summary>
     public PlotsView? PlotsView { get; set; }
 
