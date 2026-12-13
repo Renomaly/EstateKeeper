@@ -198,6 +198,16 @@ def main():
         created += 1
         print(f"Created issue #{issue['number']} for Discord post {tid}")
 
+    # One-off: drop the old "Renomaly (developer):" heading from earlier replies.
+    for tid in issues:
+        if tid not in threads:
+            continue
+        for m in discord("GET", f"/channels/{tid}/messages?limit=50") or []:
+            head = "**Renomaly (developer):**\n"
+            if m["author"]["id"] == me["id"] and m["content"].startswith(head):
+                discord("PATCH", f"/channels/{tid}/messages/{m['id']}",
+                        {"content": m["content"][len(head):], "allowed_mentions": {"parse": []}})
+
     # 2. Existing links: Discord replies -> issue comments, developer comments -> Discord
     for tid, issue in issues.items():
         state = read_state(issue)
@@ -221,7 +231,7 @@ def main():
             changed = True
             if c["user"]["login"].lower() != DEVELOPER.lower():
                 continue
-            post(tid, "**Renomaly (developer):**\n" + for_discord(c["body"]))
+            post(tid, for_discord(c["body"]))
             relayed_out += 1
 
         if issue["state"] == "closed" and not state.get("closed"):
