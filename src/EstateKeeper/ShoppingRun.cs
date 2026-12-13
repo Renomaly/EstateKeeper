@@ -1064,11 +1064,12 @@ internal sealed unsafe class ShoppingRun
         var entries = new List<string>();
         for (var i = 0; i < menu->EntryCount; i++)
         {
-            entries.Add(Clean(Dalamud.Memory.MemoryHelper.ReadStringNullTerminated((nint)(byte*)menu->EntryNames[i])));
+            entries.Add(Clean(Dalamud.Memory.MemoryHelper.ReadSeStringNullTerminated((nint)(byte*)menu->EntryNames[i]).TextValue));
         }
 
         Plugin.Log.Information($"{Tag} menu: {string.Join(" | ", entries)}");
         var labels = plugin.Sources.MenuLabels(stop.Vendor.ShopId).Select(Clean).ToList();
+        Plugin.Log.Information($"{Tag} looking for: {string.Join(" | ", labels)}");
         var index = entries.FindIndex(e => labels.Any(l => e.Equals(l, StringComparison.OrdinalIgnoreCase)));
         if (index < 0)
         {
