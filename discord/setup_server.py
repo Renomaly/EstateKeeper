@@ -251,7 +251,11 @@ def main():
         history = call("GET", f"/channels/{ch['id']}/messages?limit=50") or []
         msg = next((m for m in history if m["author"]["id"] == me["id"]
                     and m["content"].splitlines()[:1] == [first]), None)
-        if msg:
+        if msg and msg["content"] != content:
+            msg = call("PATCH", f"/channels/{ch['id']}/messages/{msg['id']}",
+                       {"content": content, "allowed_mentions": {"parse": []}})
+            say(f"Post in #{name} ({first[:40]}): updated (channel links)")
+        elif msg:
             say(f"Post in #{name} ({first[:40]}): already there")
         else:
             msg = call("POST", f"/channels/{ch['id']}/messages",
@@ -277,6 +281,33 @@ def main():
         if err:
             print(f"Pin failed: {err}")
             todo.append(f"Pin the post in #{name}, or give Caretaker Pin Messages and run again.")
+
+    # Who can see each channel (from @everyone and the kit roles' overwrites).
+    say("")
+    say("Who can see what (V = can view, P = can post):")
+    roles_now = {r["id"]: r for r in call("GET", f"/guilds/{GUILD}/roles")}
+    check = [("@everyone", [GUILD]), ("Member", [GUILD, role_ids["Member"]]),
+             ("EK Tester", [GUILD, role_ids["Member"], role_ids["EstateKeeper Tester"]])]
+    allchans = {c["id"]: c for c in call("GET", f"/guilds/{GUILD}/channels")}
+    for (catname, name), ch in ids.items():
+        ch = allchans.get(ch["id"], ch)
+        row = []
+        for label, rids in check:
+            perm = 0
+            for rid in rids:
+                perm |= int(roles_now[rid]["permissions"]) if rid in roles_now else 0
+            ows = {o["id"]: o for o in ch.get("permission_overwrites", []) if o["type"] == 0}
+            if GUILD in ows:
+                perm = (perm & ~int(ows[GUILD]["deny"])) | int(ows[GUILD]["allow"])
+            a = d = 0
+            for rid in rids:
+                if rid != GUILD and rid in ows:
+                    a |= int(ows[rid]["allow"]); d |= int(ows[rid]["deny"])
+            perm = (perm & ~d) | a
+            v = "V" if perm & P["VIEW_CHANNEL"] else "-"
+            w = "P" if perm & P["VIEW_CHANNEL"] and perm & P["SEND_MESSAGES"] else "-"
+            row.append(f"{label} {v}{w}")
+        say(f"- {catname} #{name}: " + ", ".join(row))
 
     say("")
     say("Channel IDs:")
