@@ -48,6 +48,8 @@ internal sealed unsafe class ShoppingRun
     private bool worldStarted;
     private bool menuTried;
     private int walkRefusals;
+    private uint lastTerritory;
+    private long settledFrom;
     private float walkBest = float.MaxValue;
     private long walkBestAt;
     private int walkStuck;
@@ -530,6 +532,13 @@ internal sealed unsafe class ShoppingRun
     /// <summary>Moves the run on. Called every frame; works a few times a second.</summary>
     public void Tick()
     {
+        var territory = Plugin.ClientState.TerritoryType;
+        if (territory != lastTerritory || Busy)
+        {
+            lastTerritory = territory;
+            settledFrom = Environment.TickCount64;
+        }
+
         if (step == Step.Idle || Paused || Environment.TickCount64 < nextTick)
         {
             return;
@@ -851,6 +860,16 @@ internal sealed unsafe class ShoppingRun
     /// </summary>
     private void WalkWithNavmesh(Vector3 target, string what)
     {
+        // Right after a zone change vnavmesh can still answer with the previous zone's mesh, and a path planned on it
+        // runs into a wall (Renomaly's log, 2026-12-14: walking began 0.25 s after arriving in Mist). Wait until the
+        // zone has been settled for 4 seconds so vnavmesh has started loading the new one.
+        if (Environment.TickCount64 - settledFrom < 4_000)
+        {
+            Status = "Waiting for the zone to load";
+            walkBestAt = Environment.TickCount64;
+            return;
+        }
+
         if (!NavmeshWalker.IsReady)
         {
             if (NavmeshWalker.BuildProgress is { } progress && progress >= 0 && progress < 1)
@@ -887,7 +906,7 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
-        Plugin.Log.Information($"{Tag} walk to {what} at {target} ({distance:0.0} yalms)");
+        Plugin.Log.Information($"{Tag} walk to {what} at {target} ({distance:0.0} yalms, territory {Plugin.ClientState.TerritoryType}, navmesh ready {NavmeshWalker.IsReady})");
         if (NavmeshWalker.MoveCloseTo(target, 2.5f))
         {
             walkStarted = true;
