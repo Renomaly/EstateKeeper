@@ -188,7 +188,7 @@ internal sealed partial class MainWindow
                     DrawProjectRow(project.Id, project.Name, ProjectSubtitle(project, DecorProjects.Progress(items, owned)), DecorProjects.Progress(items, owned));
                     if (ImGui.BeginPopupContextItem($"##project-context-{project.Id}"))
                     {
-                        if (ImGui.Selectable("Delete project…"))
+                        if (ImGui.Selectable("Delete project"))
                         {
                             deleteProject = project.Id;
                         }
@@ -689,7 +689,7 @@ internal sealed partial class MainWindow
         ImGui.Separator();
         using (ImRaii.PushColor(ImGuiCol.Text, Theme.Danger))
         {
-            if (ImGui.Selectable("Delete project…"))
+            if (ImGui.Selectable("Delete project"))
             {
                 deleteProject = project.Id;
                 ImGui.CloseCurrentPopup();
