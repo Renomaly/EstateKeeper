@@ -25,6 +25,10 @@ internal sealed class ItemSources
     private readonly Dictionary<uint, HashSet<uint>> gilShopIds = [];
     private readonly Dictionary<uint, HashSet<uint>> specialShopIds = [];
     private Dictionary<uint, List<Vendor>>? vendorsByShop;
+
+    // Every place a merchant stands, by NPC and territory. A housing district's merchants stand in each ward and
+    // subdivision, so the shopping run walks to the nearest copy, not the first one in the sheet (Renomaly, 2026-12-14).
+    private static readonly Dictionary<(uint Npc, uint Territory), List<System.Numerics.Vector3>> AllSpots = [];
     private readonly Dictionary<uint, IReadOnlyList<(uint ItemId, string Name)>> shopLines = [];
 
     public ItemSources(HashSet<uint> furnishings)
@@ -246,6 +250,15 @@ internal sealed class ItemSources
     /// Maps each gil and special shop to the merchants that open it: an NPC's event list names the shop directly,
     /// or through a topic menu, a pre-handler or a custom talk. The NPC's position comes from the Level sheet.
     /// </summary>
+    /// <summary>Gets where a merchant stands in a territory that is nearest to <paramref name="from"/>, or null.</summary>
+    public System.Numerics.Vector3? NearestSpot(Vendor vendor, System.Numerics.Vector3 from)
+    {
+        vendorsByShop ??= BuildVendors();
+        return AllSpots.TryGetValue((vendor.NpcId, vendor.Territory), out var places) && places.Count > 0
+            ? places.MinBy(p => System.Numerics.Vector3.DistanceSquared(p, from))
+            : null;
+    }
+
     private static Dictionary<uint, List<Vendor>> BuildVendors()
     {
         var byShop = new Dictionary<uint, List<Vendor>>();
@@ -279,6 +292,17 @@ internal sealed class ItemSources
             foreach (var level in Plugin.DataManager.GetExcelSheet<Level>())
             {
                 var id = level.Object.RowId;
+                if (names.ContainsKey(id) && level.Territory.RowId != 0)
+                {
+                    var key = (id, level.Territory.RowId);
+                    if (!AllSpots.TryGetValue(key, out var places))
+                    {
+                        AllSpots[key] = places = [];
+                    }
+
+                    places.Add(new System.Numerics.Vector3(level.X, level.Y, level.Z));
+                }
+
                 if (!names.TryGetValue(id, out var name) || spots.ContainsKey(id) || !level.Territory.IsValid || !level.Map.IsValid)
                 {
                     continue;
