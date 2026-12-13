@@ -14,6 +14,7 @@ namespace EstateKeeper.Windows;
 internal sealed class ShoppingWindow : Window
 {
     private readonly Plugin plugin;
+    private readonly HashSet<string> worldsToggled = new(StringComparer.OrdinalIgnoreCase);
     private IDisposable? style;
 
     public ShoppingWindow(Plugin plugin)
@@ -25,10 +26,14 @@ internal sealed class ShoppingWindow : Window
         BgAlpha = 1f;
     }
 
+    /// <summary>Gets or sets a value indicating whether the window shows the plan instead of the last report.</summary>
+    public bool ShowPlan { get; set; }
+
     public override void PreDraw()
     {
         var run = plugin.Shopping;
-        WindowName = (run.ProjectName.Length > 0 ? $"EstateKeeper · Shopping run · {run.ProjectName}" : "EstateKeeper · Shopping run") + "###estatekeeper-shopping";
+        var name = !run.Running && PlanShown(run) && plugin.ShoppingPreview is { } preview ? preview.ProjectName : run.ProjectName;
+        WindowName = (name.Length > 0 ? $"EstateKeeper · Shopping run · {name}" : "EstateKeeper · Shopping run") + "###estatekeeper-shopping";
         style = Theme.Push();
     }
 
@@ -44,9 +49,17 @@ internal sealed class ShoppingWindow : Window
         var config = plugin.Configuration;
         var style = ImGui.GetStyle();
 
-        if (!run.Running && run.Report is null)
+        if (!run.Running && PlanShown(run))
         {
-            Widgets.Hint("No shopping run yet. Start one from a project in the Decorate tab.");
+            if (plugin.ShoppingPreview is { } preview)
+            {
+                DrawPlan(preview);
+            }
+            else
+            {
+                Widgets.Hint("No shopping run yet. Open a project in the Decorate tab and click View plan or Start.");
+            }
+
             return;
         }
 
@@ -215,6 +228,66 @@ internal sealed class ShoppingWindow : Window
             }
         }
 
+    }
+
+    /// <summary>A project's plan before the run starts, handed over by the Decorate tab's shopping card.</summary>
+    internal sealed record Preview(ShoppingRun.RunPlan Plan, string ProjectName, string Region, bool CanStart, bool Fetching, Action Start);
+
+    private bool PlanShown(ShoppingRun run) => ShowPlan || run.Report is null;
+
+    /// <summary>"Plan · not started" (Renomaly approved shopping-card-concept.png, 2026-12-13).</summary>
+    private void DrawPlan(Preview preview)
+    {
+        var run = plugin.Shopping;
+        var plan = preview.Plan;
+        var style = ImGui.GetStyle();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Text, "Plan");
+        ImGui.SameLine(0, 0);
+        ImGui.TextColored(Theme.Muted, " · not started");
+        var label = preview.Fetching ? "Fetching prices" : "Start";
+        Widgets.SameLineRight(ImGui.CalcTextSize(label).X + (style.FramePadding.X * 2));
+        using (ImRaii.Disabled(!preview.CanStart || preview.Fetching))
+        {
+            if (Widgets.PrimaryButton(label))
+            {
+                preview.Start();
+            }
+        }
+
+        var pieces = plan.Merchants.Stops.Sum(st => st.Items.Sum(i => i.Quantity)) + plan.Market.Sum(m => m.Items.Sum(i => i.Quantity));
+        var gil = InventoryGil();
+        ImGui.TextColored(Theme.Faint, $"{pieces} piece{(pieces == 1 ? string.Empty : "s")} · about {ShortGil(plan.Total)} gil{(gil is { } have ? $" · you have {ShortGil(have)}" : string.Empty)}");
+        if (plan.Merchants.Unreachable.Count > 0)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+            ImGui.TextWrapped($"Get these yourself: {string.Join(", ", plan.Merchants.Unreachable.Select(i => i.Name))}.");
+            ImGui.PopStyleColor();
+        }
+
+        if (plan.Unpriced.Count > 0)
+        {
+            ImGui.TextColored(Theme.Results, $"No price yet for {plan.Unpriced.Count} item{(plan.Unpriced.Count == 1 ? string.Empty : "s")}. The run looks them up before it starts.");
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+        MainWindow.DrawShoppingPlanTables(plan, preview.Region, plugin.Configuration.ShoppingPriceCap, worldsToggled);
+        if (run.Report is { Count: > 0 } report)
+        {
+            ImGuiHelpers.ScaledDummy(4f);
+            ImGui.TextColored(Theme.Faint, $"Last run · bought {report.Sum(r => r.Bought)} of {report.Sum(r => r.Wanted)} ·");
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Accent, "See report");
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            if (ImGui.IsItemClicked())
+            {
+                ShowPlan = false;
+            }
+        }
     }
 
     private static unsafe long? InventoryGil()

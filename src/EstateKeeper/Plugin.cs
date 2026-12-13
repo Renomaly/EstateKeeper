@@ -198,9 +198,21 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Hides the main window, for the shopping run's "Hide the main EstateKeeper window".</summary>
     internal void HideMainWindow() => mainWindow.IsOpen = false;
 
+    /// <summary>Gets or sets the plan of the project shown in the Decorate tab, for the run window's "Plan · not started".</summary>
+    internal ShoppingWindow.Preview? ShoppingPreview { get; set; }
+
     /// <summary>Opens the shopping run window.</summary>
     internal void ShowShoppingWindow()
     {
+        shoppingWindow.ShowPlan = false;
+        shoppingWindow.IsOpen = true;
+        shoppingWindow.BringToFront();
+    }
+
+    /// <summary>Opens the shopping run window on the plan, before the run starts (the card's "View plan").</summary>
+    internal void ShowShoppingPlan()
+    {
+        shoppingWindow.ShowPlan = true;
         shoppingWindow.IsOpen = true;
         shoppingWindow.BringToFront();
     }
@@ -210,6 +222,7 @@ public sealed class Plugin : IDalamudPlugin
         var run = new ShoppingRun(this);
         run.Started += () =>
         {
+            shoppingWindow.ShowPlan = false;
             shoppingWindow.IsOpen = true;
             shoppingWindow.BringToFront();
             if (Configuration.ShoppingHideMain)
