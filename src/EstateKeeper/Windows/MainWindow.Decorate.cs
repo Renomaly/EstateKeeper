@@ -30,6 +30,8 @@ internal sealed partial class MainWindow
     private Guid? deleteProject;
     private ShoppingRun.RunPlan? shoppingRoute;
     private bool shoppingStartPending;
+    private bool scrollToShopping;
+    private string decorItemSearch = string.Empty;
     private Guid? shoppingRouteFor;
     private long shoppingRouteAt;
     private string newProjectName = string.Empty;
@@ -487,6 +489,12 @@ internal sealed partial class MainWindow
         }
 
         var style = ImGui.GetStyle();
+        if (scrollToShopping)
+        {
+            ImGui.SetScrollHereY(0f);
+            scrollToShopping = false;
+        }
+
         Widgets.Eyebrow("Shopping run");
         ImGui.TextColored(Theme.Text, "Buy everything");
         var canStart = plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0 || (plan.Unpriced.Count > 0 && region.Length > 0);
@@ -729,6 +737,7 @@ internal sealed partial class MainWindow
         var dcLabel = dcText + "###region-prices";
         var width = (150 * scale) + style.ItemSpacing.X + ImGui.CalcTextSize(pricesText).X
             + (dataCentre.Length > 0 ? ImGui.CalcTextSize(dcText).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0) + ImGui.CalcTextSize("+ Add item").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
+            + ImGui.CalcTextSize(plugin.Shopping.Running ? "Shopping run window" : "Shopping run").X + (style.FramePadding.X * 2) + style.ItemSpacing.X
             + (artisan ? ImGui.CalcTextSize("Copy for Artisan").X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0)
             + (project is null ? 0 : ImGui.GetFrameHeight() + style.ItemSpacing.X);
         // Beside the title when there's room; on narrow windows, on their own lines below it so none fall off the edge
@@ -799,6 +808,27 @@ internal sealed partial class MainWindow
             }
 
             DrawArtisanPopup(items);
+        }
+
+        // Start the shopping run from the header too: the panel sits below the item list (Renomaly couldn't find it).
+        var shopLabel = plugin.Shopping.Running ? "Shopping run window" : "Shopping run";
+        Next(ButtonWidth(shopLabel));
+        if (ImGui.Button(shopLabel))
+        {
+            if (plugin.Shopping.Running || plugin.Shopping.Report is not null)
+            {
+                plugin.ShowShoppingWindow();
+            }
+
+            if (!plugin.Shopping.Running)
+            {
+                scrollToShopping = true;
+            }
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(plugin.Shopping.Running ? "Shows the run's progress window." : "Jumps to the shopping run: buy everything from merchants and the market board, or export the list.");
         }
 
         Next(ButtonWidth(decorAdding ? "Done adding" : "+ Add item"));
@@ -1041,6 +1071,21 @@ internal sealed partial class MainWindow
                         plugin.SaveConfiguration();
                     }
                 }
+            }
+        }
+
+        // Search the list (Renomaly, 2026-12-13: imported layouts can have hundreds of items).
+        ImGui.SameLine(0, 18 * ImGuiHelpers.GlobalScale);
+        ImGui.SetNextItemWidth(Math.Max(120 * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X));
+        ImGui.InputTextWithHint("##decor-item-search", "Search items", ref decorItemSearch, 60);
+        var query = decorItemSearch.Trim();
+        if (query.Length > 0)
+        {
+            items = items.Where(i => i.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (items.Count == 0)
+            {
+                ImGui.TextColored(Theme.Faint, $"No items match \"{query}\".");
+                return;
             }
         }
 

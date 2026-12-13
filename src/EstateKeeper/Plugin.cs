@@ -198,6 +198,13 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Hides the main window, for the shopping run's "Hide the main EstateKeeper window".</summary>
     internal void HideMainWindow() => mainWindow.IsOpen = false;
 
+    /// <summary>Opens the shopping run window.</summary>
+    internal void ShowShoppingWindow()
+    {
+        shoppingWindow.IsOpen = true;
+        shoppingWindow.BringToFront();
+    }
+
     private ShoppingRun CreateShopping()
     {
         var run = new ShoppingRun(this);
