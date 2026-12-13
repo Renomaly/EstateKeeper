@@ -387,6 +387,9 @@ internal sealed unsafe class ShoppingRun
     /// <summary>Raised when a run starts, so the run window can open.</summary>
     public event Action? Started;
 
+    /// <summary>Raised when a run finishes or stops, so a main window the run hid can come back.</summary>
+    public event Action? Finished;
+
     public void Start(RunPlan planned, int cap, bool goHome, string projectName = "")
     {
         if (Running || (planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0))
@@ -514,7 +517,8 @@ internal sealed unsafe class ShoppingRun
         Plugin.Log.Information($"{Tag} report: bought {bought} of {wanted} for {spent:N0} gil, {missed} lines short");
         Plugin.ChatGui.Print(missed == 0
             ? $"Shopping run finished: bought all {bought} pieces for {spent:N0} gil."
-            : $"Shopping run finished: bought {bought} of {wanted} pieces for {spent:N0} gil. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the Decorate tab.", "EstateKeeper");
+            : $"Shopping run finished: bought {bought} of {wanted} pieces for {spent:N0} gil. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
+        Finished?.Invoke();
     }
 
     private static string CurrentWorld() =>

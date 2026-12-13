@@ -226,7 +226,22 @@ public sealed class Plugin : IDalamudPlugin
     internal ShoppingRun Shopping => shopping ??= CreateShopping();
 
     /// <summary>Hides the main window, for the shopping run's "Hide the main EstateKeeper window".</summary>
-    internal void HideMainWindow() => mainWindow.IsOpen = false;
+    internal void HideMainWindow()
+    {
+        mainHiddenByRun |= mainWindow.IsOpen;
+        mainWindow.IsOpen = false;
+    }
+
+    /// <summary>Opens the main window again, from the run window's "Open EstateKeeper".</summary>
+    internal void ShowMainWindow()
+    {
+        mainHiddenByRun = false;
+        mainWindow.IsOpen = true;
+        mainWindow.BringToFront();
+    }
+
+    // Whether the shopping run hid the main window, so it comes back when the run ends (Renomaly, 2026-12-14).
+    private bool mainHiddenByRun;
 
     /// <summary>Gets or sets the plan of the project shown in the Decorate tab, for the run window's "Plan · not started".</summary>
     internal ShoppingWindow.Preview? ShoppingPreview { get; set; }
@@ -257,7 +272,14 @@ public sealed class Plugin : IDalamudPlugin
             shoppingWindow.BringToFront();
             if (Configuration.ShoppingHideMain)
             {
-                mainWindow.IsOpen = false;
+                HideMainWindow();
+            }
+        };
+        run.Finished += () =>
+        {
+            if (mainHiddenByRun && !disposed)
+            {
+                ShowMainWindow();
             }
         };
         return run;
