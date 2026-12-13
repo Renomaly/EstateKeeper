@@ -178,6 +178,12 @@ public sealed class WishlistItem
     /// <summary>Gets or sets the world <see cref="EstimatedPrice"/> came from, or null if typed in.</summary>
     public string? PriceWorld { get; set; }
 
+    /// <summary>
+    /// Gets or sets the data centre whose cheapest listing <see cref="EstimatedPrice"/> is, when the price came from
+    /// "Cheapest on data centre"; null when it came from one world or was typed in.
+    /// </summary>
+    public string? PriceDataCentre { get; set; }
+
     /// <summary>Gets or sets the world prices were last looked up on, even when nothing was listed there.</summary>
     public string? CheckedWorld { get; set; }
 
