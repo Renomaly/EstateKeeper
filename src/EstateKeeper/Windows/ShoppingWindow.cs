@@ -217,6 +217,11 @@ internal sealed class ShoppingWindow : Window
         }
 
         ImGuiHelpers.ScaledDummy(6f);
+        if (!run.Running && ImGui.Button("Open EstateKeeper"))
+        {
+            plugin.ShowMainWindow();
+        }
+
         var hide = config.ShoppingHideMain;
         if (ImGui.Checkbox("Hide the main EstateKeeper window while the run goes", ref hide))
         {
