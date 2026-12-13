@@ -4,7 +4,7 @@ name: Discord bug bridge
 # developer's issue comments back on Discord. Doesn't build or publish anything.
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions:
