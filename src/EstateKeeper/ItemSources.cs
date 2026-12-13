@@ -10,11 +10,21 @@ namespace EstateKeeper;
 /// </summary>
 internal sealed class ItemSources
 {
+    /// <summary>A merchant and where they stand. Place is empty when the game doesn't place them on a map.</summary>
+    public sealed record Vendor(string Name, string Place, uint Territory, uint Map, float X, float Z, string Coords)
+    {
+        /// <summary>"Housing Merchant, Mist" or just the name.</summary>
+        public string Label => Place.Length > 0 ? $"{Name}, {Place}" : Name;
+    }
+
     private static readonly string[] Jobs = ["CRP", "BSM", "ARM", "GSM", "LTW", "WVR", "ALC", "CUL"];
 
     private readonly Dictionary<uint, CraftRecipe> recipes = [];
     private readonly Dictionary<uint, long> gilShops = [];
     private readonly Dictionary<uint, string> specialShops = [];
+    private readonly Dictionary<uint, HashSet<uint>> gilShopIds = [];
+    private readonly Dictionary<uint, HashSet<uint>> specialShopIds = [];
+    private Dictionary<uint, List<Vendor>>? vendorsByShop;
 
     public ItemSources(HashSet<uint> furnishings)
     {
@@ -53,10 +63,17 @@ internal sealed class ItemSources
             foreach (var entry in shop)
             {
                 var id = entry.Item.RowId;
-                if (furnishings.Contains(id) && !gilShops.ContainsKey(id) && items.GetRowOrDefault(id) is { } item && item.PriceMid > 0)
+                if (!furnishings.Contains(id))
+                {
+                    continue;
+                }
+
+                if (!gilShops.ContainsKey(id) && items.GetRowOrDefault(id) is { } item && item.PriceMid > 0)
                 {
                     gilShops[id] = item.PriceMid;
                 }
+
+                AddShop(gilShopIds, id, entry.RowId);
             }
         }
 
@@ -67,7 +84,13 @@ internal sealed class ItemSources
                 foreach (var receive in entry.ReceiveItems)
                 {
                     var id = receive.Item.RowId;
-                    if (!furnishings.Contains(id) || specialShops.ContainsKey(id))
+                    if (!furnishings.Contains(id))
+                    {
+                        continue;
+                    }
+
+                    AddShop(specialShopIds, id, shop.RowId);
+                    if (specialShops.ContainsKey(id))
                     {
                         continue;
                     }
@@ -88,6 +111,190 @@ internal sealed class ItemSources
 
     /// <summary>Gets what a special shop wants for it, such as "30 White Crafters' Scrip", or null.</summary>
     public string? SpecialCost(uint itemId) => specialShops.GetValueOrDefault(itemId);
+
+    /// <summary>Gets the merchants whose gil shop sells the item, best known location first (issue #5).</summary>
+    public IReadOnlyList<Vendor> GilVendors(uint itemId) => VendorsFor(gilShopIds, itemId);
+
+    /// <summary>Gets the merchants who trade the item for scrips or tokens.</summary>
+    public IReadOnlyList<Vendor> SpecialVendors(uint itemId) => VendorsFor(specialShopIds, itemId);
+
+    private static void AddShop(Dictionary<uint, HashSet<uint>> map, uint itemId, uint shopId)
+    {
+        if (!map.TryGetValue(itemId, out var shops))
+        {
+            map[itemId] = shops = [];
+        }
+
+        shops.Add(shopId);
+    }
+
+    private IReadOnlyList<Vendor> VendorsFor(Dictionary<uint, HashSet<uint>> map, uint itemId)
+    {
+        if (!map.TryGetValue(itemId, out var shops))
+        {
+            return [];
+        }
+
+        vendorsByShop ??= BuildVendors();
+        var result = new List<Vendor>();
+        foreach (var shop in shops)
+        {
+            if (vendorsByShop.TryGetValue(shop, out var vendors))
+            {
+                foreach (var vendor in vendors)
+                {
+                    if (!result.Any(v => v.Name == vendor.Name && v.Place == vendor.Place))
+                    {
+                        result.Add(vendor);
+                    }
+                }
+            }
+        }
+
+        return result
+            .OrderBy(v => v.Place.Length == 0)
+            .ThenBy(v => v.Place, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(v => v.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    // Event handler ids carry their kind in the high 16 bits.
+    private const uint GilShopKind = 0x04;
+    private const uint CustomTalkKind = 0x0B;
+    private const uint SpecialShopKind = 0x1B;
+    private const uint TopicSelectKind = 0x32;
+    private const uint PreHandlerKind = 0x36;
+
+    /// <summary>
+    /// Maps each gil and special shop to the merchants that open it: an NPC's event list names the shop directly,
+    /// or through a topic menu, a pre-handler or a custom talk. The NPC's position comes from the Level sheet.
+    /// </summary>
+    private static Dictionary<uint, List<Vendor>> BuildVendors()
+    {
+        var byShop = new Dictionary<uint, List<Vendor>>();
+        try
+        {
+            var shopNpcs = new Dictionary<uint, HashSet<uint>>();
+            foreach (var npc in Plugin.DataManager.GetExcelSheet<ENpcBase>())
+            {
+                foreach (var data in npc.ENpcData)
+                {
+                    if (data.RowId != 0)
+                    {
+                        Resolve(data.RowId, npc.RowId, shopNpcs, 0);
+                    }
+                }
+            }
+
+            var wanted = shopNpcs.Values.SelectMany(n => n).ToHashSet();
+            var residents = Plugin.DataManager.GetExcelSheet<ENpcResident>();
+            var names = new Dictionary<uint, string>();
+            foreach (var id in wanted)
+            {
+                var name = residents.GetRowOrDefault(id) is { } resident ? resident.Singular.ToString() : string.Empty;
+                if (name.Length > 0)
+                {
+                    names[id] = char.ToUpperInvariant(name[0]) + name[1..];
+                }
+            }
+
+            var spots = new Dictionary<uint, Vendor>();
+            foreach (var level in Plugin.DataManager.GetExcelSheet<Level>())
+            {
+                var id = level.Object.RowId;
+                if (!names.TryGetValue(id, out var name) || spots.ContainsKey(id) || !level.Territory.IsValid || !level.Map.IsValid)
+                {
+                    continue;
+                }
+
+                var territory = level.Territory.Value;
+                var place = territory.PlaceName.IsValid ? territory.PlaceName.Value.Name.ToString() : string.Empty;
+                if (place.Length == 0)
+                {
+                    continue;
+                }
+
+                var map = level.Map.Value;
+                var scale = map.SizeFactor / 100f;
+                float Coord(float value, short offset) => (41f / scale * (((value + offset) * scale) + 1024f) / 2048f) + 1f;
+                var coords = $"X {Coord(level.X, map.OffsetX):0.0}, Y {Coord(level.Z, map.OffsetY):0.0}";
+                spots[id] = new Vendor(name, place, territory.RowId, map.RowId, level.X, level.Z, coords);
+            }
+
+            foreach (var (shop, npcs) in shopNpcs)
+            {
+                var list = new List<Vendor>();
+                foreach (var npc in npcs)
+                {
+                    if (spots.TryGetValue(npc, out var spot))
+                    {
+                        list.Add(spot);
+                    }
+                    else if (names.TryGetValue(npc, out var name))
+                    {
+                        list.Add(new Vendor(name, string.Empty, 0, 0, 0, 0, string.Empty));
+                    }
+                }
+
+                byShop[shop] = list;
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Couldn't look up which merchants sell furnishings.");
+        }
+
+        return byShop;
+    }
+
+    private static void Resolve(uint handler, uint npc, Dictionary<uint, HashSet<uint>> shopNpcs, int depth)
+    {
+        if (depth > 3)
+        {
+            return;
+        }
+
+        switch (handler >> 16)
+        {
+            case GilShopKind:
+            case SpecialShopKind:
+                if (!shopNpcs.TryGetValue(handler, out var npcs))
+                {
+                    shopNpcs[handler] = npcs = [];
+                }
+
+                npcs.Add(npc);
+                break;
+            case TopicSelectKind when Plugin.DataManager.GetExcelSheet<TopicSelect>().GetRowOrDefault(handler) is { } topic:
+                foreach (var shop in topic.Shop)
+                {
+                    if (shop.RowId != 0)
+                    {
+                        Resolve(shop.RowId, npc, shopNpcs, depth + 1);
+                    }
+                }
+
+                break;
+            case PreHandlerKind when Plugin.DataManager.GetExcelSheet<PreHandler>().GetRowOrDefault(handler) is { } pre:
+                if (pre.Target.RowId != 0)
+                {
+                    Resolve(pre.Target.RowId, npc, shopNpcs, depth + 1);
+                }
+
+                break;
+            case CustomTalkKind when Plugin.DataManager.GetExcelSheet<CustomTalk>().GetRowOrDefault(handler) is { } talk:
+                foreach (var script in talk.Script)
+                {
+                    var kind = script.ScriptArg >> 16;
+                    if (kind is GilShopKind or SpecialShopKind or TopicSelectKind or PreHandlerKind)
+                    {
+                        Resolve(script.ScriptArg, npc, shopNpcs, depth + 1);
+                    }
+                }
+
+                break;
+        }
+    }
 
     /// <summary>Gets any item's name.</summary>
     public static string Name(uint itemId) =>
