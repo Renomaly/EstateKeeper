@@ -30,19 +30,38 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         var sections = DashboardLayout.Resolve(situation, config.DashboardOrder, DashboardChoices());
 
-        // A small "Customize" link above the first section.
-        var customize = "Customize";
-        var customizeWidth = ImGui.CalcTextSize(customize).X + (ImGui.GetStyle().FramePadding.X * 2);
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - customizeWidth));
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
-        if (ImGui.SmallButton($"{customize}##dash-customize"))
+        // Customize sits in the first card's title (Renomaly approved overview-tight-concept.png, 2026-12-13). When the
+        // first card has no title to hold it, it falls back to its own small row.
+        customizeSituation = situation;
+        customizePending = sections.Count > 0 && sections[0] is DashboardSection.Attention or DashboardSection.Goals or DashboardSection.Opportunity;
+        if (!customizePending)
         {
-            ImGui.OpenPopup("##dashboard-customize");
+            DrawCustomizeLink(rightAligned: true);
         }
 
-        ImGui.PopStyleColor(2);
-        DrawDashboardCustomize(situation);
+        // Two columns on wide windows: what to do now on the left (attention, entries), goals and the best opportunity
+        // on the right. Everything else follows below, full width, in the player's order. Narrow windows keep one column.
+        var wide = ImGui.GetContentRegionAvail().X >= 760 * ImGuiHelpers.GlobalScale;
+        var left = wide ? sections.Where(s => s is DashboardSection.Attention or DashboardSection.Entries).ToList() : new List<DashboardSection>();
+        var right = wide ? sections.Where(s => s is DashboardSection.Goals or DashboardSection.Opportunity).ToList() : new List<DashboardSection>();
+        if (left.Count > 0 && right.Count > 0)
+        {
+            using (var columns = ImRaii.Table("##dash-columns", 2, ImGuiTableFlags.SizingStretchProp))
+            {
+                if (columns)
+                {
+                    ImGui.TableSetupColumn("##now", ImGuiTableColumnFlags.WidthStretch, 1.35f);
+                    ImGui.TableSetupColumn("##goals", ImGuiTableColumnFlags.WidthStretch, 1f);
+                    ImGui.TableNextColumn();
+                    DrawColumn(left, now, state);
+                    ImGui.TableNextColumn();
+                    DrawColumn(right, now, state);
+                }
+            }
+
+            ImGuiHelpers.ScaledDummy(6f);
+            sections = sections.Where(s => !left.Contains(s) && !right.Contains(s)).ToList();
+        }
 
         for (var i = 0; i < sections.Count; i++)
         {
@@ -62,8 +81,53 @@ internal sealed partial class MainWindow
                 DrawFullSection(section, now, state);
             }
 
-
             ImGuiHelpers.ScaledDummy(6f);
+        }
+
+        if (customizePending)
+        {
+            customizePending = false;
+            DrawCustomizeLink(rightAligned: true);
+        }
+    }
+
+    private bool customizePending;
+    private DashboardSituation? customizeSituation;
+
+    private void DrawColumn(List<DashboardSection> sections, DateTimeOffset now, LotteryState state)
+    {
+        for (var i = 0; i < sections.Count; i++)
+        {
+            if (i > 0)
+            {
+                ImGuiHelpers.ScaledDummy(6f);
+            }
+
+            DrawFullSection(sections[i], now, state);
+        }
+    }
+
+    /// <summary>The quiet "Customize" link that opens the Overview's section picker.</summary>
+    private void DrawCustomizeLink(bool rightAligned)
+    {
+        var customize = "Customize";
+        if (rightAligned)
+        {
+            var width = ImGui.CalcTextSize(customize).X + (ImGui.GetStyle().FramePadding.X * 2);
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - width));
+        }
+
+        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+        if (ImGui.SmallButton($"{customize}##dash-customize"))
+        {
+            ImGui.OpenPopup("##dashboard-customize");
+        }
+
+        ImGui.PopStyleColor(2);
+        if (customizeSituation is { } situation)
+        {
+            DrawDashboardCustomize(situation);
         }
     }
 

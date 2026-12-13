@@ -131,6 +131,13 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Text, "You're all caught up");
                 ImGui.TextColored(Theme.Muted, "No results, claims, refunds or visits need doing.");
                 ImGui.EndGroup();
+                if (customizePending)
+                {
+                    customizePending = false;
+                    ImGui.SameLine();
+                    DrawCustomizeLink(rightAligned: true);
+                }
+
                 return;
             }
 
@@ -263,7 +270,7 @@ internal sealed partial class MainWindow
             {
                 ImGui.TextColored(Theme.Muted, state.Phase == LotteryPhase.Entry
                     ? "Nothing stands out right now. EstateKeeper keeps looking as entries come in."
-                    : "Plots take entries again when the next entry period starts.");
+                    : "Plots take entries again when results close.");
                 if (ImGui.SmallButton("Browse all plots"))
                 {
                     Navigate(NavTarget.Open(MainTab.Plots));
@@ -300,10 +307,24 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Text, title);
         }
 
+        var customize = customizePending;
+        customizePending = false;
+        var link = customize ? ImGui.CalcTextSize("Customize").X + (ImGui.GetStyle().FramePadding.X * 2) : 0f;
         if (note is not null)
         {
-            Widgets.SameLineRight(ImGui.CalcTextSize(note).X);
-            ImGui.TextColored(Theme.Muted, note);
+            var dot = customize ? " ·" : string.Empty;
+            Widgets.SameLineRight(ImGui.CalcTextSize(note + dot).X + link + (customize ? ImGui.GetStyle().ItemSpacing.X : 0));
+            ImGui.TextColored(Theme.Muted, note + dot);
+            if (customize)
+            {
+                ImGui.SameLine();
+                DrawCustomizeLink(rightAligned: false);
+            }
+        }
+        else if (customize)
+        {
+            Widgets.SameLineRight(link);
+            DrawCustomizeLink(rightAligned: false);
         }
 
         ImGuiHelpers.ScaledDummy(2f);
