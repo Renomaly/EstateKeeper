@@ -365,11 +365,27 @@ public sealed class Plugin : IDalamudPlugin
         SaveConfiguration();
     }
 
+    // .NET reads the PC's time zone once and keeps it, so a time zone changed while the
+    // game runs would leave every shown date in the old zone. Re-read it once a minute.
+    private DateTimeOffset nextTimeZoneRefresh = DateTimeOffset.MinValue;
+
+    private void RefreshTimeZone(DateTimeOffset now)
+    {
+        if (now < nextTimeZoneRefresh)
+        {
+            return;
+        }
+
+        nextTimeZoneRefresh = now.AddMinutes(1);
+        TimeZoneInfo.ClearCachedData();
+    }
+
     private void OnFrameworkUpdate(IFramework framework)
     {
         // With one character, "Assuming you enter once" goes without saying.
         Core.Planning.PlotOutlook.AssumptionIsObvious = Store.Characters.All.Count <= 1;
         var now = DateTimeOffset.UtcNow;
+        RefreshTimeZone(now);
         ObserveCurrentCharacter(now);
         SeedWatchedWorlds();
         if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
