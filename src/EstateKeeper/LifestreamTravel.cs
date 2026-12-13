@@ -11,8 +11,7 @@ internal static class LifestreamTravel
     private const string InternalName = "Lifestream";
 
     /// <summary>Gets a value indicating whether Lifestream is installed and loaded.</summary>
-    public static bool IsAvailable =>
-        Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == InternalName && p.IsLoaded);
+    public static bool IsAvailable => Integrations.IsLoaded(InternalName);
 
     /// <summary>Gets a value indicating whether Lifestream is already travelling somewhere.</summary>
     public static bool IsBusy
@@ -76,6 +75,97 @@ internal static class LifestreamTravel
         {
             Plugin.Log.Warning(ex, "Lifestream ward teleport failed");
             Plugin.ChatGui.PrintError("Lifestream couldn't start the trip. Check that it's up to date.", "EstateKeeper");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Asks Lifestream to change to a world, on this data centre or another (its ChangeWorld IPC, which teleports to an
+    /// aetheryte first when needed). Returns false when Lifestream is busy, can't reach the world or isn't loaded.
+    /// </summary>
+    public static bool ChangeWorld(string world)
+    {
+        if (!IsAvailable)
+        {
+            return false;
+        }
+
+        try
+        {
+            return Plugin.PluginInterface.GetIpcSubscriber<string, bool>("Lifestream.ChangeWorld").InvokeFunc(world);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Lifestream.ChangeWorld failed");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Gets whether Lifestream says it can visit a world: true for this data centre or another, false when it can't,
+    /// null when Lifestream isn't loaded or didn't answer.
+    /// </summary>
+    public static bool? CanVisit(string world)
+    {
+        if (!IsAvailable)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Plugin.PluginInterface.GetIpcSubscriber<string, bool>("Lifestream.CanVisitSameDC").InvokeFunc(world)
+                || Plugin.PluginInterface.GetIpcSubscriber<string, bool>("Lifestream.CanVisitCrossDC").InvokeFunc(world);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Lifestream.CanVisit failed");
+            return null;
+        }
+    }
+
+    /// <summary>Gets Lifestream's answers for one world, for /estate shopcheck: same DC, other DC.</summary>
+    public static (bool? SameDc, bool? CrossDc) CanVisitParts(string world)
+    {
+        if (!IsAvailable)
+        {
+            return (null, null);
+        }
+
+        bool? Ask(string name)
+        {
+            try
+            {
+                return Plugin.PluginInterface.GetIpcSubscriber<string, bool>(name).InvokeFunc(world);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Debug(ex, $"{name} failed");
+                return null;
+            }
+        }
+
+        return (Ask("Lifestream.CanVisitSameDC"), Ask("Lifestream.CanVisitCrossDC"));
+    }
+
+    /// <summary>
+    /// Asks Lifestream to take an aethernet shard (by Aetheryte sheet row). Lifestream needs the player within range of
+    /// an aetheryte or shard. Returns false when it refused or isn't loaded.
+    /// </summary>
+    public static bool AethernetTeleport(uint aetheryteRow)
+    {
+        if (!IsAvailable)
+        {
+            return false;
+        }
+
+        try
+        {
+            return Plugin.PluginInterface.GetIpcSubscriber<uint, bool>("Lifestream.AethernetTeleportById").InvokeFunc(aetheryteRow);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Lifestream.AethernetTeleportById failed");
             return false;
         }
     }

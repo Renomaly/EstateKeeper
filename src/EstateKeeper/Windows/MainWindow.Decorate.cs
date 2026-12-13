@@ -88,7 +88,7 @@ internal sealed partial class MainWindow
             rows.Add((UnsortedProject, "Unsorted wishlist", $"{loose.Count} items for this goal", null, loose));
         }
 
-        var total = rows.Sum(r => DecorProjects.Progress(r.Items, owned).GilLeft);
+        var total = rows.Sum(r => DecorProjects.Progress(r.Items, owned, plugin.WishCost).GilLeft);
         Widgets.Eyebrow($"Projects for this goal · {Gil.Short(total)} gil left");
         const string open = "Open Decorate →";
         Widgets.SameLineRight(ImGui.CalcTextSize(open).X);
@@ -108,7 +108,7 @@ internal sealed partial class MainWindow
 
         foreach (var row in rows)
         {
-            var progress = DecorProjects.Progress(row.Items, owned);
+            var progress = DecorProjects.Progress(row.Items, owned, plugin.WishCost);
             var subtitle = row.Project is { } p ? ProjectSubtitle(p, progress) : row.Subtitle;
             using (ImRaii.Group())
             {
@@ -189,7 +189,7 @@ internal sealed partial class MainWindow
                 foreach (var project in data.DecorProjects.OrderBy(p => p.CreatedAt))
                 {
                     var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects);
-                    DrawProjectRow(project.Id, project.Name, ProjectSubtitle(project, DecorProjects.Progress(items, owned)), DecorProjects.Progress(items, owned));
+                    DrawProjectRow(project.Id, project.Name, ProjectSubtitle(project, DecorProjects.Progress(items, owned, plugin.WishCost)), DecorProjects.Progress(items, owned, plugin.WishCost));
                     if (ImGui.BeginPopupContextItem($"##project-context-{project.Id}"))
                     {
                         if (ImGui.Selectable("Delete project"))
@@ -202,7 +202,7 @@ internal sealed partial class MainWindow
                 }
 
                 var unsorted = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).ToList();
-                var unsortedProgress = DecorProjects.Progress(unsorted, owned);
+                var unsortedProgress = DecorProjects.Progress(unsorted, owned, plugin.WishCost);
                 DrawProjectRow(UnsortedProject, "Unsorted wishlist", $"{unsorted.Count} items", unsortedProgress);
 
                 ImGuiHelpers.ScaledDummy(4f);
@@ -404,7 +404,7 @@ internal sealed partial class MainWindow
     {
         var data = plugin.Store.Data;
         var items = DecorProjects.ItemsOf(data.Wishlist, project?.Id, data.DecorProjects).ToList();
-        var progress = DecorProjects.Progress(items, owned);
+        var progress = DecorProjects.Progress(items, owned, plugin.WishCost);
 
         // Header: name, where it came from, its goal and progress, then the actions on the right.
         using (plugin.Fonts.Stat.Push())
@@ -486,7 +486,7 @@ internal sealed partial class MainWindow
             run.Start(plan, config.ShoppingPriceCap, config.ShoppingReturnHome, name);
         }
 
-        var nothing = plan.Merchants.Stops.Count == 0 && plan.Market.Count == 0 && plan.Unpriced.Count == 0 && plan.Unreachable.Count == 0 && plan.Merchants.Unreachable.Count == 0;
+        var nothing = plan.Merchants.Stops.Count == 0 && plan.Market.Count == 0 && plan.Unpriced.Count == 0 && plan.Unreachable.Count == 0 && plan.Merchants.Unreachable.Count == 0 && plan.NotBuyable.Count == 0;
         var canStart = plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0 || (plan.Unpriced.Count > 0 && region.Length > 0);
         var current = plan;
         void Start()
@@ -681,6 +681,17 @@ internal sealed partial class MainWindow
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
             ImGui.TextWrapped($"Get these yourself: {string.Join(", ", plan.Merchants.Unreachable.Select(i => i.Name))} (EstateKeeper can't travel to {(plan.Merchants.Unreachable.Count == 1 ? "its merchant" : "their merchants")}{(LifestreamTravel.IsAvailable ? string.Empty : " without Lifestream")}).");
             ImGui.PopStyleColor();
+        }
+
+        if (plan.NotBuyable.Count > 0)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+            ImGui.TextWrapped($"Not in this run, no gil merchant or market board sells {(plan.NotBuyable.Count == 1 ? "it" : "them")}: {string.Join(", ", plan.NotBuyable.Take(5).Select(i => i.Name))}{(plan.NotBuyable.Count > 5 ? $" and {plan.NotBuyable.Count - 5} more" : string.Empty)}.");
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(string.Join("\n", plan.NotBuyable.Select(i => $"{i.Name} ×{i.Quantity}: {i.How}")));
+            }
         }
 
         if (plan.Unpriced.Count > 0)
@@ -1747,8 +1758,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    private static bool ArtisanLoaded() =>
-        Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == "Artisan" && p.IsLoaded);
+    private static bool ArtisanLoaded() => Integrations.IsLoaded(Integrations.Artisan);
 
     private void DrawOwnedFurnishings(Dictionary<uint, int> owned)
     {
@@ -1840,16 +1850,16 @@ internal sealed partial class MainWindow
                 Source = DecorSource.ReMakePlace,
                 FileName = Path.GetFileName(path),
                 CreatedAt = DateTimeOffset.UtcNow,
-                GoalId = data.Budgets.FirstOrDefault()?.Id,
             };
-            var unknown = 0;
+            // A new project no longer joins the first housing goal by itself: the player links it from the Planner.
+            var unknown = new List<string>();
             var added = 0;
             foreach (var entry in layout)
             {
                 var furnishing = entry.ItemId != 0 ? plugin.Furniture.Find(entry.ItemId) : plugin.Furniture.FindByName(entry.Name);
                 if (furnishing is null)
                 {
-                    unknown++;
+                    unknown.Add(entry.Name.Length > 0 ? entry.Name : $"item {entry.ItemId}");
                     continue;
                 }
 
@@ -1881,9 +1891,10 @@ internal sealed partial class MainWindow
             data.DecorProjects.Add(project);
             decorProject = project.Id;
             plugin.Store.Save();
-            importMessage = unknown == 0
+            var names = unknown.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            importMessage = names.Count == 0
                 ? $"Imported {added} furnishings."
-                : $"Imported {added} furnishings. {unknown} names weren't recognised and were left out.";
+                : $"Imported {added} furnishings. Left out, not recognised: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" and {names.Count - 5} more" : string.Empty)}.";
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {

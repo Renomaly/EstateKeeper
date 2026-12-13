@@ -75,7 +75,7 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(4f);
-        var status = BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist));
+        var status = BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist), plugin.WishCost);
         var focused = BeginFocus(Core.Dashboard.NavTarget.GoalKey(goal.Id));
         DrawGoalCard(goals, goal, status, now);
         EndFocus(focused);
@@ -552,7 +552,7 @@ internal sealed partial class MainWindow
             for (var i = 0; i < path.Count; i++)
             {
                 var step = path[i];
-                var stepStatus = BudgetMath.Status(step, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(step, plugin.Store.Data.Wishlist));
+                var stepStatus = BudgetMath.Status(step, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(step, plugin.Store.Data.Wishlist), plugin.WishCost);
                 var done = step.Status == GoalStatus.Completed;
                 var row = RowStart();
                 Widgets.Dot(done ? Theme.Entry : step.Id == goal.Id ? Theme.Accent : Theme.Faint);
@@ -585,7 +585,7 @@ internal sealed partial class MainWindow
             long total = status.Needed;
             foreach (var other in competing)
             {
-                var o = BudgetMath.Status(other, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(other, plugin.Store.Data.Wishlist));
+                var o = BudgetMath.Status(other, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(other, plugin.Store.Data.Wishlist), plugin.WishCost);
                 total += o.Needed;
                 var row = RowStart();
                 ImGui.TextColored(Theme.Text, other.Name);
@@ -666,7 +666,7 @@ internal sealed partial class MainWindow
 
         if (goal.IncludeWishlist)
         {
-            Cost("Furnishing wishlist", HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist).Sum(w => w.RemainingCost));
+            Cost("Furnishing wishlist", HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist).Sum(plugin.WishCost));
         }
 
         ImGui.Separator();

@@ -166,6 +166,15 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets how far above the price shown the shopping run pays on the market board, in percent.</summary>
     public int ShoppingPriceCap { get; set; } = 10;
 
+    /// <summary>Gets or sets the gil the shopping run never spends below (Renomaly, 2026-12-13; editable in Phase 4).</summary>
+    public long ShoppingMinGil { get; set; } = 100_000;
+
+    /// <summary>Gets or sets a value indicating whether the shopping run finds shop lines by item id instead of name (experimental, `/estate shopcheck mode`).</summary>
+    public bool ShopLookupById { get; set; }
+
+    /// <summary>Gets or sets how many values the shop buy callback sends, 3 or 4 (experimental, `/estate shopcheck args`).</summary>
+    public int ShopCallbackArgs { get; set; } = 4;
+
     /// <summary>Gets or sets a value indicating whether the shopping run returns to the home world when done.</summary>
     public bool ShoppingReturnHome { get; set; } = true;
 

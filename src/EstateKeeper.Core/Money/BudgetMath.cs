@@ -66,16 +66,28 @@ public static class BudgetMath
     }
 
     /// <summary>Computes a budget's status.</summary>
+    /// <param name="budget">The budget.</param>
+    /// <param name="characters">Tracked characters.</param>
+    /// <param name="gil">Gil snapshots.</param>
+    /// <param name="entries">Lottery entries.</param>
+    /// <param name="wishlist">The budget's wishlist items.</param>
+    /// <param name="remainingCost">
+    /// What an item still costs. The plugin passes the Decorate tab's own figure (owned pieces counted), so a goal
+    /// budget and Decorate agree; the default uses <see cref="WishlistItem.RemainingCost"/>.
+    /// </param>
+    /// <returns>The status.</returns>
     public static BudgetStatus Status(
         Budget budget,
         IEnumerable<TrackedCharacter> characters,
         IEnumerable<GilSnapshot> gil,
         IEnumerable<LotteryEntry> entries,
-        IEnumerable<WishlistItem> wishlist)
+        IEnumerable<WishlistItem> wishlist,
+        Func<WishlistItem, long>? remainingCost = null)
     {
         ArgumentNullException.ThrowIfNull(gil);
         ArgumentNullException.ThrowIfNull(entries);
         ArgumentNullException.ThrowIfNull(wishlist);
+        remainingCost ??= w => w.RemainingCost;
 
         var inScope = CharactersIn(budget, characters).Select(c => c.ContentId).ToHashSet();
         var snapshots = gil.Where(g => inScope.Contains(g.CharacterId)).ToList();
@@ -84,7 +96,7 @@ public static class BudgetMath
         var inLottery = entries
             .Where(e => inScope.Contains(e.CharacterId) && e.Outcome is EntryOutcome.Entered or EntryOutcome.Won or EntryOutcome.Lost)
             .Sum(e => e.Deposit);
-        var planned = budget.Lines.Sum(l => Math.Max(0, l.Amount)) + (budget.IncludeWishlist ? wishlist.Sum(w => w.RemainingCost) : 0);
+        var planned = budget.Lines.Sum(l => Math.Max(0, l.Amount)) + (budget.IncludeWishlist ? wishlist.Sum(remainingCost) : 0);
         return new BudgetStatus(onHand, inLottery, Math.Max(0, budget.GoalGil), planned, stale);
     }
 }

@@ -6,6 +6,8 @@ namespace EstateKeeper;
 internal sealed class FurnitureCatalog
 {
     private readonly List<Furnishing> all;
+    private readonly Dictionary<uint, Furnishing> byId;
+    private readonly Dictionary<string, Furnishing> byName;
 
     public FurnitureCatalog()
     {
@@ -20,6 +22,12 @@ internal sealed class FurnitureCatalog
             .DistinctBy(f => f.ItemId)
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+        byId = all.ToDictionary(f => f.ItemId);
+        byName = new Dictionary<string, Furnishing>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in all)
+        {
+            byName.TryAdd(f.Name, f);
+        }
     }
 
     public int Count => all.Count;
@@ -38,13 +46,13 @@ internal sealed class FurnitureCatalog
             .ToList();
     }
 
-    public Furnishing? Find(uint itemId) => all.FirstOrDefault(f => f.ItemId == itemId);
+    public Furnishing? Find(uint itemId) => byId.GetValueOrDefault(itemId);
 
     /// <summary>Finds a furnishing by its exact name (any case), for layout files that only name items.</summary>
-    public Furnishing? FindByName(string name) => all.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase));
+    public Furnishing? FindByName(string name) => byName.GetValueOrDefault(name);
 
     /// <summary>Gets every furnishing's item id.</summary>
-    public HashSet<uint> AllIds() => all.Select(f => f.ItemId).ToHashSet();
+    public HashSet<uint> AllIds() => [.. byId.Keys];
 
     /// <summary>Gets whether the item can be listed on the market board.</summary>
     public bool IsMarketable(uint itemId) => Find(itemId)?.Marketable ?? true;

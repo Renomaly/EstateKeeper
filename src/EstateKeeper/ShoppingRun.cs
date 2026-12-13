@@ -47,11 +47,14 @@ internal sealed unsafe class ShoppingRun
     private int merchantCount;
     private bool worldStarted;
     private bool menuTried;
+    private int walkRefusals;
     private List<MarketStop> market = [];
     private Dictionary<uint, IReadOnlyList<WorldPrice>> alternatives = [];
     private readonly Dictionary<uint, HashSet<string>> tried = [];
     private int marketIndex;
     private int capPercent = 10;
+    private long spendLimit = long.MaxValue;
+    private long keepGil;
     private bool returnHome = true;
     private string homeWorld = string.Empty;
     private long requestedAt;
@@ -115,7 +118,7 @@ internal sealed unsafe class ShoppingRun
     public string? Status { get; private set; }
 
     /// <summary>Gets a value indicating whether vnavmesh, which walks to the merchant, is loaded.</summary>
-    public static bool CanWalk => PluginLoaded("vnavmesh");
+    public static bool CanWalk => NavmeshWalker.IsAvailable;
 
     /// <summary>
     /// Gets how hard EstateKeeper finds it to reach a merchant: 0 here already, 1 a housing district, 2 a zone
@@ -191,12 +194,24 @@ internal sealed unsafe class ShoppingRun
         var world = CurrentWorld();
         var marketNeeds = new List<MarketNeed>();
         var unpriced = new List<string>();
+        var notBuyable = new List<NotBuyable>();
         var stale = false;
         foreach (var item in list)
         {
             var left = DecorProjects.Left(item, owned);
-            if (item.ItemId == 0 || left <= 0 || atMerchants.Contains(item.ItemId) || !plugin.Furniture.IsMarketable(item.ItemId))
+            if (item.ItemId == 0 || left <= 0 || atMerchants.Contains(item.ItemId))
             {
+                continue;
+            }
+
+            if (!plugin.Furniture.IsMarketable(item.ItemId))
+            {
+                // Merchant items EstateKeeper can't reach are listed under Merchants.Unreachable already.
+                if (sources.GilPrice(item.ItemId) is null)
+                {
+                    notBuyable.Add(new NotBuyable(ItemSources.Name(item.ItemId), left, HowToGet(item.ItemId)));
+                }
+
                 continue;
             }
 
@@ -220,7 +235,23 @@ internal sealed unsafe class ShoppingRun
             .Where(i => i.ItemId != 0 && i.Elsewhere is { Count: > 0 })
             .GroupBy(i => i.ItemId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<WorldPrice>)g.First().Elsewhere.Where(w => w.Price > 0).OrderBy(w => w.Price).ToList());
-        return new RunPlan(others, merchants, stops, unpriced, stale, marketNeeds.Where(n => !stops.Any(s => s.Items.Contains(n))).ToList());
+        return new RunPlan(others, merchants, stops, unpriced, stale, marketNeeds.Where(n => !stops.Any(s => s.Items.Contains(n))).ToList(), notBuyable);
+    }
+
+    /// <summary>Says how to get an item the run can't buy: special currency, crafting, or nothing known.</summary>
+    private string HowToGet(uint itemId)
+    {
+        if (plugin.Sources.SpecialCost(itemId) is { Length: > 0 } cost)
+        {
+            return $"trade {cost} at a scrip or token merchant";
+        }
+
+        if (plugin.Sources.Recipe(itemId) is { } recipe)
+        {
+            return $"craft it ({recipe.Job} lv {recipe.Level})";
+        }
+
+        return "no shop or market board sells it";
     }
 
     /// <summary>Starts a run.</summary>
@@ -364,10 +395,12 @@ internal sealed unsafe class ShoppingRun
         }
 
         var gil = InventoryManager.Instance()->GetGil();
-        var cheapest = planned.Merchants.Total + planned.Market.Sum(m => m.Total);
-        if (gil < cheapest)
+        var cheapest = planned.Total;
+        var keep = Math.Max(0, plugin.Configuration.ShoppingMinGil);
+        if (SpendGuard.RefuseStart(cheapest, gil, keep) is { } refused)
         {
-            Plugin.ChatGui.PrintError($"The shopping run costs about {cheapest:N0} gil and you have {gil:N0}.", "EstateKeeper");
+            Plugin.Log.Information($"{Tag} not started: {refused}");
+            Plugin.ChatGui.PrintError(refused, "EstateKeeper");
             return;
         }
 
@@ -386,13 +419,15 @@ internal sealed unsafe class ShoppingRun
             Tried(need.ItemId).Add(need.World);
         }
         capPercent = cap;
+        spendLimit = SpendGuard.Limit(cheapest, cap);
+        keepGil = keep;
         returnHome = goHome;
         homeWorld = Plugin.ObjectTable.LocalPlayer is { } player && player.HomeWorld.IsValid ? player.HomeWorld.Value.Name.ToString() : string.Empty;
         results.Clear();
         stopIndex = 0;
         marketIndex = 0;
         Report = null;
-        Plugin.Log.Information($"{Tag} start: {route.Stops.Count} merchants, {market.Count} worlds, about {cheapest:N0} gil, cap {cap}%");
+        Plugin.Log.Information($"{Tag} start: {route.Stops.Count} merchants, {market.Count} worlds, about {cheapest:N0} gil with tax, limit {spendLimit:N0}, keeping {keepGil:N0}, cap {cap}%");
         Plugin.ChatGui.Print($"Shopping run started: {route.Stops.Count} merchant{(route.Stops.Count == 1 ? string.Empty : "s")} and {market.Count} market board{(market.Count == 1 ? string.Empty : "s")}, about {cheapest:N0} gil. Click Stop in the Decorate tab to stop.", "EstateKeeper");
         if (route.Stops.Count > 0)
         {
@@ -576,9 +611,6 @@ internal sealed unsafe class ShoppingRun
         }
     }
 
-    private static bool PluginLoaded(string name) =>
-        Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == name && p.IsLoaded);
-
     private static bool Busy =>
         Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.BetweenAreas51] || Plugin.Condition[ConditionFlag.Casting]
         || LifestreamTravel.IsBusy;
@@ -738,7 +770,10 @@ internal sealed unsafe class ShoppingRun
         {
             walkStarted = true;
             Plugin.Log.Information($"{Tag} aethernet shard {shard.Shard}");
-            Plugin.PluginInterface.GetIpcSubscriber<uint, bool>("Lifestream.AethernetTeleportById").InvokeFunc(shard.Shard);
+            if (!LifestreamTravel.AethernetTeleport(shard.Shard))
+            {
+                Stop($"Lifestream couldn't take the aethernet to {stop.Vendor.Vendor.Place}. It needs you next to an aetheryte.");
+            }
         }
     }
 
@@ -789,43 +824,43 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
-        try
-        {
-            if (!Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Nav.IsReady").InvokeFunc())
-            {
-                return;
-            }
-
-            var moving = Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Path.IsRunning").InvokeFunc()
-                || Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.SimpleMove.PathfindInProgress").InvokeFunc();
-            if (!moving)
-            {
-                Plugin.Log.Information($"{Tag} walk to {target}");
-                Plugin.PluginInterface.GetIpcSubscriber<Vector3, bool, float, bool>("vnavmesh.SimpleMove.PathfindAndMoveCloseTo").InvokeFunc(target, false, 2.5f);
-                walkStarted = true;
-            }
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.Warning(ex, $"{Tag} vnavmesh failed");
-            Stop("vnavmesh couldn't walk to the merchant. Check that it's up to date.");
-        }
+        WalkWithNavmesh(target, "the merchant");
     }
 
-    private static void StopWalking()
+    private static void StopWalking() => NavmeshWalker.Stop();
+
+    /// <summary>
+    /// Keeps vnavmesh walking towards a point. vnavmesh answers false when it can't start a path; three refusals in a
+    /// row stop the run with the reason instead of waiting for the step's time limit.
+    /// </summary>
+    private void WalkWithNavmesh(Vector3 target, string what)
     {
-        if (!CanWalk)
+        if (!NavmeshWalker.IsReady)
+        {
+            if (NavmeshWalker.BuildProgress is { } progress && progress >= 0 && progress < 1)
+            {
+                Status = $"vnavmesh is loading this zone ({progress:P0})";
+            }
+
+            return;
+        }
+
+        if (NavmeshWalker.IsMoving)
         {
             return;
         }
 
-        try
+        Plugin.Log.Information($"{Tag} walk to {what} at {target}");
+        if (NavmeshWalker.MoveCloseTo(target, 2.5f))
         {
-            Plugin.PluginInterface.GetIpcSubscriber<object>("vnavmesh.Path.Stop").InvokeAction();
+            walkStarted = true;
+            walkRefusals = 0;
+            return;
         }
-        catch (Exception ex)
+
+        if (++walkRefusals >= 3)
         {
-            Plugin.Log.Debug(ex, $"{Tag} vnavmesh stop failed");
+            Stop($"vnavmesh couldn't find a way to {what}. Check that it's up to date.");
         }
     }
 
@@ -950,9 +985,11 @@ internal sealed unsafe class ShoppingRun
         }
 
         var inventory = InventoryManager.Instance();
-        if (inventory->GetGil() < need.UnitPrice)
+        var spent = SpentSoFar(boughtOfItem * need.UnitPrice);
+        var affordable = SpendGuard.Affordable(need.UnitPrice, spent, spendLimit, inventory->GetGil(), keepGil);
+        if (affordable <= 0)
         {
-            Stop($"not enough gil for {need.Name}.");
+            Stop($"stopped before {need.Name}: {SpendGuard.Refuse(need.UnitPrice, spent, spendLimit, inventory->GetGil(), keepGil) ?? "not enough gil"}.");
             return;
         }
 
@@ -962,7 +999,7 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
-        var index = ShopIndex(shop, stop.Vendor.ShopId, need.Name);
+        var index = ShopIndex(shop, stop.Vendor.ShopId, need.ItemId, need.Name);
         if (index < 0)
         {
             Stop($"couldn't find {need.Name} in {stop.Vendor.Vendor.Name}'s shop.");
@@ -970,9 +1007,10 @@ internal sealed unsafe class ShoppingRun
         }
 
         var stack = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(need.ItemId) is { } row ? (int)row.StackSize : 1;
-        var amount = (int)Math.Min(Math.Min(left, Math.Max(1, stack)), Math.Min(99, inventory->GetGil() / Math.Max(1, need.UnitPrice)));
+        var amount = (int)Math.Min(Math.Min(left, Math.Max(1, stack)), Math.Min(99, affordable));
         countBefore = inventory->GetInventoryItemCount(need.ItemId);
-        Plugin.Log.Information($"{Tag} buy {amount}x {need.Name} (shop line {index})");
+        var argCount = plugin.Configuration.ShopCallbackArgs == 3 ? 3 : 4;
+        Plugin.Log.Information($"{Tag} buy {amount}x {need.Name} (shop line {index}, {argCount} callback values)");
         var values = stackalloc AtkValue[4];
         values[0].Type = AtkValueType.Int;
         values[0].Int = 0;
@@ -982,7 +1020,7 @@ internal sealed unsafe class ShoppingRun
         values[2].Int = amount;
         values[3].Type = 0;
         values[3].Int = 0;
-        shop->FireCallback(4, values);
+        shop->FireCallback((uint)argCount, values);
         purchaseSent = Environment.TickCount64;
         Go(Step.Confirm, $"Buying {need.Name} from {stop.Vendor.Vendor.Name}");
     }
@@ -1025,35 +1063,35 @@ internal sealed unsafe class ShoppingRun
     /// Finds the item's line in the shop window. The window lists item names as a run of text values, so the line
     /// is the name's place in that run. Logs the window's values the first time, for checking against the game.
     /// </summary>
-    private int ShopIndex(AtkUnitBase* shop, uint shopId, string name)
+    private int ShopIndex(AtkUnitBase* shop, uint shopId, uint itemId, string name)
     {
-        var shopNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var items = Plugin.DataManager.GetExcelSheet<Item>();
-        foreach (var subrows in Plugin.DataManager.GetSubrowExcelSheet<GilShopItem>())
+        if (itemIndex == 0 && boughtOfItem == 0)
         {
-            foreach (var entry in subrows)
+            var logged = new List<string>();
+            for (var i = 0; i < shop->AtkValuesCount; i++)
             {
-                if (entry.RowId != shopId)
+                if (Text(shop->AtkValues[i]) is { Length: > 0 } t)
                 {
-                    break;
-                }
-
-                if (items.GetRowOrDefault(entry.Item.RowId) is { } item)
-                {
-                    shopNames.Add(Clean(item.Name.ToString()));
+                    logged.Add($"{i}={t}");
                 }
             }
+
+            Plugin.Log.Information($"{Tag} shop values: {string.Join(" | ", logged)}");
         }
 
+        if (plugin.Configuration.ShopLookupById)
+        {
+            // ECommons' AddonMaster.Shop reads the line count at value 2 and item ids from value 441 on.
+            var index = ShopCheck.ShopLineById(shop, itemId);
+            Plugin.Log.Information($"{Tag} shop line by id for {itemId}: {index}");
+            return index;
+        }
+
+        var shopNames = plugin.Sources.ShopLines(shopId).Select(l => Clean(l.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var texts = new string?[shop->AtkValuesCount];
         for (var i = 0; i < shop->AtkValuesCount; i++)
         {
             texts[i] = Text(shop->AtkValues[i]);
-        }
-
-        if (itemIndex == 0 && boughtOfItem == 0)
-        {
-            Plugin.Log.Information($"{Tag} shop values: {string.Join(" | ", texts.Select((t, i) => t is { Length: > 0 } ? $"{i}={t}" : null).Where(t => t is not null))}");
         }
 
         for (var p = 0; p < texts.Length; p++)
@@ -1119,25 +1157,18 @@ internal sealed unsafe class ShoppingRun
         if (!worldStarted && !Busy)
         {
             worldStarted = true;
-            Plugin.Log.Information($"{Tag} Lifestream to {stop.World}");
-            if (!ExecuteLifestream(stop.World))
+            var (sameDc, crossDc) = LifestreamTravel.CanVisitParts(stop.World);
+            Plugin.Log.Information($"{Tag} Lifestream to {stop.World} (can visit: same DC {sameDc?.ToString() ?? "n/a"}, other DC {crossDc?.ToString() ?? "n/a"})");
+            if (sameDc == false && crossDc == false)
             {
-                SkipWorld($"Lifestream couldn't go to {stop.World}.");
+                SkipWorld($"Lifestream says it can't travel to {stop.World} from here.");
+                return;
             }
-        }
-    }
 
-    private static bool ExecuteLifestream(string arguments)
-    {
-        try
-        {
-            Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand").InvokeAction(arguments);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.Warning(ex, $"{Tag} Lifestream failed");
-            return false;
+            if (!LifestreamTravel.ChangeWorld(stop.World))
+            {
+                SkipWorld($"Lifestream couldn't go to {stop.World} (busy, or travel there isn't allowed right now).");
+            }
         }
     }
 
@@ -1241,26 +1272,7 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
-        try
-        {
-            if (!Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Nav.IsReady").InvokeFunc())
-            {
-                return;
-            }
-
-            var moving = Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Path.IsRunning").InvokeFunc()
-                || Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.SimpleMove.PathfindInProgress").InvokeFunc();
-            if (!moving)
-            {
-                Plugin.PluginInterface.GetIpcSubscriber<Vector3, bool, float, bool>("vnavmesh.SimpleMove.PathfindAndMoveCloseTo").InvokeFunc(board.Position, false, 2.5f);
-                walkStarted = true;
-            }
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.Warning(ex, $"{Tag} vnavmesh failed");
-            Stop("vnavmesh couldn't walk to the market board. Check that it's up to date.");
-        }
+        WalkWithNavmesh(board.Position, "the market board");
     }
 
     private static InfoProxyItemSearch* SearchProxy() =>
@@ -1385,33 +1397,36 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
+        // Universalis prices (and so the cap) are before tax; compare listings before tax too, then pay with tax.
         var cap = MarketRun.Cap(need.Price, capPercent);
-        var options = new List<(int Quantity, long UnitWithTax)>();
+        var options = new List<(int Quantity, long Unit)>();
+        var paid = new List<long>();
         for (var i = 0; i < count; i++)
         {
             ref var listing = ref proxy->Listings[i];
             var quantity = (int)listing.Quantity;
-            var unit = quantity > 0 ? ((long)listing.UnitPrice * quantity + listing.TotalTax + quantity - 1) / quantity : long.MaxValue;
-            options.Add(listing.ItemId == need.ItemId && !listing.IsHqItem ? (quantity, unit) : (0, long.MaxValue));
+            var usable = listing.ItemId == need.ItemId && !listing.IsHqItem && quantity > 0;
+            options.Add(usable ? (quantity, (long)listing.UnitPrice) : (0, long.MaxValue));
+            paid.Add(usable ? MarketRun.PaidWithTax(listing.UnitPrice, quantity, listing.TotalTax) : long.MaxValue);
         }
 
         var left = need.Quantity - boughtOfItem;
-        CheapestSeen = options.Where(o => o.Quantity > 0).Select(o => (long?)o.UnitWithTax).Min();
+        CheapestSeen = options.Where(o => o.Quantity > 0).Select(o => (long?)o.Unit).Min();
         var pick = MarketRun.PickListing(options, left, cap);
         if (pick < 0)
         {
-            var anyCheap = options.Any(o => o.Quantity > 0 && o.UnitWithTax <= cap);
+            var anyCheap = options.Any(o => o.Quantity > 0 && o.Unit <= cap);
             MarketResult(need, anyCheap
                 ? $"only stacks bigger than the {left} still needed at up to {cap:N0}"
-                : $"every listing was above {cap:N0} gil ({capPercent}% over {need.Price:N0})");
+                : $"every listing was above {cap:N0} gil before tax ({capPercent}% over {need.Price:N0})");
             return;
         }
 
         var inventory = InventoryManager.Instance();
-        var price = options[pick].UnitWithTax * options[pick].Quantity;
-        if (inventory->GetGil() < price)
+        var price = paid[pick];
+        if (SpendGuard.Refuse(price, SpentSoFar(spentOfItem), spendLimit, inventory->GetGil(), keepGil) is { } refused)
         {
-            Stop("you're out of gil.");
+            Stop($"stopped before {need.Name}: {refused}.");
             return;
         }
 
@@ -1423,7 +1438,7 @@ internal sealed unsafe class ShoppingRun
 
         countBefore = inventory->GetInventoryItemCount(need.ItemId);
         var chosen = (MarketBoardListing*)Unsafe.AsPointer(ref proxy->Listings[pick]);
-        Plugin.Log.Information($"{Tag} buy {options[pick].Quantity}x {need.Name} at {options[pick].UnitWithTax:N0} on {stop.World}");
+        Plugin.Log.Information($"{Tag} buy {options[pick].Quantity}x {need.Name} at {options[pick].Unit:N0} each ({price:N0} with tax) on {stop.World}");
         if (!proxy->SetLastPurchasedItem(chosen) || !proxy->SendPurchaseRequestPacket())
         {
             MarketResult(need, "the game refused the purchase");
@@ -1436,6 +1451,9 @@ internal sealed unsafe class ShoppingRun
     }
 
     private long lastPrice;
+
+    /// <summary>Gets what the run has spent: finished lines plus <paramref name="current"/> for the line in progress.</summary>
+    private long SpentSoFar(long current) => results.Sum(r => r.Spent) + current;
 
     private void AwaitPurchase()
     {
@@ -1495,7 +1513,10 @@ internal sealed unsafe class ShoppingRun
         if (!worldStarted && !Busy)
         {
             worldStarted = true;
-            ExecuteLifestream(homeWorld);
+            if (!LifestreamTravel.ChangeWorld(homeWorld))
+            {
+                Finish($"Shopping run finished, but Lifestream couldn't start the trip home to {homeWorld}.");
+            }
         }
     }
 
@@ -1506,18 +1527,26 @@ internal sealed unsafe class ShoppingRun
     /// <param name="Unpriced">Market items with no price yet.</param>
     /// <param name="PricesStale">Whether any market price is over an hour old.</param>
     /// <param name="Unreachable">Market items on worlds EstateKeeper can't travel to (no Lifestream).</param>
-    internal sealed record RunPlan(IReadOnlyDictionary<uint, IReadOnlyList<WorldPrice>> Alternatives, ShoppingRoute<Merchant> Merchants, IReadOnlyList<MarketStop> Market, IReadOnlyList<string> Unpriced, bool PricesStale, IReadOnlyList<MarketNeed> Unreachable)
+    /// <param name="NotBuyable">Items no gil merchant or market board sells, with how to get them instead.</param>
+    internal sealed record RunPlan(IReadOnlyDictionary<uint, IReadOnlyList<WorldPrice>> Alternatives, ShoppingRoute<Merchant> Merchants, IReadOnlyList<MarketStop> Market, IReadOnlyList<string> Unpriced, bool PricesStale, IReadOnlyList<MarketNeed> Unreachable, IReadOnlyList<NotBuyable> NotBuyable)
     {
-        /// <summary>Gets the run's total at the prices seen.</summary>
-        public long Total => Merchants.Total + Market.Sum(m => m.Total);
+        /// <summary>Gets the run's estimate at the prices seen, with the market board tax.</summary>
+        public long Total => SpendGuard.Estimate(Merchants.Total, Market.Sum(m => m.Total));
 
         /// <summary>Gets the lines for Export list.</summary>
         public IEnumerable<(string Where, string Item, int Quantity, long Price)> ExportLines() =>
             Merchants.Stops.SelectMany(s => s.Items.Select(i => (Where: s.Vendor.Vendor.Coords.Length > 0 ? $"{s.Vendor.Vendor.Label} ({s.Vendor.Vendor.Coords})" : s.Vendor.Vendor.Label, Item: i.Name, i.Quantity, Price: i.UnitPrice)))
                 .Concat(Market.SelectMany(m => m.Items.Select(i => (Where: $"Market board, {m.World}", Item: i.Name, i.Quantity, i.Price))))
                 .Concat(Unreachable.Select(i => (Where: $"Market board, {i.World}", Item: i.Name, i.Quantity, i.Price)))
-                .Concat(Merchants.Unreachable.Select(i => (Where: "Merchant (travel there yourself)", Item: i.Name, i.Quantity, Price: i.UnitPrice)));
+                .Concat(Merchants.Unreachable.Select(i => (Where: "Merchant (travel there yourself)", Item: i.Name, i.Quantity, Price: i.UnitPrice)))
+                .Concat(NotBuyable.Select(i => (Where: $"Not sold for gil: {i.How}", Item: i.Name, i.Quantity, Price: 0L)));
     }
+
+    /// <summary>An item the run can't buy for gil.</summary>
+    /// <param name="Name">The item's name.</param>
+    /// <param name="Quantity">How many are still needed.</param>
+    /// <param name="How">How to get it instead, in plain words.</param>
+    internal sealed record NotBuyable(string Name, int Quantity, string How);
 
     /// <summary>A merchant and the gil shop of theirs that sells the items.</summary>
     internal sealed record Merchant(ItemSources.Vendor Vendor, uint ShopId);
