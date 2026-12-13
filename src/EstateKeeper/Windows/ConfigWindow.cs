@@ -128,7 +128,7 @@ internal sealed partial class ConfigWindow : Window
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("Other plugins");
-        Bullet("Travel to a plot asks Lifestream to go to the plot's address, and only when you click it. Nothing else is shared with other plugins.");
+        Bullet("Travel to a plot asks Lifestream to go to the plot's address, and only when you click it. A shopping run, only when you start it, asks Lifestream to teleport and vnavmesh to walk to a merchant's position. Nothing else is shared with other plugins.");
         ImGuiHelpers.ScaledDummy(8f);
 
         Widgets.Eyebrow("Notifications");
@@ -515,7 +515,8 @@ internal sealed partial class ConfigWindow : Window
     private static readonly (string Name, string InternalName, string Why)[] Recommended =
     [
         ("PaissaHouse", "autoSweep", "Finds open plots and lottery entry counts as you walk the wards, and shares them with PaissaDB, which feeds EstateKeeper's live data."),
-        ("Lifestream", "Lifestream", "Lets you right-click a plot in EstateKeeper and travel there: it teleports, changes world, picks the ward and walks to the plot. Comes from its author's own plugin repository."),
+        ("Lifestream", "Lifestream", "Lets you right-click a plot in EstateKeeper and travel there: it teleports, changes world, picks the ward and walks to the plot. The shopping run also uses it to reach merchants in housing districts. Comes from its author's own plugin repository."),
+        ("vnavmesh", "vnavmesh", "Walks your character to each merchant on a Decorate shopping run. Without it, EstateKeeper teleports and flags the merchant for you to walk to. Comes from the Puni.sh plugin repository."),
     ];
 
     private void DrawRecommended()
