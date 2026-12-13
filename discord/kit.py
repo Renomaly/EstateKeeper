@@ -7,11 +7,20 @@ channel links when posted.
 GUILD_ID = "1581548127507456152"
 BUG_FORUM_ID = "1581567629238468669"  # #bug-reports, made by setup_server.py
 
+# Bug forums the bridge watches: the tag it sets when the issue is closed as fixed, and the
+# extra GitHub label for the forum's issues.
+BUG_FORUMS = {
+    "bug-reports": {"fixed": "Fixed in testing", "label": None},
+    "testing-bug-reports": {"fixed": "Fixed", "label": "testing"},
+}
+# Status tags only staff (and Caretaker) can set; players pick New.
+STATUS_TAGS = ["Confirmed", "Fixed", "Fixed in testing", "Fixed in stable", "Can't reproduce"]
+
 # Roles, top to bottom. "perms" lists what the role should have; anything the
 # bot isn't allowed to grant is reported so it can be set by hand.
 ROLES = [
     {"name": "Developer", "color": 0x8E9BFF, "hoist": True, "perms": ["ADMINISTRATOR"]},
-    # Testers also get Member from onboarding; this role only opens #testing-feedback,
+    # Testers also get Member from onboarding; this role only opens the testing channels,
     # but carries Member's posting rights too in case it's given on its own.
     {"name": "EstateKeeper Tester", "color": 0x3DDC97, "hoist": True,
      "perms": ["VIEW_CHANNEL", "READ_MESSAGE_HISTORY", "SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS",
@@ -32,7 +41,7 @@ TAG_EMOJI = {
     "Install": "\U0001F4E6", "Lottery": "\U0001F39F", "Plots": "\U0001F5FA", "Estates": "\U0001F3E0",
     "Address Book": "\U0001F4D2", "Alerts": "\U0001F514", "Solved": "\u2705",
     "Stable": "\U0001F7E2", "Testing": "\U0001F9EA", "New": "\U0001F195", "Confirmed": "\U0001F41E",
-    "Fixed in testing": "\U0001F527", "Fixed in stable": "\u2705", "Can't reproduce": "\u2753",
+    "Fixed in testing": "\U0001F527", "Fixed": "\u2705", "Fixed in stable": "\u2705", "Can't reproduce": "\u2753",
     "Under consideration": "\U0001F914", "Planned": "\U0001F5D3", "Done": "\u2705",
     "Not planned": "\U0001F6AB",
 }
@@ -62,13 +71,12 @@ CATEGORIES = [
                   "you're on stable or testing, and add a screenshot if you can. When it's answered, "
                   "add the Solved tag."},
         {"name": "bug-reports", "type": "forum", "access": "public",
-         "tags": ["Stable", "Testing", "New", "Confirmed", "Fixed in testing", "Fixed in stable",
-                  "Can't reproduce"],
-         "topic": "One bug per post. Search first in case it's already reported. Include: "
-                  "EstateKeeper version (from /xlplugins), stable or testing, what you did, what you "
-                  "expected, what happened, and any red EstateKeeper lines from /xllog. Pick the "
-                  "Stable or Testing tag. Reports are copied to EstateKeeper's public GitHub issues "
-                  "(without your Discord name), and the developer replies here."},
+         "tags": ["New", "Confirmed", "Fixed in testing", "Fixed in stable", "Can't reproduce"],
+         "topic": "Bugs in the stable version, one per post, tagged New. Search first in case it's "
+                  "already reported. Include: EstateKeeper version (from /xlplugins), what you did, "
+                  "what you expected, what happened, and any red EstateKeeper lines from /xllog. "
+                  "Reports are copied to EstateKeeper's public GitHub issues (without your Discord "
+                  "name), the developer replies here, and the tag changes when it's fixed."},
         {"name": "suggestions", "type": "forum", "access": "public",
          "tags": ["New", "Under consideration", "Planned", "Done", "Not planned"],
          "topic": "One idea per post. Say what you'd like EstateKeeper to do and why it would help "
@@ -78,6 +86,13 @@ CATEGORIES = [
          "topic": "Lottery cycles, results and good luck wishes."},
         {"name": "show-your-house", "type": "text", "access": "public",
          "topic": "Share your plot, your build and your new keys."},
+        {"name": "testing-bug-reports", "type": "forum", "access": "testers",
+         "tags": ["New", "Confirmed", "Fixed", "Can't reproduce"],
+         "topic": "Bugs in testing builds, one per post, tagged New. Include the testing version "
+                  "(from /xlplugins), what you did, what you expected, what happened, and any red "
+                  "EstateKeeper lines from /xllog. Reports are copied to EstateKeeper's public GitHub "
+                  "issues (without your Discord name), the developer replies here, and the tag "
+                  "changes to Fixed when a testing build has the fix."},
         {"name": "testing-feedback", "type": "text", "access": "testers",
          "topic": "Feedback on EstateKeeper testing builds before they reach stable."},
     ]},
@@ -155,7 +170,7 @@ Your EstateKeeper version (shown in `/xlplugins`), whether you're on stable or t
 Make a post in #help."""),
     ("ESTATEKEEPER", "testing-feedback", """# EstateKeeper testing feedback
 
-Thanks for testing! This channel is for feedback on EstateKeeper testing builds before they reach stable. Tell us your testing version (from /xlplugins), what you tried and how it went, good or bad. Proper bugs still go in #bug-reports with the Testing tag so they don't get lost."""),
+Thanks for testing! This channel is for feedback on EstateKeeper testing builds before they reach stable. Tell us your testing version (from /xlplugins), what you tried and how it went, good or bad. Proper bugs go in #testing-bug-reports so they don't get lost."""),
     ("RENOMALY PLUGINS", "announcements", """# The Renomaly Plugins Discord is open
 
 This is the new home for help, bug reports, ideas and chat for Renomaly's plugins, starting with EstateKeeper.
@@ -163,7 +178,7 @@ This is the new home for help, bug reports, ideas and chat for Renomaly's plugin
 **What's here**
 - Each plugin has its own category with #faq, #help, #bug-reports and #suggestions
 - EstateKeeper also has #lottery-talk and #show-your-house
-- Testers get #testing-feedback (pick "EstateKeeper testing builds" when you join)
+- Testers get #testing-bug-reports and #testing-feedback (pick "EstateKeeper testing builds" when you join)
 
 **EstateKeeper now:** Release 12, "Notes, photos, Address Book and sounds": plot notes and photos, a custom viewing checklist, the Address Book for friends' houses, and EstateKeeper's own alert sounds.
 

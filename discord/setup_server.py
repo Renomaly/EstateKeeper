@@ -79,6 +79,15 @@ def emoji_for(channel, tag):
     return kit.TAG_EMOJI.get(tag)
 
 
+def tag_spec(channel, name, existing):
+    """A forum tag as Discord wants it: status tags are moderated so only staff and Caretaker set them."""
+    tag = dict(existing) if existing else {"name": name}
+    tag["moderated"] = name in kit.STATUS_TAGS
+    if not tag.get("emoji_name") and not tag.get("emoji_id"):
+        tag["emoji_name"], tag["emoji_id"] = emoji_for(channel, name), None
+    return tag
+
+
 def main():
     if not TOKEN:
         print("::error::The DISCORD_BOT_TOKEN secret is missing. Add it under Settings > "
@@ -106,6 +115,9 @@ def main():
             bot_perms |= int(r["permissions"])
     if bot_perms & P["ADMINISTRATOR"]:
         bot_perms = (1 << 53) - 1
+    if not bot_perms & P["MANAGE_THREADS"]:
+        todo.append("Give Caretaker's role Manage Threads (Server Settings > Roles > Caretaker) so it "
+                    "can change bug report tags to Fixed.")
     missing = [n for n in ("MANAGE_CHANNELS", "MANAGE_ROLES", "VIEW_CHANNEL", "SEND_MESSAGES")
                if not bot_perms & P[n]]
     if missing:
@@ -178,7 +190,8 @@ def main():
     view, send = P["VIEW_CHANNEL"], P["SEND_MESSAGES"] | P["SEND_MESSAGES_IN_THREADS"]
     bot_ow = {"id": me["id"], "type": 1,
               "allow": str(view | P["SEND_MESSAGES"] | P["READ_MESSAGE_HISTORY"]
-                           | ((P["MANAGE_MESSAGES"] | P["PIN_MESSAGES"]) & bot_perms)), "deny": "0"}
+                           | ((P["MANAGE_MESSAGES"] | P["PIN_MESSAGES"] | P["MANAGE_THREADS"]) & bot_perms)),
+              "deny": "0"}
 
     def overwrites(access):
         if access == "readonly":
@@ -223,25 +236,19 @@ def main():
                     except RuntimeError as e:
                         print(f"Topic not updated: {e}")
                 if existing["type"] == 15:
-                    tags = existing.get("available_tags", [])
-                    new_tags = []
-                    for tg in tags:
-                        e = emoji_for(spec["name"], tg["name"])
-                        t2 = {k: tg[k] for k in ("id", "name", "moderated", "emoji_id", "emoji_name")
-                              if k in tg}
-                        if e and not tg.get("emoji_name") and not tg.get("emoji_id"):
-                            t2["emoji_name"], t2["emoji_id"] = e, None
-                        new_tags.append(t2)
-                    if new_tags != [{k: tg[k] for k in ("id", "name", "moderated", "emoji_id", "emoji_name")
-                                     if k in tg} for tg in tags]:
+                    keys = ("id", "name", "moderated", "emoji_id", "emoji_name")
+                    tags = [{k: tg[k] for k in keys if k in tg} for tg in existing.get("available_tags", [])]
+                    new_tags = [tag_spec(spec["name"], t, next((tg for tg in tags if tg["name"] == t), None))
+                                for t in spec.get("tags", [])]
+                    if new_tags != tags:
                         try:
                             existing = call("PATCH", f"/channels/{existing['id']}",
                                             {"available_tags": new_tags})
-                            say(f"#{spec['name']}: tag emojis added")
+                            say(f"#{spec['name']}: tags now {', '.join(spec.get('tags', []))}")
                         except RuntimeError as e:
-                            todo.append(f"#{spec['name']}: add tag emojis by hand, or give Caretaker "
+                            todo.append(f"#{spec['name']}: set the tags by hand, or give Caretaker "
                                         "Manage Channels and run again.")
-                            print(f"Tag emojis not set: {e}")
+                            print(f"Tags not set: {e}")
                 ids[(cat["name"], spec["name"])] = existing
                 continue
             if want_type == 15 and not community:
@@ -250,7 +257,7 @@ def main():
             body = {"name": spec["name"], "type": want_type, "parent_id": c["id"],
                     "topic": spec["topic"], "permission_overwrites": overwrites(spec["access"])}
             if want_type == 15:
-                body.update({"available_tags": [{"name": t, "emoji_name": emoji_for(spec["name"], t)}
+                body.update({"available_tags": [tag_spec(spec["name"], t, None)
                                                 for t in spec.get("tags", [])],
                              "default_sort_order": 0, "default_forum_layout": 1,
                              "default_auto_archive_duration": 10080})
