@@ -24,7 +24,7 @@ P = {
     "SEND_MESSAGES": 1 << 11, "MANAGE_MESSAGES": 1 << 13, "EMBED_LINKS": 1 << 14,
     "ATTACH_FILES": 1 << 15, "READ_MESSAGE_HISTORY": 1 << 16, "MENTION_EVERYONE": 1 << 17,
     "MANAGE_CHANNELS": 1 << 4, "MANAGE_ROLES": 1 << 28, "USE_APPLICATION_COMMANDS": 1 << 31,
-    "MANAGE_THREADS": 1 << 34, "CREATE_PUBLIC_THREADS": 1 << 35,
+    "MANAGE_THREADS": 1 << 34, "USE_EXTERNAL_EMOJIS": 1 << 18, "CREATE_PUBLIC_THREADS": 1 << 35,
     "CREATE_PRIVATE_THREADS": 1 << 36, "SEND_MESSAGES_IN_THREADS": 1 << 38,
     "PIN_MESSAGES": 1 << 51,
 }
@@ -115,7 +115,13 @@ def main():
         grant = want & bot_perms
         r = by_name.get(spec["name"].lower())
         if r:
-            say(f"Role {spec['name']}: already there")
+            add = grant & ~int(r["permissions"])
+            if add:
+                r = call("PATCH", f"/guilds/{GUILD}/roles/{r['id']}",
+                         {"permissions": str(int(r["permissions"]) | add)})
+                say(f"Role {spec['name']}: added {', '.join(names_of(add))}")
+            else:
+                say(f"Role {spec['name']}: already there")
         else:
             r = call("POST", f"/guilds/{GUILD}/roles", {
                 "name": spec["name"], "color": spec["color"], "hoist": spec["hoist"],

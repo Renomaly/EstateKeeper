@@ -10,9 +10,16 @@ GUILD_ID = "1581548127507456152"
 # bot isn't allowed to grant is reported so it can be set by hand.
 ROLES = [
     {"name": "Developer", "color": 0x8E9BFF, "hoist": True, "perms": ["ADMINISTRATOR"]},
-    {"name": "EstateKeeper Tester", "color": 0x3DDC97, "hoist": True, "perms": []},
+    # Testers also get Member from onboarding; this role only opens #testing-feedback,
+    # but carries Member's posting rights too in case it's given on its own.
+    {"name": "EstateKeeper Tester", "color": 0x3DDC97, "hoist": True,
+     "perms": ["VIEW_CHANNEL", "READ_MESSAGE_HISTORY", "SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS",
+               "CREATE_PUBLIC_THREADS", "ADD_REACTIONS", "ATTACH_FILES", "EMBED_LINKS",
+               "USE_EXTERNAL_EMOJIS"]},
     {"name": "Member", "color": 0, "hoist": False,
-     "perms": ["SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS", "CREATE_PUBLIC_THREADS"]},
+     "perms": ["VIEW_CHANNEL", "READ_MESSAGE_HISTORY", "SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS",
+               "CREATE_PUBLIC_THREADS", "ADD_REACTIONS", "ATTACH_FILES", "EMBED_LINKS",
+               "USE_EXTERNAL_EMOJIS"]},
 ]
 
 # @everyone loses these once Member can post (people get Member from onboarding).
