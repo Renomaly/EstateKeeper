@@ -11,13 +11,13 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The EstateKeeper dashboard: a pinned header and tabs over scrolling content. The Overview adds the lottery countdown and three summary tiles;
-/// the other tabs show the countdown in the header's phase pill. Tabs: Overview, Lottery, Plots, Estates and Planner; the Schedule opens from the calendar button beside Settings.
+/// the other tabs show the countdown in the header's phase pill. Tabs: Overview, Lottery, Plots, Estates, Planner and Decorate; the Schedule opens from the calendar button beside Settings.
 /// </summary>
 internal sealed partial class MainWindow : Window
 {
     private const string PredictionsLoadingText = "Working out predictions from your lottery history. Odds and expected entries appear in a moment.";
 
-    private static readonly string[] Tabs = ["Overview", "Lottery", "Plots", "Estates", "Planner"];
+    private static readonly string[] Tabs = ["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate"];
 
     // The Schedule is no longer a tab (Renomaly, 2026-12-11): the calendar button beside Settings opens it, and opening it
     // again goes back to the tab you were on.
@@ -117,6 +117,7 @@ internal sealed partial class MainWindow : Window
             case 2: DrawPlots(); break;
             case 3: DrawEstates(); break;
             case 4: DrawPlanner(now, state); break;
+            case 5: DrawDecorate(); break;
             default:
                 using (plugin.Fonts.Stat.Push())
                 {

@@ -32,9 +32,11 @@ public sealed class Plugin : IDalamudPlugin
     private readonly VisitorAlerts visitors;
     private readonly PlotPhotos photos;
     private readonly GilWatcher gil;
+    private readonly FurnishingWatcher furnishings;
     private readonly PriceService prices;
     private readonly FriendDirectory friends;
     private FurnitureCatalog? furniture;
+    private ItemSources? sources;
     private ulong lastObservedContentId;
     private WorldDirectory? worlds;
 
@@ -70,6 +72,7 @@ public sealed class Plugin : IDalamudPlugin
         estates = new EstateTracker(this);
         visitors = new VisitorAlerts(this);
         gil = new GilWatcher(this);
+        furnishings = new FurnishingWatcher(this);
         prices = new PriceService(this);
         friends = new FriendDirectory(this);
         photos = new PlotPhotos(this);
@@ -179,6 +182,9 @@ public sealed class Plugin : IDalamudPlugin
     internal PriceService Prices => prices;
 
     internal FurnitureCatalog Furniture => furniture ??= new FurnitureCatalog();
+
+    /// <summary>Gets where furnishings come from (recipes and shops), read from game data the first time it's needed.</summary>
+    internal ItemSources Sources => sources ??= new ItemSources(Furniture.AllIds());
 
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
 
@@ -385,6 +391,7 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         gil.Tick(now);
+        furnishings.Tick(now);
         MaybeMeasurePerformance(now);
         Store.MaybeSaveHistory(now);
         WatchSaving(now);

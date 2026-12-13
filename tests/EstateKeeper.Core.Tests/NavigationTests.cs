@@ -12,7 +12,7 @@ public class NavigationTests
     public void TabsMatchTheWindowOrder()
     {
         // The main window draws its tabs in this order and switches on the enum's value.
-        Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Schedule"], Enum.GetNames<MainTab>());
+        Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Schedule"], Enum.GetNames<MainTab>());
         Assert.Equal(["Summary", "Finances", "Furnishings", "Strategy"], Enum.GetNames<GoalSection>());
     }
 

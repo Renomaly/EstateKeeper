@@ -1,0 +1,138 @@
+using EstateKeeper.Core.Money;
+
+namespace EstateKeeper.Core.Decorating;
+
+/// <summary>Where a decorating project came from.</summary>
+public enum DecorSource
+{
+    /// <summary>Made by the player.</summary>
+    Manual,
+
+    /// <summary>Imported from a Re:MakePlace layout file.</summary>
+    ReMakePlace,
+}
+
+/// <summary>
+/// A decorating project (Renomaly's approved Decorate concept, 2026-12-13): a room, a garden or an imported layout,
+/// holding wishlist items. Items with no project show as "Unsorted wishlist".
+/// </summary>
+public sealed class DecorProject
+{
+    /// <summary>Gets or sets the id.</summary>
+    public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>Gets or sets the name, such as "Living room".</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets where it came from.</summary>
+    public DecorSource Source { get; set; }
+
+    /// <summary>Gets or sets the imported file's name (no folder), when imported.</summary>
+    public string? FileName { get; set; }
+
+    /// <summary>Gets or sets the housing goal its cost counts towards, or null.</summary>
+    public Guid? GoalId { get; set; }
+
+    /// <summary>Gets or sets when it was made.</summary>
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>How far along a project (or the unsorted wishlist) is.</summary>
+/// <param name="Items">Distinct items in it.</param>
+/// <param name="Needed">Total pieces wanted.</param>
+/// <param name="Have">Pieces already owned, up to what is wanted per item.</param>
+/// <param name="GilLeft">Estimated cost of what is still needed.</param>
+public sealed record DecorProgress(int Items, int Needed, int Have, long GilLeft)
+{
+    /// <summary>Gets the share owned, from 0 to 1.</summary>
+    public double Fraction => Needed == 0 ? 0 : Math.Clamp((double)Have / Needed, 0, 1);
+}
+
+/// <summary>Project helpers: what is owned, progress and duplicates.</summary>
+public static class DecorProjects
+{
+    /// <summary>Gets the items of a project, or of the unsorted wishlist when <paramref name="projectId"/> is null.</summary>
+    /// <param name="wishlist">The whole wishlist.</param>
+    /// <param name="projectId">The project, or null for unsorted.</param>
+    /// <param name="projects">Every project, so items of a removed project count as unsorted.</param>
+    /// <returns>The items.</returns>
+    public static IEnumerable<WishlistItem> ItemsOf(IEnumerable<WishlistItem> wishlist, Guid? projectId, IReadOnlyCollection<DecorProject> projects)
+    {
+        ArgumentNullException.ThrowIfNull(wishlist);
+        ArgumentNullException.ThrowIfNull(projects);
+        if (projectId is { } id)
+        {
+            return wishlist.Where(w => w.ProjectId == id);
+        }
+
+        var ids = projects.Select(p => p.Id).ToHashSet();
+        return wishlist.Where(w => w.ProjectId is not { } p || !ids.Contains(p));
+    }
+
+    /// <summary>Gets how many of an item the player has: the larger of what they typed and what EstateKeeper has seen.</summary>
+    /// <param name="item">The wishlist item.</param>
+    /// <param name="owned">Owned totals from <see cref="FurnishingInventory.Totals"/>.</param>
+    /// <returns>The count.</returns>
+    public static int Have(WishlistItem item, IReadOnlyDictionary<uint, int> owned)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(owned);
+        return Math.Max(item.Acquired, item.ItemId != 0 ? owned.GetValueOrDefault(item.ItemId) : 0);
+    }
+
+    /// <summary>Gets how many are still needed.</summary>
+    /// <param name="item">The wishlist item.</param>
+    /// <param name="owned">Owned totals.</param>
+    /// <returns>The count still to get.</returns>
+    public static int Left(WishlistItem item, IReadOnlyDictionary<uint, int> owned) => Math.Max(0, item.Quantity - Have(item, owned));
+
+    /// <summary>Gets the extra pieces owned beyond what the item asks for (a duplicate warning), or 0.</summary>
+    /// <param name="item">The wishlist item.</param>
+    /// <param name="owned">Owned totals.</param>
+    /// <returns>How many more are owned than needed.</returns>
+    public static int Surplus(WishlistItem item, IReadOnlyDictionary<uint, int> owned)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(owned);
+        return item.ItemId == 0 ? 0 : Math.Max(0, owned.GetValueOrDefault(item.ItemId) - item.Quantity);
+    }
+
+    /// <summary>Gets a project's progress.</summary>
+    /// <param name="items">Its items.</param>
+    /// <param name="owned">Owned totals.</param>
+    /// <returns>The progress.</returns>
+    public static DecorProgress Progress(IEnumerable<WishlistItem> items, IReadOnlyDictionary<uint, int> owned)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var list = items.ToList();
+        var needed = list.Sum(i => Math.Max(0, i.Quantity));
+        var have = list.Sum(i => Math.Min(Math.Max(0, i.Quantity), Have(i, owned)));
+        var gil = list.Sum(i => Left(i, owned) * Math.Max(0, i.EstimatedPrice));
+        return new DecorProgress(list.Count, needed, have, gil);
+    }
+
+    /// <summary>
+    /// Keeps every project item's housing goal the same as its project's, so goal budgets keep counting them.
+    /// Returns true when anything changed.
+    /// </summary>
+    /// <param name="projects">Every project.</param>
+    /// <param name="wishlist">The whole wishlist.</param>
+    /// <returns>True when an item's goal changed.</returns>
+    public static bool SyncGoals(IEnumerable<DecorProject> projects, IEnumerable<WishlistItem> wishlist)
+    {
+        ArgumentNullException.ThrowIfNull(projects);
+        ArgumentNullException.ThrowIfNull(wishlist);
+        var goals = projects.Where(p => p.GoalId is not null).ToDictionary(p => p.Id, p => p.GoalId);
+        var changed = false;
+        foreach (var item in wishlist)
+        {
+            if (item.ProjectId is { } id && goals.TryGetValue(id, out var goal) && item.GoalId != goal)
+            {
+                item.GoalId = goal;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+}

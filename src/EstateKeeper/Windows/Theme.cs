@@ -26,6 +26,9 @@ internal static class Theme
     public static readonly Vector4 Results = Rgb(0xFF, 0xB4, 0x54);
     public static readonly Vector4 Danger = Rgb(0xFF, 0x6B, 0x7A);
 
+    /// <summary>Shops: where a furnishing can be bought for gil, scrips or tokens.</summary>
+    public static readonly Vector4 Shop = Rgb(0xE3, 0xA6, 0xF0);
+
     // What colours mean, everywhere in EstateKeeper (demolition urgency keeps its own scale):
     // green = favourable, eligible, affordable; amber = uncertainty, stale data, low confidence;
     // red = ineligible, unaffordable, critical; purple = predictions, projections and things to click;

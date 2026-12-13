@@ -22,6 +22,9 @@ public enum MainTab
     /// <summary>Work towards housing goals.</summary>
     Planner,
 
+    /// <summary>Decorating projects, owned furnishings and crafting materials.</summary>
+    Decorate,
+
     /// <summary>Upcoming deadlines and events.</summary>
     Schedule,
 }
