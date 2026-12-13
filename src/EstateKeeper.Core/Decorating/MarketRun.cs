@@ -1,0 +1,139 @@
+using System.Globalization;
+using System.Text;
+
+namespace EstateKeeper.Core.Decorating;
+
+/// <summary>A furnishing to buy on a world's market board.</summary>
+/// <param name="ItemId">The item.</param>
+/// <param name="Name">The item's name.</param>
+/// <param name="Quantity">How many to buy.</param>
+/// <param name="Price">The cheapest price seen for one, in gil.</param>
+/// <param name="World">The world with that price.</param>
+public sealed record MarketNeed(uint ItemId, string Name, int Quantity, long Price, string World)
+{
+    /// <summary>Gets what the line costs at the price seen.</summary>
+    public long Total => Price * Quantity;
+}
+
+/// <summary>One world to visit and what to buy on its market board.</summary>
+/// <param name="World">The world.</param>
+/// <param name="DataCentre">The world's data centre.</param>
+/// <param name="Items">What to buy there.</param>
+public sealed record MarketStop(string World, string DataCentre, IReadOnlyList<MarketNeed> Items)
+{
+    /// <summary>Gets the stop's total at the prices seen.</summary>
+    public long Total => Items.Sum(i => i.Total);
+}
+
+/// <summary>What happened to one item on a shopping run, for the report at the end.</summary>
+/// <param name="Name">The item's name.</param>
+/// <param name="Wanted">How many the run set out to buy.</param>
+/// <param name="Bought">How many it bought.</param>
+/// <param name="Spent">Gil spent on it.</param>
+/// <param name="Where">Merchant or world.</param>
+/// <param name="Problem">Why it bought fewer than wanted, or null.</param>
+public sealed record ShoppingResult(string Name, int Wanted, int Bought, long Spent, string Where, string? Problem);
+
+/// <summary>
+/// Market board part of the shopping run (Renomaly approved the mock-up, 2026-12-13): buy each item on the world
+/// where it was cheapest, never paying more than a cap above that price.
+/// </summary>
+public static class MarketRun
+{
+    /// <summary>Groups items by world: the current world first, then the rest of its data centre, then other data centres.</summary>
+    /// <param name="needs">What to buy.</param>
+    /// <param name="currentWorld">Where the player is now.</param>
+    /// <param name="dataCentreOf">A world's data centre.</param>
+    /// <returns>The stops in visiting order.</returns>
+    public static IReadOnlyList<MarketStop> ByWorld(IEnumerable<MarketNeed> needs, string currentWorld, Func<string, string> dataCentreOf)
+    {
+        ArgumentNullException.ThrowIfNull(needs);
+        ArgumentNullException.ThrowIfNull(dataCentreOf);
+        var here = dataCentreOf(currentWorld);
+        return needs
+            .Where(n => n.Quantity > 0 && n.World.Length > 0)
+            .GroupBy(n => n.World, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new MarketStop(g.Key, dataCentreOf(g.Key), g.OrderBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToList()))
+            .OrderBy(s => !s.World.Equals(currentWorld, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(s => !s.DataCentre.Equals(here, StringComparison.OrdinalIgnoreCase))
+            .ThenBy(s => s.DataCentre, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(s => s.World, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>Gets the most the run pays for one: the price seen plus <paramref name="percent"/>.</summary>
+    /// <param name="price">The price seen.</param>
+    /// <param name="percent">How far above it to go.</param>
+    /// <returns>The cap in gil.</returns>
+    public static long Cap(long price, int percent) => price + (long)Math.Ceiling(price * Math.Max(0, percent) / 100.0);
+
+    /// <summary>
+    /// Picks the listing to buy next: the cheapest one at or under the cap (tax included) that doesn't buy more than
+    /// <paramref name="left"/>. Returns -1 when none fits.
+    /// </summary>
+    /// <param name="listings">Each listing's quantity and price for one including tax.</param>
+    /// <param name="left">How many are still needed.</param>
+    /// <param name="cap">The most to pay for one.</param>
+    /// <returns>The listing's index, or -1.</returns>
+    public static int PickListing(IReadOnlyList<(int Quantity, long UnitWithTax)> listings, int left, long cap)
+    {
+        ArgumentNullException.ThrowIfNull(listings);
+        var best = -1;
+        for (var i = 0; i < listings.Count; i++)
+        {
+            var (quantity, unit) = listings[i];
+            if (quantity <= 0 || quantity > left || unit > cap)
+            {
+                continue;
+            }
+
+            if (best < 0 || unit < listings[best].UnitWithTax)
+            {
+                best = i;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary>Writes a shopping list as text, grouped by where to buy.</summary>
+    /// <param name="lines">Where, item, quantity and price each.</param>
+    /// <returns>The text.</returns>
+    public static string ToText(IEnumerable<(string Where, string Item, int Quantity, long Price)> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var text = new StringBuilder();
+        long total = 0;
+        foreach (var group in lines.GroupBy(l => l.Where))
+        {
+            var sum = group.Sum(l => l.Price * l.Quantity);
+            total += sum;
+            text.AppendLine(CultureInfo.InvariantCulture, $"{group.Key} ({sum:N0} gil)");
+            foreach (var line in group)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {line.Quantity}x {line.Item} at {line.Price:N0}");
+            }
+
+            text.AppendLine();
+        }
+
+        text.Append(CultureInfo.InvariantCulture, $"Total: {total:N0} gil");
+        return text.ToString();
+    }
+
+    /// <summary>Writes a shopping list as CSV for a spreadsheet.</summary>
+    /// <param name="lines">Where, item, quantity and price each.</param>
+    /// <returns>The CSV text.</returns>
+    public static string ToCsv(IEnumerable<(string Where, string Item, int Quantity, long Price)> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        static string Cell(string value) => value.IndexOfAny([',', '"', '\n']) >= 0 ? $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : value;
+        var csv = new StringBuilder("Item,Quantity,Where,Price each,Total\n");
+        foreach (var line in lines)
+        {
+            csv.Append(CultureInfo.InvariantCulture, $"{Cell(line.Item)},{line.Quantity},{Cell(line.Where)},{line.Price},{line.Price * line.Quantity}\n");
+        }
+
+        return csv.ToString();
+    }
+}

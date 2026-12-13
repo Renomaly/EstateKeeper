@@ -163,6 +163,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether Browse shows cards (two columns) instead of the compact list.</summary>
     public bool PlotsAsCards { get; set; }
 
+    /// <summary>Gets or sets how far above the price shown the shopping run pays on the market board, in percent.</summary>
+    public int ShoppingPriceCap { get; set; } = 10;
+
+    /// <summary>Gets or sets a value indicating whether the shopping run returns to the home world when done.</summary>
+    public bool ShoppingReturnHome { get; set; } = true;
+
     /// <summary>Gets or sets how Browse is laid out, as last picked (null: from <see cref="PlotsAsCards"/> for older settings, else the compact table).</summary>
     public PlotsView? PlotsView { get; set; }
 

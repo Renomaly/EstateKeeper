@@ -5,7 +5,9 @@ using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Money;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using System.Runtime.CompilerServices;
 using FFXIVClientStructs.FFXIV.Client.UI;
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Aetheryte = Lumina.Excel.Sheets.Aetheryte;
 using GilShopItem = Lumina.Excel.Sheets.GilShopItem;
@@ -41,7 +43,16 @@ internal sealed unsafe class ShoppingRun
     private bool walkStarted;
     private int countBefore;
     private long purchaseSent;
+    private long spentOfItem;
+    private bool worldStarted;
     private bool menuTried;
+    private IReadOnlyList<MarketStop> market = [];
+    private int marketIndex;
+    private int capPercent = 10;
+    private bool returnHome = true;
+    private string homeWorld = string.Empty;
+    private long requestedAt;
+    private readonly List<ShoppingResult> results = [];
 
     public ShoppingRun(Plugin plugin)
     {
@@ -87,6 +98,11 @@ internal sealed unsafe class ShoppingRun
         Menu,
         Buy,
         Confirm,
+        World,
+        Board,
+        Search,
+        Purchase,
+        Home,
     }
 
     /// <summary>Gets a value indicating whether a run is going.</summary>
@@ -127,12 +143,25 @@ internal sealed unsafe class ShoppingRun
         return shardAetheryte.ContainsKey(vendor.Territory) && LifestreamTravel.IsAvailable ? 3 : null;
     }
 
-    /// <summary>Plans the route for a project's items that merchants sell for gil.</summary>
-    public ShoppingRoute<Merchant> Plan(IEnumerable<WishlistItem> items, IReadOnlyDictionary<uint, int> owned)
+    /// <summary>Gets the last run's report: what it bought, and what it couldn't and why.</summary>
+    public IReadOnlyList<ShoppingResult>? Report { get; private set; }
+
+    /// <summary>Gets when the last run ended.</summary>
+    public DateTimeOffset? ReportAt { get; private set; }
+
+    /// <summary>Gets a value indicating whether Lifestream, which changes world, is loaded.</summary>
+    public static bool CanChangeWorld => LifestreamTravel.IsAvailable;
+
+    /// <summary>
+    /// Plans the run for a project's items: merchants for what they sell, then the market board on the world where
+    /// each other item was cheapest (Renomaly approved the mock-up, 2026-12-13).
+    /// </summary>
+    public RunPlan Plan(IEnumerable<WishlistItem> items, IReadOnlyDictionary<uint, int> owned)
     {
         var sources = plugin.Sources;
+        var list = items.ToList();
         var needs = new List<ShoppingNeed>();
-        foreach (var item in items)
+        foreach (var item in list)
         {
             var left = DecorProjects.Left(item, owned);
             if (item.ItemId != 0 && left > 0 && sources.GilPrice(item.ItemId) is { } price)
@@ -141,32 +170,78 @@ internal sealed unsafe class ShoppingRun
             }
         }
 
-        return ShoppingPlan.Plan(
+        var merchants = ShoppingPlan.Plan(
             needs,
             id => sources.GilOffers(id).Select(o => new Merchant(o.Vendor, o.ShopId)),
             stop => Reach(stop.Vendor));
+        var atMerchants = merchants.Stops.SelectMany(s => s.Items).Select(i => i.ItemId).ToHashSet();
+
+        var world = CurrentWorld();
+        var marketNeeds = new List<MarketNeed>();
+        var unpriced = new List<string>();
+        var stale = false;
+        foreach (var item in list)
+        {
+            var left = DecorProjects.Left(item, owned);
+            if (item.ItemId == 0 || left <= 0 || atMerchants.Contains(item.ItemId) || !plugin.Furniture.IsMarketable(item.ItemId))
+            {
+                continue;
+            }
+
+            if (item.EstimatedPrice <= 0 || item.PriceWorld is not { Length: > 0 } priceWorld || item.PriceFetchedAt is null)
+            {
+                unpriced.Add(ItemSources.Name(item.ItemId));
+                continue;
+            }
+
+            stale |= DateTimeOffset.UtcNow - item.PriceFetchedAt.Value > TimeSpan.FromHours(1);
+            marketNeeds.Add(new MarketNeed(item.ItemId, ItemSources.Name(item.ItemId), left, item.EstimatedPrice, priceWorld));
+        }
+
+        var stops = MarketRun.ByWorld(marketNeeds, world, w => plugin.Worlds.DataCenterOf(w));
+        if (!CanChangeWorld)
+        {
+            stops = stops.Where(s => s.World.Equals(world, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        return new RunPlan(merchants, stops, unpriced, stale, marketNeeds.Where(n => !stops.Any(s => s.Items.Contains(n))).ToList());
     }
 
-    /// <summary>Starts a run along the route.</summary>
-    public void Start(ShoppingRoute<Merchant> planned)
+    /// <summary>Starts a run.</summary>
+    public void Start(RunPlan planned, int cap, bool goHome)
     {
-        if (planned.Stops.Count == 0)
+        if (Running || (planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0))
         {
             return;
         }
 
         var gil = InventoryManager.Instance()->GetGil();
-        if (gil < planned.Total)
+        var cheapest = planned.Merchants.Total + planned.Market.Sum(m => m.Total);
+        if (gil < cheapest)
         {
-            Plugin.ChatGui.PrintError($"The shopping run costs {planned.Total:N0} gil and you have {gil:N0}.", "EstateKeeper");
+            Plugin.ChatGui.PrintError($"The shopping run costs about {cheapest:N0} gil and you have {gil:N0}.", "EstateKeeper");
             return;
         }
 
-        route = planned;
+        route = planned.Merchants;
+        market = planned.Market;
+        capPercent = cap;
+        returnHome = goHome;
+        homeWorld = Plugin.ObjectTable.LocalPlayer is { } player && player.HomeWorld.IsValid ? player.HomeWorld.Value.Name.ToString() : string.Empty;
+        results.Clear();
         stopIndex = 0;
-        BeginStop();
-        Plugin.Log.Information($"{Tag} start: {planned.Stops.Count} merchants, {planned.Total:N0} gil");
-        Plugin.ChatGui.Print($"Shopping run started: {planned.Stops.Count} merchant{(planned.Stops.Count == 1 ? string.Empty : "s")}, {planned.Total:N0} gil. Click Stop in the Decorate tab to stop.", "EstateKeeper");
+        marketIndex = 0;
+        Report = null;
+        Plugin.Log.Information($"{Tag} start: {route.Stops.Count} merchants, {market.Count} worlds, about {cheapest:N0} gil, cap {cap}%");
+        Plugin.ChatGui.Print($"Shopping run started: {route.Stops.Count} merchant{(route.Stops.Count == 1 ? string.Empty : "s")} and {market.Count} market board{(market.Count == 1 ? string.Empty : "s")}, about {cheapest:N0} gil. Click Stop in the Decorate tab to stop.", "EstateKeeper");
+        if (route.Stops.Count > 0)
+        {
+            BeginStop();
+        }
+        else
+        {
+            BeginWorld();
+        }
     }
 
     /// <summary>Stops the run, with an optional reason for chat.</summary>
@@ -183,20 +258,73 @@ internal sealed unsafe class ShoppingRun
             LifestreamTravel.Abort();
         }
 
-        step = Step.Idle;
-        route = null;
-        Status = reason;
+        RecordUnfinished(reason ?? "you stopped the run");
         Plugin.Log.Information($"{Tag} stopped: {reason ?? "by the player"}");
         if (reason is not null)
         {
             Plugin.ChatGui.PrintError($"Shopping run stopped: {reason}", "EstateKeeper");
         }
+
+        Finish(reason is null ? "Shopping run stopped." : $"Shopping run stopped: {reason}");
     }
+
+    /// <summary>Writes "not bought" lines for everything the run hadn't got to.</summary>
+    private void RecordUnfinished(string why)
+    {
+        if (route is not null && IsMerchantStep(step))
+        {
+            for (var s = stopIndex; s < route.Stops.Count; s++)
+            {
+                var stop = route.Stops[s];
+                for (var i = s == stopIndex ? itemIndex : 0; i < stop.Items.Count; i++)
+                {
+                    var need = stop.Items[i];
+                    var bought = s == stopIndex && i == itemIndex ? boughtOfItem : 0;
+                    results.Add(new ShoppingResult(need.Name, need.Quantity, bought, bought * need.UnitPrice, stop.Vendor.Vendor.Label, why));
+                }
+            }
+        }
+
+        var firstWorld = IsMerchantStep(step) ? 0 : marketIndex;
+        for (var w = firstWorld; w < market.Count; w++)
+        {
+            var stop = market[w];
+            for (var i = w == marketIndex && !IsMerchantStep(step) ? itemIndex : 0; i < stop.Items.Count; i++)
+            {
+                var need = stop.Items[i];
+                var current = w == marketIndex && i == itemIndex && !IsMerchantStep(step);
+                results.Add(new ShoppingResult(need.Name, need.Quantity, current ? boughtOfItem : 0, current ? spentOfItem : 0, stop.World, why));
+            }
+        }
+    }
+
+    private static bool IsMerchantStep(Step s) => s is Step.Travel or Step.Shard or Step.Walk or Step.Talk or Step.Menu or Step.Buy or Step.Confirm;
+
+    private void Finish(string status)
+    {
+        step = Step.Idle;
+        route = null;
+        market = [];
+        Status = status;
+        Report = results.ToList();
+        ReportAt = DateTimeOffset.UtcNow;
+        var wanted = results.Sum(r => r.Wanted);
+        var bought = results.Sum(r => r.Bought);
+        var spent = results.Sum(r => r.Spent);
+        var missed = results.Count(r => r.Bought < r.Wanted);
+        Plugin.Log.Information($"{Tag} report: bought {bought} of {wanted} for {spent:N0} gil, {missed} lines short");
+        Plugin.ChatGui.Print(missed == 0
+            ? $"Shopping run finished: bought all {bought} pieces for {spent:N0} gil."
+            : $"Shopping run finished: bought {bought} of {wanted} pieces for {spent:N0} gil. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the Decorate tab.", "EstateKeeper");
+    }
+
+    private static string CurrentWorld() =>
+        Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid ? player.CurrentWorld.Value.Name.ToString() : string.Empty;
 
     /// <summary>Moves the run on. Called every frame; works a few times a second.</summary>
     public void Tick()
     {
-        if (step == Step.Idle || route is null || Environment.TickCount64 < nextTick)
+        if (step == Step.Idle || Environment.TickCount64 < nextTick)
         {
             return;
         }
@@ -213,6 +341,30 @@ internal sealed unsafe class ShoppingRun
             if (Plugin.Condition[ConditionFlag.BoundByDuty] || Plugin.Condition[ConditionFlag.BoundByDuty56] || Plugin.Condition[ConditionFlag.BoundByDuty95])
             {
                 Stop("you're in a duty.");
+                return;
+            }
+
+            switch (step)
+            {
+                case Step.World:
+                    ChangeWorld();
+                    return;
+                case Step.Board:
+                    WalkToBoard();
+                    return;
+                case Step.Search:
+                    Search();
+                    return;
+                case Step.Purchase:
+                    AwaitPurchase();
+                    return;
+                case Step.Home:
+                    GoHome();
+                    return;
+            }
+
+            if (route is null)
+            {
                 return;
             }
 
@@ -309,12 +461,8 @@ internal sealed unsafe class ShoppingRun
         stopIndex++;
         if (stopIndex >= route!.Stops.Count)
         {
-            var total = route.Total;
-            step = Step.Idle;
             route = null;
-            Status = "Shopping run finished.";
-            Plugin.Log.Information($"{Tag} finished");
-            Plugin.ChatGui.Print($"Shopping run finished. Everything on the list is bought ({total:N0} gil).", "EstateKeeper");
+            BeginWorld();
             return;
         }
 
@@ -620,6 +768,7 @@ internal sealed unsafe class ShoppingRun
         var left = need.Quantity - boughtOfItem;
         if (left <= 0)
         {
+            results.Add(new ShoppingResult(need.Name, need.Quantity, boughtOfItem, boughtOfItem * need.UnitPrice, stop.Vendor.Vendor.Label, null));
             itemIndex++;
             boughtOfItem = 0;
             return;
@@ -747,6 +896,397 @@ internal sealed unsafe class ShoppingRun
         }
 
         return -1;
+    }
+
+    private void BeginWorld()
+    {
+        if (marketIndex >= market.Count)
+        {
+            var here = CurrentWorld();
+            if (returnHome && homeWorld.Length > 0 && !here.Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && CanChangeWorld)
+            {
+                worldStarted = false;
+                Go(Step.Home, $"Going home to {homeWorld}");
+                return;
+            }
+
+            Finish("Shopping run finished.");
+            return;
+        }
+
+        var stop = market[marketIndex];
+        itemIndex = 0;
+        boughtOfItem = 0;
+        spentOfItem = 0;
+        worldStarted = false;
+        walkStarted = false;
+        Go(Step.World, $"Going to {stop.World} for the market board ({marketIndex + 1} of {market.Count})");
+    }
+
+    private bool Arrived(string world) =>
+        CurrentWorld().Equals(world, StringComparison.OrdinalIgnoreCase) && !Busy && Plugin.ObjectTable.LocalPlayer is not null;
+
+    private void ChangeWorld()
+    {
+        var stop = market[marketIndex];
+        if (Arrived(stop.World))
+        {
+            Go(Step.Board, $"Walking to the market board on {stop.World}");
+            return;
+        }
+
+        if (Elapsed > 360_000)
+        {
+            SkipWorld($"couldn't get to {stop.World}.");
+            return;
+        }
+
+        if (!worldStarted && !Busy)
+        {
+            worldStarted = true;
+            Plugin.Log.Information($"{Tag} Lifestream to {stop.World}");
+            if (!ExecuteLifestream(stop.World))
+            {
+                SkipWorld($"Lifestream couldn't go to {stop.World}.");
+            }
+        }
+    }
+
+    private static bool ExecuteLifestream(string arguments)
+    {
+        try
+        {
+            Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand").InvokeAction(arguments);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, $"{Tag} Lifestream failed");
+            return false;
+        }
+    }
+
+    private void SkipWorld(string why)
+    {
+        var stop = market[marketIndex];
+        for (var i = itemIndex; i < stop.Items.Count; i++)
+        {
+            var need = stop.Items[i];
+            results.Add(new ShoppingResult(need.Name, need.Quantity, i == itemIndex ? boughtOfItem : 0, i == itemIndex ? spentOfItem : 0, stop.World, why));
+        }
+
+        Plugin.Log.Information($"{Tag} skip {stop.World}: {why}");
+        CloseMarket();
+        marketIndex++;
+        BeginWorld();
+    }
+
+    private static NpcSpot? FindBoard()
+    {
+        if (Plugin.ObjectTable.LocalPlayer is not { } me)
+        {
+            return null;
+        }
+
+        NpcSpot? best = null;
+        var bestDistance = float.MaxValue;
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (!obj.IsTargetable || !obj.Name.TextValue.Equals("Market Board", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var distance = Vector3.Distance(me.Position, obj.Position);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = new NpcSpot(obj.Address, obj.Position);
+            }
+        }
+
+        return best;
+    }
+
+    private void WalkToBoard()
+    {
+        var stop = market[marketIndex];
+        if (Visible("ItemSearch") != null)
+        {
+            StopWalking();
+            NextMarketItem(first: true);
+            return;
+        }
+
+        if (Plugin.ObjectTable.LocalPlayer is not { } me)
+        {
+            return;
+        }
+
+        var board = FindBoard();
+        if (board is null)
+        {
+            if (Elapsed > 8_000)
+            {
+                SkipWorld($"no market board near where you arrived on {stop.World}.");
+            }
+
+            return;
+        }
+
+        if (Vector3.Distance(me.Position, board.Position) <= InteractRange)
+        {
+            StopWalking();
+            if (Environment.TickCount64 - requestedAt > 4_000)
+            {
+                requestedAt = Environment.TickCount64;
+                Plugin.Log.Information($"{Tag} open the market board");
+                TargetSystem.Instance()->InteractWithObject((GameObjectStruct*)board.Address, true);
+            }
+
+            return;
+        }
+
+        if (Elapsed > 180_000)
+        {
+            SkipWorld($"couldn't reach the market board on {stop.World}.");
+            return;
+        }
+
+        if (!CanWalk)
+        {
+            if (!walkStarted)
+            {
+                walkStarted = true;
+                Plugin.ChatGui.Print("Walk to the market board. Install vnavmesh and EstateKeeper walks there for you.", "EstateKeeper");
+            }
+
+            return;
+        }
+
+        try
+        {
+            if (!Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Nav.IsReady").InvokeFunc())
+            {
+                return;
+            }
+
+            var moving = Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Path.IsRunning").InvokeFunc()
+                || Plugin.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.SimpleMove.PathfindInProgress").InvokeFunc();
+            if (!moving)
+            {
+                Plugin.PluginInterface.GetIpcSubscriber<Vector3, bool, float, bool>("vnavmesh.SimpleMove.PathfindAndMoveCloseTo").InvokeFunc(board.Position, false, 2.5f);
+                walkStarted = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, $"{Tag} vnavmesh failed");
+            Stop("vnavmesh couldn't walk to the market board. Check that it's up to date.");
+        }
+    }
+
+    private static InfoProxyItemSearch* SearchProxy() =>
+        (InfoProxyItemSearch*)InfoModule.Instance()->GetInfoProxyById(InfoProxyId.ItemSearch);
+
+    /// <summary>Moves to the next item on this world (or the first), and asks the market board for its listings.</summary>
+    private void NextMarketItem(bool first = false)
+    {
+        var stop = market[marketIndex];
+        if (!first)
+        {
+            itemIndex++;
+            boughtOfItem = 0;
+            spentOfItem = 0;
+        }
+
+        if (itemIndex >= stop.Items.Count)
+        {
+            CloseMarket();
+            marketIndex++;
+            BeginWorld();
+            return;
+        }
+
+        RequestListings(stop.Items[itemIndex]);
+    }
+
+    private void RequestListings(MarketNeed need)
+    {
+        var proxy = SearchProxy();
+        ((InfoProxyInterface*)proxy)->ClearListData();
+        proxy->ListingCount = 0;
+        proxy->SearchItemId = need.ItemId;
+        ((InfoProxyInterface*)proxy)->RequestData();
+        requestedAt = Environment.TickCount64;
+        Go(Step.Search, $"{market[marketIndex].World} · looking up {need.Name}");
+        nextTick = Environment.TickCount64 + 800;
+    }
+
+    private void MarketResult(MarketNeed need, string? problem)
+    {
+        results.Add(new ShoppingResult(need.Name, need.Quantity, boughtOfItem, spentOfItem, market[marketIndex].World, problem));
+        if (problem is not null)
+        {
+            Plugin.Log.Information($"{Tag} {need.Name}: {problem}");
+        }
+
+        NextMarketItem();
+    }
+
+    private void Search()
+    {
+        var stop = market[marketIndex];
+        var need = stop.Items[itemIndex];
+        if (Visible("ItemSearch") == null && Visible("ItemSearchResult") == null)
+        {
+            SkipWorld("the market board closed.");
+            return;
+        }
+
+        var proxy = SearchProxy();
+        var count = (int)Math.Min(proxy->ListingCount, 100u);
+        var ready = count > 0 && proxy->Listings[0].ItemId == need.ItemId;
+        if (!ready)
+        {
+            if (Environment.TickCount64 - requestedAt > 7_000)
+            {
+                MarketResult(need, $"no listings on {stop.World}");
+            }
+
+            return;
+        }
+
+        var cap = MarketRun.Cap(need.Price, capPercent);
+        var options = new List<(int Quantity, long UnitWithTax)>();
+        for (var i = 0; i < count; i++)
+        {
+            ref var listing = ref proxy->Listings[i];
+            var quantity = (int)listing.Quantity;
+            var unit = quantity > 0 ? ((long)listing.UnitPrice * quantity + listing.TotalTax + quantity - 1) / quantity : long.MaxValue;
+            options.Add(listing.ItemId == need.ItemId && !listing.IsHqItem ? (quantity, unit) : (0, long.MaxValue));
+        }
+
+        var left = need.Quantity - boughtOfItem;
+        var pick = MarketRun.PickListing(options, left, cap);
+        if (pick < 0)
+        {
+            var anyCheap = options.Any(o => o.Quantity > 0 && o.UnitWithTax <= cap);
+            MarketResult(need, anyCheap
+                ? $"only stacks bigger than the {left} still needed at up to {cap:N0}"
+                : $"every listing was above {cap:N0} gil ({capPercent}% over {need.Price:N0})");
+            return;
+        }
+
+        var inventory = InventoryManager.Instance();
+        var price = options[pick].UnitWithTax * options[pick].Quantity;
+        if (inventory->GetGil() < price)
+        {
+            Stop("you're out of gil.");
+            return;
+        }
+
+        if (inventory->GetEmptySlotsInBag() == 0)
+        {
+            Stop("your inventory is full.");
+            return;
+        }
+
+        countBefore = inventory->GetInventoryItemCount(need.ItemId);
+        var chosen = (MarketBoardListing*)Unsafe.AsPointer(ref proxy->Listings[pick]);
+        Plugin.Log.Information($"{Tag} buy {options[pick].Quantity}x {need.Name} at {options[pick].UnitWithTax:N0} on {stop.World}");
+        if (!proxy->SetLastPurchasedItem(chosen) || !proxy->SendPurchaseRequestPacket())
+        {
+            MarketResult(need, "the game refused the purchase");
+            return;
+        }
+
+        purchaseSent = Environment.TickCount64;
+        lastPrice = price;
+        Go(Step.Purchase, $"{stop.World} · buying {need.Name} {boughtOfItem + 1} of {need.Quantity}");
+    }
+
+    private long lastPrice;
+
+    private void AwaitPurchase()
+    {
+        var need = market[marketIndex].Items[itemIndex];
+        var count = InventoryManager.Instance()->GetInventoryItemCount(need.ItemId);
+        if (count > countBefore)
+        {
+            boughtOfItem += count - countBefore;
+            spentOfItem += lastPrice;
+            Plugin.Log.Information($"{Tag} bought {count - countBefore}x {need.Name}");
+            if (boughtOfItem >= need.Quantity)
+            {
+                MarketResult(need, null);
+            }
+            else
+            {
+                // Ask again: the bought listing is gone and prices may have moved. A pause keeps within the game's limits.
+                nextTick = Environment.TickCount64 + 1_500;
+                RequestListings(need);
+            }
+
+            return;
+        }
+
+        if (Environment.TickCount64 - purchaseSent > 8_000)
+        {
+            MarketResult(need, "a purchase didn't go through (someone may have bought it first)");
+        }
+    }
+
+    private static void CloseMarket()
+    {
+        foreach (var name in new[] { "ItemSearchResult", "ItemSearch" })
+        {
+            var unit = Visible(name);
+            if (unit != null)
+            {
+                unit->Close(true);
+            }
+        }
+    }
+
+    private void GoHome()
+    {
+        if (Arrived(homeWorld))
+        {
+            Finish("Shopping run finished.");
+            return;
+        }
+
+        if (Elapsed > 360_000)
+        {
+            Finish($"Shopping run finished, but the trip home to {homeWorld} didn't work.");
+            return;
+        }
+
+        if (!worldStarted && !Busy)
+        {
+            worldStarted = true;
+            ExecuteLifestream(homeWorld);
+        }
+    }
+
+    /// <summary>What a run will do: merchants, then market boards by world.</summary>
+    /// <param name="Merchants">The merchant route.</param>
+    /// <param name="Market">The worlds to visit, in order.</param>
+    /// <param name="Unpriced">Market items with no price yet.</param>
+    /// <param name="PricesStale">Whether any market price is over an hour old.</param>
+    /// <param name="Unreachable">Market items on worlds EstateKeeper can't travel to (no Lifestream).</param>
+    internal sealed record RunPlan(ShoppingRoute<Merchant> Merchants, IReadOnlyList<MarketStop> Market, IReadOnlyList<string> Unpriced, bool PricesStale, IReadOnlyList<MarketNeed> Unreachable)
+    {
+        /// <summary>Gets the run's total at the prices seen.</summary>
+        public long Total => Merchants.Total + Market.Sum(m => m.Total);
+
+        /// <summary>Gets the lines for Export list.</summary>
+        public IEnumerable<(string Where, string Item, int Quantity, long Price)> ExportLines() =>
+            Merchants.Stops.SelectMany(s => s.Items.Select(i => (Where: s.Vendor.Vendor.Coords.Length > 0 ? $"{s.Vendor.Vendor.Label} ({s.Vendor.Vendor.Coords})" : s.Vendor.Vendor.Label, Item: i.Name, i.Quantity, Price: i.UnitPrice)))
+                .Concat(Market.SelectMany(m => m.Items.Select(i => (Where: $"Market board, {m.World}", Item: i.Name, i.Quantity, i.Price))))
+                .Concat(Unreachable.Select(i => (Where: $"Market board, {i.World}", Item: i.Name, i.Quantity, i.Price)))
+                .Concat(Merchants.Unreachable.Select(i => (Where: "Merchant (travel there yourself)", Item: i.Name, i.Quantity, Price: i.UnitPrice)));
     }
 
     /// <summary>A merchant and the gil shop of theirs that sells the items.</summary>
