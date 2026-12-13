@@ -107,10 +107,8 @@ internal sealed partial class MainWindow : Window
         switch (tab)
         {
             case 0:
-                DrawHero(state);
-                ImGuiHelpers.ScaledDummy(2f);
-                DrawStats(now);
-                ImGuiHelpers.ScaledDummy(6f);
+                DrawHero(state, now);
+                ImGuiHelpers.ScaledDummy(4f);
                 DrawOverview(now, state);
                 break;
             case 1: DrawEntries(now, state); break;
@@ -212,69 +210,83 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    private void DrawHero(LotteryState state)
+    /// <summary>
+    /// The countdown as a strip (Renomaly approved overview-tight-concept.png, 2026-12-13): the big time with the date
+    /// beside it, entries and gil deposited as chips on the right, then one thin bar. The old stat tiles are gone; the
+    /// attention count only shows here when the attention card itself is hidden.
+    /// </summary>
+    private void DrawHero(LotteryState state, DateTimeOffset now)
     {
+        var ledger = plugin.Store.Entries;
+        var chips = new List<(string Text, Vector4 Color)>();
+        if (ledger.ActiveCount > 0)
+        {
+            chips.Add(($"{ledger.ActiveCount} {(ledger.ActiveCount == 1 ? "entry" : "entries")}", Theme.Muted));
+        }
+
+        if (ledger.GilHeld > 0)
+        {
+            chips.Add(($"{Gil.Short(ledger.GilHeld)} gil deposited", Theme.Muted));
+        }
+
+        var situation = Situation(now);
+        if (!DashboardLayout.IsShown(situation, DashboardSection.Attention, DashboardChoices()))
+        {
+            var count = ledger.ActionItems(now).Count + EstateAttentionCount(now);
+            if (count > 0)
+            {
+                chips.Add(($"{count} need{(count == 1 ? "s" : string.Empty)} attention", Theme.Results));
+            }
+        }
+
         AutoCard("##hero", Theme.Surface, () =>
         {
             var isEntry = state.Phase == LotteryPhase.Entry;
             var color = Theme.PhaseColor(state.Phase);
+            var style = ImGui.GetStyle();
 
             ImGui.TextColored(Theme.Muted, isEntry ? "ENTRIES CLOSE IN" : "RESULTS CLOSE IN");
+            var top = ImGui.GetCursorPosY();
             using (plugin.Fonts.Display.Push())
             {
                 ImGui.TextColored(Theme.Text, AlertMessages.Countdown(state.Remaining));
             }
 
-            ImGui.TextColored(Theme.Muted, LongLocal(state.PhaseEndsAt));
-            ImGuiHelpers.ScaledDummy(2f);
-            Widgets.ProgressLine(state.Progress, color);
+            var big = ImGui.GetItemRectSize().Y;
+            var local = TimeZoneInfo.ConvertTime(state.PhaseEndsAt, TimeZoneInfo.Local);
+            ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
+            ImGui.SetCursorPosY(top + big - ImGui.GetTextLineHeight() - (4 * ImGuiHelpers.GlobalScale));
+            ImGui.TextColored(Theme.Muted, $"{local:ddd d MMM} · {local:h:mm tt}");
+            if (chips.Count > 0)
+            {
+                var width = chips.Sum(c => Widgets.PillWidth(c.Text)) + (style.ItemSpacing.X * (chips.Count - 1));
+                if (ImGui.GetContentRegionAvail().X > width + style.ItemSpacing.X)
+                {
+                    Widgets.SameLineRight(width);
+                    ImGui.SetCursorPosY(top + ((big - ImGui.GetTextLineHeight() - (6 * ImGuiHelpers.GlobalScale)) / 2));
+                    for (var i = 0; i < chips.Count; i++)
+                    {
+                        if (i > 0)
+                        {
+                            ImGui.SameLine();
+                        }
 
-            ImGui.TextColored(Theme.Faint, isEntry ? "Entry period started" : "Results period started");
+                        Widgets.Pill(chips[i].Text, chips[i].Color);
+                    }
+                }
+            }
+
+            ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), top + big + style.ItemSpacing.Y));
+            Widgets.ProgressLine(state.Progress, color);
+            ImGui.TextColored(Theme.Faint, isEntry ? "Entry period" : "Results period");
             var elapsed = $"{state.Progress * 100:0}% elapsed";
             Widgets.SameLineRight(ImGui.CalcTextSize(elapsed).X);
             ImGui.TextColored(Theme.Faint, elapsed);
-        }, 176 * ImGuiHelpers.GlobalScale);
+        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 5f));
 
-        if (ClickLastItem("Open the schedule"))
+        if (ClickLastItem($"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}\n\nClick to open the schedule."))
         {
             Navigate(NavTarget.Open(MainTab.Schedule));
-        }
-    }
-
-    private void DrawStats(DateTimeOffset now)
-    {
-        var ledger = plugin.Store.Entries;
-        var attention = ledger.ActionItems(now);
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var width = (ImGui.GetContentRegionAvail().X - (spacing * 2)) / 3;
-        var count = attention.Count + EstateAttentionCount(now);
-        var urgent = attention.Any(a => a.IsUrgent)
-            || plugin.Store.Estates.Statuses(now).Any(s => s.IsUrgent);
-
-        Widgets.StatTile("##stat-active", width, "Active entries", ledger.ActiveCount.ToString(), Theme.Text, () => plugin.Fonts.Stat);
-        if (ClickLastItem("Open your entries in the Lottery tab"))
-        {
-            Navigate(NavTarget.Open(MainTab.Lottery));
-        }
-
-        ImGui.SameLine();
-        Widgets.StatTile("##stat-gil", width, "Gil deposited", Gil.Short(ledger.GilHeld), Theme.Text, () => plugin.Fonts.Stat);
-        if (ClickLastItem("Open your entries and refunds in the Lottery tab"))
-        {
-            Navigate(NavTarget.Open(MainTab.Lottery));
-        }
-
-        ImGui.SameLine();
-        Widgets.StatTile(
-            "##stat-attention",
-            width,
-            "Needs attention",
-            count.ToString(),
-            count == 0 ? Theme.Entry : urgent ? Theme.Danger : Theme.Results,
-            () => plugin.Fonts.Stat);
-        if (count > 0 && ClickLastItem("Show what needs attention"))
-        {
-            Navigate(new NavTarget(MainTab.Overview, AttentionKey));
         }
     }
 
