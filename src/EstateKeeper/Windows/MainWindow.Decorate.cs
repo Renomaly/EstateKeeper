@@ -21,6 +21,7 @@ internal sealed partial class MainWindow
 
     private readonly FileDialogManager fileDialog = new();
     private int decorSection;
+    private int? pendingDecorSection;
     private Guid decorProject = UnsortedProject;
     private string decorSearch = string.Empty;
     private string ownedSearch = string.Empty;
@@ -41,12 +42,15 @@ internal sealed partial class MainWindow
                 string[] labels = ["Projects###decor-projects", $"Furnishings you own · {owned.Values.Sum()}###decor-owned", "Materials###decor-materials"];
                 for (var i = 0; i < labels.Length; i++)
                 {
-                    if (ImGui.BeginTabItem(labels[i]))
+                    var flags = pendingDecorSection == i ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                    if (ImGui.BeginTabItem(labels[i], flags))
                     {
                         decorSection = i;
                         ImGui.EndTabItem();
                     }
                 }
+
+                pendingDecorSection = null;
             }
         }
 
@@ -56,6 +60,107 @@ internal sealed partial class MainWindow
             case 1: DrawOwnedFurnishings(owned); break;
             case 2: DrawAllMaterials(owned); break;
             default: DrawProjects(owned); break;
+        }
+    }
+
+    /// <summary>
+    /// Planner › Furnishings (Renomaly chose "make it a summary", 2026-12-13, concept estatekeeper/planner-furnishings-concept.png):
+    /// the Decorate projects that count towards this goal, with progress and gil left. All editing happens in Decorate.
+    /// </summary>
+    private void DrawGoalFurnishings(Budget goal)
+    {
+        var data = plugin.Store.Data;
+        var owned = FurnishingInventory.Totals(data.Furnishings);
+        var projects = data.DecorProjects.Where(p => p.GoalId == goal.Id).OrderBy(p => p.CreatedAt).ToList();
+        var loose = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).Where(w => w.GoalId == goal.Id).ToList();
+        var rows = projects.Select(p => (Id: p.Id, Name: p.Name, Subtitle: string.Empty, Project: (DecorProject?)p, Items: DecorProjects.ItemsOf(data.Wishlist, p.Id, data.DecorProjects).ToList())).ToList();
+        if (loose.Count > 0)
+        {
+            rows.Add((UnsortedProject, "Unsorted wishlist", $"{loose.Count} items for this goal", null, loose));
+        }
+
+        var total = rows.Sum(r => DecorProjects.Progress(r.Items, owned).GilLeft);
+        Widgets.Eyebrow($"Projects for this goal · {Gil.Short(total)} gil left");
+        const string open = "Open Decorate →";
+        Widgets.SameLineRight(ImGui.CalcTextSize(open).X);
+        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Accent))
+        {
+            if (ImGui.Selectable(open, false, ImGuiSelectableFlags.None, ImGui.CalcTextSize(open)))
+            {
+                OpenDecorate(null);
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+        if (rows.Count == 0)
+        {
+            Widgets.Hint("No decorating projects count towards this goal yet. Link one below, or make one in the Decorate tab.");
+        }
+
+        foreach (var row in rows)
+        {
+            var progress = DecorProjects.Progress(row.Items, owned);
+            var subtitle = row.Project is { } p ? ProjectSubtitle(p, progress) : row.Subtitle;
+            using (ImRaii.Group())
+            {
+                ImGui.TextColored(Theme.Text, row.Name);
+                ImGui.TextColored(Theme.Muted, subtitle);
+                ImGui.SetNextItemWidth(Math.Min(260 * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X));
+                Widgets.ProgressLine((float)progress.Fraction, Theme.Entry);
+            }
+
+            var left = progress.GilLeft > 0 ? $"{Gil.Short(progress.GilLeft)} left" : "Nothing left to buy";
+            var link = "Open";
+            var y = ImGui.GetItemRectMin().Y + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2);
+            Widgets.SameLineRight(ImGui.CalcTextSize(left).X + ImGui.CalcTextSize(link).X + ImGui.GetStyle().ItemSpacing.X);
+            ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, y));
+            ImGui.TextColored(Theme.Text, left);
+            ImGui.SameLine();
+            using (ImRaii.PushColor(ImGuiCol.Text, Theme.Accent))
+            {
+                if (ImGui.Selectable($"{link}##open-{row.Id}", false, ImGuiSelectableFlags.None, ImGui.CalcTextSize(link)))
+                {
+                    OpenDecorate(row.Id);
+                }
+            }
+
+            ImGui.Separator();
+        }
+
+        ImGui.TextColored(Theme.Muted, "Counted in this goal's budget");
+        var totalText = $"{total:N0} gil";
+        Widgets.SameLineRight(ImGui.CalcTextSize(totalText).X);
+        ImGui.TextColored(Theme.Text, totalText);
+
+        var unlinked = data.DecorProjects.Where(p => p.GoalId != goal.Id).ToList();
+        if (unlinked.Count > 0)
+        {
+            ImGuiHelpers.ScaledDummy(4f);
+            ImGui.SetNextItemWidth(260 * ImGuiHelpers.GlobalScale);
+            using var combo = ImRaii.Combo("##link-project", "+ Link a project to this goal");
+            if (combo)
+            {
+                foreach (var project in unlinked)
+                {
+                    if (ImGui.Selectable($"{project.Name}##link-{project.Id}"))
+                    {
+                        project.GoalId = goal.Id;
+                        DecorProjects.SyncGoals(data.DecorProjects, data.Wishlist);
+                        plugin.Store.Save();
+                    }
+                }
+            }
+        }
+    }
+
+    private void OpenDecorate(Guid? project)
+    {
+        tab = (int)Core.Dashboard.MainTab.Decorate;
+        decorSection = 0;
+        pendingDecorSection = 0;
+        if (project is { } id)
+        {
+            decorProject = id;
         }
     }
 
@@ -250,12 +355,14 @@ internal sealed partial class MainWindow
         var artisan = ArtisanLoaded();
         var priceWorld = PriceWorld();
         var pricesLabel = plugin.Prices.IsFetching ? "Fetching prices…" : "Fetch prices";
-        var width = ImGui.CalcTextSize(pricesLabel).X + ImGui.CalcTextSize("+ Add item").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
+        var width = (150 * scale) + style.ItemSpacing.X + ImGui.CalcTextSize(pricesLabel).X + ImGui.CalcTextSize("+ Add item").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
             + (artisan ? ImGui.CalcTextSize("Copy for Artisan").X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0)
             + (project is null ? 0 : ImGui.GetFrameHeight() + style.ItemSpacing.X);
         Widgets.SameLineRight(width);
         ImGui.SetCursorPosY(ImGui.GetCursorPosY() - ImGui.GetTextLineHeightWithSpacing());
 
+        DrawPriceWorldPicker(priceWorld);
+        ImGui.SameLine();
         using (ImRaii.Disabled(plugin.Prices.IsFetching || items.Count == 0 || priceWorld.Length == 0))
         {
             if (ImGui.Button(pricesLabel))
@@ -267,7 +374,7 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             Widgets.Tooltip(priceWorld.Length == 0
-                ? "Pick a price world in the Planner's Furnishings section first."
+                ? "Pick a price world first."
                 : $"Looks up the lowest market board price on {priceWorld} for every wishlist item, from Universalis. Only when you click.");
         }
 
