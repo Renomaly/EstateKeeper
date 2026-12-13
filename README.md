@@ -24,6 +24,10 @@ EstateKeeper is in a custom plugin repository, not Dalamud's official list.
 
 To try features before they reach stable, turn on **Get plugin testing builds** in the same Experimental tab, then pick the testing version of EstateKeeper in the plugin installer.
 
+## Help and bug reports
+
+Join the [Renomaly Plugins Discord](https://discord.gg/eW2m95krF) to ask questions in #help, report bugs in #bug-reports and share ideas in #suggestions.
+
 ## Features
 
 ### Dashboard and navigation
