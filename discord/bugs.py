@@ -121,9 +121,28 @@ def thread_and_forum(thread_id):
     return thread, fs[thread["parent_id"]]
 
 
+def check_permissions(me):
+    """Warns when Caretaker's roles lack what replies and tags need."""
+    member = discord("GET", f"/guilds/{GUILD}/members/{me}")
+    roles = {r["id"]: int(r["permissions"]) for r in discord("GET", f"/guilds/{GUILD}/roles")}
+    perms = roles.get(GUILD, 0)
+    for r in member.get("roles", []):
+        perms |= roles.get(r, 0)
+    if perms & (1 << 3):  # Administrator
+        print("Caretaker permissions: Administrator")
+        return
+    need = {"View Channels": 1 << 10, "Read Message History": 1 << 16, "Send Messages in Threads": 1 << 38,
+            "Manage Threads (tags)": 1 << 34}
+    missing = [n for n, b in need.items() if not perms & b]
+    print("Caretaker permissions: " + ("all needed ones" if not missing else "MISSING " + ", ".join(missing)))
+    if missing:
+        print(f"::warning::Caretaker is missing {', '.join(missing)}")
+
+
 def do_list():
     fs = forums(set(kit.BUG_FORUMS))
     me = discord("GET", "/users/@me")["id"]
+    check_permissions(me)
     threads = sorted(threads_in(fs).values(), key=lambda t: int(t["id"]))
     lines = []
     for t in threads:
