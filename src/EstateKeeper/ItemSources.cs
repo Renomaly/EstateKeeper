@@ -259,6 +259,65 @@ internal sealed class ItemSources
             : null;
     }
 
+    /// <summary>
+    /// Gets the residential aethernet shard nearest to <paramref name="target"/> in a housing district: its
+    /// HousingAethernet row, name and position on the ground plane (x, z). Positions come from the map markers, as
+    /// Lifestream reads them; subdivision shards are moved by the district's subdivision offset.
+    /// </summary>
+    public (uint Row, string Name, System.Numerics.Vector2 Position)? NearestHousingShard(uint territory, System.Numerics.Vector3 target)
+    {
+        if (!housingShards.TryGetValue(territory, out var shards))
+        {
+            housingShards[territory] = shards = ReadHousingShards(territory);
+        }
+
+        var flat = new System.Numerics.Vector2(target.X, target.Z);
+        return shards.Count == 0 ? null : shards.MinBy(s => System.Numerics.Vector2.DistanceSquared(s.Position, flat));
+    }
+
+    private readonly Dictionary<uint, List<(uint Row, string Name, System.Numerics.Vector2 Position)>> housingShards = [];
+
+    private static List<(uint Row, string Name, System.Numerics.Vector2 Position)> ReadHousingShards(uint territory)
+    {
+        var list = new List<(uint, string, System.Numerics.Vector2)>();
+        try
+        {
+            var map = Plugin.DataManager.GetExcelSheet<Map>().FirstOrDefault(m => m.TerritoryType.RowId == territory);
+            var scale = map.SizeFactor / 100f;
+            if (scale <= 0)
+            {
+                return list;
+            }
+
+            // Lifestream's subdivision offsets (ResidentialAethernet.ZoneInfo): Empyreum differs.
+            var offset = territory == 979 ? new System.Numerics.Vector2(-704f, -654f) : new System.Numerics.Vector2(-700f, -700f);
+            var shards = Plugin.DataManager.GetExcelSheet<HousingAethernet>().Where(a => a.TerritoryType.RowId == territory).OrderBy(a => a.Order).ToList();
+            var markers = Plugin.DataManager.GetSubrowExcelSheet<MapMarker>().SelectMany(r => r).Where(m => m.DataType == 4).ToList();
+            foreach (var shard in shards)
+            {
+                var marker = markers.FirstOrDefault(m => m.DataKey.RowId == shard.PlaceName.RowId);
+                if (marker.DataKey.RowId == 0)
+                {
+                    continue;
+                }
+
+                var position = new System.Numerics.Vector2((marker.X - 1024f) / scale, (marker.Y - 1024f) / scale);
+                if (shard.Order >= shards.Count / 2)
+                {
+                    position += offset;
+                }
+
+                list.Add((shard.RowId, shard.PlaceName.ValueNullable?.Name.ToString() ?? string.Empty, position));
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Couldn't read the housing aethernet shards.");
+        }
+
+        return list;
+    }
+
     private static Dictionary<uint, List<Vendor>> BuildVendors()
     {
         var byShop = new Dictionary<uint, List<Vendor>>();
