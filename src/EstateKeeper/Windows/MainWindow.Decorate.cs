@@ -1592,11 +1592,6 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (item.ItemId != 0 && ImGui.MenuItem("Open on Universalis"))
-        {
-            Dalamud.Utility.Util.OpenLink($"https://universalis.app/market/{item.ItemId}");
-        }
-
         ImGui.Separator();
         using (ImRaii.PushColor(ImGuiCol.Text, Theme.Danger))
         {
