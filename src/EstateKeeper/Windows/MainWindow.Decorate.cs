@@ -490,7 +490,7 @@ internal sealed partial class MainWindow
         Widgets.Eyebrow("Shopping run");
         ImGui.TextColored(Theme.Text, "Buy everything");
         var canStart = plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0 || (plan.Unpriced.Count > 0 && region.Length > 0);
-        var startLabel = run.Running ? "Stop" : shoppingStartPending ? "Fetching prices…" : $"Start shopping run · {Gil.Short(plan.Total)} gil";
+        var startLabel = run.Running ? "Stop" : shoppingStartPending ? "Fetching prices" : $"Start shopping run · {Gil.Short(plan.Total)} gil";
         var exportLabel = "Export list";
         Widgets.SameLineRight(ImGui.CalcTextSize(startLabel).X + ImGui.CalcTextSize(exportLabel).X + (style.FramePadding.X * 4) + style.ItemSpacing.X);
         using (ImRaii.Disabled(nothing))
@@ -721,11 +721,14 @@ internal sealed partial class MainWindow
         var style = ImGui.GetStyle();
         var artisan = ArtisanLoaded();
         var priceWorld = PriceWorld();
-        var pricesLabel = plugin.Prices.IsFetching ? "Fetching prices…" : $"{priceWorld} prices";
+        // Only the button that was clicked says it's busy (Renomaly, 2026-12-13); the ### keeps each button's id.
+        var pricesText = plugin.Prices.IsFetching && !plugin.Prices.FetchingRegion ? "Fetching prices" : $"{priceWorld} prices";
+        var pricesLabel = pricesText + "###world-prices";
         var dataCentre = priceWorld.Length > 0 ? plugin.Worlds.RegionOf(priceWorld) ?? string.Empty : string.Empty;
-        var dcLabel = $"Cheapest in {dataCentre.Replace('-', ' ')}";
-        var width = (150 * scale) + style.ItemSpacing.X + ImGui.CalcTextSize(pricesLabel).X
-            + (dataCentre.Length > 0 ? ImGui.CalcTextSize(dcLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0) + ImGui.CalcTextSize("+ Add item").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
+        var dcText = plugin.Prices.IsFetching && plugin.Prices.FetchingRegion ? "Fetching cheapest prices" : $"Cheapest in {dataCentre.Replace('-', ' ')}";
+        var dcLabel = dcText + "###region-prices";
+        var width = (150 * scale) + style.ItemSpacing.X + ImGui.CalcTextSize(pricesText).X
+            + (dataCentre.Length > 0 ? ImGui.CalcTextSize(dcText).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0) + ImGui.CalcTextSize("+ Add item").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
             + (artisan ? ImGui.CalcTextSize("Copy for Artisan").X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0)
             + (project is null ? 0 : ImGui.GetFrameHeight() + style.ItemSpacing.X);
         // Beside the title when there's room; on narrow windows, on their own lines below it so none fall off the edge
@@ -749,7 +752,7 @@ internal sealed partial class MainWindow
         float ButtonWidth(string label) => ImGui.CalcTextSize(label).X + (style.FramePadding.X * 2);
 
         DrawPriceWorldPicker(priceWorld);
-        Next(ButtonWidth(pricesLabel));
+        Next(ButtonWidth(pricesText));
         using (ImRaii.Disabled(plugin.Prices.IsFetching || items.Count == 0 || priceWorld.Length == 0))
         {
             if (ImGui.Button(pricesLabel))
@@ -767,7 +770,7 @@ internal sealed partial class MainWindow
 
         if (dataCentre.Length > 0)
         {
-            Next(ButtonWidth(dcLabel));
+            Next(ButtonWidth(dcText));
             using (ImRaii.Disabled(plugin.Prices.IsFetching || items.Count == 0))
             {
                 if (ImGui.Button(dcLabel))
@@ -1026,6 +1029,7 @@ internal sealed partial class MainWindow
         if (item.EstimatedPrice > 0)
         {
             RightAlign($"{item.EstimatedPrice:N0}", Theme.Text);
+            UniversalisLink(item);
             if (item.PriceWorld is { Length: > 0 } world)
             {
                 if (item.PriceDataCentre is { Length: > 0 } dc)
@@ -1112,11 +1116,13 @@ internal sealed partial class MainWindow
             if (plugin.Furniture.IsMarketable(item.ItemId) && item.EstimatedPrice > 0 && item.PriceWorld is not null)
             {
                 Chip($"Market {Gil.Short(item.EstimatedPrice)}", Theme.Caution);
+                UniversalisLink(item);
             }
 
             if (!any)
             {
                 Chip(plugin.Furniture.IsMarketable(item.ItemId) ? "Market board" : "Other source", Theme.Muted);
+                UniversalisLink(item);
             }
         }
 
@@ -1181,6 +1187,26 @@ internal sealed partial class MainWindow
             }
 
             ImGui.EndPopup();
+        }
+    }
+
+    /// <summary>Makes the item just drawn open its Universalis page on click (Renomaly, 2026-12-13: the link was missed).</summary>
+    private void UniversalisLink(WishlistItem item)
+    {
+        if (item.ItemId == 0 || !plugin.Furniture.IsMarketable(item.ItemId))
+        {
+            return;
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip("Open on Universalis");
+        }
+
+        if (ImGui.IsItemClicked())
+        {
+            Dalamud.Utility.Util.OpenLink($"https://universalis.app/market/{item.ItemId}");
         }
     }
 

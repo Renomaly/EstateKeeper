@@ -24,6 +24,9 @@ internal sealed class PriceService : IDisposable
 
     public bool IsFetching { get; private set; }
 
+    /// <summary>Gets a value indicating whether the fetch going on is "Cheapest in" a whole region, not one world.</summary>
+    public bool FetchingRegion { get; private set; }
+
     public string? Status { get; private set; }
 
     /// <summary>
@@ -39,6 +42,7 @@ internal sealed class PriceService : IDisposable
         }
 
         IsFetching = true;
+        FetchingRegion = false;
         Status = null;
         _ = Task.Run(async () =>
         {
@@ -90,6 +94,7 @@ internal sealed class PriceService : IDisposable
         }
 
         IsFetching = true;
+        FetchingRegion = true;
         Status = null;
         _ = Task.Run(async () =>
         {
