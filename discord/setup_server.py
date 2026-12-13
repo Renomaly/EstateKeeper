@@ -26,6 +26,7 @@ P = {
     "MANAGE_CHANNELS": 1 << 4, "MANAGE_ROLES": 1 << 28, "USE_APPLICATION_COMMANDS": 1 << 31,
     "MANAGE_THREADS": 1 << 34, "CREATE_PUBLIC_THREADS": 1 << 35,
     "CREATE_PRIVATE_THREADS": 1 << 36, "SEND_MESSAGES_IN_THREADS": 1 << 38,
+    "PIN_MESSAGES": 1 << 51,
 }
 TYPES = {"text": 0, "category": 4, "announcement": 5, "forum": 15}
 
@@ -165,7 +166,7 @@ def main():
     view, send = P["VIEW_CHANNEL"], P["SEND_MESSAGES"] | P["SEND_MESSAGES_IN_THREADS"]
     bot_ow = {"id": me["id"], "type": 1,
               "allow": str(view | P["SEND_MESSAGES"] | P["READ_MESSAGE_HISTORY"]
-                           | (P["MANAGE_MESSAGES"] & bot_perms)), "deny": "0"}
+                           | ((P["MANAGE_MESSAGES"] | P["PIN_MESSAGES"]) & bot_perms)), "deny": "0"}
 
     def overwrites(access):
         if access == "readonly":
@@ -242,29 +243,34 @@ def main():
         content = linked(text)
         first = content.splitlines()[0]
         history = call("GET", f"/channels/{ch['id']}/messages?limit=50") or []
-        if any(m["author"]["id"] == me["id"] and m["content"].splitlines()[:1] == [first]
-               for m in history):
+        msg = next((m for m in history if m["author"]["id"] == me["id"]
+                    and m["content"].splitlines()[:1] == [first]), None)
+        if msg:
             say(f"Post in #{name} ({first[:40]}): already there")
+        else:
+            msg = call("POST", f"/channels/{ch['id']}/messages",
+                       {"content": content, "allowed_mentions": {"parse": []}})
+            say(f"Post in #{name} ({first[:40]}): posted")
+            if ch["type"] == 5:
+                try:
+                    call("POST", f"/channels/{ch['id']}/messages/{msg['id']}/crosspost")
+                except RuntimeError:
+                    pass
+        if msg.get("pinned"):
             continue
-        msg = call("POST", f"/channels/{ch['id']}/messages",
-                   {"content": content, "allowed_mentions": {"parse": []}})
-        say(f"Post in #{name} ({first[:40]}): posted")
-        pinned = False
+        err = None
         for path in (f"/channels/{ch['id']}/messages/pins/{msg['id']}",
                      f"/channels/{ch['id']}/pins/{msg['id']}"):
             try:
                 call("PUT", path)
-                pinned = True
+                err = None
+                say(f"Pinned the post in #{name}")
                 break
-            except RuntimeError:
-                pass
-        if not pinned:
-            todo.append(f"Pin the post in #{name} (right-click > Pin Message).")
-        if ch["type"] == 5:
-            try:
-                call("POST", f"/channels/{ch['id']}/messages/{msg['id']}/crosspost")
-            except RuntimeError:
-                pass
+            except RuntimeError as e:
+                err = e
+        if err:
+            print(f"Pin failed: {err}")
+            todo.append(f"Pin the post in #{name}, or give Caretaker Pin Messages and run again.")
 
     say("")
     say("Channel IDs:")
