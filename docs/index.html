@@ -187,7 +187,7 @@ h1 { font-size: 50px; }
 .chapter-head .num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; font-weight: 800; color: #141626; background: var(--c); margin-bottom: 14px; }
 .chapter-head h3 { font-size: 24px; margin: 0 0 8px; line-height: 1.25; }
 .chapter-head p { color: var(--muted); margin: 0; }
-.chapter.find { --c: #9aa4ff; } .chapter.win { --c: #f3c969; } .chapter.keep { --c: #3ddc97; }
+.chapter.find { --c: #9aa4ff; } .chapter.win { --c: #f3c969; } .chapter.keep { --c: #3ddc97; } .chapter.visit { --c: #f29bc0; }
 .items { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .item { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 12px; padding: 16px 18px; }
 .item h4 { margin: 0 0 6px; font-size: 16px; }
@@ -276,8 +276,7 @@ h1 { font-size: 50px; }
         <div class="item"><h4>Plot watchlist</h4><p>Keep an eye on the plots you want, open or not, marked Favourite, Would like or Backup, with optional alerts when a watched plot opens or its competition changes.</p></div>
         <div class="item"><h4>Live entry counts from PaissaHouse</h4><p>Every open plot shows its lottery entries and when they were scanned, such as "140 entries, 25m ago", read live from PaissaDB.</p></div>
         <div class="item"><h4>Compare plots</h4><p>Put up to three watched plots side by side, with the best chance, fewest entries and lowest price marked.</p></div>
-        <div class="item"><h4>Plot notes, checklist and photos</h4><p>Rate watched plots, write notes, tick your own viewing checklist with must-haves, and attach screenshots you take at the plot. Your notes stay even if you stop watching.</p></div>
-        <div class="item"><h4>Map and travel</h4><p>Show any plot on the game map with a flag, or travel straight to it with Lifestream. Click an address anywhere to copy it.</p></div>
+        <div class="item wide"><h4>Plot notes, checklist and photos</h4><p>Rate watched plots, write notes, tick your own viewing checklist with must-haves, and attach screenshots you take at the plot. Your notes stay even if you stop watching.</p></div>
       </div>
     </div>
     <div class="chapter win">
@@ -291,11 +290,18 @@ h1 { font-size: 50px; }
       </div>
     </div>
     <div class="chapter keep">
-      <div class="chapter-head"><span class="num">3</span><h3>Keep your home</h3><p>Look after the homes you own, and the friends' homes you visit.</p></div>
+      <div class="chapter-head"><span class="num">3</span><h3>Keep your home</h3><p>Look after the homes you own, so you never lose one.</p></div>
       <div class="items">
         <div class="item"><h4>Demolition and upkeep reminders</h4><p>Tracks the houses, apartments and private chambers your characters own, and warns you at 30, 40 and 44 days without a visit so you never lose your home.</p></div>
-        <div class="item"><h4>Address Book and visitor alerts</h4><p>Save friends' and FC houses from the Friend List or a placard and travel to the door. Hear a doorbell when someone visits your home, and keep notes on each of your homes.</p></div>
+        <div class="item"><h4>Visitor alerts and home notes</h4><p>Hear a doorbell when someone arrives at your home and a soft chime when they leave, optionally with who it was, and keep your own notes on each of your homes.</p></div>
         <div class="item wide"><h4>Alerts with their own sounds</h4><p>Alerts arrive as cards in the corner of your choice, with buttons to open the plot, show it on the map, travel or remind you later. Each kind of alert has its own EstateKeeper sound, heard even with the game muted.</p></div>
+      </div>
+    </div>
+    <div class="chapter visit">
+      <div class="chapter-head"><span class="num">4</span><h3>Visit friends and venues</h3><p>Keep the houses you go back to in one place, and get there in a click.</p></div>
+      <div class="items">
+        <div class="item"><h4>Address Book</h4><p>Save friends' houses and FC houses from the Friend List right-click menu, bookmark venues from their placard, and find your own FC house already listed. A floating button opens it from anywhere.</p></div>
+        <div class="item"><h4>Map and travel</h4><p>Show any plot on the game map with a flag, or travel straight to a plot or a saved house with Lifestream. Click an address anywhere to copy it.</p></div>
       </div>
     </div>
   </div>
