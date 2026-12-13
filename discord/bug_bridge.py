@@ -146,6 +146,14 @@ def forum_threads(forums):
     return threads
 
 
+def latest_stable():
+    """When the newest stable release (not the rolling testing prerelease) was published, or None."""
+    releases = github("GET", f"/repos/{REPO}/releases?per_page=20") or []
+    dates = [r["published_at"] for r in releases
+             if not r.get("prerelease") and not r.get("draft") and r.get("published_at")]
+    return max(dates) if dates else None
+
+
 def set_status(thread, forums, status):
     """Swaps the post's status tag (New, Confirmed, Fixed...) for another, keeping any other tags."""
     forum = forums.get(thread.get("parent_id"))
@@ -194,6 +202,7 @@ def main():
     ensure_labels()
     issues = linked_issues()
     forums = bug_forums()
+    stable_at = latest_stable()
     threads = forum_threads(forums)
     created = relayed_in = relayed_out = retagged = 0
     content_warned = False
@@ -277,6 +286,21 @@ def main():
             if done:  # otherwise try again next run
                 state["closed"] = is_closed
                 changed = True
+
+        # A stable release published after a fix was closed carries it: Fixed in testing -> Fixed in stable.
+        if (is_closed and state.get("closed") and not state.get("stable") and stable_at
+                and issue.get("state_reason") != "not_planned" and issue.get("closed_at")
+                and issue["closed_at"] < stable_at):
+            thread = threads.get(tid) or discord("GET", f"/channels/{tid}", ok=(404, 403))
+            forum = forums.get((thread or {}).get("parent_id"))
+            if not thread or not forum or forum["fixed"] != "Fixed in testing":
+                state["stable"] = True
+                changed = True
+            elif set_status(thread, forums, "Fixed in stable"):
+                state["stable"] = True
+                changed = True
+                retagged += 1
+                print(f"Issue #{issue['number']}: tagged Fixed in stable on Discord")
 
         if changed:
             write_state(issue, state)
