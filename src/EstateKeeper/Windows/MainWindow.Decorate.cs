@@ -947,9 +947,116 @@ internal sealed partial class MainWindow
         }
     }
 
+    private static readonly string[] DecorGroupNames = ["None", "Cheapest world", "Data centre", "Where to get it"];
+    private static readonly string[] DecorSortNames = ["Name", "Price", "Cost to finish"];
+
+    /// <summary>Gets what's left to spend on an item: market price, else merchant price, times how many are still needed; null with no gil price.</summary>
+    private long? CostToFinish(WishlistItem item, int left)
+    {
+        var price = item.EstimatedPrice > 0 ? item.EstimatedPrice : item.ItemId != 0 ? plugin.Sources.GilPrice(item.ItemId) ?? 0 : 0;
+        return price > 0 ? price * left : null;
+    }
+
+    /// <summary>Gets an item's group and the group's order (Renomaly approved decorate-group-concept.png, 2026-12-13).</summary>
+    private (string Key, string Title, int Order) DecorGroup(WishlistItem item, int left, int groupBy)
+    {
+        if (left == 0)
+        {
+            return ("done", "Done", 3);
+        }
+
+        var market = item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } && plugin.Furniture.IsMarketable(item.ItemId);
+        switch (groupBy)
+        {
+            case 1 when market:
+                return ($"w:{item.PriceWorld}", item.PriceWorld!, 0);
+            case 2 when market:
+                var dc = plugin.Worlds.DataCenterOf(item.PriceWorld!);
+                return ($"d:{dc}", dc.Length > 0 ? dc : "Unknown data centre", 0);
+            case 1:
+            case 2:
+                return ("other", "Merchants and other sources", 2);
+            case 3:
+                if (item.ItemId != 0 && plugin.Sources.GilPrice(item.ItemId) is not null)
+                {
+                    return ("merchant", "Merchants", 0);
+                }
+
+                if (market)
+                {
+                    return ("market", "Market board", 0);
+                }
+
+                if (item.ItemId != 0 && plugin.Sources.Recipe(item.ItemId) is not null)
+                {
+                    return ("craft", "Crafted", 1);
+                }
+
+                return ("other", "Other sources", 2);
+            default:
+                return ("all", string.Empty, 0);
+        }
+    }
+
     private void DrawProjectItems(List<WishlistItem> items, Dictionary<uint, int> owned)
     {
         var font = ImGui.GetFontSize();
+        var config = plugin.Configuration;
+
+        // Group by and Sort by, remembered.
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Group by");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
+        var groupBy = Math.Clamp(config.DecorGroupBy, 0, DecorGroupNames.Length - 1);
+        using (var combo = ImRaii.Combo("##decor-group", DecorGroupNames[groupBy]))
+        {
+            if (combo)
+            {
+                for (var i = 0; i < DecorGroupNames.Length; i++)
+                {
+                    if (ImGui.Selectable(DecorGroupNames[i], i == groupBy))
+                    {
+                        groupBy = config.DecorGroupBy = i;
+                        plugin.SaveConfiguration();
+                    }
+                }
+            }
+        }
+
+        ImGui.SameLine(0, 18 * ImGuiHelpers.GlobalScale);
+        ImGui.TextColored(Theme.Muted, "Sort by");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(140 * ImGuiHelpers.GlobalScale);
+        var sortBy = Math.Clamp(config.DecorSortBy, 0, DecorSortNames.Length - 1);
+        using (var combo = ImRaii.Combo("##decor-sort", DecorSortNames[sortBy]))
+        {
+            if (combo)
+            {
+                for (var i = 0; i < DecorSortNames.Length; i++)
+                {
+                    if (ImGui.Selectable(DecorSortNames[i], i == sortBy))
+                    {
+                        sortBy = config.DecorSortBy = i;
+                        plugin.SaveConfiguration();
+                    }
+                }
+            }
+        }
+
+        var rows = items.Select(i =>
+        {
+            var left = DecorProjects.Left(i, owned);
+            return (Item: i, Left: left, Cost: CostToFinish(i, left), Group: DecorGroup(i, left, groupBy));
+        }).ToList();
+        var groups = rows
+            .GroupBy(r => r.Group.Key)
+            .Select(g => (Title: g.First().Group.Title, Order: g.First().Group.Order, Total: g.Sum(r => r.Cost ?? 0), Rows: g.ToList()))
+            .OrderBy(g => g.Order)
+            .ThenByDescending(g => g.Total)
+            .ThenBy(g => g.Title, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
         var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX;
         WishlistItem? remove = null;
         using (var table = ImRaii.Table("##decor-items", 6, flags))
@@ -962,11 +1069,11 @@ internal sealed partial class MainWindow
             ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.1f);
             ImGui.TableSetupColumn("Have", ImGuiTableColumnFlags.WidthFixed, font * 3.4f);
             ImGui.TableSetupColumn("Where to get it", ImGuiTableColumnFlags.WidthStretch, 1.5f);
-            ImGui.TableSetupColumn("Price", ImGuiTableColumnFlags.WidthFixed, font * 5f);
-            ImGui.TableSetupColumn("Left", ImGuiTableColumnFlags.WidthFixed, font * 5f);
+            ImGui.TableSetupColumn("Price each", ImGuiTableColumnFlags.WidthFixed, font * 5.2f);
+            ImGui.TableSetupColumn("Cost to finish", ImGuiTableColumnFlags.WidthFixed, font * 6f);
             ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
             ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
-            string[] titles = ["Item", "Have", "Where to get it", "Price", "Left", string.Empty];
+            string[] titles = ["Item", "Have", "Where to get it", "Price each", "Cost to finish", string.Empty];
             for (var i = 0; i < titles.Length; i++)
             {
                 ImGui.TableNextColumn();
@@ -980,12 +1087,43 @@ internal sealed partial class MainWindow
                 }
             }
 
-            foreach (var item in items.OrderBy(i => DecorProjects.Left(i, owned) == 0).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase))
+            foreach (var group in groups)
             {
-                ImGui.TableNextRow();
-                if (DrawProjectItem(item, owned))
+                if (group.Title.Length > 0)
                 {
-                    remove = item;
+                    ImGui.TableNextRow();
+                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(Theme.Surface2));
+                    ImGui.TableNextColumn();
+                    ImGui.TextColored(Theme.Text, group.Title);
+                    var parts = new List<string>();
+                    if (groupBy == 1 && group.Rows[0].Group.Key.StartsWith("w:", StringComparison.Ordinal))
+                    {
+                        parts.Add(plugin.Worlds.DataCenterOf(group.Title));
+                    }
+
+                    parts.Add($"{group.Rows.Count} item{(group.Rows.Count == 1 ? string.Empty : "s")}");
+                    if (group.Total > 0)
+                    {
+                        parts.Add($"{group.Total:N0} gil");
+                    }
+
+                    ImGui.SameLine(0, 0);
+                    ImGui.TextColored(Theme.Muted, " · " + string.Join(" · ", parts.Where(p => p.Length > 0)));
+                }
+
+                IEnumerable<(WishlistItem Item, int Left, long? Cost, (string Key, string Title, int Order) Group)> sorted = sortBy switch
+                {
+                    1 => group.Rows.OrderByDescending(r => r.Item.EstimatedPrice > 0 ? r.Item.EstimatedPrice : r.Item.ItemId != 0 ? plugin.Sources.GilPrice(r.Item.ItemId) ?? 0 : 0),
+                    2 => group.Rows.OrderByDescending(r => r.Cost ?? 0),
+                    _ => group.Rows.OrderBy(r => r.Item.Name, StringComparer.OrdinalIgnoreCase),
+                };
+                foreach (var row in sorted.OrderBy(r => r.Left == 0))
+                {
+                    ImGui.TableNextRow();
+                    if (DrawProjectItem(row.Item, owned))
+                    {
+                        remove = row.Item;
+                    }
                 }
             }
         }
@@ -1052,8 +1190,18 @@ internal sealed partial class MainWindow
             RightAlign("—", Theme.Faint);
         }
 
+        // Cost to finish: always gil, with the count underneath (Renomaly approved the mock-up, 2026-12-13).
         ImGui.TableNextColumn();
-        RightAlign(left == 0 ? "—" : item.EstimatedPrice > 0 ? $"{left * item.EstimatedPrice:N0}" : $"{left} to get", left == 0 ? Theme.Faint : Theme.Text);
+        if (left == 0)
+        {
+            RightAlign("Done", Theme.Entry);
+        }
+        else
+        {
+            var cost = CostToFinish(item, left);
+            RightAlign(cost is { } gil ? $"{gil:N0}" : "No gil price", cost is null ? Theme.Results : Theme.Text);
+            RightAlign($"{left} to get", Theme.Faint);
+        }
 
         ImGui.TableNextColumn();
         var removed = false;
