@@ -27,7 +27,7 @@
   "applicationCategory": "GameApplication",
   "applicationSubCategory": "Dalamud plugin",
   "operatingSystem": "Windows",
-  "description": "A Dalamud plugin for Final Fantasy XIV that manages housing ownership and the housing lottery: plot watchlist, live entry counts from PaissaDB, estimated win chances, lottery deadlines and reminders, lottery record per character, and demolition reminders.",
+  "description": "A Dalamud plugin for Final Fantasy XIV that manages housing ownership and the housing lottery: plot watchlist, live entry counts from PaissaDB, estimated win chances, lottery deadlines and reminders, lottery record per character with automatic entry and result recording, plot notes and photos, an Address Book of friends' houses, visitor alerts, and demolition reminders.",
   "url": "https://renomaly.github.io/EstateKeeper/",
   "downloadUrl": "https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/pluginmaster.json",
   "codeRepository": "https://github.com/Renomaly/EstateKeeper",
@@ -211,6 +211,16 @@ footer p { margin: 6px 0; }
     <p class="section-lead"><strong>EstateKeeper never updates PaissaDB.</strong> It reads placards and wards for you only, and never uploads anything. It just downloads the public plot list. Entry counts come from players using the separate PaissaHouse plugin, so install that if you want to help keep them up to date.</p>
     <div class="grid">
       <div class="card">
+        <span class="tag">Overview</span>
+        <h3>Everything at a glance</h3>
+        <p>The Overview answers three questions: what needs your attention, how close you are to your housing goals, and the best opportunity for you right now. A quick setup on first use tailors it to whether you're house hunting, own a home or run a Free Company house.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Plots</span>
+        <h3>Browse open plots your way</h3>
+        <p>Pick Table, Cards or Split view, filter by district, size and who can buy, and use one-click presets such as Best winning odds or Large FC houses. Switch between This cycle and Next cycle in one click.</p>
+      </div>
+      <div class="card">
         <span class="tag">Plots</span>
         <h3>Plot watchlist</h3>
         <p>Keep an eye on the plots you want, open or not, marked Favourite, Would like or Backup, with optional alerts when a watched plot opens or its competition changes.</p>
@@ -231,6 +241,11 @@ footer p { margin: 6px 0; }
         <p>Put up to three watched plots side by side, with the best chance, fewest entries and lowest price marked.</p>
       </div>
       <div class="card">
+        <span class="tag">In game</span>
+        <h3>Map and travel</h3>
+        <p>Show any plot on the game map with a flag, or travel straight to it with Lifestream. Click an address anywhere to copy it.</p>
+      </div>
+      <div class="card">
         <span class="tag">Lottery</span>
         <h3>Lottery deadlines and reminders</h3>
         <p>A countdown and full schedule of the 9-day lottery cycle, with alerts before entries and results close, and reminders for the claim deadline and refund window.</p>
@@ -239,6 +254,11 @@ footer p { margin: 6px 0; }
         <span class="tag">Lottery</span>
         <h3>Lottery record per character</h3>
         <p>Entries record themselves when the game confirms them, and losses and refunds are marked when you check the placard. Claims are tracked on every character. See your wins, losses, win rate and a breakdown per character.</p>
+      </div>
+      <div class="card">
+        <span class="tag">Alerts</span>
+        <h3>Alerts with their own sounds</h3>
+        <p>Alerts arrive as cards in the corner of your choice, with buttons to open the plot, show it on the map, travel or remind you later. Each kind of alert has its own EstateKeeper sound, heard even with the game muted.</p>
       </div>
       <div class="card">
         <span class="tag">In game</span>
@@ -263,7 +283,7 @@ footer p { margin: 6px 0; }
       <div class="card">
         <span class="tag">Planner</span>
         <h3>Housing goals and budget</h3>
-        <p>Plan a housing goal with a gil budget read from your characters and retainers, a furnishing wishlist with market prices, an entry strategy and relocation costs.</p>
+        <p>Plan a housing goal with a gil budget read from your characters and retainers, a furnishing wishlist with market prices and relocation costs. The entry planner suggests which plot each of your characters should enter for the best chance that at least one wins.</p>
       </div>
     </div>
   </div>
