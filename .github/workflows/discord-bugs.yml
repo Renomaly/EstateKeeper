@@ -1,0 +1,53 @@
+name: Discord bugs
+
+# Caretaker reads the Discord bug forums for triage, or posts one approved reply.
+# Run by hand only. Doesn't build or publish anything.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'list, reply, tag or stable'
+        required: true
+        default: list
+        type: choice
+        options: [list, reply, tag, stable]
+      thread:
+        description: 'Post ID (reply and tag)'
+        required: false
+        default: ''
+      message:
+        description: 'Approved reply text (reply)'
+        required: false
+        default: ''
+      tag:
+        description: 'Status tag to set, e.g. Confirmed, Fixed in testing, Fixed (optional)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-bugs
+  cancel-in-progress: false
+
+jobs:
+  bugs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: discord
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Caretaker
+        working-directory: discord
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          ACTION: ${{ inputs.action }}
+          THREAD: ${{ inputs.thread }}
+          MESSAGE: ${{ inputs.message }}
+          TAG: ${{ inputs.tag }}
+        run: python bugs.py

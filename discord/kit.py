@@ -7,8 +7,8 @@ channel links when posted.
 GUILD_ID = "1581548127507456152"
 BUG_FORUM_ID = "1581567629238468669"  # #bug-reports, made by setup_server.py
 
-# Bug forums the bridge watches: the tag it sets when the issue is closed as fixed, and the
-# extra GitHub label for the forum's issues.
+# Bug forums Caretaker reads for triage: the tag a fix gets there, and a label (unused since
+# GitHub issues were dropped, 2026-12-13).
 BUG_FORUMS = {
     "bug-reports": {"fixed": "Fixed in testing", "label": None},
     "testing-bug-reports": {"fixed": "Fixed", "label": "testing"},
@@ -75,8 +75,7 @@ CATEGORIES = [
          "topic": "Bugs in the stable version, one per post, tagged New. Search first in case it's "
                   "already reported. Include: EstateKeeper version (from /xlplugins), what you did, "
                   "what you expected, what happened, and any red EstateKeeper lines from /xllog. "
-                  "Reports are copied to EstateKeeper's public GitHub issues (without your Discord "
-                  "name), the developer replies here, and the tag changes when it's fixed."},
+                  "The developer replies here, and the tag changes when it's fixed."},
         {"name": "suggestions", "type": "forum", "access": "public",
          "tags": ["New", "Under consideration", "Planned", "Done", "Not planned"],
          "topic": "One idea per post. Say what you'd like EstateKeeper to do and why it would help "
@@ -90,9 +89,8 @@ CATEGORIES = [
          "tags": ["New", "Confirmed", "Fixed", "Can't reproduce"],
          "topic": "Bugs in testing builds, one per post, tagged New. Include the testing version "
                   "(from /xlplugins), what you did, what you expected, what happened, and any red "
-                  "EstateKeeper lines from /xllog. Reports are copied to EstateKeeper's public GitHub "
-                  "issues (without your Discord name), the developer replies here, and the tag "
-                  "changes to Fixed when a testing build has the fix."},
+                  "EstateKeeper lines from /xllog. The developer replies here, and the tag changes "
+                  "to Fixed when a testing build has the fix."},
         {"name": "testing-feedback", "type": "text", "access": "testers",
          "topic": "Feedback on EstateKeeper testing builds before they reach stable."},
     ]},
