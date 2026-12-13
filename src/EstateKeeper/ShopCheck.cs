@@ -56,9 +56,9 @@ internal static unsafe class ShopCheck
         var config = plugin.Configuration;
         if (parts.Length == 2 && parts[0].Equals("mode", StringComparison.OrdinalIgnoreCase))
         {
-            config.ShopLookupById = parts[1].Equals("id", StringComparison.OrdinalIgnoreCase);
+            config.ShopLookupByName = parts[1].Equals("name", StringComparison.OrdinalIgnoreCase);
             plugin.SaveConfiguration();
-            Plugin.ChatGui.Print($"Shopping run now finds shop lines by {(config.ShopLookupById ? "item id" : "name")}.", "EstateKeeper");
+            Plugin.ChatGui.Print($"Shopping run now finds shop lines by {(config.ShopLookupByName ? "name" : "item id")}.", "EstateKeeper");
             return;
         }
 
@@ -91,7 +91,7 @@ internal static unsafe class ShopCheck
     private static void Collect(Plugin plugin, List<string> lines)
     {
         var config = plugin.Configuration;
-        lines.Add($"settings: shop lines by {(config.ShopLookupById ? "id" : "name")}, {config.ShopCallbackArgs} callback values, cap {config.ShoppingPriceCap}%, keep {config.ShoppingMinGil:N0} gil");
+        lines.Add($"settings: shop lines by {(config.ShopLookupByName ? "name" : "id")}, {config.ShopCallbackArgs} callback values, cap {config.ShoppingPriceCap}%, keep {config.ShoppingMinGil:N0} gil");
         var inventory = InventoryManager.Instance();
         lines.Add($"gil {inventory->GetGil():N0}, empty bag slots {inventory->GetEmptySlotsInBag()}");
 
@@ -165,7 +165,7 @@ internal static unsafe class ShopCheck
             var value = addon->AtkValues[i];
             if (value.Type is AtkValueType.String or AtkValueType.ManagedString or AtkValueType.ConstString && value.String.ToString() is { Length: > 0 } text)
             {
-                texts.Add($"{i}={Clean(text)}");
+                texts.Add($"{i}={ShoppingRun.Plain(value)}");
             }
         }
 
@@ -207,6 +207,7 @@ internal static unsafe class ShopCheck
             .Select(o => (Object: o, Distance: Vector3.Distance(me.Position, o.Position)))
             .Where(x => x.Distance < 30)
             .OrderBy(x => x.Distance)
+            .DistinctBy(x => (x.Object.BaseId, x.Object.ObjectKind))
             .Take(20);
         foreach (var (obj, distance) in near)
         {

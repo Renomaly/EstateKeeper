@@ -650,7 +650,21 @@ internal sealed unsafe class ShoppingRun
     }
 
     private static string? Text(AtkValue value) =>
-        value.Type is AtkValueType.String or AtkValueType.ManagedString or AtkValueType.String8 ? Clean(value.String.ToString()) : null;
+        value.Type is AtkValueType.String or AtkValueType.ManagedString or AtkValueType.ConstString ? Plain(value) : null;
+
+    /// <summary>
+    /// Reads a string value as plain text. Shop and menu strings carry SeString payloads (item links, colours) that
+    /// showed as "H%I&amp;Riviera ChairIH" when read as raw bytes (Renomaly's shop check, 2026-12-14).
+    /// </summary>
+    internal static string Plain(AtkValue value)
+    {
+        if (value.String.Value == null)
+        {
+            return string.Empty;
+        }
+
+        return Clean(Dalamud.Memory.MemoryHelper.ReadSeStringNullTerminated((nint)value.String.Value).TextValue);
+    }
 
     private long Elapsed => Environment.TickCount64 - stepStarted;
 
@@ -1198,12 +1212,15 @@ internal sealed unsafe class ShoppingRun
             Plugin.Log.Information($"{Tag} shop values: {string.Join(" | ", logged)}");
         }
 
-        if (plugin.Configuration.ShopLookupById)
+        if (!plugin.Configuration.ShopLookupByName)
         {
             // ECommons' AddonMaster.Shop reads the line count at value 2 and item ids from value 441 on.
             var index = ShopCheck.ShopLineById(shop, itemId);
             Plugin.Log.Information($"{Tag} shop line by id for {itemId}: {index}");
-            return index;
+            if (index >= 0)
+            {
+                return index;
+            }
         }
 
         var shopNames = plugin.Sources.ShopLines(shopId).Select(l => Clean(l.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
