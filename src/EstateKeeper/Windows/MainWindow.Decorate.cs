@@ -27,6 +27,7 @@ internal sealed partial class MainWindow
     private string decorSearch = string.Empty;
     private string ownedSearch = string.Empty;
     private bool decorAdding;
+    private Guid? deleteProject;
     private ShoppingRoute<ShoppingRun.Merchant>? shoppingRoute;
     private Guid? shoppingRouteFor;
     private long shoppingRouteAt;
@@ -63,7 +64,7 @@ internal sealed partial class MainWindow
         {
             case 1: DrawOwnedFurnishings(owned); break;
             case 2: DrawAllMaterials(owned); break;
-            default: DrawProjects(owned); break;
+            default: DrawProjects(owned); DrawDeleteProjectModal(); break;
         }
     }
 
@@ -185,6 +186,15 @@ internal sealed partial class MainWindow
                 {
                     var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects);
                     DrawProjectRow(project.Id, project.Name, ProjectSubtitle(project, DecorProjects.Progress(items, owned)), DecorProjects.Progress(items, owned));
+                    if (ImGui.BeginPopupContextItem($"##project-context-{project.Id}"))
+                    {
+                        if (ImGui.Selectable("Delete project…"))
+                        {
+                            deleteProject = project.Id;
+                        }
+
+                        ImGui.EndPopup();
+                    }
                 }
 
                 var unsorted = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).ToList();
@@ -263,6 +273,98 @@ internal sealed partial class MainWindow
         }
 
         return string.Join(" · ", parts);
+    }
+
+    /// <summary>Asks before deleting a project (Renomaly couldn't find how to delete one, 2026-12-13).</summary>
+    private void DrawDeleteProjectModal()
+    {
+        const string popupId = "Delete project?##decor-delete";
+        var data = plugin.Store.Data;
+        if (deleteProject is { } pending && !ImGui.IsPopupOpen(popupId))
+        {
+            if (data.DecorProjects.Any(p => p.Id == pending))
+            {
+                ImGui.OpenPopup(popupId);
+            }
+            else
+            {
+                deleteProject = null;
+            }
+        }
+
+        var open = true;
+        using var modal = ImRaii.PopupModal(popupId, ref open, ImGuiWindowFlags.AlwaysAutoResize);
+        if (!modal)
+        {
+            if (!open)
+            {
+                deleteProject = null;
+            }
+
+            return;
+        }
+
+        var project = data.DecorProjects.FirstOrDefault(p => p.Id == deleteProject);
+        if (project is null)
+        {
+            deleteProject = null;
+            ImGui.CloseCurrentPopup();
+            return;
+        }
+
+        var items = data.Wishlist.Where(w => w.ProjectId == project.Id).ToList();
+        ImGui.TextColored(Theme.Text, $"Delete \"{project.Name}\"?");
+        ImGui.TextColored(Theme.Muted, items.Count == 0 ? "It has no furnishings." : $"It has {items.Count} furnishing{(items.Count == 1 ? string.Empty : "s")} on its list.");
+        ImGuiHelpers.ScaledDummy(4f);
+
+        void Finish(bool removeItems)
+        {
+            foreach (var item in items)
+            {
+                if (removeItems)
+                {
+                    data.Wishlist.Remove(item);
+                }
+                else
+                {
+                    item.ProjectId = null;
+                }
+            }
+
+            data.DecorProjects.Remove(project);
+            if (decorProject == project.Id)
+            {
+                decorProject = UnsortedProject;
+            }
+
+            deleteProject = null;
+            plugin.Store.Save();
+            ImGui.CloseCurrentPopup();
+        }
+
+        using (ImRaii.PushColor(ImGuiCol.Button, Theme.Danger))
+        {
+            if (ImGui.Button(items.Count == 0 ? "Delete project" : "Delete project and its list"))
+            {
+                Finish(true);
+            }
+        }
+
+        if (items.Count > 0)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Delete, keep items in the unsorted wishlist"))
+            {
+                Finish(false);
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            deleteProject = null;
+            ImGui.CloseCurrentPopup();
+        }
     }
 
     private void DrawProjectRow(Guid id, string name, string subtitle, DecorProgress progress)
@@ -449,11 +551,28 @@ internal sealed partial class MainWindow
             + (dataCentre.Length > 0 ? ImGui.CalcTextSize(dcLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0) + ImGui.CalcTextSize("+ Add item").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
             + (artisan ? ImGui.CalcTextSize("Copy for Artisan").X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0)
             + (project is null ? 0 : ImGui.GetFrameHeight() + style.ItemSpacing.X);
-        Widgets.SameLineRight(width);
-        ImGui.SetCursorPosY(ImGui.GetCursorPosY() - ImGui.GetTextLineHeightWithSpacing());
+        // Beside the title when there's room; on narrow windows, on their own lines below it so none fall off the edge
+        // (the ••• menu with Delete was hidden that way, Renomaly 2026-12-13).
+        var inline = width <= ImGui.GetContentRegionAvail().X * 0.6f;
+        if (inline)
+        {
+            Widgets.SameLineRight(width);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - ImGui.GetTextLineHeightWithSpacing());
+        }
+
+        void Next(float buttonWidth)
+        {
+            ImGui.SameLine();
+            if (!inline && ImGui.GetContentRegionAvail().X < buttonWidth)
+            {
+                ImGui.NewLine();
+            }
+        }
+
+        float ButtonWidth(string label) => ImGui.CalcTextSize(label).X + (style.FramePadding.X * 2);
 
         DrawPriceWorldPicker(priceWorld);
-        ImGui.SameLine();
+        Next(ButtonWidth(pricesLabel));
         using (ImRaii.Disabled(plugin.Prices.IsFetching || items.Count == 0 || priceWorld.Length == 0))
         {
             if (ImGui.Button(pricesLabel))
@@ -471,7 +590,7 @@ internal sealed partial class MainWindow
 
         if (dataCentre.Length > 0)
         {
-            ImGui.SameLine();
+            Next(ButtonWidth(dcLabel));
             using (ImRaii.Disabled(plugin.Prices.IsFetching || items.Count == 0))
             {
                 if (ImGui.Button(dcLabel))
@@ -488,7 +607,7 @@ internal sealed partial class MainWindow
 
         if (artisan)
         {
-            ImGui.SameLine();
+            Next(ButtonWidth("Copy for Artisan"));
             if (ImGui.Button("Copy for Artisan"))
             {
                 ImGui.OpenPopup("##artisan");
@@ -502,7 +621,7 @@ internal sealed partial class MainWindow
             DrawArtisanPopup(items);
         }
 
-        ImGui.SameLine();
+        Next(ButtonWidth(decorAdding ? "Done adding" : "+ Add item"));
         if (Widgets.PrimaryButton(decorAdding ? "Done adding" : "+ Add item"))
         {
             decorAdding = !decorAdding;
@@ -511,7 +630,7 @@ internal sealed partial class MainWindow
 
         if (project is not null)
         {
-            ImGui.SameLine();
+            Next(ImGui.GetFrameHeight());
             if (Widgets.IconButton("##project-menu-button", FontAwesomeIcon.EllipsisH))
             {
                 renameProject = project.Name;
@@ -570,23 +689,11 @@ internal sealed partial class MainWindow
         ImGui.Separator();
         using (ImRaii.PushColor(ImGuiCol.Text, Theme.Danger))
         {
-            if (ImGui.Selectable("Delete project (Shift+click)", false, ImGuiSelectableFlags.DontClosePopups) && ImGui.GetIO().KeyShift)
+            if (ImGui.Selectable("Delete project…"))
             {
-                foreach (var item in data.Wishlist.Where(w => w.ProjectId == project.Id))
-                {
-                    item.ProjectId = null;
-                }
-
-                data.DecorProjects.Remove(project);
-                decorProject = UnsortedProject;
-                plugin.Store.Save();
+                deleteProject = project.Id;
                 ImGui.CloseCurrentPopup();
             }
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Hold Shift and click. Its furnishings move to the unsorted wishlist rather than being deleted.");
         }
     }
 
