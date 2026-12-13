@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
         {
             case 0: DrawGoalSummary(goals, goal, status); break;
             case 1: DrawGoalBudget(now, goal, status); break;
-            case 2: DrawWishlist(now, goal); break;
+            case 2: DrawGoalFurnishings(goal); break;
             default: DrawEntryPlanner(now, state, goal); break;
         }
     }
