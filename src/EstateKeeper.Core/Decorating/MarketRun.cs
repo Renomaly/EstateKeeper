@@ -68,14 +68,15 @@ public static class MarketRun
     public static long Cap(long price, int percent) => price + (long)Math.Ceiling(price * Math.Max(0, percent) / 100.0);
 
     /// <summary>
-    /// Picks the listing to buy next: the cheapest one at or under the cap (tax included) that doesn't buy more than
-    /// <paramref name="left"/>. Returns -1 when none fits.
+    /// Picks the listing to buy next: the cheapest one at or under the cap that doesn't buy more than
+    /// <paramref name="left"/>. Returns -1 when none fits. Prices are before tax, as Universalis reports them, so the
+    /// cap and the listings compare like with like; the tax is added when the purchase is paid.
     /// </summary>
-    /// <param name="listings">Each listing's quantity and price for one including tax.</param>
+    /// <param name="listings">Each listing's quantity and price for one before tax.</param>
     /// <param name="left">How many are still needed.</param>
     /// <param name="cap">The most to pay for one.</param>
     /// <returns>The listing's index, or -1.</returns>
-    public static int PickListing(IReadOnlyList<(int Quantity, long UnitWithTax)> listings, int left, long cap)
+    public static int PickListing(IReadOnlyList<(int Quantity, long Unit)> listings, int left, long cap)
     {
         ArgumentNullException.ThrowIfNull(listings);
         var best = -1;
@@ -87,7 +88,7 @@ public static class MarketRun
                 continue;
             }
 
-            if (best < 0 || unit < listings[best].UnitWithTax)
+            if (best < 0 || unit < listings[best].Unit)
             {
                 best = i;
             }
@@ -95,6 +96,13 @@ public static class MarketRun
 
         return best;
     }
+
+    /// <summary>Gets what a purchase costs including the market board tax the listing reports.</summary>
+    /// <param name="unit">Price for one before tax.</param>
+    /// <param name="quantity">How many.</param>
+    /// <param name="totalTax">The listing's tax for the whole stack.</param>
+    /// <returns>Gil paid.</returns>
+    public static long PaidWithTax(long unit, int quantity, long totalTax) => (unit * Math.Max(0, quantity)) + Math.Max(0, totalTax);
 
     /// <summary>Writes a shopping list as text, grouped by where to buy.</summary>
     /// <param name="lines">Where, item, quantity and price each.</param>

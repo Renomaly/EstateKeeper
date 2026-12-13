@@ -100,14 +100,18 @@ public static class DecorProjects
     /// <summary>Gets a project's progress.</summary>
     /// <param name="items">Its items.</param>
     /// <param name="owned">Owned totals.</param>
+    /// <param name="cost">
+    /// What an item still costs; the plugin passes the same figure goal budgets use. Defaults to the pieces left
+    /// times <see cref="WishlistItem.EstimatedPrice"/>.
+    /// </param>
     /// <returns>The progress.</returns>
-    public static DecorProgress Progress(IEnumerable<WishlistItem> items, IReadOnlyDictionary<uint, int> owned)
+    public static DecorProgress Progress(IEnumerable<WishlistItem> items, IReadOnlyDictionary<uint, int> owned, Func<WishlistItem, long>? cost = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         var list = items.ToList();
         var needed = list.Sum(i => Math.Max(0, i.Quantity));
         var have = list.Sum(i => Math.Min(Math.Max(0, i.Quantity), Have(i, owned)));
-        var gil = list.Sum(i => Left(i, owned) * Math.Max(0, i.EstimatedPrice));
+        var gil = cost is null ? list.Sum(i => Left(i, owned) * Math.Max(0, i.EstimatedPrice)) : list.Sum(cost);
         return new DecorProgress(list.Count, needed, have, gil);
     }
 

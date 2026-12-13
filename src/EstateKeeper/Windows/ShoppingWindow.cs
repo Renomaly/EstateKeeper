@@ -265,6 +265,17 @@ internal sealed class ShoppingWindow : Window
             ImGui.PopStyleColor();
         }
 
+        if (plan.NotBuyable.Count > 0)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+            ImGui.TextWrapped($"Not in this run, no gil merchant or market board sells {(plan.NotBuyable.Count == 1 ? "it" : "them")}: {string.Join(", ", plan.NotBuyable.Take(5).Select(i => i.Name))}{(plan.NotBuyable.Count > 5 ? $" and {plan.NotBuyable.Count - 5} more" : string.Empty)}.");
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(string.Join("\n", plan.NotBuyable.Select(i => $"{i.Name} ×{i.Quantity}: {i.How}")));
+            }
+        }
+
         if (plan.Unpriced.Count > 0)
         {
             ImGui.TextColored(Theme.Results, $"No price yet for {plan.Unpriced.Count} item{(plan.Unpriced.Count == 1 ? string.Empty : "s")}. The run looks them up before it starts.");

@@ -226,7 +226,7 @@ internal sealed partial class MainWindow
 
     private void DrawGoalProgress(Budget goal)
     {
-        var status = BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist));
+        var status = BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist), plugin.WishCost);
         var funded = status.Funding == Funding.FullyFunded;
         var color = funded ? Theme.Entry : Theme.Accent;
         var row = RowStart();

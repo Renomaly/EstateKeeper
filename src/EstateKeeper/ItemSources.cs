@@ -25,6 +25,7 @@ internal sealed class ItemSources
     private readonly Dictionary<uint, HashSet<uint>> gilShopIds = [];
     private readonly Dictionary<uint, HashSet<uint>> specialShopIds = [];
     private Dictionary<uint, List<Vendor>>? vendorsByShop;
+    private readonly Dictionary<uint, IReadOnlyList<(uint ItemId, string Name)>> shopLines = [];
 
     public ItemSources(HashSet<uint> furnishings)
     {
@@ -146,6 +147,34 @@ internal sealed class ItemSources
     /// Gets the menu lines that may lead to a gil shop when talking to its merchant: the shop's own name and the names
     /// of topic menus that open it.
     /// </summary>
+    /// <summary>
+    /// Gets a gil shop's items in sheet order, with their names as the shop window shows them. Read once per shop and
+    /// kept, so the shopping run doesn't scan the whole sheet for every purchase.
+    /// </summary>
+    public IReadOnlyList<(uint ItemId, string Name)> ShopLines(uint shopId)
+    {
+        if (shopLines.TryGetValue(shopId, out var cached))
+        {
+            return cached;
+        }
+
+        var lines = new List<(uint, string)>();
+        var items = Plugin.DataManager.GetExcelSheet<Item>();
+        if (Plugin.DataManager.GetSubrowExcelSheet<GilShopItem>().TryGetRow(shopId, out var rows))
+        {
+            foreach (var entry in rows)
+            {
+                if (items.GetRowOrDefault(entry.Item.RowId) is { } item)
+                {
+                    lines.Add((item.RowId, item.Name.ToString()));
+                }
+            }
+        }
+
+        shopLines[shopId] = lines;
+        return lines;
+    }
+
     public IReadOnlyCollection<string> MenuLabels(uint shopId)
     {
         vendorsByShop ??= BuildVendors();

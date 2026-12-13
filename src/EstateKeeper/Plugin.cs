@@ -107,7 +107,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window, \"/estate shop\" to show the shopping run window.",
+            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window, \"/estate shop\" to show the shopping run window, \"/estate shopcheck\" to log what the shopping run reads from the game (testing).",
         });
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
@@ -131,6 +131,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IAddonLifecycle AddonLifecycle { get; private set; } = null!;
     [PluginService] internal static IAddonEventManager AddonEventManager { get; private set; } = null!;
     [PluginService] internal static IGameGui GameGui { get; private set; } = null!;
+    [PluginService] internal static ITargetManager TargetManager { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
@@ -191,6 +192,35 @@ public sealed class Plugin : IDalamudPlugin
     internal ItemSources Sources => sources ??= new ItemSources(Furniture.AllIds());
 
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
+
+    private Dictionary<uint, int>? ownedCache;
+    private long ownedCacheUntil;
+
+    /// <summary>Gets every owned furnishing with its count across all remembered places, refreshed at most once a second.</summary>
+    internal IReadOnlyDictionary<uint, int> OwnedFurnishings
+    {
+        get
+        {
+            if (ownedCache is null || Environment.TickCount64 >= ownedCacheUntil)
+            {
+                ownedCache = Core.Decorating.FurnishingInventory.Totals(Store.Data.Furnishings);
+                ownedCacheUntil = Environment.TickCount64 + 1_000;
+            }
+
+            return ownedCache;
+        }
+    }
+
+    /// <summary>
+    /// Gets what a wishlist item still costs, counting owned pieces the way the Decorate tab does, so goal budgets and
+    /// Decorate show the same figure. Uses the market price when known, else the merchant price.
+    /// </summary>
+    internal long WishCost(Core.Money.WishlistItem item)
+    {
+        var left = Core.Decorating.DecorProjects.Left(item, OwnedFurnishings);
+        var price = item.EstimatedPrice > 0 ? item.EstimatedPrice : item.ItemId != 0 ? Sources.GilPrice(item.ItemId) ?? 0 : 0;
+        return left * Math.Max(0, price);
+    }
 
     /// <summary>Gets the automatic shopping run, set up the first time it's needed.</summary>
     internal ShoppingRun Shopping => shopping ??= CreateShopping();
@@ -319,6 +349,10 @@ public sealed class Plugin : IDalamudPlugin
         else if (arg.Equals("shop", StringComparison.OrdinalIgnoreCase))
         {
             shoppingWindow.IsOpen = !shoppingWindow.IsOpen;
+        }
+        else if (arg.Equals("shopcheck", StringComparison.OrdinalIgnoreCase) || arg.StartsWith("shopcheck ", StringComparison.OrdinalIgnoreCase))
+        {
+            ShopCheck.Run(this, arg["shopcheck".Length..]);
         }
         else if (arg.Equals("timers", StringComparison.OrdinalIgnoreCase))
         {
