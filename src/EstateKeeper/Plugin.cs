@@ -240,6 +240,23 @@ public sealed class Plugin : IDalamudPlugin
         mainWindow.BringToFront();
     }
 
+    /// <summary>Gets a value indicating whether the main window is open.</summary>
+    internal bool MainWindowOpen => mainWindow.IsOpen;
+
+    /// <summary>Shows or hides the main window, from the run window's title bar button.</summary>
+    internal void ToggleMainWindow()
+    {
+        if (mainWindow.IsOpen)
+        {
+            mainHiddenByRun = false;
+            mainWindow.IsOpen = false;
+        }
+        else
+        {
+            ShowMainWindow();
+        }
+    }
+
     // Whether the shopping run hid the main window, so it comes back when the run ends (Renomaly, 2026-12-14).
     private bool mainHiddenByRun;
 

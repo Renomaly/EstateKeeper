@@ -606,7 +606,6 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         ImGui.TextColored(Theme.Muted, "above the price shown");
         const string HomeLabel = "Return home when done";
-        const string HideLabel = "Hide the main window";
         var box = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X;
         var gap = 22 * ImGuiHelpers.GlobalScale;
         if (ImGui.GetContentRegionAvail().X - gap > box + ImGui.CalcTextSize(HomeLabel).X + style.ItemSpacing.X)
@@ -624,23 +623,6 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip("Goes back to your home world after the last market board.");
-        }
-
-        if (ImGui.GetContentRegionAvail().X - gap > box + ImGui.CalcTextSize(HideLabel).X + style.ItemSpacing.X)
-        {
-            ImGui.SameLine(0, gap);
-        }
-
-        var hideMain = config.ShoppingHideMain;
-        if (ImGui.Checkbox(HideLabel, ref hideMain))
-        {
-            config.ShoppingHideMain = hideMain;
-            plugin.SaveConfiguration();
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Hides this window while the run goes, so only the run window shows.");
         }
 
         if (run.Status is { } status)

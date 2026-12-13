@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
@@ -24,6 +25,15 @@ internal sealed class ShoppingWindow : Window
         Size = new Vector2(520, 560);
         SizeCondition = ImGuiCond.FirstUseEver;
         BgAlpha = 1f;
+
+        // Shows or hides the main window from the title bar (Renomaly, 2026-12-14), in place of a checkbox.
+        TitleBarButtons.Add(new TitleBarButton
+        {
+            Icon = FontAwesomeIcon.WindowRestore,
+            IconOffset = new Vector2(2, 1),
+            Click = _ => plugin.ToggleMainWindow(),
+            ShowTooltip = () => ImGui.SetTooltip(plugin.MainWindowOpen ? "Hide the main EstateKeeper window" : "Show the main EstateKeeper window"),
+        });
     }
 
     /// <summary>Gets or sets a value indicating whether the window shows the plan instead of the last report.</summary>
@@ -46,7 +56,6 @@ internal sealed class ShoppingWindow : Window
     public override void Draw()
     {
         var run = plugin.Shopping;
-        var config = plugin.Configuration;
         var style = ImGui.GetStyle();
 
         if (!run.Running && PlanShown(run))
@@ -215,24 +224,6 @@ internal sealed class ShoppingWindow : Window
                 }
             }
         }
-
-        ImGuiHelpers.ScaledDummy(6f);
-        if (!run.Running && ImGui.Button("Open EstateKeeper"))
-        {
-            plugin.ShowMainWindow();
-        }
-
-        var hide = config.ShoppingHideMain;
-        if (ImGui.Checkbox("Hide the main EstateKeeper window while the run goes", ref hide))
-        {
-            config.ShoppingHideMain = hide;
-            plugin.SaveConfiguration();
-            if (hide && run.Running)
-            {
-                plugin.HideMainWindow();
-            }
-        }
-
     }
 
     /// <summary>A project's plan before the run starts, handed over by the Decorate tab's shopping card.</summary>
