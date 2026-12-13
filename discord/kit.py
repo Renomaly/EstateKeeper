@@ -27,6 +27,18 @@ ROLES = [
 EVERYONE_REMOVE = ["SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS", "CREATE_PUBLIC_THREADS",
                    "CREATE_PRIVATE_THREADS", "MENTION_EVERYONE", "USE_APPLICATION_COMMANDS"]
 
+# Emoji shown on each forum tag.
+TAG_EMOJI = {
+    "Install": "\U0001F4E6", "Lottery": "\U0001F39F", "Plots": "\U0001F5FA", "Estates": "\U0001F3E0",
+    "Address Book": "\U0001F4D2", "Alerts": "\U0001F514", "Solved": "\u2705",
+    "Stable": "\U0001F7E2", "Testing": "\U0001F9EA", "New": "\U0001F195", "Confirmed": "\U0001F41E",
+    "Fixed in testing": "\U0001F527", "Fixed in stable": "\u2705", "Can't reproduce": "\u2753",
+    "Under consideration": "\U0001F914", "Planned": "\U0001F5D3", "Done": "\u2705",
+    "Not planned": "\U0001F6AB",
+}
+# Suggestions use a lightbulb for New.
+TAG_EMOJI_SUGGESTIONS = {"New": "\U0001F4A1"}
+
 # access: "public", "readonly", "testers" or "staff"
 CATEGORIES = [
     {"name": "RENOMALY PLUGINS", "access": "public", "channels": [

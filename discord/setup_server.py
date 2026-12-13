@@ -73,6 +73,12 @@ def names_of(v):
     return [n for n, b in P.items() if v & b]
 
 
+def emoji_for(channel, tag):
+    if channel == "suggestions" and tag in kit.TAG_EMOJI_SUGGESTIONS:
+        return kit.TAG_EMOJI_SUGGESTIONS[tag]
+    return kit.TAG_EMOJI.get(tag)
+
+
 def main():
     if not TOKEN:
         print("::error::The DISCORD_BOT_TOKEN secret is missing. Add it under Settings > "
@@ -210,6 +216,26 @@ def main():
                     say(f"#{spec['name']}: made an announcement channel")
                 else:
                     say(f"#{spec['name']}: already there")
+                if existing["type"] == 15:
+                    tags = existing.get("available_tags", [])
+                    new_tags = []
+                    for tg in tags:
+                        e = emoji_for(spec["name"], tg["name"])
+                        t2 = {k: tg[k] for k in ("id", "name", "moderated", "emoji_id", "emoji_name")
+                              if k in tg}
+                        if e and not tg.get("emoji_name") and not tg.get("emoji_id"):
+                            t2["emoji_name"], t2["emoji_id"] = e, None
+                        new_tags.append(t2)
+                    if new_tags != [{k: tg[k] for k in ("id", "name", "moderated", "emoji_id", "emoji_name")
+                                     if k in tg} for tg in tags]:
+                        try:
+                            existing = call("PATCH", f"/channels/{existing['id']}",
+                                            {"available_tags": new_tags})
+                            say(f"#{spec['name']}: tag emojis added")
+                        except RuntimeError as e:
+                            todo.append(f"#{spec['name']}: add tag emojis by hand, or give Caretaker "
+                                        "Manage Channels and run again.")
+                            print(f"Tag emojis not set: {e}")
                 ids[(cat["name"], spec["name"])] = existing
                 continue
             if want_type == 15 and not community:
@@ -218,7 +244,8 @@ def main():
             body = {"name": spec["name"], "type": want_type, "parent_id": c["id"],
                     "topic": spec["topic"], "permission_overwrites": overwrites(spec["access"])}
             if want_type == 15:
-                body.update({"available_tags": [{"name": t} for t in spec.get("tags", [])],
+                body.update({"available_tags": [{"name": t, "emoji_name": emoji_for(spec["name"], t)}
+                                                for t in spec.get("tags", [])],
                              "default_sort_order": 0, "default_forum_layout": 1,
                              "default_auto_archive_duration": 10080})
             ch = call("POST", f"/guilds/{GUILD}/channels", body)
