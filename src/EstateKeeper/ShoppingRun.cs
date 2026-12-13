@@ -828,6 +828,8 @@ internal sealed unsafe class ShoppingRun
     }
 
     private bool housingShardSent;
+    private bool housingShardBusySeen;
+    private Vector2 housingShardAt;
 
     /// <summary>
     /// Hops to the residential aethernet shard nearest the merchant, then walks. Skipped when the player already stands
@@ -835,20 +837,28 @@ internal sealed unsafe class ShoppingRun
     /// </summary>
     private void TakeHousingShard(ShoppingStop<Merchant> stop)
     {
-        if (Busy || Plugin.ObjectTable.LocalPlayer is not { } me)
+        if (Busy)
+        {
+            // Lifestream is walking to the aetheryte, using it, or the hop is loading.
+            housingShardBusySeen |= housingShardSent;
+            return;
+        }
+
+        if (Plugin.ObjectTable.LocalPlayer is not { } me)
         {
             return;
         }
 
         if (housingShardSent)
         {
-            // The hop is a short load: wait until it's over and the zone has settled, then walk.
-            if (Elapsed > 3_000 && Environment.TickCount64 - settledFrom > 1_500)
+            // Lifestream accepts the hop at once but may take a few seconds to start it (Renomaly's log, 2026-12-14:
+            // the run walked off 3 s after the request, before the hop happened). Walk only once the hop is over:
+            // a load was seen and the zone settled, or the player stands by the shard; give up after 30 s.
+            var nearShard = Vector2.Distance(new Vector2(me.Position.X, me.Position.Z), housingShardAt) < 25f;
+            var hopped = (housingShardBusySeen && Environment.TickCount64 - settledFrom > 1_500) || nearShard;
+            if (hopped || Elapsed > 30_000)
             {
-                Go(Step.Walk, $"Walking to {stop.Vendor.Vendor.Name}");
-            }
-            else if (Elapsed > 30_000)
-            {
+                Plugin.Log.Information($"{Tag} shard hop {(hopped ? "done" : "didn't happen in 30 s")}, walking");
                 Go(Step.Walk, $"Walking to {stop.Vendor.Vendor.Name}");
             }
 
@@ -868,6 +878,8 @@ internal sealed unsafe class ShoppingRun
         }
 
         housingShardSent = true;
+        housingShardBusySeen = false;
+        housingShardAt = nearest.Position;
         stepStarted = Environment.TickCount64;
         Plugin.Log.Information($"{Tag} housing shard {nearest.Row} {nearest.Name}, {Vector2.Distance(nearest.Position, flatTarget):0.0} yalms from the merchant (player {mine:0.0})");
         if (!LifestreamTravel.HousingShard(nearest.Row))
