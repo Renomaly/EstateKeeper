@@ -169,6 +169,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the shopping run returns to the home world when done.</summary>
     public bool ShoppingReturnHome { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether the main window hides while a shopping run goes.</summary>
+    public bool ShoppingHideMain { get; set; } = true;
+
     /// <summary>Gets or sets how a Decorate project's items are grouped: 0 none, 1 cheapest world, 2 data centre, 3 where to get it.</summary>
     public int DecorGroupBy { get; set; } = 1;
 

@@ -44,6 +44,7 @@ internal sealed unsafe class ShoppingRun
     private int countBefore;
     private long purchaseSent;
     private long spentOfItem;
+    private int merchantCount;
     private bool worldStarted;
     private bool menuTried;
     private List<MarketStop> market = [];
@@ -214,7 +215,139 @@ internal sealed unsafe class ShoppingRun
     }
 
     /// <summary>Starts a run.</summary>
-    public void Start(RunPlan planned, int cap, bool goHome)
+    /// <summary>Gets a value indicating whether the run is paused (Renomaly approved shopping-window-concept.png, 2026-12-13).</summary>
+    public bool Paused { get; private set; }
+
+    /// <summary>Gets a value indicating whether a pause was asked for and waits for the purchase in progress.</summary>
+    public bool PausePending { get; private set; }
+
+    /// <summary>Gets the project the run is for.</summary>
+    public string ProjectName { get; private set; } = string.Empty;
+
+    /// <summary>Gets what's been bought or given up on so far, in order.</summary>
+    public IReadOnlyList<ShoppingResult> Results => results;
+
+    /// <summary>Gets how many pieces and how much gil the run set out to buy.</summary>
+    public (int Pieces, long Gil) Planned { get; private set; }
+
+    /// <summary>Gets the cheapest listing seen for the item being bought on the market board, or null.</summary>
+    public long? CheapestSeen { get; private set; }
+
+    /// <summary>Pauses once the purchase in progress has finished.</summary>
+    public void Pause()
+    {
+        if (Running && !Paused)
+        {
+            PausePending = true;
+        }
+    }
+
+    /// <summary>Carries on from where the run paused.</summary>
+    public void Resume()
+    {
+        if (!Paused)
+        {
+            PausePending = false;
+            return;
+        }
+
+        Paused = false;
+        PausePending = false;
+        walkStarted = false;
+        stepStarted = Environment.TickCount64;
+        if (Status is { } status && status.StartsWith("Paused · ", StringComparison.Ordinal))
+        {
+            Status = status["Paused · ".Length..];
+        }
+        Plugin.Log.Information($"{Tag} resumed");
+        if (step == Step.Search && marketIndex < market.Count && itemIndex < market[marketIndex].Items.Count)
+        {
+            RequestListings(market[marketIndex].Items[itemIndex]);
+        }
+    }
+
+    /// <summary>Gets the step count and which step the run is on, counting merchants, worlds and the trip home.</summary>
+    public (int Current, int Total) Steps
+    {
+        get
+        {
+            var total = merchantCount + market.Count + (returnHome ? 1 : 0);
+            var current = IsMerchantStep(step) ? stopIndex + 1 : step == Step.Home ? total : merchantCount + Math.Min(marketIndex, market.Count - 1) + 1;
+            return (Math.Clamp(current, 0, Math.Max(1, total)), Math.Max(1, total));
+        }
+    }
+
+    /// <summary>Gets the item being bought now: name, id, pieces bought, pieces wanted, most it pays and where.</summary>
+    public (string Name, uint ItemId, int Bought, int Wanted, long? Cap, string Where)? Now
+    {
+        get
+        {
+            if (!Running)
+            {
+                return null;
+            }
+
+            if (IsMerchantStep(step) && route is not null && stopIndex < route.Stops.Count && itemIndex < route.Stops[stopIndex].Items.Count)
+            {
+                var stop = route.Stops[stopIndex];
+                var need = stop.Items[itemIndex];
+                return (need.Name, need.ItemId, boughtOfItem, need.Quantity, need.UnitPrice, stop.Vendor.Vendor.Name);
+            }
+
+            if (!IsMerchantStep(step) && step != Step.Home && marketIndex < market.Count && itemIndex < market[marketIndex].Items.Count)
+            {
+                var need = market[marketIndex].Items[itemIndex];
+                return (need.Name, need.ItemId, boughtOfItem, need.Quantity, MarketRun.Cap(need.Price, capPercent), need.World);
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Gets what comes after the item being bought: name, id, how many, where and the most it pays.</summary>
+    public IReadOnlyList<(string Name, uint ItemId, int Quantity, string Where, long Cap)> Upcoming
+    {
+        get
+        {
+            var list = new List<(string, uint, int, string, long)>();
+            if (!Running)
+            {
+                return list;
+            }
+
+            var merchantPhase = IsMerchantStep(step);
+            if (merchantPhase && route is not null)
+            {
+                for (var s = stopIndex; s < route.Stops.Count; s++)
+                {
+                    var stop = route.Stops[s];
+                    for (var i = s == stopIndex ? itemIndex + 1 : 0; i < stop.Items.Count; i++)
+                    {
+                        list.Add((stop.Items[i].Name, stop.Items[i].ItemId, stop.Items[i].Quantity, stop.Vendor.Vendor.Name, stop.Items[i].UnitPrice));
+                    }
+                }
+            }
+
+            for (var w = merchantPhase ? 0 : marketIndex; w < market.Count; w++)
+            {
+                var stop = market[w];
+                for (var i = !merchantPhase && w == marketIndex ? itemIndex + 1 : 0; i < stop.Items.Count; i++)
+                {
+                    list.Add((stop.Items[i].Name, stop.Items[i].ItemId, stop.Items[i].Quantity, stop.World, MarketRun.Cap(stop.Items[i].Price, capPercent)));
+                }
+            }
+
+            return list;
+        }
+    }
+
+    /// <summary>Gets the home world the run returns to at the end, or null when it won't.</summary>
+    public string? ReturnsTo => Running && returnHome && homeWorld.Length > 0 && step != Step.Home ? homeWorld : null;
+
+    /// <summary>Raised when a run starts, so the run window can open.</summary>
+    public event Action? Started;
+
+    public void Start(RunPlan planned, int cap, bool goHome, string projectName = "")
     {
         if (Running || (planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0))
         {
@@ -230,6 +363,12 @@ internal sealed unsafe class ShoppingRun
         }
 
         route = planned.Merchants;
+        merchantCount = planned.Merchants.Stops.Count;
+        ProjectName = projectName;
+        Paused = false;
+        PausePending = false;
+        CheapestSeen = null;
+        Planned = (planned.Merchants.Stops.Sum(st => st.Pieces) + planned.Market.Sum(m => m.Items.Sum(i => i.Quantity)), planned.Total);
         market = [.. planned.Market];
         alternatives = planned.Alternatives.ToDictionary(p => p.Key, p => p.Value);
         tried.Clear();
@@ -254,6 +393,8 @@ internal sealed unsafe class ShoppingRun
         {
             BeginWorld();
         }
+
+        Started?.Invoke();
     }
 
     /// <summary>Stops the run, with an optional reason for chat.</summary>
@@ -314,6 +455,8 @@ internal sealed unsafe class ShoppingRun
 
     private void Finish(string status)
     {
+        Paused = false;
+        PausePending = false;
         step = Step.Idle;
         route = null;
         market = [];
@@ -336,8 +479,19 @@ internal sealed unsafe class ShoppingRun
     /// <summary>Moves the run on. Called every frame; works a few times a second.</summary>
     public void Tick()
     {
-        if (step == Step.Idle || Environment.TickCount64 < nextTick)
+        if (step == Step.Idle || Paused || Environment.TickCount64 < nextTick)
         {
+            return;
+        }
+
+        // A pause waits for a purchase in progress and any teleport, then holds where the player is.
+        if (PausePending && step is not (Step.Purchase or Step.Confirm) && !Busy)
+        {
+            PausePending = false;
+            Paused = true;
+            StopWalking();
+            Status = $"Paused · {Status}";
+            Plugin.Log.Information($"{Tag} paused");
             return;
         }
 
@@ -1107,6 +1261,7 @@ internal sealed unsafe class ShoppingRun
     private void NextMarketItem(bool first = false)
     {
         var stop = market[marketIndex];
+        CheapestSeen = null;
         if (!first)
         {
             itemIndex++;
@@ -1232,6 +1387,7 @@ internal sealed unsafe class ShoppingRun
         }
 
         var left = need.Quantity - boughtOfItem;
+        CheapestSeen = options.Where(o => o.Quantity > 0).Select(o => (long?)o.UnitWithTax).Min();
         var pick = MarketRun.PickListing(options, left, cap);
         if (pick < 0)
         {

@@ -477,7 +477,7 @@ internal sealed partial class MainWindow
         {
             shoppingStartPending = false;
             plan = shoppingRoute = run.Plan(items, owned);
-            run.Start(plan, config.ShoppingPriceCap, config.ShoppingReturnHome);
+            run.Start(plan, config.ShoppingPriceCap, config.ShoppingReturnHome, project?.Name ?? "Unsorted wishlist");
         }
 
         var nothing = plan.Merchants.Stops.Count == 0 && plan.Market.Count == 0 && plan.Unpriced.Count == 0 && plan.Unreachable.Count == 0 && plan.Merchants.Unreachable.Count == 0;
@@ -518,7 +518,7 @@ internal sealed partial class MainWindow
                 }
                 else
                 {
-                    run.Start(plan, config.ShoppingPriceCap, config.ShoppingReturnHome);
+                    run.Start(plan, config.ShoppingPriceCap, config.ShoppingReturnHome, project?.Name ?? "Unsorted wishlist");
                 }
             }
         }
