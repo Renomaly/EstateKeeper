@@ -3,10 +3,10 @@
 Run on a schedule by the "Discord bug bridge" workflow.
 
 - A new post in the #bug-reports forum becomes a GitHub issue (labels: bug,
-  discord). Caretaker replies in the post with the issue link.
+  discord). Nothing is posted on Discord for this.
 - Later replies in that post are added to the issue as comments.
 - Comments the developer writes on the issue are posted back in the Discord
-  post by Caretaker, and closing the issue is announced there.
+  post by Caretaker. That is the only thing Caretaker posts.
 
 Players' Discord names are never copied to GitHub. Progress is kept in a
 hidden marker in each issue's body, so the bridge needs no other storage.
@@ -169,8 +169,6 @@ def main():
         if tid in issues:
             continue
         msgs = messages_after(tid, str(int(tid) - 1))
-        if any(m["author"]["id"] == me["id"] for m in msgs):
-            continue  # already handled (e.g. issue deleted on purpose)
         starter = next((m for m in msgs if m["id"] == tid), msgs[0] if msgs else None)
         if starter is None:
             continue
@@ -192,9 +190,6 @@ def main():
         issue = github("POST", f"/repos/{REPO}/issues",
                        {"title": title, "body": body, "labels": ["bug", "discord"]})
         issues[tid] = issue
-        post(tid, f"Thanks for the report! It's now tracked as GitHub issue "
-                  f"[#{issue['number']}](<{issue['html_url']}>). Replies from the developer "
-                  f"will appear here.")
         created += 1
         print(f"Created issue #{issue['number']} for Discord post {tid}")
 
@@ -224,16 +219,10 @@ def main():
             post(tid, for_discord(c["body"]))
             relayed_out += 1
 
-        if issue["state"] == "closed" and not state.get("closed"):
-            reason = issue.get("state_reason")
-            text = ("This has been fixed. The fix reaches you in the next EstateKeeper update."
-                    if reason == "completed" else "This report has been closed.")
-            post(tid, f"{text} ([#{issue['number']}](<{issue['html_url']}>))")
-            state["closed"] = True
-            changed = True
-        elif issue["state"] == "open" and state.get("closed"):
-            post(tid, f"This report has been reopened ([#{issue['number']}](<{issue['html_url']}>)).")
-            state["closed"] = False
+        # Closing or reopening is tracked quietly; nothing is posted on Discord.
+        is_closed = issue["state"] == "closed"
+        if bool(state.get("closed")) != is_closed:
+            state["closed"] = is_closed
             changed = True
 
         if changed:

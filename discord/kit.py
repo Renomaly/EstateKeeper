@@ -68,7 +68,7 @@ CATEGORIES = [
                   "EstateKeeper version (from /xlplugins), stable or testing, what you did, what you "
                   "expected, what happened, and any red EstateKeeper lines from /xllog. Pick the "
                   "Stable or Testing tag. Reports are copied to EstateKeeper's public GitHub issues "
-                  "(without your Discord name) and the developer's replies come back here."},
+                  "(without your Discord name), and the developer replies here."},
         {"name": "suggestions", "type": "forum", "access": "public",
          "tags": ["New", "Under consideration", "Planned", "Done", "Not planned"],
          "topic": "One idea per post. Say what you'd like EstateKeeper to do and why it would help "
