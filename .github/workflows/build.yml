@@ -3,9 +3,9 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**']
+    paths-ignore: ['docs/**', 'discord/**', '.github/workflows/discord-*.yml']
   pull_request:
-    paths-ignore: ['docs/**']
+    paths-ignore: ['docs/**', 'discord/**', '.github/workflows/discord-*.yml']
   # Every push builds a testing version (only people who opted in get it).
   # A stable update only happens when started by hand:
   # Actions -> Build -> Run workflow, pick the branch, and tick "publish".
