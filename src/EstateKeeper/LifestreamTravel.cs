@@ -149,6 +149,28 @@ internal static class LifestreamTravel
     }
 
     /// <summary>
+    /// Asks Lifestream to take a residential aethernet shard (HousingAethernet sheet row). Lifestream needs the player
+    /// within range of a shard or the district's aetheryte. Returns false when it refused or isn't loaded.
+    /// </summary>
+    public static bool HousingShard(uint housingAethernetRow)
+    {
+        if (!IsAvailable)
+        {
+            return false;
+        }
+
+        try
+        {
+            return Plugin.PluginInterface.GetIpcSubscriber<uint, bool>("Lifestream.HousingAethernetTeleportById").InvokeFunc(housingAethernetRow);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Lifestream.HousingAethernetTeleportById failed");
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Asks Lifestream to take an aethernet shard (by Aetheryte sheet row). Lifestream needs the player within range of
     /// an aetheryte or shard. Returns false when it refused or isn't loaded.
     /// </summary>
