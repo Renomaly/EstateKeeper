@@ -95,5 +95,5 @@ internal sealed class ItemSources
 
     /// <summary>Gets any item's icon.</summary>
     public static uint Icon(uint itemId) =>
-        Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(itemId) is { } item ? item.Icon : 0;
+        Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(itemId) is { } item ? (uint)item.Icon : 0u;
 }
