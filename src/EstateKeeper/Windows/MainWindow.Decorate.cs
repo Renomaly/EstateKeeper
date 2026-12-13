@@ -27,6 +27,9 @@ internal sealed partial class MainWindow
     private string decorSearch = string.Empty;
     private string ownedSearch = string.Empty;
     private bool decorAdding;
+    private ShoppingRoute<ShoppingRun.Merchant>? shoppingRoute;
+    private Guid? shoppingRouteFor;
+    private long shoppingRouteAt;
     private string newProjectName = string.Empty;
     private string? importMessage;
     private string renameProject = string.Empty;
@@ -346,7 +349,91 @@ internal sealed partial class MainWindow
 
         DrawProjectItems(items, owned);
         ImGuiHelpers.ScaledDummy(6f);
+        DrawShoppingRun(project, items, owned);
         DrawMaterials(items, owned, "Materials for the crafts in this project");
+    }
+
+    /// <summary>
+    /// The shopping run (Renomaly, 2026-12-13, fully automatic): the project's merchant items grouped by who sells
+    /// them, and one button that travels to each merchant and buys the list.
+    /// </summary>
+    private void DrawShoppingRun(DecorProject? project, List<WishlistItem> items, Dictionary<uint, int> owned)
+    {
+        var run = plugin.Shopping;
+        if (shoppingRoute is null || shoppingRouteFor != project?.Id || Environment.TickCount64 >= shoppingRouteAt)
+        {
+            shoppingRoute = run.Plan(items, owned);
+            shoppingRouteFor = project?.Id;
+            shoppingRouteAt = Environment.TickCount64 + 2_000;
+        }
+
+        var route = shoppingRoute;
+        if (route.Stops.Count == 0 && route.Unreachable.Count == 0 && !run.Running)
+        {
+            return;
+        }
+
+        Widgets.Eyebrow("Shopping run");
+        ImGui.TextColored(Theme.Text, "Buy from merchants");
+        var label = run.Running ? "Stop" : route.Stops.Count == 0 ? string.Empty : $"Start shopping run · {Gil.Short(route.Total)} gil";
+        if (label.Length > 0)
+        {
+            Widgets.SameLineRight(ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2));
+            if (run.Running ? ImGui.Button(label) : Widgets.PrimaryButton(label))
+            {
+                if (run.Running)
+                {
+                    run.Stop();
+                }
+                else
+                {
+                    run.Start(route);
+                }
+            }
+
+            if (!run.Running && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Teleports to each merchant, walks up, opens their shop and buys exactly what's listed here. Stops on combat, low gil or a full inventory.");
+            }
+        }
+
+        ImGui.TextColored(Theme.Muted, "This project's merchant items, grouped by who sells them");
+        if (run.Status is { } status)
+        {
+            ImGui.TextColored(run.Running ? Theme.Entry : Theme.Faint, status);
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+        var index = 0;
+        foreach (var stop in route.Stops)
+        {
+            index++;
+            var vendor = stop.Vendor.Vendor;
+            ImGui.TextColored(Theme.Text, $"{vendor.Name} · {vendor.Place}{(vendor.Coords.Length > 0 ? $" ({vendor.Coords})" : string.Empty)}");
+            if (vendor.Map != 0)
+            {
+                Widgets.SameLineRight(ImGui.CalcTextSize("Map flag").X + (ImGui.GetStyle().FramePadding.X * 2));
+                if (ImGui.Button($"Map flag##shopflag{index}"))
+                {
+                    FlagVendor(vendor);
+                }
+            }
+
+            ImGui.TextColored(Theme.Faint, $"{string.Join(", ", stop.Items.Select(i => $"{i.Name} ×{i.Quantity}"))} · {stop.Total:N0} gil");
+            ImGuiHelpers.ScaledDummy(2f);
+        }
+
+        if (route.Unreachable.Count > 0)
+        {
+            Widgets.Hint($"Get these yourself: {string.Join(", ", route.Unreachable.Select(i => i.Name))}. EstateKeeper can't travel to their merchants{(LifestreamTravel.IsAvailable ? string.Empty : " without Lifestream")}.");
+        }
+
+        if (!ShoppingRun.CanWalk && route.Stops.Count > 0)
+        {
+            Widgets.Hint("Install vnavmesh and EstateKeeper walks to each merchant too. Without it, it teleports and flags the merchant for you to walk to.");
+        }
+
+        ImGuiHelpers.ScaledDummy(6f);
     }
 
     private void DrawProjectActions(DecorProject? project, List<WishlistItem> items)
