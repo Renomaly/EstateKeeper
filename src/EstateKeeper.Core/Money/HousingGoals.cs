@@ -38,8 +38,9 @@ public static class HousingGoals
     }
 
     /// <summary>
-    /// Gives wishlist items that belong to no goal (from before goals existed, or whose goal was removed) to the first goal.
-    /// Returns true when anything changed.
+    /// Gives Unsorted wishlist items that belong to no goal (from before goals existed, or whose goal was removed) to
+    /// the first goal. Items in a decorating project are left alone: they follow their project's goal, none included
+    /// (<c>DecorProjects.SyncGoals</c>). Returns true when anything changed.
     /// </summary>
     public static bool AdoptLooseItems(IReadOnlyList<Budget> goals, IEnumerable<WishlistItem> wishlist)
     {
@@ -52,7 +53,7 @@ public static class HousingGoals
 
         var ids = goals.Select(g => g.Id).ToHashSet();
         var changed = false;
-        foreach (var item in wishlist.Where(w => w.GoalId is not { } id || !ids.Contains(id)))
+        foreach (var item in wishlist.Where(w => w.ProjectId is null && (w.GoalId is not { } id || !ids.Contains(id))))
         {
             item.GoalId = goals[0].Id;
             changed = true;

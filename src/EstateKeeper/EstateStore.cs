@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Collector;
 using EstateKeeper.Core.Entries;
@@ -81,7 +82,10 @@ internal sealed class EstateStore : IDisposable
             goal.Lines ??= [];
         }
 
-        // Wishlist items from before housing goals belong to the first goal.
+        // Project items follow their project's goal (a removed goal unlinks it); Unsorted items from before housing
+        // goals belong to the first goal.
+        Data.DecorProjects ??= [];
+        DecorProjects.SyncGoals(Data.DecorProjects, Data.Wishlist, Data.Budgets.Select(b => b.Id));
         HousingGoals.AdoptLooseItems(Data.Budgets, Data.Wishlist);
         // Schema 3: the history has its own compact file; older files carry it inside the main data.
         var opened = HistoryStorage.Open(Data, historyFile);
