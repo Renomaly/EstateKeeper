@@ -11,7 +11,7 @@ namespace EstateKeeper;
 internal sealed class ItemSources
 {
     /// <summary>A merchant and where they stand. Place is empty when the game doesn't place them on a map.</summary>
-    public sealed record Vendor(string Name, string Place, uint Territory, uint Map, float X, float Z, string Coords)
+    public sealed record Vendor(string Name, string Place, uint Territory, uint Map, float X, float Z, string Coords, uint NpcId = 0, float Y = 0)
     {
         /// <summary>"Housing Merchant, Mist" or just the name.</summary>
         public string Label => Place.Length > 0 ? $"{Name}, {Place}" : Name;
@@ -118,6 +118,54 @@ internal sealed class ItemSources
     /// <summary>Gets the merchants who trade the item for scrips or tokens.</summary>
     public IReadOnlyList<Vendor> SpecialVendors(uint itemId) => VendorsFor(specialShopIds, itemId);
 
+    /// <summary>
+    /// Gets every merchant that sells the item for gil with the shop they sell it from, for the shopping run.
+    /// Only merchants the game places on a map are returned.
+    /// </summary>
+    public IReadOnlyList<(Vendor Vendor, uint ShopId)> GilOffers(uint itemId)
+    {
+        if (!gilShopIds.TryGetValue(itemId, out var shops))
+        {
+            return [];
+        }
+
+        vendorsByShop ??= BuildVendors();
+        var result = new List<(Vendor, uint)>();
+        foreach (var shop in shops.Order())
+        {
+            if (vendorsByShop.TryGetValue(shop, out var vendors))
+            {
+                result.AddRange(vendors.Where(v => v.Territory != 0).Select(v => (v, shop)));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Gets the menu lines that may lead to a gil shop when talking to its merchant: the shop's own name and the names
+    /// of topic menus that open it.
+    /// </summary>
+    public IReadOnlyCollection<string> MenuLabels(uint shopId)
+    {
+        vendorsByShop ??= BuildVendors();
+        var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (Plugin.DataManager.GetExcelSheet<GilShop>().GetRowOrDefault(shopId) is { } shop && shop.Name.ToString() is { Length: > 0 } name)
+        {
+            labels.Add(name);
+        }
+
+        if (TopicLabels.TryGetValue(shopId, out var topics))
+        {
+            labels.UnionWith(topics);
+        }
+
+        return labels;
+    }
+
+    // Topic menu names that lead to each shop, filled while vendors are built.
+    private static readonly Dictionary<uint, HashSet<string>> TopicLabels = [];
+
     private static void AddShop(Dictionary<uint, HashSet<uint>> map, uint itemId, uint shopId)
     {
         if (!map.TryGetValue(itemId, out var shops))
@@ -218,7 +266,7 @@ internal sealed class ItemSources
                 var scale = map.SizeFactor / 100f;
                 float Coord(float value, short offset) => (41f / scale * (((value + offset) * scale) + 1024f) / 2048f) + 1f;
                 var coords = $"X {Coord(level.X, map.OffsetX):0.0}, Y {Coord(level.Z, map.OffsetY):0.0}";
-                spots[id] = new Vendor(name, place, territory.RowId, map.RowId, level.X, level.Z, coords);
+                spots[id] = new Vendor(name, place, territory.RowId, map.RowId, level.X, level.Z, coords, id, level.Y);
             }
 
             foreach (var (shop, npcs) in shopNpcs)
@@ -232,7 +280,7 @@ internal sealed class ItemSources
                     }
                     else if (names.TryGetValue(npc, out var name))
                     {
-                        list.Add(new Vendor(name, string.Empty, 0, 0, 0, 0, string.Empty));
+                        list.Add(new Vendor(name, string.Empty, 0, 0, 0, 0, string.Empty, npc));
                     }
                 }
 
@@ -270,6 +318,16 @@ internal sealed class ItemSources
                 {
                     if (shop.RowId != 0)
                     {
+                        if (topic.Name.ToString() is { Length: > 0 } topicName)
+                        {
+                            if (!TopicLabels.TryGetValue(shop.RowId, out var labels))
+                            {
+                                TopicLabels[shop.RowId] = labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                            }
+
+                            labels.Add(topicName);
+                        }
+
                         Resolve(shop.RowId, npc, shopNpcs, depth + 1);
                     }
                 }

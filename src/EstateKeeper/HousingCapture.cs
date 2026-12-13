@@ -17,7 +17,7 @@ internal sealed unsafe class HousingCapture : IDisposable
     private const string Tag = "[capture]";
 
     // Windows whose text is dumped in full. Every other window only logs its name.
-    private static readonly string[] Interesting = ["Housing", "Lottery", "Lotto", "Sign", "Placard", "SelectYesno", "SelectString", "SelectIconString"];
+    private static readonly string[] Interesting = ["Housing", "Lottery", "Lotto", "Sign", "Placard", "SelectYesno", "SelectString", "SelectIconString", "Shop"];
 
     // Only game system messages are logged. Player chat and combat lines never are.
     private static bool IsSystemMessage(XivChatType type) => (int)type is >= 57 and <= 72;

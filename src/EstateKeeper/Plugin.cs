@@ -37,6 +37,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly FriendDirectory friends;
     private FurnitureCatalog? furniture;
     private ItemSources? sources;
+    private ShoppingRun? shopping;
     private ulong lastObservedContentId;
     private WorldDirectory? worlds;
 
@@ -188,6 +189,9 @@ public sealed class Plugin : IDalamudPlugin
 
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
 
+    /// <summary>Gets the automatic shopping run, set up the first time it's needed.</summary>
+    internal ShoppingRun Shopping => shopping ??= new ShoppingRun(this);
+
     /// <inheritdoc/>
     public void Dispose()
     {
@@ -197,6 +201,7 @@ public sealed class Plugin : IDalamudPlugin
         placards.Dispose();
         live.Dispose();
         prices.Dispose();
+        shopping?.Stop();
         Framework.Update -= OnFrameworkUpdate;
         ClientState.Logout -= OnLogout;
         PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
@@ -382,6 +387,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnFrameworkUpdate(IFramework framework)
     {
+        shopping?.Tick();
         // With one character, "Assuming you enter once" goes without saying.
         Core.Planning.PlotOutlook.AssumptionIsObvious = Store.Characters.All.Count <= 1;
         var now = DateTimeOffset.UtcNow;
@@ -528,6 +534,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnLogout(int type, int code)
     {
+        shopping?.Stop();
         lastObservedContentId = 0;
         estates.Reset();
     }
