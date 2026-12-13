@@ -216,6 +216,12 @@ def main():
                     say(f"#{spec['name']}: made an announcement channel")
                 else:
                     say(f"#{spec['name']}: already there")
+                if (existing.get("topic") or "") != spec["topic"]:
+                    try:
+                        existing = call("PATCH", f"/channels/{existing['id']}", {"topic": spec["topic"]})
+                        say(f"#{spec['name']}: topic updated")
+                    except RuntimeError as e:
+                        print(f"Topic not updated: {e}")
                 if existing["type"] == 15:
                     tags = existing.get("available_tags", [])
                     new_tags = []
