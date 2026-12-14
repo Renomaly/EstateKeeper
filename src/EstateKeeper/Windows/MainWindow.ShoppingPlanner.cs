@@ -363,7 +363,110 @@ internal sealed partial class MainWindow
         }
 
         DrawPlannerStops(project, view);
+        DrawPastRuns(project);
         DrawPlannerWarnings(view);
+    }
+
+    /// <summary>
+    /// "Past runs" under the stops (plan Phase 6; Renomaly approved estatekeeper/run-report-concept.png "Build both as
+    /// shown", 2026-12-15): folded by default, the list's last runs with when, how it ended, pieces, gil and a link to
+    /// the report. The unsorted wishlist has its own.
+    /// </summary>
+    private void DrawPastRuns(DecorProject? project)
+    {
+        var runs = ShoppingHistory.For(plugin.Store.Data.ShoppingHistory, project?.Id);
+        if (runs.Count == 0)
+        {
+            return;
+        }
+
+        var key = $"past-runs:{project?.Id ?? Guid.Empty}";
+        var open = plannerOpen.Contains(key);
+        ImGuiHelpers.ScaledDummy(4f);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
+        var clicked = FoldLabel(key, string.Empty, open);
+        ImGui.SameLine(0, 0);
+        ImGui.TextUnformatted($"PAST RUNS · {runs.Count}");
+        clicked |= ImGui.IsItemClicked();
+        ImGui.PopStyleColor();
+        if (clicked)
+        {
+            if (!plannerOpen.Remove(key))
+            {
+                plannerOpen.Add(key);
+            }
+        }
+
+        if (!open)
+        {
+            return;
+        }
+
+        using var table = ImRaii.Table($"##{key}", 5, StopsFlags);
+        if (!table)
+        {
+            return;
+        }
+
+        var link = ImGui.CalcTextSize("View report").X;
+        ImGui.TableSetupColumn("When", ImGuiTableColumnFlags.WidthStretch, 0.9f);
+        ImGui.TableSetupColumn("Result", ImGuiTableColumnFlags.WidthStretch, 1.5f);
+        ImGui.TableSetupColumn("Pieces", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("000 of 000").X);
+        ImGui.TableSetupColumn("Gil spent", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("00,000,000").X);
+        ImGui.TableSetupColumn("##report", ImGuiTableColumnFlags.WidthFixed, link + (12 * ImGuiHelpers.GlobalScale));
+        ImGui.TableNextRow();
+        foreach (var (title, right) in new[] { ("When", false), ("Result", false), ("Pieces", true), ("Gil spent", true) })
+        {
+            ImGui.TableNextColumn();
+            if (right)
+            {
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(title).X));
+            }
+
+            ImGui.TextColored(Theme.Faint, title);
+        }
+
+        foreach (var record in runs)
+        {
+            var missed = record.Unresolved().Sum(m => m.Quantity);
+            var (result, colour, detail) = record.CutOff ? ("Cut off", Theme.Results, "reload or crash")
+                : record.StoppedBecause is { Length: > 0 } why ? ("Stopped", Theme.Results, why)
+                : missed > 0 ? ($"{missed} piece{(missed == 1 ? string.Empty : "s")} missed", Theme.Results, record.Strategy)
+                : ("Complete", Theme.Entry, record.Strategy);
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(ShoppingWindow.When(record.Ended, capital: true));
+            ImGui.TableNextColumn();
+            ImGui.TextColored(colour, result);
+            if (detail.Length > 0)
+            {
+                ImGui.SameLine(0, 0);
+                ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+                ImGui.TextWrapped($" · {detail}");
+                ImGui.PopStyleColor();
+            }
+
+            ImGui.TableNextColumn();
+            var pieces = record.CutOff || record.Wanted <= 0 ? $"{record.Bought}" : $"{record.Bought} of {record.Wanted}";
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(pieces).X));
+            ImGui.TextUnformatted(pieces);
+            ImGui.TableNextColumn();
+            var gil = $"{record.Spent:N0}";
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(gil).X));
+            ImGui.TextUnformatted(gil);
+            ImGui.TableNextColumn();
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - link));
+            ImGui.TextColored(Theme.Accent, "View report");
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            if (ImGui.IsItemClicked())
+            {
+                plugin.ShowShoppingReport(record);
+            }
+        }
     }
 
     private void DrawPlannerTiles(ShoppingPlanner.View view)

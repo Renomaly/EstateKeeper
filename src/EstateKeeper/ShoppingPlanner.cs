@@ -20,6 +20,7 @@ internal sealed class ShoppingPlanner
     private string planningFor = string.Empty;
     private StrategyComparison? comparison;
     private DateTimeOffset lastAutoFetch = DateTimeOffset.MinValue;
+    private (Guid? ProjectId, HashSet<uint> Items)? retry;
 
     public ShoppingPlanner(Plugin plugin) => this.plugin = plugin;
 
@@ -52,6 +53,39 @@ internal sealed class ShoppingPlanner
     /// <summary>Gets what a list changed for its own runs: a project's, or the unsorted wishlist's when there is no project.</summary>
     public RunOverrides? OverridesOf(DecorProject? project) => project is null ? plugin.Store.Data.UnsortedShopping : project.Shopping;
 
+    /// <summary>Gets a value indicating whether the plan is only for the items a past run missed.</summary>
+    public bool Retrying => retry is not null;
+
+    /// <summary>
+    /// "Retry remaining" on a run's report (plan Phase 6; Renomaly approved estatekeeper/run-report-concept.png,
+    /// 2026-12-15): the list's plan covers only the items that run missed, with prices fetched again, until the retry
+    /// starts or is left.
+    /// </summary>
+    /// <param name="projectId">The list; null for the unsorted wishlist.</param>
+    /// <param name="items">The items that run didn't fully buy.</param>
+    public void Retry(Guid? projectId, IEnumerable<uint> items)
+    {
+        retry = (projectId, [.. items.Where(i => i != 0)]);
+        Invalidate();
+        var me = Plugin.ObjectTable.LocalPlayer;
+        var home = me is not null && me.HomeWorld.IsValid ? me.HomeWorld.Value.Name.ToString() : string.Empty;
+        if (home.Length > 0 && plugin.Worlds.RegionOf(home) is { Length: > 0 } region && !plugin.Prices.IsFetching)
+        {
+            lastAutoFetch = DateTimeOffset.UtcNow;
+            plugin.Prices.RefreshDataCentre(region);
+        }
+    }
+
+    /// <summary>Goes back to planning the whole list.</summary>
+    public void ClearRetry()
+    {
+        if (retry is not null)
+        {
+            retry = null;
+            Invalidate();
+        }
+    }
+
     /// <summary>Drops what was worked out, after a preference or a tick changes.</summary>
     public void Invalidate()
     {
@@ -71,7 +105,14 @@ internal sealed class ShoppingPlanner
         viewUntil = now + 2_000;
         var prefs = For(project);
         var skipped = OverridesOf(project)?.SkippedItems.ToHashSet() ?? [];
-        var included = items.Where(i => i.ItemId != 0 && !skipped.Contains(i.ItemId)).ToList();
+        if (retry is { } other && other.ProjectId != project?.Id)
+        {
+            // Another list was opened: the retry was for the one before.
+            retry = null;
+        }
+
+        var only = retry?.Items;
+        var included = items.Where(i => i.ItemId != 0 && !skipped.Contains(i.ItemId) && (only is null || only.Contains(i.ItemId))).ToList();
         var basePlan = plugin.Shopping.Plan(included, owned);
 
         var me = Plugin.ObjectTable.LocalPlayer;

@@ -343,9 +343,26 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Gets or sets the plan of the project shown in the Decorate tab, for the run window's "Plan · not started".</summary>
     internal ShoppingWindow.Preview? ShoppingPreview { get; set; }
 
+    /// <summary>Opens the shopping run window on a past run's report.</summary>
+    internal void ShowShoppingReport(Core.Decorating.ShoppingRunRecord record)
+    {
+        shoppingWindow.ShowPlan = false;
+        shoppingWindow.Viewing = record;
+        shoppingWindow.IsOpen = true;
+        shoppingWindow.BringToFront();
+    }
+
+    /// <summary>Opens the main window on a list's Shopping Planner; null is the unsorted wishlist.</summary>
+    internal void OpenShoppingPlanner(Guid? projectId)
+    {
+        mainWindow.OpenShoppingPlanner(projectId);
+        ShowMainWindow();
+    }
+
     /// <summary>Opens the shopping run window.</summary>
     internal void ShowShoppingWindow()
     {
+        shoppingWindow.Viewing = null;
         shoppingWindow.ShowPlan = false;
         shoppingWindow.IsOpen = true;
         shoppingWindow.BringToFront();

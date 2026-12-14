@@ -56,6 +56,7 @@ internal sealed unsafe partial class ShoppingRun
             SavingsItems = context?.SavingsItems ?? 0,
             StoppedBecause = stopReason,
             Worlds = [.. seenWorlds],
+            ReturnedHome = returnHome && stopReason is null,
             HandedToRetainers = HandedToRetainers,
             Needed = haveBefore?.Needed ?? 0,
             HaveBefore = haveBefore?.Have ?? 0,
