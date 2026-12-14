@@ -10,6 +10,75 @@ namespace EstateKeeper;
 /// </summary>
 internal sealed unsafe partial class ShoppingRun
 {
+    /// <summary>What the planner knows about a run when it starts, for the saved record (plan Phase 6).</summary>
+    /// <param name="ProjectId">The project; null for the unsorted wishlist.</param>
+    /// <param name="Strategy">The strategy's name.</param>
+    /// <param name="Scope">Where the run may shop, in words.</param>
+    /// <param name="Savings">The saving the plan expects against the home world, or null when that isn't reliable.</param>
+    /// <param name="SavingsItems">How many items the saving covers.</param>
+    /// <param name="Completion">Reads the list's pieces owned and needed, now.</param>
+    internal sealed record RunContext(Guid? ProjectId, string Strategy, string Scope, long? Savings, int SavingsItems, Func<(int Have, int Needed)>? Completion);
+
+    private readonly List<string> seenWorlds = [];
+    private readonly Dictionary<string, uint> itemIds = [];
+    private RunContext? context;
+    private string? stopReason;
+    private (int Have, int Needed)? haveBefore;
+
+    /// <summary>Gets the saved record of the run whose report is on show, or null.</summary>
+    public ShoppingRunRecord? LastRecord { get; private set; }
+
+    /// <summary>Writes the finished run into the history: lines from the report, gil from the ledger.</summary>
+    private void SaveRecord()
+    {
+        if (ledger is null)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var bought = results.Sum(r => r.Bought);
+        var after = context?.Completion?.Invoke();
+        var record = new ShoppingRunRecord
+        {
+            Id = ledger.RunId,
+            ProjectId = context?.ProjectId,
+            ProjectName = ProjectName,
+            ContentId = ledger.ContentId,
+            Strategy = context?.Strategy ?? string.Empty,
+            Scope = context?.Scope ?? string.Empty,
+            Started = ledger.Started,
+            Ended = now,
+            Estimate = ledger.Estimate,
+            Limit = ledger.Limit,
+            Spent = ledger.Entries.Where(e => e.State == PurchaseState.Confirmed).Sum(e => e.Paid),
+            PlannedSavings = context?.Savings,
+            SavingsItems = context?.SavingsItems ?? 0,
+            StoppedBecause = stopReason,
+            Worlds = [.. seenWorlds],
+            HandedToRetainers = HandedToRetainers,
+            Needed = haveBefore?.Needed ?? 0,
+            HaveBefore = haveBefore?.Have ?? 0,
+
+            // The bags are read every few seconds, so the count right at the end can lag by the last purchase.
+            HaveAfter = haveBefore is { } before ? Math.Min(before.Needed, Math.Max(after?.Have ?? 0, before.Have + bought)) : 0,
+            Lines = [.. results.Select(r => new RunRecordLine
+            {
+                ItemId = itemIds.GetValueOrDefault(r.Name),
+                Name = r.Name,
+                Wanted = r.Wanted,
+                Bought = r.Bought,
+                Spent = r.Spent,
+                Where = r.Where,
+                Reason = r.Problem,
+            })],
+        };
+        ShoppingHistory.Add(plugin.Store.Data.ShoppingHistory, record);
+        ShoppingHistory.Prune(plugin.Store.Data.ShoppingHistory, [.. plugin.Store.Data.DecorProjects.Select(p => p.Id)]);
+        LastRecord = record;
+        Plugin.Log.Information($"{Tag} record: {record.Bought} of {record.Wanted} pieces, {record.Spent:N0} gil of {record.Limit:N0} allowed, {record.Worlds.Count} worlds, {record.Elapsed.TotalMinutes:N0} min; {plugin.Store.Data.ShoppingHistory.Count} runs kept");
+    }
+
     private RunLedger? ledger;
     private LedgerEntry? pending;
     private bool recovered;
@@ -98,6 +167,24 @@ internal sealed unsafe partial class ShoppingRun
             ProjectName = book.ProjectName;
             Planned = (pieces, paid);
             CutOff = true;
+            LastRecord = new ShoppingRunRecord
+            {
+                Id = book.RunId,
+                ProjectId = book.ProjectId,
+                ProjectName = book.ProjectName,
+                ContentId = book.ContentId,
+                Started = book.Started,
+                Ended = boughtLines.Count > 0 ? boughtLines.Max(e => e.At) : book.Started,
+                Estimate = book.Estimate,
+                Limit = book.Limit,
+                Spent = paid,
+                CutOff = true,
+                StoppedBecause = "the run was cut off by a reload, a crash or a logout",
+                Worlds = [.. boughtLines.Where(e => e.Market).Select(e => e.Where).Distinct()],
+                Lines = [.. boughtLines.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where })],
+            };
+            ShoppingHistory.Add(plugin.Store.Data.ShoppingHistory, LastRecord);
+            SaveLedger();
             Status = "The run was cut off by a reload, a crash or a logout. This is what it had bought. Start it again from the Shopping Planner for the rest.";
         }
 
@@ -160,6 +247,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             ProjectName = ProjectName,
             ContentId = Plugin.PlayerState.ContentId,
+            ProjectId = context?.ProjectId,
             Started = DateTimeOffset.UtcNow,
             Estimate = estimate,
             Limit = spendLimit,

@@ -574,7 +574,23 @@ internal sealed partial class MainWindow
         plugin.ShoppingPreview = items.Count == 0
             ? null
             : new ShoppingWindow.Preview(plan, name, view, canStart, () =>
-                plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, name, view.Preferences.KeepGil));
+            {
+                var chosen = view.Comparison?.Of(view.Preferences.Strategy);
+                var scope = view.Preferences.Scope switch
+                {
+                    TravelScope.HomeWorld => "Home world",
+                    TravelScope.DataCentre => "Home data centre",
+                    _ => view.Region.Length > 0 ? view.Region.Replace('-', ' ') : "Whole region",
+                };
+                var about = new ShoppingRun.RunContext(
+                    project?.Id,
+                    StrategyResult.Label(view.Preferences.Strategy),
+                    scope,
+                    chosen?.Savings,
+                    chosen?.SavingsItems ?? 0,
+                    () => (items.Sum(i => Math.Min(plugin.Plans.Have(i), i.Quantity)), items.Sum(i => i.Quantity)));
+                plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, name, view.Preferences.KeepGil, about);
+            });
         if (items.Count == 0)
         {
             Widgets.Hint(project is null
