@@ -5,10 +5,12 @@ Run by hand through the "Discord bugs" workflow:
 - list:   prints every post in the bug forums with its tags and messages, so the
           developer's triage can read them. Players' names are never printed.
 - reply:  posts an approved message in one post as Caretaker, and can set its tag.
-- tag:    only sets a post's status tag (Awaiting review, Confirmed, Fixed, ...).
-- tags:   renames forum tags listed in kit.TAG_RENAMES (posts keep them; needs Manage Channels).
-- stable: after a stable release, moves every "Fixed in testing" post in
-          #bug-reports to "Fixed in stable".
+- tag:    only sets a post's status tag (Reported, Confirmed, Resolved, ...).
+- tags:   sets the forums' tags, topics and "require a tag" from kit.py, renaming old tags so
+          posts keep them (needs Manage Channels).
+
+Every run also gives posts with no status tag their forum's default status
+(Reported or Submitted), since Discord has no default tags.
 
 Caretaker never posts anything else.
 """
@@ -102,7 +104,8 @@ def set_status(thread, forum, status):
     """Swaps the post's status tag for another, keeping any other tags."""
     if status not in forum["tags"]:
         raise RuntimeError(f"#{forum['name']} has no tag {status!r}; it has {', '.join(forum['tags'])}")
-    status_ids = {forum["tags"][n] for n in [kit.OPEN_TAG, *kit.STATUS_TAGS] if n in forum["tags"]}
+    names = set(kit.FORUM_STATUS.get(forum["name"], [])) | set(kit.TAG_RENAMES)
+    status_ids = {forum["tags"][n] for n in names if n in forum["tags"]}
     applied = [x for x in thread.get("applied_tags", []) if x not in status_ids] + [forum["tags"][status]]
     if sorted(applied) == sorted(thread.get("applied_tags", [])):
         return
@@ -182,42 +185,52 @@ def do_reply(thread_id, message, tag):
         print(f"Tagged it {tag}.")
 
 
-def do_stable():
-    fs = forums({"bug-reports"})
-    moved = 0
-    for t in threads_in(fs, 100).values():
-        f = fs[t["parent_id"]]
-        if f["tags"].get("Fixed in testing") in t.get("applied_tags", []):
-            set_status(t, f, "Fixed in stable")
-            moved += 1
-    print(f"Moved {moved} post(s) to Fixed in stable.")
-
-
 def do_tags():
-    renamed = 0
-    for fid, f in forums(set(kit.BUG_FORUMS) | {"suggestions"}).items():
+    specs = {c["name"]: c for cat in kit.CATEGORIES for c in cat["channels"]}
+    keys = ("id", "name", "moderated", "emoji_id", "emoji_name")
+    for fid, f in forums(set(kit.FORUM_STATUS)).items():
+        spec = specs[f["name"]]
         ch = discord("GET", f"/channels/{fid}")
-        keys = ("id", "name", "moderated", "emoji_id", "emoji_name")
-        tags = [{k: t[k] for k in keys if k in t} for t in ch.get("available_tags", [])]
-        changed = False
-        for t in tags:
-            new = kit.TAG_RENAMES.get(t["name"])
-            if new:
-                t["name"] = new
-                emoji = (kit.TAG_EMOJI_SUGGESTIONS if f["name"] == "suggestions" else {}).get(new) \
-                    or kit.TAG_EMOJI.get(new)
-                if emoji:
-                    t["emoji_name"], t["emoji_id"] = emoji, None
-                changed = True
-        spec = next((c for cat in kit.CATEGORIES for c in cat["channels"] if c["name"] == f["name"]), {})
-        body = {"available_tags": tags} if changed else {}
-        if spec.get("topic") and (ch.get("topic") or "") != spec["topic"]:
+        old = [{k: t[k] for k in keys if k in t} for t in ch.get("available_tags", [])]
+        used, tags = set(), []
+        for name in spec["tags"]:
+            match = next((t for t in old if t["name"] == name and t["id"] not in used), None)
+            if match is None:
+                match = next((t for t in old if t["id"] not in used and t["name"] in kit.TAG_RENAMES
+                              and (kit.TAG_RENAMES[t["name"]] or kit.DEFAULT_STATUS[f["name"]]) == name),
+                             None)
+            tag = {"id": match["id"]} if match else {}
+            if match:
+                used.add(match["id"])
+            tag.update({"name": name, "moderated": name in kit.STATUS_TAGS,
+                        "emoji_name": kit.TAG_EMOJI.get(name), "emoji_id": None})
+            tags.append(tag)
+        body = {"available_tags": tags, "flags": (ch.get("flags") or 0) | (1 << 4)}
+        if (ch.get("topic") or "") != spec["topic"]:
             body["topic"] = spec["topic"]
-        if body:
-            discord("PATCH", f"/channels/{fid}", body)
-            renamed += 1
-            print(f"#{f['name']}: tags now {', '.join(t['name'] for t in tags)}")
-    print(f"Forums changed: {renamed}.")
+        discord("PATCH", f"/channels/{fid}", body)
+        dropped = [t["name"] for t in old if t["id"] not in used]
+        print(f"#{f['name']}: {len(tags)} tags ({', '.join(spec['tags'])})"
+              + (f"; removed {', '.join(dropped)}" if dropped else ""))
+
+
+def apply_defaults():
+    """Puts the forum's default status (Reported / Submitted) on posts that have no status yet."""
+    fs = forums(set(kit.FORUM_STATUS))
+    tagged = 0
+    for t in threads_in(fs).values():
+        f = fs[t["parent_id"]]
+        status_ids = {f["tags"][n] for n in kit.FORUM_STATUS[f["name"]] if n in f["tags"]}
+        if status_ids & set(t.get("applied_tags", [])):
+            continue
+        default = kit.DEFAULT_STATUS[f["name"]]
+        try:
+            set_status(t, f, default)
+            tagged += 1
+        except RuntimeError as e:
+            print(f"::warning::Couldn't tag post {t['id']} {default}: {e}")
+    if tagged:
+        print(f"Gave {tagged} post(s) their default status tag.")
 
 
 def main():
@@ -229,17 +242,16 @@ def main():
     message = os.environ.get("MESSAGE", "").replace("\\n", "\n").strip()
     tag = os.environ.get("TAG", "").strip()
     try:
+        if action == "tags":
+            do_tags()
+        apply_defaults()
         if action == "list":
             do_list()
         elif action in ("reply", "tag"):
             if not thread.isdigit():
                 raise RuntimeError("Give the post's ID.")
             do_reply(thread, message if action == "reply" else "", tag)
-        elif action == "tags":
-            do_tags()
-        elif action == "stable":
-            do_stable()
-        else:
+        elif action != "tags":
             raise RuntimeError(f"Unknown action {action!r}")
     except RuntimeError as e:
         print(f"::error::{e}")
