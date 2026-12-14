@@ -1287,6 +1287,7 @@ internal sealed partial class MainWindow
         {
             item.Quantity = quantity;
             plugin.Store.Save();
+            plugin.Planner.Invalidate();
         }
 
         ImGui.TextColored(Theme.Muted, "How many you have (if EstateKeeper hasn't seen them)");
@@ -1296,6 +1297,7 @@ internal sealed partial class MainWindow
         {
             item.Acquired = acquired;
             plugin.Store.Save();
+            plugin.Planner.Invalidate();
         }
 
         ImGuiHelpers.ScaledDummy(2f);
