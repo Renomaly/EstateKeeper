@@ -925,6 +925,32 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
+        // Lifestream only hops from within 4.6 yalms of an aetheryte or shard in a housing district ("Destination could
+        // not be found (3)" otherwise, Renomaly's test 2026-12-14). Walk to the nearest one first when it's close.
+        var aetheryte = NearestAetheryteObject(me.Position);
+        if (aetheryte is { } stone && Vector3.Distance(me.Position, stone) > 4f)
+        {
+            var away = Vector3.Distance(me.Position, stone);
+            if (away > 60f || Elapsed > 45_000)
+            {
+                Plugin.Log.Information($"{Tag} no shard hop: nearest aetheryte is {away:0.0} yalms away");
+                Go(Step.Walk, $"Walking to {vendor.Name}");
+                return;
+            }
+
+            Status = "Walking to the aetheryte";
+            WalkWithNavmesh(stone, "the aetheryte", 3f);
+            return;
+        }
+
+        StopWalking();
+        if (aetheryte is null)
+        {
+            Plugin.Log.Information($"{Tag} no aetheryte in sight; walking");
+            Go(Step.Walk, $"Walking to {vendor.Name}");
+            return;
+        }
+
         housingShardSent = true;
         housingShardBusySeen = false;
         housingShardAt = nearest.Position;
@@ -935,6 +961,28 @@ internal sealed unsafe class ShoppingRun
             Plugin.Log.Information($"{Tag} Lifestream refused the shard hop; walking");
             Go(Step.Walk, $"Walking to {vendor.Name}");
         }
+    }
+
+    private static Vector3? NearestAetheryteObject(Vector3 from)
+    {
+        Vector3? best = null;
+        var bestDistance = float.MaxValue;
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj.ObjectKind != Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte || !obj.IsTargetable)
+            {
+                continue;
+            }
+
+            var distance = Vector3.Distance(from, obj.Position);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = obj.Position;
+            }
+        }
+
+        return best;
     }
 
     private NpcSpot? FindNpc(ShoppingStop<Merchant> stop)
@@ -995,7 +1043,7 @@ internal sealed unsafe class ShoppingRun
     /// Keeps vnavmesh walking towards a point. vnavmesh answers false when it can't start a path; three refusals in a
     /// row stop the run with the reason instead of waiting for the step's time limit.
     /// </summary>
-    private void WalkWithNavmesh(Vector3 target, string what)
+    private void WalkWithNavmesh(Vector3 target, string what, float range = 2.5f)
     {
         // Right after a zone change vnavmesh can still answer with the previous zone's mesh, and a path planned on it
         // runs into a wall (Renomaly's log, 2026-12-14: walking began 0.25 s after arriving in Mist). Wait until the
@@ -1044,7 +1092,7 @@ internal sealed unsafe class ShoppingRun
         }
 
         Plugin.Log.Information($"{Tag} walk to {what} at {target} ({distance:0.0} yalms, territory {Plugin.ClientState.TerritoryType}, navmesh ready {NavmeshWalker.IsReady})");
-        if (NavmeshWalker.MoveCloseTo(target, 2.5f))
+        if (NavmeshWalker.MoveCloseTo(target, range))
         {
             walkStarted = true;
             walkRefusals = 0;
