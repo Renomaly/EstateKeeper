@@ -63,6 +63,11 @@ internal sealed unsafe class ShoppingRun
     private bool returnHome = true;
     private string homeWorld = string.Empty;
     private long requestedAt;
+    private Vector3? boardSpot;
+    private int boardSide;
+    private int boardTries;
+    private long boardSideSince;
+    private bool boardAsked;
     private readonly List<ShoppingResult> results = [];
 
     public ShoppingRun(Plugin plugin)
@@ -1423,6 +1428,11 @@ internal sealed unsafe class ShoppingRun
         spentOfItem = 0;
         worldStarted = false;
         walkStarted = false;
+        boardSpot = null;
+        boardSide = 0;
+        boardTries = 0;
+        boardSideSince = 0;
+        boardAsked = false;
         Go(Step.World, $"Going to {stop.World} for the market board ({marketIndex + 1} of {market.Count})");
     }
 
@@ -1532,21 +1542,42 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
-        if (Vector3.Distance(me.Position, board.Position) <= InteractRange)
+        // Some spots next to a board can't target it (Renomaly's test 2026-12-14: standing at an angle). Try twice from
+        // where we stand, then walk round to the next side of the board and try again, up to four sides.
+        var goal = boardSpot ?? board.Position;
+        var reach = boardSpot is null ? InteractRange : 1f;
+        if (Vector3.Distance(me.Position, goal) <= reach && Vector3.Distance(me.Position, board.Position) <= InteractRange + 1.5f)
         {
             StopWalking();
-            if (Environment.TickCount64 - requestedAt > 4_000)
+            var now = Environment.TickCount64;
+            if (boardSideSince == 0)
             {
-                requestedAt = Environment.TickCount64;
-                // Interacting from the run alone never opened the board in Renomaly's test (2026-12-14): target it
-                // first, as a player would, and skip the line-of-sight check the board's own model can block.
-                var tries = (int)(Elapsed / 4_000);
+                boardSideSince = now;
+            }
+
+            if (now - requestedAt > 4_000)
+            {
+                requestedAt = now;
+                boardTries++;
                 var target = (GameObjectStruct*)board.Address;
                 TargetSystem.Instance()->Target = target;
-                var result = TargetSystem.Instance()->InteractWithObject(target, tries % 2 == 1);
-                Plugin.Log.Information($"{Tag} open the market board ({Vector3.Distance(me.Position, board.Position):0.0} yalms, try {tries + 1}, result {result})");
-                if (tries == 7)
+                var result = TargetSystem.Instance()->InteractWithObject(target, boardTries % 2 == 1);
+                Plugin.Log.Information($"{Tag} open the market board ({Vector3.Distance(me.Position, board.Position):0.0} yalms, side {boardSide + 1}, try {boardTries}, result {result})");
+            }
+
+            if (now - boardSideSince > 9_000)
+            {
+                if (boardSide < 4)
                 {
+                    var angle = boardSide * MathF.PI / 2f;
+                    boardSpot = board.Position + new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle)) * 2.8f;
+                    boardSide++;
+                    boardSideSince = 0;
+                    Plugin.Log.Information($"{Tag} can't open the board from here; trying side {boardSide + 1}");
+                }
+                else if (!boardAsked)
+                {
+                    boardAsked = true;
                     Plugin.ChatGui.Print("Open the market board and EstateKeeper carries on buying.", "EstateKeeper");
                 }
             }
@@ -1571,7 +1602,7 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
-        WalkWithNavmesh(board.Position, "the market board");
+        WalkWithNavmesh(goal, "the market board", boardSpot is null ? 2.5f : 0.8f);
     }
 
     private static InfoProxyItemSearch* SearchProxy() =>
