@@ -1480,6 +1480,11 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
+        if (!worldStarted && !Busy && WalkingToWorldAetheryte())
+        {
+            return;
+        }
+
         if (!worldStarted && !Busy)
         {
             worldStarted = true;
@@ -1548,6 +1553,37 @@ internal sealed unsafe class ShoppingRun
             return false;
         }
 
+        return true;
+    }
+
+    /// <summary>
+    /// Walks towards this zone's main aetheryte when it's in sight but further than Lifestream walks by itself (30 yalms);
+    /// otherwise Lifestream teleports there, paying for a trip of 45 yalms from Limsa's board (Renomaly, 2026-12-14).
+    /// Returns true while walking.
+    /// </summary>
+    private bool WalkingToWorldAetheryte()
+    {
+        if (Plugin.ObjectTable.LocalPlayer is not { } me || !CanWalk
+            || !mainAetheryte.TryGetValue(Plugin.ClientState.TerritoryType, out var row))
+        {
+            return false;
+        }
+
+        var stone = Plugin.ObjectTable.FirstOrDefault(o => o.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && o.BaseId == row && o.IsTargetable);
+        if (stone is null)
+        {
+            return false;
+        }
+
+        var away = Vector3.Distance(me.Position, stone.Position);
+        if (away <= 20f || away > 120f || Elapsed > 60_000)
+        {
+            StopWalking();
+            return false;
+        }
+
+        Status = "Walking to the aetheryte";
+        WalkWithNavmesh(stone.Position, "the aetheryte", 12f);
         return true;
     }
 
@@ -1940,6 +1976,11 @@ internal sealed unsafe class ShoppingRun
         if (Elapsed > 360_000)
         {
             Finish($"Shopping run finished, but the trip home to {homeWorld} didn't work.");
+            return;
+        }
+
+        if (!worldStarted && !Busy && WalkingToWorldAetheryte())
+        {
             return;
         }
 
