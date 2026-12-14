@@ -60,6 +60,9 @@ public sealed class EstateData
     /// </summary>
     public EstateKeeper.Core.Decorating.RunLedger? ActiveRun { get; set; }
 
+    /// <summary>Gets or sets the finished shopping runs, newest first: the last 20 per project (plan Phase 6).</summary>
+    public List<EstateKeeper.Core.Decorating.ShoppingRunRecord> ShoppingHistory { get; set; } = [];
+
     /// <summary>Gets or sets the furnishings last seen in each house, storeroom, character's bags and retainer.</summary>
     public List<EstateKeeper.Core.Decorating.FurnishingStock> Furnishings { get; set; } = [];
 

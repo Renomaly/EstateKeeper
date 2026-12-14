@@ -560,7 +560,7 @@ internal sealed unsafe partial class ShoppingRun
     /// <summary>Raised when a run finishes or stops, so a main window the run hid can come back.</summary>
     public event Action? Finished;
 
-    public void Start(RunPlan planned, int cap, bool goHome, string projectName = "", long? keepAtLeast = null)
+    public void Start(RunPlan planned, int cap, bool goHome, string projectName = "", long? keepAtLeast = null, RunContext? about = null)
     {
         if (Running || (planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0))
         {
@@ -605,6 +605,21 @@ internal sealed unsafe partial class ShoppingRun
         results.Clear();
         ResetDropOff();
         notice = null;
+        context = about;
+        stopReason = null;
+        seenWorlds.Clear();
+        itemIds.Clear();
+        foreach (var need in planned.Merchants.Stops.SelectMany(st => st.Items))
+        {
+            itemIds[need.Name] = need.ItemId;
+        }
+
+        foreach (var need in planned.Market.SelectMany(m => m.Items))
+        {
+            itemIds[need.Name] = need.ItemId;
+        }
+
+        haveBefore = about?.Completion?.Invoke();
         BeginLedger(cheapest);
         pendingReplans.Clear();
         afterReplan = null;
@@ -640,6 +655,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         RecordUnfinished(reason ?? "you stopped the run");
+        stopReason = reason ?? "you stopped the run";
         Plugin.Log.Information($"{Tag} stopped: {reason ?? "by the player"}");
         if (reason is not null)
         {
@@ -683,6 +699,7 @@ internal sealed unsafe partial class ShoppingRun
 
     private void Finish(string status)
     {
+        SaveRecord();
         CloseLedger();
         Paused = false;
         PausePending = false;
@@ -1603,6 +1620,11 @@ internal sealed unsafe partial class ShoppingRun
         limsaTries = 0;
         travel.Reset();
         travel.Sent();
+        if (!seenWorlds.Contains(stop.World))
+        {
+            seenWorlds.Add(stop.World);
+        }
+
         Go(Step.World, $"Going to {stop.World} for the market board ({marketIndex + 1} of {market.Count})");
     }
 
