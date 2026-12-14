@@ -612,6 +612,9 @@ public sealed class Plugin : IDalamudPlugin
         }
 
         book.Rules = rules;
+        var live = $"[pricecheck] {prices.Live.Describe()}";
+        Log.Information(live);
+        ChatGui.Print(live, "EstateKeeper");
     }
 
     private void OnFrameworkUpdate(IFramework framework)
