@@ -75,22 +75,24 @@ internal sealed class ShoppingWindow : Window
             return;
         }
 
-        // Header: step, Pause/Resume and Stop.
+        // The running view (Renomaly approved estatekeeper/run-window-concept.png, 2026-12-14): headline, route line,
+        // three tiles, an amber line only when something needs saying, then this stop, what's next and what's done.
+        var scale = ImGuiHelpers.GlobalScale;
+        var draw = ImGui.GetWindowDrawList();
         var (current, total) = run.Steps;
-        if (run.Running)
+        var headAt = ImGui.GetCursorScreenPos();
+        var headWidth = ImGui.GetContentRegionAvail().X;
+        using (plugin.Fonts.Stat.Push())
         {
-            ImGui.TextColored(Theme.Text, $"Step {current} of {total}");
-        }
-        else
-        {
-            ImGui.TextColored(Theme.Text, "Run finished");
+            ImGui.TextColored(Theme.Text, run.Headline);
         }
 
+        var afterHead = ImGui.GetCursorScreenPos();
         if (run.Running)
         {
             var pauseLabel = run.Paused ? "Resume" : run.PausePending ? "Pausing" : "Pause";
             var width = ImGui.CalcTextSize(pauseLabel).X + ImGui.CalcTextSize("Stop").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
-            Widgets.SameLineRight(width);
+            ImGui.SetCursorScreenPos(new Vector2(headAt.X + headWidth - width, headAt.Y));
             using (ImRaii.Disabled(run.PausePending))
             {
                 if (run.Paused ? Widgets.PrimaryButton(pauseLabel) : ImGui.Button(pauseLabel))
@@ -124,11 +126,23 @@ internal sealed class ShoppingWindow : Window
             {
                 Widgets.Tooltip("Ends the run. Everything bought so far stays bought.");
             }
+
+            ImGui.SetCursorScreenPos(afterHead);
         }
 
-        if (run.Status is { } status)
+        var status = run.Status ?? string.Empty;
+        if (run.Running)
         {
-            ImGui.TextColored(run.Paused ? Theme.Results : Theme.Muted, status);
+            var detail = status.Length > 0 ? $" · {char.ToLowerInvariant(status[0])}{status[1..]}" : string.Empty;
+            ImGui.PushStyleColor(ImGuiCol.Text, run.Paused ? Theme.Results : Theme.Muted);
+            ImGui.TextWrapped($"Stop {current} of {total}{detail}");
+            ImGui.PopStyleColor();
+        }
+        else if (status.Length > 0)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+            ImGui.TextWrapped(status);
+            ImGui.PopStyleColor();
         }
 
         var results = run.Report ?? run.Results;
@@ -136,96 +150,250 @@ internal sealed class ShoppingWindow : Window
         var bought = results.Sum(r => r.Bought) + (now?.Bought ?? 0);
         var spent = results.Sum(r => r.Spent);
         var planned = run.Planned;
-        var fraction = run.Running ? (float)(current - 1) / Math.Max(1, total) : 1f;
-        ImGui.SetNextItemWidth(-1);
-        Widgets.ProgressLine(fraction, Theme.Entry);
-        var gil = InventoryGil();
-        ImGui.TextColored(Theme.Faint, $"{bought} of {planned.Pieces} pieces bought · {spent:N0} of {ShortGil(planned.Gil)} gil spent{(gil is { } have ? $" · you have {ShortGil(have)}" : string.Empty)}");
-        ImGuiHelpers.ScaledDummy(4f);
 
-        // Now.
-        if (now is { } item)
+        // Route line: one dot per stop, green when done, accent where the run is.
+        var stops = run.StopNames;
+        if (run.Running && stops.Count > 1)
         {
-            using (ImRaii.PushColor(ImGuiCol.ChildBg, Theme.WithAlpha(Theme.Entry, 0.08f)))
-            using (var card = ImRaii.Child("##shop-now", new Vector2(-1, ImGui.GetTextLineHeightWithSpacing() * 4.3f), true))
+            ImGuiHelpers.ScaledDummy(4f);
+            var at = ImGui.GetCursorScreenPos();
+            var wide = ImGui.GetContentRegionAvail().X;
+            var radius = 5.5f * scale;
+            var y = at.Y + radius + (3 * scale);
+            var here = Math.Clamp(current - 1, 0, stops.Count - 1);
+            float X(int i) => at.X + radius + ((wide - (radius * 2)) * i / (stops.Count - 1));
+            for (var i = 0; i < stops.Count - 1; i++)
             {
-                if (card)
+                draw.AddLine(new Vector2(X(i), y), new Vector2(X(i + 1), y), ImGui.GetColorU32(i < here ? Theme.Entry : Theme.Surface3), 2 * scale);
+            }
+
+            for (var i = 0; i < stops.Count; i++)
+            {
+                var centre = new Vector2(X(i), y);
+                if (i == here)
                 {
-                    ImGui.TextColored(Theme.Entry, "NOW");
-                    ImGui.TextColored(Theme.Text, item.Name);
-                    ImGui.SameLine(0, 0);
-                    ImGui.TextColored(Theme.Muted, $" · buying {Math.Min(item.Bought + 1, item.Wanted)} of {item.Wanted} · {item.Where}");
-                    var cheapest = run.CheapestSeen is { } seen ? $" · cheapest listing {seen:N0}" : string.Empty;
-                    ImGui.TextColored(Theme.Faint, item.Cap is { } cap ? $"Up to {cap:N0} each{cheapest}" : cheapest.TrimStart(' ', '·'));
-                    Link("Open on Universalis", item.ItemId);
+                    draw.AddCircleFilled(centre, radius + (3 * scale), ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.25f)));
                 }
+
+                draw.AddCircleFilled(centre, radius, ImGui.GetColorU32(i < here ? Theme.Entry : i == here ? Theme.Accent : Theme.Surface3));
+            }
+
+            // Names under the dots: where the run is first, then the others wherever they don't overlap.
+            var labelY = y + radius + (5 * scale);
+            var taken = new List<(float From, float To)>();
+            void Name(int i)
+            {
+                var size = ImGui.CalcTextSize(stops[i]);
+                var from = Math.Clamp(X(i) - (size.X / 2), at.X, Math.Max(at.X, at.X + wide - size.X));
+                var to = from + size.X;
+                if (taken.Any(t => from < t.To + (6 * scale) && to > t.From - (6 * scale)))
+                {
+                    return;
+                }
+
+                taken.Add((from, to));
+                draw.AddText(new Vector2(from, labelY), ImGui.GetColorU32(i < here ? Theme.Entry : i == here ? Theme.Text : Theme.Faint), stops[i]);
+            }
+
+            Name(here);
+            for (var i = 0; i < stops.Count; i++)
+            {
+                if (i != here)
+                {
+                    Name(i);
+                }
+            }
+
+            ImGui.Dummy(new Vector2(wide, (labelY - at.Y) + ImGui.GetTextLineHeight()));
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(string.Join("\n", stops.Select((name, i) => $"{(i < here ? "Done" : i == here ? "Now" : "Next")} · {name}")));
             }
         }
 
-        // Next.
-        var upcoming = run.Upcoming;
-        if (upcoming.Count > 0 || run.ReturnsTo is not null)
+        // Tiles: pieces, gil against the run's limit, free bag slots.
+        ImGuiHelpers.ScaledDummy(4f);
+        var free = FreeSlots();
+        var left = Math.Max(0, planned.Pieces - bought);
+        var gil = InventoryGil();
         {
-            Widgets.Eyebrow("Next");
-            using var table = ImRaii.Table("##shop-next", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
-            if (table)
+            var at = ImGui.GetCursorScreenPos();
+            var wide = ImGui.GetContentRegionAvail().X;
+            var gap = 8 * scale;
+            var pad = new Vector2(10 * scale, 8 * scale);
+            var tile = (wide - (gap * 2)) / 3;
+            float statHeight;
+            using (plugin.Fonts.Stat.Push())
             {
-                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1f);
-                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 1.1f);
-                ImGui.TableSetupColumn("Link", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Universalis").X);
-                foreach (var next in upcoming.Take(12))
+                statHeight = ImGui.GetTextLineHeight();
+            }
+
+            var high = (pad.Y * 2) + statHeight + (ImGui.GetTextLineHeight() * 2) + (2 * scale);
+            var tight = run.Running && free is { } slotsFree && slotsFree < left;
+            var limit = run.SpendLimit is > 0 and < long.MaxValue ? $" · limit {run.SpendLimit:N0}" : string.Empty;
+            var tiles = new (string Figure, Vector4 Colour, string Line1, string Line2, string Hover)[]
+            {
+                ($"{bought} of {planned.Pieces}", Theme.Text, "pieces bought", string.Empty, string.Empty),
+                ($"{spent:N0}", Theme.Text, $"of {planned.Gil:N0} gil", limit.TrimStart(' ', '·').TrimStart(), gil is { } have ? $"You have {have:N0} gil." : string.Empty),
+                (free is { } f ? $"{f} free" : "?", tight ? Theme.Danger : Theme.Text, "bag slots", run.Running && left > 0 ? $"{left} more needed" : string.Empty, "Furnishings take one slot each."),
+            };
+            for (var i = 0; i < tiles.Length; i++)
+            {
+                var corner = new Vector2(at.X + ((tile + gap) * i), at.Y);
+                draw.AddRectFilled(corner, corner + new Vector2(tile, high), ImGui.GetColorU32(Theme.Surface2), 8 * scale);
+                using (plugin.Fonts.Stat.Push())
                 {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted($"{next.Name} ×{next.Quantity}");
-                    ImGui.TableNextColumn();
-                    ImGui.TextColored(Theme.Faint, $"{next.Where} · up to {next.Cap:N0}");
-                    ImGui.TableNextColumn();
-                    Link($"Universalis##next-{next.ItemId}-{next.Where}", next.ItemId);
+                    draw.AddText(corner + pad, ImGui.GetColorU32(tiles[i].Colour), tiles[i].Figure);
                 }
 
-                if (upcoming.Count > 12)
+                draw.AddText(corner + pad + new Vector2(0, statHeight + (2 * scale)), ImGui.GetColorU32(Theme.Muted), tiles[i].Line1);
+                draw.AddText(corner + pad + new Vector2(0, statHeight + (2 * scale) + ImGui.GetTextLineHeight()), ImGui.GetColorU32(Theme.Muted), tiles[i].Line2);
+                ImGui.SetCursorScreenPos(corner);
+                ImGui.Dummy(new Vector2(tile, high));
+                if (tiles[i].Hover.Length > 0 && ImGui.IsItemHovered())
                 {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.TextColored(Theme.Faint, $"and {upcoming.Count - 12} more");
+                    Widgets.Tooltip(tiles[i].Hover);
                 }
+            }
 
-                if (run.ReturnsTo is { } home)
-                {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted($"Return to {home}");
-                    ImGui.TableNextColumn();
-                    ImGui.TextColored(Theme.Faint, "home world");
-                }
+            ImGui.SetCursorScreenPos(new Vector2(at.X, at.Y + high + style.ItemSpacing.Y));
+        }
+
+        // The amber line: only when something needs saying.
+        var notice = run.Notice;
+        if (notice is null && run.Running && free is { } room && room < left)
+        {
+            notice = room == 0
+                ? plugin.Configuration.ShoppingUseRetainers
+                    ? "Your bags are full. The run will take its purchases to your retainers before the next buy."
+                    : "Your bags are full. The run will stop at the next buy."
+                : plugin.Configuration.ShoppingUseRetainers
+                    ? $"Only {room} free bag slot{(room == 1 ? string.Empty : "s")} for the {left} pieces left. The run will take its purchases to your retainers when the bags are full."
+                    : $"Only {room} free bag slot{(room == 1 ? string.Empty : "s")} for the {left} pieces left. The run will stop when the bags are full.";
+        }
+
+        if (notice is not null)
+        {
+            var at = ImGui.GetCursorScreenPos();
+            var wide = ImGui.GetContentRegionAvail().X;
+            var pad = new Vector2(12 * scale, 8 * scale);
+            var size = ImGui.CalcTextSize(notice, false, wide - (pad.X * 2));
+            draw.AddRectFilled(at, at + new Vector2(wide, size.Y + (pad.Y * 2)), ImGui.GetColorU32(Theme.WithAlpha(Theme.Results, 0.16f)), 8 * scale);
+            ImGui.SetCursorScreenPos(at + pad);
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + wide - (pad.X * 2));
+            ImGui.TextColored(Theme.Results, notice);
+            ImGui.PopTextWrapPos();
+            ImGui.SetCursorScreenPos(new Vector2(at.X, at.Y + size.Y + (pad.Y * 2) + style.ItemSpacing.Y));
+        }
+
+        // One item as a card: name over a quiet line, Universalis on the right; the current one is outlined.
+        void Card(string title, string under, uint itemId, string linkId, bool isCurrent)
+        {
+            var at = ImGui.GetCursorScreenPos();
+            var wide = ImGui.GetContentRegionAvail().X;
+            var pad = new Vector2(12 * scale, 8 * scale);
+            var line = ImGui.GetTextLineHeight();
+            var high = (pad.Y * 2) + (line * 2) + (2 * scale);
+            draw.AddRectFilled(at, at + new Vector2(wide, high), ImGui.GetColorU32(isCurrent ? Theme.WithAlpha(Theme.Accent, 0.14f) : Theme.Surface2), 8 * scale);
+            if (isCurrent)
+            {
+                draw.AddRect(at, at + new Vector2(wide, high), ImGui.GetColorU32(Theme.Accent), 8 * scale);
+                draw.AddText(at + pad + new Vector2(0.7f * scale, 0), ImGui.GetColorU32(Theme.Text), title);
+            }
+
+            draw.AddText(at + pad, ImGui.GetColorU32(Theme.Text), title);
+            draw.AddText(at + pad + new Vector2(0, line + (2 * scale)), ImGui.GetColorU32(Theme.Muted), under);
+            var link = ImGui.CalcTextSize("Universalis");
+            ImGui.SetCursorScreenPos(new Vector2(at.X + wide - pad.X - link.X, at.Y + ((high - link.Y) / 2)));
+            Link($"Universalis##{linkId}", itemId);
+            ImGui.SetCursorScreenPos(new Vector2(at.X, at.Y + high + (6 * scale)));
+            ImGui.Dummy(Vector2.Zero);
+        }
+
+        // This stop.
+        if (now is { } item)
+        {
+            Widgets.Eyebrow($"This stop · {item.Where}");
+            var cheapest = run.CheapestSeen is { } seen ? $" · cheapest listing {seen:N0}" : string.Empty;
+            var progress = item.Wanted > 1 ? $" · buying {Math.Min(item.Bought + 1, item.Wanted)} of {item.Wanted}" : string.Empty;
+            Card($"{item.Name} ×{item.Wanted}", (item.Cap is { } cap ? $"pays up to {cap:N0} each" : string.Empty) + progress + cheapest, item.ItemId, "now", true);
+        }
+
+        // Up next.
+        var upcoming = run.Upcoming;
+        if (upcoming.Count > 0)
+        {
+            Widgets.Eyebrow("Up next");
+            foreach (var next in upcoming.Take(12))
+            {
+                Card($"{next.Name} ×{next.Quantity}", $"{next.Where} · pays up to {next.Cap:N0}", next.ItemId, $"next-{next.ItemId}-{next.Where}", false);
+            }
+
+            if (upcoming.Count > 12)
+            {
+                ImGui.TextColored(Theme.Faint, $"and {upcoming.Count - 12} more");
             }
         }
 
         // Done.
         if (results.Count > 0)
         {
-            Widgets.Eyebrow(run.Running ? "Done" : $"Report · bought {results.Sum(r => r.Bought)} of {results.Sum(r => r.Wanted)} · {spent:N0} gil");
+            Widgets.Eyebrow(run.Running ? $"Done · {spent:N0} gil" : $"Report · bought {results.Sum(r => r.Bought)} of {results.Sum(r => r.Wanted)} · {spent:N0} gil");
             using var table = ImRaii.Table("##shop-done", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
             if (table)
             {
-                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1f);
-                ImGui.TableSetupColumn("Result", ImGuiTableColumnFlags.WidthStretch, 1.3f);
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.6f);
                 ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+                ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("00,000,000").X);
                 foreach (var line in results.Reverse())
                 {
+                    var ok = line.Bought >= line.Wanted;
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
+
+                    // The font has no tick glyph, so it's drawn.
+                    var mark = ImGui.GetCursorScreenPos();
+                    var em = ImGui.GetTextLineHeight();
+                    if (ok)
+                    {
+                        var colour = ImGui.GetColorU32(Theme.Entry);
+                        draw.AddLine(mark + new Vector2(em * 0.10f, em * 0.55f), mark + new Vector2(em * 0.35f, em * 0.80f), colour, 1.6f * scale);
+                        draw.AddLine(mark + new Vector2(em * 0.35f, em * 0.80f), mark + new Vector2(em * 0.80f, em * 0.25f), colour, 1.6f * scale);
+                    }
+                    else
+                    {
+                        draw.AddCircleFilled(mark + new Vector2(em * 0.45f, em * 0.5f), em * 0.2f, ImGui.GetColorU32(Theme.Results));
+                    }
+
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + em + (2 * scale));
                     ImGui.TextUnformatted($"{line.Name} ×{line.Wanted}");
+                    if (!ok)
+                    {
+                        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+                        ImGui.TextWrapped($"{line.Bought} of {line.Wanted} · {line.Problem}");
+                        ImGui.PopStyleColor();
+                    }
+
                     ImGui.TableNextColumn();
-                    var ok = line.Bought >= line.Wanted;
-                    ImGui.PushStyleColor(ImGuiCol.Text, ok ? Theme.Entry : Theme.Results);
-                    ImGui.TextWrapped(ok ? $"bought · {line.Spent:N0}" : $"{line.Bought} of {line.Wanted} · {line.Problem}");
-                    ImGui.PopStyleColor();
+                    ImGui.TextColored(Theme.Muted, line.Where);
                     ImGui.TableNextColumn();
-                    ImGui.TextColored(Theme.Faint, line.Where);
+                    var figure = line.Spent > 0 ? $"{line.Spent:N0}" : "-";
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(figure).X));
+                    ImGui.TextUnformatted(figure);
                 }
             }
+        }
+    }
+
+    private static unsafe int? FreeSlots()
+    {
+        try
+        {
+            return (int)FFXIVClientStructs.FFXIV.Client.Game.InventoryManager.Instance()->GetEmptySlotsInBag();
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 
