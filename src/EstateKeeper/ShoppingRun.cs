@@ -1744,9 +1744,20 @@ internal sealed unsafe class ShoppingRun
         }
 
         var here = CurrentWorld();
-        var next = options.FirstOrDefault(o => !worlds.Contains(o.World) && (CanChangeWorld || o.World.Equals(here, StringComparison.OrdinalIgnoreCase)));
+        var reachable = options.Where(o => !worlds.Contains(o.World) && (CanChangeWorld || o.World.Equals(here, StringComparison.OrdinalIgnoreCase))).ToList();
+
+        // Don't travel to a world whose price would take the run over its limit (Renomaly's run 2026-12-14 went to
+        // Rafflesia at 333 with a limit of 185, then stopped there).
+        var room = spendLimit - SpentSoFar(spentOfItem);
+        var next = reachable.FirstOrDefault(o => MarketRun.WithTax(o.Price) * left <= room);
         if (next is null)
         {
+            if (reachable.FirstOrDefault() is { } over)
+            {
+                nextWorldNote = $"the next cheapest world, {over.World} at {MarketRun.WithTax(over.Price):N0} with tax, would take the run over its limit of {spendLimit:N0}";
+                Plugin.Log.Information($"{Tag} {need.Name}: not going to {over.World}: {nextWorldNote}");
+            }
+
             return null;
         }
 
@@ -1768,9 +1779,14 @@ internal sealed unsafe class ShoppingRun
 
     private void MarketResult(MarketNeed need, string? problem)
     {
+        nextWorldNote = null;
         if (problem is not null && TryNextWorld(need, need.Quantity - boughtOfItem) is { } nextWorld)
         {
             problem += $". Trying {nextWorld} next";
+        }
+        else if (problem is not null && nextWorldNote is not null)
+        {
+            problem += $"; {nextWorldNote}";
         }
 
         results.Add(new ShoppingResult(need.Name, need.Quantity, boughtOfItem, spentOfItem, market[marketIndex].World, problem));
@@ -1834,6 +1850,13 @@ internal sealed unsafe class ShoppingRun
         var price = paid[pick];
         if (SpendGuard.Refuse(price, SpentSoFar(spentOfItem), spendLimit, inventory->GetGil(), keepGil) is { } refused)
         {
+            // Over the run's limit: skip this item and carry on with cheaper ones. Below the gil you keep: stop.
+            if (SpentSoFar(spentOfItem) + price > spendLimit && inventory->GetGil() - price >= keepGil)
+            {
+                MarketResult(need, $"the cheapest listing, {price:N0} with tax, would take the run to {SpentSoFar(spentOfItem) + price:N0} gil, over its limit of {spendLimit:N0}");
+                return;
+            }
+
             Stop($"stopped before {need.Name}: {refused}.");
             return;
         }
@@ -1861,6 +1884,8 @@ internal sealed unsafe class ShoppingRun
     private long lastPrice;
 
     /// <summary>Gets what the run has spent: finished lines plus <paramref name="current"/> for the line in progress.</summary>
+    private string? nextWorldNote;
+
     private long SpentSoFar(long current) => results.Sum(r => r.Spent) + current;
 
     private void AwaitPurchase()
