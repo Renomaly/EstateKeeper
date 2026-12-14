@@ -538,7 +538,7 @@ internal sealed class ShoppingWindow : Window
                 ($"{record.Spent:N0}", Theme.Text, record.Estimate > 0 ? $"of {record.Estimate:N0} estimated" : "gil spent", record.Limit is > 0 and < long.MaxValue ? $"limit {record.Limit:N0}" : string.Empty),
                 saving is { } saved
                     ? ($"{saved:N0}", Theme.Entry, "saved against home world", $"counted on {record.SavingsItems} of {record.Lines.Select(l => l.ItemId != 0 ? $"#{l.ItemId}" : l.Name).Distinct().Count()} items")
-                    : ("-", Theme.Muted, "Not enough price data", string.Empty),
+                    : ("-", Theme.Muted, "Not enough", "price data"),
             };
             for (var i = 0; i < tiles.Length; i++)
             {
@@ -670,12 +670,14 @@ internal sealed class ShoppingWindow : Window
             using var table = ImRaii.Table("##report-missed", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
             if (table)
             {
-                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 2.2f);
-                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+                // The reason under a name can be long, so the world takes only the room it needs.
+                var whereWide = record.Lines.Where(l => l.Bought < l.Wanted).Select(l => ImGui.CalcTextSize(l.Where).X).DefaultIfEmpty(0).Max();
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
+                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, whereWide);
                 foreach (var item in missing)
                 {
                     var lines = record.Lines.Where(l => item.ItemId != 0 ? l.ItemId == item.ItemId : l.ItemId == 0 && l.Name == item.Name).ToList();
-                    var wanted = lines.Max(l => l.Wanted);
+                    var wanted = lines.Sum(l => l.Bought) + item.Quantity;
                     var last = lines.LastOrDefault(l => l.Bought < l.Wanted) ?? lines[^1];
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();

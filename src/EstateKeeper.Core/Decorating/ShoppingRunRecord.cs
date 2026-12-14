@@ -97,6 +97,19 @@ public sealed class ShoppingRunRecord
     /// <summary>Gets or sets the pieces owned after it.</summary>
     public int HaveAfter { get; set; }
 
+    /// <summary>
+    /// Gets or sets the pieces the run set out to buy per item, keyed like <see cref="KeyOf"/>. The plan can split one
+    /// item over several worlds, so the lines alone can't tell a planned split from a fallback world (Renomaly's
+    /// report read "5 of 5" with a piece missed, 2026-12-15). Empty in records made before it was kept.
+    /// </summary>
+    public Dictionary<string, int> PlannedPieces { get; set; } = [];
+
+    /// <summary>The key an item has in <see cref="PlannedPieces"/>: its id, or its name when the id isn't known.</summary>
+    /// <param name="itemId">The item, or 0.</param>
+    /// <param name="name">Its name.</param>
+    /// <returns>The key.</returns>
+    public static string KeyOf(uint itemId, string name) => itemId != 0 ? $"#{itemId}" : name;
+
     /// <summary>Gets or sets the lines, in the order the run worked through them.</summary>
     public List<RunRecordLine> Lines { get; set; } = [];
 
@@ -128,10 +141,10 @@ public sealed class ShoppingRunRecord
         // The same item can appear at several stops when a fallback world was tried: what it wanted is the largest
         // ask, what it got is the sum.
         var list = new List<(uint, string, int)>();
-        foreach (var group in Lines.GroupBy(l => l.ItemId != 0 ? $"#{l.ItemId}" : l.Name))
+        foreach (var group in Lines.GroupBy(l => KeyOf(l.ItemId, l.Name)))
         {
             var first = group.First();
-            var wanted = group.Max(l => l.Wanted);
+            var wanted = PlannedPieces.TryGetValue(group.Key, out var planned) ? Math.Max(planned, group.Sum(l => l.Bought)) : group.Max(l => l.Wanted);
             var quantity = includeBought ? wanted : wanted - group.Sum(l => l.Bought);
             if (quantity > 0)
             {
