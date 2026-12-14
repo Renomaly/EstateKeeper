@@ -114,8 +114,8 @@ internal sealed unsafe partial class ShoppingRun
         dropFromMerchant = fromMerchant;
         dropPhase = DropPhase.Home;
         dropHomeSent = false;
-        travelRetries = 0;
-        travelIdleSince = 0;
+        travel.Reset();
+        travel.Sent();
         dropAsked = false;
         dropMoved = 0;
         dropTries = 0;
@@ -178,13 +178,13 @@ internal sealed unsafe partial class ShoppingRun
 
         if (dropHomeSent && TravelStalled())
         {
-            if (++travelRetries > 3)
+            if (!travel.Retry())
             {
                 Stop($"your inventory is full, and the trip home to {homeWorld} for your retainers kept being interrupted.");
                 return;
             }
 
-            Plugin.Log.Information($"{Tag} retainers: the trip home stalled (teleport cancelled?); trying again ({travelRetries} of 3)");
+            Plugin.Log.Information($"{Tag} retainers: the trip home stalled (teleport cancelled?); trying again ({travel.Retries} of 3)");
             dropHomeSent = false;
         }
 
@@ -194,7 +194,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         dropHomeSent = true;
-        travelIdleSince = 0;
+        travel.Sent();
         Plugin.Log.Information($"{Tag} retainers: going home to {homeWorld}");
         if (!LifestreamTravel.ChangeWorldVia(homeWorld, LifestreamTravel.LimsaGateway))
         {
