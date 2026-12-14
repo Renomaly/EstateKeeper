@@ -889,7 +889,7 @@ internal sealed partial class MainWindow
         var defaults = plugin.Planner.Defaults;
         var prefs = view.Preferences;
         var set = project.Shopping;
-        using (plugin.Fonts.Title.Push())
+        using (plugin.Fonts.Stat.Push())
         {
             ImGui.TextColored(Theme.Text, "Preferences for this run");
         }
@@ -912,10 +912,26 @@ internal sealed partial class MainWindow
             }
         }
 
+        // A hairline under each row and an optional quiet note, as in the mock-up.
+        void EndRow(string? under = null)
+        {
+            if (under is not null)
+            {
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() - style.ItemSpacing.Y);
+                ImGui.TextColored(Theme.Faint, under);
+            }
+
+            var at = ImGui.GetCursorScreenPos();
+            ImGui.GetWindowDrawList().AddLine(at, at + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.WithAlpha(Theme.Border, 0.6f)));
+            ImGuiHelpers.ScaledDummy(2f);
+        }
+
         void Number(string id, string label, bool changed, long value, int step, int max, string unit, string help, Action<RunOverrides, ShoppingPreferences, long> apply)
         {
             Label(label, changed, help);
-            var unitWidth = unit.Length > 0 ? ImGui.CalcTextSize(unit).X + style.ItemInnerSpacing.X : 0;
+
+            // Every box keeps room for "gil", so the boxes line up whether or not a row has a unit.
+            var unitWidth = ImGui.CalcTextSize("gil").X + style.ItemInnerSpacing.X;
             Widgets.SameLineRight((90 * scale) + unitWidth);
             ImGui.SetNextItemWidth(90 * scale);
             var number = (int)Math.Clamp(value, 0, max);
@@ -930,9 +946,11 @@ internal sealed partial class MainWindow
                 ImGui.SameLine(0, style.ItemInnerSpacing.X);
                 ImGui.TextColored(Theme.Muted, unit);
             }
+
+            EndRow();
         }
 
-        void Switch(string id, string label, bool changed, bool value, string help, Action<RunOverrides, ShoppingPreferences, bool> apply)
+        void Switch(string id, string label, bool changed, bool value, string help, Action<RunOverrides, ShoppingPreferences, bool> apply, string? under = null)
         {
             Label(label, changed, help);
             Widgets.SameLineRight(ImGui.GetFrameHeight() * 0.8f * 1.8f);
@@ -941,6 +959,8 @@ internal sealed partial class MainWindow
             {
                 ChangeRun(project, (o, d) => apply(o, d, current));
             }
+
+            EndRow(under);
         }
 
         Widgets.Eyebrow("Travel");
@@ -960,7 +980,7 @@ internal sealed partial class MainWindow
             (o, d, v) => o.MaxExcess = v == d.MaxExcess ? null : (int)v);
         Switch("##run-retrieval", "Count pieces to retrieve as owned", set?.CountRetrieval is not null, prefs.CountRetrieval,
             "Pieces in retainers and storerooms. Off = buy them again.",
-            (o, d, v) => o.CountRetrieval = v == d.CountRetrieval ? null : v);
+            (o, d, v) => o.CountRetrieval = v == d.CountRetrieval ? null : v, "off = buy them again");
         Switch("##run-placed", "Count pieces placed in another house", set?.CountPlacedElsewhere is not null, prefs.CountPlacedElsewhere,
             "On = pieces placed in your other houses count as owned, so the run doesn't buy them.",
             (o, d, v) => o.CountPlacedElsewhere = v == d.CountPlacedElsewhere ? null : v);
