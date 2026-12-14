@@ -24,6 +24,7 @@ internal sealed partial class MainWindow
     private int decorSection;
     private int? pendingDecorSection;
     private Guid decorProject = UnsortedProject;
+    private bool decorProjectRestored;
 
     /// <summary>Gets the project open in Decorate, or null for the unsorted wishlist.</summary>
     internal Guid? OpenDecorProject => decorProject == UnsortedProject ? null : decorProject;
@@ -168,15 +169,29 @@ internal sealed partial class MainWindow
         if (project is { } id)
         {
             decorProject = id;
+            decorProjectRestored = true;
         }
     }
 
     private void DrawProjects(Dictionary<uint, int> owned)
     {
         var data = plugin.Store.Data;
+        // Opens on the project that was open last time (Renomaly, 2026-12-14).
+        if (!decorProjectRestored)
+        {
+            decorProjectRestored = true;
+            decorProject = plugin.Configuration.DecorLastProject;
+        }
+
         if (decorProject != UnsortedProject && data.DecorProjects.All(p => p.Id != decorProject))
         {
             decorProject = UnsortedProject;
+        }
+
+        if (plugin.Configuration.DecorLastProject != decorProject)
+        {
+            plugin.Configuration.DecorLastProject = decorProject;
+            plugin.SaveConfiguration();
         }
 
         var railWidth = 230 * ImGuiHelpers.GlobalScale;
