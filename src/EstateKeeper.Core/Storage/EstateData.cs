@@ -60,6 +60,12 @@ public sealed class EstateData
     /// </summary>
     public EstateKeeper.Core.Decorating.RunLedger? ActiveRun { get; set; }
 
+    /// <summary>
+    /// Gets or sets the other lists each list's shopping run also shops for (plan Phase 7), in picked order, by the
+    /// open list's id. Guid.Empty stands for the unsorted wishlist. Saved so a reload keeps them (Renomaly, 2026-12-15).
+    /// </summary>
+    public Dictionary<Guid, List<Guid>> ShoppingWith { get; set; } = [];
+
     /// <summary>Gets or sets the finished shopping runs, newest first: the last 20 per project (plan Phase 6).</summary>
     public List<EstateKeeper.Core.Decorating.ShoppingRunRecord> ShoppingHistory { get; set; } = [];
 

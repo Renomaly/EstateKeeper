@@ -667,7 +667,11 @@ internal sealed class ShoppingWindow : Window
                 if (Widgets.PrimaryButton("Retry remaining"))
                 {
                     plugin.OpenShoppingPlanner(record.ProjectId);
-                    plugin.Planner.SetExtras(record.ProjectId, record.Projects.Where(p => p.ProjectId != record.ProjectId).Select(p => p.ProjectId ?? Guid.Empty));
+                    if (record.Projects.Count > 1)
+                    {
+                        plugin.Planner.SetExtras(record.ProjectId, record.Projects.Where(p => p.ProjectId != record.ProjectId).Select(p => p.ProjectId ?? Guid.Empty));
+                    }
+
                     plugin.Planner.Retry(record.ProjectId, missing.Select(m => m.ItemId));
                     Viewing = null;
                     plugin.ShowShoppingPlan();
