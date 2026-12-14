@@ -19,6 +19,8 @@ internal sealed partial class MainWindow
     private static readonly string[] ProjectViews = ["Furnishings", "Shopping Planner", "Crafting"];
     private static readonly RouteStrategy[] Strategies = [RouteStrategy.MaximumSavings, RouteStrategy.Balanced, RouteStrategy.Fastest];
     private const ImGuiTableFlags StopsFlags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH;
+    // Where a left-out item was when it was unticked, so it stays greyed in that stop (as in the approved mock-up).
+    private readonly Dictionary<(Guid Project, uint Item), (string Stop, int Quantity, long Each, long Total)> leftOutAt = [];
     private readonly HashSet<string> plannerOpen = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The views under a project's name. Returns the one shown.</summary>
@@ -69,7 +71,7 @@ internal sealed partial class MainWindow
     /// "Prices updated N minutes ago · live" with the one Refresh control. Prices load by themselves when a project
     /// is open (Renomaly, 2026-12-14), so the two price buttons became this.
     /// </summary>
-    private void DrawPricesLine(ShoppingPlanner.View view, bool hasItems, bool worldPicker = false)
+    private void DrawPricesLine(ShoppingPlanner.View view, bool hasItems)
     {
         var prices = plugin.Prices;
         ImGui.AlignTextToFramePadding();
@@ -114,15 +116,6 @@ internal sealed partial class MainWindow
             Widgets.Tooltip(view.Region.Length == 0
                 ? "Log in to a character first."
                 : $"Looks up every item's listings on all {view.Region.Replace('-', ' ')} worlds now.");
-        }
-
-        if (worldPicker)
-        {
-            // The world the Price column compares with; your home world unless you pick another.
-            ImGui.SameLine(0, 16 * ImGuiHelpers.GlobalScale);
-            ImGui.TextColored(Theme.Muted, "Compare with");
-            ImGui.SameLine();
-            DrawPriceWorldPicker(PriceWorld());
         }
 
         if (prices.Status is { } status && !prices.IsFetching && view.PricesFrom is null)
@@ -528,6 +521,9 @@ internal sealed partial class MainWindow
     {
         var plan = view.Run;
         var canSkip = project is not null;
+        var shownStops = plan.Market.Select(m => $"world:{m.World}")
+            .Concat(plan.Merchants.Stops.Select(st => $"merchant:{st.Vendor.Vendor.Name}:{st.Vendor.Vendor.Place}"))
+            .ToHashSet(StringComparer.Ordinal);
         var merchants = plan.Merchants.Stops
             .GroupBy(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place, st.Vendor.Vendor.Territory))
             .Select(g => (Vendor: g.First().Vendor.Vendor, Items: g.SelectMany(st => st.Items).ToList(), Total: g.Sum(st => st.Total)))
@@ -566,8 +562,10 @@ internal sealed partial class MainWindow
 
                     foreach (var item in merchant.Items)
                     {
-                        StopItem(project, canSkip, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? item.Total / item.Quantity : 0, item.Total, false, link: false);
+                        StopItem(project, canSkip, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? item.Total / item.Quantity : 0, item.Total, false, link: false);
                     }
+
+                    LeftOutIn(key, false);
                 }
             }
         }
@@ -615,7 +613,8 @@ internal sealed partial class MainWindow
                 var total = lines?.Sum(l => l.Cost) ?? stop.TotalWithTax;
                 var here = stop.World.Equals(view.Current, StringComparison.OrdinalIgnoreCase) ? "you are here · "
                     : stop.World.Equals(view.Home, StringComparison.OrdinalIgnoreCase) ? "your world · " : string.Empty;
-                if (!StopHeader($"world:{stop.World}", stop.World, $"{here}{Count(stop.Items.Count)}", total))
+                var key = $"world:{stop.World}";
+                if (!StopHeader(key, stop.World, $"{here}{Count(stop.Items.Count)}", total))
                 {
                     continue;
                 }
@@ -623,21 +622,44 @@ internal sealed partial class MainWindow
                 foreach (var item in stop.Items)
                 {
                     var cost = lines?.FirstOrDefault(l => l.ItemId == item.ItemId)?.Cost ?? item.TotalWithTax;
-                    StopItem(project, canSkip, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? cost / item.Quantity : 0, cost, false, link: true);
+                    StopItem(project, canSkip, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? cost / item.Quantity : 0, cost, false, link: true);
                 }
+
+                LeftOutIn(key, true);
             }
         }
 
-        if (view.Skipped.Count > 0 && project is not null)
+        // Left-out items whose stop isn't in the plan any more (or from an earlier session) are listed last.
+        var loose = project is null ? [] : view.Skipped
+            .Where(id => !leftOutAt.TryGetValue((project.Id, id), out var at) || !shownStops.Contains(at.Stop))
+            .OrderBy(ItemSources.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (loose.Count > 0)
         {
             Widgets.Eyebrow("Left out of this run");
             using var table = ImRaii.Table("##planner-skipped", 5, StopsFlags);
             if (table)
             {
                 SetupStops();
-                foreach (var id in view.Skipped.OrderBy(ItemSources.Name, StringComparer.OrdinalIgnoreCase))
+                foreach (var id in loose)
                 {
-                    StopItem(project, true, id, ItemSources.Name(id), 0, 0, 0, true, link: true);
+                    StopItem(project, true, string.Empty, id, ItemSources.Name(id), 0, 0, 0, true, link: true);
+                }
+            }
+        }
+
+        void LeftOutIn(string stop, bool link)
+        {
+            if (project is null)
+            {
+                return;
+            }
+
+            foreach (var id in view.Skipped)
+            {
+                if (leftOutAt.TryGetValue((project.Id, id), out var at) && at.Stop == stop)
+                {
+                    StopItem(project, true, stop, id, ItemSources.Name(id), at.Quantity, at.Each, at.Total, true, link);
                 }
             }
         }
@@ -682,7 +704,7 @@ internal sealed partial class MainWindow
         return open;
     }
 
-    private void StopItem(DecorProject? project, bool canSkip, uint itemId, string name, int quantity, long each, long total, bool skipped, bool link)
+    private void StopItem(DecorProject? project, bool canSkip, string stop, uint itemId, string name, int quantity, long each, long total, bool skipped, bool link)
     {
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.TableNextRow();
@@ -695,6 +717,15 @@ internal sealed partial class MainWindow
             if (ImGui.Checkbox($"##planner-include-{itemId}-{(skipped ? 1 : 0)}", ref included) && project is not null)
             {
                 var include = included;
+                if (include)
+                {
+                    leftOutAt.Remove((project.Id, itemId));
+                }
+                else if (stop.Length > 0)
+                {
+                    leftOutAt[(project.Id, itemId)] = (stop, quantity, each, total);
+                }
+
                 ChangeRun(project, (o, _) =>
                 {
                     o.SkippedItems.Remove(itemId);
@@ -718,21 +749,21 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         ImGui.TextColored(skipped ? Theme.Faint : Theme.Text, skipped ? $"{name} (left out)" : name);
         ImGui.TableNextColumn();
-        if (!skipped)
+        if (!skipped || quantity > 0)
         {
-            RightAlign($"×{quantity}", Theme.Muted);
+            RightAlign($"×{quantity}", skipped ? Theme.Faint : Theme.Muted);
         }
 
         ImGui.TableNextColumn();
-        if (!skipped)
+        if (!skipped || quantity > 0)
         {
-            RightAlign($"{each:N0} each", Theme.Muted);
+            RightAlign($"{each:N0} each", skipped ? Theme.Faint : Theme.Muted);
         }
 
         ImGui.TableNextColumn();
-        if (!skipped)
+        if (!skipped || quantity > 0)
         {
-            RightAlign($"{total:N0}", Theme.Text);
+            RightAlign($"{total:N0}", skipped ? Theme.Faint : Theme.Text);
         }
 
         ImGui.TableNextColumn();
