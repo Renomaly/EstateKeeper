@@ -5,6 +5,7 @@ using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
@@ -303,7 +304,7 @@ internal sealed partial class MainWindow
         }
         else if (hasHome)
         {
-            PriceText($"{item.PriceWorld} {Gil.Full(item.EstimatedPrice)}", Theme.Text);
+            PriceText($"{item.PriceWorld} {Gil.Full(MarketRun.WithTax(item.EstimatedPrice))}", Theme.Text);
         }
         else if (item.CheckedWorld is { } checkedWorld)
         {
@@ -320,7 +321,7 @@ internal sealed partial class MainWindow
         {
             var dataCenter = plugin.Worlds.DataCenterOf(other.World);
             var name = dataCenter.Length > 0 && !dataCenter.Equals(homeDataCenter, StringComparison.OrdinalIgnoreCase) ? $"{other.World} ({dataCenter})" : other.World;
-            PriceText($"{name} {Gil.Full(other.Price)}", !hasHome || other.Price < item.EstimatedPrice ? Theme.Entry : Theme.Faint);
+            PriceText($"{name} {Gil.Full(MarketRun.WithTax(other.Price))}", !hasHome || other.Price < item.EstimatedPrice ? Theme.Entry : Theme.Faint);
         }
 
         if (marketable && item.ItemId != 0 && (item.PriceWorld is not null || item.CheckedWorld is not null || elsewhere.Count > 0))
