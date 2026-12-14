@@ -34,12 +34,11 @@ internal sealed partial class MainWindow : Window
         BgAlpha = 0.98f;
 
         // No Dalamud ≡ window menu: its options live in Settings › Windows (Renomaly, 2026-12-14).
-        AllowPinning = false;
-        AllowClickthrough = false;
+        WindowOptions.NoMenu(this);
         Details = new PlotDetailsWindow(DrawDetailsWindow) { Closed = () => simulating = false };
 
         // Only the tab content scrolls; the header and tabs stay put.
-        Flags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+        Flags = BaseFlags;
         Size = new Vector2(560, 680);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
@@ -49,9 +48,12 @@ internal sealed partial class MainWindow : Window
         };
     }
 
+    // Only the tab content scrolls; the header and tabs stay put.
+    private const ImGuiWindowFlags BaseFlags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+
     public override void PreDraw()
     {
-        WindowOptions.Apply(this, plugin.Configuration);
+        WindowOptions.Apply(this, plugin.Configuration, BaseFlags);
         style = Theme.Push();
     }
 

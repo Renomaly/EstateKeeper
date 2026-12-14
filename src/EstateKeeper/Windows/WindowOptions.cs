@@ -1,3 +1,4 @@
+using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 
 namespace EstateKeeper.Windows;
@@ -5,13 +6,37 @@ namespace EstateKeeper.Windows;
 /// <summary>
 /// The options Dalamud's ≡ window menu offered (lock position, click-through, opacity), kept in Settings › Windows
 /// instead so the title bar stays uncluttered (Renomaly, 2026-12-14). They apply to the main and shopping run windows.
+/// Dalamud shows the ≡ menu while any of pinning, click-through or background blur is allowed, and its own pin and
+/// click-through only work while allowed, so EstateKeeper turns all three off and sets the window flags itself.
 /// </summary>
 internal static class WindowOptions
 {
-    public static void Apply(Window window, Configuration config)
+    private const ImGuiWindowFlags LockFlags = ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize;
+    private const ImGuiWindowFlags ClickThroughFlags = ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMouseInputs | ImGuiWindowFlags.NoScrollWithMouse;
+
+    /// <summary>Turns Dalamud's ≡ window menu off for a window.</summary>
+    public static void NoMenu(Window window)
     {
-        window.IsPinned = config.WindowsLocked;
-        window.IsClickthrough = config.WindowsClickThrough;
+        window.AllowPinning = false;
+        window.AllowClickthrough = false;
+        window.AllowBackgroundBlur = false;
+    }
+
+    /// <summary>Applies the Settings › Windows options; <paramref name="baseFlags"/> are the window's own flags.</summary>
+    public static void Apply(Window window, Configuration config, ImGuiWindowFlags baseFlags)
+    {
+        var flags = baseFlags;
+        if (config.WindowsLocked || config.WindowsClickThrough)
+        {
+            flags |= LockFlags;
+        }
+
+        if (config.WindowsClickThrough)
+        {
+            flags |= ClickThroughFlags;
+        }
+
+        window.Flags = flags;
         window.BgAlpha = Math.Clamp(config.WindowOpacity, 0.2f, 1f);
     }
 }
