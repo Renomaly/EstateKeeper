@@ -293,3 +293,22 @@ public class ReMakePlaceDyeTests
     [InlineData("zz", null)]
     public void ReadsColours(string text, uint? expected) => Assert.Equal(expected, ReMakePlaceLayout.Colour(text));
 }
+
+public class DyeSpectrumTests
+{
+    [Theory]
+    [InlineData("Dalamud Red", DyeBin.Standard)]
+    [InlineData("Soot Black Dye", DyeBin.Standard)]
+    [InlineData("Cherry Pink", DyeBin.Wide1)]
+    [InlineData("Metallic Brass", DyeBin.Wide1)]
+    [InlineData("Neon Green", DyeBin.Wide2)]
+    [InlineData("Pure White", DyeBin.Own)]
+    [InlineData("Jet Black", DyeBin.Own)]
+    [InlineData("Metallic Silver", DyeBin.Own)]
+    public void SortsColours(string name, DyeBin bin) => Assert.Equal(bin, DyeSpectrum.Of(name));
+
+    [Fact]
+    public void StandardHoldsEightyFive() =>
+        Assert.Equal(85, typeof(DyeSpectrum).GetField("Standard", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .GetValue(null) is HashSet<string> s ? s.Count : 0);
+}

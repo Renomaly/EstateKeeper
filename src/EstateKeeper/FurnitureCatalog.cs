@@ -1,3 +1,5 @@
+using Dalamud.Game;
+using EstateKeeper.Core.Decorating;
 using Lumina.Excel.Sheets;
 
 namespace EstateKeeper;
@@ -8,6 +10,7 @@ internal sealed class FurnitureCatalog
     private readonly List<Furnishing> all;
     private readonly Dictionary<uint, Furnishing> byId;
     private readonly Dictionary<string, Furnishing> byName;
+    private readonly Dictionary<DyeBin, uint> spectrum = [];
 
     public FurnitureCatalog()
     {
@@ -28,6 +31,19 @@ internal sealed class FurnitureCatalog
             .Where(r => r.RowId != 0 && r.IsValid)
             .Select(r => r.RowId)
             .ToHashSet();
+        // Since patch 7.5 most colours use one of three spectrum dyes (Renomaly, 2026-12-14). Found by English name,
+        // so the lookup works in every client language.
+        var english = Plugin.DataManager.GetExcelSheet<Item>(ClientLanguage.English);
+        foreach (var bin in new[] { DyeBin.Standard, DyeBin.Wide1, DyeBin.Wide2 })
+        {
+            var wanted = DyeSpectrum.ItemName(bin)!;
+            if (english.FirstOrDefault(i => i.Name.ToString().Equals(wanted, StringComparison.OrdinalIgnoreCase)) is { RowId: not 0 } row)
+            {
+                spectrum[bin] = row.RowId;
+                dyeIds.Add(row.RowId);
+            }
+        }
+
         var dyes = dyeIds
             .Select(id => items.GetRowOrDefault(id))
             .Where(i => i is not null)
@@ -67,6 +83,32 @@ internal sealed class FurnitureCatalog
 
     /// <summary>Finds a furnishing by its exact name (any case), for layout files that only name items.</summary>
     public Furnishing? FindByName(string name) => byName.GetValueOrDefault(name);
+
+    /// <summary>
+    /// Finds the dye item for a layout colour: the stain with exactly that colour (housing dyes first), then the spectrum dye
+    /// it belongs to since patch 7.5, or its own dye item for Pure White, Jet Black and general-purpose dyes.
+    /// </summary>
+    public uint? DyeFor(uint rgb)
+    {
+        var stain = Plugin.DataManager.GetExcelSheet<Stain>()
+            .Where(s => s.RowId != 0 && (s.Color & 0xFFFFFF) == rgb)
+            .OrderByDescending(s => s.IsHousingApplicable)
+            .Select(s => (Stain?)s)
+            .FirstOrDefault();
+        if (stain is not { } found)
+        {
+            return null;
+        }
+
+        var englishName = Plugin.DataManager.GetExcelSheet<Stain>(ClientLanguage.English).GetRowOrDefault(found.RowId)?.Name.ToString() ?? string.Empty;
+        if (spectrum.TryGetValue(DyeSpectrum.Of(englishName), out var bin))
+        {
+            return bin;
+        }
+
+        var own = found.Item.FirstOrDefault(i => i.RowId != 0 && i.IsValid).RowId;
+        return own != 0 ? own : null;
+    }
 
     /// <summary>Gets every furnishing's item id.</summary>
     public HashSet<uint> AllIds() => [.. byId.Keys];
