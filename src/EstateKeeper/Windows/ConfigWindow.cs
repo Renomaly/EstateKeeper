@@ -11,7 +11,7 @@ namespace EstateKeeper.Windows;
 /// <summary>Settings with a sidebar: Alerts, Worlds, Characters and Schedule.</summary>
 internal sealed partial class ConfigWindow : Window
 {
-    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Live data", "Predictions", "Recommended", "Privacy", "Advanced", "Changelog"];
+    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Windows", "Live data", "Predictions", "Recommended", "Privacy", "Advanced", "Changelog"];
 
     private readonly Plugin plugin;
     private IDisposable? style;
@@ -84,12 +84,37 @@ internal sealed partial class ConfigWindow : Window
             case 1: DrawWorlds(); break;
             case 2: DrawCharacters(); break;
             case 3: DrawSchedule(); break;
-            case 4: DrawLiveData(); break;
-            case 5: DrawPredictions(plugin); break;
-            case 6: DrawRecommended(); break;
-            case 7: DrawPrivacy(); break;
-            case 8: DrawAdvanced(); break;
+            case 4: DrawWindows(); break;
+            case 5: DrawLiveData(); break;
+            case 6: DrawPredictions(plugin); break;
+            case 7: DrawRecommended(); break;
+            case 8: DrawPrivacy(); break;
+            case 9: DrawAdvanced(); break;
             default: DrawChangelog(); break;
+        }
+    }
+
+    private void DrawWindows()
+    {
+        Widgets.Hint("For the main EstateKeeper window and the shopping run window.");
+        ImGuiHelpers.ScaledDummy(6f);
+        var changed = false;
+        changed |= CompactSetting("Lock position and size", "The windows stay where they are and can't be moved or resized by accident.", Config.WindowsLocked, v => Config.WindowsLocked = v);
+        changed |= CompactSetting("Click through", "Clicks pass through the windows to the game, so you can keep one open while you play. Turn it off here when you want to use them again.", Config.WindowsClickThrough, v => Config.WindowsClickThrough = v);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Background opacity");
+        ImGui.SameLine();
+        var opacity = (int)Math.Round(Math.Clamp(Config.WindowOpacity, 0.2f, 1f) * 100);
+        ImGui.SetNextItemWidth(180 * ImGuiHelpers.GlobalScale);
+        if (ImGui.SliderInt("##window-opacity", ref opacity, 20, 100, "%d%%"))
+        {
+            Config.WindowOpacity = opacity / 100f;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            plugin.SaveConfiguration();
         }
     }
 

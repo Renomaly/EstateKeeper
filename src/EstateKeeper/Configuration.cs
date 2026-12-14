@@ -181,6 +181,15 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the shopping run returns to the home world when done.</summary>
     public bool ShoppingReturnHome { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether the main and shopping run windows stay where they are (Settings › Windows).</summary>
+    public bool WindowsLocked { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether clicks pass through the main and shopping run windows to the game.</summary>
+    public bool WindowsClickThrough { get; set; }
+
+    /// <summary>Gets or sets the background opacity of the main and shopping run windows, 0.2 to 1.</summary>
+    public float WindowOpacity { get; set; } = 0.98f;
+
     /// <summary>Gets or sets a value indicating whether the main window hides while a shopping run goes.</summary>
     public bool ShoppingHideMain { get; set; } = true;
 
