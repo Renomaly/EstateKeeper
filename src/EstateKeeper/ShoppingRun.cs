@@ -383,6 +383,20 @@ internal sealed unsafe partial class ShoppingRun
             Status = status["Paused · ".Length..];
         }
         Plugin.Log.Information($"{Tag} resumed");
+        if (afterReplan is { } carryOn)
+        {
+            // Resume was the player's OK for the stops the run asked about.
+            foreach (var replan in pendingReplans)
+            {
+                Apply(replan);
+            }
+
+            pendingReplans.Clear();
+            afterReplan = null;
+            carryOn();
+            return;
+        }
+
         if (step == Step.Search && marketIndex < market.Count && itemIndex < market[marketIndex].Items.Count)
         {
             RequestListings(market[marketIndex].Items[itemIndex]);
@@ -593,6 +607,8 @@ internal sealed unsafe partial class ShoppingRun
         ResetDropOff();
         notice = null;
         BeginLedger(cheapest);
+        pendingReplans.Clear();
+        afterReplan = null;
         stopIndex = 0;
         marketIndex = 0;
         Report = null;
@@ -1695,7 +1711,9 @@ internal sealed unsafe partial class ShoppingRun
         {
             var need = stop.Items[i];
             var bought = i == itemIndex ? boughtOfItem : 0;
-            var problem = TryNextWorld(need, need.Quantity - bought) is { } nextWorld ? $"{why.TrimEnd('.')}. Trying {nextWorld} next" : why;
+            var problem = TryNextWorld(need, need.Quantity - bought, out var asked) is { } nextWorld
+                ? asked ? $"{why.TrimEnd('.')}. {nextWorld} is cheaper but on another data centre, so the run asked first" : $"{why.TrimEnd('.')}. Trying {nextWorld} next"
+                : why;
             results.Add(new ShoppingResult(need.Name, need.Quantity, bought, i == itemIndex ? spentOfItem : 0, stop.World, problem));
         }
 
@@ -1703,6 +1721,12 @@ internal sealed unsafe partial class ShoppingRun
         Note($"Skipped {stop.World}: {why}");
         CloseMarket();
         marketIndex++;
+        if (pendingReplans.Count > 0)
+        {
+            AskReplan(BeginWorld);
+            return;
+        }
+
         BeginWorld();
     }
 
@@ -1967,54 +1991,97 @@ internal sealed unsafe partial class ShoppingRun
     /// Queues what's still needed of an item on the next cheapest world not yet tried (Renomaly, 2026-12-13: "go to
     /// the next cheapest world"). Up to three more worlds per item. Returns that world, or null.
     /// </summary>
-    private string? TryNextWorld(MarketNeed need, int left)
+    private string? TryNextWorld(MarketNeed need, int left, out bool asked)
     {
+        asked = false;
         var worlds = Tried(need.ItemId);
-        if (left <= 0 || worlds.Count >= 4 || !alternatives.TryGetValue(need.ItemId, out var options))
+        if (!alternatives.TryGetValue(need.ItemId, out var options))
         {
             return null;
         }
 
-        var here = CurrentWorld();
-        var reachable = options.Where(o => !worlds.Contains(o.World) && (CanChangeWorld || o.World.Equals(here, StringComparison.OrdinalIgnoreCase))).ToList();
-
-        // Don't travel to a world whose price would take the run over its limit (Renomaly's run 2026-12-14 went to
-        // Rafflesia at 333 with a limit of 185, then stopped there).
-        var room = spendLimit - SpentSoFar(spentOfItem);
-        var next = reachable.FirstOrDefault(o => MarketRun.WithTax(o.Price) * left <= room);
-        if (next is null)
+        // Only what's outstanding, only within what the run may still spend (plan Phase 5). The limit also keeps the
+        // run from travelling to a world it then can't buy on (Renomaly's run 2026-12-14: Rafflesia at 333, limit 185).
+        var room = ledger?.Remaining ?? (spendLimit - SpentSoFar(spentOfItem));
+        var ahead = market.Skip(marketIndex + 1).Select(m => m.World).ToList();
+        var choice = Replanner.Decide(
+            [.. options.Select(o => (o.World, o.Price))],
+            worlds,
+            left,
+            room,
+            CurrentWorld(),
+            ahead,
+            w => plugin.Worlds.DataCenterOf(w),
+            _ => CanChangeWorld);
+        if (choice.Kind == ReplanKind.None)
         {
-            if (reachable.FirstOrDefault() is { } over)
+            if (choice.Note is not null)
             {
-                nextWorldNote = $"the next cheapest world, {over.World} at {MarketRun.WithTax(over.Price):N0} with tax, would take the run over its limit of {spendLimit:N0}";
-                Plugin.Log.Information($"{Tag} {need.Name}: not going to {over.World}: {nextWorldNote}");
+                nextWorldNote = choice.Note;
+                Plugin.Log.Information($"{Tag} {need.Name}: {choice.Note}");
             }
 
             return null;
         }
 
-        worlds.Add(next.World);
-        var line = new MarketNeed(need.ItemId, need.Name, left, next.Price, next.World);
-        var later = market.FindIndex(marketIndex + 1, m => m.World.Equals(next.World, StringComparison.OrdinalIgnoreCase));
+        worlds.Add(choice.World);
+        var replan = new PendingReplan(need, left, choice, marketIndex + 1);
+        if (choice.Kind == ReplanKind.NewTransfer || (AskBeforeNewWorld && choice.Kind == ReplanKind.NewWorld))
+        {
+            // A bigger change than the player agreed to: ask first.
+            pendingReplans.Add(replan);
+            asked = true;
+            Plugin.Log.Information($"{Tag} {need.Name}: {left} more could come from {choice.World} ({choice.Kind}); asking first");
+            return choice.World;
+        }
+
+        Apply(replan);
+        return choice.World;
+    }
+
+    /// <summary>Whether a new stop on a data centre the run visits anyway also needs the player's OK. A new transfer always does.</summary>
+    private const bool AskBeforeNewWorld = false;
+
+    private readonly List<PendingReplan> pendingReplans = [];
+    private Action? afterReplan;
+
+    private sealed record PendingReplan(MarketNeed Need, int Left, ReplanChoice Choice, int From);
+
+    private void Apply(PendingReplan replan)
+    {
+        var line = new MarketNeed(replan.Need.ItemId, replan.Need.Name, replan.Left, replan.Choice.UnitPrice, replan.Choice.World);
+        var later = market.FindIndex(Math.Min(replan.From, market.Count), m => m.World.Equals(replan.Choice.World, StringComparison.OrdinalIgnoreCase));
         if (later >= 0)
         {
             market[later] = market[later] with { Items = [.. market[later].Items, line] };
         }
         else
         {
-            market.Add(new MarketStop(next.World, plugin.Worlds.DataCenterOf(next.World), [line]));
+            market.Add(new MarketStop(replan.Choice.World, plugin.Worlds.DataCenterOf(replan.Choice.World), [line]));
         }
 
-        Plugin.Log.Information($"{Tag} {need.Name}: {left} more on {next.World} at {next.Price:N0}");
-        return next.World;
+        Plugin.Log.Information($"{Tag} replan ({replan.Choice.Kind}): {replan.Left}x {replan.Need.Name} on {replan.Choice.World} at {replan.Choice.UnitPrice:N0}, about {replan.Choice.Cost:N0} with tax");
+    }
+
+    /// <summary>Pauses for the player's OK on the stops waiting in <see cref="pendingReplans"/>, then carries on with <paramref name="then"/>.</summary>
+    private void AskReplan(Action then)
+    {
+        afterReplan = then;
+        var first = pendingReplans[0];
+        var cost = pendingReplans.Sum(r => r.Choice.Cost);
+        var what = pendingReplans.Count == 1
+            ? $"{first.Need.Name} wasn't available as planned. The next cheapest is on {first.Choice.World}, on a data centre this run wasn't going to (about {cost:N0} gil with tax)."
+            : $"{pendingReplans.Count} items weren't available as planned. The next cheapest are on {string.Join(", ", pendingReplans.Select(r => r.Choice.World).Distinct())}, on a data centre this run wasn't going to (about {cost:N0} gil with tax).";
+        Hold($"{what} Press Resume to add the stop, or Stop to end the run here.");
     }
 
     private void MarketResult(MarketNeed need, string? problem)
     {
         nextWorldNote = null;
-        if (problem is not null && TryNextWorld(need, need.Quantity - boughtOfItem) is { } nextWorld)
+        var asked = false;
+        if (problem is not null && TryNextWorld(need, need.Quantity - boughtOfItem, out asked) is { } nextWorld)
         {
-            problem += $". Trying {nextWorld} next";
+            problem += asked ? $". {nextWorld} is cheaper but on another data centre, so the run asked first" : $". Trying {nextWorld} next";
         }
         else if (problem is not null && nextWorldNote is not null)
         {
@@ -2025,6 +2092,12 @@ internal sealed unsafe partial class ShoppingRun
         if (problem is not null)
         {
             Plugin.Log.Information($"{Tag} {need.Name}: {problem}");
+        }
+
+        if (pendingReplans.Count > 0)
+        {
+            AskReplan(() => NextMarketItem());
+            return;
         }
 
         NextMarketItem();
