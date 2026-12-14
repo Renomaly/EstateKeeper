@@ -610,6 +610,7 @@ internal sealed unsafe partial class ShoppingRun
         seenWorlds.Clear();
         itemIds.Clear();
         plannedPieces.Clear();
+        LastRecord = null;
         foreach (var (name, quantity) in planned.Merchants.Stops.SelectMany(st => st.Items.Select(i => (i.Name, i.Quantity)))
                      .Concat(planned.Market.SelectMany(m => m.Items.Select(i => (i.Name, i.Quantity)))))
         {
@@ -716,10 +717,11 @@ internal sealed unsafe partial class ShoppingRun
         Status = status;
         Report = results.ToList();
         ReportAt = DateTimeOffset.UtcNow;
-        var wanted = results.Sum(r => r.Wanted);
+        // Counted per item from the record: a fallback world repeats an item's line, so the lines would count it twice.
+        var wanted = LastRecord?.Wanted ?? results.Sum(r => r.Wanted);
         var bought = results.Sum(r => r.Bought);
         var spent = results.Sum(r => r.Spent);
-        var missed = results.Count(r => r.Bought < r.Wanted);
+        var missed = LastRecord?.Unresolved().Count ?? results.Count(r => r.Bought < r.Wanted);
         Plugin.Log.Information($"{Tag} report: bought {bought} of {wanted} for {spent:N0} gil, {missed} lines short");
         Plugin.ChatGui.Print(missed == 0
             ? $"Shopping run finished: bought all {bought} pieces for {spent:N0} gil."

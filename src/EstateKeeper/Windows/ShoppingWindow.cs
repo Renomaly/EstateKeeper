@@ -1064,7 +1064,7 @@ internal sealed class ShoppingWindow : Window
         if (run.Report is { Count: > 0 } report)
         {
             ImGuiHelpers.ScaledDummy(4f);
-            ImGui.TextColored(Theme.Faint, $"Last run · bought {report.Sum(r => r.Bought)} of {report.Sum(r => r.Wanted)} ·");
+            ImGui.TextColored(Theme.Faint, $"Last run · bought {run.LastRecord?.Bought ?? report.Sum(r => r.Bought)} of {run.LastRecord?.Wanted ?? report.Sum(r => r.Wanted)} ·");
             ImGui.SameLine();
             ImGui.TextColored(Theme.Accent, "See report");
             if (ImGui.IsItemHovered())

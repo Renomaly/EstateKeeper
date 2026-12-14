@@ -340,7 +340,7 @@ internal sealed partial class MainWindow
 
         if (!run.Running && run.Report is { Count: > 0 } report)
         {
-            ImGui.TextColored(Theme.Faint, $"Last run · bought {report.Sum(r => r.Bought)} of {report.Sum(r => r.Wanted)} · {report.Sum(r => r.Spent):N0} gil ·");
+            ImGui.TextColored(Theme.Faint, $"Last run · bought {run.LastRecord?.Bought ?? report.Sum(r => r.Bought)} of {run.LastRecord?.Wanted ?? report.Sum(r => r.Wanted)} · {report.Sum(r => r.Spent):N0} gil ·");
             ImGui.SameLine();
             ImGui.TextColored(Theme.Accent, "See report");
             if (ImGui.IsItemHovered())
