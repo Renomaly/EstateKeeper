@@ -99,6 +99,42 @@ internal sealed unsafe partial class ShoppingRun
         }
     }
 
+    /// <summary>
+    /// The plugin is unloading or the character is logging out mid-run (Renomaly's reload test, 2026-12-14): stop
+    /// moving, keep the ledger open so the next login treats the run as cut off, and don't report it as finished.
+    /// </summary>
+    public void Unload()
+    {
+        recovered = false;
+        if (!Running)
+        {
+            return;
+        }
+
+        StopWalking();
+        if (LifestreamTravel.IsBusy)
+        {
+            LifestreamTravel.Abort();
+        }
+
+        Plugin.Log.Information($"{Tag} cut off by a reload or logout; the ledger stays open");
+        if (ledger is not null && pending is { State: PurchaseState.Planned } planned)
+        {
+            ledger.Drop(planned);
+        }
+
+        SaveLedger();
+        ledger = null;
+        pending = null;
+        Paused = false;
+        PausePending = false;
+        step = Step.Idle;
+        route = null;
+        market = [];
+        Status = null;
+        Finished?.Invoke();
+    }
+
     private void BeginLedger(long estimate)
     {
         ledger = new RunLedger

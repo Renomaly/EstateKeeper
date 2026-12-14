@@ -391,7 +391,7 @@ public sealed class Plugin : IDalamudPlugin
         placards.Dispose();
         live.Dispose();
         prices.Dispose();
-        shopping?.Stop();
+        shopping?.Unload();
         Framework.Update -= OnFrameworkUpdate;
         ClientState.Logout -= OnLogout;
         PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
@@ -730,7 +730,8 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnFrameworkUpdate(IFramework framework)
     {
-        shopping?.Tick();
+        // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
+        (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick();
         if (Environment.TickCount64 >= liveTickAt)
         {
             liveTickAt = Environment.TickCount64 + 1_000;
@@ -882,7 +883,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnLogout(int type, int code)
     {
-        shopping?.Stop();
+        shopping?.Unload();
         lastObservedContentId = 0;
         estates.Reset();
     }
