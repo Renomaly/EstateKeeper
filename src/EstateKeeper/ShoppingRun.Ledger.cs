@@ -1,0 +1,266 @@
+using EstateKeeper.Core.Decorating;
+using FFXIVClientStructs.FFXIV.Client.Game;
+
+namespace EstateKeeper;
+
+/// <summary>
+/// The run's purchase ledger and recovery (plan Phase 5, part 1; Renomaly said "start on phase 5", 2026-12-14):
+/// every purchase is written down and saved before it's sent, only a planned one can be sent, a purchase counts as
+/// bought only when the pieces arrived and the gil left, and the run spends nothing while one is uncertain.
+/// </summary>
+internal sealed unsafe partial class ShoppingRun
+{
+    private RunLedger? ledger;
+    private LedgerEntry? pending;
+    private bool recovered;
+
+    /// <summary>Gets the ledger of the run in progress, or of the last one while it still has open questions.</summary>
+    public RunLedger? Ledger => ledger ?? plugin.Store.Data.ActiveRun;
+
+    /// <summary>Gets the purchases the player has to decide on before anything more is bought.</summary>
+    public IReadOnlyList<LedgerEntry> Unresolved => Ledger?.Uncertain.ToList() ?? [];
+
+    /// <summary>The player's answer on an uncertain purchase: it arrived, or it didn't.</summary>
+    public void Resolve(LedgerEntry entry, bool bought)
+    {
+        if (Ledger is not { } book)
+        {
+            return;
+        }
+
+        book.Resolve(entry, bought, DateTimeOffset.UtcNow);
+        Plugin.Log.Information($"{Tag} ledger: an uncertain purchase of item {entry.ItemId} was settled by the player as {(bought ? "bought" : "not bought")}");
+        if (bought && Running && pending == entry)
+        {
+            NoteBought(entry.ItemId, entry.Got);
+            boughtOfItem += entry.Got;
+            if (entry.Market)
+            {
+                spentOfItem += entry.Paid;
+            }
+        }
+
+        SaveLedger();
+        plugin.Planner.Invalidate();
+        if (Running && !book.Blocked)
+        {
+            Note("Thanks. Press Resume to carry on.");
+        }
+    }
+
+    /// <summary>
+    /// After a reload or crash: purchases that were in flight become uncertain, and those the bags and purse clearly
+    /// show as bought are confirmed. Called once the character is loaded.
+    /// </summary>
+    private void RecoverLedger()
+    {
+        if (recovered || Running || !Plugin.PlayerState.IsLoaded)
+        {
+            return;
+        }
+
+        recovered = true;
+        if (plugin.Store.Data.ActiveRun is not { } book || book.ContentId != Plugin.PlayerState.ContentId)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var cutOff = !book.Closed;
+        var changed = book.Recover(now);
+        var inventory = InventoryManager.Instance();
+        var settled = 0;
+        foreach (var entry in book.Uncertain.ToList())
+        {
+            if (book.Reconcile(entry, inventory->GetInventoryItemCount(entry.ItemId), inventory->GetGil(), now))
+            {
+                settled++;
+            }
+        }
+
+        if (!cutOff && changed == 0 && settled == 0)
+        {
+            return;
+        }
+
+        book.Closed = true;
+        SaveLedger();
+        var open = book.Uncertain.Count();
+        Plugin.Log.Information($"{Tag} ledger: recovered a run that was cut off; {changed} in flight, {settled} confirmed from the bags, {open} uncertain");
+        if (open > 0)
+        {
+            Plugin.ChatGui.PrintError(
+                $"Your shopping run was cut off while {open} purchase{(open == 1 ? " was" : "s were")} being made. Open the shopping run window (/estate shop) and say whether {(open == 1 ? "it" : "they")} arrived. Nothing more is bought until then.",
+                "EstateKeeper");
+        }
+        else if (cutOff)
+        {
+            Plugin.ChatGui.Print("Your last shopping run was cut off. Nothing was left in doubt; start it again from the Shopping Planner to buy what is still missing.", "EstateKeeper");
+        }
+    }
+
+    private void BeginLedger(long estimate)
+    {
+        ledger = new RunLedger
+        {
+            ProjectName = ProjectName,
+            ContentId = Plugin.PlayerState.ContentId,
+            Started = DateTimeOffset.UtcNow,
+            Estimate = estimate,
+            Limit = spendLimit,
+            KeepGil = keepGil,
+            TolerancePercent = capPercent,
+        };
+        pending = null;
+        plugin.Store.Data.ActiveRun = ledger;
+        SaveLedger();
+    }
+
+    private void CloseLedger()
+    {
+        if (ledger is null)
+        {
+            return;
+        }
+
+        if (pending is { State: PurchaseState.Planned } planned)
+        {
+            ledger.Drop(planned);
+        }
+
+        ledger.Closed = true;
+        SaveLedger();
+        pending = null;
+        ledger = null;
+    }
+
+    private bool SaveLedger()
+    {
+        try
+        {
+            return plugin.Store.Save();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Error($"{Tag} ledger: saving failed ({ex.GetType().Name})");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Writes a purchase into the ledger and saves it. Returns null when it may be sent to the game, otherwise the
+    /// reason it must not be. The caller sends only on null.
+    /// </summary>
+    private string? Authorise(uint itemId, string name, string where, bool marketBoard, int quantity, long price)
+    {
+        if (ledger is null)
+        {
+            return "the run has no ledger";
+        }
+
+        var inventory = InventoryManager.Instance();
+        var now = DateTimeOffset.UtcNow;
+        if (ledger.Blocked)
+        {
+            return "an earlier purchase is still in doubt";
+        }
+
+        var entry = ledger.Plan(itemId, name, where, marketBoard, quantity, price, now);
+        if (entry is null)
+        {
+            return $"it would take the run over its limit of {ledger.Limit:N0} gil";
+        }
+
+        if (!ledger.Send(entry, inventory->GetInventoryItemCount(itemId), inventory->GetGil(), now))
+        {
+            ledger.Drop(entry);
+            return $"it would leave you under the {ledger.KeepGil:N0} gil you keep";
+        }
+
+        if (!SaveLedger())
+        {
+            // Not sent yet, so it's safe to take back. Without a saved record the run must not spend.
+            entry.State = PurchaseState.Planned;
+            ledger.Drop(entry);
+            return "EstateKeeper couldn't save its progress, so it won't spend more";
+        }
+
+        pending = entry;
+        return null;
+    }
+
+    /// <summary>Looks at the bags and purse for the purchase in flight, and saves when its state changes.</summary>
+    private PurchaseState Observe(bool timedOut)
+    {
+        if (ledger is null || pending is null)
+        {
+            return PurchaseState.Failed;
+        }
+
+        var inventory = InventoryManager.Instance();
+        var before = pending.State;
+        var state = ledger.Observe(pending, inventory->GetInventoryItemCount(pending.ItemId), inventory->GetGil(), timedOut, DateTimeOffset.UtcNow);
+        if (state != before)
+        {
+            Plugin.Log.Information($"{Tag} ledger: item {pending.ItemId} x{pending.Quantity} for up to {pending.Price:N0} is {state}{(pending.Reason is { } why ? $" ({why})" : string.Empty)}; run total {ledger.Committed:N0} of {ledger.Limit:N0}");
+            SaveLedger();
+        }
+
+        return state;
+    }
+
+    /// <summary>Holds the run with an explanation the player sees, until they press Resume.</summary>
+    private void Hold(string why)
+    {
+        if (Paused)
+        {
+            return;
+        }
+
+        Paused = true;
+        PausePending = false;
+        StopWalking();
+        Status = $"Paused · {Status}";
+        Note(why, sticky: true);
+        Plugin.Log.Information($"{Tag} paused: {why}");
+        Plugin.ChatGui.PrintError($"Shopping run paused: {why}", "EstateKeeper");
+    }
+
+    /// <summary>Pauses for combat or a duty; never in the middle of a purchase.</summary>
+    private bool HeldForDanger()
+    {
+        if (step is Step.Purchase or Step.Confirm)
+        {
+            return false;
+        }
+
+        var combat = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat];
+        var duty = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty]
+            || Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty56]
+            || Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty95];
+        if (!combat && !duty)
+        {
+            return false;
+        }
+
+        if (LifestreamTravel.IsBusy)
+        {
+            LifestreamTravel.Abort();
+        }
+
+        Hold(combat ? "you are in combat. Press Resume when it's over." : "you are in a duty. Press Resume when you are out.");
+        return true;
+    }
+
+    /// <summary>Checks the plugins a trip needs right before it starts, and holds the run with the reason if one is missing.</summary>
+    private bool TravelReady(bool needsWorldChange)
+    {
+        if (needsWorldChange && !CanChangeWorld)
+        {
+            Hold("Lifestream isn't loaded, and the next stop is on another world. Turn it on, then press Resume.");
+            return false;
+        }
+
+        return true;
+    }
+}

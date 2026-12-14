@@ -61,6 +61,11 @@ internal sealed class ShoppingWindow : Window
         var run = plugin.Shopping;
         var style = ImGui.GetStyle();
 
+        if (!run.Running)
+        {
+            DrawUnresolved(run);
+        }
+
         if (!run.Running && PlanShown(run))
         {
             if (plugin.ShoppingPreview is { } preview)
@@ -320,6 +325,8 @@ internal sealed class ShoppingWindow : Window
             ImGui.SetCursorScreenPos(new Vector2(at.X, at.Y + size.Y + (pad.Y * 2) + style.ItemSpacing.Y));
         }
 
+        DrawUnresolved(run);
+
         // One item as a card: name over a quiet line, Universalis on the right; the current one is outlined.
         void Card(string title, string under, uint itemId, string linkId, bool isCurrent)
         {
@@ -417,6 +424,44 @@ internal sealed class ShoppingWindow : Window
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Purchases the run couldn't tell the outcome of (plan Phase 5): the player says whether each arrived, and
+    /// nothing more is bought until they have.
+    /// </summary>
+    private static void DrawUnresolved(ShoppingRun run)
+    {
+        var open = run.Unresolved;
+        if (open.Count == 0)
+        {
+            return;
+        }
+
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+        ImGui.TextWrapped(open.Count == 1
+            ? "One purchase is in doubt. Check your bags and say whether it arrived. Nothing more is bought until you have."
+            : $"{open.Count} purchases are in doubt. Check your bags and say whether each arrived. Nothing more is bought until you have.");
+        ImGui.PopStyleColor();
+        foreach (var entry in open)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted($"{entry.Name} ×{entry.Quantity}");
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Muted, $"{entry.Where} · {entry.Price:N0} gil · you had {entry.CountBefore} before");
+            if (Widgets.PrimaryButton($"It arrived##{entry.Id}"))
+            {
+                run.Resolve(entry, true);
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button($"It didn't arrive##{entry.Id}"))
+            {
+                run.Resolve(entry, false);
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
     }
 
     private static unsafe int? FreeSlots()

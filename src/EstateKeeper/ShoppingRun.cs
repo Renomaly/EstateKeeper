@@ -41,7 +41,6 @@ internal sealed unsafe partial class ShoppingRun
     private long nextTick;
     private bool travelStarted;
     private bool walkStarted;
-    private int countBefore;
     private long purchaseSent;
     private long spentOfItem;
     private int merchantCount;
@@ -369,6 +368,12 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
+        if (ledger is { Blocked: true })
+        {
+            Note("A purchase is still in doubt. Say whether it arrived before the run carries on.", sticky: true);
+            return;
+        }
+
         Paused = false;
         PausePending = false;
         walkStarted = false;
@@ -456,15 +461,17 @@ internal sealed unsafe partial class ShoppingRun
     }
 
     /// <summary>Gets something worth telling the player for a short while: a retried trip, a skipped world.</summary>
-    public string? Notice => notice is not null && Environment.TickCount64 - noticeAt < 30_000 ? notice : null;
+    public string? Notice => notice is not null && ((noticeSticky && Paused) || Environment.TickCount64 - noticeAt < 30_000) ? notice : null;
 
     private string? notice;
     private long noticeAt;
+    private bool noticeSticky;
 
-    private void Note(string text)
+    private void Note(string text, bool sticky = false)
     {
         notice = text;
         noticeAt = Environment.TickCount64;
+        noticeSticky = sticky;
     }
 
     /// <summary>Gets the item being bought now: name, id, pieces bought, pieces wanted, most it pays and where.</summary>
@@ -547,6 +554,12 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
+        if (plugin.Store.Data.ActiveRun is { Blocked: true } open && open.ContentId == Plugin.PlayerState.ContentId)
+        {
+            Plugin.ChatGui.PrintError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and say whether it arrived, then start again.", "EstateKeeper");
+            return;
+        }
+
         var gil = InventoryManager.Instance()->GetGil();
         var cheapest = planned.Total;
         var keep = Math.Max(0, keepAtLeast ?? plugin.Configuration.ShoppingMinGil);
@@ -579,6 +592,7 @@ internal sealed unsafe partial class ShoppingRun
         results.Clear();
         ResetDropOff();
         notice = null;
+        BeginLedger(cheapest);
         stopIndex = 0;
         marketIndex = 0;
         Report = null;
@@ -654,6 +668,7 @@ internal sealed unsafe partial class ShoppingRun
 
     private void Finish(string status)
     {
+        CloseLedger();
         Paused = false;
         PausePending = false;
         step = Step.Idle;
@@ -684,6 +699,7 @@ internal sealed unsafe partial class ShoppingRun
     /// <summary>Moves the run on. Called every frame; works a few times a second.</summary>
     public void Tick()
     {
+        RecoverLedger();
         if (Running)
         {
             plugin.Prices.Live.Want(market.SelectMany(m => m.Items).Select(i => i.ItemId));
@@ -709,6 +725,11 @@ internal sealed unsafe partial class ShoppingRun
             StopWalking();
             Status = $"Paused · {Status}";
             Plugin.Log.Information($"{Tag} paused");
+            return;
+        }
+
+        if (HeldForDanger())
+        {
             return;
         }
 
@@ -1410,7 +1431,12 @@ internal sealed unsafe partial class ShoppingRun
 
         var stack = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(need.ItemId) is { } row ? (int)row.StackSize : 1;
         var amount = (int)Math.Min(Math.Min(left, Math.Max(1, stack)), Math.Min(99, affordable));
-        countBefore = inventory->GetInventoryItemCount(need.ItemId);
+        if (Authorise(need.ItemId, need.Name, stop.Vendor.Vendor.Name, false, amount, amount * need.UnitPrice) is { } refusedBuy)
+        {
+            Stop($"stopped before {need.Name}: {refusedBuy}.");
+            return;
+        }
+
         var argCount = plugin.Configuration.ShopCallbackArgs == 3 ? 3 : 4;
         Plugin.Log.Information($"{Tag} buy {amount}x {need.Name} (shop line {index}, {argCount} callback values)");
         var values = stackalloc AtkValue[4];
@@ -1430,12 +1456,12 @@ internal sealed unsafe partial class ShoppingRun
     private void Confirm(ShoppingStop<Merchant> stop)
     {
         var need = stop.Items[itemIndex];
-        var count = InventoryManager.Instance()->GetInventoryItemCount(need.ItemId);
-        if (count > countBefore)
+        var state = Observe(Environment.TickCount64 - purchaseSent > 8_000);
+        if (state == PurchaseState.Confirmed && pending is { } done)
         {
-            boughtOfItem += count - countBefore;
-            NoteBought(need.ItemId, count - countBefore);
-            Plugin.Log.Information($"{Tag} bought {count - countBefore}x {need.Name}");
+            boughtOfItem += done.Got;
+            NoteBought(need.ItemId, done.Got);
+            Plugin.Log.Information($"{Tag} bought {done.Got}x {need.Name}");
             Go(Step.Buy);
             nextTick = Environment.TickCount64 + 400;
             return;
@@ -1456,7 +1482,14 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Environment.TickCount64 - purchaseSent > 8_000)
+        if (state == PurchaseState.Uncertain)
+        {
+            Go(Step.Buy);
+            Hold($"EstateKeeper can't tell whether {need.Name} was bought. Check your bags, then say whether it arrived.");
+            return;
+        }
+
+        if (state == PurchaseState.Failed)
         {
             Stop($"buying {need.Name} didn't go through.");
         }
@@ -1614,6 +1647,12 @@ internal sealed unsafe partial class ShoppingRun
             if (sameDc == false && crossDc == false)
             {
                 SkipWorld($"Lifestream says it can't travel to {stop.World} from here.");
+                return;
+            }
+
+            if (!TravelReady(true))
+            {
+                worldStarted = false;
                 return;
             }
 
@@ -2064,21 +2103,31 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        countBefore = inventory->GetInventoryItemCount(need.ItemId);
+        if (Authorise(need.ItemId, need.Name, stop.World, true, options[pick].Quantity, price) is { } refusedBuy)
+        {
+            Stop($"stopped before {need.Name}: {refusedBuy}.");
+            return;
+        }
+
         var chosen = (MarketBoardListing*)Unsafe.AsPointer(ref proxy->Listings[pick]);
         Plugin.Log.Information($"{Tag} buy {options[pick].Quantity}x {need.Name} at {options[pick].Unit:N0} each ({price:N0} with tax) on {stop.World}");
         if (!proxy->SetLastPurchasedItem(chosen) || !proxy->SendPurchaseRequestPacket())
         {
+            // The game took nothing, so this one reliably didn't happen.
+            if (pending is { } unsent)
+            {
+                unsent.State = PurchaseState.Failed;
+                unsent.Reason = "the game refused the purchase";
+                SaveLedger();
+            }
+
             MarketResult(need, "the game refused the purchase");
             return;
         }
 
         purchaseSent = Environment.TickCount64;
-        lastPrice = price;
         Go(Step.Purchase, $"{stop.World} · buying {need.Name} {boughtOfItem + 1} of {need.Quantity}");
     }
-
-    private long lastPrice;
 
     /// <summary>Gets what the run has spent: finished lines plus <paramref name="current"/> for the line in progress.</summary>
     private string? nextWorldNote;
@@ -2088,13 +2137,13 @@ internal sealed unsafe partial class ShoppingRun
     private void AwaitPurchase()
     {
         var need = market[marketIndex].Items[itemIndex];
-        var count = InventoryManager.Instance()->GetInventoryItemCount(need.ItemId);
-        if (count > countBefore)
+        var state = Observe(Environment.TickCount64 - purchaseSent > 8_000);
+        if (state == PurchaseState.Confirmed && pending is { } done)
         {
-            boughtOfItem += count - countBefore;
-            NoteBought(need.ItemId, count - countBefore);
-            spentOfItem += lastPrice;
-            Plugin.Log.Information($"{Tag} bought {count - countBefore}x {need.Name}");
+            boughtOfItem += done.Got;
+            NoteBought(need.ItemId, done.Got);
+            spentOfItem += done.Paid;
+            Plugin.Log.Information($"{Tag} bought {done.Got}x {need.Name} for {done.Paid:N0}");
             if (boughtOfItem >= need.Quantity)
             {
                 MarketResult(need, null);
@@ -2109,7 +2158,15 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Environment.TickCount64 - purchaseSent > 8_000)
+        if (state == PurchaseState.Uncertain)
+        {
+            // Back to the listings once the player has answered and pressed Resume.
+            Go(Step.Search);
+            Hold($"EstateKeeper can't tell whether {need.Name} was bought. Check your bags, then say whether it arrived.");
+            return;
+        }
+
+        if (state == PurchaseState.Failed)
         {
             MarketResult(need, "a purchase didn't go through (someone may have bought it first)");
         }
