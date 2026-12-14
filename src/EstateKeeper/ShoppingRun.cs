@@ -69,6 +69,9 @@ internal sealed unsafe partial class ShoppingRun
     private long boardSideSince;
     private bool boardAsked;
     private long limsaSentAt;
+    private int limsaTries;
+    private long travelIdleSince;
+    private int travelRetries;
     private readonly List<ShoppingResult> results = [];
 
     // Limsa Lominsa Lower Decks: its market board stands next to the aetheryte (Renomaly, 2026-12-14: "Why not have it
@@ -1319,7 +1322,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             if (!TryDropOff(true))
             {
-                Stop("your inventory is full.");
+                Stop(FullReason());
             }
 
             return;
@@ -1449,6 +1452,8 @@ internal sealed unsafe partial class ShoppingRun
             if (returnHome && homeWorld.Length > 0 && !here.Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && CanChangeWorld)
             {
                 worldStarted = false;
+                travelRetries = 0;
+                travelIdleSince = 0;
                 Go(Step.Home, $"Going home to {homeWorld}");
                 return;
             }
@@ -1474,6 +1479,9 @@ internal sealed unsafe partial class ShoppingRun
         boardSideSince = 0;
         boardAsked = false;
         limsaSentAt = 0;
+        limsaTries = 0;
+        travelRetries = 0;
+        travelIdleSince = 0;
         Go(Step.World, $"Going to {stop.World} for the market board ({marketIndex + 1} of {market.Count})");
     }
 
@@ -1495,6 +1503,22 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
+        if (worldStarted && TravelStalled())
+        {
+            // The trip was sent, nothing is happening and we aren't there: the teleport was cancelled (Renomaly, 2026-12-14).
+            if (++travelRetries > 3)
+            {
+                SkipWorld($"the trip to {stop.World} was interrupted {travelRetries} times.");
+                return;
+            }
+
+            Plugin.Log.Information($"{Tag} the trip to {stop.World} stalled (teleport cancelled?); trying again ({travelRetries} of 3)");
+            Status = $"The trip to {stop.World} was interrupted · trying again";
+            worldStarted = false;
+            limsaSentAt = 0;
+            limsaTries = 0;
+        }
+
         if (!worldStarted && !Busy && TeleportToLimsa())
         {
             return;
@@ -1508,6 +1532,8 @@ internal sealed unsafe partial class ShoppingRun
         if (!worldStarted && !Busy)
         {
             worldStarted = true;
+            travelIdleSince = 0;
+            Status = $"Travelling to {stop.World} for the market board ({marketIndex + 1} of {market.Count})";
             limsaSentAt = 0; // One more try after arriving, in case the world change lands somewhere else.
             var (sameDc, crossDc) = LifestreamTravel.CanVisitParts(stop.World);
             Plugin.Log.Information($"{Tag} Lifestream to {stop.World} (can visit: same DC {sameDc?.ToString() ?? "n/a"}, other DC {crossDc?.ToString() ?? "n/a"})");
@@ -1522,6 +1548,31 @@ internal sealed unsafe partial class ShoppingRun
                 SkipWorld($"Lifestream couldn't go to {stop.World} (busy, or travel there isn't allowed right now).");
             }
         }
+    }
+
+    /// <summary>True once a trip that was sent has had nothing casting, loading or travelling for ten seconds.</summary>
+    private bool TravelStalled()
+    {
+        if (Busy)
+        {
+            travelIdleSince = 0;
+            return false;
+        }
+
+        var now = Environment.TickCount64;
+        if (travelIdleSince == 0)
+        {
+            travelIdleSince = now;
+            return false;
+        }
+
+        if (now - travelIdleSince < 10_000)
+        {
+            return false;
+        }
+
+        travelIdleSince = 0;
+        return true;
     }
 
     private void SkipWorld(string why)
@@ -1555,8 +1606,19 @@ internal sealed unsafe partial class ShoppingRun
 
         if (limsaSentAt != 0)
         {
-            // Sent: wait for the teleport, up to 30 seconds; after that carry on from wherever we are.
-            return Environment.TickCount64 - limsaSentAt < 30_000;
+            // Sent, and this is only reached when nothing is casting or loading. A few seconds on and still not in Limsa
+            // means the cast was cancelled: send it again, twice at most, then carry on from wherever we are.
+            if (Environment.TickCount64 - limsaSentAt < 4_000)
+            {
+                return true;
+            }
+
+            if (++limsaTries > 2)
+            {
+                return false;
+            }
+
+            Plugin.Log.Information($"{Tag} the teleport to Limsa Lominsa didn't happen (cancelled?); sending it again");
         }
 
         if (!mainAetheryte.TryGetValue(LimsaLowerDecks, out var aetheryte))
@@ -1921,7 +1983,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             if (!TryDropOff(false))
             {
-                Stop("your inventory is full.");
+                Stop(FullReason());
             }
 
             return;
@@ -2004,6 +2066,19 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
+        if (worldStarted && TravelStalled())
+        {
+            if (++travelRetries > 3)
+            {
+                Finish($"Shopping run finished, but the trip home to {homeWorld} kept being interrupted.");
+                return;
+            }
+
+            Plugin.Log.Information($"{Tag} the trip home stalled (teleport cancelled?); trying again ({travelRetries} of 3)");
+            Status = $"The trip home to {homeWorld} was interrupted · trying again";
+            worldStarted = false;
+        }
+
         if (!worldStarted && !Busy && WalkingToWorldAetheryte())
         {
             return;
@@ -2012,6 +2087,8 @@ internal sealed unsafe partial class ShoppingRun
         if (!worldStarted && !Busy)
         {
             worldStarted = true;
+            travelIdleSince = 0;
+            Status = $"Travelling home to {homeWorld}";
             if (!LifestreamTravel.ChangeWorldVia(homeWorld, LifestreamTravel.LimsaGateway))
             {
                 Finish($"Shopping run finished, but Lifestream couldn't start the trip home to {homeWorld}.");
