@@ -395,6 +395,78 @@ internal sealed unsafe partial class ShoppingRun
         }
     }
 
+    /// <summary>Gets every stop of the run in order: merchants, market worlds, then "Home" when the run returns.</summary>
+    public IReadOnlyList<string> StopNames
+    {
+        get
+        {
+            var names = new List<string>();
+            if (route is not null)
+            {
+                names.AddRange(route.Stops.Select(s => s.Vendor.Vendor.Name));
+            }
+
+            names.AddRange(market.Select(m => m.World));
+            if (returnHome)
+            {
+                names.Add("Home");
+            }
+
+            return names;
+        }
+    }
+
+    /// <summary>Gets the most the run may spend in all.</summary>
+    public long SpendLimit => spendLimit;
+
+    /// <summary>Gets what the run is doing right now, in a few plain words.</summary>
+    public string Headline
+    {
+        get
+        {
+            if (!Running)
+            {
+                return "Run finished";
+            }
+
+            if (step == Step.Deposit)
+            {
+                return "Taking purchases to your retainers";
+            }
+
+            if (step == Step.Home)
+            {
+                return $"Going home to {homeWorld}";
+            }
+
+            if (IsMerchantStep(step) && route is not null && stopIndex < route.Stops.Count)
+            {
+                var vendor = route.Stops[stopIndex].Vendor.Vendor.Name;
+                return step is Step.Talk or Step.Menu or Step.Buy or Step.Confirm ? $"Buying from {vendor}" : $"Going to {vendor}";
+            }
+
+            if (marketIndex < market.Count)
+            {
+                var world = market[marketIndex].World;
+                return step == Step.World ? $"Travelling to {world}" : $"Buying on {world}";
+            }
+
+            return "Shopping";
+        }
+    }
+
+    /// <summary>Gets something worth telling the player for a short while: a retried trip, a skipped world.</summary>
+    public string? Notice => notice is not null && Environment.TickCount64 - noticeAt < 30_000 ? notice : null;
+
+    private string? notice;
+    private long noticeAt;
+
+    private void Note(string text)
+    {
+        notice = text;
+        noticeAt = Environment.TickCount64;
+    }
+
     /// <summary>Gets the item being bought now: name, id, pieces bought, pieces wanted, most it pays and where.</summary>
     public (string Name, uint ItemId, int Bought, int Wanted, long? Cap, string Where)? Now
     {
@@ -506,6 +578,7 @@ internal sealed unsafe partial class ShoppingRun
         homeWorld = Plugin.ObjectTable.LocalPlayer is { } player && player.HomeWorld.IsValid ? player.HomeWorld.Value.Name.ToString() : string.Empty;
         results.Clear();
         ResetDropOff();
+        notice = null;
         stopIndex = 0;
         marketIndex = 0;
         Report = null;
@@ -1514,6 +1587,7 @@ internal sealed unsafe partial class ShoppingRun
 
             Plugin.Log.Information($"{Tag} the trip to {stop.World} stalled (teleport cancelled?); trying again ({travelRetries} of 3)");
             Status = $"The trip to {stop.World} was interrupted · trying again";
+            Note($"The trip to {stop.World} was interrupted. Trying again ({travelRetries} of 3).");
             worldStarted = false;
             limsaSentAt = 0;
             limsaTries = 0;
@@ -1587,6 +1661,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         Plugin.Log.Information($"{Tag} skip {stop.World}: {why}");
+        Note($"Skipped {stop.World}: {why}");
         CloseMarket();
         marketIndex++;
         BeginWorld();
@@ -2076,6 +2151,7 @@ internal sealed unsafe partial class ShoppingRun
 
             Plugin.Log.Information($"{Tag} the trip home stalled (teleport cancelled?); trying again ({travelRetries} of 3)");
             Status = $"The trip home to {homeWorld} was interrupted · trying again";
+            Note($"The trip home to {homeWorld} was interrupted. Trying again ({travelRetries} of 3).");
             worldStarted = false;
         }
 
