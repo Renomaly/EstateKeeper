@@ -559,7 +559,7 @@ internal sealed class ShoppingWindow : Window
         }
 
         // The list's progress: what was owned before in the accent colour, what this run added in green.
-        if (record.Needed > 0)
+        void Progress(string title, int haveBefore, int haveAfter, int needed)
         {
             var at = ImGui.GetCursorScreenPos();
             var wide = ImGui.GetContentRegionAvail().X;
@@ -567,9 +567,9 @@ internal sealed class ShoppingWindow : Window
             var bar = 5 * scale;
             var high = (pad.Y * 2) + line + (8 * scale) + bar;
             draw.AddRectFilled(at, at + new Vector2(wide, high), ImGui.GetColorU32(Theme.Surface2), 8 * scale);
-            draw.AddText(at + pad, ImGui.GetColorU32(Theme.Text), record.ProjectName);
-            var before = $"{record.HaveBefore:N0} owned before · ";
-            var now = $"{record.HaveAfter:N0} of {record.Needed:N0}";
+            draw.AddText(at + pad, ImGui.GetColorU32(Theme.Text), title);
+            var before = $"{haveBefore:N0} owned before · ";
+            var now = $"{haveAfter:N0} of {needed:N0}";
             const string Tail = " now";
             var x = at.X + wide - pad.X - ImGui.CalcTextSize(before + now + Tail).X - (0.7f * scale);
             draw.AddText(new Vector2(x, at.Y + pad.Y), ImGui.GetColorU32(Theme.Muted), before);
@@ -580,8 +580,8 @@ internal sealed class ShoppingWindow : Window
             draw.AddText(new Vector2(x, at.Y + pad.Y), ImGui.GetColorU32(Theme.Muted), Tail);
             var barAt = new Vector2(at.X + pad.X, at.Y + pad.Y + line + (8 * scale));
             var barWide = wide - (pad.X * 2);
-            var beforeWide = barWide * Math.Clamp(record.HaveBefore / (float)record.Needed, 0f, 1f);
-            var afterWide = barWide * Math.Clamp(record.HaveAfter / (float)record.Needed, 0f, 1f);
+            var beforeWide = barWide * Math.Clamp(haveBefore / (float)needed, 0f, 1f);
+            var afterWide = barWide * Math.Clamp(haveAfter / (float)needed, 0f, 1f);
             draw.AddRectFilled(barAt, barAt + new Vector2(barWide, bar), ImGui.GetColorU32(Theme.Surface3), bar / 2);
             if (afterWide > beforeWide)
             {
@@ -594,6 +594,19 @@ internal sealed class ShoppingWindow : Window
             }
 
             ImGui.Dummy(new Vector2(wide, high));
+        }
+
+        if (record.Projects.Count > 1)
+        {
+            // A run of several lists shows each one's progress (plan Phase 7).
+            foreach (var part in record.Projects.Where(p => p.Needed > 0))
+            {
+                Progress(part.Name, part.HaveBefore, part.HaveAfter, part.Needed);
+            }
+        }
+        else if (record.Needed > 0)
+        {
+            Progress(record.ProjectName, record.HaveBefore, record.HaveAfter, record.Needed);
         }
 
         // Visited: the stops in the order the run reached them, as chips that wrap.
@@ -654,6 +667,7 @@ internal sealed class ShoppingWindow : Window
                 if (Widgets.PrimaryButton("Retry remaining"))
                 {
                     plugin.OpenShoppingPlanner(record.ProjectId);
+                    plugin.Planner.SetExtras(record.ProjectId, record.Projects.Where(p => p.ProjectId != record.ProjectId).Select(p => p.ProjectId ?? Guid.Empty));
                     plugin.Planner.Retry(record.ProjectId, missing.Select(m => m.ItemId));
                     Viewing = null;
                     plugin.ShowShoppingPlan();
@@ -877,7 +891,11 @@ internal sealed class ShoppingWindow : Window
     }
 
     /// <summary>A project's run before it starts, handed over by the Decorate tab's Shopping Planner.</summary>
-    internal sealed record Preview(ShoppingRun.RunPlan Plan, string ProjectName, ShoppingPlanner.View View, bool CanStart, Action Start);
+    internal sealed record Preview(ShoppingRun.RunPlan Plan, string ProjectName, ShoppingPlanner.View View, bool CanStart, Action Start)
+    {
+        /// <summary>Gets a line per list when the run shops for several (plan Phase 7): name, pieces, gil; else null.</summary>
+        public IReadOnlyList<(string Name, int Pieces, long Gil)>? For { get; init; }
+    }
 
     private bool PlanShown(ShoppingRun run) => ShowPlan || run.Report is null;
 
@@ -949,6 +967,11 @@ internal sealed class ShoppingWindow : Window
 
                 Row("Strategy", $"{Core.Decorating.StrategyResult.Label(prefs.Strategy)} · {scope}");
                 Row("Buys", $"{view.Pieces} piece{(view.Pieces == 1 ? string.Empty : "s")} of {view.Items} item{(view.Items == 1 ? string.Empty : "s")}");
+                if (preview.For is { Count: > 1 } lists)
+                {
+                    Row("For", string.Join("\n", lists.Select(l => $"{l.Name} · {l.Pieces} piece{(l.Pieces == 1 ? string.Empty : "s")} · {l.Gil:N0} gil")));
+                }
+
                 Row("Route", route.Count > 0 ? string.Join(" · ", route) : "Nothing to buy");
                 Row("Estimated total", $"{auth.Estimate:N0} gil");
                 Row("Price tolerance", $"+{prefs.TolerancePercent}%");

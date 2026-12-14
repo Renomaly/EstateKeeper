@@ -25,6 +25,31 @@ public sealed class RunRecordLine
     public string? Reason { get; set; }
 }
 
+/// <summary>One list's part of a run that shopped for several (plan Phase 7).</summary>
+public sealed class RunRecordProject
+{
+    /// <summary>Gets or sets the list; null for the unsorted wishlist.</summary>
+    public Guid? ProjectId { get; set; }
+
+    /// <summary>Gets or sets the list's name when the run started.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the pieces the run set out to buy for it.</summary>
+    public int Wanted { get; set; }
+
+    /// <summary>Gets or sets the pieces it got.</summary>
+    public int Bought { get; set; }
+
+    /// <summary>Gets or sets the pieces the list needs in all.</summary>
+    public int Needed { get; set; }
+
+    /// <summary>Gets or sets the pieces owned before the run.</summary>
+    public int HaveBefore { get; set; }
+
+    /// <summary>Gets or sets the pieces owned after it.</summary>
+    public int HaveAfter { get; set; }
+}
+
 /// <summary>
 /// What one shopping run did (plan Phase 6; Renomaly chose "Start Phase 6", 2026-12-14): kept after the run so the
 /// report can be read again, a later run can retry what was missed, and a project shows its last runs.
@@ -110,6 +135,12 @@ public sealed class ShoppingRunRecord
     /// <returns>The key.</returns>
     public static string KeyOf(uint itemId, string name) => itemId != 0 ? $"#{itemId}" : name;
 
+    /// <summary>
+    /// Gets or sets the lists a run shopped for when there was more than one (plan Phase 7; Renomaly approved
+    /// estatekeeper/multi-project-concept.png, 2026-12-15), in the order they were picked. Empty for a run of one list.
+    /// </summary>
+    public List<RunRecordProject> Projects { get; set; } = [];
+
     /// <summary>Gets or sets the lines, in the order the run worked through them.</summary>
     public List<RunRecordLine> Lines { get; set; } = [];
 
@@ -178,7 +209,7 @@ public static class ShoppingHistory
     /// <param name="projectId">The project; null for the unsorted wishlist.</param>
     /// <returns>The runs.</returns>
     public static IReadOnlyList<ShoppingRunRecord> For(IEnumerable<ShoppingRunRecord> history, Guid? projectId) =>
-        [.. history.Where(r => r.ProjectId == projectId).OrderByDescending(r => r.Ended)];
+        [.. history.Where(r => r.ProjectId == projectId || r.Projects.Any(p => p.ProjectId == projectId)).OrderByDescending(r => r.Ended)];
 
     /// <summary>Drops the runs of projects that no longer exist.</summary>
     /// <param name="history">The saved runs.</param>

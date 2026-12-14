@@ -628,6 +628,8 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         haveBefore = about?.Completion?.Invoke();
+        listsBefore.Clear();
+        listsBefore.AddRange(about?.Lists.Select(l => l.Completion()) ?? []);
         BeginLedger(cheapest);
         pendingReplans.Clear();
         afterReplan = null;

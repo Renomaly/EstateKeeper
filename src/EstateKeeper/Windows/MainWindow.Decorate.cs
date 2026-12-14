@@ -579,12 +579,41 @@ internal sealed partial class MainWindow
         var shown = DrawProjectViews();
         var name = project?.Name ?? "Unsorted wishlist";
         plugin.Prices.Live.Want(items.Select(i => i.ItemId));
-        var view = plugin.Planner.Get(project, items, owned);
+
+        // The other lists picked in the planner's "Shopping for" row (plan Phase 7).
+        var others = new List<(DecorProject? Project, List<WishlistItem> Items)>();
+        foreach (var extra in plugin.Planner.ExtrasOf(project?.Id))
+        {
+            var other = extra == Guid.Empty ? null : data.DecorProjects.FirstOrDefault(p => p.Id == extra);
+            if (extra != Guid.Empty && other is null)
+            {
+                continue;
+            }
+
+            var theirs = DecorProjects.ItemsOf(data.Wishlist, other?.Id, data.DecorProjects).ToList();
+            if (theirs.Count > 0)
+            {
+                others.Add((other, theirs));
+            }
+        }
+
+        var allLists = new List<(DecorProject? Project, List<WishlistItem> Items)> { (project, items) };
+        allLists.AddRange(others);
+        plugin.Prices.Live.Want(others.SelectMany(o => o.Items).Select(i => i.ItemId));
+        var view = plugin.Planner.Get(project, items, owned, others);
         var plan = view.Run;
+        var runName = others.Count == 0 ? name : $"{allLists.Count} {(allLists.Any(l => l.Project is null) ? "lists" : "projects")}";
+        (int Have, int Needed) CompletionOf(List<WishlistItem> list) => (list.Sum(i => Math.Min(plugin.Plans.Have(i), i.Quantity)), list.Sum(i => i.Quantity));
+        var forLines = others.Count == 0
+            ? null
+            : allLists.Select(l => (
+                Name: l.Project?.Name ?? "Unsorted wishlist",
+                Pieces: view.Shares.Where(s => s.ProjectId == l.Project?.Id).Sum(s => s.Quantity),
+                Gil: l.Items.Where(i => view.Shares.Any(s => s.ProjectId == l.Project?.Id && s.ItemId == i.ItemId)).Sum(i => plugin.Plans.CostToFinish(i) ?? 0))).ToList();
         var canStart = !view.Planning && (plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0);
         plugin.ShoppingPreview = items.Count == 0
             ? null
-            : new ShoppingWindow.Preview(plan, name, view, canStart, () =>
+            : new ShoppingWindow.Preview(plan, runName, view, canStart, () =>
             {
                 var chosen = view.Comparison?.Of(view.Preferences.Strategy);
                 var scope = view.Preferences.Scope switch
@@ -599,10 +628,17 @@ internal sealed partial class MainWindow
                     scope,
                     chosen?.Savings,
                     chosen?.SavingsItems ?? 0,
-                    () => (items.Sum(i => Math.Min(plugin.Plans.Have(i), i.Quantity)), items.Sum(i => i.Quantity)));
-                plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, name, view.Preferences.KeepGil, about);
+                    () => CompletionOf([.. allLists.SelectMany(l => l.Items)]))
+                {
+                    Lists = others.Count == 0 ? [] : [.. allLists.Select(l => new ShoppingRun.RunList(l.Project?.Id, l.Project?.Name ?? "Unsorted wishlist", () => CompletionOf(l.Items)))],
+                    Shares = view.Shares,
+                };
+                plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, runName, view.Preferences.KeepGil, about);
                 plugin.Planner.ClearRetry();
-            });
+            })
+            {
+                For = forLines,
+            };
         if (items.Count == 0)
         {
             Widgets.Hint(project is null

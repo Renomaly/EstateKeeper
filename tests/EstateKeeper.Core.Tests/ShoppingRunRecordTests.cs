@@ -126,4 +126,26 @@ public class ShoppingRunRecordTests
         var missed = Assert.Single(record.Unresolved());
         Assert.Equal((2u, "Bed", 1), missed);
     }
+
+    [Fact]
+    public void ARunOfSeveralListsShowsUnderEachOfThem()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        var history = new List<ShoppingRunRecord>
+        {
+            new()
+            {
+                ProjectId = first,
+                Ended = DateTimeOffset.UtcNow,
+                Projects = [new RunRecordProject { ProjectId = first }, new RunRecordProject { ProjectId = second }, new RunRecordProject { ProjectId = null }],
+            },
+        };
+
+        Assert.Single(ShoppingHistory.For(history, first));
+        Assert.Single(ShoppingHistory.For(history, second));
+        Assert.Single(ShoppingHistory.For(history, null));
+        Assert.Empty(ShoppingHistory.For(history, other));
+    }
 }

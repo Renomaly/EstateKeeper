@@ -17,7 +17,22 @@ internal sealed unsafe partial class ShoppingRun
     /// <param name="Savings">The saving the plan expects against the home world, or null when that isn't reliable.</param>
     /// <param name="SavingsItems">How many items the saving covers.</param>
     /// <param name="Completion">Reads the list's pieces owned and needed, now.</param>
-    internal sealed record RunContext(Guid? ProjectId, string Strategy, string Scope, long? Savings, int SavingsItems, Func<(int Have, int Needed)>? Completion);
+    internal sealed record RunContext(Guid? ProjectId, string Strategy, string Scope, long? Savings, int SavingsItems, Func<(int Have, int Needed)>? Completion)
+    {
+        /// <summary>Gets the lists a run of several shops for, in picked order (plan Phase 7); empty for one list.</summary>
+        public IReadOnlyList<RunList> Lists { get; init; } = [];
+
+        /// <summary>Gets what each of those lists wants of each item.</summary>
+        public IReadOnlyList<RunShare> Shares { get; init; } = [];
+    }
+
+    /// <summary>One list of a run that shops for several.</summary>
+    /// <param name="ProjectId">The list; null for the unsorted wishlist.</param>
+    /// <param name="Name">Its name.</param>
+    /// <param name="Completion">Reads its pieces owned and needed, now.</param>
+    internal sealed record RunList(Guid? ProjectId, string Name, Func<(int Have, int Needed)> Completion);
+
+    private readonly List<(int Have, int Needed)> listsBefore = [];
 
     private readonly List<string> seenWorlds = [];
     private readonly Dictionary<string, uint> itemIds = [];
@@ -40,6 +55,33 @@ internal sealed unsafe partial class ShoppingRun
         var now = DateTimeOffset.UtcNow;
         var bought = results.Sum(r => r.Bought);
         var after = context?.Completion?.Invoke();
+
+        // A run of several lists: per item, the first list picked gets its pieces first.
+        var parts = new List<RunRecordProject>();
+        if (context is { Lists.Count: > 1 } several && listsBefore.Count == several.Lists.Count)
+        {
+            var boughtByItem = results.Where(r => r.Bought > 0 && itemIds.GetValueOrDefault(r.Name) != 0)
+                .GroupBy(r => itemIds[r.Name])
+                .ToDictionary(g => g.Key, g => g.Sum(r => r.Bought));
+            var wanted = RunShares.Wanted(several.Shares);
+            var given = RunShares.Allocate(several.Shares, boughtByItem);
+            for (var i = 0; i < several.Lists.Count; i++)
+            {
+                var list = several.Lists[i];
+                var was = listsBefore[i];
+                var got = given.FirstOrDefault(g => g.ProjectId == list.ProjectId).Quantity;
+                parts.Add(new RunRecordProject
+                {
+                    ProjectId = list.ProjectId,
+                    Name = list.Name,
+                    Wanted = wanted.FirstOrDefault(w => w.ProjectId == list.ProjectId).Quantity,
+                    Bought = got,
+                    Needed = was.Needed,
+                    HaveBefore = was.Have,
+                    HaveAfter = Math.Min(was.Needed, Math.Max(list.Completion().Have, was.Have + got)),
+                });
+            }
+        }
         var record = new ShoppingRunRecord
         {
             Id = ledger.RunId,
@@ -64,6 +106,7 @@ internal sealed unsafe partial class ShoppingRun
 
             // The bags are read every few seconds, so the count right at the end can lag by the last purchase.
             HaveAfter = haveBefore is { } before ? Math.Min(before.Needed, Math.Max(after?.Have ?? 0, before.Have + bought)) : 0,
+            Projects = parts,
             PlannedPieces = plannedPieces.ToDictionary(p => ShoppingRunRecord.KeyOf(itemIds.GetValueOrDefault(p.Key), p.Key), p => p.Value),
             Lines = [.. results.Select(r => new RunRecordLine
             {

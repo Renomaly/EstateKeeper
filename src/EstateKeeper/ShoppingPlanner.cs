@@ -21,6 +21,8 @@ internal sealed class ShoppingPlanner
     private StrategyComparison? comparison;
     private DateTimeOffset lastAutoFetch = DateTimeOffset.MinValue;
     private (Guid? ProjectId, HashSet<uint> Items)? retry;
+    private readonly Dictionary<Guid, List<Guid>> extras = [];
+    private string viewLists = string.Empty;
 
     public ShoppingPlanner(Plugin plugin) => this.plugin = plugin;
 
@@ -52,6 +54,49 @@ internal sealed class ShoppingPlanner
 
     /// <summary>Gets what a list changed for its own runs: a project's, or the unsorted wishlist's when there is no project.</summary>
     public RunOverrides? OverridesOf(DecorProject? project) => project is null ? plugin.Store.Data.UnsortedShopping : project.Shopping;
+
+    /// <summary>
+    /// Gets the other lists a list's run also shops for (plan Phase 7; Renomaly approved
+    /// estatekeeper/multi-project-concept.png, 2026-12-15), in the order they were picked. Guid.Empty stands for the
+    /// unsorted wishlist. Kept for the session.
+    /// </summary>
+    /// <param name="open">The open list; null for the unsorted wishlist.</param>
+    /// <returns>The picked lists.</returns>
+    public IReadOnlyList<Guid> ExtrasOf(Guid? open) => extras.TryGetValue(open ?? Guid.Empty, out var list) ? list : [];
+
+    /// <summary>Adds a list to the open list's run, or takes it out.</summary>
+    /// <param name="open">The open list; null for the unsorted wishlist.</param>
+    /// <param name="other">The other list; Guid.Empty for the unsorted wishlist.</param>
+    public void ToggleExtra(Guid? open, Guid other)
+    {
+        var key = open ?? Guid.Empty;
+        if (other == key)
+        {
+            return;
+        }
+
+        if (!extras.TryGetValue(key, out var list))
+        {
+            extras[key] = list = [];
+        }
+
+        if (!list.Remove(other))
+        {
+            list.Add(other);
+        }
+
+        Invalidate();
+    }
+
+    /// <summary>Sets the other lists of the open list's run, as "Retry remaining" does for a run of several lists.</summary>
+    /// <param name="open">The open list; null for the unsorted wishlist.</param>
+    /// <param name="others">The other lists; Guid.Empty for the unsorted wishlist.</param>
+    public void SetExtras(Guid? open, IEnumerable<Guid> others)
+    {
+        var key = open ?? Guid.Empty;
+        extras[key] = [.. others.Where(o => o != key).Distinct()];
+        Invalidate();
+    }
 
     /// <summary>Gets a value indicating whether the plan is only for the items a past run missed.</summary>
     public bool Retrying => retry is not null;
@@ -94,13 +139,16 @@ internal sealed class ShoppingPlanner
     }
 
     /// <summary>Gets the planner's figures for a project. Framework thread; cheap to call every frame.</summary>
-    public View Get(DecorProject? project, List<WishlistItem> items, IReadOnlyDictionary<uint, int> owned)
+    public View Get(DecorProject? project, List<WishlistItem> items, IReadOnlyDictionary<uint, int> owned, IReadOnlyList<(DecorProject? Project, List<WishlistItem> Items)>? others = null)
     {
         var now = Environment.TickCount64;
-        if (view is not null && view.ProjectId == project?.Id && now < viewUntil)
+        var listsKey = others is { Count: > 0 } ? string.Join('|', others.Select(o => o.Project?.Id ?? Guid.Empty)) : string.Empty;
+        if (view is not null && view.ProjectId == project?.Id && listsKey == viewLists && now < viewUntil)
         {
             return view;
         }
+
+        viewLists = listsKey;
 
         viewUntil = now + 2_000;
         var prefs = For(project);
@@ -113,6 +161,26 @@ internal sealed class ShoppingPlanner
 
         var only = retry?.Items;
         var included = items.Where(i => i.ItemId != 0 && !skipped.Contains(i.ItemId) && (only is null || only.Contains(i.ItemId))).ToList();
+
+        // The other lists picked for this run join the plan; each keeps its own left-out items.
+        var lists = new List<Guid?> { project?.Id };
+        var perList = new List<(Guid? Id, List<WishlistItem> Items)> { (project?.Id, included) };
+        foreach (var (otherProject, otherItems) in others ?? [])
+        {
+            var left = OverridesOf(otherProject)?.SkippedItems.ToHashSet() ?? [];
+            var theirs = otherItems.Where(i => i.ItemId != 0 && !left.Contains(i.ItemId) && (only is null || only.Contains(i.ItemId))).ToList();
+            lists.Add(otherProject?.Id);
+            perList.Add((otherProject?.Id, theirs));
+        }
+
+        if (perList.Count > 1)
+        {
+            included = [.. perList.SelectMany(l => l.Items)];
+        }
+
+        var shares = perList.Count > 1
+            ? perList.SelectMany(l => l.Items.Select(i => new RunShare(l.Id, i.ItemId, plugin.Plans.Left(i)))).Where(s => s.Quantity > 0).ToList()
+            : [];
         var basePlan = plugin.Shopping.Plan(included, owned);
 
         var me = Plugin.ObjectTable.LocalPlayer;
@@ -173,7 +241,7 @@ internal sealed class ShoppingPlanner
             ReturnHome = prefs.ReturnHome,
         };
 
-        var signature = Signature(project?.Id, prefs, current, home, needs);
+        var signature = Signature(project?.Id, prefs, current, home, needs) + listsKey;
         if (signature != plannedFor)
         {
             if (needs.Count == 0)
@@ -231,6 +299,9 @@ internal sealed class ShoppingPlanner
             };
         }
 
+        // Only what the run can buy is shared out between the lists.
+        var buyable = runPlan.Merchants.Stops.SelectMany(st => st.Items).Select(i => i.ItemId).Concat(runPlan.Market.SelectMany(m => m.Items).Select(i => i.ItemId)).ToHashSet();
+        shares = [.. shares.Where(s => buyable.Contains(s.ItemId))];
         var merchantPieces = runPlan.Merchants.Stops.Sum(st => st.Items.Sum(i => i.Quantity));
         var marketPieces = runPlan.Market.Sum(m => m.Items.Sum(i => i.Quantity));
         view = new View(
@@ -246,7 +317,11 @@ internal sealed class ShoppingPlanner
             merchantPieces + marketPieces,
             runPlan.Merchants.Stops.SelectMany(st => st.Items).Select(i => i.ItemId).Concat(runPlan.Market.SelectMany(m => m.Items).Select(i => i.ItemId)).Distinct().Count(),
             oldest,
-            skipped);
+            skipped)
+        {
+            Lists = lists,
+            Shares = shares,
+        };
         return view;
     }
 
@@ -332,5 +407,12 @@ internal sealed class ShoppingPlanner
         int Pieces,
         int Items,
         DateTimeOffset? PricesFrom,
-        HashSet<uint> Skipped);
+        HashSet<uint> Skipped)
+    {
+        /// <summary>Gets the lists the plan shops for, the open one first; one entry when it's only that list.</summary>
+        public IReadOnlyList<Guid?> Lists { get; init; } = [];
+
+        /// <summary>Gets what each list wants of each item, lists in picked order.</summary>
+        public IReadOnlyList<RunShare> Shares { get; init; } = [];
+    }
 }
