@@ -236,7 +236,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         ImGui.SetNextItemWidth(46 * scale);
         var tolerance = prefs.TolerancePercent;
-        if (ImGui.InputInt("##planner-tolerance", ref tolerance, 0, 0))
+        if (Widgets.NumberBox("##planner-tolerance", ref tolerance, 0, 500))
         {
             tolerance = Math.Clamp(tolerance, 0, 500);
             ChangeRun(project, (o, d) => o.TolerancePercent = tolerance == d.TolerancePercent ? null : tolerance, c => c.ShoppingPriceCap = tolerance);
@@ -256,7 +256,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         ImGui.SetNextItemWidth(90 * scale);
         var keep = (int)Math.Clamp(prefs.KeepGil, 0, int.MaxValue);
-        if (ImGui.InputInt("##planner-keep", ref keep, 0, 0))
+        if (Widgets.NumberBox("##planner-keep", ref keep, 0, int.MaxValue))
         {
             long kept = Math.Max(0, keep);
             ChangeRun(project, (o, d) => o.KeepGil = kept == d.KeepGil ? null : kept, c => c.ShoppingMinGil = kept);
@@ -972,7 +972,7 @@ internal sealed partial class MainWindow
             Widgets.SameLineRight((90 * scale) + unitWidth);
             ImGui.SetNextItemWidth(90 * scale);
             var number = (int)Math.Clamp(value, 0, max);
-            if (ImGui.InputInt(id, ref number, 0, 0))
+            if (Widgets.NumberBox(id, ref number, 0, max))
             {
                 long chosen = Math.Clamp(number, 0, max);
                 ChangeRun(project, (o, d) => apply(o, d, chosen));

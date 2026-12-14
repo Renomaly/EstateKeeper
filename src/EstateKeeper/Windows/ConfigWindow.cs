@@ -140,7 +140,7 @@ internal sealed partial class ConfigWindow : Window
             Widgets.SameLineRight((90 * scale) + unitWidth + right);
             ImGui.SetNextItemWidth(90 * scale);
             var number = (int)Math.Clamp(value, min, max);
-            var edited = ImGui.InputInt(id, ref number, 0, 0);
+            var edited = Widgets.NumberBox(id, ref number, min, max);
             if (edited)
             {
                 set(Math.Clamp(number, min, max));
