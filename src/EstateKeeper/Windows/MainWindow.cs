@@ -28,7 +28,7 @@ internal sealed partial class MainWindow : Window
     private int tab;
 
     public MainWindow(Plugin plugin)
-        : base("     EstateKeeper###EstateKeeperMain")
+        : base("       EstateKeeper###EstateKeeperMain")
     {
         this.plugin = plugin;
         BgAlpha = 0.98f;
@@ -84,7 +84,7 @@ internal sealed partial class MainWindow : Window
         }
 
         var height = window.TitleBarHeight();
-        var size = MathF.Round(height * 0.62f);
+        var size = MathF.Round(height * 0.95f);
         var name = WindowName.Split("###")[0];
         var lead = name.Length - name.TrimStart().Length;
         var textWidth = ImGui.CalcTextSize(name).X;
