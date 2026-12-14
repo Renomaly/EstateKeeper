@@ -425,11 +425,12 @@ internal sealed partial class MainWindow
     private void DrawCountRow(PlotFilter filter, PlotSearch search, int shownCount, LiveWorld? data, DateTimeOffset now, ref bool changed)
     {
         // Cycle chips (Renomaly's approved concept, 2026-12-12): All / This cycle / Next cycle, each with its count.
+        var results = plugin.Store.Clock.CycleAt(now).PhaseAt(now) == LotteryPhase.Results;
         var cycles = new (PlotCycle Cycle, string Label, string Tip)[]
         {
             (PlotCycle.All, "All", "Every plot, whatever its lottery period."),
-            (PlotCycle.This, "This cycle", "Plots accepting entries now. During the results period, the plots being drawn."),
-            (PlotCycle.Next, "Next cycle", "Plots you can only enter when entries reopen."),
+            (PlotCycle.This, "This cycle", results ? "The plots being drawn now. Every other plot relists when entries reopen." : "Plots accepting entries now."),
+            (PlotCycle.Next, "Next cycle", results ? "Plots that relist when entries reopen." : "Plots you can only enter when entries reopen."),
         };
         for (var c = 0; c < cycles.Length; c++)
         {
@@ -440,7 +441,7 @@ internal sealed partial class MainWindow
 
             var probe = filter.Clone();
             probe.Cycle = cycles[c].Cycle;
-            var count = data?.Plots.Count(p => probe.MatchesBrowse(p) && search.Matches(p)) ?? 0;
+            var count = data?.Plots.Count(p => probe.MatchesBrowse(p, now, results) && search.Matches(p)) ?? 0;
             var on = filter.Cycle == cycles[c].Cycle;
             if (Chip($"{cycles[c].Label}  {count}##plots-cycle-{c}", on) && !on)
             {

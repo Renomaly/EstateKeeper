@@ -172,14 +172,31 @@ public sealed class PlotFilter
     }
 
     /// <summary>
-    /// Gets a value indicating whether a plot shows in the Plots tab's Browse list. Same as <see cref="Matches"/>, except
-    /// that "This cycle" also holds the plots being drawn during the results period, as xiv-housing.com counts them
-    /// (Renomaly, 2026-12-14). Goals and recommendations keep using <see cref="Matches"/>: only plots taking entries.
+    /// Gets a value indicating whether a plot shows in the Plots tab's Browse list, with its cycle chips counted the way
+    /// xiv-housing.com counts them (Renomaly, 2026-12-14). In the results period, This cycle holds only the plots
+    /// PaissaDB has seen in the draw (results phase); every other lottery plot relists, so it is Next cycle, including
+    /// plots last scanned while entries were open and plots with no phase. In the entry period, This cycle holds every
+    /// plot taking entries, including plots whose recorded phase has ended (all plots reopen); Next cycle holds plots
+    /// PaissaDB still lists as unavailable. Goals and recommendations keep using <see cref="Matches"/>.
     /// </summary>
-    public bool MatchesBrowse(LivePlot plot)
+    public bool MatchesBrowse(LivePlot plot, DateTimeOffset now, bool resultsPeriod)
     {
         ArgumentNullException.ThrowIfNull(plot);
-        return Matches(plot) || (EnterableOnly && plot.IsLottery && plot.Phase == LottoPhase.Results && MatchesIgnoringCycle(plot));
+        if (!MatchesIgnoringCycle(plot))
+        {
+            return false;
+        }
+
+        if (Cycle == PlotCycle.All)
+        {
+            return true;
+        }
+
+        var ended = plot.PhaseUntil is { } until && until <= now;
+        var thisCycle = !plot.IsLottery || (resultsPeriod
+            ? plot.Phase == LottoPhase.Results && !ended
+            : plot.Phase is LottoPhase.Entry or LottoPhase.Unknown || ended);
+        return Cycle == PlotCycle.This ? thisCycle : plot.IsLottery && !thisCycle;
     }
 
     private bool MatchesIgnoringCycle(LivePlot plot)

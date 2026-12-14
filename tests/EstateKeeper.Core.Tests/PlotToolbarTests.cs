@@ -76,20 +76,41 @@ public class PlotToolbarTests
     }
 
     [Fact]
-    public void ThisCycleInBrowseHoldsPlotsBeingDrawnDuringResults()
+    public void BrowseCyclesCountLikeXivHousing()
     {
-        var drawn = At(ResidentialDistrict.Mist, 1, 3);
-        drawn.IsLottery = true;
-        drawn.Phase = LottoPhase.Results;
+        var now = new DateTimeOffset(2026, 12, 14, 15, 0, 0, TimeSpan.Zero);
+        LivePlot Lottery(int number, LottoPhase phase, DateTimeOffset? until)
+        {
+            var plot = At(ResidentialDistrict.Mist, 1, number);
+            plot.IsLottery = true;
+            plot.Phase = phase;
+            plot.PhaseUntil = until;
+            return plot;
+        }
+
+        var drawn = Lottery(1, LottoPhase.Results, now.AddDays(2));
+        var staleEntry = Lottery(2, LottoPhase.Entry, now.AddDays(-2));
+        var unavailable = Lottery(3, LottoPhase.Unavailable, now.AddDays(2));
+        var unknown = Lottery(4, LottoPhase.Unknown, null);
+        var plots = new[] { drawn, staleEntry, unavailable, unknown };
         var filter = new PlotFilter();
-        Assert.True(filter.MatchesBrowse(drawn));
-        Assert.False(filter.Matches(drawn));
-        filter.Sizes = [PlotSize.Large];
-        Assert.False(filter.MatchesBrowse(drawn));
-        filter.Sizes = [];
+
+        // Results period: only the draw is this cycle; everything else relists.
+        Assert.Equal([drawn], plots.Where(p => filter.MatchesBrowse(p, now, resultsPeriod: true)));
         filter.Cycle = PlotCycle.Next;
-        Assert.False(filter.MatchesBrowse(drawn));
-        Assert.Equal(PlotCycle.Next, filter.Cycle);
+        Assert.Equal([staleEntry, unavailable, unknown], plots.Where(p => filter.MatchesBrowse(p, now, resultsPeriod: true)));
+        filter.Cycle = PlotCycle.All;
+        Assert.Equal(4, plots.Count(p => filter.MatchesBrowse(p, now, resultsPeriod: true)));
+
+        // Entry period: plots whose recorded phase ended are open again; unavailable ones wait.
+        var open = Lottery(5, LottoPhase.Entry, now.AddDays(2));
+        var oldResult = Lottery(6, LottoPhase.Results, now.AddDays(-1));
+        filter.Cycle = PlotCycle.This;
+        Assert.True(filter.MatchesBrowse(open, now, resultsPeriod: false));
+        Assert.True(filter.MatchesBrowse(oldResult, now, resultsPeriod: false));
+        Assert.False(filter.MatchesBrowse(unavailable, now, resultsPeriod: false));
+        filter.Sizes = [PlotSize.Large];
+        Assert.False(filter.MatchesBrowse(open, now, resultsPeriod: false));
     }
 
     [Fact]
