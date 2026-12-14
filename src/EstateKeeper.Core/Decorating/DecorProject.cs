@@ -35,6 +35,12 @@ public sealed class DecorProject
 
     /// <summary>Gets or sets when it was made.</summary>
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>Gets or sets the house the project decorates, so pieces placed there count as in use; null when unset.</summary>
+    public Guid? EstateId { get; set; }
+
+    /// <summary>Gets or sets the player's per-item choices (force a source or world, exclude, get it myself).</summary>
+    public List<ItemOverride> Overrides { get; set; } = [];
 }
 
 /// <summary>How far along a project (or the unsorted wishlist) is.</summary>
