@@ -327,7 +327,7 @@ internal sealed unsafe partial class ShoppingRun
         for (uint i = 0; i < count; i++)
         {
             var retainer = manager->GetRetainerBySortedIndex(i);
-            if (retainer == null || retainer->RetainerId == 0 || !retainer->Available || retainer->ItemCount >= RetainerSlots || retainersTried.Contains(retainer->RetainerId))
+            if (retainer == null || !MayUse(manager, retainer) || retainersTried.Contains(retainer->RetainerId))
             {
                 continue;
             }
@@ -592,13 +592,82 @@ internal sealed unsafe partial class ShoppingRun
         for (uint i = 0; i < count; i++)
         {
             var retainer = manager->GetRetainerBySortedIndex(i);
-            if (retainer != null && retainer->RetainerId != 0 && retainer->Available && retainer->ItemCount < RetainerSlots && !retainersTried.Contains(retainer->RetainerId))
+            if (retainer != null && MayUse(manager, retainer) && !retainersTried.Contains(retainer->RetainerId))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether a retainer has room and is one the player picked in Settings › Decorate. When none of this character's
+    /// retainers are picked (nothing chosen, or the choice belongs to another character), any retainer will do.
+    /// </summary>
+    private bool MayUse(RetainerManager* manager, RetainerManager.Retainer* retainer)
+    {
+        if (retainer->RetainerId == 0 || !retainer->Available || retainer->ItemCount >= RetainerSlots)
+        {
+            return false;
+        }
+
+        var chosen = plugin.Configuration.ShoppingRetainers;
+        if (chosen.Count == 0 || chosen.Contains(retainer->RetainerId))
+        {
+            return true;
+        }
+
+        var count = manager->GetRetainerCount();
+        for (uint i = 0; i < count; i++)
+        {
+            var other = manager->GetRetainerBySortedIndex(i);
+            if (other != null && chosen.Contains(other->RetainerId))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The logged-in character's retainers for Settings: from the game once a summoning bell has been rung this
+    /// session, otherwise the ones whose inventory EstateKeeper has seen.
+    /// </summary>
+    internal static List<(ulong Id, string Name)> KnownRetainers(Plugin plugin)
+    {
+        var known = new List<(ulong Id, string Name)>();
+        var manager = RetainerManager.Instance();
+        if (manager != null && manager->IsReady)
+        {
+            var count = manager->GetRetainerCount();
+            for (uint i = 0; i < count; i++)
+            {
+                var retainer = manager->GetRetainerBySortedIndex(i);
+                if (retainer != null && retainer->RetainerId != 0)
+                {
+                    known.Add((retainer->RetainerId, retainer->NameString));
+                }
+            }
+        }
+
+        if (known.Count > 0 || !Plugin.PlayerState.IsLoaded)
+        {
+            return known;
+        }
+
+        var me = Plugin.PlayerState.ContentId;
+        foreach (var stock in plugin.Store.Data.Furnishings)
+        {
+            if (stock.Place == Core.Decorating.StockPlace.Retainer && stock.CharacterId == me
+                && stock.Key.StartsWith("retainer:", StringComparison.Ordinal) && ulong.TryParse(stock.Key.AsSpan(9), out var id))
+            {
+                known.Add((id, stock.Label));
+            }
+        }
+
+        return known;
     }
 
     /// <summary>A bag slot holding something this run bought, never more of it than the run bought.</summary>

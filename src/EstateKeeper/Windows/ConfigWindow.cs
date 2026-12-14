@@ -213,6 +213,51 @@ internal sealed partial class ConfigWindow : Window
             "this run's purchases only · needs a trip to your home world",
             Config.ShoppingUseRetainers,
             v => Config.ShoppingUseRetainers = v);
+        if (Config.ShoppingUseRetainers)
+        {
+            // Which retainers may take the purchases (Renomaly, 2026-12-14). None picked = any with room.
+            Label("Retainers to use");
+            var retainers = ShoppingRun.KnownRetainers(plugin);
+            if (retainers.Count == 0)
+            {
+                ImGui.SameLine(0, 8 * scale);
+                ImGui.TextColored(Theme.Faint, "ring a summoning bell once and they show here");
+            }
+            else
+            {
+                ImGui.SameLine(0, 12 * scale);
+                var any = !retainers.Any(r => Config.ShoppingRetainers.Contains(r.Id));
+                if (any ? Widgets.PrimaryButton("Any with room") : ImGui.Button("Any with room"))
+                {
+                    Config.ShoppingRetainers.RemoveAll(id => retainers.Any(r => r.Id == id));
+                    changed = true;
+                }
+
+                foreach (var (id, name) in retainers)
+                {
+                    ImGui.SameLine();
+                    var width = ImGui.CalcTextSize(name).X + (style.FramePadding.X * 2);
+                    if (ImGui.GetContentRegionAvail().X - right < width)
+                    {
+                        ImGui.NewLine();
+                    }
+
+                    var picked = Config.ShoppingRetainers.Contains(id);
+                    if (picked ? Widgets.PrimaryButton($"{name}##retainer-{id}") : ImGui.Button($"{name}##retainer-{id}"))
+                    {
+                        if (!Config.ShoppingRetainers.Remove(id))
+                        {
+                            Config.ShoppingRetainers.Add(id);
+                        }
+
+                        changed = true;
+                    }
+                }
+            }
+
+            EndRow(retainers.Count == 0 ? null : "pick one or more · the run only hands purchases to the ones picked");
+        }
+
 
         Widgets.Eyebrow("What counts as owned");
         replan |= Switch("Pieces in retainers and storerooms", "Counted as owned and not bought again.", "shown as \"needs retrieval\"", Config.DecorCountRetrieval, v => Config.DecorCountRetrieval = v);
