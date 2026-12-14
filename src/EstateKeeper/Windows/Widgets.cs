@@ -506,6 +506,13 @@ internal static class Widgets
         return Plugin.TextureProvider.GetFromFile(path).GetWrapOrDefault();
     }
 
+    /// <summary>Gets the plugin icon (images/icon.png), for the title bar logo.</summary>
+    public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Logo()
+    {
+        var path = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "images", "icon.png");
+        return Plugin.TextureProvider.GetFromFile(path).GetWrapOrDefault();
+    }
+
     /// <summary>Draws a filled rounded block with two lines of text, sized to <paramref name="size"/>.</summary>
     public static void Block(Vector2 size, Vector4 color, string title, string detail)
     {

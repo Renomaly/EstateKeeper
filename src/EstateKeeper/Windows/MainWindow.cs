@@ -28,7 +28,7 @@ internal sealed partial class MainWindow : Window
     private int tab;
 
     public MainWindow(Plugin plugin)
-        : base("EstateKeeper###EstateKeeperMain")
+        : base("     EstateKeeper###EstateKeeperMain")
     {
         this.plugin = plugin;
         BgAlpha = 0.98f;
@@ -59,8 +59,49 @@ internal sealed partial class MainWindow : Window
 
     public override void PostDraw()
     {
+        DrawTitleLogo();
         style?.Dispose();
         style = null;
+    }
+
+    /// <summary>
+    /// The small EstateKeeper logo left of the title (Renomaly, 2026-12-14, titlebar-logo-concept.png), open or folded
+    /// up. Drawn after the window ends, onto its own draw list, because Draw doesn't run while the window is collapsed.
+    /// The title starts with spaces that leave room for it, so logo and name stay centred together.
+    /// </summary>
+    private void DrawTitleLogo()
+    {
+        var wrap = Widgets.Logo();
+        if (wrap is null)
+        {
+            return;
+        }
+
+        var window = ImGuiP.FindWindowByName(WindowName);
+        if (window.IsNull)
+        {
+            return;
+        }
+
+        var height = window.TitleBarHeight();
+        var size = MathF.Round(height * 0.62f);
+        var name = WindowName.Split("###")[0];
+        var lead = name.Length - name.TrimStart().Length;
+        var textWidth = ImGui.CalcTextSize(name).X;
+        var leadWidth = ImGui.CalcTextSize(name[..lead]).X;
+        var pos = window.Pos;
+        var width = window.Size.X;
+        var textLeft = pos.X + ((width - textWidth) / 2) + leadWidth;
+        var min = new Vector2(MathF.Round(textLeft - size - (4 * ImGuiHelpers.GlobalScale)), MathF.Round(pos.Y + ((height - size) / 2)));
+        if (min.X < pos.X + height)
+        {
+            return;
+        }
+
+        var draw = window.DrawList;
+        draw.PushClipRect(pos, pos + new Vector2(width, height), false);
+        draw.AddImage(wrap.Handle, min, min + new Vector2(size, size));
+        draw.PopClipRect();
     }
 
     // Whether a popup (a right-click or ••• menu) was open when this frame began. Choosing a menu item closes the popup
