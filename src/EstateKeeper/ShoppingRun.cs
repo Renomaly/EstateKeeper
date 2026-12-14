@@ -2103,46 +2103,33 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        // Universalis prices (and so the cap) are before tax; compare listings before tax too, then pay with tax.
-        var cap = MarketRun.Cap(need.Price, capPercent);
-        var options = new List<(int Quantity, long Unit)>();
-        var paid = new List<long>();
+        var options = new List<(int Quantity, long Unit, long Paid)>();
         for (var i = 0; i < count; i++)
         {
             ref var listing = ref proxy->Listings[i];
             var quantity = (int)listing.Quantity;
             var usable = listing.ItemId == need.ItemId && !listing.IsHqItem && quantity > 0;
-            options.Add(usable ? (quantity, (long)listing.UnitPrice) : (0, long.MaxValue));
-            paid.Add(usable ? MarketRun.PaidWithTax(listing.UnitPrice, quantity, listing.TotalTax) : long.MaxValue);
+            options.Add(usable ? (quantity, (long)listing.UnitPrice, MarketRun.PaidWithTax(listing.UnitPrice, quantity, listing.TotalTax)) : (0, long.MaxValue, long.MaxValue));
         }
 
         var left = need.Quantity - boughtOfItem;
         CheapestSeen = options.Where(o => o.Quantity > 0).Select(o => (long?)MarketRun.WithTax(o.Unit)).Min(); // Shown with tax.
-        var pick = MarketRun.PickListing(options, left, cap);
-        if (pick < 0)
-        {
-            var anyCheap = options.Any(o => o.Quantity > 0 && o.Unit <= cap);
-            MarketResult(need, anyCheap
-                ? $"only stacks bigger than the {left} still needed at up to {MarketRun.WithTax(cap):N0} with tax"
-                : $"every listing was above {MarketRun.WithTax(cap):N0} gil with tax ({capPercent}% over {MarketRun.WithTax(need.Price):N0})");
-            return;
-        }
-
         var inventory = InventoryManager.Instance();
-        var price = paid[pick];
-        if (SpendGuard.Refuse(price, SpentSoFar(spentOfItem), spendLimit, inventory->GetGil(), keepGil) is { } refused)
+        var decision = MarketDecision.Decide(options, left, need.Price, capPercent, SpentSoFar(spentOfItem), spendLimit, inventory->GetGil(), keepGil);
+        if (decision.Action == MarketAction.SkipItem)
         {
-            // Over the run's limit: skip this item and carry on with cheaper ones. Below the gil you keep: stop.
-            if (SpentSoFar(spentOfItem) + price > spendLimit && inventory->GetGil() - price >= keepGil)
-            {
-                MarketResult(need, $"the cheapest listing, {price:N0} with tax, would take the run to {SpentSoFar(spentOfItem) + price:N0} gil, over its limit of {spendLimit:N0}");
-                return;
-            }
-
-            Stop($"stopped before {need.Name}: {refused}.");
+            MarketResult(need, decision.Reason);
             return;
         }
 
+        if (decision.Action == MarketAction.StopRun)
+        {
+            Stop($"stopped before {need.Name}: {decision.Reason}.");
+            return;
+        }
+
+        var pick = decision.Index;
+        var price = decision.Price;
         if (inventory->GetEmptySlotsInBag() == 0)
         {
             if (!TryDropOff(false))
