@@ -732,7 +732,7 @@ internal sealed class ShoppingWindow : Window
 
         if (record.HandedToRetainers > 0)
         {
-            ImGui.TextColored(Theme.Muted, $"{record.HandedToRetainers} of these piece{(record.HandedToRetainers == 1 ? " is" : "s are")} with your retainers.");
+            ImGui.TextColored(Theme.Muted, $"{record.HandedToRetainers} of these pieces {(record.HandedToRetainers == 1 ? "is" : "are")} with your retainers.");
         }
     }
 
