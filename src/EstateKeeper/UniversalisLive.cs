@@ -26,6 +26,9 @@ internal sealed class UniversalisLive : IDisposable
     private int failures;
     private bool connecting;
     private Dictionary<uint, string> worldNames = [];
+    private int receivedSinceLog;
+    private int appliedSinceLog;
+    private DateTimeOffset lastSummary = DateTimeOffset.UtcNow;
 
     public UniversalisLive(Plugin plugin, PriceService prices)
     {
@@ -35,6 +38,18 @@ internal sealed class UniversalisLive : IDisposable
 
     /// <summary>Gets a value indicating whether the feed is connected.</summary>
     public bool Connected => socket?.State == WebSocketState.Open;
+
+    /// <summary>Gets how many items the feed is subscribed to.</summary>
+    public int Watching => subscribed.Count;
+
+    /// <summary>Gets how many feed messages arrived and how many changed a price since the plugin started.</summary>
+    public (int Received, int Applied) Totals { get; private set; }
+
+    /// <summary>Gets one line on the feed's state, for /estate pricecheck.</summary>
+    public string Describe() =>
+        !plugin.Configuration.UniversalisLiveFeed ? "live feed off"
+        : Connected ? $"live feed connected, watching {Watching} items, {Totals.Received} messages, {Totals.Applied} price changes since start"
+        : $"live feed not connected (connects while a Decorate project is open; {failures} failed tries), {Totals.Received} messages, {Totals.Applied} price changes since start";
 
     /// <summary>
     /// Says which items are on screen or in a run. Call every frame they are shown; with nothing asked for 30
@@ -101,6 +116,19 @@ internal sealed class UniversalisLive : IDisposable
         {
             Refresh();
         }
+
+        // A summary a minute while messages arrive, so the log shows the feed working without a line per listing.
+        if (DateTimeOffset.UtcNow - lastSummary >= TimeSpan.FromMinutes(1))
+        {
+            if (receivedSinceLog > 0)
+            {
+                Plugin.Log.Information($"[universalis] live feed: {receivedSinceLog} messages, {appliedSinceLog} price changes in the last minute, watching {Watching} items");
+            }
+
+            receivedSinceLog = 0;
+            appliedSinceLog = 0;
+            lastSummary = DateTimeOffset.UtcNow;
+        }
     }
 
     public void Dispose()
@@ -127,14 +155,14 @@ internal sealed class UniversalisLive : IDisposable
                     connecting = false;
                     failures = 0;
                     subscribed.Clear();
-                    Plugin.Log.Debug("[universalis] live feed connected");
+                    Plugin.Log.Information($"[universalis] live feed connected, {wanted.Count} items wanted");
                     Refresh();
                 }).ConfigureAwait(false);
                 await Receive(ws, cancel.Token).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or InvalidOperationException)
             {
-                Plugin.Log.Debug($"[universalis] live feed closed: {ex.GetType().Name}");
+                Plugin.Log.Information($"[universalis] live feed closed: {ex.GetType().Name}");
             }
             finally
             {
@@ -230,6 +258,8 @@ internal sealed class UniversalisLive : IDisposable
 
     private void Apply(FeedMessage feed)
     {
+        receivedSinceLog++;
+        Totals = (Totals.Received + 1, Totals.Applied);
         if (!wanted.Contains(feed.ItemId) || !worldNames.TryGetValue(feed.WorldId, out var world))
         {
             return;
@@ -249,6 +279,12 @@ internal sealed class UniversalisLive : IDisposable
             "listings/remove" => prices.Book.ApplyLive(feed.ItemId, world, null, feed.Listings.Select(l => l.ListingId).Where(id => id.Length > 0).ToHashSet(), now),
             _ => false,
         };
+
+        if (changed)
+        {
+            appliedSinceLog++;
+            Totals = (Totals.Received, Totals.Applied + 1);
+        }
 
         if (changed && prices.SaveRegionPrice(feed.ItemId, scope))
         {
