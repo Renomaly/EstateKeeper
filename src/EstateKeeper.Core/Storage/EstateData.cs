@@ -48,6 +48,12 @@ public sealed class EstateData
     /// </summary>
     public bool DecorProjectsOrdered { get; set; }
 
+    /// <summary>
+    /// Gets or sets the run preferences and left-out items of the unsorted wishlist, which shops as its own list
+    /// without being a project (Renomaly, 2026-12-14).
+    /// </summary>
+    public EstateKeeper.Core.Decorating.RunOverrides? UnsortedShopping { get; set; }
+
     /// <summary>Gets or sets the furnishings last seen in each house, storeroom, character's bags and retainer.</summary>
     public List<EstateKeeper.Core.Decorating.FurnishingStock> Furnishings { get; set; } = [];
 

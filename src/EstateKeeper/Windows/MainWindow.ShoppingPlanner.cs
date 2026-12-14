@@ -129,27 +129,25 @@ internal sealed partial class MainWindow
         : age.TotalHours < 36 ? $"{age.TotalHours:0} hours ago"
         : $"{age.TotalDays:0} days ago";
 
-    /// <summary>Changes one of this project's run preferences; the unsorted wishlist changes the defaults instead.</summary>
-    private void ChangeRun(DecorProject? project, Action<RunOverrides, ShoppingPreferences> change, Action<Configuration>? defaults = null)
+    /// <summary>
+    /// Changes one of a list's run preferences. The unsorted wishlist keeps its own, like a project (Renomaly,
+    /// 2026-12-14: it "should act as its own random item shopping list").
+    /// </summary>
+    private void ChangeRun(DecorProject? project, Action<RunOverrides, ShoppingPreferences> change)
     {
+        var data = plugin.Store.Data;
+        var overrides = plugin.Planner.OverridesOf(project) ?? new RunOverrides();
+        change(overrides, plugin.Planner.Defaults);
         if (project is null)
         {
-            if (defaults is null)
-            {
-                return;
-            }
-
-            defaults(plugin.Configuration);
-            plugin.SaveConfiguration();
+            data.UnsortedShopping = overrides.IsEmpty ? null : overrides;
         }
         else
         {
-            var overrides = project.Shopping ?? new RunOverrides();
-            change(overrides, plugin.Planner.Defaults);
             project.Shopping = overrides.IsEmpty ? null : overrides;
-            plugin.Store.Save();
         }
 
+        plugin.Store.Save();
         plugin.Planner.Invalidate();
     }
 
@@ -217,7 +215,7 @@ internal sealed partial class MainWindow
                     if (ImGui.Selectable(scopes[i], i == (int)prefs.Scope))
                     {
                         var scope = (TravelScope)i;
-                        ChangeRun(project, (o, d) => o.Scope = scope == d.Scope ? null : scope, c => c.ShoppingScope = (int)scope);
+                        ChangeRun(project, (o, d) => o.Scope = scope == d.Scope ? null : scope);
                     }
                 }
             }
@@ -239,7 +237,7 @@ internal sealed partial class MainWindow
         if (Widgets.NumberBox("##planner-tolerance", ref tolerance, 0, 500))
         {
             tolerance = Math.Clamp(tolerance, 0, 500);
-            ChangeRun(project, (o, d) => o.TolerancePercent = tolerance == d.TolerancePercent ? null : tolerance, c => c.ShoppingPriceCap = tolerance);
+            ChangeRun(project, (o, d) => o.TolerancePercent = tolerance == d.TolerancePercent ? null : tolerance);
         }
 
         if (ImGui.IsItemHovered())
@@ -259,7 +257,7 @@ internal sealed partial class MainWindow
         if (Widgets.NumberBox("##planner-keep", ref keep, 0, int.MaxValue))
         {
             long kept = Math.Max(0, keep);
-            ChangeRun(project, (o, d) => o.KeepGil = kept == d.KeepGil ? null : kept, c => c.ShoppingMinGil = kept);
+            ChangeRun(project, (o, d) => o.KeepGil = kept == d.KeepGil ? null : kept);
         }
 
         if (ImGui.IsItemHovered())
@@ -269,31 +267,23 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine(0, 4 * scale);
         ImGui.TextColored(Theme.Muted, "gil");
-        var changed = project?.Shopping is { } set && (set.WorldThreshold is not null || set.TransferThreshold is not null || set.ReturnHome is not null
+        var changed = plugin.Planner.OverridesOf(project) is { } set && (set.WorldThreshold is not null || set.TransferThreshold is not null || set.ReturnHome is not null
             || set.MaxExcess is not null || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.ExcludedWorlds.Count > 0);
         var moreLabel = changed ? "More preferences · changed" : "More preferences";
         var moreWidth = ImGui.CalcTextSize(moreLabel).X + (style.FramePadding.X * 2);
         Right(moreWidth);
 
-        using (ImRaii.Disabled(project is null))
+        if (ImGui.Button($"{moreLabel}###planner-more"))
         {
-            if (ImGui.Button($"{moreLabel}###planner-more"))
-            {
-                ImGui.OpenPopup("##run-preferences");
-            }
+            ImGui.OpenPopup("##run-preferences");
         }
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip(project is null
-                ? "The unsorted wishlist uses your defaults from Settings › Decorate."
-                : "Travel thresholds, extra pieces, what counts as owned and worlds to skip, for this project's runs only.");
+            Widgets.Tooltip($"Travel thresholds, extra pieces, what counts as owned and worlds to skip, for {(project is null ? "the unsorted wishlist's" : "this project's")} runs only.");
         }
 
-        if (project is not null)
-        {
-            DrawRunPreferences(project, view);
-        }
+        DrawRunPreferences(project, name, view);
 
         // Prices on the left; Export and Review (or the running run) on the right.
         DrawPricesLine(view, true);
@@ -369,7 +359,7 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(4f);
             Widgets.Hint(plan.Unpriced.Count > 0 || plan.NotBuyable.Count > 0 || plan.Merchants.Unreachable.Count > 0
                 ? "Nothing here can be bought by a run right now."
-                : "Nothing left to buy. Everything in this project is owned or can't be bought with gil.");
+                : "Nothing left to buy. Everything on this list is owned or can't be bought with gil.");
         }
 
         DrawPlannerStops(project, view);
@@ -474,7 +464,7 @@ internal sealed partial class MainWindow
             var max = min + new Vector2(width, height);
             if (ImGui.InvisibleButton($"##strategy-{i}", new Vector2(width, height)) && !chosen)
             {
-                ChangeRun(project, (o, d) => o.Strategy = strategy == d.Strategy ? null : strategy, c => c.ShoppingStrategy = (int)strategy);
+                ChangeRun(project, (o, d) => o.Strategy = strategy == d.Strategy ? null : strategy);
             }
 
             var hovered = ImGui.IsItemHovered();
@@ -526,7 +516,7 @@ internal sealed partial class MainWindow
     private void DrawPlannerStops(DecorProject? project, ShoppingPlanner.View view)
     {
         var plan = view.Run;
-        var canSkip = project is not null;
+        var listId = project?.Id ?? Guid.Empty;
         var shownStops = plan.Market.Select(m => $"world:{m.World}")
             .Concat(plan.Merchants.Stops.Select(st => $"merchant:{st.Vendor.Vendor.Name}:{st.Vendor.Vendor.Place}"))
             .ToHashSet(StringComparer.Ordinal);
@@ -553,7 +543,7 @@ internal sealed partial class MainWindow
                         SetupStops();
                         foreach (var item in merchant.Items)
                         {
-                            StopItem(project, canSkip, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? item.Total / item.Quantity : 0, item.Total, false, link: false);
+                            StopItem(project, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? item.Total / item.Quantity : 0, item.Total, false, link: false);
                         }
 
                         LeftOutIn(key, false);
@@ -613,7 +603,7 @@ internal sealed partial class MainWindow
                         foreach (var item in stop.Items)
                         {
                             var cost = lines?.FirstOrDefault(l => l.ItemId == item.ItemId)?.Cost ?? item.TotalWithTax;
-                            StopItem(project, canSkip, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? cost / item.Quantity : 0, cost, false, link: true);
+                            StopItem(project, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? cost / item.Quantity : 0, cost, false, link: true);
                         }
 
                         LeftOutIn(key, true);
@@ -625,8 +615,8 @@ internal sealed partial class MainWindow
         }
 
         // Left-out items whose stop isn't in the plan any more (or from an earlier session) are listed last.
-        var loose = project is null ? [] : view.Skipped
-            .Where(id => !leftOutAt.TryGetValue((project.Id, id), out var at) || !shownStops.Contains(at.Stop))
+        var loose = view.Skipped
+            .Where(id => !leftOutAt.TryGetValue((listId, id), out var at) || !shownStops.Contains(at.Stop))
             .OrderBy(ItemSources.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (loose.Count > 0)
@@ -638,23 +628,18 @@ internal sealed partial class MainWindow
                 SetupStops();
                 foreach (var id in loose)
                 {
-                    StopItem(project, true, string.Empty, id, ItemSources.Name(id), 0, 0, 0, true, link: true);
+                    StopItem(project, string.Empty, id, ItemSources.Name(id), 0, 0, 0, true, link: true);
                 }
             }
         }
 
         void LeftOutIn(string stop, bool link)
         {
-            if (project is null)
-            {
-                return;
-            }
-
             foreach (var id in view.Skipped)
             {
-                if (leftOutAt.TryGetValue((project.Id, id), out var at) && at.Stop == stop)
+                if (leftOutAt.TryGetValue((listId, id), out var at) && at.Stop == stop)
                 {
-                    StopItem(project, true, stop, id, ItemSources.Name(id), at.Quantity, at.Each, at.Total, true, link);
+                    StopItem(project, stop, id, ItemSources.Name(id), at.Quantity, at.Each, at.Total, true, link);
                 }
             }
         }
@@ -772,26 +757,26 @@ internal sealed partial class MainWindow
         return clicked;
     }
 
-    private void StopItem(DecorProject? project, bool canSkip, string stop, uint itemId, string name, int quantity, long each, long total, bool skipped, bool link)
+    private void StopItem(DecorProject? project, string stop, uint itemId, string name, int quantity, long each, long total, bool skipped, bool link)
     {
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (14 * scale));
         var included = !skipped;
-        using (ImRaii.Disabled(!canSkip))
+        var listId = project?.Id ?? Guid.Empty;
         {
             ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(2, 2) * scale);
-            if (ImGui.Checkbox($"##planner-include-{itemId}-{(skipped ? 1 : 0)}", ref included) && project is not null)
+            if (ImGui.Checkbox($"##planner-include-{itemId}-{(skipped ? 1 : 0)}", ref included))
             {
                 var include = included;
                 if (include)
                 {
-                    leftOutAt.Remove((project.Id, itemId));
+                    leftOutAt.Remove((listId, itemId));
                 }
                 else if (stop.Length > 0)
                 {
-                    leftOutAt[(project.Id, itemId)] = (stop, quantity, each, total);
+                    leftOutAt[(listId, itemId)] = (stop, quantity, each, total);
                 }
 
                 ChangeRun(project, (o, _) =>
@@ -809,9 +794,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip(!canSkip ? "Put the item in a project to leave it out of a run."
-                : skipped ? "Tick to buy it on this project's runs again."
-                : "Untick to leave it out of this project's runs.");
+            Widgets.Tooltip(skipped ? "Tick to buy it on this list's runs again." : "Untick to leave it out of this list's runs.");
         }
 
         ImGui.SameLine();
@@ -912,7 +895,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>"Preferences for this run": what isn't on the planner's own row, for this project's runs only.</summary>
-    private void DrawRunPreferences(DecorProject project, ShoppingPlanner.View view)
+    private void DrawRunPreferences(DecorProject? project, string name, ShoppingPlanner.View view)
     {
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.SetNextWindowSize(new Vector2(460 * scale, 0));
@@ -925,13 +908,13 @@ internal sealed partial class MainWindow
         var style = ImGui.GetStyle();
         var defaults = plugin.Planner.Defaults;
         var prefs = view.Preferences;
-        var set = project.Shopping;
+        var set = plugin.Planner.OverridesOf(project);
         using (plugin.Fonts.Stat.Push())
         {
             ImGui.TextColored(Theme.Text, "Preferences for this run");
         }
 
-        Widgets.Hint($"{project.Name} · changes here don't touch your defaults");
+        Widgets.Hint($"{name} · changes here don't touch your defaults");
 
         void Label(string text, bool changed, string? under = null)
         {
@@ -1046,7 +1029,7 @@ internal sealed partial class MainWindow
 
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip("Skipped for this project's runs. Click to remove.");
+                Widgets.Tooltip("Skipped for this list's runs. Click to remove.");
             }
 
             ImGui.SameLine();
@@ -1078,7 +1061,7 @@ internal sealed partial class MainWindow
             ImGui.PopStyleColor(2);
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             {
-                Widgets.Tooltip("Drops everything this project changed, here and on the planner's own row. Items you left out stay left out.");
+                Widgets.Tooltip("Drops everything this list changed, here and on the planner's own row. Items you left out stay left out.");
             }
         }
 
@@ -1107,7 +1090,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip("Copies this project's preferences to Settings › Decorate, for every project.");
+            Widgets.Tooltip("Copies this list's preferences to Settings › Decorate, for every list.");
         }
 
         ImGui.SameLine();

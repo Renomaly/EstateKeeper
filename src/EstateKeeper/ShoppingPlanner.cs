@@ -47,7 +47,10 @@ internal sealed class ShoppingPlanner
     }
 
     /// <summary>Gets the preferences a project's runs use.</summary>
-    public ShoppingPreferences For(DecorProject? project) => Defaults.With(project?.Shopping);
+    public ShoppingPreferences For(DecorProject? project) => Defaults.With(OverridesOf(project));
+
+    /// <summary>Gets what a list changed for its own runs: a project's, or the unsorted wishlist's when there is no project.</summary>
+    public RunOverrides? OverridesOf(DecorProject? project) => project is null ? plugin.Store.Data.UnsortedShopping : project.Shopping;
 
     /// <summary>Drops what was worked out, after a preference or a tick changes.</summary>
     public void Invalidate()
@@ -67,7 +70,7 @@ internal sealed class ShoppingPlanner
 
         viewUntil = now + 2_000;
         var prefs = For(project);
-        var skipped = project?.Shopping?.SkippedItems.ToHashSet() ?? [];
+        var skipped = OverridesOf(project)?.SkippedItems.ToHashSet() ?? [];
         var included = items.Where(i => i.ItemId != 0 && !skipped.Contains(i.ItemId)).ToList();
         var basePlan = plugin.Shopping.Plan(included, owned);
 
