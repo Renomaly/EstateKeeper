@@ -443,7 +443,7 @@ internal static class Widgets
     /// two for free companies, personal first when both can. Top-left is the text line's top-left, in screen space.
     /// Shows the words on hover. Returns the width drawn.
     /// </summary>
-    public static float DrawBuyerIcons(Vector2 topLeft, bool personal, bool freeCompany, Vector4 colour)
+    public static unsafe float DrawBuyerIcons(Vector2 topLeft, bool personal, bool freeCompany, Vector4 colour)
     {
         if (!personal && !freeCompany)
         {
@@ -468,8 +468,8 @@ internal static class Widgets
             }
 
             var iconSize = size * BuyerIconScale(icon);
-            var glyph = iconFont.FindGlyphNoFallback((ushort)icon);
-            var top = glyph.IsNull ? y + (size - iconSize) : MathF.Round(baseline - (glyph.Y1 * (iconSize / iconFont.FontSize)));
+            ImFontGlyph* glyph = iconFont.FindGlyphNoFallback((ushort)icon);
+            var top = glyph == null ? y + (size - iconSize) : MathF.Round(baseline - (glyph->Y1 * (iconSize / iconFont.FontSize)));
             draw.AddText(iconFont, iconSize, new Vector2(x, top), col, icon.ToIconString());
             x += BuyerIconWidth(icon) + (3 * Scale);
         }
