@@ -477,7 +477,7 @@ internal sealed partial class MainWindow
                 DrawCrafting(items, owned);
                 break;
             default:
-                DrawPricesLine(view, true, worldPicker: true);
+                DrawPricesLine(view, true);
                 DrawProjectItems(items, owned);
                 break;
         }
