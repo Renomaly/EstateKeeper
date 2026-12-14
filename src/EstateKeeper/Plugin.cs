@@ -187,6 +187,9 @@ public sealed class Plugin : IDalamudPlugin
 
     internal PriceService Prices => prices;
 
+    /// <summary>Gets each wishlist item's acquisition plan, which every decorating total reads.</summary>
+    internal ProjectPlans Plans => plans ??= new ProjectPlans(this);
+
     internal FurnitureCatalog Furniture => furniture ??= new FurnitureCatalog();
 
     /// <summary>Gets where furnishings come from (recipes and shops), read from game data the first time it's needed.</summary>
@@ -194,6 +197,8 @@ public sealed class Plugin : IDalamudPlugin
 
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
 
+    private ProjectPlans? plans;
+    private long liveTickAt;
     private Dictionary<uint, int>? ownedCache;
     private long ownedCacheUntil;
 
@@ -213,15 +218,10 @@ public sealed class Plugin : IDalamudPlugin
     }
 
     /// <summary>
-    /// Gets what a wishlist item still costs, counting owned pieces the way the Decorate tab does, so goal budgets and
-    /// Decorate show the same figure. Uses the market price when known, else the merchant price.
+    /// Gets what a wishlist item still costs, from its acquisition plan, so goal budgets, Decorate and the shopping card
+    /// show the same figure.
     /// </summary>
-    internal long WishCost(Core.Money.WishlistItem item)
-    {
-        var left = Core.Decorating.DecorProjects.Left(item, OwnedFurnishings);
-        var price = item.EstimatedPrice > 0 ? item.EstimatedPrice : item.ItemId != 0 ? Sources.GilPrice(item.ItemId) ?? 0 : 0;
-        return left * Math.Max(0, price);
-    }
+    internal long WishCost(Core.Money.WishlistItem item) => Plans.Cost(item);
 
     /// <summary>Gets the automatic shopping run, set up the first time it's needed.</summary>
     internal ShoppingRun Shopping => shopping ??= CreateShopping();
@@ -507,6 +507,11 @@ public sealed class Plugin : IDalamudPlugin
     private void OnFrameworkUpdate(IFramework framework)
     {
         shopping?.Tick();
+        if (Environment.TickCount64 >= liveTickAt)
+        {
+            liveTickAt = Environment.TickCount64 + 1_000;
+            prices.Live.Tick();
+        }
         // With one character, "Assuming you enter once" goes without saying.
         Core.Planning.PlotOutlook.AssumptionIsObvious = Store.Characters.All.Count <= 1;
         var now = DateTimeOffset.UtcNow;

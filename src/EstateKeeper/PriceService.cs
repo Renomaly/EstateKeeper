@@ -1,18 +1,27 @@
+using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using EstateKeeper.Core.Money;
 
 namespace EstateKeeper;
 
-/// <summary>Fetches lowest market board prices for wishlist items from Universalis, only when the player asks.</summary>
+/// <summary>
+/// Fetches market prices from Universalis, only when the player asks or a run needs them (Phase 2, Renomaly approved
+/// the Universalis review 2026-12-14): the aggregated endpoint for one world's estimates, the listings endpoint with a
+/// fields filter for "Cheapest in" and runs, at most 4 requests a second with back-off on 429. Answers go into
+/// <see cref="Book"/>; the saved copy on each wishlist item is still EstimatedPrice/PriceWorld/Elsewhere.
+/// </summary>
 internal sealed class PriceService : IDisposable
 {
-    // Enough listings that another world's cheapest usually shows up even when the home world floods the top.
-    private const int ElsewhereListings = 60;
-    private const int ElsewhereBatch = 25;
+    // Enough listings that another world's cheapest usually shows up even when one world floods the top.
+    private const int RegionListings = 60;
+    private const int RegionBatch = 50;
+    private static readonly TimeSpan MinGap = TimeSpan.FromMilliseconds(250);
 
     private readonly Plugin plugin;
     private readonly HttpClient http;
+    private readonly SemaphoreSlim gate = new(1, 1);
+    private DateTimeOffset nextRequest = DateTimeOffset.MinValue;
 
     public PriceService(Plugin plugin)
     {
@@ -20,7 +29,14 @@ internal sealed class PriceService : IDisposable
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0";
         http = new HttpClient { BaseAddress = new Uri("https://universalis.app/api/v2/"), Timeout = TimeSpan.FromSeconds(20) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"EstateKeeper/{version} (+https://github.com/Renomaly/Renomaly-Plugins)");
+        Live = new UniversalisLive(plugin, this);
     }
+
+    /// <summary>Gets what Universalis has said this session. Read and written on the framework thread only.</summary>
+    public PriceBook Book { get; } = new();
+
+    /// <summary>Gets the live feed that keeps <see cref="Book"/> current.</summary>
+    public UniversalisLive Live { get; }
 
     public bool IsFetching { get; private set; }
 
@@ -29,13 +45,19 @@ internal sealed class PriceService : IDisposable
 
     public string? Status { get; private set; }
 
+    /// <summary>Gets the freshness rules from Settings.</summary>
+    public FreshnessRules Rules => new(
+        TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceWarnHours)),
+        TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceStaleHours)),
+        TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceHistoricalHours)));
+
     /// <summary>
-    /// Updates every wishlist item with the lowest price on <paramref name="world"/>, and the cheapest
-    /// listing on any other world in <paramref name="region"/> (a Universalis region name) for comparison.
+    /// Updates every wishlist item with the lowest price on <paramref name="world"/> from Universalis' aggregated prices
+    /// (cached on their side, 100 items a call), and the region's cheapest other world for comparison.
     /// </summary>
     public void Refresh(string world, string? region)
     {
-        var ids = plugin.Store.Data.Wishlist.Where(w => w.ItemId != 0 && plugin.Furniture.IsMarketable(w.ItemId)).Select(w => w.ItemId).Distinct().ToList();
+        var ids = MarketIds();
         if (IsFetching || ids.Count == 0 || world.Length == 0)
         {
             return;
@@ -44,31 +66,17 @@ internal sealed class PriceService : IDisposable
         IsFetching = true;
         FetchingRegion = false;
         Status = null;
+        var names = WorldNames();
         _ = Task.Run(async () =>
         {
-            var home = new Dictionary<uint, long>();
-            var elsewhere = new Dictionary<uint, IReadOnlyList<WorldPrice>>();
+            var found = new List<AggregatedPrice>();
             string? error = null;
-
-            // Region answers carry every listing, so they go in smaller batches.
-            foreach (var batch in ids.Chunk(ElsewhereBatch))
+            foreach (var batch in ids.Chunk(UniversalisPrices.MaxIdsPerRequest))
             {
                 try
                 {
-                    var json = await http.GetStringAsync($"{Uri.EscapeDataString(world)}/{string.Join(',', batch)}?listings=0&entries=0").ConfigureAwait(false);
-                    foreach (var (id, price) in UniversalisPrices.Parse(json))
-                    {
-                        home[id] = price;
-                    }
-
-                    if (region is not null)
-                    {
-                        json = await http.GetStringAsync($"{Uri.EscapeDataString(region)}/{string.Join(',', batch)}?listings={ElsewhereListings}&entries=0").ConfigureAwait(false);
-                        foreach (var (id, found) in UniversalisPrices.CheapestElsewhere(json, world, DateTimeOffset.UtcNow))
-                        {
-                            elsewhere[id] = found;
-                        }
-                    }
+                    var json = await Get(UniversalisMarket.AggregatedPath(world, batch)).ConfigureAwait(false);
+                    found.AddRange(UniversalisMarket.ParseAggregated(json).Prices.Values);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                 {
@@ -76,18 +84,18 @@ internal sealed class PriceService : IDisposable
                 }
             }
 
-            await Plugin.Framework.RunOnFrameworkThread(() => Apply(home, elsewhere, error, world)).ConfigureAwait(false);
+            await Plugin.Framework.RunOnFrameworkThread(() => ApplyWorld(found, names, error, world, region)).ConfigureAwait(false);
         });
     }
 
     /// <summary>
-    /// Updates every market item with the cheapest listing on any world of the physical data centre
-    /// <paramref name="region"/> (a Universalis region name such as "North-America"), Renomaly 2026-12-13:
-    /// the home world only wins when it is the cheapest.
+    /// Updates every market item with the cheapest listings in the physical data centre <paramref name="region"/> (a
+    /// Universalis region name such as "North-America"), Renomaly 2026-12-13: the home world only wins when it is the
+    /// cheapest. Listings are kept in <see cref="Book"/> so plans can pick whole stacks.
     /// </summary>
     public void RefreshDataCentre(string region)
     {
-        var ids = plugin.Store.Data.Wishlist.Where(w => w.ItemId != 0 && plugin.Furniture.IsMarketable(w.ItemId)).Select(w => w.ItemId).Distinct().ToList();
+        var ids = MarketIds();
         if (IsFetching || ids.Count == 0 || region.Length == 0)
         {
             return;
@@ -96,24 +104,17 @@ internal sealed class PriceService : IDisposable
         IsFetching = true;
         FetchingRegion = true;
         Status = null;
+        var names = WorldNames();
         _ = Task.Run(async () =>
         {
-            var place = region.Replace('-', ' ');
-            var cheapest = new Dictionary<uint, IReadOnlyList<WorldPrice>>();
+            var found = new List<ItemMarket>();
             string? error = null;
-            foreach (var batch in ids.Chunk(ElsewhereBatch))
+            foreach (var batch in ids.Chunk(RegionBatch))
             {
                 try
                 {
-                    var json = await http.GetStringAsync($"{Uri.EscapeDataString(region)}/{string.Join(',', batch)}?listings={ElsewhereListings}&entries=0").ConfigureAwait(false);
-                    // The next cheapest worlds too, so a shopping run can move on when one runs out (Renomaly, 2026-12-13).
-                    foreach (var (id, found) in UniversalisPrices.CheapestElsewhere(json, string.Empty, DateTimeOffset.UtcNow, 6))
-                    {
-                        if (found.Count > 0)
-                        {
-                            cheapest[id] = found;
-                        }
-                    }
+                    var json = await Get(UniversalisMarket.ListingsPath(region, batch, RegionListings)).ConfigureAwait(false);
+                    found.AddRange(UniversalisMarket.ParseListings(json, region, DateTimeOffset.UtcNow, id => names.GetValueOrDefault(id)).Values);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                 {
@@ -123,56 +124,173 @@ internal sealed class PriceService : IDisposable
 
             await Plugin.Framework.RunOnFrameworkThread(() =>
             {
-                var now = DateTimeOffset.UtcNow;
-                foreach (var item in plugin.Store.Data.Wishlist)
+                Book.Add(found);
+                var place = region.Replace('-', ' ');
+                var priced = 0;
+                foreach (var market in found)
                 {
-                    if (cheapest.TryGetValue(item.ItemId, out var found))
-                    {
-                        var best = found[0];
-                        item.EstimatedPrice = best.Price;
-                        item.PriceWorld = best.World;
-                        item.Elsewhere = [.. found.Skip(1)];
-                        item.PriceDataCentre = place;
-                        item.PriceFetchedAt = now;
-                    }
+                    priced += SaveRegionPrice(market.ItemId, region) ? 1 : 0;
                 }
 
                 IsFetching = false;
-                Status = error ?? $"Cheapest {place} prices for {cheapest.Count} of the items. Items nobody sells in {place} keep their old price.";
+                Status = error ?? $"Cheapest {place} prices for {priced} of the items. Items with no recent listings in {place} keep their old price.";
+                plugin.Plans.Invalidate();
                 plugin.Store.Save();
+                Live.Refresh();
             }).ConfigureAwait(false);
         });
     }
 
-    public void Dispose() => http.Dispose();
-
-    private void Apply(Dictionary<uint, long> home, Dictionary<uint, IReadOnlyList<WorldPrice>> elsewhere, string? error, string world)
+    /// <summary>
+    /// Writes the saved copy of an item's region price from <see cref="Book"/>: the world and price of the cheapest whole
+    /// stacks for what is still needed, and the next cheapest worlds for the run to fall back on. Framework thread only.
+    /// </summary>
+    /// <returns>True when the item got a price.</returns>
+    public bool SaveRegionPrice(uint itemId, string region)
     {
+        if (Book.Market(itemId, region) is not { } market)
+        {
+            return false;
+        }
+
+        Book.Rules = Rules;
         var now = DateTimeOffset.UtcNow;
+        var priced = false;
+        foreach (var item in plugin.Store.Data.Wishlist.Where(w => w.ItemId == itemId))
+        {
+            var need = Math.Max(1, plugin.Plans.Left(item));
+            var quote = Book.QuoteListings(itemId, need, region, now, plugin.Configuration.ShoppingMaxExcess);
+            if (quote.Cost is null || quote.World is null)
+            {
+                continue;
+            }
+
+            // Each other world's cheapest fresh listing, for the run's fallback (Renomaly, 2026-12-13).
+            var usable = market.Listings.Where(l => FreshnessRules.Actionable(Book.Rules.Of(market.UploadOf(l.World), now))).ToList();
+            item.EstimatedPrice = quote.Picked.Max(l => l.Unit);
+            item.PriceWorld = quote.World;
+            item.PriceDataCentre = region.Replace('-', ' ');
+            item.PriceFetchedAt = now;
+            item.PriceUploadedAt = quote.Uploaded;
+            item.Elsewhere = usable
+                .Where(l => !l.World.Equals(quote.World, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(l => l.World, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new WorldPrice { World = g.Key, Price = g.Min(l => l.Unit) })
+                .OrderBy(w => w.Price)
+                .Take(5)
+                .ToList();
+            priced = true;
+        }
+
+        return priced;
+    }
+
+    public void Dispose()
+    {
+        Live.Dispose();
+        http.Dispose();
+        gate.Dispose();
+    }
+
+    // One request at a time, at most 4 a second; on 429 wait as told (else 5 s) and try again, up to 3 times.
+    private async Task<string> Get(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            await gate.WaitAsync().ConfigureAwait(false);
+            HttpResponseMessage response;
+            try
+            {
+                var wait = nextRequest - DateTimeOffset.UtcNow;
+                if (wait > TimeSpan.Zero)
+                {
+                    await Task.Delay(wait).ConfigureAwait(false);
+                }
+
+                response = await http.GetAsync(path).ConfigureAwait(false);
+                nextRequest = DateTimeOffset.UtcNow + MinGap;
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    var retry = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(5);
+                    nextRequest = DateTimeOffset.UtcNow + retry;
+                    response.Dispose();
+                    if (attempt >= 2)
+                    {
+                        throw new HttpRequestException("Universalis is busy (429)");
+                    }
+
+                    continue;
+                }
+            }
+            finally
+            {
+                gate.Release();
+            }
+
+            using (response)
+            {
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private List<uint> MarketIds() =>
+        plugin.Store.Data.Wishlist.Where(w => w.ItemId != 0 && plugin.Furniture.IsMarketable(w.ItemId)).Select(w => w.ItemId).Distinct().ToList();
+
+    private Dictionary<uint, string> WorldNames() => plugin.Worlds.Worlds.ToDictionary(w => w.Id, w => w.Name);
+
+    private void ApplyWorld(List<AggregatedPrice> found, Dictionary<uint, string> names, string? error, string world, string? region)
+    {
+        Book.WorldName = id => names.GetValueOrDefault(id);
+        Book.Add(found);
+        var byId = found.ToDictionary(f => f.ItemId);
+        var now = DateTimeOffset.UtcNow;
+        var homeId = names.FirstOrDefault(n => n.Value.Equals(world, StringComparison.OrdinalIgnoreCase)).Key;
+        var priced = 0;
         foreach (var item in plugin.Store.Data.Wishlist)
         {
-            if (home.TryGetValue(item.ItemId, out var price))
+            if (!byId.TryGetValue(item.ItemId, out var price))
             {
-                item.EstimatedPrice = price;
+                if (error is null && plugin.Furniture.IsMarketable(item.ItemId))
+                {
+                    // Nobody sells it on the chosen world: keep the old price, but it no longer belongs to a world.
+                    item.PriceWorld = null;
+                    item.CheckedWorld = world;
+                    item.Elsewhere = [];
+                }
+
+                continue;
+            }
+
+            if (price.MinWorld is { } here)
+            {
+                item.EstimatedPrice = here.Price;
                 item.PriceFetchedAt = now;
+                item.PriceUploadedAt = price.WorldUploads.TryGetValue(homeId, out var at) ? at : null;
                 item.PriceWorld = world;
                 item.PriceDataCentre = null;
+                priced++;
             }
-            else if (error is null)
+            else
             {
-                // Nobody sells it on the chosen world: keep the old price, but it no longer belongs to a world.
                 item.PriceWorld = null;
             }
 
-            if (error is null)
-            {
-                item.CheckedWorld = world;
-                item.Elsewhere = elsewhere.TryGetValue(item.ItemId, out var others) ? [.. others] : [];
-            }
+            item.CheckedWorld = world;
+            var cheaper = new[] { price.MinRegion, price.MinDataCentre }
+                .Where(e => e is { WorldId: { } id } && id != homeId)
+                .Select(e => new WorldPrice { World = names.GetValueOrDefault(e!.WorldId!.Value, string.Empty), Price = e.Price })
+                .Where(w => w.World.Length > 0)
+                .DistinctBy(w => w.World)
+                .OrderBy(w => w.Price)
+                .ToList();
+            item.Elsewhere = region is null ? [] : cheaper;
         }
 
         IsFetching = false;
-        Status = error ?? $"Lowest {world} prices for {home.Count} of the items. Items nobody sells on {world} keep their old price.";
+        Status = error ?? $"Lowest {world} prices for {priced} of the items. Items nobody sells on {world} keep their old price.";
+        plugin.Plans.Invalidate();
         plugin.Store.Save();
     }
 }

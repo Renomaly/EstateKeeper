@@ -169,6 +169,30 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the gil the shopping run never spends below (Renomaly, 2026-12-13; editable in Phase 4).</summary>
     public long ShoppingMinGil { get; set; } = 100_000;
 
+    /// <summary>Gets or sets whether retainer and storeroom pieces reduce what a project buys (Renomaly's default: yes).</summary>
+    public bool DecorCountRetrieval { get; set; } = true;
+
+    /// <summary>Gets or sets whether pieces placed in another of the player's houses count (default no).</summary>
+    public bool DecorCountPlacedElsewhere { get; set; }
+
+    /// <summary>Gets or sets whether other characters' pieces count (default no).</summary>
+    public bool DecorCountOtherCharacters { get; set; }
+
+    /// <summary>Gets or sets the most extra pieces a market stack may add beyond the need (default 0).</summary>
+    public int ShoppingMaxExcess { get; set; }
+
+    /// <summary>Gets or sets the market data age, in hours, that gets a warning (default 1).</summary>
+    public double PriceWarnHours { get; set; } = 1;
+
+    /// <summary>Gets or sets the market data age, in hours, that counts as stale (default 6).</summary>
+    public double PriceStaleHours { get; set; } = 6;
+
+    /// <summary>Gets or sets the age, in hours, past which market data is only a historical estimate (default 24).</summary>
+    public double PriceHistoricalHours { get; set; } = 24;
+
+    /// <summary>Gets or sets whether Universalis' live feed keeps prices current while a project or run is open (default on).</summary>
+    public bool UniversalisLiveFeed { get; set; } = true;
+
     /// <summary>
     /// Gets or sets a value indicating whether the shopping run finds shop lines by name instead of item id. Item ids
     /// (values 441 on) were confirmed in game on 2026-12-14, so id is the default; `/estate shopcheck mode name` switches.

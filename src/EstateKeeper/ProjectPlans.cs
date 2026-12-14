@@ -1,0 +1,143 @@
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Money;
+
+namespace EstateKeeper;
+
+/// <summary>
+/// Builds each wishlist item's <see cref="AcquisitionLine"/> (plan, Phase 2): what is owned and where, and where the rest
+/// comes from. Cost to finish, project gil left, goal budgets and the shopping card all read these lines, so the four
+/// totals agree. Rebuilt at most once a second.
+/// </summary>
+internal sealed class ProjectPlans
+{
+    private readonly Plugin plugin;
+    private readonly Dictionary<Guid, AcquisitionLine> cache = [];
+    private long cacheUntil;
+
+    public ProjectPlans(Plugin plugin) => this.plugin = plugin;
+
+    /// <summary>Drops the cached lines, after prices or owned pieces change.</summary>
+    public void Invalidate() => cacheUntil = 0;
+
+    /// <summary>Gets an item's plan line.</summary>
+    public AcquisitionLine Line(WishlistItem item)
+    {
+        var now = Environment.TickCount64;
+        if (now >= cacheUntil)
+        {
+            cache.Clear();
+            cacheUntil = now + 1_000;
+        }
+
+        if (!cache.TryGetValue(item.Id, out var line))
+        {
+            line = Build(item);
+            cache[item.Id] = line;
+        }
+
+        return line;
+    }
+
+    /// <summary>Gets how many pieces of an item count as owned toward its project.</summary>
+    public int Have(WishlistItem item) => Line(item).Availability.Counted;
+
+    /// <summary>Gets how many pieces are still to get.</summary>
+    public int Left(WishlistItem item) => Line(item).Availability.Missing;
+
+    /// <summary>Gets the gil the item still costs: the plan's merchant and market lines.</summary>
+    public long Cost(WishlistItem item) => Line(item).Cost;
+
+    /// <summary>Gets the Cost to finish figure, or null when nothing still to buy has a gil price.</summary>
+    public long? CostToFinish(WishlistItem item)
+    {
+        var line = Line(item);
+        return line.Lines.Any(l => l.Kind is SourceKind.Merchant or SourceKind.Market) ? line.Cost : null;
+    }
+
+    private AcquisitionLine Build(WishlistItem item)
+    {
+        var config = plugin.Configuration;
+        var options = new AvailabilityOptions
+        {
+            RetrievalCounts = config.DecorCountRetrieval,
+            PlacedElsewhereCounts = config.DecorCountPlacedElsewhere,
+            OtherCharactersCount = config.DecorCountOtherCharacters,
+        };
+        var project = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
+        var me = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
+        var availability = item.ItemId == 0
+            ? new ItemAvailability(0, Math.Max(0, item.Quantity), new Dictionary<OwnershipState, int>(), 0, 0, [])
+            : Availability.For(item.ItemId, item.Quantity, plugin.Store.Data.Furnishings, me, project?.Id, project?.EstateId, plugin.Store.Data.DecorReservations, options);
+
+        // Pieces the player marked as got by hand still count, as they always have.
+        var marked = Math.Min(Math.Max(0, item.Quantity), Math.Max(0, item.Acquired));
+        if (marked > availability.Counted)
+        {
+            availability = availability with { Counted = marked, ToRetrieve = Math.Min(availability.ToRetrieve, marked) };
+        }
+
+        var name = item.ItemId != 0 ? ItemSources.Name(item.ItemId) : item.Name;
+        if (item.ItemId == 0)
+        {
+            return new AcquisitionLine(0, name, availability, [], availability.Missing > 0 ? new Unresolved(availability.Missing, UnresolvedReason.NoSource) : null);
+        }
+
+        var sources = plugin.Sources;
+        var vendor = sources.GilVendors(item.ItemId).FirstOrDefault();
+        var recipe = sources.Recipe(item.ItemId);
+        var source = new ItemSourceInfo(
+            sources.GilPrice(item.ItemId),
+            vendor?.Label ?? "Merchant",
+            plugin.Furniture.IsMarketable(item.ItemId),
+            recipe is null ? null : $"{recipe.Job} {recipe.Level}",
+            sources.SpecialCost(item.ItemId));
+
+        var acquisition = new AcquisitionOptions { Scope = PriceScope(item), MaxExcess = Math.Max(0, config.ShoppingMaxExcess) };
+        if (project is not null)
+        {
+            foreach (var choice in project.Overrides)
+            {
+                acquisition.Overrides[choice.ItemId] = choice;
+            }
+        }
+
+        var book = plugin.Prices.Book;
+        if (book.Market(item.ItemId, acquisition.Scope) is null)
+        {
+            book = SavedPriceBook(item, acquisition.Scope, availability.Missing);
+        }
+
+        return Acquisition.PlanItem(item.ItemId, name, availability, source, book, acquisition, DateTimeOffset.UtcNow);
+    }
+
+    // The scope prices for this item were fetched in: the region for "Cheapest in", else the world.
+    private string PriceScope(WishlistItem item) =>
+        item.PriceDataCentre is { Length: > 0 } && item.PriceWorld is { Length: > 0 } world && plugin.Worlds.RegionOf(world) is { } region
+            ? region
+            : item.PriceWorld ?? item.CheckedWorld ?? string.Empty;
+
+    // Before Universalis has been asked this session, the saved price stands in as one listing for what's missing, so
+    // totals keep using it as an estimate. Its age doesn't hide it here: a run refreshes prices before it buys.
+    private static PriceBook SavedPriceBook(WishlistItem item, string scope, int missing)
+    {
+        var book = new PriceBook { Rules = new FreshnessRules(TimeSpan.MaxValue, TimeSpan.MaxValue, TimeSpan.MaxValue) };
+        if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world && missing > 0)
+        {
+            var at = item.PriceFetchedAt ?? DateTimeOffset.UtcNow;
+            book.Add(
+            [
+                new ItemMarket
+                {
+                    ItemId = item.ItemId,
+                    Scope = scope,
+                    Listings = [new MarketListing(world, missing, item.EstimatedPrice, false, 0, at)],
+                    ListingsCount = 1,
+                    LastUpload = at,
+                    FetchedAt = at,
+                },
+            ]);
+        }
+
+        return book;
+    }
+}
