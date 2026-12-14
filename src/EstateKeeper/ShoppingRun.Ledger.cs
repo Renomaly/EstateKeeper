@@ -90,7 +90,7 @@ internal sealed unsafe partial class ShoppingRun
         if (open > 0)
         {
             Plugin.ChatGui.PrintError(
-                $"Your shopping run was cut off while {open} purchase{(open == 1 ? " was" : "s were")} being made. Open the shopping run window (/estate shop) and say whether {(open == 1 ? "it" : "they")} arrived. Nothing more is bought until then.",
+                $"Your shopping run was cut off while {open} purchase{(open == 1 ? " was" : "s were")} being made. Open the shopping run window (/estate shop) and answer whether {(open == 1 ? "it was" : "they were")} bought. Nothing more is bought until then.",
                 "EstateKeeper");
         }
         else if (cutOff)

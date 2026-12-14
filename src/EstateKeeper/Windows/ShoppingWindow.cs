@@ -61,9 +61,10 @@ internal sealed class ShoppingWindow : Window
         var run = plugin.Shopping;
         var style = ImGui.GetStyle();
 
-        if (!run.Running)
+        if (!run.Running && run.Unresolved.Count > 0)
         {
-            DrawUnresolved(run);
+            DrawCutOff(run);
+            return;
         }
 
         if (!run.Running && PlanShown(run))
@@ -87,9 +88,10 @@ internal sealed class ShoppingWindow : Window
         var (current, total) = run.Steps;
         var headAt = ImGui.GetCursorScreenPos();
         var headWidth = ImGui.GetContentRegionAvail().X;
+        var inDoubt = run.Running && run.Unresolved.Count > 0;
         using (plugin.Fonts.Stat.Push())
         {
-            ImGui.TextColored(Theme.Text, run.Headline);
+            ImGui.TextColored(Theme.Text, inDoubt ? "Paused · needs your answer" : run.Headline);
         }
 
         var afterHead = ImGui.GetCursorScreenPos();
@@ -98,9 +100,9 @@ internal sealed class ShoppingWindow : Window
             var pauseLabel = run.Paused ? "Resume" : run.PausePending ? "Pausing" : "Pause";
             var width = ImGui.CalcTextSize(pauseLabel).X + ImGui.CalcTextSize("Stop").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
             ImGui.SetCursorScreenPos(new Vector2(headAt.X + headWidth - width, headAt.Y));
-            using (ImRaii.Disabled(run.PausePending))
+            using (ImRaii.Disabled(run.PausePending || inDoubt))
             {
-                if (run.Paused ? Widgets.PrimaryButton(pauseLabel) : ImGui.Button(pauseLabel))
+                if (run.Paused && !inDoubt ? Widgets.PrimaryButton(pauseLabel) : ImGui.Button(pauseLabel))
                 {
                     if (run.Paused)
                     {
@@ -115,7 +117,7 @@ internal sealed class ShoppingWindow : Window
 
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip(run.Paused ? "Carry on from the same item." : "Finishes the purchase in progress, then waits where you are.");
+                Widgets.Tooltip(inDoubt ? "Answer the question below first." : run.Paused ? "Carry on from the same item." : "Finishes the purchase in progress, then waits where you are.");
             }
 
             ImGui.SameLine();
@@ -136,7 +138,13 @@ internal sealed class ShoppingWindow : Window
         }
 
         var status = run.Status ?? string.Empty;
-        if (run.Running)
+        if (inDoubt)
+        {
+            var names = run.StopNames;
+            var where = names.Count > 0 ? $" · {names[Math.Clamp(current - 1, 0, names.Count - 1)]}" : string.Empty;
+            ImGui.TextColored(Theme.Results, $"Stop {current} of {total}{where}");
+        }
+        else if (run.Running)
         {
             var detail = status.Length > 0 ? $" · {char.ToLowerInvariant(status[0])}{status[1..]}" : string.Empty;
             ImGui.PushStyleColor(ImGuiCol.Text, run.Paused ? Theme.Results : Theme.Muted);
@@ -311,7 +319,11 @@ internal sealed class ShoppingWindow : Window
                     : $"Only {room} free bag slot{(room == 1 ? string.Empty : "s")} for the {left} pieces left. The run will stop when the bags are full.";
         }
 
-        if (notice is not null)
+        if (inDoubt)
+        {
+            DrawUnresolved(run, "EstateKeeper sent it but couldn't see the result. Check your bags. Nothing more is bought until you answer.");
+        }
+        else if (notice is not null)
         {
             var at = ImGui.GetCursorScreenPos();
             var wide = ImGui.GetContentRegionAvail().X;
@@ -324,8 +336,6 @@ internal sealed class ShoppingWindow : Window
             ImGui.PopTextWrapPos();
             ImGui.SetCursorScreenPos(new Vector2(at.X, at.Y + size.Y + (pad.Y * 2) + style.ItemSpacing.Y));
         }
-
-        DrawUnresolved(run);
 
         // One item as a card: name over a quiet line, Universalis on the right; the current one is outlined.
         void Card(string title, string under, uint itemId, string linkId, bool isCurrent)
@@ -427,10 +437,65 @@ internal sealed class ShoppingWindow : Window
     }
 
     /// <summary>
-    /// Purchases the run couldn't tell the outcome of (plan Phase 5): the player says whether each arrived, and
-    /// nothing more is bought until they have.
+    /// A run that ended with a purchase in doubt, after a crash, a reload or Stop (Renomaly approved
+    /// estatekeeper/run-doubt-concept.png with "Bought / Not bought", 2026-12-14): the question first, then what the
+    /// run is known to have bought.
     /// </summary>
-    private static void DrawUnresolved(ShoppingRun run)
+    private void DrawCutOff(ShoppingRun run)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var done = run.Ledger?.Entries.Where(e => e.State == EstateKeeper.Core.Decorating.PurchaseState.Confirmed).ToList() ?? [];
+        var pieces = done.Sum(e => e.Got);
+        var spent = done.Sum(e => e.Paid);
+        using (plugin.Fonts.Stat.Push())
+        {
+            ImGui.TextColored(Theme.Text, "Your last run was cut off");
+        }
+
+        ImGui.TextColored(Theme.Muted, $"{pieces} piece{(pieces == 1 ? string.Empty : "s")} bought · {spent:N0} gil spent");
+        ImGuiHelpers.ScaledDummy(4f);
+        DrawUnresolved(run, "The run was interrupted while it was being made. Check your bags. A new run can't start until you answer.");
+        if (done.Count == 0)
+        {
+            return;
+        }
+
+        Widgets.Eyebrow($"Done · {spent:N0} gil");
+        using var table = ImRaii.Table("##shop-cutoff-done", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
+        if (!table)
+        {
+            return;
+        }
+
+        var draw = ImGui.GetWindowDrawList();
+        ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.6f);
+        ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+        ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("00,000,000").X);
+        foreach (var line in done.AsEnumerable().Reverse())
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            var mark = ImGui.GetCursorScreenPos();
+            var em = ImGui.GetTextLineHeight();
+            var colour = ImGui.GetColorU32(Theme.Entry);
+            draw.AddLine(mark + new Vector2(em * 0.10f, em * 0.55f), mark + new Vector2(em * 0.35f, em * 0.80f), colour, 1.6f * scale);
+            draw.AddLine(mark + new Vector2(em * 0.35f, em * 0.80f), mark + new Vector2(em * 0.80f, em * 0.25f), colour, 1.6f * scale);
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + em + (2 * scale));
+            ImGui.TextUnformatted($"{line.Name} ×{line.Got}");
+            ImGui.TableNextColumn();
+            ImGui.TextColored(Theme.Muted, line.Where);
+            ImGui.TableNextColumn();
+            var figure = $"{line.Paid:N0}";
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(figure).X));
+            ImGui.TextUnformatted(figure);
+        }
+    }
+
+    /// <summary>
+    /// The amber box for purchases the run couldn't tell the outcome of (plan Phase 5): one row each with Bought and
+    /// Not bought. Nothing more is bought until every one is answered.
+    /// </summary>
+    private static void DrawUnresolved(ShoppingRun run, string explanation)
     {
         var open = run.Unresolved;
         if (open.Count == 0)
@@ -438,30 +503,65 @@ internal sealed class ShoppingWindow : Window
             return;
         }
 
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
-        ImGui.TextWrapped(open.Count == 1
-            ? "One purchase is in doubt. Check your bags and say whether it arrived. Nothing more is bought until you have."
-            : $"{open.Count} purchases are in doubt. Check your bags and say whether each arrived. Nothing more is bought until you have.");
-        ImGui.PopStyleColor();
+        var scale = ImGuiHelpers.GlobalScale;
+        var style = ImGui.GetStyle();
+        var draw = ImGui.GetWindowDrawList();
+        var at = ImGui.GetCursorScreenPos();
+        var wide = ImGui.GetContentRegionAvail().X;
+        var pad = 12 * scale;
+        var line = ImGui.GetTextLineHeight();
+        var inner = wide - (pad * 2);
+        var title = open.Count == 1 ? "Was this item bought?" : "Were these items bought?";
+        var explained = ImGui.CalcTextSize(explanation, false, inner);
+        var rowHigh = Math.Max((line * 2) + (2 * scale), ImGui.GetFrameHeight());
+        var rowGap = 10 * scale;
+        var high = (pad * 2) + line + (2 * scale) + explained.Y + (open.Count * (rowHigh + rowGap));
+        draw.AddRectFilled(at, at + new Vector2(wide, high), ImGui.GetColorU32(Theme.WithAlpha(Theme.Results, 0.12f)), 8 * scale);
+        draw.AddRect(at, at + new Vector2(wide, high), ImGui.GetColorU32(Theme.Results), 8 * scale);
+
+        var text = at + new Vector2(pad, pad);
+        draw.AddText(text, ImGui.GetColorU32(Theme.Results), title);
+        draw.AddText(text + new Vector2(0.7f * scale, 0), ImGui.GetColorU32(Theme.Results), title);
+        ImGui.SetCursorScreenPos(text + new Vector2(0, line + (2 * scale)));
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + inner);
+        ImGui.TextColored(Theme.Muted, explanation);
+        ImGui.PopTextWrapPos();
+
+        var y = text.Y + line + (2 * scale) + explained.Y + rowGap;
+        var buttons = ImGui.CalcTextSize("Bought").X + ImGui.CalcTextSize("Not bought").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
         foreach (var entry in open)
         {
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextUnformatted($"{entry.Name} ×{entry.Quantity}");
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Muted, $"{entry.Where} · {entry.Price:N0} gil · you had {entry.CountBefore} before");
-            if (Widgets.PrimaryButton($"It arrived##{entry.Id}"))
+            var name = $"{entry.Name} ×{entry.Quantity}";
+            draw.AddText(new Vector2(text.X, y), ImGui.GetColorU32(Theme.Text), name);
+            draw.AddText(new Vector2(text.X + (0.7f * scale), y), ImGui.GetColorU32(Theme.Text), name);
+            draw.AddText(new Vector2(text.X, y + line + (2 * scale)), ImGui.GetColorU32(Theme.Muted), $"{entry.Where} · {entry.Price:N0} gil · you had {entry.CountBefore} before");
+            ImGui.SetCursorScreenPos(new Vector2(at.X + wide - pad - buttons, y + ((rowHigh - ImGui.GetFrameHeight()) / 2)));
+            if (Widgets.PrimaryButton($"Bought##{entry.Id}"))
             {
                 run.Resolve(entry, true);
             }
 
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("It's in your bags. Counts the piece and its gil as bought.");
+            }
+
             ImGui.SameLine();
-            if (ImGui.Button($"It didn't arrive##{entry.Id}"))
+            if (ImGui.Button($"Not bought##{entry.Id}"))
             {
                 run.Resolve(entry, false);
             }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("It isn't in your bags. The run buys it again.");
+            }
+
+            y += rowHigh + rowGap;
         }
 
-        ImGuiHelpers.ScaledDummy(4f);
+        ImGui.SetCursorScreenPos(new Vector2(at.X, at.Y + high + style.ItemSpacing.Y));
+        ImGui.Dummy(Vector2.Zero);
     }
 
     private static unsafe int? FreeSlots()

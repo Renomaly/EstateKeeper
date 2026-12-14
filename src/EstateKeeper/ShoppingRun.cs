@@ -370,7 +370,7 @@ internal sealed unsafe partial class ShoppingRun
 
         if (ledger is { Blocked: true })
         {
-            Note("A purchase is still in doubt. Say whether it arrived before the run carries on.", sticky: true);
+            Note("A purchase is still in doubt. Answer the question in the shopping run window before the run carries on.", sticky: true);
             return;
         }
 
@@ -556,7 +556,7 @@ internal sealed unsafe partial class ShoppingRun
 
         if (plugin.Store.Data.ActiveRun is { Blocked: true } open && open.ContentId == Plugin.PlayerState.ContentId)
         {
-            Plugin.ChatGui.PrintError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and say whether it arrived, then start again.", "EstateKeeper");
+            Plugin.ChatGui.PrintError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and answer whether it was bought, then start again.", "EstateKeeper");
             return;
         }
 
@@ -1485,7 +1485,7 @@ internal sealed unsafe partial class ShoppingRun
         if (state == PurchaseState.Uncertain)
         {
             Go(Step.Buy);
-            Hold($"EstateKeeper can't tell whether {need.Name} was bought. Check your bags, then say whether it arrived.");
+            Hold($"EstateKeeper can't tell whether {need.Name} was bought. Check your bags, then answer in the shopping run window.");
             return;
         }
 
@@ -2162,7 +2162,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             // Back to the listings once the player has answered and pressed Resume.
             Go(Step.Search);
-            Hold($"EstateKeeper can't tell whether {need.Name} was bought. Check your bags, then say whether it arrived.");
+            Hold($"EstateKeeper can't tell whether {need.Name} was bought. Check your bags, then answer in the shopping run window.");
             return;
         }
 
