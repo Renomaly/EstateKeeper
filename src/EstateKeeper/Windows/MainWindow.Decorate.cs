@@ -194,7 +194,7 @@ internal sealed partial class MainWindow
             plugin.SaveConfiguration();
         }
 
-        var railWidth = 230 * ImGuiHelpers.GlobalScale;
+        var railWidth = 260 * ImGuiHelpers.GlobalScale;
         using (var rail = ImRaii.Child("##decor-rail", new Vector2(railWidth, -1), true))
         {
             if (rail)
@@ -204,13 +204,15 @@ internal sealed partial class MainWindow
                 foreach (var project in data.DecorProjects)
                 {
                     var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects);
-                    var step = DrawProjectRow(project.Id, project.Name, ProjectSubtitle(project, DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost)), DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost), true);
+                    var goalName = project.GoalId is { } goalId ? data.Budgets.FirstOrDefault(b => b.Id == goalId)?.Name : null;
+                    var source = (project.Source == DecorSource.ReMakePlace ? "Re:MakePlace layout" : "Your project") + (goalName is null ? string.Empty : $" · for {goalName}");
+                    var step = DrawProjectRow(project.Id, project.Name, source, DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost), true);
                     if (step != 0)
                     {
                         move = (project.Id, step);
                     }
 
-                    if (ImGui.BeginPopupContextItem($"##project-context-{project.Id}"))
+                    if (ImGui.BeginPopup($"##project-context-{project.Id}"))
                     {
                         if (ImGui.Selectable("Delete project"))
                         {
@@ -229,28 +231,55 @@ internal sealed partial class MainWindow
 
                 var unsorted = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).ToList();
                 var unsortedProgress = DecorProjects.Progress(unsorted, plugin.Plans.Have, plugin.WishCost);
-                DrawProjectRow(UnsortedProject, "Unsorted wishlist", $"{unsorted.Count} item{(unsorted.Count == 1 ? string.Empty : "s")}", unsortedProgress);
+                Widgets.Eyebrow("Not in a project");
+                DrawProjectRow(UnsortedProject, "Unsorted wishlist", null, unsortedProgress, itemCount: unsorted.Count);
 
-                ImGuiHelpers.ScaledDummy(4f);
-                ImGui.SetNextItemWidth(-1);
-                if (ImGui.InputTextWithHint("##new-project", "+ New project", ref newProjectName, 60, ImGuiInputTextFlags.EnterReturnsTrue)
-                    && newProjectName.Trim().Length > 0)
+                // "+ New project" and "Import layout" side by side (Renomaly approved estatekeeper/project-list-concept.png, 2026-12-14).
+                ImGuiHelpers.ScaledDummy(2f);
+                var half = (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X) / 2;
+                if (Widgets.PrimaryButton("+ New project", new Vector2(half, 0)))
                 {
-                    var project = new DecorProject { Name = newProjectName.Trim(), CreatedAt = DateTimeOffset.UtcNow };
-                    data.DecorProjects.Insert(0, project);
-                    decorProject = project.Id;
                     newProjectName = string.Empty;
-                    plugin.Store.Save();
+                    ImGui.OpenPopup("##new-project-popup");
                 }
 
                 if (ImGui.IsItemHovered())
                 {
-                    Widgets.Tooltip("Type a name, such as \"Living room\" or \"Garden\", and press Enter.");
+                    Widgets.Tooltip("A list of furnishings for a room or a house, such as \"Living room\" or \"Garden\".");
                 }
 
-                ImGuiHelpers.ScaledDummy(2f);
-                ImGui.PushStyleColor(ImGuiCol.Text, Theme.Accent);
-                if (ImGui.Selectable("Import Re:MakePlace file##import"))
+                using (var popup = ImRaii.Popup("##new-project-popup"))
+                {
+                    if (popup)
+                    {
+                        ImGui.TextColored(Theme.Muted, "Name the project");
+                        if (ImGui.IsWindowAppearing())
+                        {
+                            ImGui.SetKeyboardFocusHere();
+                        }
+
+                        ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
+                        var enter = ImGui.InputTextWithHint("##new-project", "Living room", ref newProjectName, 60, ImGuiInputTextFlags.EnterReturnsTrue);
+                        ImGui.SameLine();
+                        using (ImRaii.Disabled(newProjectName.Trim().Length == 0))
+                        {
+                            enter |= Widgets.PrimaryButton("Create");
+                        }
+
+                        if (enter && newProjectName.Trim().Length > 0)
+                        {
+                            var project = new DecorProject { Name = newProjectName.Trim(), CreatedAt = DateTimeOffset.UtcNow };
+                            data.DecorProjects.Insert(0, project);
+                            decorProject = project.Id;
+                            newProjectName = string.Empty;
+                            plugin.Store.Save();
+                            ImGui.CloseCurrentPopup();
+                        }
+                    }
+                }
+
+                ImGui.SameLine();
+                if (ImGui.Button("Import layout", new Vector2(half, 0)))
                 {
                     fileDialog.OpenFileDialog("Import a Re:MakePlace layout", "Layout files{.json},.*", (ok, path) =>
                     {
@@ -260,8 +289,6 @@ internal sealed partial class MainWindow
                         }
                     });
                 }
-
-                ImGui.PopStyleColor();
 
                 if (ImGui.IsItemHovered())
                 {
@@ -286,23 +313,6 @@ internal sealed partial class MainWindow
 
         var selected = data.DecorProjects.FirstOrDefault(p => p.Id == decorProject);
         DrawProjectPanel(selected, owned);
-    }
-
-    private static string ProjectSubtitle(DecorProject project, DecorProgress progress)
-    {
-        var parts = new List<string>();
-        if (project.Source == DecorSource.ReMakePlace)
-        {
-            parts.Add("Re:MakePlace");
-        }
-
-        parts.Add($"{progress.Have} of {progress.Needed}");
-        if (progress.GilLeft > 0)
-        {
-            parts.Add($"{Gil.Short(progress.GilLeft)} left");
-        }
-
-        return string.Join(" · ", parts);
     }
 
     /// <summary>Asks before deleting a project (Renomaly couldn't find how to delete one, 2026-12-13).</summary>
@@ -385,41 +395,131 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Draws one project in the rail; returns -1 or +1 while it is dragged past a neighbour, else 0.</summary>
-    private int DrawProjectRow(Guid id, string name, string subtitle, DecorProgress progress, bool draggable = false)
+    private static string ProjectSubtitle(DecorProject project, DecorProgress progress)
     {
-        var start = ImGui.GetCursorScreenPos();
+        var parts = new List<string>();
+        if (project.Source == DecorSource.ReMakePlace)
+        {
+            parts.Add("Re:MakePlace");
+        }
+
+        parts.Add($"{progress.Have} of {progress.Needed}");
+        if (progress.GilLeft > 0)
+        {
+            parts.Add($"{Gil.Short(progress.GilLeft)} left");
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>
+    /// Draws one project in the rail as a card (Renomaly approved estatekeeper/project-list-concept.png, 2026-12-14):
+    /// name, where it came from, owned on the left and gil left on the right, then the progress bar. Returns -1 or +1
+    /// while it is dragged past a neighbour, else 0.
+    /// </summary>
+    private int DrawProjectRow(Guid id, string name, string? source, DecorProgress progress, bool draggable = false, int? itemCount = null)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var style = ImGui.GetStyle();
+        var min = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
-        var height = (ImGui.GetTextLineHeightWithSpacing() * 2) + (12 * ImGuiHelpers.GlobalScale);
-        ImGui.PushStyleColor(ImGuiCol.Header, Theme.Surface3);
-        ImGui.PushStyleColor(ImGuiCol.HeaderHovered, Theme.Surface2);
-        ImGui.PushStyleColor(ImGuiCol.HeaderActive, Theme.Surface3);
-        if (ImGui.Selectable($"##project-{id}", decorProject == id, ImGuiSelectableFlags.None, new Vector2(width, height)))
+        var line = ImGui.GetTextLineHeight();
+        var pad = new Vector2(10, 8) * scale;
+        var gap = 4 * scale;
+        var bar = itemCount is null;
+        var height = (pad.Y * 2) + line + (source is null ? 0 : line + (1 * scale)) + gap + line + (bar ? gap + (6 * scale) : 0);
+        var max = min + new Vector2(width, height);
+        var selected = decorProject == id;
+        if (ImGui.InvisibleButton($"##project-{id}", new Vector2(width, height)))
         {
             decorProject = id;
             decorAdding = false;
         }
 
+        if (draggable)
+        {
+            ImGui.OpenPopupOnItemClick($"##project-context-{id}", ImGuiPopupFlags.MouseButtonRight);
+        }
+
+        var hovered = ImGui.IsItemHovered();
         var step = 0;
-        if (draggable && ImGui.IsItemActive() && !ImGui.IsItemHovered())
+        if (draggable && ImGui.IsItemActive() && !hovered)
         {
             var dy = ImGui.GetMouseDragDelta(ImGuiMouseButton.Left).Y;
             step = dy < 0 ? -1 : dy > 0 ? 1 : 0;
         }
 
-        ImGui.PopStyleColor(3);
-        var end = ImGui.GetCursorScreenPos();
-        var pad = 6 * ImGuiHelpers.GlobalScale;
-        ImGui.SetCursorScreenPos(start + new Vector2(pad, pad / 2));
-        using (ImRaii.Group())
+        var draw = ImGui.GetWindowDrawList();
+        var rounding = 7 * scale;
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(selected ? Theme.Surface3 : hovered ? Theme.Surface2 : Theme.WithAlpha(Theme.Surface2, 0.55f)), rounding);
+        draw.AddRect(min, max, ImGui.GetColorU32(selected ? Theme.Accent : Theme.Border), rounding, ImDrawFlags.None, (selected ? 1.5f : 1f) * scale);
+        if (selected)
         {
-            ImGui.TextColored(Theme.Text, name);
-            ImGui.TextColored(Theme.Muted, subtitle);
-            ImGui.SetNextItemWidth(width - (pad * 2));
-            Widgets.ProgressLine((float)progress.Fraction, Theme.Entry);
+            draw.AddRectFilled(min + new Vector2(0, pad.Y), new Vector2(min.X + (3 * scale), max.Y - pad.Y), ImGui.GetColorU32(Theme.Accent), 2 * scale);
         }
 
-        ImGui.SetCursorScreenPos(end);
+        var left = min.X + pad.X;
+        var right = max.X - pad.X;
+        var y = min.Y + pad.Y;
+        var text = ImGui.GetColorU32(Theme.Text);
+        var muted = ImGui.GetColorU32(Theme.Muted);
+        draw.PushClipRect(new Vector2(left, min.Y), new Vector2(right, max.Y), true);
+
+        // The name twice, a hair apart, stands in for the bold the game's font doesn't have.
+        draw.AddText(new Vector2(left, y), text, name);
+        draw.AddText(new Vector2(left + (0.7f * scale), y), text, name);
+        y += line;
+        if (source is not null)
+        {
+            y += 1 * scale;
+            draw.AddText(new Vector2(left, y), ImGui.GetColorU32(Theme.Faint), source);
+            y += line;
+        }
+
+        y += gap;
+        var figure = itemCount is { } count ? $"{count}" : $"{progress.Have}";
+        var after = itemCount is { } items ? (items == 1 ? " item" : " items") : $" of {progress.Needed} owned";
+        draw.AddText(new Vector2(left, y), text, figure);
+        draw.AddText(new Vector2(left + ImGui.CalcTextSize(figure).X, y), muted, after);
+        if (progress.GilLeft > 0)
+        {
+            // The full figure when it fits beside "owned", the short one (7.4M) when it doesn't.
+            var room = right - left - ImGui.CalcTextSize(figure + after).X - (10 * scale);
+            var gil = $"{progress.GilLeft:N0}";
+            if (ImGui.CalcTextSize(gil + " gil left").X > room)
+            {
+                gil = Gil.Short(progress.GilLeft);
+            }
+
+            var tail = ImGui.CalcTextSize(" gil left").X;
+            draw.AddText(new Vector2(right - tail - ImGui.CalcTextSize(gil).X, y), text, gil);
+            draw.AddText(new Vector2(right - tail, y), muted, " gil left");
+        }
+        else if (bar && progress.Needed > 0 && progress.Have >= progress.Needed)
+        {
+            draw.AddText(new Vector2(right - ImGui.CalcTextSize("Complete").X, y), ImGui.GetColorU32(Theme.Entry), "Complete");
+        }
+
+        draw.PopClipRect();
+        if (bar)
+        {
+            y += line + gap + (1 * scale);
+            var thick = 4 * scale;
+            draw.AddRectFilled(new Vector2(left, y), new Vector2(right, y + thick), ImGui.GetColorU32(Theme.Surface3), thick / 2);
+            var fraction = (float)progress.Fraction;
+            if (fraction > 0)
+            {
+                draw.AddRectFilled(new Vector2(left, y), new Vector2(left + ((right - left) * fraction), y + thick), ImGui.GetColorU32(Theme.Entry), thick / 2);
+            }
+        }
+
+        if (hovered && ImGui.CalcTextSize(name).X > right - left)
+        {
+            Widgets.Tooltip(name);
+        }
+
+        ImGui.SetCursorScreenPos(new Vector2(min.X, max.Y));
+        ImGuiHelpers.ScaledDummy(3f);
         return step;
     }
 
