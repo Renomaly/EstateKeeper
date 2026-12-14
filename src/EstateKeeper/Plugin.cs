@@ -107,7 +107,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window, \"/estate shop\" to show the shopping run window, \"/estate shopcheck\" to log what the shopping run reads from the game (testing).",
+            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window, \"/estate shop\" to show the shopping run window, \"/estate shopcheck\" to log what the shopping run reads from the game (testing), \"/estate pricecheck\" to count how fresh Universalis prices are (testing).",
         });
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
@@ -200,6 +200,9 @@ public sealed class Plugin : IDalamudPlugin
     private ProjectPlans? plans;
     private long liveTickAt;
     private Dictionary<uint, int>? ownedCache;
+    private HashSet<uint>? furnishingIdCache;
+    private HashSet<uint>? materialIds;
+    private long materialIdsUntil;
     private long ownedCacheUntil;
 
     /// <summary>Gets every owned furnishing with its count across all remembered places, refreshed at most once a second.</summary>
@@ -209,12 +212,84 @@ public sealed class Plugin : IDalamudPlugin
         {
             if (ownedCache is null || Environment.TickCount64 >= ownedCacheUntil)
             {
-                ownedCache = Core.Decorating.FurnishingInventory.Totals(Store.Data.Furnishings);
+                // Snapshots also hold craft materials (Phase 2); only furnishings count here.
+                var furnishingIds = furnishingIdCache ??= Furniture.AllIds();
+                ownedCache = Core.Decorating.FurnishingInventory.Totals(Store.Data.Furnishings)
+                    .Where(p => furnishingIds.Contains(p.Key))
+                    .ToDictionary(p => p.Key, p => p.Value);
                 ownedCacheUntil = Environment.TickCount64 + 1_000;
             }
 
             return ownedCache;
         }
+    }
+
+    /// <summary>
+    /// Gets the materials (and their own materials) of every craftable wishlist item, so the furnishing watcher can
+    /// remember them in bags and retainers too (plan: material snapshots). Refreshed at most every 10 seconds.
+    /// </summary>
+    internal HashSet<uint> MaterialIds
+    {
+        get
+        {
+            if (materialIds is null || Environment.TickCount64 >= materialIdsUntil)
+            {
+                var ids = new HashSet<uint>();
+                var queue = new Queue<uint>(Store.Data.Wishlist.Where(w => w.ItemId != 0).Select(w => w.ItemId));
+                var seen = new HashSet<uint>();
+                while (queue.Count > 0)
+                {
+                    var id = queue.Dequeue();
+                    if (!seen.Add(id) || Sources.Recipe(id) is not { } recipe)
+                    {
+                        continue;
+                    }
+
+                    foreach (var (material, _) in recipe.Ingredients)
+                    {
+                        ids.Add(material);
+                        queue.Enqueue(material);
+                    }
+                }
+
+                materialIds = ids;
+                materialIdsUntil = Environment.TickCount64 + 10_000;
+            }
+
+            return materialIds;
+        }
+    }
+
+    /// <summary>
+    /// Gets how many of a craft material count as owned: what the current character carries now, plus what the
+    /// remembered places hold that the Decorate settings count (retainers by default; other characters only when
+    /// switched on).
+    /// </summary>
+    internal int MaterialHave(uint itemId, int inBagsNow)
+    {
+        var options = new Core.Decorating.AvailabilityOptions
+        {
+            RetrievalCounts = Configuration.DecorCountRetrieval,
+            PlacedElsewhereCounts = false,
+            OtherCharactersCount = Configuration.DecorCountOtherCharacters,
+        };
+        var me = PlayerState.IsLoaded ? PlayerState.ContentId : 0;
+        var remembered = 0;
+        foreach (var stock in Store.Data.Furnishings)
+        {
+            if (!stock.Items.TryGetValue(itemId, out var count) || count <= 0)
+            {
+                continue;
+            }
+
+            var state = Core.Decorating.Availability.StateOf(stock, me, null);
+            if (state != Core.Decorating.OwnershipState.AvailableNow && Core.Decorating.Availability.Counts(state, options))
+            {
+                remembered += count;
+            }
+        }
+
+        return inBagsNow + remembered;
     }
 
     /// <summary>
@@ -394,6 +469,10 @@ public sealed class Plugin : IDalamudPlugin
         {
             ShopCheck.Run(this, arg["shopcheck".Length..]);
         }
+        else if (arg.Equals("pricecheck", StringComparison.OrdinalIgnoreCase))
+        {
+            PriceCheck();
+        }
         else if (arg.Equals("timers", StringComparison.OrdinalIgnoreCase))
         {
             var text = estates.DescribeGameTimers();
@@ -502,6 +581,37 @@ public sealed class Plugin : IDalamudPlugin
 
         nextTimeZoneRefresh = now.AddMinutes(1);
         TimeZoneInfo.ClearCachedData();
+    }
+
+    /// <summary>
+    /// Counts how fresh the market data for the wishlist is, under the freshness setting and two looser historical
+    /// limits, so the approved defaults can be checked against real Universalis coverage (Renomaly, 2026-12-13).
+    /// Run after "Cheapest in" so the prices are loaded.
+    /// </summary>
+    private void PriceCheck()
+    {
+        var ids = Store.Data.Wishlist.Where(w => w.ItemId != 0 && Furniture.IsMarketable(w.ItemId)).Select(w => w.ItemId).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            ChatGui.Print("No market items on the wishlist.", "EstateKeeper");
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var book = prices.Book;
+        var rules = prices.Rules;
+        foreach (var historical in new[] { rules.Historical, TimeSpan.FromHours(48), TimeSpan.FromHours(72) })
+        {
+            book.Rules = rules with { Historical = historical };
+            var census = book.FreshnessCensus(ids, now);
+            var line = $"[pricecheck] {ids.Count} items, historical after {historical.TotalHours:0} h: "
+                + string.Join(", ", census.Select(c => $"{c.Key} {c.Value}"))
+                + $" -> {census[Core.Money.PriceFreshness.Historical] + census[Core.Money.PriceFreshness.Unknown]} not usable";
+            Log.Information(line);
+            ChatGui.Print(line, "EstateKeeper");
+        }
+
+        book.Rules = rules;
     }
 
     private void OnFrameworkUpdate(IFramework framework)

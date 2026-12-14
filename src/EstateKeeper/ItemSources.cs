@@ -414,6 +414,44 @@ internal sealed class ItemSources
             return;
         }
 
+        // Inclusion shops (one NPC, several currency shops by category) and FATE shops lead to special shops too.
+        // Matched by row, not by handler kind, so a kind number we got wrong can't hide them.
+        if (Plugin.DataManager.GetExcelSheet<InclusionShop>().GetRowOrDefault(handler) is { } inclusion)
+        {
+            var series = Plugin.DataManager.GetSubrowExcelSheet<InclusionShopSeries>();
+            foreach (var category in inclusion.Category)
+            {
+                if (category.RowId == 0 || Plugin.DataManager.GetExcelSheet<InclusionShopCategory>().GetRowOrDefault(category.RowId) is not { } row
+                    || series.GetRowOrDefault(row.InclusionShopSeries.RowId) is not { } lines)
+                {
+                    continue;
+                }
+
+                foreach (var line in lines)
+                {
+                    if (line.SpecialShop.RowId != 0)
+                    {
+                        Resolve(line.SpecialShop.RowId, npc, shopNpcs, depth + 1);
+                    }
+                }
+            }
+
+            return;
+        }
+
+        if (handler >> 16 != SpecialShopKind && Plugin.DataManager.GetExcelSheet<FateShop>().GetRowOrDefault(handler) is { } fate)
+        {
+            foreach (var shop in fate.SpecialShop)
+            {
+                if (shop.RowId != 0)
+                {
+                    Resolve(shop.RowId, npc, shopNpcs, depth + 1);
+                }
+            }
+
+            return;
+        }
+
         switch (handler >> 16)
         {
             case GilShopKind:
