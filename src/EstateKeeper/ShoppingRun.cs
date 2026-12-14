@@ -431,7 +431,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             if (!Running)
             {
-                return "Run finished";
+                return CutOff ? "Run cut off" : "Run finished";
             }
 
             if (step == Step.Deposit)
