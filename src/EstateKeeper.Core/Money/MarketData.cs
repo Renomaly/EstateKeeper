@@ -14,7 +14,15 @@ public sealed record MarketListing(string World, int Quantity, long Unit, bool H
     public const double BuyerTax = 0.05;
 
     /// <summary>Gets what buying the whole stack costs, tax included.</summary>
-    public long Cost => (Unit * Quantity) + (Tax > 0 ? Tax : (long)Math.Ceiling(Unit * Quantity * BuyerTax));
+    public long Cost => (Unit * Quantity) + (Tax > 0 ? Tax : TaxOn(Unit * Quantity));
+
+    /// <summary>
+    /// Gets the buyer's tax on a purchase: 5%, rounded down, as the game does (Renomaly's shopcheck 2026-12-14:
+    /// 3 at 9 gil paid 1 tax, 1 at 3,198 paid 159).
+    /// </summary>
+    /// <param name="goods">The purchase before tax.</param>
+    /// <returns>The tax.</returns>
+    public static long TaxOn(long goods) => Math.Max(0, goods) * 5 / 100;
 }
 
 /// <summary>How complete the listings Universalis returned are.</summary>

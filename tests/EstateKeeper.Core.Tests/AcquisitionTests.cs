@@ -162,7 +162,7 @@ public class AcquisitionTests
 
         var mix = Acquisition.PlanItem(Bed, "Bed", Need(3), shop, Book(L(1, 50)), Options(), Now);
         Assert.Equal([SourceKind.Market, SourceKind.Merchant], mix.Lines.Select(l => l.Kind));
-        Assert.Equal(53 + 220, mix.Cost);
+        Assert.Equal(52 + 220, mix.Cost);
     }
 
     [Fact]
