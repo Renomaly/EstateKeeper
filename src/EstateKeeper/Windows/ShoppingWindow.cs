@@ -31,7 +31,7 @@ internal sealed class ShoppingWindow : Window
         TitleBarButtons.Add(new TitleBarButton
         {
             Icon = FontAwesomeIcon.WindowRestore,
-            IconOffset = new Vector2(2, 1),
+            IconOffset = new Vector2(-4, 1), // Leaves a clear gap before the close button (Renomaly, 2026-12-14).
             Click = _ => plugin.ToggleMainWindow(),
             ShowTooltip = () => ImGui.SetTooltip(plugin.MainWindowOpen ? "Hide the main EstateKeeper window" : "Show the main EstateKeeper window"),
         });
