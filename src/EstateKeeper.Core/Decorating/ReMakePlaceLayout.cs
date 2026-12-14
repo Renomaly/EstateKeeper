@@ -9,6 +9,11 @@ namespace EstateKeeper.Core.Decorating;
 /// <param name="Count">How many the layout uses.</param>
 public sealed record LayoutItem(uint ItemId, string Name, bool Outdoor, int Count);
 
+/// <summary>A dye colour a layout uses, with how many pieces are dyed it (one dye each).</summary>
+/// <param name="Rgb">The colour as 0xRRGGBB, matching the game's Stain colour.</param>
+/// <param name="Count">How many pieces use it.</param>
+public sealed record LayoutDye(uint Rgb, int Count);
+
 /// <summary>
 /// Reads a Re:MakePlace layout file (JSON) into a shopping list. Furniture lists (indoor and outdoor) and
 /// items attached to other furniture are counted; fixtures (walls, floors, lighting) are left out unless asked.
@@ -86,6 +91,78 @@ public static class ReMakePlaceLayout
         }
     }
 
+    /// <summary>
+    /// Counts the dyes a layout uses. Each dyed piece has <c>"properties": { "color": "RRGGBBAA" }</c> (Re:MakePlace file
+    /// from Renomaly, 2026-12-14) and takes one dye. Undyed pieces have no colour or an empty one.
+    /// </summary>
+    /// <param name="json">The file's text.</param>
+    /// <returns>Each colour once, with how many pieces use it, most used first.</returns>
+    /// <exception cref="FormatException">The text isn't valid JSON.</exception>
+    public static IReadOnlyList<LayoutDye> Dyes(string json)
+    {
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        }
+        catch (JsonException e)
+        {
+            throw new FormatException("This file isn't a Re:MakePlace layout (it isn't valid JSON).", e);
+        }
+
+        using (doc)
+        {
+            var counts = new Dictionary<uint, int>();
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var property in doc.RootElement.EnumerateObject())
+                {
+                    if (property.Value.ValueKind == JsonValueKind.Array && property.Name.Contains("Furniture", StringComparison.OrdinalIgnoreCase))
+                    {
+                        foreach (var entry in property.Value.EnumerateArray())
+                        {
+                            AddDye(entry, counts, 0);
+                        }
+                    }
+                }
+            }
+
+            return counts.Select(kv => new LayoutDye(kv.Key, kv.Value)).OrderByDescending(d => d.Count).ThenBy(d => d.Rgb).ToList();
+        }
+    }
+
+    /// <summary>Reads a Re:MakePlace colour such as "6A4B3700" (RGBA) as 0xRRGGBB.</summary>
+    /// <param name="text">The colour.</param>
+    /// <returns>The colour, or null when empty or not a colour.</returns>
+    public static uint? Colour(string? text) =>
+        text is { Length: >= 6 } && uint.TryParse(text.AsSpan(0, 6), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var rgb) ? rgb : null;
+
+    private static void AddDye(JsonElement entry, Dictionary<uint, int> counts, int depth)
+    {
+        if (entry.ValueKind != JsonValueKind.Object || depth > 8)
+        {
+            return;
+        }
+
+        if (entry.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object
+            && properties.TryGetProperty("color", out var color) && color.ValueKind == JsonValueKind.String
+            && Colour(color.GetString()) is { } rgb)
+        {
+            counts[rgb] = counts.GetValueOrDefault(rgb) + 1;
+        }
+
+        foreach (var field in entry.EnumerateObject())
+        {
+            if (field.Value.ValueKind == JsonValueKind.Array && field.Name.Contains("attach", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var child in field.Value.EnumerateArray())
+                {
+                    AddDye(child, counts, depth + 1);
+                }
+            }
+        }
+    }
+
     private static void Add(JsonElement entry, bool outdoor, Dictionary<(uint, string, bool), int> counts, int depth)
     {
         if (entry.ValueKind != JsonValueKind.Object || depth > 8)
@@ -118,6 +195,14 @@ public static class ReMakePlaceLayout
         {
             var key = (id, name, outdoor);
             counts[key] = counts.GetValueOrDefault(key) + 1;
+        }
+
+        // A picture frame's painting is its own item: "properties": { "material": { "name", "itemId" } } (Re:MakePlace
+        // file from Renomaly, 2026-12-14).
+        if (entry.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object
+            && properties.TryGetProperty("material", out var material) && material.ValueKind == JsonValueKind.Object)
+        {
+            Add(material, outdoor, counts, depth + 1);
         }
 
         // Items set on top of or hung from this one.

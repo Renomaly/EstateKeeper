@@ -17,7 +17,22 @@ internal sealed class FurnitureCatalog
         var outdoor = Plugin.DataManager.GetExcelSheet<HousingYardObject>()
             .Where(f => f.Item.RowId != 0 && f.Item.IsValid)
             .Select(f => new Furnishing(f.Item.RowId, f.Item.Value.Name.ToString(), f.Item.Value.Icon, true, f.Item.Value.ItemSearchCategory.RowId != 0));
-        all = indoor.Concat(outdoor)
+        // Paintings (ItemUICategory 95) hang in picture frames and dyes colour furnishings: Re:MakePlace layouts list
+        // both, so the catalog knows them too (Renomaly's layout file, 2026-12-14).
+        var items = Plugin.DataManager.GetExcelSheet<Item>();
+        var paintings = items
+            .Where(i => i.ItemUICategory.RowId == PaintingCategory)
+            .Select(i => new Furnishing(i.RowId, i.Name.ToString(), i.Icon, false, i.ItemSearchCategory.RowId != 0));
+        var dyeIds = Plugin.DataManager.GetExcelSheet<Stain>()
+            .SelectMany(s => s.Item)
+            .Where(r => r.RowId != 0 && r.IsValid)
+            .Select(r => r.RowId)
+            .ToHashSet();
+        var dyes = dyeIds
+            .Select(id => items.GetRowOrDefault(id))
+            .Where(i => i is not null)
+            .Select(i => new Furnishing(i!.Value.RowId, i.Value.Name.ToString(), i.Value.Icon, false, i.Value.ItemSearchCategory.RowId != 0));
+        all = indoor.Concat(outdoor).Concat(paintings).Concat(dyes)
             .Where(f => f.Name.Length > 0)
             .DistinctBy(f => f.ItemId)
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
@@ -29,6 +44,8 @@ internal sealed class FurnitureCatalog
             byName.TryAdd(f.Name, f);
         }
     }
+
+    private const uint PaintingCategory = 95;
 
     public int Count => all.Count;
 
