@@ -107,7 +107,7 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window, \"/estate shop\" to show the shopping run window, \"/estate shopcheck\" to log what the shopping run reads from the game (testing), \"/estate pricecheck\" to count how fresh Universalis prices are (testing).",
+            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window, \"/estate shop\" to show the shopping run window, \"/estate shopcheck\" to log what the shopping run reads from the game (testing), \"/estate pricecheck\" to count how fresh Universalis prices are (testing), \"/estate routecheck\" to compare shopping strategies for the open project (testing).",
         });
 
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
@@ -473,6 +473,10 @@ public sealed class Plugin : IDalamudPlugin
         {
             PriceCheck();
         }
+        else if (arg.Equals("routecheck", StringComparison.OrdinalIgnoreCase))
+        {
+            RouteCheck();
+        }
         else if (arg.Equals("timers", StringComparison.OrdinalIgnoreCase))
         {
             var text = estates.DescribeGameTimers();
@@ -615,6 +619,109 @@ public sealed class Plugin : IDalamudPlugin
         var live = $"[pricecheck] {prices.Live.Describe()}";
         Log.Information(live);
         ChatGui.Print(live, "EstateKeeper");
+    }
+
+    /// <summary>
+    /// "/estate routecheck" (plan Phase 3): plans the open project's market purchases with the three strategies and
+    /// prints each one's total, worlds, transfers and savings, so the planner can be checked in game before it gets a
+    /// screen in Phase 4. Reads only; buys and changes nothing. Planning runs off the game's thread.
+    /// </summary>
+    private void RouteCheck()
+    {
+        var projectId = mainWindow.OpenDecorProject;
+        var projectName = projectId is { } pid ? Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid)?.Name ?? "project" : "Unsorted wishlist";
+        var items = Core.Decorating.DecorProjects.ItemsOf(Store.Data.Wishlist, projectId, Store.Data.DecorProjects).Where(w => w.ItemId != 0).ToList();
+        var me = ObjectTable.LocalPlayer;
+        var home = me is not null && me.HomeWorld.IsValid ? me.HomeWorld.Value.Name.ToString() : string.Empty;
+        var current = me is not null && me.CurrentWorld.IsValid ? me.CurrentWorld.Value.Name.ToString() : home;
+        if (home.Length == 0 || Worlds.RegionOf(home) is not { } region)
+        {
+            ChatGui.Print("Log in first, so EstateKeeper knows your home world.", "EstateKeeper");
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var book = prices.Book;
+        var needs = new List<Core.Decorating.RouteNeed>();
+        var noListings = 0;
+        foreach (var group in items.GroupBy(w => w.ItemId))
+        {
+            // What the acquisition plan sends to the market board; owned pieces and merchant purchases are left out.
+            var quantity = group.Sum(w => Plans.Line(w).Lines.Where(l => l.Kind == Core.Decorating.SourceKind.Market).Sum(l => l.Quantity)
+                + (Plans.Line(w).Unresolved is { Reason: Core.Decorating.UnresolvedReason.Unpriced } gap && Furniture.IsMarketable(w.ItemId) ? gap.Quantity : 0));
+            if (quantity <= 0)
+            {
+                continue;
+            }
+
+            if (book.Market(group.Key, region) is not { } market)
+            {
+                noListings++;
+                continue;
+            }
+
+            var usable = market.Listings.Where(l => Core.Money.FreshnessRules.Actionable(book.Rules.Of(market.UploadOf(l.World), now))).ToList();
+            var homeFresh = book.Rules.Of(market.UploadOf(home), now) is Core.Money.PriceFreshness.Fresh or Core.Money.PriceFreshness.Warning;
+            needs.Add(new Core.Decorating.RouteNeed(group.Key, ItemSources.Name(group.Key), quantity, usable, homeFresh));
+        }
+
+        if (needs.Count == 0)
+        {
+            ChatGui.Print($"Nothing to plan for {projectName}. Open a project in Decorate and press \"Cheapest in\" first, so the listings are loaded.", "EstateKeeper");
+            return;
+        }
+
+        var config = Configuration;
+        var options = new Core.Decorating.RouteOptions
+        {
+            CurrentWorld = current,
+            HomeWorld = home,
+            DataCentreOf = Worlds.DataCenterOf,
+            MaxExcess = Math.Max(0, config.ShoppingMaxExcess),
+            ReturnHome = config.ShoppingReturnHome,
+        };
+        var pieces = needs.Sum(n => n.Quantity);
+        ChatGui.Print($"Planning {needs.Count} items ({pieces} pieces) for {projectName}…", "EstateKeeper");
+        _ = Task.Run(() =>
+        {
+            var comparison = Core.Decorating.StrategyComparison.Compare(needs, options);
+            var lines = new List<string>
+            {
+                $"[routecheck] {projectName}: {needs.Count} items, {pieces} pieces, from {current} (home {home}), thresholds {options.WorldThreshold:N0} a world and {options.TransferThreshold:N0} a transfer"
+                    + (noListings > 0 ? $", {noListings} items skipped with no listings loaded" : string.Empty),
+            };
+            foreach (var result in comparison.Results)
+            {
+                var plan = result.Plan;
+                if (result.CoverageNote is { } note)
+                {
+                    lines.Add($"[routecheck] {note}");
+                }
+
+                lines.Add($"[routecheck] {Core.Decorating.StrategyResult.Label(plan.Strategy)}: {plan.Cost:N0} gil, {plan.Worlds} world{(plan.Worlds == 1 ? string.Empty : "s")}, "
+                    + $"{plan.Transfers} transfer{(plan.Transfers == 1 ? string.Empty : "s")}, {plan.Covered} bought, {plan.Missing} missing. {result.SavingsText(comparison.Items)}");
+                lines.Add($"[routecheck]   route: {(plan.Stops.Count == 0 ? "none" : string.Join(" > ", plan.Stops.Select(s => $"{s.World} ({s.Lines.Count} items, {s.Cost:N0})")))}");
+            }
+
+            lines.Add($"[routecheck] home world only ({home}): {comparison.Home.Cost:N0} gil, {comparison.Home.Covered} bought, {comparison.Home.Missing} missing");
+            return lines;
+        }).ContinueWith(
+            done => Framework.RunOnFrameworkThread(() =>
+            {
+                if (done.IsFaulted)
+                {
+                    Log.Warning(done.Exception, "[routecheck] failed");
+                    ChatGui.PrintError("The route check failed. The reason is in /xllog.", "EstateKeeper");
+                    return;
+                }
+
+                foreach (var line in done.Result)
+                {
+                    Log.Information(line);
+                    ChatGui.Print(line, "EstateKeeper");
+                }
+            }),
+            TaskScheduler.Default);
     }
 
     private void OnFrameworkUpdate(IFramework framework)

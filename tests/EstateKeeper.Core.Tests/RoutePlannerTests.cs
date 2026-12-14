@@ -1,0 +1,272 @@
+using System.Diagnostics;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Money;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace EstateKeeper.Core.Tests;
+
+public class RoutePlannerTests(ITestOutputHelper output)
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 14, 0, 0, 0, TimeSpan.Zero);
+
+    // Worlds are named <data centre letter><number>: A1 and A2 share data centre A.
+    private static string Centre(string world) => world.Length > 0 ? world[..1] : string.Empty;
+
+    private static MarketListing L(string world, int quantity, long unit) => new(world, quantity, unit, false, 0, Now);
+
+    private static RouteOptions Options(string current = "A1", long world = 20_000, long transfer = 100_000) => new()
+    {
+        CurrentWorld = current,
+        HomeWorld = "A1",
+        DataCentreOf = Centre,
+        WorldThreshold = world,
+        TransferThreshold = transfer,
+    };
+
+    private static RouteNeed Need(uint id, int quantity, params MarketListing[] listings) => new(id, $"Item {id}", quantity, listings, true);
+
+    [Fact]
+    public void BalancedStaysHomeWhenTravelSavesLessThanTheThreshold()
+    {
+        var needs = new[] { Need(1, 1, L("A1", 1, 50_000), L("A2", 1, 40_000)) };
+        var plan = RoutePlanner.Plan(needs, RouteStrategy.Balanced, Options());
+        Assert.Equal(["A1"], plan.Stops.Select(s => s.World));
+
+        var savings = RoutePlanner.Plan(needs, RouteStrategy.MaximumSavings, Options());
+        Assert.Equal(["A2"], savings.Stops.Select(s => s.World));
+    }
+
+    [Fact]
+    public void BalancedTravelsWhenTheSavingReachesTheThreshold()
+    {
+        var needs = new[] { Need(1, 1, L("A1", 1, 100_000), L("A2", 1, 60_000)) };
+        var plan = RoutePlanner.Plan(needs, RouteStrategy.Balanced, Options());
+        Assert.Equal(["A2"], plan.Stops.Select(s => s.World));
+    }
+
+    [Fact]
+    public void ATransferNeedsTheBiggerThreshold()
+    {
+        var needs = new[] { Need(1, 1, L("A1", 1, 200_000), L("B1", 1, 150_000)) };
+        Assert.Equal(["A1"], RoutePlanner.Plan(needs, RouteStrategy.Balanced, Options()).Stops.Select(s => s.World));
+
+        needs = [Need(1, 1, L("A1", 1, 300_000), L("B1", 1, 150_000))];
+        var plan = RoutePlanner.Plan(needs, RouteStrategy.Balanced, Options());
+        Assert.Equal(["B1"], plan.Stops.Select(s => s.World));
+        Assert.Equal(1, plan.Transfers);
+    }
+
+    [Fact]
+    public void CoverageComesBeforeThresholds()
+    {
+        // Only another data centre sells item 2: every strategy still goes, however little it costs.
+        var needs = new[] { Need(1, 1, L("A1", 1, 500)), Need(2, 1, L("B1", 1, 100)) };
+        foreach (var strategy in Enum.GetValues<RouteStrategy>())
+        {
+            var plan = RoutePlanner.Plan(needs, strategy, Options());
+            Assert.Equal(2, plan.Covered);
+            Assert.Equal(0, plan.Missing);
+            Assert.Equal(["A1", "B1"], plan.Stops.Select(s => s.World));
+        }
+    }
+
+    [Fact]
+    public void ConsolidationMovesPurchasesOntoStopsAlreadyVisited()
+    {
+        // A2 is worth the trip for item 1. Item 2 is a little cheaper on A3, but A2 sells it too: one stop.
+        var needs = new[]
+        {
+            Need(1, 1, L("A1", 1, 200_000), L("A2", 1, 100_000)),
+            Need(2, 1, L("A2", 1, 5_000), L("A3", 1, 4_000)),
+        };
+        var plan = RoutePlanner.Plan(needs, RouteStrategy.Balanced, Options());
+        Assert.Equal(["A2"], plan.Stops.Select(s => s.World));
+        Assert.Equal(2, plan.Covered);
+    }
+
+    [Fact]
+    public void ConsolidationNeverDropsAPurchase()
+    {
+        var needs = new[] { Need(1, 1, L("A1", 1, 10)), Need(2, 1, L("A2", 1, 10)), Need(3, 1, L("B1", 1, 10)) };
+        foreach (var strategy in Enum.GetValues<RouteStrategy>())
+        {
+            Assert.Equal(3, RoutePlanner.Plan(needs, strategy, Options()).Covered);
+        }
+    }
+
+    [Fact]
+    public void ItineraryStartsHereThenSameDataCentreThenOthers()
+    {
+        var needs = new[]
+        {
+            Need(1, 1, L("C1", 1, 10)), Need(2, 1, L("A2", 1, 10)), Need(3, 1, L("B2", 1, 10)),
+            Need(4, 1, L("A1", 1, 10)), Need(5, 1, L("B1", 1, 10)),
+        };
+        var plan = RoutePlanner.Plan(needs, RouteStrategy.MaximumSavings, Options());
+        Assert.Equal(["A1", "A2", "B1", "B2", "C1"], plan.Stops.Select(s => s.World));
+        Assert.Equal(2, plan.Transfers);
+    }
+
+    [Fact]
+    public void ScopeAndExclusionsLimitWorlds()
+    {
+        var needs = new[] { Need(1, 1, L("A1", 1, 900_000), L("A2", 1, 100), L("B1", 1, 50)) };
+        var options = Options();
+        options.AllowedWorlds = new HashSet<string> { "A1", "A2" };
+        Assert.Equal(["A2"], RoutePlanner.Plan(needs, RouteStrategy.MaximumSavings, options).Stops.Select(s => s.World));
+        options.ExcludedWorlds = new HashSet<string> { "A2" };
+        Assert.Equal(["A1"], RoutePlanner.Plan(needs, RouteStrategy.MaximumSavings, options).Stops.Select(s => s.World));
+    }
+
+    [Fact]
+    public void WhatNothingSellsIsAGapNotAZero()
+    {
+        var needs = new[] { Need(1, 3, L("A1", 2, 100)), Need(2, 1) };
+        var plan = RoutePlanner.Plan(needs, RouteStrategy.Balanced, Options());
+        Assert.Equal(2, plan.Covered);
+        Assert.Equal(2, plan.Missing);
+        Assert.Null(plan.CostOf(1));
+        Assert.Equal([1u, 2u], plan.Gaps.Select(g => g.ItemId));
+    }
+
+    [Fact]
+    public void FastestTakesFewerTransfersEvenWhenItCostsMore()
+    {
+        var needs = new[]
+        {
+            Need(1, 1, L("A2", 1, 900_000), L("B1", 1, 100)),
+            Need(2, 1, L("A2", 1, 900_000), L("C1", 1, 100)),
+        };
+        var fastest = RoutePlanner.Plan(needs, RouteStrategy.Fastest, Options());
+        Assert.Equal(["A2"], fastest.Stops.Select(s => s.World));
+        Assert.Equal(0, fastest.Transfers);
+        Assert.Equal(2, RoutePlanner.Plan(needs, RouteStrategy.MaximumSavings, Options()).Transfers);
+    }
+
+    [Fact]
+    public void SavingsOnlyCountItemsWithReliableHomeData()
+    {
+        var needs = new[]
+        {
+            new RouteNeed(1, "Chair", 1, [L("A1", 1, 1_000), L("A2", 1, 400)], HomeReliable: true),
+            new RouteNeed(2, "Table", 1, [L("A1", 1, 9_000), L("A2", 1, 100)], HomeReliable: false),
+        };
+        var comparison = StrategyComparison.Compare(needs, Options());
+        var best = comparison.Of(RouteStrategy.MaximumSavings);
+        Assert.Equal(1, best.SavingsItems);
+        Assert.Equal(1_050 - 420, best.Savings);
+        Assert.Equal("630 gil saved on 1 of 2 items", best.SavingsText(comparison.Items));
+
+        var none = StrategyComparison.Compare([needs[1]], Options());
+        Assert.Null(none.Of(RouteStrategy.Balanced).Savings);
+        Assert.Equal("Not enough price data", none.Of(RouteStrategy.Balanced).SavingsText(none.Items));
+    }
+
+    [Fact]
+    public void NoSavingWhenHomeDoesntSellIt()
+    {
+        var needs = new[] { Need(1, 1, L("A2", 1, 400)) };
+        var result = StrategyComparison.Compare(needs, Options()).Of(RouteStrategy.Balanced);
+        Assert.Null(result.Savings);
+        Assert.Null(result.CoverageNote);
+    }
+
+    [Fact]
+    public void TheInvariantsHoldOnRandomMarkets()
+    {
+        var random = new Random(20261214);
+        var worstGap = 0.0;
+        long gapSum = 0;
+        var cases = 0;
+        for (var round = 0; round < 300; round++)
+        {
+            var worlds = new[] { "A1", "A2", "A3", "B1", "B2", "C1" }.Take(random.Next(2, 7)).ToArray();
+            var needs = Enumerable.Range(1, random.Next(1, 9)).Select(id =>
+            {
+                var listings = Enumerable.Range(0, random.Next(0, 7))
+                    .Select(_ => L(worlds[random.Next(worlds.Length)], random.Next(1, 4), random.Next(1, 30) * 5_000L))
+                    .ToArray();
+                return Need((uint)id, random.Next(1, 4), listings);
+            }).ToArray();
+            var options = Options(worlds[random.Next(worlds.Length)], random.Next(0, 4) * 10_000, random.Next(0, 4) * 50_000);
+            options.MaxExcess = random.Next(0, 2);
+
+            var savings = RoutePlanner.Plan(needs, RouteStrategy.MaximumSavings, options);
+            var balanced = RoutePlanner.Plan(needs, RouteStrategy.Balanced, options);
+            var fastest = RoutePlanner.Plan(needs, RouteStrategy.Fastest, options);
+
+            // Coverage first: all three buy the same number of pieces.
+            Assert.Equal(savings.Covered, balanced.Covered);
+            Assert.Equal(savings.Covered, fastest.Covered);
+
+            // Maximum Savings never costs more than the other two.
+            Assert.True(savings.Cost <= balanced.Cost, $"round {round}: savings {savings.Cost} > balanced {balanced.Cost}");
+            Assert.True(savings.Cost <= fastest.Cost, $"round {round}: savings {savings.Cost} > fastest {fastest.Cost}");
+
+            // Fastest never travels more than Balanced: transfers first, then worlds.
+            Assert.True(
+                (fastest.Transfers, fastest.Worlds).CompareTo((balanced.Transfers, balanced.Worlds)) <= 0,
+                $"round {round}: fastest {fastest.Transfers}/{fastest.Worlds} vs balanced {balanced.Transfers}/{balanced.Worlds}");
+
+            // Balanced keeps no stop that saves less than its threshold: dropping any stop loses pieces or costs at least that much.
+            foreach (var stop in balanced.Stops.Where(s => s.World != options.CurrentWorld))
+            {
+                var without = Options(options.CurrentWorld, options.WorldThreshold, options.TransferThreshold);
+                without.MaxExcess = options.MaxExcess;
+                without.AllowedWorlds = balanced.Stops.Select(s => s.World).Where(w => w != stop.World).ToHashSet();
+                var rest = RoutePlanner.Plan(needs, RouteStrategy.MaximumSavings, without);
+                var threshold = balanced.Stops.Any(s => s.World != stop.World && s.DataCentre == stop.DataCentre) || stop.DataCentre == Centre(options.CurrentWorld)
+                    ? options.WorldThreshold
+                    : options.TransferThreshold;
+                Assert.True(
+                    rest.Covered < balanced.Covered || rest.Cost - balanced.Cost >= threshold,
+                    $"round {round}: {stop.World} saves {rest.Cost - balanced.Cost}, under {threshold}");
+            }
+
+            // The heuristic against trying every set of worlds: recorded, not required to be zero.
+            var exact = RoutePlanner.Exhaustive(needs, RouteStrategy.Balanced, options)!;
+            Assert.Equal(exact.Covered, balanced.Covered);
+            long Weighted(RoutePlan plan) => plan.Cost
+                + (plan.Stops.Count(s => s.World != options.CurrentWorld) - plan.Transfers) * options.WorldThreshold
+                + (plan.Transfers * options.TransferThreshold);
+            var gap = Weighted(balanced) - Weighted(exact);
+            if (Weighted(exact) > 0)
+            {
+                worstGap = Math.Max(worstGap, (double)gap / Weighted(exact));
+            }
+
+            gapSum += Math.Max(0, gap);
+            cases++;
+        }
+
+        output.WriteLine($"Balanced against exhaustive search on {cases} cases of up to 6 worlds: worst gap {worstGap:P1}, average {gapSum / cases:N0} gil");
+    }
+
+    [Fact]
+    public void PlansARegionSizedCaseQuickly()
+    {
+        var random = new Random(7);
+        var worlds = "ABCD".SelectMany(dc => Enumerable.Range(1, 8).Select(n => $"{dc}{n}")).ToArray();
+        var needs = Enumerable.Range(1, 150).Select(id => Need(
+            (uint)id,
+            random.Next(1, 9),
+            Enumerable.Range(0, 60).Select(_ => L(worlds[random.Next(worlds.Length)], random.Next(1, 5), random.Next(1, 400) * 500L)).ToArray())).ToArray();
+        var watch = Stopwatch.StartNew();
+        var comparison = StrategyComparison.Compare(needs, Options());
+        watch.Stop();
+        output.WriteLine($"150 items, 32 worlds, 60 listings each: three strategies planned in {watch.ElapsedMilliseconds} ms");
+        Assert.Equal(3, comparison.Results.Count);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
+    public void NothingInAPlanIsADuration()
+    {
+        foreach (var type in new[] { typeof(RoutePlan), typeof(RouteStop), typeof(RouteLine), typeof(StrategyResult), typeof(StrategyComparison) })
+        {
+            Assert.DoesNotContain(type.GetProperties(), p => p.PropertyType == typeof(TimeSpan) || p.PropertyType == typeof(TimeSpan?)
+                || p.Name.Contains("Minute", StringComparison.Ordinal) || p.Name.Contains("Duration", StringComparison.Ordinal));
+        }
+    }
+}
