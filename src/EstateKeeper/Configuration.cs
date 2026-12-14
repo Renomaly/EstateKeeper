@@ -211,6 +211,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the view a Decorate project opens on: 0 Furnishings, 1 Shopping Planner, 2 Crafting.</summary>
     public int DecorProjectView { get; set; }
 
+    /// <summary>Gets or sets the Decorate project that was open last, so the tab opens on it again. Empty = the unsorted wishlist.</summary>
+    public Guid DecorLastProject { get; set; }
+
     /// <summary>Gets or sets the market data age, in hours, that gets a warning (default 1).</summary>
     public double PriceWarnHours { get; set; } = 1;
 
