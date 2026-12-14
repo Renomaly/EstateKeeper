@@ -728,7 +728,7 @@ internal sealed unsafe partial class ShoppingRun
             : $"Shopping run finished: bought {bought} of {wanted} pieces for {spent:N0} gil. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
         if (HandedToRetainers > 0)
         {
-            Plugin.ChatGui.Print($"{HandedToRetainers} of those piece{(HandedToRetainers == 1 ? " is" : "s are")} with your retainers.", "EstateKeeper");
+            Plugin.ChatGui.Print($"{HandedToRetainers} of those pieces {(HandedToRetainers == 1 ? "is" : "are")} with your retainers.", "EstateKeeper");
         }
 
         Finished?.Invoke();
