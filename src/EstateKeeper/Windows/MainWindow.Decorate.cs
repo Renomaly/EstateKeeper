@@ -88,7 +88,7 @@ internal sealed partial class MainWindow
             rows.Add((UnsortedProject, "Unsorted wishlist", $"{loose.Count} items for this goal", null, loose));
         }
 
-        var total = rows.Sum(r => DecorProjects.Progress(r.Items, owned, plugin.WishCost).GilLeft);
+        var total = rows.Sum(r => DecorProjects.Progress(r.Items, plugin.Plans.Have, plugin.WishCost).GilLeft);
         Widgets.Eyebrow($"Projects for this goal · {Gil.Short(total)} gil left");
         const string open = "Open Decorate →";
         Widgets.SameLineRight(ImGui.CalcTextSize(open).X);
@@ -108,7 +108,7 @@ internal sealed partial class MainWindow
 
         foreach (var row in rows)
         {
-            var progress = DecorProjects.Progress(row.Items, owned, plugin.WishCost);
+            var progress = DecorProjects.Progress(row.Items, plugin.Plans.Have, plugin.WishCost);
             var subtitle = row.Project is { } p ? ProjectSubtitle(p, progress) : row.Subtitle;
             using (ImRaii.Group())
             {
@@ -189,7 +189,7 @@ internal sealed partial class MainWindow
                 foreach (var project in data.DecorProjects.OrderBy(p => p.CreatedAt))
                 {
                     var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects);
-                    DrawProjectRow(project.Id, project.Name, ProjectSubtitle(project, DecorProjects.Progress(items, owned, plugin.WishCost)), DecorProjects.Progress(items, owned, plugin.WishCost));
+                    DrawProjectRow(project.Id, project.Name, ProjectSubtitle(project, DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost)), DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost));
                     if (ImGui.BeginPopupContextItem($"##project-context-{project.Id}"))
                     {
                         if (ImGui.Selectable("Delete project"))
@@ -202,7 +202,7 @@ internal sealed partial class MainWindow
                 }
 
                 var unsorted = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).ToList();
-                var unsortedProgress = DecorProjects.Progress(unsorted, owned, plugin.WishCost);
+                var unsortedProgress = DecorProjects.Progress(unsorted, plugin.Plans.Have, plugin.WishCost);
                 DrawProjectRow(UnsortedProject, "Unsorted wishlist", $"{unsorted.Count} items", unsortedProgress);
 
                 ImGuiHelpers.ScaledDummy(4f);
@@ -392,7 +392,7 @@ internal sealed partial class MainWindow
     {
         var data = plugin.Store.Data;
         var items = DecorProjects.ItemsOf(data.Wishlist, project?.Id, data.DecorProjects).ToList();
-        var progress = DecorProjects.Progress(items, owned, plugin.WishCost);
+        var progress = DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost);
 
         // Header: name, where it came from, its goal and progress, then the actions on the right.
         using (plugin.Fonts.Stat.Push())
@@ -457,6 +457,7 @@ internal sealed partial class MainWindow
     {
         var run = plugin.Shopping;
         var config = plugin.Configuration;
+        plugin.Prices.Live.Want(items.Select(i => i.ItemId));
         if (shoppingRoute is null || shoppingRouteFor != project?.Id || Environment.TickCount64 >= shoppingRouteAt)
         {
             shoppingRoute = run.Plan(items, owned);
@@ -1094,11 +1095,7 @@ internal sealed partial class MainWindow
     private static readonly string[] DecorSortNames = ["Name", "Price", "Cost to finish"];
 
     /// <summary>Gets what's left to spend on an item: market price, else merchant price, times how many are still needed; null with no gil price.</summary>
-    private long? CostToFinish(WishlistItem item, int left)
-    {
-        var price = item.EstimatedPrice > 0 ? item.EstimatedPrice : item.ItemId != 0 ? plugin.Sources.GilPrice(item.ItemId) ?? 0 : 0;
-        return price > 0 ? price * left : null;
-    }
+    private long? CostToFinish(WishlistItem item, int left) => left > 0 ? plugin.Plans.CostToFinish(item) : null;
 
     /// <summary>Gets an item's group and the group's order (Renomaly approved decorate-group-concept.png, 2026-12-13).</summary>
     private (string Key, string Title, int Order) DecorGroup(WishlistItem item, int left, int groupBy)
@@ -1204,7 +1201,7 @@ internal sealed partial class MainWindow
 
         var rows = items.Select(i =>
         {
-            var left = DecorProjects.Left(i, owned);
+            var left = plugin.Plans.Left(i);
             return (Item: i, Left: left, Cost: CostToFinish(i, left), Group: DecorGroup(i, left, groupBy));
         }).ToList();
         var groups = rows
@@ -1297,8 +1294,8 @@ internal sealed partial class MainWindow
     /// <summary>Draws one project row. Returns true when the player removed it.</summary>
     private bool DrawProjectItem(WishlistItem item, Dictionary<uint, int> owned)
     {
-        var have = DecorProjects.Have(item, owned);
-        var left = DecorProjects.Left(item, owned);
+        var have = plugin.Plans.Have(item);
+        var left = plugin.Plans.Left(item);
         var surplus = DecorProjects.Surplus(item, owned);
         var stocks = plugin.Store.Data.Furnishings;
 
@@ -1664,7 +1661,7 @@ internal sealed partial class MainWindow
 
     private CraftPlan CraftPlanFor(IEnumerable<WishlistItem> items, Dictionary<uint, int> owned)
     {
-        var wanted = items.Where(i => i.ItemId != 0).Select(i => (i.ItemId, DecorProjects.Left(i, owned)));
+        var wanted = items.Where(i => i.ItemId != 0).Select(i => (i.ItemId, plugin.Plans.Left(i)));
         var bags = new Dictionary<uint, int>();
         return CraftingMaterials.Plan(wanted, plugin.Sources.Recipe, id =>
         {

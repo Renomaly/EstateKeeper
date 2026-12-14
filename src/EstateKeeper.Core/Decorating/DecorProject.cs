@@ -121,6 +121,22 @@ public static class DecorProjects
         return new DecorProgress(list.Count, needed, have, gil);
     }
 
+    /// <summary>Gets a project's progress from plan figures (Phase 2: owned pieces counted by the acquisition plan).</summary>
+    /// <param name="items">Its items.</param>
+    /// <param name="have">Pieces counted as owned for an item.</param>
+    /// <param name="cost">What an item still costs.</param>
+    /// <returns>The progress.</returns>
+    public static DecorProgress Progress(IEnumerable<WishlistItem> items, Func<WishlistItem, int> have, Func<WishlistItem, long> cost)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(have);
+        ArgumentNullException.ThrowIfNull(cost);
+        var list = items.ToList();
+        var needed = list.Sum(i => Math.Max(0, i.Quantity));
+        var owned = list.Sum(i => Math.Min(Math.Max(0, i.Quantity), have(i)));
+        return new DecorProgress(list.Count, needed, owned, list.Sum(cost));
+    }
+
     /// <summary>
     /// Keeps every project item's housing goal the same as its project's, so goal budgets count exactly the items of
     /// the projects linked to them: linking, moving to another goal and unlinking (no goal) all reach the items.

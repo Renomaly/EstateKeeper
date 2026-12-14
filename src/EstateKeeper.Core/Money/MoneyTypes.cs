@@ -175,6 +175,9 @@ public sealed class WishlistItem
     /// <summary>Gets or sets when the price came from the market board, or null if typed in.</summary>
     public DateTimeOffset? PriceFetchedAt { get; set; }
 
+    /// <summary>Gets or sets when a player last uploaded the market data the price came from, or null when unknown.</summary>
+    public DateTimeOffset? PriceUploadedAt { get; set; }
+
     /// <summary>Gets or sets the world <see cref="EstimatedPrice"/> came from, or null if typed in.</summary>
     public string? PriceWorld { get; set; }
 

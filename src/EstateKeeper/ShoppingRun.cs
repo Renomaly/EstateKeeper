@@ -223,15 +223,58 @@ internal sealed unsafe class ShoppingRun
     /// </summary>
     public RunPlan Plan(IEnumerable<WishlistItem> items, IReadOnlyDictionary<uint, int> owned)
     {
+        // Phase 2: the run buys what each item's acquisition plan says (merchant, market lines per world), so the
+        // card's total is the same figure as Cost to finish and the project's gil left.
         var sources = plugin.Sources;
         var list = items.ToList();
         var needs = new List<ShoppingNeed>();
+        var marketNeeds = new List<MarketNeed>();
+        var marketCost = new Dictionary<MarketNeed, long>();
+        var unpriced = new List<string>();
+        var notBuyable = new List<NotBuyable>();
+        var stale = false;
         foreach (var item in list)
         {
-            var left = DecorProjects.Left(item, owned);
-            if (item.ItemId != 0 && left > 0 && sources.GilPrice(item.ItemId) is { } price)
+            if (item.ItemId == 0)
             {
-                needs.Add(new ShoppingNeed(item.ItemId, ItemSources.Name(item.ItemId), left, price));
+                continue;
+            }
+
+            var line = plugin.Plans.Line(item);
+            var name = ItemSources.Name(item.ItemId);
+            foreach (var part in line.Lines)
+            {
+                switch (part.Kind)
+                {
+                    case SourceKind.Merchant when sources.GilPrice(item.ItemId) is { } price:
+                        needs.Add(new ShoppingNeed(item.ItemId, name, part.Quantity, price));
+                        break;
+                    case SourceKind.Market when part.Listings.Count > 0:
+                        // The cap applies to the dearest stack the plan picked, so every planned stack is within it.
+                        var need = new MarketNeed(item.ItemId, name, part.Quantity, part.Listings.Max(l => l.Unit), part.Where);
+                        marketNeeds.Add(need);
+                        marketCost[need] = part.Cost ?? 0;
+                        stale |= item.PriceFetchedAt is not { } at || DateTimeOffset.UtcNow - at > TimeSpan.FromHours(1);
+                        break;
+                    case SourceKind.Craft or SourceKind.SpecialCurrency:
+                        notBuyable.Add(new NotBuyable(name, part.Quantity, HowToGet(item.ItemId)));
+                        break;
+                }
+            }
+
+            switch (line.Unresolved)
+            {
+                case null or { Reason: UnresolvedReason.Excluded }:
+                    break;
+                case { Reason: UnresolvedReason.NoSource } u:
+                    notBuyable.Add(new NotBuyable(name, u.Quantity, HowToGet(item.ItemId)));
+                    break;
+                case { } when plugin.Furniture.IsMarketable(item.ItemId):
+                    unpriced.Add(name);
+                    break;
+                case { } u:
+                    notBuyable.Add(new NotBuyable(name, u.Quantity, HowToGet(item.ItemId)));
+                    break;
             }
         }
 
@@ -248,42 +291,8 @@ internal sealed unsafe class ShoppingRun
                 .ThenBy(st => st.Vendor.ShopId)
                 .ToList(),
         };
-        var atMerchants = merchants.Stops.SelectMany(s => s.Items).Select(i => i.ItemId).ToHashSet();
 
         var world = CurrentWorld();
-        var marketNeeds = new List<MarketNeed>();
-        var unpriced = new List<string>();
-        var notBuyable = new List<NotBuyable>();
-        var stale = false;
-        foreach (var item in list)
-        {
-            var left = DecorProjects.Left(item, owned);
-            if (item.ItemId == 0 || left <= 0 || atMerchants.Contains(item.ItemId))
-            {
-                continue;
-            }
-
-            if (!plugin.Furniture.IsMarketable(item.ItemId))
-            {
-                // Merchant items EstateKeeper can't reach are listed under Merchants.Unreachable already.
-                if (sources.GilPrice(item.ItemId) is null)
-                {
-                    notBuyable.Add(new NotBuyable(ItemSources.Name(item.ItemId), left, HowToGet(item.ItemId)));
-                }
-
-                continue;
-            }
-
-            if (item.EstimatedPrice <= 0 || item.PriceWorld is not { Length: > 0 } priceWorld || item.PriceFetchedAt is null)
-            {
-                unpriced.Add(ItemSources.Name(item.ItemId));
-                continue;
-            }
-
-            stale |= DateTimeOffset.UtcNow - item.PriceFetchedAt.Value > TimeSpan.FromHours(1);
-            marketNeeds.Add(new MarketNeed(item.ItemId, ItemSources.Name(item.ItemId), left, item.EstimatedPrice, priceWorld));
-        }
-
         var stops = MarketRun.ByWorld(marketNeeds, world, w => plugin.Worlds.DataCenterOf(w));
         if (!CanChangeWorld)
         {
@@ -294,7 +303,8 @@ internal sealed unsafe class ShoppingRun
             .Where(i => i.ItemId != 0 && i.Elsewhere is { Count: > 0 })
             .GroupBy(i => i.ItemId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<WorldPrice>)g.First().Elsewhere.Where(w => w.Price > 0).OrderBy(w => w.Price).ToList());
-        return new RunPlan(others, merchants, stops, unpriced, stale, marketNeeds.Where(n => !stops.Any(s => s.Items.Contains(n))).ToList(), notBuyable);
+        var planned = stops.SelectMany(s => s.Items).Sum(n => marketCost.GetValueOrDefault(n));
+        return new RunPlan(others, merchants, stops, unpriced, stale, marketNeeds.Where(n => !stops.Any(s => s.Items.Contains(n))).ToList(), notBuyable, planned);
     }
 
     /// <summary>Says how to get an item the run can't buy: special currency, crafting, or nothing known.</summary>
@@ -586,6 +596,11 @@ internal sealed unsafe class ShoppingRun
     /// <summary>Moves the run on. Called every frame; works a few times a second.</summary>
     public void Tick()
     {
+        if (Running)
+        {
+            plugin.Prices.Live.Want(market.SelectMany(m => m.Items).Select(i => i.ItemId));
+        }
+
         var territory = Plugin.ClientState.TerritoryType;
         if (territory != lastTerritory || Busy)
         {
@@ -1858,10 +1873,11 @@ internal sealed unsafe class ShoppingRun
     /// <param name="PricesStale">Whether any market price is over an hour old.</param>
     /// <param name="Unreachable">Market items on worlds EstateKeeper can't travel to (no Lifestream).</param>
     /// <param name="NotBuyable">Items no gil merchant or market board sells, with how to get them instead.</param>
-    internal sealed record RunPlan(IReadOnlyDictionary<uint, IReadOnlyList<WorldPrice>> Alternatives, ShoppingRoute<Merchant> Merchants, IReadOnlyList<MarketStop> Market, IReadOnlyList<string> Unpriced, bool PricesStale, IReadOnlyList<MarketNeed> Unreachable, IReadOnlyList<NotBuyable> NotBuyable)
+    /// <param name="MarketCost">The plan's cost of the market lines, tax included.</param>
+    internal sealed record RunPlan(IReadOnlyDictionary<uint, IReadOnlyList<WorldPrice>> Alternatives, ShoppingRoute<Merchant> Merchants, IReadOnlyList<MarketStop> Market, IReadOnlyList<string> Unpriced, bool PricesStale, IReadOnlyList<MarketNeed> Unreachable, IReadOnlyList<NotBuyable> NotBuyable, long MarketCost)
     {
-        /// <summary>Gets the run's estimate at the prices seen, with the market board tax.</summary>
-        public long Total => SpendGuard.Estimate(Merchants.Total, Market.Sum(m => m.Total));
+        /// <summary>Gets the run's estimate: merchants plus the plan's market lines with tax, the same figure as Cost to finish.</summary>
+        public long Total => Merchants.Total + MarketCost;
 
         /// <summary>Gets the lines for Export list.</summary>
         public IEnumerable<(string Where, string Item, int Quantity, long Price)> ExportLines() =>
