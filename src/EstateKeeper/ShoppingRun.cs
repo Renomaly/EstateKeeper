@@ -132,27 +132,75 @@ internal sealed unsafe class ShoppingRun
     /// </summary>
     public int? Reach(ItemSources.Vendor vendor)
     {
+        // Lower is nearer (Renomaly, 2026-12-14: "go to the nearest available" merchant). Standing in the zone wins;
+        // a housing district next to the city you're in comes next; otherwise the game's teleport fee to the zone's
+        // aetheryte stands in for distance, with a little extra for the aethernet hop or the housing district trip.
         if (vendor.Territory == 0)
         {
             return null;
         }
 
-        if (vendor.Territory == Plugin.ClientState.TerritoryType)
+        var here = Plugin.ClientState.TerritoryType;
+        if (vendor.Territory == here)
         {
             return 0;
         }
 
         if (PaissaMapping.DistrictWithId((int)vendor.Territory) is not null)
         {
-            return LifestreamTravel.IsAvailable ? 1 : null;
+            if (!LifestreamTravel.IsAvailable)
+            {
+                return null;
+            }
+
+            var city = DistrictCity.GetValueOrDefault(vendor.Territory);
+            return city == here ? 1 : 20 + TeleportFee(city) + 5;
         }
 
-        if (mainAetheryte.ContainsKey(vendor.Territory))
+        if (mainAetheryte.TryGetValue(vendor.Territory, out var main))
         {
-            return 2;
+            return 20 + TeleportFee(vendor.Territory, main);
         }
 
-        return shardAetheryte.ContainsKey(vendor.Territory) && LifestreamTravel.IsAvailable ? 3 : null;
+        return shardAetheryte.TryGetValue(vendor.Territory, out var viaShard) && LifestreamTravel.IsAvailable
+            ? 20 + TeleportFee(0, viaShard.Main) + 5
+            : null;
+    }
+
+    // The city next to each housing district: Mist, the Lavender Beds, the Goblet, Shirogane, Empyreum.
+    private static readonly Dictionary<uint, uint> DistrictCity = new()
+    {
+        [339] = 129,
+        [340] = 132,
+        [341] = 130,
+        [641] = 628,
+        [979] = 418,
+    };
+
+    /// <summary>Gets the teleport fee to a territory's aetheryte from the game's teleport list; a high guess when unknown.</summary>
+    private int TeleportFee(uint territory, uint aetheryte = 0)
+    {
+        if (aetheryte == 0 && !mainAetheryte.TryGetValue(territory, out aetheryte))
+        {
+            return 2_000;
+        }
+
+        try
+        {
+            foreach (var entry in Plugin.AetheryteList)
+            {
+                if (entry.AetheryteId == aetheryte)
+                {
+                    return (int)entry.GilCost;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, $"{Tag} teleport list");
+        }
+
+        return 2_000;
     }
 
     /// <summary>Gets the last run's report: what it bought, and what it couldn't and why.</summary>
