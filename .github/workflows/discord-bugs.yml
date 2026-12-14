@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: 'list, reply, tag or stable'
+        description: 'list, reply, tag, tags (rename) or stable'
         required: true
         default: list
         type: choice
-        options: [list, reply, tag, stable]
+        options: [list, reply, tag, tags, stable]
       thread:
         description: 'Post ID (reply and tag)'
         required: false
