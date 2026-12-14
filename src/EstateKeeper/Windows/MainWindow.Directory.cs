@@ -260,17 +260,26 @@ internal sealed partial class MainWindow
         var buttonsY = start.Y + ((twoLines - frame) / 2);
         ImGui.SetCursorScreenPos(new Vector2(start.X + width - actionsWidth, buttonsY));
         var lifestream = LifestreamTravel.IsAvailable;
+        // While EstateKeeper's trip to this house is going, the same button stops it (Renomaly, 2026-12-14).
+        var travelling = lifestream && LifestreamTravel.IsTravellingTo(house.World, house.District, house.Ward, house.Plot);
         using (ImRaii.Disabled(!lifestream))
         {
-            bool travel;
-            using (ImRaii.PushColor(ImGuiCol.Button, Theme.Accent).Push(ImGuiCol.ButtonHovered, Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent))
+            bool clicked;
+            var icon = travelling ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt;
+            var fill = travelling ? Theme.Danger : Theme.Accent;
+            using (ImRaii.PushColor(ImGuiCol.Button, fill).Push(ImGuiCol.ButtonHovered, travelling ? Theme.WithAlpha(Theme.Danger, 0.85f) : Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent))
             {
-                travel = compact
-                    ? Widgets.IconButton($"##dir-travel-{house.Id}", FontAwesomeIcon.MapMarkerAlt)
-                    : ImGuiComponents.IconButtonWithText(FontAwesomeIcon.MapMarkerAlt, $"Travel##dir-travel-{house.Id}");
+                clicked = compact
+                    ? Widgets.IconButton($"##dir-travel-{house.Id}", icon)
+                    : ImGuiComponents.IconButtonWithText(icon, $"{(travelling ? "Stop" : "Travel")}##dir-travel-{house.Id}");
             }
 
-            if (travel && LifestreamTravel.GoTo(house.World, house.District, house.Ward, house.Plot))
+            if (clicked && travelling)
+            {
+                LifestreamTravel.Abort();
+                Plugin.ChatGui.Print("Travel stopped.", "EstateKeeper");
+            }
+            else if (clicked && LifestreamTravel.GoTo(house.World, house.District, house.Ward, house.Plot))
             {
                 Plugin.ChatGui.Print($"Travelling to {house.Name} with Lifestream.", "EstateKeeper");
             }
@@ -278,7 +287,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip(lifestream ? "Travel to the door" : "Install Lifestream to travel in one click.");
+            Widgets.Tooltip(!lifestream ? "Install Lifestream to travel in one click." : travelling ? "Stop travelling" : "Travel to the door");
         }
 
         ImGui.SameLine();
