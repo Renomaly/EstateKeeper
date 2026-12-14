@@ -1492,7 +1492,7 @@ internal sealed unsafe class ShoppingRun
                 return;
             }
 
-            if (!LifestreamTravel.ChangeWorld(stop.World))
+            if (!LifestreamTravel.ChangeWorldVia(stop.World, LifestreamTravel.LimsaGateway))
             {
                 SkipWorld($"Lifestream couldn't go to {stop.World} (busy, or travel there isn't allowed right now).");
             }
@@ -1921,7 +1921,7 @@ internal sealed unsafe class ShoppingRun
         if (!worldStarted && !Busy)
         {
             worldStarted = true;
-            if (!LifestreamTravel.ChangeWorld(homeWorld))
+            if (!LifestreamTravel.ChangeWorldVia(homeWorld, LifestreamTravel.LimsaGateway))
             {
                 Finish($"Shopping run finished, but Lifestream couldn't start the trip home to {homeWorld}.");
             }
