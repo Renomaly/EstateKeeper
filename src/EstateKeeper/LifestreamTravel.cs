@@ -13,6 +13,10 @@ internal static class LifestreamTravel
     /// <summary>Gets a value indicating whether Lifestream is installed and loaded.</summary>
     public static bool IsAvailable => Integrations.IsLoaded(InternalName);
 
+    // The plot EstateKeeper last sent Lifestream to, and when (see IsTravellingTo).
+    private static string? destination;
+    private static long destinationSince;
+
     /// <summary>Gets a value indicating whether Lifestream is already travelling somewhere.</summary>
     public static bool IsBusy
     {
@@ -41,8 +45,10 @@ internal static class LifestreamTravel
 
         try
         {
-            Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand")
-                .InvokeAction(TravelAddress.For(world, district, ward, plot));
+            var address = TravelAddress.For(world, district, ward, plot);
+            Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand").InvokeAction(address);
+            destination = address;
+            destinationSince = Environment.TickCount64;
             return true;
         }
         catch (Exception ex)
@@ -59,6 +65,7 @@ internal static class LifestreamTravel
     /// </summary>
     public static bool GoToWard(string world, ResidentialDistrict district, int ward)
     {
+        destination = null;
         if (!IsAvailable)
         {
             Plugin.ChatGui.PrintError("Teleporting to a ward needs the Lifestream plugin.", "EstateKeeper");
@@ -85,6 +92,7 @@ internal static class LifestreamTravel
     /// </summary>
     public static bool ChangeWorld(string world)
     {
+        destination = null;
         if (!IsAvailable)
         {
             return false;
@@ -111,6 +119,7 @@ internal static class LifestreamTravel
     /// </summary>
     public static bool ChangeWorldVia(string world, int gateway)
     {
+        destination = null;
         if (!IsAvailable || IsBusy)
         {
             return false;
@@ -195,6 +204,7 @@ internal static class LifestreamTravel
     /// </summary>
     public static bool HousingShard(uint housingAethernetRow)
     {
+        destination = null;
         if (!IsAvailable)
         {
             return false;
@@ -217,6 +227,7 @@ internal static class LifestreamTravel
     /// </summary>
     public static bool AethernetTeleport(uint aetheryteRow)
     {
+        destination = null;
         if (!IsAvailable)
         {
             return false;
@@ -234,8 +245,29 @@ internal static class LifestreamTravel
     }
 
     /// <summary>Stops a trip in progress.</summary>
+    /// <summary>
+    /// Gets whether the trip Lifestream is on now is the one EstateKeeper started to this plot, so its Travel button
+    /// can turn into Stop (Renomaly, 2026-12-14). Counts the first few seconds too, before Lifestream reports busy.
+    /// </summary>
+    public static bool IsTravellingTo(string world, ResidentialDistrict district, int ward, int plot)
+    {
+        if (destination is null)
+        {
+            return false;
+        }
+
+        if (Environment.TickCount64 - destinationSince > 4_000 && !IsBusy)
+        {
+            destination = null;
+            return false;
+        }
+
+        return destination == TravelAddress.For(world, district, ward, plot);
+    }
+
     public static void Abort()
     {
+        destination = null;
         try
         {
             Plugin.PluginInterface.GetIpcSubscriber<object>("Lifestream.Abort").InvokeAction();
