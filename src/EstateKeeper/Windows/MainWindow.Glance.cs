@@ -243,7 +243,7 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Muted, $"{status.Available.ToString("N0", CultureInfo.InvariantCulture)} / {Gil.Full(status.Needed)}");
         if (!funded)
         {
-            var (label, labelColor) = FundingLabel(status.Funding);
+            var (label, labelColor) = FundingLabel(status);
             Widgets.SameLineRight(ImGui.CalcTextSize(label).X);
             ImGui.TextColored(labelColor, label);
         }
