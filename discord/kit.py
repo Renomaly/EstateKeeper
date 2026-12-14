@@ -13,7 +13,10 @@ BUG_FORUMS = {
     "bug-reports": {"fixed": "Fixed in testing", "label": None},
     "testing-bug-reports": {"fixed": "Fixed", "label": "testing"},
 }
-# Status tags only staff (and Caretaker) can set; players pick New.
+# The tag players pick on a new post (was "New", renamed 2026-12-14: it read like "check it isn't
+# already reported"). Status tags only staff (and Caretaker) can set.
+OPEN_TAG = "Awaiting review"
+TAG_RENAMES = {"New": OPEN_TAG}
 STATUS_TAGS = ["Confirmed", "Fixed", "Fixed in testing", "Fixed in stable", "Can't reproduce"]
 
 # Roles, top to bottom. "perms" lists what the role should have; anything the
@@ -40,13 +43,13 @@ EVERYONE_REMOVE = ["SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS", "CREATE_PUBLIC_T
 TAG_EMOJI = {
     "Install": "\U0001F4E6", "Lottery": "\U0001F39F", "Plots": "\U0001F5FA", "Estates": "\U0001F3E0",
     "Address Book": "\U0001F4D2", "Alerts": "\U0001F514", "Solved": "\u2705",
-    "Stable": "\U0001F7E2", "Testing": "\U0001F9EA", "New": "\U0001F195", "Confirmed": "\U0001F41E",
+    "Stable": "\U0001F7E2", "Testing": "\U0001F9EA", "Awaiting review": "\u23F3", "Confirmed": "\U0001F41E",
     "Fixed in testing": "\U0001F527", "Fixed": "\u2705", "Fixed in stable": "\u2705", "Can't reproduce": "\u2753",
     "Under consideration": "\U0001F914", "Planned": "\U0001F5D3", "Done": "\u2705",
     "Not planned": "\U0001F6AB",
 }
-# Suggestions use a lightbulb for New.
-TAG_EMOJI_SUGGESTIONS = {"New": "\U0001F4A1"}
+# Suggestions use a lightbulb for a new idea.
+TAG_EMOJI_SUGGESTIONS = {"Awaiting review": "\U0001F4A1"}
 
 # access: "public", "readonly", "testers" or "staff"
 CATEGORIES = [
@@ -71,13 +74,13 @@ CATEGORIES = [
                   "you're on stable or testing, and add a screenshot if you can. When it's answered, "
                   "add the Solved tag."},
         {"name": "bug-reports", "type": "forum", "access": "public",
-         "tags": ["New", "Confirmed", "Fixed in testing", "Fixed in stable", "Can't reproduce"],
-         "topic": "Bugs in the stable version, one per post, tagged New. Search first in case it's "
+         "tags": ["Awaiting review", "Confirmed", "Fixed in testing", "Fixed in stable", "Can't reproduce"],
+         "topic": "Bugs in the stable version, one per post, tagged Awaiting review. Search first in case it's "
                   "already reported. Include: EstateKeeper version (from /xlplugins), what you did, "
                   "what you expected, what happened, and any red EstateKeeper lines from /xllog. "
                   "The developer replies here, and the tag changes when it's fixed."},
         {"name": "suggestions", "type": "forum", "access": "public",
-         "tags": ["New", "Under consideration", "Planned", "Done", "Not planned"],
+         "tags": ["Awaiting review", "Under consideration", "Planned", "Done", "Not planned"],
          "topic": "One idea per post. Say what you'd like EstateKeeper to do and why it would help "
                   "your housing. Search first and add a reaction to ideas you like; reactions help "
                   "decide what comes next."},
@@ -86,8 +89,8 @@ CATEGORIES = [
         {"name": "show-your-house", "type": "text", "access": "public",
          "topic": "Share your plot, your build and your new keys."},
         {"name": "testing-bug-reports", "type": "forum", "access": "testers",
-         "tags": ["New", "Confirmed", "Fixed", "Can't reproduce"],
-         "topic": "Bugs in testing builds, one per post, tagged New. Include the testing version "
+         "tags": ["Awaiting review", "Confirmed", "Fixed", "Can't reproduce"],
+         "topic": "Bugs in testing builds, one per post, tagged Awaiting review. Include the testing version "
                   "(from /xlplugins), what you did, what you expected, what happened, and any red "
                   "EstateKeeper lines from /xllog. The developer replies here, and the tag changes "
                   "to Fixed when a testing build has the fix."},

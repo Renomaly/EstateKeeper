@@ -5,7 +5,8 @@ Run by hand through the "Discord bugs" workflow:
 - list:   prints every post in the bug forums with its tags and messages, so the
           developer's triage can read them. Players' names are never printed.
 - reply:  posts an approved message in one post as Caretaker, and can set its tag.
-- tag:    only sets a post's status tag (New, Confirmed, Fixed, ...).
+- tag:    only sets a post's status tag (Awaiting review, Confirmed, Fixed, ...).
+- tags:   renames forum tags listed in kit.TAG_RENAMES (posts keep them; needs Manage Channels).
 - stable: after a stable release, moves every "Fixed in testing" post in
           #bug-reports to "Fixed in stable".
 
@@ -101,7 +102,7 @@ def set_status(thread, forum, status):
     """Swaps the post's status tag for another, keeping any other tags."""
     if status not in forum["tags"]:
         raise RuntimeError(f"#{forum['name']} has no tag {status!r}; it has {', '.join(forum['tags'])}")
-    status_ids = {forum["tags"][n] for n in ["New", *kit.STATUS_TAGS] if n in forum["tags"]}
+    status_ids = {forum["tags"][n] for n in [kit.OPEN_TAG, *kit.STATUS_TAGS] if n in forum["tags"]}
     applied = [x for x in thread.get("applied_tags", []) if x not in status_ids] + [forum["tags"][status]]
     if sorted(applied) == sorted(thread.get("applied_tags", [])):
         return
@@ -192,6 +193,33 @@ def do_stable():
     print(f"Moved {moved} post(s) to Fixed in stable.")
 
 
+def do_tags():
+    renamed = 0
+    for fid, f in forums(set(kit.BUG_FORUMS) | {"suggestions"}).items():
+        ch = discord("GET", f"/channels/{fid}")
+        keys = ("id", "name", "moderated", "emoji_id", "emoji_name")
+        tags = [{k: t[k] for k in keys if k in t} for t in ch.get("available_tags", [])]
+        changed = False
+        for t in tags:
+            new = kit.TAG_RENAMES.get(t["name"])
+            if new:
+                t["name"] = new
+                emoji = (kit.TAG_EMOJI_SUGGESTIONS if f["name"] == "suggestions" else {}).get(new) \
+                    or kit.TAG_EMOJI.get(new)
+                if emoji:
+                    t["emoji_name"], t["emoji_id"] = emoji, None
+                changed = True
+        spec = next((c for cat in kit.CATEGORIES for c in cat["channels"] if c["name"] == f["name"]), {})
+        body = {"available_tags": tags} if changed else {}
+        if spec.get("topic") and (ch.get("topic") or "") != spec["topic"]:
+            body["topic"] = spec["topic"]
+        if body:
+            discord("PATCH", f"/channels/{fid}", body)
+            renamed += 1
+            print(f"#{f['name']}: tags now {', '.join(t['name'] for t in tags)}")
+    print(f"Forums changed: {renamed}.")
+
+
 def main():
     if not DTOKEN:
         print("::error::The DISCORD_BOT_TOKEN secret is missing.")
@@ -207,6 +235,8 @@ def main():
             if not thread.isdigit():
                 raise RuntimeError("Give the post's ID.")
             do_reply(thread, message if action == "reply" else "", tag)
+        elif action == "tags":
+            do_tags()
         elif action == "stable":
             do_stable()
         else:
