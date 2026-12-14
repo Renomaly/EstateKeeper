@@ -32,6 +32,10 @@ internal sealed partial class MainWindow : Window
     {
         this.plugin = plugin;
         BgAlpha = 0.98f;
+
+        // No Dalamud ≡ window menu: its options live in Settings › Windows (Renomaly, 2026-12-14).
+        AllowPinning = false;
+        AllowClickthrough = false;
         Details = new PlotDetailsWindow(DrawDetailsWindow) { Closed = () => simulating = false };
 
         // Only the tab content scrolls; the header and tabs stay put.
@@ -45,7 +49,11 @@ internal sealed partial class MainWindow : Window
         };
     }
 
-    public override void PreDraw() => style = Theme.Push();
+    public override void PreDraw()
+    {
+        WindowOptions.Apply(this, plugin.Configuration);
+        style = Theme.Push();
+    }
 
     public override void PostDraw()
     {

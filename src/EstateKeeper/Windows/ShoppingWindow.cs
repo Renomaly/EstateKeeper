@@ -25,6 +25,8 @@ internal sealed class ShoppingWindow : Window
         Size = new Vector2(520, 560);
         SizeCondition = ImGuiCond.FirstUseEver;
         BgAlpha = 1f;
+        AllowPinning = false;
+        AllowClickthrough = false;
 
         // Shows or hides the main window from the title bar (Renomaly, 2026-12-14), in place of a checkbox.
         TitleBarButtons.Add(new TitleBarButton
@@ -41,6 +43,7 @@ internal sealed class ShoppingWindow : Window
 
     public override void PreDraw()
     {
+        WindowOptions.Apply(this, plugin.Configuration);
         var run = plugin.Shopping;
         var name = !run.Running && PlanShown(run) && plugin.ShoppingPreview is { } preview ? preview.ProjectName : run.ProjectName;
         WindowName = (name.Length > 0 ? $"EstateKeeper · Shopping run · {name}" : "EstateKeeper · Shopping run") + "###estatekeeper-shopping";
