@@ -193,8 +193,7 @@ internal sealed partial class MainWindow
 
     private void DrawRelocations(Budget goal)
     {
-        Widgets.Eyebrow("Relocation");
-        Widgets.Hint("If this goal replaces a house you own (a move or an upgrade): what it costs after the refund, and which furnishings wouldn't come along. The refund share and item limits are from the housing guide; check them in game before you move.");
+        CardTitle("Relocation", "If this goal replaces a house you own (a move or an upgrade): what it costs after the refund, and which furnishings wouldn't come along. The refund share and item limits are from the housing guide; check them in game before you move.");
 
         var plans = plugin.Store.Data.Relocations;
         var houses = plugin.Store.Estates.All.Where(e => e.Kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse).ToList();
@@ -218,7 +217,7 @@ internal sealed partial class MainWindow
 
         if (houses.Count == 0)
         {
-            Widgets.Hint("Houses you own show up here once EstateKeeper has seen them. Visit your house once with the plugin running.");
+            Widgets.Hint("Not replacing a house. Houses you own show here once you've visited them with EstateKeeper running.");
             return;
         }
 
