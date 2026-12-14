@@ -537,42 +537,30 @@ internal sealed partial class MainWindow
         if (merchants.Count > 0)
         {
             Widgets.Eyebrow($"Merchants · {merchants.Count} stop{(merchants.Count == 1 ? string.Empty : "s")}");
-            using var table = ImRaii.Table("##planner-merchants", 5, StopsFlags);
-            if (table)
+            foreach (var merchant in merchants)
             {
-                SetupStops();
-                var index = 0;
-                foreach (var merchant in merchants)
+                var key = $"merchant:{merchant.Vendor.Name}:{merchant.Vendor.Place}";
+                var place = merchant.Vendor.Coords.Length > 0 ? $"{merchant.Vendor.Place} ({merchant.Vendor.Coords})" : merchant.Vendor.Place;
+                if (!StopHeader(key, merchant.Vendor.Name, $"{place} · {Count(merchant.Items.Count)}", merchant.Total, merchant.Vendor.Map != 0 ? merchant.Vendor : null))
                 {
-                    index++;
-                    var key = $"merchant:{merchant.Vendor.Name}:{merchant.Vendor.Place}";
-                    var place = merchant.Vendor.Coords.Length > 0 ? $"{merchant.Vendor.Place} ({merchant.Vendor.Coords})" : merchant.Vendor.Place;
-                    var open = StopHeader(key, merchant.Vendor.Name, $"{place} · {Count(merchant.Items.Count)}", merchant.Total);
-                    if (merchant.Vendor.Map != 0)
-                    {
-                        if (Widgets.IconButton($"##planner-flag-{index}", FontAwesomeIcon.Flag))
-                        {
-                            FlagVendor(merchant.Vendor);
-                        }
-
-                        if (ImGui.IsItemHovered())
-                        {
-                            Widgets.Tooltip("Flags this merchant on your map.");
-                        }
-                    }
-
-                    if (!open)
-                    {
-                        continue;
-                    }
-
-                    foreach (var item in merchant.Items)
-                    {
-                        StopItem(project, canSkip, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? item.Total / item.Quantity : 0, item.Total, false, link: false);
-                    }
-
-                    LeftOutIn(key, false);
+                    continue;
                 }
+
+                using (var table = ImRaii.Table($"##planner-items-{key}", 5, StopsFlags))
+                {
+                    if (table)
+                    {
+                        SetupStops();
+                        foreach (var item in merchant.Items)
+                        {
+                            StopItem(project, canSkip, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? item.Total / item.Quantity : 0, item.Total, false, link: false);
+                        }
+
+                        LeftOutIn(key, false);
+                    }
+                }
+
+                ImGuiHelpers.ScaledDummy(3f);
             }
         }
 
@@ -604,14 +592,6 @@ internal sealed partial class MainWindow
         for (var g = 0; g < groups.Count; g++)
         {
             Widgets.Eyebrow(groups[g].Title);
-            using var table = ImRaii.Table($"##planner-stops-{g}", 5, StopsFlags);
-            if (!table)
-            {
-                continue;
-            }
-
-            SetupStops();
-
             foreach (var index in groups[g].Stops)
             {
                 var stop = plan.Market[index];
@@ -625,13 +605,22 @@ internal sealed partial class MainWindow
                     continue;
                 }
 
-                foreach (var item in stop.Items)
+                using (var table = ImRaii.Table($"##planner-items-{key}", 5, StopsFlags))
                 {
-                    var cost = lines?.FirstOrDefault(l => l.ItemId == item.ItemId)?.Cost ?? item.TotalWithTax;
-                    StopItem(project, canSkip, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? cost / item.Quantity : 0, cost, false, link: true);
+                    if (table)
+                    {
+                        SetupStops();
+                        foreach (var item in stop.Items)
+                        {
+                            var cost = lines?.FirstOrDefault(l => l.ItemId == item.ItemId)?.Cost ?? item.TotalWithTax;
+                            StopItem(project, canSkip, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? cost / item.Quantity : 0, cost, false, link: true);
+                        }
+
+                        LeftOutIn(key, true);
+                    }
                 }
 
-                LeftOutIn(key, true);
+                ImGuiHelpers.ScaledDummy(3f);
             }
         }
 
@@ -683,30 +672,78 @@ internal sealed partial class MainWindow
         ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
     }
 
-    /// <summary>A stop's row. Returns whether it's folded open; leaves the cursor in the last column.</summary>
-    private bool StopHeader(string key, string name, string detail, long total)
+    /// <summary>
+    /// A stop as a rounded card (the approved mock-up's rows): fold arrow, name, what's there, and the total on the
+    /// right in line with the items' Total column. Click anywhere on it to fold. Returns whether it's open.
+    /// </summary>
+    private bool StopHeader(string key, string name, string detail, long total, ItemSources.Vendor? flag = null)
     {
+        var scale = ImGuiHelpers.GlobalScale;
+        var style = ImGui.GetStyle();
         var open = plannerOpen.Contains(key);
-        ImGui.TableNextRow(ImGuiTableRowFlags.None, ImGui.GetFrameHeight());
-        ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(Theme.Surface2));
-        ImGui.TableNextColumn();
-        ImGui.AlignTextToFramePadding();
-        if (FoldLabel($"planner-stop-{key}", name, open))
+        var width = ImGui.GetContentRegionAvail().X;
+        var frame = ImGui.GetFrameHeight();
+        var height = frame * 1.35f;
+        var min = ImGui.GetCursorScreenPos();
+        var max = min + new Vector2(width, height);
+        var lastColumn = frame + (style.CellPadding.X * 2);
+        if (ImGui.InvisibleButton($"##planner-stop-{key}", new Vector2(width - (flag is null ? 0 : lastColumn), height)))
         {
+            open = !open;
             if (!plannerOpen.Remove(key))
             {
                 plannerOpen.Add(key);
             }
         }
 
-        ImGui.SameLine(0, 0);
-        ImGui.TextColored(Theme.Muted, $" · {detail}");
-        ImGui.TableNextColumn();
-        ImGui.TableNextColumn();
-        ImGui.TableNextColumn();
-        ImGui.AlignTextToFramePadding();
-        RightAlign($"{total:N0}", Theme.Text);
-        ImGui.TableNextColumn();
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? Theme.Surface3 : Theme.Surface2), 6 * scale);
+        var size = ImGui.GetFontSize();
+        var centre = new Vector2(min.X + (14 * scale), (min.Y + max.Y) / 2);
+        var r = size * 0.26f;
+        var arrow = ImGui.GetColorU32(Theme.Muted);
+        if (open)
+        {
+            draw.AddTriangleFilled(centre + new Vector2(-r, -r * 0.6f), centre + new Vector2(r, -r * 0.6f), centre + new Vector2(0, r * 0.8f), arrow);
+        }
+        else
+        {
+            draw.AddTriangleFilled(centre + new Vector2(-r * 0.6f, -r), centre + new Vector2(-r * 0.6f, r), centre + new Vector2(r * 0.8f, 0), arrow);
+        }
+
+        // The name twice, a hair apart, stands in for the bold the game's font doesn't have.
+        var text = new Vector2(min.X + (28 * scale), min.Y + ((height - ImGui.GetTextLineHeight()) / 2));
+        var white = ImGui.GetColorU32(Theme.Text);
+        draw.AddText(text, white, name);
+        draw.AddText(text + new Vector2(0.7f * scale, 0), white, name);
+        var totalText = $"{total:N0}";
+        var totalX = max.X - lastColumn - style.CellPadding.X - ImGui.CalcTextSize(totalText).X;
+        draw.PushClipRect(min, new Vector2(totalX - (8 * scale), max.Y), true);
+        draw.AddText(text + new Vector2(ImGui.CalcTextSize(name).X + (1 * scale), 0), ImGui.GetColorU32(Theme.Muted), $" · {detail}");
+        draw.PopClipRect();
+        draw.AddText(new Vector2(totalX, text.Y), white, totalText);
+        if (flag is not null)
+        {
+            ImGui.SetCursorScreenPos(new Vector2(max.X - frame - style.CellPadding.X, min.Y + ((height - frame) / 2)));
+            if (Widgets.IconButton($"##planner-flag-{key}", FontAwesomeIcon.Flag))
+            {
+                FlagVendor(flag);
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Flags this merchant on your map.");
+            }
+        }
+
+        ImGui.SetCursorScreenPos(new Vector2(min.X, max.Y));
+        ImGuiHelpers.ScaledDummy(open ? 0f : 3f);
         return open;
     }
 
