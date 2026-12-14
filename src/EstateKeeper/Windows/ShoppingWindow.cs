@@ -316,7 +316,7 @@ internal sealed class ShoppingWindow : Window
             {
                 ($"{bought} of {planned.Pieces}", Theme.Text, "pieces bought", string.Empty, string.Empty),
                 ($"{spent:N0}", Theme.Text, $"of {planned.Gil:N0} gil", limit.TrimStart(' ', '·').TrimStart(), gil is { } have ? $"You have {have:N0} gil." : string.Empty),
-                (free is { } f ? $"{f} free" : "?", tight ? Theme.Danger : Theme.Text, "bag slots", run.Running && left > 0 ? $"{left} needed for the rest" : string.Empty, "Furnishings take one slot each."),
+                (free is { } f ? $"{f} free" : "?", tight ? Theme.Danger : Theme.Text, "bag slots", run.Running && left > 0 ? $"{left} piece{(left == 1 ? string.Empty : "s")} to go" : string.Empty, "Furnishings take one slot each."),
             };
             for (var i = 0; i < tiles.Length; i++)
             {
