@@ -163,21 +163,26 @@ internal sealed partial class ConfigWindow : Window
             return edited;
         }
 
+        // Dropdowns, not a row of buttons: the highlighted button read as a tab that owned the rows below it (Renomaly, 2026-12-14).
         bool Choice(string id, string label, string[] labels, int value, Action<int> set)
         {
             Label(label);
-            var width = (labels.Max(l => ImGui.CalcTextSize(l).X + (style.FramePadding.X * 2) + (6 * scale)) * labels.Length) + (4 * scale * (labels.Length - 1));
+            var width = 190 * scale;
             Widgets.SameLineRight(width + right);
+            ImGui.SetNextItemWidth(width);
             var picked = Math.Clamp(value, 0, labels.Length - 1);
             var edited = false;
-            using (var child = ImRaii.Child(id, new Vector2(width, ImGui.GetFrameHeight()), false, ImGuiWindowFlags.NoScrollbar))
+            using (var combo = ImRaii.Combo(id, labels[picked]))
             {
-                if (child)
+                if (combo)
                 {
-                    edited = Widgets.Segmented(id + "-segments", labels, ref picked);
-                    if (edited)
+                    for (var i = 0; i < labels.Length; i++)
                     {
-                        set(picked);
+                        if (ImGui.Selectable(labels[i], i == picked) && i != picked)
+                        {
+                            set(i);
+                            edited = true;
+                        }
                     }
                 }
             }
@@ -189,24 +194,19 @@ internal sealed partial class ConfigWindow : Window
         var home = Plugin.PlayerState.IsLoaded ? plugin.Store.Characters.Find(Plugin.PlayerState.ContentId)?.HomeWorldName ?? string.Empty : string.Empty;
         var region = home.Length > 0 ? plugin.Worlds.RegionOf(home) ?? string.Empty : string.Empty;
 
-        Widgets.Eyebrow("Shopping strategy");
-        replan |= Choice("##decorate-strategy", "Strategy", ["Maximum Savings", "Balanced", "Fastest"], Config.ShoppingStrategy, v => Config.ShoppingStrategy = v);
-        replan |= Choice("##decorate-scope", "Shop in", ["Home world", "My data centre", region.Length > 0 ? region.Replace('-', ' ') : "Whole region"], Config.ShoppingScope, v => Config.ShoppingScope = v);
-        replan |= Number("##decorate-world", "An extra world must save", "Balanced only", "gil", Config.ShoppingWorldThreshold, 0, 100_000_000, v => Config.ShoppingWorldThreshold = v,
-            "Balanced only adds a world to the route when it saves at least this much.");
-        replan |= Number("##decorate-transfer", "A data centre transfer must save", "Balanced only", "gil", Config.ShoppingTransferThreshold, 0, 100_000_000, v => Config.ShoppingTransferThreshold = v,
-            "Balanced only travels to another data centre when it saves at least this much.");
-        changed |= Switch("Return home when done", "Goes back to your home world after the last market board.", null, Config.ShoppingReturnHome, v => Config.ShoppingReturnHome = v);
+        Widgets.Eyebrow("What a new run starts with");
+        ImGui.TextColored(Theme.Faint, "Only the starting choice. You can still pick another in the Shopping Planner.");
+        replan |= Choice("##decorate-strategy", "Strategy to start with", ["Maximum Savings", "Balanced", "Fastest"], Config.ShoppingStrategy, v => Config.ShoppingStrategy = v);
+        replan |= Choice("##decorate-scope", "Where to shop to start with", ["Home world", "My data centre", region.Length > 0 ? region.Replace('-', ' ') : "Whole region"], Config.ShoppingScope, v => Config.ShoppingScope = v);
 
-        Widgets.Eyebrow("Spending limits");
+        Widgets.Eyebrow("Every run, whichever strategy or area you pick");
+        changed |= Switch("Return home when done", "Goes back to your home world after the last market board.", null, Config.ShoppingReturnHome, v => Config.ShoppingReturnHome = v);
         changed |= Number("##decorate-tolerance", "Pay up to", "above the price a listing was planned at", "%", Config.ShoppingPriceCap, 0, 500, v => Config.ShoppingPriceCap = v,
             "How far over the planned price the run may go, for one listing and for the whole run. 0 = only the planned prices.");
         changed |= Number("##decorate-keep", "Always keep", null, "gil", Config.ShoppingMinGil, 0, int.MaxValue, v => Config.ShoppingMinGil = v,
             "The run won't start, and stops buying, if it would leave you with less gil than this. 0 = spend it all.");
         replan |= Number("##decorate-excess", "Extra pieces allowed", "when only bigger stacks are for sale", string.Empty, Config.ShoppingMaxExcess, 0, 99, v => Config.ShoppingMaxExcess = v,
             "How many more than you need the run may buy of one item.");
-
-        Widgets.Eyebrow("When your bags are full");
         changed |= Switch(
             "Hand purchases to retainers and carry on",
             "The run goes to your home world, gives what it bought to your retainers at a summoning bell, then carries on. It never moves anything you already had. Off = the run stops when your inventory is full.",
@@ -257,6 +257,12 @@ internal sealed partial class ConfigWindow : Window
 
             EndRow(retainers.Count == 0 ? null : "pick one or more · the run only hands purchases to the ones picked");
         }
+
+        Widgets.Eyebrow("Balanced strategy only");
+        replan |= Number("##decorate-world", "An extra world must save", null, "gil", Config.ShoppingWorldThreshold, 0, 100_000_000, v => Config.ShoppingWorldThreshold = v,
+            "Balanced only adds a world to the route when it saves at least this much.");
+        replan |= Number("##decorate-transfer", "A data centre transfer must save", null, "gil", Config.ShoppingTransferThreshold, 0, 100_000_000, v => Config.ShoppingTransferThreshold = v,
+            "Balanced only travels to another data centre when it saves at least this much.");
 
 
         Widgets.Eyebrow("What counts as owned");
