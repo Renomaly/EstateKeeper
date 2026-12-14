@@ -76,6 +76,23 @@ public class PlotToolbarTests
     }
 
     [Fact]
+    public void ThisCycleInBrowseHoldsPlotsBeingDrawnDuringResults()
+    {
+        var drawn = At(ResidentialDistrict.Mist, 1, 3);
+        drawn.IsLottery = true;
+        drawn.Phase = LottoPhase.Results;
+        var filter = new PlotFilter();
+        Assert.True(filter.MatchesBrowse(drawn));
+        Assert.False(filter.Matches(drawn));
+        filter.Sizes = [PlotSize.Large];
+        Assert.False(filter.MatchesBrowse(drawn));
+        filter.Sizes = [];
+        filter.Cycle = PlotCycle.Next;
+        Assert.False(filter.MatchesBrowse(drawn));
+        Assert.Equal(PlotCycle.Next, filter.Cycle);
+    }
+
+    [Fact]
     public void PresetsApplyAndAreRecognised()
     {
         var goal = new Budget { Name = "Dream FC house", Size = PlotSize.Large, Buyer = BuyerType.FreeCompany, GoalGil = 50_000_000 };

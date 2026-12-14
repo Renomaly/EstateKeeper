@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
         }
 
         var search = PlotSearch.Parse(plotSearchText);
-        bool Shows(LivePlot plot) => filter.Matches(plot) && search.Matches(plot);
+        bool Shows(LivePlot plot) => filter.MatchesBrowse(plot) && search.Matches(plot);
 
         // One watched world at a time: a tab per world when there are several.
         var world = worlds.FirstOrDefault(w => w.Equals(plugin.Configuration.PlotsWorld, StringComparison.OrdinalIgnoreCase)) ?? worlds[0];

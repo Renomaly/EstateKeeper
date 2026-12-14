@@ -428,7 +428,7 @@ internal sealed partial class MainWindow
         var cycles = new (PlotCycle Cycle, string Label, string Tip)[]
         {
             (PlotCycle.All, "All", "Every plot, whatever its lottery period."),
-            (PlotCycle.This, "This cycle", "Plots accepting entries now."),
+            (PlotCycle.This, "This cycle", "Plots accepting entries now. During the results period, the plots being drawn."),
             (PlotCycle.Next, "Next cycle", "Plots you can only enter when entries reopen."),
         };
         for (var c = 0; c < cycles.Length; c++)
@@ -440,7 +440,7 @@ internal sealed partial class MainWindow
 
             var probe = filter.Clone();
             probe.Cycle = cycles[c].Cycle;
-            var count = data?.Plots.Count(p => probe.Matches(p) && search.Matches(p)) ?? 0;
+            var count = data?.Plots.Count(p => probe.MatchesBrowse(p) && search.Matches(p)) ?? 0;
             var on = filter.Cycle == cycles[c].Cycle;
             if (Chip($"{cycles[c].Label}  {count}##plots-cycle-{c}", on) && !on)
             {

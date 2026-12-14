@@ -171,6 +171,31 @@ public sealed class PlotFilter
         };
     }
 
+    /// <summary>
+    /// Gets a value indicating whether a plot shows in the Plots tab's Browse list. Same as <see cref="Matches"/>, except
+    /// that "This cycle" also holds the plots being drawn during the results period, as xiv-housing.com counts them
+    /// (Renomaly, 2026-12-14). Goals and recommendations keep using <see cref="Matches"/>: only plots taking entries.
+    /// </summary>
+    public bool MatchesBrowse(LivePlot plot)
+    {
+        ArgumentNullException.ThrowIfNull(plot);
+        return Matches(plot) || (EnterableOnly && plot.IsLottery && plot.Phase == LottoPhase.Results && MatchesIgnoringCycle(plot));
+    }
+
+    private bool MatchesIgnoringCycle(LivePlot plot)
+    {
+        var cycle = Cycle;
+        try
+        {
+            Cycle = PlotCycle.All;
+            return Matches(plot);
+        }
+        finally
+        {
+            Cycle = cycle;
+        }
+    }
+
     /// <summary>Gets a value indicating whether a plot passes the filter.</summary>
     public bool Matches(LivePlot plot)
     {
