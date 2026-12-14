@@ -68,7 +68,12 @@ internal sealed unsafe class ShoppingRun
     private int boardTries;
     private long boardSideSince;
     private bool boardAsked;
+    private long limsaSentAt;
     private readonly List<ShoppingResult> results = [];
+
+    // Limsa Lominsa Lower Decks: its market board stands next to the aetheryte (Renomaly, 2026-12-14: "Why not have it
+    // go to Limsa where the mb is close"). Ul'dah's boards are out of reach from where a world change lands.
+    private const uint LimsaLowerDecks = 129;
 
     public ShoppingRun(Plugin plugin)
     {
@@ -1448,6 +1453,7 @@ internal sealed unsafe class ShoppingRun
         boardTries = 0;
         boardSideSince = 0;
         boardAsked = false;
+        limsaSentAt = 0;
         Go(Step.World, $"Going to {stop.World} for the market board ({marketIndex + 1} of {market.Count})");
     }
 
@@ -1469,9 +1475,15 @@ internal sealed unsafe class ShoppingRun
             return;
         }
 
+        if (!worldStarted && !Busy && TeleportToLimsa())
+        {
+            return;
+        }
+
         if (!worldStarted && !Busy)
         {
             worldStarted = true;
+            limsaSentAt = 0; // One more try after arriving, in case the world change lands somewhere else.
             var (sameDc, crossDc) = LifestreamTravel.CanVisitParts(stop.World);
             Plugin.Log.Information($"{Tag} Lifestream to {stop.World} (can visit: same DC {sameDc?.ToString() ?? "n/a"}, other DC {crossDc?.ToString() ?? "n/a"})");
             if (sameDc == false && crossDc == false)
@@ -1502,6 +1514,41 @@ internal sealed unsafe class ShoppingRun
         CloseMarket();
         marketIndex++;
         BeginWorld();
+    }
+
+    /// <summary>
+    /// Teleports to Limsa Lominsa Lower Decks once per world when the player isn't there. Returns true while that trip
+    /// is under way (sent and not yet arrived), false when already there or the teleport couldn't start.
+    /// </summary>
+    private bool TeleportToLimsa()
+    {
+        var here = Plugin.ClientState.TerritoryType;
+        if (here == LimsaLowerDecks)
+        {
+            return false;
+        }
+
+        if (limsaSentAt != 0)
+        {
+            // Sent: wait for the teleport, up to 30 seconds; after that carry on from wherever we are.
+            return Environment.TickCount64 - limsaSentAt < 30_000;
+        }
+
+        if (!mainAetheryte.TryGetValue(LimsaLowerDecks, out var aetheryte))
+        {
+            return false;
+        }
+
+        limsaSentAt = Environment.TickCount64;
+        Plugin.Log.Information($"{Tag} teleport to Limsa Lominsa (aetheryte {aetheryte}) for the market board, from territory {here}");
+        if (!FFXIVClientStructs.FFXIV.Client.Game.UI.Telepo.Instance()->Teleport(aetheryte, 0))
+        {
+            Plugin.Log.Information($"{Tag} the teleport to Limsa Lominsa didn't start");
+            limsaSentAt = Environment.TickCount64 - 30_000;
+            return false;
+        }
+
+        return true;
     }
 
     private static NpcSpot? FindBoard()
@@ -1549,7 +1596,23 @@ internal sealed unsafe class ShoppingRun
         var board = FindBoard();
         if (board is null)
         {
-            if (Elapsed > 8_000)
+            if (Busy || Environment.TickCount64 - settledFrom < 3_000)
+            {
+                return;
+            }
+
+            var wasSent = limsaSentAt != 0;
+            if (TeleportToLimsa())
+            {
+                if (!wasSent)
+                {
+                    Go(Step.Board, $"Going to Limsa Lominsa for the market board on {stop.World}");
+                }
+
+                return;
+            }
+
+            if (Elapsed > 8_000 && Environment.TickCount64 - settledFrom > 8_000)
             {
                 SkipWorld($"no market board near where you arrived on {stop.World}.");
             }
