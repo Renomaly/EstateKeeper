@@ -610,22 +610,22 @@ internal sealed partial class MainWindow
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, "Pay up to");
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(70 * ImGuiHelpers.GlobalScale);
-        using (var combo = ImRaii.Combo("##shopping-cap", $"{config.ShoppingPriceCap}%"))
+        // Any percentage the player types, not only the presets (Renomaly, 2026-12-14).
+        ImGui.SetNextItemWidth(90 * ImGuiHelpers.GlobalScale);
+        var capPercent = config.ShoppingPriceCap;
+        if (ImGui.InputInt("##shopping-cap", ref capPercent, 5, 10))
         {
-            if (combo)
-            {
-                foreach (var percent in new[] { 0, 5, 10, 15, 20, 30, 50 })
-                {
-                    if (ImGui.Selectable($"{percent}%", config.ShoppingPriceCap == percent))
-                    {
-                        config.ShoppingPriceCap = percent;
-                        plugin.SaveConfiguration();
-                    }
-                }
-            }
+            config.ShoppingPriceCap = Math.Clamp(capPercent, 0, 500);
+            plugin.SaveConfiguration();
         }
 
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("The most the run pays for one, as a percentage above the cheapest price it found. 0 = only that price.");
+        }
+
+        ImGui.SameLine(0, 2 * ImGuiHelpers.GlobalScale);
+        ImGui.TextColored(Theme.Muted, "%");
         ImGui.SameLine();
         ImGui.TextColored(Theme.Muted, "above the price shown");
         const string HomeLabel = "Return home when done";
@@ -647,6 +647,26 @@ internal sealed partial class MainWindow
         {
             Widgets.Tooltip("Goes back to your home world after the last market board.");
         }
+
+        // How much gil the run always leaves you (Renomaly, 2026-12-14).
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Keep at least");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(130 * ImGuiHelpers.GlobalScale);
+        var keepGil = (int)Math.Clamp(config.ShoppingMinGil, 0, int.MaxValue);
+        if (ImGui.InputInt("##shopping-keep", ref keepGil, 10_000, 100_000))
+        {
+            config.ShoppingMinGil = Math.Max(0, keepGil);
+            plugin.SaveConfiguration();
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("The run won't start, and stops buying, if it would leave you with less gil than this. 0 = spend it all.");
+        }
+
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Muted, "gil on hand");
 
         if (run.Status is { } status)
         {
