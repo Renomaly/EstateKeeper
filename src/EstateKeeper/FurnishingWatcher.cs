@@ -14,6 +14,9 @@ internal sealed unsafe class FurnishingWatcher
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
 
+    // Craft materials of wishlist items, remembered alongside furnishings (plan: material snapshots).
+    private HashSet<uint> materials = [];
+
     private static readonly InventoryType[] Bags =
     [
         InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4,
@@ -63,6 +66,7 @@ internal sealed unsafe class FurnishingWatcher
         }
 
         furnishingIds ??= plugin.Furniture.AllIds();
+        materials = plugin.MaterialIds;
         var characterId = Plugin.PlayerState.ContentId;
         var stocks = plugin.Store.Data.Furnishings;
         var characterName = plugin.Store.Data.Characters.FirstOrDefault(c => c.ContentId == characterId)?.Name is { Length: > 0 } n ? n : "your character";
@@ -145,7 +149,7 @@ internal sealed unsafe class FurnishingWatcher
                 }
 
                 var id = slot->GetBaseItemId();
-                if (id == 0 || !furnishingIds!.Contains(id))
+                if (id == 0 || (!furnishingIds!.Contains(id) && !materials.Contains(id)))
                 {
                     continue;
                 }

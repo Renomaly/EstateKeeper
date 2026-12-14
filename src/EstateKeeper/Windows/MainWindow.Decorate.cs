@@ -1667,7 +1667,7 @@ internal sealed partial class MainWindow
         {
             if (!bags.TryGetValue(id, out var n))
             {
-                n = BagCount(id);
+                n = plugin.MaterialHave(id, BagCount(id));
                 bags[id] = n;
             }
 
