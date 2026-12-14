@@ -744,6 +744,7 @@ internal sealed unsafe class ShoppingRun
         walkStarted = false;
         menuTried = false;
         housingShardSent = false;
+        loggedAetheryte = false;
         Go(Step.Travel, $"Going to {stop.Vendor.Vendor.Label} ({stopIndex + 1} of {route.Stops.Count})");
     }
 
@@ -877,6 +878,7 @@ internal sealed unsafe class ShoppingRun
 
     private bool housingShardSent;
     private bool housingShardBusySeen;
+    private bool loggedAetheryte;
     private Vector2 housingShardAt;
 
     /// <summary>
@@ -928,6 +930,12 @@ internal sealed unsafe class ShoppingRun
         // Lifestream only hops from within 4.6 yalms of an aetheryte or shard in a housing district ("Destination could
         // not be found (3)" otherwise, Renomaly's test 2026-12-14). Walk to the nearest one first when it's close.
         var aetheryte = NearestAetheryteObject(me.Position);
+        if (!loggedAetheryte)
+        {
+            loggedAetheryte = true;
+            Plugin.Log.Information($"{Tag} nearest aetheryte or shard: {(aetheryte is { } a ? $"{Vector3.Distance(me.Position, a):0.0} yalms" : "none in sight")}");
+        }
+
         if (aetheryte is { } stone && Vector3.Distance(me.Position, stone) > 4f)
         {
             var away = Vector3.Distance(me.Position, stone);
@@ -963,13 +971,50 @@ internal sealed unsafe class ShoppingRun
         }
     }
 
+    // Housing district shards are event objects named "Aethernet shard", not aetheryte objects; Lifestream finds them by
+    // these EObjName rows' names (Utils.AethernetShards): 2000151 aethernet shard, 2003395 the housing one, 2014665.
+    private static HashSet<uint>? shardObjectIds;
+
+    private static HashSet<uint> ShardObjectIds()
+    {
+        if (shardObjectIds is not null)
+        {
+            return shardObjectIds;
+        }
+
+        var ids = new HashSet<uint>();
+        try
+        {
+            var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.EObjName>();
+            var names = new[] { 2000151u, 2003395u, 2014665u }
+                .Select(id => sheet.GetRowOrDefault(id)?.Singular.ToString() ?? string.Empty)
+                .Where(n => n.Length > 0)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in sheet)
+            {
+                if (names.Contains(row.Singular.ToString()))
+                {
+                    ids.Add(row.RowId);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, $"{Tag} shard names");
+        }
+
+        return shardObjectIds = ids;
+    }
+
     private static Vector3? NearestAetheryteObject(Vector3 from)
     {
+        var shards = ShardObjectIds();
         Vector3? best = null;
         var bestDistance = float.MaxValue;
         foreach (var obj in Plugin.ObjectTable)
         {
-            if (obj.ObjectKind != Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte || !obj.IsTargetable)
+            var isAetheryte = obj.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte || shards.Contains(obj.BaseId);
+            if (!isAetheryte || !obj.IsTargetable)
             {
                 continue;
             }
