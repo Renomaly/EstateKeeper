@@ -56,12 +56,26 @@ internal sealed unsafe partial class ShoppingRun
         if (quantity > 0)
         {
             runBought[itemId] = runBought.GetValueOrDefault(itemId) + quantity;
+            lastBoughtAt = Environment.TickCount64;
         }
     }
 
+    private long lastBoughtAt;
+
+    /// <summary>Why a full inventory stops the run, saying so when the retainer option had nothing of the run's to hand over.</summary>
+    private string FullReason() =>
+        plugin.Configuration.ShoppingUseRetainers && !dropGaveUp && !runBought.Values.Any(v => v > 0)
+            ? "your inventory is full, and none of it is something this run bought, so there is nothing to hand to your retainers. Make some room and start again."
+            : "your inventory is full.";
+
     private void ResetDropOff()
     {
-        runBought.Clear();
+        // A run restarted soon after it stopped may still hand over what the stopped run bought (Renomaly, 2026-12-14).
+        if (Environment.TickCount64 - lastBoughtAt > 30 * 60_000)
+        {
+            runBought.Clear();
+        }
+
         retainersTried.Clear();
         dropGaveUp = false;
         HandedToRetainers = 0;
@@ -100,6 +114,8 @@ internal sealed unsafe partial class ShoppingRun
         dropFromMerchant = fromMerchant;
         dropPhase = DropPhase.Home;
         dropHomeSent = false;
+        travelRetries = 0;
+        travelIdleSince = 0;
         dropAsked = false;
         dropMoved = 0;
         dropTries = 0;
@@ -160,12 +176,25 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
+        if (dropHomeSent && TravelStalled())
+        {
+            if (++travelRetries > 3)
+            {
+                Stop($"your inventory is full, and the trip home to {homeWorld} for your retainers kept being interrupted.");
+                return;
+            }
+
+            Plugin.Log.Information($"{Tag} retainers: the trip home stalled (teleport cancelled?); trying again ({travelRetries} of 3)");
+            dropHomeSent = false;
+        }
+
         if (dropHomeSent || Busy || WalkingToWorldAetheryte())
         {
             return;
         }
 
         dropHomeSent = true;
+        travelIdleSince = 0;
         Plugin.Log.Information($"{Tag} retainers: going home to {homeWorld}");
         if (!LifestreamTravel.ChangeWorldVia(homeWorld, LifestreamTravel.LimsaGateway))
         {
