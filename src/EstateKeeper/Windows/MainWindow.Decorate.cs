@@ -1800,17 +1800,6 @@ internal sealed partial class MainWindow
 
     private static string DyeNote(int dyes) => dyes > 0 ? $", including {dyes} {(dyes == 1 ? "dye" : "dyes")}" : string.Empty;
 
-    /// <summary>Finds the dye item for a layout colour: the stain with exactly that colour, housing dyes first.</summary>
-    private static uint? DyeFor(uint rgb)
-    {
-        var stain = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Stain>()
-            .Where(s => s.RowId != 0 && (s.Color & 0xFFFFFF) == rgb)
-            .OrderByDescending(s => s.IsHousingApplicable)
-            .Select(s => (Lumina.Excel.Sheets.Stain?)s)
-            .FirstOrDefault();
-        return stain?.Item.FirstOrDefault(i => i.RowId != 0 && i.IsValid).RowId is { } id and not 0 ? id : null;
-    }
-
     private void ImportLayout(string path)
     {
         try
@@ -1821,7 +1810,7 @@ internal sealed partial class MainWindow
             var dyeCount = 0;
             foreach (var dye in ReMakePlaceLayout.Dyes(json))
             {
-                if (DyeFor(dye.Rgb) is { } dyeId)
+                if (plugin.Furniture.DyeFor(dye.Rgb) is { } dyeId)
                 {
                     layout.Add(new LayoutItem(dyeId, string.Empty, false, dye.Count));
                     dyeCount += dye.Count;
