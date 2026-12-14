@@ -1420,10 +1420,11 @@ internal sealed unsafe partial class ShoppingRun
 
         var inventory = InventoryManager.Instance();
         var spent = SpentSoFar(boughtOfItem * need.UnitPrice);
-        var affordable = SpendGuard.Affordable(need.UnitPrice, spent, spendLimit, inventory->GetGil(), keepGil);
-        if (affordable <= 0)
+        var stack = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(need.ItemId) is { } row ? (int)row.StackSize : 1;
+        var decision = MerchantDecision.Decide(left, need.UnitPrice, stack, spent, spendLimit, inventory->GetGil(), keepGil);
+        if (decision.Amount <= 0)
         {
-            Stop($"stopped before {need.Name}: {SpendGuard.Refuse(need.UnitPrice, spent, spendLimit, inventory->GetGil(), keepGil) ?? "not enough gil"}.");
+            Stop($"stopped before {need.Name}: {decision.Reason}.");
             return;
         }
 
@@ -1444,8 +1445,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var stack = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(need.ItemId) is { } row ? (int)row.StackSize : 1;
-        var amount = (int)Math.Min(Math.Min(left, Math.Max(1, stack)), Math.Min(99, affordable));
+        var amount = decision.Amount;
         if (Authorise(need.ItemId, need.Name, stop.Vendor.Vendor.Name, false, amount, amount * need.UnitPrice) is { } refusedBuy)
         {
             Stop($"stopped before {need.Name}: {refusedBuy}.");
