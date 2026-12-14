@@ -22,6 +22,8 @@
   <ItemGroup>
     <!-- Dalamud shows images/icon.png from the plugin folder in the installer. -->
     <Content Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The small logo in the window's title bar. The packager leaves icon.png out of the zip, so it has its own copy. -->
+    <Content Include="images\title-logo.png" CopyToOutputDirectory="PreserveNewest" />
     <!-- District pictures for plot rows. -->
     <Content Include="images\districts\*.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="images\districts\compact\*.png" CopyToOutputDirectory="PreserveNewest" />

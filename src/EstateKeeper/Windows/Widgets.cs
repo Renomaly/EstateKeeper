@@ -506,10 +506,13 @@ internal static class Widgets
         return Plugin.TextureProvider.GetFromFile(path).GetWrapOrDefault();
     }
 
-    /// <summary>Gets the plugin icon (images/icon.png), for the title bar logo.</summary>
+    /// <summary>
+    /// Gets the title bar logo: a 48 px copy of the plugin icon (images/title-logo.png). icon.png itself isn't in the
+    /// release zip, because the packager takes it out for the installer.
+    /// </summary>
     public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Logo()
     {
-        var path = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "images", "icon.png");
+        var path = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "images", "title-logo.png");
         return Plugin.TextureProvider.GetFromFile(path).GetWrapOrDefault();
     }
 
