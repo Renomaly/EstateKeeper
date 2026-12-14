@@ -62,8 +62,8 @@ internal sealed class ProjectPlans
         // A project's own run preferences win over the defaults (plan Phase 4).
         var options = new AvailabilityOptions
         {
-            RetrievalCounts = project?.Shopping?.CountRetrieval ?? config.DecorCountRetrieval,
-            PlacedElsewhereCounts = project?.Shopping?.CountPlacedElsewhere ?? config.DecorCountPlacedElsewhere,
+            RetrievalCounts = plugin.Planner.OverridesOf(project)?.CountRetrieval ?? config.DecorCountRetrieval,
+            PlacedElsewhereCounts = plugin.Planner.OverridesOf(project)?.CountPlacedElsewhere ?? config.DecorCountPlacedElsewhere,
             OtherCharactersCount = config.DecorCountOtherCharacters,
         };
         var me = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
@@ -94,7 +94,7 @@ internal sealed class ProjectPlans
             recipe is null ? null : $"{recipe.Job} {recipe.Level}",
             sources.SpecialCost(item.ItemId));
 
-        var acquisition = new AcquisitionOptions { Scope = PriceScope(item), MaxExcess = Math.Max(0, project?.Shopping?.MaxExcess ?? config.ShoppingMaxExcess) };
+        var acquisition = new AcquisitionOptions { Scope = PriceScope(item), MaxExcess = Math.Max(0, plugin.Planner.OverridesOf(project)?.MaxExcess ?? config.ShoppingMaxExcess) };
         if (project is not null)
         {
             foreach (var choice in project.Overrides)
