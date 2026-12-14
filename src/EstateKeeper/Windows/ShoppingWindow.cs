@@ -613,7 +613,11 @@ internal sealed class ShoppingWindow : Window
             ImGui.Dummy(new Vector2(wide, high));
         }
 
-        if (record.Projects.Count > 1)
+        if (collectOnly)
+        {
+            // Pieces with a retainer already count as owned, so the bar never moves here (Renomaly, 2026-12-15).
+        }
+        else if (record.Projects.Count > 1)
         {
             // A run of several lists shows each one's progress (plan Phase 7).
             foreach (var part in record.Projects.Where(p => p.Needed > 0))
@@ -701,7 +705,7 @@ internal sealed class ShoppingWindow : Window
                         if (piece.Reason is { Length: > 0 } reason)
                         {
                             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
-                            ImGui.TextWrapped(reason);
+                            ImGui.TextWrapped(char.ToUpperInvariant(reason[0]) + reason[1..]);
                             ImGui.PopStyleColor();
                         }
                     }
