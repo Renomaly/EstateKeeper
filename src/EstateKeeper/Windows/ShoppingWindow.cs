@@ -180,7 +180,7 @@ internal sealed class ShoppingWindow : Window
         }
         else if (run.Running)
         {
-            var detail = status.Length > 0 ? $" · {char.ToLowerInvariant(status[0])}{status[1..]}" : string.Empty;
+            var detail = status.Length > 0 ? $" · {status}" : string.Empty;
             ImGui.PushStyleColor(ImGuiCol.Text, run.Paused ? Theme.Results : Theme.Muted);
             ImGui.TextWrapped($"Stop {current} of {total}{detail}");
             ImGui.PopStyleColor();
@@ -316,7 +316,7 @@ internal sealed class ShoppingWindow : Window
             {
                 ($"{bought} of {planned.Pieces}", Theme.Text, "pieces bought", string.Empty, string.Empty),
                 ($"{spent:N0}", Theme.Text, $"of {planned.Gil:N0} gil", limit.TrimStart(' ', '·').TrimStart(), gil is { } have ? $"You have {have:N0} gil." : string.Empty),
-                (free is { } f ? $"{f} free" : "?", tight ? Theme.Danger : Theme.Text, "bag slots", run.Running && left > 0 ? $"{left} more needed" : string.Empty, "Furnishings take one slot each."),
+                (free is { } f ? $"{f} free" : "?", tight ? Theme.Danger : Theme.Text, "bag slots", run.Running && left > 0 ? $"{left} needed for the rest" : string.Empty, "Furnishings take one slot each."),
             };
             for (var i = 0; i < tiles.Length; i++)
             {
