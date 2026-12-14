@@ -187,6 +187,12 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool ShoppingUseRetainers { get; set; }
 
+    /// <summary>
+    /// Gets or sets the retainers a run may hand purchases to, by the game's retainer id (Renomaly, 2026-12-14).
+    /// Empty = any retainer with room.
+    /// </summary>
+    public List<ulong> ShoppingRetainers { get; set; } = [];
+
     /// <summary>Gets or sets the default shopping strategy: 0 Maximum Savings, 1 Balanced, 2 Fastest (Renomaly approved Balanced, 2026-12-13).</summary>
     public int ShoppingStrategy { get; set; } = 1;
 
