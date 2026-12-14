@@ -23,6 +23,7 @@ internal sealed unsafe partial class ShoppingRun
     private readonly List<CollectNeed> collectPlan = [];
     private readonly Dictionary<(ulong Retainer, uint Item), int> collectLeft = [];
     private readonly HashSet<ulong> collectCalled = [];
+    private readonly HashSet<(ulong Retainer, uint Item)> collectStuck = [];
     private bool collecting;
     private bool collectFull;
     private ulong collectRetainer;
@@ -43,6 +44,7 @@ internal sealed unsafe partial class ShoppingRun
         collectPlan.Clear();
         collectLeft.Clear();
         collectCalled.Clear();
+        collectStuck.Clear();
         collecting = false;
         collectFull = false;
         collectPending = null;
@@ -62,6 +64,23 @@ internal sealed unsafe partial class ShoppingRun
         foreach (var need in needs)
         {
             collectLeft[(need.RetainerId, need.ItemId)] = collectLeft.GetValueOrDefault((need.RetainerId, need.ItemId)) + need.Quantity;
+        }
+
+        // Renomaly, 2026-12-15: warn when the bags are full, and say why a piece wasn't collected.
+        var free = (int)InventoryManager.Instance()->GetEmptySlotsInBag();
+        if (free == 0)
+        {
+            collectFull = true;
+            CloseCollect(null);
+            Plugin.Log.Information($"{Tag} collect: the bags are full, nothing collected");
+            Plugin.ChatGui.PrintError("Your inventory is full, so nothing was collected from your retainers. Free some slots, then collect again.", "EstateKeeper");
+            Note("Your inventory is full, so nothing was collected from your retainers.");
+            return false;
+        }
+
+        if (free < collectLeft.Count)
+        {
+            Plugin.ChatGui.PrintError($"Your inventory has {free} free slot{(free == 1 ? string.Empty : "s")}, which may not hold everything from your retainers. Whatever doesn't fit stays with them.", "EstateKeeper");
         }
 
         collecting = true;
@@ -126,6 +145,7 @@ internal sealed unsafe partial class ShoppingRun
                 if (now - dropActedAt > 5_000)
                 {
                     Plugin.Log.Information($"{Tag} collect: a move didn't go through (item {pending.Item}); leaving this retainer");
+                    collectStuck.Add((collectRetainer, pending.Item));
                     collectPending = null;
                     DropTo(DropPhase.Close, "Closing the retainer");
                 }
@@ -237,9 +257,11 @@ internal sealed unsafe partial class ShoppingRun
                 // Two lines for one retainer and item share what's left; the later line carries the shortfall.
                 collectLeft[(need.RetainerId, need.ItemId)] = collectLeft.GetValueOrDefault((need.RetainerId, need.ItemId)) - left;
                 var why = left == 0 ? null
-                    : unfinished ?? (collectFull ? "your bags were full"
-                        : collectCalled.Contains(need.RetainerId) ? $"{need.Retainer} no longer had it"
-                        : $"{need.Retainer} couldn't be called");
+                    : unfinished ?? (collectStuck.Contains((need.RetainerId, need.ItemId)) ? $"the game didn't move it out of {need.Retainer}'s inventory"
+                        : collectFull ? "your inventory was full"
+                        : !collectCalled.Contains(need.RetainerId) ? $"{need.Retainer} couldn't be called"
+                        : left < need.Quantity ? $"{need.Retainer} had only {need.Quantity - left}"
+                        : $"{need.Retainer} no longer had it");
                 return new CollectResult(need.ItemId, need.Name, need.Quantity, need.Quantity - left, need.Retainer, why);
             }),
         ];
@@ -248,14 +270,37 @@ internal sealed unsafe partial class ShoppingRun
         collecting = false;
     }
 
+    /// <summary>Tells the player in chat which pieces stayed behind and why (Renomaly, 2026-12-15).</summary>
+    private void PrintNotCollected()
+    {
+        var behind = Collected.Where(c => c.Got < c.Wanted).ToList();
+        foreach (var piece in behind.Take(5))
+        {
+            Plugin.ChatGui.Print($"Not collected: {piece.Name} ({piece.Got} of {piece.Wanted}), {piece.Problem ?? "no reason known"}.", "EstateKeeper");
+        }
+
+        if (behind.Count > 5)
+        {
+            Plugin.ChatGui.Print($"And {behind.Count - 5} more: the report in the shopping run window lists them all.", "EstateKeeper");
+        }
+    }
+
     /// <summary>After the retainers: on with the shopping, or the end when there was nothing to buy.</summary>
     private void CollectDone()
     {
         var wanted = CollectWanted;
         CloseCollect(null);
         var got = Collected.Sum(c => c.Got);
-        Plugin.Log.Information($"{Tag} collect: {got} of {wanted} pieces collected");
+        var full = collectFull;
+        Plugin.Log.Information($"{Tag} collect: {got} of {wanted} pieces collected{(full ? ", bags full" : string.Empty)}{(collectStuck.Count > 0 ? $", {collectStuck.Count} moves stuck" : string.Empty)}");
         Plugin.ChatGui.Print($"Collected {got} of {wanted} piece{(wanted == 1 ? string.Empty : "s")} from your retainers.", "EstateKeeper");
+        PrintNotCollected();
+        if (full)
+        {
+            Plugin.ChatGui.PrintError("Your inventory is full. Free some slots, then collect the rest.", "EstateKeeper");
+            Note("Your inventory is full: some pieces stayed with your retainers.");
+        }
+
         BeginStops();
     }
 

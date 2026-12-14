@@ -483,6 +483,9 @@ internal sealed class ShoppingWindow : Window
         var line = ImGui.GetTextLineHeight();
         var missing = record.Unresolved();
         var missed = missing.Sum(m => m.Quantity);
+
+        // "Collect now" buys nothing: its report is about the retainers (Renomaly, 2026-12-15).
+        var collectOnly = record.Lines.Count == 0 && record.Collected.Count > 0;
         var projectExists = record.ProjectId is not { } id || plugin.Store.Data.DecorProjects.Any(p => p.Id == id);
 
         // Headline, with Back to planner on its right.
@@ -490,7 +493,9 @@ internal sealed class ShoppingWindow : Window
         var headWidth = ImGui.GetContentRegionAvail().X;
         using (plugin.Fonts.Stat.Push())
         {
-            ImGui.TextColored(Theme.Text, record.CutOff ? "Run cut off" : record.StoppedBecause is not null ? "Run stopped" : "Run finished");
+            ImGui.TextColored(Theme.Text, record.CutOff ? "Run cut off"
+                : collectOnly ? (record.StoppedBecause is not null ? "Collecting stopped" : "Collecting finished")
+                : record.StoppedBecause is not null ? "Run stopped" : "Run finished");
         }
 
         var minutes = Math.Max(1, (int)Math.Round(record.Elapsed.TotalMinutes));
@@ -540,6 +545,18 @@ internal sealed class ShoppingWindow : Window
                     ? ($"{saved:N0}", Theme.Entry, "saved against home world", $"counted on {record.SavingsItems} of {record.Lines.Select(l => l.ItemId != 0 ? $"#{l.ItemId}" : l.Name).Distinct().Count()} items")
                     : ("-", Theme.Muted, "Not enough", "price data"),
             };
+            if (collectOnly)
+            {
+                var planned = record.Collected.Sum(c => c.Wanted);
+                var got = record.Collected.Sum(c => c.Bought);
+                var holders = record.Collected.Select(c => c.Where).Distinct().Count();
+                tiles =
+                [
+                    ($"{got} of {planned}", Theme.Text, "pieces collected", string.Empty),
+                    ($"{planned - got}", planned > got ? Theme.Results : Theme.Muted, "not collected", string.Empty),
+                    ($"{holders}", Theme.Text, holders == 1 ? "retainer" : "retainers", string.Empty),
+                ];
+            }
             for (var i = 0; i < tiles.Length; i++)
             {
                 var corner = new Vector2(at.X + ((tile + gap) * i), at.Y);

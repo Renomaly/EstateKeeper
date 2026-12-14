@@ -367,7 +367,9 @@ internal sealed partial class MainWindow
         {
             var last = pastRuns[0];
             var pieces = last.CutOff || last.Wanted <= 0 ? $"{last.Bought}" : $"{last.Bought} of {last.Wanted}";
-            ImGui.TextColored(Theme.Faint, $"Last run · {ShoppingWindow.When(last.Ended, capital: false)} · bought {pieces} · {last.Spent:N0} gil ·");
+            ImGui.TextColored(Theme.Faint, last.Lines.Count == 0 && last.Collected.Count > 0
+                ? $"Last run · {ShoppingWindow.When(last.Ended, capital: false)} · collected {last.Collected.Sum(c => c.Bought)} of {last.Collected.Sum(c => c.Wanted)} from retainers ·"
+                : $"Last run · {ShoppingWindow.When(last.Ended, capital: false)} · bought {pieces} · {last.Spent:N0} gil ·");
             ImGui.SameLine();
             ImGui.TextColored(Theme.Accent, "View report");
             if (ImGui.IsItemHovered())
