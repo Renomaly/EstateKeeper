@@ -26,6 +26,8 @@ internal sealed partial class MainWindow
     private readonly Dictionary<Guid, string> plannerTags = [];
     private readonly Dictionary<Guid, DecorProject?> plannerProjects = [];
     private IReadOnlyList<RunShare> plannerShares = [];
+    // Which list the pieces bought at one stop are for: the lists are filled in picked order along the route.
+    private readonly Dictionary<(string Stop, uint Item), List<(Guid List, int Quantity)>> plannerStopTags = [];
 
     /// <summary>The views under a project's name. Returns the one shown.</summary>
     private int DrawProjectViews()
@@ -501,6 +503,50 @@ internal sealed partial class MainWindow
             {
                 plannerTags[picked[i].Id] = distinct ? firsts[i] : picked[i].Name;
                 plannerProjects[picked[i].Id] = data.DecorProjects.FirstOrDefault(p => p.Id == picked[i].Id);
+            }
+        }
+
+        // Each stop's pieces go to the lists in picked order, so a row's tags say who that stop buys for
+        // (Renomaly's screenshot showed each list's whole need on every stop, 2026-12-15).
+        plannerStopTags.Clear();
+        if (plannerTags.Count > 1)
+        {
+            var left = view.Shares.GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => RunShares.Of(g, g.Key).Select(s => (List: s.ProjectId ?? Guid.Empty, s.Quantity)).ToList());
+            var rows = view.Run.Merchants.Stops.SelectMany(st => st.Items.Select(i => (Stop: $"merchant:{st.Vendor.Vendor.Name}:{st.Vendor.Vendor.Place}", i.ItemId, i.Quantity)))
+                .Concat(view.Run.Market.SelectMany(m => m.Items.Select(i => (Stop: $"world:{m.World}", i.ItemId, i.Quantity))));
+            foreach (var (stop, itemId, quantity) in rows)
+            {
+                if (!left.TryGetValue(itemId, out var wants))
+                {
+                    continue;
+                }
+
+                var toGive = quantity;
+                if (!plannerStopTags.TryGetValue((stop, itemId), out var tags))
+                {
+                    plannerStopTags[(stop, itemId)] = tags = [];
+                }
+
+                for (var i = 0; i < wants.Count && toGive > 0; i++)
+                {
+                    var take = Math.Min(toGive, wants[i].Quantity);
+                    if (take <= 0)
+                    {
+                        continue;
+                    }
+
+                    wants[i] = (wants[i].List, wants[i].Quantity - take);
+                    toGive -= take;
+                    var at = tags.FindIndex(t => t.List == wants[i].List);
+                    if (at < 0)
+                    {
+                        tags.Add((wants[i].List, take));
+                    }
+                    else
+                    {
+                        tags[at] = (tags[at].List, tags[at].Quantity + take);
+                    }
+                }
             }
         }
 
@@ -1021,14 +1067,14 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine();
         ImGui.TextColored(skipped ? Theme.Faint : Theme.Text, skipped ? $"{name} (left out)" : name);
-        if (!skipped && plannerTags.Count > 1 && RunShares.Of(plannerShares, itemId) is { Count: > 0 } wants)
+        if (!skipped && plannerTags.Count > 1 && plannerStopTags.TryGetValue((stop, itemId), out var wants) && wants.Count > 0)
         {
             // Which list each piece is for.
             var draw = ImGui.GetWindowDrawList();
             var line = ImGui.GetTextLineHeight();
             foreach (var want in wants)
             {
-                if (!plannerTags.TryGetValue(want.ProjectId ?? Guid.Empty, out var tag))
+                if (!plannerTags.TryGetValue(want.List, out var tag))
                 {
                     continue;
                 }
