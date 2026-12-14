@@ -164,7 +164,8 @@ internal sealed partial class MainWindow
         var prefs = view.Preferences;
         var style = ImGui.GetStyle();
         var scale = ImGuiHelpers.GlobalScale;
-        var buys = plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0;
+        var buys = plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0
+            || (plugin.Configuration.ShoppingCollectFromRetainers && view.Collect.Count > 0);
 
         // Carries on along the line when the next group fits, or starts a new line.
         void Along(float width, float gap)
@@ -768,6 +769,149 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// "Collect from retainers" (plan Phase 7; Renomaly approved estatekeeper/retainer-collect-concept.png "Build it
+    /// as shown" and asked for collecting without a run, 2026-12-15): the first stop, listing the pieces the list
+    /// needs that a retainer was last seen holding, each tickable, with "Collect now" on the card.
+    /// </summary>
+    private void DrawCollectStop(DecorProject? project, ShoppingPlanner.View view)
+    {
+        var all = view.CollectAll;
+        if (all.Count == 0)
+        {
+            return;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var style = ImGui.GetStyle();
+        var run = plugin.Shopping;
+        var first = plugin.Configuration.ShoppingCollectFromRetainers;
+        Widgets.Eyebrow(first ? "Your retainers · collected first" : "Your retainers · not collected by runs");
+        const string Key = "collect:retainers";
+        var open = plannerOpen.Contains(Key);
+        var width = ImGui.GetContentRegionAvail().X;
+        var frame = ImGui.GetFrameHeight();
+        var height = frame * 1.35f;
+        var min = ImGui.GetCursorScreenPos();
+        var max = min + new Vector2(width, height);
+        var buttonWide = ImGui.CalcTextSize("Collect now").X + (style.FramePadding.X * 2);
+        var rightWide = buttonWide + (style.CellPadding.X * 2);
+        if (ImGui.InvisibleButton("##planner-stop-collect", new Vector2(width - rightWide, height)))
+        {
+            open = !open;
+            if (!plannerOpen.Remove(Key))
+            {
+                plannerOpen.Add(Key);
+            }
+        }
+
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? Theme.Surface3 : Theme.Surface2), 6 * scale);
+        var size = ImGui.GetFontSize();
+        var centre = new Vector2(min.X + (14 * scale), (min.Y + max.Y) / 2);
+        var r = size * 0.26f;
+        var arrow = ImGui.GetColorU32(Theme.Muted);
+        if (open)
+        {
+            draw.AddTriangleFilled(centre + new Vector2(-r, -r * 0.6f), centre + new Vector2(r, -r * 0.6f), centre + new Vector2(0, r * 0.8f), arrow);
+        }
+        else
+        {
+            draw.AddTriangleFilled(centre + new Vector2(-r * 0.6f, -r), centre + new Vector2(-r * 0.6f, r), centre + new Vector2(r * 0.8f, 0), arrow);
+        }
+
+        const string Name = "Collect from retainers";
+        var retainers = all.Select(c => c.RetainerId).Distinct().Count();
+        var items = all.Select(c => c.ItemId).Distinct().Count();
+        var detail = $" · Limsa Lominsa · {retainers} retainer{(retainers == 1 ? string.Empty : "s")} · {items} item{(items == 1 ? string.Empty : "s")}";
+        var text = new Vector2(min.X + (28 * scale), min.Y + ((height - ImGui.GetTextLineHeight()) / 2));
+        var white = ImGui.GetColorU32(Theme.Text);
+        draw.AddText(text, white, Name);
+        draw.AddText(text + new Vector2(0.7f * scale, 0), white, Name);
+        const string NoGil = "no gil";
+        var buttonX = max.X - buttonWide - style.CellPadding.X;
+        var noGilX = buttonX - (10 * scale) - ImGui.CalcTextSize(NoGil).X;
+        draw.PushClipRect(min, new Vector2(noGilX - (8 * scale), max.Y), true);
+        draw.AddText(text + new Vector2(ImGui.CalcTextSize(Name).X + (1 * scale), 0), ImGui.GetColorU32(Theme.Muted), detail);
+        draw.PopClipRect();
+        draw.AddText(new Vector2(noGilX, text.Y), ImGui.GetColorU32(Theme.Entry), NoGil);
+        ImGui.SetCursorScreenPos(new Vector2(buttonX, min.Y + ((height - frame) / 2)));
+        var ticked = view.Collect;
+        using (ImRaii.Disabled(run.Running || ticked.Count == 0 || plugin.ShoppingPreview?.CollectNow is null))
+        {
+            if (ImGui.Button("Collect now"))
+            {
+                plugin.ShoppingPreview?.CollectNow?.Invoke();
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            var pieces = ticked.Sum(c => c.Quantity);
+            Widgets.Tooltip(run.Running ? "A run is going."
+                : ticked.Count == 0 ? "Tick at least one piece."
+                : $"Goes to the summoning bell in Limsa on your home world and takes the {pieces} ticked piece{(pieces == 1 ? string.Empty : "s")}. Nothing is bought.");
+        }
+
+        ImGui.SetCursorScreenPos(new Vector2(min.X, max.Y));
+        ImGuiHelpers.ScaledDummy(open ? 0f : 3f);
+        if (!open)
+        {
+            return;
+        }
+
+        using (var table = ImRaii.Table("##planner-items-collect", 2, StopsFlags))
+        {
+            if (table)
+            {
+                var now = DateTimeOffset.UtcNow;
+                var whereWide = all.Select(c => ImGui.CalcTextSize($"{c.Retainer} · {RetainerCollection.Seen(c.SeenAt, now)}").X).Max();
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
+                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, whereWide + (style.CellPadding.X * 2));
+                foreach (var need in all)
+                {
+                    var include = !view.NotCollected.Contains(need.ItemId);
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (14 * scale));
+                    ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(2, 2) * scale);
+                    if (ImGui.Checkbox($"##planner-collect-{need.ItemId}-{need.RetainerId}", ref include))
+                    {
+                        var itemId = need.ItemId;
+                        var on = include;
+                        ChangeRun(project, (o, _) =>
+                        {
+                            o.NotCollected.Remove(itemId);
+                            if (!on)
+                            {
+                                o.NotCollected.Add(itemId);
+                            }
+                        });
+                    }
+
+                    ImGui.PopStyleVar();
+                    if (ImGui.IsItemHovered())
+                    {
+                        Widgets.Tooltip(include ? "Untick to leave it with your retainer." : "Tick to collect it.");
+                    }
+
+                    ImGui.SameLine();
+                    ImGui.TextColored(include ? Theme.Text : Theme.Faint, $"{need.Name} ×{need.Quantity}");
+                    ImGui.TableNextColumn();
+                    RightAlign($"{need.Retainer} · {RetainerCollection.Seen(need.SeenAt, now)}", include ? Theme.Muted : Theme.Faint);
+                }
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(3f);
+    }
+
     /// <summary>The stops: merchants, then each data centre's worlds, folding open to items that can be left out.</summary>
     private void DrawPlannerStops(DecorProject? project, ShoppingPlanner.View view)
     {
@@ -776,6 +920,7 @@ internal sealed partial class MainWindow
         var shownStops = plan.Market.Select(m => $"world:{m.World}")
             .Concat(plan.Merchants.Stops.Select(st => $"merchant:{st.Vendor.Vendor.Name}:{st.Vendor.Vendor.Place}"))
             .ToHashSet(StringComparer.Ordinal);
+        DrawCollectStop(project, view);
         var merchants = plan.Merchants.Stops
             .GroupBy(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place, st.Vendor.Vendor.Territory))
             .Select(g => (Vendor: g.First().Vendor.Vendor, Items: g.SelectMany(st => st.Items).ToList(), Total: g.Sum(st => st.Total)))

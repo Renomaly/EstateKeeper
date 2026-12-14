@@ -141,6 +141,12 @@ public sealed class ShoppingRunRecord
     /// </summary>
     public List<RunRecordProject> Projects { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets what the run collected from retainers before buying (plan Phase 7): Bought is the pieces taken,
+    /// Where the retainer's name. Not part of the pieces bought or the gil spent.
+    /// </summary>
+    public List<RunRecordLine> Collected { get; set; } = [];
+
     /// <summary>Gets or sets the lines, in the order the run worked through them.</summary>
     public List<RunRecordLine> Lines { get; set; } = [];
 

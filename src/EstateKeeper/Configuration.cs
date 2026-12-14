@@ -188,6 +188,12 @@ public sealed class Configuration : IPluginConfiguration
     public bool ShoppingUseRetainers { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether a shopping run first collects the pieces a list needs from the
+    /// player's retainers (plan Phase 7; Renomaly approved estatekeeper/retainer-collect-concept.png, 2026-12-15).
+    /// </summary>
+    public bool ShoppingCollectFromRetainers { get; set; }
+
+    /// <summary>
     /// Gets or sets the retainers a run may hand purchases to, by the game's retainer id (Renomaly, 2026-12-14).
     /// Empty = any retainer with room.
     /// </summary>

@@ -200,6 +200,15 @@ internal sealed class ShoppingPlanner
             included = [.. perList.SelectMany(l => l.Items)];
         }
 
+        // What the lists count as "needs retrieval" and a retainer was seen holding.
+        var notCollected = OverridesOf(project)?.NotCollected.ToHashSet() ?? [];
+        var collectAll = RetainerCollection.Plan(
+            items.Concat((others ?? []).SelectMany(o => o.Items)).Where(i => i.ItemId != 0).Select(i =>
+            {
+                var line = plugin.Plans.Line(i);
+                return (i.ItemId, line.Name, line.Availability.ToRetrieve, line.Availability.Places);
+            }));
+
         var shares = perList.Count > 1
             ? perList.SelectMany(l => l.Items.Select(i => new RunShare(l.Id, i.ItemId, plugin.Plans.Left(i)))).Where(s => s.Quantity > 0).ToList()
             : [];
@@ -343,6 +352,8 @@ internal sealed class ShoppingPlanner
         {
             Lists = lists,
             Shares = shares,
+            CollectAll = collectAll,
+            NotCollected = notCollected,
         };
         return view;
     }
@@ -433,6 +444,15 @@ internal sealed class ShoppingPlanner
     {
         /// <summary>Gets the lists the plan shops for, the open one first; one entry when it's only that list.</summary>
         public IReadOnlyList<Guid?> Lists { get; init; } = [];
+
+        /// <summary>Gets everything the run's lists could collect from retainers, ticked or not (plan Phase 7).</summary>
+        public IReadOnlyList<CollectNeed> CollectAll { get; init; } = [];
+
+        /// <summary>Gets the items unticked in the Collect stop.</summary>
+        public IReadOnlySet<uint> NotCollected { get; init; } = new HashSet<uint>();
+
+        /// <summary>Gets the pieces to collect: the ticked ones.</summary>
+        public IReadOnlyList<CollectNeed> Collect => [.. CollectAll.Where(c => !NotCollected.Contains(c.ItemId))];
 
         /// <summary>Gets what each list wants of each item, lists in picked order.</summary>
         public IReadOnlyList<RunShare> Shares { get; init; } = [];

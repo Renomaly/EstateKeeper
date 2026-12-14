@@ -651,6 +651,51 @@ internal sealed class ShoppingWindow : Window
             ImGui.Dummy(new Vector2(wide, y + high - at.Y));
         }
 
+        // Collected from retainers, before the buying.
+        if (record.Collected.Count > 0)
+        {
+            var got = record.Collected.Sum(c => c.Bought);
+            var planned = record.Collected.Sum(c => c.Wanted);
+            Widgets.Eyebrow($"Collected · {got} of {planned} piece{(planned == 1 ? string.Empty : "s")}");
+            using var table = ImRaii.Table("##report-collected", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
+            if (table)
+            {
+                var whereWide = record.Collected.Select(c => ImGui.CalcTextSize(c.Where).X).DefaultIfEmpty(0).Max();
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
+                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, whereWide);
+                foreach (var piece in record.Collected)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    if (piece.Bought >= piece.Wanted)
+                    {
+                        var mark = ImGui.GetCursorScreenPos();
+                        var colour = ImGui.GetColorU32(Theme.Entry);
+                        draw.AddLine(mark + new Vector2(line * 0.10f, line * 0.55f), mark + new Vector2(line * 0.35f, line * 0.80f), colour, 1.6f * scale);
+                        draw.AddLine(mark + new Vector2(line * 0.35f, line * 0.80f), mark + new Vector2(line * 0.80f, line * 0.25f), colour, 1.6f * scale);
+                        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + line + (2 * scale));
+                        ImGui.TextUnformatted($"{piece.Name} ×{piece.Bought}");
+                    }
+                    else
+                    {
+                        ImGui.TextUnformatted(piece.Name);
+                        ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
+                        ImGui.TextColored(Theme.Muted, $"{piece.Bought} of {piece.Wanted}");
+                        if (piece.Reason is { Length: > 0 } reason)
+                        {
+                            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+                            ImGui.TextWrapped(reason);
+                            ImGui.PopStyleColor();
+                        }
+                    }
+
+                    ImGui.TableNextColumn();
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(piece.Where).X));
+                    ImGui.TextColored(Theme.Muted, piece.Where);
+                }
+            }
+        }
+
         // Not bought, with Retry remaining on the right.
         if (missed > 0)
         {
@@ -899,6 +944,12 @@ internal sealed class ShoppingWindow : Window
     {
         /// <summary>Gets a line per list when the run shops for several (plan Phase 7): name, pieces, gil; else null.</summary>
         public IReadOnlyList<(string Name, int Pieces, long Gil)>? For { get; init; }
+
+        /// <summary>Gets the pieces the run collects from retainers before buying (plan Phase 7); empty when it doesn't.</summary>
+        public IReadOnlyList<Core.Decorating.CollectNeed> Collect { get; init; } = [];
+
+        /// <summary>Gets the action behind the planner's "Collect now": fetch the pieces without buying anything.</summary>
+        public Action? CollectNow { get; init; }
     }
 
     private bool PlanShown(ShoppingRun run) => ShowPlan || run.Report is null;
@@ -951,6 +1002,8 @@ internal sealed class ShoppingWindow : Window
             _ => view.Region.Replace('-', ' '),
         };
         var (needed, free) = InventorySpace(plan);
+        var collectPieces = preview.Collect.Sum(c => c.Quantity);
+        needed += collectPieces;
         var travels = plan.Market.Any(m => !m.World.Equals(view.Home, StringComparison.OrdinalIgnoreCase));
         using (var table = ImRaii.Table("##review", 2, ImGuiTableFlags.SizingStretchProp))
         {
@@ -970,6 +1023,12 @@ internal sealed class ShoppingWindow : Window
                 }
 
                 Row("Strategy", $"{Core.Decorating.StrategyResult.Label(prefs.Strategy)} · {scope}");
+                if (collectPieces > 0)
+                {
+                    var holders = preview.Collect.Select(c => c.RetainerId).Distinct().Count();
+                    Row("Collects", $"{collectPieces} piece{(collectPieces == 1 ? string.Empty : "s")} from {holders} retainer{(holders == 1 ? string.Empty : "s")}, before buying");
+                }
+
                 Row("Buys", $"{view.Pieces} piece{(view.Pieces == 1 ? string.Empty : "s")} of {view.Items} item{(view.Items == 1 ? string.Empty : "s")}");
                 if (preview.For is { Count: > 1 } lists)
                 {
