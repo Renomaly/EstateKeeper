@@ -567,4 +567,43 @@ internal static class Widgets
             _ => $"{char.ToUpperInvariant(parts[0][0])}{char.ToUpperInvariant(parts[^1][0])}",
         };
     }
+
+    private static string? numberBoxId;
+    private static string numberBoxText = string.Empty;
+
+    /// <summary>
+    /// A whole-number box that shows thousands separators (100,000) when it isn't being typed in (Renomaly,
+    /// 2026-12-14). Returns true when the value changed.
+    /// </summary>
+    public static bool NumberBox(string id, ref int value, int min, int max)
+    {
+        var editing = numberBoxId == id;
+        var text = editing ? numberBoxText : value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        var changed = false;
+        if (ImGui.InputText(id, ref text, 16, ImGuiInputTextFlags.CharsDecimal | ImGuiInputTextFlags.AutoSelectAll))
+        {
+            var digits = new string(text.Where(char.IsDigit).ToArray());
+            var parsed = digits.Length == 0 ? 0 : long.TryParse(digits, out var number) ? number : max;
+            var clamped = (int)Math.Clamp(parsed, min, max);
+            changed = clamped != value;
+            value = clamped;
+            numberBoxId = id;
+            numberBoxText = text;
+        }
+
+        if (ImGui.IsItemActive())
+        {
+            if (!editing && numberBoxId != id)
+            {
+                numberBoxId = id;
+                numberBoxText = text;
+            }
+        }
+        else if (editing)
+        {
+            numberBoxId = null;
+        }
+
+        return changed;
+    }
 }
