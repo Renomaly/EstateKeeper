@@ -57,6 +57,34 @@ public sealed record DecorProgress(int Items, int Needed, int Have, long GilLeft
 /// <summary>Project helpers: what is owned, progress and duplicates.</summary>
 public static class DecorProjects
 {
+    /// <summary>Puts older saves' projects newest first, once, so the list order is the order the player sees.</summary>
+    public static void EnsureOrdered(EstateKeeper.Core.Storage.EstateData data)
+    {
+        if (data.DecorProjectsOrdered)
+        {
+            return;
+        }
+
+        var sorted = data.DecorProjects.OrderByDescending(p => p.CreatedAt).ToList();
+        data.DecorProjects.Clear();
+        data.DecorProjects.AddRange(sorted);
+        data.DecorProjectsOrdered = true;
+    }
+
+    /// <summary>Moves a project one place up (-1) or down (+1); returns whether it moved.</summary>
+    public static bool Move(List<DecorProject> projects, Guid id, int step)
+    {
+        var from = projects.FindIndex(p => p.Id == id);
+        var to = from + step;
+        if (from < 0 || step == 0 || to < 0 || to >= projects.Count)
+        {
+            return false;
+        }
+
+        (projects[from], projects[to]) = (projects[to], projects[from]);
+        return true;
+    }
+
     /// <summary>Gets the items of a project, or of the unsorted wishlist when <paramref name="projectId"/> is null.</summary>
     /// <param name="wishlist">The whole wishlist.</param>
     /// <param name="projectId">The project, or null for unsorted.</param>

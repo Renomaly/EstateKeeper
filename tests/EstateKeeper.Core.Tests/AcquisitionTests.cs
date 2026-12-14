@@ -312,3 +312,31 @@ public class DyeSpectrumTests
         Assert.Equal(85, typeof(DyeSpectrum).GetField("Standard", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
             .GetValue(null) is HashSet<string> s ? s.Count : 0);
 }
+
+public class DecorProjectOrderTests
+{
+    [Fact]
+    public void OlderSavesTurnNewestFirstOnce()
+    {
+        var old = new DecorProject { Name = "Old", CreatedAt = DateTimeOffset.UnixEpoch };
+        var recent = new DecorProject { Name = "New", CreatedAt = DateTimeOffset.UnixEpoch.AddDays(1) };
+        var data = new EstateKeeper.Core.Storage.EstateData { DecorProjects = [old, recent] };
+        DecorProjects.EnsureOrdered(data);
+        Assert.Equal(["New", "Old"], data.DecorProjects.Select(p => p.Name));
+
+        DecorProjects.Move(data.DecorProjects, recent.Id, 1);
+        DecorProjects.EnsureOrdered(data);
+        Assert.Equal(["Old", "New"], data.DecorProjects.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void MovesStayInsideTheList()
+    {
+        var a = new DecorProject { Name = "A" };
+        var b = new DecorProject { Name = "B" };
+        var list = new List<DecorProject> { a, b };
+        Assert.False(DecorProjects.Move(list, a.Id, -1));
+        Assert.True(DecorProjects.Move(list, a.Id, 1));
+        Assert.Equal([b, a], list);
+    }
+}

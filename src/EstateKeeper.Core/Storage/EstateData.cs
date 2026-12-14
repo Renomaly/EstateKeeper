@@ -42,6 +42,12 @@ public sealed class EstateData
     /// <summary>Gets or sets the decorating projects that group wishlist items.</summary>
     public List<EstateKeeper.Core.Decorating.DecorProject> DecorProjects { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets a value indicating whether <see cref="DecorProjects"/> is in the player's own order (newest first, then dragged).
+    /// Older saves kept them oldest first (Renomaly, 2026-12-14).
+    /// </summary>
+    public bool DecorProjectsOrdered { get; set; }
+
     /// <summary>Gets or sets the furnishings last seen in each house, storeroom, character's bags and retainer.</summary>
     public List<EstateKeeper.Core.Decorating.FurnishingStock> Furnishings { get; set; } = [];
 
