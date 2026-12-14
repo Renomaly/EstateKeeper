@@ -1798,11 +1798,40 @@ internal sealed partial class MainWindow
         DrawMaterials(items, owned, "Materials for every project");
     }
 
+    private static string DyeNote(int dyes) => dyes > 0 ? $", including {dyes} {(dyes == 1 ? "dye" : "dyes")}" : string.Empty;
+
+    /// <summary>Finds the dye item for a layout colour: the stain with exactly that colour, housing dyes first.</summary>
+    private static uint? DyeFor(uint rgb)
+    {
+        var stain = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Stain>()
+            .Where(s => s.RowId != 0 && (s.Color & 0xFFFFFF) == rgb)
+            .OrderByDescending(s => s.IsHousingApplicable)
+            .Select(s => (Lumina.Excel.Sheets.Stain?)s)
+            .FirstOrDefault();
+        return stain?.Item.FirstOrDefault(i => i.RowId != 0 && i.IsValid).RowId is { } id and not 0 ? id : null;
+    }
+
     private void ImportLayout(string path)
     {
         try
         {
-            var layout = ReMakePlaceLayout.Parse(File.ReadAllText(path));
+            var json = File.ReadAllText(path);
+            var layout = ReMakePlaceLayout.Parse(json).ToList();
+            var colours = new List<string>();
+            var dyeCount = 0;
+            foreach (var dye in ReMakePlaceLayout.Dyes(json))
+            {
+                if (DyeFor(dye.Rgb) is { } dyeId)
+                {
+                    layout.Add(new LayoutItem(dyeId, string.Empty, false, dye.Count));
+                    dyeCount += dye.Count;
+                }
+                else
+                {
+                    colours.Add($"#{dye.Rgb:X6}");
+                }
+            }
+
             var data = plugin.Store.Data;
             var project = new DecorProject
             {
@@ -1851,10 +1880,10 @@ internal sealed partial class MainWindow
             data.DecorProjects.Add(project);
             decorProject = project.Id;
             plugin.Store.Save();
-            var names = unknown.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var names = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
             importMessage = names.Count == 0
-                ? $"Imported {added} furnishings."
-                : $"Imported {added} furnishings. Left out, not recognised: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" and {names.Count - 5} more" : string.Empty)}.";
+                ? $"Imported {added} items{DyeNote(dyeCount)}."
+                : $"Imported {added} items{DyeNote(dyeCount)}. Left out, not recognised: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" and {names.Count - 5} more" : string.Empty)}.";
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {

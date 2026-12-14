@@ -251,3 +251,45 @@ public class AcquisitionTests
         }
     }
 }
+
+public class ReMakePlaceDyeTests
+{
+    // Shaped like a real Re:MakePlace export (version 144): colour as RRGGBBAA, paintings as "material".
+    private const string Layout = """
+        {
+          "interiorFixture": [ { "level": "Basement", "type": "Floor", "name": "Glade Flooring", "itemId": 6459, "color": "" } ],
+          "exteriorFurniture": [],
+          "interiorFurniture": [
+            { "itemId": 8789, "name": "Armoire", "properties": { "color": "6A4B3700" } },
+            { "itemId": 20734, "name": "Hingan Bookshelf", "properties": { "color": "6A4B3700" } },
+            { "itemId": 15976, "name": "Combed Wool Rug", "properties": { "color": "3B4D3C00" } },
+            { "itemId": 15976, "name": "Combed Wool Rug", "properties": { } },
+            { "itemId": 16935, "name": "Grade 1 Picture Frame", "properties": { "material": { "name": "Painting of Lyhe Ghiah", "itemId": 28695 } } }
+          ]
+        }
+        """;
+
+    [Fact]
+    public void CountsOneDyePerDyedPiece()
+    {
+        var dyes = ReMakePlaceLayout.Dyes(Layout);
+        Assert.Equal(new LayoutDye(0x6A4B37, 2), dyes[0]);
+        Assert.Equal(new LayoutDye(0x3B4D3C, 1), dyes[1]);
+        Assert.Equal(2, dyes.Count);
+    }
+
+    [Fact]
+    public void PaintingsInFramesAreItemsToo()
+    {
+        var items = ReMakePlaceLayout.Parse(Layout);
+        Assert.Contains(items, i => i.ItemId == 28695 && i.Count == 1);
+        Assert.Contains(items, i => i.ItemId == 15976 && i.Count == 2);
+        Assert.DoesNotContain(items, i => i.ItemId == 6459);
+    }
+
+    [Theory]
+    [InlineData("6A4B3700", 0x6A4B37u)]
+    [InlineData("", null)]
+    [InlineData("zz", null)]
+    public void ReadsColours(string text, uint? expected) => Assert.Equal(expected, ReMakePlaceLayout.Colour(text));
+}
