@@ -174,12 +174,13 @@ public sealed class PlotFilter
     /// <summary>
     /// Gets a value indicating whether a plot shows in the Plots tab's Browse list, with its cycle chips counted the way
     /// xiv-housing.com counts them (Renomaly, 2026-12-14). In the results period, This cycle holds only the plots
-    /// PaissaDB has seen in the draw (results phase); every other lottery plot relists, so it is Next cycle, including
-    /// plots last scanned while entries were open and plots with no phase. In the entry period, This cycle holds every
+    /// PaissaDB has seen in the draw: results phase, or last scanned while the entry period that just closed was open
+    /// (its entry phase ended when <paramref name="entriesClosedAt"/> did, so it is being drawn now). Every other lottery
+    /// plot relists, so it is Next cycle, including entry phases from older cycles and plots with no phase. In the entry period, This cycle holds every
     /// plot taking entries, including plots whose recorded phase has ended (all plots reopen); Next cycle holds plots
     /// PaissaDB still lists as unavailable. Goals and recommendations keep using <see cref="Matches"/>.
     /// </summary>
-    public bool MatchesBrowse(LivePlot plot, DateTimeOffset now, bool resultsPeriod)
+    public bool MatchesBrowse(LivePlot plot, DateTimeOffset now, bool resultsPeriod, DateTimeOffset? entriesClosedAt = null)
     {
         ArgumentNullException.ThrowIfNull(plot);
         if (!MatchesIgnoringCycle(plot))
@@ -194,10 +195,18 @@ public sealed class PlotFilter
 
         var ended = plot.PhaseUntil is { } until && until <= now;
         var thisCycle = !plot.IsLottery || (resultsPeriod
-            ? plot.Phase == LottoPhase.Results && !ended
+            ? (plot.Phase == LottoPhase.Results && !ended) || InClosedEntry(plot, entriesClosedAt)
             : plot.Phase is LottoPhase.Entry or LottoPhase.Unknown || ended);
         return Cycle == PlotCycle.This ? thisCycle : plot.IsLottery && !thisCycle;
     }
+
+    // A placard read during the entry period records that period's close as its phase end; allow a day either way for
+    // the clock's estimate. Cycles are nine days apart, so an older cycle's entry phase never falls inside.
+    private static bool InClosedEntry(LivePlot plot, DateTimeOffset? entriesClosedAt) =>
+        plot.Phase == LottoPhase.Entry
+        && entriesClosedAt is { } closed
+        && plot.PhaseUntil is { } until
+        && (until - closed).Duration() <= TimeSpan.FromDays(1);
 
     private bool MatchesIgnoringCycle(LivePlot plot)
     {
