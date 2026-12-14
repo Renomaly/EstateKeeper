@@ -270,8 +270,24 @@ internal sealed partial class MainWindow : Window
     /// </summary>
     private void DrawHero(LotteryState state, DateTimeOffset now)
     {
+        // Round 2 (Renomaly approved overview-round2-concept.png, 2026-12-14): the countdown follows the player. Results
+        // close in only while an entry waits on the draw or a result; house hunters with nothing left see when entries
+        // open again; everyone else sees no countdown. Customize sits on the strip's eyebrow row.
+        heroCustomize = false;
         var ledger = plugin.Store.Entries;
+        var hunting = plugin.Store.Data.Budgets.Any(g => g.IsHouse && g.IsActive) || plugin.Store.Data.Watchlist.Count > 0;
+        var (kind, refundCollected) = HeroCountdown.Choose(state.Phase, ledger.InCycle(now).Select(e => e.Outcome).ToList(), hunting);
+        if (kind == HeroCountdownKind.Hidden)
+        {
+            return;
+        }
+
         var chips = new List<(string Text, Vector4 Color)>();
+        if (refundCollected && kind == HeroCountdownKind.NextEntryOpens)
+        {
+            chips.Add(("✓ Refund collected", Theme.Good));
+        }
+
         if (ledger.ActiveCount > 0)
         {
             chips.Add(($"{ledger.ActiveCount} {(ledger.ActiveCount == 1 ? "entry" : "entries")}", Theme.Muted));
@@ -294,11 +310,19 @@ internal sealed partial class MainWindow : Window
 
         AutoCard("##hero", Theme.Surface, () =>
         {
-            var isEntry = state.Phase == LotteryPhase.Entry;
             var color = Theme.PhaseColor(state.Phase);
             var style = ImGui.GetStyle();
 
-            ImGui.TextColored(Theme.Muted, isEntry ? "ENTRIES CLOSE IN" : "RESULTS CLOSE IN");
+            ImGui.TextColored(Theme.Muted, kind switch
+            {
+                HeroCountdownKind.EntriesClose => "ENTRIES CLOSE IN",
+                HeroCountdownKind.NextEntryOpens => "NEXT ENTRY PERIOD OPENS IN",
+                _ => "RESULTS CLOSE IN",
+            });
+            ImGui.SameLine();
+            customizeSituation = situation;
+            heroCustomize = true;
+            DrawCustomizeLink(rightAligned: true);
             var top = ImGui.GetCursorPosY();
             using (plugin.Fonts.Display.Push())
             {
@@ -331,13 +355,15 @@ internal sealed partial class MainWindow : Window
 
             ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), top + big + style.ItemSpacing.Y));
             Widgets.ProgressLine(state.Progress, color);
-            ImGui.TextColored(Theme.Faint, isEntry ? "Entry period" : "Results period");
-            var elapsed = $"{state.Progress * 100:0}% elapsed";
-            Widgets.SameLineRight(ImGui.CalcTextSize(elapsed).X);
-            ImGui.TextColored(Theme.Faint, elapsed);
-        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 5f));
+        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 4f));
 
-        if (ClickLastItem($"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}\n\nClick to open the schedule."))
+        var when = kind switch
+        {
+            HeroCountdownKind.EntriesClose => "Entries close",
+            HeroCountdownKind.NextEntryOpens => "Entries open",
+            _ => "Results close",
+        };
+        if (ClickLastItem($"{when} {LongLocal(state.PhaseEndsAt)}\n\nClick to open the schedule."))
         {
             Navigate(NavTarget.Open(MainTab.Schedule));
         }

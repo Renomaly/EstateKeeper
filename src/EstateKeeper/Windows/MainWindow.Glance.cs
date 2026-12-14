@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -115,7 +114,7 @@ internal sealed partial class MainWindow
     {
         var rows = AttentionRows(now);
         var line = ImGui.GetTextLineHeightWithSpacing();
-        var height = rows.Count == 0 ? line * 2.2f : line * (1.6f + (rows.Count * 3.55f));
+        var height = rows.Count == 0 ? line * 1.1f : line * (1.6f + (rows.Count * 3.55f));
         var focused = BeginFocus(AttentionKey);
         AutoCard("##dash-attention", Theme.Surface, () =>
         {
@@ -126,11 +125,11 @@ internal sealed partial class MainWindow
                     ImGui.TextColored(Theme.Entry, FontAwesomeIcon.CheckCircle.ToIconString());
                 }
 
+                // Round 2: one compact line (Renomaly approved overview-round2-concept.png, 2026-12-14).
                 ImGui.SameLine();
-                ImGui.BeginGroup();
                 ImGui.TextColored(Theme.Text, "You're all caught up");
-                ImGui.TextColored(Theme.Muted, "No results, claims, refunds or visits need doing.");
-                ImGui.EndGroup();
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Faint, " · no results, claims, refunds or visits to do");
                 if (customizePending)
                 {
                     customizePending = false;
@@ -240,12 +239,24 @@ internal sealed partial class MainWindow
         }
 
         Widgets.ProgressLine(status.Progress, color);
-        ImGui.TextColored(Theme.Muted, $"{status.Available.ToString("N0", CultureInfo.InvariantCulture)} / {Gil.Full(status.Needed)}");
+        ImGui.TextColored(Theme.Muted, $"{Gil.Short(status.Available)} of {Gil.Short(status.Needed)}");
         if (!funded)
         {
             var (label, labelColor) = FundingLabel(status);
             Widgets.SameLineRight(ImGui.CalcTextSize(label).X);
             ImGui.TextColored(labelColor, label);
+        }
+
+        // Round 2: one reading of the goal's gil a day, and a pace estimate once there's a week of it.
+        var now = DateTimeOffset.UtcNow;
+        if (status.Available > 0 && GoalPace.Record(goal.Progress, status.Available, now))
+        {
+            plugin.Store.Save();
+        }
+
+        if (!funded && GoalPace.DaysToGo(goal.Progress, status.Shortfall, now) is { } days)
+        {
+            ImGui.TextColored(Theme.Faint, $"At your last 30 days' pace, about {days} {(days == 1 ? "day" : "days")}");
         }
 
         if (RowClicked(row, funded ? "Open this goal in the Planner" : "Open this goal's finances in the Planner"))
@@ -265,19 +276,29 @@ internal sealed partial class MainWindow
         var line = ImGui.GetTextLineHeightWithSpacing();
         AutoCard("##dash-opportunity", Theme.Surface, () =>
         {
-            HeadlineTitle("Best opportunity for you", null);
             if (best is null)
             {
-                ImGui.TextColored(Theme.Muted, state.Phase == LotteryPhase.Entry
-                    ? "Nothing stands out right now. EstateKeeper keeps looking as entries come in."
-                    : "Plots take entries again when results close.");
-                if (ImGui.SmallButton("Browse all plots"))
+                // Round 2: a compact title with Browse plots on the right, and one faint line.
+                using (plugin.Fonts.Stat.Push())
+                {
+                    ImGui.TextColored(Theme.Text, "Best opportunity");
+                }
+
+                const string browse = "Browse plots";
+                Widgets.SameLineRight(ImGui.CalcTextSize(browse).X + (ImGui.GetStyle().FramePadding.X * 2));
+                if (ImGui.SmallButton($"{browse}##dash-browse"))
                 {
                     Navigate(NavTarget.Open(MainTab.Plots));
                 }
 
+                var opens = TimeZoneInfo.ConvertTime(state.Cycle.EndsAt, TimeZoneInfo.Local);
+                Widgets.Hint(state.Phase == LotteryPhase.Entry
+                    ? "Nothing stands out right now. EstateKeeper keeps looking as entries come in."
+                    : $"Shows the best plot for you when entries open on {opens:ddd d MMM}.");
                 return;
             }
+
+            HeadlineTitle("Best opportunity for you", null);
 
             var plot = best.Plot;
             var row = RowStart();
@@ -296,7 +317,7 @@ internal sealed partial class MainWindow
             {
                 Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
             }
-        }, estimate: Widgets.CardHeightFor(line * (best is null ? 3.2f : 4.9f)));
+        }, estimate: Widgets.CardHeightFor(line * (best is null ? 2.6f : 4.9f)));
     }
 
     /// <summary>A headline section's title, with an optional quiet note on the right such as "2 actions".</summary>
