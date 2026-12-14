@@ -7,17 +7,26 @@ channel links when posted.
 GUILD_ID = "1581548127507456152"
 BUG_FORUM_ID = "1581567629238468669"  # #bug-reports, made by setup_server.py
 
-# Bug forums Caretaker reads for triage: the tag a fix gets there, and a label (unused since
-# GitHub issues were dropped, 2026-12-13).
-BUG_FORUMS = {
-    "bug-reports": {"fixed": "Fixed in testing", "label": None},
-    "testing-bug-reports": {"fixed": "Fixed", "label": "testing"},
-}
-# The tag players pick on a new post (was "New", renamed 2026-12-14: it read like "check it isn't
-# already reported"). Status tags only staff (and Caretaker) can set.
-OPEN_TAG = "Awaiting review"
-TAG_RENAMES = {"New": OPEN_TAG}
-STATUS_TAGS = ["Confirmed", "Fixed", "Fixed in testing", "Fixed in stable", "Can't reproduce"]
+# Bug forums Caretaker reads for triage.
+BUG_FORUMS = {"bug-reports": {}, "testing-bug-reports": {}}
+
+# Forum tags (owner's scheme, 2026-12-14). Status tags are moderator-only; Caretaker puts the
+# default one on any post that has no status yet (Discord has no default tags of its own).
+# Category tags are what players pick; "require a tag" makes them pick one.
+BUG_STATUS = ["Reported", "Investigating", "More info needed", "Confirmed", "Fix in progress",
+              "Resolved", "Unable to reproduce", "Duplicate", "Intended behaviour"]
+IDEA_STATUS = ["Submitted", "Planned", "In development", "Implemented", "On hold", "Not planned"]
+CATEGORY_TAGS = ["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Address Book",
+                 "Alerts", "Settings", "Other"]
+FORUM_STATUS = {"bug-reports": BUG_STATUS, "testing-bug-reports": BUG_STATUS,
+                "suggestions": IDEA_STATUS}
+DEFAULT_STATUS = {"bug-reports": "Reported", "testing-bug-reports": "Reported",
+                  "suggestions": "Submitted"}
+STATUS_TAGS = sorted(set(BUG_STATUS) | set(IDEA_STATUS))
+# Old tag -> new tag, so posts keep their tag when it's renamed.
+TAG_RENAMES = {"New": None, "Awaiting review": None,  # -> the forum's default status
+               "Can't reproduce": "Unable to reproduce", "Fixed": "Resolved",
+               "Fixed in testing": "Resolved", "Fixed in stable": "Resolved", "Done": "Implemented"}
 
 # Roles, top to bottom. "perms" lists what the role should have; anything the
 # bot isn't allowed to grant is reported so it can be set by hand.
@@ -41,15 +50,19 @@ EVERYONE_REMOVE = ["SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS", "CREATE_PUBLIC_T
 
 # Emoji shown on each forum tag.
 TAG_EMOJI = {
-    "Install": "\U0001F4E6", "Lottery": "\U0001F39F", "Plots": "\U0001F5FA", "Estates": "\U0001F3E0",
-    "Address Book": "\U0001F4D2", "Alerts": "\U0001F514", "Solved": "\u2705",
-    "Stable": "\U0001F7E2", "Testing": "\U0001F9EA", "Awaiting review": "\u23F3", "Confirmed": "\U0001F41E",
-    "Fixed in testing": "\U0001F527", "Fixed": "\u2705", "Fixed in stable": "\u2705", "Can't reproduce": "\u2753",
-    "Under consideration": "\U0001F914", "Planned": "\U0001F5D3", "Done": "\u2705",
-    "Not planned": "\U0001F6AB",
+    # categories (also #help)
+    "Install": "\U0001F4E6", "Overview": "\U0001F4CB", "Lottery": "\U0001F39F", "Plots": "\U0001F5FA",
+    "Estates": "\U0001F3E0", "Planner": "\U0001F4B0", "Decorate": "\U0001F6CB", "Address Book": "\U0001F4D2",
+    "Alerts": "\U0001F514", "Settings": "\u2699", "Other": "\U0001F9E9", "Solved": "\u2705",
+    # bug status
+    "Reported": "\U0001F4E5", "Investigating": "\U0001F50D", "More info needed": "\u2753",
+    "Confirmed": "\U0001F41B", "Fix in progress": "\U0001F6E0", "Resolved": "\u2705",
+    "Unable to reproduce": "\U0001F317", "Duplicate": "\U0001F517", "Intended behaviour": "\u2139",
+    # suggestion status
+    "Submitted": "\U0001F4E5", "Planned": "\U0001F5D3", "In development": "\U0001F6E0",
+    "Implemented": "\u2705", "On hold": "\u23F8", "Not planned": "\U0001F6AB",
 }
-# Suggestions use a lightbulb for a new idea.
-TAG_EMOJI_SUGGESTIONS = {"Awaiting review": "\U0001F4A1"}
+TAG_EMOJI_SUGGESTIONS = {}
 
 # access: "public", "readonly", "testers" or "staff"
 CATEGORIES = [
@@ -74,26 +87,26 @@ CATEGORIES = [
                   "you're on stable or testing, and add a screenshot if you can. When it's answered, "
                   "add the Solved tag."},
         {"name": "bug-reports", "type": "forum", "access": "public",
-         "tags": ["Awaiting review", "Confirmed", "Fixed in testing", "Fixed in stable", "Can't reproduce"],
-         "topic": "Bugs in the stable version, one per post, tagged Awaiting review. Search first in case it's "
-                  "already reported. Include: EstateKeeper version (from /xlplugins), what you did, "
-                  "what you expected, what happened, and any red EstateKeeper lines from /xllog. "
-                  "The developer replies here, and the tag changes when it's fixed."},
+         "tags": BUG_STATUS + CATEGORY_TAGS,
+         "topic": "Bugs in the stable version, one per post. Pick the part of EstateKeeper it's about. "
+                  "Include: EstateKeeper version (from /xlplugins), what you did, what you expected, "
+                  "what happened, and any red EstateKeeper lines from /xllog. The developer replies "
+                  "here, and the status tag shows where it's up to."},
         {"name": "suggestions", "type": "forum", "access": "public",
-         "tags": ["Awaiting review", "Under consideration", "Planned", "Done", "Not planned"],
-         "topic": "One idea per post. Say what you'd like EstateKeeper to do and why it would help "
-                  "your housing. Search first and add a reaction to ideas you like; reactions help "
-                  "decide what comes next."},
+         "tags": IDEA_STATUS + CATEGORY_TAGS,
+         "topic": "One idea per post. Pick the part of EstateKeeper it's about, and say what you'd "
+                  "like it to do and why it would help your housing. Add a reaction to ideas you like; "
+                  "reactions help decide what comes next. The status tag shows where it's up to."},
         {"name": "lottery-talk", "type": "text", "access": "public",
          "topic": "Lottery cycles, results and good luck wishes."},
         {"name": "show-your-house", "type": "text", "access": "public",
          "topic": "Share your plot, your build and your new keys."},
         {"name": "testing-bug-reports", "type": "forum", "access": "testers",
-         "tags": ["Awaiting review", "Confirmed", "Fixed", "Can't reproduce"],
-         "topic": "Bugs in testing builds, one per post, tagged Awaiting review. Include the testing version "
-                  "(from /xlplugins), what you did, what you expected, what happened, and any red "
-                  "EstateKeeper lines from /xllog. The developer replies here, and the tag changes "
-                  "to Fixed when a testing build has the fix."},
+         "tags": BUG_STATUS + CATEGORY_TAGS,
+         "topic": "Bugs in testing builds, one per post. Pick the part of EstateKeeper it's about. "
+                  "Include the testing version (from /xlplugins), what you did, what you expected, "
+                  "what happened, and any red EstateKeeper lines from /xllog. The developer replies "
+                  "here, and the status tag shows where it's up to."},
         {"name": "testing-feedback", "type": "text", "access": "testers",
          "topic": "Feedback on EstateKeeper testing builds before they reach stable."},
     ]},
