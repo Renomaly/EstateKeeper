@@ -1538,8 +1538,17 @@ internal sealed unsafe class ShoppingRun
             if (Environment.TickCount64 - requestedAt > 4_000)
             {
                 requestedAt = Environment.TickCount64;
-                Plugin.Log.Information($"{Tag} open the market board");
-                TargetSystem.Instance()->InteractWithObject((GameObjectStruct*)board.Address, true);
+                // Interacting from the run alone never opened the board in Renomaly's test (2026-12-14): target it
+                // first, as a player would, and skip the line-of-sight check the board's own model can block.
+                var tries = (int)(Elapsed / 4_000);
+                var target = (GameObjectStruct*)board.Address;
+                TargetSystem.Instance()->Target = target;
+                var result = TargetSystem.Instance()->InteractWithObject(target, tries % 2 == 1);
+                Plugin.Log.Information($"{Tag} open the market board ({Vector3.Distance(me.Position, board.Position):0.0} yalms, try {tries + 1}, result {result})");
+                if (tries == 7)
+                {
+                    Plugin.ChatGui.Print("Open the market board and EstateKeeper carries on buying.", "EstateKeeper");
+                }
             }
 
             return;
