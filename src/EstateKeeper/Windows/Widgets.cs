@@ -507,7 +507,7 @@ internal static class Widgets
     }
 
     /// <summary>
-    /// Gets the title bar logo: a 48 px copy of the plugin icon (images/title-logo.png). icon.png itself isn't in the
+    /// Gets the title bar logo: the plugin icon's house and clock without its dark tile, 64 px (images/title-logo.png). icon.png itself isn't in the
     /// release zip, because the packager takes it out for the installer.
     /// </summary>
     public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Logo()
