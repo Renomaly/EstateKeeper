@@ -472,7 +472,7 @@ internal sealed unsafe class ShoppingRun
         if (SpendGuard.RefuseStart(cheapest, gil, keep) is { } refused)
         {
             Plugin.Log.Information($"{Tag} not started: {refused}");
-            Plugin.ChatGui.PrintError(refused, "EstateKeeper");
+            Plugin.ChatGui.PrintError(keep > 0 ? $"{refused} You can lower \"Keep at least\" on the shopping card." : refused, "EstateKeeper");
             return;
         }
 
