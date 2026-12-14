@@ -102,6 +102,15 @@ public class PlotToolbarTests
         filter.Cycle = PlotCycle.All;
         Assert.Equal(4, plots.Count(p => filter.MatchesBrowse(p, now, resultsPeriod: true)));
 
+        // A plot last scanned during the entry period that just closed is in this draw too.
+        var closed = now.AddDays(-1);
+        var justClosed = Lottery(7, LottoPhase.Entry, closed.AddMinutes(-3));
+        filter.Cycle = PlotCycle.This;
+        Assert.True(filter.MatchesBrowse(justClosed, now, resultsPeriod: true, entriesClosedAt: closed));
+        Assert.False(filter.MatchesBrowse(staleEntry, now, resultsPeriod: true, entriesClosedAt: now.AddDays(-9)));
+        filter.Cycle = PlotCycle.Next;
+        Assert.False(filter.MatchesBrowse(justClosed, now, resultsPeriod: true, entriesClosedAt: closed));
+
         // Entry period: plots whose recorded phase ended are open again; unavailable ones wait.
         var open = Lottery(5, LottoPhase.Entry, now.AddDays(2));
         var oldResult = Lottery(6, LottoPhase.Results, now.AddDays(-1));
