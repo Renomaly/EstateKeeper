@@ -23,7 +23,7 @@ namespace EstateKeeper;
 /// on the list, confirming the game's purchase prompt. It stops on combat, a duty, low gil, a full inventory or
 /// anything it doesn't recognise, and says why in chat. Every step logs to /xllog with [shopping].
 /// </summary>
-internal sealed unsafe class ShoppingRun
+internal sealed unsafe partial class ShoppingRun
 {
     private const string Tag = "[shopping]";
     private const float InteractRange = 3.5f;
@@ -125,6 +125,7 @@ internal sealed unsafe class ShoppingRun
         Search,
         Purchase,
         Home,
+        Deposit,
     }
 
     /// <summary>Gets a value indicating whether a run is going.</summary>
@@ -501,6 +502,7 @@ internal sealed unsafe class ShoppingRun
         returnHome = goHome;
         homeWorld = Plugin.ObjectTable.LocalPlayer is { } player && player.HomeWorld.IsValid ? player.HomeWorld.Value.Name.ToString() : string.Empty;
         results.Clear();
+        ResetDropOff();
         stopIndex = 0;
         marketIndex = 0;
         Report = null;
@@ -545,7 +547,7 @@ internal sealed unsafe class ShoppingRun
     /// <summary>Writes "not bought" lines for everything the run hadn't got to.</summary>
     private void RecordUnfinished(string why)
     {
-        if (route is not null && IsMerchantStep(step))
+        if (route is not null && (IsMerchantStep(step) || (step == Step.Deposit && dropFromMerchant)))
         {
             for (var s = stopIndex; s < route.Stops.Count; s++)
             {
@@ -592,6 +594,11 @@ internal sealed unsafe class ShoppingRun
         Plugin.ChatGui.Print(missed == 0
             ? $"Shopping run finished: bought all {bought} pieces for {spent:N0} gil."
             : $"Shopping run finished: bought {bought} of {wanted} pieces for {spent:N0} gil. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
+        if (HandedToRetainers > 0)
+        {
+            Plugin.ChatGui.Print($"{HandedToRetainers} of those piece{(HandedToRetainers == 1 ? " is" : "s are")} with your retainers.", "EstateKeeper");
+        }
+
         Finished?.Invoke();
     }
 
@@ -660,6 +667,9 @@ internal sealed unsafe class ShoppingRun
                     return;
                 case Step.Home:
                     GoHome();
+                    return;
+                case Step.Deposit:
+                    DropOff();
                     return;
             }
 
@@ -1307,7 +1317,11 @@ internal sealed unsafe class ShoppingRun
 
         if (inventory->GetEmptySlotsInBag() == 0)
         {
-            Stop("your inventory is full.");
+            if (!TryDropOff(true))
+            {
+                Stop("your inventory is full.");
+            }
+
             return;
         }
 
@@ -1344,6 +1358,7 @@ internal sealed unsafe class ShoppingRun
         if (count > countBefore)
         {
             boughtOfItem += count - countBefore;
+            NoteBought(need.ItemId, count - countBefore);
             Plugin.Log.Information($"{Tag} bought {count - countBefore}x {need.Name}");
             Go(Step.Buy);
             nextTick = Environment.TickCount64 + 400;
@@ -1446,6 +1461,11 @@ internal sealed unsafe class ShoppingRun
         itemIndex = 0;
         boughtOfItem = 0;
         spentOfItem = 0;
+        if (DropOffBeforeLeaving())
+        {
+            return;
+        }
+
         worldStarted = false;
         walkStarted = false;
         boardSpot = null;
@@ -1899,7 +1919,11 @@ internal sealed unsafe class ShoppingRun
 
         if (inventory->GetEmptySlotsInBag() == 0)
         {
-            Stop("your inventory is full.");
+            if (!TryDropOff(false))
+            {
+                Stop("your inventory is full.");
+            }
+
             return;
         }
 
@@ -1931,6 +1955,7 @@ internal sealed unsafe class ShoppingRun
         if (count > countBefore)
         {
             boughtOfItem += count - countBefore;
+            NoteBought(need.ItemId, count - countBefore);
             spentOfItem += lastPrice;
             Plugin.Log.Information($"{Tag} bought {count - countBefore}x {need.Name}");
             if (boughtOfItem >= need.Quantity)

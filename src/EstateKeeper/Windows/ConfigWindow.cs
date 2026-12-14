@@ -206,6 +206,14 @@ internal sealed partial class ConfigWindow : Window
         replan |= Number("##decorate-excess", "Extra pieces allowed", "when only bigger stacks are for sale", string.Empty, Config.ShoppingMaxExcess, 0, 99, v => Config.ShoppingMaxExcess = v,
             "How many more than you need the run may buy of one item.");
 
+        Widgets.Eyebrow("When your bags are full");
+        changed |= Switch(
+            "Hand purchases to retainers and carry on",
+            "The run goes to your home world, gives what it bought to your retainers at a summoning bell, then carries on. It never moves anything you already had. Off = the run stops when your inventory is full.",
+            "this run's purchases only · needs a trip to your home world",
+            Config.ShoppingUseRetainers,
+            v => Config.ShoppingUseRetainers = v);
+
         Widgets.Eyebrow("What counts as owned");
         replan |= Switch("Pieces in retainers and storerooms", "Counted as owned and not bought again.", "shown as \"needs retrieval\"", Config.DecorCountRetrieval, v => Config.DecorCountRetrieval = v);
         replan |= Switch("Pieces placed in another house", "On = pieces placed in your other houses count as owned.", null, Config.DecorCountPlacedElsewhere, v => Config.DecorCountPlacedElsewhere = v);
