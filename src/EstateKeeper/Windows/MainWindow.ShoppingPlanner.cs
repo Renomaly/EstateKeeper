@@ -22,6 +22,10 @@ internal sealed partial class MainWindow
     // Where a left-out item was when it was unticked, so it stays greyed in that stop (as in the approved mock-up).
     private readonly Dictionary<(Guid Project, uint Item), (string Stop, int Quantity, long Each, long Total)> leftOutAt = [];
     private readonly HashSet<string> plannerOpen = new(StringComparer.OrdinalIgnoreCase);
+    // The lists of a run of several: their tag on an item's row and their project (null = unsorted), by id (Guid.Empty = unsorted).
+    private readonly Dictionary<Guid, string> plannerTags = [];
+    private readonly Dictionary<Guid, DecorProject?> plannerProjects = [];
+    private IReadOnlyList<RunShare> plannerShares = [];
 
     /// <summary>The views under a project's name. Returns the one shown.</summary>
     private int DrawProjectViews()
@@ -185,6 +189,7 @@ internal sealed partial class MainWindow
             }
         }
 
+        DrawShoppingFor(project, view);
         DrawPlannerTiles(view);
         ImGuiHelpers.ScaledDummy(2f);
         ImGui.TextColored(Theme.Muted, "Strategy");
@@ -468,6 +473,109 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// "Shopping for" (plan Phase 7; Renomaly approved estatekeeper/multi-project-concept.png "Build it as shown",
+    /// 2026-12-15): the open list, always in, then every other list with something on it as a chip that adds it to
+    /// this run or takes it out.
+    /// </summary>
+    private void DrawShoppingFor(DecorProject? project, ShoppingPlanner.View view)
+    {
+        var data = plugin.Store.Data;
+        var open = project?.Id ?? Guid.Empty;
+        var all = data.DecorProjects.Select(p => (Id: p.Id, p.Name)).ToList();
+        if (DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).Any())
+        {
+            all.Add((Guid.Empty, "Unsorted wishlist"));
+        }
+
+        plannerShares = view.Shares;
+        plannerTags.Clear();
+        plannerProjects.Clear();
+        if (view.Lists.Count > 1)
+        {
+            // A tag is the name's first word when that tells the lists apart ("CM05"), else the whole name.
+            var picked = view.Lists.Select(id => all.FirstOrDefault(a => a.Id == (id ?? Guid.Empty))).Where(a => a.Name is not null).ToList();
+            var firsts = picked.Select(p => p.Name.Split(' ', 2)[0]).ToList();
+            var distinct = firsts.Distinct(StringComparer.OrdinalIgnoreCase).Count() == firsts.Count;
+            for (var i = 0; i < picked.Count; i++)
+            {
+                plannerTags[picked[i].Id] = distinct ? firsts[i] : picked[i].Name;
+                plannerProjects[picked[i].Id] = data.DecorProjects.FirstOrDefault(p => p.Id == picked[i].Id);
+            }
+        }
+
+        var others = all.Where(a => a.Id != open).ToList();
+        if (others.Count == 0)
+        {
+            return;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var draw = ImGui.GetWindowDrawList();
+        var extras = plugin.Planner.ExtrasOf(project?.Id);
+        var running = plugin.Shopping.Running;
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Shopping for");
+        var chips = new List<(Guid Id, string Name, bool On, bool Fixed)> { (open, project?.Name ?? "Unsorted wishlist", true, true) };
+        chips.AddRange(extras.Where(e => others.Any(o => o.Id == e)).Select(e => (e, others.First(o => o.Id == e).Name, true, false)));
+        chips.AddRange(others.Where(o => !extras.Contains(o.Id)).Select(o => (o.Id, o.Name, false, false)));
+        var high = ImGui.GetFrameHeight();
+        var padX = 12 * scale;
+        var em = ImGui.GetTextLineHeight();
+        foreach (var chip in chips)
+        {
+            var label = chip.On ? chip.Name : $"+ {chip.Name}";
+            var tick = chip.On && !chip.Fixed ? em + (2 * scale) : 0;
+            var wide = ImGui.CalcTextSize(label).X + tick + (padX * 2);
+            ImGui.SameLine(0, 8 * scale);
+            if (ImGui.GetContentRegionAvail().X < wide)
+            {
+                ImGui.NewLine();
+            }
+
+            var at = ImGui.GetCursorScreenPos();
+            var clicked = false;
+            using (ImRaii.Disabled(chip.Fixed || running))
+            {
+                clicked = ImGui.InvisibleButton($"##shopping-for-{chip.Id}", new Vector2(wide, high));
+            }
+
+            var hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
+            var fill = chip.On ? Theme.WithAlpha(Theme.Accent, 0.18f) : hovered && !running ? Theme.Surface3 : Theme.Surface2;
+            draw.AddRectFilled(at, at + new Vector2(wide, high), ImGui.GetColorU32(fill), high / 2);
+            if (chip.On)
+            {
+                draw.AddRect(at, at + new Vector2(wide, high), ImGui.GetColorU32(Theme.Accent), high / 2);
+            }
+
+            var textAt = at + new Vector2(padX, (high - em) / 2);
+            if (tick > 0)
+            {
+                // The font has no tick glyph, so it's drawn.
+                var colour = ImGui.GetColorU32(Theme.Text);
+                draw.AddLine(textAt + new Vector2(em * 0.10f, em * 0.55f), textAt + new Vector2(em * 0.35f, em * 0.80f), colour, 1.6f * scale);
+                draw.AddLine(textAt + new Vector2(em * 0.35f, em * 0.80f), textAt + new Vector2(em * 0.80f, em * 0.25f), colour, 1.6f * scale);
+                textAt.X += tick;
+            }
+
+            draw.AddText(textAt, ImGui.GetColorU32(chip.On ? Theme.Text : Theme.Muted), label);
+            if (hovered)
+            {
+                Widgets.Tooltip(chip.Fixed ? "The list you have open is always part of its run."
+                    : running ? "A run is going. Lists can be changed when it ends."
+                    : chip.On ? "Click to take this list out of the run."
+                    : "Click to shop for this list in the same run.");
+            }
+
+            if (clicked)
+            {
+                plugin.Planner.ToggleExtra(project?.Id, chip.Id);
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+    }
+
     private void DrawPlannerTiles(ShoppingPlanner.View view)
     {
         var plan = view.Run;
@@ -502,7 +610,7 @@ internal sealed partial class MainWindow
         var savings = result?.Savings is { } saved && result.SavingsItems > 0;
         (string Figure, string Under, bool Quiet)[] tiles =
         [
-            ($"{view.Pieces} piece{(view.Pieces == 1 ? string.Empty : "s")}", $"still to buy · {view.Items} item{(view.Items == 1 ? string.Empty : "s")}", false),
+            ($"{view.Pieces} piece{(view.Pieces == 1 ? string.Empty : "s")}", view.Lists.Count > 1 ? $"still to buy · {view.Lists.Count} {(view.Lists.Contains(null) ? "lists" : "projects")}" : $"still to buy · {view.Items} item{(view.Items == 1 ? string.Empty : "s")}", false),
             (view.Planning ? "Planning" : $"{plan.Total:N0} gil", view.Planning ? "working out the route" : "estimated total, tax included", view.Planning),
             (plan.Market.Count == 0 && merchants > 0 ? "No worlds" : $"{plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")}", where.Count > 0 ? string.Join(" · ", where) : "nowhere to go", false),
             savings
@@ -881,14 +989,26 @@ internal sealed partial class MainWindow
                     leftOutAt[(listId, itemId)] = (stop, quantity, each, total);
                 }
 
-                ChangeRun(project, (o, _) =>
+                // In a run of several lists the tick is for every list that wants the item; each keeps its own.
+                var owners = plannerTags.Count > 1
+                    ? RunShares.Of(plannerShares, itemId).Select(s => plannerProjects.GetValueOrDefault(s.ProjectId ?? Guid.Empty)).ToList()
+                    : [];
+                if (owners.Count == 0 || skipped)
                 {
-                    o.SkippedItems.Remove(itemId);
-                    if (!include)
+                    owners = [project];
+                }
+
+                foreach (var owner in owners)
+                {
+                    ChangeRun(owner, (o, _) =>
                     {
-                        o.SkippedItems.Add(itemId);
-                    }
-                });
+                        o.SkippedItems.Remove(itemId);
+                        if (!include)
+                        {
+                            o.SkippedItems.Add(itemId);
+                        }
+                    });
+                }
             }
 
             ImGui.PopStyleVar();
@@ -901,6 +1021,28 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine();
         ImGui.TextColored(skipped ? Theme.Faint : Theme.Text, skipped ? $"{name} (left out)" : name);
+        if (!skipped && plannerTags.Count > 1 && RunShares.Of(plannerShares, itemId) is { Count: > 0 } wants)
+        {
+            // Which list each piece is for.
+            var draw = ImGui.GetWindowDrawList();
+            var line = ImGui.GetTextLineHeight();
+            foreach (var want in wants)
+            {
+                if (!plannerTags.TryGetValue(want.ProjectId ?? Guid.Empty, out var tag))
+                {
+                    continue;
+                }
+
+                var text = wants.Count > 1 ? $"{tag} ×{want.Quantity}" : tag;
+                var size = ImGui.CalcTextSize(text);
+                ImGui.SameLine(0, 8 * scale);
+                var at = ImGui.GetCursorScreenPos();
+                var pad = 7 * scale;
+                draw.AddRectFilled(at, at + new Vector2(size.X + (pad * 2), line), ImGui.GetColorU32(Theme.Surface3), line / 2);
+                draw.AddText(at + new Vector2(pad, 0), ImGui.GetColorU32(Theme.Muted), text);
+                ImGui.Dummy(new Vector2(size.X + (pad * 2), line));
+            }
+        }
         ImGui.TableNextColumn();
         if (!skipped || quantity > 0)
         {
