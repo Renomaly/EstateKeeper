@@ -69,8 +69,7 @@ internal sealed unsafe partial class ShoppingRun
     private bool boardAsked;
     private long limsaSentAt;
     private int limsaTries;
-    private long travelIdleSince;
-    private int travelRetries;
+    private readonly StallWatch travel = new();
     private readonly List<ShoppingResult> results = [];
 
     // Limsa Lominsa Lower Decks: its market board stands next to the aetheryte (Renomaly, 2026-12-14: "Why not have it
@@ -1574,8 +1573,8 @@ internal sealed unsafe partial class ShoppingRun
             if (returnHome && homeWorld.Length > 0 && !here.Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && CanChangeWorld)
             {
                 worldStarted = false;
-                travelRetries = 0;
-                travelIdleSince = 0;
+                travel.Reset();
+                travel.Sent();
                 Go(Step.Home, $"Going home to {homeWorld}");
                 return;
             }
@@ -1602,8 +1601,8 @@ internal sealed unsafe partial class ShoppingRun
         boardAsked = false;
         limsaSentAt = 0;
         limsaTries = 0;
-        travelRetries = 0;
-        travelIdleSince = 0;
+        travel.Reset();
+        travel.Sent();
         Go(Step.World, $"Going to {stop.World} for the market board ({marketIndex + 1} of {market.Count})");
     }
 
@@ -1628,15 +1627,15 @@ internal sealed unsafe partial class ShoppingRun
         if (worldStarted && TravelStalled())
         {
             // The trip was sent, nothing is happening and we aren't there: the teleport was cancelled (Renomaly, 2026-12-14).
-            if (++travelRetries > 3)
+            if (!travel.Retry())
             {
-                SkipWorld($"the trip to {stop.World} was interrupted {travelRetries} times.");
+                SkipWorld($"the trip to {stop.World} was interrupted {travel.Retries} times.");
                 return;
             }
 
-            Plugin.Log.Information($"{Tag} the trip to {stop.World} stalled (teleport cancelled?); trying again ({travelRetries} of 3)");
+            Plugin.Log.Information($"{Tag} the trip to {stop.World} stalled (teleport cancelled?); trying again ({travel.Retries} of 3)");
             Status = $"The trip to {stop.World} was interrupted · trying again";
-            Note($"The trip to {stop.World} was interrupted. Trying again ({travelRetries} of 3).");
+            Note($"The trip to {stop.World} was interrupted. Trying again ({travel.Retries} of 3).");
             worldStarted = false;
             limsaSentAt = 0;
             limsaTries = 0;
@@ -1655,7 +1654,7 @@ internal sealed unsafe partial class ShoppingRun
         if (!worldStarted && !Busy)
         {
             worldStarted = true;
-            travelIdleSince = 0;
+            travel.Sent();
             Status = $"Travelling to {stop.World} for the market board ({marketIndex + 1} of {market.Count})";
             limsaSentAt = 0; // One more try after arriving, in case the world change lands somewhere else.
             var (sameDc, crossDc) = LifestreamTravel.CanVisitParts(stop.World);
@@ -1680,29 +1679,7 @@ internal sealed unsafe partial class ShoppingRun
     }
 
     /// <summary>True once a trip that was sent has had nothing casting, loading or travelling for ten seconds.</summary>
-    private bool TravelStalled()
-    {
-        if (Busy)
-        {
-            travelIdleSince = 0;
-            return false;
-        }
-
-        var now = Environment.TickCount64;
-        if (travelIdleSince == 0)
-        {
-            travelIdleSince = now;
-            return false;
-        }
-
-        if (now - travelIdleSince < 10_000)
-        {
-            return false;
-        }
-
-        travelIdleSince = 0;
-        return true;
-    }
+    private bool TravelStalled() => travel.Stalled(Busy, Environment.TickCount64);
 
     private void SkipWorld(string why)
     {
@@ -2273,15 +2250,15 @@ internal sealed unsafe partial class ShoppingRun
 
         if (worldStarted && TravelStalled())
         {
-            if (++travelRetries > 3)
+            if (!travel.Retry())
             {
                 Finish($"Shopping run finished, but the trip home to {homeWorld} kept being interrupted.");
                 return;
             }
 
-            Plugin.Log.Information($"{Tag} the trip home stalled (teleport cancelled?); trying again ({travelRetries} of 3)");
+            Plugin.Log.Information($"{Tag} the trip home stalled (teleport cancelled?); trying again ({travel.Retries} of 3)");
             Status = $"The trip home to {homeWorld} was interrupted · trying again";
-            Note($"The trip home to {homeWorld} was interrupted. Trying again ({travelRetries} of 3).");
+            Note($"The trip home to {homeWorld} was interrupted. Trying again ({travel.Retries} of 3).");
             worldStarted = false;
         }
 
@@ -2293,7 +2270,7 @@ internal sealed unsafe partial class ShoppingRun
         if (!worldStarted && !Busy)
         {
             worldStarted = true;
-            travelIdleSince = 0;
+            travel.Sent();
             Status = $"Travelling home to {homeWorld}";
             if (!LifestreamTravel.ChangeWorldVia(homeWorld, LifestreamTravel.LimsaGateway))
             {
