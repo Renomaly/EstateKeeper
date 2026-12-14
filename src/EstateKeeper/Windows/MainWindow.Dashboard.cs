@@ -32,9 +32,10 @@ internal sealed partial class MainWindow
 
         // Customize sits in the first card's title (Renomaly approved overview-tight-concept.png, 2026-12-13). When the
         // first card has no title to hold it, it falls back to its own small row.
+        // Round 2: when the countdown strip shows, Customize already sits on it.
         customizeSituation = situation;
-        customizePending = sections.Count > 0 && sections[0] is DashboardSection.Attention or DashboardSection.Goals or DashboardSection.Opportunity;
-        if (!customizePending)
+        customizePending = !heroCustomize && sections.Count > 0 && sections[0] is DashboardSection.Attention or DashboardSection.Goals or DashboardSection.Opportunity;
+        if (!customizePending && !heroCustomize)
         {
             DrawCustomizeLink(rightAligned: true);
         }
@@ -42,7 +43,7 @@ internal sealed partial class MainWindow
         // Two columns on wide windows: what to do now on the left (attention, entries), goals and the best opportunity
         // on the right. Everything else follows below, full width, in the player's order. Narrow windows keep one column.
         var wide = ImGui.GetContentRegionAvail().X >= 760 * ImGuiHelpers.GlobalScale;
-        var left = wide ? sections.Where(s => s is DashboardSection.Attention or DashboardSection.Entries).ToList() : new List<DashboardSection>();
+        var left = wide ? sections.Where(s => s is DashboardSection.Attention or DashboardSection.Entries or DashboardSection.Watchlist).ToList() : new List<DashboardSection>();
         var right = wide ? sections.Where(s => s is DashboardSection.Goals or DashboardSection.Opportunity).ToList() : new List<DashboardSection>();
         if (left.Count > 0 && right.Count > 0)
         {
@@ -92,6 +93,7 @@ internal sealed partial class MainWindow
     }
 
     private bool customizePending;
+    private bool heroCustomize;
     private DashboardSituation? customizeSituation;
 
     private void DrawColumn(List<DashboardSection> sections, DateTimeOffset now, LotteryState state)
@@ -103,7 +105,15 @@ internal sealed partial class MainWindow
                 ImGuiHelpers.ScaledDummy(6f);
             }
 
-            DrawFullSection(sections[i], now, state);
+            if (DashboardLayout.HalfWidth.Contains(sections[i]))
+            {
+                var card = HalfCard(sections[i], now, state);
+                AutoCard($"##dash-{sections[i]}", Theme.Surface, card.Body, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * card.Rows));
+            }
+            else
+            {
+                DrawFullSection(sections[i], now, state);
+            }
         }
     }
 
@@ -221,7 +231,7 @@ internal sealed partial class MainWindow
     {
         DashboardSection.Attention => "Needs your attention",
         DashboardSection.Opportunity => "Best opportunity for you",
-        DashboardSection.Entries => "Active lottery entries",
+        DashboardSection.Entries => "Lottery entries",
         DashboardSection.Estates => "Your estates",
         DashboardSection.Plots => "Best plots for you",
         DashboardSection.Watchlist => "Watchlist",
@@ -298,23 +308,18 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The Overview's active entries (Renomaly's approved concept, 2026-12-11): one card with a summary strip (deposits at
-    /// stake, when entries close, when results arrive, best chance), then one row per entry in the Plots tab's style
-    /// (plot and details; who entered; entries and scan age; chance and likely range), then a legend.
+    /// The Overview's lottery entries (Renomaly's approved concept, 2026-12-11; round 2, overview-round2-concept.png,
+    /// 2026-12-14): one card titled "Lottery entries" with View all. Entries still waiting on the draw or a result get a
+    /// summary strip (deposits at stake only when gil is tied up, when results arrive, best chance) and a row each;
+    /// refunded, claimed and forfeited entries fold under "Past". The chances footnote lives in the ⓘ hover.
     /// </summary>
     private void DrawActiveEntries(DateTimeOffset now, LotteryState state)
     {
         var entries = plugin.Store.Entries.InCycle(now);
-        SectionTitle(FontAwesomeIcon.Ticket, "Active lottery entries", tabIndex: 1);
-        if (entries.Count == 0)
-        {
-            Widgets.Hint(state.Phase == LotteryPhase.Entry
-                ? "No entries this period yet. Open a plot's placard in game and EstateKeeper offers to record it."
-                : "No entries this period. The next entry period opens when results close.");
-            return;
-        }
-
-        var rows = entries.Select(e => EntryRow.Of(this, e, now, state)).ToList();
+        var active = entries.Where(e => e.Outcome is EntryOutcome.Entered or EntryOutcome.Won or EntryOutcome.Lost).ToList();
+        var past = entries.Where(e => !active.Contains(e)).ToList();
+        var rows = active.Select(e => EntryRow.Of(this, e, now, state)).ToList();
+        var pastRows = past.Select(e => EntryRow.Of(this, e, now, state)).ToList();
 
         // Entries on the same plot share one draw, so "at least one wins" combines chances per plot.
         var perPlot = rows.Where(r => r.Chance is not null)
@@ -328,77 +333,197 @@ internal sealed partial class MainWindow
         AutoCard("##dash-entries", Theme.Surface, () =>
         {
             var scale = ImGuiHelpers.GlobalScale;
-
-            // Summary strip.
-            var stake = entries.Where(e => e.Outcome == EntryOutcome.Entered).Sum(e => e.Deposit);
-            var figures = new List<(string Label, string Value, Vector4 Colour, string? Tip)>
+            var info = rows.Count == 0 ? null
+                : "Chances use your submitted entries." + (anyRough ? "\n~ marks a rough estimate: there isn't enough history for this plot yet." : string.Empty);
+            if (DashCardTitle("Lottery entries", null, info, "View all"))
             {
-                ("Deposits at stake", Gil.Short(stake), Theme.Text, "Refunded if you don't win. Not spendable until then."),
-                state.Phase == LotteryPhase.Entry
-                    ? ("Entries close in", AlertMessages.Countdown(state.Remaining), Theme.Entry, LongLocal(state.Cycle.ResultsStartAt))
-                    : ("Results close in", AlertMessages.Countdown(state.Remaining), Theme.Results, LongLocal(state.Cycle.EndsAt)),
-            };
-            if (state.Phase == LotteryPhase.Entry)
-            {
-                figures.Add(("Results from", LongLocal(state.Cycle.ResultsStartAt), Theme.Text, null));
+                Navigate(NavTarget.Open(MainTab.Lottery));
             }
 
-            if (best is not null)
+            if (rows.Count == 0)
             {
-                figures.Add(("Best chance", (best.Rough ? "~" : string.Empty) + OddsFormat.Percent(best.Chance!.Value), Theme.Prediction,
-                    perPlot.Count > 1 ? $"Chance at least one of your plots wins: {OddsFormat.Percent(LotteryOdds.AtLeastOne(perPlot))}" : null));
+                ImGui.TextColored(Theme.Muted, state.Phase == LotteryPhase.Entry
+                    ? "No entries this period yet. Open a plot's placard in game and EstateKeeper offers to record it."
+                    : "No entries waiting on a draw.");
             }
-
-            var gap = 28 * scale;
-            for (var i = 0; i < figures.Count; i++)
+            else
             {
-                if (i > 0)
+                // Summary strip.
+                var stake = active.Where(e => e.Outcome == EntryOutcome.Entered).Sum(e => e.Deposit);
+                var figures = new List<(string Label, string Value, Vector4 Colour, string? Tip)>();
+                if (stake > 0)
                 {
-                    ImGui.SameLine(0, gap);
+                    figures.Add(("Deposits at stake", Gil.Short(stake), Theme.Text, "Refunded if you don't win. Not spendable until then."));
                 }
 
-                var (label, value, colour, tip) = figures[i];
-                using (ImRaii.Group())
+                if (state.Phase == LotteryPhase.Entry)
                 {
-                    ImGui.TextColored(Theme.Muted, label);
-                    using (plugin.Fonts.Stat.Push())
+                    figures.Add(("Results from", LongLocal(state.Cycle.ResultsStartAt), Theme.Text, null));
+                }
+
+                if (best is not null)
+                {
+                    figures.Add(("Best chance", (best.Rough ? "~" : string.Empty) + OddsFormat.Percent(best.Chance!.Value), Theme.Prediction,
+                        perPlot.Count > 1 ? $"Chance at least one of your plots wins: {OddsFormat.Percent(LotteryOdds.AtLeastOne(perPlot))}" : null));
+                }
+
+                var gap = 28 * scale;
+                for (var i = 0; i < figures.Count; i++)
+                {
+                    if (i > 0)
                     {
-                        ImGui.TextColored(colour, value);
+                        ImGui.SameLine(0, gap);
+                    }
+
+                    var (label, value, colour, tip) = figures[i];
+                    using (ImRaii.Group())
+                    {
+                        ImGui.TextColored(Theme.Muted, label);
+                        using (plugin.Fonts.Stat.Push())
+                        {
+                            ImGui.TextColored(colour, value);
+                        }
+                    }
+
+                    if (tip is not null && ImGui.IsItemHovered())
+                    {
+                        Widgets.Tooltip(tip);
                     }
                 }
 
-                if (tip is not null && ImGui.IsItemHovered())
+                if (figures.Count > 0)
                 {
-                    Widgets.Tooltip(tip);
+                    ImGuiHelpers.ScaledDummy(3f);
+                    Rule();
+                }
+
+                foreach (var row in rows)
+                {
+                    DrawEntryRow(row);
                 }
             }
 
-            ImGuiHelpers.ScaledDummy(3f);
-            Rule();
-
-            foreach (var row in rows)
-            {
-                DrawEntryRow(row);
-            }
-
-            Rule();
-            ImGui.TextColored(Theme.Faint, "Chances use your submitted entries" + (anyRough ? " ·" : string.Empty));
-            if (anyRough)
-            {
-                ImGui.SameLine(0, 4 * scale);
-                Widgets.Tilde(Theme.Faint);
-                ImGui.SameLine(0, 2 * scale);
-                ImGui.TextColored(Theme.Faint, "rough estimate");
-            }
-
+            // Past entries fold away; one past entry is summed up on the fold line itself.
             const string open = "Record an entry ›";
-            Widgets.SameLineRight(ImGui.CalcTextSize(open).X);
+            if (pastRows.Count > 0)
+            {
+                ImGuiHelpers.ScaledDummy(2f);
+                using (ImRaii.PushFont(UiBuilder.IconFont))
+                {
+                    ImGui.TextColored(Theme.Faint, (entriesPastOpen ? FontAwesomeIcon.CaretDown : FontAwesomeIcon.CaretRight).ToIconString());
+                }
+
+                var foldHovered = ImGui.IsItemHovered();
+                ImGui.SameLine(0, 4 * scale);
+                ImGui.TextColored(Theme.Faint, $"Past · {pastRows.Count}");
+                foldHovered |= ImGui.IsItemHovered();
+                if (!entriesPastOpen && pastRows.Count == 1)
+                {
+                    var e = pastRows[0].Entry;
+                    ImGui.SameLine(0, 8 * scale);
+                    ImGui.TextColored(Theme.Muted, $"{ShortDistrict(e.District)} · Ward {e.Ward} · Plot {e.Plot} · {OutcomeLabel(e.Outcome).ToLowerInvariant()} {Gil.Short(e.Deposit)}");
+                    foldHovered |= ImGui.IsItemHovered();
+                }
+
+                if (foldHovered)
+                {
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    Widgets.Tooltip(entriesPastOpen ? "Hide past entries" : "Show past entries");
+                    if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                    {
+                        entriesPastOpen = !entriesPastOpen;
+                    }
+                }
+
+                if (entriesPastOpen)
+                {
+                    foreach (var row in pastRows)
+                    {
+                        DrawEntryRow(row);
+                    }
+                }
+            }
+
+            var openWidth = ImGui.CalcTextSize(open).X;
+            if (pastRows.Count > 0 && !entriesPastOpen)
+            {
+                Widgets.SameLineRight(openWidth);
+            }
+            else
+            {
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - openWidth));
+            }
+
             ImGui.TextColored(Theme.Accent, open);
             if (ClickLastItem("Open the Lottery tab to record or check your entries"))
             {
                 Navigate(NavTarget.Open(MainTab.Lottery));
             }
-        }, estimate: Widgets.CardHeightFor(line * (5 + (rows.Count * 2.4f))));
+        }, estimate: Widgets.CardHeightFor(line * (3 + (rows.Count > 0 ? 2.5f : 0) + ((rows.Count + (entriesPastOpen ? pastRows.Count : 0)) * 2.4f))));
+    }
+
+    private bool entriesPastOpen;
+
+    /// <summary>A district's name without a leading "The".</summary>
+    private static string ShortDistrict(ResidentialDistrict district)
+    {
+        var name = HousingInfo.Name(district);
+        return name.StartsWith("The ", StringComparison.Ordinal) ? name[4..] : name;
+    }
+
+    /// <summary>
+    /// An Overview card's title (round 2): the title, an optional faint note ("· 4 plots"), an optional ⓘ hover, and an
+    /// optional accent link on the right. Returns true when the link is clicked.
+    /// </summary>
+    private bool DashCardTitle(string title, string? note, string? info, string? link)
+    {
+        var customize = customizePending;
+        customizePending = false;
+        using (plugin.Fonts.Stat.Push())
+        {
+            ImGui.TextColored(Theme.Text, title);
+        }
+
+        var middle = ImGui.GetItemRectMin().Y + (ImGui.GetItemRectSize().Y / 2);
+        var textY = middle - (ImGui.GetTextLineHeight() / 2);
+        if (note is not null)
+        {
+            ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
+            ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, textY));
+            ImGui.TextColored(Theme.Faint, "· " + note);
+        }
+
+        if (info is not null)
+        {
+            ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
+            ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, textY));
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                ImGui.TextColored(Theme.Faint, FontAwesomeIcon.InfoCircle.ToIconString());
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(info);
+            }
+        }
+
+        var clicked = false;
+        if (link is not null)
+        {
+            Widgets.SameLineRight(ImGui.CalcTextSize(link).X);
+            ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, textY));
+            ImGui.TextColored(Theme.Accent, link);
+            clicked = ClickLastItem(link);
+        }
+        else if (customize)
+        {
+            Widgets.SameLineRight(ImGui.CalcTextSize("Customize").X + (ImGui.GetStyle().FramePadding.X * 2));
+            DrawCustomizeLink(rightAligned: false);
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+        return clicked;
     }
 
     /// <summary>A thin full-width rule.</summary>
@@ -473,12 +598,7 @@ internal sealed partial class MainWindow
         var addressHovered = ImGui.IsItemHovered();
         CopyAddressOnClick(entry.District, entry.Ward, entry.Plot);
         ImGui.SetCursorScreenPos(new Vector2(textX, y2));
-        var district = HousingInfo.Name(entry.District);
-        if (district.StartsWith("The ", StringComparison.Ordinal))
-        {
-            district = district[4..];
-        }
-
+        var district = ShortDistrict(entry.District);
         ImGui.TextColored(Theme.Muted, $"{district} · {entry.Size} · {(entry.Buyer == BuyerType.FreeCompany ? "FC" : "Personal")} · {Gil.Short(entry.Deposit)}");
 
         // Who entered: a green tick while entered, otherwise the outcome in its colour.
@@ -507,7 +627,7 @@ internal sealed partial class MainWindow
             ImGui.SameLine(0, 4 * scale);
             ImGui.TextColored(Theme.Muted, n == 1 ? "entry" : "entries");
         }
-        else
+        else if (entry.Outcome == EntryOutcome.Entered)
         {
             ImGui.TextColored(Theme.Faint, "—");
         }
@@ -523,7 +643,7 @@ internal sealed partial class MainWindow
         }
 
         // Chance, right-aligned, with the likely range under it.
-        var chance = row.Chance is { } c ? OddsFormat.Percent(c) : "—";
+        var chance = row.Chance is { } c ? OddsFormat.Percent(c) : entry.Outcome == EntryOutcome.Entered ? "—" : string.Empty;
         var chanceTextWidth = ImGui.CalcTextSize(chance).X + (row.Rough ? Widgets.TildeWidth() : 0);
         ImGui.SetCursorScreenPos(new Vector2(chanceRight - chanceTextWidth, y1));
         if (row.Rough)
@@ -553,84 +673,65 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The Overview's watchlist (Renomaly's approved concept, 2026-12-11): the same two-line rows as the Plots tab's Split
-    /// list (plot, tag, district; entries and scan age; chance and likely range), then a legend and "Open watchlist".
+    /// The Overview's watchlist (round 2, Renomaly approved overview-round2-concept.png, 2026-12-14): one line per plot
+    /// (district icon, "District · Ward · Plot", size). A status every plot shares, such as not for sale, is said once in
+    /// the title; only plots for sale get a note on their line.
     /// </summary>
     private (float Rows, Action Body) WatchlistCard(DateTimeOffset now)
     {
         var watched = plugin.Store.Watchlist.All;
-        var shown = watched.Take(4).ToList();
-        var rows = 3f + (Math.Max(1, shown.Count) * 2.6f);
+        var shown = watched.Take(5).ToList();
+        var rows = 1.8f + (Math.Max(1, shown.Count) * 1.25f);
         return (rows, () =>
         {
-            SectionTitle(FontAwesomeIcon.Star, "Watchlist", watched.Count.ToString());
-            ImGui.Separator();
+            var forSale = watched.Select(plot => (Plot: plot, Opportunity: OpportunitiesOf(plot.World, now)
+                    .FirstOrDefault(o => o.Plot.District == plot.District && o.Plot.Ward == plot.Ward && o.Plot.Plot == plot.Plot)))
+                .ToList();
+            var notForSale = forSale.Count(x => x.Opportunity is null);
+            string? note = watched.Count == 0 ? null
+                : $"{watched.Count} {(watched.Count == 1 ? "plot" : "plots")}"
+                    + (notForSale == 0 ? string.Empty : notForSale == watched.Count ? " · none for sale right now" : $" · {notForSale} not for sale right now");
+            if (DashCardTitle("Watchlist", note, "Plots you're watching. Click one to open it in the Plots tab.", "Open watchlist ›"))
+            {
+                Navigate(NavTarget.Open(MainTab.Plots));
+                pendingPlotsSection = 1;
+            }
+
             if (shown.Count == 0)
             {
                 ImGui.TextColored(Theme.Faint, "Right-click a plot in the Plots tab, or open its placard, to watch it.");
                 return;
             }
 
-            var rough = false;
-            foreach (var plot in shown)
+            var scale = ImGuiHelpers.GlobalScale;
+            for (var i = 0; i < shown.Count; i++)
             {
-                var opportunity = OpportunitiesOf(plot.World, now)
-                    .FirstOrDefault(o => o.Plot.District == plot.District && o.Plot.Ward == plot.Ward && o.Plot.Plot == plot.Plot);
-                if (opportunity is not null)
-                {
-                    rough |= opportunity.Outlook is { Count.EntriesOpen: true } ol && ol.Confidence.Level is Core.Prediction.ConfidenceLevel.Low or Core.Prediction.ConfidenceLevel.InsufficientData;
-                    if (DrawSplitRow(opportunity, false, false, now, showDistrict: true, copyName: true))
-                    {
-                        Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
-                    }
-
-                    continue;
-                }
-
-                // Not for sale right now: where it is, and that it isn't listed.
+                var plot = shown[i];
+                Rule();
                 var row = RowStart();
                 Widgets.DistrictIcon(plot.District);
-                ImGui.SameLine();
-                using (ImRaii.Group())
+                ImGui.SameLine(0, 8 * scale);
+                ImGui.TextColored(Theme.Text, $"{ShortDistrict(plot.District)} · Ward {plot.Ward} · Plot {plot.Plot}");
+                CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
+                ImGui.SameLine(0, 6 * scale);
+                ImGui.TextColored(Theme.Faint, $"· {plot.Size}");
+                if (forSale[i].Opportunity is { } opportunity)
                 {
-                    ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
-                    CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
-                    ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal)} · {plot.Size}");
+                    var entries = opportunity.Plot.Entries;
+                    var sale = entries is { } n ? $"For sale · {n} {(n == 1 ? "entry" : "entries")}" : "For sale";
+                    Widgets.SameLineRight(ImGui.CalcTextSize(sale).X);
+                    ImGui.TextColored(Theme.Good, sale);
                 }
 
-                Widgets.SameLineRight(ImGui.CalcTextSize("Not for sale right now").X);
-                ImGui.TextColored(Theme.Faint, "Not for sale right now");
                 if (RowClicked(row, "Open this plot in the Plots tab"))
                 {
                     Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
                 }
             }
 
-            // The one-entry assumption and the "~", once, then a way to the full watchlist.
-            ImGuiHelpers.ScaledDummy(2f);
-            ImGui.TextColored(Theme.Faint, "Chances assume one entry until you enter");
-            if (rough)
+            if (watched.Count > shown.Count)
             {
-                ImGui.SameLine(0, 0);
-                ImGui.TextColored(Theme.Faint, " · ");
-                ImGui.SameLine(0, 0);
-                Widgets.Tilde(Theme.Faint);
-                ImGui.SameLine(0, 0);
-                ImGui.TextColored(Theme.Faint, "rough estimate");
-            }
-
-            const string OpenLabel = "Open watchlist ›";
-            Widgets.SameLineRight(ImGui.CalcTextSize(OpenLabel).X);
-            ImGui.TextColored(Theme.Accent, OpenLabel);
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            }
-
-            if (ImGui.IsItemClicked())
-            {
-                Navigate(NavTarget.Open(MainTab.Plots));
-                pendingPlotsSection = 1;
+                ImGui.TextColored(Theme.Faint, $"+{watched.Count - shown.Count} more");
             }
         });
     }

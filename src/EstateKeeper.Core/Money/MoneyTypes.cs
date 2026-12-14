@@ -69,6 +69,9 @@ public enum GoalStatus
 /// <summary>A housing savings goal.</summary>
 public sealed class Budget
 {
+    /// <summary>Gets or sets the gil the goal had, once a day, for its pace estimate (see <see cref="GoalPace"/>).</summary>
+    public List<GoalProgressPoint> Progress { get; set; } = [];
+
     /// <summary>Gets or sets the budget's id.</summary>
     public Guid Id { get; set; } = Guid.NewGuid();
 
