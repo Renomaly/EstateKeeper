@@ -80,7 +80,7 @@ internal sealed partial class MainWindow
     {
         var data = plugin.Store.Data;
         var owned = FurnishingInventory.Totals(data.Furnishings);
-        var projects = data.DecorProjects.Where(p => p.GoalId == goal.Id).OrderBy(p => p.CreatedAt).ToList();
+        var projects = data.DecorProjects.Where(p => p.GoalId == goal.Id).ToList();
         var loose = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).Where(w => w.GoalId == goal.Id).ToList();
         var rows = projects.Select(p => (Id: p.Id, Name: p.Name, Subtitle: string.Empty, Project: (DecorProject?)p, Items: DecorProjects.ItemsOf(data.Wishlist, p.Id, data.DecorProjects).ToList())).ToList();
         if (loose.Count > 0)
@@ -186,10 +186,17 @@ internal sealed partial class MainWindow
         {
             if (rail)
             {
-                foreach (var project in data.DecorProjects.OrderBy(p => p.CreatedAt))
+                // Newest first; drag a project up or down to reorder (Renomaly, 2026-12-14).
+                (Guid Id, int Step)? move = null;
+                foreach (var project in data.DecorProjects)
                 {
                     var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects);
-                    DrawProjectRow(project.Id, project.Name, ProjectSubtitle(project, DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost)), DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost));
+                    var step = DrawProjectRow(project.Id, project.Name, ProjectSubtitle(project, DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost)), DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost), true);
+                    if (step != 0)
+                    {
+                        move = (project.Id, step);
+                    }
+
                     if (ImGui.BeginPopupContextItem($"##project-context-{project.Id}"))
                     {
                         if (ImGui.Selectable("Delete project"))
@@ -199,6 +206,12 @@ internal sealed partial class MainWindow
 
                         ImGui.EndPopup();
                     }
+                }
+
+                if (move is { } m && DecorProjects.Move(data.DecorProjects, m.Id, m.Step))
+                {
+                    ImGui.ResetMouseDragDelta();
+                    plugin.Store.Save();
                 }
 
                 var unsorted = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).ToList();
@@ -211,7 +224,7 @@ internal sealed partial class MainWindow
                     && newProjectName.Trim().Length > 0)
                 {
                     var project = new DecorProject { Name = newProjectName.Trim(), CreatedAt = DateTimeOffset.UtcNow };
-                    data.DecorProjects.Add(project);
+                    data.DecorProjects.Insert(0, project);
                     decorProject = project.Id;
                     newProjectName = string.Empty;
                     plugin.Store.Save();
@@ -359,7 +372,8 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void DrawProjectRow(Guid id, string name, string subtitle, DecorProgress progress)
+    /// <summary>Draws one project in the rail; returns -1 or +1 while it is dragged past a neighbour, else 0.</summary>
+    private int DrawProjectRow(Guid id, string name, string subtitle, DecorProgress progress, bool draggable = false)
     {
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
@@ -371,6 +385,13 @@ internal sealed partial class MainWindow
         {
             decorProject = id;
             decorAdding = false;
+        }
+
+        var step = 0;
+        if (draggable && ImGui.IsItemActive() && !ImGui.IsItemHovered())
+        {
+            var dy = ImGui.GetMouseDragDelta(ImGuiMouseButton.Left).Y;
+            step = dy < 0 ? -1 : dy > 0 ? 1 : 0;
         }
 
         ImGui.PopStyleColor(3);
@@ -386,6 +407,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetCursorScreenPos(end);
+        return step;
     }
 
     private void DrawProjectPanel(DecorProject? project, Dictionary<uint, int> owned)
@@ -1866,7 +1888,7 @@ internal sealed partial class MainWindow
                 return;
             }
 
-            data.DecorProjects.Add(project);
+            data.DecorProjects.Insert(0, project);
             decorProject = project.Id;
             plugin.Store.Save();
             var names = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
