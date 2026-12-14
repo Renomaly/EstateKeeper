@@ -409,6 +409,7 @@ public sealed class Plugin : IDalamudPlugin
         live.Dispose();
         prices.Dispose();
         shopping?.Unload();
+        shopping?.Dispose();
         Framework.Update -= OnFrameworkUpdate;
         ClientState.Logout -= OnLogout;
         PluginInterface.UiBuilder.Draw -= windowSystem.Draw;

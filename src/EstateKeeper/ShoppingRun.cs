@@ -79,6 +79,7 @@ internal sealed unsafe partial class ShoppingRun
     public ShoppingRun(Plugin plugin)
     {
         this.plugin = plugin;
+        Plugin.ChatGui.ChatMessage += OnChatMessage;
         foreach (var aetheryte in Plugin.DataManager.GetExcelSheet<Aetheryte>())
         {
             var territory = aetheryte.Territory.RowId;
@@ -1636,7 +1637,26 @@ internal sealed unsafe partial class ShoppingRun
             seenWorlds.Add(stop.World);
         }
 
+        worldRefused = false;
         Go(Step.World, $"Going to {stop.World} for the market board ({marketIndex + 1} of {market.Count})");
+    }
+
+    private volatile bool worldRefused;
+
+    /// <summary>Stops listening to the chat log, when the plugin unloads.</summary>
+    public void Dispose() => Plugin.ChatGui.ChatMessage -= OnChatMessage;
+
+    /// <summary>
+    /// A congested world turns visitors away with "This World is experiencing congestion. Character movement is
+    /// limited at this time." (Renomaly's run kept trying to travel there, 2026-12-15). Nothing else changes on screen,
+    /// so the run reads it from the chat log while it's on its way to a world. English wording only for now.
+    /// </summary>
+    private void OnChatMessage(Dalamud.Game.Chat.IHandleableChatMessage message)
+    {
+        if (step == Step.World && message.Message.TextValue.Contains("experiencing congestion", StringComparison.OrdinalIgnoreCase))
+        {
+            worldRefused = true;
+        }
     }
 
     private bool Arrived(string world) =>
@@ -1648,6 +1668,19 @@ internal sealed unsafe partial class ShoppingRun
         if (Arrived(stop.World))
         {
             Go(Step.Board, $"Walking to the market board on {stop.World}");
+            return;
+        }
+
+        if (worldRefused)
+        {
+            // No point trying again: the world stays closed to visitors for a while.
+            worldRefused = false;
+            if (LifestreamTravel.IsBusy)
+            {
+                LifestreamTravel.Abort();
+            }
+
+            SkipWorld($"{stop.World} is congested and isn't letting visitors in right now.");
             return;
         }
 
