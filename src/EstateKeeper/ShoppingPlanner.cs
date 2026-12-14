@@ -21,7 +21,7 @@ internal sealed class ShoppingPlanner
     private StrategyComparison? comparison;
     private DateTimeOffset lastAutoFetch = DateTimeOffset.MinValue;
     private (Guid? ProjectId, HashSet<uint> Items)? retry;
-    private readonly Dictionary<Guid, List<Guid>> extras = [];
+    private Dictionary<Guid, List<Guid>> Extras => plugin.Store.Data.ShoppingWith;
     private string viewLists = string.Empty;
 
     public ShoppingPlanner(Plugin plugin) => this.plugin = plugin;
@@ -58,11 +58,11 @@ internal sealed class ShoppingPlanner
     /// <summary>
     /// Gets the other lists a list's run also shops for (plan Phase 7; Renomaly approved
     /// estatekeeper/multi-project-concept.png, 2026-12-15), in the order they were picked. Guid.Empty stands for the
-    /// unsorted wishlist. Kept for the session.
+    /// unsorted wishlist. Saved with the plugin's data.
     /// </summary>
     /// <param name="open">The open list; null for the unsorted wishlist.</param>
     /// <returns>The picked lists.</returns>
-    public IReadOnlyList<Guid> ExtrasOf(Guid? open) => extras.TryGetValue(open ?? Guid.Empty, out var list) ? list : [];
+    public IReadOnlyList<Guid> ExtrasOf(Guid? open) => Extras.TryGetValue(open ?? Guid.Empty, out var list) ? list : [];
 
     /// <summary>Adds a list to the open list's run, or takes it out.</summary>
     /// <param name="open">The open list; null for the unsorted wishlist.</param>
@@ -75,15 +75,22 @@ internal sealed class ShoppingPlanner
             return;
         }
 
-        if (!extras.TryGetValue(key, out var list))
+        if (!Extras.TryGetValue(key, out var list))
         {
-            extras[key] = list = [];
+            Extras[key] = list = [];
         }
 
         if (!list.Remove(other))
         {
             list.Add(other);
         }
+
+        if (list.Count == 0)
+        {
+            Extras.Remove(key);
+        }
+
+        plugin.Store.Save();
 
         Invalidate();
     }
@@ -94,7 +101,22 @@ internal sealed class ShoppingPlanner
     public void SetExtras(Guid? open, IEnumerable<Guid> others)
     {
         var key = open ?? Guid.Empty;
-        extras[key] = [.. others.Where(o => o != key).Distinct()];
+        List<Guid> picked = [.. others.Where(o => o != key).Distinct()];
+        if (picked.SequenceEqual(ExtrasOf(open)))
+        {
+            return;
+        }
+
+        if (picked.Count == 0)
+        {
+            Extras.Remove(key);
+        }
+        else
+        {
+            Extras[key] = picked;
+        }
+
+        plugin.Store.Save();
         Invalidate();
     }
 
