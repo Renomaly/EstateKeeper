@@ -289,7 +289,11 @@ internal sealed partial class MainWindow
         DrawPricesLine(view, true);
         var reviewLabel = run.Running ? "Stop" : "Review Shopping Run";
         var secondLabel = run.Running ? "Run window" : "Export list";
-        var buttons = ImGui.CalcTextSize(reviewLabel).X + ImGui.CalcTextSize(secondLabel).X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
+        var pastRuns = ShoppingHistory.For(plugin.Store.Data.ShoppingHistory, project?.Id);
+        var pastLabel = $"Past runs · {pastRuns.Count}";
+        var showPast = !run.Running && pastRuns.Count > 0;
+        var buttons = ImGui.CalcTextSize(reviewLabel).X + ImGui.CalcTextSize(secondLabel).X + (style.FramePadding.X * 4) + style.ItemSpacing.X
+            + (showPast ? ImGui.CalcTextSize(pastLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0);
         Right(buttons);
 
         if (run.Running)
@@ -307,6 +311,19 @@ internal sealed partial class MainWindow
         }
         else
         {
+            // Past runs beside Export list (Renomaly found the folded list under the stops easy to miss and chose
+            // option B of estatekeeper/past-runs-place-concept.png, 2026-12-15).
+            if (showPast)
+            {
+                if (ImGui.Button($"{pastLabel}###past-runs-button"))
+                {
+                    ImGui.OpenPopup("##past-runs");
+                }
+
+                DrawPastRuns(name, pastRuns);
+                ImGui.SameLine();
+            }
+
             using (ImRaii.Disabled(!buys))
             {
                 if (ImGui.Button(secondLabel))
@@ -338,11 +355,13 @@ internal sealed partial class MainWindow
             ImGui.TextColored(run.Running ? Theme.Entry : Theme.Faint, status);
         }
 
-        if (!run.Running && run.Report is { Count: > 0 } report)
+        if (showPast)
         {
-            ImGui.TextColored(Theme.Faint, $"Last run · bought {run.LastRecord?.Bought ?? report.Sum(r => r.Bought)} of {run.LastRecord?.Wanted ?? report.Sum(r => r.Wanted)} · {report.Sum(r => r.Spent):N0} gil ·");
+            var last = pastRuns[0];
+            var pieces = last.CutOff || last.Wanted <= 0 ? $"{last.Bought}" : $"{last.Bought} of {last.Wanted}";
+            ImGui.TextColored(Theme.Faint, $"Last run · {ShoppingWindow.When(last.Ended, capital: false)} · bought {pieces} · {last.Spent:N0} gil ·");
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Accent, "See report");
+            ImGui.TextColored(Theme.Accent, "View report");
             if (ImGui.IsItemHovered())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -350,7 +369,7 @@ internal sealed partial class MainWindow
 
             if (ImGui.IsItemClicked())
             {
-                plugin.ShowShoppingWindow();
+                plugin.ShowShoppingReport(last);
             }
         }
 
@@ -363,46 +382,25 @@ internal sealed partial class MainWindow
         }
 
         DrawPlannerStops(project, view);
-        DrawPastRuns(project);
         DrawPlannerWarnings(view);
     }
 
     /// <summary>
-    /// "Past runs" under the stops (plan Phase 6; Renomaly approved estatekeeper/run-report-concept.png "Build both as
-    /// shown", 2026-12-15): folded by default, the list's last runs with when, how it ended, pieces, gil and a link to
-    /// the report. The unsorted wishlist has its own.
+    /// "Past runs" (plan Phase 6; Renomaly approved estatekeeper/run-report-concept.png, then moved it to a button
+    /// beside Export list, estatekeeper/past-runs-place-concept.png option B, 2026-12-15): the list's last runs in a
+    /// small window with when, how it ended, pieces, gil and a link to the report. The unsorted wishlist has its own.
     /// </summary>
-    private void DrawPastRuns(DecorProject? project)
+    private void DrawPastRuns(string name, IReadOnlyList<ShoppingRunRecord> runs)
     {
-        var runs = ShoppingHistory.For(plugin.Store.Data.ShoppingHistory, project?.Id);
-        if (runs.Count == 0)
+        ImGui.SetNextWindowSize(new Vector2(600 * ImGuiHelpers.GlobalScale, 0));
+        using var popup = ImRaii.Popup("##past-runs");
+        if (!popup)
         {
             return;
         }
 
-        var key = $"past-runs:{project?.Id ?? Guid.Empty}";
-        var open = plannerOpen.Contains(key);
-        ImGuiHelpers.ScaledDummy(4f);
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
-        var clicked = FoldLabel(key, string.Empty, open);
-        ImGui.SameLine(0, 0);
-        ImGui.TextUnformatted($"PAST RUNS · {runs.Count}");
-        clicked |= ImGui.IsItemClicked();
-        ImGui.PopStyleColor();
-        if (clicked)
-        {
-            if (!plannerOpen.Remove(key))
-            {
-                plannerOpen.Add(key);
-            }
-        }
-
-        if (!open)
-        {
-            return;
-        }
-
-        using var table = ImRaii.Table($"##{key}", 5, StopsFlags);
+        ImGui.TextColored(Theme.Muted, $"Past runs · {name}");
+        using var table = ImRaii.Table("##past-runs-table", 5, StopsFlags);
         if (!table)
         {
             return;
@@ -465,6 +463,7 @@ internal sealed partial class MainWindow
             if (ImGui.IsItemClicked())
             {
                 plugin.ShowShoppingReport(record);
+                ImGui.CloseCurrentPopup();
             }
         }
     }
