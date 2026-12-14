@@ -181,6 +181,24 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the most extra pieces a market stack may add beyond the need (default 0).</summary>
     public int ShoppingMaxExcess { get; set; }
 
+    /// <summary>Gets or sets the default shopping strategy: 0 Maximum Savings, 1 Balanced, 2 Fastest (Renomaly approved Balanced, 2026-12-13).</summary>
+    public int ShoppingStrategy { get; set; } = 1;
+
+    /// <summary>Gets or sets the default travel scope: 0 home world, 1 home data centre, 2 region.</summary>
+    public int ShoppingScope { get; set; } = 2;
+
+    /// <summary>Gets or sets what an extra world must save for Balanced to visit it.</summary>
+    public long ShoppingWorldThreshold { get; set; } = 20_000;
+
+    /// <summary>Gets or sets what a data centre transfer must save for Balanced to make it.</summary>
+    public long ShoppingTransferThreshold { get; set; } = 100_000;
+
+    /// <summary>Gets or sets worlds a shopping run never visits.</summary>
+    public List<string> ShoppingExcludedWorlds { get; set; } = [];
+
+    /// <summary>Gets or sets the view a Decorate project opens on: 0 Furnishings, 1 Shopping Planner, 2 Crafting.</summary>
+    public int DecorProjectView { get; set; }
+
     /// <summary>Gets or sets the market data age, in hours, that gets a warning (default 1).</summary>
     public double PriceWarnHours { get; set; } = 1;
 

@@ -1,0 +1,292 @@
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Money;
+
+namespace EstateKeeper;
+
+/// <summary>
+/// The Shopping Planner's figures for a project (plan Phase 4; Renomaly approved estatekeeper/shopping-planner-concept.png,
+/// 2026-12-14): the player's preferences with the project's changes, what still has to be bought, the three strategies
+/// compared, and the run the chosen strategy gives. Strategies are planned off the game's thread and only again when
+/// something they depend on changes.
+/// </summary>
+internal sealed class ShoppingPlanner
+{
+    private static readonly TimeSpan AutoFetchEvery = TimeSpan.FromMinutes(5);
+
+    private readonly Plugin plugin;
+    private View? view;
+    private long viewUntil;
+    private string plannedFor = string.Empty;
+    private string planningFor = string.Empty;
+    private StrategyComparison? comparison;
+    private DateTimeOffset lastAutoFetch = DateTimeOffset.MinValue;
+
+    public ShoppingPlanner(Plugin plugin) => this.plugin = plugin;
+
+    /// <summary>The player's defaults, from Settings › Decorate.</summary>
+    public ShoppingPreferences Defaults
+    {
+        get
+        {
+            var config = plugin.Configuration;
+            return new ShoppingPreferences
+            {
+                Strategy = (RouteStrategy)Math.Clamp(config.ShoppingStrategy, 0, 2),
+                Scope = (TravelScope)Math.Clamp(config.ShoppingScope, 0, 2),
+                WorldThreshold = Math.Max(0, config.ShoppingWorldThreshold),
+                TransferThreshold = Math.Max(0, config.ShoppingTransferThreshold),
+                TolerancePercent = Math.Clamp(config.ShoppingPriceCap, 0, 500),
+                KeepGil = Math.Max(0, config.ShoppingMinGil),
+                MaxExcess = Math.Max(0, config.ShoppingMaxExcess),
+                ReturnHome = config.ShoppingReturnHome,
+                CountRetrieval = config.DecorCountRetrieval,
+                CountPlacedElsewhere = config.DecorCountPlacedElsewhere,
+                ExcludedWorlds = [.. config.ShoppingExcludedWorlds],
+            };
+        }
+    }
+
+    /// <summary>Gets the preferences a project's runs use.</summary>
+    public ShoppingPreferences For(DecorProject? project) => Defaults.With(project?.Shopping);
+
+    /// <summary>Drops what was worked out, after a preference or a tick changes.</summary>
+    public void Invalidate()
+    {
+        viewUntil = 0;
+        plugin.Plans.Invalidate();
+    }
+
+    /// <summary>Gets the planner's figures for a project. Framework thread; cheap to call every frame.</summary>
+    public View Get(DecorProject? project, List<WishlistItem> items, IReadOnlyDictionary<uint, int> owned)
+    {
+        var now = Environment.TickCount64;
+        if (view is not null && view.ProjectId == project?.Id && now < viewUntil)
+        {
+            return view;
+        }
+
+        viewUntil = now + 2_000;
+        var prefs = For(project);
+        var skipped = project?.Shopping?.SkippedItems.ToHashSet() ?? [];
+        var included = items.Where(i => i.ItemId != 0 && !skipped.Contains(i.ItemId)).ToList();
+        var basePlan = plugin.Shopping.Plan(included, owned);
+
+        var me = Plugin.ObjectTable.LocalPlayer;
+        var home = me is not null && me.HomeWorld.IsValid ? me.HomeWorld.Value.Name.ToString() : string.Empty;
+        var current = me is not null && me.CurrentWorld.IsValid ? me.CurrentWorld.Value.Name.ToString() : home;
+        var region = home.Length > 0 ? plugin.Worlds.RegionOf(home) ?? string.Empty : string.Empty;
+        var time = DateTimeOffset.UtcNow;
+        var book = plugin.Prices.Book;
+        var needs = new List<RouteNeed>();
+        var noListings = new List<string>();
+        DateTimeOffset? oldest = null;
+        var wantFetch = false;
+        foreach (var group in included.GroupBy(w => w.ItemId))
+        {
+            var quantity = group.Sum(w =>
+            {
+                var line = plugin.Plans.Line(w);
+                return line.Lines.Where(l => l.Kind == SourceKind.Market).Sum(l => l.Quantity)
+                    + (line.Unresolved is { Reason: UnresolvedReason.Unpriced } gap && plugin.Furniture.IsMarketable(w.ItemId) ? gap.Quantity : 0);
+            });
+            if (quantity <= 0)
+            {
+                continue;
+            }
+
+            if (region.Length == 0 || book.Market(group.Key, region) is not { } market)
+            {
+                noListings.Add(ItemSources.Name(group.Key));
+                wantFetch = true;
+                continue;
+            }
+
+            oldest = oldest is null || market.FetchedAt < oldest ? market.FetchedAt : oldest;
+            wantFetch |= time - market.FetchedAt > TimeSpan.FromHours(1);
+            var usable = market.Listings.Where(l => FreshnessRules.Actionable(book.Rules.Of(market.UploadOf(l.World), time))).ToList();
+            var homeFresh = book.Rules.Of(market.UploadOf(home), time) is PriceFreshness.Fresh or PriceFreshness.Warning;
+            needs.Add(new RouteNeed(group.Key, ItemSources.Name(group.Key), quantity, usable, homeFresh));
+        }
+
+        // Prices load by themselves when the planner is open and they're missing or over an hour old.
+        if (wantFetch && region.Length > 0 && !plugin.Prices.IsFetching && time - lastAutoFetch > AutoFetchEvery && !plugin.Shopping.Running)
+        {
+            lastAutoFetch = time;
+            plugin.Prices.RefreshDataCentre(region);
+        }
+
+        var allowed = AllowedWorlds(prefs.Scope, home, current, region);
+        var options = new RouteOptions
+        {
+            CurrentWorld = current,
+            HomeWorld = home,
+            DataCentreOf = plugin.Worlds.DataCenterOf,
+            AllowedWorlds = allowed,
+            ExcludedWorlds = prefs.ExcludedWorlds.ToHashSet(StringComparer.OrdinalIgnoreCase),
+            WorldThreshold = prefs.WorldThreshold,
+            TransferThreshold = prefs.TransferThreshold,
+            MaxExcess = prefs.MaxExcess,
+            ReturnHome = prefs.ReturnHome,
+        };
+
+        var signature = Signature(project?.Id, prefs, current, home, needs);
+        if (signature != plannedFor)
+        {
+            if (needs.Count == 0)
+            {
+                comparison = null;
+                plannedFor = signature;
+            }
+            else if (planningFor != signature)
+            {
+                planningFor = signature;
+                _ = Task.Run(() => StrategyComparison.Compare(needs, options)).ContinueWith(
+                    done => Plugin.Framework.RunOnFrameworkThread(() =>
+                    {
+                        if (planningFor != signature)
+                        {
+                            return;
+                        }
+
+                        if (done.IsFaulted)
+                        {
+                            Plugin.Log.Warning(done.Exception, "[planner] planning failed");
+                            comparison = null;
+                        }
+                        else
+                        {
+                            comparison = done.Result;
+                        }
+
+                        plannedFor = signature;
+                        viewUntil = 0;
+                    }),
+                    TaskScheduler.Default);
+            }
+        }
+
+        var ready = signature == plannedFor;
+        var route = ready ? comparison?.Of(prefs.Strategy).Plan : null;
+        var runPlan = basePlan;
+        if (route is not null)
+        {
+            var stops = route.Stops
+                .Select(s => new MarketStop(s.World, s.DataCentre, s.Lines.Select(l => new MarketNeed(l.ItemId, l.Name, l.Quantity, l.Listings.Max(x => x.Unit), s.World)).ToList()))
+                .ToList();
+            // A world the run falls back to has to be one the preferences allow, too.
+            var skip = options.ExcludedWorlds;
+            runPlan = basePlan with
+            {
+                Alternatives = basePlan.Alternatives.ToDictionary(
+                    p => p.Key,
+                    p => (IReadOnlyList<WorldPrice>)p.Value.Where(w => !skip.Contains(w.World) && (allowed is null || allowed.Contains(w.World))).ToList()),
+                Market = stops,
+                MarketCost = route.Cost,
+                Unreachable = [],
+                Unpriced = [.. noListings, .. route.Gaps.Select(g => g.Name)],
+            };
+        }
+
+        var merchantPieces = runPlan.Merchants.Stops.Sum(st => st.Items.Sum(i => i.Quantity));
+        var marketPieces = runPlan.Market.Sum(m => m.Items.Sum(i => i.Quantity));
+        view = new View(
+            project?.Id,
+            prefs,
+            runPlan,
+            ready ? comparison : null,
+            route,
+            !ready && needs.Count > 0,
+            region,
+            home,
+            current,
+            merchantPieces + marketPieces,
+            runPlan.Merchants.Stops.SelectMany(st => st.Items).Select(i => i.ItemId).Concat(runPlan.Market.SelectMany(m => m.Items).Select(i => i.ItemId)).Distinct().Count(),
+            oldest,
+            skipped);
+        return view;
+    }
+
+    /// <summary>Gets what the review shows and the run enforces.</summary>
+    public static RunAuthorisation Authorise(View view) => new(view.Run.Total, view.Preferences.TolerancePercent, view.Preferences.KeepGil);
+
+    private HashSet<string>? AllowedWorlds(TravelScope scope, string home, string current, string region)
+    {
+        var compare = StringComparer.OrdinalIgnoreCase;
+        if (!ShoppingRun.CanChangeWorld)
+        {
+            return new HashSet<string>(compare) { current };
+        }
+
+        if (home.Length == 0)
+        {
+            return null;
+        }
+
+        var centre = plugin.Worlds.DataCenterOf(home);
+        return scope switch
+        {
+            TravelScope.HomeWorld => new HashSet<string>(compare) { home },
+            TravelScope.DataCentre => plugin.Worlds.Worlds.Select(w => w.Name).Where(w => compare.Equals(plugin.Worlds.DataCenterOf(w), centre)).ToHashSet(compare),
+            _ => plugin.Worlds.Worlds.Select(w => w.Name).Where(w => compare.Equals(plugin.Worlds.RegionOf(w), region)).ToHashSet(compare),
+        };
+    }
+
+    private static string Signature(Guid? project, ShoppingPreferences prefs, string current, string home, List<RouteNeed> needs)
+    {
+        var hash = default(HashCode);
+        hash.Add(project);
+        hash.Add(prefs.Scope);
+        hash.Add(prefs.WorldThreshold);
+        hash.Add(prefs.TransferThreshold);
+        hash.Add(prefs.MaxExcess);
+        hash.Add(prefs.ReturnHome);
+        hash.Add(string.Join('|', prefs.ExcludedWorlds));
+        hash.Add(current);
+        hash.Add(home);
+        hash.Add(ShoppingRun.CanChangeWorld);
+        long listings = 0;
+        foreach (var need in needs)
+        {
+            hash.Add(need.ItemId);
+            hash.Add(need.Quantity);
+            hash.Add(need.HomeReliable);
+            hash.Add(need.Listings.Count);
+            foreach (var listing in need.Listings)
+            {
+                listings += listing.Cost + (listing.Quantity * 31L) + listing.World.Length;
+            }
+        }
+
+        hash.Add(listings);
+        return $"{needs.Count}:{hash.ToHashCode():X8}";
+    }
+
+    /// <summary>What the Shopping Planner shows.</summary>
+    /// <param name="ProjectId">The project, or null for the unsorted wishlist.</param>
+    /// <param name="Preferences">The preferences in force.</param>
+    /// <param name="Run">The run the chosen strategy gives: merchants first, then the route's worlds.</param>
+    /// <param name="Comparison">The three strategies, or null while planning or with nothing to buy on the market.</param>
+    /// <param name="Route">The chosen strategy's route, or null.</param>
+    /// <param name="Planning">Whether strategies are being planned.</param>
+    /// <param name="Region">The home world's region.</param>
+    /// <param name="Home">The home world.</param>
+    /// <param name="Current">The world the player is on.</param>
+    /// <param name="Pieces">Pieces the run buys.</param>
+    /// <param name="Items">Items the run buys.</param>
+    /// <param name="PricesFrom">When the oldest price was fetched, or null.</param>
+    /// <param name="Skipped">Items left out of the run.</param>
+    internal sealed record View(
+        Guid? ProjectId,
+        ShoppingPreferences Preferences,
+        ShoppingRun.RunPlan Run,
+        StrategyComparison? Comparison,
+        RoutePlan? Route,
+        bool Planning,
+        string Region,
+        string Home,
+        string Current,
+        int Pieces,
+        int Items,
+        DateTimeOffset? PricesFrom,
+        HashSet<uint> Skipped);
+}

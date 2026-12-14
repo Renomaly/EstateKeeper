@@ -1,0 +1,173 @@
+namespace EstateKeeper.Core.Decorating;
+
+/// <summary>Which worlds a shopping run may visit.</summary>
+public enum TravelScope
+{
+    /// <summary>Only the home world.</summary>
+    HomeWorld,
+
+    /// <summary>The home world's data centre.</summary>
+    DataCentre,
+
+    /// <summary>Every data centre in the region.</summary>
+    Region,
+}
+
+/// <summary>
+/// The settings a shopping run is planned and authorised with (plan Phase 4). The player's defaults live once in
+/// Settings › Decorate; a project keeps only what it changes, in <see cref="RunOverrides"/>, never a second copy.
+/// </summary>
+public sealed record ShoppingPreferences
+{
+    /// <summary>Gets the strategy (Renomaly's default: Balanced).</summary>
+    public RouteStrategy Strategy { get; init; } = RouteStrategy.Balanced;
+
+    /// <summary>Gets the travel scope.</summary>
+    public TravelScope Scope { get; init; } = TravelScope.Region;
+
+    /// <summary>Gets what an extra world must save for Balanced.</summary>
+    public long WorldThreshold { get; init; } = 20_000;
+
+    /// <summary>Gets what a data centre transfer must save for Balanced.</summary>
+    public long TransferThreshold { get; init; } = 100_000;
+
+    /// <summary>Gets the price tolerance in percent.</summary>
+    public int TolerancePercent { get; init; } = 10;
+
+    /// <summary>Gets the gil the run always leaves.</summary>
+    public long KeepGil { get; init; } = 100_000;
+
+    /// <summary>Gets the extra pieces a purchase may bring.</summary>
+    public int MaxExcess { get; init; }
+
+    /// <summary>Gets a value indicating whether the run goes home at the end.</summary>
+    public bool ReturnHome { get; init; } = true;
+
+    /// <summary>Gets a value indicating whether pieces in retainers and storerooms count as owned.</summary>
+    public bool CountRetrieval { get; init; } = true;
+
+    /// <summary>Gets a value indicating whether pieces placed in another house count as owned.</summary>
+    public bool CountPlacedElsewhere { get; init; }
+
+    /// <summary>Gets the worlds never visited.</summary>
+    public IReadOnlyList<string> ExcludedWorlds { get; init; } = [];
+
+    /// <summary>Applies a project's changes on top of these defaults.</summary>
+    /// <param name="overrides">The project's changes, or null.</param>
+    /// <returns>The settings the project's runs use.</returns>
+    public ShoppingPreferences With(RunOverrides? overrides)
+    {
+        if (overrides is null)
+        {
+            return this;
+        }
+
+        return this with
+        {
+            Strategy = overrides.Strategy ?? Strategy,
+            Scope = overrides.Scope ?? Scope,
+            WorldThreshold = Math.Max(0, overrides.WorldThreshold ?? WorldThreshold),
+            TransferThreshold = Math.Max(0, overrides.TransferThreshold ?? TransferThreshold),
+            TolerancePercent = Math.Clamp(overrides.TolerancePercent ?? TolerancePercent, 0, 500),
+            KeepGil = Math.Max(0, overrides.KeepGil ?? KeepGil),
+            MaxExcess = Math.Max(0, overrides.MaxExcess ?? MaxExcess),
+            ReturnHome = overrides.ReturnHome ?? ReturnHome,
+            CountRetrieval = overrides.CountRetrieval ?? CountRetrieval,
+            CountPlacedElsewhere = overrides.CountPlacedElsewhere ?? CountPlacedElsewhere,
+            ExcludedWorlds = ExcludedWorlds.Concat(overrides.ExcludedWorlds).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+        };
+    }
+}
+
+/// <summary>What one project changes from the defaults. Null means "use my default".</summary>
+public sealed class RunOverrides
+{
+    /// <summary>Gets or sets the strategy.</summary>
+    public RouteStrategy? Strategy { get; set; }
+
+    /// <summary>Gets or sets the travel scope.</summary>
+    public TravelScope? Scope { get; set; }
+
+    /// <summary>Gets or sets the world threshold.</summary>
+    public long? WorldThreshold { get; set; }
+
+    /// <summary>Gets or sets the transfer threshold.</summary>
+    public long? TransferThreshold { get; set; }
+
+    /// <summary>Gets or sets the price tolerance in percent.</summary>
+    public int? TolerancePercent { get; set; }
+
+    /// <summary>Gets or sets the gil to keep.</summary>
+    public long? KeepGil { get; set; }
+
+    /// <summary>Gets or sets the extra pieces allowed.</summary>
+    public int? MaxExcess { get; set; }
+
+    /// <summary>Gets or sets whether the run goes home at the end.</summary>
+    public bool? ReturnHome { get; set; }
+
+    /// <summary>Gets or sets whether pieces to retrieve count as owned.</summary>
+    public bool? CountRetrieval { get; set; }
+
+    /// <summary>Gets or sets whether pieces placed in another house count as owned.</summary>
+    public bool? CountPlacedElsewhere { get; set; }
+
+    /// <summary>Gets or sets worlds skipped for this project's runs, on top of the default list.</summary>
+    public List<string> ExcludedWorlds { get; set; } = [];
+
+    /// <summary>Gets or sets items left out of this project's runs (unticked in the planner).</summary>
+    public List<uint> SkippedItems { get; set; } = [];
+
+    /// <summary>Gets a value indicating whether nothing is changed.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsEmpty => Strategy is null && Scope is null && WorldThreshold is null && TransferThreshold is null && TolerancePercent is null
+        && KeepGil is null && MaxExcess is null && ReturnHome is null && CountRetrieval is null && CountPlacedElsewhere is null
+        && ExcludedWorlds.Count == 0 && SkippedItems.Count == 0;
+}
+
+/// <summary>
+/// What the player confirmed in the review: the most a run may spend and what it must leave. The figure on screen is
+/// the one the run enforces (plan Phase 4).
+/// </summary>
+/// <param name="Estimate">The run's estimated total, tax included.</param>
+/// <param name="TolerancePercent">The price tolerance.</param>
+/// <param name="KeepGil">Gil the run always leaves.</param>
+public sealed record RunAuthorisation(long Estimate, int TolerancePercent, long KeepGil)
+{
+    /// <summary>Gets the most the run may spend: the estimate plus the tolerance.</summary>
+    public long Limit => SpendGuard.Limit(Math.Max(0, Estimate), Math.Max(0, TolerancePercent));
+
+    /// <summary>Gets why the run can't start with this much gil, or null.</summary>
+    public string? RefuseStart(long gil) => SpendGuard.RefuseStart(Estimate, gil, Math.Max(0, KeepGil));
+
+    /// <summary>Gets why a purchase must not go ahead, or null.</summary>
+    public string? Refuse(long price, long spent, long gil) => SpendGuard.Refuse(price, spent, Limit, gil, Math.Max(0, KeepGil));
+}
+
+/// <summary>Whether the bags can hold what a run buys.</summary>
+public static class InventoryCapacity
+{
+    /// <summary>Counts the bag slots a set of purchases needs.</summary>
+    /// <param name="purchases">Per item: pieces to buy, the item's stack size, and room left in stacks already in the bags.</param>
+    /// <returns>Slots needed.</returns>
+    public static int SlotsNeeded(IEnumerable<(int Quantity, int StackSize, int RoomInStacks)> purchases)
+    {
+        ArgumentNullException.ThrowIfNull(purchases);
+        var slots = 0;
+        foreach (var (quantity, stackSize, room) in purchases)
+        {
+            var left = Math.Max(0, quantity) - Math.Max(0, room);
+            if (left > 0)
+            {
+                var stack = Math.Max(1, stackSize);
+                slots += (left + stack - 1) / stack;
+            }
+        }
+
+        return slots;
+    }
+
+    /// <summary>Gets the warning when the bags are too full, or null.</summary>
+    public static string? Shortfall(int needed, int free) =>
+        needed > free ? $"Needs {needed} free inventory slot{(needed == 1 ? string.Empty : "s")}, you have {free}." : null;
+}

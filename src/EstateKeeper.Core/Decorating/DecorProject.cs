@@ -36,6 +36,9 @@ public sealed class DecorProject
     /// <summary>Gets or sets when it was made.</summary>
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>Gets or sets what this project's shopping runs change from the player's defaults, or null for none.</summary>
+    public RunOverrides? Shopping { get; set; }
+
     /// <summary>Gets or sets the house the project decorates, so pieces placed there count as in use; null when unset.</summary>
     public Guid? EstateId { get; set; }
 
