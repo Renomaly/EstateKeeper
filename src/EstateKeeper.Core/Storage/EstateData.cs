@@ -45,6 +45,9 @@ public sealed class EstateData
     /// <summary>Gets or sets the furnishings last seen in each house, storeroom, character's bags and retainer.</summary>
     public List<EstateKeeper.Core.Decorating.FurnishingStock> Furnishings { get; set; } = [];
 
+    /// <summary>Gets or sets pieces held back for one project; pieces are shared between projects when none is set.</summary>
+    public List<EstateKeeper.Core.Decorating.DecorReservation> DecorReservations { get; set; } = [];
+
     /// <summary>Gets or sets the version 1 entry-count log. Read only to migrate it into <see cref="LotteryHistory"/>; never written.</summary>
     public List<EntrySnapshot>? EntryHistory { get; set; }
 
