@@ -969,7 +969,24 @@ internal sealed class ShoppingWindow : Window
                 Row("Buys", $"{view.Pieces} piece{(view.Pieces == 1 ? string.Empty : "s")} of {view.Items} item{(view.Items == 1 ? string.Empty : "s")}");
                 if (preview.For is { Count: > 1 } lists)
                 {
-                    Row("For", string.Join("\n", lists.Select(l => $"{l.Name} · {l.Pieces} piece{(l.Pieces == 1 ? string.Empty : "s")} · {l.Gil:N0} gil")));
+                    // One line per list when it fits; else the figures go under the name, so a number never breaks.
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextColored(Theme.Muted, "For");
+                    ImGui.TableNextColumn();
+                    foreach (var l in lists)
+                    {
+                        var figures = $"{l.Pieces} piece{(l.Pieces == 1 ? string.Empty : "s")} · {l.Gil:N0} gil";
+                        if (ImGui.CalcTextSize($"{l.Name} · {figures}").X <= ImGui.GetContentRegionAvail().X)
+                        {
+                            ImGui.TextUnformatted($"{l.Name} · {figures}");
+                        }
+                        else
+                        {
+                            ImGui.TextUnformatted(l.Name);
+                            ImGui.TextColored(Theme.Muted, figures);
+                        }
+                    }
                 }
 
                 Row("Route", route.Count > 0 ? string.Join(" · ", route) : "Nothing to buy");
