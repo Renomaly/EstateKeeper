@@ -866,6 +866,25 @@ internal sealed partial class MainWindow
             return;
         }
 
+        // One click for the whole list (Renomaly, 2026-12-15: "Add a button to untick all"); it ticks all again when none are.
+        var anyTicked = ticked.Count > 0;
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (14 * scale));
+        using (ImRaii.Disabled(run.Running))
+        {
+            if (ImGui.SmallButton(anyTicked ? "Untick all##collect-all" : "Tick all##collect-all"))
+            {
+                var every = all.Select(c => c.ItemId).Distinct().ToList();
+                ChangeRun(project, (o, _) =>
+                {
+                    o.NotCollected.RemoveAll(every.Contains);
+                    if (anyTicked)
+                    {
+                        o.NotCollected.AddRange(every);
+                    }
+                });
+            }
+        }
+
         using (var table = ImRaii.Table("##planner-items-collect", 2, StopsFlags))
         {
             if (table)
