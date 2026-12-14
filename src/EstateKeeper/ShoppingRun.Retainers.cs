@@ -172,7 +172,7 @@ internal sealed unsafe partial class ShoppingRun
 
         if (Elapsed > 360_000)
         {
-            Stop($"your inventory is full, and the trip home to {homeWorld} for your retainers didn't work.");
+            Stop(AtBell($"your inventory is full, and the trip home to {homeWorld} for your retainers didn't work."));
             return;
         }
 
@@ -180,7 +180,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             if (!travel.Retry())
             {
-                Stop($"your inventory is full, and the trip home to {homeWorld} for your retainers kept being interrupted.");
+                Stop(AtBell($"your inventory is full, and the trip home to {homeWorld} for your retainers kept being interrupted."));
                 return;
             }
 
@@ -198,7 +198,7 @@ internal sealed unsafe partial class ShoppingRun
         Plugin.Log.Information($"{Tag} retainers: going home to {homeWorld}");
         if (!LifestreamTravel.ChangeWorldVia(homeWorld, LifestreamTravel.LimsaGateway))
         {
-            Stop($"your inventory is full, and Lifestream couldn't start the trip home to {homeWorld} for your retainers.");
+            Stop(AtBell($"your inventory is full, and Lifestream couldn't start the trip home to {homeWorld} for your retainers."));
         }
     }
 
@@ -245,7 +245,7 @@ internal sealed unsafe partial class ShoppingRun
 
         if (Elapsed > 240_000)
         {
-            Stop("your inventory is full, and the summoning bell didn't open. Hand the purchases to a retainer yourself, then start the run again.");
+            Stop(AtBell("your inventory is full, and the summoning bell didn't open. Hand the purchases to a retainer yourself, then start the run again."));
             return;
         }
 
@@ -265,7 +265,7 @@ internal sealed unsafe partial class ShoppingRun
 
             if (Elapsed > 45_000 && Environment.TickCount64 - settledFrom > 8_000)
             {
-                Stop("your inventory is full, and there's no summoning bell near here. Hand the purchases to a retainer yourself, then start the run again.");
+                Stop(AtBell("your inventory is full, and there's no summoning bell near here. Hand the purchases to a retainer yourself, then start the run again."));
             }
 
             return;
@@ -328,13 +328,13 @@ internal sealed unsafe partial class ShoppingRun
 
             if (Elapsed > 30_000)
             {
-                Stop("your inventory is full, and the retainer list closed. Hand the purchases to a retainer yourself, then start the run again.");
+                Stop(AtBell("your inventory is full, and the retainer list closed. Hand the purchases to a retainer yourself, then start the run again."));
             }
 
             return;
         }
 
-        if (!Remaining().Any())
+        if (collecting ? !CollectAnythingLeft() : !Remaining().Any())
         {
             DropTo(DropPhase.Close, "Closing the retainer list");
             return;
@@ -356,12 +356,14 @@ internal sealed unsafe partial class ShoppingRun
         for (uint i = 0; i < count; i++)
         {
             var retainer = manager->GetRetainerBySortedIndex(i);
-            if (retainer == null || !MayUse(manager, retainer) || retainersTried.Contains(retainer->RetainerId))
+            if (retainer == null || (collecting ? !CollectWants(retainer) : !MayUse(manager, retainer) || retainersTried.Contains(retainer->RetainerId)))
             {
                 continue;
             }
 
             retainersTried.Add(retainer->RetainerId);
+            collectCalled.Add(retainer->RetainerId);
+            collectRetainer = retainer->RetainerId;
             dropActedAt = now;
             dropPicked = true;
             Plugin.Log.Information($"{Tag} retainers: call retainer {i + 1} of {count} ({retainer->ItemCount} of {RetainerSlots} slots used)");
@@ -389,7 +391,8 @@ internal sealed unsafe partial class ShoppingRun
         if (RetainerInventory() != null)
         {
             dropPending = null;
-            DropTo(DropPhase.Move, "Handing purchases to the retainer");
+            collectPending = null;
+            DropTo(DropPhase.Move, collecting ? "Taking pieces from the retainer" : "Handing purchases to the retainer");
             return;
         }
 
@@ -400,7 +403,7 @@ internal sealed unsafe partial class ShoppingRun
 
         if (Elapsed > 30_000)
         {
-            Stop("your inventory is full, and the retainer's inventory didn't open. Hand the purchases over yourself, then start the run again.");
+            Stop(AtBell("your inventory is full, and the retainer's inventory didn't open. Hand the purchases over yourself, then start the run again."));
             return;
         }
 
@@ -423,9 +426,15 @@ internal sealed unsafe partial class ShoppingRun
         {
             if (Elapsed > 10_000)
             {
-                Stop("the retainer's inventory closed while handing over purchases. Check your bags and the retainer, then start the run again.");
+                Stop(AtBell("the retainer's inventory closed while handing over purchases. Check your bags and the retainer, then start the run again."));
             }
 
+            return;
+        }
+
+        if (collecting)
+        {
+            CollectMoveItems();
             return;
         }
 
@@ -486,7 +495,7 @@ internal sealed unsafe partial class ShoppingRun
 
         if (Elapsed > 40_000)
         {
-            Stop("couldn't close the retainer window. Close it, then start the run again.");
+            Stop(AtBell("couldn't close the retainer window. Close it, then start the run again."));
             return;
         }
 
@@ -515,7 +524,7 @@ internal sealed unsafe partial class ShoppingRun
         if (list != null)
         {
             // Another retainer, when there's more to hand over and someone has room.
-            if (Remaining().Any() && AnyRetainerLeft())
+            if (collecting ? CollectAnythingLeft() && CollectRetainerLeft() : Remaining().Any() && AnyRetainerLeft())
             {
                 dropPicked = false;
                 DropTo(DropPhase.List, "Calling the next retainer");
@@ -537,6 +546,12 @@ internal sealed unsafe partial class ShoppingRun
 
     private void DropResume()
     {
+        if (collecting)
+        {
+            CollectDone();
+            return;
+        }
+
         var free = InventoryManager.Instance()->GetEmptySlotsInBag();
         Plugin.Log.Information($"{Tag} retainers: handed over {dropMoved} pieces, {free} bag slots free");
         if (dropMoved == 0 || free == 0)

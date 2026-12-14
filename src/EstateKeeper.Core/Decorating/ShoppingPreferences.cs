@@ -118,11 +118,14 @@ public sealed class RunOverrides
     /// <summary>Gets or sets items left out of this project's runs (unticked in the planner).</summary>
     public List<uint> SkippedItems { get; set; } = [];
 
+    /// <summary>Gets or sets the items the list doesn't collect from retainers (unticked in the planner's Collect stop).</summary>
+    public List<uint> NotCollected { get; set; } = [];
+
     /// <summary>Gets a value indicating whether nothing is changed.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsEmpty => Strategy is null && Scope is null && WorldThreshold is null && TransferThreshold is null && TolerancePercent is null
         && KeepGil is null && MaxExcess is null && ReturnHome is null && CountRetrieval is null && CountPlacedElsewhere is null
-        && ExcludedWorlds.Count == 0 && SkippedItems.Count == 0;
+        && ExcludedWorlds.Count == 0 && SkippedItems.Count == 0 && NotCollected.Count == 0;
 }
 
 /// <summary>

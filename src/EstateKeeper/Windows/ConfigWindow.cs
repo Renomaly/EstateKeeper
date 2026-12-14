@@ -208,6 +208,12 @@ internal sealed partial class ConfigWindow : Window
         replan |= Number("##decorate-excess", "Extra pieces allowed", "when only bigger stacks are for sale", string.Empty, Config.ShoppingMaxExcess, 0, 99, v => Config.ShoppingMaxExcess = v,
             "How many more than you need the run may buy of one item.");
         changed |= Switch(
+            "Collect pieces from my retainers first",
+            "Before buying, the run goes to your home world and takes the pieces this list needs from the retainers that were last seen holding them. Only those pieces are moved. The Shopping Planner lists them, and its Collect now button fetches them without a run.",
+            "pieces this list needs that a retainer holds · needs a trip to your home world",
+            Config.ShoppingCollectFromRetainers,
+            v => Config.ShoppingCollectFromRetainers = v);
+        changed |= Switch(
             "Hand purchases to retainers and carry on",
             "The run goes to your home world, gives what it bought to your retainers at a summoning bell, then carries on. It never moves anything you already had. Off = the run stops when your inventory is full.",
             "this run's purchases only · needs a trip to your home world",

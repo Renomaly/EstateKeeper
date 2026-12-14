@@ -107,6 +107,7 @@ internal sealed unsafe partial class ShoppingRun
             // The bags are read every few seconds, so the count right at the end can lag by the last purchase.
             HaveAfter = haveBefore is { } before ? Math.Min(before.Needed, Math.Max(after?.Have ?? 0, before.Have + bought)) : 0,
             Projects = parts,
+            Collected = [.. Collected.Select(c => new RunRecordLine { ItemId = c.ItemId, Name = c.Name, Wanted = c.Wanted, Bought = c.Got, Where = c.Retainer, Reason = c.Problem })],
             PlannedPieces = plannedPieces.ToDictionary(p => ShoppingRunRecord.KeyOf(itemIds.GetValueOrDefault(p.Key), p.Key), p => p.Value),
             Lines = [.. results.Select(r => new RunRecordLine
             {

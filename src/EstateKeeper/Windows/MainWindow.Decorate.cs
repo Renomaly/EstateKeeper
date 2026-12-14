@@ -610,7 +610,9 @@ internal sealed partial class MainWindow
                 Name: l.Project?.Name ?? "Unsorted wishlist",
                 Pieces: view.Shares.Where(s => s.ProjectId == l.Project?.Id).Sum(s => s.Quantity),
                 Gil: l.Items.Where(i => view.Shares.Any(s => s.ProjectId == l.Project?.Id && s.ItemId == i.ItemId)).Sum(i => plugin.Plans.CostToFinish(i) ?? 0))).ToList();
-        var canStart = !view.Planning && (plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0);
+        var collect = view.Collect;
+        var collectFirst = plugin.Configuration.ShoppingCollectFromRetainers && collect.Count > 0;
+        var canStart = !view.Planning && (plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0 || collectFirst);
         plugin.ShoppingPreview = items.Count == 0
             ? null
             : new ShoppingWindow.Preview(plan, runName, view, canStart, () =>
@@ -633,11 +635,20 @@ internal sealed partial class MainWindow
                     Lists = others.Count == 0 ? [] : [.. allLists.Select(l => new ShoppingRun.RunList(l.Project?.Id, l.Project?.Name ?? "Unsorted wishlist", () => CompletionOf(l.Items)))],
                     Shares = view.Shares,
                 };
-                plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, runName, view.Preferences.KeepGil, about);
+                plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, runName, view.Preferences.KeepGil, about, collectFirst ? collect : null);
                 plugin.Planner.ClearRetry();
             })
             {
                 For = forLines,
+                Collect = collectFirst ? collect : [],
+
+                // "Collect now": the same trip to the retainers with nothing to buy (Renomaly, 2026-12-15).
+                CollectNow = () =>
+                {
+                    var nothing = plan with { Merchants = plan.Merchants with { Stops = [], Unreachable = [] }, Market = [], MarketCost = 0 };
+                    var about = new ShoppingRun.RunContext(project?.Id, "Collect only", string.Empty, null, 0, () => CompletionOf([.. allLists.SelectMany(l => l.Items)]));
+                    plugin.Shopping.Start(nothing, 0, false, runName, 0, about, collect);
+                },
             };
         if (items.Count == 0)
         {

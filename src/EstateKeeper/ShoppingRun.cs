@@ -450,7 +450,7 @@ internal sealed unsafe partial class ShoppingRun
 
             if (step == Step.Deposit)
             {
-                return "Taking purchases to your retainers";
+                return collecting ? "Collecting from your retainers" : "Taking purchases to your retainers";
             }
 
             if (step == Step.Home)
@@ -561,9 +561,9 @@ internal sealed unsafe partial class ShoppingRun
     /// <summary>Raised when a run finishes or stops, so a main window the run hid can come back.</summary>
     public event Action? Finished;
 
-    public void Start(RunPlan planned, int cap, bool goHome, string projectName = "", long? keepAtLeast = null, RunContext? about = null)
+    public void Start(RunPlan planned, int cap, bool goHome, string projectName = "", long? keepAtLeast = null, RunContext? about = null, IReadOnlyList<CollectNeed>? collect = null)
     {
-        if (Running || (planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0))
+        if (Running || (planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0 && collect is not { Count: > 0 }))
         {
             return;
         }
@@ -577,7 +577,7 @@ internal sealed unsafe partial class ShoppingRun
         var gil = InventoryManager.Instance()->GetGil();
         var cheapest = planned.Total;
         var keep = Math.Max(0, keepAtLeast ?? plugin.Configuration.ShoppingMinGil);
-        if (SpendGuard.RefuseStart(cheapest, gil, keep) is { } refused)
+        if (cheapest > 0 && SpendGuard.RefuseStart(cheapest, gil, keep) is { } refused)
         {
             Plugin.Log.Information($"{Tag} not started: {refused}");
             Plugin.ChatGui.PrintError(keep > 0 ? $"{refused} You can lower \"Keep\" in the Shopping Planner." : refused, "EstateKeeper");
@@ -638,14 +638,15 @@ internal sealed unsafe partial class ShoppingRun
         marketIndex = 0;
         Report = null;
         Plugin.Log.Information($"{Tag} start: {route.Stops.Count} merchants, {market.Count} worlds, about {cheapest:N0} gil with tax, limit {spendLimit:N0}, keeping {keepGil:N0}, cap {cap}%");
-        Plugin.ChatGui.Print($"Shopping run started: {route.Stops.Count} merchant{(route.Stops.Count == 1 ? string.Empty : "s")} and {market.Count} market board{(market.Count == 1 ? string.Empty : "s")}, about {cheapest:N0} gil. Click Stop in the Decorate tab to stop.", "EstateKeeper");
-        if (route.Stops.Count > 0)
+        if (route.Stops.Count == 0 && market.Count == 0)
         {
-            BeginStop();
+            Plugin.ChatGui.Print($"Collecting {collect?.Sum(c => c.Quantity) ?? 0} pieces from your retainers. Click Stop in the shopping run window to stop.", "EstateKeeper");
         }
         else
+        Plugin.ChatGui.Print($"Shopping run started: {route.Stops.Count} merchant{(route.Stops.Count == 1 ? string.Empty : "s")} and {market.Count} market board{(market.Count == 1 ? string.Empty : "s")}, about {cheapest:N0} gil. Click Stop in the Decorate tab to stop.", "EstateKeeper");
+        if (!BeginCollect(collect))
         {
-            BeginWorld();
+            BeginStops();
         }
 
         Started?.Invoke();
@@ -710,6 +711,7 @@ internal sealed unsafe partial class ShoppingRun
 
     private void Finish(string status)
     {
+        CloseCollect("the run stopped before collecting it");
         SaveRecord();
         CloseLedger();
         Paused = false;
@@ -726,6 +728,7 @@ internal sealed unsafe partial class ShoppingRun
         var spent = results.Sum(r => r.Spent);
         var missed = LastRecord?.Unresolved().Count ?? results.Count(r => r.Bought < r.Wanted);
         Plugin.Log.Information($"{Tag} report: bought {bought} of {wanted} for {spent:N0} gil, {missed} lines short");
+        if (wanted > 0 || Collected.Count == 0)
         Plugin.ChatGui.Print(missed == 0
             ? $"Shopping run finished: bought all {bought} pieces for {spent:N0} gil."
             : $"Shopping run finished: bought {bought} of {wanted} pieces for {spent:N0} gil. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
