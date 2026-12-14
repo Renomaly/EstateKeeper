@@ -101,6 +101,47 @@ internal static class LifestreamTravel
         }
     }
 
+    /// <summary>Lifestream's gateway aetheryte for Limsa Lominsa (its WorldChangeAetheryte enum value, = Aetheryte row 8).</summary>
+    public const int LimsaGateway = 8;
+
+    /// <summary>
+    /// Changes world through a chosen city's aetheryte instead of Lifestream's own setting, which is Ul'dah by default
+    /// (Renomaly's run 2026-12-14 came home via Ul'dah). Uses Lifestream's TPAndChangeWorld IPC: no "after arrival"
+    /// teleport, no desktop notice, and back to the gateway after a data centre trip. Falls back to <see cref="ChangeWorld"/>.
+    /// </summary>
+    public static bool ChangeWorldVia(string world, int gateway)
+    {
+        if (!IsAvailable || IsBusy)
+        {
+            return false;
+        }
+
+        var (sameDc, crossDc) = CanVisitParts(world);
+        if (sameDc is null && crossDc is null)
+        {
+            return ChangeWorld(world);
+        }
+
+        // Same order as Lifestream's own ChangeWorld: another data centre first.
+        var dcTransfer = crossDc == true;
+        if (!dcTransfer && sameDc != true)
+        {
+            return false;
+        }
+
+        try
+        {
+            Plugin.PluginInterface.GetIpcSubscriber<string, bool, string?, bool, int?, bool?, bool?, object>("Lifestream.TPAndChangeWorld")
+                .InvokeAction(world, dcTransfer, null, true, gateway, false, true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning(ex, "Lifestream.TPAndChangeWorld failed; using ChangeWorld");
+            return ChangeWorld(world);
+        }
+    }
+
     /// <summary>
     /// Gets whether Lifestream says it can visit a world: true for this data centre or another, false when it can't,
     /// null when Lifestream isn't loaded or didn't answer.
