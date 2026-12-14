@@ -181,6 +181,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the most extra pieces a market stack may add beyond the need (default 0).</summary>
     public int ShoppingMaxExcess { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a run with full bags hands its purchases to retainers and carries on
+    /// (Renomaly, 2026-12-14). Off by default.
+    /// </summary>
+    public bool ShoppingUseRetainers { get; set; }
+
     /// <summary>Gets or sets the default shopping strategy: 0 Maximum Savings, 1 Balanced, 2 Fastest (Renomaly approved Balanced, 2026-12-13).</summary>
     public int ShoppingStrategy { get; set; } = 1;
 

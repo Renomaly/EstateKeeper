@@ -310,6 +310,10 @@ internal sealed class ShoppingWindow : Window
                 if (free is { } slots)
                 {
                     Row("Inventory space", $"{needed} slot{(needed == 1 ? string.Empty : "s")} needed · {slots} free", needed > slots ? Theme.Results : Theme.Entry);
+                    if (needed > slots)
+                    {
+                        Row("When bags are full", plugin.Configuration.ShoppingUseRetainers ? "Hands purchases to your retainers, then carries on" : "The run stops");
+                    }
                 }
 
                 Row("Afterwards", prefs.ReturnHome && travels && view.Home.Length > 0 ? $"Returns to {view.Home}" : "Stays where the run ends");
@@ -342,7 +346,11 @@ internal sealed class ShoppingWindow : Window
 
         if (free is { } room && InventoryCapacityText(needed, room) is { } shortfall)
         {
-            Box($"{shortfall} The run stops when your inventory is full.", Theme.Results);
+            Box(
+                plugin.Configuration.ShoppingUseRetainers
+                    ? $"{shortfall} When your bags fill up, the run goes home and hands what it bought to your retainers, then carries on."
+                    : $"{shortfall} The run stops when your inventory is full. Settings › Decorate can have it hand purchases to your retainers instead.",
+                Theme.Results);
         }
 
         if (view.PricesFrom is { } from && DateTimeOffset.UtcNow - from > TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceWarnHours)))
