@@ -450,8 +450,13 @@ internal static class Widgets
             return 0;
         }
 
+        // The icons stand on the text's baseline, like the letters and numbers beside them. Centring them in the line
+        // put them lower than the text, because the line keeps room below for descenders (Renomaly, 2026-12-14).
         var size = BuyerIconSize;
         var y = topLeft.Y + ((ImGui.GetTextLineHeight() - size) / 2) + (0.5f * Scale);
+        var textFont = ImGui.GetFont();
+        var baseline = topLeft.Y + (textFont.Ascent * (ImGui.GetFontSize() / textFont.FontSize));
+        var iconFont = UiBuilder.IconFont;
         var x = topLeft.X;
         var draw = ImGui.GetWindowDrawList();
         var col = ImGui.GetColorU32(colour);
@@ -463,7 +468,9 @@ internal static class Widgets
             }
 
             var iconSize = size * BuyerIconScale(icon);
-            draw.AddText(UiBuilder.IconFont, iconSize, new Vector2(x, y + (size - iconSize)), col, icon.ToIconString());
+            var glyph = iconFont.FindGlyphNoFallback((ushort)icon);
+            var top = glyph.IsNull ? y + (size - iconSize) : MathF.Round(baseline - (glyph.Y1 * (iconSize / iconFont.FontSize)));
+            draw.AddText(iconFont, iconSize, new Vector2(x, top), col, icon.ToIconString());
             x += BuyerIconWidth(icon) + (3 * Scale);
         }
 
