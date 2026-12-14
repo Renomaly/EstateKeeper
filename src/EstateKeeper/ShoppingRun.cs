@@ -609,6 +609,13 @@ internal sealed unsafe partial class ShoppingRun
         stopReason = null;
         seenWorlds.Clear();
         itemIds.Clear();
+        plannedPieces.Clear();
+        foreach (var (name, quantity) in planned.Merchants.Stops.SelectMany(st => st.Items.Select(i => (i.Name, i.Quantity)))
+                     .Concat(planned.Market.SelectMany(m => m.Items.Select(i => (i.Name, i.Quantity)))))
+        {
+            plannedPieces[name] = plannedPieces.GetValueOrDefault(name) + quantity;
+        }
+
         foreach (var need in planned.Merchants.Stops.SelectMany(st => st.Items))
         {
             itemIds[need.Name] = need.ItemId;

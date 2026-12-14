@@ -104,4 +104,26 @@ public class ShoppingRunRecordTests
         var data = System.Text.Json.JsonSerializer.Deserialize<EstateKeeper.Core.Storage.EstateData>("{}")!;
         Assert.Empty(data.ShoppingHistory);
     }
+
+    [Fact]
+    public void AnItemPlannedOnTwoWorldsCountsBothShares()
+    {
+        // Renomaly's run, 2026-12-15: one vase on each of two worlds and a bed that wasn't bought read "5 of 5".
+        var record = new ShoppingRunRecord
+        {
+            PlannedPieces = { ["#1"] = 2, ["#2"] = 1 },
+            Lines =
+            [
+                new RunRecordLine { ItemId = 1, Name = "Vase", Wanted = 1, Bought = 1, Where = "A" },
+                new RunRecordLine { ItemId = 1, Name = "Vase", Wanted = 1, Bought = 1, Where = "B" },
+                new RunRecordLine { ItemId = 2, Name = "Bed", Wanted = 1, Bought = 0, Where = "C", Reason = "too dear" },
+                new RunRecordLine { ItemId = 2, Name = "Bed", Wanted = 1, Bought = 0, Where = "D", Reason = "too dear" },
+            ],
+        };
+
+        Assert.Equal(3, record.Wanted);
+        Assert.Equal(2, record.Bought);
+        var missed = Assert.Single(record.Unresolved());
+        Assert.Equal((2u, "Bed", 1), missed);
+    }
 }

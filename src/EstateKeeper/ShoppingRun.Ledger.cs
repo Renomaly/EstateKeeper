@@ -21,6 +21,7 @@ internal sealed unsafe partial class ShoppingRun
 
     private readonly List<string> seenWorlds = [];
     private readonly Dictionary<string, uint> itemIds = [];
+    private readonly Dictionary<string, int> plannedPieces = [];
     private RunContext? context;
     private string? stopReason;
     private (int Have, int Needed)? haveBefore;
@@ -63,6 +64,7 @@ internal sealed unsafe partial class ShoppingRun
 
             // The bags are read every few seconds, so the count right at the end can lag by the last purchase.
             HaveAfter = haveBefore is { } before ? Math.Min(before.Needed, Math.Max(after?.Have ?? 0, before.Have + bought)) : 0,
+            PlannedPieces = plannedPieces.ToDictionary(p => ShoppingRunRecord.KeyOf(itemIds.GetValueOrDefault(p.Key), p.Key), p => p.Value),
             Lines = [.. results.Select(r => new RunRecordLine
             {
                 ItemId = itemIds.GetValueOrDefault(r.Name),
