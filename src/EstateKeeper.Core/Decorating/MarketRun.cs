@@ -11,8 +11,11 @@ namespace EstateKeeper.Core.Decorating;
 /// <param name="World">The world with that price.</param>
 public sealed record MarketNeed(uint ItemId, string Name, int Quantity, long Price, string World)
 {
-    /// <summary>Gets what the line costs at the price seen.</summary>
+    /// <summary>Gets what the line costs at the price seen, before tax.</summary>
     public long Total => Price * Quantity;
+
+    /// <summary>Gets what the line costs with the 5% market tax, as the player pays it (Renomaly, 2026-12-14).</summary>
+    public long TotalWithTax => Total + EstateKeeper.Core.Money.MarketListing.TaxOn(Total);
 }
 
 /// <summary>One world to visit and what to buy on its market board.</summary>
@@ -21,8 +24,11 @@ public sealed record MarketNeed(uint ItemId, string Name, int Quantity, long Pri
 /// <param name="Items">What to buy there.</param>
 public sealed record MarketStop(string World, string DataCentre, IReadOnlyList<MarketNeed> Items)
 {
-    /// <summary>Gets the stop's total at the prices seen.</summary>
+    /// <summary>Gets the stop's total at the prices seen, before tax.</summary>
     public long Total => Items.Sum(i => i.Total);
+
+    /// <summary>Gets the stop's total with the market tax.</summary>
+    public long TotalWithTax => Items.Sum(i => i.TotalWithTax);
 }
 
 /// <summary>What happened to one item on a shopping run, for the report at the end.</summary>
@@ -65,6 +71,12 @@ public static class MarketRun
     /// <param name="price">The price seen.</param>
     /// <param name="percent">How far above it to go.</param>
     /// <returns>The cap in gil.</returns>
+    public static long CapWithTax(long price, int percent) => WithTax(Cap(price, percent));
+
+    /// <summary>Gets one unit's price with the 5% market tax, rounded down as the game does.</summary>
+    public static long WithTax(long unit) => unit + EstateKeeper.Core.Money.MarketListing.TaxOn(unit);
+
+    /// <summary>Gets the most the run pays for one, before tax.</summary>
     public static long Cap(long price, int percent) => price + (long)Math.Ceiling(price * Math.Max(0, percent) / 100.0);
 
     /// <summary>

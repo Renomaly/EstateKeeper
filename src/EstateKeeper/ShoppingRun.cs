@@ -406,7 +406,7 @@ internal sealed unsafe class ShoppingRun
             if (!IsMerchantStep(step) && step != Step.Home && marketIndex < market.Count && itemIndex < market[marketIndex].Items.Count)
             {
                 var need = market[marketIndex].Items[itemIndex];
-                return (need.Name, need.ItemId, boughtOfItem, need.Quantity, MarketRun.Cap(need.Price, capPercent), need.World);
+                return (need.Name, need.ItemId, boughtOfItem, need.Quantity, MarketRun.CapWithTax(need.Price, capPercent), need.World);
             }
 
             return null;
@@ -442,7 +442,7 @@ internal sealed unsafe class ShoppingRun
                 var stop = market[w];
                 for (var i = !merchantPhase && w == marketIndex ? itemIndex + 1 : 0; i < stop.Items.Count; i++)
                 {
-                    list.Add((stop.Items[i].Name, stop.Items[i].ItemId, stop.Items[i].Quantity, stop.World, MarketRun.Cap(stop.Items[i].Price, capPercent)));
+                    list.Add((stop.Items[i].Name, stop.Items[i].ItemId, stop.Items[i].Quantity, stop.World, MarketRun.CapWithTax(stop.Items[i].Price, capPercent)));
                 }
             }
 
@@ -1756,14 +1756,14 @@ internal sealed unsafe class ShoppingRun
         }
 
         var left = need.Quantity - boughtOfItem;
-        CheapestSeen = options.Where(o => o.Quantity > 0).Select(o => (long?)o.Unit).Min();
+        CheapestSeen = options.Where(o => o.Quantity > 0).Select(o => (long?)MarketRun.WithTax(o.Unit)).Min(); // Shown with tax.
         var pick = MarketRun.PickListing(options, left, cap);
         if (pick < 0)
         {
             var anyCheap = options.Any(o => o.Quantity > 0 && o.Unit <= cap);
             MarketResult(need, anyCheap
-                ? $"only stacks bigger than the {left} still needed at up to {cap:N0}"
-                : $"every listing was above {cap:N0} gil before tax ({capPercent}% over {need.Price:N0})");
+                ? $"only stacks bigger than the {left} still needed at up to {MarketRun.WithTax(cap):N0} with tax"
+                : $"every listing was above {MarketRun.WithTax(cap):N0} gil with tax ({capPercent}% over {MarketRun.WithTax(need.Price):N0})");
             return;
         }
 

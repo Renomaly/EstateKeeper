@@ -772,7 +772,7 @@ internal sealed partial class MainWindow
         if (plan.Market.Count > 0)
         {
             var place = region.Replace('-', ' ');
-            Widgets.Eyebrow($"Market board · cheapest in {place} · {plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")} · {plan.Market.Sum(m => m.Total):N0} gil");
+            Widgets.Eyebrow($"Market board · cheapest in {place} · {plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")} · {plan.Market.Sum(m => m.TotalWithTax):N0} gil with tax");
             var home = Plugin.ObjectTable.LocalPlayer is { } me && me.HomeWorld.IsValid ? me.HomeWorld.Value.Name.ToString() : string.Empty;
             using var table = ImRaii.Table("##shopping-market", 5, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
             if (table)
@@ -811,7 +811,7 @@ internal sealed partial class MainWindow
                     }
 
                     ImGui.SameLine(0, 0);
-                    ImGui.TextColored(Theme.Muted, $" · {where} · {stop.Items.Count} item{(stop.Items.Count == 1 ? string.Empty : "s")} · {stop.Total:N0} gil");
+                    ImGui.TextColored(Theme.Muted, $" · {where} · {stop.Items.Count} item{(stop.Items.Count == 1 ? string.Empty : "s")} · {stop.TotalWithTax:N0} gil");
                     if (!open)
                     {
                         continue;
@@ -825,9 +825,9 @@ internal sealed partial class MainWindow
                         ImGui.TableNextColumn();
                         RightAlign($"{line.Quantity}", Theme.Text);
                         ImGui.TableNextColumn();
-                        RightAlign($"{MarketRun.Cap(line.Price, cap):N0}", Theme.Text);
+                        RightAlign($"{MarketRun.CapWithTax(line.Price, cap):N0}", Theme.Text);
                         ImGui.TableNextColumn();
-                        RightAlign($"{line.Total:N0}", Theme.Text);
+                        RightAlign($"{line.TotalWithTax:N0}", Theme.Text);
                         ImGui.TableNextColumn();
                         ImGui.TextColored(Theme.Muted, "Universalis");
                         if (ImGui.IsItemHovered())
