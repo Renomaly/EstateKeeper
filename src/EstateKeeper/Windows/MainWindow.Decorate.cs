@@ -1343,7 +1343,13 @@ internal sealed partial class MainWindow
         ImGui.TableNextColumn();
         if (item.EstimatedPrice > 0)
         {
-            RightAlign($"{item.EstimatedPrice:N0}", Theme.Text);
+            // Market prices include the 5% tax, as the player pays them (Renomaly, 2026-12-14).
+            RightAlign($"{(item.PriceWorld is not null ? MarketRun.WithTax(item.EstimatedPrice) : item.EstimatedPrice):N0}", Theme.Text);
+            if (item.PriceWorld is not null && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip($"{item.EstimatedPrice:N0} listed + {EstateKeeper.Core.Money.MarketListing.TaxOn(item.EstimatedPrice):N0} tax");
+            }
+
             UniversalisLink(item);
             if (item.PriceWorld is { Length: > 0 } world)
             {
@@ -1440,7 +1446,7 @@ internal sealed partial class MainWindow
 
             if (plugin.Furniture.IsMarketable(item.ItemId) && item.EstimatedPrice > 0 && item.PriceWorld is not null)
             {
-                Chip($"Market {Gil.Short(item.EstimatedPrice)}", Theme.Caution);
+                Chip($"Market {Gil.Short(MarketRun.WithTax(item.EstimatedPrice))}", Theme.Caution);
                 UniversalisLink(item);
             }
 
