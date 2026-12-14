@@ -230,13 +230,13 @@ internal sealed partial class MainWindow
                 : "Install Lifestream and the run can buy on other worlds. Without it, the plan only uses the world you're on.");
         }
 
-        Along(ImGui.CalcTextSize("Pay up to % over").X + (90 * scale) + (style.ItemSpacing.X * 2), 16 * scale);
+        Along(ImGui.CalcTextSize("Pay up to % over").X + (46 * scale) + (style.ItemSpacing.X * 2), 16 * scale);
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, "Pay up to");
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(90 * scale);
+        ImGui.SetNextItemWidth(46 * scale);
         var tolerance = prefs.TolerancePercent;
-        if (ImGui.InputInt("##planner-tolerance", ref tolerance, 5, 10))
+        if (ImGui.InputInt("##planner-tolerance", ref tolerance, 0, 0))
         {
             tolerance = Math.Clamp(tolerance, 0, 500);
             ChangeRun(project, (o, d) => o.TolerancePercent = tolerance == d.TolerancePercent ? null : tolerance, c => c.ShoppingPriceCap = tolerance);
@@ -247,16 +247,16 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("How far over the planned price the run may go, for one listing and for the whole run. 0 = only the planned prices.");
         }
 
-        ImGui.SameLine(0, 2 * scale);
+        ImGui.SameLine(0, 4 * scale);
         ImGui.TextColored(Theme.Muted, "% over");
-        var keepWidth = ImGui.CalcTextSize("Keep").X + (130 * scale) + ImGui.CalcTextSize("gil").X + (style.ItemSpacing.X * 2);
+        var keepWidth = ImGui.CalcTextSize("Keep").X + (90 * scale) + ImGui.CalcTextSize("gil").X + (style.ItemSpacing.X * 2);
         Along(keepWidth, 16 * scale);
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, "Keep");
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(130 * scale);
+        ImGui.SetNextItemWidth(90 * scale);
         var keep = (int)Math.Clamp(prefs.KeepGil, 0, int.MaxValue);
-        if (ImGui.InputInt("##planner-keep", ref keep, 10_000, 100_000))
+        if (ImGui.InputInt("##planner-keep", ref keep, 0, 0))
         {
             long kept = Math.Max(0, keep);
             ChangeRun(project, (o, d) => o.KeepGil = kept == d.KeepGil ? null : kept, c => c.ShoppingMinGil = kept);
@@ -267,7 +267,7 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("The run won't start, and stops buying, if it would leave you with less gil than this. 0 = spend it all.");
         }
 
-        ImGui.SameLine(0, 2 * scale);
+        ImGui.SameLine(0, 4 * scale);
         ImGui.TextColored(Theme.Muted, "gil");
         var changed = project?.Shopping is { } set && (set.WorldThreshold is not null || set.TransferThreshold is not null || set.ReturnHome is not null
             || set.MaxExcess is not null || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.ExcludedWorlds.Count > 0);
@@ -385,7 +385,7 @@ internal sealed partial class MainWindow
         var perRow = available < 620 * scale ? 2 : 4;
         var width = (available - (spacing * (perRow - 1))) / perRow;
         float lineHeight;
-        using (plugin.Fonts.Title.Push())
+        using (plugin.Fonts.Stat.Push())
         {
             lineHeight = ImGui.GetTextLineHeight();
         }
@@ -402,7 +402,7 @@ internal sealed partial class MainWindow
             where.Add($"{transfers} transfer{(transfers == 1 ? string.Empty : "s")}");
         }
 
-        if (merchants > 0)
+        if (merchants > 0 && plan.Market.Count == 0)
         {
             where.Add($"{merchants} merchant{(merchants == 1 ? string.Empty : "s")}");
         }
@@ -412,9 +412,9 @@ internal sealed partial class MainWindow
         [
             ($"{view.Pieces} piece{(view.Pieces == 1 ? string.Empty : "s")}", $"still to buy · {view.Items} item{(view.Items == 1 ? string.Empty : "s")}", false),
             (view.Planning ? "Planning" : $"{plan.Total:N0} gil", view.Planning ? "working out the route" : "estimated total, tax included", view.Planning),
-            ($"{plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")}", where.Count > 0 ? string.Join(" · ", where) : "nowhere to go", false),
+            (plan.Market.Count == 0 && merchants > 0 ? "No worlds" : $"{plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")}", where.Count > 0 ? string.Join(" · ", where) : "nowhere to go", false),
             savings
-                ? ($"{result!.Savings:N0} gil", $"saved against {view.Home} on {result.SavingsItems} of {view.Comparison!.Items} item{(view.Comparison.Items == 1 ? string.Empty : "s")}", false)
+                ? ($"{result!.Savings:N0} gil", $"saved against {view.Home}", false)
                 : ("Not enough price data", view.Home.Length > 0 ? $"savings against {view.Home}" : "savings against your home world", true),
         ];
         for (var i = 0; i < tiles.Length; i++)
@@ -427,16 +427,22 @@ internal sealed partial class MainWindow
             var tile = tiles[i];
             Widgets.Card($"##planner-tile-{i}", height, () =>
             {
-                using (plugin.Fonts.Title.Push())
+                using (plugin.Fonts.Stat.Push())
                 {
                     ImGui.TextColored(tile.Quiet ? Theme.Faint : Theme.Text, tile.Figure);
                 }
 
                 ImGui.TextColored(Theme.Muted, tile.Under);
             }, Theme.Surface2, scroll: false, width: width);
+            if (i == 2 && merchants > 0 && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip($"Plus {merchants} merchant{(merchants == 1 ? string.Empty : "s")} before the market boards.");
+            }
+
             if (i == 3 && ImGui.IsItemHovered())
             {
-                Widgets.Tooltip("Savings only count items your home world has fresh, complete prices for and that both plans buy in full.");
+                Widgets.Tooltip((savings ? $"Counted on {result!.SavingsItems} of {view.Comparison!.Items} items. " : string.Empty)
+                    + "Savings only count items your home world has fresh, complete prices for and that both plans buy in full.");
             }
         }
     }
@@ -685,7 +691,7 @@ internal sealed partial class MainWindow
         ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(Theme.Surface2));
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        if (ImGui.Selectable($"{(open ? "▾" : "▸")} {name}##planner-stop-{key}", false, ImGuiSelectableFlags.None, new Vector2(ImGui.CalcTextSize($"▸ {name}").X, 0)))
+        if (FoldLabel($"planner-stop-{key}", name, open))
         {
             if (!plannerOpen.Remove(key))
             {
@@ -702,6 +708,31 @@ internal sealed partial class MainWindow
         RightAlign($"{total:N0}", Theme.Text);
         ImGui.TableNextColumn();
         return open;
+    }
+
+    /// <summary>A name with a fold arrow drawn in front (the game's font has no arrow glyphs). Returns true on click.</summary>
+    internal static bool FoldLabel(string id, string name, bool open)
+    {
+        var size = ImGui.GetFontSize();
+        var indent = size * 1.1f;
+        var at = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.Selectable($"##{id}", false, ImGuiSelectableFlags.None, new Vector2(indent + ImGui.CalcTextSize(name).X, 0));
+        var min = ImGui.GetItemRectMin();
+        var centre = new Vector2(at.X + (size * 0.4f), (min.Y + ImGui.GetItemRectMax().Y) / 2);
+        var r = size * 0.28f;
+        var draw = ImGui.GetWindowDrawList();
+        var colour = ImGui.GetColorU32(Theme.Muted);
+        if (open)
+        {
+            draw.AddTriangleFilled(centre + new Vector2(-r, -r * 0.6f), centre + new Vector2(r, -r * 0.6f), centre + new Vector2(0, r * 0.8f), colour);
+        }
+        else
+        {
+            draw.AddTriangleFilled(centre + new Vector2(-r * 0.6f, -r), centre + new Vector2(-r * 0.6f, r), centre + new Vector2(r * 0.8f, 0), colour);
+        }
+
+        draw.AddText(new Vector2(at.X + indent, min.Y + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2)), ImGui.GetColorU32(Theme.Text), name);
+        return clicked;
     }
 
     private void StopItem(DecorProject? project, bool canSkip, string stop, uint itemId, string name, int quantity, long each, long total, bool skipped, bool link)
@@ -885,10 +916,10 @@ internal sealed partial class MainWindow
         {
             Label(label, changed, help);
             var unitWidth = unit.Length > 0 ? ImGui.CalcTextSize(unit).X + style.ItemInnerSpacing.X : 0;
-            Widgets.SameLineRight((130 * scale) + unitWidth);
-            ImGui.SetNextItemWidth(130 * scale);
+            Widgets.SameLineRight((90 * scale) + unitWidth);
+            ImGui.SetNextItemWidth(90 * scale);
             var number = (int)Math.Clamp(value, 0, max);
-            if (ImGui.InputInt(id, ref number, step, step * 5))
+            if (ImGui.InputInt(id, ref number, 0, 0))
             {
                 long chosen = Math.Clamp(number, 0, max);
                 ChangeRun(project, (o, d) => apply(o, d, chosen));
