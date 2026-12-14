@@ -151,64 +151,98 @@ internal sealed class ShoppingWindow : Window
         var spent = results.Sum(r => r.Spent);
         var planned = run.Planned;
 
-        // Route line: one dot per stop, green when done, accent where the run is.
+        // Route in one line, no hovering (Renomaly chose option B of estatekeeper/run-route-concept.png, 2026-12-14):
+        // "N done", the last stop, this one and the next two, then "N more". Stops are dropped from the far end,
+        // then the near end, until the row fits.
         var stops = run.StopNames;
         if (run.Running && stops.Count > 1)
         {
             ImGuiHelpers.ScaledDummy(4f);
             var at = ImGui.GetCursorScreenPos();
             var wide = ImGui.GetContentRegionAvail().X;
-            var radius = 5.5f * scale;
-            var y = at.Y + radius + (3 * scale);
             var here = Math.Clamp(current - 1, 0, stops.Count - 1);
-            float X(int i) => at.X + radius + ((wide - (radius * 2)) * i / (stops.Count - 1));
-            for (var i = 0; i < stops.Count - 1; i++)
-            {
-                draw.AddLine(new Vector2(X(i), y), new Vector2(X(i + 1), y), ImGui.GetColorU32(i < here ? Theme.Entry : Theme.Surface3), 2 * scale);
-            }
+            var padX = 10 * scale;
+            var gap = 6 * scale;
+            var dash = 12 * scale;
+            var high = ImGui.GetTextLineHeight() + (4 * scale);
+            var from = Math.Max(0, here - 1);
+            var to = Math.Min(stops.Count - 1, here + 2);
 
-            for (var i = 0; i < stops.Count; i++)
+            List<(string Text, int Kind)> Row()
             {
-                var centre = new Vector2(X(i), y);
-                if (i == here)
+                var row = new List<(string, int)>();
+                if (from > 0)
                 {
-                    draw.AddCircleFilled(centre, radius + (3 * scale), ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.25f)));
+                    row.Add(($"{from} done", 0));
                 }
 
-                draw.AddCircleFilled(centre, radius, ImGui.GetColorU32(i < here ? Theme.Entry : i == here ? Theme.Accent : Theme.Surface3));
-            }
-
-            // Names under the dots: where the run is first, then the others wherever they don't overlap.
-            var labelY = y + radius + (5 * scale);
-            var taken = new List<(float From, float To)>();
-            void Name(int i)
-            {
-                var size = ImGui.CalcTextSize(stops[i]);
-                var from = Math.Clamp(X(i) - (size.X / 2), at.X, Math.Max(at.X, at.X + wide - size.X));
-                var to = from + size.X;
-                if (taken.Any(t => from < t.To + (6 * scale) && to > t.From - (6 * scale)))
+                for (var i = from; i <= to; i++)
                 {
-                    return;
+                    row.Add((stops[i], i < here ? 1 : i == here ? 2 : 3));
                 }
 
-                taken.Add((from, to));
-                draw.AddText(new Vector2(from, labelY), ImGui.GetColorU32(i < here ? Theme.Entry : i == here ? Theme.Text : Theme.Faint), stops[i]);
+                if (to < stops.Count - 1)
+                {
+                    row.Add(($"{stops.Count - 1 - to} more", 4));
+                }
+
+                return row;
             }
 
-            Name(here);
-            for (var i = 0; i < stops.Count; i++)
+            float Width(List<(string Text, int Kind)> row) =>
+                row.Sum(c => ImGui.CalcTextSize(c.Text).X + (padX * 2)) + ((row.Count - 1) * (dash + (gap * 2)));
+
+            var chips = Row();
+            while (Width(chips) > wide && (to > here || from < here))
             {
-                if (i != here)
+                if (to > here)
                 {
-                    Name(i);
+                    to--;
+                }
+                else
+                {
+                    from++;
+                }
+
+                chips = Row();
+            }
+
+            var x = at.X;
+            for (var i = 0; i < chips.Count; i++)
+            {
+                var (text, kind) = chips[i];
+                var size = ImGui.CalcTextSize(text);
+                var chipWidth = size.X + (padX * 2);
+                var fill = kind switch
+                {
+                    0 or 1 => Theme.WithAlpha(Theme.Entry, 0.14f),
+                    2 => Theme.Accent,
+                    _ => Theme.Surface2,
+                };
+                var ink = kind switch
+                {
+                    0 or 1 => Theme.Entry,
+                    2 => Theme.OnAccent,
+                    _ => Theme.Muted,
+                };
+                draw.AddRectFilled(new Vector2(x, at.Y), new Vector2(x + chipWidth, at.Y + high), ImGui.GetColorU32(fill), high / 2);
+                var textAt = new Vector2(x + padX, at.Y + ((high - size.Y) / 2));
+                draw.AddText(textAt, ImGui.GetColorU32(ink), text);
+                if (kind == 2)
+                {
+                    draw.AddText(textAt + new Vector2(0.7f * scale, 0), ImGui.GetColorU32(ink), text);
+                }
+
+                x += chipWidth;
+                if (i < chips.Count - 1)
+                {
+                    var mid = at.Y + (high / 2);
+                    draw.AddLine(new Vector2(x + gap, mid), new Vector2(x + gap + dash, mid), ImGui.GetColorU32(Theme.Surface3), 2 * scale);
+                    x += dash + (gap * 2);
                 }
             }
 
-            ImGui.Dummy(new Vector2(wide, (labelY - at.Y) + ImGui.GetTextLineHeight()));
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(string.Join("\n", stops.Select((name, i) => $"{(i < here ? "Done" : i == here ? "Now" : "Next")} · {name}")));
-            }
+            ImGui.Dummy(new Vector2(wide, high));
         }
 
         // Tiles: pieces, gil against the run's limit, free bag slots.
