@@ -86,6 +86,21 @@ internal sealed unsafe partial class ShoppingRun
         book.Closed = true;
         SaveLedger();
         var open = book.Uncertain.Count();
+
+        // The report of a cut-off run comes from the ledger: what it's known to have bought (Renomaly, 2026-12-14).
+        var boughtLines = book.Entries.Where(e => e.State == PurchaseState.Confirmed).ToList();
+        var pieces = boughtLines.Sum(e => e.Got);
+        var paid = boughtLines.Sum(e => e.Paid);
+        if (cutOff)
+        {
+            Report = [.. boughtLines.Select(e => new ShoppingResult(e.Name, e.Got, e.Got, e.Paid, e.Where, null))];
+            ReportAt = now;
+            ProjectName = book.ProjectName;
+            Planned = (pieces, paid);
+            CutOff = true;
+            Status = "The run was cut off by a reload, a crash or a logout. This is what it had bought. Start it again from the Shopping Planner for the rest.";
+        }
+
         Plugin.Log.Information($"{Tag} ledger: recovered a run that was cut off; {changed} in flight, {settled} confirmed from the bags, {open} uncertain");
         if (open > 0)
         {
@@ -95,7 +110,7 @@ internal sealed unsafe partial class ShoppingRun
         }
         else if (cutOff)
         {
-            Plugin.ChatGui.Print("Your last shopping run was cut off. Nothing was left in doubt; start it again from the Shopping Planner to buy what is still missing.", "EstateKeeper");
+            Plugin.ChatGui.Print($"Your last shopping run was cut off after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); start the run again from the Shopping Planner to buy what is still missing.", "EstateKeeper");
         }
     }
 
@@ -135,8 +150,12 @@ internal sealed unsafe partial class ShoppingRun
         Finished?.Invoke();
     }
 
+    /// <summary>Gets a value indicating whether the report on show is of a run that was cut off.</summary>
+    public bool CutOff { get; private set; }
+
     private void BeginLedger(long estimate)
     {
+        CutOff = false;
         ledger = new RunLedger
         {
             ProjectName = ProjectName,
