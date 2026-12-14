@@ -54,6 +54,12 @@ public sealed class EstateData
     /// </summary>
     public EstateKeeper.Core.Decorating.RunOverrides? UnsortedShopping { get; set; }
 
+    /// <summary>
+    /// Gets or sets the purchases and spending limit of the shopping run in progress or last cut off (plan Phase 5),
+    /// saved at every change so a purchase is never sent twice after a reload.
+    /// </summary>
+    public EstateKeeper.Core.Decorating.RunLedger? ActiveRun { get; set; }
+
     /// <summary>Gets or sets the furnishings last seen in each house, storeroom, character's bags and retainer.</summary>
     public List<EstateKeeper.Core.Decorating.FurnishingStock> Furnishings { get; set; } = [];
 
