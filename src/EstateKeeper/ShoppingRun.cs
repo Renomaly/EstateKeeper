@@ -464,7 +464,7 @@ internal sealed unsafe class ShoppingRun
     /// <summary>Raised when a run finishes or stops, so a main window the run hid can come back.</summary>
     public event Action? Finished;
 
-    public void Start(RunPlan planned, int cap, bool goHome, string projectName = "")
+    public void Start(RunPlan planned, int cap, bool goHome, string projectName = "", long? keepAtLeast = null)
     {
         if (Running || (planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0))
         {
@@ -473,11 +473,11 @@ internal sealed unsafe class ShoppingRun
 
         var gil = InventoryManager.Instance()->GetGil();
         var cheapest = planned.Total;
-        var keep = Math.Max(0, plugin.Configuration.ShoppingMinGil);
+        var keep = Math.Max(0, keepAtLeast ?? plugin.Configuration.ShoppingMinGil);
         if (SpendGuard.RefuseStart(cheapest, gil, keep) is { } refused)
         {
             Plugin.Log.Information($"{Tag} not started: {refused}");
-            Plugin.ChatGui.PrintError(keep > 0 ? $"{refused} You can lower \"Keep at least\" on the shopping card." : refused, "EstateKeeper");
+            Plugin.ChatGui.PrintError(keep > 0 ? $"{refused} You can lower \"Keep\" in the Shopping Planner." : refused, "EstateKeeper");
             return;
         }
 

@@ -31,13 +31,8 @@ internal sealed partial class MainWindow
     private string ownedSearch = string.Empty;
     private bool decorAdding;
     private Guid? deleteProject;
-    private ShoppingRun.RunPlan? shoppingRoute;
-    private bool shoppingStartPending;
-    private float shoppingCardHeight;
     private readonly HashSet<string> materialsOpen = new(StringComparer.Ordinal);
     private string decorItemSearch = string.Empty;
-    private Guid? shoppingRouteFor;
-    private long shoppingRouteAt;
     private string newProjectName = string.Empty;
     private string? importMessage;
     private string renameProject = string.Empty;
@@ -434,7 +429,7 @@ internal sealed partial class MainWindow
         var goalId = project?.GoalId;
         if (goalId is { } g && data.Budgets.FirstOrDefault(b => b.Id == g) is { } goal)
         {
-            meta.Add($"for {goal.Name}");
+            meta.Add($"counts towards {goal.Name}");
         }
 
         meta.Add($"{progress.Have} of {progress.Needed} owned");
@@ -453,420 +448,65 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(4f);
         }
 
-        if (plugin.Prices.Status is { } priceStatus)
-        {
-            ImGui.TextColored(Theme.Faint, priceStatus);
-        }
-
+        // Three views under the name; the planner replaces the green shopping card (Renomaly approved
+        // estatekeeper/shopping-planner-concept.png, 2026-12-14).
+        var shown = DrawProjectViews();
+        var name = project?.Name ?? "Unsorted wishlist";
+        plugin.Prices.Live.Want(items.Select(i => i.ItemId));
+        var view = plugin.Planner.Get(project, items, owned);
+        var plan = view.Run;
+        var canStart = !view.Planning && (plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0);
+        plugin.ShoppingPreview = items.Count == 0
+            ? null
+            : new ShoppingWindow.Preview(plan, name, view, canStart, () =>
+                plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, name, view.Preferences.KeepGil));
         if (items.Count == 0)
         {
             Widgets.Hint(project is null
                 ? "Furnishings you add here, or that aren't in a project, show in the unsorted wishlist."
                 : "Click + Add item to add furnishings, or import a Re:MakePlace layout as a new project.");
-            plugin.ShoppingPreview = null;
             return;
         }
 
-        DrawShoppingRun(project, items, owned);
-        DrawProjectItems(items, owned);
-        ImGuiHelpers.ScaledDummy(6f);
-        DrawMaterials(items, owned, "Materials for the crafts in this project");
+        switch (shown)
+        {
+            case 1:
+                DrawShoppingPlanner(project, view, name);
+                break;
+            case 2:
+                DrawCrafting(items, owned);
+                break;
+            default:
+                DrawPricesLine(view, true, worldPicker: true);
+                DrawProjectItems(items, owned);
+                break;
+        }
     }
 
-    /// <summary>
-    /// The shopping run as one summary card under the project's buttons (Renomaly approved
-    /// estatekeeper/shopping-card-concept.png, 2026-12-13): counts and total, the settings, Export list, View plan and
-    /// Start. The full plan (merchants and worlds) and the report live in the run window.
-    /// </summary>
-    private void DrawShoppingRun(DecorProject? project, List<WishlistItem> items, Dictionary<uint, int> owned)
+    private void DrawCrafting(List<WishlistItem> items, Dictionary<uint, int> owned)
     {
-        var run = plugin.Shopping;
-        var config = plugin.Configuration;
-        plugin.Prices.Live.Want(items.Select(i => i.ItemId));
-        if (shoppingRoute is null || shoppingRouteFor != project?.Id || Environment.TickCount64 >= shoppingRouteAt)
+        if (CraftPlanFor(items, owned).Final.Count == 0)
         {
-            shoppingRoute = run.Plan(items, owned);
-            shoppingRouteFor = project?.Id;
-            shoppingRouteAt = Environment.TickCount64 + 2_000;
-        }
-
-        var plan = shoppingRoute;
-        var name = project?.Name ?? "Unsorted wishlist";
-        var region = plugin.Worlds.RegionOf(PriceWorld()) ?? string.Empty;
-        if (shoppingStartPending && !plugin.Prices.IsFetching)
-        {
-            shoppingStartPending = false;
-            plan = shoppingRoute = run.Plan(items, owned);
-            run.Start(plan, config.ShoppingPriceCap, config.ShoppingReturnHome, name);
-        }
-
-        var nothing = plan.Merchants.Stops.Count == 0 && plan.Market.Count == 0 && plan.Unpriced.Count == 0 && plan.Unreachable.Count == 0 && plan.Merchants.Unreachable.Count == 0 && plan.NotBuyable.Count == 0;
-        var canStart = plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0 || (plan.Unpriced.Count > 0 && region.Length > 0);
-        var current = plan;
-        void Start()
-        {
-            if ((current.PricesStale || current.Unpriced.Count > 0) && region.Length > 0)
-            {
-                plugin.Prices.RefreshDataCentre(region);
-                shoppingStartPending = true;
-            }
-            else
-            {
-                run.Start(current, config.ShoppingPriceCap, config.ShoppingReturnHome, name);
-            }
-        }
-
-        plugin.ShoppingPreview = nothing ? null : new ShoppingWindow.Preview(plan, name, region, canStart, shoppingStartPending, Start);
-        if (nothing && !run.Running && run.Report is null)
-        {
+            Widgets.Hint("Nothing left to craft. Furnishings you can craft show here with their materials.");
             return;
         }
 
-        var height = shoppingCardHeight > 0 ? shoppingCardHeight : ImGui.GetFrameHeightWithSpacing() * 2;
-        Widgets.Card("##shopping-card", Widgets.CardHeightFor(height), () =>
+        if (ArtisanLoaded())
         {
-            var top = ImGui.GetCursorPosY();
-            DrawShoppingCard(project, plan, region, canStart, nothing, Start);
-            shoppingCardHeight = ImGui.GetCursorPosY() - top - ImGui.GetStyle().ItemSpacing.Y;
-        }, Theme.WithAlpha(Theme.Entry, 0.07f), scroll: false);
-        var min = ImGui.GetItemRectMin();
-        var max = ImGui.GetItemRectMax();
-        ImGui.GetWindowDrawList().AddRect(min, max, ImGui.GetColorU32(Theme.WithAlpha(Theme.Entry, 0.8f)), ImGui.GetStyle().ChildRounding, ImDrawFlags.None, 1.5f * ImGuiHelpers.GlobalScale);
-        ImGuiHelpers.ScaledDummy(2f);
-    }
-
-    private void DrawShoppingCard(DecorProject? project, ShoppingRun.RunPlan plan, string region, bool canStart, bool nothing, Action start)
-    {
-        var run = plugin.Shopping;
-        var config = plugin.Configuration;
-        var style = ImGui.GetStyle();
-        var merchantCount = plan.Merchants.Stops.Select(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place)).Distinct().Count();
-        var pieces = plan.Merchants.Stops.Sum(st => st.Items.Sum(i => i.Quantity)) + plan.Market.Sum(m => m.Items.Sum(i => i.Quantity));
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, "Shopping run");
-        ImGui.SameLine(0, 0);
-        var summary = $" · {merchantCount} merchant{(merchantCount == 1 ? string.Empty : "s")}, {plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")} · {pieces} piece{(pieces == 1 ? string.Empty : "s")} · about {Gil.Short(plan.Total)} gil";
-        ImGui.TextColored(Theme.Muted, summary);
-
-        var startLabel = run.Running ? "Stop" : shoppingStartPending ? "Fetching prices" : "Start";
-        var viewLabel = run.Running ? "Run window" : "View plan";
-        var exportLabel = "Export list";
-        var buttons = ImGui.CalcTextSize(startLabel).X + ImGui.CalcTextSize(viewLabel).X + ImGui.CalcTextSize(exportLabel).X + (style.FramePadding.X * 6) + (style.ItemSpacing.X * 2);
-        if (ImGui.GetContentRegionAvail().X - style.ItemSpacing.X < buttons)
-        {
-            ImGui.NewLine();
-        }
-        else
-        {
-            Widgets.SameLineRight(buttons);
-        }
-
-        using (ImRaii.Disabled(nothing))
-        {
-            if (ImGui.Button(exportLabel))
+            if (ImGui.Button("Copy for Artisan"))
             {
-                ImGui.OpenPopup("##shopping-export");
+                ImGui.OpenPopup("##artisan");
             }
-        }
 
-        DrawShoppingExport(project, plan);
-        ImGui.SameLine();
-        if (ImGui.Button(viewLabel))
-        {
-            if (run.Running)
-            {
-                plugin.ShowShoppingWindow();
-            }
-            else
-            {
-                plugin.ShowShoppingPlan();
-            }
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip(run.Running ? "Shows the run's progress window." : "Opens the run window with every merchant and world on the route, before you start.");
-        }
-
-        ImGui.SameLine();
-        using (ImRaii.Disabled(!run.Running && (!canStart || shoppingStartPending)))
-        {
-            if (run.Running ? ImGui.Button(startLabel) : Widgets.PrimaryButton(startLabel))
-            {
-                if (run.Running)
-                {
-                    run.Stop();
-                }
-                else
-                {
-                    start();
-                }
-            }
-        }
-
-        if (!run.Running && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            Widgets.Tooltip("Buys from merchants first, then travels to each world and buys from its market board. Stops on combat, low gil, a full inventory or Stop.");
-        }
-
-        // Settings, where they're seen (Renomaly, 2026-12-13).
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Pay up to");
-        ImGui.SameLine();
-        // Any percentage the player types, not only the presets (Renomaly, 2026-12-14).
-        ImGui.SetNextItemWidth(90 * ImGuiHelpers.GlobalScale);
-        var capPercent = config.ShoppingPriceCap;
-        if (ImGui.InputInt("##shopping-cap", ref capPercent, 5, 10))
-        {
-            config.ShoppingPriceCap = Math.Clamp(capPercent, 0, 500);
-            plugin.SaveConfiguration();
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("The most the run pays for one, as a percentage above the cheapest price it found. 0 = only that price.");
-        }
-
-        ImGui.SameLine(0, 2 * ImGuiHelpers.GlobalScale);
-        ImGui.TextColored(Theme.Muted, "%");
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Muted, "above the price shown");
-        const string HomeLabel = "Return home when done";
-        var box = ImGui.GetFrameHeight() + style.ItemInnerSpacing.X;
-        var gap = 22 * ImGuiHelpers.GlobalScale;
-        if (ImGui.GetContentRegionAvail().X - gap > box + ImGui.CalcTextSize(HomeLabel).X + style.ItemSpacing.X)
-        {
-            ImGui.SameLine(0, gap);
-        }
-
-        var goHome = config.ShoppingReturnHome;
-        if (ImGui.Checkbox(HomeLabel, ref goHome))
-        {
-            config.ShoppingReturnHome = goHome;
-            plugin.SaveConfiguration();
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Goes back to your home world after the last market board.");
-        }
-
-        // How much gil the run always leaves you (Renomaly, 2026-12-14).
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Keep at least");
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(130 * ImGuiHelpers.GlobalScale);
-        var keepGil = (int)Math.Clamp(config.ShoppingMinGil, 0, int.MaxValue);
-        if (ImGui.InputInt("##shopping-keep", ref keepGil, 10_000, 100_000))
-        {
-            config.ShoppingMinGil = Math.Max(0, keepGil);
-            plugin.SaveConfiguration();
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("The run won't start, and stops buying, if it would leave you with less gil than this. 0 = spend it all.");
-        }
-
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Muted, "gil on hand");
-
-        if (run.Status is { } status)
-        {
-            ImGui.TextColored(run.Running ? Theme.Entry : Theme.Faint, status);
-        }
-
-        if (!run.Running && run.Report is { Count: > 0 } report)
-        {
-            ImGui.TextColored(Theme.Faint, $"Last run · bought {report.Sum(r => r.Bought)} of {report.Sum(r => r.Wanted)} · {report.Sum(r => r.Spent):N0} gil ·");
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Accent, "See report");
             if (ImGui.IsItemHovered())
             {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip("Makes a crafting list of this project's crafts that Artisan can import.");
             }
 
-            if (ImGui.IsItemClicked())
-            {
-                plugin.ShowShoppingWindow();
-            }
+            DrawArtisanPopup(items);
         }
 
-        if (plan.Merchants.Unreachable.Count > 0)
-        {
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
-            ImGui.TextWrapped($"Get these yourself: {string.Join(", ", plan.Merchants.Unreachable.Select(i => i.Name))} (EstateKeeper can't travel to {(plan.Merchants.Unreachable.Count == 1 ? "its merchant" : "their merchants")}{(LifestreamTravel.IsAvailable ? string.Empty : " without Lifestream")}).");
-            ImGui.PopStyleColor();
-        }
-
-        if (plan.NotBuyable.Count > 0)
-        {
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
-            ImGui.TextWrapped($"Not in this run, no gil merchant or market board sells {(plan.NotBuyable.Count == 1 ? "it" : "them")}: {string.Join(", ", plan.NotBuyable.Take(5).Select(i => i.Name))}{(plan.NotBuyable.Count > 5 ? $" and {plan.NotBuyable.Count - 5} more" : string.Empty)}.");
-            ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(string.Join("\n", plan.NotBuyable.Select(i => $"{i.Name} ×{i.Quantity}: {i.How}")));
-            }
-        }
-
-        if (plan.Unpriced.Count > 0)
-        {
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
-            ImGui.TextWrapped(region.Length > 0
-                ? $"No price yet for {plan.Unpriced.Count} item{(plan.Unpriced.Count == 1 ? string.Empty : "s")}. The run looks them up before it starts."
-                : $"No price yet for {plan.Unpriced.Count} item{(plan.Unpriced.Count == 1 ? string.Empty : "s")}. Pick a price world and fetch prices.");
-            ImGui.PopStyleColor();
-        }
-        else if (plan.PricesStale)
-        {
-            ImGui.TextColored(Theme.Results, "Prices are over an hour old. The run refreshes them before it starts.");
-        }
-
-        if (plan.Unreachable.Count > 0)
-        {
-            Widgets.Hint($"Install Lifestream to buy on other worlds: {string.Join(", ", plan.Unreachable.Select(i => $"{i.Name} ({i.World})"))}.");
-        }
-
-        if (!ShoppingRun.CanWalk && (plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0))
-        {
-            Widgets.Hint("Install vnavmesh and EstateKeeper walks to each merchant and market board too. Without it, you walk there and it carries on.");
-        }
-    }
-
-    /// <summary>The run's route before it starts: merchants, then market boards grouped by world (worlds fold up).</summary>
-    internal static void DrawShoppingPlanTables(ShoppingRun.RunPlan plan, string region, int cap, HashSet<string> toggled)
-    {
-        var style = ImGui.GetStyle();
-        // Merchants: one row per merchant, however many of their shops the run uses.
-        var merchants = plan.Merchants.Stops
-            .GroupBy(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place, st.Vendor.Vendor.Territory))
-            .Select(g => (Vendor: g.First().Vendor.Vendor, Items: g.SelectMany(st => st.Items).ToList(), Total: g.Sum(st => st.Total)))
-            .ToList();
-        if (merchants.Count > 0)
-        {
-            Widgets.Eyebrow($"Merchants · {merchants.Count} stop{(merchants.Count == 1 ? string.Empty : "s")} · {plan.Merchants.Total:N0} gil");
-            using var table = ImRaii.Table("##shopping-merchants", 4, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.RowBg);
-            if (table)
-            {
-                var font = ImGui.GetFontSize();
-                ImGui.TableSetupColumn("Merchant", ImGuiTableColumnFlags.WidthStretch, 0.9f);
-                ImGui.TableSetupColumn("Items", ImGuiTableColumnFlags.WidthStretch, 2f);
-                ImGui.TableSetupColumn("Gil", ImGuiTableColumnFlags.WidthFixed, font * 5f);
-                ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Map flag").X + (style.FramePadding.X * 2));
-                ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
-                ImGui.TableNextColumn();
-                ImGui.TextColored(Theme.Faint, "Merchant");
-                ImGui.TableNextColumn();
-                ImGui.TextColored(Theme.Faint, "Items");
-                ImGui.TableNextColumn();
-                RightAlign("Gil", Theme.Faint);
-                ImGui.TableNextColumn();
-                var index = 0;
-                foreach (var merchant in merchants)
-                {
-                    index++;
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    ImGui.TextColored(Theme.Text, merchant.Vendor.Name);
-                    ImGui.TextColored(Theme.Faint, merchant.Vendor.Coords.Length > 0 ? $"{merchant.Vendor.Place} ({merchant.Vendor.Coords})" : merchant.Vendor.Place);
-                    ImGui.TableNextColumn();
-                    var shown = merchant.Items.Take(3).Select(i => $"{i.Name} ×{i.Quantity}");
-                    ImGui.PushStyleColor(ImGuiCol.Text, Theme.Text);
-                    ImGui.TextWrapped(string.Join(", ", shown) + (merchant.Items.Count > 3 ? $" and {merchant.Items.Count - 3} more" : string.Empty));
-                    ImGui.PopStyleColor();
-                    if (merchant.Items.Count > 3 && ImGui.IsItemHovered())
-                    {
-                        Widgets.Tooltip(string.Join("\n", merchant.Items.Select(i => $"{i.Name} ×{i.Quantity} · {i.Total:N0} gil")));
-                    }
-
-                    ImGui.TableNextColumn();
-                    RightAlign($"{merchant.Total:N0}", Theme.Text);
-                    ImGui.TableNextColumn();
-                    if (merchant.Vendor.Map != 0 && ImGui.Button($"Map flag##shopflag{index}"))
-                    {
-                        FlagVendor(merchant.Vendor);
-                    }
-                }
-            }
-        }
-
-        // Market board: a table grouped by world, worlds fold up.
-        if (plan.Market.Count > 0)
-        {
-            var place = region.Replace('-', ' ');
-            Widgets.Eyebrow($"Market board · cheapest in {place} · {plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")} · {plan.Market.Sum(m => m.TotalWithTax):N0} gil with tax");
-            var home = Plugin.ObjectTable.LocalPlayer is { } me && me.HomeWorld.IsValid ? me.HomeWorld.Value.Name.ToString() : string.Empty;
-            using var table = ImRaii.Table("##shopping-market", 5, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
-            if (table)
-            {
-                var font = ImGui.GetFontSize();
-                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1f);
-                ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, font * 3f);
-                ImGui.TableSetupColumn("Pays up to", ImGuiTableColumnFlags.WidthFixed, font * 6f);
-                ImGui.TableSetupColumn("Total", ImGuiTableColumnFlags.WidthFixed, font * 6f);
-                ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("Universalis").X);
-                ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
-                ImGui.TableNextColumn();
-                ImGui.TextColored(Theme.Faint, "Item");
-                ImGui.TableNextColumn();
-                RightAlign("Qty", Theme.Faint);
-                ImGui.TableNextColumn();
-                RightAlign("Pays up to", Theme.Faint);
-                ImGui.TableNextColumn();
-                RightAlign("Total", Theme.Faint);
-                ImGui.TableNextColumn();
-                var worldIndex = 0;
-                foreach (var stop in plan.Market)
-                {
-                    var open = (worldIndex < 3) != toggled.Contains(stop.World);
-                    worldIndex++;
-                    ImGui.TableNextRow();
-                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(Theme.Surface2));
-                    ImGui.TableNextColumn();
-                    var where = stop.World.Equals(home, StringComparison.OrdinalIgnoreCase) ? "your world" : stop.DataCentre;
-                    if (ImGui.Selectable($"{(open ? "▾" : "▸")} {stop.World}##shopworld-{stop.World}", false, ImGuiSelectableFlags.SpanAllColumns))
-                    {
-                        if (!toggled.Remove(stop.World))
-                        {
-                            toggled.Add(stop.World);
-                        }
-                    }
-
-                    ImGui.SameLine(0, 0);
-                    ImGui.TextColored(Theme.Muted, $" · {where} · {stop.Items.Count} item{(stop.Items.Count == 1 ? string.Empty : "s")} · {stop.TotalWithTax:N0} gil");
-                    if (!open)
-                    {
-                        continue;
-                    }
-
-                    foreach (var line in stop.Items)
-                    {
-                        ImGui.TableNextRow();
-                        ImGui.TableNextColumn();
-                        ImGui.TextUnformatted(line.Name);
-                        ImGui.TableNextColumn();
-                        RightAlign($"{line.Quantity}", Theme.Text);
-                        ImGui.TableNextColumn();
-                        RightAlign($"{MarketRun.CapWithTax(line.Price, cap):N0}", Theme.Text);
-                        ImGui.TableNextColumn();
-                        RightAlign($"{line.TotalWithTax:N0}", Theme.Text);
-                        ImGui.TableNextColumn();
-                        ImGui.TextColored(Theme.Muted, "Universalis");
-                        if (ImGui.IsItemHovered())
-                        {
-                            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                        }
-
-                        if (ImGui.IsItemClicked())
-                        {
-                            Dalamud.Utility.Util.OpenLink($"https://universalis.app/market/{line.ItemId}");
-                        }
-                    }
-                }
-            }
-        }
-
+        DrawMaterials(items, owned, "Materials for the crafts in this project", alwaysOpen: true);
     }
 
     private void DrawShoppingExport(DecorProject? project, ShoppingRun.RunPlan plan)
@@ -905,22 +545,12 @@ internal sealed partial class MainWindow
 
     private void DrawProjectActions(DecorProject? project, List<WishlistItem> items)
     {
-        var scale = ImGuiHelpers.GlobalScale;
         var style = ImGui.GetStyle();
-        var artisan = ArtisanLoaded();
-        var priceWorld = PriceWorld();
-        // Only the button that was clicked says it's busy (Renomaly, 2026-12-13); the ### keeps each button's id.
-        var pricesText = plugin.Prices.IsFetching && !plugin.Prices.FetchingRegion ? "Fetching prices" : $"{priceWorld} prices";
-        var pricesLabel = pricesText + "###world-prices";
-        var dataCentre = priceWorld.Length > 0 ? plugin.Worlds.RegionOf(priceWorld) ?? string.Empty : string.Empty;
-        var dcText = plugin.Prices.IsFetching && plugin.Prices.FetchingRegion ? "Fetching cheapest prices" : $"Cheapest in {dataCentre.Replace('-', ' ')}";
-        var dcLabel = dcText + "###region-prices";
-        var width = (150 * scale) + style.ItemSpacing.X + ImGui.CalcTextSize(pricesText).X
-            + (dataCentre.Length > 0 ? ImGui.CalcTextSize(dcText).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0) + ImGui.CalcTextSize("+ Add item").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
-            + (artisan ? ImGui.CalcTextSize("Copy for Artisan").X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0)
+        // Prices moved to the views' own Refresh control and Copy for Artisan to Crafting (Renomaly approved
+        // estatekeeper/shopping-planner-concept.png, 2026-12-14).
+        var addLabel = decorAdding ? "Done adding" : "+ Add item";
+        var width = ImGui.CalcTextSize(addLabel).X + (style.FramePadding.X * 2)
             + (project is null ? 0 : ImGui.GetFrameHeight() + style.ItemSpacing.X);
-        // Beside the title when there's room; on narrow windows, on their own lines below it so none fall off the edge
-        // (the ••• menu with Delete was hidden that way, Renomaly 2026-12-13).
         var inline = width <= ImGui.GetContentRegionAvail().X * 0.6f;
         if (inline)
         {
@@ -937,59 +567,6 @@ internal sealed partial class MainWindow
             }
         }
 
-        float ButtonWidth(string label) => ImGui.CalcTextSize(label).X + (style.FramePadding.X * 2);
-
-        DrawPriceWorldPicker(priceWorld);
-        Next(ButtonWidth(pricesText));
-        using (ImRaii.Disabled(plugin.Prices.IsFetching || items.Count == 0 || priceWorld.Length == 0))
-        {
-            if (ImGui.Button(pricesLabel))
-            {
-                plugin.Prices.Refresh(priceWorld, plugin.Worlds.RegionOf(priceWorld));
-            }
-        }
-
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            Widgets.Tooltip(priceWorld.Length == 0
-                ? "Pick a price world first."
-                : $"Looks up the lowest market board price on {priceWorld} for every wishlist item, from Universalis. Only when you click.");
-        }
-
-        if (dataCentre.Length > 0)
-        {
-            Next(ButtonWidth(dcText));
-            using (ImRaii.Disabled(plugin.Prices.IsFetching || items.Count == 0))
-            {
-                if (ImGui.Button(dcLabel))
-                {
-                    plugin.Prices.RefreshDataCentre(dataCentre);
-                }
-            }
-
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            {
-                Widgets.Tooltip($"Finds the cheapest listing for every wishlist item on any world of the {dataCentre.Replace('-', ' ')} data centres, from Universalis. {priceWorld} is only used when it's the cheapest.");
-            }
-        }
-
-        if (artisan)
-        {
-            Next(ButtonWidth("Copy for Artisan"));
-            if (ImGui.Button("Copy for Artisan"))
-            {
-                ImGui.OpenPopup("##artisan");
-            }
-
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip("Makes a crafting list of this project's crafts that Artisan can import.");
-            }
-
-            DrawArtisanPopup(items);
-        }
-
-        Next(ButtonWidth(decorAdding ? "Done adding" : "+ Add item"));
         if (Widgets.PrimaryButton(decorAdding ? "Done adding" : "+ Add item"))
         {
             decorAdding = !decorAdding;
@@ -1634,7 +1211,7 @@ internal sealed partial class MainWindow
         return false;
     }
 
-    private void DrawMaterials(IEnumerable<WishlistItem> items, Dictionary<uint, int> owned, string title)
+    private void DrawMaterials(IEnumerable<WishlistItem> items, Dictionary<uint, int> owned, string title, bool alwaysOpen = false)
     {
         var plan = CraftPlanFor(items, owned);
         if (plan.Final.Count == 0)
@@ -1642,9 +1219,14 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // Folded by default to keep the page short (Renomaly approved shopping-card-concept.png, 2026-12-13).
-        var open = materialsOpen.Contains(title);
-        if (ImGui.Selectable($"{(open ? "▾" : "▸")} {title}##materials-toggle-{title}", false, ImGuiSelectableFlags.None, new Vector2(ImGui.CalcTextSize($"▸ {title}").X, 0)))
+        // Folded by default to keep the page short (Renomaly approved shopping-card-concept.png, 2026-12-13); a
+        // project's Crafting view shows it open.
+        var open = alwaysOpen || materialsOpen.Contains(title);
+        if (alwaysOpen)
+        {
+            ImGui.TextColored(Theme.Text, title);
+        }
+        else if (ImGui.Selectable($"{(open ? "▾" : "▸")} {title}##materials-toggle-{title}", false, ImGuiSelectableFlags.None, new Vector2(ImGui.CalcTextSize($"▸ {title}").X, 0)))
         {
             if (!materialsOpen.Remove(title))
             {

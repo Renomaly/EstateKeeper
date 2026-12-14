@@ -57,13 +57,15 @@ internal sealed class ProjectPlans
     private AcquisitionLine Build(WishlistItem item)
     {
         var config = plugin.Configuration;
+        var project = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
+
+        // A project's own run preferences win over the defaults (plan Phase 4).
         var options = new AvailabilityOptions
         {
-            RetrievalCounts = config.DecorCountRetrieval,
-            PlacedElsewhereCounts = config.DecorCountPlacedElsewhere,
+            RetrievalCounts = project?.Shopping?.CountRetrieval ?? config.DecorCountRetrieval,
+            PlacedElsewhereCounts = project?.Shopping?.CountPlacedElsewhere ?? config.DecorCountPlacedElsewhere,
             OtherCharactersCount = config.DecorCountOtherCharacters,
         };
-        var project = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
         var me = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
         var availability = item.ItemId == 0
             ? new ItemAvailability(0, Math.Max(0, item.Quantity), new Dictionary<OwnershipState, int>(), 0, 0, [])
@@ -92,7 +94,7 @@ internal sealed class ProjectPlans
             recipe is null ? null : $"{recipe.Job} {recipe.Level}",
             sources.SpecialCost(item.ItemId));
 
-        var acquisition = new AcquisitionOptions { Scope = PriceScope(item), MaxExcess = Math.Max(0, config.ShoppingMaxExcess) };
+        var acquisition = new AcquisitionOptions { Scope = PriceScope(item), MaxExcess = Math.Max(0, project?.Shopping?.MaxExcess ?? config.ShoppingMaxExcess) };
         if (project is not null)
         {
             foreach (var choice in project.Overrides)

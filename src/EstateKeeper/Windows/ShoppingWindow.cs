@@ -15,7 +15,8 @@ namespace EstateKeeper.Windows;
 internal sealed class ShoppingWindow : Window
 {
     private readonly Plugin plugin;
-    private readonly HashSet<string> worldsToggled = new(StringComparer.OrdinalIgnoreCase);
+    private long confirmedLimit = -1;
+    private string confirmedFor = string.Empty;
     private IDisposable? style;
 
     public ShoppingWindow(Plugin plugin)
@@ -68,7 +69,7 @@ internal sealed class ShoppingWindow : Window
             }
             else
             {
-                Widgets.Hint("No shopping run yet. Open a project in the Decorate tab and click View plan or Start.");
+                Widgets.Hint("No shopping run yet. Open a project in the Decorate tab and click Review Shopping Run in its Shopping Planner.");
             }
 
             return;
@@ -228,59 +229,177 @@ internal sealed class ShoppingWindow : Window
         }
     }
 
-    /// <summary>A project's plan before the run starts, handed over by the Decorate tab's shopping card.</summary>
-    internal sealed record Preview(ShoppingRun.RunPlan Plan, string ProjectName, string Region, bool CanStart, bool Fetching, Action Start);
+    /// <summary>A project's run before it starts, handed over by the Decorate tab's Shopping Planner.</summary>
+    internal sealed record Preview(ShoppingRun.RunPlan Plan, string ProjectName, ShoppingPlanner.View View, bool CanStart, Action Start);
 
     private bool PlanShown(ShoppingRun run) => ShowPlan || run.Report is null;
 
-    /// <summary>"Plan · not started" (Renomaly approved shopping-card-concept.png, 2026-12-13).</summary>
+    /// <summary>
+    /// "Review shopping run" (plan Phase 4; Renomaly approved estatekeeper/shopping-planner-concept.png, 2026-12-14):
+    /// what the run buys, the most it may spend, which it enforces, and a tick before Start.
+    /// </summary>
     private void DrawPlan(Preview preview)
     {
         var run = plugin.Shopping;
         var plan = preview.Plan;
+        var view = preview.View;
+        var prefs = view.Preferences;
         var style = ImGui.GetStyle();
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, "Plan");
-        ImGui.SameLine(0, 0);
-        ImGui.TextColored(Theme.Muted, " · not started");
-        var label = preview.Fetching ? "Fetching prices" : "Start";
-        Widgets.SameLineRight(ImGui.CalcTextSize(label).X + (style.FramePadding.X * 2));
-        using (ImRaii.Disabled(!preview.CanStart || preview.Fetching))
+        var auth = ShoppingPlanner.Authorise(view);
+        using (plugin.Fonts.Title.Push())
         {
-            if (Widgets.PrimaryButton(label))
+            ImGui.TextColored(Theme.Text, "Review shopping run");
+        }
+
+        ImGui.TextColored(Theme.Muted, "Nothing is bought until you confirm.");
+        ImGuiHelpers.ScaledDummy(2f);
+
+        var gil = InventoryGil();
+        var refused = gil is { } have ? auth.RefuseStart(have) : null;
+        var merchants = plan.Merchants.Stops.Select(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place)).Distinct().Count();
+        var transfers = view.Route?.Transfers ?? 0;
+        var route = new List<string>();
+        if (merchants > 0)
+        {
+            route.Add($"{merchants} merchant{(merchants == 1 ? string.Empty : "s")}");
+        }
+
+        if (plan.Market.Count > 0)
+        {
+            route.Add($"{plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")}");
+            route.Add($"{transfers} data centre transfer{(transfers == 1 ? string.Empty : "s")}");
+        }
+
+        var scope = !ShoppingRun.CanChangeWorld ? "this world only" : prefs.Scope switch
+        {
+            Core.Decorating.TravelScope.HomeWorld => $"{view.Home} only",
+            Core.Decorating.TravelScope.DataCentre => $"{plugin.Worlds.DataCenterOf(view.Home)} data centre",
+            _ => view.Region.Replace('-', ' '),
+        };
+        var (needed, free) = InventorySpace(plan);
+        var travels = plan.Market.Any(m => !m.World.Equals(view.Home, StringComparison.OrdinalIgnoreCase));
+        using (var table = ImRaii.Table("##review", 2, ImGuiTableFlags.SizingStretchProp))
+        {
+            if (table)
             {
+                ImGui.TableSetupColumn("What", ImGuiTableColumnFlags.WidthStretch, 0.9f);
+                ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.WidthStretch, 1.1f);
+                void Row(string label, string value, System.Numerics.Vector4? colour = null, bool strong = false)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextColored(strong ? Theme.Text : Theme.Muted, label);
+                    ImGui.TableNextColumn();
+                    ImGui.PushStyleColor(ImGuiCol.Text, colour ?? Theme.Text);
+                    ImGui.TextWrapped(value);
+                    ImGui.PopStyleColor();
+                }
+
+                Row("Strategy", $"{Core.Decorating.StrategyResult.Label(prefs.Strategy)} · {scope}");
+                Row("Buys", $"{view.Pieces} piece{(view.Pieces == 1 ? string.Empty : "s")} of {view.Items} item{(view.Items == 1 ? string.Empty : "s")}");
+                Row("Route", route.Count > 0 ? string.Join(" · ", route) : "Nothing to buy");
+                Row("Estimated total", $"{auth.Estimate:N0} gil");
+                Row("Price tolerance", $"+{prefs.TolerancePercent}%");
+                Row("Most this run may spend", $"{auth.Limit:N0} gil", strong: true);
+                if (gil is { } owned)
+                {
+                    Row("You have", $"{ShortGil(owned)} gil", refused is null ? null : Theme.Danger);
+                }
+
+                Row("Keeps at least", $"{prefs.KeepGil:N0} gil");
+                if (free is { } slots)
+                {
+                    Row("Inventory space", $"{needed} slot{(needed == 1 ? string.Empty : "s")} needed · {slots} free", needed > slots ? Theme.Results : Theme.Entry);
+                }
+
+                Row("Afterwards", prefs.ReturnHome && travels && view.Home.Length > 0 ? $"Returns to {view.Home}" : "Stays where the run ends");
+            }
+        }
+
+        void Box(string text, System.Numerics.Vector4 colour)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            var pad = new System.Numerics.Vector2(10, 7) * ImGuiHelpers.GlobalScale;
+            var width = ImGui.GetContentRegionAvail().X;
+            var size = ImGui.CalcTextSize(text, false, width - (pad.X * 2));
+            var min = ImGui.GetCursorScreenPos();
+            var max = min + new System.Numerics.Vector2(width, size.Y + (pad.Y * 2));
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRectFilled(min, max, ImGui.GetColorU32(Theme.WithAlpha(colour, 0.10f)), style.ChildRounding);
+            draw.AddRect(min, max, ImGui.GetColorU32(Theme.WithAlpha(colour, 0.55f)), style.ChildRounding);
+            ImGui.SetCursorScreenPos(min + pad);
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width - (pad.X * 2));
+            ImGui.TextColored(colour, text);
+            ImGui.PopTextWrapPos();
+            ImGui.SetCursorScreenPos(new System.Numerics.Vector2(min.X, max.Y));
+            ImGuiHelpers.ScaledDummy(2f);
+        }
+
+        if (refused is not null)
+        {
+            Box($"{refused} Lower \"Keep\" in the Shopping Planner, or leave items out.", Theme.Danger);
+        }
+
+        if (free is { } room && InventoryCapacityText(needed, room) is { } shortfall)
+        {
+            Box($"{shortfall} The run stops when your inventory is full.", Theme.Results);
+        }
+
+        if (view.PricesFrom is { } from && DateTimeOffset.UtcNow - from > TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceWarnHours)))
+        {
+            Box("Some prices are over an hour old. The run checks every listing at the market board before paying.", Theme.Results);
+        }
+
+        if (plan.Unpriced.Count > 0 || plan.NotBuyable.Count > 0 || plan.Merchants.Unreachable.Count > 0)
+        {
+            var left = plan.Unpriced.Count + plan.NotBuyable.Count + plan.Merchants.Unreachable.Count;
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+            ImGui.TextWrapped($"{left} item{(left == 1 ? " isn't" : "s aren't")} in this run. The planner lists {(left == 1 ? "it" : "them")}.");
+            ImGui.PopStyleColor();
+        }
+
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
+        ImGui.TextWrapped(ShoppingRun.CanWalk
+            ? "Automatic shopping uses Lifestream and vnavmesh to travel and buy for you. Third-party automation is used at your own risk."
+            : "Automatic shopping travels and buys for you. Third-party automation is used at your own risk.");
+        ImGui.PopStyleColor();
+        ImGuiHelpers.ScaledDummy(2f);
+
+        // The tick belongs to this limit: a plan that changes has to be confirmed again.
+        var confirmed = confirmedLimit == auth.Limit && confirmedFor == preview.ProjectName;
+        if (ImGui.Checkbox("I've checked the route and the spending limit", ref confirmed))
+        {
+            confirmedLimit = confirmed ? auth.Limit : -1;
+            confirmedFor = preview.ProjectName;
+        }
+
+        var startWidth = ImGui.CalcTextSize("Back to planner").X + ImGui.CalcTextSize("Start shopping run").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
+        ImGui.Dummy(System.Numerics.Vector2.Zero);
+        Widgets.SameLineRight(startWidth);
+        if (ImGui.Button("Back to planner"))
+        {
+            IsOpen = false;
+            plugin.ShowMainWindow();
+        }
+
+        ImGui.SameLine();
+        using (ImRaii.Disabled(!confirmed || !preview.CanStart || refused is not null))
+        {
+            if (Widgets.PrimaryButton("Start shopping run"))
+            {
+                confirmedLimit = -1;
                 preview.Start();
             }
         }
 
-        var pieces = plan.Merchants.Stops.Sum(st => st.Items.Sum(i => i.Quantity)) + plan.Market.Sum(m => m.Items.Sum(i => i.Quantity));
-        var gil = InventoryGil();
-        ImGui.TextColored(Theme.Faint, $"{pieces} piece{(pieces == 1 ? string.Empty : "s")} · about {ShortGil(plan.Total)} gil{(gil is { } have ? $" · you have {ShortGil(have)}" : string.Empty)}");
-        if (plan.Merchants.Unreachable.Count > 0)
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
-            ImGui.TextWrapped($"Get these yourself: {string.Join(", ", plan.Merchants.Unreachable.Select(i => i.Name))}.");
-            ImGui.PopStyleColor();
+            Widgets.Tooltip(refused is not null ? refused
+                : !preview.CanStart ? "There's nothing to buy yet."
+                : !confirmed ? "Tick the box first."
+                : "Buys from merchants first, then travels to each world and buys from its market board. Stops on combat, low gil, a full inventory or Stop.");
         }
 
-        if (plan.NotBuyable.Count > 0)
-        {
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
-            ImGui.TextWrapped($"Not in this run, no gil merchant or market board sells {(plan.NotBuyable.Count == 1 ? "it" : "them")}: {string.Join(", ", plan.NotBuyable.Take(5).Select(i => i.Name))}{(plan.NotBuyable.Count > 5 ? $" and {plan.NotBuyable.Count - 5} more" : string.Empty)}.");
-            ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(string.Join("\n", plan.NotBuyable.Select(i => $"{i.Name} ×{i.Quantity}: {i.How}")));
-            }
-        }
-
-        if (plan.Unpriced.Count > 0)
-        {
-            ImGui.TextColored(Theme.Results, $"No price yet for {plan.Unpriced.Count} item{(plan.Unpriced.Count == 1 ? string.Empty : "s")}. The run looks them up before it starts.");
-        }
-
-        ImGuiHelpers.ScaledDummy(2f);
-        MainWindow.DrawShoppingPlanTables(plan, preview.Region, plugin.Configuration.ShoppingPriceCap, worldsToggled);
         if (run.Report is { Count: > 0 } report)
         {
             ImGuiHelpers.ScaledDummy(4f);
@@ -296,6 +415,27 @@ internal sealed class ShoppingWindow : Window
             {
                 ShowPlan = false;
             }
+        }
+    }
+
+    private static string? InventoryCapacityText(int needed, int free) => Core.Decorating.InventoryCapacity.Shortfall(needed, free);
+
+    /// <summary>Gets the bag slots the run's purchases need and how many are free, or no free count when it can't be read.</summary>
+    private static unsafe (int Needed, int? Free) InventorySpace(ShoppingRun.RunPlan plan)
+    {
+        var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
+        var bought = plan.Merchants.Stops.SelectMany(st => st.Items).Select(i => (i.ItemId, i.Quantity))
+            .Concat(plan.Market.SelectMany(m => m.Items).Select(i => (i.ItemId, i.Quantity)))
+            .GroupBy(i => i.ItemId)
+            .Select(g => (g.Sum(i => i.Quantity), sheet.GetRowOrDefault(g.Key) is { } row ? Math.Max(1, (int)row.StackSize) : 1, 0));
+        var needed = Core.Decorating.InventoryCapacity.SlotsNeeded(bought);
+        try
+        {
+            return (needed, (int)FFXIVClientStructs.FFXIV.Client.Game.InventoryManager.Instance()->GetEmptySlotsInBag());
+        }
+        catch (Exception)
+        {
+            return (needed, null);
         }
     }
 

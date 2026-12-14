@@ -270,3 +270,75 @@ public class RoutePlannerTests(ITestOutputHelper output)
         }
     }
 }
+
+public class ShoppingPreferencesTests
+{
+    [Fact]
+    public void DefaultsAreTheApprovedOnes()
+    {
+        var defaults = new ShoppingPreferences();
+        Assert.Equal(RouteStrategy.Balanced, defaults.Strategy);
+        Assert.Equal((20_000, 100_000, 10, 100_000, 0), (defaults.WorldThreshold, defaults.TransferThreshold, defaults.TolerancePercent, defaults.KeepGil, defaults.MaxExcess));
+        Assert.True(defaults.CountRetrieval);
+        Assert.False(defaults.CountPlacedElsewhere);
+    }
+
+    [Fact]
+    public void AProjectOnlyChangesWhatItSets()
+    {
+        var defaults = new ShoppingPreferences { ExcludedWorlds = ["Balmung"] };
+        var run = defaults.With(new RunOverrides { TransferThreshold = 50_000, ExcludedWorlds = ["Mateus", "balmung"] });
+        Assert.Equal(50_000, run.TransferThreshold);
+        Assert.Equal(20_000, run.WorldThreshold);
+        Assert.Equal(["Balmung", "Mateus"], run.ExcludedWorlds);
+        Assert.Same(defaults, defaults.With(null));
+    }
+
+    [Fact]
+    public void OverridesSurviveSavingAndLoading()
+    {
+        var project = new DecorProject { Name = "Hall", Shopping = new RunOverrides { Strategy = RouteStrategy.Fastest, KeepGil = 0, SkippedItems = [7] } };
+        var json = System.Text.Json.JsonSerializer.Serialize(project);
+        var loaded = System.Text.Json.JsonSerializer.Deserialize<DecorProject>(json)!;
+        Assert.Equal(RouteStrategy.Fastest, loaded.Shopping!.Strategy);
+        Assert.Equal(0, loaded.Shopping.KeepGil);
+        Assert.Equal([7u], loaded.Shopping.SkippedItems);
+        Assert.Null(System.Text.Json.JsonSerializer.Deserialize<DecorProject>("{\"Name\":\"Old\"}")!.Shopping);
+        Assert.True(new RunOverrides().IsEmpty);
+    }
+
+    [Theory]
+    [InlineData(100_000, 10, 110_000)]
+    [InlineData(157, 10, 173)]
+    [InlineData(1_000, 0, 1_000)]
+    public void TheLimitIsTheEstimatePlusTolerance(long estimate, int percent, long limit) =>
+        Assert.Equal(limit, new RunAuthorisation(estimate, percent, 0).Limit);
+
+    [Fact]
+    public void EveryLimitHoldsAtItsBoundary()
+    {
+        var auth = new RunAuthorisation(1_000, 10, 500);
+
+        // Run limit 1,100: a purchase that lands exactly on it is fine, one gil over is not.
+        Assert.Null(auth.Refuse(100, 1_000, 10_000));
+        Assert.NotNull(auth.Refuse(101, 1_000, 10_000));
+
+        // Keep 500: leaving exactly 500 is fine, 499 is not.
+        Assert.Null(auth.Refuse(100, 0, 600));
+        Assert.NotNull(auth.Refuse(101, 0, 600));
+        Assert.Contains("you have 50 gil", auth.Refuse(100, 0, 50));
+
+        // Starting: estimate 1,000 and keep 500 needs 1,500.
+        Assert.Null(auth.RefuseStart(1_500));
+        Assert.NotNull(auth.RefuseStart(1_499));
+    }
+
+    [Fact]
+    public void CountsBagSlots()
+    {
+        // 3 chairs that don't stack, 150 dyes in stacks of 99 with room for 10 in the bags, 5 that fit an existing stack.
+        Assert.Equal(3 + 2 + 0, InventoryCapacity.SlotsNeeded([(3, 1, 0), (150, 99, 10), (5, 99, 20)]));
+        Assert.Null(InventoryCapacity.Shortfall(5, 5));
+        Assert.Equal("Needs 6 free inventory slots, you have 5.", InventoryCapacity.Shortfall(6, 5));
+    }
+}

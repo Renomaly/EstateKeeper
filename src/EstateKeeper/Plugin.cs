@@ -190,6 +190,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Gets each wishlist item's acquisition plan, which every decorating total reads.</summary>
     internal ProjectPlans Plans => plans ??= new ProjectPlans(this);
 
+    /// <summary>Gets the Shopping Planner's figures (plan Phase 4).</summary>
+    internal ShoppingPlanner Planner => planner ??= new ShoppingPlanner(this);
+
     internal FurnitureCatalog Furniture => furniture ??= new FurnitureCatalog();
 
     /// <summary>Gets where furnishings come from (recipes and shops), read from game data the first time it's needed.</summary>
@@ -198,6 +201,7 @@ public sealed class Plugin : IDalamudPlugin
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
 
     private ProjectPlans? plans;
+    private ShoppingPlanner? planner;
     private long liveTickAt;
     private Dictionary<uint, int>? ownedCache;
     private HashSet<uint>? furnishingIdCache;
@@ -700,7 +704,7 @@ public sealed class Plugin : IDalamudPlugin
 
                 lines.Add($"[routecheck] {Core.Decorating.StrategyResult.Label(plan.Strategy)}: {plan.Cost:N0} gil, {plan.Worlds} world{(plan.Worlds == 1 ? string.Empty : "s")}, "
                     + $"{plan.Transfers} transfer{(plan.Transfers == 1 ? string.Empty : "s")}, {plan.Covered} bought, {plan.Missing} missing. {result.SavingsText(comparison.Items)}");
-                lines.Add($"[routecheck]   route: {(plan.Stops.Count == 0 ? "none" : string.Join(" > ", plan.Stops.Select(s => $"{s.World} ({s.Lines.Count} items, {s.Cost:N0})")))}");
+                lines.Add($"[routecheck]   route: {(plan.Stops.Count == 0 ? "none" : string.Join(" > ", plan.Stops.Select(s => $"{s.World} ({s.Lines.Count} item{(s.Lines.Count == 1 ? string.Empty : "s")}, {s.Cost:N0})")))}");
             }
 
             lines.Add($"[routecheck] home world only ({home}): {comparison.Home.Cost:N0} gil, {comparison.Home.Covered} bought, {comparison.Home.Missing} missing");

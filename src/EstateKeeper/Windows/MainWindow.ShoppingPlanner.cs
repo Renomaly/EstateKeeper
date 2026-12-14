@@ -1,0 +1,1057 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Money;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// A Decorate project's Shopping Planner (plan Phase 4; Renomaly approved estatekeeper/shopping-planner-concept.png and
+/// estatekeeper/decorate-settings-concept.png, 2026-12-14): the figures, the three strategies to choose from, the
+/// run's settings, the stops by data centre with items that can be left out, and "Preferences for this run".
+/// </summary>
+internal sealed partial class MainWindow
+{
+    private static readonly string[] ProjectViews = ["Furnishings", "Shopping Planner", "Crafting"];
+    private static readonly RouteStrategy[] Strategies = [RouteStrategy.MaximumSavings, RouteStrategy.Balanced, RouteStrategy.Fastest];
+    private const ImGuiTableFlags StopsFlags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH;
+    private readonly HashSet<string> plannerOpen = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The views under a project's name. Returns the one shown.</summary>
+    private int DrawProjectViews()
+    {
+        var config = plugin.Configuration;
+        var view = Math.Clamp(config.DecorProjectView, 0, ProjectViews.Length - 1);
+        var style = ImGui.GetStyle();
+        var scale = ImGuiHelpers.GlobalScale;
+        var draw = ImGui.GetWindowDrawList();
+        var lineY = 0f;
+        ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Surface2);
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.Surface3);
+        for (var i = 0; i < ProjectViews.Length; i++)
+        {
+            if (i > 0)
+            {
+                ImGui.SameLine(0, 4 * scale);
+            }
+
+            ImGui.PushStyleColor(ImGuiCol.Text, i == view ? Theme.Text : Theme.Muted);
+            var size = new Vector2(ImGui.CalcTextSize(ProjectViews[i]).X + (style.FramePadding.X * 4), ImGui.GetFrameHeight() * 1.15f);
+            if (ImGui.Button($"{ProjectViews[i]}##project-view-{i}", size))
+            {
+                view = config.DecorProjectView = i;
+                plugin.SaveConfiguration();
+            }
+
+            ImGui.PopStyleColor();
+            var min = ImGui.GetItemRectMin();
+            var max = ImGui.GetItemRectMax();
+            lineY = max.Y;
+            if (i == view)
+            {
+                draw.AddRectFilled(new Vector2(min.X, max.Y - (2 * scale)), max, ImGui.GetColorU32(Theme.Accent));
+            }
+        }
+
+        ImGui.PopStyleColor(3);
+        var left = ImGui.GetCursorScreenPos().X;
+        draw.AddLine(new Vector2(left, lineY), new Vector2(left + ImGui.GetContentRegionAvail().X, lineY), ImGui.GetColorU32(Theme.Border));
+        ImGuiHelpers.ScaledDummy(4f);
+        return view;
+    }
+
+    /// <summary>
+    /// "Prices updated N minutes ago · live" with the one Refresh control. Prices load by themselves when a project
+    /// is open (Renomaly, 2026-12-14), so the two price buttons became this.
+    /// </summary>
+    private void DrawPricesLine(ShoppingPlanner.View view, bool hasItems, bool worldPicker = false)
+    {
+        var prices = plugin.Prices;
+        ImGui.AlignTextToFramePadding();
+        string text;
+        if (prices.IsFetching)
+        {
+            text = "Fetching prices";
+        }
+        else if (view.PricesFrom is { } from)
+        {
+            text = $"Prices updated {Ago(DateTimeOffset.UtcNow - from)}";
+        }
+        else
+        {
+            text = view.Region.Length > 0 ? "Prices from Universalis" : "Log in to fetch prices";
+        }
+
+        if (prices.Live.Connected)
+        {
+            text += " · live";
+        }
+
+        ImGui.TextColored(Theme.Faint, text);
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(prices.Live.Connected
+                ? "Prices come from Universalis. They load when you open a project and the live feed keeps them current while it's open."
+                : "Prices come from Universalis. They load when you open a project, and again when they're over an hour old.");
+        }
+
+        ImGui.SameLine();
+        using (ImRaii.Disabled(prices.IsFetching || !hasItems || view.Region.Length == 0))
+        {
+            if (ImGui.Button("Refresh prices"))
+            {
+                prices.RefreshDataCentre(view.Region);
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            Widgets.Tooltip(view.Region.Length == 0
+                ? "Log in to a character first."
+                : $"Looks up every item's listings on all {view.Region.Replace('-', ' ')} worlds now.");
+        }
+
+        if (worldPicker)
+        {
+            // The world the Price column compares with; your home world unless you pick another.
+            ImGui.SameLine(0, 16 * ImGuiHelpers.GlobalScale);
+            ImGui.TextColored(Theme.Muted, "Compare with");
+            ImGui.SameLine();
+            DrawPriceWorldPicker(PriceWorld());
+        }
+
+        if (prices.Status is { } status && !prices.IsFetching && view.PricesFrom is null)
+        {
+            Widgets.Hint(status);
+        }
+    }
+
+    private static string Ago(TimeSpan age) => age.TotalMinutes < 1.5 ? "a minute ago"
+        : age.TotalMinutes < 90 ? $"{age.TotalMinutes:0} minutes ago"
+        : age.TotalHours < 36 ? $"{age.TotalHours:0} hours ago"
+        : $"{age.TotalDays:0} days ago";
+
+    /// <summary>Changes one of this project's run preferences; the unsorted wishlist changes the defaults instead.</summary>
+    private void ChangeRun(DecorProject? project, Action<RunOverrides, ShoppingPreferences> change, Action<Configuration>? defaults = null)
+    {
+        if (project is null)
+        {
+            if (defaults is null)
+            {
+                return;
+            }
+
+            defaults(plugin.Configuration);
+            plugin.SaveConfiguration();
+        }
+        else
+        {
+            var overrides = project.Shopping ?? new RunOverrides();
+            change(overrides, plugin.Planner.Defaults);
+            project.Shopping = overrides.IsEmpty ? null : overrides;
+            plugin.Store.Save();
+        }
+
+        plugin.Planner.Invalidate();
+    }
+
+    private void DrawShoppingPlanner(DecorProject? project, ShoppingPlanner.View view, string name)
+    {
+        var run = plugin.Shopping;
+        var plan = view.Run;
+        var prefs = view.Preferences;
+        var style = ImGui.GetStyle();
+        var scale = ImGuiHelpers.GlobalScale;
+        var buys = plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0;
+
+        // Carries on along the line when the next group fits, or starts a new line.
+        void Along(float width, float gap)
+        {
+            ImGui.SameLine(0, gap);
+            if (ImGui.GetContentRegionAvail().X < width)
+            {
+                ImGui.NewLine();
+            }
+        }
+
+        // The same, with the group against the right edge when it fits.
+        void Right(float width)
+        {
+            ImGui.SameLine();
+            var room = ImGui.GetContentRegionAvail().X;
+            if (room < width)
+            {
+                ImGui.NewLine();
+            }
+            else
+            {
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room - width);
+            }
+        }
+
+        DrawPlannerTiles(view);
+        ImGuiHelpers.ScaledDummy(2f);
+        ImGui.TextColored(Theme.Muted, "Strategy");
+        DrawStrategyCards(project, view);
+        ImGuiHelpers.ScaledDummy(2f);
+
+        // Shop in · Pay up to · Keep · More preferences.
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Shop in");
+        ImGui.SameLine();
+        var regionName = view.Region.Length > 0 ? view.Region.Replace('-', ' ') : "Whole region";
+        var centre = view.Home.Length > 0 ? plugin.Worlds.DataCenterOf(view.Home) : string.Empty;
+        string[] scopes =
+        [
+            view.Home.Length > 0 ? $"{view.Home} only" : "Home world only",
+            centre.Length > 0 ? $"{centre} data centre" : "My data centre",
+            regionName,
+        ];
+        var canTravel = ShoppingRun.CanChangeWorld;
+        ImGui.SetNextItemWidth(170 * scale);
+        using (ImRaii.Disabled(!canTravel))
+        {
+            using var combo = ImRaii.Combo("##planner-scope", canTravel ? scopes[(int)prefs.Scope] : "This world only");
+            if (combo)
+            {
+                for (var i = 0; i < scopes.Length; i++)
+                {
+                    if (ImGui.Selectable(scopes[i], i == (int)prefs.Scope))
+                    {
+                        var scope = (TravelScope)i;
+                        ChangeRun(project, (o, d) => o.Scope = scope == d.Scope ? null : scope, c => c.ShoppingScope = (int)scope);
+                    }
+                }
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            Widgets.Tooltip(canTravel
+                ? "How far the run may travel for a better price."
+                : "Install Lifestream and the run can buy on other worlds. Without it, the plan only uses the world you're on.");
+        }
+
+        Along(ImGui.CalcTextSize("Pay up to % over").X + (90 * scale) + (style.ItemSpacing.X * 2), 16 * scale);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Pay up to");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(90 * scale);
+        var tolerance = prefs.TolerancePercent;
+        if (ImGui.InputInt("##planner-tolerance", ref tolerance, 5, 10))
+        {
+            tolerance = Math.Clamp(tolerance, 0, 500);
+            ChangeRun(project, (o, d) => o.TolerancePercent = tolerance == d.TolerancePercent ? null : tolerance, c => c.ShoppingPriceCap = tolerance);
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("How far over the planned price the run may go, for one listing and for the whole run. 0 = only the planned prices.");
+        }
+
+        ImGui.SameLine(0, 2 * scale);
+        ImGui.TextColored(Theme.Muted, "% over");
+        var keepWidth = ImGui.CalcTextSize("Keep").X + (130 * scale) + ImGui.CalcTextSize("gil").X + (style.ItemSpacing.X * 2);
+        Along(keepWidth, 16 * scale);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Keep");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(130 * scale);
+        var keep = (int)Math.Clamp(prefs.KeepGil, 0, int.MaxValue);
+        if (ImGui.InputInt("##planner-keep", ref keep, 10_000, 100_000))
+        {
+            long kept = Math.Max(0, keep);
+            ChangeRun(project, (o, d) => o.KeepGil = kept == d.KeepGil ? null : kept, c => c.ShoppingMinGil = kept);
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("The run won't start, and stops buying, if it would leave you with less gil than this. 0 = spend it all.");
+        }
+
+        ImGui.SameLine(0, 2 * scale);
+        ImGui.TextColored(Theme.Muted, "gil");
+        var changed = project?.Shopping is { } set && (set.WorldThreshold is not null || set.TransferThreshold is not null || set.ReturnHome is not null
+            || set.MaxExcess is not null || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.ExcludedWorlds.Count > 0);
+        var moreLabel = changed ? "More preferences · changed" : "More preferences";
+        var moreWidth = ImGui.CalcTextSize(moreLabel).X + (style.FramePadding.X * 2);
+        Right(moreWidth);
+
+        using (ImRaii.Disabled(project is null))
+        {
+            if (ImGui.Button($"{moreLabel}###planner-more"))
+            {
+                ImGui.OpenPopup("##run-preferences");
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            Widgets.Tooltip(project is null
+                ? "The unsorted wishlist uses your defaults from Settings › Decorate."
+                : "Travel thresholds, extra pieces, what counts as owned and worlds to skip, for this project's runs only.");
+        }
+
+        if (project is not null)
+        {
+            DrawRunPreferences(project, view);
+        }
+
+        // Prices on the left; Export and Review (or the running run) on the right.
+        DrawPricesLine(view, true);
+        var reviewLabel = run.Running ? "Stop" : "Review Shopping Run";
+        var secondLabel = run.Running ? "Run window" : "Export list";
+        var buttons = ImGui.CalcTextSize(reviewLabel).X + ImGui.CalcTextSize(secondLabel).X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
+        Right(buttons);
+
+        if (run.Running)
+        {
+            if (ImGui.Button(secondLabel))
+            {
+                plugin.ShowShoppingWindow();
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button(reviewLabel))
+            {
+                run.Stop();
+            }
+        }
+        else
+        {
+            using (ImRaii.Disabled(!buys))
+            {
+                if (ImGui.Button(secondLabel))
+                {
+                    ImGui.OpenPopup("##shopping-export");
+                }
+            }
+
+            DrawShoppingExport(project, plan);
+            ImGui.SameLine();
+            using (ImRaii.Disabled(!buys || view.Planning))
+            {
+                if (Widgets.PrimaryButton(reviewLabel))
+                {
+                    plugin.ShowShoppingPlan();
+                }
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                Widgets.Tooltip(view.Planning
+                    ? "Still working out the route."
+                    : "Shows what the run will buy and the most it may spend. Nothing is bought until you confirm there.");
+            }
+        }
+
+        if (run.Status is { } status)
+        {
+            ImGui.TextColored(run.Running ? Theme.Entry : Theme.Faint, status);
+        }
+
+        if (!run.Running && run.Report is { Count: > 0 } report)
+        {
+            ImGui.TextColored(Theme.Faint, $"Last run · bought {report.Sum(r => r.Bought)} of {report.Sum(r => r.Wanted)} · {report.Sum(r => r.Spent):N0} gil ·");
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Accent, "See report");
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            if (ImGui.IsItemClicked())
+            {
+                plugin.ShowShoppingWindow();
+            }
+        }
+
+        if (!buys && !view.Planning && view.Skipped.Count == 0)
+        {
+            ImGuiHelpers.ScaledDummy(4f);
+            Widgets.Hint(plan.Unpriced.Count > 0 || plan.NotBuyable.Count > 0 || plan.Merchants.Unreachable.Count > 0
+                ? "Nothing here can be bought by a run right now."
+                : "Nothing left to buy. Everything in this project is owned or can't be bought with gil.");
+        }
+
+        DrawPlannerStops(project, view);
+        DrawPlannerWarnings(view);
+    }
+
+    private void DrawPlannerTiles(ShoppingPlanner.View view)
+    {
+        var plan = view.Run;
+        var scale = ImGuiHelpers.GlobalScale;
+        var spacing = 8 * scale;
+        var available = ImGui.GetContentRegionAvail().X;
+        var perRow = available < 620 * scale ? 2 : 4;
+        var width = (available - (spacing * (perRow - 1))) / perRow;
+        float lineHeight;
+        using (plugin.Fonts.Title.Push())
+        {
+            lineHeight = ImGui.GetTextLineHeight();
+        }
+
+        var height = Widgets.CardHeightFor(lineHeight + ImGui.GetStyle().ItemSpacing.Y + ImGui.GetTextLineHeight());
+        var merchants = plan.Merchants.Stops.Select(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place)).Distinct().Count();
+        var centres = plan.Market.Select(m => m.DataCentre).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var transfers = view.Route?.Transfers ?? 0;
+        var result = view.Comparison?.Of(view.Preferences.Strategy);
+        var where = new List<string>();
+        if (plan.Market.Count > 0)
+        {
+            where.Add($"{centres} data centre{(centres == 1 ? string.Empty : "s")}");
+            where.Add($"{transfers} transfer{(transfers == 1 ? string.Empty : "s")}");
+        }
+
+        if (merchants > 0)
+        {
+            where.Add($"{merchants} merchant{(merchants == 1 ? string.Empty : "s")}");
+        }
+
+        var savings = result?.Savings is { } saved && result.SavingsItems > 0;
+        (string Figure, string Under, bool Quiet)[] tiles =
+        [
+            ($"{view.Pieces} piece{(view.Pieces == 1 ? string.Empty : "s")}", $"still to buy · {view.Items} item{(view.Items == 1 ? string.Empty : "s")}", false),
+            (view.Planning ? "Planning" : $"{plan.Total:N0} gil", view.Planning ? "working out the route" : "estimated total, tax included", view.Planning),
+            ($"{plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")}", where.Count > 0 ? string.Join(" · ", where) : "nowhere to go", false),
+            savings
+                ? ($"{result!.Savings:N0} gil", $"saved against {view.Home} on {result.SavingsItems} of {view.Comparison!.Items} item{(view.Comparison.Items == 1 ? string.Empty : "s")}", false)
+                : ("Not enough price data", view.Home.Length > 0 ? $"savings against {view.Home}" : "savings against your home world", true),
+        ];
+        for (var i = 0; i < tiles.Length; i++)
+        {
+            if (i % perRow != 0)
+            {
+                ImGui.SameLine(0, spacing);
+            }
+
+            var tile = tiles[i];
+            Widgets.Card($"##planner-tile-{i}", height, () =>
+            {
+                using (plugin.Fonts.Title.Push())
+                {
+                    ImGui.TextColored(tile.Quiet ? Theme.Faint : Theme.Text, tile.Figure);
+                }
+
+                ImGui.TextColored(Theme.Muted, tile.Under);
+            }, Theme.Surface2, scroll: false, width: width);
+            if (i == 3 && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Savings only count items your home world has fresh, complete prices for and that both plans buy in full.");
+            }
+        }
+    }
+
+    private void DrawStrategyCards(DecorProject? project, ShoppingPlanner.View view)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var style = ImGui.GetStyle();
+        var spacing = 8 * scale;
+        var available = ImGui.GetContentRegionAvail().X;
+        var stacked = available < 620 * scale;
+        var width = stacked ? available : (available - (spacing * 2)) / 3;
+        var pad = new Vector2(12, 9) * scale;
+        var line = ImGui.GetTextLineHeight();
+        var anyNote = view.Comparison?.Results.Any(r => r.LeftOut > 0) == true;
+        var height = (pad.Y * 2) + (line * (anyNote ? 3 : 2)) + (style.ItemSpacing.Y * (anyNote ? 2 : 1));
+        var draw = ImGui.GetWindowDrawList();
+        var merchants = view.Run.Merchants.Total;
+        for (var i = 0; i < Strategies.Length; i++)
+        {
+            var strategy = Strategies[i];
+            if (i > 0 && !stacked)
+            {
+                ImGui.SameLine(0, spacing);
+            }
+
+            var chosen = view.Preferences.Strategy == strategy;
+            var min = ImGui.GetCursorScreenPos();
+            var max = min + new Vector2(width, height);
+            if (ImGui.InvisibleButton($"##strategy-{i}", new Vector2(width, height)) && !chosen)
+            {
+                ChangeRun(project, (o, d) => o.Strategy = strategy == d.Strategy ? null : strategy, c => c.ShoppingStrategy = (int)strategy);
+            }
+
+            var hovered = ImGui.IsItemHovered();
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip(strategy switch
+                {
+                    RouteStrategy.MaximumSavings => "The lowest total, however many worlds it takes.",
+                    RouteStrategy.Fastest => "The fewest data centre transfers, then the fewest worlds, without leaving pieces out.",
+                    _ => $"Adds a world only when it saves at least {view.Preferences.WorldThreshold:N0} gil, and a data centre transfer only for {view.Preferences.TransferThreshold:N0} gil.",
+                });
+            }
+
+            var fill = chosen ? Theme.WithAlpha(Theme.Entry, 0.10f) : hovered ? Theme.Surface2 : Theme.Surface;
+            draw.AddRectFilled(min, max, ImGui.GetColorU32(fill), style.ChildRounding);
+            draw.AddRect(min, max, ImGui.GetColorU32(chosen ? Theme.Entry : Theme.Border), style.ChildRounding, ImDrawFlags.None, (chosen ? 1.5f : 1f) * scale);
+            var at = min + pad;
+            var label = StrategyResult.Label(strategy);
+            draw.AddText(at, ImGui.GetColorU32(Theme.Text), label);
+            if (strategy == RouteStrategy.Balanced)
+            {
+                draw.AddText(at + new Vector2(ImGui.CalcTextSize(label).X, 0), ImGui.GetColorU32(Theme.Entry), " · recommended");
+            }
+
+            at.Y += line + style.ItemSpacing.Y;
+            string under;
+            if (view.Comparison?.Of(strategy) is { } result)
+            {
+                var route = result.Plan;
+                under = $"{route.Cost + merchants:N0} gil · {route.Worlds} world{(route.Worlds == 1 ? string.Empty : "s")} · {route.Transfers} transfer{(route.Transfers == 1 ? string.Empty : "s")}";
+                if (result.CoverageNote is not null)
+                {
+                    draw.AddText(at + new Vector2(0, line + style.ItemSpacing.Y), ImGui.GetColorU32(Theme.Results), $"leaves out {result.LeftOut} piece{(result.LeftOut == 1 ? string.Empty : "s")}");
+                }
+            }
+            else
+            {
+                under = view.Planning ? "Working out the route" : "Nothing to buy on the market board";
+            }
+
+            draw.PushClipRect(min, max - new Vector2(pad.X / 2, 0), true);
+            draw.AddText(at, ImGui.GetColorU32(Theme.Muted), under);
+            draw.PopClipRect();
+        }
+    }
+
+    /// <summary>The stops: merchants, then each data centre's worlds, folding open to items that can be left out.</summary>
+    private void DrawPlannerStops(DecorProject? project, ShoppingPlanner.View view)
+    {
+        var plan = view.Run;
+        var canSkip = project is not null;
+        var merchants = plan.Merchants.Stops
+            .GroupBy(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place, st.Vendor.Vendor.Territory))
+            .Select(g => (Vendor: g.First().Vendor.Vendor, Items: g.SelectMany(st => st.Items).ToList(), Total: g.Sum(st => st.Total)))
+            .ToList();
+        if (merchants.Count > 0)
+        {
+            Widgets.Eyebrow($"Merchants · {merchants.Count} stop{(merchants.Count == 1 ? string.Empty : "s")}");
+            using var table = ImRaii.Table("##planner-merchants", 5, StopsFlags);
+            if (table)
+            {
+                SetupStops();
+                var index = 0;
+                foreach (var merchant in merchants)
+                {
+                    index++;
+                    var key = $"merchant:{merchant.Vendor.Name}:{merchant.Vendor.Place}";
+                    var place = merchant.Vendor.Coords.Length > 0 ? $"{merchant.Vendor.Place} ({merchant.Vendor.Coords})" : merchant.Vendor.Place;
+                    var open = StopHeader(key, merchant.Vendor.Name, $"{place} · {Count(merchant.Items.Count)}", merchant.Total);
+                    if (merchant.Vendor.Map != 0)
+                    {
+                        if (Widgets.IconButton($"##planner-flag-{index}", FontAwesomeIcon.Flag))
+                        {
+                            FlagVendor(merchant.Vendor);
+                        }
+
+                        if (ImGui.IsItemHovered())
+                        {
+                            Widgets.Tooltip("Flags this merchant on your map.");
+                        }
+                    }
+
+                    if (!open)
+                    {
+                        continue;
+                    }
+
+                    foreach (var item in merchant.Items)
+                    {
+                        StopItem(project, canSkip, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? item.Total / item.Quantity : 0, item.Total, false, link: false);
+                    }
+                }
+            }
+        }
+
+        // Worlds in the order the run visits them, under their data centre.
+        var transfer = 0;
+        var homeCentre = view.Home.Length > 0 ? plugin.Worlds.DataCenterOf(view.Home) : string.Empty;
+        var startCentre = view.Current.Length > 0 ? plugin.Worlds.DataCenterOf(view.Current) : homeCentre;
+        var previous = startCentre;
+        var groups = new List<(string Title, List<int> Stops)>();
+        for (var i = 0; i < plan.Market.Count; i++)
+        {
+            var centre = plan.Market[i].DataCentre;
+            if (groups.Count == 0 || !centre.Equals(previous, StringComparison.OrdinalIgnoreCase))
+            {
+                var moved = !centre.Equals(previous, StringComparison.OrdinalIgnoreCase);
+                if (moved)
+                {
+                    transfer++;
+                }
+
+                var title = centre.Equals(homeCentre, StringComparison.OrdinalIgnoreCase) ? $"{centre} · your data centre" : centre;
+                groups.Add((moved ? $"{title} · transfer {transfer}" : title, []));
+            }
+
+            groups[^1].Stops.Add(i);
+            previous = centre;
+        }
+
+        for (var g = 0; g < groups.Count; g++)
+        {
+            Widgets.Eyebrow(groups[g].Title);
+            using var table = ImRaii.Table($"##planner-stops-{g}", 5, StopsFlags);
+            if (!table)
+            {
+                continue;
+            }
+
+            SetupStops();
+
+            foreach (var index in groups[g].Stops)
+            {
+                var stop = plan.Market[index];
+                var lines = view.Route?.Stops.FirstOrDefault(s => s.World.Equals(stop.World, StringComparison.OrdinalIgnoreCase))?.Lines;
+                var total = lines?.Sum(l => l.Cost) ?? stop.TotalWithTax;
+                var here = stop.World.Equals(view.Current, StringComparison.OrdinalIgnoreCase) ? "you are here · "
+                    : stop.World.Equals(view.Home, StringComparison.OrdinalIgnoreCase) ? "your world · " : string.Empty;
+                if (!StopHeader($"world:{stop.World}", stop.World, $"{here}{Count(stop.Items.Count)}", total))
+                {
+                    continue;
+                }
+
+                foreach (var item in stop.Items)
+                {
+                    var cost = lines?.FirstOrDefault(l => l.ItemId == item.ItemId)?.Cost ?? item.TotalWithTax;
+                    StopItem(project, canSkip, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? cost / item.Quantity : 0, cost, false, link: true);
+                }
+            }
+        }
+
+        if (view.Skipped.Count > 0 && project is not null)
+        {
+            Widgets.Eyebrow("Left out of this run");
+            using var table = ImRaii.Table("##planner-skipped", 5, StopsFlags);
+            if (table)
+            {
+                SetupStops();
+                foreach (var id in view.Skipped.OrderBy(ItemSources.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    StopItem(project, true, id, ItemSources.Name(id), 0, 0, 0, true, link: true);
+                }
+            }
+        }
+
+        static string Count(int items) => $"{items} item{(items == 1 ? string.Empty : "s")}";
+    }
+
+    private static void SetupStops()
+    {
+        var font = ImGui.GetFontSize();
+        ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1f);
+        ImGui.TableSetupColumn("Qty", ImGuiTableColumnFlags.WidthFixed, font * 2.5f);
+        ImGui.TableSetupColumn("Each", ImGuiTableColumnFlags.WidthFixed, font * 6.5f);
+        ImGui.TableSetupColumn("Total", ImGuiTableColumnFlags.WidthFixed, font * 6f);
+        ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
+    }
+
+    /// <summary>A stop's row. Returns whether it's folded open; leaves the cursor in the last column.</summary>
+    private bool StopHeader(string key, string name, string detail, long total)
+    {
+        var open = plannerOpen.Contains(key);
+        ImGui.TableNextRow(ImGuiTableRowFlags.None, ImGui.GetFrameHeight());
+        ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(Theme.Surface2));
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        if (ImGui.Selectable($"{(open ? "▾" : "▸")} {name}##planner-stop-{key}", false, ImGuiSelectableFlags.None, new Vector2(ImGui.CalcTextSize($"▸ {name}").X, 0)))
+        {
+            if (!plannerOpen.Remove(key))
+            {
+                plannerOpen.Add(key);
+            }
+        }
+
+        ImGui.SameLine(0, 0);
+        ImGui.TextColored(Theme.Muted, $" · {detail}");
+        ImGui.TableNextColumn();
+        ImGui.TableNextColumn();
+        ImGui.TableNextColumn();
+        ImGui.AlignTextToFramePadding();
+        RightAlign($"{total:N0}", Theme.Text);
+        ImGui.TableNextColumn();
+        return open;
+    }
+
+    private void StopItem(DecorProject? project, bool canSkip, uint itemId, string name, int quantity, long each, long total, bool skipped, bool link)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.TableNextRow();
+        ImGui.TableNextColumn();
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (14 * scale));
+        var included = !skipped;
+        using (ImRaii.Disabled(!canSkip))
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(2, 2) * scale);
+            if (ImGui.Checkbox($"##planner-include-{itemId}-{(skipped ? 1 : 0)}", ref included) && project is not null)
+            {
+                var include = included;
+                ChangeRun(project, (o, _) =>
+                {
+                    o.SkippedItems.Remove(itemId);
+                    if (!include)
+                    {
+                        o.SkippedItems.Add(itemId);
+                    }
+                });
+            }
+
+            ImGui.PopStyleVar();
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            Widgets.Tooltip(!canSkip ? "Put the item in a project to leave it out of a run."
+                : skipped ? "Tick to buy it on this project's runs again."
+                : "Untick to leave it out of this project's runs.");
+        }
+
+        ImGui.SameLine();
+        ImGui.TextColored(skipped ? Theme.Faint : Theme.Text, skipped ? $"{name} (left out)" : name);
+        ImGui.TableNextColumn();
+        if (!skipped)
+        {
+            RightAlign($"×{quantity}", Theme.Muted);
+        }
+
+        ImGui.TableNextColumn();
+        if (!skipped)
+        {
+            RightAlign($"{each:N0} each", Theme.Muted);
+        }
+
+        ImGui.TableNextColumn();
+        if (!skipped)
+        {
+            RightAlign($"{total:N0}", Theme.Text);
+        }
+
+        ImGui.TableNextColumn();
+        if (link)
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                ImGui.TextColored(Theme.Faint, FontAwesomeIcon.ExternalLinkAlt.ToIconString());
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip("Opens the item on Universalis.");
+            }
+
+            if (ImGui.IsItemClicked())
+            {
+                Dalamud.Utility.Util.OpenLink($"https://universalis.app/market/{itemId}");
+            }
+        }
+    }
+
+    private void DrawPlannerWarnings(ShoppingPlanner.View view)
+    {
+        var plan = view.Run;
+        static string Names(IEnumerable<string> names, int count) =>
+            string.Join(", ", names.Take(5)) + (count > 5 ? $" and {count - 5} more" : string.Empty);
+
+        void Amber(string text, string? tip = null)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+            ImGui.TextWrapped(text);
+            ImGui.PopStyleColor();
+            if (tip is not null && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(tip);
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+        if (plan.NotBuyable.Count > 0)
+        {
+            var count = plan.NotBuyable.Count;
+            Amber(
+                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} no gil merchant or market board sells: {Names(plan.NotBuyable.Select(i => i.Name), count)}",
+                string.Join("\n", plan.NotBuyable.Select(i => $"{i.Name} ×{i.Quantity}: {i.How}")));
+        }
+
+        if (plan.Unpriced.Count > 0)
+        {
+            var count = plan.Unpriced.Count;
+            Amber(
+                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} with no usable listings{(plugin.Prices.IsFetching ? " yet" : string.Empty)}: {Names(plan.Unpriced, count)}",
+                string.Join("\n", plan.Unpriced));
+        }
+
+        if (plan.Merchants.Unreachable.Count > 0)
+        {
+            var count = plan.Merchants.Unreachable.Count;
+            Amber($"Get these yourself · EstateKeeper can't travel to {(count == 1 ? "its merchant" : "their merchants")}{(LifestreamTravel.IsAvailable ? string.Empty : " without Lifestream")}: {Names(plan.Merchants.Unreachable.Select(i => i.Name), count)}");
+        }
+
+        if (plan.Unreachable.Count > 0)
+        {
+            Widgets.Hint($"Install Lifestream to buy on other worlds: {string.Join(", ", plan.Unreachable.Select(i => $"{i.Name} ({i.World})"))}.");
+        }
+
+        if (!ShoppingRun.CanChangeWorld && view.Pieces > 0)
+        {
+            Widgets.Hint("Lifestream isn't installed, so this plan only buys on the world you're on. The planner and Export list still work.");
+        }
+
+        if (!ShoppingRun.CanWalk && (plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0))
+        {
+            Widgets.Hint("Install vnavmesh and EstateKeeper walks to each merchant and market board too. Without it, you walk there and it carries on.");
+        }
+    }
+
+    /// <summary>"Preferences for this run": what isn't on the planner's own row, for this project's runs only.</summary>
+    private void DrawRunPreferences(DecorProject project, ShoppingPlanner.View view)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.SetNextWindowSize(new Vector2(460 * scale, 0));
+        using var popup = ImRaii.Popup("##run-preferences");
+        if (!popup)
+        {
+            return;
+        }
+
+        var style = ImGui.GetStyle();
+        var defaults = plugin.Planner.Defaults;
+        var prefs = view.Preferences;
+        var set = project.Shopping;
+        using (plugin.Fonts.Title.Push())
+        {
+            ImGui.TextColored(Theme.Text, "Preferences for this run");
+        }
+
+        Widgets.Hint($"{project.Name} · changes here don't touch your defaults");
+
+        void Label(string text, bool changed, string? under = null)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Text, text);
+            if (changed)
+            {
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Accent, " · changed");
+            }
+
+            if (under is not null && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(under);
+            }
+        }
+
+        void Number(string id, string label, bool changed, long value, int step, int max, string unit, string help, Action<RunOverrides, ShoppingPreferences, long> apply)
+        {
+            Label(label, changed, help);
+            var unitWidth = unit.Length > 0 ? ImGui.CalcTextSize(unit).X + style.ItemInnerSpacing.X : 0;
+            Widgets.SameLineRight((130 * scale) + unitWidth);
+            ImGui.SetNextItemWidth(130 * scale);
+            var number = (int)Math.Clamp(value, 0, max);
+            if (ImGui.InputInt(id, ref number, step, step * 5))
+            {
+                long chosen = Math.Clamp(number, 0, max);
+                ChangeRun(project, (o, d) => apply(o, d, chosen));
+            }
+
+            if (unit.Length > 0)
+            {
+                ImGui.SameLine(0, style.ItemInnerSpacing.X);
+                ImGui.TextColored(Theme.Muted, unit);
+            }
+        }
+
+        void Switch(string id, string label, bool changed, bool value, string help, Action<RunOverrides, ShoppingPreferences, bool> apply)
+        {
+            Label(label, changed, help);
+            Widgets.SameLineRight(ImGui.GetFrameHeight() * 0.8f * 1.8f);
+            var current = value;
+            if (Widgets.Toggle(id, ref current))
+            {
+                ChangeRun(project, (o, d) => apply(o, d, current));
+            }
+        }
+
+        Widgets.Eyebrow("Travel");
+        Number("##run-world", "An extra world must save", set?.WorldThreshold is not null, prefs.WorldThreshold, 5_000, 100_000_000, "gil",
+            "Balanced only adds a world to the route when it saves at least this much.",
+            (o, d, v) => o.WorldThreshold = v == d.WorldThreshold ? null : v);
+        Number("##run-transfer", "A data centre transfer must save", set?.TransferThreshold is not null, prefs.TransferThreshold, 10_000, 100_000_000, "gil",
+            "Balanced only travels to another data centre when it saves at least this much.",
+            (o, d, v) => o.TransferThreshold = v == d.TransferThreshold ? null : v);
+        Switch("##run-home", "Return home when done", set?.ReturnHome is not null, prefs.ReturnHome,
+            "Goes back to your home world after the last market board.",
+            (o, d, v) => o.ReturnHome = v == d.ReturnHome ? null : v);
+
+        Widgets.Eyebrow("Buying");
+        Number("##run-excess", "Extra pieces allowed", set?.MaxExcess is not null, prefs.MaxExcess, 1, 99, string.Empty,
+            "How many more than you need the run may buy of one item, when only bigger stacks are for sale.",
+            (o, d, v) => o.MaxExcess = v == d.MaxExcess ? null : (int)v);
+        Switch("##run-retrieval", "Count pieces to retrieve as owned", set?.CountRetrieval is not null, prefs.CountRetrieval,
+            "Pieces in retainers and storerooms. Off = buy them again.",
+            (o, d, v) => o.CountRetrieval = v == d.CountRetrieval ? null : v);
+        Switch("##run-placed", "Count pieces placed in another house", set?.CountPlacedElsewhere is not null, prefs.CountPlacedElsewhere,
+            "On = pieces placed in your other houses count as owned, so the run doesn't buy them.",
+            (o, d, v) => o.CountPlacedElsewhere = v == d.CountPlacedElsewhere ? null : v);
+
+        Widgets.Eyebrow("Worlds to skip");
+        foreach (var world in defaults.ExcludedWorlds)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+            ImGui.Button($"{world}##run-default-skip");
+            ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("From your defaults. Change it in Settings › Decorate.");
+            }
+
+            ImGui.SameLine();
+        }
+
+        string? remove = null;
+        foreach (var world in set?.ExcludedWorlds ?? [])
+        {
+            if (WorldChip(world, "run-skip"))
+            {
+                remove = world;
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Skipped for this project's runs. Click to remove.");
+            }
+
+            ImGui.SameLine();
+        }
+
+        if (remove is not null)
+        {
+            ChangeRun(project, (o, _) => o.ExcludedWorlds.Remove(remove));
+        }
+
+        if (WorldPicker(plugin.Worlds, "##run-skip-add", view.Region, prefs.ExcludedWorlds) is { } added)
+        {
+            ChangeRun(project, (o, _) => o.ExcludedWorlds.Add(added));
+        }
+
+        ImGuiHelpers.ScaledDummy(6f);
+        var hasChanges = set is not null && (set.Strategy is not null || set.Scope is not null || set.TolerancePercent is not null || set.KeepGil is not null
+            || set.WorldThreshold is not null || set.TransferThreshold is not null || set.ReturnHome is not null || set.MaxExcess is not null
+            || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.ExcludedWorlds.Count > 0);
+        using (ImRaii.Disabled(!hasChanges))
+        {
+            ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Accent);
+            if (ImGui.Button("Reset to my defaults"))
+            {
+                ChangeRun(project, (o, _) => ClearPreferences(o));
+            }
+
+            ImGui.PopStyleColor(2);
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                Widgets.Tooltip("Drops everything this project changed, here and on the planner's own row. Items you left out stay left out.");
+            }
+        }
+
+        var saveWidth = ImGui.CalcTextSize("Save as my defaults").X + ImGui.CalcTextSize("Done").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
+        Widgets.SameLineRight(saveWidth);
+        using (ImRaii.Disabled(!hasChanges))
+        {
+            if (ImGui.Button("Save as my defaults"))
+            {
+                var config = plugin.Configuration;
+                config.ShoppingStrategy = (int)prefs.Strategy;
+                config.ShoppingScope = (int)prefs.Scope;
+                config.ShoppingWorldThreshold = prefs.WorldThreshold;
+                config.ShoppingTransferThreshold = prefs.TransferThreshold;
+                config.ShoppingPriceCap = prefs.TolerancePercent;
+                config.ShoppingMinGil = prefs.KeepGil;
+                config.ShoppingMaxExcess = prefs.MaxExcess;
+                config.ShoppingReturnHome = prefs.ReturnHome;
+                config.DecorCountRetrieval = prefs.CountRetrieval;
+                config.DecorCountPlacedElsewhere = prefs.CountPlacedElsewhere;
+                config.ShoppingExcludedWorlds = [.. prefs.ExcludedWorlds];
+                plugin.SaveConfiguration();
+                ChangeRun(project, (o, _) => ClearPreferences(o));
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            Widgets.Tooltip("Copies this project's preferences to Settings › Decorate, for every project.");
+        }
+
+        ImGui.SameLine();
+        if (Widgets.PrimaryButton("Done"))
+        {
+            ImGui.CloseCurrentPopup();
+        }
+    }
+
+    private static void ClearPreferences(RunOverrides overrides)
+    {
+        overrides.Strategy = null;
+        overrides.Scope = null;
+        overrides.WorldThreshold = null;
+        overrides.TransferThreshold = null;
+        overrides.TolerancePercent = null;
+        overrides.KeepGil = null;
+        overrides.MaxExcess = null;
+        overrides.ReturnHome = null;
+        overrides.CountRetrieval = null;
+        overrides.CountPlacedElsewhere = null;
+        overrides.ExcludedWorlds.Clear();
+    }
+
+    /// <summary>A removable world chip. Returns true when it's clicked.</summary>
+    internal static bool WorldChip(string world, string id)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, Theme.WithAlpha(Theme.Danger, 0.18f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.WithAlpha(Theme.Danger, 0.30f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.WithAlpha(Theme.Danger, 0.40f));
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Danger);
+        var clicked = ImGui.Button($"{world} ×##{id}-{world}");
+        ImGui.PopStyleColor(4);
+        return clicked;
+    }
+
+    /// <summary>"+ Add a world": the region's worlds that aren't picked yet. Returns the one chosen.</summary>
+    internal static string? WorldPicker(WorldDirectory worlds, string id, string region, IReadOnlyCollection<string> taken)
+    {
+        string? chosen = null;
+        ImGui.SetNextItemWidth(ImGui.CalcTextSize("+ Add a world").X + (ImGui.GetStyle().FramePadding.X * 2) + ImGui.GetFrameHeight());
+        using var combo = ImRaii.Combo(id, "+ Add a world", ImGuiComboFlags.HeightLarge);
+        if (!combo)
+        {
+            return null;
+        }
+
+        foreach (var centre in worlds.Worlds
+            .Where(w => region.Length == 0 || string.Equals(worlds.RegionOf(w.Name), region, StringComparison.OrdinalIgnoreCase))
+            .Where(w => !taken.Contains(w.Name, StringComparer.OrdinalIgnoreCase))
+            .GroupBy(w => w.DataCenter)
+            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            ImGui.TextColored(Theme.Faint, centre.Key.ToUpperInvariant());
+            foreach (var world in centre.OrderBy(w => w.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                if (ImGui.Selectable($"{world.Name}##{id}-{world.Name}"))
+                {
+                    chosen = world.Name;
+                }
+            }
+        }
+
+        return chosen;
+    }
+}

@@ -11,7 +11,7 @@ namespace EstateKeeper.Windows;
 /// <summary>Settings with a sidebar: Alerts, Worlds, Characters and Schedule.</summary>
 internal sealed partial class ConfigWindow : Window
 {
-    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Windows", "Live data", "Predictions", "Recommended", "Privacy", "Advanced", "Changelog"];
+    private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Windows", "Decorate", "Live data", "Predictions", "Recommended", "Privacy", "Advanced", "Changelog"];
 
     private readonly Plugin plugin;
     private IDisposable? style;
@@ -85,12 +85,157 @@ internal sealed partial class ConfigWindow : Window
             case 2: DrawCharacters(); break;
             case 3: DrawSchedule(); break;
             case 4: DrawWindows(); break;
-            case 5: DrawLiveData(); break;
-            case 6: DrawPredictions(plugin); break;
-            case 7: DrawRecommended(); break;
-            case 8: DrawPrivacy(); break;
-            case 9: DrawAdvanced(); break;
+            case 5: DrawDecorate(); break;
+            case 6: DrawLiveData(); break;
+            case 7: DrawPredictions(plugin); break;
+            case 8: DrawRecommended(); break;
+            case 9: DrawPrivacy(); break;
+            case 10: DrawAdvanced(); break;
             default: DrawChangelog(); break;
+        }
+    }
+
+    /// <summary>
+    /// Settings › Decorate (plan Phase 4; Renomaly approved estatekeeper/decorate-settings-concept.png, 2026-12-14):
+    /// every Decorate default once. A project's Shopping Planner can change them for its own runs.
+    /// </summary>
+    private void DrawDecorate()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var style = ImGui.GetStyle();
+        var right = 18 * scale;
+        Widgets.Hint("Defaults for every project. A run can change them for itself in the Shopping Planner.");
+        var changed = false;
+        var replan = false;
+
+        void Label(string label, string? under)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Text, label);
+            if (under is not null)
+            {
+                ImGui.SameLine(0, 8 * scale);
+                ImGui.TextColored(Theme.Faint, under);
+            }
+        }
+
+        bool Number(string id, string label, string? under, string unit, long value, int step, int min, int max, Action<int> set, string help)
+        {
+            Label(label, under);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(help);
+            }
+
+            var unitWidth = unit.Length > 0 ? ImGui.CalcTextSize(unit).X + style.ItemInnerSpacing.X : 0;
+            Widgets.SameLineRight((130 * scale) + unitWidth + right);
+            ImGui.SetNextItemWidth(130 * scale);
+            var number = (int)Math.Clamp(value, min, max);
+            var edited = ImGui.InputInt(id, ref number, step, step * 5);
+            if (edited)
+            {
+                set(Math.Clamp(number, min, max));
+            }
+
+            if (unit.Length > 0)
+            {
+                ImGui.SameLine(0, style.ItemInnerSpacing.X);
+                ImGui.TextColored(Theme.Muted, unit);
+            }
+
+            return edited;
+        }
+
+        bool Choice(string id, string label, string[] labels, int value, Action<int> set)
+        {
+            Label(label, null);
+            var width = (labels.Max(l => ImGui.CalcTextSize(l).X + (style.FramePadding.X * 2) + (6 * scale)) * labels.Length) + (4 * scale * (labels.Length - 1));
+            Widgets.SameLineRight(width + right);
+            var picked = Math.Clamp(value, 0, labels.Length - 1);
+            using var child = ImRaii.Child(id, new Vector2(width, ImGui.GetFrameHeight()), false, ImGuiWindowFlags.NoScrollbar);
+            if (!child || !Widgets.Segmented(id + "-segments", labels, ref picked))
+            {
+                return false;
+            }
+
+            set(picked);
+            return true;
+        }
+
+        var home = Plugin.PlayerState.IsLoaded ? plugin.Store.Characters.Find(Plugin.PlayerState.ContentId)?.HomeWorldName ?? string.Empty : string.Empty;
+        var region = home.Length > 0 ? plugin.Worlds.RegionOf(home) ?? string.Empty : string.Empty;
+
+        Widgets.Eyebrow("Shopping strategy");
+        replan |= Choice("##decorate-strategy", "Strategy", ["Maximum Savings", "Balanced", "Fastest"], Config.ShoppingStrategy, v => Config.ShoppingStrategy = v);
+        replan |= Choice("##decorate-scope", "Shop in", ["Home world", "My data centre", region.Length > 0 ? region.Replace('-', ' ') : "Whole region"], Config.ShoppingScope, v => Config.ShoppingScope = v);
+        replan |= Number("##decorate-world", "An extra world must save", "Balanced only", "gil", Config.ShoppingWorldThreshold, 5_000, 0, 100_000_000, v => Config.ShoppingWorldThreshold = v,
+            "Balanced only adds a world to the route when it saves at least this much.");
+        replan |= Number("##decorate-transfer", "A data centre transfer must save", "Balanced only", "gil", Config.ShoppingTransferThreshold, 10_000, 0, 100_000_000, v => Config.ShoppingTransferThreshold = v,
+            "Balanced only travels to another data centre when it saves at least this much.");
+        changed |= CompactSetting("Return home when done", "Goes back to your home world after the last market board.", Config.ShoppingReturnHome, v => Config.ShoppingReturnHome = v);
+
+        Widgets.Eyebrow("Spending limits");
+        changed |= Number("##decorate-tolerance", "Pay up to", "above the price a listing was planned at", "%", Config.ShoppingPriceCap, 5, 0, 500, v => Config.ShoppingPriceCap = v,
+            "How far over the planned price the run may go, for one listing and for the whole run. 0 = only the planned prices.");
+        changed |= Number("##decorate-keep", "Always keep", null, "gil", Config.ShoppingMinGil, 10_000, 0, int.MaxValue, v => Config.ShoppingMinGil = v,
+            "The run won't start, and stops buying, if it would leave you with less gil than this. 0 = spend it all.");
+        replan |= Number("##decorate-excess", "Extra pieces allowed", "when only bigger stacks are for sale", string.Empty, Config.ShoppingMaxExcess, 1, 0, 99, v => Config.ShoppingMaxExcess = v,
+            "How many more than you need the run may buy of one item.");
+
+        Widgets.Eyebrow("What counts as owned");
+        replan |= CompactSetting("Pieces in retainers and storerooms", "Shown as \"needs retrieval\" and not bought again.", Config.DecorCountRetrieval, v => Config.DecorCountRetrieval = v);
+        replan |= CompactSetting("Pieces placed in another house", "On = pieces placed in your other houses count as owned.", Config.DecorCountPlacedElsewhere, v => Config.DecorCountPlacedElsewhere = v);
+        replan |= CompactSetting("Pieces on other characters", "On = pieces your other characters hold count as owned.", Config.DecorCountOtherCharacters, v => Config.DecorCountOtherCharacters = v);
+
+        Widgets.Eyebrow("Prices");
+        var live = CompactSetting("Live price updates", "Keeps prices current from the Universalis live feed while a project is open.", Config.UniversalisLiveFeed, v => Config.UniversalisLiveFeed = v);
+        changed |= live;
+        if (live)
+        {
+            plugin.Prices.Live.Refresh();
+        }
+
+        replan |= Number("##decorate-warn", "Warn when a price is older than", null, "hours", (long)Math.Round(Config.PriceWarnHours), 1, 1, 168, v => Config.PriceWarnHours = v,
+            "Older prices are marked, and still used.");
+        replan |= Number("##decorate-stale", "Treat as stale after", null, "hours", (long)Math.Round(Config.PriceStaleHours), 1, 1, 168, v => Config.PriceStaleHours = Math.Max(v, Config.PriceWarnHours),
+            "Stale prices are used with a clear warning.");
+        replan |= Number("##decorate-historical", "Don't plan with prices older than", null, "hours", (long)Math.Round(Config.PriceHistoricalHours), 6, 1, 720, v => Config.PriceHistoricalHours = Math.Max(v, Config.PriceStaleHours),
+            "Listings last seen longer ago than this are shown as history and never planned or bought from.");
+
+        Widgets.Eyebrow("Excluded worlds");
+        string? remove = null;
+        foreach (var world in Config.ShoppingExcludedWorlds)
+        {
+            if (MainWindow.WorldChip(world, "decorate-skip"))
+            {
+                remove = world;
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Runs never plan this world. Click to remove.");
+            }
+
+            ImGui.SameLine();
+        }
+
+        if (remove is not null)
+        {
+            Config.ShoppingExcludedWorlds.Remove(remove);
+            replan = true;
+        }
+
+        if (MainWindow.WorldPicker(plugin.Worlds, "##decorate-skip-add", region, Config.ShoppingExcludedWorlds) is { } added)
+        {
+            Config.ShoppingExcludedWorlds.Add(added);
+            replan = true;
+        }
+
+        if (changed || replan)
+        {
+            plugin.SaveConfiguration();
+            plugin.Prices.Book.Rules = plugin.Prices.Rules;
+            plugin.Planner.Invalidate();
         }
     }
 
