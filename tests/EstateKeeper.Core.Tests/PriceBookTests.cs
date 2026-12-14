@@ -102,7 +102,9 @@ public class ListingSelectorTests
     {
         Assert.Equal(1000 + 37, L(10, 100, tax: 37).Cost);
         Assert.Equal(1000 + 50, L(10, 100).Cost);
-        Assert.Equal(101 + 6, L(1, 101).Cost);
+        Assert.Equal(101 + 5, L(1, 101).Cost);
+        Assert.Equal(27 + 1, L(3, 9).Cost);
+        Assert.Equal(3198 + 159, L(1, 3198).Cost);
     }
 }
 

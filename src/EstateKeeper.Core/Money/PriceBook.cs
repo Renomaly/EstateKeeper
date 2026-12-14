@@ -235,7 +235,7 @@ public sealed class PriceBook
         {
             ItemId = itemId,
             Need = need,
-            Cost = goods + (long)Math.Ceiling(goods * MarketListing.BuyerTax),
+            Cost = goods + MarketListing.TaxOn(goods),
             Basis = QuoteBasis.Aggregated,
             Coverage = PriceCoverage.Partial,
             Uploaded = uploaded,
