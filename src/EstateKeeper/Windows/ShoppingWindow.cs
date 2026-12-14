@@ -246,7 +246,7 @@ internal sealed class ShoppingWindow : Window
         var prefs = view.Preferences;
         var style = ImGui.GetStyle();
         var auth = ShoppingPlanner.Authorise(view);
-        using (plugin.Fonts.Title.Push())
+        using (plugin.Fonts.Stat.Push())
         {
             ImGui.TextColored(Theme.Text, "Review shopping run");
         }
