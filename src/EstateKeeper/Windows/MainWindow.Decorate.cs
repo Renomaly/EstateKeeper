@@ -214,7 +214,7 @@ internal sealed partial class MainWindow
 
                 var unsorted = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).ToList();
                 var unsortedProgress = DecorProjects.Progress(unsorted, plugin.Plans.Have, plugin.WishCost);
-                DrawProjectRow(UnsortedProject, "Unsorted wishlist", $"{unsorted.Count} items", unsortedProgress);
+                DrawProjectRow(UnsortedProject, "Unsorted wishlist", $"{unsorted.Count} item{(unsorted.Count == 1 ? string.Empty : "s")}", unsortedProgress);
 
                 ImGuiHelpers.ScaledDummy(4f);
                 ImGui.SetNextItemWidth(-1);
@@ -575,7 +575,15 @@ internal sealed partial class MainWindow
 
         if (project is not null)
         {
+            // Beside + Add item, on its line (the raised line dropped it one row, Renomaly's screenshot 2026-12-14).
+            var addMin = ImGui.GetItemRectMin();
+            var addMax = ImGui.GetItemRectMax();
             Next(ImGui.GetFrameHeight());
+            if (inline)
+            {
+                ImGui.SetCursorScreenPos(new Vector2(addMax.X + style.ItemSpacing.X, addMin.Y));
+            }
+
             if (Widgets.IconButton("##project-menu-button", FontAwesomeIcon.EllipsisH))
             {
                 renameProject = project.Name;
@@ -1226,7 +1234,7 @@ internal sealed partial class MainWindow
         {
             ImGui.TextColored(Theme.Text, title);
         }
-        else if (ImGui.Selectable($"{(open ? "▾" : "▸")} {title}##materials-toggle-{title}", false, ImGuiSelectableFlags.None, new Vector2(ImGui.CalcTextSize($"▸ {title}").X, 0)))
+        else if (FoldLabel($"materials-toggle-{title}", title, open))
         {
             if (!materialsOpen.Remove(title))
             {
