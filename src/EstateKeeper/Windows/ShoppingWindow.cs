@@ -41,11 +41,35 @@ internal sealed class ShoppingWindow : Window
     /// <summary>Gets or sets a value indicating whether the window shows the plan instead of the last report.</summary>
     public bool ShowPlan { get; set; }
 
+    /// <summary>Gets or sets the past run whose report is on show ("View report" in Past runs); null shows the last run's.</summary>
+    public Core.Decorating.ShoppingRunRecord? Viewing { get; set; }
+
+    /// <summary>A run's time as the report and Past runs show it: "today 5:42 PM", "yesterday 9:15 PM", "12 Dec 8:02 PM".</summary>
+    internal static string When(DateTimeOffset at, bool capital)
+    {
+        var local = TimeZoneInfo.ConvertTime(at, TimeZoneInfo.Local);
+        var days = (TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, TimeZoneInfo.Local).Date - local.Date).Days;
+        return days switch
+        {
+            0 => $"{(capital ? "Today" : "today")} {local:h:mm tt}",
+            1 => $"{(capital ? "Yesterday" : "yesterday")} {local:h:mm tt}",
+            _ => $"{local:d MMM h:mm tt}",
+        };
+    }
+
+    public override void OnClose()
+    {
+        // A retry lasts as long as its review is open; the planner then shows the whole list again.
+        plugin.Planner.ClearRetry();
+        Viewing = null;
+    }
+
     public override void PreDraw()
     {
         WindowOptions.Apply(this, plugin.Configuration, ImGuiWindowFlags.NoCollapse);
         var run = plugin.Shopping;
-        var name = !run.Running && PlanShown(run) && plugin.ShoppingPreview is { } preview ? preview.ProjectName : run.ProjectName;
+        var name = !run.Running && !ShowPlan && Viewing is { } viewing ? viewing.ProjectName
+            : !run.Running && PlanShown(run) && plugin.ShoppingPreview is { } preview ? preview.ProjectName : run.ProjectName;
         WindowName = (name.Length > 0 ? $"EstateKeeper · Shopping run · {name}" : "EstateKeeper · Shopping run") + "###estatekeeper-shopping";
         style = Theme.Push();
     }
@@ -64,6 +88,16 @@ internal sealed class ShoppingWindow : Window
         if (!run.Running && run.Unresolved.Count > 0)
         {
             DrawCutOff(run);
+            return;
+        }
+
+        if (run.Running)
+        {
+            Viewing = null;
+        }
+        else if (!ShowPlan && (Viewing ?? run.LastRecord) is { } record)
+        {
+            DrawReport(record);
             return;
         }
 
@@ -437,6 +471,270 @@ internal sealed class ShoppingWindow : Window
     }
 
     /// <summary>
+    /// A run's report (plan Phase 6; Renomaly approved estatekeeper/run-report-concept.png "Build both as shown",
+    /// 2026-12-15): headline, three tiles, the list's progress, where the run went, what it didn't buy with
+    /// "Retry remaining", then what it bought. Drawn from the saved record, so a past run reads the same.
+    /// </summary>
+    private void DrawReport(Core.Decorating.ShoppingRunRecord record)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var style = ImGui.GetStyle();
+        var draw = ImGui.GetWindowDrawList();
+        var line = ImGui.GetTextLineHeight();
+        var missing = record.Unresolved();
+        var missed = missing.Sum(m => m.Quantity);
+        var projectExists = record.ProjectId is not { } id || plugin.Store.Data.DecorProjects.Any(p => p.Id == id);
+
+        // Headline, with Back to planner on its right.
+        var headAt = ImGui.GetCursorScreenPos();
+        var headWidth = ImGui.GetContentRegionAvail().X;
+        using (plugin.Fonts.Stat.Push())
+        {
+            ImGui.TextColored(Theme.Text, record.CutOff ? "Run cut off" : record.StoppedBecause is not null ? "Run stopped" : "Run finished");
+        }
+
+        var minutes = Math.Max(1, (int)Math.Round(record.Elapsed.TotalMinutes));
+        var about = new[] { record.Strategy, record.Scope, $"{minutes} minute{(minutes == 1 ? string.Empty : "s")}", When(record.Ended, capital: false) };
+        ImGui.TextColored(Theme.Muted, string.Join(" · ", about.Where(a => a.Length > 0)));
+        var afterHead = ImGui.GetCursorScreenPos();
+        var backWidth = ImGui.CalcTextSize("Back to planner").X + (style.FramePadding.X * 2);
+        ImGui.SetCursorScreenPos(new Vector2(headAt.X + headWidth - backWidth, headAt.Y + (2 * scale)));
+        if (ImGui.Button("Back to planner"))
+        {
+            IsOpen = false;
+            Viewing = null;
+            if (projectExists)
+            {
+                plugin.OpenShoppingPlanner(record.ProjectId);
+            }
+            else
+            {
+                plugin.ShowMainWindow();
+            }
+        }
+
+        ImGui.SetCursorScreenPos(afterHead);
+        ImGuiHelpers.ScaledDummy(4f);
+
+        // Tiles: pieces, gil against the estimate and limit, the saving against the home world.
+        {
+            var at = ImGui.GetCursorScreenPos();
+            var wide = ImGui.GetContentRegionAvail().X;
+            var gap = 8 * scale;
+            var pad = new Vector2(10 * scale, 8 * scale);
+            var tile = (wide - (gap * 2)) / 3;
+            float statHeight;
+            using (plugin.Fonts.Stat.Push())
+            {
+                statHeight = ImGui.GetTextLineHeight();
+            }
+
+            var high = (pad.Y * 2) + statHeight + (line * 2) + (2 * scale);
+            var wanted = record.Wanted;
+            var saving = record.Savings;
+            var tiles = new (string Figure, Vector4 Colour, string Line1, string Line2)[]
+            {
+                (record.CutOff || wanted <= 0 ? $"{record.Bought}" : $"{record.Bought} of {wanted}", Theme.Text, "pieces bought", string.Empty),
+                ($"{record.Spent:N0}", Theme.Text, record.Estimate > 0 ? $"of {record.Estimate:N0} estimated" : "gil spent", record.Limit is > 0 and < long.MaxValue ? $"limit {record.Limit:N0}" : string.Empty),
+                saving is { } saved
+                    ? ($"{saved:N0}", Theme.Entry, "saved against home world", $"counted on {record.SavingsItems} of {record.Lines.Select(l => l.ItemId != 0 ? $"#{l.ItemId}" : l.Name).Distinct().Count()} items")
+                    : ("-", Theme.Muted, "Not enough price data", string.Empty),
+            };
+            for (var i = 0; i < tiles.Length; i++)
+            {
+                var corner = new Vector2(at.X + ((tile + gap) * i), at.Y);
+                draw.AddRectFilled(corner, corner + new Vector2(tile, high), ImGui.GetColorU32(Theme.Surface2), 8 * scale);
+                draw.PushClipRect(corner, corner + new Vector2(tile - (pad.X / 2), high), true);
+                using (plugin.Fonts.Stat.Push())
+                {
+                    draw.AddText(corner + pad, ImGui.GetColorU32(tiles[i].Colour), tiles[i].Figure);
+                }
+
+                draw.AddText(corner + pad + new Vector2(0, statHeight + (2 * scale)), ImGui.GetColorU32(Theme.Muted), tiles[i].Line1);
+                draw.AddText(corner + pad + new Vector2(0, statHeight + (2 * scale) + line), ImGui.GetColorU32(Theme.Muted), tiles[i].Line2);
+                draw.PopClipRect();
+            }
+
+            ImGui.Dummy(new Vector2(wide, high));
+        }
+
+        // The list's progress: what was owned before in the accent colour, what this run added in green.
+        if (record.Needed > 0)
+        {
+            var at = ImGui.GetCursorScreenPos();
+            var wide = ImGui.GetContentRegionAvail().X;
+            var pad = new Vector2(12 * scale, 10 * scale);
+            var bar = 5 * scale;
+            var high = (pad.Y * 2) + line + (8 * scale) + bar;
+            draw.AddRectFilled(at, at + new Vector2(wide, high), ImGui.GetColorU32(Theme.Surface2), 8 * scale);
+            draw.AddText(at + pad, ImGui.GetColorU32(Theme.Text), record.ProjectName);
+            var before = $"{record.HaveBefore:N0} owned before · ";
+            var now = $"{record.HaveAfter:N0} of {record.Needed:N0}";
+            const string Tail = " now";
+            var x = at.X + wide - pad.X - ImGui.CalcTextSize(before + now + Tail).X - (0.7f * scale);
+            draw.AddText(new Vector2(x, at.Y + pad.Y), ImGui.GetColorU32(Theme.Muted), before);
+            x += ImGui.CalcTextSize(before).X;
+            draw.AddText(new Vector2(x, at.Y + pad.Y), ImGui.GetColorU32(Theme.Text), now);
+            draw.AddText(new Vector2(x + (0.7f * scale), at.Y + pad.Y), ImGui.GetColorU32(Theme.Text), now);
+            x += ImGui.CalcTextSize(now).X + (0.7f * scale);
+            draw.AddText(new Vector2(x, at.Y + pad.Y), ImGui.GetColorU32(Theme.Muted), Tail);
+            var barAt = new Vector2(at.X + pad.X, at.Y + pad.Y + line + (8 * scale));
+            var barWide = wide - (pad.X * 2);
+            var beforeWide = barWide * Math.Clamp(record.HaveBefore / (float)record.Needed, 0f, 1f);
+            var afterWide = barWide * Math.Clamp(record.HaveAfter / (float)record.Needed, 0f, 1f);
+            draw.AddRectFilled(barAt, barAt + new Vector2(barWide, bar), ImGui.GetColorU32(Theme.Surface3), bar / 2);
+            if (afterWide > beforeWide)
+            {
+                draw.AddRectFilled(barAt, barAt + new Vector2(afterWide, bar), ImGui.GetColorU32(Theme.Entry), bar / 2);
+            }
+
+            if (beforeWide > 0)
+            {
+                draw.AddRectFilled(barAt, barAt + new Vector2(beforeWide, bar), ImGui.GetColorU32(Theme.Accent), bar / 2);
+            }
+
+            ImGui.Dummy(new Vector2(wide, high));
+        }
+
+        // Visited: the stops in the order the run reached them, as chips that wrap.
+        var visited = new List<string>();
+        foreach (var place in record.Lines.Select(l => l.Where).Concat(record.Worlds))
+        {
+            if (place.Length > 0 && !visited.Contains(place, StringComparer.OrdinalIgnoreCase))
+            {
+                visited.Add(place);
+            }
+        }
+
+        if (record.ReturnedHome)
+        {
+            visited.Add("Home");
+        }
+
+        if (visited.Count > 0)
+        {
+            Widgets.Eyebrow("Visited");
+            var at = ImGui.GetCursorScreenPos();
+            var wide = ImGui.GetContentRegionAvail().X;
+            var padX = 10 * scale;
+            var high = line + (6 * scale);
+            var gap = 6 * scale;
+            var x = at.X;
+            var y = at.Y;
+            foreach (var place in visited)
+            {
+                var chip = ImGui.CalcTextSize(place).X + (padX * 2);
+                if (x > at.X && x + chip > at.X + wide)
+                {
+                    x = at.X;
+                    y += high + gap;
+                }
+
+                draw.AddRectFilled(new Vector2(x, y), new Vector2(x + chip, y + high), ImGui.GetColorU32(Theme.Surface2), high / 2);
+                draw.AddText(new Vector2(x + padX, y + (3 * scale)), ImGui.GetColorU32(Theme.Muted), place);
+                x += chip + gap;
+            }
+
+            ImGui.Dummy(new Vector2(wide, y + high - at.Y));
+        }
+
+        // Not bought, with Retry remaining on the right.
+        if (missed > 0)
+        {
+            ImGuiHelpers.ScaledDummy(4f);
+            var at = ImGui.GetCursorScreenPos();
+            var wide = ImGui.GetContentRegionAvail().X;
+            var retryWidth = ImGui.CalcTextSize("Retry remaining").X + (style.FramePadding.X * 2);
+            var rowHigh = ImGui.GetFrameHeight();
+            draw.AddText(new Vector2(at.X, at.Y + ((rowHigh - line) / 2)), ImGui.GetColorU32(Theme.Faint), $"NOT BOUGHT · {missed} PIECE{(missed == 1 ? string.Empty : "S")}");
+            ImGui.SetCursorScreenPos(new Vector2(at.X + wide - retryWidth, at.Y));
+            var canRetry = projectExists && missing.Any(m => m.ItemId != 0);
+            using (ImRaii.Disabled(!canRetry))
+            {
+                if (Widgets.PrimaryButton("Retry remaining"))
+                {
+                    plugin.OpenShoppingPlanner(record.ProjectId);
+                    plugin.Planner.Retry(record.ProjectId, missing.Select(m => m.ItemId));
+                    Viewing = null;
+                    plugin.ShowShoppingPlan();
+                }
+            }
+
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                Widgets.Tooltip(canRetry
+                    ? "Opens the review for just these pieces, with fresh prices."
+                    : "This run's project no longer exists.");
+            }
+
+            using var table = ImRaii.Table("##report-missed", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
+            if (table)
+            {
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 2.2f);
+                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+                foreach (var item in missing)
+                {
+                    var lines = record.Lines.Where(l => item.ItemId != 0 ? l.ItemId == item.ItemId : l.ItemId == 0 && l.Name == item.Name).ToList();
+                    var wanted = lines.Max(l => l.Wanted);
+                    var last = lines.LastOrDefault(l => l.Bought < l.Wanted) ?? lines[^1];
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    ImGui.TextUnformatted(item.Name);
+                    ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
+                    ImGui.TextColored(Theme.Muted, $"{wanted - item.Quantity} of {wanted}");
+                    if (last.Reason is { Length: > 0 } reason)
+                    {
+                        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+                        ImGui.TextWrapped(reason);
+                        ImGui.PopStyleColor();
+                    }
+
+                    ImGui.TableNextColumn();
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(last.Where).X));
+                    ImGui.TextColored(Theme.Muted, last.Where);
+                }
+            }
+        }
+
+        // Bought.
+        var boughtLines = record.Lines.Where(l => l.Bought > 0).ToList();
+        if (boughtLines.Count > 0)
+        {
+            var pieces = boughtLines.Sum(l => l.Bought);
+            Widgets.Eyebrow($"Bought · {pieces} piece{(pieces == 1 ? string.Empty : "s")} · {record.Spent:N0} gil");
+            using var table = ImRaii.Table("##report-bought", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
+            if (table)
+            {
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.6f);
+                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+                ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("00,000,000").X);
+                foreach (var bought in boughtLines)
+                {
+                    ImGui.TableNextRow();
+                    ImGui.TableNextColumn();
+                    var mark = ImGui.GetCursorScreenPos();
+                    var colour = ImGui.GetColorU32(Theme.Entry);
+                    draw.AddLine(mark + new Vector2(line * 0.10f, line * 0.55f), mark + new Vector2(line * 0.35f, line * 0.80f), colour, 1.6f * scale);
+                    draw.AddLine(mark + new Vector2(line * 0.35f, line * 0.80f), mark + new Vector2(line * 0.80f, line * 0.25f), colour, 1.6f * scale);
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + line + (2 * scale));
+                    ImGui.TextUnformatted($"{bought.Name} ×{bought.Bought}");
+                    ImGui.TableNextColumn();
+                    ImGui.TextColored(Theme.Muted, bought.Where);
+                    ImGui.TableNextColumn();
+                    var figure = bought.Spent > 0 ? $"{bought.Spent:N0}" : "-";
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(figure).X));
+                    ImGui.TextUnformatted(figure);
+                }
+            }
+        }
+
+        if (record.HandedToRetainers > 0)
+        {
+            ImGui.TextColored(Theme.Muted, $"{record.HandedToRetainers} of these piece{(record.HandedToRetainers == 1 ? " is" : "s are")} with your retainers.");
+        }
+    }
+
+    /// <summary>
     /// A run that ended with a purchase in doubt, after a crash, a reload or Stop (Renomaly approved
     /// estatekeeper/run-doubt-concept.png with "Bought / Not bought", 2026-12-14): the question first, then what the
     /// run is known to have bought.
@@ -598,6 +896,11 @@ internal sealed class ShoppingWindow : Window
             ImGui.TextColored(Theme.Text, "Review shopping run");
         }
 
+        if (plugin.Planner.Retrying)
+        {
+            ImGui.TextColored(Theme.Muted, "Only the pieces the last run missed, at fresh prices.");
+        }
+
         ImGui.TextColored(Theme.Muted, "Nothing is bought until you confirm.");
         ImGuiHelpers.ScaledDummy(2f);
 
@@ -734,6 +1037,7 @@ internal sealed class ShoppingWindow : Window
         if (ImGui.Button("Back to planner"))
         {
             IsOpen = false;
+            plugin.Planner.ClearRetry();
             plugin.ShowMainWindow();
         }
 

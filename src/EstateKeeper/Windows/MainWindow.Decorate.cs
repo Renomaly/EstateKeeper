@@ -161,6 +161,17 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>Opens Decorate on a list's Shopping Planner; null is the unsorted wishlist.</summary>
+    internal void OpenShoppingPlanner(Guid? project)
+    {
+        OpenDecorate(project ?? UnsortedProject);
+        if (plugin.Configuration.DecorProjectView != 1)
+        {
+            plugin.Configuration.DecorProjectView = 1;
+            plugin.SaveConfiguration();
+        }
+    }
+
     private void OpenDecorate(Guid? project)
     {
         tab = (int)Core.Dashboard.MainTab.Decorate;
@@ -590,6 +601,7 @@ internal sealed partial class MainWindow
                     chosen?.SavingsItems ?? 0,
                     () => (items.Sum(i => Math.Min(plugin.Plans.Have(i), i.Quantity)), items.Sum(i => i.Quantity)));
                 plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, name, view.Preferences.KeepGil, about);
+                plugin.Planner.ClearRetry();
             });
         if (items.Count == 0)
         {

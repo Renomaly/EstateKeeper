@@ -82,6 +82,9 @@ public sealed class ShoppingRunRecord
     /// <summary>Gets or sets the worlds the run bought or tried to buy on, in order.</summary>
     public List<string> Worlds { get; set; } = [];
 
+    /// <summary>Gets or sets a value indicating whether the run ended with the trip home.</summary>
+    public bool ReturnedHome { get; set; }
+
     /// <summary>Gets or sets the pieces handed to retainers.</summary>
     public int HandedToRetainers { get; set; }
 
