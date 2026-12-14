@@ -24,6 +24,9 @@ internal sealed partial class MainWindow
     private int decorSection;
     private int? pendingDecorSection;
     private Guid decorProject = UnsortedProject;
+
+    /// <summary>Gets the project open in Decorate, or null for the unsorted wishlist.</summary>
+    internal Guid? OpenDecorProject => decorProject == UnsortedProject ? null : decorProject;
     private string decorSearch = string.Empty;
     private string ownedSearch = string.Empty;
     private bool decorAdding;
