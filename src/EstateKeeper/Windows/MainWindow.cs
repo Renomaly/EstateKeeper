@@ -91,8 +91,10 @@ internal sealed partial class MainWindow : Window
         var leadWidth = ImGui.CalcTextSize(name[..lead]).X;
         var pos = window.Pos;
         var width = window.Size.X;
-        var textLeft = pos.X + ((width - textWidth) / 2) + leadWidth;
-        var min = new Vector2(MathF.Round(textLeft - size - (4 * ImGuiHelpers.GlobalScale)), MathF.Round(pos.Y + ((height - size) / 2)));
+        // Placed relative to the window's own position, the same way ImGui places the title, so the logo moves with the
+        // title when the window is dragged instead of snapping a pixel either way (Renomaly saw it bounce, 2026-12-14).
+        var offset = new Vector2(((width - textWidth) / 2) + leadWidth - size - (4 * ImGuiHelpers.GlobalScale), (height - size) / 2);
+        var min = pos + offset;
         if (min.X < pos.X + height)
         {
             return;
