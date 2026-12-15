@@ -643,6 +643,10 @@ internal sealed partial class MainWindow
                     var declined = carry.Declined.Select(d => d.ItemId).ToHashSet();
                     runPlan = plan with
                     {
+                        Merchants = plan.Merchants with
+                        {
+                            Stops = [.. plan.Merchants.Stops.Select(s => s with { Items = [.. s.Items.Where(i => !declined.Contains(i.ItemId))] }).Where(s => s.Items.Count > 0)],
+                        },
                         Market = [.. plan.Market.Select(m => m with { Items = [.. m.Items.Where(i => !declined.Contains(i.ItemId))] }).Where(m => m.Items.Count > 0)],
                         MarketCost = Math.Max(0, plan.MarketCost - plan.Market.SelectMany(m => m.Items).Where(i => declined.Contains(i.ItemId)).Sum(i => i.TotalWithTax)),
                     };

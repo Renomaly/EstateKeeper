@@ -218,4 +218,28 @@ public class FallbackCeilingTests
         Assert.Equal(10_000, line.Planned);
         Assert.Contains("wasn't accepted", line.Reason);
     }
+
+    [Fact]
+    public void BalancedStillAddsAWorldWhenThePieceCanOnlyComeFromThere()
+    {
+        var (world, transfer) = new ShoppingPreferences { Strategy = RouteStrategy.Balanced }.DetourMustSave;
+
+        // Nothing on the route sells it: the thresholds weigh savings between worlds, they never forbid the only one.
+        var onlyNewWorld = Replanner.Decide([("A4", 5_000L)], ["A1"], 1, 1_000_000, "A1", ["A2"], Centre, _ => true, 6_250, world, transfer);
+        Assert.Equal(ReplanKind.NewWorld, onlyNewWorld.Kind);
+        var onlyTransfer = Replanner.Decide([("B1", 5_000L)], ["A1"], 1, 1_000_000, "A1", ["A2"], Centre, _ => true, 6_250, world, transfer);
+        Assert.Equal(ReplanKind.NewTransfer, onlyTransfer.Kind);
+
+        // The route's world has it but above the fallback ceiling: that isn't a usable source, so the new world is taken.
+        var routeTooDear = Replanner.Decide([("A4", 5_000L), ("A2", 9_000L)], ["A1"], 1, 1_000_000, "A1", ["A2"], Centre, _ => true, 6_250, world, transfer);
+        Assert.Equal("A4", routeTooDear.World);
+
+        // The route's world is over what the run may still spend: again the new world.
+        var routeOverBudget = Replanner.Decide([("A4", 5_000L), ("A2", 6_000L)], ["A1"], 1, 5_500, "A1", ["A2"], Centre, _ => true, 6_250, world, transfer);
+        Assert.Equal("A4", routeOverBudget.World);
+
+        // And when this board has nothing within reach, the board's decision is to move on, not to give up.
+        var board = MarketDecision.Decide([(1, 9_000L, MarketRun.WithTax(9_000))], 1, 5_000, 10, 0, 1_000_000, 1_000_000, 0, 0, 0, Replanner.Reach(6_250, onlyNewWorld, 1, world, transfer));
+        Assert.Equal(MarketAction.SkipItem, board.Action);
+    }
 }

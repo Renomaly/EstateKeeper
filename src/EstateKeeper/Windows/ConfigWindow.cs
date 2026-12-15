@@ -201,8 +201,8 @@ internal sealed partial class ConfigWindow : Window
 
         Widgets.Eyebrow("Every run, whichever strategy or area you pick");
         changed |= Switch("Return home when done", "Goes back to your home world after the last market board.", null, Config.ShoppingReturnHome, v => Config.ShoppingReturnHome = v);
-        changed |= Number("##decorate-tolerance", "Pay up to", "above the price a listing was planned at", "%", Config.ShoppingPriceCap, 0, 500, v => Config.ShoppingPriceCap = v,
-            "How far over the planned price the run may go, for one listing and for the whole run. 0 = only the planned prices.");
+        changed |= Number("##decorate-tolerance", "Pay up to", "above the price a listing was planned at · prices compared before tax", "%", Config.ShoppingPriceCap, 0, 500, v => Config.ShoppingPriceCap = v,
+            "How far over the planned price the run may go, for one listing and for the whole run. 0 = only the planned prices. Listing prices are compared before tax; the run's limit and what it spends include the 5% market tax.");
 
         // What another world may charge when a planned listing is gone (Renomaly approved
         // estatekeeper/continue-run-concept.png, 2026-12-15). The run reads both when it starts.
@@ -216,7 +216,7 @@ internal sealed partial class ConfigWindow : Window
             250);
         if (Config.ShoppingFallbackRule == 1)
         {
-            changed |= Number("##decorate-fallback-percent", "Another seller or world may cost up to", "above the price first planned, never above an earlier fallback", "%", Config.ShoppingFallbackPercent, 0, 500, v => Config.ShoppingFallbackPercent = v,
+            changed |= Number("##decorate-fallback-percent", "Another seller or world may cost up to", "above the price first planned, before tax · never above an earlier fallback", "%", Config.ShoppingFallbackPercent, 0, 500, v => Config.ShoppingFallbackPercent = v,
                 "Counted from the price the piece was first planned at, so several fallbacks can't raise it step by step. The run's total limit still applies.");
         }
 
