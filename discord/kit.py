@@ -101,14 +101,16 @@ CATEGORIES = [
          "topic": "Lottery cycles, results and good luck wishes."},
         {"name": "show-your-house", "type": "text", "access": "public",
          "topic": "Share your plot, your build and your new keys."},
+    ]},
+    {"name": "ESTATEKEEPER TESTING", "access": "testers", "channels": [
+        {"name": "testing-updates", "type": "text", "access": "testers-readonly",
+         "topic": "A daily summary of what's new in EstateKeeper testing builds. Caretaker posts here."},
         {"name": "testing-bug-reports", "type": "forum", "access": "testers",
          "tags": BUG_STATUS + CATEGORY_TAGS,
          "topic": "Bugs in testing builds, one per post. Pick the part of EstateKeeper it's about. "
                   "Include the testing version (from /xlplugins), what you did, what you expected, "
                   "what happened, and any red EstateKeeper lines from /xllog. The developer replies "
                   "here, and the status tag shows where it's up to."},
-        {"name": "testing-updates", "type": "text", "access": "testers-readonly",
-         "topic": "A daily summary of what's new in EstateKeeper testing builds. Caretaker posts here."},
         {"name": "testing-feedback", "type": "text", "access": "testers",
          "topic": "Feedback on EstateKeeper testing builds before they reach stable."},
     ]},
@@ -184,7 +186,7 @@ Your EstateKeeper version (shown in `/xlplugins`), whether you're on stable or t
 
 **Something else?**
 Make a post in #help."""),
-    ("ESTATEKEEPER", "testing-feedback", """# EstateKeeper testing feedback
+    ("ESTATEKEEPER TESTING", "testing-feedback", """# EstateKeeper testing feedback
 
 Thanks for testing! This channel is for feedback on EstateKeeper testing builds before they reach stable. Tell us your testing version (from /xlplugins), what you tried and how it went, good or bad. Proper bugs go in #testing-bug-reports so they don't get lost."""),
     ("RENOMALY PLUGINS", "announcements", """# The Renomaly Plugins Discord is open
