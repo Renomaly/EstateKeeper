@@ -213,7 +213,8 @@ internal sealed partial class ConfigWindow : Window
                 ImGui.AlignTextToFramePadding();
                 ImGui.TextColored(Theme.Faint, under);
             });
-            EndRow(null);
+
+            // CompactSetting draws the row's hairline itself.
             return edited;
         }
 
