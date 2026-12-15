@@ -55,6 +55,15 @@ public sealed record ShoppingPreferences
     /// <summary>Gets how old a world's market prices may be, in hours, before the planner ignores them.</summary>
     public double MaxPriceAgeHours { get; init; } = 24;
 
+    /// <summary>Gets what another world may charge when a planned listing is gone.</summary>
+    public FallbackRule Fallback { get; init; } = FallbackRule.Limited;
+
+    /// <summary>Gets how far above the price first planned a fallback world may go, in percent, under <see cref="FallbackRule.Limited"/>.</summary>
+    public int FallbackPercent { get; init; } = 25;
+
+    /// <summary>Gets the most one piece first planned at <paramref name="planned"/> may cost on a fallback world, before tax; null for no ceiling.</summary>
+    public long? FallbackCeilingFor(long planned) => FallbackCeiling.Of(planned, TolerancePercent, Fallback, FallbackPercent);
+
     /// <summary>Applies a project's changes on top of these defaults.</summary>
     /// <param name="overrides">The project's changes, or null.</param>
     /// <returns>The settings the project's runs use.</returns>
@@ -78,6 +87,8 @@ public sealed record ShoppingPreferences
             CountRetrieval = overrides.CountRetrieval ?? CountRetrieval,
             CountPlacedElsewhere = overrides.CountPlacedElsewhere ?? CountPlacedElsewhere,
             MaxPriceAgeHours = Math.Max(1, overrides.MaxPriceAgeHours ?? MaxPriceAgeHours),
+            Fallback = overrides.Fallback ?? Fallback,
+            FallbackPercent = Math.Clamp(overrides.FallbackPercent ?? FallbackPercent, 0, 500),
             ExcludedWorlds = ExcludedWorlds.Concat(overrides.ExcludedWorlds).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
         };
     }
@@ -119,6 +130,12 @@ public sealed class RunOverrides
     /// <summary>Gets or sets how old market prices may be, in hours, for this project's plans.</summary>
     public double? MaxPriceAgeHours { get; set; }
 
+    /// <summary>Gets or sets what another world may charge when a planned listing is gone.</summary>
+    public FallbackRule? Fallback { get; set; }
+
+    /// <summary>Gets or sets how far above the price first planned a fallback world may go, in percent.</summary>
+    public int? FallbackPercent { get; set; }
+
     /// <summary>Gets or sets worlds skipped for this project's runs, on top of the default list.</summary>
     public List<string> ExcludedWorlds { get; set; } = [];
 
@@ -138,7 +155,7 @@ public sealed class RunOverrides
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsEmpty => Strategy is null && Scope is null && WorldThreshold is null && TransferThreshold is null && TolerancePercent is null
         && KeepGil is null && MaxExcess is null && ReturnHome is null && CountRetrieval is null && CountPlacedElsewhere is null && MaxPriceAgeHours is null
-        && ExcludedWorlds.Count == 0 && SkippedItems.Count == 0 && NotCollected.Count == 0 && BuyInstead.Count == 0;
+        && Fallback is null && FallbackPercent is null && ExcludedWorlds.Count == 0 && SkippedItems.Count == 0 && NotCollected.Count == 0 && BuyInstead.Count == 0;
 }
 
 /// <summary>
@@ -150,8 +167,18 @@ public sealed class RunOverrides
 /// <param name="KeepGil">Gil the run always leaves.</param>
 public sealed record RunAuthorisation(long Estimate, int TolerancePercent, long KeepGil)
 {
-    /// <summary>Gets the most the run may spend: the estimate plus the tolerance.</summary>
-    public long Limit => SpendGuard.Limit(Math.Max(0, Estimate), Math.Max(0, TolerancePercent));
+    /// <summary>
+    /// Gets what an interrupted run left of its limit, when this run continues it (Renomaly approved
+    /// estatekeeper/continue-run-concept.png, 2026-12-15): the two runs together never spend more than the first
+    /// was allowed. Null for a run of its own.
+    /// </summary>
+    public long? Carried { get; init; }
+
+    /// <summary>Gets the most the run may spend: the estimate plus the tolerance, or what the run it continues left.</summary>
+    public long Limit => Carried is { } left ? Math.Max(0, left) : SpendGuard.Limit(Math.Max(0, Estimate), Math.Max(0, TolerancePercent));
+
+    /// <summary>Gets a value indicating whether what the first run left no longer covers this run's estimate.</summary>
+    public bool CarriedTooLittle => Carried is { } left && Estimate > left;
 
     /// <summary>Gets why the run can't start with this much gil, or null.</summary>
     public string? RefuseStart(long gil) => SpendGuard.RefuseStart(Estimate, gil, Math.Max(0, KeepGil));

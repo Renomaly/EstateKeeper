@@ -491,19 +491,76 @@ internal sealed class ShoppingWindow : Window
         // Headline, with Back to planner on its right.
         var headAt = ImGui.GetCursorScreenPos();
         var headWidth = ImGui.GetContentRegionAvail().X;
+        var headline = record.CutOff ? "Run interrupted"
+            : collectOnly ? (record.StoppedBecause is not null ? "Collecting stopped" : "Collecting finished")
+            : record.StoppedBecause is not null ? "Run stopped" : "Run finished";
+        float headlineWide;
         using (plugin.Fonts.Stat.Push())
         {
-            ImGui.TextColored(Theme.Text, record.CutOff ? "Run cut off"
-                : collectOnly ? (record.StoppedBecause is not null ? "Collecting stopped" : "Collecting finished")
-                : record.StoppedBecause is not null ? "Run stopped" : "Run finished");
+            ImGui.TextColored(Theme.Text, headline);
+            headlineWide = ImGui.CalcTextSize(headline).X;
         }
+
+        // "Continue run" (Renomaly approved estatekeeper/continue-run-concept.png, 2026-12-15): only on an
+        // interrupted run with pieces still to buy, no purchase in doubt, and not continued already.
+        var inDoubt = plugin.Store.Data.ActiveRun is { Blocked: true };
+        var canContinue = record.CutOff && missed > 0 && !inDoubt && record.ContinuedAt is null && projectExists && missing.Any(m => m.ItemId != 0);
 
         var minutes = Math.Max(1, (int)Math.Round(record.Elapsed.TotalMinutes));
         var about = new[] { record.Strategy, record.Scope, $"{minutes} minute{(minutes == 1 ? string.Empty : "s")}", When(record.Ended, capital: false) };
         ImGui.TextColored(Theme.Muted, string.Join(" · ", about.Where(a => a.Length > 0)));
+
+        // Why it was interrupted, when that is known (Renomaly, 2026-12-15).
+        if (record.CutOff)
+        {
+            var why = record.StoppedBecause is { Length: > 0 } reason && !reason.Contains("cut off", StringComparison.OrdinalIgnoreCase)
+                ? reason
+                : Core.Decorating.ShoppingHistory.UnknownInterruption;
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+            ImGui.TextWrapped(why == Core.Decorating.ShoppingHistory.UnknownInterruption
+                ? "The reason wasn't recorded, which usually means a crash or a lost connection."
+                : $"Interrupted because {why}.");
+            ImGui.PopStyleColor();
+            if (record.ContinuedAt is { } continuedAt)
+            {
+                ImGui.TextColored(Theme.Muted, $"Continued {When(continuedAt, capital: false)}.");
+            }
+        }
+
         var afterHead = ImGui.GetCursorScreenPos();
         var backWidth = ImGui.CalcTextSize("Back to planner").X + (style.FramePadding.X * 2);
-        ImGui.SetCursorScreenPos(new Vector2(headAt.X + headWidth - backWidth, headAt.Y + (2 * scale)));
+        var continueWidth = canContinue ? ImGui.CalcTextSize("Continue run").X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0;
+        if (headlineWide + (12 * scale) + backWidth + continueWidth > headWidth)
+        {
+            // A narrow window: the buttons go on a row of their own under the headline.
+            ImGui.SetCursorScreenPos(afterHead);
+            ImGui.Dummy(Vector2.Zero);
+            Widgets.SameLineRight(backWidth + continueWidth);
+            afterHead.Y += ImGui.GetFrameHeight() + style.ItemSpacing.Y;
+        }
+        else
+        {
+            ImGui.SetCursorScreenPos(new Vector2(headAt.X + headWidth - backWidth - continueWidth, headAt.Y + (2 * scale)));
+        }
+
+        if (canContinue)
+        {
+            if (Widgets.PrimaryButton("Continue run"))
+            {
+                plugin.OpenShoppingPlanner(record.ProjectId);
+                if (record.Projects.Count > 1)
+                {
+                    plugin.Planner.SetExtras(record.ProjectId, record.Projects.Where(p => p.ProjectId != record.ProjectId).Select(p => p.ProjectId ?? Guid.Empty));
+                }
+
+                plugin.Planner.Continue(record);
+                Viewing = null;
+                plugin.ShowShoppingPlan();
+            }
+
+            ImGui.SameLine();
+        }
+
         if (ImGui.Button("Back to planner"))
         {
             IsOpen = false;
@@ -539,10 +596,15 @@ internal sealed class ShoppingWindow : Window
             var saving = record.Savings;
             var tiles = new (string Figure, Vector4 Colour, string Line1, string Line2)[]
             {
-                (record.CutOff || wanted <= 0 ? $"{record.Bought}" : $"{record.Bought} of {wanted}", Theme.Text, "pieces bought", string.Empty),
+                // An interrupted run shows what it bought against what it planned, once the plan is known (Renomaly, 2026-12-15).
+                ((record.CutOff && record.PlannedPieces.Count == 0) || wanted <= 0 ? $"{record.Bought}" : $"{record.Bought} of {wanted}", Theme.Text, "pieces bought", string.Empty),
                 ($"{record.Spent:N0}", Theme.Text, record.Estimate > 0 ? $"of {record.Estimate:N0} est." : "gil spent", record.Limit is > 0 and < long.MaxValue ? $"limit {record.Limit:N0}" : string.Empty),
                 saving is { } saved
                     ? ($"{saved:N0}", Theme.Entry, "saved against home world", $"counted on {record.SavingsItems} of {record.Lines.Select(l => l.ItemId != 0 ? $"#{l.ItemId}" : l.Name).Distinct().Count()} items")
+                    : record.CutOff && record.Limit is > 0 and < long.MaxValue
+
+                        // No saving can be said for a run that didn't finish: what is left of its limit instead.
+                        ? ($"{record.LimitLeft:N0}", Theme.Text, "gil left", "of the limit")
                     : ("-", Theme.Muted, "Not enough", "price data"),
             };
             if (collectOnly)
@@ -630,9 +692,27 @@ internal sealed class ShoppingWindow : Window
             Progress(record.ProjectName, record.HaveBefore, record.HaveAfter, record.Needed);
         }
 
+        // What the bar's colours mean, written out rather than behind a hover (Renomaly, 2026-12-15).
+        if (!collectOnly && (record.Projects.Count > 1 ? record.Projects.Any(p => p.Needed > 0) : record.Needed > 0))
+        {
+            var at = ImGui.GetCursorScreenPos();
+            var box = line * 0.55f;
+            var x = at.X + (2 * scale);
+            foreach (var (colour, text) in new[] { (Theme.Accent, "owned before"), (Theme.Entry, "added by this run"), (Theme.Surface3, "still needed") })
+            {
+                var top = at.Y + ((line - box) / 2);
+                draw.AddRectFilled(new Vector2(x, top), new Vector2(x + box, top + box), ImGui.GetColorU32(colour), 2 * scale);
+                x += box + (5 * scale);
+                draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(Theme.Faint), text);
+                x += ImGui.CalcTextSize(text).X + (12 * scale);
+            }
+
+            ImGui.Dummy(new Vector2(x - at.X, line));
+        }
+
         // Visited: the stops in the order the run reached them, as chips that wrap.
         var visited = new List<string>();
-        foreach (var place in record.Lines.Select(l => l.Where).Concat(record.Worlds))
+        foreach (var place in record.Lines.Where(l => !record.CutOff || l.Bought > 0).Select(l => l.Where).Concat(record.Worlds))
         {
             if (place.Length > 0 && !visited.Contains(place, StringComparer.OrdinalIgnoreCase))
             {
@@ -725,37 +805,49 @@ internal sealed class ShoppingWindow : Window
             var wide = ImGui.GetContentRegionAvail().X;
             var retryWidth = ImGui.CalcTextSize("Retry remaining").X + (style.FramePadding.X * 2);
             var rowHigh = ImGui.GetFrameHeight();
-            draw.AddText(new Vector2(at.X, at.Y + ((rowHigh - line) / 2)), ImGui.GetColorU32(Theme.Faint), $"NOT BOUGHT · {missed} PIECE{(missed == 1 ? string.Empty : "S")}");
+            draw.AddText(new Vector2(at.X, at.Y + ((rowHigh - line) / 2)), ImGui.GetColorU32(Theme.Faint), $"{(record.CutOff ? "STILL TO BUY" : "NOT BOUGHT")} · {missed} PIECE{(missed == 1 ? string.Empty : "S")}");
             ImGui.SetCursorScreenPos(new Vector2(at.X + wide - retryWidth, at.Y));
             var canRetry = projectExists && missing.Any(m => m.ItemId != 0);
-            using (ImRaii.Disabled(!canRetry))
+            if (record.CutOff)
             {
-                if (Widgets.PrimaryButton("Retry remaining"))
+                // An interrupted run is carried on with "Continue run" at the top.
+                ImGui.Dummy(new Vector2(retryWidth, rowHigh));
+            }
+            else
+            {
+                using (ImRaii.Disabled(!canRetry))
                 {
-                    plugin.OpenShoppingPlanner(record.ProjectId);
-                    if (record.Projects.Count > 1)
+                    if (Widgets.PrimaryButton("Retry remaining"))
                     {
-                        plugin.Planner.SetExtras(record.ProjectId, record.Projects.Where(p => p.ProjectId != record.ProjectId).Select(p => p.ProjectId ?? Guid.Empty));
-                    }
+                        plugin.OpenShoppingPlanner(record.ProjectId);
+                        if (record.Projects.Count > 1)
+                        {
+                            plugin.Planner.SetExtras(record.ProjectId, record.Projects.Where(p => p.ProjectId != record.ProjectId).Select(p => p.ProjectId ?? Guid.Empty));
+                        }
 
-                    plugin.Planner.Retry(record.ProjectId, missing.Select(m => m.ItemId));
-                    Viewing = null;
-                    plugin.ShowShoppingPlan();
+                        plugin.Planner.Retry(record.ProjectId, missing.Select(m => m.ItemId));
+                        Viewing = null;
+                        plugin.ShowShoppingPlan();
+                    }
+                }
+
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                {
+                    Widgets.Tooltip(canRetry
+                        ? "Opens the review for just these pieces, with fresh prices."
+                        : "This run's project no longer exists.");
                 }
             }
 
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            {
-                Widgets.Tooltip(canRetry
-                    ? "Opens the review for just these pieces, with fresh prices."
-                    : "This run's project no longer exists.");
-            }
+            string WhereOf(Core.Decorating.RunRecordLine l) => !record.CutOff || l.Bought > 0 || l.Where.Length == 0 ? l.Where
+                : l.Where.Split(", ").All(w => plugin.Worlds.DataCenterOf(w) is { Length: > 0 }) ? $"was planned on {l.Where}"
+                : $"was planned at {l.Where}";
 
             using var table = ImRaii.Table("##report-missed", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
             if (table)
             {
                 // The reason under a name can be long, so the world takes only the room it needs.
-                var whereWide = record.Lines.Where(l => l.Bought < l.Wanted).Select(l => ImGui.CalcTextSize(l.Where).X).DefaultIfEmpty(0).Max();
+                var whereWide = record.Lines.Where(l => l.Bought < l.Wanted).Select(l => ImGui.CalcTextSize(WhereOf(l)).X).DefaultIfEmpty(0).Max();
                 ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
                 ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, whereWide);
                 foreach (var item in missing)
@@ -765,9 +857,13 @@ internal sealed class ShoppingWindow : Window
                     var last = lines.LastOrDefault(l => l.Bought < l.Wanted) ?? lines[^1];
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(item.Name);
-                    ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
-                    ImGui.TextColored(Theme.Muted, $"{wanted - item.Quantity} of {wanted}");
+                    ImGui.TextUnformatted(record.CutOff ? $"{item.Name} ×{item.Quantity}" : item.Name);
+                    if (!record.CutOff || wanted > item.Quantity)
+                    {
+                        ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
+                        ImGui.TextColored(Theme.Muted, record.CutOff ? $"bought {wanted - item.Quantity} of {wanted}" : $"{wanted - item.Quantity} of {wanted}");
+                    }
+
                     if (last.Reason is { Length: > 0 } reason)
                     {
                         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
@@ -776,8 +872,8 @@ internal sealed class ShoppingWindow : Window
                     }
 
                     ImGui.TableNextColumn();
-                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(last.Where).X));
-                    ImGui.TextColored(Theme.Muted, last.Where);
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(WhereOf(last)).X));
+                    ImGui.TextColored(Theme.Muted, WhereOf(last));
                 }
             }
         }
@@ -833,7 +929,7 @@ internal sealed class ShoppingWindow : Window
         var spent = done.Sum(e => e.Paid);
         using (plugin.Fonts.Stat.Push())
         {
-            ImGui.TextColored(Theme.Text, "Your last run was cut off");
+            ImGui.TextColored(Theme.Text, "Your last run was interrupted");
         }
 
         ImGui.TextColored(Theme.Muted, $"{pieces} piece{(pieces == 1 ? string.Empty : "s")} bought · {spent:N0} gil spent");
@@ -986,13 +1082,20 @@ internal sealed class ShoppingWindow : Window
         var view = preview.View;
         var prefs = view.Preferences;
         var style = ImGui.GetStyle();
-        var auth = ShoppingPlanner.Authorise(view);
+        var auth = plugin.Planner.Authorise(view);
         using (plugin.Fonts.Stat.Push())
         {
             ImGui.TextColored(Theme.Text, "Review shopping run");
         }
 
-        if (plugin.Planner.Retrying)
+        var continuing = plugin.Planner.Continuing;
+        if (continuing is not null)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+            ImGui.TextWrapped($"Continuing the run that was interrupted {When(continuing.Ended, capital: false)}. Only what it didn't buy, at fresh prices.");
+            ImGui.PopStyleColor();
+        }
+        else if (plugin.Planner.Retrying)
         {
             ImGui.TextColored(Theme.Muted, "Only the pieces the last run missed, at fresh prices.");
         }
@@ -1076,7 +1179,15 @@ internal sealed class ShoppingWindow : Window
                 Row("Route", route.Count > 0 ? string.Join(" · ", route) : "Nothing to buy");
                 Row("Estimated total", $"{auth.Estimate:N0} gil");
                 Row("Price tolerance", $"+{prefs.TolerancePercent}%");
-                Row("Most this run may spend", $"{auth.Limit:N0} gil", strong: true);
+                if (continuing is not null)
+                {
+                    Row("Spending limit", $"{auth.Limit:N0} gil · what was left of the first run's {continuing.FirstLimit:N0}", auth.CarriedTooLittle ? Theme.Danger : null, strong: true);
+                }
+                else
+                {
+                    Row("Most this run may spend", $"{auth.Limit:N0} gil", strong: true);
+                }
+
                 if (gil is { } owned)
                 {
                     Row("You have", $"{ShortGil(owned)} gil", refused is null ? null : Theme.Danger);
@@ -1113,6 +1224,11 @@ internal sealed class ShoppingWindow : Window
             ImGui.PopTextWrapPos();
             ImGui.SetCursorScreenPos(new System.Numerics.Vector2(min.X, max.Y));
             ImGuiHelpers.ScaledDummy(2f);
+        }
+
+        if (auth.CarriedTooLittle)
+        {
+            Box($"What the first run left of its limit, {auth.Limit:N0} gil, no longer covers these pieces at today's prices ({auth.Estimate:N0} gil). Go back to the planner and start a fresh run instead.", Theme.Danger);
         }
 
         if (refused is not null)
@@ -1174,7 +1290,7 @@ internal sealed class ShoppingWindow : Window
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(!confirmed || !preview.CanStart || refused is not null))
+        using (ImRaii.Disabled(!confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle))
         {
             if (Widgets.PrimaryButton("Start shopping run"))
             {
@@ -1186,6 +1302,7 @@ internal sealed class ShoppingWindow : Window
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             Widgets.Tooltip(refused is not null ? refused
+                : auth.CarriedTooLittle ? "The first run's remaining limit doesn't cover these pieces. Start a fresh run from the planner."
                 : !preview.CanStart ? "There's nothing to buy yet."
                 : !confirmed ? "Tick the box first."
                 : "Buys from merchants first, then travels to each world and buys from its market board. Stops on combat, low gil, a full inventory or Stop.");

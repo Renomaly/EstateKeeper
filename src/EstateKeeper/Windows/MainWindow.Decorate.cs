@@ -635,7 +635,12 @@ internal sealed partial class MainWindow
                     Lists = others.Count == 0 ? [] : [.. allLists.Select(l => new ShoppingRun.RunList(l.Project?.Id, l.Project?.Name ?? "Unsorted wishlist", () => CompletionOf(l.Items)))],
                     Shares = view.Shares,
                 };
-                plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, runName, view.Preferences.KeepGil, about, collectFirst ? collect : null);
+                plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, runName, view.Preferences.KeepGil, about, collectFirst ? collect : null, plugin.Planner.Continuing?.Left);
+                if (plugin.Shopping.Running)
+                {
+                    plugin.Planner.Continued();
+                }
+
                 plugin.Planner.ClearRetry();
             })
             {

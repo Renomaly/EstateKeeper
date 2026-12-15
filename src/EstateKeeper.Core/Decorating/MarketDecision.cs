@@ -37,6 +37,7 @@ public sealed record MarketDecision(MarketAction Action, int Index, long Price, 
     /// <param name="gil">Gil on hand.</param>
     /// <param name="keep">Gil to keep.</param>
     /// <param name="maxExcess">Most extra pieces a stack may bring, as the plan allowed.</param>
+    /// <param name="ceiling">The most one may cost before tax on a fallback world, counted from the price first planned; 0 for none.</param>
     /// <returns>The decision.</returns>
     public static MarketDecision Decide(
         IReadOnlyList<(int Quantity, long Unit, long Paid)> listings,
@@ -47,10 +48,17 @@ public sealed record MarketDecision(MarketAction Action, int Index, long Price, 
         long limit,
         long gil,
         long keep,
-        int maxExcess = 0)
+        int maxExcess = 0,
+        long ceiling = 0)
     {
         // Universalis prices (and so the cap) are before tax; listings are compared before tax too, then paid with tax.
         var cap = MarketRun.Cap(planned, tolerancePercent);
+        var capped = ceiling > 0 && ceiling < cap;
+        if (capped)
+        {
+            cap = ceiling;
+        }
+
         // The same selection the planner made its estimate with (follow-up review, 2026-12-15): a combination of
         // whole stacks, not the single cheapest listing, so the run doesn't pass over a stack the plan counted on.
         var within = Enumerable.Range(0, listings.Count).Where(i => listings[i].Quantity > 0 && listings[i].Unit > 0 && listings[i].Unit <= cap).ToList();
@@ -64,6 +72,7 @@ public sealed record MarketDecision(MarketAction Action, int Index, long Price, 
             var anyCheap = listings.Any(o => o.Quantity > 0 && o.Unit <= cap);
             return new MarketDecision(MarketAction.SkipItem, -1, 0, anyCheap
                 ? $"only stacks bigger than the {left} still needed at up to {MarketRun.WithTax(cap):N0} with tax"
+                : capped ? $"every listing was above {MarketRun.WithTax(cap):N0} gil with tax, the most another world may charge for it"
                 : $"every listing was above {MarketRun.WithTax(cap):N0} gil with tax ({tolerancePercent}% over {MarketRun.WithTax(planned):N0})");
         }
 

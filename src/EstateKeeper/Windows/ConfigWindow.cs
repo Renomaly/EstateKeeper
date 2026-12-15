@@ -164,10 +164,10 @@ internal sealed partial class ConfigWindow : Window
         }
 
         // Dropdowns, not a row of buttons: the highlighted button read as a tab that owned the rows below it (Renomaly, 2026-12-14).
-        bool Choice(string id, string label, string[] labels, int value, Action<int> set)
+        bool Choice(string id, string label, string[] labels, int value, Action<int> set, string? under = null, float wide = 190)
         {
             Label(label);
-            var width = 190 * scale;
+            var width = wide * scale;
             Widgets.SameLineRight(width + right);
             ImGui.SetNextItemWidth(width);
             var picked = Math.Clamp(value, 0, labels.Length - 1);
@@ -187,7 +187,7 @@ internal sealed partial class ConfigWindow : Window
                 }
             }
 
-            EndRow(null);
+            EndRow(under);
             return edited;
         }
 
@@ -203,6 +203,23 @@ internal sealed partial class ConfigWindow : Window
         changed |= Switch("Return home when done", "Goes back to your home world after the last market board.", null, Config.ShoppingReturnHome, v => Config.ShoppingReturnHome = v);
         changed |= Number("##decorate-tolerance", "Pay up to", "above the price a listing was planned at", "%", Config.ShoppingPriceCap, 0, 500, v => Config.ShoppingPriceCap = v,
             "How far over the planned price the run may go, for one listing and for the whole run. 0 = only the planned prices.");
+
+        // What another world may charge when a planned listing is gone (Renomaly approved
+        // estatekeeper/continue-run-concept.png, 2026-12-15). The run reads both when it starts.
+        changed |= Choice(
+            "##decorate-fallback",
+            "When a planned listing is gone",
+            ["Keep the planned price ceiling", "Allow a limited increase (default)", "Allow any price within the run's limit"],
+            Config.ShoppingFallbackRule,
+            v => Config.ShoppingFallbackRule = v,
+            "what another world may charge for the same piece",
+            250);
+        if (Config.ShoppingFallbackRule == 1)
+        {
+            changed |= Number("##decorate-fallback-percent", "Another world may cost up to", "above the price first planned, never above an earlier fallback", "%", Config.ShoppingFallbackPercent, 0, 500, v => Config.ShoppingFallbackPercent = v,
+                "Counted from the price the piece was first planned at, so several fallbacks can't raise it step by step. The run's total limit still applies.");
+        }
+
         {
             // The age limit for market prices (Renomaly approved estatekeeper/old-prices-concept.png, 2026-12-15). It
             // replaces the "Don't plan with prices older than" number that sat under Prices.

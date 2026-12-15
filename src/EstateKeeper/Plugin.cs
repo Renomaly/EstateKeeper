@@ -408,7 +408,7 @@ public sealed class Plugin : IDalamudPlugin
         placards.Dispose();
         live.Dispose();
         prices.Dispose();
-        shopping?.Unload();
+        shopping?.Unload("the plugin was switched off or reloaded, or the game was closed");
         shopping?.Dispose();
         Framework.Update -= OnFrameworkUpdate;
         ClientState.Logout -= OnLogout;
@@ -901,7 +901,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnLogout(int type, int code)
     {
-        shopping?.Unload();
+        shopping?.Unload("you logged out");
         lastObservedContentId = 0;
         estates.Reset();
     }

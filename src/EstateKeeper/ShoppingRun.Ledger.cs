@@ -228,19 +228,19 @@ internal sealed unsafe partial class ShoppingRun
             LastRecord = ShoppingHistory.CutOff(book);
             ShoppingHistory.Add(plugin.Store.Data.ShoppingHistory, LastRecord);
             SaveLedger();
-            Status = "The run was cut off by a reload, a crash or a logout. This is what it had bought. Start it again from the Shopping Planner for the rest.";
+            Status = "The run was interrupted. This is what it had bought. Continue run buys the rest.";
         }
 
-        Plugin.Log.Information($"{Tag} ledger: recovered a run that was cut off; {changed} in flight, {settled} confirmed from the bags, {open} uncertain");
+        Plugin.Log.Information($"{Tag} ledger: recovered a run that was interrupted; {changed} in flight, {settled} confirmed from the bags, {open} uncertain");
         if (open > 0)
         {
             Plugin.ChatGui.PrintError(
-                $"Your shopping run was cut off while {open} purchase{(open == 1 ? " was" : "s were")} being made. Open the shopping run window (/estate shop) and answer whether {(open == 1 ? "it was" : "they were")} bought. Nothing more is bought until then.",
+                $"Your shopping run was interrupted while {open} purchase{(open == 1 ? " was" : "s were")} being made. Open the shopping run window (/estate shop) and answer whether {(open == 1 ? "it was" : "they were")} bought. Nothing more is bought until then.",
                 "EstateKeeper");
         }
         else if (cutOff)
         {
-            Plugin.ChatGui.Print($"Your last shopping run was cut off after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); start the run again from the Shopping Planner to buy what is still missing.", "EstateKeeper");
+            Plugin.ChatGui.Print($"Your last shopping run was interrupted after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); Continue run there buys what is still missing.", "EstateKeeper");
         }
     }
 
@@ -248,12 +248,18 @@ internal sealed unsafe partial class ShoppingRun
     /// The plugin is unloading or the character is logging out mid-run (Renomaly's reload test, 2026-12-14): stop
     /// moving, keep the ledger open so the next login treats the run as cut off, and don't report it as finished.
     /// </summary>
-    public void Unload()
+    /// <param name="why">What interrupted the run, in words for its report.</param>
+    public void Unload(string why)
     {
         recovered = false;
         if (!Running)
         {
             return;
+        }
+
+        if (ledger is { Interruption: null })
+        {
+            ledger.Interruption = why;
         }
 
         StopWalking();
@@ -262,7 +268,7 @@ internal sealed unsafe partial class ShoppingRun
             LifestreamTravel.Abort();
         }
 
-        Plugin.Log.Information($"{Tag} cut off by a reload or logout; the ledger stays open");
+        Plugin.Log.Information($"{Tag} interrupted ({why}); the ledger stays open");
         if (ledger is not null && pending is { State: PurchaseState.Planned } planned)
         {
             ledger.Drop(planned);
@@ -298,6 +304,13 @@ internal sealed unsafe partial class ShoppingRun
             TolerancePercent = capPercent,
             Needed = haveBefore?.Needed ?? 0,
             HaveBefore = haveBefore?.Have ?? 0,
+
+            // The plan as it stood at the start, so an interrupted run knows what is still to buy.
+            PlannedLines =
+            [
+                .. route.Stops.SelectMany(st => st.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = st.Vendor.Vendor.Name })),
+                .. market.SelectMany(m => m.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = m.World })),
+            ],
         };
         if (context is { Lists.Count: > 1 } several && listsBefore.Count == several.Lists.Count)
         {
