@@ -300,7 +300,7 @@ public sealed class Plugin : IDalamudPlugin
     /// Gets what a wishlist item still costs, from its acquisition plan, so goal budgets, Decorate and the shopping card
     /// show the same figure.
     /// </summary>
-    internal long WishCost(Core.Money.WishlistItem item) => Plans.Cost(item);
+    internal long WishCost(Core.Money.WishlistItem item) => Plans.CostAlone(item);
 
     /// <summary>Gets the automatic shopping run, set up the first time it's needed.</summary>
     internal ShoppingRun Shopping => shopping ??= CreateShopping();
