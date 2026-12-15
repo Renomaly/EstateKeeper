@@ -95,6 +95,8 @@ internal sealed unsafe partial class ShoppingRun
             Estimate = ledger.Estimate,
             Limit = ledger.Limit,
             OriginalLimit = ledger.OriginalLimit,
+            SpentBefore = ledger.SpentBefore,
+            LimitRaised = ledger.LimitRaised,
             Spent = ledger.Entries.Where(e => e.State == PurchaseState.Confirmed).Sum(e => e.Paid),
             PlannedSavings = context?.Savings,
             SavingsItems = context?.SavingsItems ?? 0,
@@ -302,6 +304,8 @@ internal sealed unsafe partial class ShoppingRun
             Estimate = estimate,
             Limit = spendLimit,
             OriginalLimit = originalLimit,
+            SpentBefore = spentBefore,
+            LimitRaised = limitRaised,
             KeepGil = keepGil,
             TolerancePercent = capPercent,
             Needed = haveBefore?.Needed ?? 0,
@@ -312,6 +316,7 @@ internal sealed unsafe partial class ShoppingRun
             [
                 .. route.Stops.SelectMany(st => st.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = st.Vendor.Vendor.Name, Price = i.UnitPrice })),
                 .. market.SelectMany(m => m.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = m.World, Price = i.FirstPlanned })),
+                .. leftOut.Select(p => new LedgerPlanLine { ItemId = p.ItemId, Name = p.Name, Quantity = p.Quantity, Where = p.Where, Price = p.First, LeftOut = p.Reason }),
             ],
         };
         if (context is { Lists.Count: > 1 } several && listsBefore.Count == several.Lists.Count)

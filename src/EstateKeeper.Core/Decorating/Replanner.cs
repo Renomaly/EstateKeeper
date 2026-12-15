@@ -43,6 +43,8 @@ public static class Replanner
     /// <param name="dataCentreOf">A world's data centre.</param>
     /// <param name="reachable">Whether a world can be travelled to.</param>
     /// <param name="ceiling">The most one piece may cost on another world, before tax; null when only <paramref name="room"/> limits it.</param>
+    /// <param name="worldMustSave">What a world that isn't on the route must save, tax included, over one that needs less travel (the strategy's threshold).</param>
+    /// <param name="transferMustSave">The same for a world on a data centre the run wasn't going to.</param>
     /// <returns>The choice; <see cref="ReplanKind.None"/> when nothing fits.</returns>
     public static ReplanChoice Decide(
         IReadOnlyList<(string World, long Price)> options,
@@ -53,7 +55,9 @@ public static class Replanner
         IReadOnlyCollection<string> ahead,
         Func<string, string> dataCentreOf,
         Func<string, bool> reachable,
-        long? ceiling = null)
+        long? ceiling = null,
+        long worldMustSave = 0,
+        long transferMustSave = 0)
     {
         var none = new ReplanChoice(ReplanKind.None, string.Empty, 0, 0, null);
         if (outstanding <= 0 || tried.Count >= MaxWorldsPerItem)
@@ -89,12 +93,68 @@ public static class Replanner
             return none with { Note = $"the next cheapest world, {over.World} at {MarketRun.WithTax(over.Price):N0} with tax, would take the run over what it may still spend ({Math.Max(0, room):N0} gil)" };
         }
 
-        var pick = fits[0];
-        var onRoute = Same(pick.World, currentWorld) || ahead.Any(w => Same(w, pick.World));
         var centres = ahead.Append(currentWorld).Where(w => w.Length > 0).Select(dataCentreOf).ToList();
-        var kind = onRoute ? ReplanKind.CarryOn
-            : centres.Any(c => Same(c, dataCentreOf(pick.World))) ? ReplanKind.NewWorld
+        ReplanKind KindOf((string World, long Price) o) =>
+            Same(o.World, currentWorld) || ahead.Any(w => Same(w, o.World)) ? ReplanKind.CarryOn
+            : centres.Any(c => Same(c, dataCentreOf(o.World))) ? ReplanKind.NewWorld
             : ReplanKind.NewTransfer;
-        return new ReplanChoice(kind, pick.World, pick.Price, Cost(pick), null);
+
+        // The cheapest world, unless one that needs less travel costs less than the strategy's threshold more:
+        // a fallback follows the same travel rules as the plan did (Renomaly, 2026-12-15).
+        var pick = fits[0];
+        foreach (var calmer in new[] { ReplanKind.NewWorld, ReplanKind.CarryOn })
+        {
+            var kindNow = KindOf(pick);
+            if (kindNow <= calmer)
+            {
+                continue;
+            }
+
+            var mustSave = kindNow == ReplanKind.NewTransfer ? transferMustSave : worldMustSave;
+            var other = fits.Where(o => KindOf(o) == calmer).Cast<(string World, long Price)?>().FirstOrDefault();
+            if (other is { } near && mustSave > 0 && Cost(near) - Cost(pick) < mustSave)
+            {
+                pick = near;
+            }
+        }
+
+        return new ReplanChoice(KindOf(pick), pick.World, pick.Price, Cost(pick), null);
+    }
+
+    /// <summary>
+    /// How dear another seller's listing on the board the run is at may be, before tax, when the planned listing is
+    /// gone: within the fallback ceiling, and not so far above the next world's price that going there would save
+    /// what the strategy asks of a new stop. A world already on the route costs no extra travel, so it only has to
+    /// be cheaper.
+    /// </summary>
+    /// <param name="ceiling">The fallback ceiling from the price first planned; null for none.</param>
+    /// <param name="next">Where the pieces would go otherwise.</param>
+    /// <param name="outstanding">Pieces still to buy.</param>
+    /// <param name="worldMustSave">What a new world must save, tax included.</param>
+    /// <param name="transferMustSave">What a new data centre transfer must save, tax included.</param>
+    /// <returns>The most one may cost on this board.</returns>
+    public static long Reach(long? ceiling, ReplanChoice next, int outstanding, long worldMustSave, long transferMustSave)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        var most = ceiling ?? long.MaxValue;
+        if (next.Kind == ReplanKind.None)
+        {
+            return most;
+        }
+
+        var mustSave = next.Kind switch
+        {
+            ReplanKind.CarryOn => 0,
+            ReplanKind.NewWorld => Math.Max(0, worldMustSave),
+            _ => Math.Max(0, transferMustSave),
+        };
+        if (mustSave >= long.MaxValue / 4)
+        {
+            return most;
+        }
+
+        // Staying is allowed while the other world would save less than the threshold on all the pieces, with tax.
+        var extra = mustSave <= 0 ? 0 : (long)((mustSave - 1) / 1.05 / Math.Max(1, outstanding));
+        return Math.Min(most, next.UnitPrice + extra);
     }
 }

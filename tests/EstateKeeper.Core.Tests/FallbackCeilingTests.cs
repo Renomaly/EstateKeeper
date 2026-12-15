@@ -148,4 +148,74 @@ public class FallbackCeilingTests
         Assert.Equal(429, enough.Limit);
         Assert.False(enough.IsRaised);
     }
+
+    [Fact]
+    public void AFallbackFollowsTheStrategysTravelRules()
+    {
+        // A2 is on the route at 1,000; A4 would be a new world at 990; B1 a new data centre at 900. One piece.
+        var options = new[] { ("B1", 900L), ("A4", 990L), ("A2", 1_000L) };
+        ReplanChoice Pick(long world, long transfer) =>
+            Replanner.Decide(options, ["A1"], 1, 1_000_000, "A1", ["A2"], Centre, _ => true, null, world, transfer);
+
+        // Maximum Savings takes the cheapest. Balanced doesn't travel for 105 gil. Fastest never adds a stop.
+        Assert.Equal("B1", Pick(0, 0).World);
+        Assert.Equal("A2", Pick(20_000, 100_000).World);
+        Assert.Equal("A2", Pick(long.MaxValue, long.MaxValue).World);
+
+        // Balanced still travels when the saving is worth it: 100 pieces save 10,500 on a new world, threshold 5,000.
+        var many = Replanner.Decide([("A4", 900L), ("A2", 1_000L)], ["A1"], 100, 10_000_000, "A1", ["A2"], Centre, _ => true, null, 5_000, 100_000);
+        Assert.Equal("A4", many.World);
+
+        // With nothing on the route, the piece still has to come from somewhere.
+        Assert.Equal("A4", Replanner.Decide([("A4", 990L)], ["A1"], 1, 1_000_000, "A1", [], Centre, _ => true, null, long.MaxValue, long.MaxValue).World);
+    }
+
+    [Fact]
+    public void AnotherSellerHereBeatsAStopThatSavesTooLittle()
+    {
+        var newWorld = new ReplanChoice(ReplanKind.NewWorld, "A4", 10_000, 10_500, null);
+        var onRoute = newWorld with { Kind = ReplanKind.CarryOn };
+
+        // Maximum Savings: only when this board isn't dearer. A world on the route is the same for every strategy.
+        Assert.Equal(10_000, Replanner.Reach(12_500, newWorld, 1, 0, 0));
+        Assert.Equal(10_000, Replanner.Reach(12_500, onRoute, 1, 20_000, 100_000));
+
+        // Balanced: staying is fine while the new world would save under 20,000, but never above the ceiling.
+        Assert.Equal(12_500, Replanner.Reach(12_500, newWorld, 1, 20_000, 100_000));
+        Assert.True(Replanner.Reach(null, newWorld, 10, 20_000, 100_000) is > 11_800 and < 12_000);
+
+        // Fastest stays up to the ceiling; with nowhere else to go the ceiling is all there is.
+        Assert.Equal(12_500, Replanner.Reach(12_500, newWorld, 1, long.MaxValue, long.MaxValue));
+        Assert.Equal(12_500, Replanner.Reach(12_500, new ReplanChoice(ReplanKind.None, string.Empty, 0, 0, null), 1, 0, 0));
+        Assert.Equal((20_000, 100_000), new ShoppingPreferences().DetourMustSave);
+        Assert.Equal((0, 0), new ShoppingPreferences { Strategy = RouteStrategy.MaximumSavings }.DetourMustSave);
+    }
+
+    [Fact]
+    public void ARaisedLimitAndADeclinedPriceAreKeptForTheReport()
+    {
+        var at = new DateTimeOffset(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
+        var book = new RunLedger { Limit = 660, OriginalLimit = 1_397, SpentBefore = 968, LimitRaised = true, Started = at };
+        book.PlannedLines =
+        [
+            new LedgerPlanLine { ItemId = 1, Name = "Table", Quantity = 1, Where = "A2", Price = 300 },
+            new LedgerPlanLine { ItemId = 2, Name = "Stool", Quantity = 1, Where = "A3", Price = 10_000, LeftOut = "left out: today's price wasn't accepted" },
+        ];
+        var entry = book.Plan(1, "Table", "A2", true, 1, 315, at)!;
+        book.Send(entry, 0, 50_000, at);
+        book.Observe(entry, 1, 49_685, false, at);
+
+        var record = ShoppingHistory.CutOff(book);
+        Assert.Equal(1_397, record.FirstLimit);
+        Assert.Equal(660, record.Limit);
+        Assert.True(record.LimitRaised);
+        Assert.Equal(968 + 315, record.SpentInAll);
+
+        // The declined piece is still listed, with why, and still carries its first price, not today's.
+        var declined = Assert.Single(record.Unresolved());
+        Assert.Equal(2u, declined.ItemId);
+        var line = record.Lines.Single(l => l.ItemId == 2);
+        Assert.Equal(10_000, line.Planned);
+        Assert.Contains("wasn't accepted", line.Reason);
+    }
 }

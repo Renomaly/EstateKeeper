@@ -104,6 +104,12 @@ public sealed class LedgerPlanLine
     /// price). A continued run hands the first run's price on, so ceilings never climb from run to run.
     /// </summary>
     public long Price { get; set; }
+
+    /// <summary>
+    /// Gets or sets why the run left the piece out from the start (the player declined a price above its ceiling in
+    /// the review of a continued run); null when the run set out to buy it.
+    /// </summary>
+    public string? LeftOut { get; set; }
 }
 
 /// <summary>
@@ -169,10 +175,16 @@ public sealed class RunLedger
     public List<LedgerPlanLine> PlannedLines { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the limit the player first agreed to, when this run continues an interrupted one on what that
-    /// run left; 0 when the run's own limit is the one agreed to.
+    /// Gets or sets the limit the player first agreed to, when this run continues an interrupted one; 0 when the
+    /// run isn't a continuation. Kept through every continued run, also when a later limit was raised.
     /// </summary>
     public long OriginalLimit { get; set; }
+
+    /// <summary>Gets or sets what the runs this one continues had spent, for the report.</summary>
+    public long SpentBefore { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the player raised this continued run's limit in its review.</summary>
+    public bool LimitRaised { get; set; }
 
     /// <summary>
     /// Gets or sets why the run was interrupted, when the plugin saw it coming (a reload, a logout); null when it

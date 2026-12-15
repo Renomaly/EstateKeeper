@@ -60,6 +60,9 @@ internal sealed unsafe partial class ShoppingRun
     private int maxExcess;
     private ShoppingPreferences runPrefs = new();
     private long originalLimit;
+    private long spentBefore;
+    private bool limitRaised;
+    private IReadOnlyList<ShoppingPlanner.LeftOut> leftOut = [];
     private long spendLimit = long.MaxValue;
     private long keepGil;
     private bool returnHome = true;
@@ -613,6 +616,9 @@ internal sealed unsafe partial class ShoppingRun
         // Its price ceilings count from the prices first authorised, so they can't climb from run to run.
         spendLimit = carry is not null ? Math.Max(0, carry.Limit) : SpendGuard.Limit(cheapest, cap);
         originalLimit = carry?.FirstLimit ?? 0;
+        spentBefore = carry?.SpentBefore ?? 0;
+        limitRaised = carry?.Raised ?? false;
+        leftOut = carry?.Declined ?? [];
         if (carry?.FirstPrices is { Count: > 0 } firstPrices)
         {
             market = [.. market.Select(m => m with
@@ -649,6 +655,13 @@ internal sealed unsafe partial class ShoppingRun
         foreach (var need in planned.Market.SelectMany(m => m.Items))
         {
             itemIds[need.Name] = need.ItemId;
+        }
+
+        // Pieces the player declined in the review are in the report from the start, with why.
+        foreach (var piece in leftOut)
+        {
+            itemIds[piece.Name] = piece.ItemId;
+            results.Add(new ShoppingResult(piece.Name, piece.Quantity, 0, 0, piece.Where, piece.Reason));
         }
 
         haveBefore = about?.Completion?.Invoke();
@@ -2108,6 +2121,7 @@ internal sealed unsafe partial class ShoppingRun
 
         var room = ledger?.Remaining ?? (spendLimit - SpentSoFar(spentOfItem));
         var ahead = market.Skip(marketIndex + 1).Select(m => m.World).ToList();
+        var (worldMustSave, transferMustSave) = runPrefs.DetourMustSave;
         return Replanner.Decide(
             [.. options.Select(o => (o.World, o.Price))],
             Tried(need.ItemId),
@@ -2117,7 +2131,9 @@ internal sealed unsafe partial class ShoppingRun
             ahead,
             w => plugin.Worlds.DataCenterOf(w),
             _ => CanChangeWorld,
-            runPrefs.FallbackCeilingFor(need.FirstPlanned));
+            runPrefs.FallbackCeilingFor(need.FirstPlanned),
+            worldMustSave,
+            transferMustSave);
     }
 
     /// <summary>Whether a new stop on a data centre the run visits anyway also needs the player's OK. A new transfer always does.</summary>
@@ -2234,11 +2250,10 @@ internal sealed unsafe partial class ShoppingRun
         var inventory = InventoryManager.Instance();
 
         // Another seller's dearer listing on this board is a fallback like another world is: the same ceiling from
-        // the price first planned, and never dearer than the next world would be (Renomaly, 2026-12-15).
+        // the price first planned, and not so much dearer than the next world that the strategy would travel for it
+        // (Renomaly, 2026-12-15).
         var elsewhere = NextWorld(need, left);
-        var reach = Math.Min(
-            runPrefs.FallbackCeilingFor(need.FirstPlanned) ?? long.MaxValue,
-            elsewhere.Kind == ReplanKind.None ? long.MaxValue : elsewhere.UnitPrice);
+        var reach = Replanner.Reach(runPrefs.FallbackCeilingFor(need.FirstPlanned), elsewhere, left, runPrefs.DetourMustSave.World, runPrefs.DetourMustSave.Transfer);
         var decision = MarketDecision.Decide(options, left, need.Price, capPercent, SpentSoFar(spentOfItem), spendLimit, inventory->GetGil(), keepGil, maxExcess, need.Ceiling, reach);
         if (decision.Fallback && fallbackNoted.Add(need.ItemId))
         {
