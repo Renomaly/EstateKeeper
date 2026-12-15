@@ -383,6 +383,12 @@ internal sealed unsafe partial class ShoppingRun
     /// </summary>
     private string? Authorise(uint itemId, string name, string where, bool marketBoard, int quantity, long price)
     {
+        // The last check before a purchase is sent: a build without automatic shopping never buys.
+        if (Features.Shopping.Refuse(AutomatedAction.Purchase) is { } testingOnly)
+        {
+            return testingOnly;
+        }
+
         if (ledger is null)
         {
             return "the run has no ledger";
