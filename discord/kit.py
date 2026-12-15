@@ -107,6 +107,8 @@ CATEGORIES = [
                   "Include the testing version (from /xlplugins), what you did, what you expected, "
                   "what happened, and any red EstateKeeper lines from /xllog. The developer replies "
                   "here, and the status tag shows where it's up to."},
+        {"name": "testing-updates", "type": "text", "access": "testers-readonly",
+         "topic": "A daily summary of what's new in EstateKeeper testing builds. Caretaker posts here."},
         {"name": "testing-feedback", "type": "text", "access": "testers",
          "topic": "Feedback on EstateKeeper testing builds before they reach stable."},
     ]},

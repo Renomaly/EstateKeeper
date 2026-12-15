@@ -1,0 +1,41 @@
+name: Discord post
+
+# Caretaker posts one approved message: the stable release post in #announcements or the
+# daily testing digest in #testing-updates. Run by hand only.
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Channel'
+        required: true
+        type: choice
+        options: [testing-updates, announcements]
+      message:
+        description: 'Message (Discord markdown, up to 2000 characters)'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: discord
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Post
+        working-directory: discord
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          CHANNEL: ${{ inputs.channel }}
+          MESSAGE: ${{ inputs.message }}
+        run: python post.py
