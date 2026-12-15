@@ -1333,13 +1333,6 @@ internal sealed class ShoppingWindow : Window
             ImGui.PopStyleColor();
         }
 
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
-        ImGui.TextWrapped(ShoppingRun.CanWalk
-            ? "Automatic shopping uses Lifestream and vnavmesh to travel and buy for you. Third-party automation is used at your own risk."
-            : "Automatic shopping travels and buys for you. Third-party automation is used at your own risk.");
-        ImGui.PopStyleColor();
-        ImGuiHelpers.ScaledDummy(2f);
-
         // What the limit covers (follow-up review, 2026-12-15): purchases, not the game's teleport fees.
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
         ImGui.TextWrapped("Price tolerances compare listing prices before tax. The estimate, the spending limit and the report are what you pay, with the 5% market tax. They count purchases only: teleport fees are paid on top and aren't included.");
