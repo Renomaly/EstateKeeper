@@ -622,13 +622,13 @@ internal sealed class ShoppingWindow : Window
                 // An interrupted run shows what it bought against what it planned, once the plan is known (Renomaly, 2026-12-15).
                 ((record.CutOff && record.PlannedPieces.Count == 0) || wanted <= 0 ? $"{record.Bought}" : $"{record.Bought} of {wanted}", Theme.Text, "pieces bought", string.Empty),
                 ($"{record.Spent:N0}", Theme.Text, record.Estimate > 0 ? $"of {record.Estimate:N0} est." : "gil spent", record.Limit is > 0 and < long.MaxValue ? $"limit {record.Limit:N0}" : string.Empty),
-                saving is { } saved
-                    ? ($"{saved:N0}", Theme.Entry, "saved against home world", $"counted on {record.SavingsItems} of {record.Lines.Select(l => l.ItemId != 0 ? $"#{l.ItemId}" : l.Name).Distinct().Count()} items")
-                    : record.CutOff && record.Limit is > 0 and < long.MaxValue
-
-                        // No saving can be said for a run that didn't finish: what is left of its limit instead.
-                        ? ($"{record.LimitLeft:N0}", Theme.Text, "gil left", "of the limit")
-                    : ("-", Theme.Muted, "Not enough", "price data"),
+                // The third tile is what is left of the run's limit (Renomaly, 2026-12-15); the saving, when it can be
+                // said, sits under it.
+                record.Limit is > 0 and < long.MaxValue
+                    ? ($"{record.LimitLeft:N0}", Theme.Text, "budget remaining", saving is { } kept ? $"saved {kept:N0}" : string.Empty)
+                    : saving is { } saved
+                        ? ($"{saved:N0}", Theme.Entry, "saved against", "home world")
+                        : ("-", Theme.Muted, "Not enough", "price data"),
             };
             if (collectOnly)
             {
