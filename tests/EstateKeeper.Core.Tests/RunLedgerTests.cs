@@ -40,6 +40,52 @@ public class RunLedgerTests
     }
 
     [Fact]
+    public void APurchaseThatArrivesAfterTheWaitIsNotBoughtTwice()
+    {
+        var ledger = Ledger();
+        var slow = Sent(ledger);
+        Assert.Equal(PurchaseState.Failed, ledger.Observe(slow, 0, 50_000, true, Now));
+        Assert.True(slow.TimedOut);
+
+        // Still nothing: carry on. A teleport fee alone is no sign either.
+        Assert.Null(ledger.LateArrival(_ => 0, 50_000, Now));
+        Assert.Null(ledger.LateArrival(_ => 0, 49_700, Now));
+
+        // The piece and the gil turn up before the next purchase: it counts, and isn't bought again.
+        Assert.Same(slow, ledger.LateArrival(_ => 1, 49_000, Now));
+        Assert.Equal((PurchaseState.Confirmed, 1, 1_000L), (slow.State, slow.Got, slow.Paid));
+        Assert.Equal(0, ledger.Outstanding(7, 1));
+        Assert.Null(ledger.LateArrival(_ => 1, 49_000, Now));
+    }
+
+    [Fact]
+    public void ALateArrivalThatDoesNotAddUpBlocksSpending()
+    {
+        var ledger = Ledger();
+        var slow = Sent(ledger);
+        ledger.Observe(slow, 0, 50_000, true, Now);
+
+        Assert.Same(slow, ledger.LateArrival(_ => 1, 40_000, Now));
+
+        Assert.Equal(PurchaseState.Uncertain, slow.State);
+        Assert.True(ledger.Blocked);
+        Assert.Null(ledger.Plan(7, "Table", "World", true, 1, 1_000, Now));
+    }
+
+    [Fact]
+    public void OnlyTheLastPurchaseIsLookedAtAgain()
+    {
+        var ledger = Ledger();
+        var slow = Sent(ledger);
+        ledger.Observe(slow, 0, 50_000, true, Now);
+        var next = Sent(ledger, count: 0, gil: 50_000);
+        ledger.Observe(next, 1, 49_000, false, Now);
+
+        Assert.Null(ledger.LateArrival(_ => 1, 49_000, Now));
+        Assert.Equal(PurchaseState.Failed, slow.State);
+    }
+
+    [Fact]
     public void APurchaseCanOnlyBeSentOnce()
     {
         var ledger = Ledger();

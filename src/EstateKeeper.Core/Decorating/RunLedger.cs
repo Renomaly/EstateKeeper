@@ -56,6 +56,12 @@ public sealed class LedgerEntry
     /// <summary>Gets or sets what it should cost in all, tax included.</summary>
     public long Price { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the purchase was written off only because nothing had changed when
+    /// the wait ran out. The game may still deliver it, so it's looked at again before the next purchase.
+    /// </summary>
+    public bool TimedOut { get; set; }
+
     /// <summary>Gets or sets how many of the item were in the bags before sending.</summary>
     public int CountBefore { get; set; }
 
@@ -297,6 +303,7 @@ public sealed class RunLedger
             if (evidence == PurchaseEvidence.NoChange)
             {
                 Settle(entry, PurchaseState.Failed, 0, 0, "nothing arrived and no gil left", now);
+                entry.TimedOut = true;
             }
             else
             {
@@ -305,6 +312,47 @@ public sealed class RunLedger
         }
 
         return entry.State;
+    }
+
+    /// <summary>
+    /// Looks again at the last purchase when it was written off on a timeout (follow-up review, 2026-12-15): a slow
+    /// answer from the game must not turn into a second purchase. Call it before anything else is sent, while the
+    /// bags can only have gained the item through that purchase. Pieces that arrived with gil that fits confirm it;
+    /// pieces with gil that doesn't fit (a teleport fee in between, say) make it uncertain, which blocks spending
+    /// until the player answers.
+    /// </summary>
+    /// <param name="countOf">How many of an item are in the bags now.</param>
+    /// <param name="gil">Gil on hand now.</param>
+    /// <param name="now">The time.</param>
+    /// <returns>The purchase when its state changed; null when there's nothing to look at or still no change.</returns>
+    public LedgerEntry? LateArrival(Func<uint, int> countOf, long gil, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(countOf);
+        if (Entries.Count == 0 || Entries[^1] is not { State: PurchaseState.Failed, TimedOut: true } last)
+        {
+            return null;
+        }
+
+        // Only pieces arriving count as a sign: gil also leaves for teleports between the two purchases.
+        var count = countOf(last.ItemId);
+        if (count <= last.CountBefore)
+        {
+            return null;
+        }
+
+        var evidence = Evidence(last, count, gil);
+
+        last.TimedOut = false;
+        if (evidence == PurchaseEvidence.Bought)
+        {
+            Settle(last, PurchaseState.Confirmed, count - last.CountBefore, last.GilBefore - gil, "arrived after the wait ran out", now);
+        }
+        else
+        {
+            Settle(last, PurchaseState.Uncertain, 0, 0, "it seemed to fail, but the bags or the gil changed afterwards", now);
+        }
+
+        return last;
     }
 
     /// <summary>

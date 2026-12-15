@@ -210,6 +210,82 @@ public static class ShoppingHistory
         history.RemoveAll(r => r.ProjectId == record.ProjectId && ++kept > PerProject);
     }
 
+    /// <summary>
+    /// Builds the record of a run that was cut off, from its ledger: only what it's known to have bought (moved out
+    /// of the run for testing, follow-up review 2026-12-15).
+    /// </summary>
+    /// <param name="book">The run's ledger.</param>
+    /// <returns>The record.</returns>
+    public static ShoppingRunRecord CutOff(RunLedger book)
+    {
+        ArgumentNullException.ThrowIfNull(book);
+        var bought = book.Entries.Where(e => e.State == PurchaseState.Confirmed).ToList();
+        var pieces = bought.Sum(e => e.Got);
+        return new ShoppingRunRecord
+        {
+            Id = book.RunId,
+            ProjectId = book.ProjectId,
+            ProjectName = book.ProjectName,
+            ContentId = book.ContentId,
+            Started = book.Started,
+            Ended = bought.Count > 0 ? bought.Max(e => e.At) : book.Started,
+            Estimate = book.Estimate,
+            Limit = book.Limit,
+            Spent = bought.Sum(e => e.Paid),
+            CutOff = true,
+            StoppedBecause = "the run was cut off by a reload, a crash or a logout",
+            Worlds = [.. bought.Where(e => e.Market).Select(e => e.Where).Distinct()],
+            Needed = book.Needed,
+            HaveBefore = book.HaveBefore,
+            HaveAfter = Math.Min(book.Needed, book.HaveBefore + pieces),
+            Projects = book.ListsNow(),
+            Lines = [.. bought.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where })],
+        };
+    }
+
+    /// <summary>
+    /// Brings a saved run up to date after the player settled one of its purchases that was in doubt (follow-up
+    /// review, 2026-12-15): a purchase that went through joins the run's lines, gil, progress and each list's share.
+    /// A cut-off run's record is rebuilt from its ledger.
+    /// </summary>
+    /// <param name="history">The saved runs.</param>
+    /// <param name="book">The run's ledger, with the purchase settled.</param>
+    /// <param name="entry">The purchase.</param>
+    /// <returns>The run's record as it now stands, or null when the run isn't saved or nothing changed.</returns>
+    public static ShoppingRunRecord? Settle(List<ShoppingRunRecord> history, RunLedger book, LedgerEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(book);
+        ArgumentNullException.ThrowIfNull(entry);
+        var at = history.FindIndex(r => r.Id == book.RunId);
+        if (at < 0 || entry.State != PurchaseState.Confirmed || entry.Got <= 0)
+        {
+            return null;
+        }
+
+        var record = history[at];
+        if (record.CutOff)
+        {
+            record = CutOff(book);
+            history[at] = record;
+            return record;
+        }
+
+        record.Lines.Add(new RunRecordLine { ItemId = entry.ItemId, Name = entry.Name, Wanted = entry.Got, Bought = entry.Got, Spent = entry.Paid, Where = entry.Where });
+        record.Spent += entry.Paid;
+        if (record.Needed > 0)
+        {
+            record.HaveAfter = Math.Min(record.Needed, record.HaveAfter + entry.Got);
+        }
+
+        if (book.Lists.Count > 1)
+        {
+            record.Projects = book.ListsNow();
+        }
+
+        return record;
+    }
+
     /// <summary>Gets a project's runs, newest first.</summary>
     /// <param name="history">The saved runs.</param>
     /// <param name="projectId">The project; null for the unsorted wishlist.</param>

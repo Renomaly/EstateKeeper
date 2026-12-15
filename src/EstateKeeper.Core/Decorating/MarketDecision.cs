@@ -1,3 +1,5 @@
+using EstateKeeper.Core.Money;
+
 namespace EstateKeeper.Core.Decorating;
 
 /// <summary>What the run does with the listings it sees for one item.</summary>
@@ -22,8 +24,9 @@ public sealed record MarketDecision(MarketAction Action, int Index, long Price, 
 {
     /// <summary>
     /// Decides what to do with a market board's listings (moved out of the run for testing, plan Phase 5): the
-    /// cheapest listing within the price tolerance that doesn't buy more than needed, then the run's limit and the
-    /// gil to keep.
+    /// listings within the price tolerance are chosen as the planner chooses them (<see cref="ListingSelector"/>:
+    /// the cheapest whole stacks that cover what's left, within the extra pieces allowed), then the run's limit and
+    /// the gil to keep. One listing is bought at a time and the board is read again, so the choice is remade each time.
     /// </summary>
     /// <param name="listings">Each listing's quantity, price for one before tax, and total with tax. Unusable ones have quantity 0.</param>
     /// <param name="left">Pieces still needed.</param>
@@ -33,6 +36,7 @@ public sealed record MarketDecision(MarketAction Action, int Index, long Price, 
     /// <param name="limit">The run's total limit.</param>
     /// <param name="gil">Gil on hand.</param>
     /// <param name="keep">Gil to keep.</param>
+    /// <param name="maxExcess">Most extra pieces a stack may bring, as the plan allowed.</param>
     /// <returns>The decision.</returns>
     public static MarketDecision Decide(
         IReadOnlyList<(int Quantity, long Unit, long Paid)> listings,
@@ -42,11 +46,19 @@ public sealed record MarketDecision(MarketAction Action, int Index, long Price, 
         long spent,
         long limit,
         long gil,
-        long keep)
+        long keep,
+        int maxExcess = 0)
     {
         // Universalis prices (and so the cap) are before tax; listings are compared before tax too, then paid with tax.
         var cap = MarketRun.Cap(planned, tolerancePercent);
-        var pick = MarketRun.PickListing([.. listings.Select(l => (l.Quantity, l.Unit))], left, cap);
+        // The same selection the planner made its estimate with (follow-up review, 2026-12-15): a combination of
+        // whole stacks, not the single cheapest listing, so the run doesn't pass over a stack the plan counted on.
+        var within = Enumerable.Range(0, listings.Count).Where(i => listings[i].Quantity > 0 && listings[i].Unit > 0 && listings[i].Unit <= cap).ToList();
+        var chosen = ListingSelector.Choose(
+            [.. within.Select(i => new MarketListing(string.Empty, listings[i].Quantity, listings[i].Unit, false, Math.Max(0, listings[i].Paid - (listings[i].Unit * listings[i].Quantity)), default))],
+            left,
+            Math.Max(0, maxExcess));
+        var pick = chosen.Picked.Count == 0 ? -1 : chosen.Picked.Select(i => within[i]).OrderBy(i => listings[i].Unit).ThenBy(i => i).First();
         if (pick < 0)
         {
             var anyCheap = listings.Any(o => o.Quantity > 0 && o.Unit <= cap);

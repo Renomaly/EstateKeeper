@@ -1149,6 +1149,12 @@ internal sealed class ShoppingWindow : Window
         ImGui.PopStyleColor();
         ImGuiHelpers.ScaledDummy(2f);
 
+        // What the limit covers (follow-up review, 2026-12-15): purchases, not the game's teleport fees.
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
+        ImGui.TextWrapped("The spending limit and the report count purchases only. Teleport fees are paid on top and aren't included.");
+        ImGui.PopStyleColor();
+        ImGuiHelpers.ScaledDummy(2f);
+
         // The tick belongs to this limit: a plan that changes has to be confirmed again.
         var confirmed = confirmedLimit == auth.Limit && confirmedFor == preview.ProjectName;
         if (ImGui.Checkbox("I've checked the route and the spending limit", ref confirmed))

@@ -124,17 +124,30 @@ public sealed class PriceBook
     /// <param name="added">New listings on that world, or null.</param>
     /// <param name="removedIds">Listing ids that are gone.</param>
     /// <param name="at">When the change came.</param>
+    /// <param name="covers">
+    /// Whether a cached scope (a world, data centre or region) includes <paramref name="world"/>. Without it, a new
+    /// listing only joins the world's own market and markets that already hold that world.
+    /// </param>
     /// <returns>True when a stored market changed.</returns>
-    public bool ApplyLive(uint itemId, string world, IReadOnlyList<MarketListing>? added, IReadOnlyCollection<string> removedIds, DateTimeOffset at)
+    public bool ApplyLive(uint itemId, string world, IReadOnlyList<MarketListing>? added, IReadOnlyCollection<string> removedIds, DateTimeOffset at, Func<string, bool>? covers = null)
     {
         ArgumentNullException.ThrowIfNull(removedIds);
         var changed = false;
         foreach (var key in markets.Keys.Where(k => k.ItemId == itemId).ToList())
         {
             var market = markets[key];
+
+            // A listing belongs only in the scopes its world is part of (follow-up review, 2026-12-15): one item can be
+            // cached for a world, its data centre and its region at once, and for other worlds too. A removal goes
+            // by listing id, which is unique, so it's safe everywhere.
+            var scope = market.Scope;
+            var inScope = covers is not null ? covers(scope)
+                : scope.Equals(world, StringComparison.OrdinalIgnoreCase)
+                    || market.WorldUploads.ContainsKey(world)
+                    || market.Listings.Any(l => l.World.Equals(world, StringComparison.OrdinalIgnoreCase));
             var listings = market.Listings.Where(l => l.ListingId.Length == 0 || !removedIds.Contains(l.ListingId)).ToList();
             var removed = market.Listings.Count - listings.Count;
-            var fresh = (added ?? [])
+            var fresh = (inScope ? added ?? [] : [])
                 .Where(a => a.ListingId.Length == 0 || listings.All(l => l.ListingId != a.ListingId))
                 .Select(l => l with { World = world })
                 .ToList();
@@ -144,7 +157,12 @@ public sealed class PriceBook
                 continue;
             }
 
-            var uploads = new Dictionary<string, DateTimeOffset>(market.WorldUploads, StringComparer.OrdinalIgnoreCase) { [world] = at };
+            var uploads = new Dictionary<string, DateTimeOffset>(market.WorldUploads, StringComparer.OrdinalIgnoreCase);
+            if (inScope)
+            {
+                uploads[world] = at;
+            }
+
             markets[key] = new ItemMarket
             {
                 ItemId = market.ItemId,
@@ -153,7 +171,7 @@ public sealed class PriceBook
                 ListingsCount = Math.Max(listings.Count, market.ListingsCount - removed + fresh.Count),
                 UnitsForSale = listings.Sum(l => l.Quantity),
                 WorldUploads = uploads,
-                LastUpload = market.LastUpload is { } last && last > at ? last : at,
+                LastUpload = !inScope || (market.LastUpload is { } last && last > at) ? market.LastUpload : at,
                 FetchedAt = market.FetchedAt,
             };
             changed = true;
