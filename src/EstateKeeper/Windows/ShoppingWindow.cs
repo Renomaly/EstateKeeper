@@ -1055,6 +1055,11 @@ internal sealed class ShoppingWindow : Window
 
     private static unsafe int? FreeSlots()
     {
+        if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer is null)
+        {
+            return null;
+        }
+
         try
         {
             return (int)FFXIVClientStructs.FFXIV.Client.Game.InventoryManager.Instance()->GetEmptySlotsInBag();
@@ -1207,6 +1212,10 @@ internal sealed class ShoppingWindow : Window
                 {
                     Row("You have", $"{ShortGil(owned)} gil", refused is null ? null : Theme.Danger);
                 }
+                else
+                {
+                    Row("You have", "not known while logged out");
+                }
 
                 Row("Keeps at least", $"{prefs.KeepGil:N0} gil");
                 if (free is { } slots)
@@ -1342,7 +1351,7 @@ internal sealed class ShoppingWindow : Window
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(!confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle || nothingLeft))
+        using (ImRaii.Disabled(gil is null || !confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle || nothingLeft))
         {
             if (Widgets.PrimaryButton("Start shopping run"))
             {
@@ -1353,7 +1362,8 @@ internal sealed class ShoppingWindow : Window
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip(refused is not null ? refused
+            Widgets.Tooltip(gil is null ? "Log in with your character first."
+                : refused is not null ? refused
                 : auth.CarriedTooLittle ? "The first run's remaining limit doesn't cover these pieces. Tick the box that raises it, or leave items out."
                 : nothingLeft ? "Every piece is above its price ceiling and unticked, so there's nothing left to buy."
                 : !preview.CanStart ? "There's nothing to buy yet."
@@ -1390,18 +1400,18 @@ internal sealed class ShoppingWindow : Window
             .GroupBy(i => i.ItemId)
             .Select(g => (g.Sum(i => i.Quantity), sheet.GetRowOrDefault(g.Key) is { } row ? Math.Max(1, (int)row.StackSize) : 1, 0));
         var needed = Core.Decorating.InventoryCapacity.SlotsNeeded(bought);
-        try
-        {
-            return (needed, (int)FFXIVClientStructs.FFXIV.Client.Game.InventoryManager.Instance()->GetEmptySlotsInBag());
-        }
-        catch (Exception)
-        {
-            return (needed, null);
-        }
+        return (needed, FreeSlots());
     }
 
     private static unsafe long? InventoryGil()
     {
+        // On the login screen and between characters the game reports 0 gil: that is "not known", not "none"
+        // (Renomaly's report, 2026-12-15).
+        if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer is null)
+        {
+            return null;
+        }
+
         try
         {
             return FFXIVClientStructs.FFXIV.Client.Game.InventoryManager.Instance()->GetGil();

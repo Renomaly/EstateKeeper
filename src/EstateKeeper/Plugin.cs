@@ -901,7 +901,17 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnLogout(int type, int code)
     {
-        shopping?.Unload("you logged out");
+        // A trip to another data centre logs the character out and back in. That logout belongs to the run, so it
+        // must not end the run or abort the trip (Renomaly's report, 2026-12-15: left on the login screen).
+        if (shopping is { TravelLogout: true })
+        {
+            Log.Information("[shopping] logged out by the data centre transfer; the run carries on");
+        }
+        else
+        {
+            shopping?.Unload("you logged out");
+        }
+
         lastObservedContentId = 0;
         estates.Reset();
     }
