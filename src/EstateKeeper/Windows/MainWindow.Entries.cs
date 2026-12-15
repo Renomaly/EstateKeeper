@@ -238,10 +238,9 @@ internal sealed partial class MainWindow
         {
             ImGui.TextColored(Theme.Text, $"{ShortDistrict(entry.District)} · Ward {entry.Ward} · Plot {entry.Plot}");
             CopyAddressOnClick(entry.District, entry.Ward, entry.Plot);
-            ImGui.SameLine(0, 6 * scale);
-            ImGui.TextColored(Theme.Faint, $"· {entry.Size} · {HousingInfo.Name(entry.Buyer)}");
 
-            var details = $"{character?.Name ?? "Unknown character"} · {Gil.Short(entry.Deposit)} deposit";
+            // Size and buyer sit on the second line: beside the address they took the icon's line offset and sat low.
+            var details = $"{character?.Name ?? "Unknown character"} · {entry.Size} · {HousingInfo.Name(entry.Buyer)} · {Gil.Short(entry.Deposit)} deposit";
             ImGui.TextColored(Theme.Muted, details);
             if (entry.Outcome == EntryOutcome.Entered
                 && plugin.Store.FindLive(entry.World, entry.District, entry.Ward, entry.Plot) is { } live
