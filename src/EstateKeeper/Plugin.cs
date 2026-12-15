@@ -45,7 +45,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Initializes a new instance of the <see cref="Plugin"/> class.</summary>
     public Plugin()
     {
-        Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        var configFolder = PluginInterface.GetPluginConfigDirectory();
+        var settingsFile = PluginInterface.ConfigFile.FullName;
+        Configuration = LoadConfiguration(settingsFile, configFolder, out var settingsNotice, out var settingsRepaired);
 
         // The config loader adds saved worlds to the default list instead of replacing it, which could list a world twice.
         Configuration.WatchedWorlds = Configuration.WatchedWorlds
@@ -57,7 +59,17 @@ public sealed class Plugin : IDalamudPlugin
             Configuration.WorldsSeeded = true;
         }
 
-        Store = new EstateStore(PluginInterface.GetPluginConfigDirectory());
+        Store = new EstateStore(configFolder, PluginInterface.Manifest.AssemblyVersion.ToString(), settingsFile);
+        if (settingsNotice is not null)
+        {
+            Store.SaveHealth.Tell(settingsNotice);
+        }
+
+        if (settingsRepaired)
+        {
+            // Only after the version backup above has copied the settings file as it was.
+            SaveConfiguration();
+        }
         Store.DataCenterOf = world => Worlds.DataCenterOf(world) is { Length: > 0 } dc ? dc : null;
         if (PluginInterface.AssemblyLocation.Directory is { } folder)
         {
@@ -429,7 +441,100 @@ public sealed class Plugin : IDalamudPlugin
         Store.Dispose();
     }
 
-    internal void SaveConfiguration() => PluginInterface.SavePluginConfig(Configuration);
+    /// <summary>The settings' safety copy, which stable 0.1.0.349 and earlier leave alone (see <see cref="Core.Storage.SettingsRecovery"/>).</summary>
+    internal const string SettingsSafetyCopyName = "settings.safety-copy.json";
+
+    private static readonly Newtonsoft.Json.JsonSerializerSettings SettingsFormat = new()
+    {
+        // As Dalamud writes the settings file, so the safety copy can stand in for it.
+        TypeNameAssemblyFormatHandling = Newtonsoft.Json.TypeNameAssemblyFormatHandling.Simple,
+        TypeNameHandling = Newtonsoft.Json.TypeNameHandling.Objects,
+    };
+
+    internal void SaveConfiguration()
+    {
+        Configuration.SaveStamp = Guid.NewGuid().ToString("N");
+        PluginInterface.SavePluginConfig(Configuration);
+        try
+        {
+            var path = Path.Combine(PluginInterface.GetPluginConfigDirectory(), SettingsSafetyCopyName);
+            File.WriteAllText(path + ".tmp", Newtonsoft.Json.JsonConvert.SerializeObject(Configuration, Newtonsoft.Json.Formatting.Indented, SettingsFormat));
+            File.Move(path + ".tmp", path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning($"Couldn't write the settings safety copy: {ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// Loads the settings without ever starting over on top of a file that couldn't be read, and puts back settings an
+    /// older EstateKeeper (stable 0.1.0.349 or earlier) left out when it saved.
+    /// </summary>
+    private static Configuration LoadConfiguration(string settingsFile, string folder, out Core.Storage.SaveNotice? notice, out bool repaired)
+    {
+        notice = null;
+        repaired = false;
+        var safetyCopy = Path.Combine(folder, SettingsSafetyCopyName);
+        Configuration? config;
+        try
+        {
+            config = PluginInterface.GetPluginConfig() as Configuration;
+        }
+        catch (Exception ex)
+        {
+            // Keep the unreadable file before anything can save over it. If even the copy fails, the plugin doesn't
+            // load and the file stays as it is.
+            var aside = Path.Combine(folder, $"settings.unreadable-{DateTime.UtcNow:yyyyMMddTHHmmssZ}.json");
+            File.Copy(settingsFile, aside, overwrite: true);
+            Log.Warning($"Settings could not be read ({ex.GetType().Name}); kept a copy as {Path.GetFileName(aside)}.");
+            config = ReadSafetyCopy(safetyCopy);
+            repaired = true;
+            notice = new Core.Storage.SaveNotice(
+                "EstateKeeper couldn't read its settings",
+                config is null
+                    ? $"The settings file was damaged, so EstateKeeper started with default settings. The old file is kept as {Path.GetFileName(aside)} in EstateKeeper's settings folder. Your lottery, estate and decorating data are not affected."
+                    : $"The settings file was damaged, so EstateKeeper used its last safety copy instead. The damaged file is kept as {Path.GetFileName(aside)} in EstateKeeper's settings folder.",
+                true);
+            return config ?? new Configuration();
+        }
+
+        config ??= new Configuration();
+        if (!File.Exists(settingsFile) || !File.Exists(safetyCopy))
+        {
+            return config;
+        }
+
+        try
+        {
+            var missing = Core.Storage.SettingsRecovery.MissingSettings(File.ReadAllText(settingsFile), File.ReadAllText(safetyCopy), nameof(Configuration.SaveStamp));
+            if (missing is not null)
+            {
+                Newtonsoft.Json.JsonConvert.PopulateObject(missing, config, new Newtonsoft.Json.JsonSerializerSettings { ObjectCreationHandling = Newtonsoft.Json.ObjectCreationHandling.Replace });
+                repaired = true;
+                Log.Information("An older EstateKeeper saved the settings and left out settings it didn't know; restored them from the safety copy.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
+        {
+            Log.Warning($"Couldn't check the settings safety copy: {ex.GetType().Name}");
+        }
+
+        return config;
+    }
+
+    private static Configuration? ReadSafetyCopy(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? Newtonsoft.Json.JsonConvert.DeserializeObject<Configuration>(File.ReadAllText(path)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
+        {
+            Log.Warning($"The settings safety copy couldn't be read either: {ex.GetType().Name}");
+            return null;
+        }
+    }
 
     internal void ToggleMainUi() => mainWindow.Toggle();
 

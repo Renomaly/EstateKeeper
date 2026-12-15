@@ -5,4 +5,9 @@
     <RootNamespace>EstateKeeper.Core</RootNamespace>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- What older stable builds knew of the saved data, so what they dropped can be restored (see SavedModel). -->
+    <EmbeddedResource Include="Storage\Models\*.txt" />
+  </ItemGroup>
 </Project>

@@ -9,6 +9,19 @@ public sealed class Configuration : IPluginConfiguration
     /// <inheritdoc/>
     public int Version { get; set; } = 1;
 
+    /// <summary>
+    /// Gets or sets a new value at every save. Stable 0.1.0.349 and earlier drop it, so a settings file without it was
+    /// last saved by one of them, and the settings they dropped are put back from the safety copy.
+    /// </summary>
+    public string? SaveStamp { get; set; }
+
+    /// <summary>
+    /// Gets or sets settings written by a newer EstateKeeper that this version doesn't know. They are saved back as they
+    /// were, so going back to an older version and forward again loses no settings.
+    /// </summary>
+    [Newtonsoft.Json.JsonExtensionData]
+    public IDictionary<string, Newtonsoft.Json.Linq.JToken>? NewerSettings { get; set; }
+
     /// <summary>Gets or sets the worlds whose housing EstateKeeper follows.</summary>
     public List<string> WatchedWorlds { get; set; } = [];
 

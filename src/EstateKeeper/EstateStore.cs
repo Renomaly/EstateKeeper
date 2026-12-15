@@ -29,12 +29,49 @@ internal sealed class EstateStore : IDisposable
     private Task? projectionBuild;
     private int buildingVersion = -1;
 
-    public EstateStore(string directory)
+    /// <summary>The main data's safety copy, which stable 0.1.0.349 and earlier leave alone (see <see cref="JsonFileStore{T}"/>).</summary>
+    public const string SafetyCopyName = "estate-data.safety-copy.json";
+
+    /// <summary>Initializes a new instance of the <see cref="EstateStore"/> class.</summary>
+    /// <param name="directory">The plugin's config folder.</param>
+    /// <param name="version">This plugin version, written into the data and used to name backups.</param>
+    /// <param name="settingsFile">Dalamud's settings file for EstateKeeper, backed up with the data when the version changes.</param>
+    public EstateStore(string directory, string version, string? settingsFile)
     {
-        file = new JsonFileStore<EstateData>(Path.Combine(directory, "estate-data.json"));
+        file = new JsonFileStore<EstateData>(Path.Combine(directory, "estate-data.json"), keepUnknown: true, safetyCopy: Path.Combine(directory, SafetyCopyName), savedBy: version);
         historyFile = HistoryStorage.StoreIn(directory);
 
         var result = file.Load();
+
+        // Before anything is migrated or saved, a new version (or going back to an older one) copies the files as they are.
+        var versionChanged = result.SavedBy != version;
+        try
+        {
+            var made = VersionBackups.BeforeVersionChange(
+                Path.Combine(directory, VersionBackups.FolderName),
+                settingsFile is null ? [file.Path] : [file.Path, settingsFile],
+                result.SavedBy,
+                version,
+                DateTimeOffset.UtcNow);
+            if (made.Count > 0)
+            {
+                Plugin.Log.Information($"Version {result.SavedBy ?? "0.1.0.349 or older"} -> {version}: backed up {made.Count} file(s) in the {VersionBackups.FolderName} folder.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Plugin.Log.Warning($"Couldn't back up saved data before the version change: {ex.GetType().Name}");
+        }
+
+        if (result.Restored.Count > 0)
+        {
+            Plugin.Log.Information($"An older EstateKeeper saved the data and left out {result.Restored.Count} things it didn't know; restored them from {SafetyCopyName}. The file as it was is kept as {Path.GetFileName(result.RestoreBackup)}.");
+            SaveHealth.Tell(new SaveNotice(
+                "EstateKeeper restored your decorating data",
+                $"An older version of EstateKeeper left out data it didn't know, such as decorating projects and shopping runs. It has been put back. The file as the older version left it is kept as {Path.GetFileName(result.RestoreBackup)} in EstateKeeper's settings folder.",
+                false));
+        }
+
         if (result.RecoveredFrom is not null)
         {
             // Only the file name is logged; full paths contain the local user name.
@@ -120,6 +157,12 @@ internal sealed class EstateStore : IDisposable
         var cycleStart = Clock.CycleAt(DateTimeOffset.UtcNow).EntryStartsAt;
         Data.OddsAssumptions.RemoveAll(a => a.CycleStart != cycleStart || a.IsDefault);
         Data.PlanFilter ??= new PlotFilter { Buyer = BuyerFilter.Personal };
+
+        // Save what was restored now, and mark the file with this version, so neither happens again at the next start.
+        if ((result.Restored.Count > 0 || versionChanged) && File.Exists(file.Path))
+        {
+            Save();
+        }
     }
 
     private EntryProjection? projection;
