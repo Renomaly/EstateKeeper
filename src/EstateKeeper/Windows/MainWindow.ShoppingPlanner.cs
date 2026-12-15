@@ -26,6 +26,8 @@ internal sealed partial class MainWindow
     private readonly Dictionary<Guid, string> plannerTags = [];
     private readonly Dictionary<Guid, DecorProject?> plannerProjects = [];
     private IReadOnlySet<uint> plannerBuyInstead = new HashSet<uint>();
+    private IReadOnlyDictionary<uint, SkippedPrice> plannerSkippedOld = new Dictionary<uint, SkippedPrice>();
+    private IReadOnlyDictionary<(string World, uint ItemId), DateTimeOffset> plannerOldPrices = new Dictionary<(string World, uint ItemId), DateTimeOffset>();
     private IReadOnlyList<RunShare> plannerShares = [];
     // Which list the pieces bought at one stop are for: the lists are filled in picked order along the route.
     private readonly Dictionary<(string Stop, uint Item), List<(Guid List, int Quantity)>> plannerStopTags = [];
@@ -277,7 +279,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0, 4 * scale);
         ImGui.TextColored(Theme.Muted, "gil");
         var changed = plugin.Planner.OverridesOf(project) is { } set && (set.WorldThreshold is not null || set.TransferThreshold is not null || set.ReturnHome is not null
-            || set.MaxExcess is not null || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.ExcludedWorlds.Count > 0);
+            || set.MaxExcess is not null || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.MaxPriceAgeHours is not null || set.ExcludedWorlds.Count > 0);
         var moreLabel = changed ? "More preferences · changed" : "More preferences";
         var moreWidth = ImGui.CalcTextSize(moreLabel).X + (style.FramePadding.X * 2);
         Right(moreWidth);
@@ -992,6 +994,8 @@ internal sealed partial class MainWindow
     {
         var plan = view.Run;
         plannerBuyInstead = view.BuyInstead;
+        plannerSkippedOld = view.SkippedOld;
+        plannerOldPrices = view.OldPrices;
         var listId = project?.Id ?? Guid.Empty;
         var shownStops = plan.Market.Select(m => $"world:{m.World}")
             .Concat(plan.Merchants.Stops.Select(st => $"merchant:{st.Vendor.Vendor.Name}:{st.Vendor.Vendor.Place}"))
@@ -1325,6 +1329,36 @@ internal sealed partial class MainWindow
                 ImGui.Dummy(new Vector2(size.X + (pad * 2), line));
             }
         }
+        // Old market prices (Renomaly approved estatekeeper/old-prices-concept.png, 2026-12-15): a price over a day old
+        // that the plan uses is marked, and a cheaper one left out for its age is named under the item. No hovering.
+        const string WorldStop = "world:";
+        if (!skipped && stop.StartsWith(WorldStop, StringComparison.Ordinal))
+        {
+            var world = stop[WorldStop.Length..];
+            var nowUtc = DateTimeOffset.UtcNow;
+            if (plannerOldPrices.TryGetValue((world, itemId), out var seen))
+            {
+                var aged = $"price seen {PriceAge.Ago(seen, nowUtc)}";
+                var agedDraw = ImGui.GetWindowDrawList();
+                var agedLine = ImGui.GetTextLineHeight();
+                var agedSize = ImGui.CalcTextSize(aged);
+                ImGui.SameLine(0, 8 * scale);
+                var agedAt = ImGui.GetCursorScreenPos();
+                var agedPad = 7 * scale;
+                agedDraw.AddRectFilled(agedAt, agedAt + new Vector2(agedSize.X + (agedPad * 2), agedLine), ImGui.GetColorU32(Theme.Surface3), agedLine / 2);
+                agedDraw.AddText(agedAt + new Vector2(agedPad, 0), ImGui.GetColorU32(Theme.Results), aged);
+                ImGui.Dummy(new Vector2(agedSize.X + (agedPad * 2), agedLine));
+            }
+
+            if (plannerSkippedOld.TryGetValue(itemId, out var cheaper) && !cheaper.World.Equals(world, StringComparison.OrdinalIgnoreCase))
+            {
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (14 * scale) + ImGui.GetFontSize() + (4 * scale) + ImGui.GetStyle().ItemSpacing.X);
+                ImGui.PushTextWrapPos(0);
+                ImGui.TextColored(Theme.Muted, $"Cheaper on {cheaper.World} · {MarketRun.WithTax(cheaper.Unit):N0} · seen {PriceAge.Ago(cheaper.Uploaded, nowUtc)}, too old to use");
+                ImGui.PopTextWrapPos();
+            }
+        }
+
         ImGui.TableNextColumn();
         if (!skipped || quantity > 0)
         {
@@ -1527,6 +1561,33 @@ internal sealed partial class MainWindow
         Switch("##run-retrieval", "Count pieces to retrieve as owned", set?.CountRetrieval is not null, prefs.CountRetrieval,
             "Pieces in retainers and storerooms. Off = buy them again.",
             (o, d, v) => o.CountRetrieval = v == d.CountRetrieval ? null : v, "off = buy them again");
+        {
+            // The list's own age limit for market prices (Renomaly approved estatekeeper/old-prices-concept.png, 2026-12-15).
+            var hours = (int)Math.Round(prefs.MaxPriceAgeHours);
+            var usual = (int)Math.Round(defaults.MaxPriceAgeHours);
+            var ages = PriceAge.Choices.Append(hours).Append(usual).Distinct().Order().ToList();
+            Label("Ignore market prices older than", set?.MaxPriceAgeHours is not null,
+                "Older prices are often sold or undercut. A run that finds one gone moves to the next cheapest world.");
+            var ageWidth = 150 * scale;
+            Widgets.SameLineRight(ageWidth);
+            ImGui.SetNextItemWidth(ageWidth);
+            using (var combo = ImRaii.Combo("##run-price-age", PriceAge.Label(hours)))
+            {
+                if (combo)
+                {
+                    foreach (var age in ages)
+                    {
+                        if (ImGui.Selectable(PriceAge.Label(age), age == hours) && age != hours)
+                        {
+                            var picked = age;
+                            ChangeRun(project, (o, d) => o.MaxPriceAgeHours = picked == (int)Math.Round(d.MaxPriceAgeHours) ? null : picked);
+                        }
+                    }
+                }
+            }
+
+            EndRow();
+        }
         Switch("##run-placed", "Count pieces placed in another house", set?.CountPlacedElsewhere is not null, prefs.CountPlacedElsewhere,
             "On = pieces placed in your other houses count as owned, so the run doesn't buy them.",
             (o, d, v) => o.CountPlacedElsewhere = v == d.CountPlacedElsewhere ? null : v);
@@ -1574,7 +1635,7 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(6f);
         var hasChanges = set is not null && (set.Strategy is not null || set.Scope is not null || set.TolerancePercent is not null || set.KeepGil is not null
             || set.WorldThreshold is not null || set.TransferThreshold is not null || set.ReturnHome is not null || set.MaxExcess is not null
-            || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.ExcludedWorlds.Count > 0);
+            || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.MaxPriceAgeHours is not null || set.ExcludedWorlds.Count > 0);
         using (ImRaii.Disabled(!hasChanges))
         {
             ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
@@ -1607,6 +1668,9 @@ internal sealed partial class MainWindow
                 config.ShoppingMaxExcess = prefs.MaxExcess;
                 config.ShoppingReturnHome = prefs.ReturnHome;
                 config.DecorCountRetrieval = prefs.CountRetrieval;
+                config.PriceHistoricalHours = prefs.MaxPriceAgeHours;
+                config.PriceStaleHours = Math.Min(config.PriceStaleHours, config.PriceHistoricalHours);
+                config.PriceWarnHours = Math.Min(config.PriceWarnHours, config.PriceStaleHours);
                 config.DecorCountPlacedElsewhere = prefs.CountPlacedElsewhere;
                 config.ShoppingExcludedWorlds = [.. prefs.ExcludedWorlds];
                 plugin.SaveConfiguration();
@@ -1638,6 +1702,7 @@ internal sealed partial class MainWindow
         overrides.ReturnHome = null;
         overrides.CountRetrieval = null;
         overrides.CountPlacedElsewhere = null;
+        overrides.MaxPriceAgeHours = null;
         overrides.ExcludedWorlds.Clear();
     }
 

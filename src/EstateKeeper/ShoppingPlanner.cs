@@ -45,12 +45,16 @@ internal sealed class ShoppingPlanner
                 CountRetrieval = config.DecorCountRetrieval,
                 CountPlacedElsewhere = config.DecorCountPlacedElsewhere,
                 ExcludedWorlds = [.. config.ShoppingExcludedWorlds],
+                MaxPriceAgeHours = Math.Max(1, config.PriceHistoricalHours),
             };
         }
     }
 
     /// <summary>Gets the preferences a project's runs use.</summary>
     public ShoppingPreferences For(DecorProject? project) => Defaults.With(OverridesOf(project));
+
+    /// <summary>Gets the freshness rules a list is planned with: Settings', with the list's own age limit.</summary>
+    public FreshnessRules RulesFor(DecorProject? project) => PriceAge.With(plugin.Prices.Rules, For(project).MaxPriceAgeHours);
 
     /// <summary>Gets what a list changed for its own runs: a project's, or the unsorted wishlist's when there is no project.</summary>
     public RunOverrides? OverridesOf(DecorProject? project) => project is null ? plugin.Store.Data.UnsortedShopping : project.Shopping;
@@ -229,6 +233,10 @@ internal sealed class ShoppingPlanner
         var time = DateTimeOffset.UtcNow;
         var book = plugin.Prices.Book;
         var needs = new List<RouteNeed>();
+        var rules = RulesFor(project);
+        var scopeWorlds = AllowedWorlds(prefs.Scope, home, current, region);
+        var skippedOld = new Dictionary<uint, SkippedPrice>();
+        var oldPrices = new Dictionary<(string World, uint ItemId), DateTimeOffset>();
         var noListings = new List<string>();
         DateTimeOffset? oldest = null;
         var wantFetch = false;
@@ -254,8 +262,23 @@ internal sealed class ShoppingPlanner
 
             oldest = oldest is null || market.FetchedAt < oldest ? market.FetchedAt : oldest;
             wantFetch |= time - market.FetchedAt > TimeSpan.FromHours(1);
-            var usable = market.Listings.Where(l => FreshnessRules.Actionable(book.Rules.Of(market.UploadOf(l.World), time))).ToList();
-            var homeFresh = book.Rules.Of(market.UploadOf(home), time) is PriceFreshness.Fresh or PriceFreshness.Warning;
+            var usable = market.Listings.Where(l => FreshnessRules.Actionable(rules.Of(market.UploadOf(l.World), time))).ToList();
+            var homeFresh = rules.Of(market.UploadOf(home), time) is PriceFreshness.Fresh or PriceFreshness.Warning;
+
+            // What was left out for its age though cheaper, and what is used though over a day old, for the stops' rows.
+            if (PriceAge.Skipped(market, rules, time, w => !prefs.ExcludedWorlds.Contains(w, StringComparer.OrdinalIgnoreCase) && (scopeWorlds is null || scopeWorlds.Contains(w))) is { } left)
+            {
+                skippedOld[group.Key] = left;
+            }
+
+            foreach (var world in usable.Select(l => l.World).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (market.UploadOf(world) is { } seen && time - seen > PriceAge.Marked)
+                {
+                    oldPrices[(world, group.Key)] = seen;
+                }
+            }
+
             needs.Add(new RouteNeed(group.Key, ItemSources.Name(group.Key), quantity, usable, homeFresh));
         }
 
@@ -363,6 +386,8 @@ internal sealed class ShoppingPlanner
             CollectAll = collectAll,
             NotCollected = notCollected,
             BuyInstead = buyInstead,
+            SkippedOld = skippedOld,
+            OldPrices = oldPrices,
         };
         return view;
     }
@@ -401,6 +426,7 @@ internal sealed class ShoppingPlanner
         hash.Add(prefs.TransferThreshold);
         hash.Add(prefs.MaxExcess);
         hash.Add(prefs.ReturnHome);
+        hash.Add(prefs.MaxPriceAgeHours);
         hash.Add(string.Join('|', prefs.ExcludedWorlds));
         hash.Add(current);
         hash.Add(home);
@@ -462,6 +488,12 @@ internal sealed class ShoppingPlanner
 
         /// <summary>Gets the pieces to collect: the ticked ones.</summary>
         public IReadOnlyList<CollectNeed> Collect => [.. CollectAll.Where(c => !NotCollected.Contains(c.ItemId) && !BuyInstead.Contains(c.ItemId))];
+
+        /// <summary>Gets, per item, the cheaper listing left out because its world's prices are too old.</summary>
+        public IReadOnlyDictionary<uint, SkippedPrice> SkippedOld { get; init; } = new Dictionary<uint, SkippedPrice>();
+
+        /// <summary>Gets when a world's prices for an item were seen, where the plan may use prices over a day old.</summary>
+        public IReadOnlyDictionary<(string World, uint ItemId), DateTimeOffset> OldPrices { get; init; } = new Dictionary<(string World, uint ItemId), DateTimeOffset>();
 
         /// <summary>Gets the items bought although a retainer holds them ("Buy instead").</summary>
         public IReadOnlySet<uint> BuyInstead { get; init; } = new HashSet<uint>();
