@@ -915,7 +915,7 @@ internal sealed partial class ConfigWindow : Window
             ImGui.TextColored(Theme.Faint, "At most one watchlist alert per plot every 6 hours, and a few per lottery.");
 
             ImGuiHelpers.ScaledDummy(4f);
-            ImGui.Separator();
+            Widgets.Eyebrow("Options");
             changed |= CompactSetting("Only when it's relevant to me", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);
             changed |= CompactSetting("Offer to watch plots from placards", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
             changed |= CompactSetting("Offer to attach screenshots to watched plots", "When you take a screenshot with the game's screenshot key within 15 minutes of opening a watched plot's placard, an EstateKeeper card shows the picture and offers to attach it to that plot.", Config.OfferPlotPhotos, v => Config.OfferPlotPhotos = v);
@@ -941,8 +941,6 @@ internal sealed partial class ConfigWindow : Window
                     ("Someone arrives", "While you're inside one of your homes, play EstateKeeper's doorbell when another player arrives.", Config.VisitorAlerts && Config.VisitorArrivals, v => SetVisitorSound(v, () => Config.VisitorArrivals = v)),
                     ("Someone leaves", "While you're inside one of your homes, play a soft chime when another player leaves.", Config.VisitorAlerts && Config.VisitorDepartures, v => SetVisitorSound(v, () => Config.VisitorDepartures = v)),
                 ], note: "while you're home");
-                ImGuiHelpers.ScaledDummy(4f);
-                ImGui.Separator();
                 changed |= CompactSetting("Name visitors", "Shows who arrived or left in your chat log and on an EstateKeeper card, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v, note: "only you see it");
             }
         }
