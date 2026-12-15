@@ -139,7 +139,10 @@ internal sealed partial class MainWindow : Window
         // Pinned: a compact header and the tabs. The big countdown and stats only appear on the Overview.
         DrawHeader(state, compact: tab != 0);
         ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Segmented("tabs", Tabs, ref tab);
+        using (plugin.Fonts.Stat.Push())
+        {
+            Widgets.UnderlineTabs("tabs", Tabs, ref tab);
+        }
         ImGuiHelpers.ScaledDummy(4f);
 
         using var content = Dalamud.Interface.Utility.Raii.ImRaii.Child("##tab-content", new Vector2(-1, -1), false);

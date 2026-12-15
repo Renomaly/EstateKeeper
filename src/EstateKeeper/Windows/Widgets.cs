@@ -226,6 +226,95 @@ internal static class Widgets
         return changed;
     }
 
+    /// <summary>
+    /// Tabs as plain text over a thin line, the open one bright with an accent underline (Renomaly approved
+    /// underline-tabs-concept.png, 2026-12-15: one tab style everywhere). An optional count sits beside a label in grey.
+    /// Draws in the current font, so push a bigger one for a main tab bar. Wraps onto another row when narrow.
+    /// Returns true when the player picks another tab.
+    /// </summary>
+    public static bool UnderlineTabs(string id, IReadOnlyList<string> labels, ref int selected, IReadOnlyList<string?>? counts = null)
+    {
+        var changed = false;
+        var draw = ImGui.GetWindowDrawList();
+        var start = ImGui.GetCursorScreenPos();
+        var avail = ImGui.GetContentRegionAvail().X;
+        var gap = 22 * Scale;
+        var countGap = 5 * Scale;
+        var padY = 5 * Scale;
+        var thick = 2 * Scale;
+        var height = ImGui.GetTextLineHeight() + (padY * 2) + thick;
+        var x = start.X;
+        var y = start.Y;
+        for (var i = 0; i < labels.Count; i++)
+        {
+            var label = labels[i];
+            var count = counts is not null && i < counts.Count ? counts[i] : null;
+            var width = ImGui.CalcTextSize(label).X + (count is null ? 0 : countGap + ImGui.CalcTextSize(count).X);
+            if (i > 0 && x + width > start.X + avail)
+            {
+                draw.AddLine(new Vector2(start.X, y + height - 0.5f), new Vector2(start.X + avail, y + height - 0.5f), U32(Theme.Border));
+                x = start.X;
+                y += height + (2 * Scale);
+            }
+
+            ImGui.SetCursorScreenPos(new Vector2(x, y));
+            if (ImGui.InvisibleButton($"##{id}-tab-{i}", new Vector2(Math.Max(1, width), height)) && selected != i)
+            {
+                selected = i;
+                changed = true;
+            }
+
+            var hovered = ImGui.IsItemHovered();
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            var active = i == selected;
+            var colour = active ? Theme.Text : hovered ? Theme.WithAlpha(Theme.Text, 0.85f) : Theme.Muted;
+            draw.AddText(new Vector2(x, y + padY), U32(colour), label);
+            if (active)
+            {
+                // Faux bold: the same text again, a hair to the right.
+                draw.AddText(new Vector2(x + Math.Max(0.6f, 0.6f * Scale), y + padY), U32(colour), label);
+            }
+
+            if (count is not null)
+            {
+                draw.AddText(new Vector2(x + ImGui.CalcTextSize(label).X + countGap, y + padY), U32(Theme.Faint), count);
+            }
+
+            x += width + gap;
+        }
+
+        draw.AddLine(new Vector2(start.X, y + height - 0.5f), new Vector2(start.X + avail, y + height - 0.5f), U32(Theme.Border));
+
+        // The underline goes on top of the line, under the open tab.
+        var ux = start.X;
+        var uy = start.Y;
+        for (var i = 0; i < labels.Count; i++)
+        {
+            var count = counts is not null && i < counts.Count ? counts[i] : null;
+            var width = ImGui.CalcTextSize(labels[i]).X + (count is null ? 0 : countGap + ImGui.CalcTextSize(count).X);
+            if (i > 0 && ux + width > start.X + avail)
+            {
+                ux = start.X;
+                uy += height + (2 * Scale);
+            }
+
+            if (i == selected)
+            {
+                draw.AddRectFilled(new Vector2(ux, uy + height - thick), new Vector2(ux + width, uy + height), U32(Theme.Accent), thick / 2);
+            }
+
+            ux += width + gap;
+        }
+
+        ImGui.SetCursorScreenPos(new Vector2(start.X, y + height));
+        ImGui.Dummy(new Vector2(avail, 4 * Scale));
+        return changed;
+    }
+
     /// <summary>Draws a filled circle with the name's initials.</summary>
     public static void Avatar(string name, Vector4 color)
     {

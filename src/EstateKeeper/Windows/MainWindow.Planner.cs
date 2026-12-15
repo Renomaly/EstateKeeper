@@ -100,8 +100,8 @@ internal sealed partial class MainWindow
 
         ImGuiHelpers.ScaledDummy(4f);
         goalSection = Math.Clamp(goalSection, 0, GoalSections.Length - 1);
-        Widgets.Segmented("goal-sections", GoalSections, ref goalSection);
-        ImGuiHelpers.ScaledDummy(6f);
+        Widgets.UnderlineTabs("goal-sections", GoalSections, ref goalSection);
+        ImGuiHelpers.ScaledDummy(2f);
         switch (goalSection)
         {
             case 0: DrawGoalSummary(goals, goal, status); break;
@@ -122,7 +122,7 @@ internal sealed partial class MainWindow
         if (shown.Count <= 3 && shown.Sum(g => ImGui.CalcTextSize(GoalLabel(g)).X + 30) < ImGui.GetContentRegionAvail().X)
         {
             var index = shown.IndexOf(goal);
-            if (Widgets.Segmented("goals", shown.Select(GoalLabel).ToList(), ref index))
+            if (Widgets.UnderlineTabs("goals", shown.Select(GoalLabel).ToList(), ref index))
             {
                 goal = shown[index];
                 selectedGoal = goal.Id;
