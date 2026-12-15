@@ -154,7 +154,67 @@ internal sealed class ShoppingPlanner
     /// <param name="Ended">When it ended.</param>
     /// <param name="Left">What it left of its limit.</param>
     /// <param name="FirstLimit">The limit it started with.</param>
-    internal sealed record Continuation(Guid RunId, DateTimeOffset Ended, long Left, long FirstLimit);
+    /// <param name="FirstPrices">The price for one each missing item was first authorised at.</param>
+    internal sealed record Continuation(Guid RunId, DateTimeOffset Ended, long Left, long FirstLimit, IReadOnlyDictionary<uint, long> FirstPrices);
+
+    /// <summary>What a continued run takes over from the first one: its limit, the limit first agreed to, and the first prices its ceilings count from.</summary>
+    /// <param name="Limit">The most the continued run may spend.</param>
+    /// <param name="FirstLimit">The limit first agreed to; 0 when the player gave this run a limit of its own.</param>
+    /// <param name="FirstPrices">The first price per item; items the player authorised at today's price are left out.</param>
+    internal sealed record Carry(long Limit, long FirstLimit, IReadOnlyDictionary<uint, long> FirstPrices);
+
+    // What the player ticked in the review of a continued run: the terms as they stood, so a change unticks it.
+    private long acceptedTerms = -1;
+
+    /// <summary>Gets the pieces of a continued run that cost more today than the ceiling first agreed to.</summary>
+    internal IReadOnlyList<(uint ItemId, long Now, long Ceiling)> OverCeiling(View view) => Continuing is not { } from
+        ? []
+        : FallbackCeiling.Over(
+            view.Run.Market.SelectMany(m => m.Items.Select(i => (i.ItemId, i.Price, true)))
+                .Concat(view.Run.Merchants.Stops.SelectMany(s => s.Items.Select(i => (i.ItemId, i.UnitPrice, false)))),
+            from.FirstPrices,
+            view.Preferences.FallbackCeilingFor);
+
+    private long TermsOf(View view)
+    {
+        var hash = default(HashCode);
+        hash.Add(SpendGuard.Limit(Math.Max(0, view.Run.Total), Math.Max(0, view.Preferences.TolerancePercent)));
+        foreach (var (itemId, now, ceiling) in OverCeiling(view))
+        {
+            hash.Add(itemId);
+            hash.Add(now);
+            hash.Add(ceiling);
+        }
+
+        return (uint)hash.ToHashCode();
+    }
+
+    /// <summary>
+    /// Gets or sets whether the player ticked the continued run's new terms in the review: a limit of its own when
+    /// what was left is too little, and today's prices for the pieces over their first ceiling (Renomaly,
+    /// 2026-12-15). The tick holds only for the figures it was given on.
+    /// </summary>
+    internal bool TermsAccepted(View view) => Continuing is not null && acceptedTerms == TermsOf(view);
+
+    /// <summary>Ticks or unticks the continued run's new terms.</summary>
+    internal void AcceptTerms(View view, bool accepted) => acceptedTerms = accepted ? TermsOf(view) : -1;
+
+    /// <summary>Gets what the run started from this review takes over from the interrupted one; null for a run of its own.</summary>
+    internal Carry? CarryFor(View view)
+    {
+        if (Continuing is not { } from)
+        {
+            return null;
+        }
+
+        var auth = Authorise(view);
+        var accepted = TermsAccepted(view);
+        var over = accepted ? OverCeiling(view).Select(o => o.ItemId).ToHashSet() : [];
+        return new Carry(
+            auth.Limit,
+            auth.IsRaised ? 0 : from.FirstLimit,
+            from.FirstPrices.Where(p => !over.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value));
+    }
 
     /// <summary>Gets the interrupted run the plan continues, or null.</summary>
     internal Continuation? Continuing { get; private set; }
@@ -168,7 +228,13 @@ internal sealed class ShoppingPlanner
     public void Continue(ShoppingRunRecord record)
     {
         Retry(record.ProjectId, record.Unresolved().Select(m => m.ItemId));
-        Continuing = new Continuation(record.Id, record.Ended, record.LimitLeft, record.Limit);
+        acceptedTerms = -1;
+        Continuing = new Continuation(
+            record.Id,
+            record.Ended,
+            record.LimitLeft,
+            record.FirstLimit,
+            record.Lines.Where(l => l.ItemId != 0 && l.Bought == 0 && l.Planned > 0).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Max(l => l.Planned)));
     }
 
     /// <summary>Notes on the interrupted run that its continuation started, so its unspent limit is handed on once.</summary>
@@ -432,7 +498,7 @@ internal sealed class ShoppingPlanner
     }
 
     /// <summary>Gets what the review shows and the run enforces.</summary>
-    public RunAuthorisation Authorise(View view) => new(view.Run.Total, view.Preferences.TolerancePercent, view.Preferences.KeepGil) { Carried = Continuing?.Left };
+    public RunAuthorisation Authorise(View view) => new(view.Run.Total, view.Preferences.TolerancePercent, view.Preferences.KeepGil) { Carried = Continuing?.Left, Raised = TermsAccepted(view) };
 
     private HashSet<string>? AllowedWorlds(TravelScope scope, string home, string current, string region)
     {

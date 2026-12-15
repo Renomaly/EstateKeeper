@@ -94,6 +94,7 @@ internal sealed unsafe partial class ShoppingRun
             Ended = now,
             Estimate = ledger.Estimate,
             Limit = ledger.Limit,
+            OriginalLimit = ledger.OriginalLimit,
             Spent = ledger.Entries.Where(e => e.State == PurchaseState.Confirmed).Sum(e => e.Paid),
             PlannedSavings = context?.Savings,
             SavingsItems = context?.SavingsItems ?? 0,
@@ -300,6 +301,7 @@ internal sealed unsafe partial class ShoppingRun
             Started = DateTimeOffset.UtcNow,
             Estimate = estimate,
             Limit = spendLimit,
+            OriginalLimit = originalLimit,
             KeepGil = keepGil,
             TolerancePercent = capPercent,
             Needed = haveBefore?.Needed ?? 0,
@@ -308,8 +310,8 @@ internal sealed unsafe partial class ShoppingRun
             // The plan as it stood at the start, so an interrupted run knows what is still to buy.
             PlannedLines =
             [
-                .. route.Stops.SelectMany(st => st.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = st.Vendor.Vendor.Name })),
-                .. market.SelectMany(m => m.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = m.World })),
+                .. route.Stops.SelectMany(st => st.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = st.Vendor.Vendor.Name, Price = i.UnitPrice })),
+                .. market.SelectMany(m => m.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = m.World, Price = i.FirstPlanned })),
             ],
         };
         if (context is { Lists.Count: > 1 } several && listsBefore.Count == several.Lists.Count)

@@ -212,11 +212,11 @@ internal sealed partial class ConfigWindow : Window
             ["Keep the planned price ceiling", "Allow a limited increase (default)", "Allow any price within the run's limit"],
             Config.ShoppingFallbackRule,
             v => Config.ShoppingFallbackRule = v,
-            "what another world may charge for the same piece",
+            "what another seller or world may charge for the same piece",
             250);
         if (Config.ShoppingFallbackRule == 1)
         {
-            changed |= Number("##decorate-fallback-percent", "Another world may cost up to", "above the price first planned, never above an earlier fallback", "%", Config.ShoppingFallbackPercent, 0, 500, v => Config.ShoppingFallbackPercent = v,
+            changed |= Number("##decorate-fallback-percent", "Another seller or world may cost up to", "above the price first planned, never above an earlier fallback", "%", Config.ShoppingFallbackPercent, 0, 500, v => Config.ShoppingFallbackPercent = v,
                 "Counted from the price the piece was first planned at, so several fallbacks can't raise it step by step. The run's total limit still applies.");
         }
 

@@ -1583,7 +1583,7 @@ internal sealed partial class MainWindow
         {
             // What another world may charge when a planned listing is gone (Renomaly approved
             // estatekeeper/continue-run-concept.png, 2026-12-15).
-            Label("When a planned listing is gone", set?.Fallback is not null, "What another world may charge for the same piece. The run's total limit always applies.");
+            Label("When a planned listing is gone", set?.Fallback is not null, "What another seller or world may charge for the same piece. The run's total limit always applies.");
             var ruleWidth = 250 * scale;
             Widgets.SameLineRight(ruleWidth);
             ImGui.SetNextItemWidth(ruleWidth);
@@ -1602,10 +1602,10 @@ internal sealed partial class MainWindow
                 }
             }
 
-            EndRow("what another world may charge for the same piece");
+            EndRow("what another seller or world may charge for the same piece");
             if (prefs.Fallback == FallbackRule.Limited)
             {
-                Number("##run-fallback-percent", "Another world may cost up to", set?.FallbackPercent is not null, prefs.FallbackPercent, 5, 500, "%",
+                Number("##run-fallback-percent", "Another seller or world may cost up to", set?.FallbackPercent is not null, prefs.FallbackPercent, 5, 500, "%",
                     "Above the price first planned, never above an earlier fallback.",
                     (o, d, v) => o.FallbackPercent = v == d.FallbackPercent ? null : (int)v);
             }
