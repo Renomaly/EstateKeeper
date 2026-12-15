@@ -629,21 +629,23 @@ internal sealed partial class MainWindow
         }
         else if (entry.Outcome == EntryOutcome.Entered)
         {
-            ImGui.TextColored(Theme.Faint, "—");
+            // No count yet: one quiet line, centred on the row, instead of a dash over "Not scanned yet".
+            ImGui.SetCursorScreenPos(new Vector2(entriesX, start.Y + ((height - line) / 2)));
+            ImGui.TextColored(Theme.Faint, "No count yet");
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("No entry count has been seen for this plot yet, so there's no chance to show. Counts come from players running PaissaHouse who pass the plot.");
+            }
         }
 
-        ImGui.SetCursorScreenPos(new Vector2(entriesX, y2));
         if (row.Count is not null && row.Age is { } age)
         {
+            ImGui.SetCursorScreenPos(new Vector2(entriesX, y2));
             ClockAge(ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : row.Stale ? Theme.Caution : Theme.Muted);
-        }
-        else
-        {
-            ImGui.TextColored(Theme.Faint, entry.Outcome == EntryOutcome.Entered ? "Not scanned yet" : string.Empty);
         }
 
         // Chance, right-aligned, with the likely range under it.
-        var chance = row.Chance is { } c ? OddsFormat.Percent(c) : entry.Outcome == EntryOutcome.Entered ? "—" : string.Empty;
+        var chance = row.Chance is { } c ? OddsFormat.Percent(c) : string.Empty;
         var chanceTextWidth = ImGui.CalcTextSize(chance).X + (row.Rough ? Widgets.TildeWidth() : 0);
         ImGui.SetCursorScreenPos(new Vector2(chanceRight - chanceTextWidth, y1));
         if (row.Rough)
