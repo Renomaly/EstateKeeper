@@ -121,11 +121,17 @@ public sealed class RunOverrides
     /// <summary>Gets or sets the items the list doesn't collect from retainers (unticked in the planner's Collect stop).</summary>
     public List<uint> NotCollected { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets the items the list buys although a retainer holds them ("Buy instead" on an unticked row of the
+    /// planner's Collect stop; Renomaly approved estatekeeper/retainer-buy-instead-concept.png, 2026-12-15).
+    /// </summary>
+    public List<uint> BuyInstead { get; set; } = [];
+
     /// <summary>Gets a value indicating whether nothing is changed.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsEmpty => Strategy is null && Scope is null && WorldThreshold is null && TransferThreshold is null && TolerancePercent is null
         && KeepGil is null && MaxExcess is null && ReturnHome is null && CountRetrieval is null && CountPlacedElsewhere is null
-        && ExcludedWorlds.Count == 0 && SkippedItems.Count == 0 && NotCollected.Count == 0;
+        && ExcludedWorlds.Count == 0 && SkippedItems.Count == 0 && NotCollected.Count == 0 && BuyInstead.Count == 0;
 }
 
 /// <summary>
