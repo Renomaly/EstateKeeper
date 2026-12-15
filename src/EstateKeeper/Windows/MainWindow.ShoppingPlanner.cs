@@ -25,6 +25,7 @@ internal sealed partial class MainWindow
     // The lists of a run of several: their tag on an item's row and their project (null = unsorted), by id (Guid.Empty = unsorted).
     private readonly Dictionary<Guid, string> plannerTags = [];
     private readonly Dictionary<Guid, DecorProject?> plannerProjects = [];
+    private IReadOnlySet<uint> plannerBuyInstead = new HashSet<uint>();
     private IReadOnlyList<RunShare> plannerShares = [];
     // Which list the pieces bought at one stop are for: the lists are filled in picked order along the route.
     private readonly Dictionary<(string Stop, uint Item), List<(Guid List, int Quantity)>> plannerStopTags = [];
@@ -779,6 +780,7 @@ internal sealed partial class MainWindow
     private void DrawCollectStop(DecorProject? project, ShoppingPlanner.View view)
     {
         var all = view.CollectAll;
+        var plan = view.Run;
         if (all.Count == 0)
         {
             return;
@@ -897,7 +899,8 @@ internal sealed partial class MainWindow
                 ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, whereWide + (style.CellPadding.X * 2));
                 foreach (var need in all)
                 {
-                    var include = !view.NotCollected.Contains(need.ItemId);
+                    var buying = view.BuyInstead.Contains(need.ItemId);
+                    var include = !buying && !view.NotCollected.Contains(need.ItemId);
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (14 * scale));
@@ -914,6 +917,10 @@ internal sealed partial class MainWindow
                                 o.NotCollected.Add(itemId);
                             }
                         });
+                        if (on && buying)
+                        {
+                            SetBuyInstead(project, itemId, false);
+                        }
                     }
 
                     ImGui.PopStyleVar();
@@ -924,6 +931,25 @@ internal sealed partial class MainWindow
 
                     ImGui.SameLine();
                     ImGui.TextColored(include ? Theme.Text : Theme.Faint, $"{need.Name} ×{need.Quantity}");
+                    if (!include)
+                    {
+                        // "Buy instead" (Renomaly approved estatekeeper/retainer-buy-instead-concept.png, 2026-12-15):
+                        // an unticked piece stays with its retainer unless the player asks to buy it.
+                        var space = ImGui.CalcTextSize(" ").X;
+                        ImGui.SameLine(0, space);
+                        var priced = !buying || plan.Market.Any(m => m.Items.Any(i => i.ItemId == need.ItemId))
+                            || plan.Merchants.Stops.Any(st => st.Items.Any(i => i.ItemId == need.ItemId));
+                        ImGui.TextColored(buying ? Theme.Results : Theme.Faint, !buying ? "· stays with the retainer" : priced ? "· buying instead" : "· buying instead, but no price was found");
+                        ImGui.SameLine(0, 8 * scale);
+                        using (ImRaii.Disabled(run.Running))
+                        {
+                            if (ImGui.SmallButton($"{(buying ? "Undo" : "Buy instead")}##collect-buy-{need.ItemId}-{need.RetainerId}"))
+                            {
+                                SetBuyInstead(project, need.ItemId, !buying);
+                            }
+                        }
+                    }
+
                     ImGui.TableNextColumn();
                     RightAlign($"{need.Retainer} · {RetainerCollection.Seen(need.SeenAt, now)}", include ? Theme.Muted : Theme.Faint);
                 }
@@ -933,10 +959,28 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(3f);
     }
 
+    // "Buy instead" is for every list picked for the run; each keeps its own, like the ticks.
+    private void SetBuyInstead(DecorProject? project, uint itemId, bool buy)
+    {
+        var owners = plannerTags.Count > 1 ? plannerProjects.Values.Distinct().ToList() : [project];
+        foreach (var owner in owners)
+        {
+            ChangeRun(owner, (o, _) =>
+            {
+                o.BuyInstead.Remove(itemId);
+                if (buy)
+                {
+                    o.BuyInstead.Add(itemId);
+                }
+            });
+        }
+    }
+
     /// <summary>The stops: merchants, then each data centre's worlds, folding open to items that can be left out.</summary>
     private void DrawPlannerStops(DecorProject? project, ShoppingPlanner.View view)
     {
         var plan = view.Run;
+        plannerBuyInstead = view.BuyInstead;
         var listId = project?.Id ?? Guid.Empty;
         var shownStops = plan.Market.Select(m => $"world:{m.World}")
             .Concat(plan.Merchants.Stops.Select(st => $"merchant:{st.Vendor.Vendor.Name}:{st.Vendor.Vendor.Place}"))
@@ -1233,6 +1277,21 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine();
         ImGui.TextColored(skipped ? Theme.Faint : Theme.Text, skipped ? $"{name} (left out)" : name);
+        if (!skipped && plannerBuyInstead.Contains(itemId))
+        {
+            // Bought although a retainer holds it: say why it's on the list.
+            const string Also = "also with a retainer";
+            var tagDraw = ImGui.GetWindowDrawList();
+            var tagLine = ImGui.GetTextLineHeight();
+            var tagSize = ImGui.CalcTextSize(Also);
+            ImGui.SameLine(0, 8 * scale);
+            var tagAt = ImGui.GetCursorScreenPos();
+            var tagPad = 7 * scale;
+            tagDraw.AddRectFilled(tagAt, tagAt + new Vector2(tagSize.X + (tagPad * 2), tagLine), ImGui.GetColorU32(Theme.Surface3), tagLine / 2);
+            tagDraw.AddText(tagAt + new Vector2(tagPad, 0), ImGui.GetColorU32(Theme.Muted), Also);
+            ImGui.Dummy(new Vector2(tagSize.X + (tagPad * 2), tagLine));
+        }
+
         if (!skipped && plannerTags.Count > 1 && plannerStopTags.TryGetValue((stop, itemId), out var wants) && wants.Count > 0)
         {
             // Which list each piece is for.

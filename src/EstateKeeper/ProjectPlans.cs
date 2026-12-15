@@ -54,22 +54,46 @@ internal sealed class ProjectPlans
         return line.Lines.Any(l => l.Kind is SourceKind.Merchant or SourceKind.Market) ? line.Cost : null;
     }
 
+    /// <summary>
+    /// Gets how many pieces of an item would come from retainers or the storeroom if the list weren't buying it
+    /// instead, so its row stays in the planner's Collect stop and the choice can be undone.
+    /// </summary>
+    public int Retrievable(WishlistItem item)
+    {
+        if (item.ItemId == 0)
+        {
+            return 0;
+        }
+
+        var project = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
+        return AvailabilityOf(item, project, ignoreBuyInstead: true).ToRetrieve;
+    }
+
+    private ItemAvailability AvailabilityOf(WishlistItem item, DecorProject? project, bool ignoreBuyInstead)
+    {
+        var config = plugin.Configuration;
+        var overrides = plugin.Planner.OverridesOf(project);
+
+        // A project's own run preferences win over the defaults (plan Phase 4). An item the list buys instead of
+        // collecting doesn't count its retainer pieces.
+        var options = new AvailabilityOptions
+        {
+            RetrievalCounts = (overrides?.CountRetrieval ?? config.DecorCountRetrieval)
+                && (ignoreBuyInstead || overrides is null || !overrides.BuyInstead.Contains(item.ItemId)),
+            PlacedElsewhereCounts = overrides?.CountPlacedElsewhere ?? config.DecorCountPlacedElsewhere,
+            OtherCharactersCount = config.DecorCountOtherCharacters,
+        };
+        var me = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
+        return Availability.For(item.ItemId, item.Quantity, plugin.Store.Data.Furnishings, me, project?.Id, project?.EstateId, plugin.Store.Data.DecorReservations, options);
+    }
+
     private AcquisitionLine Build(WishlistItem item)
     {
         var config = plugin.Configuration;
         var project = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
-
-        // A project's own run preferences win over the defaults (plan Phase 4).
-        var options = new AvailabilityOptions
-        {
-            RetrievalCounts = plugin.Planner.OverridesOf(project)?.CountRetrieval ?? config.DecorCountRetrieval,
-            PlacedElsewhereCounts = plugin.Planner.OverridesOf(project)?.CountPlacedElsewhere ?? config.DecorCountPlacedElsewhere,
-            OtherCharactersCount = config.DecorCountOtherCharacters,
-        };
-        var me = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
         var availability = item.ItemId == 0
             ? new ItemAvailability(0, Math.Max(0, item.Quantity), new Dictionary<OwnershipState, int>(), 0, 0, [])
-            : Availability.For(item.ItemId, item.Quantity, plugin.Store.Data.Furnishings, me, project?.Id, project?.EstateId, plugin.Store.Data.DecorReservations, options);
+            : AvailabilityOf(item, project, ignoreBuyInstead: false);
 
         // Pieces the player marked as got by hand still count, as they always have.
         var marked = Math.Min(Math.Max(0, item.Quantity), Math.Max(0, item.Acquired));

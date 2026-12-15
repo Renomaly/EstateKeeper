@@ -202,11 +202,19 @@ internal sealed class ShoppingPlanner
 
         // What the lists count as "needs retrieval" and a retainer was seen holding.
         var notCollected = OverridesOf(project)?.NotCollected.ToHashSet() ?? [];
+        var buyInstead = new HashSet<uint>(OverridesOf(project)?.BuyInstead ?? []);
+        foreach (var (otherProject, _) in others ?? [])
+        {
+            buyInstead.UnionWith(OverridesOf(otherProject)?.BuyInstead ?? []);
+        }
+
         var collectAll = RetainerCollection.Plan(
             items.Concat((others ?? []).SelectMany(o => o.Items)).Where(i => i.ItemId != 0).Select(i =>
             {
                 var line = plugin.Plans.Line(i);
-                return (i.ItemId, line.Name, line.Availability.ToRetrieve, line.Availability.Places);
+
+                // An item bought instead keeps its row, so the choice can be undone.
+                return (i.ItemId, line.Name, buyInstead.Contains(i.ItemId) ? plugin.Plans.Retrievable(i) : line.Availability.ToRetrieve, line.Availability.Places);
             }));
 
         var shares = perList.Count > 1
@@ -354,6 +362,7 @@ internal sealed class ShoppingPlanner
             Shares = shares,
             CollectAll = collectAll,
             NotCollected = notCollected,
+            BuyInstead = buyInstead,
         };
         return view;
     }
@@ -452,7 +461,10 @@ internal sealed class ShoppingPlanner
         public IReadOnlySet<uint> NotCollected { get; init; } = new HashSet<uint>();
 
         /// <summary>Gets the pieces to collect: the ticked ones.</summary>
-        public IReadOnlyList<CollectNeed> Collect => [.. CollectAll.Where(c => !NotCollected.Contains(c.ItemId))];
+        public IReadOnlyList<CollectNeed> Collect => [.. CollectAll.Where(c => !NotCollected.Contains(c.ItemId) && !BuyInstead.Contains(c.ItemId))];
+
+        /// <summary>Gets the items bought although a retainer holds them ("Buy instead").</summary>
+        public IReadOnlySet<uint> BuyInstead { get; init; } = new HashSet<uint>();
 
         /// <summary>Gets what each list wants of each item, lists in picked order.</summary>
         public IReadOnlyList<RunShare> Shares { get; init; } = [];
