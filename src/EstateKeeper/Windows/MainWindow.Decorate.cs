@@ -76,7 +76,7 @@ internal sealed partial class MainWindow
             rows.Add((UnsortedProject, "Unsorted wishlist", $"{loose.Count} items for this goal", null, loose));
         }
 
-        var total = rows.Sum(r => DecorProjects.Progress(r.Items, plugin.Plans.Have, plugin.WishCost).GilLeft);
+        var total = rows.Sum(r => DecorProjects.Progress(r.Items, plugin.Plans.HaveAlone, plugin.WishCost).GilLeft);
         Widgets.Eyebrow($"Projects for this goal · {Gil.Short(total)} gil left");
         const string open = "Open Decorate →";
         Widgets.SameLineRight(ImGui.CalcTextSize(open).X);
@@ -96,7 +96,7 @@ internal sealed partial class MainWindow
 
         foreach (var row in rows)
         {
-            var progress = DecorProjects.Progress(row.Items, plugin.Plans.Have, plugin.WishCost);
+            var progress = DecorProjects.Progress(row.Items, plugin.Plans.HaveAlone, plugin.WishCost);
             var subtitle = row.Project is { } p ? ProjectSubtitle(p, progress) : row.Subtitle;
             using (ImRaii.Group())
             {
@@ -206,7 +206,7 @@ internal sealed partial class MainWindow
                     var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects);
                     var goalName = project.GoalId is { } goalId ? data.Budgets.FirstOrDefault(b => b.Id == goalId)?.Name : null;
                     var source = (project.Source == DecorSource.ReMakePlace ? "Re:MakePlace layout" : "Your project") + (goalName is null ? string.Empty : $" · for {goalName}");
-                    var step = DrawProjectRow(project.Id, project.Name, source, DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost), true);
+                    var step = DrawProjectRow(project.Id, project.Name, source, DecorProjects.Progress(items, plugin.Plans.HaveAlone, plugin.WishCost), true);
                     if (step != 0)
                     {
                         move = (project.Id, step);
@@ -230,7 +230,7 @@ internal sealed partial class MainWindow
                 }
 
                 var unsorted = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).ToList();
-                var unsortedProgress = DecorProjects.Progress(unsorted, plugin.Plans.Have, plugin.WishCost);
+                var unsortedProgress = DecorProjects.Progress(unsorted, plugin.Plans.HaveAlone, plugin.WishCost);
                 Widgets.Eyebrow("Not in a project");
                 DrawProjectRow(UnsortedProject, "Unsorted wishlist", null, unsortedProgress, itemCount: unsorted.Count);
 

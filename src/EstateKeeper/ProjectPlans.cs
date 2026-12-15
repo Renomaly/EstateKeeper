@@ -17,6 +17,9 @@ internal sealed class ProjectPlans
     public ProjectPlans(Plugin plugin) => this.plugin = plugin;
 
     private List<Guid?> together = [];
+    private readonly Dictionary<Guid, AcquisitionLine> alone = [];
+    private long aloneUntil;
+    private bool standingAlone;
 
     /// <summary>
     /// Says which lists are planned as one run, in picked order (follow-up review, 2026-12-15). Lists share owned
@@ -33,7 +36,11 @@ internal sealed class ProjectPlans
     }
 
     /// <summary>Drops the cached lines, after prices or owned pieces change.</summary>
-    public void Invalidate() => cacheUntil = 0;
+    public void Invalidate()
+    {
+        cacheUntil = 0;
+        aloneUntil = 0;
+    }
 
     /// <summary>Gets an item's plan line.</summary>
     public AcquisitionLine Line(WishlistItem item)
@@ -53,6 +60,49 @@ internal sealed class ProjectPlans
 
         return line;
     }
+
+    /// <summary>
+    /// Gets an item's plan line for its list standing alone: what the project cards, goals and budgets show. Which
+    /// lists are picked for one run doesn't change it (Renomaly's two-list test, 2026-12-15: a card's owned count
+    /// and gil left moved when another list was opened).
+    /// </summary>
+    public AcquisitionLine LineAlone(WishlistItem item)
+    {
+        if (together.Count <= 1)
+        {
+            return Line(item);
+        }
+
+        var now = Environment.TickCount64;
+        if (now >= aloneUntil)
+        {
+            alone.Clear();
+            aloneUntil = now + 1_000;
+        }
+
+        if (!alone.TryGetValue(item.Id, out var line))
+        {
+            standingAlone = true;
+            try
+            {
+                line = Build(item);
+            }
+            finally
+            {
+                standingAlone = false;
+            }
+
+            alone[item.Id] = line;
+        }
+
+        return line;
+    }
+
+    /// <summary>Gets how many pieces count as owned toward the item's list standing alone.</summary>
+    public int HaveAlone(WishlistItem item) => LineAlone(item).Availability.Counted;
+
+    /// <summary>Gets the gil the item still costs for its list standing alone.</summary>
+    public long CostAlone(WishlistItem item) => LineAlone(item).Cost;
 
     /// <summary>Gets how many pieces of an item count as owned toward its project.</summary>
     public int Have(WishlistItem item) => Line(item).Availability.Counted;
@@ -104,7 +154,7 @@ internal sealed class ProjectPlans
         // In a run of several lists, what the lists picked before this one count of the item is held back from it,
         // through the same reservations other projects' own reservations use.
         IEnumerable<DecorReservation> reservations = plugin.Store.Data.DecorReservations;
-        var place = together.Count > 1 ? together.IndexOf(project?.Id) : -1;
+        var place = together.Count > 1 && !standingAlone ? together.IndexOf(project?.Id) : -1;
         if (place > 0)
         {
             var earlier = together.Take(place).ToList();
