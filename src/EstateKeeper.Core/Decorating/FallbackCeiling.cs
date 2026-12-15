@@ -37,4 +37,39 @@ public static class FallbackCeiling
         FallbackRule.Limited => MarketRun.Cap(planned, Math.Max(Math.Max(0, tolerancePercent), Math.Max(0, fallbackPercent))),
         _ => null,
     };
+
+    /// <summary>
+    /// Gets the pieces of a continued run whose price today is above the ceiling they were first authorised with:
+    /// the run may not buy them at that price unless the player says so again (Renomaly, 2026-12-15).
+    /// </summary>
+    /// <param name="today">Each item's price for one today: a market price before tax, or a merchant's price with <c>Market</c> false.</param>
+    /// <param name="first">The price for one each item was first authorised at.</param>
+    /// <param name="ceilingFor">The fallback ceiling for a first price; null for none.</param>
+    /// <returns>The items over their ceiling, with today's price and the ceiling, both as the player pays them.</returns>
+    public static IReadOnlyList<(uint ItemId, long Now, long Ceiling)> Over(
+        IEnumerable<(uint ItemId, long Price, bool Market)> today,
+        IReadOnlyDictionary<uint, long> first,
+        Func<long, long?> ceilingFor)
+    {
+        ArgumentNullException.ThrowIfNull(today);
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(ceilingFor);
+        var over = new List<(uint, long, long)>();
+        foreach (var group in today.GroupBy(t => t.ItemId))
+        {
+            if (!first.TryGetValue(group.Key, out var was) || was <= 0 || ceilingFor(was) is not { } ceiling)
+            {
+                continue;
+            }
+
+            var most = MarketRun.WithTax(ceiling);
+            var now = group.Max(t => t.Market ? MarketRun.WithTax(t.Price) : t.Price);
+            if (now > most)
+            {
+                over.Add((group.Key, now, most));
+            }
+        }
+
+        return over;
+    }
 }

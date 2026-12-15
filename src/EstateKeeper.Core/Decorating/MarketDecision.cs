@@ -23,6 +23,12 @@ public enum MarketAction
 public sealed record MarketDecision(MarketAction Action, int Index, long Price, string? Reason)
 {
     /// <summary>
+    /// Gets a value indicating whether the listing is a fallback: nothing was within the planned price's tolerance,
+    /// so another seller's dearer listing on the same board was taken, within the fallback ceiling.
+    /// </summary>
+    public bool Fallback { get; init; }
+
+    /// <summary>
     /// Decides what to do with a market board's listings (moved out of the run for testing, plan Phase 5): the
     /// listings within the price tolerance are chosen as the planner chooses them (<see cref="ListingSelector"/>:
     /// the cheapest whole stacks that cover what's left, within the extra pieces allowed), then the run's limit and
@@ -38,6 +44,11 @@ public sealed record MarketDecision(MarketAction Action, int Index, long Price, 
     /// <param name="keep">Gil to keep.</param>
     /// <param name="maxExcess">Most extra pieces a stack may bring, as the plan allowed.</param>
     /// <param name="ceiling">The most one may cost before tax on a fallback world, counted from the price first planned; 0 for none.</param>
+    /// <param name="reach">
+    /// How far another seller's listing on this board may go, before tax, when nothing is within the tolerance: the
+    /// fallback ceiling counted from the price first planned, and no dearer than the next world would be. 0 for none.
+    /// The same rule as for another world, so a dearer source is treated alike wherever it is (Renomaly, 2026-12-15).
+    /// </param>
     /// <returns>The decision.</returns>
     public static MarketDecision Decide(
         IReadOnlyList<(int Quantity, long Unit, long Paid)> listings,
@@ -49,7 +60,31 @@ public sealed record MarketDecision(MarketAction Action, int Index, long Price, 
         long gil,
         long keep,
         int maxExcess = 0,
-        long ceiling = 0)
+        long ceiling = 0,
+        long reach = 0)
+    {
+        var first = Within(listings, left, planned, tolerancePercent, spent, limit, gil, keep, maxExcess, ceiling, 0);
+        if (first.Action != MarketAction.SkipItem || first.Index >= 0 || first.Price > 0 || reach <= 0)
+        {
+            return first;
+        }
+
+        var wider = Within(listings, left, planned, tolerancePercent, spent, limit, gil, keep, maxExcess, 0, reach);
+        return wider.Action == MarketAction.Buy ? wider with { Fallback = true } : first;
+    }
+
+    private static MarketDecision Within(
+        IReadOnlyList<(int Quantity, long Unit, long Paid)> listings,
+        int left,
+        long planned,
+        int tolerancePercent,
+        long spent,
+        long limit,
+        long gil,
+        long keep,
+        int maxExcess,
+        long ceiling,
+        long reach)
     {
         // Universalis prices (and so the cap) are before tax; listings are compared before tax too, then paid with tax.
         var cap = MarketRun.Cap(planned, tolerancePercent);
@@ -57,6 +92,11 @@ public sealed record MarketDecision(MarketAction Action, int Index, long Price, 
         if (capped)
         {
             cap = ceiling;
+        }
+
+        if (reach > cap)
+        {
+            cap = reach;
         }
 
         // The same selection the planner made its estimate with (follow-up review, 2026-12-15): a combination of

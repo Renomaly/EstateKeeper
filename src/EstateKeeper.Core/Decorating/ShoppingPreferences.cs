@@ -174,11 +174,26 @@ public sealed record RunAuthorisation(long Estimate, int TolerancePercent, long 
     /// </summary>
     public long? Carried { get; init; }
 
-    /// <summary>Gets the most the run may spend: the estimate plus the tolerance, or what the run it continues left.</summary>
-    public long Limit => Carried is { } left ? Math.Max(0, left) : SpendGuard.Limit(Math.Max(0, Estimate), Math.Max(0, TolerancePercent));
+    /// <summary>
+    /// Gets a value indicating whether the player ticked, in the review, that a continued run may have a limit of
+    /// its own because what was left no longer covers it (Renomaly, 2026-12-15). Never set by the plugin itself.
+    /// </summary>
+    public bool Raised { get; init; }
 
-    /// <summary>Gets a value indicating whether what the first run left no longer covers this run's estimate.</summary>
-    public bool CarriedTooLittle => Carried is { } left && Estimate > left;
+    /// <summary>Gets the limit a run of its own would get: the estimate plus the tolerance.</summary>
+    public long Fresh => SpendGuard.Limit(Math.Max(0, Estimate), Math.Max(0, TolerancePercent));
+
+    /// <summary>
+    /// Gets the most the run may spend: the estimate plus the tolerance; for a continued run what the first one
+    /// left, unless that is too little and the player raised it.
+    /// </summary>
+    public long Limit => Carried is { } left && !(Raised && Estimate > left) ? Math.Max(0, left) : Fresh;
+
+    /// <summary>Gets a value indicating whether the limit is one the player raised for a continued run.</summary>
+    public bool IsRaised => Carried is { } left && Raised && Estimate > left;
+
+    /// <summary>Gets a value indicating whether what the first run left doesn't cover this run's estimate and the player hasn't raised it.</summary>
+    public bool CarriedTooLittle => Carried is { } left && Estimate > left && !Raised;
 
     /// <summary>Gets why the run can't start with this much gil, or null.</summary>
     public string? RefuseStart(long gil) => SpendGuard.RefuseStart(Estimate, gil, Math.Max(0, KeepGil));

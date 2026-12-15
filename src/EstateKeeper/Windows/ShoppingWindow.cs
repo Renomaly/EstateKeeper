@@ -1181,7 +1181,13 @@ internal sealed class ShoppingWindow : Window
                 Row("Price tolerance", $"+{prefs.TolerancePercent}%");
                 if (continuing is not null)
                 {
-                    Row("Spending limit", $"{auth.Limit:N0} gil · what was left of the first run's {continuing.FirstLimit:N0}", auth.CarriedTooLittle ? Theme.Danger : null, strong: true);
+                    Row(
+                        "Spending limit",
+                        auth.IsRaised
+                            ? $"{auth.Limit:N0} gil · raised by you from the {continuing.Left:N0} the first run left"
+                            : $"{auth.Limit:N0} gil · what was left of the first run's {continuing.FirstLimit:N0}",
+                        auth.CarriedTooLittle ? Theme.Danger : auth.IsRaised ? Theme.Results : null,
+                        strong: true);
                 }
                 else
                 {
@@ -1226,9 +1232,52 @@ internal sealed class ShoppingWindow : Window
             ImGuiHelpers.ScaledDummy(2f);
         }
 
-        if (auth.CarriedTooLittle)
+        // A continued run keeps the first run's limit and price ceilings. Going past either takes a tick of its
+        // own here, so the player needn't plan again and nothing rises without being agreed to (Renomaly, 2026-12-15).
+        var over = continuing is null ? [] : plugin.Planner.OverCeiling(view);
+        var tooLittle = continuing is not null && auth.Estimate > continuing.Left;
+        var merchantOver = false;
+        if (continuing is not null && (tooLittle || over.Count > 0))
         {
-            Box($"What the first run left of its limit, {auth.Limit:N0} gil, no longer covers these pieces at today's prices ({auth.Estimate:N0} gil). Go back to the planner and start a fresh run instead.", Theme.Danger);
+            var accepted = plugin.Planner.TermsAccepted(view);
+            var names = view.Run.Market.SelectMany(m => m.Items.Select(i => (i.ItemId, i.Name)))
+                .Concat(view.Run.Merchants.Stops.SelectMany(s => s.Items.Select(i => (i.ItemId, i.Name))))
+                .GroupBy(n => n.ItemId).ToDictionary(g => g.Key, g => g.First().Name);
+            merchantOver = !accepted && over.Any(o => view.Run.Merchants.Stops.Any(s => s.Items.Any(i => i.ItemId == o.ItemId)));
+            var text = new List<string>();
+            if (tooLittle)
+            {
+                text.Add($"The first run left {continuing.Left:N0} gil of its limit. These pieces are now estimated at {auth.Estimate:N0} gil.");
+            }
+
+            if (over.Count > 0)
+            {
+                text.Add($"{over.Count} item{(over.Count == 1 ? " costs" : "s cost")} more than the price ceiling first agreed to:");
+                text.AddRange(over.Take(4).Select(o => $"{names.GetValueOrDefault(o.ItemId, "Item")} · now {o.Now:N0} · ceiling {o.Ceiling:N0}"));
+                if (over.Count > 4)
+                {
+                    text.Add($"and {over.Count - 4} more");
+                }
+            }
+
+            text.Add(tooLittle
+                ? "Without the tick below this run can't start."
+                : "Without the tick below the run leaves those out.");
+            Box(string.Join("\n", text), accepted ? Theme.Results : Theme.Danger);
+            var label = (tooLittle, over.Count > 0) switch
+            {
+                (true, true) => $"Raise this run's limit to {auth.Fresh:N0} gil and allow today's prices for {(over.Count == 1 ? "that item" : $"those {over.Count} items")}",
+                (true, false) => $"Raise this run's limit to {auth.Fresh:N0} gil",
+                _ => $"Allow today's prices for {(over.Count == 1 ? "that item" : $"those {over.Count} items")}",
+            };
+            var tick = accepted;
+            if (ImGui.Checkbox(label, ref tick))
+            {
+                plugin.Planner.AcceptTerms(view, tick);
+                confirmedLimit = -1;
+            }
+
+            ImGuiHelpers.ScaledDummy(2f);
         }
 
         if (refused is not null)
@@ -1290,7 +1339,7 @@ internal sealed class ShoppingWindow : Window
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(!confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle))
+        using (ImRaii.Disabled(!confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle || merchantOver))
         {
             if (Widgets.PrimaryButton("Start shopping run"))
             {
@@ -1302,7 +1351,8 @@ internal sealed class ShoppingWindow : Window
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             Widgets.Tooltip(refused is not null ? refused
-                : auth.CarriedTooLittle ? "The first run's remaining limit doesn't cover these pieces. Start a fresh run from the planner."
+                : auth.CarriedTooLittle ? "The first run's remaining limit doesn't cover these pieces. Tick the box that raises it, or leave items out."
+                : merchantOver ? "A merchant's price is above the ceiling first agreed to. Tick the box that allows it."
                 : !preview.CanStart ? "There's nothing to buy yet."
                 : !confirmed ? "Tick the box first."
                 : "Buys from merchants first, then travels to each world and buys from its market board. Stops on combat, low gil, a full inventory or Stop.");

@@ -98,6 +98,12 @@ public sealed class LedgerPlanLine
 
     /// <summary>Gets or sets the world or merchant.</summary>
     public string Where { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the price for one the piece was first authorised at (a market price before tax, or a merchant's
+    /// price). A continued run hands the first run's price on, so ceilings never climb from run to run.
+    /// </summary>
+    public long Price { get; set; }
 }
 
 /// <summary>
@@ -161,6 +167,12 @@ public sealed class RunLedger
     /// estatekeeper/continue-run-concept.png, 2026-12-15). Empty in ledgers saved before it was kept.
     /// </summary>
     public List<LedgerPlanLine> PlannedLines { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the limit the player first agreed to, when this run continues an interrupted one on what that
+    /// run left; 0 when the run's own limit is the one agreed to.
+    /// </summary>
+    public long OriginalLimit { get; set; }
 
     /// <summary>
     /// Gets or sets why the run was interrupted, when the plugin saw it coming (a reload, a logout); null when it

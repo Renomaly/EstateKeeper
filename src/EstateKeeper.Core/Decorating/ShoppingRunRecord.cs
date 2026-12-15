@@ -23,6 +23,9 @@ public sealed class RunRecordLine
 
     /// <summary>Gets or sets why it wasn't fully bought; null when it was.</summary>
     public string? Reason { get; set; }
+
+    /// <summary>Gets or sets the price for one the piece was first authorised at, on a line an interrupted run left to buy; else 0.</summary>
+    public long Planned { get; set; }
 }
 
 /// <summary>One list's part of a run that shopped for several (plan Phase 7).</summary>
@@ -107,6 +110,13 @@ public sealed class ShoppingRunRecord
     /// limit is handed on once only.
     /// </summary>
     public DateTimeOffset? ContinuedAt { get; set; }
+
+    /// <summary>Gets or sets the limit first agreed to, when the run continued another on what that left; 0 when it is its own.</summary>
+    public long OriginalLimit { get; set; }
+
+    /// <summary>Gets the limit the player first agreed to, through any number of continued runs.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long FirstLimit => OriginalLimit > 0 ? OriginalLimit : Limit;
 
     /// <summary>Gets what was left of the run's limit when it ended: what a continued run may still spend.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -250,6 +260,7 @@ public static class ShoppingHistory
                     Name = first.Name,
                     Wanted = left,
                     Where = string.Join(", ", group.Select(p => p.Where).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)),
+                    Planned = group.Max(p => p.Price),
                 });
             }
         }
@@ -264,6 +275,7 @@ public static class ShoppingHistory
             Ended = bought.Count > 0 ? bought.Max(e => e.At) : book.Started,
             Estimate = book.Estimate,
             Limit = book.Limit,
+            OriginalLimit = book.OriginalLimit,
             Spent = bought.Sum(e => e.Paid),
             CutOff = true,
             StoppedBecause = book.Interruption is { Length: > 0 } why ? why : UnknownInterruption,

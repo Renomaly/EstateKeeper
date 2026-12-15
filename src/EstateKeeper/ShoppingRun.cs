@@ -59,6 +59,7 @@ internal sealed unsafe partial class ShoppingRun
     private int capPercent = 10;
     private int maxExcess;
     private ShoppingPreferences runPrefs = new();
+    private long originalLimit;
     private long spendLimit = long.MaxValue;
     private long keepGil;
     private bool returnHome = true;
@@ -563,7 +564,7 @@ internal sealed unsafe partial class ShoppingRun
     /// <summary>Raised when a run finishes or stops, so a main window the run hid can come back.</summary>
     public event Action? Finished;
 
-    public void Start(RunPlan planned, int cap, bool goHome, string projectName = "", long? keepAtLeast = null, RunContext? about = null, IReadOnlyList<CollectNeed>? collect = null, long? carriedLimit = null)
+    public void Start(RunPlan planned, int cap, bool goHome, string projectName = "", long? keepAtLeast = null, RunContext? about = null, IReadOnlyList<CollectNeed>? collect = null, ShoppingPlanner.Carry? carry = null)
     {
         if (Running || (planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0 && collect is not { Count: > 0 }))
         {
@@ -605,10 +606,23 @@ internal sealed unsafe partial class ShoppingRun
         // The extra pieces the plan allowed, so the run picks listings the way the planner did.
         var runList = about?.ProjectId is { } listId ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == listId) : null;
         runPrefs = plugin.Planner.For(runList) with { TolerancePercent = cap };
+        fallbackNoted.Clear();
         maxExcess = Math.Max(0, runPrefs.MaxExcess);
 
         // A run that continues an interrupted one may spend what that run left of its limit, and no more.
-        spendLimit = carriedLimit is { } carried ? Math.Max(0, carried) : SpendGuard.Limit(cheapest, cap);
+        // Its price ceilings count from the prices first authorised, so they can't climb from run to run.
+        spendLimit = carry is not null ? Math.Max(0, carry.Limit) : SpendGuard.Limit(cheapest, cap);
+        originalLimit = carry?.FirstLimit ?? 0;
+        if (carry?.FirstPrices is { Count: > 0 } firstPrices)
+        {
+            market = [.. market.Select(m => m with
+            {
+                Items = [.. m.Items.Select(i => firstPrices.TryGetValue(i.ItemId, out var was) && was > 0
+                    ? i with { Planned = was, Ceiling = runPrefs.FallbackCeilingFor(was) ?? 0 }
+                    : i)],
+            })];
+        }
+
         keepGil = keep;
         returnHome = goHome;
         homeWorld = Plugin.ObjectTable.LocalPlayer is { } player && player.HomeWorld.IsValid ? player.HomeWorld.Value.Name.ToString() : string.Empty;
@@ -2057,18 +2071,7 @@ internal sealed unsafe partial class ShoppingRun
 
         // Only what's outstanding, only within what the run may still spend (plan Phase 5). The limit also keeps the
         // run from travelling to a world it then can't buy on (Renomaly's run 2026-12-14: Rafflesia at 333, limit 185).
-        var room = ledger?.Remaining ?? (spendLimit - SpentSoFar(spentOfItem));
-        var ahead = market.Skip(marketIndex + 1).Select(m => m.World).ToList();
-        var choice = Replanner.Decide(
-            [.. options.Select(o => (o.World, o.Price))],
-            worlds,
-            left,
-            room,
-            CurrentWorld(),
-            ahead,
-            w => plugin.Worlds.DataCenterOf(w),
-            _ => CanChangeWorld,
-            runPrefs.FallbackCeilingFor(need.FirstPlanned));
+        var choice = NextWorld(need, left);
         if (choice.Kind == ReplanKind.None)
         {
             if (choice.Note is not null)
@@ -2093,6 +2096,28 @@ internal sealed unsafe partial class ShoppingRun
 
         Apply(replan);
         return choice.World;
+    }
+
+    /// <summary>Where an item's outstanding pieces would go next, without changing anything.</summary>
+    private ReplanChoice NextWorld(MarketNeed need, int left)
+    {
+        if (!alternatives.TryGetValue(need.ItemId, out var options))
+        {
+            return new ReplanChoice(ReplanKind.None, string.Empty, 0, 0, null);
+        }
+
+        var room = ledger?.Remaining ?? (spendLimit - SpentSoFar(spentOfItem));
+        var ahead = market.Skip(marketIndex + 1).Select(m => m.World).ToList();
+        return Replanner.Decide(
+            [.. options.Select(o => (o.World, o.Price))],
+            Tried(need.ItemId),
+            left,
+            room,
+            CurrentWorld(),
+            ahead,
+            w => plugin.Worlds.DataCenterOf(w),
+            _ => CanChangeWorld,
+            runPrefs.FallbackCeilingFor(need.FirstPlanned));
     }
 
     /// <summary>Whether a new stop on a data centre the run visits anyway also needs the player's OK. A new transfer always does.</summary>
@@ -2207,7 +2232,18 @@ internal sealed unsafe partial class ShoppingRun
         var left = need.Quantity - boughtOfItem;
         CheapestSeen = options.Where(o => o.Quantity > 0).Select(o => (long?)MarketRun.WithTax(o.Unit)).Min(); // Shown with tax.
         var inventory = InventoryManager.Instance();
-        var decision = MarketDecision.Decide(options, left, need.Price, capPercent, SpentSoFar(spentOfItem), spendLimit, inventory->GetGil(), keepGil, maxExcess, need.Ceiling);
+
+        // Another seller's dearer listing on this board is a fallback like another world is: the same ceiling from
+        // the price first planned, and never dearer than the next world would be (Renomaly, 2026-12-15).
+        var elsewhere = NextWorld(need, left);
+        var reach = Math.Min(
+            runPrefs.FallbackCeilingFor(need.FirstPlanned) ?? long.MaxValue,
+            elsewhere.Kind == ReplanKind.None ? long.MaxValue : elsewhere.UnitPrice);
+        var decision = MarketDecision.Decide(options, left, need.Price, capPercent, SpentSoFar(spentOfItem), spendLimit, inventory->GetGil(), keepGil, maxExcess, need.Ceiling, reach);
+        if (decision.Fallback && fallbackNoted.Add(need.ItemId))
+        {
+            Note($"{need.Name}: the planned listing was gone. Buying from another seller on {stop.World} at {MarketRun.WithTax(options[decision.Index].Unit):N0} each instead of {MarketRun.WithTax(need.FirstPlanned):N0}.");
+        }
         if (decision.Action == MarketAction.SkipItem)
         {
             MarketResult(need, decision.Reason);
@@ -2260,6 +2296,7 @@ internal sealed unsafe partial class ShoppingRun
 
     /// <summary>Gets what the run has spent: finished lines plus <paramref name="current"/> for the line in progress.</summary>
     private string? nextWorldNote;
+    private readonly HashSet<uint> fallbackNoted = [];
 
     private long SpentSoFar(long current) => results.Sum(r => r.Spent) + current;
 
