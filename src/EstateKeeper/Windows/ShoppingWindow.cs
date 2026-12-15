@@ -15,8 +15,7 @@ namespace EstateKeeper.Windows;
 internal sealed class ShoppingWindow : Window
 {
     private readonly Plugin plugin;
-    private long confirmedLimit = -1;
-    private string confirmedFor = string.Empty;
+    private string confirmedStamp = string.Empty;
     private IDisposable? style;
 
     public ShoppingWindow(Plugin plugin)
@@ -62,6 +61,7 @@ internal sealed class ShoppingWindow : Window
         // A retry lasts as long as its review is open; the planner then shows the whole list again.
         plugin.Planner.ClearRetry();
         Viewing = null;
+        confirmedStamp = string.Empty;
     }
 
     public override void PreDraw()
@@ -1098,6 +1098,35 @@ internal sealed class ShoppingWindow : Window
         public Action? CollectNow { get; init; }
     }
 
+    // Everything the review states about the run that Start would begin, as one text to compare.
+    private string StampOf(Preview preview, long limit)
+    {
+        var view = preview.View;
+        var plan = preview.Plan;
+        var buys = plan.Merchants.Stops.SelectMany(s => s.Items.Select(i => new Core.Decorating.ReviewedLine($"merchant:{s.Vendor.ShopId}:{s.Vendor.Vendor.Label}", i.ItemId, i.Quantity, i.UnitPrice)))
+            .Concat(plan.Market.SelectMany(m => m.Items.Select(i => new Core.Decorating.ReviewedLine($"{m.DataCentre}:{m.World}", i.ItemId, i.Quantity, i.Price))));
+        var terms = new List<string>
+        {
+            $"bags:{plugin.Configuration.ShoppingUseRetainers}",
+            $"continues:{plugin.Planner.Continuing?.RunId}",
+            $"retry:{plugin.Planner.Retrying}",
+        };
+        terms.AddRange(plugin.Planner.OverCeiling(view).Select(o => $"price:{o.ItemId}:{o.Now}:{o.Ceiling}:{plugin.Planner.PriceAccepted(o.ItemId, o.Now)}"));
+        if (preview.For is { } lists)
+        {
+            terms.AddRange(lists.Select(l => $"for:{l.Name}:{l.Pieces}:{l.Gil}"));
+        }
+
+        return Core.Decorating.ReviewStamp.Of(
+            preview.ProjectName,
+            limit,
+            view.Preferences,
+            buys,
+            preview.Collect.Select(c => (c.RetainerId, c.ItemId, c.Quantity)),
+            plugin.Planner.Declined(view).Select(d => d.ItemId),
+            terms);
+    }
+
     private bool PlanShown(ShoppingRun run) => ShowPlan || run.Report is null;
 
     /// <summary>
@@ -1283,7 +1312,7 @@ internal sealed class ShoppingWindow : Window
                 if (ImGui.Checkbox($"Raise this run's limit to {auth.Fresh:N0} gil", ref raised))
                 {
                     plugin.Planner.AcceptLimit(view, raised);
-                    confirmedLimit = -1;
+                    confirmedStamp = string.Empty;
                 }
             }
 
@@ -1299,7 +1328,7 @@ internal sealed class ShoppingWindow : Window
                     if (ImGui.Checkbox($"{names.GetValueOrDefault(item.ItemId, "Item")} · now {item.Now:N0} · ceiling {item.Ceiling:N0}##over-{item.ItemId}", ref allowed))
                     {
                         plugin.Planner.AcceptPrice(item.ItemId, item.Now, allowed);
-                        confirmedLimit = -1;
+                        confirmedStamp = string.Empty;
                     }
                 }
             }
@@ -1340,12 +1369,21 @@ internal sealed class ShoppingWindow : Window
         ImGui.PopStyleColor();
         ImGuiHelpers.ScaledDummy(2f);
 
-        // The tick belongs to this limit: a plan that changes has to be confirmed again.
-        var confirmed = confirmedLimit == auth.Limit && confirmedFor == preview.ProjectName;
+        // The tick belongs to the run that was read (Renomaly's review, 2026-12-15): what it buys, how many, where,
+        // in which order and at which planned price, what it collects and leaves out, and its terms. Anything that
+        // changes, also with the same spending limit, has to be confirmed again.
+        var stamp = StampOf(preview, auth.Limit);
+        var confirmed = confirmedStamp == stamp;
+        if (!confirmed && confirmedStamp.Length > 0)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+            ImGui.TextWrapped("The plan changed after you ticked the box. Check it and tick again.");
+            ImGui.PopStyleColor();
+        }
+
         if (ImGui.Checkbox("I've checked the route and the spending limit", ref confirmed))
         {
-            confirmedLimit = confirmed ? auth.Limit : -1;
-            confirmedFor = preview.ProjectName;
+            confirmedStamp = confirmed ? stamp : string.Empty;
         }
 
         var startWidth = ImGui.CalcTextSize("Back to planner").X + ImGui.CalcTextSize("Start shopping run").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
@@ -1363,7 +1401,7 @@ internal sealed class ShoppingWindow : Window
         {
             if (Widgets.PrimaryButton("Start shopping run"))
             {
-                confirmedLimit = -1;
+                confirmedStamp = string.Empty;
                 preview.Start();
             }
         }
