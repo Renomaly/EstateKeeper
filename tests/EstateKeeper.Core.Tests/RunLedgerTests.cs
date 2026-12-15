@@ -17,6 +17,29 @@ public class RunLedgerTests
     }
 
     [Fact]
+    public void ACutOffRunOfTwoListsSaysWhatEachGot()
+    {
+        var first = Guid.NewGuid();
+        var ledger = Ledger();
+        ledger.Lists =
+        [
+            new RunRecordProject { ProjectId = first, Name = "First", Wanted = 1, Needed = 10, HaveBefore = 4 },
+            new RunRecordProject { ProjectId = null, Name = "Unsorted", Wanted = 2, Needed = 3, HaveBefore = 1 },
+        ];
+        ledger.Shares = [new RunShare(first, 7, 1), new RunShare(null, 7, 2)];
+        var bought = Sent(ledger, quantity: 2);
+        ledger.Observe(bought, 2, 49_000, false, Now);
+        Assert.Equal(PurchaseState.Confirmed, bought.State);
+
+        var parts = ledger.ListsNow();
+
+        Assert.Equal(2, parts.Count);
+        Assert.Equal((1, 5), (parts[0].Bought, parts[0].HaveAfter));
+        Assert.Equal((1, 2), (parts[1].Bought, parts[1].HaveAfter));
+        Assert.Empty(Ledger().ListsNow());
+    }
+
+    [Fact]
     public void APurchaseCanOnlyBeSentOnce()
     {
         var ledger = Ledger();
