@@ -65,27 +65,14 @@ internal sealed partial class MainWindow
             plotsSection = pendingPlotsSection.Value;
         }
 
-        var section = plotsSection;
-        using (var bar = ImRaii.TabBar("##plots-sections"))
+        if (pendingPlotsSection is { } pending)
         {
-            if (bar)
-            {
-                string[] labels = [$"Browse ({open})###plots-browse", $"Watchlist ({watched})###plots-watchlist", "Compare###plots-compare"];
-                for (var i = 0; i < labels.Length; i++)
-                {
-                    var flags = pendingPlotsSection == i ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                    if (ImGui.BeginTabItem(labels[i], flags))
-                    {
-                        section = i;
-                        ImGui.EndTabItem();
-                    }
-                }
-
-                pendingPlotsSection = null;
-            }
+            plotsSection = pending;
+            pendingPlotsSection = null;
         }
 
-        plotsSection = section;
+        Widgets.UnderlineTabs("plots-sections", ["Browse", "Watchlist", "Compare"], ref plotsSection, [open.ToString(System.Globalization.CultureInfo.InvariantCulture), watched.ToString(System.Globalization.CultureInfo.InvariantCulture), null]);
+        var section = plotsSection;
         ImGuiHelpers.ScaledDummy(4f);
         switch (section)
         {

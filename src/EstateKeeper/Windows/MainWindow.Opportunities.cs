@@ -21,7 +21,6 @@ internal sealed partial class MainWindow
 {
     private readonly Dictionary<string, (DateTimeOffset At, DateTimeOffset Fetched, IReadOnlyList<Opportunity> List)> opportunityCache = new(StringComparer.OrdinalIgnoreCase);
     private string plotSearchText = string.Empty;
-    private bool plotsWorldTabSynced;
 
     // The Plots tab's page: 0 Browse, 1 Watchlist, 2 Compare. Navigation sets the pending page for one frame.
     private int plotsSection;
@@ -77,30 +76,13 @@ internal sealed partial class MainWindow
         var world = worlds.FirstOrDefault(w => w.Equals(plugin.Configuration.PlotsWorld, StringComparison.OrdinalIgnoreCase)) ?? worlds[0];
         if (worlds.Count > 1)
         {
-            using var bar = ImRaii.TabBar("##plots-worlds");
-            if (bar)
+            var index = Math.Max(0, worlds.FindIndex(w => w.Equals(world, StringComparison.OrdinalIgnoreCase)));
+            var counts = worlds.Select(w => (string?)(plugin.Store.LiveWorld(w) is not null ? OpportunitiesOf(w, now).Count(o => Shows(o.Plot)) : 0).ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            if (Widgets.UnderlineTabs("plots-worlds", worlds, ref index, counts))
             {
-                var chosen = world;
-                foreach (var tabWorld in worlds)
-                {
-                    var count = plugin.Store.LiveWorld(tabWorld) is not null ? OpportunitiesOf(tabWorld, now).Count(o => Shows(o.Plot)) : 0;
-                    // The saved world is selected once when the tab first draws; after that ImGui keeps the choice.
-                    var flags = !plotsWorldTabSynced && tabWorld.Equals(world, StringComparison.OrdinalIgnoreCase) ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                    if (ImGui.BeginTabItem($"{tabWorld} ({count})##plots-world-{tabWorld}", flags))
-                    {
-                        chosen = tabWorld;
-                        ImGui.EndTabItem();
-                    }
-                }
-
-                var syncing = !plotsWorldTabSynced;
-                plotsWorldTabSynced = true;
-                if (!syncing && !chosen.Equals(world, StringComparison.OrdinalIgnoreCase))
-                {
-                    world = chosen;
-                    plugin.Configuration.PlotsWorld = chosen;
-                    plugin.SaveConfiguration();
-                }
+                world = worlds[index];
+                plugin.Configuration.PlotsWorld = world;
+                plugin.SaveConfiguration();
             }
         }
 

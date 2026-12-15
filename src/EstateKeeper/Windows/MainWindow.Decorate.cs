@@ -43,24 +43,13 @@ internal sealed partial class MainWindow
         fileDialog.Draw();
         var data = plugin.Store.Data;
         var owned = FurnishingInventory.Totals(data.Furnishings);
-        using (var bar = ImRaii.TabBar("##decor-sections"))
+        if (pendingDecorSection is { } pending)
         {
-            if (bar)
-            {
-                string[] labels = ["Projects###decor-projects", $"Furnishings you own · {owned.Values.Sum()}###decor-owned", "Materials###decor-materials"];
-                for (var i = 0; i < labels.Length; i++)
-                {
-                    var flags = pendingDecorSection == i ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                    if (ImGui.BeginTabItem(labels[i], flags))
-                    {
-                        decorSection = i;
-                        ImGui.EndTabItem();
-                    }
-                }
-
-                pendingDecorSection = null;
-            }
+            decorSection = pending;
+            pendingDecorSection = null;
         }
+
+        Widgets.UnderlineTabs("decor-sections", ["Projects", "Furnishings you own", "Materials"], ref decorSection, [null, owned.Values.Sum().ToString("N0", System.Globalization.CultureInfo.InvariantCulture), null]);
 
         ImGuiHelpers.ScaledDummy(2f);
         switch (decorSection)

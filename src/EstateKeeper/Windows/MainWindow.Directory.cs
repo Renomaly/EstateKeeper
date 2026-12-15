@@ -45,27 +45,14 @@ internal sealed partial class MainWindow
 
     private void DrawEstatesPages(DateTimeOffset now)
     {
-        var section = estatesSection;
-        using (var bar = ImRaii.TabBar("##estates-sections"))
+        if (pendingEstatesSection is { } pending)
         {
-            if (bar)
-            {
-                string[] labels = ["Your homes###estates-homes", $"Address Book ({SavedHouses.Count})###estates-directory"];
-                for (var i = 0; i < labels.Length; i++)
-                {
-                    var flags = pendingEstatesSection == i ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
-                    if (ImGui.BeginTabItem(labels[i], flags))
-                    {
-                        section = i;
-                        ImGui.EndTabItem();
-                    }
-                }
-
-                pendingEstatesSection = null;
-            }
+            estatesSection = pending;
+            pendingEstatesSection = null;
         }
 
-        estatesSection = section;
+        Widgets.UnderlineTabs("estates-sections", ["Your homes", "Address Book"], ref estatesSection, [null, SavedHouses.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        var section = estatesSection;
         ImGuiHelpers.ScaledDummy(4f);
         if (section == 1)
         {

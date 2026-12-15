@@ -11,6 +11,23 @@ namespace EstateKeeper.Windows;
 /// <summary>Settings with a sidebar: Alerts, Worlds, Characters and Schedule.</summary>
 internal sealed partial class ConfigWindow : Window
 {
+    // Pages that open with their own explanation have none here.
+    private static readonly string?[] Descriptions =
+    [
+        "What EstateKeeper tells you about, and how.",
+        "The worlds whose plots EstateKeeper watches.",
+        null,
+        "When the lottery opens and closes, in your time.",
+        null,
+        null,
+        "Where live plot data comes from.",
+        "How chances and entry estimates are worked out.",
+        null,
+        null,
+        null,
+        "What changed in each release.",
+    ];
+
     private static readonly string[] Sections = ["Notifications", "Worlds", "Characters", "Schedule", "Windows", "Decorate", "Live data", "Predictions", "Recommended", "Privacy", "Advanced", "Changelog"];
 
     private readonly Plugin plugin;
@@ -32,6 +49,9 @@ internal sealed partial class ConfigWindow : Window
             MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
         };
     }
+
+    private int alertsTab;
+    private int decorateTab;
 
     private Configuration Config => plugin.Configuration;
 
@@ -64,6 +84,8 @@ internal sealed partial class ConfigWindow : Window
             }
         }
 
+        var navLine = ImGui.GetItemRectMax();
+        ImGui.GetWindowDrawList().AddLine(new Vector2(navLine.X + (8 * scale), ImGui.GetItemRectMin().Y), new Vector2(navLine.X + (8 * scale), navLine.Y), ImGui.GetColorU32(Theme.Border));
         ImGui.SameLine(0, 16 * scale);
 
         using var content = ImRaii.Child("##content", new Vector2(-1, -1), false);
@@ -75,6 +97,12 @@ internal sealed partial class ConfigWindow : Window
         using (plugin.Fonts.Title.Push())
         {
             ImGui.TextColored(Theme.Text, Sections[section]);
+        }
+
+        // Each page opens with a one-line description (underline-tabs-concept.png). Decorate writes its own.
+        if (Descriptions[section] is { } description)
+        {
+            ImGui.TextColored(Theme.Faint, description);
         }
 
         ImGuiHelpers.ScaledDummy(4f);
@@ -221,44 +249,27 @@ internal sealed partial class ConfigWindow : Window
         var home = Plugin.PlayerState.IsLoaded ? plugin.Store.Characters.Find(Plugin.PlayerState.ContentId)?.HomeWorldName ?? string.Empty : string.Empty;
         var region = home.Length > 0 ? plugin.Worlds.RegionOf(home) ?? string.Empty : string.Empty;
 
-        using (var bar = ImRaii.TabBar("##decorate-tabs"))
+        Widgets.UnderlineTabs("decorate-tabs", ["Buying", "Travel", "Retainers", "Owned and prices"], ref decorateTab);
+        if (decorateTab == 0)
         {
-            if (bar)
-            {
-                using (var tab = ImRaii.TabItem("Buying##decorate-buying"))
-                {
-                    if (tab)
-                    {
-                        ImGuiHelpers.ScaledDummy(2f);
-                        DrawBuying();
-                    }
-                }
+            ImGuiHelpers.ScaledDummy(2f);
+            DrawBuying();
+        }
 
-                using (var tab = ImRaii.TabItem("Travel##decorate-travel"))
-                {
-                    if (tab)
-                    {
-                        DrawTravel();
-                    }
-                }
+        if (decorateTab == 1)
+        {
+            DrawTravel();
+        }
 
-                using (var tab = ImRaii.TabItem("Retainers##decorate-retainers"))
-                {
-                    if (tab)
-                    {
-                        ImGuiHelpers.ScaledDummy(2f);
-                        DrawRetainers();
-                    }
-                }
+        if (decorateTab == 2)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            DrawRetainers();
+        }
 
-                using (var tab = ImRaii.TabItem("Owned and prices##decorate-owned"))
-                {
-                    if (tab)
-                    {
-                        DrawOwned();
-                    }
-                }
-            }
+        if (decorateTab == 3)
+        {
+            DrawOwned();
         }
 
         void DrawBuying()
@@ -496,18 +507,20 @@ internal sealed partial class ConfigWindow : Window
         Widgets.Hint("For the main EstateKeeper window and the shopping run window.");
         ImGuiHelpers.ScaledDummy(6f);
         var changed = false;
-        changed |= CompactSetting("Lock position and size", "The windows stay where they are and can't be moved or resized by accident.", Config.WindowsLocked, v => Config.WindowsLocked = v);
-        changed |= CompactSetting("Click through", "Clicks pass through the windows to the game, so you can keep one open while you play. Turn it off here when you want to use them again.", Config.WindowsClickThrough, v => Config.WindowsClickThrough = v);
+        changed |= CompactSetting("Lock position and size", "The windows stay where they are and can't be moved or resized by accident.", Config.WindowsLocked, v => Config.WindowsLocked = v, note: "can't be moved by accident");
+        changed |= CompactSetting("Click through", "Clicks pass through the windows to the game, so you can keep one open while you play. Turn it off here when you want to use them again.", Config.WindowsClickThrough, v => Config.WindowsClickThrough = v, note: "clicks go to the game");
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Background opacity");
-        ImGui.SameLine();
+        ImGui.TextColored(Theme.Text, "Background opacity");
         var opacity = (int)Math.Round(Math.Clamp(Config.WindowOpacity, 0.2f, 1f) * 100);
+        Widgets.SameLineRight((180 + 18) * ImGuiHelpers.GlobalScale);
         ImGui.SetNextItemWidth(180 * ImGuiHelpers.GlobalScale);
         if (ImGui.SliderInt("##window-opacity", ref opacity, 20, 100, "%d%%"))
         {
             Config.WindowOpacity = opacity / 100f;
             changed = true;
         }
+
+        RowRule();
 
         if (changed)
         {
@@ -616,22 +629,36 @@ internal sealed partial class ConfigWindow : Window
 
     private void DrawNav()
     {
+        // The open page: bright text with an accent bar on its left, no filled box (Renomaly approved
+        // underline-tabs-concept.png, 2026-12-15).
         var width = ImGui.GetContentRegionAvail().X;
+        var scale = ImGuiHelpers.GlobalScale;
+        var draw = ImGui.GetWindowDrawList();
+        var height = ImGui.GetFrameHeight() * 1.2f;
+        var pad = 10 * scale;
         for (var i = 0; i < Sections.Length; i++)
         {
-            var active = i == section;
-            ImGui.PushStyleColor(ImGuiCol.Button, active ? Theme.Surface2 : new Vector4(0, 0, 0, 0));
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Surface2);
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.Surface3);
-            ImGui.PushStyleColor(ImGuiCol.Text, active ? Theme.Text : Theme.Muted);
-            ImGui.PushStyleVar(ImGuiStyleVar.ButtonTextAlign, new Vector2(0f, 0.5f));
-            if (ImGui.Button($"{Sections[i]}##nav-{i}", new Vector2(width, ImGui.GetFrameHeight() * 1.2f)))
+            var at = ImGui.GetCursorScreenPos();
+            if (ImGui.InvisibleButton($"##nav-{i}", new Vector2(width, height)))
             {
                 section = i;
             }
 
-            ImGui.PopStyleVar();
-            ImGui.PopStyleColor(4);
+            var hovered = ImGui.IsItemHovered();
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            var active = i == section;
+            var colour = ImGui.GetColorU32(active ? Theme.Text : hovered ? Theme.WithAlpha(Theme.Text, 0.85f) : Theme.Muted);
+            var text = at + new Vector2(pad, (height - ImGui.GetTextLineHeight()) / 2);
+            draw.AddText(text, colour, Sections[i]);
+            if (active)
+            {
+                draw.AddText(text + new Vector2(Math.Max(0.6f, 0.6f * scale), 0), colour, Sections[i]);
+                draw.AddRectFilled(at + new Vector2(0, 3 * scale), at + new Vector2(2 * scale, height - (3 * scale)), ImGui.GetColorU32(Theme.Accent), scale);
+            }
         }
 
         ImGuiHelpers.ScaledDummy(12f);
@@ -685,7 +712,7 @@ internal sealed partial class ConfigWindow : Window
             }
         }
 
-        ImGuiHelpers.ScaledDummy(2f);
+        RowRule();
         return changed;
     }
 
@@ -739,15 +766,26 @@ internal sealed partial class ConfigWindow : Window
     }
 
     /// <summary>A one-line setting: label with its explanation on hover, switch on the right.</summary>
-    private static bool CompactSetting(string label, string help, bool value, Action<bool> set, Action? extra = null)
+    private static bool CompactSetting(string label, string help, bool value, Action<bool> set, Action? extra = null, string? note = null)
     {
-        // Kept clear of the scrollbar, so every switch on the page lines up in one column.
+        // Kept clear of the scrollbar, so every switch on the page lines up in one column. A short grey note can sit
+        // beside the name, and a hairline ends the row (underline-tabs-concept.png, 2026-12-15).
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Text, label);
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip(help);
+        }
+
+        if (note is not null && extra is null)
+        {
+            ImGui.SameLine(0, 10 * scale);
+            ImGui.TextColored(Theme.Faint, note);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(help);
+            }
         }
 
         if (extra is not null)
@@ -764,7 +802,17 @@ internal sealed partial class ConfigWindow : Window
             set(current);
         }
 
+        RowRule();
         return changed;
+    }
+
+    /// <summary>The hairline under a settings row.</summary>
+    private static void RowRule()
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = ImGui.GetCursorScreenPos() + new Vector2(0, 2 * scale);
+        ImGui.GetWindowDrawList().AddLine(at, at + new Vector2(ImGui.GetContentRegionAvail().X - (18 * scale), 0), ImGui.GetColorU32(Theme.WithAlpha(Theme.Border, 0.6f)));
+        ImGuiHelpers.ScaledDummy(5f);
     }
 
     private bool CornerCombo()
@@ -833,93 +881,84 @@ internal sealed partial class ConfigWindow : Window
     {
         var changed = false;
 
-        // Two tabs, by what the alerts are about; how they reach you is shared, below both.
-        using (var bar = ImRaii.TabBar("##alert-tabs"))
+        // Three tabs (underline-tabs-concept.png, 2026-12-15): what the alerts are about, then how they reach you.
+        Widgets.UnderlineTabs("alert-tabs", ["Lottery", "Property Management", "How they reach you"], ref alertsTab);
+        if (alertsTab == 0)
         {
-            if (bar)
+            // Timeline chips (Renomaly chose this layout, 2026-12-12): each phase is one line of tick-chips for
+            // when to be reminded; each chip's sentence is its hover.
+            Widgets.Eyebrow("Remind me");
+            changed |= ChipLine("Entries",
+            [
+                ("Open", "When a new 5-day entry period opens.", Config.AlertEntryOpens, v => Config.AlertEntryOpens = v),
+                ("24h before close", "A day's notice to place any remaining entries.", Config.AlertEntryCloseDay, v => Config.AlertEntryCloseDay = v),
+                ("1h before close", "A last call before entries close.", Config.AlertEntryCloseHour, v => Config.AlertEntryCloseHour = v),
+            ]);
+            changed |= ChipLine("Results",
+            [
+                ("Open", "When results are in. With entries recorded, you get one per entry instead.", Config.AlertResultsOpen, v => Config.AlertResultsOpen = v),
+                ("24h before close", "A day's notice before the results period ends.", Config.AlertResultsCloseDay, v => Config.AlertResultsCloseDay = v),
+                ("1h before close", "A last call before the results period ends.", Config.AlertResultsCloseHour, v => Config.AlertResultsCloseHour = v),
+            ]);
+            changed |= ChipLine("Don't miss",
+            [
+                ("Unclaimed win", "A day and an hour before a won plot is forfeited, while it's still marked as won.", Config.AlertUnclaimedWin, v => Config.AlertUnclaimedWin = v),
+                ("Uncollected refund", "A week and a day before a losing entry's refund expires.", Config.AlertUncollectedRefund, v => Config.AlertUncollectedRefund = v),
+            ]);
+
+            ImGuiHelpers.ScaledDummy(4f);
+            Widgets.Eyebrow("Watchlist");
+            changed |= ChipLine(null,
+            [
+                ("Plot opens", "When a plot on your watchlist starts taking lottery entries.", Config.AlertWatchedOpens, v => Config.AlertWatchedOpens = v),
+                ("Competition changes", "When a watched plot's projected competition falls or rises a lot. Only from recent counts and confident predictions.", Config.AlertWatchedCompetition, v => Config.AlertWatchedCompetition = v),
+                ("Favourable on the last day", "When a watched plot looks unusually favourable on the last day of entries, once counts mean something. Once per lottery.", Config.AlertWatchedFavourable, v => Config.AlertWatchedFavourable = v),
+                ("Better match", "When another open plot fits the same housing goal with clearly better odds. Once per lottery.", Config.AlertBetterMatch, v => Config.AlertBetterMatch = v),
+            ]);
+            ImGui.TextColored(Theme.Faint, "At most one watchlist alert per plot every 6 hours, and a few per lottery.");
+
+            ImGuiHelpers.ScaledDummy(4f);
+            ImGui.Separator();
+            changed |= CompactSetting("Only when it's relevant to me", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);
+            changed |= CompactSetting("Offer to watch plots from placards", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
+            changed |= CompactSetting("Offer to attach screenshots to watched plots", "When you take a screenshot with the game's screenshot key within 15 minutes of opening a watched plot's placard, an EstateKeeper card shows the picture and offers to attach it to that plot.", Config.OfferPlotPhotos, v => Config.OfferPlotPhotos = v);
+        }
+
+        if (alertsTab == 1)
+        {
+            // Same chip style as Lottery (Renomaly approved the mock-up, 2026-12-12).
+            Widgets.Eyebrow("Your homes");
+            changed |= ChipLine("No visit for",
+            [
+                ("30 days", "A first notice that a home hasn't had a visit from your characters for 30 days. Houses can be demolished at 45. Treat these as a backup to the game's own Timers notice.", DemolitionDay(Config.DemolitionWarn30), v => SetDemolitionDay(v, () => Config.DemolitionWarn30 = v)),
+                ("40 days", "A reminder at 40 days without a visit. Houses can be demolished at 45.", DemolitionDay(Config.DemolitionWarn40), v => SetDemolitionDay(v, () => Config.DemolitionWarn40 = v)),
+                ("44 days", "A last call. Houses can be demolished at 45 days without a visit.", DemolitionDay(Config.DemolitionWarn44), v => SetDemolitionDay(v, () => Config.DemolitionWarn44 = v)),
+            ]);
+
+            if (Features.VisitorAlerts)
             {
-                using (var tab = ImRaii.TabItem("Lottery##alerts-lottery"))
-                {
-                    if (tab)
-                    {
-                        // Timeline chips (Renomaly chose this layout, 2026-12-12): each phase is one line of tick-chips for
-                        // when to be reminded; each chip's sentence is its hover.
-                        Widgets.Eyebrow("Remind me");
-                        changed |= ChipLine("Entries",
-                        [
-                            ("Open", "When a new 5-day entry period opens.", Config.AlertEntryOpens, v => Config.AlertEntryOpens = v),
-                            ("24h before close", "A day's notice to place any remaining entries.", Config.AlertEntryCloseDay, v => Config.AlertEntryCloseDay = v),
-                            ("1h before close", "A last call before entries close.", Config.AlertEntryCloseHour, v => Config.AlertEntryCloseHour = v),
-                        ]);
-                        changed |= ChipLine("Results",
-                        [
-                            ("Open", "When results are in. With entries recorded, you get one per entry instead.", Config.AlertResultsOpen, v => Config.AlertResultsOpen = v),
-                            ("24h before close", "A day's notice before the results period ends.", Config.AlertResultsCloseDay, v => Config.AlertResultsCloseDay = v),
-                            ("1h before close", "A last call before the results period ends.", Config.AlertResultsCloseHour, v => Config.AlertResultsCloseHour = v),
-                        ]);
-                        changed |= ChipLine("Don't miss",
-                        [
-                            ("Unclaimed win", "A day and an hour before a won plot is forfeited, while it's still marked as won.", Config.AlertUnclaimedWin, v => Config.AlertUnclaimedWin = v),
-                            ("Uncollected refund", "A week and a day before a losing entry's refund expires.", Config.AlertUncollectedRefund, v => Config.AlertUncollectedRefund = v),
-                        ]);
-
-                        ImGuiHelpers.ScaledDummy(4f);
-                        Widgets.Eyebrow("Watchlist");
-                        changed |= ChipLine(null,
-                        [
-                            ("Plot opens", "When a plot on your watchlist starts taking lottery entries.", Config.AlertWatchedOpens, v => Config.AlertWatchedOpens = v),
-                            ("Competition changes", "When a watched plot's projected competition falls or rises a lot. Only from recent counts and confident predictions.", Config.AlertWatchedCompetition, v => Config.AlertWatchedCompetition = v),
-                            ("Favourable on the last day", "When a watched plot looks unusually favourable on the last day of entries, once counts mean something. Once per lottery.", Config.AlertWatchedFavourable, v => Config.AlertWatchedFavourable = v),
-                            ("Better match", "When another open plot fits the same housing goal with clearly better odds. Once per lottery.", Config.AlertBetterMatch, v => Config.AlertBetterMatch = v),
-                        ]);
-                        ImGui.TextColored(Theme.Faint, "At most one watchlist alert per plot every 6 hours, and a few per lottery.");
-
-                        ImGuiHelpers.ScaledDummy(4f);
-                        ImGui.Separator();
-                        changed |= CompactSetting("Only when it's relevant to me", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);
-                        changed |= CompactSetting("Offer to watch plots from placards", "When you open a For Sale placard, offer to add the plot to your watchlist.", Config.AskToWatchPlacards, v => Config.AskToWatchPlacards = v);
-                        changed |= CompactSetting("Offer to attach screenshots to watched plots", "When you take a screenshot with the game's screenshot key within 15 minutes of opening a watched plot's placard, an EstateKeeper card shows the picture and offers to attach it to that plot.", Config.OfferPlotPhotos, v => Config.OfferPlotPhotos = v);
-                    }
-                }
-
-                using (var tab = ImRaii.TabItem("Property Management##alerts-property"))
-                {
-                    if (tab)
-                    {
-                        // Same chip style as Lottery (Renomaly approved the mock-up, 2026-12-12).
-                        Widgets.Eyebrow("Your homes");
-                        changed |= ChipLine("No visit for",
-                        [
-                            ("30 days", "A first notice that a home hasn't had a visit from your characters for 30 days. Houses can be demolished at 45. Treat these as a backup to the game's own Timers notice.", DemolitionDay(Config.DemolitionWarn30), v => SetDemolitionDay(v, () => Config.DemolitionWarn30 = v)),
-                            ("40 days", "A reminder at 40 days without a visit. Houses can be demolished at 45.", DemolitionDay(Config.DemolitionWarn40), v => SetDemolitionDay(v, () => Config.DemolitionWarn40 = v)),
-                            ("44 days", "A last call. Houses can be demolished at 45 days without a visit.", DemolitionDay(Config.DemolitionWarn44), v => SetDemolitionDay(v, () => Config.DemolitionWarn44 = v)),
-                        ]);
-
-                        if (Features.VisitorAlerts)
-                        {
-                            ImGuiHelpers.ScaledDummy(4f);
-                            Widgets.Eyebrow("Visitors");
-                            changed |= ChipLine("Play a sound",
-                            [
-                                ("Someone arrives", "While you're inside one of your homes, play EstateKeeper's doorbell when another player arrives.", Config.VisitorAlerts && Config.VisitorArrivals, v => SetVisitorSound(v, () => Config.VisitorArrivals = v)),
-                                ("Someone leaves", "While you're inside one of your homes, play a soft chime when another player leaves.", Config.VisitorAlerts && Config.VisitorDepartures, v => SetVisitorSound(v, () => Config.VisitorDepartures = v)),
-                            ]);
-                            ImGuiHelpers.ScaledDummy(4f);
-                            ImGui.Separator();
-                            changed |= CompactSetting("Name visitors", "Shows who arrived or left in your chat log and on an EstateKeeper card, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v);
-                        }
-                    }
-                }
+                ImGuiHelpers.ScaledDummy(4f);
+                Widgets.Eyebrow("Visitors");
+                changed |= ChipLine("Play a sound",
+                [
+                    ("Someone arrives", "While you're inside one of your homes, play EstateKeeper's doorbell when another player arrives.", Config.VisitorAlerts && Config.VisitorArrivals, v => SetVisitorSound(v, () => Config.VisitorArrivals = v)),
+                    ("Someone leaves", "While you're inside one of your homes, play a soft chime when another player leaves.", Config.VisitorAlerts && Config.VisitorDepartures, v => SetVisitorSound(v, () => Config.VisitorDepartures = v)),
+                ]);
+                ImGuiHelpers.ScaledDummy(4f);
+                ImGui.Separator();
+                changed |= CompactSetting("Name visitors", "Shows who arrived or left in your chat log and on an EstateKeeper card, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v, note: "only you see it");
             }
         }
 
-        ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Eyebrow("Notification method");
-        var cornerChanged = false;
-        changed |= CompactSetting("Chat message", "Printed in your chat log, visible only to you.", Config.AlertsInChat, v => Config.AlertsInChat = v);
-        changed |= CompactSetting("Pop-up notification", "An EstateKeeper card in a corner of the screen. Click it to open what it's about.", Config.AlertsAsToast, v => Config.AlertsAsToast = v, Config.AlertsAsToast ? () => cornerChanged = CornerCombo() : null);
-        changed |= cornerChanged;
-        changed |= CompactSetting("Sound notification", "Plays EstateKeeper's own sound for each kind of alert: opportunities, deadlines, homes at risk and everything else. You'll hear it even with the game muted.", Config.AlertsWithSound, v => Config.AlertsWithSound = v);
+        if (alertsTab == 2)
+        {
+            Widgets.Eyebrow("Notification method");
+            var cornerChanged = false;
+            changed |= CompactSetting("Chat message", "Printed in your chat log, visible only to you.", Config.AlertsInChat, v => Config.AlertsInChat = v, note: "only you see it");
+            changed |= CompactSetting("Pop-up notification", "An EstateKeeper card in a corner of the screen. Click it to open what it's about.", Config.AlertsAsToast, v => Config.AlertsAsToast = v, Config.AlertsAsToast ? () => cornerChanged = CornerCombo() : null);
+            changed |= cornerChanged;
+            changed |= CompactSetting("Sound notification", "Plays EstateKeeper's own sound for each kind of alert: opportunities, deadlines, homes at risk and everything else. You'll hear it even with the game muted.", Config.AlertsWithSound, v => Config.AlertsWithSound = v, note: "plays even with the game muted");
+        }
 
         if (changed)
         {
@@ -1119,15 +1158,16 @@ internal sealed partial class ConfigWindow : Window
             }
         }
 
-        var labels = WorldRegions.Select(r =>
+        var labels = WorldRegions.Select(r => r.Label).ToList();
+        var counts = WorldRegions.Select(r =>
         {
             var watched = Config.WatchedWorlds.Count(w => directory.RegionOf(w) == r.Key);
-            return watched > 0 ? $"{r.Label}  {watched}" : r.Label;
+            return watched > 0 ? watched.ToString(System.Globalization.CultureInfo.InvariantCulture) : null;
         }).ToList();
         var searching = worldFilter.Trim().Length > 0;
         using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, searching ? 0.45f : 1f))
         {
-            Widgets.Segmented("world-region", labels, ref worldRegion);
+            Widgets.UnderlineTabs("world-region", labels, ref worldRegion, counts);
         }
 
         ImGuiHelpers.ScaledDummy(4f);
@@ -1321,12 +1361,19 @@ internal sealed partial class ConfigWindow : Window
         ImGuiHelpers.ScaledDummy(6f);
         Widgets.Eyebrow("Schedule");
         var cycles = Config.ScheduleCycles;
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Text, "Cycles shown");
+        ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
+        ImGui.TextColored(Theme.Faint, "in the schedule window");
+        Widgets.SameLineRight((160 + 18) * ImGuiHelpers.GlobalScale);
         ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
-        if (ImGui.SliderInt("Cycles shown", ref cycles, 2, 8))
+        if (ImGui.SliderInt("##schedule-cycles", ref cycles, 2, 8))
         {
             Config.ScheduleCycles = cycles;
             plugin.SaveConfiguration();
         }
+
+        RowRule();
 
         ImGuiHelpers.ScaledDummy(6f);
         Widgets.Eyebrow("Reference");
