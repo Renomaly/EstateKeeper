@@ -214,6 +214,32 @@ def do_tags():
               + (f"; removed {', '.join(dropped)}" if dropped else ""))
 
 
+def testers_category():
+    """Moves the testing channels into their own category without touching permissions.
+
+    The category itself has no overwrites (that would need Manage Roles); each channel keeps its
+    testers-only permissions, so people who can't see any of them don't see the category either.
+    """
+    name = "ESTATEKEEPER TESTING"
+    chans = discord("GET", f"/guilds/{GUILD}/channels")
+    cat = next((c for c in chans if c["type"] == 4 and c["name"].upper() == name), None)
+    if cat is None:
+        old = next(c for c in chans if c["type"] == 4 and c["name"].upper() == "ESTATEKEEPER")
+        cat = discord("POST", f"/guilds/{GUILD}/channels",
+                      {"name": name, "type": 4, "position": old["position"] + 1})
+        print(f"Created the {name} category.")
+    spec = next(c for c in kit.CATEGORIES if c["name"] == name)
+    for i, ch_spec in enumerate(spec["channels"]):
+        ch = next((c for c in chans if c["type"] != 4 and c["name"] == ch_spec["name"]), None)
+        if ch is None:
+            print(f"::warning::#{ch_spec['name']} doesn't exist")
+            continue
+        if ch.get("parent_id") != cat["id"]:
+            discord("PATCH", f"/channels/{ch['id']}",
+                    {"parent_id": cat["id"], "lock_permissions": False, "position": i})
+            print(f"Moved #{ch_spec['name']} into {name}.")
+
+
 def apply_defaults():
     """Puts the forum's default status (Reported / Submitted) on posts that have no status yet."""
     fs = forums(set(kit.FORUM_STATUS))
@@ -244,6 +270,8 @@ def main():
     try:
         if action == "tags":
             do_tags()
+        if action == "testers-category":
+            testers_category()
         apply_defaults()
         if action == "list":
             do_list()
@@ -251,7 +279,7 @@ def main():
             if not thread.isdigit():
                 raise RuntimeError("Give the post's ID.")
             do_reply(thread, message if action == "reply" else "", tag)
-        elif action != "tags":
+        elif action not in ("tags", "testers-category"):
             raise RuntimeError(f"Unknown action {action!r}")
     except RuntimeError as e:
         print(f"::error::{e}")

@@ -10,7 +10,7 @@ on:
         required: true
         default: list
         type: choice
-        options: [list, reply, tag, tags]
+        options: [list, reply, tag, tags, testers-category]
       thread:
         description: 'Post ID (reply and tag)'
         required: false
