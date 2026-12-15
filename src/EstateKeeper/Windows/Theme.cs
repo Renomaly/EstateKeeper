@@ -82,6 +82,13 @@ internal static class Theme
         (ImGuiCol.TableRowBgAlt, new Vector4(0, 0, 0, 0)),
         (ImGuiCol.TableBorderLight, Border),
         (ImGuiCol.TableHeaderBg, new Vector4(0, 0, 0, 0)),
+
+        // Tabs in the plugin's own colours, not Dalamud's red (Renomaly's screenshots of Settings › Decorate, 2026-12-15).
+        (ImGuiCol.Tab, Surface2),
+        (ImGuiCol.TabHovered, Surface3),
+        (ImGuiCol.TabActive, new Vector4(0.17f, 0.20f, 0.34f, 1f)),
+        (ImGuiCol.TabUnfocused, Surface2),
+        (ImGuiCol.TabUnfocusedActive, new Vector4(0.17f, 0.20f, 0.34f, 1f)),
     ];
 
     public static Vector4 PhaseColor(LotteryPhase phase) => phase == LotteryPhase.Entry ? Entry : Results;
