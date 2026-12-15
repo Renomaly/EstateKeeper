@@ -359,6 +359,9 @@ public sealed class Plugin : IDalamudPlugin
         ShowMainWindow();
     }
 
+    /// <summary>Has the planner prepare the review for the open list, whether or not the main window is being drawn.</summary>
+    internal void RefreshShoppingPreview() => mainWindow.RefreshShoppingPreview();
+
     /// <summary>Opens the shopping run window.</summary>
     internal void ShowShoppingWindow()
     {

@@ -566,6 +566,38 @@ internal sealed partial class MainWindow
         // Three views under the name; the planner replaces the green shopping card (Renomaly approved
         // estatekeeper/shopping-planner-concept.png, 2026-12-14).
         var shown = DrawProjectViews();
+        var (view, name) = PrepareShoppingPreview(project, items, owned);
+        if (items.Count == 0)
+        {
+            Widgets.Hint(project is null
+                ? "Furnishings you add here, or that aren't in a project, show in the unsorted wishlist."
+                : "Click + Add item to add furnishings, or import a Re:MakePlace layout as a new project.");
+            return;
+        }
+
+        switch (shown)
+        {
+            case 1:
+                DrawShoppingPlanner(project, view, name);
+                break;
+            case 2:
+                DrawCrafting(items, owned);
+                break;
+            default:
+                DrawPricesLine(view, true);
+                DrawProjectItems(items, owned);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Works out the open list's plan and hands the review its preview. Nothing here draws, so the shopping run
+    /// window can ask for it when this window isn't showing the planner (Renomaly's report, 2026-12-15: Continue run
+    /// opened an empty review).
+    /// </summary>
+    private (ShoppingPlanner.View View, string Name) PrepareShoppingPreview(DecorProject? project, List<WishlistItem> items, Dictionary<uint, int> owned)
+    {
+        var data = plugin.Store.Data;
         var name = project?.Name ?? "Unsorted wishlist";
         plugin.Prices.Live.Want(items.Select(i => i.ItemId));
 
@@ -661,27 +693,23 @@ internal sealed partial class MainWindow
                     plugin.Shopping.Start(nothing, 0, false, runName, 0, about, collect);
                 },
             };
-        if (items.Count == 0)
+
+        return (view, name);
+    }
+
+    /// <summary>Prepares the review for the list that is open in Decorate, without drawing this window.</summary>
+    internal void RefreshShoppingPreview()
+    {
+        var data = plugin.Store.Data;
+        if (!decorProjectRestored)
         {
-            Widgets.Hint(project is null
-                ? "Furnishings you add here, or that aren't in a project, show in the unsorted wishlist."
-                : "Click + Add item to add furnishings, or import a Re:MakePlace layout as a new project.");
-            return;
+            decorProjectRestored = true;
+            decorProject = plugin.Configuration.DecorLastProject;
         }
 
-        switch (shown)
-        {
-            case 1:
-                DrawShoppingPlanner(project, view, name);
-                break;
-            case 2:
-                DrawCrafting(items, owned);
-                break;
-            default:
-                DrawPricesLine(view, true);
-                DrawProjectItems(items, owned);
-                break;
-        }
+        var project = data.DecorProjects.FirstOrDefault(p => p.Id == decorProject);
+        var items = DecorProjects.ItemsOf(data.Wishlist, project?.Id, data.DecorProjects).ToList();
+        PrepareShoppingPreview(project, items, FurnishingInventory.Totals(data.Furnishings));
     }
 
     private void DrawCrafting(List<WishlistItem> items, Dictionary<uint, int> owned)
