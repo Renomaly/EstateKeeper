@@ -245,6 +245,13 @@ internal sealed unsafe partial class ShoppingRun
         {
             Plugin.ChatGui.Print($"Your last shopping run was interrupted after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); Continue run there buys what is still missing.", "EstateKeeper");
         }
+
+        if (open > 0 || cutOff)
+        {
+            // The report (or the question about a purchase in doubt) opens by itself, so Continue run is one click
+            // away after a reload (Renomaly, 2026-12-15).
+            plugin.ShowShoppingWindow();
+        }
     }
 
     /// <summary>
