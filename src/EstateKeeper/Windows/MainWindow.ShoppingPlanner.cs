@@ -937,9 +937,20 @@ internal sealed partial class MainWindow
                         // an unticked piece stays with its retainer unless the player asks to buy it.
                         var space = ImGui.CalcTextSize(" ").X;
                         ImGui.SameLine(0, space);
-                        var priced = !buying || plan.Market.Any(m => m.Items.Any(i => i.ItemId == need.ItemId))
-                            || plan.Merchants.Stops.Any(st => st.Items.Any(i => i.ItemId == need.ItemId));
-                        ImGui.TextColored(buying ? Theme.Results : Theme.Faint, !buying ? "· stays with the retainer" : priced ? "· buying instead" : "· buying instead, but no price was found");
+                        // Renomaly, 2026-12-15: a piece set to buy instead shows what it will cost and where.
+                        var label = "· stays with the retainer";
+                        if (buying)
+                        {
+                            var worlds = plan.Market.Where(m => m.Items.Any(i => i.ItemId == need.ItemId)).ToList();
+                            var shops = plan.Merchants.Stops.Where(st => st.Items.Any(i => i.ItemId == need.ItemId)).ToList();
+                            var gil = worlds.Sum(m => m.Items.Where(i => i.ItemId == need.ItemId).Sum(i => i.TotalWithTax))
+                                + shops.Sum(st => st.Items.Where(i => i.ItemId == need.ItemId).Sum(i => i.Total));
+                            var where = worlds.Count == 1 && shops.Count == 0 ? $" on {worlds[0].World}"
+                                : worlds.Count == 0 && shops.Count > 0 ? " from a merchant" : string.Empty;
+                            label = worlds.Count + shops.Count == 0 ? "· buying instead, but no price was found" : $"· buying instead · {gil:N0} gil{where}";
+                        }
+
+                        ImGui.TextColored(buying ? Theme.Results : Theme.Faint, label);
                         ImGui.SameLine(0, 8 * scale);
                         using (ImRaii.Disabled(run.Running))
                         {
