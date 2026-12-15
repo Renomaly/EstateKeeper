@@ -103,6 +103,20 @@ internal sealed class ShoppingWindow : Window
 
         if (!run.Running && PlanShown(run))
         {
+            // The planner prepares the review while the main window draws it. When that window is closed, folded
+            // or on another page, ask for it here, so the review never comes up empty.
+            if (ShowPlan && (plugin.ShoppingPreview is null || !plugin.MainWindowOpen || plugin.Planner.Retrying))
+            {
+                try
+                {
+                    plugin.RefreshShoppingPreview();
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.Warning(ex, "[shopping] the review could not be prepared");
+                }
+            }
+
             if (plugin.ShoppingPreview is { } preview)
             {
                 DrawPlan(preview);
