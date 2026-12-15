@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.History;
@@ -18,163 +19,375 @@ internal sealed partial class MainWindow
     private EntryDraft? draft;
     private string? entryError;
 
+    /// <summary>
+    /// The Lottery tab (Renomaly approved lottery-tab-concept.png, 2026-12-15): a timer strip that says when you can next
+    /// act (with Record an entry on it during entries), a compact record card, this cycle's entries, then the history of
+    /// earlier cycles as a table.
+    /// </summary>
     private void DrawEntries(DateTimeOffset now, LotteryState state)
     {
         var ledger = plugin.Store.Entries;
 
         DrawPlacardOffer(now, state);
-        if (draft is null)
-        {
-            if (state.Phase == LotteryPhase.Entry)
-            {
-                if (Widgets.PrimaryButton("+  Record an entry"))
-                {
-                    draft = EntryDraft.For(plugin, Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0);
-                    entryError = null;
-                }
-
-                ImGui.SameLine();
-                ImGui.TextColored(Theme.Faint, "Or open the plot's placard in game and EstateKeeper fills it in.");
-            }
-            else
-            {
-                Widgets.Hint("New entries open when the results period ends. Mark this cycle's results below.");
-            }
-        }
-        else
+        DrawLotteryStrip(state);
+        ImGuiHelpers.ScaledDummy(2f);
+        if (draft is not null)
         {
             DrawEntryForm(now);
+            ImGuiHelpers.ScaledDummy(4f);
         }
-
-        ImGuiHelpers.ScaledDummy(4f);
 
         var all = ledger.All;
-        if (all.Count == 0)
+        var thisCycle = state.Cycle.EntryStartsAt;
+        var current = all.Where(e => e.CycleStart == thisCycle).OrderBy(e => e.RecordedAt).ToList();
+        var earlier = all.Where(e => e.CycleStart != thisCycle).OrderByDescending(e => e.CycleStart).ThenByDescending(e => e.RecordedAt).ToList();
+        var line = ImGui.GetTextLineHeightWithSpacing();
+
+        if (all.Count > 0)
         {
-            Widgets.Eyebrow("Entries");
-            Widgets.Hint("Nothing recorded yet. EstateKeeper tracks each entry's deposit, result, claim deadline and refund window.");
-            return;
+            DrawEntryRecord(all);
+            ImGuiHelpers.ScaledDummy(2f);
         }
 
-        DrawEntryRecord(all);
-
-        foreach (var group in all.GroupBy(e => e.CycleStart))
+        // This cycle.
+        var closes = TimeZoneInfo.ConvertTime(state.Cycle.ResultsStartAt, TimeZoneInfo.Local);
+        AutoCard("##lottery-cycle", Theme.Surface, () =>
         {
-            var cycle = plugin.Store.Clock.CycleAt(group.Key);
-            var label = cycle.Contains(now) ? "This cycle" : $"Cycle of {Theme.LocalDate(cycle.EntryStartsAt).Split(',')[0]}";
-            Widgets.Eyebrow(label);
-            foreach (var entry in group)
+            DashCardTitle("This cycle", state.Phase == LotteryPhase.Entry ? $"results from {closes:ddd d MMM}" : $"entries closed {closes:ddd d MMM}", null, null);
+            if (current.Count == 0)
             {
+                ImGui.TextColored(Theme.Faint, all.Count == 0
+                    ? "Nothing recorded yet. EstateKeeper tracks each entry's deposit, result, claim deadline and refund window."
+                    : "No entries this cycle.");
+                return;
+            }
+
+            foreach (var entry in current)
+            {
+                Rule();
                 var focused = BeginFocus(NavTarget.EntryKey(entry.Id));
                 DrawEntryRow(entry);
                 EndFocus(focused);
             }
+        }, estimate: Widgets.CardHeightFor(line * (1.6f + (Math.Max(1, current.Count) * 2.3f))));
+        ImGuiHelpers.ScaledDummy(2f);
 
-            ImGuiHelpers.ScaledDummy(4f);
-        }
+        // History.
+        var cycles = earlier.Select(e => e.CycleStart).Distinct().Count();
+        var refunded = earlier.Where(e => e.Outcome == EntryOutcome.Refunded).Sum(e => e.Deposit);
+        AutoCard("##lottery-history", Theme.Surface, () =>
+        {
+            string? note = earlier.Count == 0 ? null
+                : $"{cycles} {(cycles == 1 ? "cycle" : "cycles")}" + (refunded > 0 ? $" · {Gil.Short(refunded)} refunded" : string.Empty);
+            DashCardTitle("History", note, null, null);
+            if (earlier.Count == 0)
+            {
+                ImGui.TextColored(Theme.Faint, "Earlier cycles show here with their results once this one ends.");
+                return;
+            }
+
+            DrawEntryHistory(earlier);
+        }, estimate: Widgets.CardHeightFor(line * (earlier.Count == 0 ? 2.2f : 2.6f + (earlier.Count * 1.15f))));
     }
 
+    /// <summary>The Lottery tab's timer strip: when you can next act, with Record an entry on it during entries.</summary>
+    private void DrawLotteryStrip(LotteryState state)
+    {
+        var isEntry = state.Phase == LotteryPhase.Entry;
+        AutoCard("##lottery-strip", Theme.Surface, () =>
+        {
+            var scale = ImGuiHelpers.GlobalScale;
+            ImGui.TextColored(Theme.Muted, isEntry ? "ENTRIES CLOSE IN" : "NEXT ENTRY PERIOD OPENS IN");
+            var top = ImGui.GetCursorPosY();
+            using (plugin.Fonts.Display.Push())
+            {
+                ImGui.TextColored(Theme.Text, AlertMessages.Countdown(state.Remaining));
+            }
+
+            var big = ImGui.GetItemRectSize().Y;
+            var local = TimeZoneInfo.ConvertTime(state.PhaseEndsAt, TimeZoneInfo.Local);
+            ImGui.SameLine(0, 10 * scale);
+            ImGui.SetCursorPosY(top + big - ImGui.GetTextLineHeight() - (4 * scale));
+            ImGui.TextColored(Theme.Muted, $"{local:ddd d MMM} · {local:h:mm tt}");
+
+            if (isEntry && draft is null)
+            {
+                const string record = "+  Record an entry";
+                const string hint = "or open the plot's placard in game";
+                var buttonWidth = ImGui.CalcTextSize(record).X + (ImGui.GetStyle().FramePadding.X * 2);
+                var hintWidth = ImGui.CalcTextSize(hint).X + ImGui.GetStyle().ItemSpacing.X;
+                var showHint = ImGui.GetContentRegionAvail().X > buttonWidth + hintWidth + (260 * scale);
+                Widgets.SameLineRight(buttonWidth + (showHint ? hintWidth : 0));
+                var y = top + ((big - ImGui.GetFrameHeight()) / 2);
+                if (showHint)
+                {
+                    ImGui.SetCursorPosY(y + ImGui.GetStyle().FramePadding.Y);
+                    ImGui.TextColored(Theme.Faint, hint);
+                    ImGui.SameLine();
+                }
+
+                ImGui.SetCursorPosY(y);
+                if (Widgets.PrimaryButton(record))
+                {
+                    draft = EntryDraft.For(plugin, Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0);
+                    entryError = null;
+                }
+            }
+            else if (!isEntry)
+            {
+                var text = $"You can record entries from {local:ddd d MMM}";
+                if (ImGui.GetContentRegionAvail().X > ImGui.CalcTextSize(text).X + (260 * scale))
+                {
+                    Widgets.SameLineRight(ImGui.CalcTextSize(text).X);
+                    ImGui.SetCursorPosY(top + big - ImGui.GetTextLineHeight() - (4 * scale));
+                    ImGui.TextColored(Theme.Faint, text);
+                }
+            }
+
+            ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), top + big + ImGui.GetStyle().ItemSpacing.Y));
+            Widgets.ProgressLine(state.Progress, Theme.PhaseColor(state.Phase));
+        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 4f));
+    }
+
+    /// <summary>The record card: won, not won, win rate, gil refunded and cycles entered on one line.</summary>
     private void DrawEntryRecord(IReadOnlyList<LotteryEntry> all)
     {
         var record = EntryRecord.Of(all);
-        if (record.Decided == 0)
-        {
-            return;
-        }
-
-        Widgets.Eyebrow("Your lottery record");
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var width = (ImGui.GetContentRegionAvail().X - (spacing * 3)) / 4;
-        Widgets.StatTile("##record-won", width, "Successful", record.Won.ToString(), Theme.Entry, () => plugin.Fonts.Stat);
-        ImGui.SameLine();
-        Widgets.StatTile("##record-lost", width, "Unsuccessful", record.Lost.ToString(), Theme.Text, () => plugin.Fonts.Stat);
-        ImGui.SameLine();
-        Widgets.StatTile("##record-rate", width, "Win rate", $"{record.WinRate:P0}", Theme.Text, () => plugin.Fonts.Stat);
-        ImGui.SameLine();
-        Widgets.StatTile("##record-waiting", width, "Awaiting results", record.Pending.ToString(), Theme.Muted, () => plugin.Fonts.Stat);
-
-        if (record.LossStreak >= 2)
-        {
-            ImGui.TextColored(Theme.Muted, $"{record.LossStreak} unsuccessful in a row since your last win.");
-        }
-
         var byCharacter = all.GroupBy(e => e.CharacterId).ToList();
+        string? info = null;
         if (byCharacter.Count > 1)
         {
-            foreach (var group in byCharacter)
+            info = string.Join('\n', byCharacter.Select(g =>
             {
-                var r = EntryRecord.Of(group);
-                if (r.Decided == 0)
+                var r = EntryRecord.Of(g);
+                var name = plugin.Store.Characters.Find(g.Key)?.Name ?? "Unknown character";
+                return $"{name}: {r.Won} won · {r.Lost} not won" + (r.WinRate is { } rate ? $" · {rate:P0}" : string.Empty);
+            }));
+        }
+
+        AutoCard("##lottery-record", Theme.Surface, () =>
+        {
+            using (plugin.Fonts.Stat.Push())
+            {
+                ImGui.TextColored(Theme.Text, "Your record");
+            }
+
+            if (info is not null)
+            {
+                ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
+                using (ImRaii.PushFont(UiBuilder.IconFont))
                 {
-                    continue;
+                    ImGui.TextColored(Theme.Faint, FontAwesomeIcon.InfoCircle.ToIconString());
                 }
 
-                var name = plugin.Store.Characters.Find(group.Key)?.Name ?? "Unknown character";
-                ImGui.TextColored(Theme.Text, name);
-                ImGui.SameLine();
-                ImGui.TextColored(Theme.Muted, $"{r.Won} successful · {r.Lost} unsuccessful · {r.WinRate:P0} win rate");
+                if (ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip(info);
+                }
+            }
+
+            if (record.LossStreak >= 2)
+            {
+                var streak = $"{record.LossStreak} not won in a row";
+                Widgets.SameLineRight(ImGui.CalcTextSize(streak).X);
+                ImGui.TextColored(Theme.Faint, streak);
+            }
+
+            var figures = new List<(string Label, string Value, Vector4 Colour)>
+            {
+                ("Won", record.Won.ToString(System.Globalization.CultureInfo.InvariantCulture), Theme.Entry),
+                ("Not won", record.Lost.ToString(System.Globalization.CultureInfo.InvariantCulture), Theme.Text),
+                ("Win rate", record.WinRate is { } rate ? $"{rate:P0}" : "—", Theme.Text),
+                ("Gil refunded", Gil.Short(record.GilRefunded), Theme.Text),
+                ("Cycles entered", record.Cycles.ToString(System.Globalization.CultureInfo.InvariantCulture), Theme.Text),
+            };
+            for (var i = 0; i < figures.Count; i++)
+            {
+                if (i > 0)
+                {
+                    ImGui.SameLine(0, 34 * ImGuiHelpers.GlobalScale);
+                }
+
+                using (ImRaii.Group())
+                {
+                    ImGui.TextColored(Theme.Muted, figures[i].Label);
+                    using (plugin.Fonts.Stat.Push())
+                    {
+                        ImGui.TextColored(figures[i].Colour, figures[i].Value);
+                    }
+                }
+            }
+        }, estimate: Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 3.4f));
+    }
+
+    /// <summary>
+    /// One entry this cycle: district icon, "District · Ward · Plot" with size and buyer, then who entered and the deposit
+    /// (and, while waiting, entries and chance). On the right: the result, Won / Lost while waiting, and •••.
+    /// </summary>
+    private void DrawEntryRow(LotteryEntry entry)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var character = plugin.Store.Characters.Find(entry.CharacterId);
+        var start = ImGui.GetCursorPosY();
+        var twoLines = (ImGui.GetTextLineHeight() * 2) + ImGui.GetStyle().ItemSpacing.Y;
+        ImGui.SetCursorPosY(start + ((twoLines - ImGui.GetTextLineHeight()) / 2));
+        Widgets.DistrictIcon(entry.District);
+        ImGui.SameLine(0, 10 * scale);
+        ImGui.SetCursorPosY(start);
+        using (ImRaii.Group())
+        {
+            ImGui.TextColored(Theme.Text, $"{ShortDistrict(entry.District)} · Ward {entry.Ward} · Plot {entry.Plot}");
+            CopyAddressOnClick(entry.District, entry.Ward, entry.Plot);
+            ImGui.SameLine(0, 6 * scale);
+            ImGui.TextColored(Theme.Faint, $"· {entry.Size} · {HousingInfo.Name(entry.Buyer)}");
+
+            var details = $"{character?.Name ?? "Unknown character"} · {Gil.Short(entry.Deposit)} deposit";
+            ImGui.TextColored(Theme.Muted, details);
+            if (entry.Outcome == EntryOutcome.Entered
+                && plugin.Store.FindLive(entry.World, entry.District, entry.Ward, entry.Plot) is { } live
+                && OutlookOf(live, DateTimeOffset.UtcNow) is { } outlook)
+            {
+                if (outlook.Count.Reported is { } n)
+                {
+                    ImGui.SameLine(0, 0);
+                    ImGui.TextColored(Theme.Muted, $" · {n} {(n == 1 ? "entry" : "entries")}");
+                }
+
+                if ((outlook.ProjectedChance ?? outlook.CurrentChance) is { } chance)
+                {
+                    ImGui.SameLine(0, 0);
+                    ImGui.TextColored(Theme.Muted, " · ");
+                    ImGui.SameLine(0, 0);
+                    ImGui.TextColored(Theme.Prediction, $"{OddsFormat.Percent(chance)} chance");
+                }
             }
         }
 
-        ImGuiHelpers.ScaledDummy(6f);
-    }
-
-    private void DrawEntryRow(LotteryEntry entry)
-    {
-        var ledger = plugin.Store.Entries;
-        var character = plugin.Store.Characters.Find(entry.CharacterId);
-
-        Widgets.IconTile(FontAwesomeIcon.Home, OutcomeColor(entry.Outcome));
-        ImGui.SameLine();
-        ImGui.BeginGroup();
-        ImGui.TextColored(Theme.Text, entry.PlotLabel);
-        ImGui.TextColored(Theme.Muted, $"{character?.Name ?? "Unknown character"} · {entry.World} · {HousingInfo.Name(entry.Buyer)} · {entry.Size}");
-        ImGui.TextColored(Theme.Faint, Gil.Full(entry.Deposit));
-        var now = DateTimeOffset.UtcNow;
-        var live = entry.Outcome == EntryOutcome.Entered ? plugin.Store.FindLive(entry.World, entry.District, entry.Ward, entry.Plot) : null;
-        var outlook = live is null ? null : OutlookOf(live, now);
-        if (live is not null && outlook is not null)
-        {
-            DrawPlotStatus(live, outlook);
-        }
-
-        ImGui.EndGroup();
-
-        var next = EntryLedger.NextOutcomes(entry.Outcome);
-        var buttons = next.Select(ActionLabel).ToList();
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var buttonsWidth = buttons.Sum(b => ImGui.CalcTextSize(b).X + (ImGui.GetStyle().FramePadding.X * 2) + spacing);
-        var status = OutcomeLabel(entry.Outcome);
-        Widgets.SameLineRight(Widgets.PillWidth(status) + buttonsWidth + ImGui.GetFrameHeight() + spacing);
-        Widgets.Pill(status, OutcomeColor(entry.Outcome));
-
+        // Right: the result, the next steps while one is due, and the ••• menu.
+        var next = entry.Outcome is EntryOutcome.Entered or EntryOutcome.Won or EntryOutcome.Lost ? EntryLedger.NextOutcomes(entry.Outcome) : [];
+        var style = ImGui.GetStyle();
+        var status = entry.Outcome == EntryOutcome.Refunded ? "✓ Refunded" : OutcomeLabel(entry.Outcome);
+        var buttonsWidth = next.Sum(o => ImGui.CalcTextSize(ActionLabel(o)).X + (style.FramePadding.X * 2) + style.ItemSpacing.X);
+        Widgets.SameLineRight(Widgets.PillWidth(status) + buttonsWidth + ImGui.GetFrameHeight() + style.ItemSpacing.X);
+        var mid = start + ((twoLines - ImGui.GetFrameHeight()) / 2);
+        ImGui.SetCursorPosY(mid + ((ImGui.GetFrameHeight() - ImGui.GetTextLineHeight()) / 2));
+        Widgets.Pill(status, LotteryOutcomeColor(entry.Outcome));
         foreach (var outcome in next)
         {
             ImGui.SameLine();
+            ImGui.SetCursorPosY(mid);
             if (ImGui.Button($"{ActionLabel(outcome)}##{entry.Id}-{outcome}"))
             {
-                ledger.SetOutcome(entry.Id, outcome);
+                plugin.Store.Entries.SetOutcome(entry.Id, outcome);
                 plugin.Store.Save();
             }
         }
 
         ImGui.SameLine();
+        ImGui.SetCursorPosY(mid);
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-        if (Widgets.IconButton($"##remove-{entry.Id}", FontAwesomeIcon.TrashAlt))
+        if (Widgets.IconButton($"##more-{entry.Id}", FontAwesomeIcon.EllipsisH))
         {
-            ledger.Remove(entry.Id);
+            ImGui.OpenPopup($"##entry-menu-{entry.Id}");
+        }
+
+        ImGui.PopStyleColor();
+        DrawEntryMenu(entry);
+        ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), start + twoLines + style.ItemSpacing.Y));
+    }
+
+    /// <summary>The ••• menu (and right-click menu in History): change the result, or delete the record.</summary>
+    private void DrawEntryMenu(LotteryEntry entry)
+    {
+        using var popup = ImRaii.Popup($"##entry-menu-{entry.Id}");
+        if (!popup)
+        {
+            return;
+        }
+
+        ImGui.TextColored(Theme.Muted, "Change result");
+        foreach (var outcome in Enum.GetValues<EntryOutcome>().Where(o => o != entry.Outcome))
+        {
+            if (ImGui.Selectable($"{OutcomeLabel(outcome)}##{entry.Id}-set-{outcome}"))
+            {
+                plugin.Store.Entries.SetOutcome(entry.Id, outcome);
+                plugin.Store.Save();
+            }
+        }
+
+        ImGui.Separator();
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Danger);
+        if (ImGui.Selectable($"Delete this record##{entry.Id}-delete"))
+        {
+            plugin.Store.Entries.Remove(entry.Id);
             plugin.Store.Save();
         }
 
         ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered())
+    }
+
+    /// <summary>Earlier cycles, newest first: cycle, plot, who, deposit, result. Right-click a row to change or delete it.</summary>
+    private void DrawEntryHistory(List<LotteryEntry> earlier)
+    {
+        using var table = ImRaii.Table("##lottery-history-table", 5, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg);
+        if (!table)
         {
-            Widgets.Tooltip("Delete this record");
+            return;
         }
 
+        ImGui.TableSetupColumn("Cycle", ImGuiTableColumnFlags.WidthStretch, 0.7f);
+        ImGui.TableSetupColumn("Plot", ImGuiTableColumnFlags.WidthStretch, 3f);
+        ImGui.TableSetupColumn("Character", ImGuiTableColumnFlags.WidthStretch, 1.4f);
+        ImGui.TableSetupColumn("Deposit", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+        ImGui.TableSetupColumn("Result", ImGuiTableColumnFlags.WidthStretch, 0.9f);
+        ImGui.TableNextRow();
+        foreach (var header in new[] { "Cycle", "Plot", "Character", "Deposit", "Result" })
+        {
+            ImGui.TableNextColumn();
+            ImGui.TextColored(Theme.Faint, header);
+        }
 
-        ImGuiHelpers.ScaledDummy(2f);
+        foreach (var entry in earlier)
+        {
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            var closed = TimeZoneInfo.ConvertTime(plugin.Store.Clock.CycleAt(entry.CycleStart).ResultsStartAt, TimeZoneInfo.Local);
+            ImGui.TextColored(Theme.Muted, $"{closed:d MMM}");
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip($"Entries closed {closed:dddd d MMMM yyyy}");
+            }
+
+            ImGui.TableNextColumn();
+            ImGui.TextColored(Theme.Text, $"{ShortDistrict(entry.District)} · Ward {entry.Ward} · Plot {entry.Plot}");
+            CopyAddressOnClick(entry.District, entry.Ward, entry.Plot);
+            ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+            ImGui.TextColored(Theme.Faint, $"· {entry.Size}");
+            ImGui.TableNextColumn();
+            ImGui.TextColored(Theme.Muted, plugin.Store.Characters.Find(entry.CharacterId)?.Name ?? "Unknown character");
+            ImGui.TableNextColumn();
+            ImGui.TextColored(Theme.Muted, Gil.Short(entry.Deposit));
+            ImGui.TableNextColumn();
+            var result = OutcomeLabel(entry.Outcome);
+            var x = ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(result).X);
+            ImGui.SetCursorPosX(x);
+            ImGui.TextColored(LotteryOutcomeColor(entry.Outcome), result);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Right-click to change the result or delete this record");
+            }
+
+            if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
+            {
+                ImGui.OpenPopup($"##entry-menu-{entry.Id}");
+            }
+
+            DrawEntryMenu(entry);
+        }
     }
+
+    /// <summary>Outcome colours on the Lottery tab: a refund is done and good, so it's green here.</summary>
+    private static Vector4 LotteryOutcomeColor(EntryOutcome outcome) => outcome == EntryOutcome.Refunded ? Theme.Good : OutcomeColor(outcome);
 
     private static string ActionLabel(EntryOutcome outcome) => outcome switch
     {

@@ -27,6 +27,17 @@ public class EntryRecordTests
         Assert.Equal(1, record.Pending);
         Assert.Equal(2, record.LossStreak);
         Assert.Equal(0.4, record.WinRate!.Value, 3);
+        Assert.Equal(5, record.Cycles);
+    }
+
+    [Fact]
+    public void AddsUpRefundedDeposits()
+    {
+        var a = Entry(0, EntryOutcome.Refunded);
+        a.Deposit = 47_500_000;
+        var b = Entry(1, EntryOutcome.Lost);
+        b.Deposit = 3_000_000;
+        Assert.Equal(47_500_000, EntryRecord.Of([a, b]).GilRefunded);
     }
 
     [Fact]
