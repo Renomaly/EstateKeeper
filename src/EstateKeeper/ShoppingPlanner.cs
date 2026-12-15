@@ -204,6 +204,9 @@ internal sealed class ShoppingPlanner
             included = [.. perList.SelectMany(l => l.Items)];
         }
 
+        // Lists planned as one run don't both count the same owned piece.
+        plugin.Plans.PlanTogether(lists);
+
         // What the lists count as "needs retrieval" and a retainer was seen holding.
         var notCollected = OverridesOf(project)?.NotCollected.ToHashSet() ?? [];
         var buyInstead = new HashSet<uint>(OverridesOf(project)?.BuyInstead ?? []);

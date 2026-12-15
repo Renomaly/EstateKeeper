@@ -76,6 +76,19 @@ public class AvailabilityTests
     }
 
     [Fact]
+    public void TwoListsInOneRunDoNotBothCountTheSameStock()
+    {
+        // Each list needs 2 and 2 are owned. Alone, each would count both. In one run the first list's 2 are held
+        // back from the second, so the run buys the 2 that are really missing.
+        var stocks = new[] { Stock(StockPlace.Bags, 2, Me) };
+        var first = For(2, stocks);
+        var second = Availability.For(Bed, 2, stocks, Me, OtherProject, null, [new DecorReservation { ProjectId = Guid.NewGuid(), ItemId = Bed, Count = first.Counted }], new AvailabilityOptions());
+
+        Assert.Equal((2, 0), (first.Counted, first.Missing));
+        Assert.Equal((0, 2), (second.Counted, second.Missing));
+    }
+
+    [Fact]
     public void AnotherProjectsReservationIsNeverCountedTwice()
     {
         var stocks = new[] { Stock(StockPlace.Bags, 2, Me), Stock(StockPlace.Retainer, 1, Me) };

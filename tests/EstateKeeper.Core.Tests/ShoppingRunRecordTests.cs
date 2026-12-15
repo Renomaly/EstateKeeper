@@ -13,6 +13,75 @@ public class ShoppingRunRecordTests
     private static ShoppingRunRecord Run(Guid? project = null, int minutes = 0, params RunRecordLine[] lines) =>
         new() { ProjectId = project, Started = Now.AddMinutes(minutes), Ended = Now.AddMinutes(minutes + 5), Lines = [.. lines] };
 
+    private static readonly DateTimeOffset At = new(2026, 12, 15, 0, 0, 0, TimeSpan.Zero);
+
+    private static (RunLedger Book, LedgerEntry Sure, LedgerEntry Doubt) CutOffRun()
+    {
+        var first = Guid.NewGuid();
+        var book = new RunLedger { Limit = 10_000, Started = At, ProjectId = first, Needed = 10, HaveBefore = 4 };
+        book.Lists =
+        [
+            new RunRecordProject { ProjectId = first, Name = "First", Wanted = 1, Needed = 10, HaveBefore = 4 },
+            new RunRecordProject { ProjectId = null, Name = "Unsorted", Wanted = 1, Needed = 3, HaveBefore = 1 },
+        ];
+        book.Shares = [new RunShare(first, 7, 1), new RunShare(null, 8, 1)];
+        var sure = book.Plan(7, "Table", "Jenova", true, 1, 1_000, At)!;
+        book.Send(sure, 0, 50_000, At);
+        book.Observe(sure, 1, 49_000, false, At);
+        var doubt = book.Plan(8, "Stool", "Balmung", true, 1, 500, At)!;
+        book.Send(doubt, 0, 49_000, At);
+        book.Recover(At);
+        return (book, sure, doubt);
+    }
+
+    [Fact]
+    public void ACutOffRunsReportCatchesUpWhenADoubtIsSettledAsBought()
+    {
+        var (book, _, doubt) = CutOffRun();
+        var history = new List<ShoppingRunRecord>();
+        ShoppingHistory.Add(history, ShoppingHistory.CutOff(book));
+        Assert.Equal((1, 1_000L, 5), (history[0].Bought, history[0].Spent, history[0].HaveAfter));
+        Assert.Equal(0, history[0].Projects[1].Bought);
+
+        book.Resolve(doubt, true, At);
+        var updated = ShoppingHistory.Settle(history, book, doubt);
+
+        Assert.Same(updated, history[0]);
+        Assert.Single(history);
+        Assert.True(updated!.CutOff);
+        Assert.Equal((2, 1_500L, 6), (updated.Bought, updated.Spent, updated.HaveAfter));
+        Assert.Equal((1, 2), (updated.Projects[1].Bought, updated.Projects[1].HaveAfter));
+        Assert.Contains("Balmung", updated.Worlds);
+    }
+
+    [Fact]
+    public void ADoubtSettledAsNotBoughtLeavesTheReportAlone()
+    {
+        var (book, _, doubt) = CutOffRun();
+        var history = new List<ShoppingRunRecord>();
+        ShoppingHistory.Add(history, ShoppingHistory.CutOff(book));
+
+        book.Resolve(doubt, false, At);
+
+        Assert.Null(ShoppingHistory.Settle(history, book, doubt));
+        Assert.Equal((1, 1_000L), (history[0].Bought, history[0].Spent));
+    }
+
+    [Fact]
+    public void AStoppedRunsReportGainsThePurchaseSettledLater()
+    {
+        var (book, _, doubt) = CutOffRun();
+        var record = new ShoppingRunRecord { Id = book.RunId, Spent = 1_000, Needed = 10, HaveBefore = 4, HaveAfter = 5, Lines = [Line(7, 1, 1)] };
+        var history = new List<ShoppingRunRecord> { record };
+
+        book.Resolve(doubt, true, At);
+        var updated = ShoppingHistory.Settle(history, book, doubt);
+
+        Assert.Same(record, updated);
+        Assert.Equal((2, 1_500L, 6), (record.Bought, record.Spent, record.HaveAfter));
+        Assert.Equal(1, record.Projects[1].Bought);
+    }
+
     [Fact]
     public void RetryPlansOnlyWhatIsStillMissing()
     {

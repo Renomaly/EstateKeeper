@@ -251,6 +251,52 @@ public class PriceBookTests
     }
 
     [Fact]
+    public void ALiveListingOnlyJoinsTheScopesItsWorldBelongsTo()
+    {
+        static ItemMarket Cached(string scope, params string[] worlds) => new()
+        {
+            ItemId = 7,
+            Scope = scope,
+            Listings = [.. worlds.Select((w, i) => new MarketListing(w, 1, 500 + i, false, 0, Now, $"{scope}-{i}"))],
+            ListingsCount = worlds.Length,
+            LastUpload = Now,
+            FetchedAt = Now,
+            WorldUploads = worlds.ToDictionary(w => w, _ => Now),
+        };
+
+        var book = new PriceBook();
+        book.Add([Cached("Balmung", "Balmung"), Cached("Goblin", "Goblin"), Cached("Crystal", "Balmung"), Cached("Aether", "Jenova"), Cached("North-America", "Jenova")]);
+        var later = Now.AddMinutes(5);
+        var cheap = new[] { new MarketListing(string.Empty, 1, 60, false, 0, later, "new") };
+        bool Covers(string scope) => scope is "Goblin" or "Crystal" or "North-America";
+
+        Assert.True(book.ApplyLive(7, "Goblin", cheap, new HashSet<string>(), later, Covers));
+
+        foreach (var scope in new[] { "Goblin", "Crystal", "North-America" })
+        {
+            Assert.Contains(book.Market(7, scope)!.Listings, l => l.ListingId == "new" && l.World == "Goblin");
+            Assert.Equal(later, book.Market(7, scope)!.UploadOf("Goblin"));
+        }
+
+        foreach (var scope in new[] { "Balmung", "Aether" })
+        {
+            Assert.DoesNotContain(book.Market(7, scope)!.Listings, l => l.ListingId == "new");
+            Assert.Equal(Now, book.Market(7, scope)!.LastUpload);
+        }
+
+        // Without a map of the worlds, a listing still stays out of another world's own market.
+        var plain = new PriceBook();
+        plain.Add([Cached("Balmung", "Balmung"), Cached("Goblin", "Goblin")]);
+        Assert.True(plain.ApplyLive(7, "Goblin", cheap, new HashSet<string>(), later));
+        Assert.DoesNotContain(plain.Market(7, "Balmung")!.Listings, l => l.ListingId == "new");
+        Assert.Contains(plain.Market(7, "Goblin")!.Listings, l => l.ListingId == "new");
+
+        // A sold listing is removed wherever it is cached.
+        Assert.True(book.ApplyLive(7, "Goblin", null, new HashSet<string> { "new" }, later, Covers));
+        Assert.DoesNotContain(book.Market(7, "Crystal")!.Listings, l => l.ListingId == "new");
+    }
+
+    [Fact]
     public void LiveFeedRemovesSoldListingsAndAddsNewOnes()
     {
         var book = new PriceBook();

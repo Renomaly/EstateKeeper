@@ -16,6 +16,22 @@ internal sealed class ProjectPlans
 
     public ProjectPlans(Plugin plugin) => this.plugin = plugin;
 
+    private List<Guid?> together = [];
+
+    /// <summary>
+    /// Says which lists are planned as one run, in picked order (follow-up review, 2026-12-15). Lists share owned
+    /// pieces by default, so alone each may count the same piece; in one run that would leave the run short. A later
+    /// list here doesn't count pieces an earlier one already counts. One list, or none, shares as usual.
+    /// </summary>
+    public void PlanTogether(IReadOnlyList<Guid?> lists)
+    {
+        if (!together.SequenceEqual(lists))
+        {
+            together = [.. lists];
+            Invalidate();
+        }
+    }
+
     /// <summary>Drops the cached lines, after prices or owned pieces change.</summary>
     public void Invalidate() => cacheUntil = 0;
 
@@ -84,8 +100,30 @@ internal sealed class ProjectPlans
             OtherCharactersCount = config.DecorCountOtherCharacters,
         };
         var me = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
-        return Availability.For(item.ItemId, item.Quantity, plugin.Store.Data.Furnishings, me, project?.Id, project?.EstateId, plugin.Store.Data.DecorReservations, options);
+
+        // In a run of several lists, what the lists picked before this one count of the item is held back from it,
+        // through the same reservations other projects' own reservations use.
+        IEnumerable<DecorReservation> reservations = plugin.Store.Data.DecorReservations;
+        var place = together.Count > 1 ? together.IndexOf(project?.Id) : -1;
+        if (place > 0)
+        {
+            var earlier = together.Take(place).ToList();
+            var claimed = plugin.Store.Data.Wishlist
+                .Where(w => w.ItemId == item.ItemId && w.Id != item.Id && earlier.Contains(ListOf(w)))
+                .Sum(w => Line(w).Availability.Counted);
+            if (claimed > 0)
+            {
+                // Any id but this list's own: Availability holds back what other projects reserve.
+                reservations = reservations.Append(new DecorReservation { ProjectId = Guid.NewGuid(), ItemId = item.ItemId, Count = claimed });
+            }
+        }
+
+        return Availability.For(item.ItemId, item.Quantity, plugin.Store.Data.Furnishings, me, project?.Id, project?.EstateId, reservations, options);
     }
+
+    // The list an item belongs to: its project while that exists, else the unsorted wishlist.
+    private Guid? ListOf(WishlistItem item) =>
+        item.ProjectId is { } pid && plugin.Store.Data.DecorProjects.Any(p => p.Id == pid) ? pid : null;
 
     private AcquisitionLine Build(WishlistItem item)
     {

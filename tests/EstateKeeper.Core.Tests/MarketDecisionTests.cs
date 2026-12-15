@@ -11,6 +11,32 @@ public class MarketDecisionTests
         MarketDecision.Decide(listings, left, planned, tolerance, spent, limit, gil, keep);
 
     [Fact]
+    public void PicksTheStacksThePlannerWouldNotTheSingleCheapestListing()
+    {
+        // Two needed: one at 100 and then one at 110 (210) costs more than the pair at 102 each (204).
+        var decision = MarketDecision.Decide([L(1, 100), L(2, 102), L(1, 110)], 2, 100, 10, 0, 10_000, 1_000_000, 0);
+        Assert.Equal((MarketAction.Buy, 1), (decision.Action, decision.Index));
+    }
+
+    [Fact]
+    public void ABiggerStackIsBoughtOnlyWithinTheExtraPiecesAllowed()
+    {
+        var listings = new[] { L(3, 100) };
+        Assert.Equal(MarketAction.SkipItem, MarketDecision.Decide(listings, 2, 100, 10, 0, 10_000, 1_000_000, 0).Action);
+        Assert.Equal(MarketAction.SkipItem, MarketDecision.Decide(listings, 1, 100, 10, 0, 10_000, 1_000_000, 0, maxExcess: 1).Action);
+        var allowed = MarketDecision.Decide(listings, 2, 100, 10, 0, 10_000, 1_000_000, 0, maxExcess: 1);
+        Assert.Equal((MarketAction.Buy, 0), (allowed.Action, allowed.Index));
+    }
+
+    [Fact]
+    public void ACoverNeverUsesAListingAboveTheTolerance()
+    {
+        // The pair would cover both pieces, but it's over the cap: buy the one that is within it.
+        var decision = MarketDecision.Decide([L(1, 100), L(2, 200)], 2, 100, 10, 0, 10_000, 1_000_000, 0);
+        Assert.Equal((MarketAction.Buy, 0), (decision.Action, decision.Index));
+    }
+
+    [Fact]
     public void BuysTheCheapestListingWithinTheTolerance()
     {
         var decision = Decide([L(1, 110), L(1, 105), L(1, 111)]);

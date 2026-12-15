@@ -156,6 +156,17 @@ internal sealed unsafe partial class ShoppingRun
             }
         }
 
+        // The saved report of a run that is over catches up with the answer (follow-up review, 2026-12-15).
+        if (!Running && ShoppingHistory.Settle(plugin.Store.Data.ShoppingHistory, book, entry) is { } updated)
+        {
+            if (LastRecord?.Id == updated.Id)
+            {
+                LastRecord = updated;
+            }
+
+            Plugin.Log.Information($"{Tag} record: updated after the answer, {updated.Bought} pieces, {updated.Spent:N0} gil");
+        }
+
         SaveLedger();
         plugin.Planner.Invalidate();
         if (Running && !book.Blocked)
@@ -214,26 +225,7 @@ internal sealed unsafe partial class ShoppingRun
             ProjectName = book.ProjectName;
             Planned = (pieces, paid);
             CutOff = true;
-            LastRecord = new ShoppingRunRecord
-            {
-                Id = book.RunId,
-                ProjectId = book.ProjectId,
-                ProjectName = book.ProjectName,
-                ContentId = book.ContentId,
-                Started = book.Started,
-                Ended = boughtLines.Count > 0 ? boughtLines.Max(e => e.At) : book.Started,
-                Estimate = book.Estimate,
-                Limit = book.Limit,
-                Spent = paid,
-                CutOff = true,
-                StoppedBecause = "the run was cut off by a reload, a crash or a logout",
-                Worlds = [.. boughtLines.Where(e => e.Market).Select(e => e.Where).Distinct()],
-                Needed = book.Needed,
-                HaveBefore = book.HaveBefore,
-                HaveAfter = Math.Min(book.Needed, book.HaveBefore + pieces),
-                Projects = book.ListsNow(),
-                Lines = [.. boughtLines.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where })],
-            };
+            LastRecord = ShoppingHistory.CutOff(book);
             ShoppingHistory.Add(plugin.Store.Data.ShoppingHistory, LastRecord);
             SaveLedger();
             Status = "The run was cut off by a reload, a crash or a logout. This is what it had bought. Start it again from the Shopping Planner for the rest.";
@@ -371,6 +363,22 @@ internal sealed unsafe partial class ShoppingRun
 
         var inventory = InventoryManager.Instance();
         var now = DateTimeOffset.UtcNow;
+
+        // A purchase written off on a timeout may have arrived since (follow-up review, 2026-12-15). Nothing else was
+        // sent in between, so the bags and purse still tell. The run stops either way: its counts are behind, and a
+        // fresh plan reads the bags.
+        if (ledger.LateArrival(id => inventory->GetInventoryItemCount(id), inventory->GetGil(), now) is { } late)
+        {
+            Plugin.Log.Information($"{Tag} ledger: item {late.ItemId} x{late.Quantity} looked failed after the wait, now {late.State}");
+            SaveLedger();
+            if (late.State == PurchaseState.Confirmed)
+            {
+                results.Add(new ShoppingResult(late.Name, late.Got, late.Got, late.Paid, late.Where, null));
+                NoteBought(late.ItemId, late.Got);
+                return $"an earlier purchase of {late.Name} arrived late, after EstateKeeper had counted it as failed. Start the run again and it will plan only what is still missing";
+            }
+        }
+
         if (ledger.Blocked)
         {
             return "an earlier purchase is still in doubt";

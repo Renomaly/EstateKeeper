@@ -273,10 +273,16 @@ internal sealed class UniversalisLive : IDisposable
         }
 
         var now = DateTimeOffset.UtcNow;
+
+        // A new listing joins only the cached scopes its world belongs to: the world, its data centre, its region.
+        var centre = plugin.Worlds.DataCenterOf(world);
+        bool Covers(string cached) => cached.Equals(world, StringComparison.OrdinalIgnoreCase)
+            || (centre.Length > 0 && cached.Equals(centre, StringComparison.OrdinalIgnoreCase))
+            || cached.Replace(' ', '-').Equals(region, StringComparison.OrdinalIgnoreCase);
         var changed = feed.Event switch
         {
-            "listings/add" => prices.Book.ApplyLive(feed.ItemId, world, feed.Listings, new HashSet<string>(), now),
-            "listings/remove" => prices.Book.ApplyLive(feed.ItemId, world, null, feed.Listings.Select(l => l.ListingId).Where(id => id.Length > 0).ToHashSet(), now),
+            "listings/add" => prices.Book.ApplyLive(feed.ItemId, world, feed.Listings, new HashSet<string>(), now, Covers),
+            "listings/remove" => prices.Book.ApplyLive(feed.ItemId, world, null, feed.Listings.Select(l => l.ListingId).Where(id => id.Length > 0).ToHashSet(), now, Covers),
             _ => false,
         };
 
