@@ -218,6 +218,10 @@ def main():
         c = next((x for x in chans if x["type"] == 4 and x["name"].lower() == cat["name"].lower()), None)
         if c:
             say(f"Category {cat['name']}: already there")
+            if cat["access"] != "public" and not c.get("permission_overwrites"):
+                c = call("PATCH", f"/channels/{c['id']}",
+                         {"permission_overwrites": overwrites(cat["access"])})
+                say(f"Category {cat['name']}: limited to {cat['access']}")
         else:
             c = call("POST", f"/guilds/{GUILD}/channels", {
                 "name": cat["name"], "type": 4, "permission_overwrites": overwrites(cat["access"])})
