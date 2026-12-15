@@ -540,7 +540,7 @@ internal sealed class ShoppingWindow : Window
             var tiles = new (string Figure, Vector4 Colour, string Line1, string Line2)[]
             {
                 (record.CutOff || wanted <= 0 ? $"{record.Bought}" : $"{record.Bought} of {wanted}", Theme.Text, "pieces bought", string.Empty),
-                ($"{record.Spent:N0}", Theme.Text, record.Estimate > 0 ? $"of {record.Estimate:N0} estimated" : "gil spent", record.Limit is > 0 and < long.MaxValue ? $"limit {record.Limit:N0}" : string.Empty),
+                ($"{record.Spent:N0}", Theme.Text, record.Estimate > 0 ? $"of {record.Estimate:N0} est." : "gil spent", record.Limit is > 0 and < long.MaxValue ? $"limit {record.Limit:N0}" : string.Empty),
                 saving is { } saved
                     ? ($"{saved:N0}", Theme.Entry, "saved against home world", $"counted on {record.SavingsItems} of {record.Lines.Select(l => l.ItemId != 0 ? $"#{l.ItemId}" : l.Name).Distinct().Count()} items")
                     : ("-", Theme.Muted, "Not enough", "price data"),
