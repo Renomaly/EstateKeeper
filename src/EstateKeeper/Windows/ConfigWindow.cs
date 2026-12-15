@@ -203,6 +203,35 @@ internal sealed partial class ConfigWindow : Window
         changed |= Switch("Return home when done", "Goes back to your home world after the last market board.", null, Config.ShoppingReturnHome, v => Config.ShoppingReturnHome = v);
         changed |= Number("##decorate-tolerance", "Pay up to", "above the price a listing was planned at", "%", Config.ShoppingPriceCap, 0, 500, v => Config.ShoppingPriceCap = v,
             "How far over the planned price the run may go, for one listing and for the whole run. 0 = only the planned prices.");
+        {
+            // The age limit for market prices (Renomaly approved estatekeeper/old-prices-concept.png, 2026-12-15). It
+            // replaces the "Don't plan with prices older than" number that sat under Prices.
+            var hours = (int)Math.Round(Config.PriceHistoricalHours);
+            var ages = Core.Decorating.PriceAge.Choices.Contains(hours) ? Core.Decorating.PriceAge.Choices.ToList() : [.. Core.Decorating.PriceAge.Choices.Append(hours).Order()];
+            Label("Ignore market prices older than");
+            var width = 190 * scale;
+            Widgets.SameLineRight(width + right);
+            ImGui.SetNextItemWidth(width);
+            using (var combo = ImRaii.Combo("##decorate-price-age", Core.Decorating.PriceAge.Label(hours)))
+            {
+                if (combo)
+                {
+                    foreach (var age in ages)
+                    {
+                        if (ImGui.Selectable(age == 24 ? "24 hours (default)" : Core.Decorating.PriceAge.Label(age), age == hours) && age != hours)
+                        {
+                            Config.PriceHistoricalHours = age;
+                            Config.PriceStaleHours = Math.Min(Config.PriceStaleHours, age);
+                            Config.PriceWarnHours = Math.Min(Config.PriceWarnHours, Config.PriceStaleHours);
+                            replan = true;
+                        }
+                    }
+                }
+            }
+
+            EndRow("older prices are often sold or undercut · a run that finds one gone moves to the next cheapest world");
+        }
+
         changed |= Number("##decorate-keep", "Always keep", null, "gil", Config.ShoppingMinGil, 0, int.MaxValue, v => Config.ShoppingMinGil = v,
             "The run won't start, and stops buying, if it would leave you with less gil than this. 0 = spend it all.");
         replan |= Number("##decorate-excess", "Extra pieces allowed", "when only bigger stacks are for sale", string.Empty, Config.ShoppingMaxExcess, 0, 99, v => Config.ShoppingMaxExcess = v,
@@ -286,10 +315,8 @@ internal sealed partial class ConfigWindow : Window
 
         replan |= Number("##decorate-warn", "Warn when a price is older than", null, "hours", (long)Math.Round(Config.PriceWarnHours), 1, 168, v => Config.PriceWarnHours = v,
             "Older prices are marked, and still used.");
-        replan |= Number("##decorate-stale", "Treat as stale after", null, "hours", (long)Math.Round(Config.PriceStaleHours), 1, 168, v => Config.PriceStaleHours = Math.Max(v, Config.PriceWarnHours),
+        replan |= Number("##decorate-stale", "Treat as stale after", null, "hours", (long)Math.Round(Config.PriceStaleHours), 1, 168, v => Config.PriceStaleHours = Math.Clamp(v, Config.PriceWarnHours, Math.Max(Config.PriceWarnHours, Config.PriceHistoricalHours)),
             "Stale prices are used with a clear warning.");
-        replan |= Number("##decorate-historical", "Don't plan with prices older than", null, "hours", (long)Math.Round(Config.PriceHistoricalHours), 1, 720, v => Config.PriceHistoricalHours = Math.Max(v, Config.PriceStaleHours),
-            "Listings last seen longer ago than this are shown as history and never planned or bought from.");
 
         Widgets.Eyebrow("Excluded worlds");
         string? remove = null;

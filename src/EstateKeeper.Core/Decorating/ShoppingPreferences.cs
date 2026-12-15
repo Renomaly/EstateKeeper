@@ -52,6 +52,9 @@ public sealed record ShoppingPreferences
     /// <summary>Gets the worlds never visited.</summary>
     public IReadOnlyList<string> ExcludedWorlds { get; init; } = [];
 
+    /// <summary>Gets how old a world's market prices may be, in hours, before the planner ignores them.</summary>
+    public double MaxPriceAgeHours { get; init; } = 24;
+
     /// <summary>Applies a project's changes on top of these defaults.</summary>
     /// <param name="overrides">The project's changes, or null.</param>
     /// <returns>The settings the project's runs use.</returns>
@@ -74,6 +77,7 @@ public sealed record ShoppingPreferences
             ReturnHome = overrides.ReturnHome ?? ReturnHome,
             CountRetrieval = overrides.CountRetrieval ?? CountRetrieval,
             CountPlacedElsewhere = overrides.CountPlacedElsewhere ?? CountPlacedElsewhere,
+            MaxPriceAgeHours = Math.Max(1, overrides.MaxPriceAgeHours ?? MaxPriceAgeHours),
             ExcludedWorlds = ExcludedWorlds.Concat(overrides.ExcludedWorlds).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
         };
     }
@@ -112,6 +116,9 @@ public sealed class RunOverrides
     /// <summary>Gets or sets whether pieces placed in another house count as owned.</summary>
     public bool? CountPlacedElsewhere { get; set; }
 
+    /// <summary>Gets or sets how old market prices may be, in hours, for this project's plans.</summary>
+    public double? MaxPriceAgeHours { get; set; }
+
     /// <summary>Gets or sets worlds skipped for this project's runs, on top of the default list.</summary>
     public List<string> ExcludedWorlds { get; set; } = [];
 
@@ -130,7 +137,7 @@ public sealed class RunOverrides
     /// <summary>Gets a value indicating whether nothing is changed.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsEmpty => Strategy is null && Scope is null && WorldThreshold is null && TransferThreshold is null && TolerancePercent is null
-        && KeepGil is null && MaxExcess is null && ReturnHome is null && CountRetrieval is null && CountPlacedElsewhere is null
+        && KeepGil is null && MaxExcess is null && ReturnHome is null && CountRetrieval is null && CountPlacedElsewhere is null && MaxPriceAgeHours is null
         && ExcludedWorlds.Count == 0 && SkippedItems.Count == 0 && NotCollected.Count == 0 && BuyInstead.Count == 0;
 }
 

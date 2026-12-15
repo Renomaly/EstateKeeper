@@ -133,7 +133,26 @@ internal sealed class ProjectPlans
             book = SavedPriceBook(item, acquisition.Scope, availability.Missing);
         }
 
-        return Acquisition.PlanItem(item.ItemId, name, availability, source, book, acquisition, DateTimeOffset.UtcNow);
+        // The list's own age limit for market prices applies to its plan lines too, so the planner and the
+        // Furnishings table agree. The book is shared, so its rules go back afterwards.
+        var rules = book.Rules;
+        var shared = ReferenceEquals(book, plugin.Prices.Book);
+        if (shared)
+        {
+            book.Rules = plugin.Planner.RulesFor(project);
+        }
+
+        try
+        {
+            return Acquisition.PlanItem(item.ItemId, name, availability, source, book, acquisition, DateTimeOffset.UtcNow);
+        }
+        finally
+        {
+            if (shared)
+            {
+                book.Rules = rules;
+            }
+        }
     }
 
     // The scope prices for this item were fetched in: the region for "Cheapest in", else the world.
