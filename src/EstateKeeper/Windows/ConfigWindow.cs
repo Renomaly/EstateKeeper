@@ -675,37 +675,59 @@ internal sealed partial class ConfigWindow : Window
         }
     }
 
-    /// <summary>One line of tick-chips under an optional label; chips wrap onto the next line when they don't fit.</summary>
-    private static bool ChipLine(string? label, (string Text, string Tip, bool Value, Action<bool> Set)[] chips)
+    /// <summary>
+    /// One option row (underline-tabs-concept.png, 2026-12-15): the label and an optional short grey note on the left,
+    /// the chips right-aligned, filled when on and plain grey when off. Chips drop under the label when they don't fit.
+    /// </summary>
+    private static bool ChipLine(string? label, (string Text, string Tip, bool Value, Action<bool> Set)[] chips, string? note = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var gap = 6 * scale;
-        var indent = ImGui.GetCursorPosX() + (label is null ? 0 : 88 * scale);
+        var right = 18 * scale;
+        var width = chips.Sum(c => ChipWidth(c.Text)) + (gap * (chips.Length - 1));
+        var startX = ImGui.GetCursorPosX();
+        var avail = ImGui.GetContentRegionAvail().X - right;
+        var labelWidth = 0f;
         if (label is not null)
         {
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, label);
+            ImGui.TextColored(Theme.Text, label);
+            labelWidth = ImGui.CalcTextSize(label).X;
+            if (note is not null && labelWidth + ImGui.CalcTextSize(note).X + (10 * scale) + width + (16 * scale) <= avail)
+            {
+                ImGui.SameLine(0, 10 * scale);
+                ImGui.TextColored(Theme.Faint, note);
+                labelWidth += ImGui.CalcTextSize(note).X + (10 * scale);
+            }
+        }
+
+        var oneLine = labelWidth + width + (16 * scale) <= avail;
+        if (label is not null && oneLine)
+        {
             ImGui.SameLine();
-            ImGui.SetCursorPosX(indent);
         }
 
         var changed = false;
-        var right = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X;
+        var x = startX + Math.Max(0, avail - width);
         for (var i = 0; i < chips.Length; i++)
         {
             var (text, tip, value, set) = chips[i];
-            var width = ChipWidth(text);
+            var chipWidth = ChipWidth(text);
             if (i > 0)
             {
                 ImGui.SameLine(0, gap);
-                if (ImGui.GetCursorPosX() + width > right)
+                if (ImGui.GetCursorPosX() + chipWidth > startX + avail + 0.5f)
                 {
                     ImGui.NewLine();
-                    ImGui.SetCursorPosX(indent);
+                    ImGui.SetCursorPosX(startX);
                 }
             }
+            else
+            {
+                ImGui.SetCursorPosX(width <= avail ? x : startX);
+            }
 
-            if (Chip($"{text}##chip-{label}-{i}", text, tip, value, width))
+            if (Chip($"{text}##chip-{label}-{i}", text, tip, value, chipWidth))
             {
                 set(!value);
                 changed = true;
@@ -716,19 +738,9 @@ internal sealed partial class ConfigWindow : Window
         return changed;
     }
 
-    private static float ChipWidth(string text)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        float check;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            check = ImGui.CalcTextSize(FontAwesomeIcon.Check.ToIconString()).X * 0.8f;
-        }
+    private static float ChipWidth(string text) => ImGui.CalcTextSize(text).X + (20 * ImGuiHelpers.GlobalScale);
 
-        return ImGui.CalcTextSize(text).X + check + (26 * scale);
-    }
-
-    /// <summary>A rounded tick-chip: accent outline and a check when on. Returns true when clicked.</summary>
+    /// <summary>A rounded option chip: filled with the accent when on, plain grey when off. Returns true when clicked.</summary>
     private static bool Chip(string id, string text, string tip, bool on, float width)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -737,29 +749,14 @@ internal sealed partial class ConfigWindow : Window
         var clicked = ImGui.InvisibleButton(id, new Vector2(width, height));
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
-        var fill = on ? new Vector4(0.17f, 0.20f, 0.34f, 1f) : hovered ? Theme.Surface3 : Theme.Surface2;
-        draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(fill), height / 2);
-        draw.AddRect(at, at + new Vector2(width, height), ImGui.GetColorU32(on ? Theme.Accent : Theme.Border), height / 2, ImDrawFlags.None, 1f);
-        var x = at.X + (10 * scale);
+        var fill = on ? (hovered ? Theme.AccentHover : Theme.Accent) : hovered ? Theme.Surface3 : Theme.Surface2;
+        draw.AddRectFilled(at, at + new Vector2(width, height), ImGui.GetColorU32(fill), 6 * scale);
         var textY = at.Y + ((height - ImGui.GetTextLineHeight()) / 2);
-        var iconSize = ImGui.GetTextLineHeight() * 0.8f;
-        string icon = FontAwesomeIcon.Check.ToIconString();
-        float iconWidth;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            iconWidth = ImGui.CalcTextSize(icon).X * (iconSize / ImGui.GetFontSize());
-        }
-
-        if (on)
-        {
-            draw.AddText(UiBuilder.IconFont, iconSize, new Vector2(x, at.Y + ((height - iconSize) / 2)), ImGui.GetColorU32(Theme.Accent), icon);
-        }
-
-        draw.AddText(new Vector2(x + iconWidth + (6 * scale), textY), ImGui.GetColorU32(on ? Theme.Text : Theme.Muted), text);
+        draw.AddText(new Vector2(at.X + (10 * scale), textY), ImGui.GetColorU32(on ? Theme.OnAccent : Theme.Muted), text);
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip(tip);
+            Widgets.Tooltip(tip + (on ? "\n\nOn. Click to turn off." : "\n\nOff. Click to turn on."));
         }
 
         return clicked;
@@ -904,17 +901,17 @@ internal sealed partial class ConfigWindow : Window
             [
                 ("Unclaimed win", "A day and an hour before a won plot is forfeited, while it's still marked as won.", Config.AlertUnclaimedWin, v => Config.AlertUnclaimedWin = v),
                 ("Uncollected refund", "A week and a day before a losing entry's refund expires.", Config.AlertUncollectedRefund, v => Config.AlertUncollectedRefund = v),
-            ]);
+            ], note: "wins and refunds");
 
             ImGuiHelpers.ScaledDummy(4f);
             Widgets.Eyebrow("Watchlist");
-            changed |= ChipLine(null,
+            changed |= ChipLine("Alert me when",
             [
                 ("Plot opens", "When a plot on your watchlist starts taking lottery entries.", Config.AlertWatchedOpens, v => Config.AlertWatchedOpens = v),
                 ("Competition changes", "When a watched plot's projected competition falls or rises a lot. Only from recent counts and confident predictions.", Config.AlertWatchedCompetition, v => Config.AlertWatchedCompetition = v),
                 ("Favourable on the last day", "When a watched plot looks unusually favourable on the last day of entries, once counts mean something. Once per lottery.", Config.AlertWatchedFavourable, v => Config.AlertWatchedFavourable = v),
                 ("Better match", "When another open plot fits the same housing goal with clearly better odds. Once per lottery.", Config.AlertBetterMatch, v => Config.AlertBetterMatch = v),
-            ]);
+            ], note: "on your watched plots");
             ImGui.TextColored(Theme.Faint, "At most one watchlist alert per plot every 6 hours, and a few per lottery.");
 
             ImGuiHelpers.ScaledDummy(4f);
@@ -933,7 +930,7 @@ internal sealed partial class ConfigWindow : Window
                 ("30 days", "A first notice that a home hasn't had a visit from your characters for 30 days. Houses can be demolished at 45. Treat these as a backup to the game's own Timers notice.", DemolitionDay(Config.DemolitionWarn30), v => SetDemolitionDay(v, () => Config.DemolitionWarn30 = v)),
                 ("40 days", "A reminder at 40 days without a visit. Houses can be demolished at 45.", DemolitionDay(Config.DemolitionWarn40), v => SetDemolitionDay(v, () => Config.DemolitionWarn40 = v)),
                 ("44 days", "A last call. Houses can be demolished at 45 days without a visit.", DemolitionDay(Config.DemolitionWarn44), v => SetDemolitionDay(v, () => Config.DemolitionWarn44 = v)),
-            ]);
+            ], note: "houses can go at 45 days");
 
             if (Features.VisitorAlerts)
             {
@@ -943,7 +940,7 @@ internal sealed partial class ConfigWindow : Window
                 [
                     ("Someone arrives", "While you're inside one of your homes, play EstateKeeper's doorbell when another player arrives.", Config.VisitorAlerts && Config.VisitorArrivals, v => SetVisitorSound(v, () => Config.VisitorArrivals = v)),
                     ("Someone leaves", "While you're inside one of your homes, play a soft chime when another player leaves.", Config.VisitorAlerts && Config.VisitorDepartures, v => SetVisitorSound(v, () => Config.VisitorDepartures = v)),
-                ]);
+                ], note: "while you're home");
                 ImGuiHelpers.ScaledDummy(4f);
                 ImGui.Separator();
                 changed |= CompactSetting("Name visitors", "Shows who arrived or left in your chat log and on an EstateKeeper card, visible only to you.", Config.VisitorChat, v => Config.VisitorChat = v, note: "only you see it");
