@@ -1430,6 +1430,28 @@ internal sealed partial class MainWindow
             Amber(
                 $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} with no usable listings{(plugin.Prices.IsFetching ? " yet" : string.Empty)}: {Names(plan.Unpriced, count)}",
                 string.Join("\n", plan.Unpriced));
+
+            // Renomaly, 2026-12-15: an item whose prices are all too old says so, with the cheapest of them.
+            var unpriced = plan.Unpriced.ToHashSet(StringComparer.Ordinal);
+            var onlyOld = plannerSkippedOld.Where(o => unpriced.Contains(ItemSources.Name(o.Key))).OrderBy(o => ItemSources.Name(o.Key), StringComparer.Ordinal).ToList();
+            var nowUtc = DateTimeOffset.UtcNow;
+            ImGui.PushTextWrapPos(0);
+            foreach (var (itemId, old) in onlyOld.Take(8))
+            {
+                ImGui.TextColored(Theme.Muted, $"{ItemSources.Name(itemId)} · only on {old.World} · {MarketRun.WithTax(old.Unit):N0} · seen {PriceAge.Ago(old.Uploaded, nowUtc)}, too old to use");
+            }
+
+            if (onlyOld.Count > 8)
+            {
+                ImGui.TextColored(Theme.Muted, $"and {onlyOld.Count - 8} more with only old prices");
+            }
+
+            if (onlyOld.Count > 0)
+            {
+                ImGui.TextColored(Theme.Faint, "To buy from old prices, raise \"Ignore market prices older than\" in More preferences.");
+            }
+
+            ImGui.PopTextWrapPos();
         }
 
         if (plan.Merchants.Unreachable.Count > 0)
