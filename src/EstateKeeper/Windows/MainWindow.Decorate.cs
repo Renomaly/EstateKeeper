@@ -625,12 +625,21 @@ internal sealed partial class MainWindow
         var plan = view.Run;
         var runName = others.Count == 0 ? name : $"{allLists.Count} {(allLists.Any(l => l.Project is null) ? "lists" : "projects")}";
         (int Have, int Needed) CompletionOf(List<WishlistItem> list) => (list.Sum(i => Math.Min(plugin.Plans.Have(i), i.Quantity)), list.Sum(i => i.Quantity));
+        // Each list's part of this run's estimate, so the lines add up to the total (Renomaly's review, 2026-12-15):
+        // an item's planned cost is split by the pieces each list gets.
+        var planned = plan.Market.SelectMany(m => m.Items).Select(i => (i.ItemId, i.Quantity, Cost: i.TotalWithTax))
+            .Concat(plan.Merchants.Stops.SelectMany(s => s.Items).Select(i => (i.ItemId, i.Quantity, Cost: i.Total)))
+            .GroupBy(i => i.ItemId)
+            .ToDictionary(g => g.Key, g => (Pieces: g.Sum(i => i.Quantity), Cost: g.Sum(i => i.Cost)));
+        long PartOf(Core.Decorating.RunShare share) => planned.TryGetValue(share.ItemId, out var item) && item.Pieces > 0
+            ? (long)Math.Round(item.Cost * (double)Math.Min(share.Quantity, item.Pieces) / item.Pieces)
+            : 0;
         var forLines = others.Count == 0
             ? null
             : allLists.Select(l => (
                 Name: l.Project?.Name ?? "Unsorted wishlist",
                 Pieces: view.Shares.Where(s => s.ProjectId == l.Project?.Id).Sum(s => s.Quantity),
-                Gil: l.Items.Where(i => view.Shares.Any(s => s.ProjectId == l.Project?.Id && s.ItemId == i.ItemId)).Sum(i => plugin.Plans.CostToFinish(i) ?? 0))).ToList();
+                Gil: view.Shares.Where(s => s.ProjectId == l.Project?.Id).Sum(PartOf))).ToList();
         var collect = view.Collect;
         var collectFirst = plugin.Configuration.ShoppingCollectFromRetainers && collect.Count > 0;
         var canStart = !view.Planning && (plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0 || collectFirst);
