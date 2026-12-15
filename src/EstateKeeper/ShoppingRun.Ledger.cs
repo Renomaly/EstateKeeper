@@ -228,6 +228,10 @@ internal sealed unsafe partial class ShoppingRun
                 CutOff = true,
                 StoppedBecause = "the run was cut off by a reload, a crash or a logout",
                 Worlds = [.. boughtLines.Where(e => e.Market).Select(e => e.Where).Distinct()],
+                Needed = book.Needed,
+                HaveBefore = book.HaveBefore,
+                HaveAfter = Math.Min(book.Needed, book.HaveBefore + pieces),
+                Projects = book.ListsNow(),
                 Lines = [.. boughtLines.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where })],
             };
             ShoppingHistory.Add(plugin.Store.Data.ShoppingHistory, LastRecord);
@@ -300,7 +304,24 @@ internal sealed unsafe partial class ShoppingRun
             Limit = spendLimit,
             KeepGil = keepGil,
             TolerancePercent = capPercent,
+            Needed = haveBefore?.Needed ?? 0,
+            HaveBefore = haveBefore?.Have ?? 0,
         };
+        if (context is { Lists.Count: > 1 } several && listsBefore.Count == several.Lists.Count)
+        {
+            // Kept with the ledger so a cut-off run can still say what each list got.
+            var wanted = RunShares.Wanted(several.Shares);
+            ledger.Shares = [.. several.Shares];
+            ledger.Lists = [.. several.Lists.Select((list, i) => new RunRecordProject
+            {
+                ProjectId = list.ProjectId,
+                Name = list.Name,
+                Wanted = wanted.FirstOrDefault(w => w.ProjectId == list.ProjectId).Quantity,
+                Needed = listsBefore[i].Needed,
+                HaveBefore = listsBefore[i].Have,
+            })];
+        }
+
         pending = null;
         plugin.Store.Data.ActiveRun = ledger;
         SaveLedger();

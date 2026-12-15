@@ -118,6 +118,53 @@ public sealed class RunLedger
     /// <summary>Gets or sets the purchases, in order.</summary>
     public List<LedgerEntry> Entries { get; set; } = [];
 
+    /// <summary>Gets or sets the pieces the run's list needs in all, for the report of a run that was cut off.</summary>
+    public int Needed { get; set; }
+
+    /// <summary>Gets or sets the pieces of the list owned when the run started.</summary>
+    public int HaveBefore { get; set; }
+
+    /// <summary>
+    /// Gets or sets the lists a run of several shops for, in picked order, as they stood at the start (Wanted, Needed
+    /// and HaveBefore filled), so a cut-off run still reports under each of them (Renomaly, 2026-12-15).
+    /// </summary>
+    public List<RunRecordProject> Lists { get; set; } = [];
+
+    /// <summary>Gets or sets what each of those lists wanted of each item.</summary>
+    public List<RunShare> Shares { get; set; } = [];
+
+    /// <summary>
+    /// Gets each list's part of what the run is known to have bought: confirmed purchases only, the first list picked
+    /// getting its pieces first. Empty for a run of one list.
+    /// </summary>
+    /// <returns>One entry per list, in picked order.</returns>
+    public List<RunRecordProject> ListsNow()
+    {
+        if (Lists.Count < 2)
+        {
+            return [];
+        }
+
+        var bought = Entries.Where(e => e.State == PurchaseState.Confirmed && e.ItemId != 0 && e.Got > 0)
+            .GroupBy(e => e.ItemId)
+            .ToDictionary(g => g.Key, g => g.Sum(e => e.Got));
+        var given = RunShares.Allocate(Shares, bought);
+        return [.. Lists.Select(list =>
+        {
+            var got = given.FirstOrDefault(g => g.ProjectId == list.ProjectId).Quantity;
+            return new RunRecordProject
+            {
+                ProjectId = list.ProjectId,
+                Name = list.Name,
+                Wanted = list.Wanted,
+                Bought = got,
+                Needed = list.Needed,
+                HaveBefore = list.HaveBefore,
+                HaveAfter = Math.Min(list.Needed, list.HaveBefore + got),
+            };
+        })];
+    }
+
     /// <summary>Gets what counts against the limit: gil that left, plus what planned, in-flight and uncertain purchases may cost.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public long Committed => Entries.Sum(e => e.State switch
