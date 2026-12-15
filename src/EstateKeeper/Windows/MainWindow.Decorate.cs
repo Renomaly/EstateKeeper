@@ -635,7 +635,20 @@ internal sealed partial class MainWindow
                     Lists = others.Count == 0 ? [] : [.. allLists.Select(l => new ShoppingRun.RunList(l.Project?.Id, l.Project?.Name ?? "Unsorted wishlist", () => CompletionOf(l.Items)))],
                     Shares = view.Shares,
                 };
-                plugin.Shopping.Start(plan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, runName, view.Preferences.KeepGil, about, collectFirst ? collect : null, plugin.Planner.CarryFor(view));
+                // A continued run leaves out the pieces whose higher price wasn't accepted in the review.
+                var carry = plugin.Planner.CarryFor(view);
+                var runPlan = plan;
+                if (carry is { Declined.Count: > 0 })
+                {
+                    var declined = carry.Declined.Select(d => d.ItemId).ToHashSet();
+                    runPlan = plan with
+                    {
+                        Market = [.. plan.Market.Select(m => m with { Items = [.. m.Items.Where(i => !declined.Contains(i.ItemId))] }).Where(m => m.Items.Count > 0)],
+                        MarketCost = Math.Max(0, plan.MarketCost - plan.Market.SelectMany(m => m.Items).Where(i => declined.Contains(i.ItemId)).Sum(i => i.TotalWithTax)),
+                    };
+                }
+
+                plugin.Shopping.Start(runPlan, view.Preferences.TolerancePercent, view.Preferences.ReturnHome, runName, view.Preferences.KeepGil, about, collectFirst ? collect : null, carry);
                 if (plugin.Shopping.Running)
                 {
                     plugin.Planner.Continued();

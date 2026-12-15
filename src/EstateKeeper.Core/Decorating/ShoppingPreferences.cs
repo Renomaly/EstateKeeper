@@ -61,6 +61,17 @@ public sealed record ShoppingPreferences
     /// <summary>Gets how far above the price first planned a fallback world may go, in percent, under <see cref="FallbackRule.Limited"/>.</summary>
     public int FallbackPercent { get; init; } = 25;
 
+    /// <summary>
+    /// Gets what a fallback must save before the run adds a world or a data centre transfer for it, as the strategy
+    /// has it: anything for Maximum Savings, the two thresholds for Balanced, never for Fastest.
+    /// </summary>
+    public (long World, long Transfer) DetourMustSave => Strategy switch
+    {
+        RouteStrategy.MaximumSavings => (0, 0),
+        RouteStrategy.Fastest => (long.MaxValue, long.MaxValue),
+        _ => (Math.Max(0, WorldThreshold), Math.Max(0, TransferThreshold)),
+    };
+
     /// <summary>Gets the most one piece first planned at <paramref name="planned"/> may cost on a fallback world, before tax; null for no ceiling.</summary>
     public long? FallbackCeilingFor(long planned) => FallbackCeiling.Of(planned, TolerancePercent, Fallback, FallbackPercent);
 
@@ -176,7 +187,8 @@ public sealed record RunAuthorisation(long Estimate, int TolerancePercent, long 
 
     /// <summary>
     /// Gets a value indicating whether the player ticked, in the review, that a continued run may have a limit of
-    /// its own because what was left no longer covers it (Renomaly, 2026-12-15). Never set by the plugin itself.
+    /// its own because what was left no longer covers it (Renomaly, 2026-12-15). Never set by the plugin itself,
+    /// and separate from accepting a price above an item's ceiling.
     /// </summary>
     public bool Raised { get; init; }
 

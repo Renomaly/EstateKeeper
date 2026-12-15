@@ -111,8 +111,18 @@ public sealed class ShoppingRunRecord
     /// </summary>
     public DateTimeOffset? ContinuedAt { get; set; }
 
-    /// <summary>Gets or sets the limit first agreed to, when the run continued another on what that left; 0 when it is its own.</summary>
+    /// <summary>Gets or sets the limit first agreed to, when the run continued another; 0 when it didn't. Kept when a later limit was raised.</summary>
     public long OriginalLimit { get; set; }
+
+    /// <summary>Gets or sets what the runs this one continued had spent.</summary>
+    public long SpentBefore { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the player raised this continued run's limit in its review.</summary>
+    public bool LimitRaised { get; set; }
+
+    /// <summary>Gets the gil spent by this run and the runs it continued.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long SpentInAll => SpentBefore + Spent;
 
     /// <summary>Gets the limit the player first agreed to, through any number of continued runs.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -245,7 +255,7 @@ public static class ShoppingHistory
 
         // What the run was planned to buy and didn't: one line per item, so the report lists it under "Still to buy"
         // and Continue run can plan it.
-        var planned = book.PlannedLines.Where(p => p.Quantity > 0).GroupBy(p => ShoppingRunRecord.KeyOf(p.ItemId, p.Name)).ToList();
+        var planned = book.PlannedLines.Where(p => p.Quantity > 0 && p.LeftOut is null).GroupBy(p => ShoppingRunRecord.KeyOf(p.ItemId, p.Name)).ToList();
         var missing = new List<RunRecordLine>();
         foreach (var group in planned)
         {
@@ -265,6 +275,10 @@ public static class ShoppingHistory
             }
         }
 
+        // Pieces the player declined in the review stay listed, with why, and keep their first price.
+        missing.AddRange(book.PlannedLines.Where(p => p.Quantity > 0 && p.LeftOut is not null)
+            .Select(p => new RunRecordLine { ItemId = p.ItemId, Name = p.Name, Wanted = p.Quantity, Where = p.Where, Planned = p.Price, Reason = p.LeftOut }));
+
         return new ShoppingRunRecord
         {
             Id = book.RunId,
@@ -276,6 +290,8 @@ public static class ShoppingHistory
             Estimate = book.Estimate,
             Limit = book.Limit,
             OriginalLimit = book.OriginalLimit,
+            SpentBefore = book.SpentBefore,
+            LimitRaised = book.LimitRaised,
             Spent = bought.Sum(e => e.Paid),
             CutOff = true,
             StoppedBecause = book.Interruption is { Length: > 0 } why ? why : UnknownInterruption,
