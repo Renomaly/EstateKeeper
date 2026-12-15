@@ -1213,7 +1213,7 @@ internal sealed class ShoppingWindow : Window
                         "Spending limit",
                         auth.IsRaised
                             ? $"{auth.Limit:N0} gil · raised by you from the {continuing.Left:N0} the first run left"
-                            : $"{auth.Limit:N0} gil · what was left of the first run's {continuing.LastLimit:N0}",
+                            : $"{auth.Limit:N0} gil · left of the last run's {continuing.LastLimit:N0}",
                         auth.CarriedTooLittle ? Theme.Danger : auth.IsRaised ? Theme.Results : null,
                         strong: true);
                 }
