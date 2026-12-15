@@ -22,11 +22,10 @@ def testing_updates(chans):
     if ch:
         return ch
     roles = {r["name"]: r["id"] for r in discord("GET", f"/guilds/{GUILD}/roles")}
-    parent = next(c for c in chans if c["type"] == 4 and c["name"].lower() == "estatekeeper")
+    parent = next(c for c in chans if c["type"] == 4 and c["name"].lower() == "estatekeeper testing")
     me = discord("GET", "/users/@me")["id"]
     spec = next(c for cat in kit.CATEGORIES for c in cat["channels"] if c["name"] == "testing-updates")
-    # Sits just above #testing-feedback.
-    feedback = next((c for c in chans if c["name"] == "testing-feedback"), None)
+    feedback = None
     body = {"name": "testing-updates", "type": 0, "parent_id": parent["id"], "topic": spec["topic"],
             "permission_overwrites": [
                 {"id": GUILD, "type": 0, "allow": "0", "deny": str(VIEW)},

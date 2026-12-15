@@ -228,6 +228,14 @@ def main():
                 want_type = 0
             existing = next((x for x in chans if x.get("parent_id") == c["id"]
                              and x["name"] == spec["name"]), None)
+            if existing is None:
+                # A channel that lives in another category is moved here, keeping its own permissions.
+                elsewhere = next((x for x in chans if x["type"] != 4 and x["name"] == spec["name"]
+                                  and x.get("parent_id") != c["id"]), None)
+                if elsewhere:
+                    existing = call("PATCH", f"/channels/{elsewhere['id']}",
+                                    {"parent_id": c["id"], "lock_permissions": False})
+                    say(f"#{spec['name']}: moved to {cat['name']}")
             if existing:
                 if existing["type"] == 0 and want_type == 5:
                     existing = call("PATCH", f"/channels/{existing['id']}", {"type": 5})
