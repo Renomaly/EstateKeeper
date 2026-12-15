@@ -202,6 +202,11 @@ def main():
                     {"id": role_ids["EstateKeeper Tester"], "type": 0,
                      "allow": str(view | P["SEND_MESSAGES"] | P["READ_MESSAGE_HISTORY"]), "deny": "0"},
                     {"id": role_ids["Developer"], "type": 0, "allow": str(view), "deny": "0"}, bot_ow]
+        if access == "testers-readonly":
+            return [{"id": GUILD, "type": 0, "allow": "0", "deny": str(view)},
+                    {"id": role_ids["EstateKeeper Tester"], "type": 0,
+                     "allow": str(view | P["READ_MESSAGE_HISTORY"]), "deny": str(send)},
+                    {"id": role_ids["Developer"], "type": 0, "allow": str(view), "deny": "0"}, bot_ow]
         if access == "staff":
             return [{"id": GUILD, "type": 0, "allow": "0", "deny": str(view)},
                     {"id": role_ids["Developer"], "type": 0, "allow": str(view), "deny": "0"}, bot_ow]
