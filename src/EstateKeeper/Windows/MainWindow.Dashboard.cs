@@ -720,7 +720,7 @@ internal sealed partial class MainWindow
                 if (forSale[i].Opportunity is { } opportunity)
                 {
                     var entries = opportunity.Plot.Entries;
-                    var sale = entries is { } n ? $"For sale · {n} {(n == 1 ? "entry" : "entries")}" : "For sale";
+                    var sale = entries is { } n ? $"For sale · {n} {(n == 1 ? "entry" : "entries")}" : "For sale · no count yet";
                     Widgets.SameLineRight(ImGui.CalcTextSize(sale).X);
                     ImGui.TextColored(Theme.Good, sale);
                 }
