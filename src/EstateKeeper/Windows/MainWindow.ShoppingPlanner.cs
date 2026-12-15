@@ -303,7 +303,10 @@ internal sealed partial class MainWindow
         var pastRuns = ShoppingHistory.For(plugin.Store.Data.ShoppingHistory, project?.Id);
         var pastLabel = $"Past runs · {pastRuns.Count}";
         var showPast = !run.Running && pastRuns.Count > 0;
-        var buttons = ImGui.CalcTextSize(reviewLabel).X + ImGui.CalcTextSize(secondLabel).X + (style.FramePadding.X * 4) + style.ItemSpacing.X
+        // Stable builds plan and help by hand; the review only leads to an automatic run (testing only, Renomaly
+        // 2026-12-16).
+        var automatic = Features.AutomaticShopping;
+        var buttons = (automatic ? ImGui.CalcTextSize(reviewLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0) + ImGui.CalcTextSize(secondLabel).X + (style.FramePadding.X * 2)
             + (showPast ? ImGui.CalcTextSize(pastLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0);
         Right(buttons);
 
@@ -344,20 +347,27 @@ internal sealed partial class MainWindow
             }
 
             DrawShoppingExport(project, plan);
-            ImGui.SameLine();
-            using (ImRaii.Disabled(!buys || view.Planning))
+            if (automatic)
             {
-                if (Widgets.PrimaryButton(reviewLabel))
+                ImGui.SameLine();
+                using (ImRaii.Disabled(!buys || view.Planning))
                 {
-                    plugin.ShowShoppingPlan();
+                    if (Widgets.PrimaryButton(reviewLabel))
+                    {
+                        plugin.ShowShoppingPlan();
+                    }
+                }
+
+                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                {
+                    Widgets.Tooltip(view.Planning
+                        ? "Still working out the route."
+                        : "Shows what the run will buy and the most it may spend. Nothing is bought until you confirm there.");
                 }
             }
-
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            else
             {
-                Widgets.Tooltip(view.Planning
-                    ? "Still working out the route."
-                    : "Shows what the run will buy and the most it may spend. Nothing is bought until you confirm there.");
+                ImGui.TextColored(Theme.Faint, "Follow the stops below: the flag marks each merchant on your map. Automatic shopping runs are in testing versions only.");
             }
         }
 
@@ -849,7 +859,7 @@ internal sealed partial class MainWindow
         draw.AddText(new Vector2(noGilX, text.Y), ImGui.GetColorU32(Theme.Entry), NoGil);
         ImGui.SetCursorScreenPos(new Vector2(buttonX, min.Y + ((height - frame) / 2)));
         var ticked = view.Collect;
-        using (ImRaii.Disabled(run.Running || ticked.Count == 0 || plugin.ShoppingPreview?.CollectNow is null))
+        using (ImRaii.Disabled(!Features.AutomaticShopping || run.Running || ticked.Count == 0 || plugin.ShoppingPreview?.CollectNow is null))
         {
             if (ImGui.Button("Collect now"))
             {
@@ -860,7 +870,8 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             var pieces = ticked.Sum(c => c.Quantity);
-            Widgets.Tooltip(run.Running ? "A run is going."
+            Widgets.Tooltip(!Features.AutomaticShopping ? "Collecting from retainers automatically is in testing versions only. Take these pieces at a summoning bell."
+                : run.Running ? "A run is going."
                 : ticked.Count == 0 ? "Tick at least one piece."
                 : $"Goes to the summoning bell in Limsa on your home world and takes the {pieces} ticked piece{(pieces == 1 ? string.Empty : "s")}. Nothing is bought.");
         }

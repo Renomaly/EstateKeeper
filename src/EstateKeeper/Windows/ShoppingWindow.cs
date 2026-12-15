@@ -518,7 +518,7 @@ internal sealed class ShoppingWindow : Window
         // "Continue run" (Renomaly approved estatekeeper/continue-run-concept.png, 2026-12-15): only on an
         // interrupted run with pieces still to buy, no purchase in doubt, and not continued already.
         var inDoubt = plugin.Store.Data.ActiveRun is { Blocked: true };
-        var canContinue = record.CutOff && missed > 0 && !inDoubt && record.ContinuedAt is null && projectExists && missing.Any(m => m.ItemId != 0);
+        var canContinue = Features.AutomaticShopping && record.CutOff && missed > 0 && !inDoubt && record.ContinuedAt is null && projectExists && missing.Any(m => m.ItemId != 0);
 
         var minutes = Math.Max(1, (int)Math.Round(record.Elapsed.TotalMinutes));
         var about = new[] { record.Strategy, record.Scope, $"{minutes} minute{(minutes == 1 ? string.Empty : "s")}", When(record.Ended, capital: false) };
@@ -831,9 +831,10 @@ internal sealed class ShoppingWindow : Window
             draw.AddText(new Vector2(at.X, at.Y + ((rowHigh - line) / 2)), ImGui.GetColorU32(Theme.Faint), $"{(record.CutOff ? "STILL TO BUY" : "NOT BOUGHT")} · {missed} PIECE{(missed == 1 ? string.Empty : "S")}");
             ImGui.SetCursorScreenPos(new Vector2(at.X + wide - retryWidth, at.Y));
             var canRetry = projectExists && missing.Any(m => m.ItemId != 0);
-            if (record.CutOff)
+            if (record.CutOff || !Features.AutomaticShopping)
             {
-                // An interrupted run is carried on with "Continue run" at the top.
+                // An interrupted run is carried on with "Continue run" at the top. Stable builds have neither:
+                // retrying is an automatic run (testing only).
                 ImGui.Dummy(new Vector2(retryWidth, rowHigh));
             }
             else
@@ -1358,7 +1359,7 @@ internal sealed class ShoppingWindow : Window
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(gil is null || !confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle || nothingLeft))
+        using (ImRaii.Disabled(!Features.AutomaticShopping || gil is null || !confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle || nothingLeft))
         {
             if (Widgets.PrimaryButton("Start shopping run"))
             {
@@ -1369,7 +1370,8 @@ internal sealed class ShoppingWindow : Window
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip(gil is null ? "Log in with your character first."
+            Widgets.Tooltip(!Features.AutomaticShopping ? Core.Decorating.ShoppingAutomation.TestingOnly
+                : gil is null ? "Log in with your character first."
                 : refused is not null ? refused
                 : auth.CarriedTooLittle ? "The first run's remaining limit doesn't cover these pieces. Tick the box that raises it, or leave items out."
                 : nothingLeft ? "Every piece is above its price ceiling and unticked, so there's nothing left to buy."

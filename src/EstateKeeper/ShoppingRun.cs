@@ -139,6 +139,31 @@ internal sealed unsafe partial class ShoppingRun
     /// <summary>Gets a value indicating whether a run is going.</summary>
     public bool Running => step != Step.Idle;
 
+    /// <summary>
+    /// Checks an action that would act in the game against this build (automatic shopping is testing-only until it
+    /// has been checked in game, Renomaly 2026-12-16). Refused: a run under way stops, otherwise the player is told.
+    /// Every step that buys, travels, walks, talks or uses retainers asks first, so nothing gets round a hidden button.
+    /// </summary>
+    private bool Refused(AutomatedAction action)
+    {
+        if (Features.Shopping.Refuse(action) is not { } why)
+        {
+            return false;
+        }
+
+        Plugin.Log.Warning($"{Tag} {action} refused: this build has no automatic shopping");
+        if (Running)
+        {
+            Stop(why);
+        }
+        else
+        {
+            Plugin.ChatGui.PrintError(why, "EstateKeeper");
+        }
+
+        return true;
+    }
+
     /// <summary>Gets what the run is doing now, for the Decorate tab.</summary>
     public string? Status { get; private set; }
 
@@ -368,6 +393,11 @@ internal sealed unsafe partial class ShoppingRun
     /// <summary>Carries on from where the run paused.</summary>
     public void Resume()
     {
+        if (Refused(AutomatedAction.ResumeRun))
+        {
+            return;
+        }
+
         if (!Paused)
         {
             PausePending = false;
@@ -569,6 +599,11 @@ internal sealed unsafe partial class ShoppingRun
 
     public void Start(RunPlan planned, int cap, bool goHome, string projectName = "", long? keepAtLeast = null, RunContext? about = null, IReadOnlyList<CollectNeed>? collect = null, ShoppingPlanner.Carry? carry = null)
     {
+        if (!Running && Refused(planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0 ? AutomatedAction.CollectNow : AutomatedAction.StartRun))
+        {
+            return;
+        }
+
         if (Running || (planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0 && collect is not { Count: > 0 }))
         {
             return;
@@ -799,6 +834,13 @@ internal sealed unsafe partial class ShoppingRun
     {
         RecoverLedger();
 
+        // A run can't be under way in a build without automatic shopping; if one is, it ends before any step runs.
+        if (Features.Shopping.MustStop(Running))
+        {
+            Stop(ShoppingAutomation.TestingOnly);
+            return;
+        }
+
         // Logged out with no trip under way for a minute: the transfer didn't finish. The run ends as interrupted,
         // so the next login reports it and Continue run can pick it up.
         if (Running && !Plugin.ClientState.IsLoggedIn)
@@ -1024,6 +1066,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void Travel(ShoppingStop<Merchant> stop)
     {
+        if (Refused(AutomatedAction.Travel))
+        {
+            return;
+        }
+
         var territory = Plugin.ClientState.TerritoryType;
         if (territory == stop.Vendor.Vendor.Territory)
         {
@@ -1102,6 +1149,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void TakeShard(ShoppingStop<Merchant> stop)
     {
+        if (Refused(AutomatedAction.Travel))
+        {
+            return;
+        }
+
         if (Plugin.ClientState.TerritoryType == stop.Vendor.Vendor.Territory && !Busy)
         {
             walkStarted = false;
@@ -1142,6 +1194,11 @@ internal sealed unsafe partial class ShoppingRun
     /// </summary>
     private void TakeHousingShard(ShoppingStop<Merchant> stop)
     {
+        if (Refused(AutomatedAction.Travel))
+        {
+            return;
+        }
+
         if (Busy)
         {
             // Lifestream is walking to the aetheryte, using it, or the hop is loading.
@@ -1345,6 +1402,11 @@ internal sealed unsafe partial class ShoppingRun
     /// </summary>
     private void WalkWithNavmesh(Vector3 target, string what, float range = 2.5f)
     {
+        if (Refused(AutomatedAction.Walk))
+        {
+            return;
+        }
+
         // Right after a zone change vnavmesh can still answer with the previous zone's mesh, and a path planned on it
         // runs into a wall (Renomaly's log, 2026-12-14: walking began 0.25 s after arriving in Mist). Wait until the
         // zone has been settled for 4 seconds so vnavmesh has started loading the new one.
@@ -1407,6 +1469,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void Talk(ShoppingStop<Merchant> stop)
     {
+        if (Refused(AutomatedAction.Interact))
+        {
+            return;
+        }
+
         if (Visible("Shop") != null)
         {
             Go(Step.Buy, $"Buying from {stop.Vendor.Vendor.Name}");
@@ -1438,6 +1505,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void PickMenu(ShoppingStop<Merchant> stop)
     {
+        if (Refused(AutomatedAction.Interact))
+        {
+            return;
+        }
+
         if (Visible("Shop") != null)
         {
             Go(Step.Buy, $"Buying from {stop.Vendor.Vendor.Name}");
@@ -1498,6 +1570,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void Buy(ShoppingStop<Merchant> stop)
     {
+        if (Refused(AutomatedAction.Purchase))
+        {
+            return;
+        }
+
         var shop = Visible("Shop");
         if (shop == null)
         {
@@ -1578,6 +1655,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void Confirm(ShoppingStop<Merchant> stop)
     {
+        if (Refused(AutomatedAction.Purchase))
+        {
+            return;
+        }
+
         var need = stop.Items[itemIndex];
         var state = Observe(Environment.TickCount64 - purchaseSent > 8_000);
         if (state == PurchaseState.Confirmed && pending is { } done)
@@ -1743,6 +1825,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void ChangeWorld()
     {
+        if (Refused(AutomatedAction.Travel))
+        {
+            return;
+        }
+
         var stop = market[marketIndex];
         if (Arrived(stop.World))
         {
@@ -1858,6 +1945,11 @@ internal sealed unsafe partial class ShoppingRun
     /// </summary>
     private bool TeleportToLimsa()
     {
+        if (Refused(AutomatedAction.Travel))
+        {
+            return false;
+        }
+
         var here = Plugin.ClientState.TerritoryType;
         if (here == LimsaLowerDecks)
         {
@@ -1958,6 +2050,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void WalkToBoard()
     {
+        if (Refused(AutomatedAction.Walk))
+        {
+            return;
+        }
+
         var stop = market[marketIndex];
         if (Visible("ItemSearch") != null)
         {
@@ -2089,6 +2186,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void RequestListings(MarketNeed need)
     {
+        if (Refused(AutomatedAction.Interact))
+        {
+            return;
+        }
+
         var proxy = SearchProxy();
         ((InfoProxyInterface*)proxy)->ClearListData();
         proxy->ListingCount = 0;
@@ -2407,6 +2509,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void GoHome()
     {
+        if (Refused(AutomatedAction.Travel))
+        {
+            return;
+        }
+
         if (Arrived(homeWorld))
         {
             Finish("Shopping run finished.");

@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Game.ClientState.Objects.Enums;
+using EstateKeeper.Core.Decorating;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.UI;
@@ -163,6 +164,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void DropGoHome()
     {
+        if (Refused(AutomatedAction.Retainers))
+        {
+            return;
+        }
+
         if (Arrived(homeWorld))
         {
             limsaSentAt = 0;
@@ -231,6 +237,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void DropFindBell()
     {
+        if (Refused(AutomatedAction.Retainers))
+        {
+            return;
+        }
+
         if (Visible("RetainerList") != null)
         {
             StopWalking();
@@ -311,6 +322,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void DropPickRetainer()
     {
+        if (Refused(AutomatedAction.Retainers))
+        {
+            return;
+        }
+
         var list = Visible("RetainerList");
         if (list == null)
         {
@@ -388,6 +404,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void DropOpenInventory()
     {
+        if (Refused(AutomatedAction.Retainers))
+        {
+            return;
+        }
+
         if (RetainerInventory() != null)
         {
             dropPending = null;
@@ -421,6 +442,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void DropMoveItems()
     {
+        if (Refused(AutomatedAction.Retainers))
+        {
+            return;
+        }
+
         var inventory = InventoryManager.Instance();
         if (RetainerInventory() == null)
         {
@@ -794,6 +820,11 @@ internal sealed unsafe partial class ShoppingRun
     /// <summary>Picks a line of an open SelectString menu by its text. Returns true when one was picked.</summary>
     private bool PickLine(string text, bool contains)
     {
+        if (Refused(AutomatedAction.Retainers))
+        {
+            return false;
+        }
+
         var unit = Visible("SelectString");
         if (unit == null)
         {

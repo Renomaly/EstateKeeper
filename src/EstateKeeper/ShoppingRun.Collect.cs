@@ -133,6 +133,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private void CollectMoveItems()
     {
+        if (Refused(AutomatedAction.Retainers))
+        {
+            return;
+        }
+
         var inventory = InventoryManager.Instance();
         var now = Environment.TickCount64;
 

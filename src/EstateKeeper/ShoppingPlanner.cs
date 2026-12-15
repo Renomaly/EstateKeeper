@@ -138,6 +138,13 @@ internal sealed class ShoppingPlanner
     /// <param name="items">The items that run didn't fully buy.</param>
     public void Retry(Guid? projectId, IEnumerable<uint> items)
     {
+        // Both lead only to an automatic run, which stable builds don't have.
+        if (Features.Shopping.Refuse(AutomatedAction.RetryRun) is { } testingOnly)
+        {
+            Plugin.ChatGui.PrintError(testingOnly, "EstateKeeper");
+            return;
+        }
+
         retry = (projectId, [.. items.Where(i => i != 0)]);
         Invalidate();
         var me = Plugin.ObjectTable.LocalPlayer;
@@ -285,6 +292,13 @@ internal sealed class ShoppingPlanner
     /// <param name="record">The interrupted run.</param>
     public void Continue(ShoppingRunRecord record)
     {
+        // Both lead only to an automatic run, which stable builds don't have.
+        if (Features.Shopping.Refuse(AutomatedAction.ContinueRun) is { } testingOnly)
+        {
+            Plugin.ChatGui.PrintError(testingOnly, "EstateKeeper");
+            return;
+        }
+
         Retry(record.ProjectId, record.Unresolved().Select(m => m.ItemId));
         acceptedLimit = -1;
         acceptedPrices.Clear();
