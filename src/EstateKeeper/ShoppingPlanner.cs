@@ -224,6 +224,10 @@ internal sealed class ShoppingPlanner
             var reason = $"left out: today's price of {now:N0} gil is above its ceiling of {ceiling:N0} and wasn't accepted in the review";
             list.AddRange(view.Run.Market.SelectMany(m => m.Items.Where(i => i.ItemId == itemId)
                 .Select(i => new LeftOut(itemId, i.Name, i.Quantity, m.World, from.FirstPrices.GetValueOrDefault(itemId), reason))));
+
+            // A merchant's piece is left out the same way (Renomaly, 2026-12-15).
+            list.AddRange(view.Run.Merchants.Stops.SelectMany(s => s.Items.Where(i => i.ItemId == itemId)
+                .Select(i => new LeftOut(itemId, i.Name, i.Quantity, s.Vendor.Vendor.Name, from.FirstPrices.GetValueOrDefault(itemId), reason))));
         }
 
         return list;
@@ -235,7 +239,17 @@ internal sealed class ShoppingPlanner
         var declined = Declined(view).Select(d => d.ItemId).ToHashSet();
         return declined.Count == 0
             ? view.Run.Total
-            : Math.Max(0, view.Run.Total - view.Run.Market.SelectMany(m => m.Items).Where(i => declined.Contains(i.ItemId)).Sum(i => i.TotalWithTax));
+            : Math.Max(0, view.Run.Total
+                - view.Run.Market.SelectMany(m => m.Items).Where(i => declined.Contains(i.ItemId)).Sum(i => i.TotalWithTax)
+                - view.Run.Merchants.Stops.SelectMany(s => s.Items).Where(i => declined.Contains(i.ItemId)).Sum(i => i.Total));
+    }
+
+    /// <summary>Gets a value indicating whether the review's run still has something to buy once the declined pieces are left out.</summary>
+    internal bool AnythingToBuy(View view)
+    {
+        var declined = Declined(view).Select(d => d.ItemId).ToHashSet();
+        return view.Run.Market.SelectMany(m => m.Items).Any(i => !declined.Contains(i.ItemId))
+            || view.Run.Merchants.Stops.SelectMany(s => s.Items).Any(i => !declined.Contains(i.ItemId));
     }
 
     /// <summary>Gets whether the player ticked a limit of its own for the continued run, for the figure it has now.</summary>

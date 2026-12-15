@@ -1187,7 +1187,7 @@ internal sealed class ShoppingWindow : Window
 
                 Row("Route", route.Count > 0 ? string.Join(" · ", route) : "Nothing to buy");
                 Row("Estimated total", $"{auth.Estimate:N0} gil");
-                Row("Price tolerance", $"+{prefs.TolerancePercent}%");
+                Row("Price tolerance", $"+{prefs.TolerancePercent}% · on listing prices before tax");
                 if (continuing is not null)
                 {
                     Row(
@@ -1246,13 +1246,12 @@ internal sealed class ShoppingWindow : Window
         // (Renomaly, 2026-12-15).
         var over = continuing is null ? [] : plugin.Planner.OverCeiling(view);
         var tooLittle = continuing is not null && auth.Estimate > continuing.Left;
-        var merchantOver = false;
+        var nothingLeft = continuing is not null && over.Count > 0 && preview.Collect.Count == 0 && !plugin.Planner.AnythingToBuy(view);
         if (continuing is not null && (tooLittle || over.Count > 0))
         {
             var names = view.Run.Market.SelectMany(m => m.Items.Select(i => (i.ItemId, i.Name)))
                 .Concat(view.Run.Merchants.Stops.SelectMany(s => s.Items.Select(i => (i.ItemId, i.Name))))
                 .GroupBy(n => n.ItemId).ToDictionary(g => g.Key, g => g.First().Name);
-            merchantOver = over.Any(o => !plugin.Planner.PriceAccepted(o.ItemId, o.Now) && view.Run.Merchants.Stops.Any(s => s.Items.Any(i => i.ItemId == o.ItemId)));
             if (tooLittle)
             {
                 var raised = plugin.Planner.LimitAccepted(view);
@@ -1268,7 +1267,7 @@ internal sealed class ShoppingWindow : Window
             {
                 var open = over.Count(o => !plugin.Planner.PriceAccepted(o.ItemId, o.Now));
                 Box(
-                    $"{over.Count} item{(over.Count == 1 ? " costs" : "s cost")} more than the price ceiling first agreed to. Tick the ones to buy at today's price. An unticked item is left out of this run and stays on your list.",
+                    $"{over.Count} item{(over.Count == 1 ? " costs" : "s cost")} more than the price ceiling first agreed to (both shown as you'd pay them, with tax). Tick the ones to buy at today's price. An unticked item is left out of this run and stays on your list.",
                     open > 0 ? Theme.Danger : Theme.Results);
                 foreach (var item in over)
                 {
@@ -1320,7 +1319,7 @@ internal sealed class ShoppingWindow : Window
 
         // What the limit covers (follow-up review, 2026-12-15): purchases, not the game's teleport fees.
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Faint);
-        ImGui.TextWrapped("The spending limit and the report count purchases only. Teleport fees are paid on top and aren't included.");
+        ImGui.TextWrapped("Price tolerances compare listing prices before tax. The estimate, the spending limit and the report are what you pay, with the 5% market tax. They count purchases only: teleport fees are paid on top and aren't included.");
         ImGui.PopStyleColor();
         ImGuiHelpers.ScaledDummy(2f);
 
@@ -1343,7 +1342,7 @@ internal sealed class ShoppingWindow : Window
         }
 
         ImGui.SameLine();
-        using (ImRaii.Disabled(!confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle || merchantOver))
+        using (ImRaii.Disabled(!confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle || nothingLeft))
         {
             if (Widgets.PrimaryButton("Start shopping run"))
             {
@@ -1356,7 +1355,7 @@ internal sealed class ShoppingWindow : Window
         {
             Widgets.Tooltip(refused is not null ? refused
                 : auth.CarriedTooLittle ? "The first run's remaining limit doesn't cover these pieces. Tick the box that raises it, or leave items out."
-                : merchantOver ? "A merchant's price is above the ceiling first agreed to. Tick that item to allow it."
+                : nothingLeft ? "Every piece is above its price ceiling and unticked, so there's nothing left to buy."
                 : !preview.CanStart ? "There's nothing to buy yet."
                 : !confirmed ? "Tick the box first."
                 : "Buys from merchants first, then travels to each world and buys from its market board. Stops on combat, low gil, a full inventory or Stop.");

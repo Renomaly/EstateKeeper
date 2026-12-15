@@ -253,7 +253,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip("How far over the planned price the run may go, for one listing and for the whole run. 0 = only the planned prices.");
+            Widgets.Tooltip("How far over the planned price the run may go, for one listing and for the whole run. 0 = only the planned prices. Listing prices are compared before tax; the run's limit and what it spends include the 5% market tax.");
         }
 
         ImGui.SameLine(0, 4 * scale);
@@ -1606,7 +1606,7 @@ internal sealed partial class MainWindow
             if (prefs.Fallback == FallbackRule.Limited)
             {
                 Number("##run-fallback-percent", "Another seller or world may cost up to", set?.FallbackPercent is not null, prefs.FallbackPercent, 5, 500, "%",
-                    "Above the price first planned, never above an earlier fallback.",
+                    "Above the price first planned, compared before tax. Never above an earlier fallback.",
                     (o, d, v) => o.FallbackPercent = v == d.FallbackPercent ? null : (int)v);
             }
         }
