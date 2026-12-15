@@ -580,6 +580,13 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
+        if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer is null)
+        {
+            // Gil and bags read as nothing on the login screen.
+            Plugin.ChatGui.PrintError("Log in with your character before starting a shopping run.", "EstateKeeper");
+            return;
+        }
+
         var gil = InventoryManager.Instance()->GetGil();
         var cheapest = planned.Total;
         var keep = Math.Max(0, keepAtLeast ?? plugin.Configuration.ShoppingMinGil);
@@ -779,10 +786,43 @@ internal sealed unsafe partial class ShoppingRun
     private static string CurrentWorld() =>
         Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid ? player.CurrentWorld.Value.Name.ToString() : string.Empty;
 
+    /// <summary>
+    /// Gets a value indicating whether a logout right now is the run's own: Lifestream is moving the character, and
+    /// a trip to another data centre goes through the login screen.
+    /// </summary>
+    public bool TravelLogout => Running && LifestreamTravel.IsBusy;
+
+    private long loggedOutIdleSince;
+
     /// <summary>Moves the run on. Called every frame; works a few times a second.</summary>
     public void Tick()
     {
         RecoverLedger();
+
+        // Logged out with no trip under way for a minute: the transfer didn't finish. The run ends as interrupted,
+        // so the next login reports it and Continue run can pick it up.
+        if (Running && !Plugin.ClientState.IsLoggedIn)
+        {
+            if (LifestreamTravel.IsBusy)
+            {
+                loggedOutIdleSince = 0;
+            }
+            else if (loggedOutIdleSince == 0)
+            {
+                loggedOutIdleSince = Environment.TickCount64;
+            }
+            else if (Environment.TickCount64 - loggedOutIdleSince > 60_000)
+            {
+                loggedOutIdleSince = 0;
+                Unload("the data centre transfer didn't finish and left the character logged out");
+                return;
+            }
+        }
+        else
+        {
+            loggedOutIdleSince = 0;
+        }
+
         if (Running)
         {
             plugin.Prices.Live.Want(market.SelectMany(m => m.Items).Select(i => i.ItemId));
