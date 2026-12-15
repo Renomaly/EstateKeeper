@@ -46,6 +46,31 @@ function Use-ReleaseToken([scriptblock] $Block) {
     try { & $Block } finally { $env:GH_TOKEN = $saved }
 }
 
+# Whether this build is older than what the plugin list already offers on this channel. Builds can finish out of
+# order (a slow run, a re-run, a stable release next to a testing build), and an older one must never replace a newer
+# listing or the newer build's zip. A testing build is also too old when stable is already newer.
+function Test-Superseded($Previous) {
+    if (-not $Previous) { return $false }
+    $fields = if ($Channel -eq 'testing') { @($Previous.AssemblyVersion, $Previous.TestingAssemblyVersion) } else { @($Previous.AssemblyVersion) }
+    $newest = $fields | Where-Object { $_ } | ForEach-Object { [version]$_ } | Sort-Object -Descending | Select-Object -First 1
+    if ($newest -and [version]$version -lt $newest) {
+        Write-Host "$name $newest is already listed; not publishing older $version to $Channel"
+        return $true
+    }
+    return $false
+}
+
+# Checked before anything is uploaded: the testing zip lives in one rolling release, so an older build uploading
+# first would swap the zip behind a newer listing.
+$work = Join-Path ([IO.Path]::GetTempPath()) 'plugin-repo'
+if (Test-Path $work) { Remove-Item -Recurse -Force $work }
+Invoke-Checked git clone --quiet --depth 1 "https://x-access-token:$($env:GH_TOKEN)@github.com/$Repo.git" $work
+$listing = Join-Path $work 'pluginmaster.json'
+if (Test-Path $listing) {
+    $current = @(Get-Content $listing -Raw | ConvertFrom-Json) | Where-Object { $_.InternalName -eq $name } | Select-Object -First 1
+    if (Test-Superseded $current) { return }
+}
+
 # The zip is uploaded before the plugin list points at it, so Dalamud never sees a version it cannot download.
 $upload = Join-Path ([IO.Path]::GetTempPath()) $assetName
 Copy-Item $Zip $upload -Force
@@ -79,9 +104,7 @@ Use-ReleaseToken {
 
 
 # 1. pluginmaster.json gets this plugin's entry, replacing the old one and keeping the others.
-$work = Join-Path ([IO.Path]::GetTempPath()) 'plugin-repo'
-if (Test-Path $work) { Remove-Item -Recurse -Force $work }
-Invoke-Checked git clone --quiet --depth 1 "https://x-access-token:$($env:GH_TOKEN)@github.com/$Repo.git" $work
+# The clone made for the version check above is reused; a lost push race below refreshes it.
 Push-Location $work
 try {
     git config user.name 'Renomaly'
@@ -100,14 +123,8 @@ try {
         $previous = $existing | Where-Object { $_.InternalName -eq $name } | Select-Object -First 1
         if ($Channel -eq 'testing' -and -not $previous) { throw "Publish a stable version of $name before a testing one." }
 
-        # Another build may have published a newer version meanwhile (say a stable release next to this testing build).
-        # Never move the listing backwards.
-        $listed = @($previous.AssemblyVersion, $previous.TestingAssemblyVersion) | Where-Object { $_ } | ForEach-Object { [version]$_ }
-        $newest = $listed | Sort-Object -Descending | Select-Object -First 1
-        if ($newest -and [version]$version -lt $newest) {
-            Write-Host "$name $newest is already listed; not publishing older $version to $Channel"
-            return
-        }
+        # Another build may have published a newer version since the check above. Never move the listing backwards.
+        if (Test-Superseded $previous) { return }
 
         $entry = [ordered]@{}
         if ($Channel -eq 'testing') {
@@ -123,10 +140,17 @@ try {
             $entry['IsTestingExclusive'] = $false
             $entry['DownloadLinkInstall'] = $download
             $entry['DownloadLinkUpdate'] = $download
-            # The stable build is now the newest, so testers get it too.
-            $entry['TestingAssemblyVersion'] = $version
-            $entry['TestingDalamudApiLevel'] = $plugin.DalamudApiLevel
-            $entry['DownloadLinkTesting'] = $download
+            # Testers get the stable build too, unless a newer testing build is already listed: keep that one.
+            if ($previous.TestingAssemblyVersion -and [version]$previous.TestingAssemblyVersion -gt [version]$version) {
+                $entry['TestingAssemblyVersion'] = $previous.TestingAssemblyVersion
+                $entry['TestingDalamudApiLevel'] = $previous.TestingDalamudApiLevel
+                $entry['DownloadLinkTesting'] = $previous.DownloadLinkTesting
+            }
+            else {
+                $entry['TestingAssemblyVersion'] = $version
+                $entry['TestingDalamudApiLevel'] = $plugin.DalamudApiLevel
+                $entry['DownloadLinkTesting'] = $download
+            }
         }
         if ($Icon) { $entry['IconUrl'] = "https://raw.githubusercontent.com/$Repo/main/icons/$tag.png" }
         # Download count (Renomaly, 2026-12-13): only the current stable version's downloads. A new stable starts at 0;

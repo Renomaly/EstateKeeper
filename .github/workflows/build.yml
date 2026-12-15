@@ -41,11 +41,9 @@ jobs:
   plugin:
     name: Plugin build
     runs-on: windows-latest
-    # Publishing makes a GitHub Release on this repository for the zip (download counts come from those).
-    permissions:
-      contents: write
+    # Builds, checks and packages the plugin. Publishing happens in the Publish job, only after this job and the
+    # Core tests both pass.
     env:
-      PLUGINS_REPO_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
       DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
     steps:
       - uses: actions/checkout@v5
@@ -116,22 +114,77 @@ jobs:
           }
           if ($hits) { $hits | ForEach-Object { Write-Host $_.Filename } | Sort-Object -Unique; throw "The package contains local paths" }
           Write-Host "No local paths in the package"
+      - name: Validate the package
+        # The manifest Dalamud reads must describe this exact build, and the zip must hold what the plugin needs.
+        shell: pwsh
+        run: |
+          $manifest = Get-Content dist/EstateKeeper/EstateKeeper.json -Raw | ConvertFrom-Json
+          $problems = @()
+          if ($manifest.InternalName -ne 'EstateKeeper') { $problems += "InternalName is '$($manifest.InternalName)'" }
+          $expected = $env:PLUGIN_VERSION
+          if ($manifest.AssemblyVersion -ne $expected) { $problems += "AssemblyVersion is '$($manifest.AssemblyVersion)', expected '$expected'" }
+          if (-not $manifest.DalamudApiLevel) { $problems += 'DalamudApiLevel is missing' }
+          if (-not $manifest.Name) { $problems += 'Name is missing' }
+          if (-not $manifest.Author) { $problems += 'Author is missing' }
+          $dll = (Get-Item dist/EstateKeeper/EstateKeeper.dll).VersionInfo.FileVersion
+          if ($dll -ne $expected) { $problems += "EstateKeeper.dll version is '$dll', expected '$expected'" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead((Resolve-Path latest.zip).Path)
+          try { $names = @($archive.Entries | ForEach-Object FullName) } finally { $archive.Dispose() }
+          foreach ($required in 'EstateKeeper.dll', 'EstateKeeper.json') {
+            if ($names -notcontains $required) { $problems += "latest.zip has no $required" }
+          }
+          if (-not (Test-Path src/EstateKeeper/images/icon.png)) { $problems += 'The plugin icon is missing' }
+          if ($problems) { $problems | ForEach-Object { Write-Host "::error::$_" }; throw 'The package is not valid' }
+          Write-Host "Package valid: $($manifest.InternalName) $($manifest.AssemblyVersion), $($names.Count) files"
       - uses: actions/upload-artifact@v7
         with:
           name: EstateKeeper
           path: dist/
           if-no-files-found: error
-      - name: Publish testing version
-        if: github.event_name != 'workflow_dispatch' && github.event.action != 'closed' && env.PLUGINS_REPO_TOKEN != ''
+      - name: Keep the package for publishing
+        uses: actions/upload-artifact@v7
+        with:
+          name: publish-package
+          path: |
+            latest.zip
+            dist/EstateKeeper/EstateKeeper.json
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish
+    # Nothing reaches players unless the Core tests, the collector build, the plugin build and the package checks
+    # all passed in this run.
+    needs: [test, plugin]
+    if: >-
+      github.event.action != 'closed' &&
+      (github.event_name != 'workflow_dispatch' || inputs.publish)
+    runs-on: ubuntu-latest
+    # Makes a GitHub Release on this repository for the zip (download counts come from those).
+    permissions:
+      contents: write
+    # One publish per channel at a time. A newer waiting testing publish replaces an older waiting one; a running one
+    # always finishes. Publish-Plugin.ps1 also refuses to list a version older than the one already listed, so a slow
+    # older run can't overwrite a newer build.
+    concurrency:
+      group: publish-${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'testing' }}
+      cancel-in-progress: false
+    env:
+      PLUGINS_REPO_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
+      CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'testing' }}
+    steps:
+      - uses: actions/checkout@v5
+        if: env.PLUGINS_REPO_TOKEN != ''
+      - uses: actions/download-artifact@v8
+        if: env.PLUGINS_REPO_TOKEN != ''
+        with:
+          name: publish-package
+          path: package
+      - name: Publish to Renomaly-Plugins (${{ env.CHANNEL }})
+        if: env.PLUGINS_REPO_TOKEN != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
           RELEASE_TOKEN: ${{ github.token }}
-        run: ./.github/scripts/Publish-Plugin.ps1 -ReleaseRepo ${{ github.repository }} -Channel testing -Zip latest.zip -Manifest dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png
-      - name: Publish to Renomaly-Plugins
-        if: github.event_name == 'workflow_dispatch' && inputs.publish && env.PLUGINS_REPO_TOKEN != ''
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
-          RELEASE_TOKEN: ${{ github.token }}
-        run: ./.github/scripts/Publish-Plugin.ps1 -ReleaseRepo ${{ github.repository }} -Channel ${{ inputs.channel }} -Zip latest.zip -Manifest dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png
+        run: ./.github/scripts/Publish-Plugin.ps1 -ReleaseRepo ${{ github.repository }} -Channel $env:CHANNEL -Zip package/latest.zip -Manifest package/dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png
