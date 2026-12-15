@@ -217,4 +217,64 @@ public class ShoppingRunRecordTests
         Assert.Single(ShoppingHistory.For(history, null));
         Assert.Empty(ShoppingHistory.For(history, other));
     }
+
+    [Fact]
+    public void AnInterruptedRunKnowsWhatIsStillToBuyAndWhatItsLimitLeft()
+    {
+        // Renomaly's run of 2026-12-15: three pieces planned, two bought, limit 1,397.
+        var book = new RunLedger { Limit = 1_397, Estimate = 1_270, Started = At, Interruption = "the plugin was switched off or reloaded" };
+        book.PlannedLines =
+        [
+            new LedgerPlanLine { ItemId = 1, Name = "Barrel Table", Quantity = 1, Where = "Hyperion" },
+            new LedgerPlanLine { ItemId = 2, Name = "Tomestool", Quantity = 1, Where = "Hyperion" },
+            new LedgerPlanLine { ItemId = 3, Name = "Drafting Table", Quantity = 1, Where = "Balmung" },
+        ];
+        var gil = 50_000L;
+        foreach (var (id, name, price) in new[] { (1u, "Barrel Table", 450L), (2u, "Tomestool", 518L) })
+        {
+            var entry = book.Plan(id, name, "Hyperion", true, 1, price, At)!;
+            book.Send(entry, 0, gil, At);
+            gil -= price;
+            Assert.Equal(PurchaseState.Confirmed, book.Observe(entry, 1, gil, false, At));
+        }
+
+        var record = ShoppingHistory.CutOff(book);
+        Assert.True(record.CutOff);
+        Assert.Equal(2, record.Bought);
+        Assert.Equal(3, record.Wanted);
+        Assert.Equal(968, record.Spent);
+        Assert.Equal(429, record.LimitLeft);
+        Assert.Equal("the plugin was switched off or reloaded", record.StoppedBecause);
+        var missing = Assert.Single(record.Unresolved());
+        Assert.Equal((3u, "Drafting Table", 1), missing);
+        Assert.Equal("Balmung", record.Lines.Single(l => l.ItemId == 3).Where);
+
+        // Continuing hands on what was left, never more.
+        var next = new RunAuthorisation(318, 10, 0) { Carried = record.LimitLeft };
+        Assert.Equal(429, next.Limit);
+        Assert.False(next.CarriedTooLittle);
+        Assert.True((next with { Estimate = 600 }).CarriedTooLittle);
+        Assert.NotNull(next.Refuse(430, 0, 100_000));
+        Assert.Null(next.Refuse(429, 0, 100_000));
+    }
+
+    [Fact]
+    public void AnInterruptionNobodySawSaysSo()
+    {
+        var record = ShoppingHistory.CutOff(new RunLedger { Limit = 100, Started = At });
+        Assert.Equal(ShoppingHistory.UnknownInterruption, record.StoppedBecause);
+        Assert.Empty(record.Unresolved());
+    }
+
+    [Fact]
+    public void SettlingADoubtKeepsThatTheRunWasContinued()
+    {
+        var (book, _, doubt) = CutOffRun();
+        var history = new List<ShoppingRunRecord>();
+        var saved = ShoppingHistory.CutOff(book);
+        saved.ContinuedAt = At;
+        ShoppingHistory.Add(history, saved);
+        book.Resolve(doubt, true, At);
+        Assert.Equal(At, ShoppingHistory.Settle(history, book, doubt)!.ContinuedAt);
+    }
 }

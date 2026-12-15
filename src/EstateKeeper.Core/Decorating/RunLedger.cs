@@ -84,6 +84,22 @@ public sealed class LedgerEntry
     public string? Reason { get; set; }
 }
 
+/// <summary>One thing a run set out to buy at one place, kept so an interrupted run knows what is still missing.</summary>
+public sealed class LedgerPlanLine
+{
+    /// <summary>Gets or sets the item.</summary>
+    public uint ItemId { get; set; }
+
+    /// <summary>Gets or sets the item's name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets how many were planned there.</summary>
+    public int Quantity { get; set; }
+
+    /// <summary>Gets or sets the world or merchant.</summary>
+    public string Where { get; set; } = string.Empty;
+}
+
 /// <summary>
 /// The purchases of one shopping run and what the run is allowed to spend (plan Phase 5; Renomaly approved the
 /// recovery rules 2026-12-13): a purchase is recorded before it's sent, only a planned one can be sent, a purchase
@@ -138,6 +154,19 @@ public sealed class RunLedger
 
     /// <summary>Gets or sets what each of those lists wanted of each item.</summary>
     public List<RunShare> Shares { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets what the run set out to buy, as planned at the start, so the report of an interrupted run can
+    /// say what is still to buy and "Continue run" can plan it (Renomaly approved
+    /// estatekeeper/continue-run-concept.png, 2026-12-15). Empty in ledgers saved before it was kept.
+    /// </summary>
+    public List<LedgerPlanLine> PlannedLines { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets why the run was interrupted, when the plugin saw it coming (a reload, a logout); null when it
+    /// didn't (a crash, a lost connection).
+    /// </summary>
+    public string? Interruption { get; set; }
 
     /// <summary>
     /// Gets each list's part of what the run is known to have bought: confirmed purchases only, the first list picked

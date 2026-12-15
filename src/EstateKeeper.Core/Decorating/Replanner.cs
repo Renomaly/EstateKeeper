@@ -42,6 +42,7 @@ public static class Replanner
     /// <param name="ahead">Worlds the route still visits.</param>
     /// <param name="dataCentreOf">A world's data centre.</param>
     /// <param name="reachable">Whether a world can be travelled to.</param>
+    /// <param name="ceiling">The most one piece may cost on another world, before tax; null when only <paramref name="room"/> limits it.</param>
     /// <returns>The choice; <see cref="ReplanKind.None"/> when nothing fits.</returns>
     public static ReplanChoice Decide(
         IReadOnlyList<(string World, long Price)> options,
@@ -51,7 +52,8 @@ public static class Replanner
         string currentWorld,
         IReadOnlyCollection<string> ahead,
         Func<string, string> dataCentreOf,
-        Func<string, bool> reachable)
+        Func<string, bool> reachable,
+        long? ceiling = null)
     {
         var none = new ReplanChoice(ReplanKind.None, string.Empty, 0, 0, null);
         if (outstanding <= 0 || tried.Count >= MaxWorldsPerItem)
@@ -64,6 +66,19 @@ public static class Replanner
         if (open.Count == 0)
         {
             return none;
+        }
+
+        // The fallback ceiling first (counted from the price first planned), then what the run may still spend.
+        if (ceiling is { } most)
+        {
+            var within = open.Where(o => o.Price <= most).ToList();
+            if (within.Count == 0)
+            {
+                var dear = open[0];
+                return none with { Note = $"the next cheapest world, {dear.World} at {MarketRun.WithTax(dear.Price):N0} with tax, is above the {MarketRun.WithTax(most):N0} another world may charge for it" };
+            }
+
+            open = within;
         }
 
         long Cost((string World, long Price) o) => MarketRun.WithTax(o.Price) * outstanding;

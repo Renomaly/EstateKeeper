@@ -46,6 +46,8 @@ internal sealed class ShoppingPlanner
                 CountPlacedElsewhere = config.DecorCountPlacedElsewhere,
                 ExcludedWorlds = [.. config.ShoppingExcludedWorlds],
                 MaxPriceAgeHours = Math.Max(1, config.PriceHistoricalHours),
+                Fallback = (FallbackRule)Math.Clamp(config.ShoppingFallbackRule, 0, 2),
+                FallbackPercent = Math.Clamp(config.ShoppingFallbackPercent, 0, 500),
             };
         }
     }
@@ -147,9 +149,42 @@ internal sealed class ShoppingPlanner
         }
     }
 
+    /// <summary>The interrupted run a review continues: when it ended, what it left of its limit, and that limit.</summary>
+    /// <param name="RunId">The interrupted run.</param>
+    /// <param name="Ended">When it ended.</param>
+    /// <param name="Left">What it left of its limit.</param>
+    /// <param name="FirstLimit">The limit it started with.</param>
+    internal sealed record Continuation(Guid RunId, DateTimeOffset Ended, long Left, long FirstLimit);
+
+    /// <summary>Gets the interrupted run the plan continues, or null.</summary>
+    internal Continuation? Continuing { get; private set; }
+
+    /// <summary>
+    /// "Continue run" on an interrupted run's report (Renomaly approved estatekeeper/continue-run-concept.png,
+    /// 2026-12-15): the plan covers only what that run was planned to buy and didn't, at fresh prices, and the new
+    /// run may spend what the first one left of its limit.
+    /// </summary>
+    /// <param name="record">The interrupted run.</param>
+    public void Continue(ShoppingRunRecord record)
+    {
+        Retry(record.ProjectId, record.Unresolved().Select(m => m.ItemId));
+        Continuing = new Continuation(record.Id, record.Ended, record.LimitLeft, record.Limit);
+    }
+
+    /// <summary>Notes on the interrupted run that its continuation started, so its unspent limit is handed on once.</summary>
+    public void Continued()
+    {
+        if (Continuing is { } from && plugin.Store.Data.ShoppingHistory.FirstOrDefault(r => r.Id == from.RunId) is { } record)
+        {
+            record.ContinuedAt = DateTimeOffset.UtcNow;
+            plugin.Store.Save();
+        }
+    }
+
     /// <summary>Goes back to planning the whole list.</summary>
     public void ClearRetry()
     {
+        Continuing = null;
         if (retry is not null)
         {
             retry = null;
@@ -183,6 +218,7 @@ internal sealed class ShoppingPlanner
         {
             // Another list was opened: the retry was for the one before.
             retry = null;
+            Continuing = null;
         }
 
         var only = retry?.Items;
@@ -396,7 +432,7 @@ internal sealed class ShoppingPlanner
     }
 
     /// <summary>Gets what the review shows and the run enforces.</summary>
-    public static RunAuthorisation Authorise(View view) => new(view.Run.Total, view.Preferences.TolerancePercent, view.Preferences.KeepGil);
+    public RunAuthorisation Authorise(View view) => new(view.Run.Total, view.Preferences.TolerancePercent, view.Preferences.KeepGil) { Carried = Continuing?.Left };
 
     private HashSet<string>? AllowedWorlds(TravelScope scope, string home, string current, string region)
     {

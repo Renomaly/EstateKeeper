@@ -182,6 +182,15 @@ public sealed class Configuration : IPluginConfiguration
     public int ShoppingMaxExcess { get; set; }
 
     /// <summary>
+    /// Gets or sets what another world may charge when a planned listing is gone: 0 keep the planned ceiling, 1 a
+    /// limited increase (default), 2 anything within the run's limit (Renomaly, 2026-12-15).
+    /// </summary>
+    public int ShoppingFallbackRule { get; set; } = 1;
+
+    /// <summary>Gets or sets how far above the price first planned another world may go, in percent (default 25).</summary>
+    public int ShoppingFallbackPercent { get; set; } = 25;
+
+    /// <summary>
     /// Gets or sets a value indicating whether a run with full bags hands its purchases to retainers and carries on
     /// (Renomaly, 2026-12-14). Off by default.
     /// </summary>

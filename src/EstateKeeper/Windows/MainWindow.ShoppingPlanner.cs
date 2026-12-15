@@ -279,7 +279,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0, 4 * scale);
         ImGui.TextColored(Theme.Muted, "gil");
         var changed = plugin.Planner.OverridesOf(project) is { } set && (set.WorldThreshold is not null || set.TransferThreshold is not null || set.ReturnHome is not null
-            || set.MaxExcess is not null || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.MaxPriceAgeHours is not null || set.ExcludedWorlds.Count > 0);
+            || set.MaxExcess is not null || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.MaxPriceAgeHours is not null || set.Fallback is not null || set.FallbackPercent is not null || set.ExcludedWorlds.Count > 0);
         var moreLabel = changed ? "More preferences · changed" : "More preferences";
         var moreWidth = ImGui.CalcTextSize(moreLabel).X + (style.FramePadding.X * 2);
         Right(moreWidth);
@@ -440,7 +440,7 @@ internal sealed partial class MainWindow
         foreach (var record in runs)
         {
             var missed = record.Unresolved().Sum(m => m.Quantity);
-            var (result, colour, detail) = record.CutOff ? ("Cut off", Theme.Results, "reload or crash")
+            var (result, colour, detail) = record.CutOff ? ("Interrupted", Theme.Results, record.StoppedBecause is { Length: > 0 } how && how != Core.Decorating.ShoppingHistory.UnknownInterruption && !how.Contains("cut off", StringComparison.OrdinalIgnoreCase) ? how : "reason not recorded")
                 : record.StoppedBecause is { Length: > 0 } why ? ("Stopped", Theme.Results, why)
                 : missed > 0 ? ($"{missed} piece{(missed == 1 ? string.Empty : "s")} missed", Theme.Results, record.Strategy)
                 : ("Complete", Theme.Entry, record.Strategy);
@@ -1580,6 +1580,37 @@ internal sealed partial class MainWindow
         Number("##run-excess", "Extra pieces allowed", set?.MaxExcess is not null, prefs.MaxExcess, 1, 99, string.Empty,
             "How many more than you need the run may buy of one item, when only bigger stacks are for sale.",
             (o, d, v) => o.MaxExcess = v == d.MaxExcess ? null : (int)v);
+        {
+            // What another world may charge when a planned listing is gone (Renomaly approved
+            // estatekeeper/continue-run-concept.png, 2026-12-15).
+            Label("When a planned listing is gone", set?.Fallback is not null, "What another world may charge for the same piece. The run's total limit always applies.");
+            var ruleWidth = 250 * scale;
+            Widgets.SameLineRight(ruleWidth);
+            ImGui.SetNextItemWidth(ruleWidth);
+            using (var combo = ImRaii.Combo("##run-fallback", FallbackCeiling.Labels[(int)prefs.Fallback]))
+            {
+                if (combo)
+                {
+                    for (var i = 0; i < FallbackCeiling.Labels.Length; i++)
+                    {
+                        if (ImGui.Selectable(FallbackCeiling.Labels[i], i == (int)prefs.Fallback) && i != (int)prefs.Fallback)
+                        {
+                            var picked = (FallbackRule)i;
+                            ChangeRun(project, (o, d) => o.Fallback = picked == d.Fallback ? null : picked);
+                        }
+                    }
+                }
+            }
+
+            EndRow("what another world may charge for the same piece");
+            if (prefs.Fallback == FallbackRule.Limited)
+            {
+                Number("##run-fallback-percent", "Another world may cost up to", set?.FallbackPercent is not null, prefs.FallbackPercent, 5, 500, "%",
+                    "Above the price first planned, never above an earlier fallback.",
+                    (o, d, v) => o.FallbackPercent = v == d.FallbackPercent ? null : (int)v);
+            }
+        }
+
         Switch("##run-retrieval", "Count pieces to retrieve as owned", set?.CountRetrieval is not null, prefs.CountRetrieval,
             "Pieces in retainers and storerooms. Off = buy them again.",
             (o, d, v) => o.CountRetrieval = v == d.CountRetrieval ? null : v, "off = buy them again");
@@ -1657,7 +1688,7 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(6f);
         var hasChanges = set is not null && (set.Strategy is not null || set.Scope is not null || set.TolerancePercent is not null || set.KeepGil is not null
             || set.WorldThreshold is not null || set.TransferThreshold is not null || set.ReturnHome is not null || set.MaxExcess is not null
-            || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.MaxPriceAgeHours is not null || set.ExcludedWorlds.Count > 0);
+            || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.MaxPriceAgeHours is not null || set.Fallback is not null || set.FallbackPercent is not null || set.ExcludedWorlds.Count > 0);
         using (ImRaii.Disabled(!hasChanges))
         {
             ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
@@ -1694,6 +1725,8 @@ internal sealed partial class MainWindow
                 config.PriceStaleHours = Math.Min(config.PriceStaleHours, config.PriceHistoricalHours);
                 config.PriceWarnHours = Math.Min(config.PriceWarnHours, config.PriceStaleHours);
                 config.DecorCountPlacedElsewhere = prefs.CountPlacedElsewhere;
+                config.ShoppingFallbackRule = (int)prefs.Fallback;
+                config.ShoppingFallbackPercent = prefs.FallbackPercent;
                 config.ShoppingExcludedWorlds = [.. prefs.ExcludedWorlds];
                 plugin.SaveConfiguration();
                 ChangeRun(project, (o, _) => ClearPreferences(o));
@@ -1725,6 +1758,8 @@ internal sealed partial class MainWindow
         overrides.CountRetrieval = null;
         overrides.CountPlacedElsewhere = null;
         overrides.MaxPriceAgeHours = null;
+        overrides.Fallback = null;
+        overrides.FallbackPercent = null;
         overrides.ExcludedWorlds.Clear();
     }
 

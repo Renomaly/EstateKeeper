@@ -98,8 +98,19 @@ public sealed class ShoppingRunRecord
     /// <summary>Gets or sets how many items that saving covers.</summary>
     public int SavingsItems { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the run was cut off by a reload, crash or logout.</summary>
+    /// <summary>Gets or sets a value indicating whether the run was interrupted by a reload, crash or logout.</summary>
     public bool CutOff { get; set; }
+
+    /// <summary>
+    /// Gets or sets when "Continue run" started a run for what this one left (Renomaly approved
+    /// estatekeeper/continue-run-concept.png, 2026-12-15); null when it wasn't continued. The unspent part of the
+    /// limit is handed on once only.
+    /// </summary>
+    public DateTimeOffset? ContinuedAt { get; set; }
+
+    /// <summary>Gets what was left of the run's limit when it ended: what a continued run may still spend.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long LimitLeft => Limit is > 0 and < long.MaxValue ? Math.Max(0, Limit - Spent) : 0;
 
     /// <summary>Gets or sets why the run stopped early; null when it ran to the end.</summary>
     public string? StoppedBecause { get; set; }
@@ -221,6 +232,28 @@ public static class ShoppingHistory
         ArgumentNullException.ThrowIfNull(book);
         var bought = book.Entries.Where(e => e.State == PurchaseState.Confirmed).ToList();
         var pieces = bought.Sum(e => e.Got);
+
+        // What the run was planned to buy and didn't: one line per item, so the report lists it under "Still to buy"
+        // and Continue run can plan it.
+        var planned = book.PlannedLines.Where(p => p.Quantity > 0).GroupBy(p => ShoppingRunRecord.KeyOf(p.ItemId, p.Name)).ToList();
+        var missing = new List<RunRecordLine>();
+        foreach (var group in planned)
+        {
+            var first = group.First();
+            var got = bought.Where(e => ShoppingRunRecord.KeyOf(e.ItemId, e.Name) == group.Key).Sum(e => e.Got);
+            var left = group.Sum(p => p.Quantity) - got;
+            if (left > 0)
+            {
+                missing.Add(new RunRecordLine
+                {
+                    ItemId = first.ItemId,
+                    Name = first.Name,
+                    Wanted = left,
+                    Where = string.Join(", ", group.Select(p => p.Where).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)),
+                });
+            }
+        }
+
         return new ShoppingRunRecord
         {
             Id = book.RunId,
@@ -233,15 +266,19 @@ public static class ShoppingHistory
             Limit = book.Limit,
             Spent = bought.Sum(e => e.Paid),
             CutOff = true,
-            StoppedBecause = "the run was cut off by a reload, a crash or a logout",
+            StoppedBecause = book.Interruption is { Length: > 0 } why ? why : UnknownInterruption,
+            PlannedPieces = planned.ToDictionary(g => g.Key, g => g.Sum(p => p.Quantity)),
             Worlds = [.. bought.Where(e => e.Market).Select(e => e.Where).Distinct()],
             Needed = book.Needed,
             HaveBefore = book.HaveBefore,
             HaveAfter = Math.Min(book.Needed, book.HaveBefore + pieces),
             Projects = book.ListsNow(),
-            Lines = [.. bought.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where })],
+            Lines = [.. bought.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where }), .. missing],
         };
     }
+
+    /// <summary>What an interrupted run's record says when the plugin didn't see the interruption coming.</summary>
+    public const string UnknownInterruption = "the reason wasn't recorded, which usually means a crash or a lost connection";
 
     /// <summary>
     /// Brings a saved run up to date after the player settled one of its purchases that was in doubt (follow-up
@@ -266,7 +303,9 @@ public static class ShoppingHistory
         var record = history[at];
         if (record.CutOff)
         {
+            var continued = record.ContinuedAt;
             record = CutOff(book);
+            record.ContinuedAt = continued;
             history[at] = record;
             return record;
         }

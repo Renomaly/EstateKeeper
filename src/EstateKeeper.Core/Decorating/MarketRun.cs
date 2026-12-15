@@ -11,6 +11,22 @@ namespace EstateKeeper.Core.Decorating;
 /// <param name="World">The world with that price.</param>
 public sealed record MarketNeed(uint ItemId, string Name, int Quantity, long Price, string World)
 {
+    /// <summary>Gets the price the piece was first planned at, when this line is a fallback world's; 0 on a planned line.</summary>
+    public long Planned { get; init; }
+
+    /// <summary>Gets the most one may cost on this line, before tax, when a fallback rule sets one; 0 for none.</summary>
+    public long Ceiling { get; init; }
+
+    /// <summary>Gets the price first planned: this line's own, unless it is a fallback.</summary>
+    public long FirstPlanned => Planned > 0 ? Planned : Price;
+
+    /// <summary>Gets the most the run pays for one on this line, before tax: the tolerance over this line's price, within the fallback ceiling.</summary>
+    public long CapFor(int tolerancePercent)
+    {
+        var cap = MarketRun.Cap(Price, tolerancePercent);
+        return Ceiling > 0 ? Math.Min(cap, Ceiling) : cap;
+    }
+
     /// <summary>Gets what the line costs at the price seen, before tax.</summary>
     public long Total => Price * Quantity;
 
