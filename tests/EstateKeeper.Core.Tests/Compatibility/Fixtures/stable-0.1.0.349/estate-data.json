@@ -1,0 +1,918 @@
+{
+  "schemaVersion": 3,
+  "characters": [
+    {
+      "contentId": 400004,
+      "name": "Name-5",
+      "homeWorldId": 206,
+      "homeWorldName": "HomeWorldName-7",
+      "accountTag": "AccountTag-8",
+      "firstSeen": "2026-11-03T09:24:00+00:00",
+      "lastSeen": "2026-11-03T09:25:00+00:00"
+    },
+    {
+      "contentId": 400012,
+      "name": "Name-13",
+      "homeWorldId": 214,
+      "homeWorldName": "HomeWorldName-15",
+      "accountTag": "AccountTag-16",
+      "firstSeen": "2026-11-03T09:32:00+00:00",
+      "lastSeen": "2026-11-03T09:33:00+00:00"
+    }
+  ],
+  "entries": [
+    {
+      "id": "00000015-4b45-4b45-0102-030405060708",
+      "characterId": 400022,
+      "world": "World-23",
+      "district": 4,
+      "ward": 125,
+      "plot": 126,
+      "size": 1,
+      "buyer": 1,
+      "deposit": 300029,
+      "cycleStart": "2026-11-03T09:45:00+00:00",
+      "outcome": 4,
+      "recordedAt": "2026-11-03T09:47:00+00:00",
+      "lotteryNumber": 134,
+      "detected": true,
+      "plotLabel": "Empyreum, Ward 125, Plot 126"
+    },
+    {
+      "id": "00000025-4b45-4b45-0102-030405060708",
+      "characterId": 400038,
+      "world": "World-39",
+      "district": 4,
+      "ward": 141,
+      "plot": 142,
+      "size": 1,
+      "buyer": 1,
+      "deposit": 300045,
+      "cycleStart": "2026-11-03T10:01:00+00:00",
+      "outcome": 4,
+      "recordedAt": "2026-11-03T10:03:00+00:00",
+      "lotteryNumber": 150,
+      "detected": true,
+      "plotLabel": "Empyreum, Ward 141, Plot 142"
+    }
+  ],
+  "estates": [
+    {
+      "id": "00000036-4b45-4b45-0102-030405060708",
+      "kind": 2,
+      "ownerCharacterId": 400056,
+      "nickname": "Nickname-57",
+      "world": "World-58",
+      "district": 3,
+      "ward": 160,
+      "plot": 161,
+      "room": 162,
+      "addedAt": "2026-11-03T10:18:00+00:00",
+      "lastVisitAt": "2026-11-03T10:19:00+00:00",
+      "lastVisitSource": 1,
+      "dataCentre": "DataCentre-66",
+      "members": [
+        400068,
+        400069
+      ],
+      "lastListedAt": "2026-11-03T10:26:00+00:00",
+      "gameDeadline": "2026-11-03T10:28:00+00:00",
+      "gameNoticeSeenAt": "2026-11-03T10:30:00+00:00",
+      "gameCheckedAt": "2026-11-03T10:32:00+00:00",
+      "notListedSince": "2026-11-03T10:34:00+00:00",
+      "chores": [
+        {
+          "id": "00000052-4b45-4b45-0102-030405060708",
+          "title": "Title-83",
+          "every": "01:24:00",
+          "lastDoneAt": "2026-11-03T10:41:00+00:00",
+          "remind": true
+        },
+        {
+          "id": "00000059-4b45-4b45-0102-030405060708",
+          "title": "Title-90",
+          "every": "01:31:00",
+          "lastDoneAt": "2026-11-03T10:48:00+00:00",
+          "remind": true
+        }
+      ],
+      "notes": "Notes-95",
+      "notesEditedAt": "2026-11-03T10:52:00+00:00",
+      "canBeDemolished": false,
+      "label": "Shirogane, Ward 160, Apartment 162"
+    },
+    {
+      "id": "00000063-4b45-4b45-0102-030405060708",
+      "kind": 3,
+      "ownerCharacterId": 400101,
+      "nickname": "Nickname-102",
+      "world": "World-103",
+      "district": 4,
+      "ward": 205,
+      "plot": 206,
+      "room": 207,
+      "addedAt": "2026-11-03T11:03:00+00:00",
+      "lastVisitAt": "2026-11-03T11:04:00+00:00",
+      "lastVisitSource": 2,
+      "dataCentre": "DataCentre-111",
+      "members": [
+        400113,
+        400114
+      ],
+      "lastListedAt": "2026-11-03T11:11:00+00:00",
+      "gameDeadline": "2026-11-03T11:13:00+00:00",
+      "gameNoticeSeenAt": "2026-11-03T11:15:00+00:00",
+      "gameCheckedAt": "2026-11-03T11:17:00+00:00",
+      "notListedSince": "2026-11-03T11:19:00+00:00",
+      "chores": [
+        {
+          "id": "0000007f-4b45-4b45-0102-030405060708",
+          "title": "Title-128",
+          "every": "02:09:00",
+          "lastDoneAt": "2026-11-03T11:26:00+00:00",
+          "remind": true
+        },
+        {
+          "id": "00000086-4b45-4b45-0102-030405060708",
+          "title": "Title-135",
+          "every": "02:16:00",
+          "lastDoneAt": "2026-11-03T11:33:00+00:00",
+          "remind": true
+        }
+      ],
+      "notes": "Notes-140",
+      "notesEditedAt": "2026-11-03T11:37:00+00:00",
+      "canBeDemolished": false,
+      "label": "Empyreum, Ward 205, Plot 206, Room 207"
+    }
+  ],
+  "demolitionPauses": [
+    {
+      "id": "00000091-4b45-4b45-0102-030405060708",
+      "dataCentre": "DataCentre-146",
+      "from": "2026-11-03T11:42:00+00:00",
+      "until": "2026-11-03T11:44:00+00:00"
+    },
+    {
+      "id": "00000097-4b45-4b45-0102-030405060708",
+      "dataCentre": "DataCentre-152",
+      "from": "2026-11-03T11:48:00+00:00",
+      "until": "2026-11-03T11:50:00+00:00"
+    }
+  ],
+  "gil": [
+    {
+      "characterId": 400158,
+      "gil": 300159,
+      "gilAt": "2026-11-03T11:55:00+00:00",
+      "retainerGil": 300162,
+      "retainerGilAt": "2026-11-03T11:59:00+00:00",
+      "total": 600321
+    },
+    {
+      "characterId": 400166,
+      "gil": 300167,
+      "gilAt": "2026-11-03T12:03:00+00:00",
+      "retainerGil": 300170,
+      "retainerGilAt": "2026-11-03T12:07:00+00:00",
+      "total": 600337
+    }
+  ],
+  "budgets": [
+    {
+      "id": "000000af-4b45-4b45-0102-030405060708",
+      "name": "Name-176",
+      "goalGil": 300177,
+      "size": 1,
+      "scope": 2,
+      "accountTag": "AccountTag-181",
+      "characterId": 400182,
+      "includeRetainers": true,
+      "includeWishlist": true,
+      "lines": [
+        {
+          "id": "000000bb-4b45-4b45-0102-030405060708",
+          "title": "Title-188",
+          "amount": 300189
+        },
+        {
+          "id": "000000bf-4b45-4b45-0102-030405060708",
+          "title": "Title-192",
+          "amount": 300193
+        }
+      ],
+      "buyer": 1,
+      "districts": [
+        4,
+        3
+      ],
+      "world": "World-198",
+      "replacesEstateId": "000000c8-4b45-4b45-0102-030405060708",
+      "primary": true,
+      "status": 3,
+      "statusChangedAt": "2026-11-03T12:39:00+00:00",
+      "nextGoalId": "000000ce-4b45-4b45-0102-030405060708"
+    },
+    {
+      "id": "000000d0-4b45-4b45-0102-030405060708",
+      "name": "Name-209",
+      "goalGil": 300210,
+      "size": 2,
+      "scope": 1,
+      "accountTag": "AccountTag-214",
+      "characterId": 400215,
+      "includeRetainers": true,
+      "includeWishlist": true,
+      "lines": [
+        {
+          "id": "000000dc-4b45-4b45-0102-030405060708",
+          "title": "Title-221",
+          "amount": 300222
+        },
+        {
+          "id": "000000e0-4b45-4b45-0102-030405060708",
+          "title": "Title-225",
+          "amount": 300226
+        }
+      ],
+      "buyer": 0,
+      "districts": [
+        3,
+        4
+      ],
+      "world": "World-231",
+      "replacesEstateId": "000000e9-4b45-4b45-0102-030405060708",
+      "primary": true,
+      "status": 2,
+      "statusChangedAt": "2026-11-03T13:12:00+00:00",
+      "nextGoalId": "000000ef-4b45-4b45-0102-030405060708"
+    }
+  ],
+  "wishlist": [
+    {
+      "id": "000000f2-4b45-4b45-0102-030405060708",
+      "itemId": 443,
+      "name": "Name-244",
+      "outdoor": true,
+      "quantity": 346,
+      "acquired": 347,
+      "priority": 2,
+      "estimatedPrice": 300249,
+      "priceFetchedAt": "2026-11-03T13:26:00+00:00",
+      "priceWorld": "PriceWorld-252",
+      "checkedWorld": "CheckedWorld-253",
+      "elsewhere": [
+        {
+          "world": "World-256",
+          "price": 300257
+        },
+        {
+          "world": "World-259",
+          "price": 300260
+        }
+      ],
+      "estateId": "00000106-4b45-4b45-0102-030405060708",
+      "goalId": "00000108-4b45-4b45-0102-030405060708",
+      "remaining": 0,
+      "remainingCost": 0
+    },
+    {
+      "id": "0000010a-4b45-4b45-0102-030405060708",
+      "itemId": 467,
+      "name": "Name-268",
+      "outdoor": true,
+      "quantity": 370,
+      "acquired": 371,
+      "priority": 2,
+      "estimatedPrice": 300273,
+      "priceFetchedAt": "2026-11-03T13:50:00+00:00",
+      "priceWorld": "PriceWorld-276",
+      "checkedWorld": "CheckedWorld-277",
+      "elsewhere": [
+        {
+          "world": "World-280",
+          "price": 300281
+        },
+        {
+          "world": "World-283",
+          "price": 300284
+        }
+      ],
+      "estateId": "0000011e-4b45-4b45-0102-030405060708",
+      "goalId": "00000120-4b45-4b45-0102-030405060708",
+      "remaining": 0,
+      "remainingCost": 0
+    }
+  ],
+  "planFilter": {
+    "districts": [
+      3,
+      4
+    ],
+    "sizes": [
+      2,
+      1
+    ],
+    "maxPrice": 300296,
+    "buyer": 1,
+    "enterableOnly": true,
+    "nextCycleOnly": true,
+    "sort": 10,
+    "hasFilters": true,
+    "extraFilterCount": 1
+  },
+  "relocations": [
+    {
+      "id": "0000012f-4b45-4b45-0102-030405060708",
+      "estateId": "00000130-4b45-4b45-0102-030405060708",
+      "fromSize": 1,
+      "fromPrice": 300306,
+      "targetLabel": "TargetLabel-307",
+      "targetSize": 2,
+      "targetPrice": 300309,
+      "indoorItems": 410,
+      "outdoorItems": 411
+    },
+    {
+      "id": "00000139-4b45-4b45-0102-030405060708",
+      "estateId": "0000013a-4b45-4b45-0102-030405060708",
+      "fromSize": 1,
+      "fromPrice": 300316,
+      "targetLabel": "TargetLabel-317",
+      "targetSize": 2,
+      "targetPrice": 300319,
+      "indoorItems": 420,
+      "outdoorItems": 421
+    }
+  ],
+  "watchlist": [
+    {
+      "id": "00000144-4b45-4b45-0102-030405060708",
+      "world": "World-325",
+      "district": 4,
+      "ward": 427,
+      "plot": 428,
+      "size": 1,
+      "lastPrice": 300330,
+      "allowsFreeCompany": true,
+      "allowsPersonal": true,
+      "addedAt": "2026-11-03T14:48:00+00:00",
+      "lastSeenAt": "2026-11-03T14:49:00+00:00",
+      "want": 1,
+      "note": "Note-336",
+      "visitedAt": "2026-11-03T14:53:00+00:00",
+      "ticked": [
+        5,
+        4
+      ],
+      "crossed": [
+        4,
+        5
+      ],
+      "yes": [
+        "0000015a-4b45-4b45-0102-030405060708",
+        "0000015b-4b45-4b45-0102-030405060708"
+      ],
+      "no": [
+        "0000015d-4b45-4b45-0102-030405060708",
+        "0000015e-4b45-4b45-0102-030405060708"
+      ],
+      "photos": [
+        {
+          "id": "00000161-4b45-4b45-0102-030405060708",
+          "extension": "Extension-354",
+          "caption": "Caption-355",
+          "takenAt": "2026-11-03T15:11:00+00:00",
+          "fileName": "000001614b454b450102030405060708Extension-354"
+        },
+        {
+          "id": "00000166-4b45-4b45-0102-030405060708",
+          "extension": "Extension-359",
+          "caption": "Caption-360",
+          "takenAt": "2026-11-03T15:16:00+00:00",
+          "fileName": "000001664b454b450102030405060708Extension-359"
+        }
+      ],
+      "hasMarks": true,
+      "hasNotes": true,
+      "label": "Empyreum, Ward 427, Plot 428"
+    },
+    {
+      "id": "0000016b-4b45-4b45-0102-030405060708",
+      "world": "World-364",
+      "district": 3,
+      "ward": 466,
+      "plot": 467,
+      "size": 2,
+      "lastPrice": 300369,
+      "allowsFreeCompany": true,
+      "allowsPersonal": true,
+      "addedAt": "2026-11-03T15:27:00+00:00",
+      "lastSeenAt": "2026-11-03T15:28:00+00:00",
+      "want": 2,
+      "note": "Note-375",
+      "visitedAt": "2026-11-03T15:32:00+00:00",
+      "ticked": [
+        4,
+        5
+      ],
+      "crossed": [
+        5,
+        4
+      ],
+      "yes": [
+        "00000181-4b45-4b45-0102-030405060708",
+        "00000182-4b45-4b45-0102-030405060708"
+      ],
+      "no": [
+        "00000184-4b45-4b45-0102-030405060708",
+        "00000185-4b45-4b45-0102-030405060708"
+      ],
+      "photos": [
+        {
+          "id": "00000188-4b45-4b45-0102-030405060708",
+          "extension": "Extension-393",
+          "caption": "Caption-394",
+          "takenAt": "2026-11-03T15:50:00+00:00",
+          "fileName": "000001884b454b450102030405060708Extension-393"
+        },
+        {
+          "id": "0000018d-4b45-4b45-0102-030405060708",
+          "extension": "Extension-398",
+          "caption": "Caption-399",
+          "takenAt": "2026-11-03T15:55:00+00:00",
+          "fileName": "0000018d4b454b450102030405060708Extension-398"
+        }
+      ],
+      "hasMarks": true,
+      "hasNotes": true,
+      "label": "Shirogane, Ward 466, Plot 467"
+    }
+  ],
+  "keptPlotNotes": [
+    {
+      "id": "00000193-4b45-4b45-0102-030405060708",
+      "world": "World-404",
+      "district": 3,
+      "ward": 506,
+      "plot": 507,
+      "size": 2,
+      "lastPrice": 300409,
+      "allowsFreeCompany": true,
+      "allowsPersonal": true,
+      "addedAt": "2026-11-03T16:07:00+00:00",
+      "lastSeenAt": "2026-11-03T16:08:00+00:00",
+      "want": 2,
+      "note": "Note-415",
+      "visitedAt": "2026-11-03T16:12:00+00:00",
+      "ticked": [
+        4,
+        5
+      ],
+      "crossed": [
+        5,
+        4
+      ],
+      "yes": [
+        "000001a9-4b45-4b45-0102-030405060708",
+        "000001aa-4b45-4b45-0102-030405060708"
+      ],
+      "no": [
+        "000001ac-4b45-4b45-0102-030405060708",
+        "000001ad-4b45-4b45-0102-030405060708"
+      ],
+      "photos": [
+        {
+          "id": "000001b0-4b45-4b45-0102-030405060708",
+          "extension": "Extension-433",
+          "caption": "Caption-434",
+          "takenAt": "2026-11-03T16:30:00+00:00",
+          "fileName": "000001b04b454b450102030405060708Extension-433"
+        },
+        {
+          "id": "000001b5-4b45-4b45-0102-030405060708",
+          "extension": "Extension-438",
+          "caption": "Caption-439",
+          "takenAt": "2026-11-03T16:35:00+00:00",
+          "fileName": "000001b54b454b450102030405060708Extension-438"
+        }
+      ],
+      "hasMarks": true,
+      "hasNotes": true,
+      "label": "Shirogane, Ward 506, Plot 507"
+    },
+    {
+      "id": "000001ba-4b45-4b45-0102-030405060708",
+      "world": "World-443",
+      "district": 4,
+      "ward": 545,
+      "plot": 546,
+      "size": 1,
+      "lastPrice": 300448,
+      "allowsFreeCompany": true,
+      "allowsPersonal": true,
+      "addedAt": "2026-11-03T16:46:00+00:00",
+      "lastSeenAt": "2026-11-03T16:47:00+00:00",
+      "want": 1,
+      "note": "Note-454",
+      "visitedAt": "2026-11-03T16:51:00+00:00",
+      "ticked": [
+        5,
+        4
+      ],
+      "crossed": [
+        4,
+        5
+      ],
+      "yes": [
+        "000001d0-4b45-4b45-0102-030405060708",
+        "000001d1-4b45-4b45-0102-030405060708"
+      ],
+      "no": [
+        "000001d3-4b45-4b45-0102-030405060708",
+        "000001d4-4b45-4b45-0102-030405060708"
+      ],
+      "photos": [
+        {
+          "id": "000001d7-4b45-4b45-0102-030405060708",
+          "extension": "Extension-472",
+          "caption": "Caption-473",
+          "takenAt": "2026-11-03T17:09:00+00:00",
+          "fileName": "000001d74b454b450102030405060708Extension-472"
+        },
+        {
+          "id": "000001dc-4b45-4b45-0102-030405060708",
+          "extension": "Extension-477",
+          "caption": "Caption-478",
+          "takenAt": "2026-11-03T17:14:00+00:00",
+          "fileName": "000001dc4b454b450102030405060708Extension-477"
+        }
+      ],
+      "hasMarks": true,
+      "hasNotes": true,
+      "label": "Empyreum, Ward 545, Plot 546"
+    }
+  ],
+  "opportunityPairsSent": [
+    "OpportunityPairsSent-481",
+    "OpportunityPairsSent-482"
+  ],
+  "viewingChecklist": [
+    {
+      "id": "000001e5-4b45-4b45-0102-030405060708",
+      "name": "Name-486",
+      "description": "Description-487",
+      "mustHave": true
+    },
+    {
+      "id": "000001ea-4b45-4b45-0102-030405060708",
+      "name": "Name-491",
+      "description": "Description-492",
+      "mustHave": true
+    }
+  ],
+  "directory": [
+    {
+      "id": "000001f0-4b45-4b45-0102-030405060708",
+      "name": "Name-497",
+      "group": 2,
+      "world": "World-499",
+      "district": 4,
+      "ward": 601,
+      "plot": 602,
+      "note": "Note-503",
+      "friendContentId": 400504,
+      "estateId": "000001fa-4b45-4b45-0102-030405060708",
+      "pinned": true,
+      "addedAt": "2026-11-03T17:43:00+00:00"
+    },
+    {
+      "id": "000001fe-4b45-4b45-0102-030405060708",
+      "name": "Name-511",
+      "group": 2,
+      "world": "World-513",
+      "district": 4,
+      "ward": 615,
+      "plot": 616,
+      "note": "Note-517",
+      "friendContentId": 400518,
+      "estateId": "00000208-4b45-4b45-0102-030405060708",
+      "pinned": true,
+      "addedAt": "2026-11-03T17:57:00+00:00"
+    }
+  ],
+  "directoryHidden": [
+    "0000020c-4b45-4b45-0102-030405060708",
+    "0000020d-4b45-4b45-0102-030405060708"
+  ],
+  "liveWorlds": [
+    {
+      "world": "World-528",
+      "fetchedAt": "2026-11-03T18:04:00+00:00",
+      "lastViewedAt": "2026-11-03T18:06:00+00:00",
+      "plots": [
+        {
+          "world": "World-534",
+          "district": 3,
+          "ward": 636,
+          "plot": 637,
+          "size": 2,
+          "price": 300539,
+          "isLottery": true,
+          "allowsFreeCompany": true,
+          "allowsPersonal": true,
+          "entries": 644,
+          "phase": 2,
+          "phaseUntil": "2026-11-03T18:22:00+00:00",
+          "firstSeen": "2026-11-03T18:23:00+00:00",
+          "lastUpdated": "2026-11-03T18:24:00+00:00",
+          "label": "Shirogane, Ward 636, Plot 637"
+        },
+        {
+          "world": "World-551",
+          "district": 4,
+          "ward": 653,
+          "plot": 654,
+          "size": 1,
+          "price": 300556,
+          "isLottery": true,
+          "allowsFreeCompany": true,
+          "allowsPersonal": true,
+          "entries": 661,
+          "phase": 3,
+          "phaseUntil": "2026-11-03T18:39:00+00:00",
+          "firstSeen": "2026-11-03T18:40:00+00:00",
+          "lastUpdated": "2026-11-03T18:41:00+00:00",
+          "label": "Empyreum, Ward 653, Plot 654"
+        }
+      ]
+    },
+    {
+      "world": "World-568",
+      "fetchedAt": "2026-11-03T18:44:00+00:00",
+      "lastViewedAt": "2026-11-03T18:46:00+00:00",
+      "plots": [
+        {
+          "world": "World-574",
+          "district": 3,
+          "ward": 676,
+          "plot": 677,
+          "size": 2,
+          "price": 300579,
+          "isLottery": true,
+          "allowsFreeCompany": true,
+          "allowsPersonal": true,
+          "entries": 684,
+          "phase": 2,
+          "phaseUntil": "2026-11-03T19:02:00+00:00",
+          "firstSeen": "2026-11-03T19:03:00+00:00",
+          "lastUpdated": "2026-11-03T19:04:00+00:00",
+          "label": "Shirogane, Ward 676, Plot 677"
+        },
+        {
+          "world": "World-591",
+          "district": 4,
+          "ward": 693,
+          "plot": 694,
+          "size": 1,
+          "price": 300596,
+          "isLottery": true,
+          "allowsFreeCompany": true,
+          "allowsPersonal": true,
+          "entries": 701,
+          "phase": 3,
+          "phaseUntil": "2026-11-03T19:19:00+00:00",
+          "firstSeen": "2026-11-03T19:20:00+00:00",
+          "lastUpdated": "2026-11-03T19:21:00+00:00",
+          "label": "Empyreum, Ward 693, Plot 694"
+        }
+      ]
+    }
+  ],
+  "plotFilter": {
+    "districts": [
+      3,
+      4
+    ],
+    "sizes": [
+      2,
+      1
+    ],
+    "maxPrice": 300614,
+    "buyer": 1,
+    "enterableOnly": true,
+    "nextCycleOnly": true,
+    "sort": 10,
+    "hasFilters": true,
+    "extraFilterCount": 1
+  },
+  "plotPresets": [
+    {
+      "name": "Name-621",
+      "filter": {
+        "districts": [
+          4,
+          3
+        ],
+        "sizes": [
+          1,
+          2
+        ],
+        "maxPrice": 300629,
+        "buyer": 2,
+        "enterableOnly": true,
+        "nextCycleOnly": true,
+        "sort": 9,
+        "hasFilters": true,
+        "extraFilterCount": 1
+      }
+    },
+    {
+      "name": "Name-635",
+      "filter": {
+        "districts": [
+          4,
+          3
+        ],
+        "sizes": [
+          1,
+          2
+        ],
+        "maxPrice": 300643,
+        "buyer": 2,
+        "enterableOnly": true,
+        "nextCycleOnly": true,
+        "sort": 9,
+        "hasFilters": true,
+        "extraFilterCount": 1
+      }
+    }
+  ],
+  "lotteryAnchor": "2026-11-03T20:04:00+00:00",
+  "oddsAssumptions": [
+    {
+      "world": "World-652",
+      "district": 3,
+      "ward": 754,
+      "plot": 755,
+      "cycleStart": "2026-11-03T20:11:00+00:00",
+      "submitted": 758,
+      "planned": 759,
+      "counted": 2,
+      "isDefault": false
+    },
+    {
+      "world": "World-662",
+      "district": 3,
+      "ward": 764,
+      "plot": 765,
+      "cycleStart": "2026-11-03T20:21:00+00:00",
+      "submitted": 768,
+      "planned": 769,
+      "counted": 2,
+      "isDefault": false
+    }
+  ],
+  "opportunityAlerts": [
+    {
+      "watchId": "000002a1-4b45-4b45-0102-030405060708",
+      "cycleStart": "2026-11-03T20:29:00+00:00",
+      "seenOpen": true,
+      "baseline": 777,
+      "lastAlertAt": "2026-11-03T20:34:00+00:00",
+      "shown": 780,
+      "sent": [
+        4,
+        3
+      ]
+    },
+    {
+      "watchId": "000002ad-4b45-4b45-0102-030405060708",
+      "cycleStart": "2026-11-03T20:41:00+00:00",
+      "seenOpen": true,
+      "baseline": 789,
+      "lastAlertAt": "2026-11-03T20:46:00+00:00",
+      "shown": 792,
+      "sent": [
+        4,
+        3
+      ]
+    }
+  ],
+  "performance": {
+    "modelVersion": "ModelVersion-740",
+    "measuredAt": "2026-11-03T21:36:00+00:00",
+    "lotteries": 842,
+    "forecasts": 843,
+    "buckets": [
+      {
+        "name": "Name-755",
+        "forecasts": 856,
+        "lotteries": 857,
+        "coverage": 759.5,
+        "meanLogError": 761.5,
+        "intervalScale": 762.5,
+        "reliable": true,
+        "good": false,
+        "poor": true
+      },
+      {
+        "name": "Name-774",
+        "forecasts": 875,
+        "lotteries": 876,
+        "coverage": 778.5,
+        "meanLogError": 780.5,
+        "intervalScale": 781.5,
+        "reliable": true,
+        "good": false,
+        "poor": true
+      }
+    ],
+    "supplyHelps": true,
+    "bySize": [
+      {
+        "name": "Name-795",
+        "forecasts": 896,
+        "lotteries": 897,
+        "coverage": 799.5,
+        "meanLogError": 801.5,
+        "intervalScale": 802.5,
+        "reliable": true,
+        "good": false,
+        "poor": true
+      },
+      {
+        "name": "Name-814",
+        "forecasts": 915,
+        "lotteries": 916,
+        "coverage": 818.5,
+        "meanLogError": 820.5,
+        "intervalScale": 821.5,
+        "reliable": true,
+        "good": false,
+        "poor": true
+      }
+    ],
+    "byBuyers": [
+      {
+        "name": "Name-834",
+        "forecasts": 935,
+        "lotteries": 936,
+        "coverage": 838.5,
+        "meanLogError": 840.5,
+        "intervalScale": 841.5,
+        "reliable": true,
+        "good": false,
+        "poor": true
+      },
+      {
+        "name": "Name-853",
+        "forecasts": 954,
+        "lotteries": 955,
+        "coverage": 857.5,
+        "meanLogError": 859.5,
+        "intervalScale": 860.5,
+        "reliable": true,
+        "good": false,
+        "poor": true
+      }
+    ],
+    "overall": {
+      "name": "Name-872",
+      "forecasts": 973,
+      "lotteries": 974,
+      "coverage": 876.5,
+      "meanLogError": 878.5,
+      "intervalScale": 879.5,
+      "reliable": true,
+      "good": false,
+      "poor": true
+    },
+    "baselines": [
+      {
+        "name": "Name-892",
+        "forecasts": 993,
+        "lotteries": 994,
+        "coverage": 896.5,
+        "meanLogError": 898.5,
+        "intervalScale": 899.5,
+        "reliable": true,
+        "good": false,
+        "poor": true
+      },
+      {
+        "name": "Name-911",
+        "forecasts": 1012,
+        "lotteries": 1013,
+        "coverage": 915.5,
+        "meanLogError": 917.5,
+        "intervalScale": 918.5,
+        "reliable": true,
+        "good": false,
+        "poor": true
+      }
+    ],
+    "supplyNote": "SupplyNote-920"
+  },
+  "lastAlertCheck": "2026-11-04T00:37:00+00:00"
+}
