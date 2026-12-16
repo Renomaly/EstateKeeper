@@ -304,14 +304,21 @@ internal sealed partial class MainWindow
                     Row("Excluded", b.LeftOut.Pieces, $"{Items(b.LeftOut.Items)} left out of shopping", Theme.Muted, "Manage exclusions", BreakdownExcluded);
                 }
 
-                if (unresolved > 0)
+                // One Unresolved row: items with no usable price or source, plus pieces this route couldn't place.
+                if (unresolved + notPlaced > 0)
                 {
-                    Row("Unresolved", unresolved, "no usable price or source yet", Theme.Caution, "Review items", BreakdownUnresolved);
-                }
+                    var why = new List<string>();
+                    if (unresolved > 0)
+                    {
+                        why.Add($"{unresolved:N0} with no usable price or source");
+                    }
 
-                if (notPlaced > 0)
-                {
-                    Row("Unresolved", notPlaced, "not placed by this route (not enough listings in its worlds)", Theme.Caution);
+                    if (notPlaced > 0)
+                    {
+                        why.Add($"{notPlaced:N0} the route couldn't place (not enough listings)");
+                    }
+
+                    Row("Unresolved", unresolved + notPlaced, string.Join(" · ", why), Theme.Caution, unresolved > 0 ? "Review items" : null, unresolved > 0 ? BreakdownUnresolved : null);
                 }
             });
         }
