@@ -87,6 +87,19 @@ internal sealed class LivePlotService : IDisposable
         userAgent = $"EstateKeeper/{version} (+https://github.com/Renomaly/Renomaly-Plugins)";
         http = new HttpClient { BaseAddress = new Uri("https://paissadb.zhu.codes/"), Timeout = TimeSpan.FromSeconds(20) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+        plugin.Placards.PlacardRead += OnPlacardRead;
+    }
+
+    // A placard opened in the game shows the current entry count. PaissaDB only pushes a change after PaissaHouse's
+    // submission is processed, and nothing at all when the count is unchanged, so the placard's own count is applied to
+    // the local copy straight away (Renomaly, 2026-12-16: a viewed plot didn't update). Nothing is uploaded.
+    private void OnPlacardRead(SeenPlacard seen, System.Numerics.Vector2 _)
+    {
+        if (PaissaFeed.ApplyPlacard(plugin.Store.Data.LiveWorlds, seen.World, seen.Info, seen.SeenAt) is { } plot)
+        {
+            pending.Add(plot);
+            Plugin.Log.Debug($"Placard count applied: {plot.Label} on {plot.World}, {plot.Entries} entries.");
+        }
     }
 
     /// <summary>Gets the last error, or null while all is well.</summary>
@@ -203,6 +216,7 @@ internal sealed class LivePlotService : IDisposable
 
     public void Dispose()
     {
+        plugin.Placards.PlacardRead -= OnPlacardRead;
         if (pending.Count > 0)
         {
             Flush(DateTimeOffset.UtcNow);
