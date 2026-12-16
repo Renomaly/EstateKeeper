@@ -135,20 +135,29 @@ internal sealed class ProjectPlans
         return AvailabilityOf(item, project, ignoreBuyInstead: true).ToRetrieve;
     }
 
-    private ItemAvailability AvailabilityOf(WishlistItem item, DecorProject? project, bool ignoreBuyInstead)
+    /// <summary>Gets which kinds of owned pieces count toward the item's list (for the Furnishings details).</summary>
+    public AvailabilityOptions CountingOf(WishlistItem item) =>
+        OptionsFor(item, item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null, ignoreBuyInstead: false);
+
+    private AvailabilityOptions OptionsFor(WishlistItem item, DecorProject? project, bool ignoreBuyInstead)
     {
         var config = plugin.Configuration;
         var overrides = plugin.Planner.OverridesOf(project);
 
         // A project's own run preferences win over the defaults (plan Phase 4). An item the list buys instead of
         // collecting doesn't count its retainer pieces.
-        var options = new AvailabilityOptions
+        return new AvailabilityOptions
         {
             RetrievalCounts = (overrides?.CountRetrieval ?? config.DecorCountRetrieval)
                 && (ignoreBuyInstead || overrides is null || !overrides.BuyInstead.Contains(item.ItemId)),
             PlacedElsewhereCounts = overrides?.CountPlacedElsewhere ?? config.DecorCountPlacedElsewhere,
             OtherCharactersCount = config.DecorCountOtherCharacters,
         };
+    }
+
+    private ItemAvailability AvailabilityOf(WishlistItem item, DecorProject? project, bool ignoreBuyInstead)
+    {
+        var options = OptionsFor(item, project, ignoreBuyInstead);
         var me = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
 
         // In a run of several lists, what the lists picked before this one count of the item is held back from it,

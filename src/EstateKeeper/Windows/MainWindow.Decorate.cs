@@ -538,9 +538,10 @@ internal sealed partial class MainWindow
     {
         var data = plugin.Store.Data;
         var items = DecorProjects.ItemsOf(data.Wishlist, project?.Id, data.DecorProjects).ToList();
-        var progress = DecorProjects.Progress(items, plugin.Plans.Have, plugin.WishCost);
 
-        // Header: name, where it came from, its goal and progress, then the actions on the right.
+        // The pinned header: name, where it came from, the actions, the two views and the view's main action. The
+        // view below scrolls on its own, so the way back to the other view never scrolls away (Renomaly approved
+        // estatekeeper/decorate-split-concept.png, 2026-12-16).
         using (plugin.Fonts.Stat.Push())
         {
             ImGui.TextColored(Theme.Text, project?.Name ?? "Unsorted wishlist");
@@ -551,6 +552,10 @@ internal sealed partial class MainWindow
         {
             meta.Add($"Imported from {file}");
         }
+        else
+        {
+            meta.Add(project is null ? "Furnishings not in a project" : project.Source == DecorSource.ReMakePlace ? "Re:MakePlace layout" : "Your project");
+        }
 
         var goalId = project?.GoalId;
         if (goalId is { } g && data.Budgets.FirstOrDefault(b => b.Id == g) is { } goal)
@@ -558,15 +563,28 @@ internal sealed partial class MainWindow
             meta.Add($"counts towards {goal.Name}");
         }
 
-        meta.Add($"{progress.Have} of {progress.Needed} owned");
-        if (progress.GilLeft > 0)
-        {
-            meta.Add($"{Gil.Short(progress.GilLeft)} gil left");
-        }
-
         ImGui.TextColored(Theme.Muted, string.Join(" · ", meta));
         DrawProjectActions(project, items);
-        ImGuiHelpers.ScaledDummy(4f);
+        ImGuiHelpers.ScaledDummy(2f);
+
+        var (view, name) = PrepareShoppingPreview(project, items, owned);
+        var shown = DrawProjectViews(items.Count == 0 ? null : (right, y) =>
+        {
+            if (plugin.Configuration.DecorProjectView == 1)
+            {
+                DrawReviewRunButton(view, right, y);
+            }
+            else
+            {
+                DrawPlanShoppingButton(project, right, y);
+            }
+        });
+
+        using var body = ImRaii.Child("##project-body", new Vector2(-1, -1), false);
+        if (!body)
+        {
+            return;
+        }
 
         if (decorAdding)
         {
@@ -574,10 +592,6 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(4f);
         }
 
-        // Three views under the name; the planner replaces the green shopping card (Renomaly approved
-        // estatekeeper/shopping-planner-concept.png, 2026-12-14).
-        var shown = DrawProjectViews();
-        var (view, name) = PrepareShoppingPreview(project, items, owned);
         if (items.Count == 0)
         {
             Widgets.Hint(project is null
@@ -592,70 +606,15 @@ internal sealed partial class MainWindow
             return;
         }
 
-        DrawChecklistSummary(project, progress);
-        DrawPricesLine(view, true);
-        DrawProjectItems(items, owned);
+        var breakdown = ChecklistBreakdown(project, items);
+        DrawChecklistSummary(breakdown, view);
+        DrawChecklist(project, items, owned, breakdown);
 
         // The project's crafting, folded at the bottom (it was the Crafting view and the Materials tab).
         ImGuiHelpers.ScaledDummy(4f);
         DrawCraftingFold(items, owned);
         DrawCraftingModal(owned);
     }
-
-    /// <summary>
-    /// "38 missing of 102 · about 1.2M gil to finish" and the green "Plan shopping for 38 missing ›" button that opens
-    /// the Shopping Planner (Renomaly approved estatekeeper/decorate-checklist-concept.png, 2026-12-16).
-    /// </summary>
-    private void DrawChecklistSummary(DecorProject? project, DecorProgress progress)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var missing = Math.Max(0, progress.Needed - progress.Have);
-        ImGui.AlignTextToFramePadding();
-        if (missing == 0)
-        {
-            ImGui.TextColored(Theme.Entry, "Everything's in");
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, $"all {progress.Needed:N0} owned");
-            return;
-        }
-
-        using (plugin.Fonts.Stat.Push())
-        {
-            ImGui.TextColored(Theme.Text, $"{missing:N0} missing");
-        }
-
-        ImGui.SameLine(0, 10 * scale);
-        ImGui.AlignTextToFramePadding();
-        var note = $"of {progress.Needed:N0}";
-        if (progress.GilLeft > 0)
-        {
-            note += $" · about {Gil.Short(progress.GilLeft)} gil to finish";
-        }
-
-        ImGui.TextColored(Theme.Faint, note);
-
-        var label = $"Plan shopping for {missing:N0} missing ›";
-        var width = ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + (8 * scale);
-        Widgets.SameLineRight(width);
-        ImGui.PushStyleColor(ImGuiCol.Button, ShopGreen);
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ShopGreen * new Vector4(1.12f, 1.12f, 1.12f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, ShopGreen * new Vector4(0.92f, 0.92f, 0.92f, 1f));
-        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 1f, 1f, 1f));
-        if (ImGui.Button(label, new Vector2(width, 0)))
-        {
-            OpenShoppingPlanner(project?.Id);
-        }
-
-        ImGui.PopStyleColor(4);
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Opens the Shopping Planner on this project: where to buy each missing piece, stop by stop.");
-        }
-
-        ImGuiHelpers.ScaledDummy(2f);
-    }
-
-    private static readonly Vector4 ShopGreen = new(0.19f, 0.60f, 0.40f, 1f);
 
     /// <summary>
     /// Works out the open list's plan and hands the review its preview. Nothing here draws, so the shopping run
@@ -1094,291 +1053,6 @@ internal sealed partial class MainWindow
                 plugin.Store.Save();
             }
         }
-    }
-
-    // Category first (Renomaly approved estatekeeper/decorate-checklist-concept.png, 2026-12-16): the world and data-centre
-    // groupings went, because the Shopping Planner plans by world.
-    private static readonly string[] DecorGroupNames = ["Category", "Where to get it", "None"];
-    private static readonly string[] DecorSortNames = ["Name", "Price", "Cost to finish"];
-
-    /// <summary>Gets what's left to spend on an item: market price, else merchant price, times how many are still needed; null with no gil price.</summary>
-    private long? CostToFinish(WishlistItem item, int left) => left > 0 ? plugin.Plans.CostToFinish(item) : null;
-
-    /// <summary>Gets an item's group and the group's order (Renomaly approved decorate-group-concept.png, 2026-12-13).</summary>
-    private (string Key, string Title, int Order) DecorGroup(WishlistItem item, int left, int groupBy)
-    {
-        // Owned pieces stay in their category, last in it, so the list reads as a checklist.
-        if (left == 0 && groupBy != 0)
-        {
-            return ("done", "Done", 3);
-        }
-
-        switch (groupBy)
-        {
-            case 0:
-                var category = plugin.Furniture.Find(item.ItemId)?.Category is { Length: > 0 } c ? c : item.Outdoor ? "Outdoor furnishings" : "Indoor furnishings";
-                // Dyes last among the open groups: they're bought once the furniture is in.
-                return ($"c:{category}", category, category == FurnitureCatalog.DyeCategory ? 1 : 0);
-            case 1:
-                if (item.ItemId != 0 && plugin.Sources.GilPrice(item.ItemId) is not null)
-                {
-                    return ("merchant", "Merchants", 0);
-                }
-
-                if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } && plugin.Furniture.IsMarketable(item.ItemId))
-                {
-                    return ("market", "Market board", 0);
-                }
-
-                if (item.ItemId != 0 && plugin.Sources.Recipe(item.ItemId) is not null)
-                {
-                    return ("craft", "Crafted", 1);
-                }
-
-                return ("other", "Other sources", 2);
-            default:
-                return ("all", string.Empty, 0);
-        }
-    }
-
-    private void DrawProjectItems(List<WishlistItem> items, Dictionary<uint, int> owned)
-    {
-        var font = ImGui.GetFontSize();
-        var config = plugin.Configuration;
-
-        // Group by and Sort by, remembered.
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Group by");
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
-        var groupBy = Math.Clamp(config.DecorGrouping, 0, DecorGroupNames.Length - 1);
-        using (var combo = ImRaii.Combo("##decor-group", DecorGroupNames[groupBy]))
-        {
-            if (combo)
-            {
-                for (var i = 0; i < DecorGroupNames.Length; i++)
-                {
-                    if (ImGui.Selectable(DecorGroupNames[i], i == groupBy))
-                    {
-                        groupBy = config.DecorGrouping = i;
-                        plugin.SaveConfiguration();
-                    }
-                }
-            }
-        }
-
-        ImGui.SameLine(0, 18 * ImGuiHelpers.GlobalScale);
-        ImGui.TextColored(Theme.Muted, "Sort by");
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(140 * ImGuiHelpers.GlobalScale);
-        var sortBy = Math.Clamp(config.DecorSortBy, 0, DecorSortNames.Length - 1);
-        using (var combo = ImRaii.Combo("##decor-sort", DecorSortNames[sortBy]))
-        {
-            if (combo)
-            {
-                for (var i = 0; i < DecorSortNames.Length; i++)
-                {
-                    if (ImGui.Selectable(DecorSortNames[i], i == sortBy))
-                    {
-                        sortBy = config.DecorSortBy = i;
-                        plugin.SaveConfiguration();
-                    }
-                }
-            }
-        }
-
-        // Search the list (Renomaly, 2026-12-13: imported layouts can have hundreds of items).
-        ImGui.SameLine(0, 18 * ImGuiHelpers.GlobalScale);
-        ImGui.SetNextItemWidth(Math.Max(120 * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X));
-        ImGui.InputTextWithHint("##decor-item-search", "Search items", ref decorItemSearch, 60);
-        var query = decorItemSearch.Trim();
-        if (query.Length > 0)
-        {
-            items = items.Where(i => i.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (items.Count == 0)
-            {
-                ImGui.TextColored(Theme.Faint, $"No items match \"{query}\".");
-                return;
-            }
-        }
-
-        var rows = items.Select(i =>
-        {
-            var left = plugin.Plans.Left(i);
-            return (Item: i, Left: left, Cost: CostToFinish(i, left), Group: DecorGroup(i, left, groupBy));
-        }).ToList();
-        var groups = rows
-            .GroupBy(r => r.Group.Key)
-            .Select(g => (Title: g.First().Group.Title, Order: g.First().Group.Order, Total: g.Sum(r => r.Cost ?? 0), Rows: g.ToList()))
-            .OrderBy(g => g.Order)
-            .ThenByDescending(g => g.Total)
-            .ThenBy(g => g.Title, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX;
-        WishlistItem? remove = null;
-        using (var table = ImRaii.Table("##decor-items", 6, flags))
-        {
-            if (!table)
-            {
-                return;
-            }
-
-            ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.1f);
-            ImGui.TableSetupColumn("Have", ImGuiTableColumnFlags.WidthFixed, font * 3.4f);
-            ImGui.TableSetupColumn("Where to get it", ImGuiTableColumnFlags.WidthStretch, 1.5f);
-            ImGui.TableSetupColumn("Price each", ImGuiTableColumnFlags.WidthFixed, font * 5.2f);
-            ImGui.TableSetupColumn("Cost to finish", ImGuiTableColumnFlags.WidthFixed, font * 6f);
-            ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
-            ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
-            string[] titles = ["Item", "Have", "Where to get it", "Price each", "Cost to finish", string.Empty];
-            for (var i = 0; i < titles.Length; i++)
-            {
-                ImGui.TableNextColumn();
-                if (i is 1 or 3 or 4)
-                {
-                    RightAlign(titles[i], Theme.Faint);
-                }
-                else
-                {
-                    ImGui.TextColored(Theme.Faint, titles[i]);
-                }
-            }
-
-            foreach (var group in groups)
-            {
-                if (group.Title.Length > 0)
-                {
-                    ImGui.TableNextRow();
-                    ImGui.TableNextColumn();
-                    // A quiet uppercase header with the count, as in the approved checklist concept.
-                    ImGuiHelpers.ScaledDummy(2f);
-                    var parts = new List<string> { group.Title.ToUpperInvariant(), group.Rows.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) };
-                    if (group.Total > 0)
-                    {
-                        parts.Add($"{Gil.Short(group.Total)} gil to finish");
-                    }
-
-                    ImGui.TextColored(Theme.Faint, string.Join(" · ", parts));
-                }
-
-                IEnumerable<(WishlistItem Item, int Left, long? Cost, (string Key, string Title, int Order) Group)> sorted = sortBy switch
-                {
-                    1 => group.Rows.OrderByDescending(r => r.Item.EstimatedPrice > 0 ? r.Item.EstimatedPrice : r.Item.ItemId != 0 ? plugin.Sources.GilPrice(r.Item.ItemId) ?? 0 : 0),
-                    2 => group.Rows.OrderByDescending(r => r.Cost ?? 0),
-                    _ => group.Rows.OrderBy(r => r.Item.Name, StringComparer.OrdinalIgnoreCase),
-                };
-                foreach (var row in sorted.OrderBy(r => r.Left == 0))
-                {
-                    ImGui.TableNextRow();
-                    if (DrawProjectItem(row.Item, owned))
-                    {
-                        remove = row.Item;
-                    }
-                }
-            }
-        }
-
-        ImGui.TextColored(Theme.Faint, "Have counts what EstateKeeper has seen in your houses, storerooms, inventory and retainers, or what you typed in.");
-        if (remove is not null)
-        {
-            plugin.Store.Data.Wishlist.Remove(remove);
-            plugin.Store.Save();
-        }
-    }
-
-    /// <summary>Draws one project row. Returns true when the player removed it.</summary>
-    private bool DrawProjectItem(WishlistItem item, Dictionary<uint, int> owned)
-    {
-        var have = plugin.Plans.Have(item);
-        var left = plugin.Plans.Left(item);
-        var surplus = DecorProjects.Surplus(item, owned);
-        var stocks = plugin.Store.Data.Furnishings;
-
-        ImGui.TableNextColumn();
-        DrawItemIcon(plugin.Furniture.Find(item.ItemId)?.Icon ?? 0);
-        ImGui.SameLine();
-        using (ImRaii.Group())
-        {
-            ImGui.TextColored(left == 0 ? Theme.Muted : Theme.Text, item.Name);
-            ImGui.TextColored(Theme.Faint, item.Outdoor ? "Outdoor" : "Indoor");
-            if (surplus > 0)
-            {
-                // Wraps inside the Item column instead of running under the next one (Renomaly's screenshot, 2026-12-16).
-                ImGui.PushTextWrapPos(0);
-                ImGui.TextColored(Theme.Caution, $"⚠ You own {surplus} more than this needs");
-                ImGui.PopTextWrapPos();
-            }
-        }
-
-        ImGui.TableNextColumn();
-        RightAlign($"{have} / {item.Quantity}", left == 0 ? Theme.Entry : Theme.Text);
-
-        ImGui.TableNextColumn();
-        DrawSources(item, have, left, FurnishingInventory.Where(stocks, item.ItemId));
-
-        ImGui.TableNextColumn();
-        if (item.EstimatedPrice > 0)
-        {
-            // Market prices include the 5% tax, as the player pays them (Renomaly, 2026-12-14).
-            RightAlign($"{(item.PriceWorld is not null ? MarketRun.WithTax(item.EstimatedPrice) : item.EstimatedPrice):N0}", Theme.Text);
-            if (item.PriceWorld is not null && ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip($"{item.EstimatedPrice:N0} listed + {EstateKeeper.Core.Money.MarketListing.TaxOn(item.EstimatedPrice):N0} tax");
-            }
-
-            UniversalisLink(item);
-            if (item.PriceWorld is { Length: > 0 } world)
-            {
-                if (item.PriceDataCentre is { Length: > 0 } dc)
-                {
-                    var home = string.Equals(world, PriceWorld(), StringComparison.OrdinalIgnoreCase);
-                    RightAlign(world, home ? Theme.Faint : Theme.Entry);
-                    if (ImGui.IsItemHovered())
-                    {
-                        Widgets.Tooltip(home ? $"Your price world is the cheapest in {dc}." : $"The cheapest in {dc}.");
-                    }
-                }
-                else
-                {
-                    RightAlign(world, Theme.Faint);
-                }
-            }
-        }
-        else
-        {
-            RightAlign("—", Theme.Faint);
-        }
-
-        // Cost to finish: always gil, with the count underneath (Renomaly approved the mock-up, 2026-12-13).
-        ImGui.TableNextColumn();
-        if (left == 0)
-        {
-            RightAlign("Done", Theme.Entry);
-        }
-        else
-        {
-            var cost = CostToFinish(item, left);
-            RightAlign(cost is { } gil ? $"{gil:N0}" : "No gil price", cost is null ? Theme.Results : Theme.Text);
-            RightAlign($"{left} to get", Theme.Faint);
-        }
-
-        ImGui.TableNextColumn();
-        var removed = false;
-        if (Widgets.IconButton($"##item-menu-{item.Id}", FontAwesomeIcon.EllipsisH))
-        {
-            ImGui.OpenPopup($"##item-menu-popup-{item.Id}");
-        }
-
-        using (var menu = ImRaii.Popup($"##item-menu-popup-{item.Id}"))
-        {
-            if (menu)
-            {
-                removed = DrawItemMenu(item);
-            }
-        }
-
-        return removed;
     }
 
     private void DrawSources(WishlistItem item, int have, int left, IReadOnlyList<StockLocation> where)
