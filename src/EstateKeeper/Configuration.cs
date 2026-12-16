@@ -263,7 +263,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets worlds a shopping run never visits.</summary>
     public List<string> ShoppingExcludedWorlds { get; set; } = [];
 
-    /// <summary>Gets or sets the view a Decorate project opens on: 0 Furnishings, 1 Shopping Planner, 2 Crafting.</summary>
+    /// <summary>Gets or sets the view a Decorate project opens on: 0 Furnishings, 1 Shopping Planner (2 was Crafting, now in each item's menu).</summary>
     public int DecorProjectView { get; set; }
 
     /// <summary>Gets or sets the Decorate project that was open last, so the tab opens on it again. Empty = the unsorted wishlist.</summary>
@@ -317,8 +317,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the main window hides while a shopping run goes.</summary>
     public bool ShoppingHideMain { get; set; } = true;
 
-    /// <summary>Gets or sets how a Decorate project's items are grouped: 0 none, 1 cheapest world, 2 data centre, 3 where to get it.</summary>
+    /// <summary>Gets or sets the old grouping (0 none, 1 cheapest world, 2 data centre, 3 where to get it); kept so older builds still read it.</summary>
     public int DecorGroupBy { get; set; } = 1;
+
+    /// <summary>Gets or sets how a Decorate project's items are grouped: 0 category, 1 where to get it, 2 none.</summary>
+    public int DecorGrouping { get; set; }
 
     /// <summary>Gets or sets how a Decorate project's items are sorted: 0 name, 1 price, 2 cost to finish.</summary>
     public int DecorSortBy { get; set; } = 2;

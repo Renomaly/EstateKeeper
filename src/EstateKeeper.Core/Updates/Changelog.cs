@@ -19,6 +19,7 @@ public static class Changelog
         [
             "Decorate: plan each room or house as a project. Import a Re:MakePlace layout (dyes and paintings included) or add pieces yourself, and EstateKeeper counts what you already own in your bags, retainers, storerooms and houses.",
             "Every piece shows the cheapest way to get it: a merchant, the market board or crafting. \"Cheapest in\" checks prices across your whole region on Universalis, and they stay current while a project is open.",
+            "Each project's Furnishings list works as a checklist: grouped by category, with how many pieces are missing, about how much gil is left to finish and a Plan shopping button. Crafting details and materials sit in each crafted item's ••• menu and in a fold at the bottom of the list.",
             "Shopping Planner: compare Maximum Savings, Balanced and Fastest side by side, see every stop by data centre and world, and shop by hand with map flags and the Export list.",
             "Automatic shopping (beta): a run can travel, buy from merchants and market boards, and use your retainers for you. It's off until you turn it on in Settings > Decorate and accept a one-time warning about the risks. It needs Lifestream and vnavmesh.",
             "Every run has a spending limit you confirm, keeps the gil you choose, saves each purchase as it happens, and can be paused, stopped, continued after an interruption or retried. Past runs keep their reports, and \"Copy details for a bug report\" helps us fix problems.",

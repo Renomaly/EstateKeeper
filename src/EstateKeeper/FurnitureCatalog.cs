@@ -16,16 +16,16 @@ internal sealed class FurnitureCatalog
     {
         var indoor = Plugin.DataManager.GetExcelSheet<HousingFurniture>()
             .Where(f => f.Item.RowId != 0 && f.Item.IsValid)
-            .Select(f => new Furnishing(f.Item.RowId, f.Item.Value.Name.ToString(), f.Item.Value.Icon, false, f.Item.Value.ItemSearchCategory.RowId != 0));
+            .Select(f => new Furnishing(f.Item.RowId, f.Item.Value.Name.ToString(), f.Item.Value.Icon, false, f.Item.Value.ItemSearchCategory.RowId != 0, CategoryOf(f.Item.Value)));
         var outdoor = Plugin.DataManager.GetExcelSheet<HousingYardObject>()
             .Where(f => f.Item.RowId != 0 && f.Item.IsValid)
-            .Select(f => new Furnishing(f.Item.RowId, f.Item.Value.Name.ToString(), f.Item.Value.Icon, true, f.Item.Value.ItemSearchCategory.RowId != 0));
+            .Select(f => new Furnishing(f.Item.RowId, f.Item.Value.Name.ToString(), f.Item.Value.Icon, true, f.Item.Value.ItemSearchCategory.RowId != 0, CategoryOf(f.Item.Value)));
         // Paintings (ItemUICategory 95) hang in picture frames and dyes colour furnishings: Re:MakePlace layouts list
         // both, so the catalog knows them too (Renomaly's layout file, 2026-12-14).
         var items = Plugin.DataManager.GetExcelSheet<Item>();
         var paintings = items
             .Where(i => i.ItemUICategory.RowId == PaintingCategory)
-            .Select(i => new Furnishing(i.RowId, i.Name.ToString(), i.Icon, false, i.ItemSearchCategory.RowId != 0));
+            .Select(i => new Furnishing(i.RowId, i.Name.ToString(), i.Icon, false, i.ItemSearchCategory.RowId != 0, CategoryOf(i)));
         var dyeIds = Plugin.DataManager.GetExcelSheet<Stain>()
             .SelectMany(s => s.Item)
             .Where(r => r.RowId != 0 && r.IsValid)
@@ -47,7 +47,7 @@ internal sealed class FurnitureCatalog
         var dyes = dyeIds
             .Select(id => items.GetRowOrDefault(id))
             .Where(i => i is not null)
-            .Select(i => new Furnishing(i!.Value.RowId, i.Value.Name.ToString(), i.Value.Icon, false, i.Value.ItemSearchCategory.RowId != 0));
+            .Select(i => new Furnishing(i!.Value.RowId, i.Value.Name.ToString(), i.Value.Icon, false, i.Value.ItemSearchCategory.RowId != 0, DyeCategory));
         all = indoor.Concat(outdoor).Concat(paintings).Concat(dyes)
             .Where(f => f.Name.Length > 0)
             .DistinctBy(f => f.ItemId)
@@ -116,5 +116,12 @@ internal sealed class FurnitureCatalog
     /// <summary>Gets whether the item can be listed on the market board.</summary>
     public bool IsMarketable(uint itemId) => Find(itemId)?.Marketable ?? true;
 
-    internal sealed record Furnishing(uint ItemId, string Name, uint Icon, bool Outdoor, bool Marketable);
+    /// <summary>The group name dyes share in Decorate's Category grouping.</summary>
+    internal const string DyeCategory = "Dyes";
+
+    /// <summary>Gets the item's category as the game names it (Table, Tabletop, Wall-mounted, Outdoor Furnishing…).</summary>
+    private static string CategoryOf(Item item) => item.ItemUICategory.IsValid ? item.ItemUICategory.Value.Name.ToString() : string.Empty;
+
+    /// <summary>A furnishing, painting or dye. Category is the game's item category, used to group project lists.</summary>
+    internal sealed record Furnishing(uint ItemId, string Name, uint Icon, bool Outdoor, bool Marketable, string Category);
 }

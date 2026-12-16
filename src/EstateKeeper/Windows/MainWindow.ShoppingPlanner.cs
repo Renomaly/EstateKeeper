@@ -16,7 +16,7 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private static readonly string[] ProjectViews = ["Furnishings", "Shopping Planner", "Crafting"];
+    private static readonly string[] ProjectViews = ["Furnishings", "Shopping Planner"];
     private static readonly RouteStrategy[] Strategies = [RouteStrategy.MaximumSavings, RouteStrategy.Balanced, RouteStrategy.Fastest];
     private const ImGuiTableFlags StopsFlags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH;
     // Where a left-out item was when it was unticked, so it stays greyed in that stop (as in the approved mock-up).
@@ -32,47 +32,21 @@ internal sealed partial class MainWindow
     // Which list the pieces bought at one stop are for: the lists are filled in picked order along the route.
     private readonly Dictionary<(string Stop, uint Item), List<(Guid List, int Quantity)>> plannerStopTags = [];
 
-    /// <summary>The views under a project's name. Returns the one shown.</summary>
+    /// <summary>
+    /// The two views under a project's name, as underlined tabs. Crafting moved into each crafted item's ••• menu
+    /// (Renomaly approved estatekeeper/decorate-checklist-concept.png, 2026-12-16). Returns the one shown.
+    /// </summary>
     private int DrawProjectViews()
     {
         var config = plugin.Configuration;
         var view = Math.Clamp(config.DecorProjectView, 0, ProjectViews.Length - 1);
-        var style = ImGui.GetStyle();
-        var scale = ImGuiHelpers.GlobalScale;
-        var draw = ImGui.GetWindowDrawList();
-        var lineY = 0f;
-        ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Surface2);
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.Surface3);
-        for (var i = 0; i < ProjectViews.Length; i++)
+        if (Widgets.UnderlineTabs("project-views", ProjectViews, ref view))
         {
-            if (i > 0)
-            {
-                ImGui.SameLine(0, 4 * scale);
-            }
-
-            ImGui.PushStyleColor(ImGuiCol.Text, i == view ? Theme.Text : Theme.Muted);
-            var size = new Vector2(ImGui.CalcTextSize(ProjectViews[i]).X + (style.FramePadding.X * 4), ImGui.GetFrameHeight() * 1.15f);
-            if (ImGui.Button($"{ProjectViews[i]}##project-view-{i}", size))
-            {
-                view = config.DecorProjectView = i;
-                plugin.SaveConfiguration();
-            }
-
-            ImGui.PopStyleColor();
-            var min = ImGui.GetItemRectMin();
-            var max = ImGui.GetItemRectMax();
-            lineY = max.Y;
-            if (i == view)
-            {
-                draw.AddRectFilled(new Vector2(min.X, max.Y - (2 * scale)), max, ImGui.GetColorU32(Theme.Accent));
-            }
+            config.DecorProjectView = view;
+            plugin.SaveConfiguration();
         }
 
-        ImGui.PopStyleColor(3);
-        var left = ImGui.GetCursorScreenPos().X;
-        draw.AddLine(new Vector2(left, lineY), new Vector2(left + ImGui.GetContentRegionAvail().X, lineY), ImGui.GetColorU32(Theme.Border));
-        ImGuiHelpers.ScaledDummy(4f);
+        ImGuiHelpers.ScaledDummy(2f);
         return view;
     }
 

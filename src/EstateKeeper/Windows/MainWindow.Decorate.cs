@@ -24,6 +24,8 @@ internal sealed partial class MainWindow
     private int decorSection;
     private int? pendingDecorSection;
     private Guid decorProject = UnsortedProject;
+    // The item whose Crafting details are open, from its ••• menu.
+    private Guid? craftItem;
     private bool decorProjectRestored;
 
     /// <summary>Gets the project open in Decorate, or null for the unsorted wishlist.</summary>
@@ -56,13 +58,15 @@ internal sealed partial class MainWindow
             pendingDecorSection = null;
         }
 
-        Widgets.UnderlineTabs("decor-sections", ["Projects", "Furnishings you own", "Materials"], ref decorSection, [null, owned.Values.Sum().ToString("N0", System.Globalization.CultureInfo.InvariantCulture), null]);
+        // Two sections: Materials became a fold at the bottom of each project's Furnishings (Renomaly approved
+        // estatekeeper/decorate-checklist-concept.png, 2026-12-16).
+        decorSection = Math.Clamp(decorSection, 0, 1);
+        Widgets.UnderlineTabs("decor-sections", ["Projects", "Furnishings you own"], ref decorSection, [null, owned.Values.Sum().ToString("N0", System.Globalization.CultureInfo.InvariantCulture)]);
 
         ImGuiHelpers.ScaledDummy(2f);
         switch (decorSection)
         {
             case 1: DrawOwnedFurnishings(owned); break;
-            case 2: DrawAllMaterials(owned); break;
             default: DrawProjects(owned); DrawDeleteProjectModal(); break;
         }
     }
@@ -582,20 +586,76 @@ internal sealed partial class MainWindow
             return;
         }
 
-        switch (shown)
+        if (shown == 1)
         {
-            case 1:
-                DrawShoppingPlanner(project, view, name);
-                break;
-            case 2:
-                DrawCrafting(items, owned);
-                break;
-            default:
-                DrawPricesLine(view, true);
-                DrawProjectItems(items, owned);
-                break;
+            DrawShoppingPlanner(project, view, name);
+            return;
         }
+
+        DrawChecklistSummary(project, progress);
+        DrawPricesLine(view, true);
+        DrawProjectItems(items, owned);
+
+        // The project's crafting, folded at the bottom (it was the Crafting view and the Materials tab).
+        ImGuiHelpers.ScaledDummy(4f);
+        DrawCraftingFold(items, owned);
+        DrawCraftingModal(owned);
     }
+
+    /// <summary>
+    /// "38 missing of 102 · about 1.2M gil to finish" and the green "Plan shopping for 38 missing ›" button that opens
+    /// the Shopping Planner (Renomaly approved estatekeeper/decorate-checklist-concept.png, 2026-12-16).
+    /// </summary>
+    private void DrawChecklistSummary(DecorProject? project, DecorProgress progress)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var missing = Math.Max(0, progress.Needed - progress.Have);
+        ImGui.AlignTextToFramePadding();
+        if (missing == 0)
+        {
+            ImGui.TextColored(Theme.Entry, "Everything's in");
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Faint, $"all {progress.Needed:N0} owned");
+            return;
+        }
+
+        using (plugin.Fonts.Stat.Push())
+        {
+            ImGui.TextColored(Theme.Text, $"{missing:N0} missing");
+        }
+
+        ImGui.SameLine(0, 10 * scale);
+        ImGui.AlignTextToFramePadding();
+        var note = $"of {progress.Needed:N0}";
+        if (progress.GilLeft > 0)
+        {
+            note += $" · about {Gil.Short(progress.GilLeft)} gil to finish";
+        }
+
+        ImGui.TextColored(Theme.Faint, note);
+
+        var label = $"Plan shopping for {missing:N0} missing ›";
+        var width = ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + (8 * scale);
+        Widgets.SameLineRight(width);
+        ImGui.PushStyleColor(ImGuiCol.Button, ShopGreen);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ShopGreen * new Vector4(1.12f, 1.12f, 1.12f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, ShopGreen * new Vector4(0.92f, 0.92f, 0.92f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 1f, 1f, 1f));
+        if (ImGui.Button(label, new Vector2(width, 0)))
+        {
+            OpenShoppingPlanner(project?.Id);
+        }
+
+        ImGui.PopStyleColor(4);
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("Opens the Shopping Planner on this project: where to buy each missing piece, stop by stop.");
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+    }
+
+    private static readonly Vector4 ShopGreen = new(0.19f, 0.60f, 0.40f, 1f);
 
     /// <summary>
     /// Works out the open list's plan and hands the review its preview. Nothing here draws, so the shopping run
@@ -728,16 +788,20 @@ internal sealed partial class MainWindow
         PrepareShoppingPreview(project, items, FurnishingInventory.Totals(data.Furnishings));
     }
 
-    private void DrawCrafting(List<WishlistItem> items, Dictionary<uint, int> owned)
+    private const string CraftedMaterials = "Materials for crafted items";
+
+    /// <summary>The folded "Materials for crafted items" section under a project's furnishings.</summary>
+    private void DrawCraftingFold(List<WishlistItem> items, Dictionary<uint, int> owned)
     {
         if (CraftPlanFor(items, owned).Final.Count == 0)
         {
-            Widgets.Hint("Nothing left to craft. Furnishings you can craft show here with their materials.");
             return;
         }
 
-        if (ArtisanLoaded())
+        DrawMaterials(items, owned, CraftedMaterials);
+        if (materialsOpen.Contains(CraftedMaterials) && ArtisanLoaded())
         {
+            ImGuiHelpers.ScaledDummy(2f);
             if (ImGui.Button("Copy for Artisan"))
             {
                 ImGui.OpenPopup("##artisan");
@@ -750,8 +814,74 @@ internal sealed partial class MainWindow
 
             DrawArtisanPopup(items);
         }
+    }
 
-        DrawMaterials(items, owned, "Materials for the crafts in this project", alwaysOpen: true);
+    /// <summary>One crafted item's recipe and materials, opened from its ••• menu.</summary>
+    private void DrawCraftingModal(Dictionary<uint, int> owned)
+    {
+        const string popupId = "Crafting details##decor-craft";
+        var item = craftItem is { } id ? plugin.Store.Data.Wishlist.FirstOrDefault(w => w.Id == id) : null;
+        var recipe = item is null ? null : plugin.Sources.Recipe(item.ItemId);
+        if (item is null || recipe is null)
+        {
+            craftItem = null;
+            return;
+        }
+
+        if (!ImGui.IsPopupOpen(popupId))
+        {
+            ImGui.OpenPopup(popupId);
+        }
+
+        var open = true;
+        ImGui.SetNextWindowSizeConstraints(new Vector2(420, 0) * ImGuiHelpers.GlobalScale, new Vector2(700, 600) * ImGuiHelpers.GlobalScale);
+        using var modal = ImRaii.PopupModal(popupId, ref open, ImGuiWindowFlags.AlwaysAutoResize);
+        if (!modal)
+        {
+            if (!open)
+            {
+                craftItem = null;
+            }
+
+            return;
+        }
+
+        DrawItemIcon(plugin.Furniture.Find(item.ItemId)?.Icon ?? 0);
+        ImGui.SameLine();
+        using (ImRaii.Group())
+        {
+            ImGui.TextColored(Theme.Text, item.Name);
+            var left = plugin.Plans.Left(item);
+            var crafts = left == 0 ? 0 : (left + recipe.Yield - 1) / Math.Max(1, recipe.Yield);
+            var line = $"{recipe.Job} level {recipe.Level}";
+            if (recipe.Yield > 1)
+            {
+                line += $" · makes {recipe.Yield} a craft";
+            }
+
+            line += left == 0 ? " · you have all you need" : $" · {crafts} {(crafts == 1 ? "craft" : "crafts")} for the {left} still to get";
+            ImGui.TextColored(Theme.Muted, line);
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        Widgets.Eyebrow("One craft uses");
+        foreach (var (ingredient, amount) in recipe.Ingredients)
+        {
+            ImGui.TextColored(Theme.Text, $"{amount}× {ItemSources.Name(ingredient)}");
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        if (plugin.Plans.Left(item) > 0)
+        {
+            DrawMaterials([item], owned, $"Raw materials for {item.Name}", alwaysOpen: true);
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        if (ImGui.Button("Close"))
+        {
+            craftItem = null;
+            ImGui.CloseCurrentPopup();
+        }
     }
 
     private void DrawShoppingExport(DecorProject? project, ShoppingRun.RunPlan plan)
@@ -966,7 +1096,9 @@ internal sealed partial class MainWindow
         }
     }
 
-    private static readonly string[] DecorGroupNames = ["None", "Cheapest world", "Data centre", "Where to get it"];
+    // Category first (Renomaly approved estatekeeper/decorate-checklist-concept.png, 2026-12-16): the world and data-centre
+    // groupings went, because the Shopping Planner plans by world.
+    private static readonly string[] DecorGroupNames = ["Category", "Where to get it", "None"];
     private static readonly string[] DecorSortNames = ["Name", "Price", "Cost to finish"];
 
     /// <summary>Gets what's left to spend on an item: market price, else merchant price, times how many are still needed; null with no gil price.</summary>
@@ -975,29 +1107,25 @@ internal sealed partial class MainWindow
     /// <summary>Gets an item's group and the group's order (Renomaly approved decorate-group-concept.png, 2026-12-13).</summary>
     private (string Key, string Title, int Order) DecorGroup(WishlistItem item, int left, int groupBy)
     {
-        if (left == 0)
+        // Owned pieces stay in their category, last in it, so the list reads as a checklist.
+        if (left == 0 && groupBy != 0)
         {
             return ("done", "Done", 3);
         }
 
-        var market = item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } && plugin.Furniture.IsMarketable(item.ItemId);
         switch (groupBy)
         {
-            case 1 when market:
-                return ($"w:{item.PriceWorld}", item.PriceWorld!, 0);
-            case 2 when market:
-                var dc = plugin.Worlds.DataCenterOf(item.PriceWorld!);
-                return ($"d:{dc}", dc.Length > 0 ? dc : "Unknown data centre", 0);
+            case 0:
+                var category = plugin.Furniture.Find(item.ItemId)?.Category is { Length: > 0 } c ? c : item.Outdoor ? "Outdoor Furnishing" : "Furnishing";
+                // Dyes last among the open groups: they're bought once the furniture is in.
+                return ($"c:{category}", category, category == FurnitureCatalog.DyeCategory ? 1 : 0);
             case 1:
-            case 2:
-                return ("other", "Merchants and other sources", 2);
-            case 3:
                 if (item.ItemId != 0 && plugin.Sources.GilPrice(item.ItemId) is not null)
                 {
                     return ("merchant", "Merchants", 0);
                 }
 
-                if (market)
+                if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } && plugin.Furniture.IsMarketable(item.ItemId))
                 {
                     return ("market", "Market board", 0);
                 }
@@ -1023,7 +1151,7 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Muted, "Group by");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
-        var groupBy = Math.Clamp(config.DecorGroupBy, 0, DecorGroupNames.Length - 1);
+        var groupBy = Math.Clamp(config.DecorGrouping, 0, DecorGroupNames.Length - 1);
         using (var combo = ImRaii.Combo("##decor-group", DecorGroupNames[groupBy]))
         {
             if (combo)
@@ -1032,7 +1160,7 @@ internal sealed partial class MainWindow
                 {
                     if (ImGui.Selectable(DecorGroupNames[i], i == groupBy))
                     {
-                        groupBy = config.DecorGroupBy = i;
+                        groupBy = config.DecorGrouping = i;
                         plugin.SaveConfiguration();
                     }
                 }
@@ -1122,23 +1250,16 @@ internal sealed partial class MainWindow
                 if (group.Title.Length > 0)
                 {
                     ImGui.TableNextRow();
-                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg0, ImGui.GetColorU32(Theme.Surface2));
                     ImGui.TableNextColumn();
-                    ImGui.TextColored(Theme.Text, group.Title);
-                    var parts = new List<string>();
-                    if (groupBy == 1 && group.Rows[0].Group.Key.StartsWith("w:", StringComparison.Ordinal))
-                    {
-                        parts.Add(plugin.Worlds.DataCenterOf(group.Title));
-                    }
-
-                    parts.Add($"{group.Rows.Count} item{(group.Rows.Count == 1 ? string.Empty : "s")}");
+                    // A quiet uppercase header with the count, as in the approved checklist concept.
+                    ImGuiHelpers.ScaledDummy(2f);
+                    var parts = new List<string> { group.Title.ToUpperInvariant(), group.Rows.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) };
                     if (group.Total > 0)
                     {
-                        parts.Add($"{group.Total:N0} gil");
+                        parts.Add($"{Gil.Short(group.Total)} gil to finish");
                     }
 
-                    ImGui.SameLine(0, 0);
-                    ImGui.TextColored(Theme.Muted, " · " + string.Join(" · ", parts.Where(p => p.Length > 0)));
+                    ImGui.TextColored(Theme.Faint, string.Join(" · ", parts));
                 }
 
                 IEnumerable<(WishlistItem Item, int Left, long? Cost, (string Key, string Title, int Order) Group)> sorted = sortBy switch
@@ -1431,6 +1552,22 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(2f);
+        if (item.ItemId != 0 && plugin.Sources.Recipe(item.ItemId) is { } recipe)
+        {
+            // The Crafting view moved here (Renomaly approved estatekeeper/decorate-checklist-concept.png, 2026-12-16).
+            if (ImGui.MenuItem("Crafting details"))
+            {
+                craftItem = item.Id;
+            }
+
+            if (ImGui.MenuItem($"Materials for this item · {recipe.Ingredients.Count}"))
+            {
+                craftItem = item.Id;
+            }
+
+            ImGui.Separator();
+        }
+
         using (var move = ImRaii.Menu("Move to project"))
         {
             if (move)
@@ -1474,8 +1611,8 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // Folded by default to keep the page short (Renomaly approved shopping-card-concept.png, 2026-12-13); a
-        // project's Crafting view shows it open.
+        // Folded by default to keep the page short (Renomaly approved shopping-card-concept.png, 2026-12-13); an
+        // item's Crafting details show it open.
         var open = alwaysOpen || materialsOpen.Contains(title);
         if (alwaysOpen)
         {
@@ -1673,18 +1810,6 @@ internal sealed partial class MainWindow
         StockPlace.Bags => $"{stock.Label}'s inventory",
         _ => stock.Label,
     };
-
-    private void DrawAllMaterials(Dictionary<uint, int> owned)
-    {
-        var items = plugin.Store.Data.Wishlist;
-        if (CraftPlanFor(items, owned).Final.Count == 0)
-        {
-            Widgets.Hint("Nothing on your projects or wishlist still needs crafting.");
-            return;
-        }
-
-        DrawMaterials(items, owned, "Materials for every project");
-    }
 
     private static string DyeNote(int dyes) => dyes > 0 ? $", including {dyes} {(dyes == 1 ? "dye" : "dyes")}" : string.Empty;
 
