@@ -1,0 +1,25 @@
+<!--meta {"title": "Automatic shopping (beta) · EstateKeeper guides", "description": "EstateKeeper's optional automatic shopping beta for FFXIV furnishings: requirements, turning it on, spending limits, price tolerance, fallbacks, pausing, interrupted runs, reports, risks and limits.", "nav": "Guides", "group": "Decorating", "short": "Automatic shopping (beta)", "order": 9, "summary": "Requirements, safeguards, risks and limits"} -->
+<p><span class="pill beta">Beta</span> Automatic shopping lets a shopping run travel, walk to merchants and market boards, buy, and use your retainers for you. It's optional. Everything else in Decorate, including the Shopping Planner, map flags and the Export list, works without it.</p>
+<div class="callout warn"><b>Risks.</b> Third-party tools are against Square Enix's terms of service, and tools that act in the game (moving, travelling, buying) carry more risk than ones that only show information. Use automatic shopping at your own risk and stay at your keyboard while it runs.</div>
+<h2 id="requirements">Requirements</h2>
+<ul><li>The English game client.</li><li><b>Lifestream</b>, to travel between worlds and to merchants in housing districts.</li><li><b>vnavmesh</b>, to walk to each merchant. Without it, EstateKeeper teleports and flags the merchant for you to walk to.</li></ul>
+<p>Settings › Integrations shows which are installed.</p>
+<h2 id="enabling">Turning on the beta</h2>
+<p>It's off until you turn it on in Settings › Decorate › Automatic shopping. The first time, EstateKeeper shows what a run does and the risks, and you tick that you understand. Turn it off again at any time.</p>
+<h2 id="authorisation">Starting a run</h2>
+<p>From the Shopping Planner, click <b>Review shopping run</b>. The review shows the route, the most the run may spend and where it ends. Nothing is bought until you tick <b>I've checked the route and the spending limit</b> and start. If the plan changes after you tick, you're asked to check it again.</p>
+{{shot:shopping-run|The shopping run window at the start of a run, showing the current stop and the items up next||Shopping run (Beta)}}
+<h2 id="safeguards">Spending safeguards</h2>
+<ul><li>The run never spends more than the limit you confirmed, and never leaves you with less gil than the amount you choose to keep.</li><li>Each purchase is checked against your bags and gil, and saved as it happens.</li><li>The limit and what's spent include the 5% market tax. Teleport and travel fees are paid on top and aren't counted.</li></ul>
+<h2 id="tolerance">Price tolerance</h2>
+<p>Set how far over the planned price the run may go, for one listing and for the whole run (0 = only the planned prices). Listing prices are compared before tax.</p>
+<h2 id="fallback">When a planned listing is gone</h2>
+<p>Choose what another seller or world may charge for the same piece: <b>Keep the planned price ceiling</b>, <b>Allow a limited increase</b> (the default) or <b>Allow any price within the run's limit</b>. The increase counts from the price first planned, so several fallbacks can't raise it step by step. A world too busy to visit is skipped for an hour.</p>
+<h2 id="pausing">Pausing and stopping</h2>
+<p><b>Pause</b> finishes the purchase in progress, then waits where you are. <b>Stop</b> ends the run; everything bought so far stays bought. Combat or a duty stops the run. If your bags fill up, the run can hand purchases to your retainers and carry on, or stop, depending on your settings.</p>
+<h2 id="interrupted">Interrupted runs</h2>
+<p>If a run is cut off by a crash, a reload or a disconnect, EstateKeeper reports it the next time it starts. For any purchase it couldn't confirm, it asks whether the item is in your bags (Bought or Not bought), and a new run can't start until you answer. You can then continue the run: it buys only what was missed, at fresh prices, and shows how much of the first limit is left.</p>
+<h2 id="reports">Purchase reports</h2>
+<p>Every run keeps a report in the shopping run window: what was bought, where and for how much, and why anything wasn't. If something goes wrong, press <b>Copy details for a bug report</b> and paste it into #bug-reports. It leaves out character, retainer and list names.</p>
+<h2 id="limits">Known limitations</h2>
+<ul><li>English game client only.</li><li>Market boards are used in Limsa Lominsa.</li><li>Furnishings and their crafting materials only, normal quality only. Pieces sold for scrips, tokens or other currencies are listed for you to get by hand.</li><li>Prices come from Universalis, so a listing may be gone when the run arrives; it then tries the next cheapest world within your limits.</li><li>A beta can stop partway or leave pieces to buy by hand. The report says what and why.</li></ul>
