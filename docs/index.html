@@ -28,7 +28,7 @@
   "applicationCategory": "GameApplication",
   "applicationSubCategory": "Dalamud plugin",
   "operatingSystem": "Windows",
-  "description": "A Dalamud plugin for Final Fantasy XIV that manages housing ownership and the housing lottery: plot watchlist, live entry counts from PaissaDB, estimated win chances, lottery deadlines and reminders, lottery record per character with automatic entry and result recording, plot notes and photos, an Address Book of friends' houses, visitor alerts, and demolition reminders.",
+  "description": "A Dalamud plugin for Final Fantasy XIV that manages housing ownership and the housing lottery: plot watchlist, live entry counts from PaissaDB, estimated win chances, lottery deadlines and reminders, lottery record per character with automatic entry and result recording, plot notes and photos, an Address Book of friends' houses, visitor alerts, demolition reminders, and Decorate projects with a Shopping Planner and an opt-in automatic shopping beta.",
   "url": "https://renomaly.github.io/EstateKeeper/",
   "downloadUrl": "https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/pluginmaster.json",
   "codeRepository": "https://github.com/Renomaly/EstateKeeper",
@@ -193,7 +193,10 @@ h1 { font-size: 50px; }
 .chapter-head .num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; font-weight: 800; color: #141626; background: var(--c); margin-bottom: 14px; }
 .chapter-head h3 { font-size: 24px; margin: 0 0 8px; line-height: 1.25; }
 .chapter-head p { color: var(--muted); margin: 0; }
-.chapter.find { --c: #9aa4ff; } .chapter.win { --c: #f3c969; } .chapter.keep { --c: #3ddc97; } .chapter.visit { --c: #f29bc0; }
+.chapter.find { --c: #9aa4ff; } .chapter.win { --c: #f3c969; } .chapter.keep { --c: #3ddc97; } .chapter.visit { --c: #f29bc0; } .chapter.decorate { --c: #e3a6f0; }
+.risk { margin-top: 14px; padding: 14px 16px; border: 1px solid rgba(243,201,105,.35); background: rgba(243,201,105,.08); border-radius: 10px; }
+.item .tag { display: inline-block; vertical-align: middle; margin-left: 6px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #f3c969; background: rgba(243,201,105,.14); }
+.risk h4 { color: #f3c969; } .risk ul { margin: 6px 0 0 18px; padding: 0; font-size: 14px; color: #a9b0bf; }
 .items { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .item { background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 12px; padding: 16px 18px; }
 .item h4 { margin: 0 0 6px; font-size: 16px; }
@@ -293,7 +296,7 @@ h1 { font-size: 50px; }
         <div class="item"><h4>Lottery deadlines and reminders</h4><p>A countdown and full schedule of the 9-day lottery cycle, with alerts before entries and results close, and reminders for the claim deadline and refund window.</p></div>
         <div class="item"><h4>Lottery record per character</h4><p>Entries record themselves when the game confirms them, and losses and refunds are marked when you check the placard. Claims are tracked on every character. See your wins, losses, win rate and a breakdown per character.</p></div>
         <div class="item"><h4>Placard pop-up</h4><p>Open a For Sale placard and EstateKeeper shows the plot's entries and your chance, so you can watch the plot or record your entry in one click.</p></div>
-        <div class="item wide"><h4>Housing goals and budget</h4><p>Plan a housing goal with a gil budget read from your characters and retainers, a furnishing wishlist with market prices and relocation costs. The entry planner suggests which plot each of your characters should enter for the best chance that at least one wins.</p></div>
+        <div class="item wide"><h4>Housing goals and budget</h4><p>Plan a housing goal with a gil budget read from your characters and retainers, its decoration projects and relocation costs. The entry planner suggests which plot each of your characters should enter for the best chance that at least one wins.</p></div>
       </div>
     </div>
     <div class="chapter keep">
@@ -304,8 +307,19 @@ h1 { font-size: 50px; }
         <div class="item wide"><h4>Alerts with their own sounds</h4><p>Alerts arrive as cards in the corner of your choice, with buttons to open the plot, show it on the map, travel or remind you later. Each kind of alert has its own EstateKeeper sound, heard even with the game muted.</p></div>
       </div>
     </div>
+    <div class="chapter decorate">
+      <div class="chapter-head"><span class="num">4</span><h3>Decorate it</h3><p>Plan every room, see what you already own, and get the rest for the least gil.</p></div>
+      <div class="items">
+        <div class="item"><h4>Decoration projects</h4><p>Plan each room or house as a project, built by hand or imported from a Re:MakePlace layout with its dyes and paintings. EstateKeeper counts the pieces you already own in your bags, retainers, storerooms and houses.</p></div>
+        <div class="item"><h4>Furnishings checklist</h4><p>See how many of each piece a project needs, how many you own and how many are missing, and the cheapest way to get the rest: a merchant, the market board or crafting, with prices from your whole region on Universalis.</p></div>
+        <div class="item wide"><h4>Shopping Planner</h4><p>Compare Maximum Savings, Balanced and Fastest side by side, in worlds, data centre trips and gil. Follow the numbered stops with map flags, or copy the Export list and shop by hand.</p></div>
+        <div class="item wide"><h4>Automatic shopping <span class="tag">Beta</span></h4><p>A shopping run can travel, buy from merchants and market boards, and take pieces from or hand them to your retainers for you, with Lifestream and vnavmesh. It's off until you turn it on in Settings &gt; Decorate and accept a one-time warning. You confirm the most a run may spend, it keeps the gil you choose, and every purchase is saved as it happens, so an interrupted run can be checked and continued.</p>
+          <div class="risk"><h4>Risks and known limits</h4><p>Third-party tools are against Square Enix's terms of service, and tools that act in the game carry more risk than ones that only show information. Use it at your own risk and stay at your keyboard while it runs.</p>
+            <ul><li>English game client only.</li><li>Furnishings and their crafting materials, normal quality only. Pieces sold for scrips or tokens are listed for you to get by hand.</li><li>Prices come from what players upload to Universalis, so a listing can be gone when the run arrives. Travel fees aren't counted in the run's spending.</li><li>A beta can stop partway or leave pieces to buy by hand. The run's report says what and why.</li></ul></div></div>
+      </div>
+    </div>
     <div class="chapter visit">
-      <div class="chapter-head"><span class="num">4</span><h3>Visit friends and venues</h3><p>Keep the houses you go back to in one place, and get there in a click.</p></div>
+      <div class="chapter-head"><span class="num">5</span><h3>Visit friends and venues</h3><p>Keep the houses you go back to in one place, and get there in a click.</p></div>
       <div class="items">
         <div class="item"><h4>Address Book</h4><p>Save friends' houses and FC houses from the Friend List right-click menu, bookmark venues from their placard, and find your own FC house already listed. A floating button opens it from anywhere.</p></div>
         <div class="item"><h4>Map and travel</h4><p>Show any plot on the game map with a flag, or travel straight to a plot or a saved house with Lifestream. Click an address anywhere to copy it.</p></div>
@@ -335,7 +349,8 @@ h1 { font-size: 50px; }
       <ul>
         <li>Final Fantasy XIV on Windows</li>
         <li>XIVLauncher with Dalamud</li>
-        <li>Optional: Lifestream, to travel to plots</li>
+        <li>Optional: Lifestream, to travel to plots and for automatic shopping</li>
+        <li>Optional: vnavmesh, for automatic shopping</li>
         <li>Optional: PaissaHouse, to help keep entry counts up to date</li>
       </ul>
       <p class="note">To try new features before they reach everyone, turn on <strong>Get plugin testing builds</strong> in the same Experimental tab, then pick the testing version of EstateKeeper in the plugin installer.</p>
