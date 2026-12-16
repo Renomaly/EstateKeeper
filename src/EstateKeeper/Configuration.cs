@@ -320,8 +320,17 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the old grouping (0 none, 1 cheapest world, 2 data centre, 3 where to get it); kept so older builds still read it.</summary>
     public int DecorGroupBy { get; set; } = 1;
 
-    /// <summary>Gets or sets how a Decorate project's items are grouped: 0 category, 1 where to get it, 2 none.</summary>
+    /// <summary>Gets or sets how a Decorate project's items are grouped: 0 category, 1 status, 2 none.</summary>
     public int DecorGrouping { get; set; }
+
+    /// <summary>Gets or sets how the Furnishings checklist is sorted: 0 most missing, 1 name, 2 required.</summary>
+    public int DecorChecklistSort { get; set; }
+
+    /// <summary>Gets or sets the Furnishings checklist's optional columns, all off by default (see MainWindow.ChecklistColumn).</summary>
+    public int DecorColumns { get; set; }
+
+    /// <summary>Gets or sets whether the Shopping Planner's acquisition breakdown is open.</summary>
+    public bool ShoppingBreakdownOpen { get; set; } = true;
 
     /// <summary>Gets or sets how a Decorate project's items are sorted: 0 name, 1 price, 2 cost to finish.</summary>
     public int DecorSortBy { get; set; } = 2;

@@ -33,17 +33,36 @@ internal sealed partial class MainWindow
     private readonly Dictionary<(string Stop, uint Item), List<(Guid List, int Quantity)>> plannerStopTags = [];
 
     /// <summary>
-    /// The two views under a project's name, as underlined tabs. Crafting moved into each crafted item's ••• menu
-    /// (Renomaly approved estatekeeper/decorate-checklist-concept.png, 2026-12-16). Returns the one shown.
+    /// The two views under a project's name, as underlined tabs, with the shown view's main action at the right of
+    /// the tab row (Renomaly approved estatekeeper/decorate-split-concept.png, 2026-12-16). Returns the one shown.
     /// </summary>
-    private int DrawProjectViews()
+    private int DrawProjectViews(Action<float, float>? primary)
     {
         var config = plugin.Configuration;
         var view = Math.Clamp(config.DecorProjectView, 0, ProjectViews.Length - 1);
+        var start = ImGui.GetCursorScreenPos();
+        var right = start.X + ImGui.GetContentRegionAvail().X;
         if (Widgets.UnderlineTabs("project-views", ProjectViews, ref view))
         {
             config.DecorProjectView = view;
             plugin.SaveConfiguration();
+        }
+
+        var after = ImGui.GetCursorScreenPos();
+        if (primary is not null)
+        {
+            // On the tab row, against the right edge, clear of the tab labels.
+            var labels = ProjectViews.Sum(v => ImGui.CalcTextSize(v).X) + (60 * ImGuiHelpers.GlobalScale);
+            if (right - start.X > labels + (180 * ImGuiHelpers.GlobalScale))
+            {
+                primary(right, start.Y);
+                ImGui.SetCursorScreenPos(after);
+            }
+            else
+            {
+                ImGuiHelpers.ScaledDummy(1f);
+                primary(right, ImGui.GetCursorScreenPos().Y);
+            }
         }
 
         ImGuiHelpers.ScaledDummy(2f);
@@ -169,11 +188,14 @@ internal sealed partial class MainWindow
             }
         }
 
+        // Summary, breakdown, strategy, preferences, then the stops (Renomaly approved estatekeeper/decorate-split-concept.png
+        // with refinements, 2026-12-16): the stops stay the main thing to scroll.
         DrawShoppingFor(project, view);
-        DrawPlannerTiles(view);
-        ImGuiHelpers.ScaledDummy(2f);
-        ImGui.TextColored(Theme.Muted, "Strategy");
+        DrawPlannerSummary(project, view);
+        DrawAcquisitionBreakdown(project, view);
+        Widgets.Eyebrow("Strategy");
         DrawStrategyCards(project, view);
+        DrawStrategyTradeoffs(view);
         ImGuiHelpers.ScaledDummy(2f);
 
         // Shop in · Pay up to · Keep · More preferences.
@@ -270,16 +292,13 @@ internal sealed partial class MainWindow
 
         DrawRunPreferences(project, name, view);
 
-        // Prices on the left; Export and Review (or the running run) on the right.
+        // Prices on the left; Past runs and Export (or the run window) on the right. Review Shopping Run is in the header.
         DrawPricesLine(view, true);
-        var reviewLabel = run.Running ? "Stop" : "Review Shopping Run";
         var secondLabel = run.Running ? "Run window" : "Export list";
         var pastRuns = ShoppingHistory.For(plugin.Store.Data.ShoppingHistory, project?.Id);
         var pastLabel = $"Past runs · {pastRuns.Count}";
         var showPast = !run.Running && pastRuns.Count > 0;
-        // With automatic shopping (beta) off, the planner helps by hand; the review only leads to an automatic run.
-        var automatic = Features.AutomaticShopping;
-        var buttons = (automatic ? ImGui.CalcTextSize(reviewLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0) + ImGui.CalcTextSize(secondLabel).X + (style.FramePadding.X * 2)
+        var buttons = ImGui.CalcTextSize(secondLabel).X + (style.FramePadding.X * 2)
             + (showPast ? ImGui.CalcTextSize(pastLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0);
         Right(buttons);
 
@@ -288,12 +307,6 @@ internal sealed partial class MainWindow
             if (ImGui.Button(secondLabel))
             {
                 plugin.ShowShoppingWindow();
-            }
-
-            ImGui.SameLine();
-            if (ImGui.Button(reviewLabel))
-            {
-                run.Stop();
             }
         }
         else
@@ -320,25 +333,7 @@ internal sealed partial class MainWindow
             }
 
             DrawShoppingExport(project, plan);
-            if (automatic)
-            {
-                ImGui.SameLine();
-                using (ImRaii.Disabled(!buys || view.Planning))
-                {
-                    if (Widgets.PrimaryButton(reviewLabel))
-                    {
-                        plugin.ShowShoppingPlan();
-                    }
-                }
-
-                if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                {
-                    Widgets.Tooltip(view.Planning
-                        ? "Still working out the route."
-                        : "Shows what the run will buy and the most it may spend. Nothing is bought until you confirm there.");
-                }
-            }
-            else
+            if (!Features.AutomaticShopping)
             {
                 // Automatic shopping is an opt-in beta (Renomaly approved estatekeeper/shopping-beta-concept.png, 2026-12-16).
                 ImGui.TextColored(Theme.Faint, "Automatic shopping is off.");
@@ -620,77 +615,6 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(2f);
     }
 
-    private void DrawPlannerTiles(ShoppingPlanner.View view)
-    {
-        var plan = view.Run;
-        var scale = ImGuiHelpers.GlobalScale;
-        var spacing = 8 * scale;
-        var available = ImGui.GetContentRegionAvail().X;
-        var perRow = available < 620 * scale ? 2 : 4;
-        var width = (available - (spacing * (perRow - 1))) / perRow;
-        float lineHeight;
-        using (plugin.Fonts.Stat.Push())
-        {
-            lineHeight = ImGui.GetTextLineHeight();
-        }
-
-        var height = Widgets.CardHeightFor(lineHeight + ImGui.GetStyle().ItemSpacing.Y + ImGui.GetTextLineHeight());
-        var merchants = plan.Merchants.Stops.Select(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place)).Distinct().Count();
-        var centres = plan.Market.Select(m => m.DataCentre).Distinct(StringComparer.OrdinalIgnoreCase).Count();
-        var transfers = view.Route?.Transfers ?? 0;
-        var result = view.Comparison?.Of(view.Preferences.Strategy);
-        var where = new List<string>();
-        if (plan.Market.Count > 0)
-        {
-            where.Add($"{centres} data centre{(centres == 1 ? string.Empty : "s")}");
-            where.Add($"{transfers} transfer{(transfers == 1 ? string.Empty : "s")}");
-        }
-
-        if (merchants > 0 && plan.Market.Count == 0)
-        {
-            where.Add($"{merchants} merchant{(merchants == 1 ? string.Empty : "s")}");
-        }
-
-        var savings = result?.Savings is { } saved && result.SavingsItems > 0;
-        (string Figure, string Under, bool Quiet)[] tiles =
-        [
-            ($"{view.Pieces} piece{(view.Pieces == 1 ? string.Empty : "s")}", view.Lists.Count > 1 ? $"still to buy · {view.Lists.Count} {(view.Lists.Contains(null) ? "lists" : "projects")}" : $"still to buy · {view.Items} item{(view.Items == 1 ? string.Empty : "s")}", false),
-            (view.Planning ? "Planning" : $"{plan.Total:N0} gil", view.Planning ? "working out the route" : "estimated total, tax included", view.Planning),
-            (plan.Market.Count == 0 && merchants > 0 ? "No worlds" : $"{plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")}", where.Count > 0 ? string.Join(" · ", where) : "nowhere to go", false),
-            savings
-                ? ($"{result!.Savings:N0} gil", $"saved against {view.Home}", false)
-                : ("Not enough price data", view.Home.Length > 0 ? $"savings against {view.Home}" : "savings against your home world", true),
-        ];
-        for (var i = 0; i < tiles.Length; i++)
-        {
-            if (i % perRow != 0)
-            {
-                ImGui.SameLine(0, spacing);
-            }
-
-            var tile = tiles[i];
-            Widgets.Card($"##planner-tile-{i}", height, () =>
-            {
-                using (plugin.Fonts.Stat.Push())
-                {
-                    ImGui.TextColored(tile.Quiet ? Theme.Faint : Theme.Text, tile.Figure);
-                }
-
-                ImGui.TextColored(Theme.Muted, tile.Under);
-            }, Theme.Surface2, scroll: false, width: width);
-            if (i == 2 && merchants > 0 && ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip($"Plus {merchants} merchant{(merchants == 1 ? string.Empty : "s")} before the market boards.");
-            }
-
-            if (i == 3 && ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip((savings ? $"Counted on {result!.SavingsItems} of {view.Comparison!.Items} items. " : string.Empty)
-                    + "Savings only count items your home world has fresh, complete prices for and that both plans buy in full.");
-            }
-        }
-    }
-
     private void DrawStrategyCards(DecorProject? project, ShoppingPlanner.View view)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -784,7 +708,8 @@ internal sealed partial class MainWindow
         var style = ImGui.GetStyle();
         var run = plugin.Shopping;
         var first = plugin.Configuration.ShoppingCollectFromRetainers;
-        Widgets.Eyebrow(first ? "Your retainers · collected first" : "Your retainers · not collected by runs");
+        // "Retrieve before shopping": a run only collects them itself when automatic shopping is on and it's set to.
+        Widgets.Eyebrow(first && Features.AutomaticShopping ? "Retrieve before shopping · the run collects these first" : "Retrieve before shopping · use Collect now");
         const string Key = "collect:retainers";
         var open = plannerOpen.Contains(Key);
         var width = ImGui.GetContentRegionAvail().X;
@@ -1011,7 +936,7 @@ internal sealed partial class MainWindow
             {
                 var key = $"merchant:{merchant.Vendor.Name}:{merchant.Vendor.Place}";
                 var place = merchant.Vendor.Coords.Length > 0 ? $"{merchant.Vendor.Place} ({merchant.Vendor.Coords})" : merchant.Vendor.Place;
-                if (!StopHeader(key, merchant.Vendor.Name, $"{place} · {Count(merchant.Items.Count)}", merchant.Total, merchant.Vendor.Map != 0 ? merchant.Vendor : null))
+                if (!StopHeader(key, merchant.Vendor.Name, $"{place} · {Count(merchant.Items.Count)} · {Pieces(merchant.Items.Sum(i => i.Quantity))}", merchant.Total, merchant.Vendor.Map != 0 ? merchant.Vendor : null))
                 {
                     continue;
                 }
@@ -1070,7 +995,8 @@ internal sealed partial class MainWindow
                 var here = stop.World.Equals(view.Current, StringComparison.OrdinalIgnoreCase) ? "you are here · "
                     : stop.World.Equals(view.Home, StringComparison.OrdinalIgnoreCase) ? "your world · " : string.Empty;
                 var key = $"world:{stop.World}";
-                if (!StopHeader(key, stop.World, $"{here}{Count(stop.Items.Count)}", total))
+                var stale = view.OldPrices.Keys.Any(k => k.World.Equals(stop.World, StringComparison.OrdinalIgnoreCase)) ? " · some prices over a day old" : string.Empty;
+                if (!StopHeader(key, stop.World, $"{here}{Count(stop.Items.Count)} · {Pieces(stop.Items.Sum(i => i.Quantity))}{stale}", total))
                 {
                     continue;
                 }
@@ -1125,6 +1051,7 @@ internal sealed partial class MainWindow
         }
 
         static string Count(int items) => $"{items} item{(items == 1 ? string.Empty : "s")}";
+        static string Pieces(int pieces) => $"{pieces:N0} piece{(pieces == 1 ? string.Empty : "s")}";
     }
 
     private static void SetupStops()
