@@ -1846,6 +1846,8 @@ internal sealed unsafe partial class ShoppingRun
                 LifestreamTravel.Abort();
             }
 
+            // Remembered for an hour, so Retry remaining and Continue run plan around it too.
+            plugin.Planner.NoteCongested(stop.World);
             SkipWorld($"{stop.World} is congested and isn't letting visitors in right now.");
             return;
         }

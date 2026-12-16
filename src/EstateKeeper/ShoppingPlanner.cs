@@ -52,6 +52,30 @@ internal sealed class ShoppingPlanner
         }
     }
 
+    /// <summary>
+    /// Gets the worlds that refused a visit for congestion in the last hour (Renomaly, 2026-12-16): plans, retries
+    /// and continued runs leave them out until then. Kept while the plugin runs.
+    /// </summary>
+    internal CongestedWorlds Congested { get; } = new();
+
+    /// <summary>Notes that a world refused a visit for congestion, and plans again without it.</summary>
+    internal void NoteCongested(string world)
+    {
+        Congested.Note(world, DateTimeOffset.UtcNow);
+        Invalidate();
+    }
+
+    /// <summary>Lets plans use a world again that was left out as congested.</summary>
+    internal void TryAgain(string world)
+    {
+        Congested.Forget(world);
+        Invalidate();
+    }
+
+    // The worlds a plan leaves out: the player's own, and those found congested within the hour.
+    private HashSet<string> Avoided(ShoppingPreferences prefs) =>
+        prefs.ExcludedWorlds.Concat(Congested.Current(DateTimeOffset.UtcNow).Select(c => c.World)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Gets the preferences a project's runs use.</summary>
     public ShoppingPreferences For(DecorProject? project) => Defaults.With(OverridesOf(project));
 
@@ -415,6 +439,7 @@ internal sealed class ShoppingPlanner
         var needs = new List<RouteNeed>();
         var rules = RulesFor(project);
         var scopeWorlds = AllowedWorlds(prefs.Scope, home, current, region);
+        var avoided = Avoided(prefs);
         var skippedOld = new Dictionary<uint, SkippedPrice>();
         var oldPrices = new Dictionary<(string World, uint ItemId), DateTimeOffset>();
         var noListings = new List<string>();
@@ -446,7 +471,7 @@ internal sealed class ShoppingPlanner
             var homeFresh = rules.Of(market.UploadOf(home), time) is PriceFreshness.Fresh or PriceFreshness.Warning;
 
             // What was left out for its age though cheaper, and what is used though over a day old, for the stops' rows.
-            if (PriceAge.Skipped(market, rules, time, w => !prefs.ExcludedWorlds.Contains(w, StringComparer.OrdinalIgnoreCase) && (scopeWorlds is null || scopeWorlds.Contains(w))) is { } left)
+            if (PriceAge.Skipped(market, rules, time, w => !avoided.Contains(w) && (scopeWorlds is null || scopeWorlds.Contains(w))) is { } left)
             {
                 skippedOld[group.Key] = left;
             }
@@ -476,14 +501,14 @@ internal sealed class ShoppingPlanner
             HomeWorld = home,
             DataCentreOf = plugin.Worlds.DataCenterOf,
             AllowedWorlds = allowed,
-            ExcludedWorlds = prefs.ExcludedWorlds.ToHashSet(StringComparer.OrdinalIgnoreCase),
+            ExcludedWorlds = Avoided(prefs),
             WorldThreshold = prefs.WorldThreshold,
             TransferThreshold = prefs.TransferThreshold,
             MaxExcess = prefs.MaxExcess,
             ReturnHome = prefs.ReturnHome,
         };
 
-        var signature = Signature(project?.Id, prefs, current, home, needs) + listsKey;
+        var signature = Signature(project?.Id, prefs, current, home, needs) + listsKey + '|' + string.Join(',', Avoided(prefs).Order(StringComparer.OrdinalIgnoreCase));
         if (signature != plannedFor)
         {
             if (needs.Count == 0)

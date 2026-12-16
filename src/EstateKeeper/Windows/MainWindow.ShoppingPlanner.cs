@@ -1433,6 +1433,26 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(2f);
+
+        // Worlds a run found congested are left out for an hour (Renomaly, 2026-12-16): say so, and let her try sooner.
+        var congestedNow = DateTimeOffset.UtcNow;
+        foreach (var (world, at) in plugin.Planner.Congested.Current(congestedNow))
+        {
+            var ago = Math.Max(1, (int)(congestedNow - at).TotalMinutes);
+            var again = Math.Max(1, (int)Math.Ceiling((Core.Decorating.CongestedWorlds.Hold - (congestedNow - at)).TotalMinutes));
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
+            ImGui.TextUnformatted($"Not shopping on {world} · congested {ago} min ago · tried again in {again} min");
+            ImGui.PopStyleColor();
+            ImGui.SameLine();
+            using (ImRaii.Disabled(plugin.Shopping.Running))
+            {
+                if (ImGui.SmallButton($"Try now##congested-{world}"))
+                {
+                    plugin.Planner.TryAgain(world);
+                }
+            }
+        }
+
         if (plan.NotBuyable.Count > 0)
         {
             var count = plan.NotBuyable.Count;
