@@ -574,6 +574,51 @@ internal sealed partial class MainWindow
     /// The card grid. Columns follow the space: as many as fit at a minimum usable card width (set in font sizes,
     /// so it grows with the player's font), one in a narrow window, three or more in a wide one.
     /// </summary>
+    /// <summary>"Tags  ♥ Dream plot  ◎ Matches your goal …": the tags on the cards shown, in one line that wraps if needed.</summary>
+    private void DrawTagLegend(List<Opportunity> shown)
+    {
+        var tags = shown.Select(TagOf).OfType<PlotTag>().GroupBy(t => t.Kind).OrderBy(g => g.Key).Select(g => g.First()).ToList();
+        if (tags.Count == 0)
+        {
+            return;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.TextColored(Theme.Faint, "Tags");
+        foreach (var tag in tags)
+        {
+            var icon = TagIcon(tag.Kind).ToIconString();
+            float iconWidth;
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                iconWidth = ImGui.CalcTextSize(icon).X;
+            }
+
+            var needed = iconWidth + (5 * scale) + ImGui.CalcTextSize(tag.Text).X;
+            ImGui.SameLine(0, 16 * scale);
+            if (ImGui.GetContentRegionAvail().X < needed)
+            {
+                ImGui.NewLine();
+            }
+
+            ImGui.BeginGroup();
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                ImGui.TextColored(TagColour(tag), icon);
+            }
+
+            ImGui.SameLine(0, 5 * scale);
+            ImGui.TextColored(Theme.Muted, tag.Text);
+            ImGui.EndGroup();
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(tag.Description);
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+    }
+
     private void DrawOpportunityCards(string world, List<Opportunity> shown, DateTimeOffset? baseline, PlotSort sort, DateTimeOffset now)
     {
         var spacing = ImGui.GetStyle().ItemSpacing.X;
@@ -582,6 +627,7 @@ internal sealed partial class MainWindow
         var columns = Math.Clamp((int)((available + spacing) / (minimum + spacing)), 1, 4);
         var width = (available - (spacing * (columns - 1))) / columns;
         cardChanceScale = ChanceScaleFor(shown);
+        DrawTagLegend(shown);
         for (var i = 0; i < shown.Count; i += columns)
         {
             var row = shown.Skip(i).Take(columns).ToList();
@@ -675,14 +721,18 @@ internal sealed partial class MainWindow
                         iconWidth = ImGui.CalcTextSize(icon).X;
                     }
 
-                    Widgets.SameLineRight(iconWidth + (5 * ImGuiHelpers.GlobalScale) + ImGui.CalcTextSize(tag.Text).X);
+                    // Only the icon, so it never runs off the card; the legend above names it (Renomaly approved
+                    // estatekeeper/plot-tag-legend-concept.png, 2026-12-17).
+                    Widgets.SameLineRight(iconWidth);
                     using (ImRaii.PushFont(UiBuilder.IconFont))
                     {
                         ImGui.TextColored(TagColour(tag), icon);
                     }
 
-                    ImGui.SameLine(0, 5 * ImGuiHelpers.GlobalScale);
-                    ImGui.TextColored(TagColour(tag), tag.Text);
+                    if (ImGui.IsItemHovered())
+                    {
+                        Widgets.Tooltip($"{tag.Text}\n{tag.Description}");
+                    }
                 }
 
                 ImGuiHelpers.ScaledDummy(4f);
