@@ -1566,11 +1566,6 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(2f);
-        if (item.ItemId != 0 && plugin.Furniture.IsMarketable(item.ItemId) && ImGui.MenuItem("Open on Universalis"))
-        {
-            Dalamud.Utility.Util.OpenLink($"https://universalis.app/market/{item.ItemId}");
-        }
-
         if (item.ItemId != 0 && plugin.Sources.Recipe(item.ItemId) is { } recipe)
         {
             // The Crafting view moved here (Renomaly approved estatekeeper/decorate-checklist-concept.png, 2026-12-16).
