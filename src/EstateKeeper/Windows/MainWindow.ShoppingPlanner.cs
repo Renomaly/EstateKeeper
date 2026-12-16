@@ -750,9 +750,15 @@ internal sealed partial class MainWindow
         }
 
         const string Name = "Collect from retainers";
-        var retainers = all.Select(c => c.RetainerId).Distinct().Count();
-        var items = all.Select(c => c.ItemId).Distinct().Count();
-        var detail = $" · Limsa Lominsa · {retainers} retainer{(retainers == 1 ? string.Empty : "s")} · {items} item{(items == 1 ? string.Empty : "s")}";
+        // Counted as Furnishings counts "Requires Retrieval" (Renomaly, 2026-12-16): each item once, without items the
+        // list buys instead, and storeroom pieces (which this stop can't fetch) said apart.
+        var counted = all.Where(c => !view.BuyInstead.Contains(c.ItemId)).ToList();
+        var retainers = counted.Select(c => c.RetainerId).Distinct().Count();
+        var items = counted.Select(c => c.ItemId).Distinct().Count();
+        var toRetrieve = ProjectBreakdown.Of(RunLines(project, view).Select(l => (l.Line, false))).ToRetrieve.Items;
+        var storeroom = Math.Max(0, toRetrieve - items);
+        var detail = $" · Limsa Lominsa · {retainers} retainer{(retainers == 1 ? string.Empty : "s")} · {items} item{(items == 1 ? string.Empty : "s")}"
+            + (storeroom > 0 ? $" · {storeroom} more in a storeroom" : string.Empty);
         var text = new Vector2(min.X + (28 * scale), min.Y + ((height - ImGui.GetTextLineHeight()) / 2));
         var white = ImGui.GetColorU32(Theme.Text);
         draw.AddText(text, white, Name);
