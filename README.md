@@ -77,6 +77,28 @@ Join the [Renomaly Plugins Discord](https://discord.gg/eW2m95krF) to ask questio
 - Entry strategy: which plot each character should enter for the best chance at least one wins, within your deposit budget, with ownership-limit warnings per service account and world.
 - Relocation planner: cost after the refund, and furnishings that won't come along.
 
+### Decorate
+- Decoration projects (one per room or house), imported from Re:MakePlace or built by hand, with what you already own counted from your bags, retainers, storerooms and houses.
+- For every piece: buy it from a merchant, the market board or craft it, with "Cheapest in" prices across your whole region from Universalis, kept current by its live feed while a project is open.
+- Shopping Planner: three strategies (Maximum Savings, Balanced, Fastest) compared side by side, the stops by data centre and world, map flags for each merchant and an Export list to shop by hand.
+
+### Automatic shopping (beta)
+- Off until you turn it on in Settings > Decorate. The first time, EstateKeeper shows what a run does and the risks, and you tick that you understand.
+- A run travels (with [Lifestream](https://github.com/NightmareXIV/Lifestream)), walks (with [vnavmesh](https://github.com/awgil/ffxiv_navmesh)), buys from merchants and market boards, and can take pieces from or hand them to your retainers.
+- Safeguards: you confirm the most it may spend before it starts, it never goes over that or below the gil you keep, each purchase is checked against your bags and gil, and every purchase is saved as it happens. A run cut off by a crash, a reload or a disconnect is reported at the next start, with any purchase it couldn't confirm for you to settle, and can be continued.
+- Stop or Pause at any time. Combat or a duty stops the run.
+- If a run goes wrong, open its report in the shopping run window and press **Copy details for a bug report**, then paste it into #bug-reports.
+
+**Risks.** Third-party tools are against Square Enix's terms of service, and tools that act in the game (moving, travelling, buying) carry more risk than ones that only show information. Use automatic shopping at your own risk and stay at your keyboard while it runs.
+
+**Known limitations.**
+- English game client only.
+- Needs Lifestream for travel and vnavmesh for walking. Market boards are used in Limsa Lominsa.
+- Furnishings and their crafting materials only, normal quality only. Pieces sold for scrips, tokens or other currencies are listed for you to get by hand.
+- Prices come from what players upload to Universalis, so a listing may be gone when the run gets there; it then tries the next cheapest world within your limits. Teleport and travel fees aren't counted in the run's spending.
+- A world that is too busy for a world or data centre visit is skipped for an hour.
+- A beta can stop partway or leave pieces to buy by hand; the report says what and why.
+
 ### Settings and privacy
 - Notifications in two tabs, Lottery and Property Management, sent by chat, EstateKeeper's own sounds (heard even with the game muted) or its own pop-up cards (with the plot, its chance and quick buttons); missed alerts are shown at next login.
 - Privacy page listing what EstateKeeper stores, reads, ships and fetches. Recommended plugins with install buttons.

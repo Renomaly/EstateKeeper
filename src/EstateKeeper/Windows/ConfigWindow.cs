@@ -250,6 +250,7 @@ internal sealed partial class ConfigWindow : Window
         var home = Plugin.PlayerState.IsLoaded ? plugin.Store.Characters.Find(Plugin.PlayerState.ContentId)?.HomeWorldName ?? string.Empty : string.Empty;
         var region = home.Length > 0 ? plugin.Worlds.RegionOf(home) ?? string.Empty : string.Empty;
 
+        DrawAutomaticShopping();
         Widgets.UnderlineTabs("decorate-tabs", ["Buying", "Travel", "Retainers", "Owned and prices"], ref decorateTab);
         if (decorateTab == 0)
         {
@@ -764,6 +765,60 @@ internal sealed partial class ConfigWindow : Window
     }
 
     /// <summary>A one-line setting: label with its explanation on hover, switch on the right.</summary>
+    /// <summary>Opens Settings on the Decorate page, from "Turn it on in Settings".</summary>
+    internal void OpenDecorate()
+    {
+        section = Array.IndexOf(Sections, "Decorate");
+        IsOpen = true;
+        BringToFront();
+    }
+
+    /// <summary>
+    /// The automatic shopping (beta) switch above the Decorate tabs, and the one-time warning that turning it on the
+    /// first time shows (Renomaly, 2026-12-16: opt-in beta, off by default, acknowledged once).
+    /// </summary>
+    private void DrawAutomaticShopping()
+    {
+        var on = Features.AutomaticShopping;
+        var changed = CompactSetting(
+            "Automatic shopping",
+            "Lets a shopping run travel, walk to merchants and market boards, buy and use your retainers for you. A beta: off until you turn it on. The Shopping Planner, map flags and Export list work either way.",
+            on,
+            value =>
+            {
+                if (!value)
+                {
+                    Config.AutomaticShoppingOn = false;
+                }
+                else if (Config.AutomaticShoppingAcknowledgedAt is not null)
+                {
+                    Config.AutomaticShoppingOn = true;
+                }
+                else
+                {
+                    plugin.ShowShoppingBeta(fromSwitch: true);
+                }
+            },
+            () =>
+            {
+                Widgets.Pill("BETA", Theme.Caution);
+                ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Faint, "buys, travels and uses retainers for you");
+            });
+        if (changed && Config.AutomaticShoppingOn != on)
+        {
+            plugin.SaveConfiguration();
+            Plugin.Log.Information($"[shopping] automatic shopping (beta) turned {(Config.AutomaticShoppingOn ? "on" : "off")}");
+        }
+
+        if (!on)
+        {
+            ImGui.TextColored(Theme.Faint, "Off: the Shopping Planner, map flags and Export list still work; you buy by hand.");
+        }
+
+    }
+
     private static bool CompactSetting(string label, string help, bool value, Action<bool> set, Action? extra = null, string? note = null)
     {
         // Kept clear of the scrollbar, so every switch on the page lines up in one column. A short grey note can sit

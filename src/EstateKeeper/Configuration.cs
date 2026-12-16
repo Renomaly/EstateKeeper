@@ -290,6 +290,18 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets how many values the shop buy callback sends, 3 or 4 (experimental, `/estate shopcheck args`).</summary>
     public int ShopCallbackArgs { get; set; } = 4;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether automatic shopping (beta) is switched on in Settings › Decorate. Off for
+    /// everyone until they turn it on (Renomaly, 2026-12-16); it only counts once <see cref="AutomaticShoppingAcknowledgedAt"/> is set.
+    /// </summary>
+    public bool AutomaticShoppingOn { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the automatic shopping (beta) warning has opened by itself once, after the update or a fresh install.</summary>
+    public bool AutomaticShoppingIntroduced { get; set; }
+
+    /// <summary>Gets or sets when the player accepted the one-time automatic shopping warning, or null if they never have.</summary>
+    public DateTimeOffset? AutomaticShoppingAcknowledgedAt { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the shopping run returns to the home world when done.</summary>
     public bool ShoppingReturnHome { get; set; } = true;
 

@@ -70,7 +70,8 @@ internal sealed class ShoppingWindow : Window
         var run = plugin.Shopping;
         var name = !run.Running && !ShowPlan && Viewing is { } viewing ? viewing.ProjectName
             : !run.Running && PlanShown(run) && plugin.ShoppingPreview is { } preview ? preview.ProjectName : run.ProjectName;
-        WindowName = (name.Length > 0 ? $"EstateKeeper · Shopping run · {name}" : "EstateKeeper · Shopping run") + "###estatekeeper-shopping";
+        // Automatic shopping is a beta (Renomaly, 2026-12-16): the window says so in its title.
+        WindowName = (name.Length > 0 ? $"EstateKeeper · Shopping run (Beta) · {name}" : "EstateKeeper · Shopping run (Beta)") + "###estatekeeper-shopping";
         style = Theme.Push();
     }
 
@@ -833,8 +834,8 @@ internal sealed class ShoppingWindow : Window
             var canRetry = projectExists && missing.Any(m => m.ItemId != 0);
             if (record.CutOff || !Features.AutomaticShopping)
             {
-                // An interrupted run is carried on with "Continue run" at the top. Stable builds have neither:
-                // retrying is an automatic run (testing only).
+                // An interrupted run is carried on with "Continue run" at the top. With automatic shopping (beta) off
+                // there is neither: retrying is an automatic run.
                 ImGui.Dummy(new Vector2(retryWidth, rowHigh));
             }
             else
@@ -938,6 +939,54 @@ internal sealed class ShoppingWindow : Window
         {
             ImGui.TextColored(Theme.Muted, $"{record.HandedToRetainers} of these pieces {(record.HandedToRetainers == 1 ? "is" : "are")} with your retainers.");
         }
+
+        // Automatic shopping is a beta: a report anyone can paste into #bug-reports (Renomaly, 2026-12-16).
+        ImGuiHelpers.ScaledDummy(6f);
+        if (ImGui.SmallButton("Copy details for a bug report"))
+        {
+            ImGui.SetClipboardText(BugReport(record));
+            copiedAt = Environment.TickCount64;
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("Copies what this run did and why it stopped, with your shopping settings and EstateKeeper's version, to paste into #bug-reports on the EstateKeeper Discord. Character, retainer and list names are left out.");
+        }
+
+        if (Environment.TickCount64 - copiedAt < 3_000)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Muted, "Copied");
+        }
+    }
+
+    private long copiedAt;
+
+    private string BugReport(Core.Decorating.ShoppingRunRecord record)
+    {
+        var config = plugin.Configuration;
+        string[] strategies = ["Maximum Savings", "Balanced", "Fastest"];
+        string[] fallbacks = ["keep planned ceiling", "limited increase", "any price within limit"];
+        var context = new Core.Decorating.RunBugContext(
+            typeof(ShoppingWindow).Assembly.GetName().Version?.ToString() ?? "unknown",
+            Features.TestingBuild,
+            Features.AutomaticShopping,
+            LifestreamTravel.IsAvailable,
+            NavmeshWalker.IsAvailable,
+            [
+                ("pay up to", $"{config.ShoppingPriceCap}%"),
+                ("listing gone", config.ShoppingFallbackRule == 1 ? $"{fallbacks[1]} {config.ShoppingFallbackPercent}%" : fallbacks[Math.Clamp(config.ShoppingFallbackRule, 0, 2)]),
+                ("price age", $"{config.PriceHistoricalHours:0} h"),
+                ("keep", $"{config.ShoppingMinGil:N0} gil"),
+                ("extra pieces", config.ShoppingMaxExcess.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                ("strategy", strategies[Math.Clamp(config.ShoppingStrategy, 0, 2)]),
+                ("return home", config.ShoppingReturnHome ? "on" : "off"),
+                ("retainers first", config.ShoppingCollectFromRetainers ? "on" : "off"),
+                ("hand to retainers", config.ShoppingUseRetainers ? "on" : "off"),
+                ("excluded worlds", config.ShoppingExcludedWorlds.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            ],
+            plugin.Shopping.LastFailure);
+        return Core.Decorating.RunBugReport.Build(record, context);
     }
 
     /// <summary>
@@ -1408,7 +1457,7 @@ internal sealed class ShoppingWindow : Window
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip(!Features.AutomaticShopping ? Core.Decorating.ShoppingAutomation.TestingOnly
+            Widgets.Tooltip(!Features.AutomaticShopping ? Core.Decorating.ShoppingAutomation.Off
                 : gil is null ? "Log in with your character first."
                 : refused is not null ? refused
                 : auth.CarriedTooLittle ? "The first run's remaining limit doesn't cover these pieces. Tick the box that raises it, or leave items out."

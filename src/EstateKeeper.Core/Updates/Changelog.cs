@@ -15,6 +15,20 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(13, new DateOnly(2026, 12, 17), "Decorate and automatic shopping (beta)",
+        [
+            "Decorate: plan each room or house as a project. Import a Re:MakePlace layout (dyes and paintings included) or add pieces yourself, and EstateKeeper counts what you already own in your bags, retainers, storerooms and houses.",
+            "Every piece shows the cheapest way to get it: a merchant, the market board or crafting. \"Cheapest in\" checks prices across your whole region on Universalis, and they stay current while a project is open.",
+            "Shopping Planner: compare Maximum Savings, Balanced and Fastest side by side, see every stop by data centre and world, and shop by hand with map flags and the Export list.",
+            "Automatic shopping (beta): a run can travel, buy from merchants and market boards, and use your retainers for you. It's off until you turn it on in Settings > Decorate and accept a one-time warning about the risks. It needs Lifestream and vnavmesh.",
+            "Every run has a spending limit you confirm, keeps the gil you choose, saves each purchase as it happens, and can be paused, stopped, continued after an interruption or retried. Past runs keep their reports, and \"Copy details for a bug report\" helps us fix problems.",
+            "A new look: underlined tabs everywhere, one-line settings rows with short notes, and a small EstateKeeper logo in the title bar.",
+            "The Lottery tab has a timer strip, a compact record card, this cycle's entries and a table of earlier cycles.",
+            "The Overview's countdown follows your situation, and its cards are tighter, with goal pace and a one-line best opportunity.",
+            "Plots: This cycle counts plots the way xiv-housing.com does during results, and the Size filter takes several sizes.",
+            "Your data is safer: switching between stable and testing versions keeps everything, each new version backs up your files first, and a damaged settings file no longer stops EstateKeeper from loading.",
+            "Dates and times follow a time zone change made while the game is running, and number boxes show thousands separators.",
+        ]),
         new(12, new DateOnly(2026, 12, 12), "Notes, photos, Address Book and sounds",
         [
             "Plot notes: give each watched plot a rating, a note, a viewing checklist and the date you last visited it. Edit the checklist to suit you, start from a set (Decorating, Free Company, Venue) and mark must-haves. The Watchlist shows each plot's checklist as a score with dots, and Compare puts the checklists side by side.",

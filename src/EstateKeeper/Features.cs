@@ -3,24 +3,31 @@ using EstateKeeper.Core.Decorating;
 namespace EstateKeeper;
 
 /// <summary>
-/// Features that can ship in testing builds only, until they have been tried in game. Stable builds are made without
-/// TESTING_FEATURES. Visitor alerts were tried in game and ship everywhere from Release 12.
+/// Features that differ between builds or need the player's opt-in. Testing builds are made with TESTING_FEATURES, which
+/// is kept for features that must wait for an in-game test. Visitor alerts were tried in game and ship everywhere from
+/// Release 12. Automatic shopping ships in every build from Release 13 as an opt-in beta (Renomaly, 2026-12-16).
 /// </summary>
 internal static class Features
 {
     /// <summary>Gets a value indicating whether visitor alerts are in this build.</summary>
     public static bool VisitorAlerts => true;
 
-    /// <summary>
-    /// Gets a value indicating whether this build may shop automatically: buy, travel for shopping and use retainers
-    /// (Renomaly, 2026-12-16: testing only until checked in game). Stable keeps the planner and manual help.
-    /// </summary>
+    /// <summary>Gets a value indicating whether this is a testing build, for bug reports.</summary>
 #if TESTING_FEATURES
-    public static bool AutomaticShopping => true;
+    public static bool TestingBuild => true;
 #else
-    public static bool AutomaticShopping => false;
+    public static bool TestingBuild => false;
 #endif
 
+    /// <summary>Gets or sets the player's settings, which hold the automatic shopping opt-in. Set when the plugin loads.</summary>
+    public static Configuration? Settings { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the shopping run may act in the game: buy, travel for shopping and use retainers.
+    /// Off until the player turns the beta on in Settings › Decorate and accepts its one-time warning.
+    /// </summary>
+    public static bool AutomaticShopping => Settings is { } s && ShoppingAutomation.IsOn(s.AutomaticShoppingOn, s.AutomaticShoppingAcknowledgedAt);
+
     /// <summary>Gets the check every automated shopping action goes through.</summary>
-    public static ShoppingAutomation Shopping { get; } = new(AutomaticShopping);
+    public static ShoppingAutomation Shopping { get; } = new(() => AutomaticShopping);
 }

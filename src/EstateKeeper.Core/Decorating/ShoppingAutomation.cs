@@ -38,27 +38,44 @@ public enum AutomatedAction
 }
 
 /// <summary>
-/// Keeps automatic shopping (purchasing, shopping travel and retainer handling) in testing builds until it has been
-/// checked in game (Renomaly, 2026-12-16). Stable builds keep the planning side: decoration projects, Re:MakePlace
-/// import, furnishing inventory, acquisition recommendations, the Shopping Planner, strategies and manual help (map
-/// flags, Export list). Every place that would act in the game asks <see cref="Refuse"/> first, so a command, a retry
-/// or a continuation can't get round a hidden button.
+/// Automatic shopping (purchasing, shopping travel and retainer handling) is an opt-in beta in every build (Renomaly,
+/// 2026-12-16): off until the player turns it on in Settings › Decorate and accepts a one-time warning. The planning side
+/// (decoration projects, Re:MakePlace import, furnishing inventory, acquisition recommendations, the Shopping Planner,
+/// strategies and manual help) is always there. Every place that would act in the game asks <see cref="Refuse"/> first,
+/// so a command, a retry or a continuation can't get round a hidden button, and a run under way stops at its next step
+/// once the beta is turned off (<see cref="MustStop"/>).
 /// </summary>
-/// <param name="enabled">Whether this build may shop automatically (testing builds only).</param>
-public sealed class ShoppingAutomation(bool enabled)
+/// <param name="enabled">Reads whether the player has the beta switched on and has accepted the warning.</param>
+public sealed class ShoppingAutomation(Func<bool> enabled)
 {
-    /// <summary>What a stable build tells the player when something asks it to shop automatically.</summary>
-    public const string TestingOnly = "Automatic shopping is only in EstateKeeper testing builds until it has been checked in game. The Shopping Planner, map flags and Export list still work.";
+    /// <summary>What the player is told when something asks for automatic shopping while the beta is off.</summary>
+    public const string Off = "Automatic shopping (beta) is off. Turn it on in Settings > Decorate, or buy these yourself with the map flags and Export list.";
 
-    /// <summary>Gets a value indicating whether this build may shop automatically.</summary>
-    public bool Enabled { get; } = enabled;
+    /// <summary>Why a run under way stopped when the beta was turned off.</summary>
+    public const string TurnedOff = "automatic shopping was turned off in Settings. Everything bought so far is in the report.";
 
-    /// <summary>Gets why an action must not run in this build, or null when it may.</summary>
+    /// <summary>Initializes a new instance of the <see cref="ShoppingAutomation"/> class with a fixed answer.</summary>
+    /// <param name="enabled">Whether automatic shopping may run.</param>
+    public ShoppingAutomation(bool enabled)
+        : this(() => enabled)
+    {
+    }
+
+    /// <summary>Gets a value indicating whether automatic shopping may run now.</summary>
+    public bool Enabled => enabled();
+
+    /// <summary>Gets whether the beta counts as on: switched on, and the warning accepted.</summary>
+    /// <param name="switchedOn">The Settings switch.</param>
+    /// <param name="acknowledgedAt">When the player accepted the one-time warning, or null.</param>
+    /// <returns>True when automatic shopping may run.</returns>
+    public static bool IsOn(bool switchedOn, DateTimeOffset? acknowledgedAt) => switchedOn && acknowledgedAt is not null;
+
+    /// <summary>Gets why an action must not run now, or null when it may.</summary>
     /// <param name="action">What would happen in the game.</param>
     /// <returns>The reason to show the player, or null.</returns>
-    public string? Refuse(AutomatedAction action) => Enabled ? null : TestingOnly;
+    public string? Refuse(AutomatedAction action) => Enabled ? null : Off;
 
-    /// <summary>Gets whether a run that is under way may carry on; a build without automation ends it at once.</summary>
+    /// <summary>Gets whether a run under way must stop now because the beta is off.</summary>
     /// <param name="running">Whether a run is under way.</param>
     /// <returns>True when the run must be stopped now.</returns>
     public bool MustStop(bool running) => running && !Enabled;

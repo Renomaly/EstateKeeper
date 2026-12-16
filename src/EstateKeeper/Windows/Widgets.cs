@@ -27,6 +27,24 @@ internal static class Widgets
         ImGui.Dummy(size);
     }
 
+    /// <summary>Draws text that acts as a link: accent coloured, underlined on hover. Returns true when clicked.</summary>
+    public static bool LinkText(string text)
+    {
+        var pos = ImGui.GetCursorScreenPos();
+        var size = ImGui.CalcTextSize(text);
+        var clicked = ImGui.InvisibleButton($"##link-{text}", size);
+        var hovered = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddText(pos, U32(hovered ? Theme.AccentHover : Theme.Accent), text);
+        if (hovered)
+        {
+            draw.AddLine(pos + new Vector2(0, size.Y), pos + size, U32(Theme.AccentHover));
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        return clicked;
+    }
+
     /// <summary>Draws a status label with the same size and rounding as a button, text centred.</summary>
     public static void Tag(string text, Vector4 color, Vector2 size)
     {
