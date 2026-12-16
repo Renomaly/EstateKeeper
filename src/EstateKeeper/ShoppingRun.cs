@@ -140,8 +140,8 @@ internal sealed unsafe partial class ShoppingRun
     public bool Running => step != Step.Idle;
 
     /// <summary>
-    /// Checks an action that would act in the game against this build (automatic shopping is testing-only until it
-    /// has been checked in game, Renomaly 2026-12-16). Refused: a run under way stops, otherwise the player is told.
+    /// Checks an action that would act in the game against the automatic shopping (beta) opt-in (Renomaly, 2026-12-16:
+    /// off until turned on and the warning accepted). Refused: a run under way stops, otherwise the player is told.
     /// Every step that buys, travels, walks, talks or uses retainers asks first, so nothing gets round a hidden button.
     /// </summary>
     private bool Refused(AutomatedAction action)
@@ -151,7 +151,7 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        Plugin.Log.Warning($"{Tag} {action} refused: this build has no automatic shopping");
+        Plugin.Log.Warning($"{Tag} {action} refused: automatic shopping (beta) is off");
         if (Running)
         {
             Stop(why);
@@ -829,15 +829,82 @@ internal sealed unsafe partial class ShoppingRun
 
     private long loggedOutIdleSince;
 
-    /// <summary>Moves the run on. Called every frame; works a few times a second.</summary>
+    /// <summary>
+    /// Moves the run on. Called every frame; works a few times a second. Nothing that goes wrong in here may leave the
+    /// character walking or travelling with no run in charge: an unexpected error stops the run and keeps its purchases.
+    /// </summary>
     public void Tick()
+    {
+        try
+        {
+            TickRun();
+        }
+        catch (Exception ex)
+        {
+            FailSafely(ex);
+        }
+    }
+
+    /// <summary>Gets the last unexpected error, as its type and where it happened (no message: it can hold paths), for bug reports.</summary>
+    public string? LastFailure { get; private set; }
+
+    private long failureLoggedAt;
+
+    // An error outside the steps' own catch (Renomaly, 2026-12-16: unexpected failures must stop safely and keep the
+    // records). Stop writes the report and closes the ledger; if even that fails, the run is cut off like an unload, so
+    // the ledger stays open and the next start reports it as interrupted with every purchase in it.
+    private void FailSafely(Exception ex)
+    {
+        LastFailure = Describe(ex);
+        if (Environment.TickCount64 - failureLoggedAt > 60_000 || Running)
+        {
+            failureLoggedAt = Environment.TickCount64;
+            Plugin.Log.Error(ex, $"{Tag} unexpected error");
+        }
+
+        if (!Running)
+        {
+            return;
+        }
+
+        try
+        {
+            Stop($"something unexpected went wrong ({ex.GetType().Name}). Everything bought so far is in the report; \"Copy details for a bug report\" in the run window helps us fix it.");
+        }
+        catch (Exception inner)
+        {
+            Plugin.Log.Error(inner, $"{Tag} couldn't stop cleanly; cutting the run off");
+            try
+            {
+                Unload($"an unexpected error ({ex.GetType().Name})");
+            }
+            catch (Exception last)
+            {
+                Plugin.Log.Error(last, $"{Tag} couldn't cut the run off either");
+                step = Step.Idle;
+            }
+        }
+    }
+
+    /// <summary>An exception's type and the frames in EstateKeeper's own code, without its message.</summary>
+    internal static string Describe(Exception ex)
+    {
+        var frames = new System.Diagnostics.StackTrace(ex, false).GetFrames()
+            .Select(f => f.GetMethod())
+            .Where(m => m?.DeclaringType?.Namespace?.StartsWith("EstateKeeper", StringComparison.Ordinal) == true)
+            .Select(m => $"{m!.DeclaringType!.Name}.{m.Name}")
+            .Take(6);
+        return $"{ex.GetType().FullName} at {string.Join(" < ", frames)}";
+    }
+
+    private void TickRun()
     {
         RecoverLedger();
 
-        // A run can't be under way in a build without automatic shopping; if one is, it ends before any step runs.
+        // The beta was turned off (or never accepted) while a run is under way: it ends before any more steps run.
         if (Features.Shopping.MustStop(Running))
         {
-            Stop(ShoppingAutomation.TestingOnly);
+            Stop(ShoppingAutomation.TurnedOff);
             return;
         }
 
@@ -972,7 +1039,8 @@ internal sealed unsafe partial class ShoppingRun
         catch (Exception ex)
         {
             Plugin.Log.Error(ex, $"{Tag} failed");
-            Stop("something went wrong. /xllog has the details.");
+            LastFailure = Describe(ex);
+            Stop($"something unexpected went wrong ({ex.GetType().Name}). Everything bought so far is in the report; \"Copy details for a bug report\" in the run window helps us fix it.");
         }
     }
 

@@ -82,6 +82,13 @@ internal sealed class PriceService : IDisposable
                 {
                     error = $"Universalis could not be reached ({ex.GetType().Name})";
                 }
+                catch (Exception ex)
+                {
+                    // Anything else must still end the fetch, or "Cheapest in" stays busy until a reload (release audit, 2026-12-16).
+                    Plugin.Log.Warning(ex, "[prices] fetch failed");
+                    error = $"Prices couldn't be read ({ex.GetType().Name}). Try again; details are in /xllog.";
+                    break;
+                }
             }
 
             await Plugin.Framework.RunOnFrameworkThread(() => ApplyWorld(found, names, error, world, region)).ConfigureAwait(false);
@@ -119,6 +126,13 @@ internal sealed class PriceService : IDisposable
                 catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
                 {
                     error = $"Universalis could not be reached ({ex.GetType().Name})";
+                }
+                catch (Exception ex)
+                {
+                    // Anything else must still end the fetch, or "Cheapest in" stays busy until a reload (release audit, 2026-12-16).
+                    Plugin.Log.Warning(ex, "[prices] fetch failed");
+                    error = $"Prices couldn't be read ({ex.GetType().Name}). Try again; details are in /xllog.";
+                    break;
                 }
             }
 

@@ -303,8 +303,7 @@ internal sealed partial class MainWindow
         var pastRuns = ShoppingHistory.For(plugin.Store.Data.ShoppingHistory, project?.Id);
         var pastLabel = $"Past runs · {pastRuns.Count}";
         var showPast = !run.Running && pastRuns.Count > 0;
-        // Stable builds plan and help by hand; the review only leads to an automatic run (testing only, Renomaly
-        // 2026-12-16).
+        // With automatic shopping (beta) off, the planner helps by hand; the review only leads to an automatic run.
         var automatic = Features.AutomaticShopping;
         var buttons = (automatic ? ImGui.CalcTextSize(reviewLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0) + ImGui.CalcTextSize(secondLabel).X + (style.FramePadding.X * 2)
             + (showPast ? ImGui.CalcTextSize(pastLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0);
@@ -367,7 +366,16 @@ internal sealed partial class MainWindow
             }
             else
             {
-                ImGui.TextColored(Theme.Faint, "Follow the stops below: the flag marks each merchant on your map. Automatic shopping runs are in testing versions only.");
+                // Automatic shopping is an opt-in beta (Renomaly approved estatekeeper/shopping-beta-concept.png, 2026-12-16).
+                ImGui.TextColored(Theme.Faint, "Automatic shopping is off.");
+                ImGui.SameLine(0, 4 * scale);
+                if (Widgets.LinkText("Turn it on in Settings"))
+                {
+                    plugin.OpenDecorateSettings();
+                }
+
+                ImGui.SameLine(0, 4 * scale);
+                ImGui.TextColored(Theme.Faint, "(beta), or buy these yourself: the flag marks each merchant on your map.");
             }
         }
 
@@ -870,7 +878,7 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             var pieces = ticked.Sum(c => c.Quantity);
-            Widgets.Tooltip(!Features.AutomaticShopping ? "Collecting from retainers automatically is in testing versions only. Take these pieces at a summoning bell."
+            Widgets.Tooltip(!Features.AutomaticShopping ? "Automatic shopping (beta) is off. Turn it on in Settings > Decorate, or take these pieces at a summoning bell."
                 : run.Running ? "A run is going."
                 : ticked.Count == 0 ? "Tick at least one piece."
                 : $"Goes to the summoning bell in Limsa on your home world and takes the {pieces} ticked piece{(pieces == 1 ? string.Empty : "s")}. Nothing is bought.");

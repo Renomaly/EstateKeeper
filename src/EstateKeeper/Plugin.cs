@@ -22,6 +22,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ShoppingWindow shoppingWindow;
     private readonly EntrySimulatorView simulator;
     private readonly SetupWindow setup;
+    private readonly ShoppingBetaWindow shoppingBeta;
     private bool setupOffered;
     private readonly PlacardPrompt placardPrompt;
     private readonly DeadlineNotifier notifier;
@@ -48,6 +49,7 @@ public sealed class Plugin : IDalamudPlugin
         var configFolder = PluginInterface.GetPluginConfigDirectory();
         var settingsFile = PluginInterface.ConfigFile.FullName;
         Configuration = LoadConfiguration(settingsFile, configFolder, out var settingsNotice, out var settingsRepaired);
+        Features.Settings = Configuration;
 
         // The config loader adds saved worlds to the default list instead of replacing it, which could list a world twice.
         Configuration.WatchedWorlds = Configuration.WatchedWorlds
@@ -103,6 +105,8 @@ public sealed class Plugin : IDalamudPlugin
         simulator = new EntrySimulatorView(this);
         setup = new SetupWindow(this);
         windowSystem.AddWindow(setup);
+        shoppingBeta = new ShoppingBetaWindow(this);
+        windowSystem.AddWindow(shoppingBeta);
         if (Configuration.SeenRelease is null)
         {
             // Someone updating from before the changelog existed sees the latest update; a new install doesn't.
@@ -418,27 +422,46 @@ public sealed class Plugin : IDalamudPlugin
     public void Dispose()
     {
         disposed = true;
-        capture.Dispose();
-        placardPrompt.Detach();
-        placards.Dispose();
-        live.Dispose();
-        prices.Dispose();
-        shopping?.Unload("the plugin was switched off or reloaded, or the game was closed");
-        shopping?.Dispose();
-        Framework.Update -= OnFrameworkUpdate;
-        ClientState.Logout -= OnLogout;
-        PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
-        PluginInterface.UiBuilder.Draw -= toasts.Draw;
-        PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
-        PluginInterface.UiBuilder.Draw -= mainWindow.DrawPhotoViewer;
-        friends.Dispose();
-        photos.Dispose();
-        PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
-        PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
-        CommandManager.RemoveHandler(CommandName);
-        windowSystem.RemoveAllWindows();
-        Fonts.Dispose();
-        Store.Dispose();
+
+        // The shopping run stops first, so nothing keeps walking or travelling while the rest unloads, and each part is
+        // disposed on its own, so one failing can't skip the final save (release audit, 2026-12-16).
+        Safely(() => shopping?.Unload("the plugin was switched off or reloaded, or the game was closed"));
+        Safely(() => shopping?.Dispose());
+        Safely(() => Framework.Update -= OnFrameworkUpdate);
+        Safely(() => ClientState.Logout -= OnLogout);
+        Safely(capture.Dispose);
+        Safely(placardPrompt.Detach);
+        Safely(placards.Dispose);
+        Safely(live.Dispose);
+        Safely(prices.Dispose);
+        Safely(() =>
+        {
+            PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
+            PluginInterface.UiBuilder.Draw -= toasts.Draw;
+            PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
+            PluginInterface.UiBuilder.Draw -= mainWindow.DrawPhotoViewer;
+            PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
+            PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
+        });
+        Safely(friends.Dispose);
+        Safely(photos.Dispose);
+        Safely(() => CommandManager.RemoveHandler(CommandName));
+        Safely(windowSystem.RemoveAllWindows);
+        Safely(Fonts.Dispose);
+        Safely(Store.Dispose);
+        Features.Settings = null;
+    }
+
+    private static void Safely(Action dispose)
+    {
+        try
+        {
+            dispose();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Part of EstateKeeper couldn't unload cleanly; carrying on with the rest.");
+        }
     }
 
     /// <summary>The settings' safety copy, which stable 0.1.0.349 and earlier leave alone (see <see cref="Core.Storage.SettingsRecovery"/>).</summary>
@@ -569,6 +592,12 @@ public sealed class Plugin : IDalamudPlugin
     internal int ConfigLastFocusedFrame => configWindow.IsOpen ? configWindow.LastFocusedFrame : -1;
 
     internal void ToggleConfigUi() => ToggleConfigUi(configWindow.IsFocused);
+
+    /// <summary>Opens the automatic shopping (beta) warning.</summary>
+    internal void ShowShoppingBeta(bool fromSwitch) => shoppingBeta.Show(fromSwitch);
+
+    /// <summary>Opens Settings on the Decorate page, where automatic shopping (beta) is turned on.</summary>
+    internal void OpenDecorateSettings() => configWindow.OpenDecorate();
 
     internal void ToggleConfigUi(bool onTop)
     {
@@ -880,6 +909,18 @@ public sealed class Plugin : IDalamudPlugin
             // First use: offer the setup wizard once per session until it's finished or closed.
             setupOffered = true;
             setup.Open();
+        }
+
+        // Once after the update or a fresh install (after the setup wizard), so everyone knows the beta is there
+        // (Renomaly, 2026-12-16). It stays off unless they tick the box and turn it on.
+        if (!Configuration.AutomaticShoppingIntroduced && ClientState.IsLoggedIn && PlayerState.IsLoaded && !setup.IsOpen && !shoppingBeta.IsOpen)
+        {
+            Configuration.AutomaticShoppingIntroduced = true;
+            SaveConfiguration();
+            if (Configuration.AutomaticShoppingAcknowledgedAt is null)
+            {
+                shoppingBeta.Show(fromSwitch: false);
+            }
         }
 
         if (ClientState.IsLoggedIn)

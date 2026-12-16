@@ -157,9 +157,11 @@ jobs:
     # Nothing reaches players unless the Core tests, the collector build, the plugin build and the package checks
     # all passed in this run.
     needs: [test, plugin]
+    # A stable release is only ever built from main (release audit, 2026-12-16).
     if: >-
       github.event.action != 'closed' &&
-      (github.event_name != 'workflow_dispatch' || inputs.publish)
+      (github.event_name != 'workflow_dispatch' || inputs.publish) &&
+      (github.event_name != 'workflow_dispatch' || inputs.channel != 'stable' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     # Makes a GitHub Release on this repository for the zip (download counts come from those).
     permissions:
