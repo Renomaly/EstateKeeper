@@ -305,7 +305,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the shopping run returns to the home world when done.</summary>
     public bool ShoppingReturnHome { get; set; } = true;
 
-    /// <summary>Gets or sets a value indicating whether the main and shopping run windows stay where they are (Settings › Windows).</summary>
+    /// <summary>Gets or sets a value indicating whether the main and shopping run windows stay where they are (Settings › Appearance).</summary>
     public bool WindowsLocked { get; set; }
 
     /// <summary>Gets or sets a value indicating whether clicks pass through the main and shopping run windows to the game.</summary>

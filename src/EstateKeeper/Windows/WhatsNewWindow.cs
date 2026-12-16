@@ -50,7 +50,7 @@ internal sealed class WhatsNewWindow : Window
     public override void Draw()
     {
         using var contentStyle = Theme.PushContent();
-        // Only what's new since the player last closed this window: lines already seen stay in Settings > Changelog.
+        // Only what's new since the player last closed this window: lines already seen stay in Settings › Help & About › Changelog.
         var updates = Changelog.Unseen(plugin.Configuration.SeenRelease, plugin.Configuration.SeenChanges);
         if (updates.Count == 0)
         {
@@ -76,7 +76,7 @@ internal sealed class WhatsNewWindow : Window
         }
 
         ImGui.SameLine();
-        ImGui.TextColored(Theme.Faint, "Every update is listed in Settings > Changelog.");
+        ImGui.TextColored(Theme.Faint, "Every update is listed in Settings › Help & About › Changelog.");
     }
 
     /// <summary>Draws one update: its title, date and changes as a bulleted list.</summary>
@@ -86,6 +86,12 @@ internal sealed class WhatsNewWindow : Window
         ImGui.SameLine();
         ImGui.TextColored(Theme.Faint, update.Date.ToString("d MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture));
         ImGuiHelpers.ScaledDummy(2f);
+        DrawChanges(update, isNew);
+    }
+
+    /// <summary>Draws a release's changes, unseen ones first with a New pill (Settings › Help &amp; About › Changelog).</summary>
+    internal static void DrawChanges(ChangelogEntry update, Func<string, bool>? isNew = null)
+    {
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - (18 * ImGuiHelpers.GlobalScale));
         // Lines not seen yet come first.
         foreach (var change in update.Changes.OrderBy(c => isNew?.Invoke(c) == true ? 0 : 1))

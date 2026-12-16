@@ -543,7 +543,7 @@ internal sealed partial class MainWindow
         var worlds = plugin.Configuration.WatchedWorlds;
         if (worlds.Count == 0)
         {
-            ImGui.TextColored(Theme.Muted, "Add a world in Settings > Live data first.");
+            ImGui.TextColored(Theme.Muted, "Add a world in Settings › Housing › Worlds first.");
             return;
         }
 

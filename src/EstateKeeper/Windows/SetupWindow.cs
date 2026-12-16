@@ -246,7 +246,7 @@ internal sealed class SetupWindow : Window
     private void DrawDone()
     {
         ImGui.TextColored(Theme.Entry, "All set");
-        ImGui.TextColored(Theme.Muted, "Your Overview and alerts are ready. Use Customize on the Overview or Settings > Alerts to fine-tune them.");
+        ImGui.TextColored(Theme.Muted, "Your Overview and alerts are ready. Use Customize on the Overview or Settings › Notifications to fine-tune them.");
         if (applied?.SuggestGoal == true)
         {
             ImGuiHelpers.ScaledDummy(6f);

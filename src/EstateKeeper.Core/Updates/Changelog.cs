@@ -24,6 +24,7 @@ public static class Changelog
             "Automatic shopping (beta): a run can travel, buy from merchants and market boards, and use your retainers for you. It's off until you turn it on in Settings > Decorate and accept a one-time warning about the risks. It needs Lifestream and vnavmesh.",
             "Every run has a spending limit you confirm, keeps the gil you choose, saves each purchase as it happens, and can be paused, stopped, continued after an interruption or retried. Past runs keep their reports, and \"Copy details for a bug report\" helps us fix problems.",
             "A new look: underlined tabs everywhere, one-line settings rows with short notes, and a small EstateKeeper logo in the title bar.",
+            "Settings has seven pages instead of twelve, in two groups: Housing, Notifications, Decorate, Appearance and Integrations, then Data & Privacy and Help & About. A search box finds any setting and takes you straight to it, and on a narrow window the sidebar shrinks to icons.",
             "The Lottery tab has a timer strip, a compact record card, this cycle's entries and a table of earlier cycles.",
             "The Overview's countdown follows your situation, and its cards are tighter, with goal pace and a one-line best opportunity.",
             "Plots: This cycle counts plots the way xiv-housing.com does during results, and the Size filter takes several sizes.",

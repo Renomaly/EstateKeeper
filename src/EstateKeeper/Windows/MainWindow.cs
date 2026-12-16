@@ -33,7 +33,7 @@ internal sealed partial class MainWindow : Window
         this.plugin = plugin;
         BgAlpha = 0.98f;
 
-        // No Dalamud ≡ window menu: its options live in Settings › Windows (Renomaly, 2026-12-14).
+        // No Dalamud ≡ window menu: its options live in Settings › Appearance (Renomaly, 2026-12-14).
         WindowOptions.NoMenu(this);
         Details = new PlotDetailsWindow(DrawDetailsWindow) { Closed = () => simulating = false };
 

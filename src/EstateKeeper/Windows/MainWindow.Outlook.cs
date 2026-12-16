@@ -660,8 +660,10 @@ internal sealed partial class MainWindow
                         ImGuiHelpers.ScaledDummy(3f);
                         if (o.Count.EntriesOpen)
                         {
+                            var expectedRow = ImGui.GetCursorScreenPos();
                             CompareValue("Expected at close", o.ExpectedTotal is not null ? (o.ProjectedText, Theme.Text) : ("—", Theme.Faint),
                                 "Everyone's entries when entries close. About half of lotteries finish inside this range.");
+                            PredictionHelpIcon(expectedRow);
                         }
 
                         // "Limited historical data" says nothing useful on its own; the card stays shorter without it.
@@ -1150,7 +1152,12 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Faint, "• " + reason);
         }
 
-        ImGui.TextColored(Theme.Faint, $"Model {EntryProjection.ModelVersion}. Settings > Predictions explains how this works.");
+        ImGui.TextColored(Theme.Faint, $"Model {EntryProjection.ModelVersion}.");
+        ImGui.SameLine();
+        if (Widgets.LinkText("How predictions work"))
+        {
+            plugin.OpenPredictionsHelp();
+        }
         ImGui.PopTextWrapPos();
     }
 
@@ -1256,4 +1263,35 @@ internal sealed partial class MainWindow
         BiddingTrend.Steady => "Entries are coming in about as fast as history expects.",
         _ => "Needs two recent counts a couple of hours apart this period to judge.",
     };
+
+    /// <summary>
+    /// A small ? after the projected range that opens Settings › Help &amp; About › Predictions at "Reading the numbers"
+    /// (Renomaly approved, 2026-12-16). The explanation lives there only.
+    /// </summary>
+    private void PredictionHelpIcon(Vector2 min)
+    {
+        var label = ImGui.CalcTextSize("Expected at close");
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            var glyph = FontAwesomeIcon.QuestionCircle.ToIconString();
+            ImGui.SetWindowFontScale(0.8f);
+            var size = ImGui.CalcTextSize(glyph);
+            var after = ImGui.GetCursorScreenPos();
+            ImGui.SetCursorScreenPos(new Vector2(min.X + label.X + (5 * ImGuiHelpers.GlobalScale), min.Y + ((label.Y - size.Y) / 2)));
+            ImGui.TextColored(Theme.Faint, glyph);
+            ImGui.SetWindowFontScale(1f);
+            var hovered = ImGui.IsItemHovered();
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip("How expected entries and chances are worked out. Click to open the explanation.");
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+                {
+                    plugin.OpenPredictionsHelp();
+                }
+            }
+
+            ImGui.SetCursorScreenPos(after);
+        }
+    }
 }

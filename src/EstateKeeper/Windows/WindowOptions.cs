@@ -4,7 +4,7 @@ using Dalamud.Interface.Windowing;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The options Dalamud's ≡ window menu offered (lock position, click-through, opacity), kept in Settings › Windows
+/// The options Dalamud's ≡ window menu offered (lock position, click-through, opacity), kept in Settings › Appearance
 /// instead so the title bar stays uncluttered (Renomaly, 2026-12-14). They apply to the main and shopping run windows.
 /// Dalamud shows the ≡ menu while any of pinning, click-through or background blur is allowed, and its own pin and
 /// click-through only work while allowed, so EstateKeeper turns all three off and sets the window flags itself.
@@ -22,7 +22,7 @@ internal static class WindowOptions
         window.AllowBackgroundBlur = false;
     }
 
-    /// <summary>Applies the Settings › Windows options; <paramref name="baseFlags"/> are the window's own flags.</summary>
+    /// <summary>Applies the Settings › Appearance options; <paramref name="baseFlags"/> are the window's own flags.</summary>
     public static void Apply(Window window, Configuration config, ImGuiWindowFlags baseFlags)
     {
         var flags = baseFlags;
