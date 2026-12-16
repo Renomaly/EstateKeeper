@@ -1,3 +1,5 @@
+using EstateKeeper.Core.Housing;
+
 namespace EstateKeeper.Core.Live;
 
 /// <summary>A change PaissaDB pushed over its websocket.</summary>
@@ -92,5 +94,32 @@ public static class PaissaFeed
         }
 
         return new FeedChange(false, plot);
+    }
+
+    /// <summary>
+    /// Applies the entry count a placard showed in the game to the loaded plot at that address, so viewing a placard
+    /// updates EstateKeeper at once. PaissaDB only pushes an event when a count actually changes (and only after
+    /// PaissaHouse's submission is processed), so without this a placard view often changed nothing. Nothing is sent
+    /// anywhere: this changes only the local copy. Returns the updated plot, or null when the placard showed no count
+    /// or the plot isn't in a loaded world.
+    /// </summary>
+    public static LivePlot? ApplyPlacard(List<LiveWorld> worlds, string world, PlacardInfo placard, DateTimeOffset seenAt)
+    {
+        ArgumentNullException.ThrowIfNull(worlds);
+        ArgumentNullException.ThrowIfNull(placard);
+        if (placard.Participants is not { } count || string.IsNullOrEmpty(world)
+            || worlds.FirstOrDefault(w => w.World.Equals(world, StringComparison.OrdinalIgnoreCase)) is not { } loaded
+            || loaded.Plots.FirstOrDefault(p => p.IsAt(loaded.World, placard.District, placard.Ward, placard.Plot)) is not { IsLottery: true } plot)
+        {
+            return null;
+        }
+
+        plot.Entries = count;
+        if (seenAt > plot.LastUpdated)
+        {
+            plot.LastUpdated = seenAt;
+        }
+
+        return plot;
     }
 }

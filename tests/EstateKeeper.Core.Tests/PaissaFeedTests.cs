@@ -78,4 +78,30 @@ public class PaissaFeedTests
         Assert.Null(PaissaFeed.Read(Event("plot_update", 5, 31, world: 98), id => id == 99 ? "Cactuar" : null));
         Assert.Null(PaissaFeed.Read("""{"type": "ping"}""", _ => "Cactuar"));
     }
+
+    [Fact]
+    public void APlacardViewUpdatesTheLoadedCountAtOnce()
+    {
+        var worlds = Loaded();
+        var placard = new PlacardInfo(ResidentialDistrict.LavenderBeds, 9, 33, PlotSize.Large, 47500000, true, true) { Participants = 15 };
+
+        var plot = PaissaFeed.ApplyPlacard(worlds, "adamantoise", placard, Now.AddMinutes(3))!;
+
+        Assert.Same(worlds[0].Plots[0], plot);
+        Assert.Equal(15, plot.Entries);
+        Assert.Equal(Now.AddMinutes(3), plot.LastUpdated);
+    }
+
+    [Fact]
+    public void APlacardWithoutACountOrElsewhereChangesNothing()
+    {
+        var worlds = Loaded();
+        var noCount = new PlacardInfo(ResidentialDistrict.LavenderBeds, 9, 33, PlotSize.Large, 47500000, true, true);
+        var otherPlot = noCount with { Plot = 34, Participants = 4 };
+
+        Assert.Null(PaissaFeed.ApplyPlacard(worlds, "Adamantoise", noCount, Now));
+        Assert.Null(PaissaFeed.ApplyPlacard(worlds, "Adamantoise", otherPlot, Now));
+        Assert.Null(PaissaFeed.ApplyPlacard(worlds, "Cactuar", noCount with { Participants = 4 }, Now));
+        Assert.Equal(12, worlds[0].Plots[0].Entries);
+    }
 }
