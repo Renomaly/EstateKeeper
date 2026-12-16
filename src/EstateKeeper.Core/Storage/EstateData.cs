@@ -131,4 +131,10 @@ public sealed class EstateData
 
     /// <summary>Gets or sets when deadline alerts were last checked.</summary>
     public DateTimeOffset? LastAlertCheck { get; set; }
+
+    /// <summary>Gets or sets when the last login summary was shown, so switching characters doesn't repeat it.</summary>
+    public DateTimeOffset? LastLoginSummary { get; set; }
+
+    /// <summary>Gets or sets what each watched plot looked like at the last login summary, to tell what changed since.</summary>
+    public List<EstateKeeper.Core.Dashboard.WatchSnapshot>? LoginSummaryWatches { get; set; }
 }

@@ -145,6 +145,19 @@ internal sealed partial class ConfigWindow
             changed |= CompactSetting("Pop-up notification", "An EstateKeeper card in a corner of the screen. Click it to open what it's about.", Config.AlertsAsToast, v => Config.AlertsAsToast = v, Config.AlertsAsToast ? () => cornerChanged = CornerCombo() : null);
             changed |= cornerChanged;
             changed |= CompactSetting("Sound notification", "Plays EstateKeeper's own sound for each kind of alert: opportunities, deadlines, homes at risk and everything else. You'll hear it even with the game muted.", Config.AlertsWithSound, v => Config.AlertsWithSound = v, note: "plays even with the game muted");
+
+            // Login summary (Renomaly approved estatekeeper/login-summary-concept.png, 2026-12-16).
+            ImGuiHelpers.ScaledDummy(4f);
+            Widgets.Eyebrow("Login summary");
+            changed |= CompactSetting("Summary when I log in", "A few seconds after you log in, one card lists what needs you across all your characters. Alerts you missed while offline are folded into it. It isn't shown again within an hour, so switching characters doesn't repeat it.", Config.LoginSummary, v => Config.LoginSummary = v, note: "one card instead of a pile");
+            changed |= ChipLine("Include",
+            [
+                ("Lottery", "Claims, refunds and results to check, with the lottery phase on top.", Config.LoginSummaryLottery, v => Config.LoginSummaryLottery = v),
+                ("Watchlist", "Watched plots that started taking entries, got a lot busier or may have sold since your last summary.", Config.LoginSummaryWatchlist, v => Config.LoginSummaryWatchlist = v),
+                ("Homes", "Homes at risk of demolition and chores that are due.", Config.LoginSummaryHomes, v => Config.LoginSummaryHomes = v),
+                ("Shopping run", "A shopping run that was interrupted with items still to buy.", Config.LoginSummaryShopping, v => Config.LoginSummaryShopping = v),
+            ]);
+            changed |= CompactSetting("Show when all caught up", "Shows a one-line card with the lottery phase even when nothing needs you. It closes by itself.", Config.LoginSummaryWhenCaughtUp, v => Config.LoginSummaryWhenCaughtUp = v, note: "a one-line card");
         }
 
         if (changed)
