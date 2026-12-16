@@ -1,0 +1,51 @@
+<!--meta {"title": "Privacy and services · EstateKeeper", "description": "What EstateKeeper stores, reads from the game, fetches and sends, and the external services and companion plugins it works with. No account, no analytics, no tracking.", "nav": ""} -->
+<div class="wrap docs" style="grid-template-columns:230px 1fr">
+<nav class="side-nav" aria-label="On this page"><h4>Privacy</h4><a href="#summary">Summary</a><a href="#stores">What it stores</a><a href="#reads">What it reads</a><a href="#fetches">What it fetches</a><a href="#sends">What it sends</a><a href="#shipped">Shipped data</a><a href="#retention">Retention and deleting</a><a href="#diagnostics">Diagnostics</a><a href="#website">This website</a><h4>Services</h4><a href="#services">Services and plugins</a><a href="#credits">Credits</a></nav>
+<article class="article" style="max-width:780px">
+<h1>Privacy and services</h1>
+<h2 id="summary">Summary</h2>
+<ul class="ticks" style="--c:var(--entry)"><li><b>No account, no analytics, no tracking.</b></li><li>Everything you record stays in EstateKeeper's folder on your computer.</li><li>EstateKeeper never uploads your characters, entries, gil or anything else you record, and never updates PaissaDB.</li><li>It downloads public plot data from PaissaDB and, when you ask, furnishing prices from Universalis.</li></ul>
+<p class="small muted">This page covers what Settings › Data &amp; Privacy shows inside EstateKeeper, in more detail. Companion plugins and external services have their own practices, described under <a href="#services">Services and plugins</a>.</p>
+
+<h2 id="stores">What EstateKeeper stores</h2>
+<p>Everything is saved in EstateKeeper's own folder inside Dalamud's plugin config folder, and nowhere else: your settings, characters, entries, homes, goals, watchlist, notes, photos and decoration projects. The lottery history has its own file there (lottery-history.json), next to the main data file. Safety copies are made on every save so an unreadable file can be recovered.</p>
+
+<h2 id="reads">What it reads from the game</h2>
+<ul><li>The logged-in character's name, home world and gil, and retainer gil when you open a summoning bell.</li><li>The text of housing placards you open, which homes the game lists for each of your characters, the demolition notice in the game's Timers window, and whether you're at one of your homes (to time demolition reminders).</li><li>For Decorate: the furnishings in your bags, retainers, storerooms and houses, to count what you own.</li></ul>
+
+<h2 id="fetches">What it fetches from the internet</h2>
+<ul><li><b>PaissaDB</b> (the service behind PaissaHouse): open plots and entry counts for your watched worlds. Each world is loaded once, then changes arrive over a live connection. Requests only name the world, and the live connection sends nothing.</li><li><b>Universalis</b>, only when you check furnishing prices or have a project open with live prices on: the item numbers and the world or region you picked.</li></ul>
+
+<h2 id="sends">What it sends out</h2>
+<p>Nothing you record. PaissaDB and Universalis see your IP address, as any website would, and a label saying the request comes from EstateKeeper. Neither is sent your character names or anything you record.</p>
+
+<h2 id="shipped">Shipped with EstateKeeper</h2>
+<p>Past lottery counts for all worlds, so predictions and entry graphs don't start from nothing. They come from PaissaDB's public live data, recorded by one EstateKeeper collector with PaissaDB's maintainer's permission, and are added to plugin updates as they build up. They contain plots, times and counts only, never players.</p>
+
+<h2 id="retention">Retention and deleting your data</h2>
+<ul><li>Entry counts EstateKeeper has seen are kept for 120 days, and final lottery counts for 400 days, to improve estimates. Both include other worlds on your watched worlds' data centres, because PaissaDB's live connection already sends them.</li><li><b>Clear history</b> in Settings › Data &amp; Privacy deletes the lottery history after asking, and keeps a copy of the file.</li><li>To delete everything, close the game and delete EstateKeeper's folder. Settings › Data &amp; Privacy › Storage has a button that opens it.</li></ul>
+
+<h2 id="diagnostics">Diagnostic exports</h2>
+<p>Diagnostics and history exports are only written when you click Export, into an exports folder in EstateKeeper's data folder. Diagnostics contain no character names, gil, entries or houses. A shopping run's <b>Copy details for a bug report</b> copies to your clipboard only, and leaves out character, retainer and list names. Nothing is sent anywhere unless you paste it yourself.</p>
+
+<h2 id="website">This website</h2>
+<p>This site has no analytics, cookies or third-party scripts. It's hosted on GitHub Pages; GitHub may keep standard server logs, such as IP addresses, under its own privacy statement.</p>
+
+<h2 id="services">Services and plugins</h2>
+<p>EstateKeeper works with these projects. It doesn't own or run any of them and isn't affiliated with them.</p>
+<div class="scroll-x"><table class="table">
+<thead><tr><th scope="col">Name</th><th scope="col">What it adds</th><th scope="col">Needed?</th><th scope="col">Without it</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/zhudotexe/FFXIV_PaissaDB">PaissaDB</a></td><td>Open plots and entry counts, live</td><td>Used automatically</td><td>Plot browsing and chances are unavailable; entries, homes, planner and Decorate still work</td></tr>
+<tr><td>PaissaHouse plugin</td><td>Records plots and counts as you walk the wards and uploads them to PaissaDB (its own upload, not EstateKeeper's)</td><td>Optional</td><td>Counts are as fresh as other PaissaHouse players keep them</td></tr>
+<tr><td><a href="https://universalis.app/">Universalis</a></td><td>Market board prices for furnishings and materials</td><td>Used when you check prices</td><td>No market prices; merchant prices and crafting still show</td></tr>
+<tr><td><a href="https://github.com/NightmareXIV/Lifestream">Lifestream</a></td><td>Travel to a plot or house; travel on shopping runs</td><td>Optional; needed for automatic shopping</td><td>No Travel option; a run can't change world or reach housing-district merchants</td></tr>
+<tr><td><a href="https://github.com/awgil/ffxiv_navmesh">vnavmesh</a></td><td>Walking to merchants on automatic shopping runs</td><td>Optional; needed for automatic shopping</td><td>EstateKeeper teleports and flags the merchant for you to walk to</td></tr>
+<tr><td>Artisan</td><td>Copy for Artisan on a project's crafted materials</td><td>Optional</td><td>The Copy for Artisan button stays hidden</td></tr>
+<tr><td>Re:MakePlace</td><td>Design layouts you can import as decoration projects</td><td>Optional</td><td>Build projects by hand</td></tr>
+</tbody></table></div>
+<p class="small muted">Lifestream and PaissaHouse come from their authors' own plugin repositories; vnavmesh and Artisan from the Puni.sh repository. Each has its own data practices.</p>
+
+<h2 id="credits">Credits</h2>
+<ul><li>Live plot availability and lottery entry counts come from <a href="https://zhu.codes/paissa">PaissaDB</a>, run by zhu.exe.</li><li>Market prices come from <a href="https://universalis.app/">Universalis</a>.</li><li>The game Timers window offsets are based on <a href="https://github.com/nt153133/__LlamaLibrary">LlamaLibrary</a>'s AgentContentsInfo (MIT licence, Copyright (c) 2022 nt153133).</li><li>EstateKeeper is free software under the <a href="{{github}}/blob/main/LICENSE">GNU AGPL v3</a>, including its original district icons.</li></ul>
+</article></div>
