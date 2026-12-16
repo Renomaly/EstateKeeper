@@ -575,19 +575,22 @@ internal sealed partial class MainWindow
     /// so it grows with the player's font), one in a narrow window, three or more in a wide one.
     /// </summary>
     /// <summary>"Tags  ♥ Dream plot  ◎ Matches your goal …": the tags on the cards shown, in one line that wraps if needed.</summary>
-    private void DrawTagLegend(List<Opportunity> shown)
+    private static void DrawTagLegend(IEnumerable<PlotTag> shownTags, string title, (FontAwesomeIcon Icon, Vector4 Colour, string Text, string Description)[]? extra = null)
     {
-        var tags = shown.Select(TagOf).OfType<PlotTag>().GroupBy(t => t.Kind).OrderBy(g => g.Key).Select(g => g.First()).ToList();
+        var tags = shownTags.GroupBy(t => t.Kind).OrderBy(g => g.Key)
+            .Select(g => (Icon: TagIcon(g.Key), Colour: TagColour(g.First()), g.First().Text, g.First().Description))
+            .Concat(extra ?? [])
+            .ToList();
         if (tags.Count == 0)
         {
             return;
         }
 
         var scale = ImGuiHelpers.GlobalScale;
-        ImGui.TextColored(Theme.Faint, "Tags");
+        ImGui.TextColored(Theme.Faint, title);
         foreach (var tag in tags)
         {
-            var icon = TagIcon(tag.Kind).ToIconString();
+            var icon = tag.Icon.ToIconString();
             float iconWidth;
             using (ImRaii.PushFont(UiBuilder.IconFont))
             {
@@ -604,7 +607,7 @@ internal sealed partial class MainWindow
             ImGui.BeginGroup();
             using (ImRaii.PushFont(UiBuilder.IconFont))
             {
-                ImGui.TextColored(TagColour(tag), icon);
+                ImGui.TextColored(tag.Colour, icon);
             }
 
             ImGui.SameLine(0, 5 * scale);
@@ -627,7 +630,7 @@ internal sealed partial class MainWindow
         var columns = Math.Clamp((int)((available + spacing) / (minimum + spacing)), 1, 4);
         var width = (available - (spacing * (columns - 1))) / columns;
         cardChanceScale = ChanceScaleFor(shown);
-        DrawTagLegend(shown);
+        DrawTagLegend(shown.Select(TagOf).OfType<PlotTag>(), "Tags");
         for (var i = 0; i < shown.Count; i += columns)
         {
             var row = shown.Skip(i).Take(columns).ToList();

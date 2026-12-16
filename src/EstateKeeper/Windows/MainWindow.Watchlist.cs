@@ -104,6 +104,16 @@ internal sealed partial class MainWindow
             .ToList();
         var line = ImGui.GetTextLineHeightWithSpacing();
         var anyRough = false;
+        var keyTags = sorted.Select(p => plugin.Store.FindLive(p.World, p.District, p.Ward, p.Plot) is null ? null
+                : OpportunitiesOf(p.World, now).FirstOrDefault(o => o.Plot.IsAt(p.World, p.District, p.Ward, p.Plot)))
+            .OfType<Opportunity>()
+            .Select(TagOf)
+            .OfType<PlotTag>()
+            .ToList();
+        var keyExtra = sorted.Any(p => p.VisitedAt is not null)
+            ? new[] { (FontAwesomeIcon.ShoePrints, Theme.Good, "Visited", "You've been to this plot. Hover the footprints on a row for when.") }
+            : [];
+        DrawTagLegend(keyTags, "Key", keyExtra);
         AutoCard("##watch-rows", Theme.Surface, () =>
         {
             var layout = WatchColumns.For(ImGui.GetContentRegionAvail().X, scale);
@@ -251,7 +261,7 @@ internal sealed partial class MainWindow
         var line = ImGui.GetTextLineHeight();
         // Two lines, then the checklist pills and the note when there are any (Renomaly's approved concept, 2026-12-12).
         // A visited plot gets a little more height, so "Visited today" has room under the rating (Renomaly, 2026-12-12).
-        var twoLines = (line * 2) + (14 * scale) + (plot.VisitedAt is not null ? 9 * scale : 0);
+        var twoLines = (line * 2) + (14 * scale);
         var hasMarks = plot.HasMarks;
         var editingNote = watchNoteEditing == plot.Id;
         // The checklist sits on the second line as a score with dots (Renomaly's choice, 2026-12-12), so it adds no height.
@@ -292,11 +302,24 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(TagColour(tag), TagIcon(tag.Kind).ToIconString());
             }
 
-            ImGui.SameLine(0, 4 * scale);
-            ImGui.TextColored(TagColour(tag), tag.Text);
+            // Icon only; the Key above the table names it (Renomaly approved estatekeeper/watchlist-key-concept.png, 2026-12-17).
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip(tag.Description);
+                Widgets.Tooltip($"{tag.Text}\n{tag.Description}");
+            }
+        }
+
+        if (plot.VisitedAt is { } visitedAt)
+        {
+            ImGui.SameLine(0, 6 * scale);
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                ImGui.TextColored(Theme.Good, FontAwesomeIcon.ShoePrints.ToIconString());
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(Viewing.VisitedText(visitedAt, now));
             }
         }
 
@@ -442,17 +465,13 @@ internal sealed partial class MainWindow
         }
 
         // Your rating and the ••• menu.
-        var controlsBlock = ImGui.GetFrameHeight() + (plot.VisitedAt is not null ? (4 * scale) + line : 0);
+        var controlsBlock = ImGui.GetFrameHeight();
         var controlsY = start.Y + ((height - controlsBlock) / 2);
         // The rating, Travel, star and ••• as in the mock-up: filled, with small rounded corners.
         using var controlStyle = ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, 4 * scale);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.RatingX, controlsY));
         DrawWantCombo(plot, cols.RatingWidth);
         var controlsHovered = ImGui.IsItemHovered();
-        if (plot.VisitedAt is not null)
-        {
-            DrawVisitedAt(plot, start.X + cols.RatingX + ImGui.GetStyle().FramePadding.X, controlsY + ImGui.GetFrameHeight() + (4 * scale), now);
-        }
         var buttonY = start.Y + ((height - ImGui.GetFrameHeight()) / 2);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TravelX, buttonY));
         var busy = LifestreamTravel.IsBusy;
