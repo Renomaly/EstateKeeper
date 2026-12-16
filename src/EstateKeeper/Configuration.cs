@@ -329,8 +329,8 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the Furnishings checklist's optional columns, all off by default (see MainWindow.ChecklistColumn).</summary>
     public int DecorColumns { get; set; }
 
-    /// <summary>Gets or sets whether the Shopping Planner's acquisition breakdown is open.</summary>
-    public bool ShoppingBreakdownOpen { get; set; } = true;
+    /// <summary>Gets or sets whether the Shopping Planner's acquisition breakdown is open (folded by default).</summary>
+    public bool ShoppingBreakdownExpanded { get; set; }
 
     /// <summary>Gets or sets how a Decorate project's items are sorted: 0 name, 1 price, 2 cost to finish.</summary>
     public int DecorSortBy { get; set; } = 2;

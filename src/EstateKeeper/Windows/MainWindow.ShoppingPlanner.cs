@@ -69,43 +69,23 @@ internal sealed partial class MainWindow
         return view;
     }
 
-    /// <summary>
-    /// "Prices updated N minutes ago · live" with the one Refresh control. Prices load by themselves when a project
-    /// is open (Renomaly, 2026-12-14), so the two price buttons became this.
-    /// </summary>
-    private void DrawPricesLine(ShoppingPlanner.View view, bool hasItems)
+    /// <summary>"Prices updated N minutes ago · live", for the faint line under the planner's controls.</summary>
+    private string PricesText(ShoppingPlanner.View view)
     {
         var prices = plugin.Prices;
-        ImGui.AlignTextToFramePadding();
-        string text;
-        if (prices.IsFetching)
-        {
-            text = "Fetching prices";
-        }
-        else if (view.PricesFrom is { } from)
-        {
-            text = $"Prices updated {Ago(DateTimeOffset.UtcNow - from)}";
-        }
-        else
-        {
-            text = view.Region.Length > 0 ? "Prices from Universalis" : "Log in to fetch prices";
-        }
+        var text = prices.IsFetching ? "Fetching prices"
+            : view.PricesFrom is { } from ? $"Prices updated {Ago(DateTimeOffset.UtcNow - from)}"
+            : view.Region.Length > 0 ? "Prices from Universalis" : "Log in to fetch prices";
+        return prices.Live.Connected ? text + " · live" : text;
+    }
 
-        if (prices.Live.Connected)
-        {
-            text += " · live";
-        }
-
-        ImGui.TextColored(Theme.Faint, text);
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip(prices.Live.Connected
-                ? "Prices come from Universalis. They load when you open a project and the live feed keeps them current while it's open."
-                : "Prices come from Universalis. They load when you open a project, and again when they're over an hour old.");
-        }
-
-        ImGui.SameLine();
-        using (ImRaii.Disabled(prices.IsFetching || !hasItems || view.Region.Length == 0))
+    /// <summary>
+    /// The one Refresh control. Prices load by themselves when a project is open (Renomaly, 2026-12-14).
+    /// </summary>
+    private void DrawRefreshPrices(ShoppingPlanner.View view)
+    {
+        var prices = plugin.Prices;
+        using (ImRaii.Disabled(prices.IsFetching || view.Region.Length == 0))
         {
             if (ImGui.Button("Refresh prices"))
             {
@@ -117,12 +97,8 @@ internal sealed partial class MainWindow
         {
             Widgets.Tooltip(view.Region.Length == 0
                 ? "Log in to a character first."
-                : $"Looks up every item's listings on all {view.Region.Replace('-', ' ')} worlds now.");
-        }
-
-        if (prices.Status is { } status && !prices.IsFetching && view.PricesFrom is null)
-        {
-            Widgets.Hint(status);
+                : $"Looks up every item's listings on all {view.Region.Replace('-', ' ')} worlds now. "
+                    + (prices.Live.Connected ? "The live feed keeps them current while the project is open." : "They also load again when over an hour old."));
         }
     }
 
@@ -274,11 +250,19 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine(0, 4 * scale);
         ImGui.TextColored(Theme.Muted, "gil");
+        // More preferences, Refresh prices, Past runs and Export on the same line (Renomaly approved
+        // estatekeeper/planner-compact-concept.png, 2026-12-16), wrapping as a group when there's no room.
         var changed = plugin.Planner.OverridesOf(project) is { } set && (set.WorldThreshold is not null || set.TransferThreshold is not null || set.ReturnHome is not null
             || set.MaxExcess is not null || set.CountRetrieval is not null || set.CountPlacedElsewhere is not null || set.MaxPriceAgeHours is not null || set.Fallback is not null || set.FallbackPercent is not null || set.ExcludedWorlds.Count > 0);
         var moreLabel = changed ? "More preferences · changed" : "More preferences";
-        var moreWidth = ImGui.CalcTextSize(moreLabel).X + (style.FramePadding.X * 2);
-        Right(moreWidth);
+        var secondLabel = run.Running ? "Run window" : "Export list";
+        var pastRuns = ShoppingHistory.For(plugin.Store.Data.ShoppingHistory, project?.Id);
+        var pastLabel = $"Past runs · {pastRuns.Count}";
+        var showPast = !run.Running && pastRuns.Count > 0;
+        float ButtonWidth(string label) => ImGui.CalcTextSize(label).X + (style.FramePadding.X * 2);
+        var group = ButtonWidth(moreLabel) + ButtonWidth("Refresh prices") + ButtonWidth(secondLabel) + (style.ItemSpacing.X * 3)
+            + (showPast ? ButtonWidth(pastLabel) + style.ItemSpacing.X : 0);
+        Right(group);
 
         if (ImGui.Button($"{moreLabel}###planner-more"))
         {
@@ -291,17 +275,9 @@ internal sealed partial class MainWindow
         }
 
         DrawRunPreferences(project, name, view);
-
-        // Prices on the left; Past runs and Export (or the run window) on the right. Review Shopping Run is in the header.
-        DrawPricesLine(view, true);
-        var secondLabel = run.Running ? "Run window" : "Export list";
-        var pastRuns = ShoppingHistory.For(plugin.Store.Data.ShoppingHistory, project?.Id);
-        var pastLabel = $"Past runs · {pastRuns.Count}";
-        var showPast = !run.Running && pastRuns.Count > 0;
-        var buttons = ImGui.CalcTextSize(secondLabel).X + (style.FramePadding.X * 2)
-            + (showPast ? ImGui.CalcTextSize(pastLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0);
-        Right(buttons);
-
+        ImGui.SameLine();
+        DrawRefreshPrices(view);
+        ImGui.SameLine();
         if (run.Running)
         {
             if (ImGui.Button(secondLabel))
@@ -311,8 +287,6 @@ internal sealed partial class MainWindow
         }
         else
         {
-            // Past runs beside Export list (Renomaly found the folded list under the stops easy to miss and chose
-            // option B of estatekeeper/past-runs-place-concept.png, 2026-12-15).
             if (showPast)
             {
                 if (ImGui.Button($"{pastLabel}###past-runs-button"))
@@ -333,19 +307,37 @@ internal sealed partial class MainWindow
             }
 
             DrawShoppingExport(project, plan);
-            if (!Features.AutomaticShopping)
-            {
-                // Automatic shopping is an opt-in beta (Renomaly approved estatekeeper/shopping-beta-concept.png, 2026-12-16).
-                ImGui.TextColored(Theme.Faint, "Automatic shopping is off.");
-                ImGui.SameLine(0, 4 * scale);
-                if (Widgets.LinkText("Turn it on in Settings"))
-                {
-                    plugin.OpenDecorateSettings();
-                }
+        }
 
-                ImGui.SameLine(0, 4 * scale);
-                ImGui.TextColored(Theme.Faint, "(beta), or buy these yourself: the flag marks each merchant on your map.");
+        // One faint line: prices, then the last run with its report.
+        var faint = PricesText(view);
+        ImGui.TextColored(Theme.Faint, faint);
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(plugin.Prices.Live.Connected
+                ? "Prices come from Universalis. They load when you open a project and the live feed keeps them current while it's open."
+                : "Prices come from Universalis. They load when you open a project, and again when they're over an hour old.");
+        }
+
+        if (showPast)
+        {
+            var last = pastRuns[0];
+            var pieces = last.CutOff || last.Wanted <= 0 ? $"{last.Bought}" : $"{last.Bought} of {last.Wanted}";
+            var lastText = last.Lines.Count == 0 && last.Collected.Count > 0
+                ? $" · last run {ShoppingWindow.When(last.Ended, capital: false)}, collected {last.Collected.Sum(c => c.Bought)} of {last.Collected.Sum(c => c.Wanted)} from retainers ·"
+                : $" · last run {ShoppingWindow.When(last.Ended, capital: false)}, bought {pieces} · {last.Spent:N0} gil ·";
+            ImGui.SameLine(0, 0);
+            ImGui.TextColored(Theme.Faint, lastText);
+            ImGui.SameLine();
+            if (Widgets.LinkText("View report"))
+            {
+                plugin.ShowShoppingReport(last);
             }
+        }
+
+        if (plugin.Prices.Status is { } priceStatus && !plugin.Prices.IsFetching && view.PricesFrom is null)
+        {
+            Widgets.Hint(priceStatus);
         }
 
         if (run.Status is { } status)
@@ -353,24 +345,18 @@ internal sealed partial class MainWindow
             ImGui.TextColored(run.Running ? Theme.Entry : Theme.Faint, status);
         }
 
-        if (showPast)
+        if (!run.Running && !Features.AutomaticShopping)
         {
-            var last = pastRuns[0];
-            var pieces = last.CutOff || last.Wanted <= 0 ? $"{last.Bought}" : $"{last.Bought} of {last.Wanted}";
-            ImGui.TextColored(Theme.Faint, last.Lines.Count == 0 && last.Collected.Count > 0
-                ? $"Last run · {ShoppingWindow.When(last.Ended, capital: false)} · collected {last.Collected.Sum(c => c.Bought)} of {last.Collected.Sum(c => c.Wanted)} from retainers ·"
-                : $"Last run · {ShoppingWindow.When(last.Ended, capital: false)} · bought {pieces} · {last.Spent:N0} gil ·");
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Accent, "View report");
-            if (ImGui.IsItemHovered())
+            // Automatic shopping is an opt-in beta (Renomaly approved estatekeeper/shopping-beta-concept.png, 2026-12-16).
+            ImGui.TextColored(Theme.Faint, "Automatic shopping is off.");
+            ImGui.SameLine(0, 4 * scale);
+            if (Widgets.LinkText("Turn it on in Settings"))
             {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                plugin.OpenDecorateSettings();
             }
 
-            if (ImGui.IsItemClicked())
-            {
-                plugin.ShowShoppingReport(last);
-            }
+            ImGui.SameLine(0, 4 * scale);
+            ImGui.TextColored(Theme.Faint, "(beta), or buy these yourself: the flag marks each merchant on your map.");
         }
 
         if (!buys && !view.Planning && view.Skipped.Count == 0)
@@ -623,10 +609,12 @@ internal sealed partial class MainWindow
         var available = ImGui.GetContentRegionAvail().X;
         var stacked = available < 620 * scale;
         var width = stacked ? available : (available - (spacing * 2)) / 3;
-        var pad = new Vector2(12, 9) * scale;
+        // Compact (planner-compact-concept.png): tighter padding, and one line per card when they stack.
+        var pad = new Vector2(10, 6) * scale;
         var line = ImGui.GetTextLineHeight();
         var anyNote = view.Comparison?.Results.Any(r => r.LeftOut > 0) == true;
-        var height = (pad.Y * 2) + (line * (anyNote ? 3 : 2)) + (style.ItemSpacing.Y * (anyNote ? 2 : 1));
+        var rows = stacked ? 1 : anyNote ? 3 : 2;
+        var height = (pad.Y * 2) + (line * rows) + (style.ItemSpacing.Y * (rows - 1));
         var draw = ImGui.GetWindowDrawList();
         var merchants = view.Run.Merchants.Total;
         for (var i = 0; i < Strategies.Length; i++)
@@ -668,13 +656,25 @@ internal sealed partial class MainWindow
                 draw.AddText(at + new Vector2(ImGui.CalcTextSize(label).X, 0), ImGui.GetColorU32(Theme.Entry), " · recommended");
             }
 
-            at.Y += line + style.ItemSpacing.Y;
+            if (stacked)
+            {
+                at.X += ImGui.CalcTextSize(label + (strategy == RouteStrategy.Balanced ? " · recommended" : string.Empty)).X + (12 * scale);
+            }
+            else
+            {
+                at.Y += line + style.ItemSpacing.Y;
+            }
+
             string under;
             if (view.Comparison?.Of(strategy) is { } result)
             {
                 var route = result.Plan;
                 under = $"{route.Cost + merchants:N0} gil · {route.Worlds} world{(route.Worlds == 1 ? string.Empty : "s")} · {route.Transfers} transfer{(route.Transfers == 1 ? string.Empty : "s")}";
-                if (result.CoverageNote is not null)
+                if (result.CoverageNote is not null && stacked)
+                {
+                    under += $" · leaves out {result.LeftOut}";
+                }
+                else if (result.CoverageNote is not null)
                 {
                     draw.AddText(at + new Vector2(0, line + style.ItemSpacing.Y), ImGui.GetColorU32(Theme.Results), $"leaves out {result.LeftOut} piece{(result.LeftOut == 1 ? string.Empty : "s")}");
                 }
@@ -695,7 +695,7 @@ internal sealed partial class MainWindow
     /// as shown" and asked for collecting without a run, 2026-12-15): the first stop, listing the pieces the list
     /// needs that a retainer was last seen holding, each tickable, with "Collect now" on the card.
     /// </summary>
-    private void DrawCollectStop(DecorProject? project, ShoppingPlanner.View view)
+    private void DrawCollectStop(DecorProject? project, ShoppingPlanner.View view, int number, int section)
     {
         var all = view.CollectAll;
         var plan = view.Run;
@@ -709,7 +709,7 @@ internal sealed partial class MainWindow
         var run = plugin.Shopping;
         var first = plugin.Configuration.ShoppingCollectFromRetainers;
         // "Retrieve before shopping": a run only collects them itself when automatic shopping is on and it's set to.
-        Widgets.Eyebrow(first && Features.AutomaticShopping ? "Retrieve before shopping · the run collects these first" : "Retrieve before shopping · use Collect now");
+        Widgets.Eyebrow(first && Features.AutomaticShopping ? $"{section} · Retrieve before shopping · the run collects these first" : $"{section} · Retrieve before shopping · use Collect now");
         const string Key = "collect:retainers";
         var open = plannerOpen.Contains(Key);
         var width = ImGui.GetContentRegionAvail().X;
@@ -735,19 +735,7 @@ internal sealed partial class MainWindow
         }
 
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? Theme.Surface3 : Theme.Surface2), 6 * scale);
-        var size = ImGui.GetFontSize();
-        var centre = new Vector2(min.X + (14 * scale), (min.Y + max.Y) / 2);
-        var r = size * 0.26f;
-        var arrow = ImGui.GetColorU32(Theme.Muted);
-        if (open)
-        {
-            draw.AddTriangleFilled(centre + new Vector2(-r, -r * 0.6f), centre + new Vector2(r, -r * 0.6f), centre + new Vector2(0, r * 0.8f), arrow);
-        }
-        else
-        {
-            draw.AddTriangleFilled(centre + new Vector2(-r * 0.6f, -r), centre + new Vector2(-r * 0.6f, r), centre + new Vector2(r * 0.8f, 0), arrow);
-        }
+        var textX = StopChrome(draw, min, max, hovered, open, number);
 
         const string Name = "Collect from retainers";
         // Counted as Furnishings counts "Requires Retrieval" (Renomaly, 2026-12-16): each item once, without items the
@@ -759,7 +747,7 @@ internal sealed partial class MainWindow
         var storeroom = Math.Max(0, toRetrieve - items);
         var detail = $" · Limsa Lominsa · {retainers} retainer{(retainers == 1 ? string.Empty : "s")} · {items} item{(items == 1 ? string.Empty : "s")}"
             + (storeroom > 0 ? $" · {storeroom} more in a storeroom" : string.Empty);
-        var text = new Vector2(min.X + (28 * scale), min.Y + ((height - ImGui.GetTextLineHeight()) / 2));
+        var text = new Vector2(textX, min.Y + ((height - ImGui.GetTextLineHeight()) / 2));
         var white = ImGui.GetColorU32(Theme.Text);
         draw.AddText(text, white, Name);
         draw.AddText(text + new Vector2(0.7f * scale, 0), white, Name);
@@ -930,19 +918,43 @@ internal sealed partial class MainWindow
         var shownStops = plan.Market.Select(m => $"world:{m.World}")
             .Concat(plan.Merchants.Stops.Select(st => $"merchant:{st.Vendor.Vendor.Name}:{st.Vendor.Vendor.Place}"))
             .ToHashSet(StringComparer.Ordinal);
-        DrawCollectStop(project, view);
         var merchants = plan.Merchants.Stops
             .GroupBy(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place, st.Vendor.Vendor.Territory))
             .Select(g => (Vendor: g.First().Vendor.Vendor, Items: g.SelectMany(st => st.Items).ToList(), Total: g.Sum(st => st.Total)))
             .ToList();
+        // "Shopping stops" heading, then numbered stops in the order the run takes them (Renomaly approved
+        // estatekeeper/planner-compact-concept.png, 2026-12-16).
+        var collects = view.CollectAll.Count > 0;
+        var stopCount = (collects ? 1 : 0) + merchants.Count + plan.Market.Count;
+        if (stopCount > 0)
+        {
+            ImGuiHelpers.ScaledDummy(4f);
+            using (plugin.Fonts.Stat.Push())
+            {
+                ImGui.TextUnformatted("Shopping stops");
+            }
+
+            ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
+            ImGui.TextColored(Theme.Muted, $"{stopCount} stop{(stopCount == 1 ? string.Empty : "s")} · {Pieces(view.Pieces)} · {plan.Total:N0} gil");
+            ImGuiHelpers.ScaledDummy(2f);
+        }
+
+        var number = 0;
+        var section = 0;
+        if (collects)
+        {
+            DrawCollectStop(project, view, ++number, ++section);
+        }
+
         if (merchants.Count > 0)
         {
-            Widgets.Eyebrow($"Merchants · {merchants.Count} stop{(merchants.Count == 1 ? string.Empty : "s")}");
+            Widgets.Eyebrow($"{++section} · Merchants · {merchants.Count} stop{(merchants.Count == 1 ? string.Empty : "s")}");
             foreach (var merchant in merchants)
             {
                 var key = $"merchant:{merchant.Vendor.Name}:{merchant.Vendor.Place}";
                 var place = merchant.Vendor.Coords.Length > 0 ? $"{merchant.Vendor.Place} ({merchant.Vendor.Coords})" : merchant.Vendor.Place;
-                if (!StopHeader(key, merchant.Vendor.Name, $"{place} · {Count(merchant.Items.Count)} · {Pieces(merchant.Items.Sum(i => i.Quantity))}", merchant.Total, merchant.Vendor.Map != 0 ? merchant.Vendor : null))
+                if (!StopHeader(key, ++number, merchant.Vendor.Name, $"{place} · {Count(merchant.Items.Count)} · {Pieces(merchant.Items.Sum(i => i.Quantity))}", merchant.Total, merchant.Vendor.Map != 0 ? merchant.Vendor : null))
                 {
                     continue;
                 }
@@ -992,7 +1004,7 @@ internal sealed partial class MainWindow
 
         for (var g = 0; g < groups.Count; g++)
         {
-            Widgets.Eyebrow(groups[g].Title);
+            Widgets.Eyebrow($"{++section} · {groups[g].Title}");
             foreach (var index in groups[g].Stops)
             {
                 var stop = plan.Market[index];
@@ -1002,7 +1014,7 @@ internal sealed partial class MainWindow
                     : stop.World.Equals(view.Home, StringComparison.OrdinalIgnoreCase) ? "your world · " : string.Empty;
                 var key = $"world:{stop.World}";
                 var stale = view.OldPrices.Keys.Any(k => k.World.Equals(stop.World, StringComparison.OrdinalIgnoreCase)) ? " · some prices over a day old" : string.Empty;
-                if (!StopHeader(key, stop.World, $"{here}{Count(stop.Items.Count)} · {Pieces(stop.Items.Sum(i => i.Quantity))}{stale}", total))
+                if (!StopHeader(key, ++number, stop.World, $"{here}{Count(stop.Items.Count)} · {Pieces(stop.Items.Sum(i => i.Quantity))}{stale}", total))
                 {
                     continue;
                 }
@@ -1060,6 +1072,38 @@ internal sealed partial class MainWindow
         static string Pieces(int pieces) => $"{pieces:N0} piece{(pieces == 1 ? string.Empty : "s")}";
     }
 
+    /// <summary>
+    /// A stop card's frame: background, the accent edge on the left, the fold arrow and the stop's number in the
+    /// run's order. Returns where the name starts.
+    /// </summary>
+    private static float StopChrome(ImDrawListPtr draw, Vector2 min, Vector2 max, bool hovered, bool open, int number)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var rounding = 6 * scale;
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? Theme.Surface3 : Theme.Surface2), rounding);
+        draw.AddRectFilled(min, new Vector2(min.X + (3 * scale), max.Y), ImGui.GetColorU32(Theme.Accent), rounding, ImDrawFlags.RoundCornersLeft);
+        var size = ImGui.GetFontSize();
+        var centre = new Vector2(min.X + (16 * scale), (min.Y + max.Y) / 2);
+        var r = size * 0.26f;
+        var arrow = ImGui.GetColorU32(Theme.Muted);
+        if (open)
+        {
+            draw.AddTriangleFilled(centre + new Vector2(-r, -r * 0.6f), centre + new Vector2(r, -r * 0.6f), centre + new Vector2(0, r * 0.8f), arrow);
+        }
+        else
+        {
+            draw.AddTriangleFilled(centre + new Vector2(-r * 0.6f, -r), centre + new Vector2(-r * 0.6f, r), centre + new Vector2(r * 0.8f, 0), arrow);
+        }
+
+        var label = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var labelSize = ImGui.CalcTextSize(label);
+        var radius = Math.Max(size * 0.62f, (labelSize.X / 2) + (4 * scale));
+        var badge = new Vector2(min.X + (30 * scale) + radius, centre.Y);
+        draw.AddCircleFilled(badge, radius, ImGui.GetColorU32(Theme.Accent with { W = 0.22f }));
+        draw.AddText(badge - (labelSize / 2), ImGui.GetColorU32(Theme.Accent), label);
+        return badge.X + radius + (8 * scale);
+    }
+
     private static void SetupStops()
     {
         var font = ImGui.GetFontSize();
@@ -1074,7 +1118,7 @@ internal sealed partial class MainWindow
     /// A stop as a rounded card (the approved mock-up's rows): fold arrow, name, what's there, and the total on the
     /// right in line with the items' Total column. Click anywhere on it to fold. Returns whether it's open.
     /// </summary>
-    private bool StopHeader(string key, string name, string detail, long total, ItemSources.Vendor? flag = null)
+    private bool StopHeader(string key, int number, string name, string detail, long total, ItemSources.Vendor? flag = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var style = ImGui.GetStyle();
@@ -1101,22 +1145,10 @@ internal sealed partial class MainWindow
         }
 
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(hovered ? Theme.Surface3 : Theme.Surface2), 6 * scale);
-        var size = ImGui.GetFontSize();
-        var centre = new Vector2(min.X + (14 * scale), (min.Y + max.Y) / 2);
-        var r = size * 0.26f;
-        var arrow = ImGui.GetColorU32(Theme.Muted);
-        if (open)
-        {
-            draw.AddTriangleFilled(centre + new Vector2(-r, -r * 0.6f), centre + new Vector2(r, -r * 0.6f), centre + new Vector2(0, r * 0.8f), arrow);
-        }
-        else
-        {
-            draw.AddTriangleFilled(centre + new Vector2(-r * 0.6f, -r), centre + new Vector2(-r * 0.6f, r), centre + new Vector2(r * 0.8f, 0), arrow);
-        }
+        var textX = StopChrome(draw, min, max, hovered, open, number);
 
         // The name twice, a hair apart, stands in for the bold the game's font doesn't have.
-        var text = new Vector2(min.X + (28 * scale), min.Y + ((height - ImGui.GetTextLineHeight()) / 2));
+        var text = new Vector2(textX, min.Y + ((height - ImGui.GetTextLineHeight()) / 2));
         var white = ImGui.GetColorU32(Theme.Text);
         draw.AddText(text, white, name);
         draw.AddText(text + new Vector2(0.7f * scale, 0), white, name);

@@ -79,79 +79,165 @@ internal sealed partial class MainWindow
         return result;
     }
 
-    /// <summary>"305 pieces to buy · 118 items   6.94M gil with tax   1.10M saved against Adamantoise   11 worlds · 2 transfers".</summary>
+    /// <summary>
+    /// The four compact tiles (pieces, this run's gil, travel, savings) and the line that says how the project's
+    /// estimate becomes this run's cost (Renomaly approved estatekeeper/planner-compact-concept.png, 2026-12-16).
+    /// </summary>
     private void DrawPlannerSummary(DecorProject? project, ShoppingPlanner.View view)
     {
         var plan = view.Run;
         var scale = ImGuiHelpers.GlobalScale;
-        var gap = 18 * scale;
-        void Next(string text)
-        {
-            ImGui.SameLine(0, gap);
-            if (ImGui.GetContentRegionAvail().X < ImGui.CalcTextSize(text).X)
-            {
-                ImGui.NewLine();
-            }
-        }
-
+        var spacing = 8 * scale;
+        var available = ImGui.GetContentRegionAvail().X;
+        var perRow = available < 620 * scale ? 2 : 4;
+        var width = (available - (spacing * (perRow - 1))) / perRow;
+        float figureHeight;
         using (plugin.Fonts.Stat.Push())
         {
-            ImGui.TextColored(Theme.Text, $"{view.Pieces:N0}");
+            figureHeight = ImGui.GetTextLineHeight();
         }
 
-        var baseline = ImGui.GetItemRectMax().Y - ImGui.GetTextLineHeight() - (2 * scale);
-        ImGui.SameLine(0, 5 * scale);
-        ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, baseline));
-        ImGui.TextColored(Theme.Muted, $"piece{(view.Pieces == 1 ? string.Empty : "s")} to buy · {view.Items:N0} item{(view.Items == 1 ? string.Empty : "s")}");
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("What the run buys: market board and merchant pieces. Items are counted once, even when they're bought in more than one place.");
-        }
-
-        var gil = view.Planning ? "Working out the route" : $"{Gil.Short(plan.Total)} gil with tax";
-        Next(gil);
-        ImGui.TextColored(view.Planning ? Theme.Faint : Theme.Text, gil);
-        if (!view.Planning && ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip($"{plan.Total:N0} gil: what the run is expected to spend, the 5% market tax included. The project's own estimate also counts pieces this run doesn't buy.");
-        }
-
-        var result = view.Comparison?.Of(view.Preferences.Strategy);
-        if (result is { Savings: { } saved, SavingsItems: > 0 } && view.Comparison is { } comparison)
-        {
-            var whole = result.SavingsItems >= comparison.Items;
-            var text = $"{Gil.Short(saved)} saved against {view.Home}" + (whole ? string.Empty : $" on {result.SavingsItems} of {comparison.Items} items");
-            Next(text);
-            ImGui.TextColored(Theme.Entry, text);
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip((whole ? "Counted on every item in the run. " : $"Counted only on the {result.SavingsItems} items your home world has fresh, complete prices for. ")
-                    + "Savings compare buying the same pieces on your home world.");
-            }
-        }
-
+        var pad = new Vector2(12, 7) * scale;
+        var height = figureHeight + ImGui.GetTextLineHeight() + (pad.Y * 2) + (1 * scale);
         var merchants = plan.Merchants.Stops.Select(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place)).Distinct().Count();
         var transfers = view.Route?.Transfers ?? 0;
-        var travel = new List<string>();
+        var result = view.Comparison?.Of(view.Preferences.Strategy);
+        string Plural(int n, string word) => $"{n:N0} {word}{(n == 1 ? string.Empty : "s")}";
+        var travelUnder = new List<string>();
         if (plan.Market.Count > 0)
         {
-            travel.Add($"{plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")}");
-            travel.Add($"{transfers} transfer{(transfers == 1 ? string.Empty : "s")}");
+            travelUnder.Add(Plural(transfers, "transfer"));
         }
 
         if (merchants > 0)
         {
-            travel.Add($"{merchants} merchant{(merchants == 1 ? string.Empty : "s")}");
+            travelUnder.Add(Plural(merchants, "merchant"));
         }
 
-        if (travel.Count > 0)
+        var savings = result is { Savings: not null, SavingsItems: > 0 } && view.Comparison is not null;
+        var whole = savings && result!.SavingsItems >= view.Comparison!.Items;
+        (string Figure, string Under, Vector4 Colour, string Tip)[] tiles =
+        [
+            (Plural(view.Pieces, "piece"), $"to buy · {Plural(view.Items, "item")}", Theme.Text,
+                "What the run buys: market board and merchant pieces. Items are counted once, even when they're bought in more than one place."),
+            (view.Planning ? "Planning" : $"{plan.Total:N0} gil", view.Planning ? "working out the route" : "this run, tax included", view.Planning ? Theme.Faint : Theme.Text,
+                "What this run is expected to spend, the 5% market tax included. The line below says how it differs from the project's estimate."),
+            (plan.Market.Count > 0 ? Plural(plan.Market.Count, "world") : merchants > 0 ? "No worlds" : "Nowhere", travelUnder.Count > 0 ? string.Join(" · ", travelUnder) : "nothing to buy", Theme.Text,
+                "Worlds the route visits, data centre transfers between them, and merchants before the market boards."),
+            savings
+                ? ($"{result!.Savings:N0} gil", whole ? $"saved vs {view.Home}" : $"saved vs {view.Home} on {result.SavingsItems} of {view.Comparison!.Items} items", Theme.Entry,
+                    whole ? "Against buying every item on your home world." : $"Counted only on the {result.SavingsItems} items your home world has fresh, complete prices for, against buying them there.")
+                : ("No saving yet", view.Home.Length > 0 ? $"not enough {view.Home} prices" : "not enough home world prices", Theme.Faint,
+                    "Savings only count items your home world has fresh, complete prices for."),
+        ];
+        var draw = ImGui.GetWindowDrawList();
+        var style = ImGui.GetStyle();
+        for (var i = 0; i < tiles.Length; i++)
         {
-            var where = string.Join(" · ", travel);
-            Next(where);
-            ImGui.TextColored(Theme.Muted, where);
+            if (i % perRow != 0)
+            {
+                ImGui.SameLine(0, spacing);
+            }
+
+            var tile = tiles[i];
+            var min = ImGui.GetCursorScreenPos();
+            ImGui.Dummy(new Vector2(width, height));
+            draw.AddRectFilled(min, min + new Vector2(width, height), ImGui.GetColorU32(Theme.Surface2), style.ChildRounding);
+            draw.PushClipRect(min, min + new Vector2(width - (pad.X / 2), height), true);
+            using (plugin.Fonts.Stat.Push())
+            {
+                draw.AddText(min + pad, ImGui.GetColorU32(tile.Colour), tile.Figure);
+            }
+
+            draw.AddText(min + pad + new Vector2(0, figureHeight + (1 * scale)), ImGui.GetColorU32(Theme.Muted), tile.Under);
+            draw.PopClipRect();
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(tile.Tip);
+            }
         }
 
+        DrawCostLine(project, view);
         ImGuiHelpers.ScaledDummy(2f);
+    }
+
+    /// <summary>
+    /// "Project estimate 8.70M − 0.92M for 23 excluded pieces + 0.12M because Balanced visits fewer worlds than the
+    /// cheapest listings = 7.90M this run." All figures come from the plan lines and the route already worked out.
+    /// </summary>
+    private void DrawCostLine(DecorProject? project, ShoppingPlanner.View view)
+    {
+        if (view.Planning || view.Pieces == 0)
+        {
+            return;
+        }
+
+        var lines = RunLines(project, view);
+        var estimate = lines.Sum(l => l.Line.Cost);
+        var excluded = lines.Where(l => l.LeftOut).ToList();
+        var excludedCost = excluded.Sum(l => l.Line.Cost);
+        var excludedPieces = excluded.Sum(l => l.Line.Availability.Missing);
+        var run = view.Run.Total;
+        var route = run - (estimate - excludedCost);
+        if (estimate == run)
+        {
+            return;
+        }
+
+        var parts = new List<(string Text, bool Figure)> { ("Project estimate ", false), (Gil.Short(estimate), true) };
+        if (excludedCost > 0)
+        {
+            parts.Add((" − ", false));
+            parts.Add((Gil.Short(excludedCost), true));
+            parts.Add(($" for {excludedPieces:N0} excluded piece{(excludedPieces == 1 ? string.Empty : "s")}", false));
+        }
+
+        if (route != 0)
+        {
+            var strategy = view.Preferences.Strategy;
+            var why = route > 0
+                ? strategy == RouteStrategy.MaximumSavings
+                    ? " from the route and live listings"
+                    : $" because {StrategyResult.Label(strategy)} visits fewer worlds than the cheapest listings"
+                : " where live listings are cheaper than the estimate";
+            parts.Add((route > 0 ? " + " : " − ", false));
+            parts.Add((Gil.Short(Math.Abs(route)), true));
+            parts.Add((why, false));
+        }
+
+        parts.Add((" = ", false));
+        parts.Add((Gil.Short(run), true));
+        parts.Add((" this run.", false));
+
+        // Drawn piece by piece so the figures stand out, wrapping at word gaps when narrow.
+        var scale = ImGuiHelpers.GlobalScale;
+        var first = true;
+        foreach (var (text, figure) in parts)
+        {
+            foreach (var word in figure ? [text] : text.Split(' ').Select((w, i) => i == 0 ? w : " " + w).Where(w => w.Length > 0))
+            {
+                if (!first)
+                {
+                    ImGui.SameLine(0, 0);
+                    if (ImGui.GetContentRegionAvail().X < ImGui.CalcTextSize(word).X)
+                    {
+                        ImGui.NewLine();
+                    }
+                }
+
+                ImGui.TextColored(figure ? Theme.Text : Theme.Faint, word);
+                first = false;
+            }
+        }
+
+        ImGui.SameLine(0, 6 * scale);
+        ImGui.TextColored(Theme.Faint, "ⓘ");
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("The project estimate (also on its card and in Furnishings) prices every missing piece at the cheapest price EstateKeeper knows for it. "
+                + "This run leaves out the pieces you excluded, and its route can cost more: Balanced and Fastest visit fewer worlds, and Shop in and the price age limit can rule out the cheapest listings. "
+                + "The route also prices from live listings, so some pieces with no price in the estimate may be in the run. Unresolved pieces have no price and are in neither figure.");
+        }
     }
 
     /// <summary>
@@ -191,11 +277,11 @@ internal sealed partial class MainWindow
         }
 
         var notIncluded = b.Craft.Pieces + b.SpecialCurrency.Pieces + b.Manual.Pieces + b.LeftOut.Pieces + unresolved + notPlaced;
-        var open = config.ShoppingBreakdownOpen;
+        var open = config.ShoppingBreakdownExpanded;
         var title = $"Where the {b.Missing:N0} missing pieces come from";
         if (FoldLabel("acquisition-breakdown", title, open))
         {
-            open = config.ShoppingBreakdownOpen = !open;
+            open = config.ShoppingBreakdownExpanded = !open;
             plugin.SaveConfiguration();
         }
 

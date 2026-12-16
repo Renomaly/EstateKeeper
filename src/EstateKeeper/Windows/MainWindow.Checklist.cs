@@ -78,7 +78,7 @@ internal sealed partial class MainWindow
     /// <summary>
     /// "346 missing · 283 owned (42 to retrieve) · 629 required", the estimate with its warnings, and the progress bar.
     /// </summary>
-    private void DrawChecklistSummary(ProjectBreakdown b, ShoppingPlanner.View view)
+    private void DrawChecklistSummary(ProjectBreakdown b, long estimate, ShoppingPlanner.View view)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var gap = 16 * scale;
@@ -133,7 +133,8 @@ internal sealed partial class MainWindow
         // The estimate, with what makes it incomplete or old. The Refresh control lives in the Shopping Planner.
         if (b.Missing > 0)
         {
-            var estimate = b.Cost > 0 ? $"About {Gil.Short(b.Cost)} gil to finish" : "No gil estimate yet";
+            // The project's own figure, the same as its card in the list (Renomaly, 2026-12-16).
+            var estimateText = estimate > 0 ? $"About {Gil.Short(estimate)} gil to finish" : "No gil estimate yet";
             var warnings = new List<string>();
             if (b.Unpriced > 0)
             {
@@ -146,7 +147,7 @@ internal sealed partial class MainWindow
             }
 
             var warning = warnings.Count > 0 ? " · " + string.Join(" · ", warnings) : string.Empty;
-            var width = ImGui.CalcTextSize(estimate + warning).X;
+            var width = ImGui.CalcTextSize(estimateText + warning).X;
             ImGui.SameLine();
             var room = ImGui.GetContentRegionAvail().X;
             if (room < width)
@@ -158,10 +159,10 @@ internal sealed partial class MainWindow
                 ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room - width);
             }
 
-            ImGui.TextColored(Theme.Muted, estimate);
+            ImGui.TextColored(Theme.Muted, estimateText);
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip("The market and merchant pieces still to buy at the prices EstateKeeper knows, tax included. Pieces you craft, buy with special currency or left out of shopping aren't in it. Refresh prices in the Shopping Planner.");
+                Widgets.Tooltip("Every missing piece that has a gil price, at the cheapest price EstateKeeper knows, tax included. Pieces you craft or buy with special currency aren't in it. The Shopping Planner shows what a run would cost. Refresh prices there.");
             }
 
             if (warning.Length > 0)
