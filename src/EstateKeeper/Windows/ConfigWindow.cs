@@ -61,7 +61,27 @@ internal sealed partial class ConfigWindow : Window
 
     private ref int Tab => ref tabs[(int)page];
 
-    public override void PreDraw() => style = Theme.Push();
+    // Renomaly, 2026-12-17: Settings opened behind other windows. BringToFront alone isn't reliable for a window that
+    // is only just opening, so focus it as it draws, as the shopping beta warning does.
+    private bool focus;
+
+    /// <summary>Opens Settings in front of every other window.</summary>
+    internal void Raise()
+    {
+        IsOpen = true;
+        BringToFront();
+        focus = true;
+    }
+
+    public override void PreDraw()
+    {
+        style = Theme.Push();
+        if (focus)
+        {
+            focus = false;
+            ImGui.SetNextWindowFocus();
+        }
+    }
 
     public override void PostDraw()
     {
@@ -94,8 +114,7 @@ internal sealed partial class ConfigWindow : Window
         flashLabel = flash;
         flashAt = ImGui.GetTime();
         flashScroll = flash is not null;
-        IsOpen = true;
-        BringToFront();
+        Raise();
     }
 
     /// <summary>Opens Settings on the Decorate page, from "Turn it on in Settings".</summary>
