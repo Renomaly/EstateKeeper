@@ -93,7 +93,7 @@ class Shots:
             return (f'<figure class="shot"><div class="bar"><img src="{BASE}img/logo-64.png" alt="">{label}</div>'
                     f'<div class="ph"><div><b>Screenshot needed: {html.escape(name)}</b>{html.escape(alt)}</div></div>{cap}</figure>')
         width, height, files = self._convert(src, name)
-        return (f'<figure class="shot"><div class="bar"><img src="{BASE}img/logo-64.png" alt="">{label}</div>'
+        return (f'<figure class="shot real">'
                 f'<a class="zoom-link" href="{BASE}img/shots/{files[1]}"><picture><source type="image/webp" srcset="{BASE}img/shots/{files[0]}">'
                 f'<img src="{BASE}img/shots/{files[1]}" alt="{html.escape(alt)}" width="{width}" height="{height}" loading="lazy" decoding="async"></picture></a>{cap}</figure>')
 

@@ -232,3 +232,4 @@ footer { border-top: 1px solid var(--border); padding: 36px 0 44px; font-size: 1
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 @media (min-width: 901px) { .mobile-nav { display: none !important; } }
+.shot.real { border: 0; background: transparent; border-radius: 10px; }
