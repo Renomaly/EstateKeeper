@@ -27,6 +27,7 @@ public static class Changelog
             "The Lottery tab has a timer strip, a compact record card, this cycle's entries and a table of earlier cycles.",
             "The Overview's countdown follows your situation, and its cards are tighter, with goal pace and a one-line best opportunity.",
             "Plots: This cycle counts plots the way xiv-housing.com does during results, and the Size filter takes several sizes.",
+            "Opening a plot's placard updates its entry count in EstateKeeper straight away, on Plots, the Watchlist, its card and its history. The count stays on your computer: EstateKeeper still never updates PaissaDB.",
             "Your data is safer: switching between stable and testing versions keeps everything, each new version backs up your files first, and a damaged settings file no longer stops EstateKeeper from loading.",
             "Dates and times follow a time zone change made while the game is running, and number boxes show thousands separators.",
         ]),
