@@ -1,3 +1,4 @@
+using Dalamud.Interface.Components;
 using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
@@ -166,7 +167,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Where each Watchlist column sits, from the row's left edge.</summary>
-    private sealed record WatchColumns(float TextX, float EntriesX, float CloseX, float ChanceRight, float RatingX, float RatingWidth, float MenuX, bool ShowClose)
+    private sealed record WatchColumns(float TextX, float EntriesX, float CloseX, float ChanceRight, float RatingX, float RatingWidth, float MenuX, bool ShowClose, float TravelX = 0, float StarX = 0)
     {
         // Narrow windows (Renomaly, 2026-12-12): columns first shrink to fixed widths, then "At close" drops out, so the
         // plot column keeps room; anything still too long is clipped at the Entries column.
@@ -176,7 +177,11 @@ internal sealed partial class MainWindow
             var rating = 110 * scale;
             var gap = 12 * scale;
             var menuX = width - menu;
-            var ratingX = menuX - gap - rating;
+            // Travel and the star sit on the row before ••• (Renomaly approved estatekeeper/watchlist-actions-concept.png, 2026-12-17).
+            var spacing = ImGui.GetStyle().ItemSpacing.X;
+            var starX = menuX - spacing - menu;
+            var travelX = starX - spacing - ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Plane, "Travel");
+            var ratingX = travelX - gap - rating;
             var chanceRight = ratingX - gap;
             var textX = (6 * scale) + (ImGui.GetTextLineHeight() * 1.15f) + (10 * scale);
             var plotNeeds = 250 * scale;
@@ -185,7 +190,7 @@ internal sealed partial class MainWindow
             var entriesX = closeX - (width * 0.15f);
             if (entriesX - textX >= plotNeeds)
             {
-                return new WatchColumns(textX, entriesX, closeX, chanceRight, ratingX, rating, menuX, true);
+                return new WatchColumns(textX, entriesX, closeX, chanceRight, ratingX, rating, menuX, true, travelX, starX);
             }
 
             var chanceLeft = chanceRight - (100 * scale);
@@ -193,11 +198,11 @@ internal sealed partial class MainWindow
             entriesX = closeX - (90 * scale);
             if (entriesX - textX >= plotNeeds)
             {
-                return new WatchColumns(textX, entriesX, closeX, chanceRight, ratingX, rating, menuX, true);
+                return new WatchColumns(textX, entriesX, closeX, chanceRight, ratingX, rating, menuX, true, travelX, starX);
             }
 
             entriesX = chanceLeft - (90 * scale);
-            return new WatchColumns(textX, entriesX, chanceLeft, chanceRight, ratingX, rating, menuX, false);
+            return new WatchColumns(textX, entriesX, chanceLeft, chanceRight, ratingX, rating, menuX, false, travelX, starX);
         }
     }
 
@@ -439,6 +444,8 @@ internal sealed partial class MainWindow
         // Your rating and the ••• menu.
         var controlsBlock = ImGui.GetFrameHeight() + (plot.VisitedAt is not null ? (4 * scale) + line : 0);
         var controlsY = start.Y + ((height - controlsBlock) / 2);
+        // The rating, Travel, star and ••• as in the mock-up: filled, with small rounded corners.
+        using var controlStyle = ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, 4 * scale);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.RatingX, controlsY));
         DrawWantCombo(plot, cols.RatingWidth);
         var controlsHovered = ImGui.IsItemHovered();
@@ -446,14 +453,51 @@ internal sealed partial class MainWindow
         {
             DrawVisitedAt(plot, start.X + cols.RatingX + ImGui.GetStyle().FramePadding.X, controlsY + ImGui.GetFrameHeight() + (4 * scale), now);
         }
-        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.MenuX, start.Y + ((height - ImGui.GetFrameHeight()) / 2)));
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
+        var buttonY = start.Y + ((height - ImGui.GetFrameHeight()) / 2);
+        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TravelX, buttonY));
+        var busy = LifestreamTravel.IsBusy;
+        using (ImRaii.Disabled(!LifestreamTravel.IsAvailable))
+        {
+            if (ImGuiComponents.IconButtonWithText(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.Plane, (busy ? "Stop" : "Travel") + $"##watch-travel-{plot.Id}"))
+            {
+                if (busy)
+                {
+                    LifestreamTravel.Abort();
+                }
+                else if (LifestreamTravel.GoTo(plot.World, plot.District, plot.Ward, plot.Plot))
+                {
+                    Plugin.ChatGui.Print($"Travelling to {plot.Label}, {plot.World} with Lifestream.", "EstateKeeper");
+                }
+            }
+        }
+
+        controlsHovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
+        if (!LifestreamTravel.IsAvailable && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            Widgets.Tooltip("Install Lifestream to travel to plots in one click.");
+        }
+
+        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.StarX, buttonY));
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Accent);
+        if (Widgets.IconButton($"##watch-star-{plot.Id}", FontAwesomeIcon.Star))
+        {
+            unwatch = true;
+        }
+
+        ImGui.PopStyleColor();
+        controlsHovered |= ImGui.IsItemHovered();
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("Stop watching this plot.");
+        }
+
+        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.MenuX, buttonY));
         if (Widgets.IconButton($"##watchmore-{plot.Id}", FontAwesomeIcon.EllipsisH))
         {
             ImGui.OpenPopup($"##watchmenu-{plot.Id}");
         }
 
-        ImGui.PopStyleColor();
+        controlStyle.Dispose();
         controlsHovered |= ImGui.IsItemHovered();
         using (var menu = ImRaii.Popup($"##watchmenu-{plot.Id}"))
         {
@@ -476,12 +520,7 @@ internal sealed partial class MainWindow
                     StartWatchNote(plot);
                 }
 
-                PlotMenuItems(plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-                ImGui.Separator();
-                if (ImGui.MenuItem("Stop watching"))
-                {
-                    unwatch = true;
-                }
+                PlotMenuItems(plot.World, plot.District, plot.Ward, plot.Plot, plot.Label, travel: false);
             }
         }
 

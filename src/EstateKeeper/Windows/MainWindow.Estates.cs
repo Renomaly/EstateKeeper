@@ -168,7 +168,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The plot menu's items: map, travel, lottery history (the address is copied by clicking it on the plot). Shared by the right-click and ••• menus.</summary>
-    private void PlotMenuItems(string world, ResidentialDistrict district, int ward, int plot, string label)
+    private void PlotMenuItems(string world, ResidentialDistrict district, int ward, int plot, string label, bool travel = true)
     {
         ImGui.TextColored(Theme.Muted, $"{label}, {world}");
         ImGui.Separator();
@@ -177,7 +177,11 @@ internal sealed partial class MainWindow
             PlotMap.Open(district, plot);
         }
 
-        if (LifestreamTravel.IsAvailable)
+        if (!travel)
+        {
+            // The row has its own Travel button.
+        }
+        else if (LifestreamTravel.IsAvailable)
         {
             if (LifestreamTravel.IsBusy)
             {
