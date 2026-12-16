@@ -15,7 +15,7 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
-        new(13, new DateOnly(2026, 12, 17), "Decorate and automatic shopping (beta)",
+        new(13, new DateOnly(2026, 12, 16), "Decorate and automatic shopping (beta)",
         [
             "Decorate: plan each room or house as a project. Import a Re:MakePlace layout (dyes and paintings included) or add pieces yourself, and EstateKeeper counts what you already own in your bags, retainers, storerooms and houses.",
             "Every piece shows the cheapest way to get it: a merchant, the market board or crafting. \"Cheapest in\" checks prices across your whole region on Universalis, and they stay current while a project is open.",
