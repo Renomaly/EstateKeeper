@@ -173,10 +173,10 @@ Turn on **Get plugin testing builds** in the same Experimental tab, then pick th
 **Why is a plot's entry count old?**
 Every plot shows its entries and when they were scanned, for example "140 entries" and "25m ago". The count turns amber when it may be out of date and red after a day. It updates when a PaissaHouse user next visits that ward."""),
     ("ESTATEKEEPER", "faq", """**How accurate are the winning chances?**
-They're estimates, learned from the plot itself, the same spot in other wards, similar plots, your world and your data centre. Settings > Predictions explains the method in plain words. After a lottery, `/estate backtest` shows how the estimates compared with the real counts.
+They're estimates, learned from the plot itself, the same spot in other wards, similar plots, your world and your data centre. Settings > Help & About > Predictions explains the method in plain words. After a lottery, `/estate backtest` shows how the estimates compared with the real counts.
 
 **Where is my data kept?**
-Settings and tracked data stay on your computer, in Dalamud's plugin config folder. Settings > Privacy lists everything EstateKeeper stores, reads and fetches.
+Settings and tracked data stay on your computer, in Dalamud's plugin config folder. Settings > Data & Privacy lists everything EstateKeeper stores, reads and fetches.
 
 **Why isn't EstateKeeper in Dalamud's official plugin list?**
 It's distributed through its own custom repository only. Install it with the URL above.
