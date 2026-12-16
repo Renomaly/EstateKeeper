@@ -327,7 +327,7 @@ internal sealed partial class MainWindow
         {
             var retainers = view.CollectAll.Select(c => c.RetainerId).Distinct().Count();
             var where = retainers > 0 ? $" · {retainers} retainer{(retainers == 1 ? string.Empty : "s")}" : string.Empty;
-            ImGui.TextColored(Theme.Caution, $"{b.ToRetrieve.Pieces:N0} owned pieces to retrieve{where}");
+            ImGui.TextColored(Theme.Caution, $"{b.ToRetrieve.Pieces:N0} owned pieces to retrieve · {b.ToRetrieve.Items:N0} item{(b.ToRetrieve.Items == 1 ? string.Empty : "s")}{where}");
             ImGui.SameLine();
             ImGui.TextColored(Theme.Faint, plugin.Configuration.ShoppingCollectFromRetainers && Features.AutomaticShopping
                 ? "They already count as owned. The run collects them first; see Retrieve before shopping below."
