@@ -526,6 +526,9 @@ internal static class Widgets
 
     private static float BuyerIconSize => ImGui.GetTextLineHeight() * 0.78f;
 
+    // Gap between the personal and FC icons, widened from 3 (Renomaly, 2026-12-17).
+    private const float BuyerIconGap = 5f;
+
     // The single person glyph is drawn larger than each figure in the two-person glyph, so it is scaled down to match
     // the front figure of the pair (Renomaly, 2026-12-12), bottoms lined up.
     private static float BuyerIconScale(FontAwesomeIcon icon) => icon == FontAwesomeIcon.User ? 0.8f : 1f;
@@ -542,7 +545,7 @@ internal static class Widgets
     public static float BuyerIconsWidth(bool personal, bool freeCompany)
     {
         var width = (personal ? BuyerIconWidth(FontAwesomeIcon.User) : 0) + (freeCompany ? BuyerIconWidth(FontAwesomeIcon.Users) : 0);
-        return personal && freeCompany ? width + (3 * Scale) : width;
+        return personal && freeCompany ? width + (BuyerIconGap * Scale) : width;
     }
 
     /// <summary>
@@ -578,7 +581,7 @@ internal static class Widgets
             ImFontGlyph* glyph = iconFont.FindGlyphNoFallback((ushort)icon);
             var top = glyph == null ? y + (size - iconSize) : MathF.Round(baseline - (glyph->Y1 * (iconSize / iconFont.FontSize)));
             draw.AddText(iconFont, iconSize, new Vector2(x, top), col, icon.ToIconString());
-            x += BuyerIconWidth(icon) + (3 * Scale);
+            x += BuyerIconWidth(icon) + (BuyerIconGap * Scale);
         }
 
         var width = BuyerIconsWidth(personal, freeCompany);
