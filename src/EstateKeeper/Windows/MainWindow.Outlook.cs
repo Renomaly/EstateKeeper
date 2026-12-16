@@ -669,7 +669,8 @@ internal sealed partial class MainWindow
                         // "Limited historical data" says nothing useful on its own; the card stays shorter without it.
                         if (opportunity is not null && CompetitionLine(opportunity, PlotSort.BestOdds) is var (line, tone) && line != "Limited historical data")
                         {
-                            ImGui.PushTextWrapPos(0);
+                            // Wraps inside this column; 0 wrapped at the window's edge, so the column cut it off.
+                            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
                             ImGui.TextColored(tone, line);
                             ImGui.PopTextWrapPos();
                             if (ImGui.IsItemHovered() && CompetitionHelp(opportunity) is { } help)
@@ -1271,6 +1272,7 @@ internal sealed partial class MainWindow
     private void PredictionHelpIcon(Vector2 min)
     {
         var label = ImGui.CalcTextSize("Expected at close");
+        var hovered = false;
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
             var glyph = FontAwesomeIcon.QuestionCircle.ToIconString();
@@ -1280,18 +1282,19 @@ internal sealed partial class MainWindow
             ImGui.SetCursorScreenPos(new Vector2(min.X + label.X + (5 * ImGuiHelpers.GlobalScale), min.Y + ((label.Y - size.Y) / 2)));
             ImGui.TextColored(Theme.Faint, glyph);
             ImGui.SetWindowFontScale(1f);
-            var hovered = ImGui.IsItemHovered();
-            if (hovered)
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip("How expected entries and chances are worked out. Click to open the explanation.");
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
-                {
-                    plugin.OpenPredictionsHelp();
-                }
-            }
-
+            hovered = ImGui.IsItemHovered();
             ImGui.SetCursorScreenPos(after);
+        }
+
+        // The tooltip is drawn after the icon font is popped: inside it, its text came out as missing-glyph boxes.
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip("How expected entries and chances are worked out. Click to open the explanation.");
+            if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+            {
+                plugin.OpenPredictionsHelp();
+            }
         }
     }
 }
