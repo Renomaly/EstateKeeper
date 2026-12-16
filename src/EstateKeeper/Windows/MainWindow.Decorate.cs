@@ -790,6 +790,12 @@ internal sealed partial class MainWindow
 
     private const string CraftedMaterials = "Materials for crafted items";
 
+    /// <summary>Gets the open project, or null for the unsorted wishlist.</summary>
+    private DecorProject? OpenList() => plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == decorProject);
+
+    /// <summary>Gets whether the open list's shopping leaves this item out.</summary>
+    private bool LeftOutOfShopping(WishlistItem item) => plugin.Planner.OverridesOf(OpenList())?.SkippedItems.Contains(item.ItemId) == true;
+
     /// <summary>The folded "Materials for crafted items" section under a project's furnishings.</summary>
     private void DrawCraftingFold(List<WishlistItem> items, Dictionary<uint, int> owned)
     {
@@ -1116,7 +1122,7 @@ internal sealed partial class MainWindow
         switch (groupBy)
         {
             case 0:
-                var category = plugin.Furniture.Find(item.ItemId)?.Category is { Length: > 0 } c ? c : item.Outdoor ? "Outdoor Furnishing" : "Furnishing";
+                var category = plugin.Furniture.Find(item.ItemId)?.Category is { Length: > 0 } c ? c : item.Outdoor ? "Outdoor furnishings" : "Indoor furnishings";
                 // Dyes last among the open groups: they're bought once the furniture is in.
                 return ($"c:{category}", category, category == FurnitureCatalog.DyeCategory ? 1 : 0);
             case 1:
@@ -1302,9 +1308,17 @@ internal sealed partial class MainWindow
         {
             ImGui.TextColored(left == 0 ? Theme.Muted : Theme.Text, item.Name);
             ImGui.TextColored(Theme.Faint, item.Outdoor ? "Outdoor" : "Indoor");
+            if (left > 0 && LeftOutOfShopping(item))
+            {
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Muted, " · left out of shopping");
+            }
             if (surplus > 0)
             {
-                ImGui.TextColored(Theme.Caution, $"⚠ You already own {surplus} more than this needs");
+                // Wraps inside the Item column instead of running under the next one (Renomaly's screenshot, 2026-12-16).
+                ImGui.PushTextWrapPos(0);
+                ImGui.TextColored(Theme.Caution, $"⚠ You own {surplus} more than this needs");
+                ImGui.PopTextWrapPos();
             }
         }
 
@@ -1552,6 +1566,11 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(2f);
+        if (item.ItemId != 0 && plugin.Furniture.IsMarketable(item.ItemId) && ImGui.MenuItem("Open on Universalis"))
+        {
+            Dalamud.Utility.Util.OpenLink($"https://universalis.app/market/{item.ItemId}");
+        }
+
         if (item.ItemId != 0 && plugin.Sources.Recipe(item.ItemId) is { } recipe)
         {
             // The Crafting view moved here (Renomaly approved estatekeeper/decorate-checklist-concept.png, 2026-12-16).
@@ -1588,6 +1607,29 @@ internal sealed partial class MainWindow
                     item.ProjectId = null;
                     plugin.Store.Save();
                 }
+            }
+        }
+
+        // Leave out of shopping, as the Planner's tick boxes do, for the list that's open (Renomaly, 2026-12-16).
+        if (item.ItemId != 0)
+        {
+            var list = OpenList();
+            var leftOut = LeftOutOfShopping(item);
+            if (ImGui.MenuItem(leftOut ? "Include in shopping" : "Leave out of shopping"))
+            {
+                ChangeRun(list, (o, _) =>
+                {
+                    o.SkippedItems.Remove(item.ItemId);
+                    if (!leftOut)
+                    {
+                        o.SkippedItems.Add(item.ItemId);
+                    }
+                });
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(leftOut ? "Plan shopping will buy this item again." : "Plan shopping skips this item. It stays on the checklist.");
             }
         }
 
