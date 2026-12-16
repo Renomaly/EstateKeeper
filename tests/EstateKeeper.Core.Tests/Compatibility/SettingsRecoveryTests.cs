@@ -35,4 +35,20 @@ public sealed class SettingsRecoveryTests
     {
         Assert.Null(SettingsRecovery.MissingSettings("""{ "AlertsInChat": true }""", copy, "SaveStamp"));
     }
+
+    [Fact]
+    public void A_setting_named_twice_doesnt_stop_the_check()
+    {
+        // A read-only setting that was saved once by itself and once among the kept unknown settings.
+        const string twice = """{ "SaveStamp": "def", "AlertsReachPlayer": true, "AlertsInChat": true, "AlertsReachPlayer": true }""";
+        const string copyTwice = """{ "SaveStamp": "abc", "AlertsReachPlayer": true, "ShoppingStrategy": 2, "AlertsReachPlayer": false, "ShoppingStrategy": 1 }""";
+
+        Assert.Null(SettingsRecovery.MissingSettings(twice, copyTwice, "SaveStamp"));
+        Assert.Null(SettingsRecovery.MissingSettings(twice, twice, "SaveStamp"));
+
+        var missing = JsonNode.Parse(SettingsRecovery.MissingSettings("""{ "AlertsInChat": true, "AlertsInChat": false }""", copyTwice, "SaveStamp")!)!.AsObject();
+
+        Assert.Equal(["AlertsReachPlayer", "ShoppingStrategy"], missing.Select(p => p.Key));
+        Assert.Equal(1, (int)missing["ShoppingStrategy"]!);
+    }
 }

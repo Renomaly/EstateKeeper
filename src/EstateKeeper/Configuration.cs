@@ -22,6 +22,33 @@ public sealed class Configuration : IPluginConfiguration
     [Newtonsoft.Json.JsonExtensionData]
     public IDictionary<string, Newtonsoft.Json.Linq.JToken>? NewerSettings { get; set; }
 
+    /// <summary>
+    /// Takes every setting this version knows out of <see cref="NewerSettings"/>. A read-only setting saved by an
+    /// earlier build ("AlertsReachPlayer") can't be set when loading, so it landed there and was then saved twice;
+    /// Renomaly's log, 2026-12-16: the file with the name twice stopped the plugin from loading. Returns whether
+    /// anything was taken out, so the file can be saved clean.
+    /// </summary>
+    public bool KeepOnlyUnknownSettings()
+    {
+        if (NewerSettings is not { } newer)
+        {
+            return false;
+        }
+
+        var removed = false;
+        foreach (var property in typeof(Configuration).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+        {
+            removed |= newer.Remove(property.Name);
+        }
+
+        if (newer.Count == 0)
+        {
+            NewerSettings = null;
+        }
+
+        return removed;
+    }
+
     /// <summary>Gets or sets the worlds whose housing EstateKeeper follows.</summary>
     public List<string> WatchedWorlds { get; set; } = [];
 
@@ -307,6 +334,7 @@ public sealed class Configuration : IPluginConfiguration
     public IReadOnlyCollection<TimeSpan> ClaimLeads() => AlertUnclaimedWin ? [TimeSpan.FromDays(1), TimeSpan.FromHours(1)] : [];
 
     /// <summary>Gets a value indicating whether any alert can reach the player.</summary>
+    [Newtonsoft.Json.JsonIgnore]
     public bool AlertsReachPlayer => AlertsInChat || AlertsAsToast || AlertsWithSound;
 
     private static List<TimeSpan> Leads(bool day, bool hour)
