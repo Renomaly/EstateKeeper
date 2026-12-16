@@ -40,7 +40,14 @@ internal sealed partial class MainWindow
 
     private void DrawDecorate()
     {
-        fileDialog.Draw();
+        // Dalamud's file dialog lays out its bottom row for ImGui's normal padding; with EstateKeeper's roomier padding
+        // the Cancel button was cut off (Renomaly, 2026-12-16), so it draws with the normal spacing.
+        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(4, 3) * ImGuiHelpers.GlobalScale)
+            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * ImGuiHelpers.GlobalScale)
+            .Push(ImGuiStyleVar.WindowPadding, new Vector2(8, 8) * ImGuiHelpers.GlobalScale))
+        {
+            fileDialog.Draw();
+        }
         var data = plugin.Store.Data;
         var owned = FurnishingInventory.Totals(data.Furnishings);
         if (pendingDecorSection is { } pending)
