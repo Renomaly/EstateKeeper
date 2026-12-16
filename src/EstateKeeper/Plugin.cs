@@ -613,8 +613,7 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
 
-        configWindow.IsOpen = true;
-        configWindow.BringToFront();
+        configWindow.Raise();
     }
 
     private void OnCommand(string command, string args)
