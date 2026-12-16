@@ -979,7 +979,7 @@ internal sealed class ShoppingWindow : Window
                 ("price age", $"{config.PriceHistoricalHours:0} h"),
                 ("keep", $"{config.ShoppingMinGil:N0} gil"),
                 ("extra pieces", config.ShoppingMaxExcess.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                ("strategy", strategies[Math.Clamp(config.ShoppingStrategy, 0, 2)]),
+                ("default strategy", strategies[Math.Clamp(config.ShoppingStrategy, 0, 2)]),
                 ("return home", config.ShoppingReturnHome ? "on" : "off"),
                 ("retainers first", config.ShoppingCollectFromRetainers ? "on" : "off"),
                 ("hand to retainers", config.ShoppingUseRetainers ? "on" : "off"),

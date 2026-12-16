@@ -61,7 +61,7 @@ public static class RunBugReport
             text.AppendLine("Lines (item · where · bought/wanted · spent · planned unit · note):");
             foreach (var line in record.Lines)
             {
-                text.AppendLine(c, $"- {line.Name} · {line.Where} · {line.Bought}/{line.Wanted} · {line.Spent:N0} · {line.Planned:N0}{(line.Reason is { Length: > 0 } r ? $" · {r}" : string.Empty)}");
+                text.AppendLine(c, $"- {line.Name} · {line.Where} · {line.Bought}/{line.Wanted} · {line.Spent:N0} · {(line.Planned > 0 ? line.Planned.ToString("N0", c) : "-")}{(line.Reason is { Length: > 0 } r ? $" · {r}" : string.Empty)}");
             }
         }
 
