@@ -135,6 +135,34 @@ public sealed class Configuration : IPluginConfiguration
     public bool AlertsWithSound { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether one summary card is shown at login (Renomaly approved
+    /// estatekeeper/login-summary-concept.png, 2026-12-16). Alerts missed while offline are folded into it.
+    /// </summary>
+    public bool LoginSummary { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the login summary covers claims, refunds and results.</summary>
+    public bool LoginSummaryLottery { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the login summary covers changes to watched plots.</summary>
+    public bool LoginSummaryWatchlist { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the login summary covers homes at risk and due chores.</summary>
+    public bool LoginSummaryHomes { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the login summary covers an interrupted shopping run.</summary>
+    public bool LoginSummaryShopping { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the login summary also shows when nothing needs the player.</summary>
+    public bool LoginSummaryWhenCaughtUp { get; set; }
+
+    /// <summary>Gets what the login summary covers, from its switches.</summary>
+    public Core.Dashboard.SummarySections SummarySections() =>
+        (LoginSummaryLottery ? Core.Dashboard.SummarySections.Lottery : 0)
+        | (LoginSummaryWatchlist ? Core.Dashboard.SummarySections.Watchlist : 0)
+        | (LoginSummaryHomes ? Core.Dashboard.SummarySections.Homes : 0)
+        | (LoginSummaryShopping ? Core.Dashboard.SummarySections.Shopping : 0);
+
+    /// <summary>
     /// Gets or sets a value indicating whether lottery alerts only fire when they matter: entry reminders
     /// while a character still hasn't entered, and results reminders while an entry is waiting on results or a claim.
     /// </summary>

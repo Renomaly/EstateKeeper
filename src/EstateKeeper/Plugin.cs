@@ -378,6 +378,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Has the planner prepare the review for the open list, whether or not the main window is being drawn.</summary>
     internal void RefreshShoppingPreview() => mainWindow.RefreshShoppingPreview();
 
+    /// <summary>Gets a value indicating whether a shopping run is under way (its data centre trips log out and in).</summary>
+    internal bool ShoppingBusy => shopping is { Running: true } || shopping is { TravelLogout: true };
+
     /// <summary>Opens the shopping run window.</summary>
     internal void ShowShoppingWindow()
     {
@@ -1072,5 +1075,6 @@ public sealed class Plugin : IDalamudPlugin
 
         lastObservedContentId = 0;
         estates.Reset();
+        notifier.LoggedOut();
     }
 }
