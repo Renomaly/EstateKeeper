@@ -342,7 +342,7 @@ internal sealed partial class MainWindow
 
             if (rows.Count == 0)
             {
-                ImGui.TextColored(Theme.Muted, state.Phase == LotteryPhase.Entry
+                Widgets.WrappedText(Theme.Muted, state.Phase == LotteryPhase.Entry
                     ? "No entries this period yet. Open a plot's placard in game and EstateKeeper offers to record it."
                     : "No entries waiting on a draw.");
             }
@@ -701,7 +701,7 @@ internal sealed partial class MainWindow
 
             if (shown.Count == 0)
             {
-                ImGui.TextColored(Theme.Faint, "Right-click a plot in the Plots tab, or open its placard, to watch it.");
+                Widgets.WrappedText(Theme.Faint, "Right-click a plot in the Plots tab, or open its placard, to watch it.");
                 return;
             }
 
@@ -748,7 +748,7 @@ internal sealed partial class MainWindow
             ImGui.Separator();
             if (estates.Count == 0)
             {
-                ImGui.TextColored(Theme.Faint, "Houses and apartments you own appear here once you visit them with EstateKeeper running.");
+                Widgets.WrappedText(Theme.Faint, "Houses and apartments you own appear here once you visit them with EstateKeeper running.");
                 return;
             }
 
