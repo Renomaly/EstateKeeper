@@ -116,7 +116,7 @@ internal sealed partial class ConfigWindow : Window
 
         // Under about 560 px the sidebar folds to icons, so the page keeps its width (settings-nav-concept.png).
         var rail = ImGui.GetWindowWidth() < 560 * scale;
-        using (var nav = ImRaii.Child("##nav", new Vector2((rail ? 40 : 160) * scale, -1), false))
+        using (var nav = ImRaii.Child("##nav", new Vector2((rail ? 40 : 170) * scale, -1), false))
         {
             if (nav)
             {
@@ -238,14 +238,15 @@ internal sealed partial class ConfigWindow : Window
             {
                 var glyph = icon.ToIconString();
                 iconWidth = ImGui.CalcTextSize(glyph).X;
-                var iconX = rail ? top.X + ((width - iconWidth) / 2) : top.X + pad;
+                // Icons sit centred in a fixed 20 px column, so every label starts at the same place (Renomaly, 2026-12-16).
+                var iconX = rail ? top.X + ((width - iconWidth) / 2) : top.X + pad + (((20 * scale) - iconWidth) / 2);
                 ImGui.SetCursorScreenPos(new Vector2(iconX, top.Y + ((height - ImGui.GetTextLineHeight()) / 2)));
                 ImGui.TextColored(active ? Theme.Accent : Theme.Faint, glyph);
             }
 
             if (!rail)
             {
-                var text = new Vector2(top.X + pad + (18 * scale), textY);
+                var text = new Vector2(top.X + pad + (20 * scale) + (10 * scale), textY);
                 draw.AddText(text, ImGui.GetColorU32(colour), name);
                 if (active)
                 {
