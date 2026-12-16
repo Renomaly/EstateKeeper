@@ -1,0 +1,16 @@
+<!--meta {"title": "Understanding predictions · EstateKeeper guides", "description": "How EstateKeeper estimates FFXIV housing lottery entries and win chances: current and expected entries, ranges, confidence, historical data, freshness and limits.", "nav": "Guides", "group": "Housing", "short": "Understanding predictions", "order": 3, "summary": "Entries, chances, confidence and limits"} -->
+<p>Every lottery plot gets an estimated chance of winning. Here's where the numbers come from and how far to trust them.</p>
+<h2 id="entries">Current and expected entries</h2>
+<p><b>Entries</b> is the latest count, such as "140 entries", with how long ago it was scanned. <b>Expected entries</b> is EstateKeeper's estimate of the final count when entries close. It's a total, and never below the current count.</p>
+{{shot:plot-details|Plot details with the How sure section open: estimated chance, its range, expected entries and confidence||Plot details}}
+<h2 id="chance">Estimated chance</h2>
+<p>Your chance is your entries against the expected total, shown with a likely range. Cards assume one entry until you enter; add more of your own (several characters, an FC, planned entries) and they're counted without double counting. <b>Chance if entries closed now</b> uses only the current count.</p>
+<div class="callout"><b>Estimates, not guarantees.</b> Each lottery is a random draw, and a plot can get a late rush. Use chances to decide where to enter, not as a promise.</div>
+<h2 id="confidence">Confidence</h2>
+<p>Each estimate has a confidence: High, Moderate, Low or Insufficient data. Low and insufficient-data estimates carry a quiet "~". Popularity (High demand to Very quiet) and trends (Accelerating, Slower than expected, Late surge expected) add context.</p>
+<h2 id="history">Historical data</h2>
+<p>Expected entries are learned from the plot itself, the same spot in other wards, similar plots, your world and your data centre, with recent lotteries counting more. Past lottery counts for all worlds ship with EstateKeeper, so predictions don't start from nothing, and the counts you see build up over time. Settings › Help &amp; About › Predictions explains the method in plain words.</p>
+<h2 id="freshness">Data freshness</h2>
+<p>A count turns amber when it may be out of date and red after a day. Counts come from players running the PaissaHouse plugin as they walk the wards, so quiet worlds update less often. Opening a placard yourself updates that plot's count in EstateKeeper straight away.</p>
+<h2 id="limits">Limitations</h2>
+<ul><li>Counts are only as fresh as the last scan.</li><li>New or unusual periods have less history to learn from.</li><li><code>/estate backtest</code> replays your finished lotteries and shows how estimates compared with real counts. Settings › Data &amp; Privacy › Diagnostics shows collected data and accuracy.</li></ul>

@@ -1,0 +1,66 @@
+[
+ [
+  "Does EstateKeeper update PaissaDB or report entry counts?",
+  "No. EstateKeeper never updates PaissaDB. It reads placards and wards for you only, and never uploads anything. It just downloads the public plot list. Entry counts come from players using the separate PaissaHouse plugin, so install that if you want to help keep them up to date."
+ ],
+ [
+  "What is EstateKeeper?",
+  "A free Dalamud plugin for Final Fantasy XIV that covers the whole housing journey: finding a plot, entering the lottery on every character, keeping your home from demolition, planning budgets and relocations, and planning decoration projects with smart shopping. It runs inside the game; type <code>/estate</code> to open it."
+ ],
+ [
+  "Can EstateKeeper guarantee that I win a housing lottery?",
+  "No. Winning is a random draw. EstateKeeper estimates your chance from the current entry count and how similar plots finished in past lotteries, and shows a likely range. A late rush can change the result, so treat chances as a guide for choosing where to enter, not a promise. <a href=\"/EstateKeeper/guides/predictions/\">How predictions work</a>."
+ ],
+ [
+  "Do I need to own a house?",
+  "No. Most players start out looking: browsing plots, watching favourites and tracking lottery entries. When you own a house, apartment or private chambers, EstateKeeper adds demolition reminders. The first-time setup asks what you're doing and sets things up to match."
+ ],
+ [
+  "Is EstateKeeper free?",
+  "Yes. It's free and open source under the GNU AGPL v3. The source is on <a href=\"https://github.com/Renomaly/EstateKeeper\">GitHub</a>."
+ ],
+ [
+  "Do I have to turn on automatic shopping?",
+  "No. Automatic shopping is an optional beta and is off until you turn it on in Settings › Decorate and accept a one-time warning. Decoration projects, the Shopping Planner, map flags and the Export list all work without it, and you buy by hand."
+ ],
+ [
+  "Does EstateKeeper replace PaissaHouse?",
+  "No. EstateKeeper reads PaissaDB, the crowdsourced service behind PaissaHouse, and builds lottery planning, reminders and estate management on top of it. Installing the PaissaHouse plugin as well helps keep entry counts fresh for everyone."
+ ],
+ [
+  "Where does EstateKeeper get its housing data?",
+  "Open plots and entry counts come from PaissaDB. Placards you open update a plot's count on your computer straight away. Past lottery counts for all worlds ship with the plugin so predictions don't start from nothing; they hold plots, times and counts only, never players. Furnishing prices come from Universalis, only when you check them."
+ ],
+ [
+  "Which worlds and data centres are supported?",
+  "You can watch any world in North America, Europe, Oceania and Japan, as many as you like. EstateKeeper currently supports the English game client; French, German and Japanese clients are on the <a href=\"/EstateKeeper/roadmap/\">roadmap</a>."
+ ],
+ [
+  "Can I use EstateKeeper across multiple characters?",
+  "Yes. Log in with each character once and EstateKeeper tracks their entries, houses and gil. Give characters on the same service account the same label so it can warn you when one account would try for more than one private house on a world."
+ ],
+ [
+  "Can I import Re:MakePlace designs?",
+  "Yes. In Decorate, import a layout saved from Re:MakePlace (a .json file). It becomes a project listing every furnishing, dyes and paintings included, with what you already own counted."
+ ],
+ [
+  "Does EstateKeeper track furnishings across retainers and estates?",
+  "Yes. It counts pieces in your bags, retainers, storerooms and houses. Retainers are counted after you open a summoning bell. In Settings › Decorate you choose whether pieces placed in another house, or held by other characters, count as owned."
+ ],
+ [
+  "Which companion plugins are required?",
+  "None for normal use. Optional: Lifestream (travel to plots and houses, and travel on shopping runs), vnavmesh (walking on automatic shopping runs), Artisan (Copy for Artisan on crafted materials) and PaissaHouse (contributes entry counts). Automatic shopping needs Lifestream and vnavmesh. <a href=\"/EstateKeeper/privacy/#services\">What each one does</a>."
+ ],
+ [
+  "Does EstateKeeper upload my character information?",
+  "No. Your characters, entries, gil, houses and notes stay in EstateKeeper's folder on your computer. PaissaDB and Universalis see your IP address, as any website would, and are only told which world or items you asked about. <a href=\"/EstateKeeper/privacy/\">Privacy details</a>."
+ ],
+ [
+  "What is the difference between stable and testing?",
+  "Stable gets batched, checked releases with a What's new window, and is recommended for most players. Testing gets every change as it's made and may have unfinished features; turn on <b>Get plugin testing builds</b> in Dalamud's Experimental tab to try it."
+ ],
+ [
+  "How do I report a bug or suggest a feature?",
+  "Join the <a href=\"https://discord.gg/eW2m95krF\">Renomaly Plugins Discord</a>: ask in #help, report bugs in #bug-reports and share ideas in #suggestions. <a href=\"/EstateKeeper/guides/troubleshooting/#bugs\">What to include in a bug report</a>."
+ ]
+]
