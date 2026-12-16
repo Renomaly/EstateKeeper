@@ -376,6 +376,14 @@ internal static class Widgets
         ImGui.TextColored(Theme.Faint, text.ToUpperInvariant());
     }
 
+    /// <summary>Coloured text that wraps at the right edge of the space left, so a card never cuts it off.</summary>
+    public static void WrappedText(Vector4 colour, string text)
+    {
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
+        ImGui.TextColored(colour, text);
+        ImGui.PopTextWrapPos();
+    }
+
     /// <summary>Draws muted text that wraps at the window edge.</summary>
     public static void Hint(string text)
     {
