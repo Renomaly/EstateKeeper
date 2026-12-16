@@ -396,7 +396,7 @@ internal sealed partial class MainWindow
             ImGui.TableSetupColumn("Missing", ImGuiTableColumnFlags.WidthFixed, font * 4f);
             if (!narrow)
             {
-                ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, font * 9.5f);
+                ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, font * 10.5f);
             }
 
             foreach (var (column, _, header) in extra)
@@ -430,6 +430,11 @@ internal sealed partial class MainWindow
                     }
                     else
                     {
+                        if (text == "Status")
+                        {
+                            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (10 * ImGuiHelpers.GlobalScale));
+                        }
+
                         ImGui.TextColored(Theme.Faint, text);
                     }
                 }
@@ -558,6 +563,8 @@ internal sealed partial class MainWindow
         {
             ImGui.TableNextColumn();
             ImGui.AlignTextToFramePadding();
+            // A little room after the Missing figure.
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (10 * scale));
             ImGui.TextColored(statusColour, status);
             if (a.ToRetrieve > 0)
             {
