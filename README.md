@@ -100,7 +100,7 @@ Join the [Renomaly Plugins Discord](https://discord.gg/eW2m95krF) to ask questio
 - A beta can stop partway or leave pieces to buy by hand; the report says what and why.
 
 ### Settings and privacy
-- Notifications in two tabs, Lottery and Property Management, sent by chat, EstateKeeper's own sounds (heard even with the game muted) or its own pop-up cards (with the plot, its chance and quick buttons); missed alerts are shown at next login.
+- Notifications in two tabs, Lottery and Property Management, sent by chat, EstateKeeper's own sounds (heard even with the game muted) or its own pop-up cards (with the plot, its chance and quick buttons). A login summary lists what needs you when you log in, with any alerts you missed (testing builds for now).
 - Privacy page listing what EstateKeeper stores, reads, ships and fetches. Recommended plugins with install buttons.
 
 ## Upcoming features
@@ -108,8 +108,7 @@ Join the [Renomaly Plugins Discord](https://discord.gg/eW2m95krF) to ask questio
 On the way next:
 
 1. **Price drop alerts and layout backup**: alerts when a wishlist furnishing gets cheaper, and a backup of your furniture layout.
-2. **Login summary**: one housing summary when you log in instead of separate alerts.
-3. **More languages**: support for French, German and Japanese game clients.
+2. **More languages**: support for French, German and Japanese game clients.
 
 ## Data and privacy
 
