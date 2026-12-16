@@ -23,32 +23,49 @@ public static class SettingsRecovery
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(safetyCopy);
         ArgumentException.ThrowIfNullOrWhiteSpace(stamp);
-        JsonObject? current;
-        JsonObject? copy;
+        // Read with JsonDocument, which accepts a file that names a setting twice (Renomaly's log, 2026-12-16: a
+        // settings file held "AlertsReachPlayer" twice and JsonObject threw, so the plugin didn't load). The last
+        // value of a repeated name counts, as it does when the settings are loaded.
+        var missing = new JsonObject();
         try
         {
-            current = JsonNode.Parse(settings) as JsonObject;
-            copy = JsonNode.Parse(safetyCopy) as JsonObject;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-
-        if (current is null || copy is null || current.ContainsKey(stamp) || !copy.ContainsKey(stamp))
-        {
-            return null;
-        }
-
-        var missing = new JsonObject();
-        foreach (var (name, value) in copy)
-        {
-            if (name.StartsWith('$') || name == stamp || current.ContainsKey(name))
+            using var current = JsonDocument.Parse(settings);
+            using var copy = JsonDocument.Parse(safetyCopy);
+            if (current.RootElement.ValueKind != JsonValueKind.Object || copy.RootElement.ValueKind != JsonValueKind.Object)
             {
-                continue;
+                return null;
             }
 
-            missing[name] = value?.DeepClone();
+            var known = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var property in current.RootElement.EnumerateObject())
+            {
+                known.Add(property.Name);
+            }
+
+            var stamped = false;
+            foreach (var property in copy.RootElement.EnumerateObject())
+            {
+                stamped |= property.Name == stamp;
+            }
+
+            if (known.Contains(stamp) || !stamped)
+            {
+                return null;
+            }
+
+            foreach (var property in copy.RootElement.EnumerateObject())
+            {
+                if (property.Name.StartsWith('$') || property.Name == stamp || known.Contains(property.Name))
+                {
+                    continue;
+                }
+
+                missing[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
+        {
+            return null;
         }
 
         return missing.Count == 0 ? null : missing.ToJsonString();

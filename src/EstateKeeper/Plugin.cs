@@ -453,6 +453,7 @@ public sealed class Plugin : IDalamudPlugin
 
     internal void SaveConfiguration()
     {
+        Configuration.KeepOnlyUnknownSettings();
         Configuration.SaveStamp = Guid.NewGuid().ToString("N");
         PluginInterface.SavePluginConfig(Configuration);
         try
@@ -496,10 +497,12 @@ public sealed class Plugin : IDalamudPlugin
                     ? $"The settings file was damaged, so EstateKeeper started with default settings. The old file is kept as {Path.GetFileName(aside)} in EstateKeeper's settings folder. Your lottery, estate and decorating data are not affected."
                     : $"The settings file was damaged, so EstateKeeper used its last safety copy instead. The damaged file is kept as {Path.GetFileName(aside)} in EstateKeeper's settings folder.",
                 true);
+            config?.KeepOnlyUnknownSettings();
             return config ?? new Configuration();
         }
 
         config ??= new Configuration();
+        repaired = config.KeepOnlyUnknownSettings();
         if (!File.Exists(settingsFile) || !File.Exists(safetyCopy))
         {
             return config;
@@ -515,11 +518,14 @@ public sealed class Plugin : IDalamudPlugin
                 Log.Information("An older EstateKeeper saved the settings and left out settings it didn't know; restored them from the safety copy.");
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
+        catch (Exception ex)
         {
+            // Putting back what an older version dropped is a help, never a reason not to start: whatever goes wrong
+            // here, the settings that were read are used as they are.
             Log.Warning($"Couldn't check the settings safety copy: {ex.GetType().Name}");
         }
 
+        repaired |= config.KeepOnlyUnknownSettings();
         return config;
     }
 
