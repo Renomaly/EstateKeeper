@@ -35,8 +35,9 @@ See [Features](https://renomaly.github.io/EstateKeeper/features/) and the [Guide
 ## Upcoming features
 
 1. **Price drop alerts and layout backup**
-2. **Login summary**
-3. **More languages**: French, German and Japanese game clients
+2. **More languages**: French, German and Japanese game clients
+
+In testing builds now: a **login summary** that lists what needs you when you log in.
 
 See the [roadmap](https://renomaly.github.io/EstateKeeper/roadmap/).
 

@@ -25,6 +25,20 @@ internal sealed class DeadlineNotifier
     private DateTimeOffset nextCheck = DateTimeOffset.MinValue;
     private DateTimeOffset nextOpportunityCheck = DateTimeOffset.MinValue;
 
+    /// <summary>How soon after login the summary shows, and the longest it waits for live plot counts.</summary>
+    private static readonly TimeSpan SummaryDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan SummaryWait = TimeSpan.FromSeconds(25);
+
+    /// <summary>The summary isn't shown again within this long (switching characters, a quick relog).</summary>
+    private static readonly TimeSpan SummaryQuiet = TimeSpan.FromHours(1);
+
+    private bool sessionChecked;
+    private DateTimeOffset? summaryFrom;
+    private DateTimeOffset summaryGiveUpAt;
+    private DateTimeOffset nextSummaryLook;
+    private TimeSpan? summaryAway;
+    private readonly List<string> summaryMissed = [];
+
     public DeadlineNotifier(Plugin plugin, Action<NavTarget> open, Action<AlertToast> post)
     {
         this.plugin = plugin;
@@ -34,8 +48,18 @@ internal sealed class DeadlineNotifier
         this.post = post;
     }
 
+    /// <summary>The character logged out: the next login is a new session, checked at once and summarised.</summary>
+    public void LoggedOut()
+    {
+        sessionChecked = false;
+        summaryFrom = null;
+        summaryMissed.Clear();
+        nextCheck = DateTimeOffset.MinValue;
+    }
+
     public void Tick(DateTimeOffset now)
     {
+        TickSummary(now);
         if (now < nextCheck)
         {
             return;
@@ -74,6 +98,34 @@ internal sealed class DeadlineNotifier
             }).ToList()
             : [];
         var chores = store.Estates.DueChores(since, now);
+
+        // The first check after login: when the login summary will show, the alerts missed while offline that it
+        // covers are folded into it instead of arriving as a stack of "While you were away" cards.
+        if (!sessionChecked)
+        {
+            sessionChecked = true;
+            if (SummaryDue(now))
+            {
+                var sections = configuration.SummarySections();
+                summaryFrom = now + SummaryDelay;
+                summaryGiveUpAt = now + SummaryWait;
+                summaryAway = store.Data.LastAlertCheck is { } last ? now - last : null;
+                summaryMissed.Clear();
+                if (sections.HasFlag(SummarySections.Lottery))
+                {
+                    summaryMissed.AddRange(alerts.Where(a => IsMissed(a.FireAt, now)).Select(AlertMessages.Title).Distinct());
+                    alerts.RemoveAll(a => IsMissed(a.FireAt, now));
+                    reminders.RemoveAll(r => IsMissed(r.FireAt, now));
+                }
+
+                if (sections.HasFlag(SummarySections.Homes))
+                {
+                    demolition.RemoveAll(w => IsMissed(w.FireAt, now));
+                    chores = [];
+                }
+            }
+        }
+
         store.Data.LastAlertCheck = now;
 
         foreach (var alert in alerts)
@@ -223,7 +275,145 @@ internal sealed class DeadlineNotifier
 
     /// <summary>"While you were away: " for an alert that came due well before this check.</summary>
     private static string Missed(DateTimeOffset fireAt, DateTimeOffset now) =>
-        now - fireAt > TimeSpan.FromMinutes(5) ? "While you were away: " : string.Empty;
+        IsMissed(fireAt, now) ? "While you were away: " : string.Empty;
+
+    private static bool IsMissed(DateTimeOffset fireAt, DateTimeOffset now) => now - fireAt > TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Whether this login gets a summary: it's switched on, alerts reach the player, EstateKeeper has run before (no
+    /// summary on a fresh install), setup is done, no shopping run is travelling, and none was shown in the last hour.
+    /// </summary>
+    private bool SummaryDue(DateTimeOffset now) =>
+        configuration.LoginSummary
+        && (configuration.AlertsAsToast || configuration.AlertsInChat)
+        && configuration.SetupDone
+        && store.Data.LastAlertCheck is not null
+        && !plugin.ShoppingBusy
+        && (store.Data.LastLoginSummary is not { } last || now - last >= SummaryQuiet || last > now);
+
+    /// <summary>
+    /// Shows the login summary a few seconds after login, once live counts for the watched worlds are in (or after
+    /// about 25 seconds without them).
+    /// </summary>
+    private void TickSummary(DateTimeOffset now)
+    {
+        if (summaryFrom is not { } from || now < from || now < nextSummaryLook)
+        {
+            return;
+        }
+
+        nextSummaryLook = now + TimeSpan.FromSeconds(1);
+        var sections = configuration.SummarySections();
+        var watched = store.Watchlist.All;
+        bool Fresh(string world) => configuration.LivePlotData && plugin.Live.IsConnected && !plugin.Live.IsFetching && store.LiveWorld(world) is not null;
+        if (sections.HasFlag(SummarySections.Watchlist) && configuration.LivePlotData && now < summaryGiveUpAt
+            && watched.Any(w => !Fresh(w.World)))
+        {
+            return;
+        }
+
+        summaryFrom = null;
+        try
+        {
+            ShowSummary(now, sections, watched, Fresh);
+        }
+        catch (Exception ex)
+        {
+            // The summary is a convenience: never let it break the alerts.
+            Plugin.Log.Warning($"Login summary skipped: {ex.GetType().Name}");
+        }
+    }
+
+    private void ShowSummary(DateTimeOffset now, SummarySections sections, IReadOnlyList<Core.Watchlist.WatchedPlot> watched, Func<string, bool> fresh)
+    {
+        var rows = new List<SummaryRow>();
+        var characters = store.Characters.All;
+        if (sections.HasFlag(SummarySections.Lottery))
+        {
+            rows.AddRange(LoginSummaries.Lottery(store.Entries.ActionItems(now), id => store.Characters.Find(id)?.Name, characters.Count > 1, now));
+        }
+
+        if (sections.HasFlag(SummarySections.Homes))
+        {
+            rows.AddRange(LoginSummaries.Homes(store.Estates.Statuses(now), store.Estates.All, now));
+        }
+
+        (bool Fresh, Core.Live.LivePlot? Live) Current(Core.Watchlist.WatchedPlot w) =>
+            fresh(w.World) ? (true, store.FindLive(w.World, w.District, w.Ward, w.Plot)) : (false, null);
+        var before = store.Data.LoginSummaryWatches ?? [];
+        if (sections.HasFlag(SummarySections.Watchlist))
+        {
+            rows.AddRange(LoginSummaries.Watchlist(watched, before, Current));
+        }
+
+        store.Data.LoginSummaryWatches = LoginSummaries.Snapshot(watched, before, Current);
+
+        if (sections.HasFlag(SummarySections.Shopping) && Features.AutomaticShopping && Plugin.PlayerState.IsLoaded)
+        {
+            var me = Plugin.PlayerState.ContentId;
+            var doubt = store.Data.ActiveRun is { Blocked: true } run && run.ContentId == me;
+            var latest = store.Data.ShoppingHistory.Where(r => r.ContentId == me).MaxBy(r => r.Ended);
+            if (LoginSummaries.Shopping(doubt, latest, now) is { } shopping)
+            {
+                rows.Add(shopping);
+            }
+        }
+
+        var summary = new LoginSummary(
+            LoginSummaries.Phase(store.Clock, store.Entries.All, characters.Count, now),
+            LoginSummaries.Order(rows),
+            [.. summaryMissed]);
+        summaryMissed.Clear();
+        store.Data.LastLoginSummary = now;
+        store.Save();
+
+        if (!summary.HasNews && !configuration.LoginSummaryWhenCaughtUp)
+        {
+            return;
+        }
+
+        if (configuration.AlertsInChat)
+        {
+            foreach (var line in summary.ChatLines())
+            {
+                Plugin.ChatGui.Print(line, "EstateKeeper");
+            }
+        }
+
+        if (configuration.AlertsWithSound && summary.HasNews)
+        {
+            AlertSounds.Play(AlertSounds.For(summary.Pressing ? AlertTone.Deadline : AlertTone.Info));
+        }
+
+        if (!configuration.AlertsAsToast)
+        {
+            return;
+        }
+
+        var overview = NavTarget.Open(MainTab.Overview);
+        var urgent = summary.Rows.Any(r => r.Tone == DigestTone.Urgent);
+        var tone = !summary.HasNews ? AlertTone.Opportunity : urgent ? AlertTone.Risk : summary.Pressing ? AlertTone.Deadline : AlertTone.Info;
+        post(new AlertToast(tone, summary.HasNews ? FontAwesomeIcon.Sun : FontAwesomeIcon.Check, "Login summary", summary.Title, summary.Subtitle(summaryAway) ?? string.Empty, overview)
+        {
+            Summary = new SummaryCard(summary, row =>
+            {
+                if (row.Target is { } target)
+                {
+                    open(target);
+                }
+                else
+                {
+                    plugin.ShowShoppingWindow();
+                }
+            }),
+            Buttons = summary.HasNews
+                ? [new AlertButton("Open Overview", () => open(overview), Primary: true), new AlertButton("Not now", () => { })]
+                : [],
+            Duration = summary.HasNews ? null : TimeSpan.FromSeconds(8),
+            Width = 440,
+            Key = "login-summary",
+        });
+    }
 
     /// <summary>
     /// Entry alerts matter while a character hasn't entered that cycle (or none are known yet); results

@@ -209,7 +209,6 @@ What's planned, roughly in order. Plans can change, and nothing here has a date 
 
 **Up next**
 - Market price drop alerts for your wishlist, and furnishing layout backup
-- Login summary: one housing update when you log in instead of separate alerts
 - French, German and Japanese game clients
 
 **Lottery and plots**
