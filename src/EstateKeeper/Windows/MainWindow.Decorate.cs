@@ -607,7 +607,7 @@ internal sealed partial class MainWindow
         }
 
         var breakdown = ChecklistBreakdown(project, items);
-        DrawChecklistSummary(breakdown, view);
+        DrawChecklistSummary(breakdown, items.Sum(plugin.WishCost), view);
         DrawChecklist(project, items, owned, breakdown);
 
         // The project's crafting, folded at the bottom (it was the Crafting view and the Materials tab).
