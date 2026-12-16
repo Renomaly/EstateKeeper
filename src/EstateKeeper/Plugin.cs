@@ -599,6 +599,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Opens Settings on the Decorate page, where automatic shopping (beta) is turned on.</summary>
     internal void OpenDecorateSettings() => configWindow.OpenDecorate();
 
+    /// <summary>Opens Settings › Help &amp; About › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
+    internal void OpenPredictionsHelp() => configWindow.OpenPredictionsHelp();
+
     internal void ToggleConfigUi(bool onTop)
     {
         if (configWindow.IsOpen && onTop)

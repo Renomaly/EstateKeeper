@@ -245,7 +245,7 @@ internal sealed partial class MainWindow
         {
             Widgets.Tooltip(live.IsConnected
                 ? "Connected to PaissaDB. New plots and entry counts arrive as players scan them."
-                : $"{live.Status}. Settings > Live data can reconnect.");
+                : $"{live.Status}. Settings › Integrations can reconnect.");
         }
     }
 

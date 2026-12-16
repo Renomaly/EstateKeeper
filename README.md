@@ -61,7 +61,7 @@ Join the [Renomaly Plugins Discord](https://discord.gg/eW2m95krF) to ask questio
 - Popularity (High demand to Very quiet) and entry trends (Accelerating, Slower than expected, Late surge expected).
 - Add your own entries (several characters, an FC, planned entries) without double counting.
 - Housing supply: how many comparable plots are open this period, and unusual periods flagged.
-- `/estate backtest` replays your finished lotteries and reports how the estimates compared with real counts. Settings > Predictions explains the method in plain words; Settings > Advanced shows collected data and accuracy, and exports diagnostics or history as CSV.
+- `/estate backtest` replays your finished lotteries and reports how the estimates compared with real counts. Settings › Help & About › Predictions explains the method in plain words; Settings › Data & Privacy › Diagnostics shows collected data and accuracy, and exports diagnostics or history as CSV.
 
 ### Estates
 - Tracks houses, apartments and private chambers your characters own, and when each was last visited.

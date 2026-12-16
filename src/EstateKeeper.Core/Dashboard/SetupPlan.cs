@@ -90,7 +90,7 @@ public sealed record SetupPlan(
         }
         else
         {
-            summary.Add("Lottery alerts are off, since you're not after a plot. Turn them on any time in Settings > Alerts.");
+            summary.Add("Lottery alerts are off, since you're not after a plot. Turn them on any time in Settings › Notifications.");
         }
 
         if (answers.ManagesFcHouse)
