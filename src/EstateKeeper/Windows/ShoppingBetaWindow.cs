@@ -35,10 +35,21 @@ internal sealed class ShoppingBetaWindow : Window
         FromSwitch = fromSwitch;
         ticked = false;
         IsOpen = true;
-        BringToFront();
+        focus = true;
     }
 
-    public override void PreDraw() => style = Theme.Push();
+    // Renomaly's test, 2026-12-16: opened from Settings it came up behind the other windows. Focus it as it first draws.
+    private bool focus;
+
+    public override void PreDraw()
+    {
+        style = Theme.Push();
+        if (focus)
+        {
+            focus = false;
+            ImGui.SetNextWindowFocus();
+        }
+    }
 
     public override void PostDraw()
     {
