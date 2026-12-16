@@ -11,21 +11,39 @@ internal sealed class FurnitureCatalog
     private readonly Dictionary<uint, Furnishing> byId;
     private readonly Dictionary<string, Furnishing> byName;
     private readonly Dictionary<DyeBin, uint> spectrum = [];
+    private readonly Dictionary<uint, string> catalogCategory = [];
 
     public FurnitureCatalog()
     {
+        // The housing catalog's own categories (Tables, Partitions, Wall-mounted…), the names players see in game.
+        foreach (var row in Plugin.DataManager.GetExcelSheet<FurnitureCatalogItemList>())
+        {
+            if (row.Item.RowId != 0 && row.Category.IsValid)
+            {
+                catalogCategory.TryAdd(row.Item.RowId, row.Category.Value.Category.ToString());
+            }
+        }
+
+        foreach (var row in Plugin.DataManager.GetExcelSheet<YardCatalogItemList>())
+        {
+            if (row.Item.RowId != 0 && row.Category.IsValid)
+            {
+                catalogCategory.TryAdd(row.Item.RowId, row.Category.Value.Category.ToString());
+            }
+        }
+
         var indoor = Plugin.DataManager.GetExcelSheet<HousingFurniture>()
             .Where(f => f.Item.RowId != 0 && f.Item.IsValid)
-            .Select(f => new Furnishing(f.Item.RowId, f.Item.Value.Name.ToString(), f.Item.Value.Icon, false, f.Item.Value.ItemSearchCategory.RowId != 0, CategoryOf(f.Item.Value)));
+            .Select(f => new Furnishing(f.Item.RowId, f.Item.Value.Name.ToString(), f.Item.Value.Icon, false, f.Item.Value.ItemSearchCategory.RowId != 0, CategoryOf(f.Item.Value, false)));
         var outdoor = Plugin.DataManager.GetExcelSheet<HousingYardObject>()
             .Where(f => f.Item.RowId != 0 && f.Item.IsValid)
-            .Select(f => new Furnishing(f.Item.RowId, f.Item.Value.Name.ToString(), f.Item.Value.Icon, true, f.Item.Value.ItemSearchCategory.RowId != 0, CategoryOf(f.Item.Value)));
+            .Select(f => new Furnishing(f.Item.RowId, f.Item.Value.Name.ToString(), f.Item.Value.Icon, true, f.Item.Value.ItemSearchCategory.RowId != 0, CategoryOf(f.Item.Value, true)));
         // Paintings (ItemUICategory 95) hang in picture frames and dyes colour furnishings: Re:MakePlace layouts list
         // both, so the catalog knows them too (Renomaly's layout file, 2026-12-14).
         var items = Plugin.DataManager.GetExcelSheet<Item>();
         var paintings = items
             .Where(i => i.ItemUICategory.RowId == PaintingCategory)
-            .Select(i => new Furnishing(i.RowId, i.Name.ToString(), i.Icon, false, i.ItemSearchCategory.RowId != 0, CategoryOf(i)));
+            .Select(i => new Furnishing(i.RowId, i.Name.ToString(), i.Icon, false, i.ItemSearchCategory.RowId != 0, CategoryOf(i, false)));
         var dyeIds = Plugin.DataManager.GetExcelSheet<Stain>()
             .SelectMany(s => s.Item)
             .Where(r => r.RowId != 0 && r.IsValid)
@@ -119,8 +137,24 @@ internal sealed class FurnitureCatalog
     /// <summary>The group name dyes share in Decorate's Category grouping.</summary>
     internal const string DyeCategory = "Dyes";
 
-    /// <summary>Gets the item's category as the game names it (Table, Tabletop, Wall-mounted, Outdoor Furnishing…).</summary>
-    private static string CategoryOf(Item item) => item.ItemUICategory.IsValid ? item.ItemUICategory.Value.Name.ToString() : string.Empty;
+    /// <summary>
+    /// Gets the item's housing catalog category (Tables, Partitions, Wall-mounted…). The item's own UI category is
+    /// "Furnishing" for almost everything indoors, so it's only the fallback (Renomaly's screenshot, 2026-12-16).
+    /// </summary>
+    private string CategoryOf(Item item, bool outdoor)
+    {
+        if (catalogCategory.TryGetValue(item.RowId, out var name) && name.Length > 0)
+        {
+            return name;
+        }
+
+        if (item.ItemUICategory.RowId == PaintingCategory)
+        {
+            return item.ItemUICategory.Value.Name.ToString();
+        }
+
+        return outdoor ? "Outdoor furnishings" : "Indoor furnishings";
+    }
 
     /// <summary>A furnishing, painting or dye. Category is the game's item category, used to group project lists.</summary>
     internal sealed record Furnishing(uint ItemId, string Name, uint Icon, bool Outdoor, bool Marketable, string Category);
