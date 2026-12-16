@@ -153,7 +153,7 @@ try {
             }
         }
         if ($Icon) { $entry['IconUrl'] = "https://raw.githubusercontent.com/$Repo/main/icons/$tag.png" }
-        # Download count (Renomaly, 2026-12-16): all downloads of every release, stable and testing, so it never resets.
+        # Download count (Renomaly, 2026-12-16): all-time stable downloads (testing not counted), so it never resets.
         # A publish keeps the listed number; the Download count workflow recounts it every hour.
         $entry['DownloadCount'] = if ($previous -and $previous.DownloadCount) { [long]$previous.DownloadCount } else { 0 }
         $entry['LastUpdate'] = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
