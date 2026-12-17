@@ -5,14 +5,14 @@ Three channels, kept apart:
 | Channel | Internal name | Who gets it | How it is made |
 | --- | --- | --- | --- |
 | Dev | `EstateKeeperDev` | Only the developer's PC | Every push builds a private CI artifact; this tool installs it as a Dalamud dev plugin |
-| Testing | `EstateKeeper` | Players who opted in to testing | Published from CI |
-| Stable | `EstateKeeper` | Everyone | Published from CI by hand |
+| Testing | `EstateKeeper` | Players who opted in to testing | Manual run of Build from main, release "testing" |
+| Stable | `EstateKeeper` | Everyone | Manual run from main, release "stable", plus an approval on the stable-release environment |
 
 The QA build (`EstateKeeperQA`) is separate again and is never built into any of these.
 
 ## How it works
 
-- CI's **Dev build** job builds `-c Dev` on every push and uploads it as the `EstateKeeperDev` artifact (kept 7 days).
+- CI's **Dev build** job builds `-c Dev` on every PR push (and push to main) and uploads it as the `EstateKeeperDev` artifact (kept 7 days).
   It is never published, and the release checks refuse any package that isn't the production `EstateKeeper`.
 - `Sync-DevBuild.ps1` runs hidden in the background on your PC. Once a minute it looks for a newer Dev build of the
   branch you follow, checks it is an EstateKeeper Dev build (name, file list, DLL hash), and copies it into your dev
