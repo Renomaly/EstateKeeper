@@ -1,5 +1,4 @@
 using System.Numerics;
-using Dalamud.Game.ClientState.Conditions;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Money;
@@ -187,7 +186,7 @@ internal sealed unsafe partial class ShoppingRun
             return null;
         }
 
-        var here = Plugin.ClientState.TerritoryType;
+        var here = game.Territory;
         if (vendor.Territory == here)
         {
             return 0;
@@ -615,13 +614,13 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (plugin.Store.Data.ActiveRun is { Blocked: true } open && open.ContentId == Plugin.PlayerState.ContentId)
+        if (plugin.Store.Data.ActiveRun is { Blocked: true } open && open.ContentId == game.ContentId)
         {
             game.PrintError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and answer whether it was bought, then start again.", "EstateKeeper");
             return;
         }
 
-        if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer is null)
+        if (!game.IsLoggedIn || game.Position is null)
         {
             // Gil and bags read as nothing on the login screen.
             game.PrintError("Log in with your character before starting a shopping run.", "EstateKeeper");
@@ -679,7 +678,7 @@ internal sealed unsafe partial class ShoppingRun
 
         keepGil = keep;
         returnHome = goHome;
-        homeWorld = Plugin.ObjectTable.LocalPlayer is { } player && player.HomeWorld.IsValid ? player.HomeWorld.Value.Name.ToString() : string.Empty;
+        homeWorld = game.HomeWorld;
         results.Clear();
         ResetDropOff();
         notice = null;
@@ -824,8 +823,8 @@ internal sealed unsafe partial class ShoppingRun
         Finished?.Invoke();
     }
 
-    private static string CurrentWorld() =>
-        Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid ? player.CurrentWorld.Value.Name.ToString() : string.Empty;
+    private string CurrentWorld() =>
+        game.CurrentWorld;
 
     /// <summary>
     /// Gets a value indicating whether a logout right now is the run's own: Lifestream is moving the character, and
@@ -916,7 +915,7 @@ internal sealed unsafe partial class ShoppingRun
 
         // Logged out with no trip under way for a minute: the transfer didn't finish. The run ends as interrupted,
         // so the next login reports it and Continue run can pick it up.
-        if (Running && !Plugin.ClientState.IsLoggedIn)
+        if (Running && !game.IsLoggedIn)
         {
             if (LifestreamTravel.IsBusy)
             {
@@ -943,7 +942,7 @@ internal sealed unsafe partial class ShoppingRun
             plugin.Prices.Live.Want(market.SelectMany(m => m.Items).Select(i => i.ItemId));
         }
 
-        var territory = Plugin.ClientState.TerritoryType;
+        var territory = game.Territory;
         if (territory != lastTerritory || Busy)
         {
             lastTerritory = territory;
@@ -974,13 +973,13 @@ internal sealed unsafe partial class ShoppingRun
         nextTick = game.Now + 250;
         try
         {
-            if (Plugin.Condition[ConditionFlag.InCombat])
+            if (game.InCombat)
             {
                 Stop("you're in combat.");
                 return;
             }
 
-            if (Plugin.Condition[ConditionFlag.BoundByDuty] || Plugin.Condition[ConditionFlag.BoundByDuty56] || Plugin.Condition[ConditionFlag.BoundByDuty95])
+            if (game.InDuty)
             {
                 Stop("you're in a duty.");
                 return;
@@ -1050,8 +1049,8 @@ internal sealed unsafe partial class ShoppingRun
         }
     }
 
-    private static bool Busy =>
-        Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.BetweenAreas51] || Plugin.Condition[ConditionFlag.Casting]
+    private bool Busy =>
+        game.BetweenAreasOrCasting
         || LifestreamTravel.IsBusy;
 
     private static string Clean(string text) => new string(text.Where(c => !char.IsControl(c) && c != '￼').ToArray()).Trim();
@@ -1145,7 +1144,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var territory = Plugin.ClientState.TerritoryType;
+        var territory = game.Territory;
         if (territory == stop.Vendor.Vendor.Territory)
         {
             if (!Busy)
@@ -1196,7 +1195,7 @@ internal sealed unsafe partial class ShoppingRun
         stepStarted = game.Now;
         if (PaissaMapping.DistrictWithId((int)stop.Vendor.Vendor.Territory) is { } district)
         {
-            var world = Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid ? player.CurrentWorld.Value.Name.ToString() : string.Empty;
+            var world = game.CurrentWorld;
             Plugin.Log.Information($"{Tag} Lifestream to {district} ward 1, {world}");
             if (world.Length == 0 || !LifestreamTravel.GoToWard(world, district, 1))
             {
@@ -1228,7 +1227,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Plugin.ClientState.TerritoryType == stop.Vendor.Vendor.Territory && !Busy)
+        if (game.Territory == stop.Vendor.Vendor.Territory && !Busy)
         {
             walkStarted = false;
             Go(Step.Walk, $"Walking to {stop.Vendor.Vendor.Name}");
@@ -1280,7 +1279,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Plugin.ObjectTable.LocalPlayer is not { } me)
+        if (game.Position is not { } me)
         {
             return;
         }
@@ -1290,7 +1289,7 @@ internal sealed unsafe partial class ShoppingRun
             // Lifestream accepts the hop at once but may take a few seconds to start it (Renomaly's log, 2026-12-14:
             // the run walked off 3 s after the request, before the hop happened). Walk only once the hop is over:
             // a load was seen and the zone settled, or the player stands by the shard; give up after 30 s.
-            var nearShard = Vector2.Distance(new Vector2(me.Position.X, me.Position.Z), housingShardAt) < 25f;
+            var nearShard = Vector2.Distance(new Vector2(me.X, me.Z), housingShardAt) < 25f;
             var hopped = (housingShardBusySeen && game.Now - settledFrom > 1_500) || nearShard;
             if (hopped || Elapsed > 30_000)
             {
@@ -1302,10 +1301,10 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         var vendor = stop.Vendor.Vendor;
-        var target = plugin.Sources.NearestSpot(vendor, me.Position) ?? new Vector3(vendor.X, vendor.Y, vendor.Z);
+        var target = plugin.Sources.NearestSpot(vendor, me) ?? new Vector3(vendor.X, vendor.Y, vendor.Z);
         var shard = plugin.Sources.NearestHousingShard(vendor.Territory, target);
         var flatTarget = new Vector2(target.X, target.Z);
-        var mine = Vector2.Distance(new Vector2(me.Position.X, me.Position.Z), flatTarget);
+        var mine = Vector2.Distance(new Vector2(me.X, me.Z), flatTarget);
         if (shard is not { } nearest || mine <= Vector2.Distance(nearest.Position, flatTarget) + 5f)
         {
             Plugin.Log.Information($"{Tag} no shard hop: {mine:0.0} yalms from the merchant{(shard is { } s ? $", nearest shard {s.Name} is {Vector2.Distance(s.Position, flatTarget):0.0}" : ", no shard found")}");
@@ -1315,16 +1314,16 @@ internal sealed unsafe partial class ShoppingRun
 
         // Lifestream only hops from within 4.6 yalms of an aetheryte or shard in a housing district ("Destination could
         // not be found (3)" otherwise, Renomaly's test 2026-12-14). Walk to the nearest one first when it's close.
-        var aetheryte = NearestAetheryteObject(me.Position);
+        var aetheryte = NearestAetheryteObject(me);
         if (!loggedAetheryte)
         {
             loggedAetheryte = true;
-            Plugin.Log.Information($"{Tag} nearest aetheryte or shard: {(aetheryte is { } a ? $"{Vector3.Distance(me.Position, a):0.0} yalms" : "none in sight")}");
+            Plugin.Log.Information($"{Tag} nearest aetheryte or shard: {(aetheryte is { } a ? $"{Vector3.Distance(me, a):0.0} yalms" : "none in sight")}");
         }
 
-        if (aetheryte is { } stone && Vector3.Distance(me.Position, stone) > 4f)
+        if (aetheryte is { } stone && Vector3.Distance(me, stone) > 4f)
         {
-            var away = Vector3.Distance(me.Position, stone);
+            var away = Vector3.Distance(me, stone);
             if (away > 60f || Elapsed > 45_000)
             {
                 Plugin.Log.Information($"{Tag} no shard hop: nearest aetheryte is {away:0.0} yalms away");
@@ -1431,16 +1430,16 @@ internal sealed unsafe partial class ShoppingRun
 
     private void Walk(ShoppingStop<Merchant> stop)
     {
-        if (Plugin.ObjectTable.LocalPlayer is not { } me)
+        if (game.Position is not { } me)
         {
             return;
         }
 
         var npc = FindNpc(stop);
         var target = npc?.Position
-            ?? plugin.Sources.NearestSpot(stop.Vendor.Vendor, me.Position)
+            ?? plugin.Sources.NearestSpot(stop.Vendor.Vendor, me)
             ?? new Vector3(stop.Vendor.Vendor.X, stop.Vendor.Vendor.Y, stop.Vendor.Vendor.Z);
-        if (npc is not null && Vector3.Distance(me.Position, target) <= InteractRange)
+        if (npc is not null && Vector3.Distance(me, target) <= InteractRange)
         {
             StopWalking();
             Go(Step.Talk, $"Talking to {stop.Vendor.Vendor.Name}");
@@ -1501,7 +1500,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var distance = Plugin.ObjectTable.LocalPlayer is { } me ? Vector3.Distance(me.Position, target) : float.MaxValue;
+        var distance = game.Position is { } me ? Vector3.Distance(me, target) : float.MaxValue;
         var now = game.Now;
         if (distance < walkBest - 1f)
         {
@@ -1527,7 +1526,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        Plugin.Log.Information($"{Tag} walk to {what} at {target} ({distance:0.0} yalms, territory {Plugin.ClientState.TerritoryType}, navmesh ready {NavmeshWalker.IsReady})");
+        Plugin.Log.Information($"{Tag} walk to {what} at {target} ({distance:0.0} yalms, territory {game.Territory}, navmesh ready {NavmeshWalker.IsReady})");
         if (NavmeshWalker.MoveCloseTo(target, range))
         {
             walkStarted = true;
@@ -1899,7 +1898,7 @@ internal sealed unsafe partial class ShoppingRun
     }
 
     private bool Arrived(string world) =>
-        CurrentWorld().Equals(world, StringComparison.OrdinalIgnoreCase) && !Busy && Plugin.ObjectTable.LocalPlayer is not null;
+        CurrentWorld().Equals(world, StringComparison.OrdinalIgnoreCase) && !Busy && game.Position is not null;
 
     private void ChangeWorld()
     {
@@ -2030,7 +2029,7 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        var here = Plugin.ClientState.TerritoryType;
+        var here = game.Territory;
         if (here == LimsaLowerDecks)
         {
             return false;
@@ -2077,8 +2076,8 @@ internal sealed unsafe partial class ShoppingRun
     /// </summary>
     private bool WalkingToWorldAetheryte()
     {
-        if (Plugin.ObjectTable.LocalPlayer is not { } me || !CanWalk
-            || !mainAetheryte.TryGetValue(Plugin.ClientState.TerritoryType, out var row))
+        if (game.Position is not { } me || !CanWalk
+            || !mainAetheryte.TryGetValue(game.Territory, out var row))
         {
             return false;
         }
@@ -2089,7 +2088,7 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        var away = Vector3.Distance(me.Position, stone.Position);
+        var away = Vector3.Distance(me, stone.Position);
         if (away <= 20f || away > 120f || Elapsed > 60_000)
         {
             StopWalking();
@@ -2101,9 +2100,9 @@ internal sealed unsafe partial class ShoppingRun
         return true;
     }
 
-    private static NpcSpot? FindBoard()
+    private NpcSpot? FindBoard()
     {
-        if (Plugin.ObjectTable.LocalPlayer is not { } me)
+        if (game.Position is not { } me)
         {
             return null;
         }
@@ -2117,7 +2116,7 @@ internal sealed unsafe partial class ShoppingRun
                 continue;
             }
 
-            var distance = Vector3.Distance(me.Position, obj.Position);
+            var distance = Vector3.Distance(me, obj.Position);
             if (distance < bestDistance)
             {
                 bestDistance = distance;
@@ -2143,7 +2142,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Plugin.ObjectTable.LocalPlayer is not { } me)
+        if (game.Position is not { } me)
         {
             return;
         }
@@ -2179,7 +2178,7 @@ internal sealed unsafe partial class ShoppingRun
         // where we stand, then walk round to the next side of the board and try again, up to four sides.
         var goal = boardSpot ?? board.Position;
         var reach = boardSpot is null ? InteractRange : 1f;
-        if (Vector3.Distance(me.Position, goal) <= reach && Vector3.Distance(me.Position, board.Position) <= InteractRange + 1.5f)
+        if (Vector3.Distance(me, goal) <= reach && Vector3.Distance(me, board.Position) <= InteractRange + 1.5f)
         {
             StopWalking();
             var now = game.Now;
@@ -2195,7 +2194,7 @@ internal sealed unsafe partial class ShoppingRun
                 var target = (GameObjectStruct*)board.Address;
                 TargetSystem.Instance()->Target = target;
                 var result = TargetSystem.Instance()->InteractWithObject(target, boardTries % 2 == 1);
-                Plugin.Log.Information($"{Tag} open the market board ({Vector3.Distance(me.Position, board.Position):0.0} yalms, side {boardSide + 1}, try {boardTries}, result {result})");
+                Plugin.Log.Information($"{Tag} open the market board ({Vector3.Distance(me, board.Position):0.0} yalms, side {boardSide + 1}, try {boardTries}, result {result})");
             }
 
             if (now - boardSideSince > 9_000)

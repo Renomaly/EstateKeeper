@@ -210,9 +210,9 @@ internal sealed unsafe partial class ShoppingRun
         }
     }
 
-    private static NpcSpot? FindBell()
+    private NpcSpot? FindBell()
     {
-        if (Plugin.ObjectTable.LocalPlayer is not { } me)
+        if (game.Position is not { } me)
         {
             return null;
         }
@@ -226,7 +226,7 @@ internal sealed unsafe partial class ShoppingRun
                 continue;
             }
 
-            var distance = Vector3.Distance(me.Position, obj.Position);
+            var distance = Vector3.Distance(me, obj.Position);
             if (distance < bestDistance)
             {
                 bestDistance = distance;
@@ -251,7 +251,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Plugin.ObjectTable.LocalPlayer is not { } me)
+        if (game.Position is not { } me)
         {
             return;
         }
@@ -284,7 +284,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var away = Vector3.Distance(me.Position, bell.Position);
+        var away = Vector3.Distance(me, bell.Position);
         if (away <= InteractRange)
         {
             StopWalking();
@@ -564,7 +564,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.OccupiedSummoningBell])
+        if (game.AtSummoningBell)
         {
             return;
         }

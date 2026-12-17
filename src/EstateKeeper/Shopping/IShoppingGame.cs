@@ -18,4 +18,37 @@ internal interface IShoppingGame
 
     /// <summary>Prints an error line in the player's own chat log (never sent to anyone).</summary>
     void PrintError(string text, string tag);
+
+    /// <summary>Gets a value indicating whether a character is logged in.</summary>
+    bool IsLoggedIn { get; }
+
+    /// <summary>Gets a value indicating whether the player's own state (content id) has loaded.</summary>
+    bool PlayerLoaded { get; }
+
+    /// <summary>Gets the logged-in character's content id.</summary>
+    ulong ContentId { get; }
+
+    /// <summary>Gets the territory (zone) the character is in.</summary>
+    uint Territory { get; }
+
+    /// <summary>Gets where the character stands, or null when there's no character in the world.</summary>
+    System.Numerics.Vector3? Position { get; }
+
+    /// <summary>Gets the name of the world the character is on, or empty.</summary>
+    string CurrentWorld { get; }
+
+    /// <summary>Gets the name of the character's home world, or empty.</summary>
+    string HomeWorld { get; }
+
+    /// <summary>Gets a value indicating whether the character is in combat.</summary>
+    bool InCombat { get; }
+
+    /// <summary>Gets a value indicating whether the character is in a duty.</summary>
+    bool InDuty { get; }
+
+    /// <summary>Gets a value indicating whether a zone is loading or a cast (a teleport) is under way.</summary>
+    bool BetweenAreasOrCasting { get; }
+
+    /// <summary>Gets a value indicating whether the character is using a summoning bell.</summary>
+    bool AtSummoningBell { get; }
 }
