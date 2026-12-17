@@ -186,13 +186,13 @@ internal sealed unsafe partial class ShoppingRun
     /// </summary>
     private void RecoverLedger()
     {
-        if (recovered || Running || !Plugin.PlayerState.IsLoaded)
+        if (recovered || Running || !game.PlayerLoaded)
         {
             return;
         }
 
         recovered = true;
-        if (plugin.Store.Data.ActiveRun is not { } book || book.ContentId != Plugin.PlayerState.ContentId)
+        if (plugin.Store.Data.ActiveRun is not { } book || book.ContentId != game.ContentId)
         {
             return;
         }
@@ -307,7 +307,7 @@ internal sealed unsafe partial class ShoppingRun
         ledger = new RunLedger
         {
             ProjectName = ProjectName,
-            ContentId = Plugin.PlayerState.ContentId,
+            ContentId = game.ContentId,
             ProjectId = context?.ProjectId,
             Started = DateTimeOffset.UtcNow,
             Estimate = estimate,
@@ -488,10 +488,8 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        var combat = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat];
-        var duty = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty]
-            || Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty56]
-            || Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty95];
+        var combat = game.InCombat;
+        var duty = game.InDuty;
         if (!combat && !duty)
         {
             return false;
