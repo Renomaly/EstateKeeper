@@ -125,9 +125,18 @@ jobs:
           $problems = @()
           if (Get-ChildItem -Recurse -File dist | Where-Object { $_.Name -like 'EstateKeeperQA*' -or $_.Name -like 'EstateKeeperDev*' }) { $problems += 'dist contains QA or Dev files' }
           $markers = 'EstateKeeper.QA', 'EstateKeeperQA', 'QaMode', 'SimulatedHttpHandler', 'IsolationGuard', 'QA MODE', 'QA_BUILD', 'EstateKeeperDev', 'DevMode', 'DevDataCopy', 'DEV_BUILD'
-          foreach ($encoding in 'unicode', 'utf8') {
-            $hits = Get-ChildItem -Recurse -File dist -Include *.dll, *.json | Select-String -SimpleMatch -Pattern $markers -Encoding $encoding
-            foreach ($hit in $hits) { $problems += "$($hit.Filename) contains '$($hit.Pattern)'" }
+          # Ordinal search: Select-String compares culture-aware, which skips control characters, so two separate
+          # string literals stored next to each other in a DLL (e.g. "EstateKeeper" and "Dev") read as one marker.
+          # UTF-16 text is checked at both byte alignments.
+          foreach ($file in Get-ChildItem -Recurse -File dist -Include *.dll, *.json) {
+            $bytes = [IO.File]::ReadAllBytes($file.FullName)
+            $texts = @([Text.Encoding]::UTF8.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes))
+            if ($bytes.Length -gt 1) { $texts += [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) }
+            foreach ($text in $texts) {
+              foreach ($marker in $markers) {
+                if ($text.Contains($marker, [StringComparison]::Ordinal)) { $problems += "$($file.Name) contains '$marker'" }
+              }
+            }
           }
           if ($problems) { $problems | Sort-Object -Unique | ForEach-Object { Write-Host "::error::$_" }; throw 'The package contains QA code' }
           Write-Host 'No QA code in the package'
