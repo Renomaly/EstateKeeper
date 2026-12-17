@@ -85,7 +85,11 @@ internal sealed class LivePlotService : IDisposable
         this.plugin = plugin;
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0";
         userAgent = $"EstateKeeper/{version} (+https://github.com/Renomaly/Renomaly-Plugins)";
+#if QA_BUILD
+        http = QA.SimulatedNetwork.CreateClient(new Uri("https://paissadb.zhu.codes/"));
+#else
         http = new HttpClient { BaseAddress = new Uri("https://paissadb.zhu.codes/"), Timeout = TimeSpan.FromSeconds(20) };
+#endif
         http.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
         plugin.Placards.PlacardRead += OnPlacardRead;
     }
@@ -306,7 +310,12 @@ internal sealed class LivePlotService : IDisposable
             socket.Options.CollectHttpResponseDetails = true;
             socket.Options.SetRequestHeader("User-Agent", userAgent);
             socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
+#if QA_BUILD
+            throw new WebSocketException(QA.SimulatedNetwork.FeedOffline);
+#endif
+#pragma warning disable CS0162 // Unreachable in QA builds only.
             await socket.ConnectAsync(SocketUri, token).ConfigureAwait(false);
+#pragma warning restore CS0162
             if (mine == Volatile.Read(ref generation))
             {
                 Interlocked.Exchange(ref lastMessageTicks, DateTimeOffset.UtcNow.UtcTicks);

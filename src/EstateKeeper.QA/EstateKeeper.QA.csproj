@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    QA-only support code with no Dalamud references, so it builds and tests on any OS.
+    It is never referenced by a Release build: the plugin compiles these files in only for Configuration=QA
+    (see EstateKeeper.csproj), and CI fails a release whose DLL contains any of these types.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>EstateKeeper.QA</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

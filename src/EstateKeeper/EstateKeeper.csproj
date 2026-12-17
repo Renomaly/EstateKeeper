@@ -19,6 +19,32 @@
     <Tags>housing;lottery;estate;planner</Tags>
   </PropertyGroup>
 
+  <!--
+    QA build: dotnet build -c QA. A separate plugin for testing (internal name EstateKeeperQA, so Dalamud gives it its
+    own settings file and data folder), with automatic shopping, travel, walking, other-plugin calls and live network
+    compiled out (see src/EstateKeeper.QA). Never published: the release workflow refuses any build that isn't
+    Configuration=Release and checks the release DLL for QA code.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'QA'">
+    <DefineConstants>$(DefineConstants);QA_BUILD</DefineConstants>
+    <Optimize>true</Optimize>
+    <AssemblyName>EstateKeeperQA</AssemblyName>
+    <RootNamespace>EstateKeeper</RootNamespace>
+    <Name>EstateKeeper QA (test build)</Name>
+    <Punchline>QA test build of EstateKeeper. Isolated test data, simulated network, no purchases or travel. Never published.</Punchline>
+    <Description>QA test build of EstateKeeper for DalamudQA. It keeps its own settings and data (EstateKeeperQA), never touches the real EstateKeeper's, refuses to run beside it, and has automatic shopping, travel, walking and live network compiled out.</Description>
+    <IconUrl></IconUrl>
+    <Tags>qa</Tags>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'QA'">
+    <Compile Include="..\EstateKeeper.QA\*.cs" LinkBase="QaShared" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' != 'QA'">
+    <Compile Remove="Qa\**" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Dalamud shows images/icon.png from the plugin folder in the installer. -->
     <Content Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
@@ -37,4 +63,11 @@
   <ItemGroup>
     <ProjectReference Include="..\EstateKeeper.Core\EstateKeeper.Core.csproj" />
   </ItemGroup>
+
+  <!-- QA builds get a manifest (so Dalamud can load them as a dev plugin) but never a zip. -->
+  <Target Name="QaDalamudManifest" AfterTargets="Build" Condition="'$(Configuration)' == 'QA'">
+    <DalamudPackager ProjectDir="$(ProjectDir)" OutputPath="$(OutputPath)" AssemblyName="$(AssemblyName)" MakeZip="false"
+                     Author="$(Author)" Name="$(Name)" Punchline="$(Punchline)" Description="$(Description)"
+                     RepoUrl="$(RepoUrl)" Tags="$(Tags)" DalamudApiLevel="$(DalamudApiLevel)" AcceptsFeedback="false" />
+  </Target>
 </Project>

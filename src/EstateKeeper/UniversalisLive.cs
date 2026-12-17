@@ -148,7 +148,12 @@ internal sealed class UniversalisLive : IDisposable
         {
             try
             {
+#if QA_BUILD
+                throw new WebSocketException(QA.SimulatedNetwork.FeedOffline);
+#endif
+#pragma warning disable CS0162 // Unreachable in QA builds only.
                 await ws.ConnectAsync(new Uri(UniversalisFeed.Address), cancel.Token).ConfigureAwait(false);
+#pragma warning restore CS0162
                 await Plugin.Framework.RunOnFrameworkThread(() =>
                 {
                     socket = ws;

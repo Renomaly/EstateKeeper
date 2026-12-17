@@ -26,7 +26,12 @@ internal static class Features
     /// Gets a value indicating whether the shopping run may act in the game: buy, travel for shopping and use retainers.
     /// Off until the player turns the beta on in Settings › Decorate and accepts its one-time warning.
     /// </summary>
+#if QA_BUILD
+    // The QA build never acts in the game, whatever the settings say.
+    public static bool AutomaticShopping => false;
+#else
     public static bool AutomaticShopping => Settings is { } s && ShoppingAutomation.IsOn(s.AutomaticShoppingOn, s.AutomaticShoppingAcknowledgedAt);
+#endif
 
     /// <summary>Gets the check every automated shopping action goes through.</summary>
     public static ShoppingAutomation Shopping { get; } = new(() => AutomaticShopping);
