@@ -1,0 +1,113 @@
+// Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
+#if QA_BUILD
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Windowing;
+using Dalamud.Plugin;
+using EstateKeeper.QA;
+
+namespace EstateKeeper.Qa;
+
+/// <summary>
+/// Starts and polices the QA build: proves its data is isolated before anything is read, refuses to run beside the
+/// real plugin, loads simulated network answers, marks every window, and draws the QA MODE banner.
+/// </summary>
+internal static class QaMode
+{
+    private const string SimulationFolder = "simulation";
+    private static long nextConflictCheck;
+
+    /// <summary>Gets the checked QA folders.</summary>
+    public static QaPaths Paths { get; private set; } = null!;
+
+    /// <summary>Gets why the QA build stopped, or null while it runs.</summary>
+    public static string? Halted { get; private set; }
+
+    /// <summary>
+    /// Runs before anything else in the plugin. Throws (so Dalamud does not load the plugin) unless isolation holds and
+    /// the real EstateKeeper is not loaded.
+    /// </summary>
+    public static void Start(IDalamudPluginInterface pi)
+    {
+        Paths = IsolationGuard.Verify(pi.InternalName, pi.GetPluginConfigDirectory(), pi.ConfigFile.FullName);
+        if (ProductionConflict.ProductionLoaded(pi.InstalledPlugins.Select(p => (p.InternalName, p.IsLoaded))))
+        {
+            throw new QaIsolationException(ProductionConflict.Message);
+        }
+
+        var simulation = Path.Combine(Paths.ConfigFolder, SimulationFolder);
+        Paths.RequireQaPath(simulation);
+        var loaded = 0;
+        if (Directory.Exists(simulation))
+        {
+            foreach (var file in Directory.GetFiles(simulation, "*.http.json"))
+            {
+                loaded += SimulatedNetwork.Handler.LoadFixture(file);
+            }
+        }
+
+        Plugin.Log.Warning($"QA MODE: data in {Paths.ConfigFolder}; {loaded} simulated web answers; shopping, travel and live feeds disabled.");
+    }
+
+    /// <summary>Checks once a second that the real plugin has not been loaded since. Returns true while halted.</summary>
+    public static bool CheckHalted(IDalamudPluginInterface pi)
+    {
+        if (Halted is not null)
+        {
+            return true;
+        }
+
+        var now = Environment.TickCount64;
+        if (now < nextConflictCheck)
+        {
+            return false;
+        }
+
+        nextConflictCheck = now + 1_000;
+        if (ProductionConflict.ProductionLoaded(pi.InstalledPlugins.Select(p => (p.InternalName, p.IsLoaded))))
+        {
+            Halted = ProductionConflict.Message;
+            Plugin.Log.Error($"QA MODE halted: {Halted}");
+        }
+
+        return Halted is not null;
+    }
+
+    /// <summary>Puts the QA prefix on every window title (run each frame so windows added later are marked too).</summary>
+    public static void MarkWindows(WindowSystem windows)
+    {
+        foreach (var window in windows.Windows)
+        {
+            if (!window.WindowName.StartsWith(QaIdentity.TitlePrefix, StringComparison.Ordinal))
+            {
+                window.WindowName = QaIdentity.TitlePrefix + window.WindowName;
+            }
+
+            if (Halted is not null)
+            {
+                window.IsOpen = false;
+            }
+        }
+    }
+
+    /// <summary>Draws the QA MODE banner at the top of the game window. It takes no input, so it never blocks a click.</summary>
+    public static void DrawBanner()
+    {
+        var viewport = ImGui.GetMainViewport();
+        ImGui.SetNextWindowPos(new Vector2(viewport.WorkPos.X + (viewport.WorkSize.X / 2), viewport.WorkPos.Y + 4), ImGuiCond.Always, new Vector2(0.5f, 0));
+        ImGui.SetNextWindowBgAlpha(0.92f);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Halted is null ? new Vector4(0.55f, 0.05f, 0.45f, 1) : new Vector4(0.7f, 0.1f, 0.1f, 1));
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.AlwaysAutoResize
+            | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoDocking;
+        if (ImGui.Begin("##EstateKeeperQaBanner", flags))
+        {
+            ImGui.TextUnformatted(Halted is null
+                ? $"ESTATEKEEPER {QaIdentity.Banner}: test data only, simulated network, no purchases or travel"
+                : $"ESTATEKEEPER {QaIdentity.Banner} HALTED: {Halted}");
+        }
+
+        ImGui.End();
+        ImGui.PopStyleColor();
+    }
+}
+#endif

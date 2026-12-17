@@ -11,7 +11,11 @@ namespace EstateKeeper;
 /// <summary>Entry point loaded by Dalamud.</summary>
 public sealed class Plugin : IDalamudPlugin
 {
+#if QA_BUILD
+    private const string CommandName = QA.QaIdentity.Command;
+#else
     private const string CommandName = "/estate";
+#endif
 
     private volatile bool backtestRunning;
 
@@ -46,6 +50,10 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Initializes a new instance of the <see cref="Plugin"/> class.</summary>
     public Plugin()
     {
+#if QA_BUILD
+        // Before anything is read: prove the data folders are the QA build's own, or don't load at all.
+        Qa.QaMode.Start(PluginInterface);
+#endif
         var configFolder = PluginInterface.GetPluginConfigDirectory();
         var settingsFile = PluginInterface.ConfigFile.FullName;
         Configuration = LoadConfiguration(settingsFile, configFolder, out var settingsNotice, out var settingsRepaired);
@@ -126,6 +134,9 @@ public sealed class Plugin : IDalamudPlugin
             HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window, \"/estate shop\" to show the shopping run window, \"/estate shopcheck\" to log what the shopping run reads from the game (testing), \"/estate pricecheck\" to count how fresh Universalis prices are (testing), \"/estate routecheck\" to compare shopping strategies for the open project (testing).",
         });
 
+#if QA_BUILD
+        PluginInterface.UiBuilder.Draw += DrawQaMode;
+#endif
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawDirectoryButton;
@@ -474,6 +485,9 @@ public sealed class Plugin : IDalamudPlugin
         Safely(prices.Dispose);
         Safely(() =>
         {
+#if QA_BUILD
+            PluginInterface.UiBuilder.Draw -= DrawQaMode;
+#endif
             PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
@@ -929,8 +943,23 @@ public sealed class Plugin : IDalamudPlugin
             TaskScheduler.Default);
     }
 
+#if QA_BUILD
+    private void DrawQaMode()
+    {
+        Qa.QaMode.MarkWindows(windowSystem);
+        Qa.QaMode.DrawBanner();
+    }
+
+#endif
     private void OnFrameworkUpdate(IFramework framework)
     {
+#if QA_BUILD
+        if (Qa.QaMode.CheckHalted(PluginInterface))
+        {
+            return;
+        }
+
+#endif
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
         (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick();
         if (Environment.TickCount64 >= liveTickAt)

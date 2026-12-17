@@ -268,6 +268,10 @@ internal static class LifestreamTravel
     public static void Abort()
     {
         destination = null;
+#if QA_BUILD
+        return;
+#endif
+#pragma warning disable CS0162 // Unreachable in QA builds only.
         try
         {
             Plugin.PluginInterface.GetIpcSubscriber<object>("Lifestream.Abort").InvokeAction();
@@ -276,5 +280,6 @@ internal static class LifestreamTravel
         {
             Plugin.Log.Debug(ex, "Lifestream.Abort failed");
         }
+#pragma warning restore CS0162
     }
 }
