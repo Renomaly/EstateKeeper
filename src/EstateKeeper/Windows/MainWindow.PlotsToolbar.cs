@@ -740,6 +740,9 @@ internal sealed partial class MainWindow
         if (x > 0 && x + ImGui.CalcTextSize(ClearAll).X <= width)
         {
             ImGui.SameLine(left + x + (4 * ImGuiHelpers.GlobalScale));
+
+            // Chips are frame height; centre the link on them.
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ImGui.GetStyle().FramePadding.Y);
         }
 
         if (Widgets.LinkText(ClearAll))
