@@ -45,6 +45,28 @@
     <Compile Remove="Qa\**" />
   </ItemGroup>
 
+  <!--
+    Dev build: dotnet build -c Dev. The private developer channel (see tools/dev-sync). The same code as the published
+    plugin with testing features on, but its own internal name (EstateKeeperDev), so Dalamud gives it its own settings
+    and data, and the installed EstateKeeper pauses while it runs (EntryPoint). Never published: the release workflow
+    only packages Configuration=Release and refuses any package that isn't the production EstateKeeper.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Dev'">
+    <DefineConstants>$(DefineConstants);DEV_BUILD;TESTING_FEATURES</DefineConstants>
+    <Optimize>true</Optimize>
+    <AssemblyName>EstateKeeperDev</AssemblyName>
+    <RootNamespace>EstateKeeper</RootNamespace>
+    <Name>EstateKeeper Dev</Name>
+    <Punchline>Private developer build of EstateKeeper. Never published.</Punchline>
+    <Description>Developer build of EstateKeeper for in-game review of work in progress. Its own settings and data (EstateKeeperDev); the installed EstateKeeper pauses while it runs.</Description>
+    <IconUrl></IconUrl>
+    <Tags>dev</Tags>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Configuration)' != 'Dev'">
+    <Compile Remove="Dev\**" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- Dalamud shows images/icon.png from the plugin folder in the installer. -->
     <Content Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
@@ -64,8 +86,8 @@
     <ProjectReference Include="..\EstateKeeper.Core\EstateKeeper.Core.csproj" />
   </ItemGroup>
 
-  <!-- QA builds get a manifest (so Dalamud can load them as a dev plugin) but never a zip. -->
-  <Target Name="QaDalamudManifest" AfterTargets="Build" Condition="'$(Configuration)' == 'QA'">
+  <!-- QA and Dev builds get a manifest (so Dalamud can load them as a dev plugin) but never a zip. -->
+  <Target Name="QaDalamudManifest" AfterTargets="Build" Condition="'$(Configuration)' == 'QA' Or '$(Configuration)' == 'Dev'">
     <DalamudPackager ProjectDir="$(ProjectDir)" OutputPath="$(OutputPath)" AssemblyName="$(AssemblyName)" MakeZip="false"
                      Author="$(Author)" Name="$(Name)" Punchline="$(Punchline)" Description="$(Description)"
                      RepoUrl="$(RepoUrl)" Tags="$(Tags)" DalamudApiLevel="$(DalamudApiLevel)" AcceptsFeedback="false" />
