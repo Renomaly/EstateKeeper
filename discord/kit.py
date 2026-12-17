@@ -200,7 +200,7 @@ This is the new home for help, bug reports, ideas and chat for Renomaly's plugin
 
 **EstateKeeper now:** Release 12, "Notes, photos, Address Book and sounds": plot notes and photos, a custom viewing checklist, the Address Book for friends' houses, and EstateKeeper's own alert sounds.
 
-**On the way next:** price drop alerts and layout backup, a login summary, and more languages.
+**On the way next:** price drop alerts and layout backup, and more languages.
 
 New here? The EstateKeeper install guide is in #faq. Good luck in the next lottery!"""),
     ("ESTATEKEEPER", "roadmap", """# EstateKeeper roadmap
