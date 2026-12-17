@@ -127,5 +127,6 @@ public class IsolationGuardTests
         Assert.True(ProductionConflict.ProductionLoaded([("EstateKeeper", true), ("EstateKeeperQA", true)]));
         Assert.False(ProductionConflict.ProductionLoaded([("EstateKeeper", false), ("EstateKeeperQA", true)]));
         Assert.False(ProductionConflict.ProductionLoaded([("EstateKeeperQA", true)]));
+        Assert.True(ProductionConflict.ProductionLoaded([("EstateKeeperDev", true), ("EstateKeeperQA", true)]));
     }
 }
