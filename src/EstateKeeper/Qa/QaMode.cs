@@ -35,18 +35,46 @@ internal static class QaMode
             throw new QaIsolationException(ProductionConflict.Message);
         }
 
+        var loaded = LoadFixtures();
+        Plugin.Log.Warning($"QA MODE: data in {Paths.ConfigFolder}; {loaded} simulated web answers; shopping, travel and live feeds disabled.");
+    }
+
+    /// <summary>Gets the fixture files loaded last, by file name.</summary>
+    public static IReadOnlyList<string> FixtureFiles { get; private set; } = [];
+
+    /// <summary>
+    /// Replaces the simulated web answers with those in the QA folder's simulation/*.http.json files. Only ever reads the
+    /// QA build's own folder; a file that fails to parse leaves no answers loaded at all.
+    /// </summary>
+    /// <returns>How many answers were loaded.</returns>
+    public static int LoadFixtures()
+    {
         var simulation = Path.Combine(Paths.ConfigFolder, SimulationFolder);
         Paths.RequireQaPath(simulation);
-        var loaded = 0;
-        if (Directory.Exists(simulation))
+        SimulatedNetwork.Handler.ClearScripts();
+        FixtureFiles = [];
+        if (!Directory.Exists(simulation))
         {
-            foreach (var file in Directory.GetFiles(simulation, "*.http.json"))
+            return 0;
+        }
+
+        var files = Directory.GetFiles(simulation, "*.http.json").OrderBy(f => f, StringComparer.Ordinal).ToList();
+        var loaded = 0;
+        try
+        {
+            foreach (var file in files)
             {
                 loaded += SimulatedNetwork.Handler.LoadFixture(file);
             }
         }
+        catch
+        {
+            SimulatedNetwork.Handler.ClearScripts();
+            throw;
+        }
 
-        Plugin.Log.Warning($"QA MODE: data in {Paths.ConfigFolder}; {loaded} simulated web answers; shopping, travel and live feeds disabled.");
+        FixtureFiles = [.. files.Select(Path.GetFileName)!];
+        return loaded;
     }
 
     /// <summary>Checks once a second that the real plugin has not been loaded since. Returns true while halted.</summary>

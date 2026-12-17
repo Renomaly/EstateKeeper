@@ -29,6 +29,12 @@ public sealed class SimulatedHttpHandler : HttpMessageHandler
     private readonly ConcurrentDictionary<string, SimulatedResponse> responses = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<SimulatedRequest> requests = new();
 
+    /// <summary>Gets how many scripted answers are loaded.</summary>
+    public int ScriptedCount => responses.Count;
+
+    /// <summary>Removes every scripted answer (the request log is kept), so fixtures can be reloaded.</summary>
+    public void ClearScripts() => responses.Clear();
+
     /// <summary>Gets every request made so far, in order.</summary>
     public IReadOnlyCollection<SimulatedRequest> Requests => requests.ToArray();
 

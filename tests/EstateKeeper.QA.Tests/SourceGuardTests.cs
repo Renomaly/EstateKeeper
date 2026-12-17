@@ -74,8 +74,13 @@ public class SourceGuardTests
         var allowed = new[] { "LifestreamTravel.cs", "NavmeshWalker.cs" };
         Assert.Equal(allowed, FilesMatching(QaSources(), @"GetIpcSubscriber"));
 
-        // The only IPC the QA build offers is the answer other EstateKeeper copies read to know it is running.
-        Assert.Equal(new[] { "EntryPoint.cs" }, FilesMatching(QaSources(), @"GetIpcProvider"));
+        // The QA build offers only: the answer other EstateKeeper copies read to know it is running, and DalamudQA's two
+        // read-only test hooks (Phase 3b), which exist in no other build.
+        Assert.Equal(new[] { "EntryPoint.cs", "Qa/QaIpc.cs" }, FilesMatching(QaSources(), @"GetIpcProvider"));
+        var hooks = StripComments(QaSources()["Qa/QaIpc.cs"]);
+        Assert.Equal(2, Regex.Matches(hooks, @"GetIpcProvider").Count);
+        Assert.Contains("pi.InternalName + SnapshotSuffix", hooks, StringComparison.Ordinal);
+        Assert.Contains("pi.InternalName + ReloadFixturesSuffix", hooks, StringComparison.Ordinal);
         var lifestream = StripComments(QaSources()["LifestreamTravel.cs"]);
         var abort = lifestream[lifestream.IndexOf("public static void Abort()", StringComparison.Ordinal)..];
         Assert.Matches(@"^\s*\{\s*destination = null;\s*return;", abort[abort.IndexOf('{')..]);
@@ -159,7 +164,7 @@ public class SourceGuardTests
             .Select(f => (f, QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false)));
         foreach (var (file, code) in release)
         {
-            Assert.DoesNotMatch(@"\bQA\.|QaMode|SimulatedNetwork|ActionGate|\bDev\.DevMode|DevDataCopy", StripComments(code));
+            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaState|QaTabName|SimulatedNetwork|ActionGate|\bDev\.DevMode|DevDataCopy", StripComments(code));
         }
 
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));
