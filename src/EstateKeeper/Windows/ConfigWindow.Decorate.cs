@@ -410,6 +410,13 @@ internal sealed partial class ConfigWindow
                 {
                     Config.AutomaticShoppingOn = false;
                 }
+#if QA_BUILD
+                else
+                {
+                    // The QA build never acts in the game, so the switch can't be turned on there.
+                    Plugin.Log.Information("[shopping] automatic shopping stays off in the QA build");
+                }
+#else
                 else if (Config.AutomaticShoppingAcknowledgedAt is not null)
                 {
                     Config.AutomaticShoppingOn = true;
@@ -418,6 +425,7 @@ internal sealed partial class ConfigWindow
                 {
                     plugin.ShowShoppingBeta(fromSwitch: true);
                 }
+#endif
             },
             () =>
             {

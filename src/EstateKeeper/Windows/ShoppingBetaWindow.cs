@@ -121,6 +121,15 @@ internal sealed class ShoppingBetaWindow : Window
         }
 
         ImGui.SameLine();
+#if QA_BUILD
+        // The QA build never acts in the game, so it never records the opt-in either.
+        using (ImRaii.Disabled(true))
+        {
+            Widgets.PrimaryButton("Turn it on");
+        }
+
+        ImGui.TextColored(Theme.Faint, "Automatic shopping is disabled in the QA build.");
+#else
         using (ImRaii.Disabled(!ticked))
         {
             if (Widgets.PrimaryButton("Turn it on"))
@@ -132,5 +141,6 @@ internal sealed class ShoppingBetaWindow : Window
                 IsOpen = false;
             }
         }
+#endif
     }
 }

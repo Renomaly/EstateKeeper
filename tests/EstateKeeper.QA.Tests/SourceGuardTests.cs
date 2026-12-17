@@ -88,6 +88,24 @@ public class SourceGuardTests
     }
 
     [Fact]
+    public void Qa_build_never_records_the_automatic_shopping_opt_in()
+    {
+        // Found live 2026-12-18: the QA build accepted the beta warning and saved the switch as on. Shopping stayed off
+        // (Features.AutomaticShopping is false), but the QA build must not record or report it as on.
+        var hits = FilesMatching(QaSources(), @"AutomaticShoppingOn\s*=\s*true|AutomaticShoppingAcknowledgedAt\s*=");
+        Assert.Empty(hits);
+    }
+
+    [Fact]
+    public void Qa_and_dev_windows_get_their_own_imgui_ids()
+    {
+        var qa = QaSources()["Qa/QaMode.cs"];
+        Assert.Contains("WindowIdentity.Mark(window.WindowName, QaIdentity.TitlePrefix, \"-qa\")", qa, StringComparison.Ordinal);
+        var dev = File.ReadAllText(Path.Combine(PluginDir, "Dev", "DevMode.cs"));
+        Assert.Contains("WindowIdentity.Mark(window.WindowName, TitlePrefix, \"-dev\")", dev, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Game_actions_only_exist_where_automatic_shopping_gates_them()
     {
         // Buying, talking to NPCs, teleporting and retainer handling: only in the shopping run, which every step

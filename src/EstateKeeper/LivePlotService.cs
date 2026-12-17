@@ -80,6 +80,10 @@ internal sealed class LivePlotService : IDisposable
             : DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at - DateTimeOffset.UtcNow
             : null;
 
+#if QA_BUILD
+    private static int qaFeedOfflineLogged;
+
+#endif
     public LivePlotService(Plugin plugin)
     {
         this.plugin = plugin;
@@ -371,7 +375,15 @@ internal sealed class LivePlotService : IDisposable
                 BackOff(RetryAfter(retry));
             }
 
+#if QA_BUILD
+            // The QA build never connects (see RunSocket); say so plainly, once, instead of a reconnect warning every few seconds.
+            if (Interlocked.Exchange(ref qaFeedOfflineLogged, 1) == 0)
+            {
+                Plugin.Log.Information($"PaissaDB live feed: {QA.SimulatedNetwork.FeedOffline}");
+            }
+#else
             Plugin.Log.Warning($"PaissaDB connection ended: {ex.GetType().Name}");
+#endif
         }
         finally
         {

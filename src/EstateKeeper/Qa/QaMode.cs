@@ -78,9 +78,11 @@ internal static class QaMode
     {
         foreach (var window in windows.Windows)
         {
-            if (!window.WindowName.StartsWith(QaIdentity.TitlePrefix, StringComparison.Ordinal))
+            // Own title prefix and own ImGui ID, so the QA windows never share state with another EstateKeeper's.
+            var marked = Core.Instances.WindowIdentity.Mark(window.WindowName, QaIdentity.TitlePrefix, "-qa");
+            if (!string.Equals(marked, window.WindowName, StringComparison.Ordinal))
             {
-                window.WindowName = QaIdentity.TitlePrefix + window.WindowName;
+                window.WindowName = marked;
             }
 
             if (Halted is not null)
