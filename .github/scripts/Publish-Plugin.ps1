@@ -74,6 +74,34 @@ if (Test-Path $listing) {
 # The zip is uploaded before the plugin list points at it, so Dalamud never sees a version it cannot download.
 $upload = Join-Path ([IO.Path]::GetTempPath()) $assetName
 Copy-Item $Zip $upload -Force
+
+# Dalamud shows an INSTALLED plugin's download count from the manifest inside its zip, not from pluginmaster.json
+# (PluginManager keeps the zip's manifest; Renomaly saw no count on 0.1.0.531, 2026-12-17). So the zip's manifest
+# carries the count listed now. It's a snapshot: players see the newer number when they next update.
+$listedCount = if ($current -and $current.DownloadCount) { [long]$current.DownloadCount } else { 0 }
+if ($listedCount -gt 0) {
+  # Never stops a publish: without it the installed copy just shows no count.
+  try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::Open($upload, 'Update')
+    try {
+        $inner = $archive.GetEntry("$name.json")
+        if ($inner) {
+            $reader = New-Object IO.StreamReader($inner.Open())
+            $packaged = $reader.ReadToEnd() | ConvertFrom-Json -AsHashtable
+            $reader.Dispose()
+            $packaged['DownloadCount'] = $listedCount
+            $inner.Delete()
+            $writer = New-Object IO.StreamWriter($archive.CreateEntry("$name.json").Open())
+            $writer.Write(($packaged | ConvertTo-Json -Depth 8))
+            $writer.Dispose()
+            Write-Host "Packaged manifest download count: $listedCount"
+        }
+    }
+    finally { $archive.Dispose() }
+  }
+  catch { Write-Warning "Couldn't put the download count in the packaged manifest: $_" }
+}
 Use-ReleaseToken {
     if ($Channel -eq 'testing') {
         # One rolling release: move its tag to this build, keep a running count of replaced downloads, swap the zip.
