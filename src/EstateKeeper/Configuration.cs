@@ -115,6 +115,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether to alert when another open plot matches the same preferences with clearly better odds.</summary>
     public bool AlertBetterMatch { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether saved searches with their bell on alert about new matching plots
+    /// (Renomaly's saved search alerts, 2026-12-17). On by default: each bell is the player's own choice.
+    /// </summary>
+    public bool SavedSearchAlerts { get; set; } = true;
+
     /// <summary>Gets the watchlist opportunity alerts the player chose.</summary>
     public Core.Planning.OpportunityAlertChoices OpportunityChoices() =>
         new(AlertWatchedOpens, AlertWatchedCompetition, AlertWatchedFavourable, AlertBetterMatch);

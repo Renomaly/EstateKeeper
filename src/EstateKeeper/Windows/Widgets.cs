@@ -823,7 +823,7 @@ internal static class Widgets
     }
 
     /// <summary>Gets how wide <see cref="ToolbarButton"/> draws.</summary>
-    public static float ToolbarButtonWidth(FontAwesomeIcon icon, string? text, int badge = 0, string? suffix = null)
+    public static float ToolbarButtonWidth(FontAwesomeIcon icon, string? text, int badge = 0, string? suffix = null, FontAwesomeIcon? trailIcon = null)
     {
         float width;
         using (ImRaii.PushFont(UiBuilder.IconFont))
@@ -835,6 +835,14 @@ internal static class Widgets
         if (!string.IsNullOrEmpty(text))
         {
             width += gap + ImGui.CalcTextSize(text).X;
+        }
+
+        if (trailIcon is { } trail)
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                width += (5 * Scale) + (ImGui.CalcTextSize(trail.ToIconString()).X * 0.8f);
+            }
         }
 
         if (badge > 0)
@@ -858,12 +866,12 @@ internal static class Widgets
     /// (like "· edited"). Filled with the accent colour while <paramref name="active"/>. Text null for icon only.
     /// Returns true when clicked.
     /// </summary>
-    public static bool ToolbarButton(string id, FontAwesomeIcon icon, string? text, bool active, Vector4? iconColor = null, int badge = 0, string? suffix = null, Vector4? suffixColor = null)
+    public static bool ToolbarButton(string id, FontAwesomeIcon icon, string? text, bool active, Vector4? iconColor = null, int badge = 0, string? suffix = null, Vector4? suffixColor = null, FontAwesomeIcon? trailIcon = null)
     {
         var draw = ImGui.GetWindowDrawList();
         var start = ImGui.GetCursorScreenPos();
         var height = ImGui.GetFrameHeight();
-        var width = ToolbarButtonWidth(icon, text, badge, suffix);
+        var width = ToolbarButtonWidth(icon, text, badge, suffix, trailIcon);
         var clicked = ImGui.InvisibleButton(id, new Vector2(width, height));
         var hovered = ImGui.IsItemHovered();
         var fill = active ? (hovered ? Theme.AccentHover : Theme.Accent) : (hovered ? Theme.Surface3 : Theme.Surface2);
@@ -886,6 +894,21 @@ internal static class Widgets
             x += gap;
             draw.AddText(new Vector2(x, textY), U32(textColor), text);
             x += ImGui.CalcTextSize(text).X;
+        }
+
+        // A small trailing icon, such as the bell of a saved search that alerts (Renomaly, 2026-12-17).
+        if (trailIcon is { } trail)
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                var glyph = trail.ToIconString();
+                var font = ImGui.GetFont();
+                var fontSize = ImGui.GetFontSize() * 0.8f;
+                var size = ImGui.CalcTextSize(glyph) * 0.8f;
+                x += 5 * Scale;
+                draw.AddText(font, fontSize, new Vector2(x, start.Y + ((height - size.Y) / 2)), U32(active ? Theme.OnAccent : iconColor ?? Theme.Accent), glyph);
+                x += size.X;
+            }
         }
 
         if (badge > 0)

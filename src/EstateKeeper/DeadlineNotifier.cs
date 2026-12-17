@@ -24,6 +24,7 @@ internal sealed class DeadlineNotifier
 
     private DateTimeOffset nextCheck = DateTimeOffset.MinValue;
     private DateTimeOffset nextOpportunityCheck = DateTimeOffset.MinValue;
+    private DateTimeOffset nextSearchCheck = DateTimeOffset.MinValue;
 
     /// <summary>How soon after login the summary shows, and the longest it waits for live plot counts.</summary>
     private static readonly TimeSpan SummaryDelay = TimeSpan.FromSeconds(5);
@@ -183,6 +184,7 @@ internal sealed class DeadlineNotifier
         }
 
         var opportunities = CheckOpportunities(now);
+        opportunities |= CheckSavedSearches(now);
 
         if (alerts.Count > 0 || reminders.Count > 0 || demolition.Count > 0 || chores.Count > 0 || opportunities || since == now)
         {
@@ -273,6 +275,107 @@ internal sealed class DeadlineNotifier
         return true;
     }
 
+    /// <summary>New plots matching saved searches whose bell is on, if any are on.</summary>
+    private IReadOnlyList<SavedSearchAlert> FindSavedSearchMatches()
+    {
+        var saved = store.Data.PlotPresets;
+        if (!configuration.SavedSearchAlerts || !saved.Any(p => p.Alert))
+        {
+            return [];
+        }
+
+        var plots = configuration.WatchedWorlds
+            .Select(store.LiveWorld)
+            .OfType<Core.Live.LiveWorld>()
+            .SelectMany(w => w.Plots)
+            .ToList();
+        return plots.Count == 0 ? [] : SavedSearchAlerts.Check(saved, plots, store.Data.SavedSearchSent ??= []);
+    }
+
+    /// <summary>
+    /// Saved search alerts (Renomaly's mock-up estatekeeper/saved-search-alerts-concept.png, 2026-12-17): one card per
+    /// search, checked every few minutes. While a login summary is on its way, matches wait for it and show there.
+    /// Returns true when saved state changed.
+    /// </summary>
+    private bool CheckSavedSearches(DateTimeOffset now)
+    {
+        if (now < nextSearchCheck || (summaryFrom is not null && configuration.SummarySections().HasFlag(SummarySections.Watchlist)))
+        {
+            return false;
+        }
+
+        nextSearchCheck = now + OpportunityInterval;
+        var found = FindSavedSearchMatches();
+        if (found.Count == 0)
+        {
+            return false;
+        }
+
+        var cycle = store.Clock.CycleAt(now);
+        var entryPeriod = cycle.PhaseAt(now) == LotteryPhase.Entry;
+        var opens = TimeZoneInfo.ConvertTime(cycle.EndsAt, TimeZoneInfo.Local);
+        var manyWorlds = configuration.WatchedWorlds.Count > 1;
+        string When(Core.Live.LivePlot p) => !p.IsLottery
+            ? "for sale now, first come, first served"
+            : entryPeriod && p.Phase is Core.Live.LottoPhase.Entry or Core.Live.LottoPhase.Unknown
+                ? "taking entries now"
+                : $"opens for entries on {opens:ddd d MMM}";
+
+        foreach (var alert in found)
+        {
+            if (alert.Plots.Count == 1)
+            {
+                var plot = alert.Plots[0];
+                var target = NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot);
+                var opportunity = store.LiveWorld(plot.World) is null ? null : store.Opportunities(plot.World, now).FirstOrDefault(o => o.Plot.IsAt(plot.World, plot.District, plot.Ward, plot.Plot));
+                var when = When(plot);
+                var entries = plot.Entries is { } n && when == "taking entries now" ? $", {(n == 1 ? "1 entry" : $"{n} entries")} so far" : string.Empty;
+                var buttons = new List<AlertButton> { new("Open plot", () => open(target), Primary: true, Closes: false) };
+                if (store.Watchlist.Find(plot.World, ToPlacard(plot)) is null)
+                {
+                    buttons.Add(new AlertButton("Watch it", () =>
+                    {
+                        store.Watchlist.Add(plot.World, ToPlacard(plot), DateTimeOffset.UtcNow);
+                        store.Save();
+                    }));
+                }
+
+                buttons.Add(new AlertButton("Map", () => PlotMap.Toggle(plot.District, plot.Plot), Closes: false));
+                buttons.Add(new AlertButton("Not now", () => { }));
+                var sentence = when.StartsWith("opens", StringComparison.Ordinal) ? $"It {when}." : $"It's {when}.";
+                var body = manyWorlds ? $"On {plot.World}. {sentence}" : sentence;
+                Show(new AlertToast(AlertTone.Opportunity, FontAwesomeIcon.Bell, "Saved search", $"New plot matches \"{alert.Search}\"", body, target)
+                {
+                    Plot = opportunity is null
+                        ? new AlertPlot(plot.District, plot.Ward, plot.Plot, $"{plot.Size} · {Gil.Short(plot.Price)}") { Buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) }
+                        : OpportunityStrip(opportunity),
+                    Buttons = buttons,
+                    Duration = TimeSpan.FromSeconds(15),
+                    ChatText = $"{SavedSearchAlerts.Short(plot, manyWorlds)} ({plot.Size}, {Gil.Short(plot.Price)}), {when}{entries}.",
+                });
+            }
+            else
+            {
+                var whens = alert.Plots.Select(When).Distinct().ToList();
+                var tail = whens.Count == 1 ? $" They're {whens[0].Replace("opens", "opening", StringComparison.Ordinal)}." : string.Empty;
+                var list = SavedSearchAlerts.List(alert.Plots, manyWorlds);
+                var name = alert.Search;
+                var plots = alert.Plots;
+                Show(new AlertToast(AlertTone.Opportunity, FontAwesomeIcon.Bell, "Saved search", $"{plots.Count} new plots match \"{name}\"", $"{list}.{tail}", NavTarget.Open(MainTab.Plots))
+                {
+                    Buttons =
+                    [
+                        new AlertButton("Show them", () => plugin.ShowSavedSearch(name, plots), Primary: true, Closes: false),
+                        new AlertButton("Not now", () => { }),
+                    ],
+                    Duration = TimeSpan.FromSeconds(15),
+                });
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>"While you were away: " for an alert that came due well before this check.</summary>
     private static string Missed(DateTimeOffset fireAt, DateTimeOffset now) =>
         IsMissed(fireAt, now) ? "While you were away: " : string.Empty;
@@ -347,6 +450,10 @@ internal sealed class DeadlineNotifier
         }
 
         store.Data.LoginSummaryWatches = LoginSummaries.Snapshot(watched, before, Current);
+        if (sections.HasFlag(SummarySections.Watchlist))
+        {
+            rows.AddRange(LoginSummaries.SavedSearches(FindSavedSearchMatches()));
+        }
 
         if (sections.HasFlag(SummarySections.Shopping) && Features.AutomaticShopping && Plugin.PlayerState.IsLoaded)
         {
@@ -436,7 +543,7 @@ internal sealed class DeadlineNotifier
     {
         if (configuration.AlertsInChat)
         {
-            Plugin.ChatGui.Print($"{toast.Title}: {toast.Body}", "EstateKeeper");
+            Plugin.ChatGui.Print($"{toast.Title}: {toast.ChatText ?? toast.Body}", "EstateKeeper");
         }
 
         if (configuration.AlertsWithSound)

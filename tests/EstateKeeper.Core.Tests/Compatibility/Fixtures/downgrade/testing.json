@@ -1230,6 +1230,8 @@
   },
   "plotPresets": [
     {
+      "alert": true,
+      "alertSince": "2026-12-17T01:00:00\u002B00:00",
       "name": "Name-1150",
       "filter": {
         "districts": [
@@ -1250,6 +1252,8 @@
       }
     },
     {
+      "alert": true,
+      "alertSince": "2026-12-17T02:00:00\u002B00:00",
       "name": "Name-1164",
       "filter": {
         "districts": [
@@ -1269,6 +1273,10 @@
         "extraFilterCount": 1
       }
     }
+  ],
+  "savedSearchSent": [
+    "SavedSearchSent-1",
+    "SavedSearchSent-2"
   ],
   "lotteryAnchor": "2026-11-04T04:53:00\u002B00:00",
   "oddsAssumptions": [

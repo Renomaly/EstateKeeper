@@ -29,6 +29,7 @@ internal sealed partial class ConfigWindow
         new("Results", Page.Notifications, 0, "reminder results period"),
         new("Don't miss", Page.Notifications, 0, "unclaimed win uncollected refund forfeit"),
         new("Alert me when", Page.Notifications, 0, "watchlist plot opens competition favourable better match"),
+        new("New plots matching a search", Page.Notifications, 0, "saved search preset bell alert new plot matches"),
         new("Only when it's relevant to me", Page.Notifications, 0, "relevant skip reminders"),
         new("No visit for", Page.Notifications, 1, "demolition demolish 45 days visit house estate"),
         new("Play a sound", Page.Notifications, 1, "visitor arrives leaves doorbell"),

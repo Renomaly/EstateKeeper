@@ -81,6 +81,9 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
 
     /// <summary>Gets the card's width in unscaled pixels (wider for the login summary).</summary>
     public float Width { get; init; } = 380;
+
+    /// <summary>Gets the chat line's text after the title, where it differs from the body (it has no plot strip).</summary>
+    public string? ChatText { get; init; }
 }
 
 /// <summary>The login summary inside an alert card: the lottery line, up to five rows, and "+N more".</summary>
@@ -590,6 +593,7 @@ internal sealed class AlertToasts
         SummaryRowKind.WatchBusier => FontAwesomeIcon.ArrowTrendUp,
         SummaryRowKind.WatchSold => FontAwesomeIcon.Tag,
         SummaryRowKind.ShoppingDoubt => FontAwesomeIcon.QuestionCircle,
+        SummaryRowKind.SavedSearch => FontAwesomeIcon.Bell,
         _ => FontAwesomeIcon.ShoppingCart,
     };
 

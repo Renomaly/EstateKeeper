@@ -85,6 +85,9 @@ public enum SummaryRowKind
 
     /// <summary>A shopping run purchase the player must confirm.</summary>
     ShoppingDoubt,
+
+    /// <summary>New plots that match a saved search.</summary>
+    SavedSearch,
 }
 
 /// <summary>A plot a summary row is about, for its district icon and its address.</summary>
@@ -482,6 +485,35 @@ public static class LoginSummaries
         {
             ChatValue = "Continue run is in the shopping run window (/estate shop)",
         };
+    }
+
+    /// <summary>
+    /// Saved search matches found while the summary was due: one row per search. One plot gets its address and entry
+    /// count; several read "3 new plots match "Big homes"" and open Browse.
+    /// </summary>
+    public static IEnumerable<SummaryRow> SavedSearches(IEnumerable<EstateKeeper.Core.Planning.SavedSearchAlert> found)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        foreach (var alert in found)
+        {
+            if (alert.Plots.Count == 1)
+            {
+                var plot = alert.Plots[0];
+                var count = plot.Entries is { } n ? (n == 1 ? "1 entry" : $"{n} entries") : null;
+                yield return new SummaryRow(SummaryRowKind.SavedSearch, DigestTone.Watch, $"New plot matches \"{alert.Search}\"", string.Empty, count, DateTimeOffset.MaxValue)
+                {
+                    Place = new SummaryPlace(plot.District, plot.Ward, plot.Plot),
+                    Target = NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot),
+                };
+            }
+            else
+            {
+                yield return new SummaryRow(SummaryRowKind.SavedSearch, DigestTone.Watch, $"{alert.Plots.Count} new plots match \"{alert.Search}\"", EstateKeeper.Core.Planning.SavedSearchAlerts.List(alert.Plots), null, DateTimeOffset.MaxValue)
+                {
+                    Target = NavTarget.Open(MainTab.Plots),
+                };
+            }
+        }
     }
 
     /// <summary>Puts rows in order: red, amber, watchlist, chores, shopping; soonest first within each.</summary>

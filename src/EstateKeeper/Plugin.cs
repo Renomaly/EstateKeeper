@@ -174,6 +174,9 @@ public sealed class Plugin : IDalamudPlugin
     /// <summary>Opens the Plots tab's Compare page with this watched plot in it.</summary>
     internal void OpenCompare(Guid watchId) => mainWindow.OpenCompare(watchId);
 
+    /// <summary>Opens Browse with a saved search picked, on the world and cycle of the new plots it found.</summary>
+    internal void ShowSavedSearch(string name, IReadOnlyList<Core.Live.LivePlot> plots) => mainWindow.ShowSavedSearch(name, plots);
+
     /// <summary>Opens EstateKeeper on the Address Book.</summary>
     internal void OpenAddressBook() => mainWindow.OpenDirectory();
 

@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
@@ -24,11 +25,54 @@ internal sealed partial class MainWindow
     private const string PresetsPopup = "##plot-presets";
 
     private string presetName = string.Empty;
+    private bool presetAlert = true;
 
     // The preset the player last picked (or saved), so the Presets button can name it and say when the filters
     // have been changed since. Null when none was picked, or after Clear all.
     private string? activePresetName;
     private PresetKind activePresetKind;
+
+    /// <summary>
+    /// "Show them" on a saved search alert: picks the saved preset on Browse, on the world of the first new plot. When
+    /// the preset's cycle wouldn't show that plot, the cycle switches to the one that does (the button then says edited).
+    /// </summary>
+    internal void ShowSavedSearch(string name, IReadOnlyList<LivePlot> plots)
+    {
+        var preset = plugin.Store.Data.PlotPresets.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        var filter = plugin.Store.Data.PlotFilter;
+        if (preset is not null)
+        {
+            preset.Kind = PresetKind.Saved;
+            filter.CopyFrom(preset.Filter);
+            RememberPreset(preset);
+        }
+
+        plotSearchText = string.Empty;
+        if (plots.Count > 0)
+        {
+            var first = plots[0];
+            plugin.Configuration.PlotsWorld = first.World;
+            var now = DateTimeOffset.UtcNow;
+            var lottery = plugin.Store.Clock.CycleAt(now);
+            var results = lottery.PhaseAt(now) == LotteryPhase.Results;
+            if (!filter.MatchesBrowse(first, now, results, lottery.ResultsStartAt))
+            {
+                foreach (var cycle in new[] { PlotCycle.This, PlotCycle.Next, PlotCycle.All })
+                {
+                    filter.Cycle = cycle;
+                    if (filter.MatchesBrowse(first, now, results, lottery.ResultsStartAt))
+                    {
+                        break;
+                    }
+                }
+            }
+
+            plugin.SaveConfiguration();
+        }
+
+        plugin.Store.Save();
+        Navigate(NavTarget.Open(MainTab.Plots));
+    }
 
     /// <summary>Draws the toolbar. Returns true when a filter or the sort changed.</summary>
     private bool DrawPlotsToolbar(PlotFilter filter, PlotSearch search, int shownCount, LiveWorld? data, DateTimeOffset now)
@@ -446,9 +490,10 @@ internal sealed partial class MainWindow
         }
 
         var editedSuffix = edited ? "· edited" : null;
+        FontAwesomeIcon? bell = active is { Kind: PresetKind.Saved, Alert: true } && plugin.Configuration.SavedSearchAlerts ? FontAwesomeIcon.Bell : null;
 
         // Text buttons, or icons only when they'd squeeze the search below a useful width.
-        var buttonsWidth = Widgets.ToolbarButtonWidth(FontAwesomeIcon.SlidersH, "More filters", extras) + Widgets.ToolbarButtonWidth(FontAwesomeIcon.Bookmark, presetLabel, 0, editedSuffix);
+        var buttonsWidth = Widgets.ToolbarButtonWidth(FontAwesomeIcon.SlidersH, "More filters", extras) + Widgets.ToolbarButtonWidth(FontAwesomeIcon.Bookmark, presetLabel, 0, editedSuffix, bell);
         // "12 of 60" sits between the search and the buttons while anything is filtered.
         var countWidth = count is null ? 0 : ImGui.CalcTextSize(count).X + spacing;
         var iconsOnly = width - buttonsWidth - countWidth - (spacing * 2) < 150 * scale;
@@ -515,7 +560,7 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine();
         var presetsAt = ImGui.GetCursorScreenPos();
-        if (Widgets.ToolbarButton("##plot-presets-btn", FontAwesomeIcon.Bookmark, iconsOnly ? null : presetLabel, ImGui.IsPopupOpen(PresetsPopup), active is null ? null : Theme.Accent, suffix: iconsOnly ? null : editedSuffix, suffixColor: Theme.Caution))
+        if (Widgets.ToolbarButton("##plot-presets-btn", FontAwesomeIcon.Bookmark, iconsOnly ? null : presetLabel, ImGui.IsPopupOpen(PresetsPopup), active is null ? null : Theme.Accent, suffix: iconsOnly ? null : editedSuffix, suffixColor: Theme.Caution, trailIcon: iconsOnly ? null : bell))
         {
             ImGui.OpenPopup(PresetsPopup);
         }
@@ -525,6 +570,7 @@ internal sealed partial class MainWindow
             Widgets.Tooltip(active is null
                 ? "Presets: ready-made filters, filters from your housing goals, and your own saved ones."
                 : edited ? $"Preset \"{active.Name}\", changed since you picked it. Open to save the changes or go back to it."
+                : bell is not null ? $"Preset \"{active.Name}\". New plots that match it alert you."
                 : $"Preset \"{active.Name}\".");
         }
 
@@ -555,6 +601,31 @@ internal sealed partial class MainWindow
 
         ImGui.TextColored(Theme.Faint, "0 = any price. Applies as you type.");
         return changed;
+    }
+
+    /// <summary>The bell beside a saved search in the Presets menu: accent when it alerts, faint and crossed when not.</summary>
+    private static bool BellToggle(string id, bool on)
+    {
+        var size = new Vector2(ImGui.GetFrameHeight(), ImGui.GetTextLineHeight());
+        var clicked = ImGui.InvisibleButton(id, size);
+        var min = ImGui.GetItemRectMin();
+        var hovered = ImGui.IsItemHovered();
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            var glyph = (on ? FontAwesomeIcon.Bell : FontAwesomeIcon.BellSlash).ToIconString();
+            var font = ImGui.GetFont();
+            var fontSize = ImGui.GetFontSize() * 0.85f;
+            var glyphSize = ImGui.CalcTextSize(glyph) * 0.85f;
+            var colour = on ? Theme.Accent : hovered ? Theme.Muted : Theme.Faint;
+            ImGui.GetWindowDrawList().AddText(font, fontSize, min + ((size - glyphSize) / 2), ImGui.GetColorU32(colour), glyph);
+        }
+
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        return clicked;
     }
 
     /// <summary>The Presets menu: built-in, from housing goals, saved; then save or revert the picked one, or save as new.</summary>
@@ -593,7 +664,7 @@ internal sealed partial class MainWindow
             var deletable = preset.Kind == PresetKind.Saved;
             var isActive = ReferenceEquals(preset, active);
             var rowStart = ImGui.GetCursorScreenPos();
-            var width = deletable ? rowWidth - ImGui.GetFrameHeight() : rowWidth;
+            var width = deletable ? rowWidth - (2 * ImGui.GetFrameHeight()) : rowWidth;
             if (ImGui.Selectable($"{(isActive ? "✓ " : string.Empty)}{preset.Name}##preset-{preset.Kind}-{preset.Name}", isActive, ImGuiSelectableFlags.None, new Vector2(width, 0)))
             {
                 filter.CopyFrom(preset.Filter);
@@ -618,6 +689,31 @@ internal sealed partial class MainWindow
 
             if (deletable)
             {
+                ImGui.SameLine();
+                if (BellToggle($"##preset-bell-{preset.Name}", preset.Alert && plugin.Configuration.SavedSearchAlerts))
+                {
+                    if (!plugin.Configuration.SavedSearchAlerts)
+                    {
+                        // The bell is how a player turns alerts on, so it also turns the Settings switch back on.
+                        plugin.Configuration.SavedSearchAlerts = true;
+                        plugin.SaveConfiguration();
+                        PlotPresets.SetAlert(preset, true, DateTimeOffset.UtcNow);
+                    }
+                    else
+                    {
+                        PlotPresets.SetAlert(preset, !preset.Alert, DateTimeOffset.UtcNow);
+                    }
+
+                    plugin.Store.Save();
+                }
+
+                if (ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip(preset.Alert && plugin.Configuration.SavedSearchAlerts
+                        ? "Alerts you when a new plot matches this search. Click to turn off."
+                        : "Click to get an alert when a new plot matches this search.");
+                }
+
                 ImGui.SameLine();
                 if (ImGui.SmallButton($"×##preset-del-{preset.Name}"))
                 {
@@ -666,8 +762,20 @@ internal sealed partial class MainWindow
             enter |= ImGui.Button("Save##preset-save");
         }
 
-        if (enter && PlotPresets.Save(saved, presetName, filter))
+        ImGui.Checkbox("Alert me when a new plot matches##preset-alert", ref presetAlert);
+        if (ImGui.IsItemHovered())
         {
+            Widgets.Tooltip("Turns on this search's bell: you get an alert when a plot that matches it comes up for sale on one of your worlds.");
+        }
+
+        if (enter && PlotPresets.Save(saved, presetName, filter, presetAlert ? DateTimeOffset.UtcNow : null))
+        {
+            if (presetAlert && !plugin.Configuration.SavedSearchAlerts)
+            {
+                plugin.Configuration.SavedSearchAlerts = true;
+                plugin.SaveConfiguration();
+            }
+
             presetName = string.Empty;
             plugin.Store.Save();
             RememberPreset(saved.LastOrDefault());
