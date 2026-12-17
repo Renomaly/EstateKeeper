@@ -1,7 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
@@ -12,14 +11,23 @@ using EstateKeeper.Core.Planning;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The Browse toolbar (Renomaly's mock-up, 2026-12-11): Districts, Size, Ownership and Sort by dropdowns, a ward or
-/// plot search with Filters and Presets beside it, then "17 of 60 plots", Reset filters and the view switch.
+/// The Browse toolbar (Renomaly approved plots-toolbar-concept.png, 2026-12-17). Row 1: the lottery cycle switch
+/// (This cycle / Next cycle / All, with counts) and the Table / Cards / Split icons. Row 2: Districts, Size, Buyer type
+/// and Sort by dropdowns with no labels above them. Row 3: the ward or plot search, More filters and Presets. Row 4:
+/// "Showing N plots", or removable chips with Clear all and "N of M plots" once anything is filtered.
 /// It sits above the results and doesn't scroll with them.
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private bool showMoreFilters;
+    private const string MoreFiltersPopup = "##plot-more-filters";
+    private const string PresetsPopup = "##plot-presets";
+
     private string presetName = string.Empty;
+
+    // The preset the player last picked (or saved), so the Presets button can name it and say when the filters
+    // have been changed since. Null when none was picked, or after Clear all.
+    private string? activePresetName;
+    private PresetKind activePresetKind;
 
     /// <summary>Draws the toolbar. Returns true when a filter or the sort changed.</summary>
     private bool DrawPlotsToolbar(PlotFilter filter, PlotSearch search, int shownCount, LiveWorld? data, DateTimeOffset now)
@@ -27,219 +35,413 @@ internal sealed partial class MainWindow
         var changed = false;
         AutoCard("##plots-toolbar", Theme.Surface, () =>
         {
-            var scale = ImGuiHelpers.GlobalScale;
-            var spacing = ImGui.GetStyle().ItemSpacing.X;
             var width = ImGui.GetContentRegionAvail().X;
-
-            // Four dropdowns side by side, or two by two when the window is narrow.
-            // The Sort by combo shows its whole choice ("Best projected odds") or the row goes two by two.
-            var sortNeeds = ImGui.CalcTextSize(Opportunities.SortName(filter.Sort)).X + ImGui.GetFrameHeight() + (ImGui.GetStyle().FramePadding.X * 3);
-            var perRow = (width - (spacing * 3)) / 4 < Math.Max(110 * scale, sortNeeds) ? 2 : 4;
-            var cell = (width - (spacing * (perRow - 1))) / perRow;
-            var cells = new Func<bool>[]
-            {
-                () => DistrictsCombo(filter, cell),
-                () => SizeCombo(filter, cell),
-                () => OwnershipCombo(filter, cell),
-                () => SortCombo(filter, cell),
-            };
-            // Each cell is placed by position, not SameLine: SameLine would carry the combo's frame padding over to
-            // the next cell's label and push it lower than the first one.
-            var left = ImGui.GetCursorPosX();
-            var rowTop = ImGui.GetCursorPosY();
-            var bottom = rowTop;
-            for (var i = 0; i < cells.Length; i++)
-            {
-                if (i % perRow == 0 && i > 0)
-                {
-                    rowTop = bottom;
-                }
-
-                ImGui.SetCursorPos(new Vector2(left + ((i % perRow) * (cell + spacing)), rowTop));
-                using (ImRaii.Group())
-                {
-                    changed |= cells[i]();
-                }
-
-                bottom = Math.Max(bottom, ImGui.GetCursorPosY());
-            }
-
-            ImGui.SetCursorPos(new Vector2(left, bottom));
-
-            ImGuiHelpers.ScaledDummy(2f);
+            DrawCycleAndViewRow(filter, search, data, now, width, ref changed);
+            ToolbarRule(width);
+            changed |= DrawFilterDropdowns(filter, width);
+            ImGuiHelpers.ScaledDummy(1f);
             changed |= DrawSearchRow(filter, width);
-
-            if (showMoreFilters)
-            {
-                ImGuiHelpers.ScaledDummy(2f);
-                changed |= DrawMoreFilters(filter);
-            }
-
-            ImGuiHelpers.ScaledDummy(2f);
-            DrawCountRow(filter, search, shownCount, data, now, ref changed);
-        }, 150 * ImGuiHelpers.GlobalScale);
+            ImGuiHelpers.ScaledDummy(1f);
+            DrawActiveFiltersRow(filter, shownCount, data, now, width, ref changed);
+        }, 130 * ImGuiHelpers.GlobalScale);
 
         return changed;
     }
 
-    private static string ShortName(ResidentialDistrict district) =>
-        HousingInfo.Name(district).Replace("The ", string.Empty, StringComparison.Ordinal);
+    /// <summary>A thin line between what's being browsed and the filters.</summary>
+    private static void ToolbarRule(float width)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var pos = ImGui.GetCursorScreenPos();
+        ImGui.Dummy(new Vector2(width, 7 * scale));
+        var y = pos.Y + (3 * scale);
+        ImGui.GetWindowDrawList().AddLine(new Vector2(pos.X, y), new Vector2(pos.X + width, y), ImGui.GetColorU32(Theme.Border));
+    }
 
-    private static void FieldLabel(string text) => ImGui.TextColored(Theme.Muted, text);
+    /// <summary>Row 1: the cycle switch on the left, the view icons on the right.</summary>
+    private void DrawCycleAndViewRow(PlotFilter filter, PlotSearch search, LiveWorld? data, DateTimeOffset now, float width, ref bool changed)
+    {
+        // Cycles (Renomaly's approved concept, 2026-12-12, as a joined switch from 2026-12-17), each with its count.
+        var lottery = plugin.Store.Clock.CycleAt(now);
+        var results = lottery.PhaseAt(now) == LotteryPhase.Results;
+        var cycles = new (PlotCycle Cycle, string Label, string Short, string Tip)[]
+        {
+            (PlotCycle.This, "This cycle", "This cycle", results ? "The plots being drawn now. Every other plot relists when entries reopen." : "Plots accepting entries now."),
+            (PlotCycle.Next, "Next cycle", "Next", results ? "Plots that relist when entries reopen." : "Plots you can only enter when entries reopen."),
+            (PlotCycle.All, "All", "All", "Every plot, whatever its lottery period."),
+        };
+        var counts = cycles.Select(c =>
+        {
+            var probe = filter.Clone();
+            probe.Cycle = c.Cycle;
+            var count = data?.Plots.Count(p => probe.MatchesBrowse(p, now, results, lottery.ResultsStartAt) && search.Matches(p)) ?? 0;
+            return count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }).ToList();
+
+        var views = new (PlotsView View, FontAwesomeIcon Icon, string Tip)[]
+        {
+            (PlotsView.Table, FontAwesomeIcon.Table, "Table: the most plots at a glance."),
+            (PlotsView.Comfortable, FontAwesomeIcon.ThLarge, "Cards: one card per plot, as many columns as the window fits."),
+            (PlotsView.Split, FontAwesomeIcon.Columns, "Split: the plot list with the selected plot's details beside it. Needs a wider window; narrower ones show the table."),
+        };
+        var viewSegments = views.Select(v => new Widgets.Segment(v.Icon.ToIconString(), Tip: v.Tip, Icon: true)).ToList();
+        var viewWidth = Widgets.SegmentSwitchWidth(viewSegments);
+        var gap = ImGui.GetStyle().ItemSpacing.X * 2;
+
+        List<Widgets.Segment> CycleSegments(bool shortLabels) =>
+            cycles.Select((c, i) => new Widgets.Segment(shortLabels ? c.Short : c.Label, counts[i], c.Tip)).ToList();
+
+        var cycleSegments = CycleSegments(false);
+        if (Widgets.SegmentSwitchWidth(cycleSegments) + gap + viewWidth > width)
+        {
+            cycleSegments = CycleSegments(true);
+        }
+
+        var selected = Array.FindIndex(cycles, c => c.Cycle == filter.Cycle);
+        var left = ImGui.GetCursorPosX();
+        if (Widgets.SegmentSwitch("plots-cycle", cycleSegments, ref selected))
+        {
+            filter.Cycle = cycles[selected].Cycle;
+            changed = true;
+        }
+
+        // The view icons go right, or under the cycles when even the short labels leave no room.
+        if (Widgets.SegmentSwitchWidth(cycleSegments) + gap + viewWidth <= width)
+        {
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(left + width - viewWidth);
+        }
+
+        var view = Array.FindIndex(views, v => v.View == CurrentPlotsView);
+        if (Widgets.SegmentSwitch("plots-view", viewSegments, ref view))
+        {
+            plugin.Configuration.PlotsView = views[view].View;
+            plugin.SaveConfiguration();
+        }
+    }
+
+    /// <summary>Row 2: four dropdowns side by side, or two by two when the window is narrow. Sort by gets a little more room.</summary>
+    private static bool DrawFilterDropdowns(PlotFilter filter, float width)
+    {
+        var changed = false;
+        var scale = ImGuiHelpers.GlobalScale;
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var sortNeeds = ImGui.CalcTextSize(Opportunities.SortName(filter.Sort)).X + ImGui.GetFrameHeight() + (ImGui.GetStyle().FramePadding.X * 4) + SortIconWidth();
+        const float SortShare = 1.4f;
+        var unit = (width - (spacing * 3)) / (3 + SortShare);
+        var four = unit >= 105 * scale && unit * SortShare >= sortNeeds;
+        var cellWidths = four
+            ? new[] { unit, unit, unit, unit * SortShare }
+            : Enumerable.Repeat((width - spacing) / 2, 4).ToArray();
+
+        var cells = new Func<float, bool>[]
+        {
+            w => DistrictsCombo(filter, w),
+            w => SizeCombo(filter, w),
+            w => BuyerCombo(filter, w),
+            w => SortCombo(filter, w),
+        };
+        for (var i = 0; i < cells.Length; i++)
+        {
+            if (i > 0 && (four || i % 2 == 1))
+            {
+                ImGui.SameLine();
+            }
+
+            changed |= cells[i](cellWidths[i]);
+        }
+
+        return changed;
+    }
+
+    private static float SortIconWidth()
+    {
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            return ImGui.CalcTextSize(FontAwesomeIcon.Sort.ToIconString()).X;
+        }
+    }
+
+    /// <summary>
+    /// Opens a toolbar dropdown: purple outline while it narrows the list, an optional icon inside on the left, and the
+    /// control's name in the hover (the labels above the dropdowns are gone). Call ImGui.EndCombo when it returns true.
+    /// </summary>
+    private static bool BeginFilterCombo(string id, string preview, float width, bool narrowed, string tip, FontAwesomeIcon? icon = null)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var padding = ImGui.GetStyle().FramePadding;
+        var draw = ImGui.GetWindowDrawList();
+        var pos = ImGui.GetCursorScreenPos();
+        var iconWidth = icon is null ? 0 : SortIconWidth();
+        var vars = 0;
+        if (icon is not null)
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2((padding.X * 2) + iconWidth, padding.Y));
+            vars++;
+        }
+
+        if (narrowed)
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, Math.Max(1f, scale));
+            ImGui.PushStyleColor(ImGuiCol.Border, Theme.WithAlpha(Theme.Accent, 0.7f));
+            vars++;
+        }
+
+        ImGui.SetNextItemWidth(width);
+        var open = ImGui.BeginCombo(id, preview, ImGuiComboFlags.HeightLarge);
+        if (narrowed)
+        {
+            ImGui.PopStyleColor();
+        }
+
+        ImGui.PopStyleVar(vars);
+        if (!open && ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(tip);
+        }
+
+        if (icon is { } glyph)
+        {
+            using (ImRaii.PushFont(UiBuilder.IconFont))
+            {
+                var text = glyph.ToIconString();
+                var height = ImGui.CalcTextSize(text).Y;
+                draw.AddText(new Vector2(pos.X + padding.X, pos.Y + ((ImGui.GetFrameHeight() - height) / 2)), ImGui.GetColorU32(Theme.Muted), text);
+            }
+        }
+
+        return open;
+    }
+
+    /// <summary>"3 of 5 ticked" on the left and All · Clear on the right, at the top of a multi-select list.</summary>
+    private static int MultiSelectHeader(string id, int ticked, int total, string every)
+    {
+        var action = 0;
+        ImGui.TextColored(Theme.Faint, ticked == 0 || ticked == total ? every : $"{ticked} of {total} ticked");
+        var linkWidth = ImGui.CalcTextSize("All · Clear").X;
+        ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - linkWidth));
+        using (ImRaii.PushId(id))
+        {
+            if (Widgets.LinkText("All"))
+            {
+                action = 1;
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Tick every one. Same as ticking none: nothing is hidden.");
+            }
+
+            ImGui.SameLine(0, 0);
+            ImGui.TextColored(Theme.Faint, " · ");
+            ImGui.SameLine(0, 0);
+            if (Widgets.LinkText("Clear"))
+            {
+                action = 2;
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Untick them all.");
+            }
+        }
+
+        ImGui.Separator();
+        return action;
+    }
+
+    /// <summary>A checkbox row that's bright when ticked and grey when not.</summary>
+    private static bool MultiSelectRow(string label, ref bool on)
+    {
+        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Muted, !on))
+        {
+            return ImGui.Checkbox(label, ref on);
+        }
+    }
 
     private static bool DistrictsCombo(PlotFilter filter, float width)
     {
-        var changed = false;
-        FieldLabel("Districts");
-        var chosen = Enum.GetValues<ResidentialDistrict>().Where(filter.Districts.Contains).ToList();
-        var preview = chosen.Count == 0 ? "Any"
-            : chosen.Count <= 2 ? string.Join(", ", chosen.Select(ShortName))
-            : $"{chosen.Count} districts";
-        ImGui.SetNextItemWidth(width);
-        using var combo = ImRaii.Combo("##filter-districts", preview);
-        if (!combo)
+        // Two names only when they fit; otherwise "2 districts".
+        var preview = PlotFilterText.Districts(filter);
+        var room = width - ImGui.GetFrameHeight() - (ImGui.GetStyle().FramePadding.X * 2);
+        if (ImGui.CalcTextSize(preview).X > room)
+        {
+            preview = PlotFilterText.Districts(filter, names: false);
+        }
+
+        if (!BeginFilterCombo("##filter-districts", preview, width, PlotFilterText.NarrowsDistricts(filter), "Districts"))
         {
             return false;
         }
 
-        if (ImGui.Selectable("Any", filter.Districts.Count == 0, ImGuiSelectableFlags.DontClosePopups) && filter.Districts.Count > 0)
+        var changed = false;
+        var all = Enum.GetValues<ResidentialDistrict>();
+        switch (MultiSelectHeader("districts", all.Count(filter.Districts.Contains), all.Length, "Showing every district"))
         {
-            filter.Districts.Clear();
-            changed = true;
+            case 1:
+                filter.Districts = [.. all];
+                changed = true;
+                break;
+            case 2 when filter.Districts.Count > 0:
+                filter.Districts = [];
+                changed = true;
+                break;
         }
 
-        ImGui.Separator();
-
         // Several can be ticked, so the list stays open while picking.
-        foreach (var district in Enum.GetValues<ResidentialDistrict>())
+        foreach (var district in all)
         {
             var on = filter.Districts.Contains(district);
-            if (ImGui.Checkbox($"{ShortName(district)}##filter-d-{district}", ref on))
+            if (MultiSelectRow($"{PlotFilterText.ShortName(district)}##filter-d-{district}", ref on))
             {
-                if (on)
-                {
-                    filter.Districts.Add(district);
-                }
-                else
-                {
-                    filter.Districts.Remove(district);
-                }
-
+                // A new list each time: a goal's or preset's filter may share its list.
+                filter.Districts = on ? [.. filter.Districts, district] : filter.Districts.Where(d => d != district).ToList();
                 changed = true;
             }
         }
 
+        ImGui.EndCombo();
         return changed;
     }
 
     private static bool SizeCombo(PlotFilter filter, float width)
     {
-        var changed = false;
-        FieldLabel("Size");
-        var preview = filter.Sizes.Count == 0 ? "Any" : string.Join(", ", filter.Sizes.Order().Select(s => s.ToString()));
-        ImGui.SetNextItemWidth(width);
-        using var combo = ImRaii.Combo("##filter-size", preview);
-        if (!combo)
+        if (!BeginFilterCombo("##filter-size", PlotFilterText.Sizes(filter), width, PlotFilterText.NarrowsSizes(filter), "Size"))
         {
             return false;
         }
 
-        if (ImGui.Selectable("Any", filter.Sizes.Count == 0, ImGuiSelectableFlags.DontClosePopups) && filter.Sizes.Count > 0)
+        var changed = false;
+        var all = Enum.GetValues<PlotSize>();
+        switch (MultiSelectHeader("sizes", all.Count(filter.Sizes.Contains), all.Length, "Showing every size"))
         {
-            filter.Sizes = [];
-            changed = true;
+            case 1:
+                filter.Sizes = [.. all];
+                changed = true;
+                break;
+            case 2 when filter.Sizes.Count > 0:
+                filter.Sizes = [];
+                changed = true;
+                break;
         }
 
-        ImGui.Separator();
-
         // Several can be ticked, like districts (Renomaly, 2026-12-13).
-        foreach (var size in Enum.GetValues<PlotSize>())
+        foreach (var size in all)
         {
             var on = filter.Sizes.Contains(size);
-            if (ImGui.Checkbox($"{size}##filter-s-{size}", ref on))
+            if (MultiSelectRow($"{size}##filter-s-{size}", ref on))
             {
-                // A new list each time: a goal's or preset's filter may share its list.
                 filter.Sizes = on ? [.. filter.Sizes, size] : filter.Sizes.Where(s => s != size).ToList();
-
                 changed = true;
             }
         }
 
+        ImGui.EndCombo();
         return changed;
     }
 
-    private static bool OwnershipCombo(PlotFilter filter, float width)
+    private static bool BuyerCombo(PlotFilter filter, float width)
     {
-        var changed = false;
-        FieldLabel("Ownership");
-        static string Name(BuyerFilter buyer) => buyer switch
-        {
-            BuyerFilter.Personal => "Personal",
-            BuyerFilter.FreeCompany => "Free Company",
-            _ => "Any",
-        };
-
-        ImGui.SetNextItemWidth(width);
-        using var combo = ImRaii.Combo("##filter-buyer", Name(filter.Buyer));
-        if (!combo)
+        if (!BeginFilterCombo("##filter-buyer", PlotFilterText.Buyer(filter.Buyer), width, filter.Buyer != BuyerFilter.Any, "Buyer type: plots open to personal buyers or to free companies."))
         {
             return false;
         }
 
+        var changed = false;
         foreach (var buyer in Enum.GetValues<BuyerFilter>())
         {
-            if (ImGui.Selectable($"{Name(buyer)}##filter-b-{buyer}", filter.Buyer == buyer) && filter.Buyer != buyer)
+            if (ImGui.Selectable($"{PlotFilterText.Buyer(buyer)}##filter-b-{buyer}", filter.Buyer == buyer) && filter.Buyer != buyer)
             {
                 filter.Buyer = buyer;
                 changed = true;
             }
         }
 
+        ImGui.EndCombo();
         return changed;
     }
 
     private static bool SortCombo(PlotFilter filter, float width)
     {
-        var changed = false;
-        FieldLabel("Sort by");
-        ImGui.SetNextItemWidth(width);
-        using (var combo = ImRaii.Combo("##filter-sort", Opportunities.SortName(filter.Sort)))
+        if (!BeginFilterCombo("##filter-sort", Opportunities.SortName(filter.Sort), width, false, "Sort by: " + Opportunities.SortHelp(filter.Sort), FontAwesomeIcon.Sort))
         {
-            if (combo)
-            {
-                foreach (var sort in Enum.GetValues<PlotSort>())
-                {
-                    if (ImGui.Selectable(Opportunities.SortName(sort), filter.Sort == sort) && filter.Sort != sort)
-                    {
-                        filter.Sort = sort;
-                        changed = true;
-                    }
+            return false;
+        }
 
-                    if (ImGui.IsItemHovered())
-                    {
-                        Widgets.Tooltip(Opportunities.SortHelp(sort));
-                    }
-                }
+        var changed = false;
+        foreach (var sort in Enum.GetValues<PlotSort>())
+        {
+            if (ImGui.Selectable(Opportunities.SortName(sort), filter.Sort == sort) && filter.Sort != sort)
+            {
+                filter.Sort = sort;
+                changed = true;
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(Opportunities.SortHelp(sort));
             }
         }
 
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip(Opportunities.SortHelp(filter.Sort));
-        }
-
+        ImGui.EndCombo();
         return changed;
     }
 
-    /// <summary>The search box with Filters and Presets on its right.</summary>
+    /// <summary>The preset the Presets button names: the one last picked, else one the filters match exactly.</summary>
+    private PlotPreset? ActivePreset(PlotFilter filter, IReadOnlyList<PlotPreset> all)
+    {
+        if (activePresetName is { } name)
+        {
+            var picked = all.FirstOrDefault(p => p.Kind == activePresetKind && string.Equals(p.Name, name, StringComparison.Ordinal));
+            if (picked is not null)
+            {
+                return picked;
+            }
+
+            activePresetName = null;
+        }
+
+        return filter.HasFilters ? PlotPresets.Matching(filter, all) : null;
+    }
+
+    private void RememberPreset(PlotPreset? preset)
+    {
+        activePresetName = preset?.Name;
+        activePresetKind = preset?.Kind ?? PresetKind.Saved;
+    }
+
+    /// <summary>Row 3: the search box takes the spare width, then More filters and Presets.</summary>
     private bool DrawSearchRow(PlotFilter filter, float width)
     {
         var changed = false;
+        var scale = ImGuiHelpers.GlobalScale;
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var extras = filter.ExtraFilterCount;
-        var filtersLabel = extras > 0 ? $"Filters ({extras})" : "Filters";
-        var filtersWidth = ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.SlidersH, filtersLabel);
-        var presetsWidth = ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Bookmark, "Presets");
+        var all = PlotPresets.All(plugin.Store.Data.Budgets, plugin.Store.Data.PlotPresets);
+        var active = ActivePreset(filter, all);
+        var edited = active is not null && !active.Filter.SameAs(filter);
+
+        var presetLabel = active?.Name ?? "Presets";
+        var maxName = 150 * scale;
+        if (ImGui.CalcTextSize(presetLabel).X > maxName)
+        {
+            while (presetLabel.Length > 1 && ImGui.CalcTextSize(presetLabel + "…").X > maxName)
+            {
+                presetLabel = presetLabel[..^1];
+            }
+
+            presetLabel += "…";
+        }
+
+        var editedSuffix = edited ? "· edited" : null;
+
+        // Text buttons, or icons only when they'd squeeze the search below a useful width.
+        var buttonsWidth = Widgets.ToolbarButtonWidth(FontAwesomeIcon.SlidersH, "More filters", extras) + Widgets.ToolbarButtonWidth(FontAwesomeIcon.Bookmark, presetLabel, 0, editedSuffix);
+        var iconsOnly = width - buttonsWidth - (spacing * 2) < 150 * scale;
+        if (iconsOnly)
+        {
+            buttonsWidth = Widgets.ToolbarButtonWidth(FontAwesomeIcon.SlidersH, null, extras) + Widgets.ToolbarButtonWidth(FontAwesomeIcon.Bookmark, null);
+        }
 
         // A magnifier inside the box, on the left: pad the text past it and draw it over the frame.
         var icon = FontAwesomeIcon.Search.ToIconString();
@@ -251,7 +453,7 @@ internal sealed partial class MainWindow
 
         var padding = ImGui.GetStyle().FramePadding;
         var boxPos = ImGui.GetCursorScreenPos();
-        ImGui.SetNextItemWidth(Math.Max(80 * ImGuiHelpers.GlobalScale, width - filtersWidth - presetsWidth - (spacing * 2)));
+        ImGui.SetNextItemWidth(Math.Max(80 * scale, width - buttonsWidth - (spacing * 2)));
         using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2((padding.X * 2) + iconWidth, padding.Y)))
         {
             ImGui.InputTextWithHint("##plot-search", "Search ward or plot", ref plotSearchText, 40);
@@ -262,7 +464,6 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("A ward or plot number, like 11, \"11 26\" or W11 P26. Add a district name to narrow it, like Goblet 11.");
         }
 
-        // Drawn straight onto the frame, centred in its height.
         var boxHeight = ImGui.GetFrameHeight();
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
@@ -270,50 +471,53 @@ internal sealed partial class MainWindow
             ImGui.GetWindowDrawList().AddText(new Vector2(boxPos.X + padding.X, boxPos.Y + ((boxHeight - iconHeight) / 2)), ImGui.GetColorU32(Theme.Faint), icon);
         }
 
+        // More filters: the options that don't need a dropdown of their own, in a small panel under the button.
         ImGui.SameLine();
-
-        // Filters: the options that don't need a dropdown of their own. Accent while open.
-        var open = showMoreFilters;
-        if (open)
+        var moreOpen = ImGui.IsPopupOpen(MoreFiltersPopup);
+        var moreAt = ImGui.GetCursorScreenPos();
+        if (Widgets.ToolbarButton("##plot-more-filters-btn", FontAwesomeIcon.SlidersH, iconsOnly ? null : "More filters", moreOpen, badge: extras))
         {
-            ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
-        }
-
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.SlidersH, filtersLabel))
-        {
-            showMoreFilters = !showMoreFilters;
-        }
-
-        if (open)
-        {
-            ImGui.PopStyleColor(3);
+            ImGui.OpenPopup(MoreFiltersPopup);
         }
 
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip("More filters: highest price and whether to show plots not accepting entries.");
+            Widgets.Tooltip(extras > 0 ? $"More filters: {extras} in use." : "More filters: the highest price to show.");
         }
 
+        ImGui.SetNextWindowPos(moreAt + new Vector2(0, boxHeight + (2 * scale)), ImGuiCond.Appearing);
+        changed |= DrawMoreFiltersPopup(filter);
+
         ImGui.SameLine();
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Bookmark, "Presets"))
+        var presetsAt = ImGui.GetCursorScreenPos();
+        if (Widgets.ToolbarButton("##plot-presets-btn", FontAwesomeIcon.Bookmark, iconsOnly ? null : presetLabel, ImGui.IsPopupOpen(PresetsPopup), active is null ? null : Theme.Accent, suffix: iconsOnly ? null : editedSuffix, suffixColor: Theme.Caution))
         {
-            ImGui.OpenPopup("##plot-presets");
+            ImGui.OpenPopup(PresetsPopup);
         }
 
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip("Ready-made filters, filters from your housing goals, and your own saved ones.");
+            Widgets.Tooltip(active is null
+                ? "Presets: ready-made filters, filters from your housing goals, and your own saved ones."
+                : edited ? $"Preset \"{active.Name}\", changed since you picked it. Open to save the changes or go back to it."
+                : $"Preset \"{active.Name}\".");
         }
 
-        changed |= DrawPresetsPopup(filter);
+        ImGui.SetNextWindowPos(presetsAt + new Vector2(0, boxHeight + (2 * scale)), ImGuiCond.Appearing);
+        changed |= DrawPresetsPopup(filter, all, active, edited);
         return changed;
     }
 
-    private static bool DrawMoreFilters(PlotFilter filter)
+    private static bool DrawMoreFiltersPopup(PlotFilter filter)
     {
+        using var popup = ImRaii.Popup(MoreFiltersPopup);
+        if (!popup)
+        {
+            return false;
+        }
+
         var changed = false;
+        ImGui.TextColored(Theme.Faint, "MORE FILTERS");
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, "Max price");
         ImGui.SameLine();
@@ -324,19 +528,14 @@ internal sealed partial class MainWindow
             changed = true;
         }
 
-        if (filter.MaxPrice == 0)
-        {
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, "(0 = any)");
-        }
-
+        ImGui.TextColored(Theme.Faint, "0 = any price. Applies as you type.");
         return changed;
     }
 
-    /// <summary>The Presets menu: built-in, from housing goals, saved; then "Save current filters".</summary>
-    private bool DrawPresetsPopup(PlotFilter filter)
+    /// <summary>The Presets menu: built-in, from housing goals, saved; then save or revert the picked one, or save as new.</summary>
+    private bool DrawPresetsPopup(PlotFilter filter, IReadOnlyList<PlotPreset> all, PlotPreset? active, bool edited)
     {
-        using var popup = ImRaii.Popup("##plot-presets");
+        using var popup = ImRaii.Popup(PresetsPopup);
         if (!popup)
         {
             return false;
@@ -344,9 +543,8 @@ internal sealed partial class MainWindow
 
         var changed = false;
         var saved = plugin.Store.Data.PlotPresets;
-        var all = PlotPresets.All(plugin.Store.Data.Budgets, saved);
-        var current = PlotPresets.Matching(filter, all);
         var scale = ImGuiHelpers.GlobalScale;
+        var rowWidth = 240 * scale;
         PresetKind? section = null;
         PlotPreset? remove = null;
         foreach (var preset in all)
@@ -361,24 +559,36 @@ internal sealed partial class MainWindow
                 section = preset.Kind;
                 ImGui.TextColored(Theme.Faint, preset.Kind switch
                 {
-                    PresetKind.Goal => "From your housing goals",
-                    PresetKind.Saved => "Saved",
-                    _ => "Suggested",
+                    PresetKind.Goal => "FROM YOUR HOUSING GOALS",
+                    PresetKind.Saved => "SAVED",
+                    _ => "SUGGESTED",
                 });
             }
 
             var deletable = preset.Kind == PresetKind.Saved;
-            var rowWidth = 240 * scale;
-            if (ImGui.Selectable($"{preset.Name}##preset-{preset.Kind}-{preset.Name}", ReferenceEquals(preset, current), ImGuiSelectableFlags.None, new Vector2(deletable ? rowWidth - ImGui.GetFrameHeight() : rowWidth, 0)))
+            var isActive = ReferenceEquals(preset, active);
+            var rowStart = ImGui.GetCursorScreenPos();
+            var width = deletable ? rowWidth - ImGui.GetFrameHeight() : rowWidth;
+            if (ImGui.Selectable($"{(isActive ? "✓ " : string.Empty)}{preset.Name}##preset-{preset.Kind}-{preset.Name}", isActive, ImGuiSelectableFlags.None, new Vector2(width, 0)))
             {
                 filter.CopyFrom(preset.Filter);
                 plotSearchText = string.Empty;
+                RememberPreset(preset);
                 changed = true;
             }
 
             if (ImGui.IsItemHovered())
             {
                 Widgets.Tooltip(preset.Kind == PresetKind.Saved ? Opportunities.FilterSummary(preset.Filter) : preset.Description);
+            }
+
+            if (isActive && edited)
+            {
+                const string Edited = "edited";
+                ImGui.GetWindowDrawList().AddText(
+                    rowStart + new Vector2(width - ImGui.CalcTextSize(Edited).X - (4 * scale), 0),
+                    ImGui.GetColorU32(Theme.Caution),
+                    Edited);
             }
 
             if (deletable)
@@ -403,7 +613,26 @@ internal sealed partial class MainWindow
         }
 
         ImGui.Separator();
-        ImGui.TextColored(Theme.Faint, "Save current filters");
+        if (active is not null && edited)
+        {
+            if (active.Kind == PresetKind.Saved && ImGui.Selectable($"Save changes to \"{active.Name}\"##preset-update", false, ImGuiSelectableFlags.None, new Vector2(rowWidth, 0)))
+            {
+                PlotPresets.Save(saved, active.Name, filter);
+                plugin.Store.Save();
+                RememberPreset(saved.LastOrDefault());
+            }
+
+            if (ImGui.Selectable($"Revert to \"{active.Name}\"##preset-revert", false, ImGuiSelectableFlags.None, new Vector2(rowWidth, 0)))
+            {
+                filter.CopyFrom(active.Filter);
+                plotSearchText = string.Empty;
+                changed = true;
+            }
+
+            ImGui.Separator();
+        }
+
+        ImGui.TextColored(Theme.Faint, "SAVE AS A NEW PRESET");
         ImGui.SetNextItemWidth(170 * scale);
         var enter = ImGui.InputTextWithHint("##preset-name", "Preset name", ref presetName, 40, ImGuiInputTextFlags.EnterReturnsTrue);
         ImGui.SameLine();
@@ -416,124 +645,109 @@ internal sealed partial class MainWindow
         {
             presetName = string.Empty;
             plugin.Store.Save();
+            RememberPreset(saved.LastOrDefault());
         }
 
         return changed;
     }
 
-    /// <summary>"17 of 60 plots" on the left; Reset filters and the Table / Cards / Split switch on the right.</summary>
-    private void DrawCountRow(PlotFilter filter, PlotSearch search, int shownCount, LiveWorld? data, DateTimeOffset now, ref bool changed)
+    /// <summary>
+    /// Row 4: "Showing 60 plots" when nothing narrows the list; otherwise a chip per filter (× removes it), Clear all,
+    /// and "12 of 60 plots" on the right. The cycle and sort aren't filters here: they have their own controls.
+    /// </summary>
+    private void DrawActiveFiltersRow(PlotFilter filter, int shownCount, LiveWorld? data, DateTimeOffset now, float width, ref bool changed)
     {
-        // Cycle chips (Renomaly's approved concept, 2026-12-12): All / This cycle / Next cycle, each with its count.
+        var chips = PlotFilterText.Chips(filter, plotSearchText);
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var left = ImGui.GetCursorPosX();
+        var hover = data is null ? null : $"Open plots on this world. Last change {AlertMessages.Ago(now - data.FetchedAt)}.\n\nClick a plot for details. "
+            + (LifestreamTravel.IsAvailable ? "Right-click to show it on the map or travel there." : "Right-click to show it on the map.");
+
+        if (chips.Count == 0)
+        {
+            ImGui.TextColored(Theme.Faint, $"Showing {shownCount} {(shownCount == 1 ? "plot" : "plots")}");
+            if (hover is not null && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(hover);
+            }
+
+            return;
+        }
+
+        // Chips wrap onto more lines when the window is narrow.
+        var x = 0f;
+        foreach (var chip in chips)
+        {
+            var chipWidth = Widgets.RemovableChipWidth(chip.Label, chip.Value);
+            if (x > 0 && x + chipWidth > width)
+            {
+                x = 0;
+            }
+            else if (x > 0)
+            {
+                ImGui.SameLine(left + x);
+            }
+
+            if (Widgets.RemovableChip($"##chip-{chip.Kind}", chip.Label, chip.Value, chip.Kind == FilterChipKind.Search ? "Clear the search." : "Remove this filter."))
+            {
+                if (chip.Kind == FilterChipKind.Search)
+                {
+                    plotSearchText = string.Empty;
+                }
+                else
+                {
+                    PlotFilterText.Remove(filter, chip.Kind);
+                }
+
+                changed = true;
+            }
+
+            x += chipWidth + (6 * ImGuiHelpers.GlobalScale);
+        }
+
+        // Clear all, then "12 of 60 plots" on the right; each wraps when there's no room.
+        const string ClearAll = "Clear all";
+        var clearWidth = ImGui.CalcTextSize(ClearAll).X;
+        if (x + clearWidth > width)
+        {
+            x = 0;
+        }
+        else
+        {
+            ImGui.SameLine(left + x + (4 * ImGuiHelpers.GlobalScale));
+            x += 4 * ImGuiHelpers.GlobalScale;
+        }
+
+        if (Widgets.LinkText(ClearAll))
+        {
+            PlotFilterText.ClearAll(filter);
+            plotSearchText = string.Empty;
+            RememberPreset(null);
+            changed = true;
+        }
+
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("Remove every filter. The lottery cycle and the sort stay.");
+        }
+
+        x += clearWidth;
+
         var lottery = plugin.Store.Clock.CycleAt(now);
         var results = lottery.PhaseAt(now) == LotteryPhase.Results;
-        var cycles = new (PlotCycle Cycle, string Label, string Tip)[]
+        var cycleOnly = new PlotFilter { Cycle = filter.Cycle };
+        var total = data?.Plots.Count(p => cycleOnly.MatchesBrowse(p, now, results, lottery.ResultsStartAt)) ?? 0;
+        var countText = $"{shownCount} of {total} {(total == 1 ? "plot" : "plots")}";
+        var countWidth = ImGui.CalcTextSize(countText).X;
+        if (x + spacing + countWidth <= width)
         {
-            (PlotCycle.All, "All", "Every plot, whatever its lottery period."),
-            (PlotCycle.This, "This cycle", results ? "The plots being drawn now. Every other plot relists when entries reopen." : "Plots accepting entries now."),
-            (PlotCycle.Next, "Next cycle", results ? "Plots that relist when entries reopen." : "Plots you can only enter when entries reopen."),
-        };
-        for (var c = 0; c < cycles.Length; c++)
-        {
-            if (c > 0)
-            {
-                ImGui.SameLine();
-            }
-
-            var probe = filter.Clone();
-            probe.Cycle = cycles[c].Cycle;
-            var count = data?.Plots.Count(p => probe.MatchesBrowse(p, now, results, lottery.ResultsStartAt) && search.Matches(p)) ?? 0;
-            var on = filter.Cycle == cycles[c].Cycle;
-            if (Chip($"{cycles[c].Label}  {count}##plots-cycle-{c}", on) && !on)
-            {
-                filter.Cycle = cycles[c].Cycle;
-                changed = true;
-            }
-
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(cycles[c].Tip);
-            }
+            ImGui.SameLine(left + width - countWidth);
         }
 
-        ImGui.SameLine(0, ImGui.GetStyle().ItemSpacing.X * 2);
-        ImGui.AlignTextToFramePadding();
-        var total = data?.Plots.Count ?? 0;
-        ImGui.TextColored(Theme.Faint, $"{shownCount} of {total} {(total == 1 ? "plot" : "plots")}");
-        if (data is not null && ImGui.IsItemHovered())
+        ImGui.TextColored(Theme.Faint, countText);
+        if (hover is not null && ImGui.IsItemHovered())
         {
-            Widgets.Tooltip($"Open plots on this world. Last change {AlertMessages.Ago(now - data.FetchedAt)}.\n\nClick a plot for details. "
-                + (LifestreamTravel.IsAvailable ? "Right-click to show it on the map or travel there." : "Right-click to show it on the map."));
-        }
-
-        var all = PlotPresets.All(plugin.Store.Data.Budgets, plugin.Store.Data.PlotPresets);
-        if (filter.HasFilters && search.IsEmpty && PlotPresets.Matching(filter, all) is { } preset)
-        {
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Muted, "· " + preset.Name);
-        }
-
-        var modes = new (PlotsView View, string Label, string Tip)[]
-        {
-            (PlotsView.Table, "Table", "Compact table: the most plots at a glance."),
-            (PlotsView.Comfortable, "Cards", "Cards view: one card per plot, as many columns as the window fits."),
-            (PlotsView.Split, "Split", "Split view: the plot list with the selected plot's details beside it. Needs a wider window; narrower ones show the table."),
-        };
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var chipsWidth = modes.Sum(m => ImGui.CalcTextSize(m.Label).X + (ImGui.GetStyle().FramePadding.X * 2)) + (spacing * (modes.Length - 1));
-        var canReset = filter.HasFilters || !search.IsEmpty;
-        const string ResetLabel = "Reset filters";
-        var resetWidth = canReset ? ImGui.CalcTextSize(ResetLabel).X + (spacing * 2) : 0;
-        // Reset filters and the view switch go right; when they don't fit beside the count, they take their own line.
-        ImGui.SameLine();
-        if (ImGui.GetContentRegionAvail().X < resetWidth + chipsWidth + (spacing * 2))
-        {
-            ImGui.NewLine();
-        }
-
-        var offset = ImGui.GetContentRegionAvail().X - (resetWidth + chipsWidth);
-        if (offset > 0)
-        {
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
-        }
-
-        if (canReset)
-        {
-            ImGui.TextColored(Theme.Accent, ResetLabel);
-            if (ImGui.IsItemHovered())
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip("Show every plot accepting entries again. The sort order stays.");
-            }
-
-            if (ImGui.IsItemClicked())
-            {
-                filter.Reset();
-                plotSearchText = string.Empty;
-                changed = true;
-            }
-
-            ImGui.SameLine(0, spacing * 2);
-        }
-
-        var view = CurrentPlotsView;
-        for (var m = 0; m < modes.Length; m++)
-        {
-            if (m > 0)
-            {
-                ImGui.SameLine();
-            }
-
-            if (Chip($"{modes[m].Label}##plots-view-{m}", view == modes[m].View) && view != modes[m].View)
-            {
-                plugin.Configuration.PlotsView = modes[m].View;
-                plugin.SaveConfiguration();
-            }
-
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(modes[m].Tip);
-            }
+            Widgets.Tooltip(hover);
         }
     }
 }
