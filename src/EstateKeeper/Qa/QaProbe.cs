@@ -1,7 +1,6 @@
 // Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
 #if QA_BUILD
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Dalamud.Bindings.ImGui;
 
 namespace EstateKeeper.Qa;
@@ -25,7 +24,8 @@ internal sealed record QaMarker(string Id, float X, float Y, float W, float H, f
 internal static class QaProbe
 {
     private static readonly object Gate = new();
-    private static readonly JsonSerializerOptions Json = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+    // Nulls are written (not skipped), so a test can assert that a value is null rather than missing.
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static Dictionary<string, QaMarker> current = new(StringComparer.Ordinal);
     private static Dictionary<string, QaMarker> last = new(StringComparer.Ordinal);
     private static long frame;
