@@ -120,6 +120,9 @@ CATEGORIES = [
     ]},
 ]
 
+# Channels holding only the kit's posts; Caretaker removes its own posts there that the kit dropped.
+KIT_ONLY_CHANNELS = {"roadmap", "faq"}
+
 INSTALL_URL = "https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/pluginmaster.json"
 
 # (category, channel, message). Each is posted once and pinned.
