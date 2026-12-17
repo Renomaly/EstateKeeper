@@ -7,6 +7,8 @@ using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
+using EstateKeeper.Shopping;
+
 namespace EstateKeeper;
 
 /// <summary>
@@ -57,7 +59,7 @@ internal sealed unsafe partial class ShoppingRun
         if (quantity > 0)
         {
             runBought[itemId] = runBought.GetValueOrDefault(itemId) + quantity;
-            lastBoughtAt = Environment.TickCount64;
+            lastBoughtAt = game.Now;
         }
     }
 
@@ -72,7 +74,7 @@ internal sealed unsafe partial class ShoppingRun
     private void ResetDropOff()
     {
         // A run restarted soon after it stopped may still hand over what the stopped run bought (Renomaly, 2026-12-14).
-        if (Environment.TickCount64 - lastBoughtAt > 30 * 60_000)
+        if (game.Now - lastBoughtAt > 30 * 60_000)
         {
             runBought.Clear();
         }
@@ -125,7 +127,7 @@ internal sealed unsafe partial class ShoppingRun
         retainersTried.Clear();
         limsaSentAt = 0;
         Go(Step.Deposit, "Bags are full · taking this run's purchases to your retainers");
-        Plugin.ChatGui.Print("Your inventory is full. Taking what this run bought to your retainers, then carrying on.", "EstateKeeper");
+        game.Print("Your inventory is full. Taking what this run bought to your retainers, then carrying on.", "EstateKeeper");
         return true;
     }
 
@@ -263,7 +265,7 @@ internal sealed unsafe partial class ShoppingRun
         var bell = FindBell();
         if (bell is null)
         {
-            if (Busy || Environment.TickCount64 - settledFrom < 3_000)
+            if (Busy || game.Now - settledFrom < 3_000)
             {
                 return;
             }
@@ -274,7 +276,7 @@ internal sealed unsafe partial class ShoppingRun
                 return;
             }
 
-            if (Elapsed > 45_000 && Environment.TickCount64 - settledFrom > 8_000)
+            if (Elapsed > 45_000 && game.Now - settledFrom > 8_000)
             {
                 Stop(AtBell("your inventory is full, and there's no summoning bell near here. Hand the purchases to a retainer yourself, then start the run again."));
             }
@@ -286,7 +288,7 @@ internal sealed unsafe partial class ShoppingRun
         if (away <= InteractRange)
         {
             StopWalking();
-            var now = Environment.TickCount64;
+            var now = game.Now;
             if (now - dropActedAt > 4_000)
             {
                 dropActedAt = now;
@@ -298,7 +300,7 @@ internal sealed unsafe partial class ShoppingRun
                 if (dropTries == 6 && !dropAsked)
                 {
                     dropAsked = true;
-                    Plugin.ChatGui.Print("Ring the summoning bell and EstateKeeper hands over the purchases.", "EstateKeeper");
+                    game.Print("Ring the summoning bell and EstateKeeper hands over the purchases.", "EstateKeeper");
                 }
             }
 
@@ -310,7 +312,7 @@ internal sealed unsafe partial class ShoppingRun
             if (!dropAsked)
             {
                 dropAsked = true;
-                Plugin.ChatGui.Print("Walk to a summoning bell and ring it. EstateKeeper hands over the purchases from there.", "EstateKeeper");
+                game.Print("Walk to a summoning bell and ring it. EstateKeeper hands over the purchases from there.", "EstateKeeper");
             }
 
             return;
@@ -362,7 +364,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var now = Environment.TickCount64;
+        var now = game.Now;
         if (now - dropActedAt < 5_000)
         {
             return;
@@ -428,7 +430,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var now = Environment.TickCount64;
+        var now = game.Now;
         if (now - dropActedAt < 3_000)
         {
             return;
@@ -464,7 +466,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var now = Environment.TickCount64;
+        var now = game.Now;
 
         // One move at a time: wait until the slot we moved is empty before the next.
         if (dropPending is { } pending)
@@ -513,7 +515,7 @@ internal sealed unsafe partial class ShoppingRun
 
     private void DropClose()
     {
-        var now = Environment.TickCount64;
+        var now = game.Now;
         if (now - dropActedAt < 1_200)
         {
             return;
@@ -589,7 +591,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        Plugin.ChatGui.Print($"Handed {dropMoved} piece{(dropMoved == 1 ? string.Empty : "s")} to your retainers. Carrying on with the shopping run.", "EstateKeeper");
+        game.Print($"Handed {dropMoved} piece{(dropMoved == 1 ? string.Empty : "s")} to your retainers. Carrying on with the shopping run.", "EstateKeeper");
         if (dropFromMerchant && route is not null)
         {
             var stop = route.Stops[stopIndex];
