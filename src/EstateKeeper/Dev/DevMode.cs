@@ -87,9 +87,11 @@ internal static class DevMode
     {
         foreach (var window in windows.Windows)
         {
-            if (!window.WindowName.StartsWith(TitlePrefix, StringComparison.Ordinal))
+            // Own title prefix and own ImGui ID, so Dev windows never share state with another EstateKeeper's.
+            var marked = Core.Instances.WindowIdentity.Mark(window.WindowName, TitlePrefix, "-dev");
+            if (!string.Equals(marked, window.WindowName, StringComparison.Ordinal))
             {
-                window.WindowName = TitlePrefix + window.WindowName;
+                window.WindowName = marked;
             }
         }
     }
