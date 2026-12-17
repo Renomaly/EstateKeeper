@@ -35,6 +35,9 @@ jobs:
           dotnet-version: 10.0.x
       - name: Test
         run: dotnet test tests/EstateKeeper.Core.Tests --configuration Release
+      - name: QA safeguard tests
+        # Proves the QA build can't reach the real data, the network or the game, and that release code has no QA code.
+        run: dotnet test tests/EstateKeeper.QA.Tests --configuration Release
       - name: Build the collector
         run: dotnet build src/EstateKeeper.Collector --configuration Release
 
@@ -114,6 +117,20 @@ jobs:
           }
           if ($hits) { $hits | ForEach-Object { Write-Host $_.Filename } | Sort-Object -Unique; throw "The package contains local paths" }
           Write-Host "No local paths in the package"
+      - name: Check the package has no QA code
+        # QA builds (Configuration=QA, internal name EstateKeeperQA) are for local testing only and must never be
+        # published. The release DLL must not contain any QA type or marker.
+        shell: pwsh
+        run: |
+          $problems = @()
+          if (Get-ChildItem -Recurse -File dist | Where-Object { $_.Name -like 'EstateKeeperQA*' }) { $problems += 'dist contains EstateKeeperQA files' }
+          $markers = 'EstateKeeper.QA', 'EstateKeeperQA', 'QaMode', 'SimulatedHttpHandler', 'IsolationGuard', 'QA MODE', 'QA_BUILD'
+          foreach ($encoding in 'unicode', 'utf8') {
+            $hits = Get-ChildItem -Recurse -File dist -Include *.dll, *.json | Select-String -SimpleMatch -Pattern $markers -Encoding $encoding
+            foreach ($hit in $hits) { $problems += "$($hit.Filename) contains '$($hit.Pattern)'" }
+          }
+          if ($problems) { $problems | Sort-Object -Unique | ForEach-Object { Write-Host "::error::$_" }; throw 'The package contains QA code' }
+          Write-Host 'No QA code in the package'
       - name: Validate the package
         # The manifest Dalamud reads must describe this exact build, and the zip must hold what the plugin needs.
         shell: pwsh
@@ -151,6 +168,34 @@ jobs:
             dist/EstateKeeper/EstateKeeper.json
           if-no-files-found: error
           retention-days: 7
+
+  qa-build:
+    name: QA build (never published)
+    # Builds the QA test build to prove it still compiles and identifies itself as EstateKeeperQA. Nothing from this
+    # job is uploaded, and the Publish job does not use it.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Download Dalamud
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile dalamud.zip
+          Expand-Archive -Force dalamud.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+      - name: Build QA
+        run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration QA
+      - name: Check the QA build's identity
+        shell: pwsh
+        run: |
+          $out = 'src/EstateKeeper/bin/QA'
+          $manifest = Get-Content "$out/EstateKeeperQA.json" -Raw | ConvertFrom-Json
+          if ($manifest.InternalName -ne 'EstateKeeperQA') { throw "QA InternalName is '$($manifest.InternalName)'" }
+          if (Test-Path "$out/EstateKeeper.dll") { throw 'QA output contains EstateKeeper.dll' }
+          if (Get-ChildItem -Recurse $out -Filter *.zip) { throw 'QA build produced a zip' }
+          if (-not (Select-String -Path "$out/EstateKeeperQA.dll" -SimpleMatch 'QaMode' -Quiet)) { throw 'QA build lacks QaMode' }
+          Write-Host "QA build OK: $($manifest.InternalName)"
 
   publish:
     name: Publish

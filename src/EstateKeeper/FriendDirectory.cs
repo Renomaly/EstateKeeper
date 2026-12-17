@@ -129,6 +129,11 @@ internal sealed unsafe class FriendDirectory : IDisposable
 
     private void Ask(ulong contentId, string name, string world, bool freeCompany)
     {
+#if QA_BUILD
+        Plugin.ChatGui.PrintError(QA.ActionGate.Teleport, "EstateKeeper QA");
+        return;
+#endif
+#pragma warning disable CS0162 // Unreachable in QA builds only.
         var agent = AgentFriendlist.Instance();
         if (agent == null)
         {
@@ -138,6 +143,7 @@ internal sealed unsafe class FriendDirectory : IDisposable
         reply = null;
         pending = new Request(contentId, name, world, freeCompany, DateTimeOffset.UtcNow);
         agent->OpenFriendEstateTeleportation(contentId);
+#pragma warning restore CS0162
     }
 
     private nint OnEstateList(nint a1, nint packet)
