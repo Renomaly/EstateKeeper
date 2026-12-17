@@ -726,7 +726,11 @@ internal sealed partial class MainWindow
 
                     // Only the icon, so it never runs off the card; the legend above names it (Renomaly approved
                     // estatekeeper/plot-tag-legend-concept.png, 2026-12-17).
-                    Widgets.SameLineRight(iconWidth);
+                    // Centred in a button-wide box at the right edge, so it lines up with the watch star below
+                    // (Renomaly, 2026-12-17).
+                    var box = ImGui.GetFrameHeight();
+                    Widgets.SameLineRight(box);
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ((box - iconWidth) / 2));
                     using (ImRaii.PushFont(UiBuilder.IconFont))
                     {
                         ImGui.TextColored(TagColour(tag), icon);
