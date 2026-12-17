@@ -1,6 +1,8 @@
 using System.Numerics;
 using Dalamud.Game.ClientState.Conditions;
+using System.Runtime.CompilerServices;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.UI.Info;
 
 namespace EstateKeeper.Shopping;
 
@@ -93,6 +95,42 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     /// <inheritdoc/>
     public int MoveItem(InventoryType from, int fromSlot, InventoryType to, int toSlot) =>
         InventoryManager.Instance()->MoveItemSlot(from, (ushort)fromSlot, to, (ushort)toSlot, true);
+
+    /// <inheritdoc/>
+    public void RequestListings(uint itemId)
+    {
+        var proxy = SearchProxy();
+        ((InfoProxyInterface*)proxy)->ClearListData();
+        proxy->ListingCount = 0;
+        proxy->SearchItemId = itemId;
+        ((InfoProxyInterface*)proxy)->RequestData();
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<MarketListing> Listings()
+    {
+        var proxy = SearchProxy();
+        var count = (int)Math.Min(proxy->ListingCount, 100u);
+        var listings = new MarketListing[count];
+        for (var i = 0; i < count; i++)
+        {
+            ref var listing = ref proxy->Listings[i];
+            listings[i] = new MarketListing(listing.ItemId, listing.Quantity, listing.UnitPrice, listing.TotalTax, listing.IsHqItem);
+        }
+
+        return listings;
+    }
+
+    /// <inheritdoc/>
+    public bool BuyListing(int index)
+    {
+        var proxy = SearchProxy();
+        var chosen = (MarketBoardListing*)Unsafe.AsPointer(ref proxy->Listings[index]);
+        return proxy->SetLastPurchasedItem(chosen) && proxy->SendPurchaseRequestPacket();
+    }
+
+    private static InfoProxyItemSearch* SearchProxy() =>
+        (InfoProxyItemSearch*)InfoModule.Instance()->GetInfoProxyById(InfoProxyId.ItemSearch);
 
     private static BagSlot? Read(InventoryItem* slot) =>
         slot == null ? null : new BagSlot(slot->ItemId, slot->GetBaseItemId(), slot->Quantity, (int)slot->GetQuantity(), slot->IsHighQuality());

@@ -2235,9 +2235,6 @@ internal sealed unsafe partial class ShoppingRun
         WalkWithNavmesh(goal, "the market board", boardSpot is null ? 2.5f : 0.8f);
     }
 
-    private static InfoProxyItemSearch* SearchProxy() =>
-        (InfoProxyItemSearch*)InfoModule.Instance()->GetInfoProxyById(InfoProxyId.ItemSearch);
-
     /// <summary>Moves to the next item on this world (or the first), and asks the market board for its listings.</summary>
     private void NextMarketItem(bool first = false)
     {
@@ -2268,11 +2265,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var proxy = SearchProxy();
-        ((InfoProxyInterface*)proxy)->ClearListData();
-        proxy->ListingCount = 0;
-        proxy->SearchItemId = need.ItemId;
-        ((InfoProxyInterface*)proxy)->RequestData();
+        game.RequestListings(need.ItemId);
         requestedAt = game.Now;
         Go(Step.Search, $"{market[marketIndex].World} · looking up {need.Name}");
         nextTick = game.Now + 800;
@@ -2485,9 +2478,9 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var proxy = SearchProxy();
-        var count = (int)Math.Min(proxy->ListingCount, 100u);
-        var ready = count > 0 && proxy->Listings[0].ItemId == need.ItemId;
+        var listings = game.Listings();
+        var count = listings.Count;
+        var ready = count > 0 && listings[0].ItemId == need.ItemId;
         if (!ready)
         {
             if (game.Now - requestedAt > 7_000)
@@ -2501,7 +2494,7 @@ internal sealed unsafe partial class ShoppingRun
         var options = new List<(int Quantity, long Unit, long Paid)>();
         for (var i = 0; i < count; i++)
         {
-            ref var listing = ref proxy->Listings[i];
+            var listing = listings[i];
             var quantity = (int)listing.Quantity;
             var usable = listing.ItemId == need.ItemId && Core.Shopping.ItemQualities.Accepts(need.Quality, listing.IsHqItem) && quantity > 0;
             options.Add(usable ? (quantity, (long)listing.UnitPrice, MarketRun.PaidWithTax(listing.UnitPrice, quantity, listing.TotalTax)) : (0, long.MaxValue, long.MaxValue));
@@ -2534,7 +2527,7 @@ internal sealed unsafe partial class ShoppingRun
 
         var pick = decision.Index;
         var price = decision.Price;
-        if (!FitsBags(need.ItemId, options[pick].Quantity, proxy->Listings[pick].IsHqItem))
+        if (!FitsBags(need.ItemId, options[pick].Quantity, listings[pick].IsHqItem))
         {
             if (!TryDropOff(false))
             {
@@ -2550,9 +2543,8 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var chosen = (MarketBoardListing*)Unsafe.AsPointer(ref proxy->Listings[pick]);
         Plugin.Log.Information($"{Tag} buy {options[pick].Quantity}x {need.Name} at {options[pick].Unit:N0} each ({price:N0} with tax) on {stop.World}");
-        if (!proxy->SetLastPurchasedItem(chosen) || !proxy->SendPurchaseRequestPacket())
+        if (!game.BuyListing(pick))
         {
             // The game took nothing, so this one reliably didn't happen.
             if (pending is { } unsent)
