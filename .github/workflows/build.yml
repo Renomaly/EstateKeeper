@@ -6,20 +6,20 @@ on:
     paths-ignore: ['README.md', 'docs/**', 'docs-src/**', 'discord/**', '.github/workflows/discord-*.yml', '.github/workflows/pages.yml']
   pull_request:
     paths-ignore: ['README.md', 'docs/**', 'docs-src/**', 'discord/**', '.github/workflows/discord-*.yml', '.github/workflows/pages.yml']
-  # Every push builds a testing version (only people who opted in get it).
-  # A stable update only happens when started by hand:
-  # Actions -> Build -> Run workflow, pick the branch, and tick "publish".
+  # Release policy (Renomaly, 2026-12-17):
+  # - Pull requests and pushes to main build, run every test and keep the package as a private CI artifact. They never
+  #   publish anything.
+  # - A public testing release needs a manual run: Actions -> Build -> Run workflow, branch main, release "testing".
+  # - A stable release needs a manual run with release "stable" AND an approval on the stable-release environment.
+  # - Only main can publish, only the Release configuration is ever packaged, and QA and Dev builds are never eligible.
+  # - Developer channel: every PR push also builds the private EstateKeeper Dev artifact (see tools/dev-sync).
   workflow_dispatch:
     inputs:
-      publish:
-        description: Publish this build to Renomaly-Plugins so Dalamud offers it as an update
-        type: boolean
-        default: true
-      channel:
-        description: Who gets it
+      release:
+        description: Publish this build? (only from main; stable also needs approval)
         type: choice
-        options: [stable, testing]
-        default: stable
+        options: [none, testing, stable]
+        default: none
 
 permissions:
   contents: read
@@ -48,6 +48,9 @@ jobs:
     # Core tests both pass.
     env:
       DATA_REPO_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+    outputs:
+      version: ${{ steps.provenance.outputs.version }}
+      sha256: ${{ steps.provenance.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
@@ -93,7 +96,7 @@ jobs:
           Get-ChildItem src/EstateKeeper/history | ForEach-Object { Write-Host "$($_.Name): $([math]::Round($_.Length / 1KB)) KB" }
       - name: Build
         # Features still waiting for an in-game test only go into testing builds, never stable.
-        run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release -p:Version=${{ env.PLUGIN_VERSION }} -p:TestingFeatures=${{ inputs.channel == 'stable' && 'false' || 'true' }}
+        run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release -p:Version=${{ env.PLUGIN_VERSION }} -p:TestingFeatures=${{ inputs.release == 'stable' && 'false' || 'true' }}
       - name: Collect plugin files
         shell: pwsh
         run: |
@@ -117,6 +120,11 @@ jobs:
           }
           if ($hits) { $hits | ForEach-Object { Write-Host $_.Filename } | Sort-Object -Unique; throw "The package contains local paths" }
           Write-Host "No local paths in the package"
+      - name: Check this is a production package
+        # Allowlisted files only; no QA, Dev, sandbox, test-endpoint or test-framework code; Release configuration.
+        # Publish-Plugin.ps1 runs the same check again just before uploading.
+        shell: pwsh
+        run: ./.github/scripts/Assert-PublicPackage.ps1 -Zip latest.zip -InternalName EstateKeeper -ExpectedVersion $env:PLUGIN_VERSION
       - name: Check the package has no QA or Dev code
         # QA builds (Configuration=QA, internal name EstateKeeperQA) are for local testing only and must never be
         # published. The release DLL must not contain any QA type or marker.
@@ -163,6 +171,17 @@ jobs:
           if (-not (Test-Path src/EstateKeeper/images/icon.png)) { $problems += 'The plugin icon is missing' }
           if ($problems) { $problems | ForEach-Object { Write-Host "::error::$_" }; throw 'The package is not valid' }
           Write-Host "Package valid: $($manifest.InternalName) $($manifest.AssemblyVersion), $($names.Count) files"
+      - name: Record what was validated
+        # The Publish job only accepts a zip with exactly this hash, built from this commit.
+        id: provenance
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 latest.zip).Hash.ToLowerInvariant()
+          [ordered]@{ commit = '${{ github.sha }}'; ref = '${{ github.ref }}'; run = '${{ github.run_id }}'; version = $env:PLUGIN_VERSION; sha256 = $hash } |
+            ConvertTo-Json | Set-Content provenance.json
+          Get-Content provenance.json
+          "version=$env:PLUGIN_VERSION" | Out-File -Append $env:GITHUB_OUTPUT
+          "sha256=$hash" | Out-File -Append $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v7
         with:
           name: EstateKeeper
@@ -174,6 +193,7 @@ jobs:
           name: publish-package
           path: |
             latest.zip
+            provenance.json
             dist/EstateKeeper/EstateKeeper.json
           if-no-files-found: error
           retention-days: 7
@@ -274,39 +294,80 @@ jobs:
 
   publish:
     name: Publish
-    # Nothing reaches players unless the Core tests, the collector build, the plugin build and the package checks
-    # all passed in this run.
-    needs: [test, plugin]
-    # A stable release is only ever built from main (release audit, 2026-12-16).
+    # Only a manual run on main that asked for a release. Pull requests and pushes never get here. Nothing is published
+    # unless the Core tests, the QA safeguard tests, the plugin build with its package checks, and the QA build check all
+    # passed in this run.
+    needs: [test, plugin, qa-build]
     if: >-
-      github.event.action != 'closed' &&
-      (github.event_name != 'workflow_dispatch' || inputs.publish) &&
-      (github.event_name != 'workflow_dispatch' || inputs.channel != 'stable' || github.ref == 'refs/heads/main')
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      (inputs.release == 'testing' || inputs.release == 'stable')
     runs-on: ubuntu-latest
+    # testing-release: main only. stable-release: main only, and a required reviewer approves each run before this job
+    # starts. Both are set up in Settings -> Environments; the release gate below refuses to publish stable if the
+    # approval rule is missing.
+    environment: ${{ inputs.release == 'stable' && 'stable-release' || 'testing-release' }}
     # Makes a GitHub Release on this repository for the zip (download counts come from those).
     permissions:
       contents: write
-    # One publish per channel at a time. A newer waiting testing publish replaces an older waiting one; a running one
-    # always finishes. Publish-Plugin.ps1 also refuses to list a version older than the one already listed, so a slow
-    # older run can't overwrite a newer build.
+    # One publish per channel at a time. Publish-Plugin.ps1 also refuses to list a version older than the one already
+    # listed, so a slow older run can't overwrite a newer build.
     concurrency:
-      group: publish-${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'testing' }}
+      group: publish-${{ inputs.release }}
       cancel-in-progress: false
     env:
       PLUGINS_REPO_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
-      CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'testing' }}
+      CHANNEL: ${{ inputs.release }}
     steps:
       - uses: actions/checkout@v5
-        if: env.PLUGINS_REPO_TOKEN != ''
+        with:
+          fetch-depth: 0
+      - name: Release gate
+        # Fails closed: every condition is checked again here, not only in the job's if.
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT: ${{ inputs.release == 'stable' && 'stable-release' || 'testing-release' }}
+        run: |
+          $problems = @()
+          if ('${{ github.event_name }}' -ne 'workflow_dispatch') { $problems += 'not a manual run' }
+          if ('${{ github.ref }}' -ne 'refs/heads/main') { $problems += 'not run from main' }
+          if ($env:CHANNEL -notin 'testing', 'stable') { $problems += "unknown channel '$env:CHANNEL'" }
+          if (-not $env:PLUGINS_REPO_TOKEN) { $problems += 'PLUGINS_REPO_TOKEN is not available to this job' }
+          git fetch --quiet origin main
+          git merge-base --is-ancestor '${{ github.sha }}' origin/main
+          if ($LASTEXITCODE -ne 0) { $problems += 'the commit is not on main' }
+          try {
+            $environment = gh api "repos/${{ github.repository }}/environments/$env:ENVIRONMENT" | ConvertFrom-Json
+            $policy = $environment.deployment_branch_policy
+            if (-not $policy) { $problems += "$env:ENVIRONMENT has no branch restriction (Settings -> Environments)" }
+            if ($env:CHANNEL -eq 'stable' -and -not ($environment.protection_rules | Where-Object type -eq 'required_reviewers')) {
+              $problems += 'stable-release has no required reviewers, so the stable approval did not happen (Settings -> Environments)'
+            }
+          }
+          catch { $problems += "could not read the $env:ENVIRONMENT environment: $_" }
+          if ($problems) { $problems | ForEach-Object { Write-Host "::error::$_" }; throw 'Release gate refused this publish' }
+          Write-Host "Release gate passed: $env:CHANNEL from main at ${{ github.sha }}"
       - uses: actions/download-artifact@v8
-        if: env.PLUGINS_REPO_TOKEN != ''
         with:
           name: publish-package
           path: package
+      - name: Check the package is the validated build
+        shell: pwsh
+        run: |
+          $provenance = Get-Content package/provenance.json -Raw | ConvertFrom-Json
+          $hash = (Get-FileHash -Algorithm SHA256 package/latest.zip).Hash.ToLowerInvariant()
+          $problems = @()
+          if ($hash -ne '${{ needs.plugin.outputs.sha256 }}') { $problems += "zip hash $hash is not the validated ${{ needs.plugin.outputs.sha256 }}" }
+          if ($provenance.sha256 -ne $hash) { $problems += 'provenance hash does not match the zip' }
+          if ($provenance.commit -ne '${{ github.sha }}') { $problems += "built from $($provenance.commit), not ${{ github.sha }}" }
+          if ($provenance.run -ne '${{ github.run_id }}') { $problems += "package came from run $($provenance.run)" }
+          if ($provenance.version -ne '${{ needs.plugin.outputs.version }}') { $problems += 'version does not match the build' }
+          if ($problems) { $problems | ForEach-Object { Write-Host "::error::$_" }; throw 'Package does not match the validated build' }
+          Write-Host "Package matches the validated build: $($provenance.version), $hash, commit $($provenance.commit)"
       - name: Publish to Renomaly-Plugins (${{ env.CHANNEL }})
-        if: env.PLUGINS_REPO_TOKEN != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
           RELEASE_TOKEN: ${{ github.token }}
-        run: ./.github/scripts/Publish-Plugin.ps1 -ReleaseRepo ${{ github.repository }} -Channel $env:CHANNEL -Zip package/latest.zip -Manifest package/dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png
+        run: ./.github/scripts/Publish-Plugin.ps1 -ReleaseRepo ${{ github.repository }} -Channel $env:CHANNEL -Zip package/latest.zip -Manifest package/dist/EstateKeeper/EstateKeeper.json -Icon src/EstateKeeper/images/icon.png -ExpectedSha256 ${{ needs.plugin.outputs.sha256 }} -Commit ${{ github.sha }}
