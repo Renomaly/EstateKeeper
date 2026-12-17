@@ -60,6 +60,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.ChatGui.LogMessage += OnLogMessage;
         Plugin.ChatGui.ChatMessage += OnChatMessage;
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "SelectYesno", OnYesNo);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostSetup, "SelectYesNoTextScroll", OnDepositPrompt);
 
         // Optional: the estate's name for "Add to Address Book". Without it the house is named after its address.
         try
@@ -127,6 +128,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.ChatGui.LogMessage -= OnLogMessage;
         Plugin.ChatGui.ChatMessage -= OnChatMessage;
         Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, "SelectYesno", OnYesNo);
+        Plugin.AddonLifecycle.UnregisterListener(AddonEvent.PostSetup, "SelectYesNoTextScroll", OnDepositPrompt);
         readSignboardHook?.Dispose();
     }
 
@@ -531,11 +533,12 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             Ward = ward,
             Plot = plotNumber,
             Size = last.Info.Size,
-            Buyer = last.Info.DefaultBuyer,
+            Buyer = depositBuyer is { } chosen && now - chosen.At < TimeSpan.FromMinutes(5) ? chosen.Buyer : last.Info.DefaultBuyer,
             Deposit = last.Info.Price,
             LotteryNumber = number,
             Detected = true,
         }, now);
+        depositBuyer = null;
         plugin.Store.Save();
 
         var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
@@ -565,6 +568,40 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     /// Marks results by itself (Renomaly's capture, 2026-12-12): after the draw, opening the plot's placard shows "The
     /// winning number is...1. May you have better luck in the future!" for an entry that lost.
     /// </summary>
+    /// <summary>Who the last lottery deposit prompt was for, and when: the entry is recorded for that buyer.</summary>
+    private (BuyerType Buyer, DateTimeOffset At)? depositBuyer;
+
+    /// <summary>
+    /// The deposit prompt ("…enter the lottery for this personal plot?" or "free company plot") says which buyer the
+    /// player picked under "Landowner Selection" on a plot open to both (Renomaly's capture, 2026-12-17).
+    /// </summary>
+    private void OnDepositPrompt(AddonEvent type, AddonArgs args)
+    {
+        try
+        {
+            var unit = (AtkUnitBase*)args.Addon.Address;
+            if (unit == null || unit->AtkValuesCount == 0)
+            {
+                return;
+            }
+
+            var value = unit->AtkValues[0];
+            if (value.Type is not (AtkValueType.String or AtkValueType.ManagedString or AtkValueType.String8))
+            {
+                return;
+            }
+
+            if (PlacardReader.ParseDepositBuyer(value.String.ToString()) is { } buyer)
+            {
+                depositBuyer = (buyer, DateTimeOffset.UtcNow);
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            Plugin.Log.Warning($"Couldn't read who the lottery entry is for: {ex.Message}");
+        }
+    }
+
     private void OnYesNo(AddonEvent type, AddonArgs args)
     {
         try

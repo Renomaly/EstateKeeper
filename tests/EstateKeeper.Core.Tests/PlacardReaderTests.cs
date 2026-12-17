@@ -87,4 +87,20 @@ public class PlacardReaderTests
     {
         Assert.Null(PlacardReader.Parse(["Plot 1, 1st Ward, Mist", "Small", "3,000,000 Gil"])!.Participants);
     }
+
+    [Theory]
+    [InlineData("Do you wish to deposit 18,000,000 gil to enter the lottery for this \u0002H\u0001personal plot\u0003? Please note that you may only enter the lottery for one plot of land during each lottery period.", BuyerType.Personal)]
+    [InlineData("Do you wish to deposit 18,000,000 gil to enter the lottery for this free company plot? Please note that you may only enter the lottery for one plot of land during each lottery period.", BuyerType.FreeCompany)]
+    public void ParseDepositBuyerReadsWhoTheEntryIsFor(string prompt, BuyerType expected)
+    {
+        Assert.Equal(expected, PlacardReader.ParseDepositBuyer(prompt));
+    }
+
+    [Theory]
+    [InlineData("Do you wish to deposit 18,000,000 gil?")]
+    [InlineData("Purchase this personal plot?")]
+    public void ParseDepositBuyerIgnoresOtherPrompts(string prompt)
+    {
+        Assert.Null(PlacardReader.ParseDepositBuyer(prompt));
+    }
 }
