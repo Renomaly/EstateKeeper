@@ -95,7 +95,7 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        if (!CurrentWorld().Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && !CanChangeWorld)
+        if (!CurrentWorld().Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && !game.CanChangeWorld)
         {
             return false;
         }
@@ -204,7 +204,7 @@ internal sealed unsafe partial class ShoppingRun
         dropHomeSent = true;
         travel.Sent();
         Plugin.Log.Information($"{Tag} retainers: going home to {homeWorld}");
-        if (!LifestreamTravel.ChangeWorldVia(homeWorld, LifestreamTravel.LimsaGateway))
+        if (!game.ChangeWorldViaLimsa(homeWorld))
         {
             Stop(AtBell($"your inventory is full, and Lifestream couldn't start the trip home to {homeWorld} for your retainers."));
         }
@@ -307,7 +307,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (!CanWalk)
+        if (!game.CanWalk)
         {
             if (!dropAsked)
             {

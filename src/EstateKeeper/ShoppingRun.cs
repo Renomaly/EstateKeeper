@@ -194,7 +194,7 @@ internal sealed unsafe partial class ShoppingRun
 
         if (PaissaMapping.DistrictWithId((int)vendor.Territory) is not null)
         {
-            if (!LifestreamTravel.IsAvailable)
+            if (!game.CanChangeWorld)
             {
                 return null;
             }
@@ -208,7 +208,7 @@ internal sealed unsafe partial class ShoppingRun
             return 20 + TeleportFee(vendor.Territory, main);
         }
 
-        return shardAetheryte.TryGetValue(vendor.Territory, out var viaShard) && LifestreamTravel.IsAvailable
+        return shardAetheryte.TryGetValue(vendor.Territory, out var viaShard) && game.CanChangeWorld
             ? 20 + TeleportFee(0, viaShard.Main) + 5
             : null;
     }
@@ -233,12 +233,9 @@ internal sealed unsafe partial class ShoppingRun
 
         try
         {
-            foreach (var entry in Plugin.AetheryteList)
+            if (game.TeleportCost(aetheryte) is { } cost)
             {
-                if (entry.AetheryteId == aetheryte)
-                {
-                    return (int)entry.GilCost;
-                }
+                return (int)cost;
             }
         }
         catch (Exception ex)
@@ -338,7 +335,7 @@ internal sealed unsafe partial class ShoppingRun
 
         var world = CurrentWorld();
         var stops = MarketRun.ByWorld(marketNeeds, world, w => plugin.Worlds.DataCenterOf(w));
-        if (!CanChangeWorld)
+        if (!game.CanChangeWorld)
         {
             stops = stops.Where(s => s.World.Equals(world, StringComparison.OrdinalIgnoreCase)).ToList();
         }
@@ -744,9 +741,9 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         StopWalking();
-        if (LifestreamTravel.IsBusy)
+        if (game.TravelBusy)
         {
-            LifestreamTravel.Abort();
+            game.AbortTravel();
         }
 
         RecordUnfinished(reason ?? "you stopped the run");
@@ -830,7 +827,7 @@ internal sealed unsafe partial class ShoppingRun
     /// Gets a value indicating whether a logout right now is the run's own: Lifestream is moving the character, and
     /// a trip to another data centre goes through the login screen.
     /// </summary>
-    public bool TravelLogout => Running && LifestreamTravel.IsBusy;
+    public bool TravelLogout => Running && game.TravelBusy;
 
     private long loggedOutIdleSince;
 
@@ -917,7 +914,7 @@ internal sealed unsafe partial class ShoppingRun
         // so the next login reports it and Continue run can pick it up.
         if (Running && !game.IsLoggedIn)
         {
-            if (LifestreamTravel.IsBusy)
+            if (game.TravelBusy)
             {
                 loggedOutIdleSince = 0;
             }
@@ -1051,7 +1048,7 @@ internal sealed unsafe partial class ShoppingRun
 
     private bool Busy =>
         game.BetweenAreasOrCasting
-        || LifestreamTravel.IsBusy;
+        || game.TravelBusy;
 
     private static string Clean(string text) => new string(text.Where(c => !char.IsControl(c) && c != '￼').ToArray()).Trim();
 
@@ -1150,7 +1147,7 @@ internal sealed unsafe partial class ShoppingRun
             if (!Busy)
             {
                 // In a housing district, always hop to the shard nearest the merchant first (Renomaly, 2026-12-14).
-                if (PaissaMapping.DistrictWithId((int)territory) is not null && LifestreamTravel.IsAvailable)
+                if (PaissaMapping.DistrictWithId((int)territory) is not null && game.CanChangeWorld)
                 {
                     Go(Step.HousingShard, $"Taking the aethernet to {stop.Vendor.Vendor.Name}");
                 }
@@ -1197,7 +1194,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             var world = game.CurrentWorld;
             Plugin.Log.Information($"{Tag} Lifestream to {district} ward 1, {world}");
-            if (world.Length == 0 || !LifestreamTravel.GoToWard(world, district, 1))
+            if (world.Length == 0 || !game.GoToWard(world, district, 1))
             {
                 Stop($"couldn't start the trip to {stop.Vendor.Vendor.Place}.");
             }
@@ -1214,7 +1211,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         Plugin.Log.Information($"{Tag} teleport to aetheryte {aetheryte}");
-        if (!FFXIVClientStructs.FFXIV.Client.Game.UI.Telepo.Instance()->Teleport(aetheryte, 0))
+        if (!game.Teleport(aetheryte))
         {
             Stop($"the teleport to {stop.Vendor.Vendor.Place} didn't start.");
         }
@@ -1249,7 +1246,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             walkStarted = true;
             Plugin.Log.Information($"{Tag} aethernet shard {shard.Shard}");
-            if (!LifestreamTravel.AethernetTeleport(shard.Shard))
+            if (!game.AethernetTeleport(shard.Shard))
             {
                 Stop($"Lifestream couldn't take the aethernet to {stop.Vendor.Vendor.Place}. It needs you next to an aetheryte.");
             }
@@ -1349,7 +1346,7 @@ internal sealed unsafe partial class ShoppingRun
         housingShardAt = nearest.Position;
         stepStarted = game.Now;
         Plugin.Log.Information($"{Tag} housing shard {nearest.Row} {nearest.Name}, {Vector2.Distance(nearest.Position, flatTarget):0.0} yalms from the merchant (player {mine:0.0})");
-        if (!LifestreamTravel.HousingShard(nearest.Row))
+        if (!game.HousingShard(nearest.Row))
         {
             Plugin.Log.Information($"{Tag} Lifestream refused the shard hop; walking");
             Go(Step.Walk, $"Walking to {vendor.Name}");
@@ -1452,7 +1449,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (!CanWalk)
+        if (!game.CanWalk)
         {
             if (!walkStarted)
             {
@@ -1467,7 +1464,7 @@ internal sealed unsafe partial class ShoppingRun
         WalkWithNavmesh(target, "the merchant");
     }
 
-    private static void StopWalking() => NavmeshWalker.Stop();
+    private void StopWalking() => game.StopWalking();
 
     /// <summary>
     /// Keeps vnavmesh walking towards a point. vnavmesh answers false when it can't start a path; three refusals in a
@@ -1490,9 +1487,9 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (!NavmeshWalker.IsReady)
+        if (!game.NavReady)
         {
-            if (NavmeshWalker.BuildProgress is { } progress && progress >= 0 && progress < 1)
+            if (game.NavBuildProgress is { } progress && progress >= 0 && progress < 1)
             {
                 Status = $"vnavmesh is loading this zone ({progress:P0})";
             }
@@ -1508,7 +1505,7 @@ internal sealed unsafe partial class ShoppingRun
             walkBestAt = now;
         }
 
-        if (NavmeshWalker.IsMoving)
+        if (game.NavMoving)
         {
             // No closer for 8 seconds while vnavmesh says it's moving: stuck on something. Stop and path again,
             // and give up after three tries instead of running into a wall until the step's time limit.
@@ -1526,8 +1523,8 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        Plugin.Log.Information($"{Tag} walk to {what} at {target} ({distance:0.0} yalms, territory {game.Territory}, navmesh ready {NavmeshWalker.IsReady})");
-        if (NavmeshWalker.MoveCloseTo(target, range))
+        Plugin.Log.Information($"{Tag} walk to {what} at {target} ({distance:0.0} yalms, territory {game.Territory}, navmesh ready {game.NavReady})");
+        if (game.WalkTo(target, range))
         {
             walkStarted = true;
             walkRefusals = 0;
@@ -1831,7 +1828,7 @@ internal sealed unsafe partial class ShoppingRun
         if (marketIndex >= market.Count)
         {
             var here = CurrentWorld();
-            if (returnHome && homeWorld.Length > 0 && !here.Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && CanChangeWorld)
+            if (returnHome && homeWorld.Length > 0 && !here.Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && game.CanChangeWorld)
             {
                 worldStarted = false;
                 travel.Reset();
@@ -1916,9 +1913,9 @@ internal sealed unsafe partial class ShoppingRun
         {
             // No point trying again: the world stays closed to visitors for a while.
             worldRefused = false;
-            if (LifestreamTravel.IsBusy)
+            if (game.TravelBusy)
             {
-                LifestreamTravel.Abort();
+                game.AbortTravel();
             }
 
             // Remembered for an hour, so Retry remaining and Continue run plan around it too.
@@ -1966,7 +1963,7 @@ internal sealed unsafe partial class ShoppingRun
             travel.Sent();
             Status = $"Travelling to {stop.World} for the market board ({marketIndex + 1} of {market.Count})";
             limsaSentAt = 0; // One more try after arriving, in case the world change lands somewhere else.
-            var (sameDc, crossDc) = LifestreamTravel.CanVisitParts(stop.World);
+            var (sameDc, crossDc) = game.CanVisitParts(stop.World);
             Plugin.Log.Information($"{Tag} Lifestream to {stop.World} (can visit: same DC {sameDc?.ToString() ?? "n/a"}, other DC {crossDc?.ToString() ?? "n/a"})");
             if (sameDc == false && crossDc == false)
             {
@@ -1980,7 +1977,7 @@ internal sealed unsafe partial class ShoppingRun
                 return;
             }
 
-            if (!LifestreamTravel.ChangeWorldVia(stop.World, LifestreamTravel.LimsaGateway))
+            if (!game.ChangeWorldViaLimsa(stop.World))
             {
                 SkipWorld($"Lifestream couldn't go to {stop.World} (busy, or travel there isn't allowed right now).");
             }
@@ -2057,7 +2054,7 @@ internal sealed unsafe partial class ShoppingRun
 
         limsaSentAt = game.Now;
         Plugin.Log.Information($"{Tag} teleport to Limsa Lominsa (aetheryte {aetheryte}) for the market board, from territory {here}");
-        if (!FFXIVClientStructs.FFXIV.Client.Game.UI.Telepo.Instance()->Teleport(aetheryte, 0))
+        if (!game.Teleport(aetheryte))
         {
             Plugin.Log.Information($"{Tag} the teleport to Limsa Lominsa didn't start");
             limsaSentAt = game.Now - 30_000;
@@ -2074,7 +2071,7 @@ internal sealed unsafe partial class ShoppingRun
     /// </summary>
     private bool WalkingToWorldAetheryte()
     {
-        if (game.Position is not { } me || !CanWalk
+        if (game.Position is not { } me || !game.CanWalk
             || !mainAetheryte.TryGetValue(game.Territory, out var row))
         {
             return false;
@@ -2221,7 +2218,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (!CanWalk)
+        if (!game.CanWalk)
         {
             if (!walkStarted)
             {
@@ -2342,7 +2339,7 @@ internal sealed unsafe partial class ShoppingRun
             CurrentWorld(),
             ahead,
             w => plugin.Worlds.DataCenterOf(w),
-            _ => CanChangeWorld,
+            _ => game.CanChangeWorld,
             runPrefs.FallbackCeilingFor(need.FirstPlanned),
             worldMustSave,
             transferMustSave);
@@ -2661,7 +2658,7 @@ internal sealed unsafe partial class ShoppingRun
             worldStarted = true;
             travel.Sent();
             Status = $"Travelling home to {homeWorld}";
-            if (!LifestreamTravel.ChangeWorldVia(homeWorld, LifestreamTravel.LimsaGateway))
+            if (!game.ChangeWorldViaLimsa(homeWorld))
             {
                 Finish($"Shopping run finished, but Lifestream couldn't start the trip home to {homeWorld}.");
             }

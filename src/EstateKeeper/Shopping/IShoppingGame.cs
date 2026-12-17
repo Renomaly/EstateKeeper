@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Housing;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace EstateKeeper.Shopping;
@@ -80,6 +81,54 @@ internal interface IShoppingGame
 
     /// <summary>Sends the purchase of one listing from <see cref="Listings"/>; false when the game refused to send it.</summary>
     bool BuyListing(int index);
+
+    /// <summary>Gets a value indicating whether Lifestream, which changes world and takes the aethernet, is loaded.</summary>
+    bool CanChangeWorld { get; }
+
+    /// <summary>Gets a value indicating whether Lifestream is moving the character.</summary>
+    bool TravelBusy { get; }
+
+    /// <summary>Stops a Lifestream trip.</summary>
+    void AbortTravel();
+
+    /// <summary>Asks Lifestream to go to a housing district's ward.</summary>
+    bool GoToWard(string world, ResidentialDistrict district, int ward);
+
+    /// <summary>Asks Lifestream to change world, landing by Limsa Lominsa's market board.</summary>
+    bool ChangeWorldViaLimsa(string world);
+
+    /// <summary>Asks Lifestream whether a world can be visited on this and on another data centre.</summary>
+    (bool? SameDc, bool? CrossDc) CanVisitParts(string world);
+
+    /// <summary>Asks Lifestream to hop to a housing district's aethernet shard.</summary>
+    bool HousingShard(uint housingAethernetRow);
+
+    /// <summary>Asks Lifestream to take the aethernet to a shard.</summary>
+    bool AethernetTeleport(uint aetheryteRow);
+
+    /// <summary>Starts the game's teleport to an aetheryte (it costs gil).</summary>
+    bool Teleport(uint aetheryte);
+
+    /// <summary>Gets the teleport fee to an aetheryte from the game's teleport list, or null when it isn't listed.</summary>
+    uint? TeleportCost(uint aetheryte);
+
+    /// <summary>Gets a value indicating whether vnavmesh, which walks, is loaded.</summary>
+    bool CanWalk { get; }
+
+    /// <summary>Gets a value indicating whether vnavmesh has this zone's mesh.</summary>
+    bool NavReady { get; }
+
+    /// <summary>Gets how far vnavmesh is with building this zone's mesh, or null.</summary>
+    float? NavBuildProgress { get; }
+
+    /// <summary>Gets a value indicating whether vnavmesh is walking.</summary>
+    bool NavMoving { get; }
+
+    /// <summary>Asks vnavmesh to walk to within a range of a point; false when it can't start a path.</summary>
+    bool WalkTo(System.Numerics.Vector3 target, float range);
+
+    /// <summary>Stops vnavmesh walking.</summary>
+    void StopWalking();
 }
 
 /// <summary>One market board listing as the game holds it.</summary>
