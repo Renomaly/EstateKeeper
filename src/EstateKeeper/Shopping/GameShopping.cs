@@ -3,7 +3,9 @@ using System.Numerics;
 using Dalamud.Game.ClientState.Conditions;
 using System.Runtime.CompilerServices;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
+using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace EstateKeeper.Shopping;
 
@@ -188,6 +190,37 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
 
     /// <inheritdoc/>
     public void StopWalking() => NavmeshWalker.Stop();
+
+    /// <inheritdoc/>
+    public IReadOnlyList<WorldObject> TargetableObjects()
+    {
+        var objects = new List<WorldObject>();
+        foreach (var obj in Plugin.ObjectTable)
+        {
+            if (obj.IsTargetable)
+            {
+                objects.Add(new WorldObject(obj.Address, obj.Position, obj.BaseId, obj.ObjectKind, obj.Name.TextValue));
+            }
+        }
+
+        return objects;
+    }
+
+    /// <inheritdoc/>
+    public string Interact(nint handle, bool checkLineOfSight, bool setTarget)
+    {
+        var target = (GameObjectStruct*)handle;
+        if (setTarget)
+        {
+            TargetSystem.Instance()->Target = target;
+        }
+
+        return TargetSystem.Instance()->InteractWithObject(target, checkLineOfSight).ToString();
+    }
+
+    /// <inheritdoc/>
+    public void OpenMap(uint territory, uint map, int rawX, int rawY) =>
+        Plugin.GameGui.OpenMapWithMapLink(new Dalamud.Game.Text.SeStringHandling.Payloads.MapLinkPayload(territory, map, rawX, rawY));
 
     private static InfoProxyItemSearch* SearchProxy() =>
         (InfoProxyItemSearch*)InfoModule.Instance()->GetInfoProxyById(InfoProxyId.ItemSearch);

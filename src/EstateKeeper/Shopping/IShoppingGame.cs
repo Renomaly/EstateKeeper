@@ -129,7 +129,24 @@ internal interface IShoppingGame
 
     /// <summary>Stops vnavmesh walking.</summary>
     void StopWalking();
+
+    /// <summary>Gets the objects around the character that can be targeted, in the game's object table order.</summary>
+    IReadOnlyList<WorldObject> TargetableObjects();
+
+    /// <summary>Interacts with an object from <see cref="TargetableObjects"/>, optionally targeting it first; returns the game's result for the log.</summary>
+    string Interact(nint handle, bool checkLineOfSight, bool setTarget);
+
+    /// <summary>Opens the game's map with a flag on a spot.</summary>
+    void OpenMap(uint territory, uint map, int rawX, int rawY);
 }
+
+/// <summary>An object near the character.</summary>
+/// <param name="Handle">The game's handle for it (its address); only meaningful to the same <see cref="IShoppingGame"/>.</param>
+/// <param name="Position">Where it stands.</param>
+/// <param name="BaseId">Its base (data) id.</param>
+/// <param name="Kind">What kind of object it is.</param>
+/// <param name="Name">Its name.</param>
+internal sealed record WorldObject(nint Handle, System.Numerics.Vector3 Position, uint BaseId, Dalamud.Game.ClientState.Objects.Enums.ObjectKind Kind, string Name);
 
 /// <summary>One market board listing as the game holds it.</summary>
 /// <param name="ItemId">The item.</param>
