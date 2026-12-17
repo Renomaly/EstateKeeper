@@ -170,7 +170,7 @@ internal sealed partial class MainWindow
     /// Opens a toolbar dropdown: purple outline while it narrows the list, an optional icon inside on the left, and the
     /// control's name in the hover (the labels above the dropdowns are gone). Call ImGui.EndCombo when it returns true.
     /// </summary>
-    private static bool BeginFilterCombo(string id, string preview, float width, bool narrowed, string tip, FontAwesomeIcon? icon = null)
+    private static bool BeginFilterCombo(string id, string preview, float width, bool narrowed, string tip, FontAwesomeIcon? icon = null, bool fixedWidth = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var padding = ImGui.GetStyle().FramePadding;
@@ -189,6 +189,14 @@ internal sealed partial class MainWindow
             ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, Math.Max(1f, scale));
             ImGui.PushStyleColor(ImGuiCol.Border, Theme.WithAlpha(Theme.Accent, 0.7f));
             vars++;
+        }
+
+        // Tick lists get a fixed width: their header right-aligns All · Clear, and an auto-sizing popup would grow from
+        // that every frame until it reached the screen edge (Renomaly's report on 0.1.0.528).
+        if (fixedWidth)
+        {
+            var popupWidth = Math.Max(width, 230 * scale);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(popupWidth, 0), new Vector2(popupWidth, float.MaxValue));
         }
 
         ImGui.SetNextItemWidth(width);
@@ -273,7 +281,7 @@ internal sealed partial class MainWindow
             preview = PlotFilterText.Districts(filter, names: false);
         }
 
-        if (!BeginFilterCombo("##filter-districts", preview, width, PlotFilterText.NarrowsDistricts(filter), "Districts"))
+        if (!BeginFilterCombo("##filter-districts", preview, width, PlotFilterText.NarrowsDistricts(filter), "Districts", fixedWidth: true))
         {
             return false;
         }
@@ -310,7 +318,7 @@ internal sealed partial class MainWindow
 
     private static bool SizeCombo(PlotFilter filter, float width)
     {
-        if (!BeginFilterCombo("##filter-size", PlotFilterText.Sizes(filter), width, PlotFilterText.NarrowsSizes(filter), "Size"))
+        if (!BeginFilterCombo("##filter-size", PlotFilterText.Sizes(filter), width, PlotFilterText.NarrowsSizes(filter), "Size", fixedWidth: true))
         {
             return false;
         }
