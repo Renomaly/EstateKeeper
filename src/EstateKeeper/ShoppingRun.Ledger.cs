@@ -274,9 +274,9 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         StopWalking();
-        if (LifestreamTravel.IsBusy)
+        if (game.TravelBusy)
         {
-            LifestreamTravel.Abort();
+            game.AbortTravel();
         }
 
         Plugin.Log.Information($"{Tag} interrupted ({why}); the ledger stays open");
@@ -490,9 +490,9 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        if (LifestreamTravel.IsBusy)
+        if (game.TravelBusy)
         {
-            LifestreamTravel.Abort();
+            game.AbortTravel();
         }
 
         Hold(combat ? "you are in combat. Press Resume when it's over." : "you are in a duty. Press Resume when you are out.");
@@ -502,7 +502,7 @@ internal sealed unsafe partial class ShoppingRun
     /// <summary>Checks the plugins a trip needs right before it starts, and holds the run with the reason if one is missing.</summary>
     private bool TravelReady(bool needsWorldChange)
     {
-        if (needsWorldChange && !CanChangeWorld)
+        if (needsWorldChange && !game.CanChangeWorld)
         {
             Hold("Lifestream isn't loaded, and the next stop is on another world. Turn it on, then press Resume.");
             return false;

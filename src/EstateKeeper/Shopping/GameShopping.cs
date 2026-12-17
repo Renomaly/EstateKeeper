@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Housing;
 using System.Numerics;
 using Dalamud.Game.ClientState.Conditions;
 using System.Runtime.CompilerServices;
@@ -128,6 +129,65 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
         var chosen = (MarketBoardListing*)Unsafe.AsPointer(ref proxy->Listings[index]);
         return proxy->SetLastPurchasedItem(chosen) && proxy->SendPurchaseRequestPacket();
     }
+
+    /// <inheritdoc/>
+    public bool CanChangeWorld => LifestreamTravel.IsAvailable;
+
+    /// <inheritdoc/>
+    public bool TravelBusy => LifestreamTravel.IsBusy;
+
+    /// <inheritdoc/>
+    public void AbortTravel() => LifestreamTravel.Abort();
+
+    /// <inheritdoc/>
+    public bool GoToWard(string world, ResidentialDistrict district, int ward) => LifestreamTravel.GoToWard(world, district, ward);
+
+    /// <inheritdoc/>
+    public bool ChangeWorldViaLimsa(string world) => LifestreamTravel.ChangeWorldVia(world, LifestreamTravel.LimsaGateway);
+
+    /// <inheritdoc/>
+    public (bool? SameDc, bool? CrossDc) CanVisitParts(string world) => LifestreamTravel.CanVisitParts(world);
+
+    /// <inheritdoc/>
+    public bool HousingShard(uint housingAethernetRow) => LifestreamTravel.HousingShard(housingAethernetRow);
+
+    /// <inheritdoc/>
+    public bool AethernetTeleport(uint aetheryteRow) => LifestreamTravel.AethernetTeleport(aetheryteRow);
+
+    /// <inheritdoc/>
+    public bool Teleport(uint aetheryte) => FFXIVClientStructs.FFXIV.Client.Game.UI.Telepo.Instance()->Teleport(aetheryte, 0);
+
+    /// <inheritdoc/>
+    public uint? TeleportCost(uint aetheryte)
+    {
+        foreach (var entry in Plugin.AetheryteList)
+        {
+            if (entry.AetheryteId == aetheryte)
+            {
+                return entry.GilCost;
+            }
+        }
+
+        return null;
+    }
+
+    /// <inheritdoc/>
+    public bool CanWalk => NavmeshWalker.IsAvailable;
+
+    /// <inheritdoc/>
+    public bool NavReady => NavmeshWalker.IsReady;
+
+    /// <inheritdoc/>
+    public float? NavBuildProgress => NavmeshWalker.BuildProgress;
+
+    /// <inheritdoc/>
+    public bool NavMoving => NavmeshWalker.IsMoving;
+
+    /// <inheritdoc/>
+    public bool WalkTo(Vector3 target, float range) => NavmeshWalker.MoveCloseTo(target, range);
+
+    /// <inheritdoc/>
+    public void StopWalking() => NavmeshWalker.Stop();
 
     private static InfoProxyItemSearch* SearchProxy() =>
         (InfoProxyItemSearch*)InfoModule.Instance()->GetInfoProxyById(InfoProxyId.ItemSearch);

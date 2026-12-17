@@ -56,7 +56,7 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        if (!CurrentWorld().Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && !CanChangeWorld)
+        if (!CurrentWorld().Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && !game.CanChangeWorld)
         {
             Note("Skipped collecting from your retainers: Lifestream is needed to get to your home world.");
             return false;
