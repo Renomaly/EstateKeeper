@@ -27,6 +27,9 @@ public enum MainTab
 
     /// <summary>Upcoming deadlines and events.</summary>
     Schedule,
+
+    /// <summary>Shopping lists for any market board item; only while automatic shopping (beta) is on.</summary>
+    Shopping,
 }
 
 /// <summary>The sections of a housing goal in the Planner tab, in display order.</summary>

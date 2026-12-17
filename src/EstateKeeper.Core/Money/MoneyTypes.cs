@@ -172,6 +172,12 @@ public sealed class WishlistItem
     /// <summary>Gets or sets the priority.</summary>
     public WishPriority Priority { get; set; } = WishPriority.Medium;
 
+    /// <summary>
+    /// Gets or sets which quality counts, for a line on a shopping list (general shopping, Renomaly 2026-12-17).
+    /// Decorate lines leave it at Any.
+    /// </summary>
+    public EstateKeeper.Core.Shopping.ItemQuality Quality { get; set; }
+
     /// <summary>Gets or sets the estimated price for one, in gil.</summary>
     public long EstimatedPrice { get; set; }
 

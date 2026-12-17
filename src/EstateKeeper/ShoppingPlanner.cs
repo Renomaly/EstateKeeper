@@ -445,8 +445,17 @@ internal sealed class ShoppingPlanner
         var noListings = new List<string>();
         DateTimeOffset? oldest = null;
         var wantFetch = false;
+        var qualities = new Dictionary<uint, Core.Shopping.ItemQuality>();
         foreach (var group in included.GroupBy(w => w.ItemId))
         {
+            // Shopping tab lines buy only the quality they ask for; Decorate items keep every listing in the plan.
+            var lineQualities = group.Select(plugin.ShoppingQuality).Where(q => q is not null).Select(q => q!.Value).ToList();
+            Core.Shopping.ItemQuality? quality = lineQualities.Count > 0 ? Core.Shopping.ShoppingLists.Combine(lineQualities) : null;
+            if (quality is { } q)
+            {
+                qualities[group.Key] = q;
+            }
+
             var quantity = group.Sum(w =>
             {
                 var line = plugin.Plans.Line(w);
@@ -467,7 +476,10 @@ internal sealed class ShoppingPlanner
 
             oldest = oldest is null || market.FetchedAt < oldest ? market.FetchedAt : oldest;
             wantFetch |= time - market.FetchedAt > TimeSpan.FromHours(1);
-            var usable = market.Listings.Where(l => FreshnessRules.Actionable(rules.Of(market.UploadOf(l.World), time))).ToList();
+            var usable = market.Listings
+                .Where(l => quality is not { } wanted || Core.Shopping.ItemQualities.Accepts(wanted, l.Hq))
+                .Where(l => FreshnessRules.Actionable(rules.Of(market.UploadOf(l.World), time)))
+                .ToList();
             var homeFresh = rules.Of(market.UploadOf(home), time) is PriceFreshness.Fresh or PriceFreshness.Warning;
 
             // What was left out for its age though cheaper, and what is used though over a day old, for the stops' rows.
@@ -550,7 +562,7 @@ internal sealed class ShoppingPlanner
         if (route is not null)
         {
             var stops = route.Stops
-                .Select(s => new MarketStop(s.World, s.DataCentre, s.Lines.Select(l => new MarketNeed(l.ItemId, l.Name, l.Quantity, l.Listings.Max(x => x.Unit), s.World)).ToList()))
+                .Select(s => new MarketStop(s.World, s.DataCentre, s.Lines.Select(l => new MarketNeed(l.ItemId, l.Name, l.Quantity, l.Listings.Max(x => x.Unit), s.World) { Quality = QualityFor(qualities, l.ItemId) }).ToList()))
                 .ToList();
             // A world the run falls back to has to be one the preferences allow, too.
             var skip = options.ExcludedWorlds;
@@ -596,6 +608,10 @@ internal sealed class ShoppingPlanner
         };
         return view;
     }
+
+    // The quality a run line buys: a Shopping tab line's own, else NQ, as Decorate runs always bought.
+    private static Core.Shopping.ItemQuality QualityFor(Dictionary<uint, Core.Shopping.ItemQuality> qualities, uint itemId) =>
+        qualities.TryGetValue(itemId, out var quality) ? quality : Core.Shopping.ItemQuality.NqOnly;
 
     /// <summary>Gets what the review shows and the run enforces.</summary>
     public RunAuthorisation Authorise(View view) => new(EstimateOf(view), view.Preferences.TolerancePercent, view.Preferences.KeepGil) { Carried = Continuing?.Left, Raised = LimitAccepted(view) };

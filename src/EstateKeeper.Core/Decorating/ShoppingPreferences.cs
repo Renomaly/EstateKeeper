@@ -237,6 +237,27 @@ public static class InventoryCapacity
         return slots;
     }
 
+    /// <summary>The most of one crystal, shard or cluster the crystal bag holds.</summary>
+    public const int CrystalBagLimit = 9_999;
+
+    /// <summary>Gets whether an item goes to the crystal bag instead of a bag slot (shards, crystals and clusters, ids 2 to 19).</summary>
+    public static bool IsCrystal(uint itemId) => itemId is >= 2 and <= 19;
+
+    /// <summary>
+    /// Gets whether a purchase fits the bags: into room left in stacks already held, else into free slots. Lets a run
+    /// keep buying a stackable item when every slot is taken but its stack has room (general shopping, 2026-12-17).
+    /// </summary>
+    /// <param name="quantity">Pieces the purchase adds.</param>
+    /// <param name="stackSize">The item's stack size.</param>
+    /// <param name="roomInStacks">Room left in stacks of it already in the bags (or the crystal bag).</param>
+    /// <param name="freeSlots">Empty bag slots.</param>
+    /// <returns>True when it fits.</returns>
+    public static bool Fits(int quantity, int stackSize, int roomInStacks, int freeSlots)
+    {
+        var left = Math.Max(0, quantity) - Math.Max(0, roomInStacks);
+        return left <= 0 || SlotsNeeded([(left, stackSize, 0)]) <= Math.Max(0, freeSlots);
+    }
+
     /// <summary>Gets the warning when the bags are too full, or null.</summary>
     public static string? Shortfall(int needed, int free) =>
         needed > free ? $"Needs {needed} free inventory slot{(needed == 1 ? string.Empty : "s")}, you have {free}." : null;

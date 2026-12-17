@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http;
 using System.Reflection;
 using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Shopping;
 
 namespace EstateKeeper;
 
@@ -173,14 +174,15 @@ internal sealed class PriceService : IDisposable
         foreach (var item in plugin.Store.Data.Wishlist.Where(w => w.ItemId == itemId))
         {
             var need = Math.Max(1, plugin.Plans.Left(item));
-            var quote = Book.QuoteListings(itemId, need, region, now, plugin.Configuration.ShoppingMaxExcess);
+            var quality = plugin.ShoppingQuality(item) ?? Core.Shopping.ItemQuality.Any;
+            var quote = Book.QuoteListings(itemId, need, region, now, plugin.Configuration.ShoppingMaxExcess, quality: quality);
             if (quote.Cost is null || quote.World is null)
             {
                 continue;
             }
 
             // Each other world's cheapest fresh listing, for the run's fallback (Renomaly, 2026-12-13).
-            var usable = market.Listings.Where(l => FreshnessRules.Actionable(Book.Rules.Of(market.UploadOf(l.World), now))).ToList();
+            var usable = market.Listings.Where(l => quality.Accepts(l.Hq) && FreshnessRules.Actionable(Book.Rules.Of(market.UploadOf(l.World), now))).ToList();
             item.EstimatedPrice = quote.Picked.Max(l => l.Unit);
             item.PriceWorld = quote.World;
             item.PriceDataCentre = region.Replace('-', ' ');

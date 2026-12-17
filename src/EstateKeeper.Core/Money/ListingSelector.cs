@@ -35,34 +35,42 @@ public static class ListingSelector
             return new ListingSelection([], 0, 0, 0, false);
         }
 
-        var cap = need + Math.Max(0, maxExcess);
         var usable = Enumerable.Range(0, listings.Count).Where(i => listings[i].Quantity > 0 && listings[i].Unit > 0).ToList();
 
-        // dp[k, q] = cheapest cost to hold exactly q pieces using only the first k usable listings.
+        // No selection can hold more than every listing together, so large needs (999 ore, 9,999 crystals) only cost
+        // what is for sale (general shopping, 2026-12-17). One row of costs plus one bit per listing and quantity
+        // replaces the full table, which needed 80 MB for a 99,999-piece line.
+        var total = usable.Sum(i => (long)listings[i].Quantity);
+        var cap = (int)Math.Min(need + (long)Math.Max(0, maxExcess), total);
         var n = usable.Count;
-        var dp = new long[n + 1, cap + 1];
+
+        // dp[q] = cheapest cost to hold exactly q pieces using the listings seen so far; took[k][q] = listing k was used for it.
+        var dp = new long[cap + 1];
         for (var q = 1; q <= cap; q++)
         {
-            dp[0, q] = long.MaxValue;
+            dp[q] = long.MaxValue;
         }
 
-        for (var k = 1; k <= n; k++)
+        var took = new System.Collections.BitArray[n];
+        for (var k = 0; k < n; k++)
         {
-            var listing = listings[usable[k - 1]];
-            for (var q = 0; q <= cap; q++)
+            var listing = listings[usable[k]];
+            took[k] = new System.Collections.BitArray(cap + 1);
+            for (var q = cap; q >= listing.Quantity; q--)
             {
-                var without = dp[k - 1, q];
-                var with = q >= listing.Quantity && dp[k - 1, q - listing.Quantity] != long.MaxValue
-                    ? dp[k - 1, q - listing.Quantity] + listing.Cost
-                    : long.MaxValue;
-                dp[k, q] = Math.Min(without, with);
+                var before = dp[q - listing.Quantity];
+                if (before != long.MaxValue && before + listing.Cost < dp[q])
+                {
+                    dp[q] = before + listing.Cost;
+                    took[k][q] = true;
+                }
             }
         }
 
         var target = -1;
         for (var q = need; q <= cap; q++)
         {
-            if (dp[n, q] != long.MaxValue && (target < 0 || dp[n, q] < dp[n, target]))
+            if (dp[q] != long.MaxValue && (target < 0 || dp[q] < dp[target]))
             {
                 target = q;
             }
@@ -71,10 +79,10 @@ public static class ListingSelector
         var onlyLarger = false;
         if (target < 0)
         {
-            onlyLarger = usable.Sum(i => listings[i].Quantity) >= need;
-            for (var q = need - 1; q > 0; q--)
+            onlyLarger = total >= need;
+            for (var q = Math.Min(need - 1, cap); q > 0; q--)
             {
-                if (dp[n, q] != long.MaxValue)
+                if (dp[q] != long.MaxValue)
                 {
                     target = q;
                     break;
@@ -89,18 +97,18 @@ public static class ListingSelector
 
         var picked = new List<int>();
         var left = target;
-        for (var k = n; k >= 1 && left > 0; k--)
+        for (var k = n - 1; k >= 0 && left > 0; k--)
         {
-            if (dp[k, left] != dp[k - 1, left])
+            if (took[k][left])
             {
-                picked.Add(usable[k - 1]);
-                left -= listings[usable[k - 1]].Quantity;
+                picked.Add(usable[k]);
+                left -= listings[usable[k]].Quantity;
             }
         }
 
         picked.Reverse();
         var quantity = picked.Sum(i => listings[i].Quantity);
-        var total = picked.Sum(i => listings[i].Cost);
-        return new ListingSelection(picked, quantity, total, Math.Max(0, need - quantity), onlyLarger);
+        var cost = picked.Sum(i => listings[i].Cost);
+        return new ListingSelection(picked, quantity, cost, Math.Max(0, need - quantity), onlyLarger);
     }
 }
