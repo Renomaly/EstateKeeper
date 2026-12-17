@@ -14,7 +14,8 @@ namespace EstateKeeper.Windows;
 /// The Browse toolbar (Renomaly approved plots-toolbar-concept.png, 2026-12-17). Row 1: the lottery cycle switch
 /// (This cycle / Next cycle / All, with counts) and the Table / Cards / Split icons. Row 2: Districts, Size, Buyer type
 /// and Sort by dropdowns with no labels above them. Row 3: the ward or plot search, More filters and Presets. Row 4:
-/// "Showing N plots", or removable chips with Clear all and "N of M plots" once anything is filtered.
+/// removable chips with Clear all, only once anything is filtered. Nothing filtered shows no count (the cycle switch has
+/// it); filtered shows a small "12 of 60" on the search row (Renomaly, 2026-12-17).
 /// It sits above the results and doesn't scroll with them.
 /// </summary>
 internal sealed partial class MainWindow
@@ -40,9 +41,12 @@ internal sealed partial class MainWindow
             ToolbarRule(width);
             changed |= DrawFilterDropdowns(filter, width);
             ImGuiHelpers.ScaledDummy(1f);
-            changed |= DrawSearchRow(filter, width);
-            ImGuiHelpers.ScaledDummy(1f);
-            DrawActiveFiltersRow(filter, shownCount, data, now, width, ref changed);
+            changed |= DrawSearchRow(filter, width, FilteredCount(filter, shownCount, data, now), PlotsHover(data, now));
+            if (PlotFilterText.Chips(filter, plotSearchText).Count > 0)
+            {
+                ImGuiHelpers.ScaledDummy(1f);
+                DrawActiveFiltersRow(filter, width, ref changed);
+            }
         }, 130 * ImGuiHelpers.GlobalScale);
 
         return changed;
@@ -411,7 +415,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Row 3: the search box takes the spare width, then More filters and Presets.</summary>
-    private bool DrawSearchRow(PlotFilter filter, float width)
+    private bool DrawSearchRow(PlotFilter filter, float width, string? count, string? countHover)
     {
         var changed = false;
         var scale = ImGuiHelpers.GlobalScale;
@@ -437,7 +441,9 @@ internal sealed partial class MainWindow
 
         // Text buttons, or icons only when they'd squeeze the search below a useful width.
         var buttonsWidth = Widgets.ToolbarButtonWidth(FontAwesomeIcon.SlidersH, "More filters", extras) + Widgets.ToolbarButtonWidth(FontAwesomeIcon.Bookmark, presetLabel, 0, editedSuffix);
-        var iconsOnly = width - buttonsWidth - (spacing * 2) < 150 * scale;
+        // "12 of 60" sits between the search and the buttons while anything is filtered.
+        var countWidth = count is null ? 0 : ImGui.CalcTextSize(count).X + spacing;
+        var iconsOnly = width - buttonsWidth - countWidth - (spacing * 2) < 150 * scale;
         if (iconsOnly)
         {
             buttonsWidth = Widgets.ToolbarButtonWidth(FontAwesomeIcon.SlidersH, null, extras) + Widgets.ToolbarButtonWidth(FontAwesomeIcon.Bookmark, null);
@@ -453,7 +459,7 @@ internal sealed partial class MainWindow
 
         var padding = ImGui.GetStyle().FramePadding;
         var boxPos = ImGui.GetCursorScreenPos();
-        ImGui.SetNextItemWidth(Math.Max(80 * scale, width - buttonsWidth - (spacing * 2)));
+        ImGui.SetNextItemWidth(Math.Max(80 * scale, width - buttonsWidth - countWidth - (spacing * 2)));
         using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2((padding.X * 2) + iconWidth, padding.Y)))
         {
             ImGui.InputTextWithHint("##plot-search", "Search ward or plot", ref plotSearchText, 40);
@@ -469,6 +475,17 @@ internal sealed partial class MainWindow
         {
             var iconHeight = ImGui.CalcTextSize(icon).Y;
             ImGui.GetWindowDrawList().AddText(new Vector2(boxPos.X + padding.X, boxPos.Y + ((boxHeight - iconHeight) / 2)), ImGui.GetColorU32(Theme.Faint), icon);
+        }
+
+        if (count is not null)
+        {
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Faint, count);
+            if (countHover is not null && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(countHover);
+            }
         }
 
         // More filters: the options that don't need a dropdown of their own, in a small panel under the button.
@@ -651,28 +668,34 @@ internal sealed partial class MainWindow
         return changed;
     }
 
-    /// <summary>
-    /// Row 4: "Showing 60 plots" when nothing narrows the list; otherwise a chip per filter (× removes it), Clear all,
-    /// and "12 of 60 plots" on the right. The cycle and sort aren't filters here: they have their own controls.
-    /// </summary>
-    private void DrawActiveFiltersRow(PlotFilter filter, int shownCount, LiveWorld? data, DateTimeOffset now, float width, ref bool changed)
-    {
-        var chips = PlotFilterText.Chips(filter, plotSearchText);
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var left = ImGui.GetCursorPosX();
-        var hover = data is null ? null : $"Open plots on this world. Last change {AlertMessages.Ago(now - data.FetchedAt)}.\n\nClick a plot for details. "
+    /// <summary>The hover for the plot count: where the plots come from and how to use them.</summary>
+    private static string? PlotsHover(LiveWorld? data, DateTimeOffset now) =>
+        data is null ? null : $"Open plots on this world. Last change {AlertMessages.Ago(now - data.FetchedAt)}.\n\nClick a plot for details. "
             + (LifestreamTravel.IsAvailable ? "Right-click to show it on the map or travel there." : "Right-click to show it on the map.");
 
-        if (chips.Count == 0)
+    /// <summary>"12 of 60" (shown of the cycle's plots) while anything is filtered, else null.</summary>
+    private string? FilteredCount(PlotFilter filter, int shownCount, LiveWorld? data, DateTimeOffset now)
+    {
+        if (PlotFilterText.Chips(filter, plotSearchText).Count == 0)
         {
-            ImGui.TextColored(Theme.Faint, $"Showing {shownCount} {(shownCount == 1 ? "plot" : "plots")}");
-            if (hover is not null && ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(hover);
-            }
-
-            return;
+            return null;
         }
+
+        var lottery = plugin.Store.Clock.CycleAt(now);
+        var results = lottery.PhaseAt(now) == LotteryPhase.Results;
+        var cycleOnly = new PlotFilter { Cycle = filter.Cycle };
+        var total = data?.Plots.Count(p => cycleOnly.MatchesBrowse(p, now, results, lottery.ResultsStartAt)) ?? 0;
+        return $"{shownCount} of {total}";
+    }
+
+    /// <summary>
+    /// Row 4, only while something narrows the list: a chip per filter (× removes it), then Clear all. The cycle and sort
+    /// aren't filters here: they have their own controls.
+    /// </summary>
+    private void DrawActiveFiltersRow(PlotFilter filter, float width, ref bool changed)
+    {
+        var chips = PlotFilterText.Chips(filter, plotSearchText);
+        var left = ImGui.GetCursorPosX();
 
         // Chips wrap onto more lines when the window is narrow.
         var x = 0f;
@@ -705,17 +728,10 @@ internal sealed partial class MainWindow
             x += chipWidth + (6 * ImGuiHelpers.GlobalScale);
         }
 
-        // Clear all, then "12 of 60 plots" on the right; each wraps when there's no room.
         const string ClearAll = "Clear all";
-        var clearWidth = ImGui.CalcTextSize(ClearAll).X;
-        if (x + clearWidth > width)
-        {
-            x = 0;
-        }
-        else
+        if (x > 0 && x + ImGui.CalcTextSize(ClearAll).X <= width)
         {
             ImGui.SameLine(left + x + (4 * ImGuiHelpers.GlobalScale));
-            x += 4 * ImGuiHelpers.GlobalScale;
         }
 
         if (Widgets.LinkText(ClearAll))
@@ -729,25 +745,6 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip("Remove every filter. The lottery cycle and the sort stay.");
-        }
-
-        x += clearWidth;
-
-        var lottery = plugin.Store.Clock.CycleAt(now);
-        var results = lottery.PhaseAt(now) == LotteryPhase.Results;
-        var cycleOnly = new PlotFilter { Cycle = filter.Cycle };
-        var total = data?.Plots.Count(p => cycleOnly.MatchesBrowse(p, now, results, lottery.ResultsStartAt)) ?? 0;
-        var countText = $"{shownCount} of {total} {(total == 1 ? "plot" : "plots")}";
-        var countWidth = ImGui.CalcTextSize(countText).X;
-        if (x + spacing + countWidth <= width)
-        {
-            ImGui.SameLine(left + width - countWidth);
-        }
-
-        ImGui.TextColored(Theme.Faint, countText);
-        if (hover is not null && ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip(hover);
         }
     }
 }
