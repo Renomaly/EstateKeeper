@@ -9,10 +9,12 @@ using EstateKeeper.Windows;
 namespace EstateKeeper;
 
 /// <summary>Entry point loaded by Dalamud.</summary>
-public sealed class Plugin : IDalamudPlugin
+public sealed class Plugin : IDisposable
 {
 #if QA_BUILD
     private const string CommandName = QA.QaIdentity.Command;
+#elif DEV_BUILD
+    private const string CommandName = Dev.DevMode.Command;
 #else
     private const string CommandName = "/estate";
 #endif
@@ -137,6 +139,9 @@ public sealed class Plugin : IDalamudPlugin
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += DrawQaMode;
 #endif
+#if DEV_BUILD
+        PluginInterface.UiBuilder.Draw += DrawDevMode;
+#endif
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawDirectoryButton;
@@ -145,6 +150,9 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
+#if DEV_BUILD
+        Dev.DevMode.AnnounceBuild(PluginInterface);
+#endif
     }
 
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
@@ -488,6 +496,9 @@ public sealed class Plugin : IDalamudPlugin
 #if QA_BUILD
             PluginInterface.UiBuilder.Draw -= DrawQaMode;
 #endif
+#if DEV_BUILD
+            PluginInterface.UiBuilder.Draw -= DrawDevMode;
+#endif
             PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
@@ -672,6 +683,12 @@ public sealed class Plugin : IDalamudPlugin
         {
             ToggleConfigUi();
         }
+#if DEV_BUILD
+        else if (arg.Equals(Dev.DevMode.CopyArgument, StringComparison.OrdinalIgnoreCase))
+        {
+            Dev.DevMode.RequestCopy();
+        }
+#endif
         else if (arg.Equals("capture", StringComparison.OrdinalIgnoreCase))
         {
             capture.Toggle();
@@ -943,6 +960,10 @@ public sealed class Plugin : IDalamudPlugin
             TaskScheduler.Default);
     }
 
+#if DEV_BUILD
+    private void DrawDevMode() => Dev.DevMode.MarkWindows(windowSystem);
+
+#endif
 #if QA_BUILD
     private void DrawQaMode()
     {
