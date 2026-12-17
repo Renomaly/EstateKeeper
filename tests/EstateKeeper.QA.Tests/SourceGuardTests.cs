@@ -72,7 +72,10 @@ public class SourceGuardTests
     {
         // Each of these files checks Integrations.IsLoaded (false in QA) before any call, or returns first in QA.
         var allowed = new[] { "LifestreamTravel.cs", "NavmeshWalker.cs" };
-        Assert.Equal(allowed, FilesMatching(QaSources(), @"GetIpcSubscriber|GetIpcProvider"));
+        Assert.Equal(allowed, FilesMatching(QaSources(), @"GetIpcSubscriber"));
+
+        // The only IPC the QA build offers is the answer other EstateKeeper copies read to know it is running.
+        Assert.Equal(new[] { "EntryPoint.cs" }, FilesMatching(QaSources(), @"GetIpcProvider"));
         var lifestream = StripComments(QaSources()["LifestreamTravel.cs"]);
         var abort = lifestream[lifestream.IndexOf("public static void Abort()", StringComparison.Ordinal)..];
         Assert.Matches(@"^\s*\{\s*destination = null;\s*return;", abort[abort.IndexOf('{')..]);
@@ -134,10 +137,11 @@ public class SourceGuardTests
         var release = Directory.GetFiles(PluginDir, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                         && !f.Contains($"{Path.DirectorySeparatorChar}Qa{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}Dev{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Select(f => (f, QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false)));
         foreach (var (file, code) in release)
         {
-            Assert.DoesNotMatch(@"\bQA\.|QaMode|SimulatedNetwork|ActionGate", StripComments(code));
+            Assert.DoesNotMatch(@"\bQA\.|QaMode|SimulatedNetwork|ActionGate|\bDev\.DevMode|DevDataCopy", StripComments(code));
         }
 
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));
@@ -152,32 +156,70 @@ public class SourceGuardTests
         Assert.Equal("a\nqa\nb\nt\n", QaPreprocessor.Resolve(code, qaBuild: true));
         Assert.Equal("a\nprod\nb\nt\n", QaPreprocessor.Resolve(code, qaBuild: false));
     }
+
+    [Fact]
+    public void Preprocessor_resolves_elif_chains()
+    {
+        const string code = "#if QA_BUILD\nqa\n#elif DEV_BUILD\ndev\n#else\nprod\n#endif\n#if !QA_BUILD\nnotqa\n#endif\n";
+        Assert.Equal("qa\n", QaPreprocessor.Resolve(code, qaBuild: true));
+        Assert.Equal("dev\nnotqa\n", QaPreprocessor.Resolve(code, qaBuild: false, devBuild: true));
+        Assert.Equal("prod\nnotqa\n", QaPreprocessor.Resolve(code, qaBuild: false));
+    }
+
+    [Fact]
+    public void Release_and_qa_builds_contain_no_dev_code()
+    {
+        var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));
+        Assert.Contains("<ItemGroup Condition=\"'$(Configuration)' != 'Dev'\">", project, StringComparison.Ordinal);
+        Assert.Contains("<Compile Remove=\"Dev\\**\" />", project, StringComparison.Ordinal);
+        foreach (var (file, code) in QaSources())
+        {
+            Assert.DoesNotMatch(@"\bDev\.DevMode|DevDataCopy|DEV_BUILD", StripComments(code));
+        }
+    }
 }
 
-/// <summary>Resolves #if QA_BUILD / #else / #endif. Any other condition keeps its code (the conservative choice).</summary>
+/// <summary>
+/// Resolves #if / #elif / #else / #endif for QA_BUILD and DEV_BUILD (each optionally negated). Any other condition keeps
+/// its code (the conservative choice).
+/// </summary>
 internal static class QaPreprocessor
 {
-    public static string Resolve(string code, bool qaBuild)
+    public static string Resolve(string code, bool qaBuild, bool devBuild = false)
     {
+        bool? Eval(string cond)
+        {
+            var negate = cond.StartsWith('!');
+            var symbol = cond.TrimStart('!').Trim();
+            bool? value = symbol switch { "QA_BUILD" => qaBuild, "DEV_BUILD" => devBuild, _ => null };
+            return value is null ? null : value.Value != negate;
+        }
+
         var output = new System.Text.StringBuilder();
-        var stack = new Stack<(bool IsQa, bool Active)>();
+        var stack = new Stack<(bool Known, bool Active, bool Taken)>();
         bool Active() => stack.All(s => s.Active);
         foreach (var raw in code.Replace("\r\n", "\n").Split('\n'))
         {
             var line = raw.Trim();
             if (line.StartsWith("#if ", StringComparison.Ordinal))
             {
-                var cond = line[4..].Trim();
-                var isQa = cond is "QA_BUILD" or "!QA_BUILD";
-                var value = !isQa || (cond == "QA_BUILD" ? qaBuild : !qaBuild);
-                stack.Push((isQa, value));
+                var value = Eval(line[4..].Trim());
+                stack.Push((value is not null, value ?? true, value ?? true));
+                continue;
+            }
+
+            if (line.StartsWith("#elif ", StringComparison.Ordinal) && stack.Count > 0)
+            {
+                var top = stack.Pop();
+                var value = Eval(line[6..].Trim());
+                stack.Push(top.Known && value is not null ? (true, !top.Taken && value.Value, top.Taken || value.Value) : (false, true, true));
                 continue;
             }
 
             if (line.StartsWith("#else", StringComparison.Ordinal) && stack.Count > 0)
             {
                 var top = stack.Pop();
-                stack.Push((top.IsQa, top.IsQa ? !top.Active : true));
+                stack.Push((top.Known, !top.Known || !top.Taken, true));
                 continue;
             }
 

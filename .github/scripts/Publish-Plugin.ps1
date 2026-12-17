@@ -18,7 +18,11 @@ param(
     [string] $Icon,
     [string] $Repo = 'Renomaly/Renomaly-Plugins',
     [Parameter(Mandatory)] [string] $ReleaseRepo,
-    [ValidateSet('stable', 'testing')] [string] $Channel = 'stable'
+    [ValidateSet('stable', 'testing')] [string] $Channel = 'stable',
+    # SHA-256 of the zip that passed validation in the Plugin build job. The publish refuses any other bytes.
+    [Parameter(Mandatory)] [string] $ExpectedSha256,
+    # The commit that was built and validated, recorded on the release.
+    [Parameter(Mandatory)] [string] $Commit
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,7 +34,15 @@ function Invoke-Checked {
 }
 
 if ($Icon) { $Icon = (Resolve-Path $Icon).Path }
+$Zip = (Resolve-Path $Zip).Path
+
+# The exact zip that passed the build checks, and nothing else, may go out.
+$zipHash = (Get-FileHash -Algorithm SHA256 $Zip).Hash.ToLowerInvariant()
+if ($zipHash -ne $ExpectedSha256.ToLowerInvariant()) { throw "Package hash $zipHash does not match the validated build $ExpectedSha256" }
 $plugin = Get-Content $Manifest -Raw | ConvertFrom-Json
+# Checked again here, not only in the build job, so this script can't publish a QA, Debug or test package.
+& (Join-Path $PSScriptRoot 'Assert-PublicPackage.ps1') -Zip $Zip -InternalName 'EstateKeeper' -ExpectedVersion $plugin.AssemblyVersion
+if ($plugin.InternalName -cne 'EstateKeeper') { throw "Refusing to publish '$($plugin.InternalName)'" }
 $name = $plugin.InternalName
 $tag = $name.ToLowerInvariant()
 $version = $plugin.AssemblyVersion
@@ -100,12 +112,63 @@ if ($listedCount -gt 0) {
     }
     finally { $archive.Dispose() }
   }
-  catch { Write-Warning "Couldn't put the download count in the packaged manifest: $_" }
+  catch {
+    Write-Warning "Couldn't put the download count in the packaged manifest: $_"
+    Copy-Item $Zip $upload -Force
+  }
+}
+
+# The download count is the only change allowed between the validated zip and the one uploaded: every other entry
+# must be byte-identical, and the manifest may differ only in DownloadCount.
+function Get-ZipEntries([string] $Path) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($Path)
+    try {
+        $result = @{}
+        foreach ($entry in $archive.Entries) {
+            $stream = $entry.Open()
+            $buffer = New-Object IO.MemoryStream
+            try { $stream.CopyTo($buffer) } finally { $stream.Dispose() }
+            $result[$entry.FullName] = $buffer.ToArray()
+        }
+        return $result
+    }
+    finally { $archive.Dispose() }
+}
+$validated = Get-ZipEntries $Zip
+$outgoing = Get-ZipEntries $upload
+if ((@($validated.Keys | Sort-Object) -join '|') -ne (@($outgoing.Keys | Sort-Object) -join '|')) { throw 'The upload has different files from the validated package' }
+foreach ($key in $validated.Keys) {
+    if ($key -eq "$name.json") {
+        $a = [Text.Encoding]::UTF8.GetString($validated[$key]) | ConvertFrom-Json -AsHashtable
+        $b = [Text.Encoding]::UTF8.GetString($outgoing[$key]) | ConvertFrom-Json -AsHashtable
+        $a.Remove('DownloadCount'); $b.Remove('DownloadCount')
+        if (($a | ConvertTo-Json -Depth 8 -Compress) -ne ($b | ConvertTo-Json -Depth 8 -Compress)) { throw 'The uploaded manifest differs from the validated one beyond DownloadCount' }
+    }
+    elseif ([Convert]::ToBase64String($validated[$key]) -ne [Convert]::ToBase64String($outgoing[$key])) {
+        throw "$key in the upload differs from the validated package"
+    }
+}
+& (Join-Path $PSScriptRoot 'Assert-PublicPackage.ps1') -Zip $upload -InternalName 'EstateKeeper' -ExpectedVersion $version
+$uploadHash = (Get-FileHash -Algorithm SHA256 $upload).Hash.ToLowerInvariant()
+$provenance = "Built from commit $Commit. Validated package SHA-256 $zipHash; uploaded zip SHA-256 $uploadHash (differs only in the listed download count)."
+
+# After upload, the asset GitHub serves must be the exact file this script uploaded.
+function Assert-UploadedAsset([string] $Tag) {
+    $check = Join-Path ([IO.Path]::GetTempPath()) ("published-" + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory $check | Out-Null
+    try {
+        Invoke-Checked gh release download $Tag --repo $ReleaseRepo --pattern $assetName --dir $check
+        $served = (Get-FileHash -Algorithm SHA256 (Join-Path $check $assetName)).Hash.ToLowerInvariant()
+        if ($served -ne $uploadHash) { throw "The published $assetName ($served) is not the uploaded file ($uploadHash)" }
+        Write-Host "Published asset verified: $assetName $served"
+    }
+    finally { Remove-Item -Recurse -Force $check -ErrorAction SilentlyContinue }
 }
 Use-ReleaseToken {
     if ($Channel -eq 'testing') {
         # One rolling release: move its tag to this build, keep a running count of replaced downloads, swap the zip.
-        Invoke-Checked git tag -f testing
+        Invoke-Checked git tag -f testing $Commit
         Invoke-Checked git push -f --quiet origin refs/tags/testing
         $carried = 0
         gh release view testing --repo $ReleaseRepo *> $null
@@ -117,16 +180,18 @@ Use-ReleaseToken {
         else {
             Invoke-Checked gh release create testing --repo $ReleaseRepo --prerelease --latest=false --title "$name testing" --notes "rolling"
         }
-        $notes = "The newest $name testing build ($version). Install through the custom plugin repository and turn on testing versions; this release is replaced with every build.`n`n<!-- $carriedMarker $carried -->"
+        $notes = "The newest $name testing build ($version). Install through the custom plugin repository and turn on testing versions; this release is replaced with every testing publish.`n`n$provenance`n`n<!-- $carriedMarker $carried -->"
         Invoke-Checked gh release edit testing --repo $ReleaseRepo --title "$name testing ($version)" --prerelease --notes $notes
         Invoke-Checked gh release upload testing $upload --repo $ReleaseRepo --clobber
+        Assert-UploadedAsset testing
     }
     else {
         gh release view $releaseTag --repo $ReleaseRepo *> $null
         if ($LASTEXITCODE -ne 0) {
-            Invoke-Checked gh release create $releaseTag --repo $ReleaseRepo --target $env:GITHUB_SHA --latest --title "$name $version" --notes "$name $version. Install or update through the custom plugin repository; see the README. What's new is shown in the plugin."
+            Invoke-Checked gh release create $releaseTag --repo $ReleaseRepo --target $Commit --latest --title "$name $version" --notes "$name $version. Install or update through the custom plugin repository; see the README. What's new is shown in the plugin.`n`n$provenance"
         }
         Invoke-Checked gh release upload $releaseTag $upload --repo $ReleaseRepo --clobber
+        Assert-UploadedAsset $releaseTag
     }
 }
 
