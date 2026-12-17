@@ -288,6 +288,9 @@ internal static class Widgets
                 changed = true;
             }
 
+#if QA_BUILD
+            Qa.QaProbe.MarkItem($"{id}.{label}", i == selected ? "selected" : null);
+#endif
             var hovered = ImGui.IsItemHovered();
             if (hovered)
             {

@@ -61,4 +61,19 @@ public class SimulatedNetworkTests
         Assert.StartsWith("QA build:", ActionGate.Travel, StringComparison.Ordinal);
         Assert.StartsWith("QA build:", ActionGate.Refuse("anything"), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task Cleared_scripts_are_refused_again_and_the_log_is_kept()
+    {
+        var handler = new SimulatedHttpHandler();
+        handler.Script("GET", "https://example.invalid/a", new SimulatedResponse(200, "{}"));
+        Assert.Equal(1, handler.ScriptedCount);
+        using var client = new HttpClient(handler, disposeHandler: false);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(new Uri("https://example.invalid/a"))).StatusCode);
+
+        handler.ClearScripts();
+        Assert.Equal(0, handler.ScriptedCount);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync(new Uri("https://example.invalid/a"))).StatusCode);
+        Assert.Equal(new[] { true, false }, handler.Requests.Select(r => r.Answered));
+    }
 }

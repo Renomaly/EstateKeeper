@@ -23,6 +23,9 @@ public sealed class Plugin : IDisposable
 
     private readonly WindowSystem windowSystem = new("EstateKeeper");
     private readonly MainWindow mainWindow;
+#if QA_BUILD
+    private readonly Qa.QaIpc? qaIpc;
+#endif
     private readonly ConfigWindow configWindow;
     private readonly WhatsNewWindow whatsNew;
     private readonly ShoppingWindow shoppingWindow;
@@ -145,6 +148,7 @@ public sealed class Plugin : IDisposable
 
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += DrawQaMode;
+        qaIpc = new Qa.QaIpc(PluginInterface, QaState);
 #endif
 #if DEV_BUILD
         PluginInterface.UiBuilder.Draw += DrawDevMode;
@@ -502,6 +506,7 @@ public sealed class Plugin : IDisposable
         {
 #if QA_BUILD
             PluginInterface.UiBuilder.Draw -= DrawQaMode;
+            qaIpc?.Dispose();
 #endif
 #if DEV_BUILD
             PluginInterface.UiBuilder.Draw -= DrawDevMode;
@@ -972,8 +977,35 @@ public sealed class Plugin : IDisposable
 
 #endif
 #if QA_BUILD
+    /// <summary>Read-only state for DalamudQA's structured assertions. Values only; nothing here changes anything.</summary>
+    private object QaState()
+    {
+        var requests = QA.SimulatedNetwork.Handler.Requests;
+        return new
+        {
+            plugin = PluginInterface.InternalName,
+            build = "QA",
+            configFolder = Qa.QaMode.Paths.ConfigFolder,
+            halted = Qa.QaMode.Halted,
+            automaticShopping = new { effective = Features.AutomaticShopping, setting = Configuration.AutomaticShoppingOn },
+            liveFeed = new { simulatedOffline = true, lastError = live.LastError },
+            network = new
+            {
+                scripted = QA.SimulatedNetwork.Handler.ScriptedCount,
+                fixtureFiles = Qa.QaMode.FixtureFiles,
+                requests = requests.Count,
+                answered = requests.Count(r => r.Answered),
+                refused = requests.Count(r => !r.Answered),
+                recent = requests.TakeLast(20).Select(r => new { method = r.Method, url = r.Url, answered = r.Answered }),
+            },
+            mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName },
+            windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
+        };
+    }
+
     private void DrawQaMode()
     {
+        Qa.QaProbe.BeginFrame();
         Qa.QaMode.MarkWindows(windowSystem);
         Qa.QaMode.DrawBanner();
     }
