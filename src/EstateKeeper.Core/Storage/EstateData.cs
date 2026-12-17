@@ -117,6 +117,9 @@ public sealed class EstateData
     /// <summary>Gets or sets the Browse filter presets the player saved.</summary>
     public List<EstateKeeper.Core.Planning.PlotPreset> PlotPresets { get; set; } = [];
 
+    /// <summary>Gets or sets the plots saved search alerts already named, by address and first-seen time.</summary>
+    public List<string>? SavedSearchSent { get; set; }
+
     /// <summary>Gets or sets the start of a known entry period, or null to use the built-in default.</summary>
     public DateTimeOffset? LotteryAnchor { get; set; }
 

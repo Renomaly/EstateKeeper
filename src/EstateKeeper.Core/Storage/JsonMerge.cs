@@ -5,7 +5,7 @@ namespace EstateKeeper.Core.Storage;
 /// <summary>
 /// Copies JSON properties that one build of EstateKeeper doesn't know from one copy of a saved document into another,
 /// walking the saved types so a property is only ever filled in where it is missing. List items are matched by their
-/// "id" (or "key"), so an item deleted in the meantime is never brought back and items are never matched by position.
+/// "id" (or "key", else "name" for items such as saved Browse presets that have neither), so an item deleted in the meantime is never brought back and items are never matched by position.
 /// </summary>
 public static class JsonMerge
 {
@@ -102,6 +102,19 @@ public static class JsonMerge
         }
     }
 
-    private static string? IdOf(JsonNode? item) =>
-        item is JsonObject o && (o["id"] ?? o["key"]) is JsonValue v && v.TryGetValue<string>(out var id) && id.Length > 0 ? id : null;
+    private static string? IdOf(JsonNode? item)
+    {
+        if (item is not JsonObject o)
+        {
+            return null;
+        }
+
+        if ((o["id"] ?? o["key"]) is JsonValue v && v.TryGetValue<string>(out var id) && id.Length > 0)
+        {
+            return id;
+        }
+
+        // Saved presets are known by name alone (Renomaly's saved search alerts, 2026-12-17, added their bell).
+        return o["name"] is JsonValue n && n.TryGetValue<string>(out var name) && name.Length > 0 ? "name:" + name : null;
+    }
 }

@@ -107,6 +107,16 @@ internal sealed partial class ConfigWindow
             ], note: "on your watched plots");
             Note("At most one watchlist alert per plot every 6 hours, and a few per lottery.");
 
+            // Saved search alerts (Renomaly's mock-up estatekeeper/saved-search-alerts-concept.png, 2026-12-17).
+            ImGuiHelpers.ScaledDummy(4f);
+            Widgets.Eyebrow("Saved searches");
+            var presets = plugin.Store.Data.PlotPresets;
+            var belled = presets.Count(p => p.Alert);
+            var searchNote = presets.Count == 0 ? "no saved searches yet"
+                : $"{belled} of {presets.Count} {(presets.Count == 1 ? "search has its" : "searches have their")} bell on";
+            changed |= CompactSetting("New plots matching a search", "When a plot that matches one of your saved searches comes up for sale on one of your worlds. Only searches with their bell on in Plots › Presets, and only plots that come up after you turn the bell on. Each plot alerts once.", Config.SavedSearchAlerts, v => Config.SavedSearchAlerts = v, note: searchNote);
+            Note("Turn a search's bell on or off in Plots › Presets.");
+
             ImGuiHelpers.ScaledDummy(4f);
             Widgets.Eyebrow("Options");
             changed |= CompactSetting("Only when it's relevant to me", "Skips entry reminders once all your characters have entered, and results reminders when you have no outstanding entries. Anything you miss while offline is shown when you next log in.", Config.OnlyRelevantAlerts, v => Config.OnlyRelevantAlerts = v);

@@ -26,6 +26,15 @@ public sealed class PlotPreset
     /// <summary>Gets or sets the filters and sort it applies.</summary>
     public PlotFilter Filter { get; set; } = new();
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a new plot matching this saved preset sends an alert (the bell in the
+    /// Presets menu; Renomaly's saved search alerts, 2026-12-17). Only saved presets can alert.
+    /// </summary>
+    public bool Alert { get; set; }
+
+    /// <summary>Gets or sets when the bell was turned on. Plots PaissaDB first saw before this don't alert.</summary>
+    public DateTimeOffset? AlertSince { get; set; }
+
     /// <summary>Gets or sets where it comes from. Only saved presets are stored.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public PresetKind Kind { get; set; } = PresetKind.Saved;
@@ -100,8 +109,11 @@ public static class PlotPresets
         return presets.FirstOrDefault(p => p.Filter.SameAs(filter));
     }
 
-    /// <summary>Saves the filter under a name, replacing a saved preset of the same name. Returns false for a blank name.</summary>
-    public static bool Save(List<PlotPreset> saved, string name, PlotFilter filter)
+    /// <summary>
+    /// Saves the filter under a name, replacing a saved preset of the same name. A replaced preset keeps its bell unless
+    /// <paramref name="alertFrom"/> turns it on. Returns false for a blank name.
+    /// </summary>
+    public static bool Save(List<PlotPreset> saved, string name, PlotFilter filter, DateTimeOffset? alertFrom = null)
     {
         ArgumentNullException.ThrowIfNull(saved);
         ArgumentNullException.ThrowIfNull(filter);
@@ -111,8 +123,23 @@ public static class PlotPresets
             return false;
         }
 
+        var old = saved.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
         saved.RemoveAll(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
-        saved.Add(new PlotPreset { Name = name, Filter = filter.Clone() });
+        var preset = new PlotPreset { Name = name, Filter = filter.Clone(), Alert = old?.Alert ?? false, AlertSince = old?.AlertSince };
+        if (alertFrom is { } from && !preset.Alert)
+        {
+            SetAlert(preset, true, from);
+        }
+
+        saved.Add(preset);
         return true;
+    }
+
+    /// <summary>Turns a saved preset's bell on (only plots first seen from <paramref name="now"/> alert) or off.</summary>
+    public static void SetAlert(PlotPreset preset, bool on, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(preset);
+        preset.Alert = on;
+        preset.AlertSince = on ? now : null;
     }
 }
