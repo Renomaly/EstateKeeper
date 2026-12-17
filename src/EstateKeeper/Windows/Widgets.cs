@@ -726,4 +726,231 @@ internal static class Widgets
 
         return changed;
     }
+
+    /// <summary>One part of a <see cref="SegmentSwitch"/>: text (or a FontAwesome icon string), an optional grey count and a hover.</summary>
+    /// <param name="Label">The text, or an icon's string when <paramref name="Icon"/> is true.</param>
+    /// <param name="Count">A count shown beside the label, or null.</param>
+    /// <param name="Tip">The hover text, or null.</param>
+    /// <param name="Icon">True to draw the label with the icon font.</param>
+    public readonly record struct Segment(string Label, string? Count = null, string? Tip = null, bool Icon = false);
+
+    /// <summary>Gets how wide <see cref="SegmentSwitch"/> draws these segments.</summary>
+    public static float SegmentSwitchWidth(IReadOnlyList<Segment> segments) =>
+        segments.Sum(SegmentWidth) + (SwitchInset * 2);
+
+    private static float SwitchInset => 2 * Scale;
+
+    private static float SegmentWidth(Segment segment)
+    {
+        float label;
+        using (ImRaii.PushFont(UiBuilder.IconFont, segment.Icon))
+        {
+            label = ImGui.CalcTextSize(segment.Label).X;
+        }
+
+        var count = segment.Count is null ? 0 : (5 * Scale) + ImGui.CalcTextSize(segment.Count).X;
+        return label + count + ((segment.Icon ? 9 : 11) * Scale * 2);
+    }
+
+    /// <summary>
+    /// A compact joined switch: one rounded track with the chosen part filled in the accent colour (Renomaly approved
+    /// plots-toolbar-concept.png, 2026-12-17, for the Browse cycle and view pickers; tabs keep <see cref="UnderlineTabs"/>).
+    /// Frame height, so it lines up with buttons. Returns true when the player picks another part.
+    /// </summary>
+    public static bool SegmentSwitch(string id, IReadOnlyList<Segment> segments, ref int selected)
+    {
+        var changed = false;
+        var draw = ImGui.GetWindowDrawList();
+        var start = ImGui.GetCursorScreenPos();
+        var height = ImGui.GetFrameHeight();
+        var inset = SwitchInset;
+        var total = SegmentSwitchWidth(segments);
+        draw.AddRectFilled(start, start + new Vector2(total, height), U32(Theme.Surface2), 6 * Scale);
+
+        var x = start.X + inset;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var segment = segments[i];
+            var width = SegmentWidth(segment);
+            var min = new Vector2(x, start.Y + inset);
+            var max = new Vector2(x + width, start.Y + height - inset);
+            ImGui.SetCursorScreenPos(min);
+            if (ImGui.InvisibleButton($"##{id}-seg-{i}", max - min) && selected != i)
+            {
+                selected = i;
+                changed = true;
+            }
+
+            var hovered = ImGui.IsItemHovered();
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                if (segment.Tip is not null)
+                {
+                    Tooltip(segment.Tip);
+                }
+            }
+
+            var on = selected == i;
+            if (on || hovered)
+            {
+                draw.AddRectFilled(min, max, U32(on ? Theme.Accent : Theme.Surface3), 5 * Scale);
+            }
+
+            var textX = x + ((segment.Icon ? 9 : 11) * Scale);
+            using (ImRaii.PushFont(UiBuilder.IconFont, segment.Icon))
+            {
+                var size = ImGui.CalcTextSize(segment.Label);
+                draw.AddText(new Vector2(textX, start.Y + ((height - size.Y) / 2)), U32(on ? Theme.OnAccent : Theme.Muted), segment.Label);
+                textX += size.X;
+            }
+
+            if (segment.Count is not null)
+            {
+                var size = ImGui.CalcTextSize(segment.Count);
+                draw.AddText(
+                    new Vector2(textX + (5 * Scale), start.Y + ((height - size.Y) / 2)),
+                    U32(on ? Theme.WithAlpha(Theme.OnAccent, 0.6f) : Theme.Faint),
+                    segment.Count);
+            }
+
+            x += width;
+        }
+
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(total, height));
+        return changed;
+    }
+
+    /// <summary>Gets how wide <see cref="ToolbarButton"/> draws.</summary>
+    public static float ToolbarButtonWidth(FontAwesomeIcon icon, string? text, int badge = 0, string? suffix = null)
+    {
+        float width;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            width = ImGui.CalcTextSize(icon.ToIconString()).X;
+        }
+
+        var gap = 7 * Scale;
+        if (!string.IsNullOrEmpty(text))
+        {
+            width += gap + ImGui.CalcTextSize(text).X;
+        }
+
+        if (badge > 0)
+        {
+            width += gap + BadgeWidth(badge);
+        }
+
+        if (!string.IsNullOrEmpty(suffix))
+        {
+            width += (5 * Scale) + ImGui.CalcTextSize(suffix).X;
+        }
+
+        return width + (10 * Scale * 2);
+    }
+
+    private static float BadgeWidth(int badge) =>
+        Math.Max(ImGui.GetTextLineHeight(), ImGui.CalcTextSize(badge.ToString(System.Globalization.CultureInfo.InvariantCulture)).X + (10 * Scale));
+
+    /// <summary>
+    /// A frame-height button with an icon, optional text, an optional count badge and an optional coloured suffix
+    /// (like "· edited"). Filled with the accent colour while <paramref name="active"/>. Text null for icon only.
+    /// Returns true when clicked.
+    /// </summary>
+    public static bool ToolbarButton(string id, FontAwesomeIcon icon, string? text, bool active, Vector4? iconColor = null, int badge = 0, string? suffix = null, Vector4? suffixColor = null)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var start = ImGui.GetCursorScreenPos();
+        var height = ImGui.GetFrameHeight();
+        var width = ToolbarButtonWidth(icon, text, badge, suffix);
+        var clicked = ImGui.InvisibleButton(id, new Vector2(width, height));
+        var hovered = ImGui.IsItemHovered();
+        var fill = active ? (hovered ? Theme.AccentHover : Theme.Accent) : (hovered ? Theme.Surface3 : Theme.Surface2);
+        draw.AddRectFilled(start, start + new Vector2(width, height), U32(fill), ImGui.GetStyle().FrameRounding);
+
+        var gap = 7 * Scale;
+        var x = start.X + (10 * Scale);
+        var textColor = active ? Theme.OnAccent : Theme.Text;
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            var glyph = icon.ToIconString();
+            var size = ImGui.CalcTextSize(glyph);
+            draw.AddText(new Vector2(x, start.Y + ((height - size.Y) / 2)), U32(active ? Theme.OnAccent : iconColor ?? Theme.Text), glyph);
+            x += size.X;
+        }
+
+        var textY = start.Y + ((height - ImGui.GetTextLineHeight()) / 2);
+        if (!string.IsNullOrEmpty(text))
+        {
+            x += gap;
+            draw.AddText(new Vector2(x, textY), U32(textColor), text);
+            x += ImGui.CalcTextSize(text).X;
+        }
+
+        if (badge > 0)
+        {
+            x += gap;
+            var number = badge.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var badgeWidth = BadgeWidth(badge);
+            var badgeHeight = ImGui.GetTextLineHeight();
+            draw.AddRectFilled(new Vector2(x, textY), new Vector2(x + badgeWidth, textY + badgeHeight), U32(active ? Theme.OnAccent : Theme.Accent), badgeHeight / 2);
+            draw.AddText(new Vector2(x + ((badgeWidth - ImGui.CalcTextSize(number).X) / 2), textY), U32(active ? Theme.Accent : Theme.OnAccent), number);
+            x += badgeWidth;
+        }
+
+        if (!string.IsNullOrEmpty(suffix))
+        {
+            draw.AddText(new Vector2(x + (5 * Scale), textY), U32(suffixColor ?? Theme.Muted), suffix);
+        }
+
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        return clicked;
+    }
+
+    /// <summary>Gets how wide <see cref="RemovableChip"/> draws.</summary>
+    public static float RemovableChipWidth(string label, string value) =>
+        (label.Length > 0 ? ImGui.CalcTextSize(label).X + (5 * Scale) : 0) + ImGui.CalcTextSize(value).X + (6 * Scale) + ImGui.CalcTextSize("×").X + (16 * Scale);
+
+    /// <summary>
+    /// A small rounded chip for an applied filter: a grey label, the value, then a × that removes it.
+    /// Returns true when the × is clicked.
+    /// </summary>
+    public static bool RemovableChip(string id, string label, string value, string tip)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        var start = ImGui.GetCursorScreenPos();
+        var height = ImGui.GetTextLineHeight() + (4 * Scale);
+        var width = RemovableChipWidth(label, value);
+        draw.AddRectFilled(start, start + new Vector2(width, height), U32(Theme.Surface3), height / 2);
+        var x = start.X + (10 * Scale);
+        var y = start.Y + (2 * Scale);
+        if (label.Length > 0)
+        {
+            draw.AddText(new Vector2(x, y), U32(Theme.Muted), label);
+            x += ImGui.CalcTextSize(label).X + (5 * Scale);
+        }
+
+        draw.AddText(new Vector2(x, y), U32(Theme.Text), value);
+        x += ImGui.CalcTextSize(value).X + (6 * Scale);
+
+        // Only the × removes the filter, so a stray click on the chip does nothing.
+        ImGui.SetCursorScreenPos(new Vector2(x - (3 * Scale), start.Y));
+        var clicked = ImGui.InvisibleButton(id, new Vector2(start.X + width - x + (3 * Scale), height));
+        var hovered = ImGui.IsItemHovered();
+        draw.AddText(new Vector2(x, y), U32(hovered ? Theme.Text : Theme.Muted), "×");
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Tooltip(tip);
+        }
+
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(width, height));
+        return clicked;
+    }
 }
