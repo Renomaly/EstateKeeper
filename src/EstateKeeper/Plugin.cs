@@ -104,6 +104,13 @@ public sealed class Plugin : IDisposable
         photos = new PlotPhotos(this);
 
         mainWindow = new MainWindow(this);
+#if QA_BUILD
+        // Fixed test layout: the QA main window opens at the size DalamudQA's suites are calibrated on. Dalamud scales
+        // Size by GlobalScale, so divide to land on exact pixels.
+        var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
+        mainWindow.Size = new System.Numerics.Vector2(QA.QaIdentity.MainWindowTestWidth / scale, QA.QaIdentity.MainWindowTestHeight / scale);
+        mainWindow.SizeCondition = Dalamud.Bindings.ImGui.ImGuiCond.Appearing;
+#endif
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(mainWindow.Details);
