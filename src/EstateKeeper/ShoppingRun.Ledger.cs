@@ -1,6 +1,8 @@
 using EstateKeeper.Core.Decorating;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
+using EstateKeeper.Shopping;
+
 namespace EstateKeeper;
 
 /// <summary>
@@ -237,13 +239,13 @@ internal sealed unsafe partial class ShoppingRun
         Plugin.Log.Information($"{Tag} ledger: recovered a run that was interrupted; {changed} in flight, {settled} confirmed from the bags, {open} uncertain");
         if (open > 0)
         {
-            Plugin.ChatGui.PrintError(
+            game.PrintError(
                 $"Your shopping run was interrupted while {open} purchase{(open == 1 ? " was" : "s were")} being made. Open the shopping run window (/estate shop) and answer whether {(open == 1 ? "it was" : "they were")} bought. Nothing more is bought until then.",
                 "EstateKeeper");
         }
         else if (cutOff)
         {
-            Plugin.ChatGui.Print($"Your last shopping run was interrupted after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); Continue run there buys what is still missing.", "EstateKeeper");
+            game.Print($"Your last shopping run was interrupted after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); Continue run there buys what is still missing.", "EstateKeeper");
         }
 
         if (open > 0 || cutOff)
@@ -475,7 +477,7 @@ internal sealed unsafe partial class ShoppingRun
         Status = $"Paused · {Status}";
         Note(why, sticky: true);
         Plugin.Log.Information($"{Tag} paused: {why}");
-        Plugin.ChatGui.PrintError($"Shopping run paused: {why}", "EstateKeeper");
+        game.PrintError($"Shopping run paused: {why}", "EstateKeeper");
     }
 
     /// <summary>Pauses for combat or a duty; never in the middle of a purchase.</summary>

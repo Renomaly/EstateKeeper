@@ -3,6 +3,7 @@ using Dalamud.Game.ClientState.Conditions;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Money;
+using EstateKeeper.Shopping;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using System.Runtime.CompilerServices;
@@ -29,6 +30,7 @@ internal sealed unsafe partial class ShoppingRun
     private const float InteractRange = 3.5f;
 
     private readonly Plugin plugin;
+    private readonly IShoppingGame game;
     private readonly Dictionary<uint, uint> mainAetheryte = [];
     private readonly Dictionary<uint, (uint Shard, uint Main)> shardAetheryte = [];
 
@@ -82,10 +84,11 @@ internal sealed unsafe partial class ShoppingRun
     // go to Limsa where the mb is close"). Ul'dah's boards are out of reach from where a world change lands.
     private const uint LimsaLowerDecks = 129;
 
-    public ShoppingRun(Plugin plugin)
+    public ShoppingRun(Plugin plugin, IShoppingGame game)
     {
         this.plugin = plugin;
-        Plugin.ChatGui.ChatMessage += OnChatMessage;
+        this.game = game;
+        game.ChatLine += OnChatLine;
         foreach (var aetheryte in Plugin.DataManager.GetExcelSheet<Aetheryte>())
         {
             var territory = aetheryte.Territory.RowId;
@@ -158,7 +161,7 @@ internal sealed unsafe partial class ShoppingRun
         }
         else
         {
-            Plugin.ChatGui.PrintError(why, "EstateKeeper");
+            game.PrintError(why, "EstateKeeper");
         }
 
         return true;
@@ -416,7 +419,7 @@ internal sealed unsafe partial class ShoppingRun
         Paused = false;
         PausePending = false;
         walkStarted = false;
-        stepStarted = Environment.TickCount64;
+        stepStarted = game.Now;
         if (Status is { } status && status.StartsWith("Paused · ", StringComparison.Ordinal))
         {
             Status = status["Paused · ".Length..];
@@ -514,7 +517,7 @@ internal sealed unsafe partial class ShoppingRun
     }
 
     /// <summary>Gets something worth telling the player for a short while: a retried trip, a skipped world.</summary>
-    public string? Notice => notice is not null && ((noticeSticky && Paused) || Environment.TickCount64 - noticeAt < 30_000) ? notice : null;
+    public string? Notice => notice is not null && ((noticeSticky && Paused) || game.Now - noticeAt < 30_000) ? notice : null;
 
     private string? notice;
     private long noticeAt;
@@ -523,7 +526,7 @@ internal sealed unsafe partial class ShoppingRun
     private void Note(string text, bool sticky = false)
     {
         notice = text;
-        noticeAt = Environment.TickCount64;
+        noticeAt = game.Now;
         noticeSticky = sticky;
     }
 
@@ -614,14 +617,14 @@ internal sealed unsafe partial class ShoppingRun
 
         if (plugin.Store.Data.ActiveRun is { Blocked: true } open && open.ContentId == Plugin.PlayerState.ContentId)
         {
-            Plugin.ChatGui.PrintError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and answer whether it was bought, then start again.", "EstateKeeper");
+            game.PrintError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and answer whether it was bought, then start again.", "EstateKeeper");
             return;
         }
 
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer is null)
         {
             // Gil and bags read as nothing on the login screen.
-            Plugin.ChatGui.PrintError("Log in with your character before starting a shopping run.", "EstateKeeper");
+            game.PrintError("Log in with your character before starting a shopping run.", "EstateKeeper");
             return;
         }
 
@@ -631,7 +634,7 @@ internal sealed unsafe partial class ShoppingRun
         if (cheapest > 0 && SpendGuard.RefuseStart(cheapest, gil, keep) is { } refused)
         {
             Plugin.Log.Information($"{Tag} not started: {refused}");
-            Plugin.ChatGui.PrintError(keep > 0 ? $"{refused} You can lower \"Keep\" in the Shopping Planner." : refused, "EstateKeeper");
+            game.PrintError(keep > 0 ? $"{refused} You can lower \"Keep\" in the Shopping Planner." : refused, "EstateKeeper");
             return;
         }
 
@@ -721,10 +724,10 @@ internal sealed unsafe partial class ShoppingRun
         Plugin.Log.Information($"{Tag} start: {route.Stops.Count} merchants, {market.Count} worlds, about {cheapest:N0} gil with tax, limit {spendLimit:N0}, keeping {keepGil:N0}, cap {cap}%");
         if (route.Stops.Count == 0 && market.Count == 0)
         {
-            Plugin.ChatGui.Print($"Collecting {collect?.Sum(c => c.Quantity) ?? 0} pieces from your retainers. Click Stop in the shopping run window to stop.", "EstateKeeper");
+            game.Print($"Collecting {collect?.Sum(c => c.Quantity) ?? 0} pieces from your retainers. Click Stop in the shopping run window to stop.", "EstateKeeper");
         }
         else
-        Plugin.ChatGui.Print($"Shopping run started: {route.Stops.Count} merchant{(route.Stops.Count == 1 ? string.Empty : "s")} and {market.Count} market board{(market.Count == 1 ? string.Empty : "s")}, about {cheapest:N0} gil. Click Stop in the Decorate tab to stop.", "EstateKeeper");
+        game.Print($"Shopping run started: {route.Stops.Count} merchant{(route.Stops.Count == 1 ? string.Empty : "s")} and {market.Count} market board{(market.Count == 1 ? string.Empty : "s")}, about {cheapest:N0} gil. Click Stop in the Decorate tab to stop.", "EstateKeeper");
         if (!BeginCollect(collect))
         {
             BeginStops();
@@ -752,7 +755,7 @@ internal sealed unsafe partial class ShoppingRun
         Plugin.Log.Information($"{Tag} stopped: {reason ?? "by the player"}");
         if (reason is not null)
         {
-            Plugin.ChatGui.PrintError($"Shopping run stopped: {reason}", "EstateKeeper");
+            game.PrintError($"Shopping run stopped: {reason}", "EstateKeeper");
         }
 
         Finish(reason is null ? "Shopping run stopped." : $"Shopping run stopped: {reason}");
@@ -810,12 +813,12 @@ internal sealed unsafe partial class ShoppingRun
         var missed = LastRecord?.Unresolved().Count ?? results.Count(r => r.Bought < r.Wanted);
         Plugin.Log.Information($"{Tag} report: bought {bought} of {wanted} for {spent:N0} gil, {missed} lines short");
         if (wanted > 0 || Collected.Count == 0)
-        Plugin.ChatGui.Print(missed == 0
+        game.Print(missed == 0
             ? $"Shopping run finished: bought all {bought} pieces for {spent:N0} gil."
             : $"Shopping run finished: bought {bought} of {wanted} pieces for {spent:N0} gil. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
         if (HandedToRetainers > 0)
         {
-            Plugin.ChatGui.Print($"{HandedToRetainers} of those pieces {(HandedToRetainers == 1 ? "is" : "are")} with your retainers.", "EstateKeeper");
+            game.Print($"{HandedToRetainers} of those pieces {(HandedToRetainers == 1 ? "is" : "are")} with your retainers.", "EstateKeeper");
         }
 
         Finished?.Invoke();
@@ -859,9 +862,9 @@ internal sealed unsafe partial class ShoppingRun
     private void FailSafely(Exception ex)
     {
         LastFailure = Describe(ex);
-        if (Environment.TickCount64 - failureLoggedAt > 60_000 || Running)
+        if (game.Now - failureLoggedAt > 60_000 || Running)
         {
-            failureLoggedAt = Environment.TickCount64;
+            failureLoggedAt = game.Now;
             Plugin.Log.Error(ex, $"{Tag} unexpected error");
         }
 
@@ -921,9 +924,9 @@ internal sealed unsafe partial class ShoppingRun
             }
             else if (loggedOutIdleSince == 0)
             {
-                loggedOutIdleSince = Environment.TickCount64;
+                loggedOutIdleSince = game.Now;
             }
-            else if (Environment.TickCount64 - loggedOutIdleSince > 60_000)
+            else if (game.Now - loggedOutIdleSince > 60_000)
             {
                 loggedOutIdleSince = 0;
                 Unload("the data centre transfer didn't finish and left the character logged out");
@@ -944,10 +947,10 @@ internal sealed unsafe partial class ShoppingRun
         if (territory != lastTerritory || Busy)
         {
             lastTerritory = territory;
-            settledFrom = Environment.TickCount64;
+            settledFrom = game.Now;
         }
 
-        if (step == Step.Idle || Paused || Environment.TickCount64 < nextTick)
+        if (step == Step.Idle || Paused || game.Now < nextTick)
         {
             return;
         }
@@ -968,7 +971,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        nextTick = Environment.TickCount64 + 250;
+        nextTick = game.Now + 250;
         try
         {
             if (Plugin.Condition[ConditionFlag.InCombat])
@@ -1082,19 +1085,19 @@ internal sealed unsafe partial class ShoppingRun
         return Clean(Dalamud.Memory.MemoryHelper.ReadSeStringNullTerminated((nint)value.String.Value).TextValue);
     }
 
-    private long Elapsed => Environment.TickCount64 - stepStarted;
+    private long Elapsed => game.Now - stepStarted;
 
     private void Go(Step next, string? status = null)
     {
         if (next != step)
         {
             walkBest = float.MaxValue;
-            walkBestAt = Environment.TickCount64;
+            walkBestAt = game.Now;
             walkStuck = 0;
         }
 
         step = next;
-        stepStarted = Environment.TickCount64;
+        stepStarted = game.Now;
         if (status is not null)
         {
             Status = status;
@@ -1190,7 +1193,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         travelStarted = true;
-        stepStarted = Environment.TickCount64;
+        stepStarted = game.Now;
         if (PaissaMapping.DistrictWithId((int)stop.Vendor.Vendor.Territory) is { } district)
         {
             var world = Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid ? player.CurrentWorld.Value.Name.ToString() : string.Empty;
@@ -1288,7 +1291,7 @@ internal sealed unsafe partial class ShoppingRun
             // the run walked off 3 s after the request, before the hop happened). Walk only once the hop is over:
             // a load was seen and the zone settled, or the player stands by the shard; give up after 30 s.
             var nearShard = Vector2.Distance(new Vector2(me.Position.X, me.Position.Z), housingShardAt) < 25f;
-            var hopped = (housingShardBusySeen && Environment.TickCount64 - settledFrom > 1_500) || nearShard;
+            var hopped = (housingShardBusySeen && game.Now - settledFrom > 1_500) || nearShard;
             if (hopped || Elapsed > 30_000)
             {
                 Plugin.Log.Information($"{Tag} shard hop {(hopped ? "done" : "didn't happen in 30 s")}, walking");
@@ -1345,7 +1348,7 @@ internal sealed unsafe partial class ShoppingRun
         housingShardSent = true;
         housingShardBusySeen = false;
         housingShardAt = nearest.Position;
-        stepStarted = Environment.TickCount64;
+        stepStarted = game.Now;
         Plugin.Log.Information($"{Tag} housing shard {nearest.Row} {nearest.Name}, {Vector2.Distance(nearest.Position, flatTarget):0.0} yalms from the merchant (player {mine:0.0})");
         if (!LifestreamTravel.HousingShard(nearest.Row))
         {
@@ -1456,7 +1459,7 @@ internal sealed unsafe partial class ShoppingRun
             {
                 walkStarted = true;
                 Plugin.GameGui.OpenMapWithMapLink(new Dalamud.Game.Text.SeStringHandling.Payloads.MapLinkPayload(stop.Vendor.Vendor.Territory, stop.Vendor.Vendor.Map, (int)(stop.Vendor.Vendor.X * 1000), (int)(stop.Vendor.Vendor.Z * 1000)));
-                Plugin.ChatGui.Print($"Walk to {stop.Vendor.Vendor.Name} ({stop.Vendor.Vendor.Coords}). Install vnavmesh and EstateKeeper walks there for you.", "EstateKeeper");
+                game.Print($"Walk to {stop.Vendor.Vendor.Name} ({stop.Vendor.Vendor.Coords}). Install vnavmesh and EstateKeeper walks there for you.", "EstateKeeper");
             }
 
             return;
@@ -1481,10 +1484,10 @@ internal sealed unsafe partial class ShoppingRun
         // Right after a zone change vnavmesh can still answer with the previous zone's mesh, and a path planned on it
         // runs into a wall (Renomaly's log, 2026-12-14: walking began 0.25 s after arriving in Mist). Wait until the
         // zone has been settled for 4 seconds so vnavmesh has started loading the new one.
-        if (Environment.TickCount64 - settledFrom < 4_000)
+        if (game.Now - settledFrom < 4_000)
         {
             Status = "Waiting for the zone to load";
-            walkBestAt = Environment.TickCount64;
+            walkBestAt = game.Now;
             return;
         }
 
@@ -1499,7 +1502,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         var distance = Plugin.ObjectTable.LocalPlayer is { } me ? Vector3.Distance(me.Position, target) : float.MaxValue;
-        var now = Environment.TickCount64;
+        var now = game.Now;
         if (distance < walkBest - 1f)
         {
             walkBest = distance;
@@ -1569,7 +1572,7 @@ internal sealed unsafe partial class ShoppingRun
 
         if (Elapsed > 15_000)
         {
-            Plugin.ChatGui.Print($"Open {stop.Vendor.Vendor.Name}'s shop and EstateKeeper buys the list.", "EstateKeeper");
+            game.Print($"Open {stop.Vendor.Vendor.Name}'s shop and EstateKeeper buys the list.", "EstateKeeper");
             Go(Step.Menu);
         }
     }
@@ -1631,7 +1634,7 @@ internal sealed unsafe partial class ShoppingRun
         if (index < 0)
         {
             Plugin.Log.Information($"{Tag} no menu line matches: {string.Join(" | ", labels)}");
-            Plugin.ChatGui.Print($"Pick the shop in {stop.Vendor.Vendor.Name}'s menu and EstateKeeper buys the list.", "EstateKeeper");
+            game.Print($"Pick the shop in {stop.Vendor.Vendor.Name}'s menu and EstateKeeper buys the list.", "EstateKeeper");
             return;
         }
 
@@ -1720,7 +1723,7 @@ internal sealed unsafe partial class ShoppingRun
         values[3].Type = 0;
         values[3].Int = 0;
         shop->FireCallback((uint)argCount, values);
-        purchaseSent = Environment.TickCount64;
+        purchaseSent = game.Now;
         Go(Step.Confirm, $"Buying {need.Name} from {stop.Vendor.Vendor.Name}");
     }
 
@@ -1732,14 +1735,14 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         var need = stop.Items[itemIndex];
-        var state = Observe(Environment.TickCount64 - purchaseSent > 8_000);
+        var state = Observe(game.Now - purchaseSent > 8_000);
         if (state == PurchaseState.Confirmed && pending is { } done)
         {
             boughtOfItem += done.Got;
             NoteBought(need.ItemId, done.Got);
             Plugin.Log.Information($"{Tag} bought {done.Got}x {need.Name}");
             Go(Step.Buy);
-            nextTick = Environment.TickCount64 + 400;
+            nextTick = game.Now + 400;
             return;
         }
 
@@ -1876,16 +1879,20 @@ internal sealed unsafe partial class ShoppingRun
     private volatile bool worldRefused;
 
     /// <summary>Stops listening to the chat log, when the plugin unloads.</summary>
-    public void Dispose() => Plugin.ChatGui.ChatMessage -= OnChatMessage;
+    public void Dispose()
+    {
+        game.ChatLine -= OnChatLine;
+        (game as IDisposable)?.Dispose();
+    }
 
     /// <summary>
     /// A congested world turns visitors away with "This World is experiencing congestion. Character movement is
     /// limited at this time." (Renomaly's run kept trying to travel there, 2026-12-15). Nothing else changes on screen,
     /// so the run reads it from the chat log while it's on its way to a world. English wording only for now.
     /// </summary>
-    private void OnChatMessage(Dalamud.Game.Chat.IHandleableChatMessage message)
+    private void OnChatLine(string text)
     {
-        if (step == Step.World && message.Message.TextValue.Contains("experiencing congestion", StringComparison.OrdinalIgnoreCase))
+        if (step == Step.World && text.Contains("experiencing congestion", StringComparison.OrdinalIgnoreCase))
         {
             worldRefused = true;
         }
@@ -1984,7 +1991,7 @@ internal sealed unsafe partial class ShoppingRun
     }
 
     /// <summary>True once a trip that was sent has had nothing casting, loading or travelling for ten seconds.</summary>
-    private bool TravelStalled() => travel.Stalled(Busy, Environment.TickCount64);
+    private bool TravelStalled() => travel.Stalled(Busy, game.Now);
 
     private void SkipWorld(string why)
     {
@@ -2033,7 +2040,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             // Sent, and this is only reached when nothing is casting or loading. A few seconds on and still not in Limsa
             // means the cast was cancelled: send it again, twice at most, then carry on from wherever we are.
-            if (Environment.TickCount64 - limsaSentAt < 4_000)
+            if (game.Now - limsaSentAt < 4_000)
             {
                 return true;
             }
@@ -2051,12 +2058,12 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        limsaSentAt = Environment.TickCount64;
+        limsaSentAt = game.Now;
         Plugin.Log.Information($"{Tag} teleport to Limsa Lominsa (aetheryte {aetheryte}) for the market board, from territory {here}");
         if (!FFXIVClientStructs.FFXIV.Client.Game.UI.Telepo.Instance()->Teleport(aetheryte, 0))
         {
             Plugin.Log.Information($"{Tag} the teleport to Limsa Lominsa didn't start");
-            limsaSentAt = Environment.TickCount64 - 30_000;
+            limsaSentAt = game.Now - 30_000;
             return false;
         }
 
@@ -2144,7 +2151,7 @@ internal sealed unsafe partial class ShoppingRun
         var board = FindBoard();
         if (board is null)
         {
-            if (Busy || Environment.TickCount64 - settledFrom < 3_000)
+            if (Busy || game.Now - settledFrom < 3_000)
             {
                 return;
             }
@@ -2160,7 +2167,7 @@ internal sealed unsafe partial class ShoppingRun
                 return;
             }
 
-            if (Elapsed > 8_000 && Environment.TickCount64 - settledFrom > 8_000)
+            if (Elapsed > 8_000 && game.Now - settledFrom > 8_000)
             {
                 SkipWorld($"no market board near where you arrived on {stop.World}.");
             }
@@ -2175,7 +2182,7 @@ internal sealed unsafe partial class ShoppingRun
         if (Vector3.Distance(me.Position, goal) <= reach && Vector3.Distance(me.Position, board.Position) <= InteractRange + 1.5f)
         {
             StopWalking();
-            var now = Environment.TickCount64;
+            var now = game.Now;
             if (boardSideSince == 0)
             {
                 boardSideSince = now;
@@ -2204,7 +2211,7 @@ internal sealed unsafe partial class ShoppingRun
                 else if (!boardAsked)
                 {
                     boardAsked = true;
-                    Plugin.ChatGui.Print("Open the market board and EstateKeeper carries on buying.", "EstateKeeper");
+                    game.Print("Open the market board and EstateKeeper carries on buying.", "EstateKeeper");
                 }
             }
 
@@ -2222,7 +2229,7 @@ internal sealed unsafe partial class ShoppingRun
             if (!walkStarted)
             {
                 walkStarted = true;
-                Plugin.ChatGui.Print("Walk to the market board. Install vnavmesh and EstateKeeper walks there for you.", "EstateKeeper");
+                game.Print("Walk to the market board. Install vnavmesh and EstateKeeper walks there for you.", "EstateKeeper");
             }
 
             return;
@@ -2269,9 +2276,9 @@ internal sealed unsafe partial class ShoppingRun
         proxy->ListingCount = 0;
         proxy->SearchItemId = need.ItemId;
         ((InfoProxyInterface*)proxy)->RequestData();
-        requestedAt = Environment.TickCount64;
+        requestedAt = game.Now;
         Go(Step.Search, $"{market[marketIndex].World} · looking up {need.Name}");
-        nextTick = Environment.TickCount64 + 800;
+        nextTick = game.Now + 800;
     }
 
     private HashSet<string> Tried(uint itemId)
@@ -2486,7 +2493,7 @@ internal sealed unsafe partial class ShoppingRun
         var ready = count > 0 && proxy->Listings[0].ItemId == need.ItemId;
         if (!ready)
         {
-            if (Environment.TickCount64 - requestedAt > 7_000)
+            if (game.Now - requestedAt > 7_000)
             {
                 MarketResult(need, $"no listings on {stop.World}");
             }
@@ -2563,7 +2570,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        purchaseSent = Environment.TickCount64;
+        purchaseSent = game.Now;
         Go(Step.Purchase, $"{stop.World} · buying {need.Name} {boughtOfItem + 1} of {need.Quantity}");
     }
 
@@ -2576,7 +2583,7 @@ internal sealed unsafe partial class ShoppingRun
     private void AwaitPurchase()
     {
         var need = market[marketIndex].Items[itemIndex];
-        var state = Observe(Environment.TickCount64 - purchaseSent > 8_000);
+        var state = Observe(game.Now - purchaseSent > 8_000);
         if (state == PurchaseState.Confirmed && pending is { } done)
         {
             boughtOfItem += done.Got;
@@ -2590,7 +2597,7 @@ internal sealed unsafe partial class ShoppingRun
             else
             {
                 // Ask again: the bought listing is gone and prices may have moved. A pause keeps within the game's limits.
-                nextTick = Environment.TickCount64 + 1_500;
+                nextTick = game.Now + 1_500;
                 RequestListings(need);
             }
 

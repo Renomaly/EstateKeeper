@@ -1,6 +1,8 @@
 using EstateKeeper.Core.Decorating;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
+using EstateKeeper.Shopping;
+
 namespace EstateKeeper;
 
 /// <summary>
@@ -73,14 +75,14 @@ internal sealed unsafe partial class ShoppingRun
             collectFull = true;
             CloseCollect(null);
             Plugin.Log.Information($"{Tag} collect: the bags are full, nothing collected");
-            Plugin.ChatGui.PrintError("Your inventory is full, so nothing was collected from your retainers. Free some slots, then collect again.", "EstateKeeper");
+            game.PrintError("Your inventory is full, so nothing was collected from your retainers. Free some slots, then collect again.", "EstateKeeper");
             Note("Your inventory is full, so nothing was collected from your retainers.");
             return false;
         }
 
         if (free < collectLeft.Count)
         {
-            Plugin.ChatGui.PrintError($"Your inventory has {free} free slot{(free == 1 ? string.Empty : "s")}, which may not hold everything from your retainers. Whatever doesn't fit stays with them.", "EstateKeeper");
+            game.PrintError($"Your inventory has {free} free slot{(free == 1 ? string.Empty : "s")}, which may not hold everything from your retainers. Whatever doesn't fit stays with them.", "EstateKeeper");
         }
 
         collecting = true;
@@ -139,7 +141,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         var inventory = InventoryManager.Instance();
-        var now = Environment.TickCount64;
+        var now = game.Now;
 
         // One move at a time: wait until the retainer's slot is empty before the next.
         if (collectPending is { } pending)
@@ -281,12 +283,12 @@ internal sealed unsafe partial class ShoppingRun
         var behind = Collected.Where(c => c.Got < c.Wanted).ToList();
         foreach (var piece in behind.Take(5))
         {
-            Plugin.ChatGui.Print($"Not collected: {piece.Name} ({piece.Got} of {piece.Wanted}), {piece.Problem ?? "no reason known"}.", "EstateKeeper");
+            game.Print($"Not collected: {piece.Name} ({piece.Got} of {piece.Wanted}), {piece.Problem ?? "no reason known"}.", "EstateKeeper");
         }
 
         if (behind.Count > 5)
         {
-            Plugin.ChatGui.Print($"And {behind.Count - 5} more: the report in the shopping run window lists them all.", "EstateKeeper");
+            game.Print($"And {behind.Count - 5} more: the report in the shopping run window lists them all.", "EstateKeeper");
         }
     }
 
@@ -298,11 +300,11 @@ internal sealed unsafe partial class ShoppingRun
         var got = Collected.Sum(c => c.Got);
         var full = collectFull;
         Plugin.Log.Information($"{Tag} collect: {got} of {wanted} pieces collected{(full ? ", bags full" : string.Empty)}{(collectStuck.Count > 0 ? $", {collectStuck.Count} moves stuck" : string.Empty)}");
-        Plugin.ChatGui.Print($"Collected {got} of {wanted} piece{(wanted == 1 ? string.Empty : "s")} from your retainers.", "EstateKeeper");
+        game.Print($"Collected {got} of {wanted} piece{(wanted == 1 ? string.Empty : "s")} from your retainers.", "EstateKeeper");
         PrintNotCollected();
         if (full)
         {
-            Plugin.ChatGui.PrintError("Your inventory is full. Free some slots, then collect the rest.", "EstateKeeper");
+            game.PrintError("Your inventory is full. Free some slots, then collect the rest.", "EstateKeeper");
             Note("Your inventory is full: some pieces stayed with your retainers.");
         }
 
