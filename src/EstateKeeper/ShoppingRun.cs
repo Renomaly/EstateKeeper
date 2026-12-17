@@ -627,7 +627,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var gil = InventoryManager.Instance()->GetGil();
+        var gil = game.Gil;
         var cheapest = planned.Total;
         var keep = Math.Max(0, keepAtLeast ?? plugin.Configuration.ShoppingMinGil);
         if (cheapest > 0 && SpendGuard.RefuseStart(cheapest, gil, keep) is { } refused)
@@ -1675,18 +1675,16 @@ internal sealed unsafe partial class ShoppingRun
             boughtOfItem = 0;
             return;
         }
-
-        var inventory = InventoryManager.Instance();
         var spent = SpentSoFar(boughtOfItem * need.UnitPrice);
         var stack = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(need.ItemId) is { } row ? (int)row.StackSize : 1;
-        var decision = MerchantDecision.Decide(left, need.UnitPrice, stack, spent, spendLimit, inventory->GetGil(), keepGil);
+        var decision = MerchantDecision.Decide(left, need.UnitPrice, stack, spent, spendLimit, game.Gil, keepGil);
         if (decision.Amount <= 0)
         {
             Stop($"stopped before {need.Name}: {decision.Reason}.");
             return;
         }
 
-        if (inventory->GetEmptySlotsInBag() == 0)
+        if (game.FreeBagSlots == 0)
         {
             if (!TryDropOff(true))
             {
@@ -2438,12 +2436,12 @@ internal sealed unsafe partial class ShoppingRun
     // Whether a market purchase can go ahead. With a free slot it always could; with none, it still fits when the
     // stacks of the item already carried, in the listing's quality, have room for it, and crystals go to the crystal
     // bag (general shopping, 2026-12-17: a full bag no longer stops a run whose item still fits a stack).
-    private static bool FitsBags(InventoryManager* inventory, uint itemId, int quantity, bool hq)
+    private bool FitsBags(uint itemId, int quantity, bool hq)
     {
-        var free = (int)inventory->GetEmptySlotsInBag();
+        var free = (int)game.FreeBagSlots;
         if (InventoryCapacity.IsCrystal(itemId))
         {
-            var held = inventory->GetInventoryItemCount(itemId);
+            var held = game.ItemCount(itemId);
             return InventoryCapacity.Fits(quantity, InventoryCapacity.CrystalBagLimit, InventoryCapacity.CrystalBagLimit - held, 0);
         }
 
@@ -2456,18 +2454,18 @@ internal sealed unsafe partial class ShoppingRun
         var room = 0;
         foreach (var type in BagTypes)
         {
-            var container = inventory->GetInventoryContainer(type);
-            if (container == null || !container->IsLoaded)
+            var container = game.Container(type);
+            if (container is null)
             {
                 continue;
             }
 
-            for (var i = 0; i < container->Size; i++)
+            for (var i = 0; i < container.Count; i++)
             {
-                var slot = container->GetInventorySlot(i);
-                if (slot != null && slot->GetBaseItemId() == itemId && slot->IsHighQuality() == hq)
+                var slot = container[i];
+                if (slot is not null && slot.BaseItemId == itemId && slot.Hq == hq)
                 {
-                    room += Math.Max(0, stack - (int)slot->GetQuantity());
+                    room += Math.Max(0, stack - slot.StackQuantity);
                 }
             }
         }
@@ -2511,14 +2509,13 @@ internal sealed unsafe partial class ShoppingRun
 
         var left = need.Quantity - boughtOfItem;
         CheapestSeen = options.Where(o => o.Quantity > 0).Select(o => (long?)MarketRun.WithTax(o.Unit)).Min(); // Shown with tax.
-        var inventory = InventoryManager.Instance();
 
         // Another seller's dearer listing on this board is a fallback like another world is: the same ceiling from
         // the price first planned, and not so much dearer than the next world that the strategy would travel for it
         // (Renomaly, 2026-12-15).
         var elsewhere = NextWorld(need, left);
         var reach = Replanner.Reach(runPrefs.FallbackCeilingFor(need.FirstPlanned), elsewhere, left, runPrefs.DetourMustSave.World, runPrefs.DetourMustSave.Transfer);
-        var decision = MarketDecision.Decide(options, left, need.Price, capPercent, SpentSoFar(spentOfItem), spendLimit, inventory->GetGil(), keepGil, maxExcess, need.Ceiling, reach);
+        var decision = MarketDecision.Decide(options, left, need.Price, capPercent, SpentSoFar(spentOfItem), spendLimit, game.Gil, keepGil, maxExcess, need.Ceiling, reach);
         if (decision.Fallback && fallbackNoted.Add(need.ItemId))
         {
             Note($"{need.Name}: the planned listing was gone. Buying from another seller on {stop.World} at {MarketRun.WithTax(options[decision.Index].Unit):N0} each instead of {MarketRun.WithTax(need.FirstPlanned):N0}.");
@@ -2537,7 +2534,7 @@ internal sealed unsafe partial class ShoppingRun
 
         var pick = decision.Index;
         var price = decision.Price;
-        if (!FitsBags(inventory, need.ItemId, options[pick].Quantity, proxy->Listings[pick].IsHqItem))
+        if (!FitsBags(need.ItemId, options[pick].Quantity, proxy->Listings[pick].IsHqItem))
         {
             if (!TryDropOff(false))
             {

@@ -69,7 +69,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         // Renomaly, 2026-12-15: warn when the bags are full, and say why a piece wasn't collected.
-        var free = (int)InventoryManager.Instance()->GetEmptySlotsInBag();
+        var free = (int)game.FreeBagSlots;
         if (free == 0)
         {
             collectFull = true;
@@ -139,15 +139,13 @@ internal sealed unsafe partial class ShoppingRun
         {
             return;
         }
-
-        var inventory = InventoryManager.Instance();
         var now = game.Now;
 
         // One move at a time: wait until the retainer's slot is empty before the next.
         if (collectPending is { } pending)
         {
-            var slot = inventory->GetInventorySlot(pending.Page, pending.Slot);
-            if (slot != null && slot->ItemId == pending.Item && slot->Quantity > 0)
+            var slot = game.Slot(pending.Page, pending.Slot);
+            if (slot is not null && slot.ItemId == pending.Item && slot.Quantity > 0)
             {
                 if (now - dropActedAt > 5_000)
                 {
@@ -173,8 +171,8 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var from = NextToCollect(inventory);
-        var to = from is null ? null : EmptyBagSlot(inventory);
+        var from = NextToCollect();
+        var to = from is null ? null : EmptyBagSlot();
         if (from is null || to is null)
         {
             if (from is not null)
@@ -191,32 +189,32 @@ internal sealed unsafe partial class ShoppingRun
         dropActedAt = now;
         collectPending = from;
         Status = $"Taking {ItemSources.Name(item)} from a retainer";
-        var result = inventory->MoveItemSlot(page, (ushort)index, to.Value.Bag, (ushort)to.Value.Slot, true);
+        var result = game.MoveItem(page, index, to.Value.Bag, to.Value.Slot);
         Plugin.Log.Information($"{Tag} collect: move {quantity}x item {item} from {page} slot {index} to {to.Value.Bag} slot {to.Value.Slot} (result {result})");
     }
 
     /// <summary>A slot of the open retainer holding something still wanted from them.</summary>
-    private (InventoryType Page, int Slot, uint Item, int Quantity)? NextToCollect(InventoryManager* inventory)
+    private (InventoryType Page, int Slot, uint Item, int Quantity)? NextToCollect()
     {
         foreach (var page in RetainerPages)
         {
-            var container = inventory->GetInventoryContainer(page);
-            if (container == null || !container->IsLoaded)
+            var container = game.Container(page);
+            if (container is null)
             {
                 continue;
             }
 
-            for (var i = 0; i < container->Size; i++)
+            for (var i = 0; i < container.Count; i++)
             {
-                var slot = inventory->GetInventorySlot(page, i);
-                if (slot == null || slot->ItemId == 0 || slot->Quantity <= 0)
+                var slot = container[i];
+                if (slot is null || slot.ItemId == 0 || slot.Quantity <= 0)
                 {
                     continue;
                 }
 
-                if (collectLeft.GetValueOrDefault((collectRetainer, slot->ItemId)) > 0)
+                if (collectLeft.GetValueOrDefault((collectRetainer, slot.ItemId)) > 0)
                 {
-                    return (page, i, slot->ItemId, slot->Quantity);
+                    return (page, i, slot.ItemId, slot.Quantity);
                 }
             }
         }
@@ -224,20 +222,20 @@ internal sealed unsafe partial class ShoppingRun
         return null;
     }
 
-    private static (InventoryType Bag, int Slot)? EmptyBagSlot(InventoryManager* inventory)
+    private (InventoryType Bag, int Slot)? EmptyBagSlot()
     {
         foreach (var bag in Bags)
         {
-            var container = inventory->GetInventoryContainer(bag);
-            if (container == null || !container->IsLoaded)
+            var container = game.Container(bag);
+            if (container is null)
             {
                 continue;
             }
 
-            for (var i = 0; i < container->Size; i++)
+            for (var i = 0; i < container.Count; i++)
             {
-                var slot = inventory->GetInventorySlot(bag, i);
-                if (slot != null && slot->ItemId == 0)
+                var slot = container[i];
+                if (slot is not null && slot.ItemId == 0)
                 {
                     return (bag, i);
                 }

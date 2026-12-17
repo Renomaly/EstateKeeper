@@ -1,10 +1,11 @@
 using System.Numerics;
 using Dalamud.Game.ClientState.Conditions;
+using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace EstateKeeper.Shopping;
 
 /// <summary>The game itself, for the shopping run: each member is the call the run used to make directly.</summary>
-internal sealed class GameShopping : IShoppingGame, IDisposable
+internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
 {
     public GameShopping()
     {
@@ -58,6 +59,43 @@ internal sealed class GameShopping : IShoppingGame, IDisposable
 
     /// <inheritdoc/>
     public bool AtSummoningBell => Plugin.Condition[ConditionFlag.OccupiedSummoningBell];
+
+    /// <inheritdoc/>
+    public uint Gil => InventoryManager.Instance()->GetGil();
+
+    /// <inheritdoc/>
+    public uint FreeBagSlots => InventoryManager.Instance()->GetEmptySlotsInBag();
+
+    /// <inheritdoc/>
+    public int ItemCount(uint itemId) => InventoryManager.Instance()->GetInventoryItemCount(itemId);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<BagSlot?>? Container(InventoryType type)
+    {
+        var container = InventoryManager.Instance()->GetInventoryContainer(type);
+        if (container == null || !container->IsLoaded)
+        {
+            return null;
+        }
+
+        var slots = new BagSlot?[container->Size];
+        for (var i = 0; i < container->Size; i++)
+        {
+            slots[i] = Read(container->GetInventorySlot(i));
+        }
+
+        return slots;
+    }
+
+    /// <inheritdoc/>
+    public BagSlot? Slot(InventoryType type, int slot) => Read(InventoryManager.Instance()->GetInventorySlot(type, slot));
+
+    /// <inheritdoc/>
+    public int MoveItem(InventoryType from, int fromSlot, InventoryType to, int toSlot) =>
+        InventoryManager.Instance()->MoveItemSlot(from, (ushort)fromSlot, to, (ushort)toSlot, true);
+
+    private static BagSlot? Read(InventoryItem* slot) =>
+        slot == null ? null : new BagSlot(slot->ItemId, slot->GetBaseItemId(), slot->Quantity, (int)slot->GetQuantity(), slot->IsHighQuality());
 
     /// <inheritdoc/>
     public void Dispose() => Plugin.ChatGui.ChatMessage -= OnChatMessage;

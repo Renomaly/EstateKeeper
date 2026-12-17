@@ -448,8 +448,6 @@ internal sealed unsafe partial class ShoppingRun
         {
             return;
         }
-
-        var inventory = InventoryManager.Instance();
         if (RetainerInventory() == null)
         {
             if (Elapsed > 10_000)
@@ -471,8 +469,8 @@ internal sealed unsafe partial class ShoppingRun
         // One move at a time: wait until the slot we moved is empty before the next.
         if (dropPending is { } pending)
         {
-            var slot = inventory->GetInventorySlot(pending.Bag, pending.Slot);
-            if (slot != null && slot->ItemId == pending.Item && slot->Quantity > 0)
+            var slot = game.Slot(pending.Bag, pending.Slot);
+            if (slot is not null && slot.ItemId == pending.Item && slot.Quantity > 0)
             {
                 if (now - dropActedAt > 5_000)
                 {
@@ -496,8 +494,8 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var from = NextToHandOver(inventory);
-        var to = from is null ? null : EmptyRetainerSlot(inventory);
+        var from = NextToHandOver();
+        var to = from is null ? null : EmptyRetainerSlot();
         if (from is null || to is null)
         {
             Plugin.Log.Information($"{Tag} retainers: {(from is null ? "nothing more to hand over" : "this retainer is full")}, {dropMoved} pieces handed over so far");
@@ -509,7 +507,7 @@ internal sealed unsafe partial class ShoppingRun
         dropActedAt = now;
         dropPending = from;
         Status = $"Handing {ItemSources.Name(item)} to a retainer";
-        var result = inventory->MoveItemSlot(bag, (ushort)index, to.Value.Page, (ushort)to.Value.Slot, true);
+        var result = game.MoveItem(bag, index, to.Value.Page, to.Value.Slot);
         Plugin.Log.Information($"{Tag} retainers: move {quantity}x item {item} from {bag} slot {index} to {to.Value.Page} slot {to.Value.Slot} (result {result})");
     }
 
@@ -580,7 +578,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var free = InventoryManager.Instance()->GetEmptySlotsInBag();
+        var free = game.FreeBagSlots;
         Plugin.Log.Information($"{Tag} retainers: handed over {dropMoved} pieces, {free} bag slots free");
         if (dropMoved == 0 || free == 0)
         {
@@ -639,7 +637,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         var left = market.Skip(marketIndex).Sum(m => m.Items.Sum(i => i.Quantity));
-        var free = (int)InventoryManager.Instance()->GetEmptySlotsInBag();
+        var free = (int)game.FreeBagSlots;
         if (free >= left || !Remaining().Any())
         {
             return false;
@@ -743,28 +741,28 @@ internal sealed unsafe partial class ShoppingRun
     }
 
     /// <summary>A bag slot holding something this run bought, never more of it than the run bought.</summary>
-    private (InventoryType Bag, int Slot, uint Item, int Quantity)? NextToHandOver(InventoryManager* inventory)
+    private (InventoryType Bag, int Slot, uint Item, int Quantity)? NextToHandOver()
     {
         foreach (var bag in Bags)
         {
-            var container = inventory->GetInventoryContainer(bag);
-            if (container == null || !container->IsLoaded)
+            var container = game.Container(bag);
+            if (container is null)
             {
                 continue;
             }
 
-            for (var i = 0; i < container->Size; i++)
+            for (var i = 0; i < container.Count; i++)
             {
-                var slot = inventory->GetInventorySlot(bag, i);
-                if (slot == null || slot->ItemId == 0 || slot->Quantity <= 0)
+                var slot = container[i];
+                if (slot is null || slot.ItemId == 0 || slot.Quantity <= 0)
                 {
                     continue;
                 }
 
-                var left = runBought.GetValueOrDefault(slot->ItemId);
-                if (left > 0 && slot->Quantity <= left)
+                var left = runBought.GetValueOrDefault(slot.ItemId);
+                if (left > 0 && slot.Quantity <= left)
                 {
-                    return (bag, i, slot->ItemId, slot->Quantity);
+                    return (bag, i, slot.ItemId, slot.Quantity);
                 }
             }
         }
@@ -772,20 +770,20 @@ internal sealed unsafe partial class ShoppingRun
         return null;
     }
 
-    private static (InventoryType Page, int Slot)? EmptyRetainerSlot(InventoryManager* inventory)
+    private (InventoryType Page, int Slot)? EmptyRetainerSlot()
     {
         foreach (var page in RetainerPages)
         {
-            var container = inventory->GetInventoryContainer(page);
-            if (container == null || !container->IsLoaded)
+            var container = game.Container(page);
+            if (container is null)
             {
                 continue;
             }
 
-            for (var i = 0; i < container->Size; i++)
+            for (var i = 0; i < container.Count; i++)
             {
-                var slot = inventory->GetInventorySlot(page, i);
-                if (slot != null && slot->ItemId == 0)
+                var slot = container[i];
+                if (slot is not null && slot.ItemId == 0)
                 {
                     return (page, i);
                 }
