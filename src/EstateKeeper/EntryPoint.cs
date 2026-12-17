@@ -141,7 +141,7 @@ public sealed class EntryPoint : IDalamudPlugin
                 }
 
                 core = task.Result;
-                log.Information("EstateKeeper started again.");
+                log.Information($"{pi.Manifest.Name} is running.");
             }
             else
             {
