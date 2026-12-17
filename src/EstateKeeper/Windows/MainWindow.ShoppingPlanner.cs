@@ -36,15 +36,24 @@ internal sealed partial class MainWindow
     /// The two views under a project's name, as underlined tabs, with the shown view's main action at the right of
     /// the tab row (Renomaly approved estatekeeper/decorate-split-concept.png, 2026-12-16). Returns the one shown.
     /// </summary>
-    private int DrawProjectViews(Action<float, float>? primary)
+    private int DrawProjectViews(Action<float, float>? primary, bool shoppingTab = false)
     {
         var config = plugin.Configuration;
-        var view = Math.Clamp(config.DecorProjectView, 0, ProjectViews.Length - 1);
+        var views = shoppingTab ? ShoppingViews : ProjectViews;
+        var view = Math.Clamp(shoppingTab ? config.ShoppingListView : config.DecorProjectView, 0, views.Length - 1);
         var start = ImGui.GetCursorScreenPos();
         var right = start.X + ImGui.GetContentRegionAvail().X;
-        if (Widgets.UnderlineTabs("project-views", ProjectViews, ref view))
+        if (Widgets.UnderlineTabs(shoppingTab ? "list-views" : "project-views", views, ref view))
         {
-            config.DecorProjectView = view;
+            if (shoppingTab)
+            {
+                config.ShoppingListView = view;
+            }
+            else
+            {
+                config.DecorProjectView = view;
+            }
+
             plugin.SaveConfiguration();
         }
 
@@ -52,7 +61,7 @@ internal sealed partial class MainWindow
         if (primary is not null)
         {
             // On the tab row, against the right edge, clear of the tab labels.
-            var labels = ProjectViews.Sum(v => ImGui.CalcTextSize(v).X) + (60 * ImGuiHelpers.GlobalScale);
+            var labels = views.Sum(v => ImGui.CalcTextSize(v).X) + (60 * ImGuiHelpers.GlobalScale);
             if (right - start.X > labels + (180 * ImGuiHelpers.GlobalScale))
             {
                 primary(right, start.Y);
@@ -463,8 +472,10 @@ internal sealed partial class MainWindow
     {
         var data = plugin.Store.Data;
         var open = project?.Id ?? Guid.Empty;
-        var all = data.DecorProjects.Select(p => (Id: p.Id, p.Name)).ToList();
-        if (DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).Any())
+        // Shopping tab lists shop together with each other, Decorate projects with each other (general shopping, 2026-12-17).
+        var shoppingList = project?.IsShoppingList == true;
+        var all = data.DecorProjects.Where(p => p.IsShoppingList == shoppingList).Select(p => (Id: p.Id, p.Name)).ToList();
+        if (!shoppingList && DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).Any())
         {
             all.Add((Guid.Empty, "Unsorted wishlist"));
         }

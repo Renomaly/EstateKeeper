@@ -140,7 +140,7 @@ internal sealed partial class MainWindow
         Widgets.SameLineRight(ImGui.CalcTextSize(totalText).X);
         ImGui.TextColored(Theme.Text, totalText);
 
-        var unlinked = data.DecorProjects.Where(p => p.GoalId != goal.Id).ToList();
+        var unlinked = data.DecorProjects.Where(p => p.GoalId != goal.Id && !p.IsShoppingList).ToList();
         if (unlinked.Count > 0)
         {
             ImGuiHelpers.ScaledDummy(4f);
@@ -164,6 +164,12 @@ internal sealed partial class MainWindow
     /// <summary>Opens Decorate on a list's Shopping Planner; null is the unsorted wishlist.</summary>
     internal void OpenShoppingPlanner(Guid? project)
     {
+        if (project is { } listId && plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == listId) is { IsShoppingList: true })
+        {
+            OpenShoppingList(listId, planner: true);
+            return;
+        }
+
         OpenDecorate(project ?? UnsortedProject);
         if (plugin.Configuration.DecorProjectView != 1)
         {
@@ -194,7 +200,7 @@ internal sealed partial class MainWindow
             decorProject = plugin.Configuration.DecorLastProject;
         }
 
-        if (decorProject != UnsortedProject && data.DecorProjects.All(p => p.Id != decorProject))
+        if (decorProject != UnsortedProject && data.DecorProjects.All(p => p.Id != decorProject || p.IsShoppingList))
         {
             decorProject = UnsortedProject;
         }
@@ -212,7 +218,8 @@ internal sealed partial class MainWindow
             {
                 // Newest first; drag a project up or down to reorder (Renomaly, 2026-12-14).
                 (Guid Id, int Step)? move = null;
-                foreach (var project in data.DecorProjects)
+                // Shopping tab lists live on their own tab (general shopping, 2026-12-17).
+                foreach (var project in data.DecorProjects.Where(p => !p.IsShoppingList))
                 {
                     var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects);
                     var goalName = project.GoalId is { } goalId ? data.Budgets.FirstOrDefault(b => b.Id == goalId)?.Name : null;
@@ -567,6 +574,7 @@ internal sealed partial class MainWindow
         DrawProjectActions(project, items);
         ImGuiHelpers.ScaledDummy(2f);
 
+        previewFromShoppingTab = false;
         var (view, name) = PrepareShoppingPreview(project, items, owned);
         var shown = DrawProjectViews(items.Count == 0 ? null : (right, y) =>
         {
@@ -736,6 +744,12 @@ internal sealed partial class MainWindow
     internal void RefreshShoppingPreview()
     {
         var data = plugin.Store.Data;
+        if (previewFromShoppingTab)
+        {
+            RefreshShoppingListPreview();
+            return;
+        }
+
         if (!decorProjectRestored)
         {
             decorProjectRestored = true;
@@ -1249,7 +1263,7 @@ internal sealed partial class MainWindow
         {
             if (move)
             {
-                foreach (var project in data.DecorProjects.Where(p => p.Id != item.ProjectId))
+                foreach (var project in data.DecorProjects.Where(p => p.Id != item.ProjectId && !p.IsShoppingList))
                 {
                     if (ImGui.MenuItem($"{project.Name}##move-{project.Id}"))
                     {

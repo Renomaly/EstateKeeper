@@ -14,6 +14,12 @@ public sealed record MarketNeed(uint ItemId, string Name, int Quantity, long Pri
     /// <summary>Gets the price the piece was first planned at, when this line is a fallback world's; 0 on a planned line.</summary>
     public long Planned { get; init; }
 
+    /// <summary>
+    /// Gets which quality's listings the run may buy. Decorate lines stay NQ only, as runs always bought them; general
+    /// shopping lists set the player's choice (Renomaly, 2026-12-17).
+    /// </summary>
+    public EstateKeeper.Core.Shopping.ItemQuality Quality { get; init; } = EstateKeeper.Core.Shopping.ItemQuality.NqOnly;
+
     /// <summary>Gets the most one may cost on this line, before tax, when a fallback rule sets one; 0 for none.</summary>
     public long Ceiling { get; init; }
 

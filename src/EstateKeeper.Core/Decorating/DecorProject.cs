@@ -12,6 +12,19 @@ public enum DecorSource
     ReMakePlace,
 }
 
+/// <summary>What a list of wishlist items is for.</summary>
+public enum ListKind
+{
+    /// <summary>A Decorate project: furnishings for a room, a garden or a layout.</summary>
+    Decorate,
+
+    /// <summary>
+    /// A shopping list on the Shopping tab, for any market board item and not tied to a house (Renomaly approved
+    /// estatekeeper/general-shopping-list-concept.png, 2026-12-17).
+    /// </summary>
+    Shopping,
+}
+
 /// <summary>
 /// A decorating project (Renomaly's approved Decorate concept, 2026-12-13): a room, a garden or an imported layout,
 /// holding wishlist items. Items with no project show as "Unsorted wishlist".
@@ -26,6 +39,13 @@ public sealed class DecorProject
 
     /// <summary>Gets or sets where it came from.</summary>
     public DecorSource Source { get; set; }
+
+    /// <summary>Gets or sets whether it is a Decorate project or a Shopping tab list.</summary>
+    public ListKind Kind { get; set; }
+
+    /// <summary>Gets a value indicating whether it is a Shopping tab list.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsShoppingList => Kind == ListKind.Shopping;
 
     /// <summary>Gets or sets the imported file's name (no folder), when imported.</summary>
     public string? FileName { get; set; }
@@ -78,8 +98,19 @@ public static class DecorProjects
     public static bool Move(List<DecorProject> projects, Guid id, int step)
     {
         var from = projects.FindIndex(p => p.Id == id);
+        if (from < 0 || step == 0)
+        {
+            return false;
+        }
+
+        // Decorate projects and Shopping tab lists share one list but show apart: step past the other kind.
         var to = from + step;
-        if (from < 0 || step == 0 || to < 0 || to >= projects.Count)
+        while (to >= 0 && to < projects.Count && projects[to].Kind != projects[from].Kind)
+        {
+            to += Math.Sign(step);
+        }
+
+        if (to < 0 || to >= projects.Count)
         {
             return false;
         }

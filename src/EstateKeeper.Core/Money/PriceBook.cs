@@ -190,8 +190,9 @@ public sealed class PriceBook
     /// <param name="now">The time now.</param>
     /// <param name="maxExcess">Most extra pieces allowed.</param>
     /// <param name="worlds">Worlds allowed, or null for any.</param>
+    /// <param name="quality">Which quality's listings count.</param>
     /// <returns>The quote.</returns>
-    public PriceQuote QuoteListings(uint itemId, int need, string scope, DateTimeOffset now, int maxExcess = 0, IReadOnlySet<string>? worlds = null)
+    public PriceQuote QuoteListings(uint itemId, int need, string scope, DateTimeOffset now, int maxExcess = 0, IReadOnlySet<string>? worlds = null, EstateKeeper.Core.Shopping.ItemQuality quality = EstateKeeper.Core.Shopping.ItemQuality.Any)
     {
         if (need <= 0)
         {
@@ -205,6 +206,7 @@ public sealed class PriceBook
 
         var usable = market.Listings
             .Where(l => worlds is null || worlds.Contains(l.World))
+            .Where(l => EstateKeeper.Core.Shopping.ItemQualities.Accepts(quality, l.Hq))
             .Where(l => FreshnessRules.Actionable(Rules.Of(market.UploadOf(l.World), now)))
             .ToList();
         var pick = ListingSelector.Choose(usable, need, maxExcess);

@@ -214,12 +214,18 @@ public sealed class Plugin : IDalamudPlugin
 
     internal FurnitureCatalog Furniture => furniture ??= new FurnitureCatalog();
 
+    /// <summary>Gets every market board item, for the Shopping tab.</summary>
+    internal MarketCatalog Market => market ??= new MarketCatalog();
+
     /// <summary>Gets where furnishings come from (recipes and shops), read from game data the first time it's needed.</summary>
     internal ItemSources Sources => sources ??= new ItemSources(Furniture.AllIds());
 
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
 
     private ProjectPlans? plans;
+    private MarketCatalog? market;
+    private HashSet<uint>? shoppingListIds;
+    private long shoppingListIdsUntil;
     private ShoppingPlanner? planner;
     private long liveTickAt;
     private Dictionary<uint, int>? ownedCache;
@@ -280,6 +286,32 @@ public sealed class Plugin : IDalamudPlugin
             }
 
             return materialIds;
+        }
+    }
+
+    /// <summary>Gets the Shopping tab list an item is on, or null for a Decorate item.</summary>
+    internal Core.Decorating.DecorProject? ShoppingListOf(Core.Money.WishlistItem item) =>
+        item.ProjectId is { } id && Store.Data.DecorProjects.FirstOrDefault(p => p.Id == id) is { IsShoppingList: true } list ? list : null;
+
+    /// <summary>
+    /// Gets the quality a Shopping tab line buys and counts, or null for a Decorate item, whose runs keep buying NQ
+    /// listings as before (general shopping, 2026-12-17).
+    /// </summary>
+    internal Core.Shopping.ItemQuality? ShoppingQuality(Core.Money.WishlistItem item) => ShoppingListOf(item) is null ? null : item.Quality;
+
+    /// <summary>Gets the items on Shopping tab lists, which the furnishing watcher also remembers. Refreshed at most every 2 seconds.</summary>
+    internal HashSet<uint> ShoppingListIds
+    {
+        get
+        {
+            if (shoppingListIds is null || Environment.TickCount64 >= shoppingListIdsUntil)
+            {
+                var lists = Store.Data.DecorProjects.Where(p => p.IsShoppingList).Select(p => p.Id).ToHashSet();
+                shoppingListIds = [.. Store.Data.Wishlist.Where(w => w.ItemId != 0 && w.ProjectId is { } id && lists.Contains(id)).Select(w => w.ItemId)];
+                shoppingListIdsUntil = Environment.TickCount64 + 2_000;
+            }
+
+            return shoppingListIds;
         }
     }
 

@@ -250,8 +250,14 @@ internal static class Widgets
     /// Draws in the current font, so push a bigger one for a main tab bar. Wraps onto another row when narrow.
     /// Returns true when the player picks another tab.
     /// </summary>
-    public static bool UnderlineTabs(string id, IReadOnlyList<string> labels, ref int selected, IReadOnlyList<string?>? counts = null)
+    public static bool UnderlineTabs(string id, IReadOnlyList<string> labels, ref int selected, IReadOnlyList<string?>? counts = null, IReadOnlyList<string?>? pills = null)
     {
+        // A small pill after a label, such as Shopping's BETA (Renomaly approved estatekeeper/general-shopping-list-concept.png, 2026-12-17).
+        var font = ImGui.GetFont();
+        var pillSize = ImGui.GetFontSize() * 0.6f;
+        float PillWidth(int i) => pills is not null && i < pills.Count && pills[i] is { } p
+            ? (7 * Scale) + (ImGui.CalcTextSize(p).X * 0.6f) + (10 * Scale)
+            : 0;
         var changed = false;
         var draw = ImGui.GetWindowDrawList();
         var start = ImGui.GetCursorScreenPos();
@@ -267,7 +273,7 @@ internal static class Widgets
         {
             var label = labels[i];
             var count = counts is not null && i < counts.Count ? counts[i] : null;
-            var width = ImGui.CalcTextSize(label).X + (count is null ? 0 : countGap + ImGui.CalcTextSize(count).X);
+            var width = ImGui.CalcTextSize(label).X + (count is null ? 0 : countGap + ImGui.CalcTextSize(count).X) + PillWidth(i);
             if (i > 0 && x + width > start.X + avail)
             {
                 draw.AddLine(new Vector2(start.X, y + height - 0.5f), new Vector2(start.X + avail, y + height - 0.5f), U32(Theme.Border));
@@ -302,6 +308,17 @@ internal static class Widgets
                 draw.AddText(new Vector2(x + ImGui.CalcTextSize(label).X + countGap, y + padY), U32(Theme.Faint), count);
             }
 
+            if (pills is not null && i < pills.Count && pills[i] is { } pill)
+            {
+                var textSize = ImGui.CalcTextSize(pill) * 0.6f;
+                var px = x + width - PillWidth(i) + (7 * Scale);
+                var lineH = ImGui.GetTextLineHeight();
+                var py = y + padY + ((lineH - textSize.Y - (4 * Scale)) / 2);
+                var box = new Vector2(textSize.X + (10 * Scale), textSize.Y + (4 * Scale));
+                draw.AddRectFilled(new Vector2(px, py), new Vector2(px, py) + box, U32(Theme.WithAlpha(Theme.Accent, 0.28f)), 4 * Scale);
+                draw.AddText(font, pillSize, new Vector2(px + (5 * Scale), py + (2 * Scale)), U32(Theme.Accent), pill);
+            }
+
             x += width + gap;
         }
 
@@ -313,7 +330,7 @@ internal static class Widgets
         for (var i = 0; i < labels.Count; i++)
         {
             var count = counts is not null && i < counts.Count ? counts[i] : null;
-            var width = ImGui.CalcTextSize(labels[i]).X + (count is null ? 0 : countGap + ImGui.CalcTextSize(count).X);
+            var width = ImGui.CalcTextSize(labels[i]).X + (count is null ? 0 : countGap + ImGui.CalcTextSize(count).X) + PillWidth(i);
             if (i > 0 && ux + width > start.X + avail)
             {
                 ux = start.X;

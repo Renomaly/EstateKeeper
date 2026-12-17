@@ -1,0 +1,1147 @@
+using System.Globalization;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Shopping;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// The Shopping tab (general automatic shopping, step 1; Renomaly approved
+/// estatekeeper/general-shopping-list-concept.png "Build it as shown", 2026-12-17): lists of any market board item,
+/// not tied to a house, each with its own Shopping Planner. The tab only shows while automatic shopping (beta) is on.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    private static readonly string[] ShoppingViews = ["List", "Shopping Planner"];
+    private static readonly string[] QualityNames = ["Any", "NQ only", "HQ only"];
+    private static readonly string[] ShoppingFilterNames = ["All", "To buy", "Done"];
+    private static readonly Vector4 HqGold = new(0.91f, 0.81f, 0.42f, 1f);
+    private static readonly Vector4 ShopGreen = new(0.19f, 0.60f, 0.40f, 1f);
+
+    private Guid shoppingList;
+    private bool shoppingListRestored;
+    private bool previewFromShoppingTab;
+    private string shoppingSearch = string.Empty;
+    private bool shoppingSearchOpen;
+    private bool shoppingDropHovered;
+    private int shoppingFilter;
+    private Guid? shoppingOpenRow;
+    private string newListName = string.Empty;
+    private string renameListName = string.Empty;
+    private string pastedList = string.Empty;
+    private string? pasteMessage;
+    private Guid? deleteList;
+    private Guid? editRow;
+    private int editQuantity;
+
+    /// <summary>The main tab row, with the Shopping tab and its BETA pill while automatic shopping is on.</summary>
+    private void DrawMainTabs()
+    {
+        var shopping = Features.AutomaticShopping;
+        if (!shopping && tab == (int)MainTab.Shopping)
+        {
+            tab = (int)MainTab.Decorate;
+        }
+
+        if (!shopping)
+        {
+            Widgets.UnderlineTabs("tabs", Tabs, ref tab);
+            return;
+        }
+
+        // Shopping is the last tab shown, though its number comes after the Schedule's.
+        string[] labels = [.. Tabs, "Shopping"];
+        string?[] pills = [.. Tabs.Select(_ => (string?)null), "BETA"];
+        // The Schedule isn't a tab: while it shows, no tab is underlined.
+        var shown = tab == (int)MainTab.Shopping ? Tabs.Length : tab == (int)MainTab.Schedule ? -1 : tab;
+        if (Widgets.UnderlineTabs("tabs", labels, ref shown, null, pills))
+        {
+            tab = shown == Tabs.Length ? (int)MainTab.Shopping : shown;
+        }
+    }
+
+    /// <summary>Opens a Shopping tab list, on its Shopping Planner when asked.</summary>
+    private void OpenShoppingList(Guid list, bool planner)
+    {
+        tab = (int)MainTab.Shopping;
+        shoppingList = list;
+        shoppingListRestored = true;
+        if (planner && plugin.Configuration.ShoppingListView != 1)
+        {
+            plugin.Configuration.ShoppingListView = 1;
+            plugin.SaveConfiguration();
+        }
+    }
+
+    /// <summary>Prepares the review for the Shopping tab list last open, without drawing this window.</summary>
+    private void RefreshShoppingListPreview()
+    {
+        var data = plugin.Store.Data;
+        if (!shoppingListRestored)
+        {
+            shoppingListRestored = true;
+            shoppingList = plugin.Configuration.ShoppingLastList;
+        }
+
+        if (data.DecorProjects.FirstOrDefault(p => p.Id == shoppingList && p.IsShoppingList) is { } list)
+        {
+            var items = DecorProjects.ItemsOf(data.Wishlist, list.Id, data.DecorProjects).ToList();
+            PrepareShoppingPreview(list, items, FurnishingInventory.Totals(data.Furnishings));
+        }
+    }
+
+    private void DrawShopping()
+    {
+        var data = plugin.Store.Data;
+        var config = plugin.Configuration;
+        if (!shoppingListRestored)
+        {
+            shoppingListRestored = true;
+            shoppingList = config.ShoppingLastList;
+        }
+
+        var lists = data.DecorProjects.Where(p => p.IsShoppingList).ToList();
+        if (lists.All(l => l.Id != shoppingList))
+        {
+            shoppingList = lists.FirstOrDefault()?.Id ?? Guid.Empty;
+        }
+
+        if (config.ShoppingLastList != shoppingList)
+        {
+            config.ShoppingLastList = shoppingList;
+            plugin.SaveConfiguration();
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        using (var rail = ImRaii.Child("##shopping-rail", new Vector2(270 * scale, -1), true))
+        {
+            if (rail)
+            {
+                DrawShoppingRail(lists);
+            }
+        }
+
+        ImGui.SameLine();
+        using (var main = ImRaii.Child("##shopping-main", new Vector2(-1, -1), false))
+        {
+            if (main)
+            {
+                if (lists.FirstOrDefault(l => l.Id == shoppingList) is { } list)
+                {
+                    DrawShoppingListPanel(list);
+                }
+                else
+                {
+                    Widgets.Hint("Make a list with + New list, or paste one from a crafting planner with Paste a list.");
+                }
+            }
+        }
+
+        DrawDeleteListModal();
+    }
+
+    private void DrawShoppingRail(List<DecorProject> lists)
+    {
+        var data = plugin.Store.Data;
+        Widgets.Eyebrow("Your lists");
+        (Guid Id, int Step)? move = null;
+        foreach (var list in lists)
+        {
+            var items = DecorProjects.ItemsOf(data.Wishlist, list.Id, data.DecorProjects).ToList();
+            var progress = DecorProjects.Progress(items, plugin.Plans.HaveAlone, plugin.Plans.CostAlone);
+            var count = items.Count == 1 ? "1 item" : $"{items.Count} items";
+            var subtitle = items.Count == 0 ? "empty"
+                : progress.Needed > 0 && progress.Have >= progress.Needed ? $"{count} · done"
+                : progress.GilLeft > 0 ? $"{count} · about {ShortGil(progress.GilLeft)} gil left"
+                : count;
+            var step = DrawShoppingListRow(list, subtitle);
+            if (step != 0)
+            {
+                move = (list.Id, step);
+            }
+        }
+
+        if (move is { } m && DecorProjects.Move(data.DecorProjects, m.Id, m.Step))
+        {
+            ImGui.ResetMouseDragDelta();
+            plugin.Store.Save();
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        var half = (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X) / 2;
+        if (Widgets.PrimaryButton("+ New list", new Vector2(half, 0)))
+        {
+            newListName = string.Empty;
+            ImGui.OpenPopup("##new-list-popup");
+        }
+
+        using (var popup = ImRaii.Popup("##new-list-popup"))
+        {
+            if (popup)
+            {
+                ImGui.TextColored(Theme.Muted, "Name the list");
+                if (ImGui.IsWindowAppearing())
+                {
+                    ImGui.SetKeyboardFocusHere();
+                }
+
+                ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
+                var enter = ImGui.InputTextWithHint("##new-list", "Crafting mats", ref newListName, 60, ImGuiInputTextFlags.EnterReturnsTrue);
+                ImGui.SameLine();
+                using (ImRaii.Disabled(newListName.Trim().Length == 0))
+                {
+                    enter |= Widgets.PrimaryButton("Create");
+                }
+
+                if (enter && newListName.Trim().Length > 0)
+                {
+                    NewShoppingList(newListName.Trim());
+                    newListName = string.Empty;
+                    ImGui.CloseCurrentPopup();
+                }
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Paste a list", new Vector2(half, 0)))
+        {
+            pastedList = string.Empty;
+            ImGui.OpenPopup("##paste-list-popup");
+        }
+
+        using (var popup = ImRaii.Popup("##paste-list-popup"))
+        {
+            if (popup)
+            {
+                var into = data.DecorProjects.FirstOrDefault(p => p.Id == shoppingList && p.IsShoppingList);
+                ImGui.TextColored(Theme.Muted, into is null ? "Paste one item per line. They go into a new list." : $"Paste one item per line. They go into {into.Name}.");
+                if (ImGui.IsWindowAppearing())
+                {
+                    ImGui.SetKeyboardFocusHere();
+                }
+
+                ImGui.InputTextMultiline("##paste-list", ref pastedList, 20_000, new Vector2(360, 180) * ImGuiHelpers.GlobalScale);
+                using (ImRaii.Disabled(pastedList.Trim().Length == 0))
+                {
+                    if (Widgets.PrimaryButton("Add to list"))
+                    {
+                        PasteIntoList(into);
+                        ImGui.CloseCurrentPopup();
+                    }
+                }
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        ImGui.PushTextWrapPos();
+        ImGui.TextColored(Theme.Muted, "Paste lines like \"3x Hi-Cordial\" from a crafting planner. Names EstateKeeper doesn't know are listed so you can fix them.");
+        if (pasteMessage is { } message)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            ImGui.TextColored(Theme.Caution, message);
+        }
+
+        ImGui.PopTextWrapPos();
+    }
+
+    /// <summary>One list in the rail: its name, and its items and gil left. Returns -1 or +1 while dragged past a neighbour.</summary>
+    private int DrawShoppingListRow(DecorProject list, string subtitle)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var min = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var line = ImGui.GetTextLineHeight();
+        var pad = new Vector2(12, 8) * scale;
+        var height = (pad.Y * 2) + (line * 2) + (2 * scale);
+        var max = min + new Vector2(width, height);
+        var selected = shoppingList == list.Id;
+        if (ImGui.InvisibleButton($"##shopping-list-{list.Id}", new Vector2(width, height)))
+        {
+            shoppingList = list.Id;
+            shoppingOpenRow = null;
+            pasteMessage = null;
+        }
+
+        ImGui.OpenPopupOnItemClick($"##shopping-list-context-{list.Id}", ImGuiPopupFlags.MouseButtonRight);
+        var hovered = ImGui.IsItemHovered();
+        var step = 0;
+        if (ImGui.IsItemActive() && !hovered)
+        {
+            var dy = ImGui.GetMouseDragDelta(ImGuiMouseButton.Left).Y;
+            step = dy < 0 ? -1 : dy > 0 ? 1 : 0;
+        }
+
+        var draw = ImGui.GetWindowDrawList();
+        if (selected || hovered)
+        {
+            draw.AddRectFilled(min, max, ImGui.GetColorU32(selected ? Theme.WithAlpha(Theme.Accent, 0.16f) : Theme.Surface2), 7 * scale);
+        }
+
+        if (selected)
+        {
+            draw.AddRectFilled(min, new Vector2(min.X + (3 * scale), max.Y), ImGui.GetColorU32(Theme.Accent), 2 * scale);
+        }
+
+        var left = min.X + pad.X;
+        draw.PushClipRect(min, max, true);
+        var text = ImGui.GetColorU32(Theme.Text);
+        draw.AddText(new Vector2(left, min.Y + pad.Y), text, list.Name);
+        draw.AddText(new Vector2(left + (0.7f * scale), min.Y + pad.Y), text, list.Name);
+        draw.AddText(new Vector2(left, min.Y + pad.Y + line + (2 * scale)), ImGui.GetColorU32(Theme.Muted), subtitle);
+        draw.PopClipRect();
+        ImGui.SetCursorScreenPos(new Vector2(min.X, max.Y));
+        ImGuiHelpers.ScaledDummy(2f);
+
+        using (var popup = ImRaii.Popup($"##shopping-list-context-{list.Id}"))
+        {
+            if (popup)
+            {
+                DrawListMenuItems(list);
+            }
+        }
+
+        return step;
+    }
+
+    private void DrawListMenuItems(DecorProject list)
+    {
+        if (ImGui.IsWindowAppearing())
+        {
+            renameListName = list.Name;
+        }
+
+        ImGui.TextColored(Theme.Muted, "Rename");
+        ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
+        if (ImGui.InputText("##rename-list", ref renameListName, 60, ImGuiInputTextFlags.EnterReturnsTrue) && renameListName.Trim().Length > 0)
+        {
+            list.Name = renameListName.Trim();
+            plugin.Store.Save();
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.Separator();
+        if (ImGui.Selectable("Delete list"))
+        {
+            deleteList = list.Id;
+        }
+    }
+
+    private void DrawDeleteListModal()
+    {
+        var data = plugin.Store.Data;
+        if (deleteList is { } pending && !ImGui.IsPopupOpen("Delete list?##delete-list"))
+        {
+            ImGui.OpenPopup("Delete list?##delete-list");
+        }
+
+        var open = true;
+        using var modal = ImRaii.PopupModal("Delete list?##delete-list", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings);
+        if (!modal)
+        {
+            if (!open)
+            {
+                deleteList = null;
+            }
+
+            return;
+        }
+
+        var list = data.DecorProjects.FirstOrDefault(p => p.Id == deleteList);
+        if (list is null)
+        {
+            deleteList = null;
+            ImGui.CloseCurrentPopup();
+            return;
+        }
+
+        var count = data.Wishlist.Count(w => w.ProjectId == list.Id);
+        ImGui.TextColored(Theme.Text, $"Delete \"{list.Name}\" and its {(count == 1 ? "1 item" : $"{count} items")}?");
+        ImGui.TextColored(Theme.Muted, "This can't be undone.");
+        ImGuiHelpers.ScaledDummy(4f);
+        if (ImGui.Button("Delete"))
+        {
+            DecorProjects.Delete(data.DecorProjects, data.Wishlist, list, keepItems: false);
+            plugin.Store.Save();
+            plugin.Planner.Invalidate();
+            plugin.Plans.Invalidate();
+            deleteList = null;
+            ImGui.CloseCurrentPopup();
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            deleteList = null;
+            ImGui.CloseCurrentPopup();
+        }
+    }
+
+    private DecorProject NewShoppingList(string name)
+    {
+        var data = plugin.Store.Data;
+        var list = new DecorProject { Name = name, Kind = ListKind.Shopping, CreatedAt = DateTimeOffset.UtcNow };
+        data.DecorProjects.Insert(0, list);
+        shoppingList = list.Id;
+        shoppingOpenRow = null;
+        plugin.Store.Save();
+        return list;
+    }
+
+    /// <summary>Adds the pasted lines to the open list (or a new one), and lists the names that matched no market board item.</summary>
+    private void PasteIntoList(DecorProject? into)
+    {
+        var lines = ShoppingLists.Parse(pastedList);
+        if (lines.Count == 0)
+        {
+            pasteMessage = "Nothing to add: paste one item per line, such as \"3x Hi-Cordial\".";
+            return;
+        }
+
+        into ??= NewShoppingList("Pasted list");
+        var unknown = new List<string>();
+        var added = 0;
+        foreach (var line in lines)
+        {
+            if (plugin.Market.FindByName(line.Name) is not { } item)
+            {
+                unknown.Add(line.Name);
+                continue;
+            }
+
+            var quality = line.Hq ? ItemQuality.HqOnly : ItemQuality.Any;
+            AddToList(into, item, line.Quantity, ItemQualities.For(quality, item.CanBeHq));
+            added++;
+        }
+
+        pastedList = string.Empty;
+        pasteMessage = unknown.Count == 0 ? null
+            : $"Added {added} of {lines.Count}. Not found on the market board: {string.Join(", ", unknown.Take(12))}{(unknown.Count > 12 ? $" and {unknown.Count - 12} more" : string.Empty)}.";
+    }
+
+    private void AddToList(DecorProject list, MarketCatalog.MarketItem item, int quantity, ItemQuality quality)
+    {
+        var line = ShoppingLists.Add(plugin.Store.Data.Wishlist, list.Id, item.ItemId, item.Name, quantity, quality);
+        if (item.Unique)
+        {
+            // A character can only hold one.
+            line.Quantity = 1;
+        }
+
+        plugin.Store.Save();
+        plugin.Plans.Invalidate();
+        plugin.Planner.Invalidate();
+    }
+
+    private void DrawShoppingListPanel(DecorProject list)
+    {
+        var data = plugin.Store.Data;
+        var scale = ImGuiHelpers.GlobalScale;
+        var items = DecorProjects.ItemsOf(data.Wishlist, list.Id, data.DecorProjects).ToList();
+        previewFromShoppingTab = true;
+        var (view, name) = PrepareShoppingPreview(list, items, FurnishingInventory.Totals(data.Furnishings));
+        var toBuy = items.Sum(i => plugin.Plans.Left(i));
+
+        // The name row: name, "Your list · last run 2 days ago", then the view's main action and the list's menu.
+        var rowStart = ImGui.GetCursorScreenPos();
+        var right = rowStart.X + ImGui.GetContentRegionAvail().X;
+        using (plugin.Fonts.Stat.Push())
+        {
+            ImGui.TextColored(Theme.Text, list.Name);
+        }
+
+        ImGui.SameLine(0, 12 * scale);
+        var lastRun = data.ShoppingHistory.Where(r => r.ProjectId == list.Id).Select(r => (DateTimeOffset?)r.Ended).Max();
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
+        ImGui.TextColored(Theme.Muted, lastRun is { } at ? $"Your list · last run {Ago(DateTimeOffset.UtcNow - at)}" : "Your list");
+        var rowEnd = new Vector2(rowStart.X, Math.Max(ImGui.GetItemRectMax().Y, rowStart.Y + ImGui.GetFrameHeight()));
+
+        var menuWidth = ImGui.CalcTextSize("•••").X + (ImGui.GetStyle().FramePadding.X * 2) + (6 * scale);
+        ImGui.SetCursorScreenPos(new Vector2(right - menuWidth, rowStart.Y));
+        if (ImGui.Button("•••##list-menu", new Vector2(menuWidth, 0)))
+        {
+            ImGui.OpenPopup("##list-menu-popup");
+        }
+
+        using (var popup = ImRaii.Popup("##list-menu-popup"))
+        {
+            if (popup)
+            {
+                DrawListMenuItems(list);
+            }
+        }
+
+        var actionRight = right - menuWidth - (8 * scale);
+        if (items.Count > 0)
+        {
+            if (plugin.Configuration.ShoppingListView == 1)
+            {
+                DrawReviewRunButton(view, actionRight, rowStart.Y);
+            }
+            else
+            {
+                DrawPlanListButton(toBuy, actionRight, rowStart.Y);
+            }
+        }
+
+        ImGui.SetCursorScreenPos(rowEnd);
+        ImGuiHelpers.ScaledDummy(4f);
+        var shown = DrawProjectViews(null, shoppingTab: true);
+
+        using var body = ImRaii.Child("##list-body", new Vector2(-1, -1), false);
+        if (!body)
+        {
+            return;
+        }
+
+        if (shown == 1)
+        {
+            if (items.Count == 0)
+            {
+                Widgets.Hint("Add items to this list first.");
+                return;
+            }
+
+            DrawShoppingPlanner(list, view, name);
+            return;
+        }
+
+        DrawListStats(items, toBuy, view);
+        ImGuiHelpers.ScaledDummy(4f);
+        DrawListSearch(list);
+        ImGuiHelpers.ScaledDummy(4f);
+        if (items.Count == 0)
+        {
+            Widgets.Hint("Search for an item above to add it, or use Paste a list.");
+            return;
+        }
+
+        DrawListChips(items);
+        DrawListTable(list, items, view);
+        ImGuiHelpers.ScaledDummy(6f);
+        ImGui.PushTextWrapPos();
+        ImGui.TextColored(Theme.Muted, "Prices include the 5% market tax. Shop in, Pay up to and Keep come from Settings > Decorate and can be changed per run in the Shopping Planner.");
+        ImGui.PopTextWrapPos();
+    }
+
+    // "467k", "1.24M": the mock-up's short gil figures.
+    private static string ShortGil(long gil) => gil >= 1_000_000 ? Gil.Short(gil)
+        : gil >= 10_000 ? $"{Math.Round(gil / 1000d).ToString(CultureInfo.InvariantCulture)}k"
+        : gil.ToString("N0", CultureInfo.InvariantCulture);
+
+    private void DrawPlanListButton(int toBuy, float right, float y)
+    {
+        var label = $"Plan shopping for {toBuy.ToString("N0", CultureInfo.InvariantCulture)} pieces ›";
+        var width = ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + (8 * ImGuiHelpers.GlobalScale);
+        ImGui.SetCursorScreenPos(new Vector2(right - width, y));
+        ImGui.PushStyleColor(ImGuiCol.Button, ShopGreen);
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ShopGreen * new Vector4(1.12f, 1.12f, 1.12f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, ShopGreen * new Vector4(0.92f, 0.92f, 0.92f, 1f));
+        ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 1f, 1f, 1f));
+        if (ImGui.Button($"{label}##plan-list", new Vector2(width, 0)))
+        {
+            plugin.Configuration.ShoppingListView = 1;
+            plugin.SaveConfiguration();
+        }
+
+        ImGui.PopStyleColor(4);
+    }
+
+    /// <summary>"1,511 pieces to buy · 6 items", "About 467k gil with tax", "4 bag slots", "Prices 3 minutes ago · live".</summary>
+    private void DrawListStats(List<WishlistItem> items, int toBuy, ShoppingPlanner.View view)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var buying = items.Count(i => plugin.Plans.Left(i) > 0);
+        var gil = items.Sum(i => plugin.Plans.Cost(i));
+        var slots = InventoryCapacity.SlotsNeeded(items
+            .Where(i => !InventoryCapacity.IsCrystal(i.ItemId))
+            .Select(i => (plugin.Plans.Left(i), plugin.Market.Find(i.ItemId)?.StackSize ?? 1, 0)));
+
+        // Big figures in the stat font with plain words beside them, all sitting on one baseline.
+        var top = ImGui.GetCursorPosY();
+        float statHeight;
+        using (plugin.Fonts.Stat.Push())
+        {
+            statHeight = ImGui.GetTextLineHeight();
+        }
+
+        var textY = top + ((statHeight - ImGui.GetTextLineHeight()) * 0.75f);
+        var first = true;
+
+        void Words(string text, Vector4 colour)
+        {
+            if (!first)
+            {
+                ImGui.SameLine(0, 5 * scale);
+            }
+
+            first = false;
+            ImGui.SetCursorPosY(textY);
+            ImGui.TextColored(colour, text);
+        }
+
+        void Number(string text)
+        {
+            if (!first)
+            {
+                ImGui.SameLine(0, 5 * scale);
+            }
+
+            first = false;
+            ImGui.SetCursorPosY(top);
+            using (plugin.Fonts.Stat.Push())
+            {
+                ImGui.TextColored(Theme.Text, text);
+            }
+        }
+
+        void Gap()
+        {
+            ImGui.SameLine(0, 24 * scale);
+            first = true;
+        }
+
+        Number(toBuy.ToString("N0", CultureInfo.InvariantCulture));
+        Words($"pieces to buy · {buying} item{(buying == 1 ? string.Empty : "s")}", Theme.Text);
+        Gap();
+        Words("About", Theme.Text);
+        Number(ShortGil(gil));
+        Words("gil with tax", Theme.Text);
+        Gap();
+        Number(slots.ToString(CultureInfo.InvariantCulture));
+        Words(slots == 1 ? "bag slot" : "bag slots", Theme.Text);
+        Gap();
+        Words(PricesText(view).Replace("Prices updated ", "Prices ", StringComparison.Ordinal), Theme.Muted);
+        ImGui.SetCursorPosY(top + statHeight + (2 * scale));
+    }
+
+    /// <summary>The search box and its dropdown of market board items; picking one adds it to the list.</summary>
+    private void DrawListSearch(DecorProject list)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var addWidth = ImGui.CalcTextSize("Add").X + (ImGui.GetStyle().FramePadding.X * 2) + (8 * scale);
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - addWidth - ImGui.GetStyle().ItemSpacing.X);
+        var enter = ImGui.InputTextWithHint("##list-search", "Add any item from the market board…", ref shoppingSearch, 80, ImGuiInputTextFlags.EnterReturnsTrue);
+        var active = ImGui.IsItemActive();
+        var below = new Vector2(ImGui.GetItemRectMin().X, ImGui.GetItemRectMax().Y + (4 * scale));
+        var boxWidth = ImGui.GetItemRectSize().X;
+        ImGui.SameLine();
+        var results = shoppingSearch.Trim().Length >= 2 ? plugin.Market.Search(shoppingSearch) : [];
+        using (ImRaii.Disabled(results.Count == 0))
+        {
+            enter |= ImGui.Button("Add", new Vector2(addWidth, 0));
+        }
+
+        if (enter && results.Count > 0)
+        {
+            AddToList(list, results[0], 1, ItemQuality.Any);
+            shoppingSearch = string.Empty;
+            shoppingSearchOpen = false;
+            return;
+        }
+
+        if (active)
+        {
+            shoppingSearchOpen = true;
+        }
+        else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left) && !shoppingDropHovered)
+        {
+            shoppingSearchOpen = false;
+        }
+
+        if (!shoppingSearchOpen || shoppingSearch.Trim().Length < 2)
+        {
+            shoppingDropHovered = false;
+            return;
+        }
+
+        // The dropdown floats over the list below, as its own window.
+        var width = Math.Min(boxWidth, 640 * scale);
+        ImGui.SetNextWindowPos(below);
+        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, 420 * scale));
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Theme.Surface2);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 8 * scale);
+        var flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoDocking;
+        if (ImGui.Begin("##list-search-drop", flags))
+        {
+            ImGuiP.BringWindowToDisplayFront(ImGuiP.GetCurrentWindow());
+            shoppingDropHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
+            if (results.Count == 0)
+            {
+                ImGui.TextColored(Theme.Muted, "No market board item matches.");
+            }
+
+            var book = plugin.Prices.Book;
+            foreach (var item in results.Take(12))
+            {
+                var start = ImGui.GetCursorScreenPos();
+                var clicked = ImGui.Selectable($"##drop-{item.ItemId}", false, ImGuiSelectableFlags.None, new Vector2(width - (16 * scale), ImGui.GetFrameHeight()));
+                var end = ImGui.GetCursorScreenPos();
+                ImGui.SetCursorScreenPos(start);
+                DrawItemIcon(item.Icon);
+                ImGui.SameLine();
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Text, item.Name);
+                var from = book.Aggregated(item.ItemId)?.Cheapest?.Price;
+                var note = from is { } price ? $"{item.Category} · from {price.ToString("N0", CultureInfo.InvariantCulture)} gil" : item.Category;
+                Widgets.SameLineRight(ImGui.CalcTextSize(note).X + (8 * scale));
+                ImGui.TextColored(Theme.Muted, note);
+                ImGui.SetCursorScreenPos(end);
+                if (clicked)
+                {
+                    AddToList(list, item, 1, ItemQuality.Any);
+                    shoppingSearch = string.Empty;
+                    shoppingSearchOpen = false;
+                }
+            }
+
+            ImGui.Separator();
+            ImGui.PushTextWrapPos(width - (12 * scale));
+            ImGui.TextColored(Theme.Muted, "Only items sold on the market board can be added for now. Items only merchants sell come in step 2.");
+            ImGui.PopTextWrapPos();
+        }
+
+        ImGui.End();
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor();
+    }
+
+    private void DrawListChips(List<WishlistItem> items)
+    {
+        var done = items.Count(i => plugin.Plans.Left(i) == 0);
+        int[] counts = [items.Count, items.Count - done, done];
+        ImGui.Dummy(Vector2.Zero);
+        for (var i = 0; i < ShoppingFilterNames.Length; i++)
+        {
+            if (i == 0)
+            {
+                // FilterChip starts on the line before it; pull the first chip back to the row's start.
+                ImGui.SameLine(0, 0);
+            }
+
+            if (FilterChip($"##list-filter-{i}", ShoppingFilterNames[i], counts[i], shoppingFilter == i))
+            {
+                shoppingFilter = i;
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+    }
+
+    private const ImGuiTableFlags ListTableFlags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.PadOuterX;
+
+    private void DrawListTable(DecorProject list, List<WishlistItem> items, ShoppingPlanner.View view)
+    {
+        var region = view.Region.Length > 0 ? view.Region.Replace('-', ' ') : null;
+        var shown = items.Where(i => shoppingFilter switch
+        {
+            1 => plugin.Plans.Left(i) > 0,
+            2 => plugin.Plans.Left(i) == 0,
+            _ => true,
+        }).ToList();
+
+        WishlistItem? remove = null;
+        var header = true;
+        var open = BeginListTable(header, region);
+        foreach (var item in shown)
+        {
+            if (!open)
+            {
+                break;
+            }
+
+            if (DrawListRow(item, view.Home, view.Region) is { } gone)
+            {
+                remove = gone;
+            }
+
+            if (shoppingOpenRow == item.Id)
+            {
+                // The details span the whole width: the table pauses under the row and carries on after them
+                // (tables with one id share their columns).
+                ImGui.EndTable();
+                DrawListRowDetails(list, item, view);
+                open = BeginListTable(false, region);
+            }
+        }
+
+        if (open)
+        {
+            ImGui.EndTable();
+        }
+
+        DrawEditQuantityPopup(items);
+        if (remove is not null)
+        {
+            plugin.Store.Data.Wishlist.Remove(remove);
+            plugin.Store.Save();
+            plugin.Plans.Invalidate();
+            plugin.Planner.Invalidate();
+        }
+    }
+
+    private static bool BeginListTable(bool header, string? region)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        if (!ImGui.BeginTable("##list-items", 8, ListTableFlags))
+        {
+            return false;
+        }
+
+        ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 3.2f);
+        ImGui.TableSetupColumn("Quality", ImGuiTableColumnFlags.WidthFixed, 90 * scale);
+        ImGui.TableSetupColumn("Want", ImGuiTableColumnFlags.WidthFixed, 60 * scale);
+        ImGui.TableSetupColumn("Have", ImGuiTableColumnFlags.WidthFixed, 60 * scale);
+        ImGui.TableSetupColumn("To buy", ImGuiTableColumnFlags.WidthFixed, 64 * scale);
+        ImGui.TableSetupColumn(region is null ? "Cheapest" : $"Cheapest in {region}", ImGuiTableColumnFlags.WidthStretch, 2.1f);
+        ImGui.TableSetupColumn("Cost to finish", ImGuiTableColumnFlags.WidthFixed, 110 * scale);
+        ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthFixed, 34 * scale);
+        if (header)
+        {
+            ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
+            string[] names = ["Item", "Quality", "Want", "Have", "To buy", region is null ? "Cheapest" : $"Cheapest in {region}", "Cost to finish", string.Empty];
+            for (var c = 0; c < names.Length; c++)
+            {
+                ImGui.TableSetColumnIndex(c);
+                if (c is 2 or 3 or 4 or 6)
+                {
+                    RightAligned(names[c], Theme.Muted);
+                }
+                else
+                {
+                    ImGui.TextColored(Theme.Muted, names[c]);
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static void RightAligned(string text, Vector4 colour)
+    {
+        var width = ImGui.CalcTextSize(text).X;
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - width));
+        ImGui.TextColored(colour, text);
+    }
+
+    /// <summary>One item's row. Returns the item when its menu removed it.</summary>
+    private WishlistItem? DrawListRow(WishlistItem item, string home, string region)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var market = plugin.Market.Find(item.ItemId);
+        var left = plugin.Plans.Left(item);
+        WishlistItem? removed = null;
+        ImGui.TableNextRow(ImGuiTableRowFlags.None, ImGui.GetFrameHeight() + (8 * scale));
+
+        // Item: the whole row opens its details.
+        ImGui.TableSetColumnIndex(0);
+        var rowTop = ImGui.GetCursorPosY();
+        ImGui.SetCursorPosY(rowTop + (4 * scale));
+        if (ImGui.Selectable($"##list-row-{item.Id}", shoppingOpenRow == item.Id, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowItemOverlap, new Vector2(0, ImGui.GetFrameHeight())))
+        {
+            shoppingOpenRow = shoppingOpenRow == item.Id ? null : item.Id;
+        }
+
+        ImGui.SameLine(0, 0);
+        DrawItemIcon(market?.Icon ?? ItemSources.Icon(item.ItemId));
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Text, market?.Name ?? ItemSources.Name(item.ItemId));
+        if (InventoryCapacity.IsCrystal(item.ItemId))
+        {
+            ImGui.SameLine();
+            Widgets.Pill("crystal bag", Theme.Muted);
+        }
+        else if (plugin.Sources.GilPrice(item.ItemId) is not null)
+        {
+            ImGui.SameLine();
+            Widgets.Pill("merchants in step 2", Theme.Caution);
+        }
+
+        // Quality.
+        ImGui.TableSetColumnIndex(1);
+        ImGui.SetCursorPosY(rowTop + (4 * scale));
+        var canBeHq = market?.CanBeHq ?? false;
+        var quality = ItemQualities.For(item.Quality, canBeHq);
+        var index = (int)quality;
+        ImGui.SetNextItemWidth(-1);
+        ImGui.PushStyleColor(ImGuiCol.Text, quality == ItemQuality.HqOnly ? HqGold : Theme.Text);
+        using (ImRaii.Disabled(!canBeHq))
+        {
+            using var combo = ImRaii.Combo($"##quality-{item.Id}", QualityNames[index], ImGuiComboFlags.HeightSmall);
+            if (combo)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Theme.Text);
+                for (var q = 0; q < QualityNames.Length; q++)
+                {
+                    if (ImGui.Selectable(QualityNames[q], q == index) && q != index)
+                    {
+                        item.Quality = (ItemQuality)q;
+                        plugin.Store.Save();
+                        plugin.Plans.Invalidate();
+                        plugin.Planner.Invalidate();
+                        if (region.Length > 0)
+                        {
+                            plugin.Prices.SaveRegionPrice(item.ItemId, region);
+                        }
+                    }
+                }
+
+                ImGui.PopStyleColor();
+            }
+        }
+
+        ImGui.PopStyleColor();
+
+        // Want, Have, To buy.
+        string N(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
+        ImGui.TableSetColumnIndex(2);
+        ImGui.SetCursorPosY(rowTop + (4 * scale));
+        ImGui.AlignTextToFramePadding();
+        RightAligned(N(item.Quantity), Theme.Text);
+        ImGui.TableSetColumnIndex(3);
+        ImGui.SetCursorPosY(rowTop + (4 * scale));
+        ImGui.AlignTextToFramePadding();
+        RightAligned(N(plugin.Plans.Have(item)), Theme.Text);
+        ImGui.TableSetColumnIndex(4);
+        ImGui.SetCursorPosY(rowTop + (4 * scale));
+        ImGui.AlignTextToFramePadding();
+        RightAligned(N(left), Theme.Text);
+
+        // Cheapest, with tax.
+        ImGui.TableSetColumnIndex(5);
+        ImGui.SetCursorPosY(rowTop + (4 * scale));
+        ImGui.AlignTextToFramePadding();
+        if (left == 0)
+        {
+            Widgets.Pill("Done", Theme.Good);
+        }
+        else if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world)
+        {
+            ImGui.TextColored(Theme.Text, $"{N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))} · {world}");
+            if (world.Equals(home, StringComparison.OrdinalIgnoreCase))
+            {
+                ImGui.SameLine(0, 5 * scale);
+                ImGui.TextColored(Theme.Muted, "home");
+            }
+        }
+        else
+        {
+            ImGui.TextColored(Theme.Muted, plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet");
+        }
+
+        // Cost to finish.
+        ImGui.TableSetColumnIndex(6);
+        ImGui.SetCursorPosY(rowTop + (4 * scale));
+        ImGui.AlignTextToFramePadding();
+        var cost = plugin.Plans.CostToFinish(item);
+        RightAligned(left == 0 ? "0" : cost is { } c ? c.ToString("N0", CultureInfo.InvariantCulture) : "–", left == 0 || cost is null ? Theme.Muted : Theme.Text);
+
+        // Menu.
+        ImGui.TableSetColumnIndex(7);
+        ImGui.SetCursorPosY(rowTop + (4 * scale));
+        ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
+        if (ImGui.Button($"•••##row-menu-{item.Id}"))
+        {
+            ImGui.OpenPopup($"##row-menu-popup-{item.Id}");
+        }
+
+        ImGui.PopStyleColor();
+        using (var popup = ImRaii.Popup($"##row-menu-popup-{item.Id}"))
+        {
+            if (popup)
+            {
+                if (ImGui.Selectable("Edit how many"))
+                {
+                    editRow = item.Id;
+                    editQuantity = item.Quantity;
+                }
+
+                if (ImGui.Selectable("Remove"))
+                {
+                    removed = item;
+                }
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>Under an opened row: where the player's pieces are, how buying it works, and the line's actions.</summary>
+    private void DrawListRowDetails(DecorProject list, WishlistItem item, ShoppingPlanner.View view)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var market = plugin.Market.Find(item.ItemId);
+        var quality = ItemQualities.For(item.Quality, market?.CanBeHq ?? false);
+        var suffix = quality switch { ItemQuality.HqOnly => " HQ", ItemQuality.NqOnly => " NQ", _ => string.Empty };
+        var line = plugin.Plans.Line(item);
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var draw = ImGui.GetWindowDrawList();
+        draw.ChannelsSplit(2);
+        draw.ChannelsSetCurrent(1);
+        var pad = new Vector2(18, 12) * scale;
+        ImGui.SetCursorScreenPos(start + pad);
+        var column = (width - (pad.X * 2)) / 3;
+        var rowWidth = column - (40 * scale);
+
+        void Row(string label, string value, Vector4? colour = null)
+        {
+            var x = ImGui.GetCursorPosX();
+            ImGui.TextColored(colour ?? Theme.Text, label);
+            ImGui.SameLine(x + rowWidth - ImGui.CalcTextSize(value).X);
+            ImGui.TextColored(colour ?? Theme.Text, value);
+        }
+
+        // Where yours are.
+        var top = ImGui.GetCursorPosY();
+        var x0 = ImGui.GetCursorPosX();
+        ImGui.BeginGroup();
+        Widgets.Eyebrow("Where yours are");
+        var places = line.Availability.Places
+            .Where(p => p.State is OwnershipState.AvailableNow or OwnershipState.NeedsRetrieval or OwnershipState.OtherCharacter)
+            .GroupBy(p => p.State)
+            .ToList();
+        if (places.Count == 0)
+        {
+            Row("None yet", string.Empty, Theme.Muted);
+        }
+
+        foreach (var group in places)
+        {
+            var count = group.Sum(p => p.Location.Count);
+            var label = group.Key switch
+            {
+                OwnershipState.NeedsRetrieval => $"Retainers (last seen {Ago(DateTimeOffset.UtcNow - group.Max(p => p.Location.Stock.SeenAt))})",
+                OwnershipState.OtherCharacter => "Other characters",
+                _ => "Bags",
+            };
+            Row(label, $"{count.ToString("N0", CultureInfo.InvariantCulture)}{suffix}");
+        }
+
+        if (quality != ItemQuality.Any)
+        {
+            // The other quality, which this line doesn't count.
+            var me = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
+            var other = plugin.Store.Data.Furnishings
+                .Where(s => s.CharacterId == me && s.Place is StockPlace.Bags or StockPlace.Retainer)
+                .Sum(s => HeldQuality.Of(s, item.ItemId) is var (nq, hq) ? (quality == ItemQuality.HqOnly ? nq : hq) : 0);
+            if (other > 0)
+            {
+                Row(quality == ItemQuality.HqOnly ? "NQ, not counted because you want HQ" : "HQ, not counted because you want NQ", other.ToString("N0", CultureInfo.InvariantCulture), Theme.Muted);
+            }
+        }
+
+        ImGui.EndGroup();
+        var bottom = ImGui.GetCursorPosY();
+
+        // Buying.
+        ImGui.SetCursorPos(new Vector2(x0 + column, top));
+        ImGui.BeginGroup();
+        Widgets.Eyebrow("Buying");
+        var listings = view.Region.Length > 0 && plugin.Prices.Book.Market(item.ItemId, view.Region) is { } book
+            ? book.Listings.Where(l => quality.Accepts(l.Hq)).ToList()
+            : [];
+        Row("Stacks for sale", listings.Count == 0 ? "no listings yet" : $"{listings.Min(l => l.Quantity)} to {listings.Max(l => l.Quantity)}");
+        var stack = market?.StackSize ?? 1;
+        if (InventoryCapacity.IsCrystal(item.ItemId))
+        {
+            Row("Bag slots", "none (crystal bag)");
+        }
+        else
+        {
+            var slots = InventoryCapacity.SlotsNeeded([(plugin.Plans.Left(item), stack, 0)]);
+            Row("Bag slots", $"{slots} (stacks to {stack.ToString("N0", CultureInfo.InvariantCulture)})");
+        }
+
+        var excess = plugin.Planner.For(list).MaxExcess;
+        Row("Extra pieces allowed", excess == 0 ? "none" : $"up to {excess}");
+        ImGui.EndGroup();
+        bottom = Math.Max(bottom, ImGui.GetCursorPosY());
+
+        // Change.
+        ImGui.SetCursorPos(new Vector2(x0 + (column * 2), top));
+        ImGui.BeginGroup();
+        Widgets.Eyebrow("Change");
+        if (ImGui.Button($"Edit how many##details-edit-{item.Id}"))
+        {
+            editRow = item.Id;
+            editQuantity = item.Quantity;
+        }
+
+        ImGui.SameLine(0, 40 * scale);
+        if (ImGui.Button($"Remove##details-remove-{item.Id}"))
+        {
+            plugin.Store.Data.Wishlist.Remove(item);
+            shoppingOpenRow = null;
+            plugin.Store.Save();
+            plugin.Plans.Invalidate();
+            plugin.Planner.Invalidate();
+        }
+
+        ImGui.EndGroup();
+        bottom = Math.Max(bottom, ImGui.GetCursorPosY());
+        ImGui.SetCursorPosY(bottom);
+        var end = new Vector2(start.X + width, ImGui.GetCursorScreenPos().Y + (pad.Y * 0.5f));
+        draw.ChannelsSetCurrent(0);
+        draw.AddRectFilled(start, end, ImGui.GetColorU32(Theme.Surface2));
+        draw.ChannelsMerge();
+        ImGui.SetCursorScreenPos(new Vector2(start.X, end.Y));
+        ImGui.Dummy(new Vector2(width, 1));
+    }
+
+    private void DrawEditQuantityPopup(List<WishlistItem> items)
+    {
+        if (editRow is not { } id)
+        {
+            return;
+        }
+
+        if (!ImGui.IsPopupOpen("##edit-quantity"))
+        {
+            ImGui.OpenPopup("##edit-quantity");
+        }
+
+        using var popup = ImRaii.Popup("##edit-quantity");
+        if (!popup)
+        {
+            editRow = null;
+            return;
+        }
+
+        var item = items.FirstOrDefault(i => i.Id == id);
+        if (item is null)
+        {
+            editRow = null;
+            ImGui.CloseCurrentPopup();
+            return;
+        }
+
+        ImGui.TextColored(Theme.Muted, $"How many {ItemSources.Name(item.ItemId)} do you want?");
+        if (ImGui.IsWindowAppearing())
+        {
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
+        var enter = ImGui.InputInt("##edit-quantity-value", ref editQuantity, 0, 0, default, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.SameLine();
+        enter |= Widgets.PrimaryButton("Save");
+        if (enter)
+        {
+            var max = plugin.Market.Find(item.ItemId)?.Unique == true ? 1 : ShoppingLists.MaxQuantity;
+            item.Quantity = Math.Clamp(editQuantity, 1, max);
+            plugin.Store.Save();
+            plugin.Plans.Invalidate();
+            plugin.Planner.Invalidate();
+            editRow = null;
+            ImGui.CloseCurrentPopup();
+        }
+    }
+}

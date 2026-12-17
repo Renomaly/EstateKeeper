@@ -134,6 +134,9 @@ public sealed class AcquisitionOptions
 
     /// <summary>Gets or sets per-item choices.</summary>
     public Dictionary<uint, ItemOverride> Overrides { get; set; } = [];
+
+    /// <summary>Gets or sets which quality's listings count (shopping list lines; Decorate uses Any, as before).</summary>
+    public EstateKeeper.Core.Shopping.ItemQuality Quality { get; set; }
 }
 
 /// <summary>A whole project's plan: the one place totals come from (Cost to finish, the shopping card, gil left).</summary>
@@ -232,7 +235,7 @@ public static class Acquisition
         if (source.Marketable && Allowed(SourceKind.Market))
         {
             var worlds = WorldsFor(prices.Market(itemId, options.Scope), options, choice);
-            market = prices.QuoteListings(itemId, left, options.Scope, now, options.MaxExcess, worlds);
+            market = prices.QuoteListings(itemId, left, options.Scope, now, options.MaxExcess, worlds, options.Quality);
         }
 
         var merchantUnit = Allowed(SourceKind.Merchant) ? source.MerchantPrice : null;

@@ -17,10 +17,14 @@ internal sealed unsafe class FurnishingWatcher
     // Craft materials of wishlist items, remembered alongside furnishings (plan: material snapshots).
     private HashSet<uint> materials = [];
 
+    // Items on Shopping tab lists, remembered with their HQ pieces apart (general shopping, 2026-12-17).
+    private HashSet<uint> listed = [];
+
     private static readonly InventoryType[] Bags =
     [
         InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4,
         InventoryType.SaddleBag1, InventoryType.SaddleBag2, InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2,
+        InventoryType.Crystals,
     ];
 
     private static readonly InventoryType[] RetainerPages =
@@ -67,6 +71,7 @@ internal sealed unsafe class FurnishingWatcher
 
         furnishingIds ??= plugin.Furniture.AllIds();
         materials = plugin.MaterialIds;
+        listed = plugin.ShoppingListIds;
         var characterId = Plugin.PlayerState.ContentId;
         var stocks = plugin.Store.Data.Furnishings;
         var characterName = plugin.Store.Data.Characters.FirstOrDefault(c => c.ContentId == characterId)?.Name is { Length: > 0 } n ? n : "your character";
@@ -149,12 +154,21 @@ internal sealed unsafe class FurnishingWatcher
                 }
 
                 var id = slot->GetBaseItemId();
-                if (id == 0 || (!furnishingIds!.Contains(id) && !materials.Contains(id)))
+                if (id == 0 || (!furnishingIds!.Contains(id) && !materials.Contains(id) && !listed.Contains(id)))
                 {
                     continue;
                 }
 
-                items[id] = items.GetValueOrDefault(id) + Math.Max(1, (int)slot->GetQuantity());
+                var quantity = Math.Max(1, (int)slot->GetQuantity());
+                items[id] = items.GetValueOrDefault(id) + quantity;
+
+                // Shopping tab items also keep their HQ pieces apart, under the game's HQ id (id + 1,000,000), so a
+                // line can count only the quality it asks for. The total under the plain id stays as it was.
+                if (listed.Contains(id) && slot->IsHighQuality())
+                {
+                    var hq = id + Core.Decorating.HeldQuality.HqOffset;
+                    items[hq] = items.GetValueOrDefault(hq) + quantity;
+                }
             }
         }
 

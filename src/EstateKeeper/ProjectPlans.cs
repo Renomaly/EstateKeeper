@@ -177,7 +177,11 @@ internal sealed class ProjectPlans
             }
         }
 
-        return Availability.For(item.ItemId, item.Quantity, plugin.Store.Data.Furnishings, me, project?.Id, project?.EstateId, reservations, options);
+        // A Shopping tab line counts only the quality it asks for (general shopping, 2026-12-17).
+        var stocks = project is { IsShoppingList: true }
+            ? HeldQuality.Only(plugin.Store.Data.Furnishings, item.ItemId, item.Quality)
+            : plugin.Store.Data.Furnishings;
+        return Availability.For(item.ItemId, item.Quantity, stocks, me, project?.Id, project?.EstateId, reservations, options);
     }
 
     // The list an item belongs to: its project while that exists, else the unsorted wishlist.
@@ -206,16 +210,32 @@ internal sealed class ProjectPlans
         }
 
         var sources = plugin.Sources;
-        var vendor = sources.GilVendors(item.ItemId).FirstOrDefault();
-        var recipe = sources.Recipe(item.ItemId);
-        var source = new ItemSourceInfo(
-            sources.GilPrice(item.ItemId),
-            vendor?.Label ?? "Merchant",
-            plugin.Furniture.IsMarketable(item.ItemId),
-            recipe is null ? null : $"{recipe.Job} {recipe.Level}",
-            sources.SpecialCost(item.ItemId));
+        var shoppingList = project is { IsShoppingList: true };
+        ItemSourceInfo source;
+        if (shoppingList)
+        {
+            // Step 1 of general shopping buys Shopping tab items on the market board only; merchants come in step 2
+            // (Renomaly approved estatekeeper/general-shopping-list-concept.png, 2026-12-17).
+            source = new ItemSourceInfo(null, "Merchant", plugin.Market.Find(item.ItemId) is not null, null, null);
+        }
+        else
+        {
+            var vendor = sources.GilVendors(item.ItemId).FirstOrDefault();
+            var recipe = sources.Recipe(item.ItemId);
+            source = new ItemSourceInfo(
+                sources.GilPrice(item.ItemId),
+                vendor?.Label ?? "Merchant",
+                plugin.Furniture.IsMarketable(item.ItemId),
+                recipe is null ? null : $"{recipe.Job} {recipe.Level}",
+                sources.SpecialCost(item.ItemId));
+        }
 
-        var acquisition = new AcquisitionOptions { Scope = PriceScope(item), MaxExcess = Math.Max(0, plugin.Planner.OverridesOf(project)?.MaxExcess ?? config.ShoppingMaxExcess) };
+        var acquisition = new AcquisitionOptions
+        {
+            Scope = PriceScope(item),
+            MaxExcess = Math.Max(0, plugin.Planner.OverridesOf(project)?.MaxExcess ?? config.ShoppingMaxExcess),
+            Quality = shoppingList ? item.Quality : Core.Shopping.ItemQuality.Any,
+        };
         if (project is not null)
         {
             foreach (var choice in project.Overrides)

@@ -290,7 +290,10 @@ internal sealed unsafe partial class ShoppingRun
                         break;
                     case SourceKind.Market when part.Listings.Count > 0:
                         // The cap applies to the dearest stack the plan picked, so every planned stack is within it.
-                        var need = new MarketNeed(item.ItemId, name, part.Quantity, part.Listings.Max(l => l.Unit), part.Where);
+                        var need = new MarketNeed(item.ItemId, name, part.Quantity, part.Listings.Max(l => l.Unit), part.Where)
+                        {
+                            Quality = plugin.ShoppingQuality(item) ?? Core.Shopping.ItemQuality.NqOnly,
+                        };
                         marketNeeds.Add(need);
                         marketCost[need] = part.Cost ?? 0;
                         stale |= item.PriceFetchedAt is not { } at || DateTimeOffset.UtcNow - at > TimeSpan.FromHours(1);
@@ -2364,6 +2367,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             Planned = first,
             Ceiling = runPrefs.FallbackCeilingFor(first) ?? 0,
+            Quality = replan.Need.Quality,
         };
         var later = market.FindIndex(Math.Min(replan.From, market.Count), m => m.World.Equals(replan.Choice.World, StringComparison.OrdinalIgnoreCase));
         if (later >= 0)
@@ -2425,6 +2429,48 @@ internal sealed unsafe partial class ShoppingRun
         NextMarketItem();
     }
 
+    // Whether a market purchase can go ahead. With a free slot it always could; with none, it still fits when the
+    // stacks of the item already carried, in the listing's quality, have room for it, and crystals go to the crystal
+    // bag (general shopping, 2026-12-17: a full bag no longer stops a run whose item still fits a stack).
+    private static bool FitsBags(InventoryManager* inventory, uint itemId, int quantity, bool hq)
+    {
+        var free = (int)inventory->GetEmptySlotsInBag();
+        if (InventoryCapacity.IsCrystal(itemId))
+        {
+            var held = inventory->GetInventoryItemCount(itemId);
+            return InventoryCapacity.Fits(quantity, InventoryCapacity.CrystalBagLimit, InventoryCapacity.CrystalBagLimit - held, 0);
+        }
+
+        if (free > 0)
+        {
+            return true;
+        }
+
+        var stack = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(itemId) is { } row ? Math.Max(1, (int)row.StackSize) : 1;
+        var room = 0;
+        foreach (var type in BagTypes)
+        {
+            var container = inventory->GetInventoryContainer(type);
+            if (container == null || !container->IsLoaded)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < container->Size; i++)
+            {
+                var slot = container->GetInventorySlot(i);
+                if (slot != null && slot->GetBaseItemId() == itemId && slot->IsHighQuality() == hq)
+                {
+                    room += Math.Max(0, stack - (int)slot->GetQuantity());
+                }
+            }
+        }
+
+        return InventoryCapacity.Fits(quantity, stack, room, 0);
+    }
+
+    private static readonly InventoryType[] BagTypes = [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
+
     private void Search()
     {
         var stop = market[marketIndex];
@@ -2453,7 +2499,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             ref var listing = ref proxy->Listings[i];
             var quantity = (int)listing.Quantity;
-            var usable = listing.ItemId == need.ItemId && !listing.IsHqItem && quantity > 0;
+            var usable = listing.ItemId == need.ItemId && Core.Shopping.ItemQualities.Accepts(need.Quality, listing.IsHqItem) && quantity > 0;
             options.Add(usable ? (quantity, (long)listing.UnitPrice, MarketRun.PaidWithTax(listing.UnitPrice, quantity, listing.TotalTax)) : (0, long.MaxValue, long.MaxValue));
         }
 
@@ -2485,7 +2531,7 @@ internal sealed unsafe partial class ShoppingRun
 
         var pick = decision.Index;
         var price = decision.Price;
-        if (inventory->GetEmptySlotsInBag() == 0)
+        if (!FitsBags(inventory, need.ItemId, options[pick].Quantity, proxy->Listings[pick].IsHqItem))
         {
             if (!TryDropOff(false))
             {

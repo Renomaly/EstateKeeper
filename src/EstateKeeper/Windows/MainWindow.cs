@@ -141,7 +141,7 @@ internal sealed partial class MainWindow : Window
         ImGuiHelpers.ScaledDummy(4f);
         using (plugin.Fonts.Stat.Push())
         {
-            Widgets.UnderlineTabs("tabs", Tabs, ref tab);
+            DrawMainTabs();
         }
         ImGuiHelpers.ScaledDummy(4f);
 
@@ -172,6 +172,7 @@ internal sealed partial class MainWindow : Window
             case 3: DrawEstates(); break;
             case 4: DrawPlanner(now, state); break;
             case 5: DrawDecorate(); break;
+            case (int)MainTab.Shopping: DrawShopping(); break;
             default:
                 using (plugin.Fonts.Stat.Push())
                 {
