@@ -15,6 +15,15 @@ public static class QaIdentity
     /// <summary>Put in front of every window title.</summary>
     public const string TitlePrefix = "[QA MODE] ";
 
+    /// <summary>
+    /// Size in screen pixels the QA main window opens at, every time it appears, so DalamudQA's suites always see the
+    /// layout they were calibrated on (they refuse to click on any other size).
+    /// </summary>
+    public const float MainWindowTestWidth = 1350;
+
+    /// <summary>See <see cref="MainWindowTestWidth"/>.</summary>
+    public const float MainWindowTestHeight = 970;
+
     /// <summary>The QA build's slash command, so it never collides with the real plugin's.</summary>
     public const string Command = "/estateqa";
 }
