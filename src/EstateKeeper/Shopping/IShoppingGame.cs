@@ -71,7 +71,24 @@ internal interface IShoppingGame
 
     /// <summary>Moves a slot's stack to another slot (bags and an open retainer only), returning the game's result.</summary>
     int MoveItem(InventoryType from, int fromSlot, InventoryType to, int toSlot);
+
+    /// <summary>Clears the market board's listings and asks the game for an item's (the market board must be open).</summary>
+    void RequestListings(uint itemId);
+
+    /// <summary>Gets the market board's current listings, at most 100.</summary>
+    IReadOnlyList<MarketListing> Listings();
+
+    /// <summary>Sends the purchase of one listing from <see cref="Listings"/>; false when the game refused to send it.</summary>
+    bool BuyListing(int index);
 }
+
+/// <summary>One market board listing as the game holds it.</summary>
+/// <param name="ItemId">The item.</param>
+/// <param name="Quantity">How many.</param>
+/// <param name="UnitPrice">Gil each, before tax.</param>
+/// <param name="TotalTax">The tax on the whole listing.</param>
+/// <param name="IsHqItem">Whether it's high quality.</param>
+internal sealed record MarketListing(uint ItemId, uint Quantity, uint UnitPrice, uint TotalTax, bool IsHqItem);
 
 /// <summary>What a bag or retainer slot holds.</summary>
 /// <param name="ItemId">The slot's item id (0 when empty).</param>
