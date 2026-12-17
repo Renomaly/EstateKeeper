@@ -766,7 +766,8 @@ internal sealed partial class MainWindow
                 ImGuiHelpers.ScaledDummy(3f);
                 var line = ImGui.GetCursorScreenPos();
                 ImGui.GetWindowDrawList().AddLine(line, line + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
-                ImGuiHelpers.ScaledDummy(4f);
+                // 8 px more room under the rule (Renomaly approved estatekeeper/plot-card-spacing-concept.png, 2026-12-17).
+                ImGuiHelpers.ScaledDummy(12f);
                 buttonHovered = DrawCardActions(o, key, shown, now);
             }, height: height, width: width);
         }
