@@ -574,6 +574,9 @@ internal sealed partial class MainWindow
     /// The card grid. Columns follow the space: as many as fit at a minimum usable card width (set in font sizes,
     /// so it grows with the player's font), one in a narrow window, three or more in a wide one.
     /// </summary>
+    /// <summary>Each card's rule-and-buttons block height from the last frame, to push it to the card's bottom.</summary>
+    private readonly Dictionary<string, float> cardActionHeights = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>"Tags  ♥ Dream plot  ◎ Matches your goal …": the tags on the cards shown, in one line that wraps if needed.</summary>
     private static void DrawTagLegend(IEnumerable<PlotTag> shownTags, string title, (FontAwesomeIcon Icon, Vector4 Colour, string Text, string Description)[]? extra = null)
     {
@@ -762,13 +765,22 @@ internal sealed partial class MainWindow
                     }
                 }
 
-                // 4. Actions, under a rule. The star sits at the far right.
+                // 4. Actions, under a rule. The star sits at the far right. The buttons are centred between the rule and
+                // the card's bottom edge (Renomaly, 2026-12-17): 16 px + item spacing above them matches item spacing +
+                // the card's padding below. A card shorter than the tallest in its row moves the rule and buttons down
+                // to the bottom, so every card's buttons line up; the measured height stays the natural one.
+                var actionsStart = ImGui.GetCursorPosY();
+                var actionsHeight = cardActionHeights.TryGetValue(key, out var known) ? known : 0;
+                var extra = actionsHeight > 0 ? Math.Max(0, ImGui.GetWindowHeight() - (2 * ImGuiHelpers.GlobalScale) - (actionsStart + actionsHeight)) : 0;
+                ImGui.SetCursorPosY(actionsStart + extra);
                 ImGuiHelpers.ScaledDummy(3f);
                 var line = ImGui.GetCursorScreenPos();
                 ImGui.GetWindowDrawList().AddLine(line, line + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
-                // 8 px more room under the rule (Renomaly approved estatekeeper/plot-card-spacing-concept.png, 2026-12-17).
-                ImGuiHelpers.ScaledDummy(12f);
+                ImGuiHelpers.ScaledDummy(16f);
                 buttonHovered = DrawCardActions(o, key, shown, now);
+                var actionsEnd = ImGui.GetCursorPosY();
+                cardActionHeights[key] = actionsEnd - (actionsStart + extra);
+                ImGui.SetCursorPosY(actionsEnd - extra);
             }, height: height, width: width);
         }
 
