@@ -70,6 +70,24 @@ public static partial class PlacardReader
         return (int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture), won);
     }
 
+    /// <summary>
+    /// Reads who the entry is for from the deposit prompt (Renomaly's capture, 2026-12-17): "Do you wish to deposit
+    /// 18,000,000 gil to enter the lottery for this personal plot? …". "personal plot" sits inside colour codes, which
+    /// don't matter here. Null when the text isn't the deposit prompt or names neither. English client.
+    /// </summary>
+    public static BuyerType? ParseDepositBuyer(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (!message.Contains("enter the lottery", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return message.Contains("free company plot", StringComparison.OrdinalIgnoreCase) ? BuyerType.FreeCompany
+            : message.Contains("personal plot", StringComparison.OrdinalIgnoreCase) ? BuyerType.Personal
+            : null;
+    }
+
     [GeneratedRegex(@"The winning number is\.*\s*(?<number>\d+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex ResultPattern();
 

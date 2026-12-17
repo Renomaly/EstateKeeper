@@ -342,8 +342,10 @@ internal sealed partial class MainWindow : Window
                 var width = chips.Sum(c => Widgets.PillWidth(c.Text)) + (style.ItemSpacing.X * (chips.Count - 1));
                 if (ImGui.GetContentRegionAvail().X > width + style.ItemSpacing.X)
                 {
+                    // Every chip on the date's line, its words on the date's baseline (Renomaly, 2026-12-17). Each chip
+                    // sets its own height: SameLine put the second one back at the first's starting height.
+                    var chipY = top + big - ImGui.GetTextLineHeight() - (4 * ImGuiHelpers.GlobalScale) - (3 * ImGuiHelpers.GlobalScale);
                     Widgets.SameLineRight(width);
-                    ImGui.SetCursorPosY(top + ((big - ImGui.GetTextLineHeight() - (6 * ImGuiHelpers.GlobalScale)) / 2));
                     for (var i = 0; i < chips.Count; i++)
                     {
                         if (i > 0)
@@ -351,6 +353,7 @@ internal sealed partial class MainWindow : Window
                             ImGui.SameLine();
                         }
 
+                        ImGui.SetCursorPosY(chipY);
                         Widgets.Pill(chips[i].Text, chips[i].Color);
                     }
                 }
