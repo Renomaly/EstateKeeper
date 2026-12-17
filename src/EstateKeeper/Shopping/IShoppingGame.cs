@@ -1,3 +1,5 @@
+using FFXIVClientStructs.FFXIV.Client.Game;
+
 namespace EstateKeeper.Shopping;
 
 /// <summary>
@@ -51,4 +53,30 @@ internal interface IShoppingGame
 
     /// <summary>Gets a value indicating whether the character is using a summoning bell.</summary>
     bool AtSummoningBell { get; }
+
+    /// <summary>Gets the character's gil.</summary>
+    uint Gil { get; }
+
+    /// <summary>Gets how many of the four bag pages' slots are empty.</summary>
+    uint FreeBagSlots { get; }
+
+    /// <summary>Gets how many of an item the character carries (the game's own count).</summary>
+    int ItemCount(uint itemId);
+
+    /// <summary>Gets a container's slots (null entries where the game has none), or null when it isn't loaded.</summary>
+    IReadOnlyList<BagSlot?>? Container(InventoryType type);
+
+    /// <summary>Gets one slot of a container, or null.</summary>
+    BagSlot? Slot(InventoryType type, int slot);
+
+    /// <summary>Moves a slot's stack to another slot (bags and an open retainer only), returning the game's result.</summary>
+    int MoveItem(InventoryType from, int fromSlot, InventoryType to, int toSlot);
 }
+
+/// <summary>What a bag or retainer slot holds.</summary>
+/// <param name="ItemId">The slot's item id (0 when empty).</param>
+/// <param name="BaseItemId">The item id without quality.</param>
+/// <param name="Quantity">The slot's quantity field.</param>
+/// <param name="StackQuantity">The quantity as the game reports it.</param>
+/// <param name="Hq">Whether the item is high quality.</param>
+internal sealed record BagSlot(uint ItemId, uint BaseItemId, int Quantity, int StackQuantity, bool Hq);

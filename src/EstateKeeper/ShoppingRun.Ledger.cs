@@ -200,11 +200,10 @@ internal sealed unsafe partial class ShoppingRun
         var now = DateTimeOffset.UtcNow;
         var cutOff = !book.Closed;
         var changed = book.Recover(now);
-        var inventory = InventoryManager.Instance();
         var settled = 0;
         foreach (var entry in book.Uncertain.ToList())
         {
-            if (book.Reconcile(entry, inventory->GetInventoryItemCount(entry.ItemId), inventory->GetGil(), now))
+            if (book.Reconcile(entry, game.ItemCount(entry.ItemId), game.Gil, now))
             {
                 settled++;
             }
@@ -395,14 +394,12 @@ internal sealed unsafe partial class ShoppingRun
         {
             return "the run has no ledger";
         }
-
-        var inventory = InventoryManager.Instance();
         var now = DateTimeOffset.UtcNow;
 
         // A purchase written off on a timeout may have arrived since (follow-up review, 2026-12-15). Nothing else was
         // sent in between, so the bags and purse still tell. The run stops either way: its counts are behind, and a
         // fresh plan reads the bags.
-        if (ledger.LateArrival(id => inventory->GetInventoryItemCount(id), inventory->GetGil(), now) is { } late)
+        if (ledger.LateArrival(id => game.ItemCount(id), game.Gil, now) is { } late)
         {
             Plugin.Log.Information($"{Tag} ledger: item {late.ItemId} x{late.Quantity} looked failed after the wait, now {late.State}");
             SaveLedger();
@@ -425,7 +422,7 @@ internal sealed unsafe partial class ShoppingRun
             return $"it would take the run over its limit of {ledger.Limit:N0} gil";
         }
 
-        if (!ledger.Send(entry, inventory->GetInventoryItemCount(itemId), inventory->GetGil(), now))
+        if (!ledger.Send(entry, game.ItemCount(itemId), game.Gil, now))
         {
             ledger.Drop(entry);
             return $"it would leave you under the {ledger.KeepGil:N0} gil you keep";
@@ -450,10 +447,8 @@ internal sealed unsafe partial class ShoppingRun
         {
             return PurchaseState.Failed;
         }
-
-        var inventory = InventoryManager.Instance();
         var before = pending.State;
-        var state = ledger.Observe(pending, inventory->GetInventoryItemCount(pending.ItemId), inventory->GetGil(), timedOut, DateTimeOffset.UtcNow);
+        var state = ledger.Observe(pending, game.ItemCount(pending.ItemId), game.Gil, timedOut, DateTimeOffset.UtcNow);
         if (state != before)
         {
             Plugin.Log.Information($"{Tag} ledger: item {pending.ItemId} x{pending.Quantity} for up to {pending.Price:N0} is {state}{(pending.Reason is { } why ? $" ({why})" : string.Empty)}; run total {ledger.Committed:N0} of {ledger.Limit:N0}");
