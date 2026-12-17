@@ -34,8 +34,9 @@ See [Features](https://renomaly.github.io/EstateKeeper/features/) and the [Guide
 
 ## Upcoming features
 
-1. **Price drop alerts and layout backup**
-2. **More languages**: French, German and Japanese game clients
+1. **Saved search alerts**: save the kind of plot you want and get told when a matching one opens (being built now)
+2. **Automatic shopping for any item**: market board and NPC merchants, not just furnishings
+3. **Gardening tracker**: what's planted where, with watering and harvest reminders
 
 See the [roadmap](https://renomaly.github.io/EstateKeeper/roadmap/).
 
