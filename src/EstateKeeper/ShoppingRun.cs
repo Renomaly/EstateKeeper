@@ -12,7 +12,6 @@ using FFXIVClientStructs.FFXIV.Component.GUI;
 using Aetheryte = Lumina.Excel.Sheets.Aetheryte;
 using GilShopItem = Lumina.Excel.Sheets.GilShopItem;
 using Item = Lumina.Excel.Sheets.Item;
-using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace EstateKeeper;
 
@@ -1388,15 +1387,15 @@ internal sealed unsafe partial class ShoppingRun
         return shardObjectIds = ids;
     }
 
-    private static Vector3? NearestAetheryteObject(Vector3 from)
+    private Vector3? NearestAetheryteObject(Vector3 from)
     {
         var shards = ShardObjectIds();
         Vector3? best = null;
         var bestDistance = float.MaxValue;
-        foreach (var obj in Plugin.ObjectTable)
+        foreach (var obj in game.TargetableObjects())
         {
-            var isAetheryte = obj.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte || shards.Contains(obj.BaseId);
-            if (!isAetheryte || !obj.IsTargetable)
+            var isAetheryte = obj.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte || shards.Contains(obj.BaseId);
+            if (!isAetheryte)
             {
                 continue;
             }
@@ -1414,11 +1413,11 @@ internal sealed unsafe partial class ShoppingRun
 
     private NpcSpot? FindNpc(ShoppingStop<Merchant> stop)
     {
-        foreach (var obj in Plugin.ObjectTable)
+        foreach (var obj in game.TargetableObjects())
         {
-            if (obj.BaseId == stop.Vendor.Vendor.NpcId && obj.IsTargetable)
+            if (obj.BaseId == stop.Vendor.Vendor.NpcId)
             {
-                return new NpcSpot(obj.Address, obj.Position);
+                return new NpcSpot(obj.Handle, obj.Position);
             }
         }
 
@@ -1454,7 +1453,7 @@ internal sealed unsafe partial class ShoppingRun
             if (!walkStarted)
             {
                 walkStarted = true;
-                Plugin.GameGui.OpenMapWithMapLink(new Dalamud.Game.Text.SeStringHandling.Payloads.MapLinkPayload(stop.Vendor.Vendor.Territory, stop.Vendor.Vendor.Map, (int)(stop.Vendor.Vendor.X * 1000), (int)(stop.Vendor.Vendor.Z * 1000)));
+                game.OpenMap(stop.Vendor.Vendor.Territory, stop.Vendor.Vendor.Map, (int)(stop.Vendor.Vendor.X * 1000), (int)(stop.Vendor.Vendor.Z * 1000));
                 game.Print($"Walk to {stop.Vendor.Vendor.Name} ({stop.Vendor.Vendor.Coords}). Install vnavmesh and EstateKeeper walks there for you.", "EstateKeeper");
             }
 
@@ -1562,7 +1561,7 @@ internal sealed unsafe partial class ShoppingRun
             if (FindNpc(stop) is { } npc)
             {
                 Plugin.Log.Information($"{Tag} interact with {stop.Vendor.Vendor.Name}");
-                TargetSystem.Instance()->InteractWithObject((GameObjectStruct*)npc.Address, true);
+                game.Interact(npc.Handle, true, setTarget: false);
             }
         }
 
@@ -2077,7 +2076,7 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        var stone = Plugin.ObjectTable.FirstOrDefault(o => o.ObjectKind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && o.BaseId == row && o.IsTargetable);
+        var stone = game.TargetableObjects().FirstOrDefault(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && o.BaseId == row);
         if (stone is null)
         {
             return false;
@@ -2104,9 +2103,9 @@ internal sealed unsafe partial class ShoppingRun
 
         NpcSpot? best = null;
         var bestDistance = float.MaxValue;
-        foreach (var obj in Plugin.ObjectTable)
+        foreach (var obj in game.TargetableObjects())
         {
-            if (!obj.IsTargetable || !obj.Name.TextValue.Equals("Market Board", StringComparison.OrdinalIgnoreCase))
+            if (!obj.Name.Equals("Market Board", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -2115,7 +2114,7 @@ internal sealed unsafe partial class ShoppingRun
             if (distance < bestDistance)
             {
                 bestDistance = distance;
-                best = new NpcSpot(obj.Address, obj.Position);
+                best = new NpcSpot(obj.Handle, obj.Position);
             }
         }
 
@@ -2186,9 +2185,7 @@ internal sealed unsafe partial class ShoppingRun
             {
                 requestedAt = now;
                 boardTries++;
-                var target = (GameObjectStruct*)board.Address;
-                TargetSystem.Instance()->Target = target;
-                var result = TargetSystem.Instance()->InteractWithObject(target, boardTries % 2 == 1);
+                var result = game.Interact(board.Handle, boardTries % 2 == 1, setTarget: true);
                 Plugin.Log.Information($"{Tag} open the market board ({Vector3.Distance(me, board.Position):0.0} yalms, side {boardSide + 1}, try {boardTries}, result {result})");
             }
 
@@ -2697,5 +2694,5 @@ internal sealed unsafe partial class ShoppingRun
     /// <summary>A merchant and the gil shop of theirs that sells the items.</summary>
     internal sealed record Merchant(ItemSources.Vendor Vendor, uint ShopId);
 
-    private sealed record NpcSpot(nint Address, Vector3 Position);
+    private sealed record NpcSpot(nint Handle, Vector3 Position);
 }

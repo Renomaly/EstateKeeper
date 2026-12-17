@@ -5,7 +5,6 @@ using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 using EstateKeeper.Shopping;
 
@@ -219,9 +218,9 @@ internal sealed unsafe partial class ShoppingRun
 
         NpcSpot? best = null;
         var bestDistance = float.MaxValue;
-        foreach (var obj in Plugin.ObjectTable)
+        foreach (var obj in game.TargetableObjects())
         {
-            if (!obj.IsTargetable || obj.ObjectKind != ObjectKind.EventObj || !obj.Name.TextValue.Equals("Summoning Bell", StringComparison.OrdinalIgnoreCase))
+            if (obj.Kind != ObjectKind.EventObj || !obj.Name.Equals("Summoning Bell", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -230,7 +229,7 @@ internal sealed unsafe partial class ShoppingRun
             if (distance < bestDistance)
             {
                 bestDistance = distance;
-                best = new NpcSpot(obj.Address, obj.Position);
+                best = new NpcSpot(obj.Handle, obj.Position);
             }
         }
 
@@ -293,9 +292,7 @@ internal sealed unsafe partial class ShoppingRun
             {
                 dropActedAt = now;
                 dropTries++;
-                var target = (GameObjectStruct*)bell.Address;
-                TargetSystem.Instance()->Target = target;
-                var result = TargetSystem.Instance()->InteractWithObject(target, dropTries % 2 == 1);
+                var result = game.Interact(bell.Handle, dropTries % 2 == 1, setTarget: true);
                 Plugin.Log.Information($"{Tag} retainers: ring the summoning bell ({away:0.0} yalms, try {dropTries}, result {result})");
                 if (dropTries == 6 && !dropAsked)
                 {
