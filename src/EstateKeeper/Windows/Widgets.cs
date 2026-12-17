@@ -914,35 +914,38 @@ internal static class Widgets
 
     /// <summary>Gets how wide <see cref="RemovableChip"/> draws.</summary>
     public static float RemovableChipWidth(string label, string value) =>
-        (label.Length > 0 ? ImGui.CalcTextSize(label).X + (5 * Scale) : 0) + ImGui.CalcTextSize(value).X + (6 * Scale) + ImGui.CalcTextSize("×").X + (16 * Scale);
+        (label.Length > 0 ? ImGui.CalcTextSize(label).X + (5 * Scale) : 0) + ImGui.CalcTextSize(value).X + (8 * Scale) + ImGui.CalcTextSize("×").X + (20 * Scale);
 
     /// <summary>
-    /// A small rounded chip for an applied filter: a grey label, the value, then a × that removes it.
-    /// Returns true when the × is clicked.
+    /// An applied-filter chip in EstateKeeper's usual chip style (the Settings timeline chips: frame height, 6px corners,
+    /// accent fill because the filter is on), with a grey-ish label, the value, then a × that removes it.
+    /// Returns true when the × is clicked; a click elsewhere on the chip does nothing.
     /// </summary>
     public static bool RemovableChip(string id, string label, string value, string tip)
     {
         var draw = ImGui.GetWindowDrawList();
         var start = ImGui.GetCursorScreenPos();
-        var height = ImGui.GetTextLineHeight() + (4 * Scale);
+        var height = ImGui.GetFrameHeight();
         var width = RemovableChipWidth(label, value);
-        draw.AddRectFilled(start, start + new Vector2(width, height), U32(Theme.Surface3), height / 2);
+        var crossWidth = ImGui.CalcTextSize("×").X;
+        var crossStart = start.X + width - (10 * Scale) - crossWidth - (4 * Scale);
+
+        // The × area is the button; draw after it so the hover can brighten the chip.
+        ImGui.SetCursorScreenPos(new Vector2(crossStart, start.Y));
+        var clicked = ImGui.InvisibleButton(id, new Vector2(start.X + width - crossStart, height));
+        var hovered = ImGui.IsItemHovered();
+        draw.AddRectFilled(start, start + new Vector2(width, height), U32(hovered ? Theme.AccentHover : Theme.Accent), 6 * Scale);
+
         var x = start.X + (10 * Scale);
-        var y = start.Y + (2 * Scale);
+        var y = start.Y + ((height - ImGui.GetTextLineHeight()) / 2);
         if (label.Length > 0)
         {
-            draw.AddText(new Vector2(x, y), U32(Theme.Muted), label);
+            draw.AddText(new Vector2(x, y), U32(Theme.WithAlpha(Theme.OnAccent, 0.65f)), label);
             x += ImGui.CalcTextSize(label).X + (5 * Scale);
         }
 
-        draw.AddText(new Vector2(x, y), U32(Theme.Text), value);
-        x += ImGui.CalcTextSize(value).X + (6 * Scale);
-
-        // Only the × removes the filter, so a stray click on the chip does nothing.
-        ImGui.SetCursorScreenPos(new Vector2(x - (3 * Scale), start.Y));
-        var clicked = ImGui.InvisibleButton(id, new Vector2(start.X + width - x + (3 * Scale), height));
-        var hovered = ImGui.IsItemHovered();
-        draw.AddText(new Vector2(x, y), U32(hovered ? Theme.Text : Theme.Muted), "×");
+        draw.AddText(new Vector2(x, y), U32(Theme.OnAccent), value);
+        draw.AddText(new Vector2(crossStart + (4 * Scale), y), U32(Theme.OnAccent), "×");
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
