@@ -25,7 +25,7 @@ Stable is recommended. To try features early, turn on **Get plugin testing build
 ## What it does
 
 - **Find a plot**: open plots on your worlds with entry counts from PaissaDB, estimated chances, filters, a watchlist and Compare.
-- **Enter the lottery**: entries record themselves on every character, with reminders for deadlines, claims and refunds.
+- **Enter the lottery**: entries record themselves on every character, with reminders for deadlines, claims and refunds, and a login summary of what needs you.
 - **Keep your home**: demolition reminders for every house, apartment and private chambers.
 - **Plan**: housing goals, savings, entry strategy and relocation costs.
 - **Decorate and shop**: Re:MakePlace imports, owned and missing furnishings, and a Shopping Planner with three strategies. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
@@ -36,8 +36,6 @@ See [Features](https://renomaly.github.io/EstateKeeper/features/) and the [Guide
 
 1. **Price drop alerts and layout backup**
 2. **More languages**: French, German and Japanese game clients
-
-In testing builds now: a **login summary** that lists what needs you when you log in.
 
 See the [roadmap](https://renomaly.github.io/EstateKeeper/roadmap/).
 

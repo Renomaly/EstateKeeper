@@ -15,6 +15,15 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(14, new DateOnly(2026, 12, 17), "Login summary and a tidier Plots tab",
+        [
+            "Login summary: when you log in, one card lists what needs you, such as lottery deadlines, watched plots, homes that need a visit, shopping and alerts you missed. Choose what it covers in Settings > Notifications, or turn it off.",
+            "Plots: a cleaner toolbar, with the cycle switch and view icons on top, dropdowns without labels, and chips that show which filters are on. A small \"N of M\" beside the search tells you when a filter hides plots.",
+            "Plot tags (Dream plot, Matches your goal and the rest) are now icons on Browse cards and Watchlist rows, with a short key above that names them, so nothing gets cut off.",
+            "Watchlist rows have their own Travel button and a star to stop watching, beside your rating. Visited plots show footprints by the name, and every row is the same height.",
+            "Settings opens in front of every other window, and its sidebar icons line up in one column.",
+            "Fixes: the help tooltip beside \"Expected at close\" showed boxes instead of words, the typical competition line was cut off, empty Overview cards cut their text off, and the personal and FC buyer icons sat too close together.",
+        ]),
         new(13, new DateOnly(2026, 12, 16), "Decorate and automatic shopping (beta)",
         [
             "Decorate: plan each room or house as a project. Import a Re:MakePlace layout (dyes and paintings included) or add pieces yourself, and EstateKeeper counts what you already own in your bags, retainers, storerooms and houses.",
