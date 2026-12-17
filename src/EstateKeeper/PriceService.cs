@@ -28,7 +28,11 @@ internal sealed class PriceService : IDisposable
     {
         this.plugin = plugin;
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0";
+#if QA_BUILD
+        http = QA.SimulatedNetwork.CreateClient(new Uri("https://universalis.app/api/v2/"));
+#else
         http = new HttpClient { BaseAddress = new Uri("https://universalis.app/api/v2/"), Timeout = TimeSpan.FromSeconds(20) };
+#endif
         http.DefaultRequestHeaders.UserAgent.ParseAdd($"EstateKeeper/{version} (+https://github.com/Renomaly/Renomaly-Plugins)");
         Live = new UniversalisLive(plugin, this);
     }

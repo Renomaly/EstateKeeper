@@ -15,6 +15,11 @@ internal static class Integrations
     /// <summary>Gets a value indicating whether the plugin with this internal name is installed and loaded.</summary>
     public static bool IsLoaded(string internalName)
     {
+#if QA_BUILD
+        // The QA build never calls other plugins (Lifestream travel, vnavmesh walking, Artisan).
+        return false;
+#endif
+#pragma warning disable CS0162 // Unreachable in QA builds only.
         var now = Environment.TickCount64;
         if (Cache.TryGetValue(internalName, out var cached) && now < cached.Until)
         {
@@ -24,5 +29,6 @@ internal static class Integrations
         var loaded = Plugin.PluginInterface.InstalledPlugins.Any(p => p.InternalName == internalName && p.IsLoaded);
         Cache[internalName] = (loaded, now + 1_000);
         return loaded;
+#pragma warning restore CS0162
     }
 }
