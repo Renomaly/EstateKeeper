@@ -298,6 +298,19 @@ def main():
         return re.sub(r"#([a-z][a-z-]*[a-z])",
                       lambda m: link_map.get(m.group(1), m.group(0)), text)
 
+    # In channels whose posts all come from the kit, Caretaker's old posts that are no longer in
+    # the kit are removed (e.g. a roadmap section that was dropped). Never #announcements.
+    for catname, name in {(c, n) for c, n, _ in kit.POSTS if n in kit.KIT_ONLY_CHANNELS}:
+        ch = ids.get((catname, name))
+        if not ch:
+            continue
+        firsts = {linked(t).splitlines()[0] for c, n, t in kit.POSTS if n == name}
+        for m in call("GET", f"/channels/{ch['id']}/messages?limit=50") or []:
+            if m["author"]["id"] == me["id"] and m["content"].splitlines()[:1] and \
+                    m["content"].splitlines()[0] not in firsts:
+                call("DELETE", f"/channels/{ch['id']}/messages/{m['id']}")
+                say(f"Post in #{name} ({m['content'].splitlines()[0][:40]}): removed (no longer in the kit)")
+
     for catname, name, text in kit.POSTS:
         ch = ids.get((catname, name))
         if not ch:
