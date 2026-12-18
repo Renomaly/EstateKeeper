@@ -736,7 +736,8 @@ internal sealed class ShoppingWindow : Window
 
         // Visited: the stops in the order the run reached them, as chips that wrap.
         var visited = new List<string>();
-        foreach (var place in record.Lines.Where(l => !record.CutOff || l.Bought > 0).Select(l => l.Where).Concat(record.Worlds))
+        // A line only says where the run meant to buy; unless something was bought there, it isn't proof of a visit (DalamudQA finding F6).
+        foreach (var place in record.Lines.Where(l => l.Bought > 0).Select(l => l.Where).Concat(record.Worlds))
         {
             if (place.Length > 0 && !visited.Contains(place, StringComparer.OrdinalIgnoreCase))
             {
@@ -1119,6 +1120,14 @@ internal sealed class ShoppingWindow : Window
 
     private static unsafe int? FreeSlots()
     {
+#if QA_BUILD
+        // While a scenario is loaded the run shops with the simulated bags, so show those (DalamudQA finding F8).
+        if (Qa.ShoppingSimulation.Active)
+        {
+            return (int)Qa.ShoppingSimulation.Game.FreeBagSlots;
+        }
+
+#endif
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer is null)
         {
             return null;
@@ -1501,6 +1510,14 @@ internal sealed class ShoppingWindow : Window
 
     private static unsafe long? InventoryGil()
     {
+#if QA_BUILD
+        // While a scenario is loaded the run spends the simulated purse, so show that (DalamudQA finding F8).
+        if (Qa.ShoppingSimulation.Active)
+        {
+            return Qa.ShoppingSimulation.Game.Gil;
+        }
+
+#endif
         // On the login screen and between characters the game reports 0 gil: that is "not known", not "none"
         // (Renomaly's report, 2026-12-15).
         if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer is null)
