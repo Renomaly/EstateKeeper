@@ -666,8 +666,8 @@ internal sealed partial class MainWindow
                             PredictionHelpIcon(expectedRow);
                         }
 
-                        // "Limited historical data" says nothing useful on its own; the card stays shorter without it.
-                        if (opportunity is not null && CompetitionLine(opportunity, PlotSort.BestOdds) is var (line, tone) && line != "Limited historical data")
+                        // "Limited history" says nothing useful on its own; the card stays shorter without it.
+                        if (opportunity is not null && CompetitionLine(opportunity, PlotSort.BestOdds) is var (line, tone) && line != LimitedHistory)
                         {
                             // Wraps inside this column; 0 wrapped at the window's edge, so the column cut it off.
                             ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);

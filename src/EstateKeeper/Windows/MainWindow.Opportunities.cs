@@ -972,10 +972,13 @@ internal sealed partial class MainWindow
         var usual = (int)Math.Round(history.Typical);
         return outlook.Count.EntriesOpen
             ? outlook.OthersAtClose?.Likely is { } likely
-                ? $"Compares the expected count when entries close (~{likely}) with this plot's usual final count (~{usual}), not today's count."
+                ? $"Compares the expected count when entries close (about {likely}) with this plot's usual final count (about {usual}), not today's count."
                 : $"This plot usually ends with about {usual} entries."
-            : $"Compares this lottery's final count with this plot's usual final count (~{usual}).";
+            : $"Compares this lottery's final count with this plot's usual final count (about {usual}).";
     }
+
+    /// <summary>The competition line when there isn't enough history to compare with.</summary>
+    private const string LimitedHistory = "Limited history";
 
     /// <summary>How this lottery compares with the plot's usual count, or the relocation summary when sorting by it.</summary>
     private static (string Text, Vector4 Tone) CompetitionLine(Opportunity o, PlotSort sort)
@@ -993,7 +996,7 @@ internal sealed partial class MainWindow
 
         if (outlook.OthersAtClose?.History is not { Confidence: >= 0.3 } history)
         {
-            return ("Limited historical data", Theme.Faint);
+            return (LimitedHistory, Theme.Faint);
         }
 
         // Final against final: the projected count at the close (or the closed count) against the usual final count.
@@ -1002,13 +1005,14 @@ internal sealed partial class MainWindow
         double? expected = outlook.Count.EntriesOpen ? outlook.OthersAtClose?.Likely : outlook.Count.Reported;
         if (expected is not { } final || usual <= 0)
         {
-            return ($"Usually ~{usual} entries", Theme.Muted);
+            return ($"Usually {usual} entries", Theme.Muted);
         }
 
+        // Short enough for a Browse card's Competition column even with a three-digit count. No "~": it sits high beside the number.
         var ratio = final / usual;
-        return ratio < 0.8 ? ($"Below typical competition (~{usual})", Theme.Good)
-            : ratio > 1.25 ? ($"Above typical competition (~{usual})", Theme.Caution)
-            : ($"Typical competition (~{usual})", Theme.Muted);
+        return ratio < 0.8 ? ($"Quieter than usual ({usual})", Theme.Good)
+            : ratio > 1.25 ? ($"Busier than usual ({usual})", Theme.Caution)
+            : ($"About usual ({usual})", Theme.Muted);
     }
 
     /// <summary>Details (accent while open), Simulate, Travel and the watch star. Returns true while one is hovered.</summary>
