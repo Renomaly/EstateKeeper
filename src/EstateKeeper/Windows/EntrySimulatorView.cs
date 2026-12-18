@@ -34,6 +34,7 @@ internal sealed class EntrySimulatorView
     private long? available;
     private IReadOnlyList<int> alternatives = [];
     private string? saved;
+    private string? strategyNote;
 
     public EntrySimulatorView(Plugin plugin)
     {
@@ -62,6 +63,7 @@ internal sealed class EntrySimulatorView
         available = availableGil;
         alternatives = similarOthers ?? [];
         saved = null;
+        strategyNote = null;
         CountCharacters(live.World);
     }
 
@@ -97,6 +99,11 @@ internal sealed class EntrySimulatorView
         if (!charactersKnown)
         {
             ImGui.TextColored(Theme.Faint, $"No characters on this world are known yet, so up to {UnknownCharacterCap} entries are allowed here.");
+        }
+        else if (submitted + planned >= eligible)
+        {
+            // Say why + stops: one entry per character per plot.
+            ImGui.TextColored(Theme.Faint, $"You have {eligible} {(eligible == 1 ? "character" : "characters")} on this world, so {eligible} {(eligible == 1 ? "entry" : "entries")} at most.");
         }
 
         if (plot is null)
@@ -177,6 +184,21 @@ internal sealed class EntrySimulatorView
                 ? "Spreading gives the better chance of winning something."
                 : "Stacking here is as good as spreading.");
             ImGui.PopTextWrapPos();
+        }
+
+        // Hand over to the Planner's strategy planner with this plot and these entries (any number, even one).
+        if (plot is { } strategyPlot && total >= 1)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            if (Widgets.LinkText("Plan all your entries in the strategy planner ›"))
+            {
+                strategyNote = plugin.OpenStrategyFor(strategyPlot, total) ? null : "Set a house goal in the Planner first: the strategy planner works from a goal.";
+            }
+
+            if (strategyNote is not null)
+            {
+                ImGui.TextColored(Theme.Muted, strategyNote);
+            }
         }
 
         // Only an explicit save keeps anything: planned entries for this plot, never recorded ones.
