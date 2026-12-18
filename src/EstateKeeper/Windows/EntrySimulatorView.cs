@@ -177,6 +177,10 @@ internal sealed class EntrySimulatorView
                 ? "Spreading gives the better chance of winning something."
                 : "Stacking here is as good as spreading.");
             ImGui.PopTextWrapPos();
+            if (plot is { } strategyPlot && Widgets.LinkText("Plan all your entries in the strategy planner ›"))
+            {
+                plugin.OpenStrategyFor(strategyPlot);
+            }
         }
 
         // Only an explicit save keeps anything: planned entries for this plot, never recorded ones.
