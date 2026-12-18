@@ -1108,8 +1108,8 @@ internal sealed partial class MainWindow
             ImGui.OpenPopup("##edit-quantity");
         }
 
-        // Keep the popup inside this window. Opened at the "..." menu near the right edge it spilled past the window
-        // into a viewport of its own, and a click on its Save didn't register; Enter did (DalamudQA finding F9).
+        // Keep the popup inside this window, so it doesn't spill past the right edge into a viewport of its own when
+        // opened from the "..." menu.
         var scale = ImGuiHelpers.GlobalScale;
         var size = new Vector2(340 * scale, 70 * scale);
         var inside = ImGui.GetWindowPos();
@@ -1141,7 +1141,10 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
-        var enter = ImGui.InputInt("##edit-quantity-value", ref editQuantity, 0, 0, default, ImGuiInputTextFlags.EnterReturnsTrue);
+        // No EnterReturnsTrue here: on InputInt it keeps the typed number out of editQuantity until Enter is pressed, so a
+        // click on Save saved the old number (DalamudQA finding F9, seen live after the popup was moved inside the window).
+        ImGui.InputInt("##edit-quantity-value", ref editQuantity, 0, 0);
+        var enter = ImGui.IsItemDeactivated() && (ImGui.IsKeyPressed(ImGuiKey.Enter) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter));
         ImGui.SameLine();
         enter |= Widgets.PrimaryButton("Save");
         if (enter)
