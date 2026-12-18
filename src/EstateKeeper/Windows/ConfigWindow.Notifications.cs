@@ -201,7 +201,7 @@ internal sealed partial class ConfigWindow
         [
             .. week.Select(day => (
                 day.ToString()[..3],
-                $"Quiet hours that start on a {day} are on. Quiet hours that run past midnight belong to the day they start.",
+                $"Quiet hours that start on a {day} are on. A night that runs past midnight counts as the day it starts.",
                 Config.QuietDays.HasFlag(day),
                 (Action<bool>)(v => Config.QuietDays = v ? Config.QuietDays | day : Config.QuietDays & ~day))),
         ], note: "your computer's time");
@@ -214,7 +214,7 @@ internal sealed partial class ConfigWindow
         ], note: "still sound and pop up");
 
         changed |= CompactSetting("Catch-up card when it ends", "When quiet hours end, one EstateKeeper card lists the pop-ups that were held back, instead of showing each one. Visitors aren't listed.", Config.QuietCatchUp, v => Config.QuietCatchUp = v, note: "one card, not a pile");
-        ImGui.TextColored(Theme.Faint, "Chat messages still print, quietly. The login summary isn't affected.");
+        Widgets.WrappedText(Theme.Faint, "Chat messages still print, quietly. The login summary isn't affected.");
 
         var now = DateTimeOffset.UtcNow;
         var culture = CultureInfo.CurrentCulture;
@@ -227,7 +227,12 @@ internal sealed partial class ConfigWindow
             }
 
             ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
-            ImGui.TextColored(Theme.Caution, $"Quiet now, until {until.ToString("t", culture)}");
+            var allDay = Config.QuietStart == Config.QuietEnd;
+            ImGui.TextColored(Theme.Caution, allDay ? $"Quiet all day, until {until.ToString("t", culture)}{(until.Date > DateTime.Now.Date ? " tomorrow" : string.Empty)}" : $"Quiet now, until {until.ToString("t", culture)}");
+            if (allDay && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("The start and end times are the same, so quiet hours last a whole day. Change one of the times for a shorter window.");
+            }
             ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
             if (Widgets.LinkText("Not tonight"))
             {
