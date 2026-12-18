@@ -56,6 +56,7 @@ public sealed class Plugin : IDisposable
     public Plugin()
     {
         sources = new(() => new ItemSources(Furniture.AllIds()), LazyThreadSafetyMode.PublicationOnly);
+        market = new(() => new MarketCatalog(Sources.CurrencyItemIds), LazyThreadSafetyMode.PublicationOnly);
 #if QA_BUILD
         // Before anything is read: prove the data folders are the QA build's own, or don't load at all.
         Qa.QaMode.Start(PluginInterface);
@@ -280,7 +281,7 @@ public sealed class Plugin : IDisposable
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
 
     private ProjectPlans? plans;
-    private readonly Lazy<MarketCatalog> market = new(() => new MarketCatalog(), LazyThreadSafetyMode.PublicationOnly);
+    private readonly Lazy<MarketCatalog> market;
     private HashSet<uint>? shoppingListIds;
     private long shoppingListIdsUntil;
     private ShoppingPlanner? planner;

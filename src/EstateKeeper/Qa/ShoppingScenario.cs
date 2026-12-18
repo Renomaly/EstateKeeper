@@ -68,6 +68,9 @@ internal sealed class ShoppingScenario
     /// </summary>
     public List<SimulatedMerchant> Merchants { get; set; } = [];
 
+    /// <summary>Gets or sets the currencies held (Poetics, scrips), by currency item id.</summary>
+    public Dictionary<uint, long> Currencies { get; set; } = [];
+
     /// <summary>Gets or sets stack sizes by item id; items not listed stack to 999.</summary>
     public Dictionary<uint, int> StackSizes { get; set; } = [];
 
@@ -136,8 +139,20 @@ internal sealed class SimulatedMerchant
     /// <summary>Gets or sets the NPC's base id, as the run finds them.</summary>
     public uint NpcId { get; set; }
 
-    /// <summary>Gets or sets the gil shop the run buys from.</summary>
+    /// <summary>Gets or sets the gil shop (or exchange) the run buys from.</summary>
     public uint ShopId { get; set; }
+
+    /// <summary>
+    /// Gets or sets the currency item an exchange takes (Poetics, scrips), or 0 for a gil shop. An exchange opens the
+    /// ShopExchangeCurrency window and its item prices are in this currency.
+    /// </summary>
+    public uint Currency { get; set; }
+
+    /// <summary>Gets or sets the price an exchange's window shows instead, by item id, to check the run refuses a price it didn't plan.</summary>
+    public Dictionary<uint, uint> WindowPrices { get; set; } = [];
+
+    /// <summary>Gets or sets whether an exchange asks for the amount again in ShopExchangeCurrencyDialog.</summary>
+    public bool AmountDialog { get; set; }
 
     /// <summary>Gets or sets where the merchant stands in Limsa Lominsa Lower Decks.</summary>
     public float X { get; set; }

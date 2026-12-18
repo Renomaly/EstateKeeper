@@ -67,6 +67,8 @@ internal sealed class SimulatedShopping : IShoppingGame
     // The merchant being talked to and how far through their menus the talk is (-1 the greeting).
     private SimulatedMerchant? talking;
     private int menuAt;
+    private readonly Dictionary<uint, long> currencies = [];
+    private (int Index, int Amount)? exchangeAsked;
     private long loadedAt;
 
     // What's under way, by when it lands.
@@ -246,6 +248,8 @@ internal sealed class SimulatedShopping : IShoppingGame
         purchaseIndex = 0;
         talking = null;
         menuAt = 0;
+        currencies.Clear();
+        exchangeAsked = null;
         loadedAt = Now;
         boards = new(StringComparer.OrdinalIgnoreCase);
         if (scenario is null)
@@ -265,6 +269,11 @@ internal sealed class SimulatedShopping : IShoppingGame
         CurrentTerritory = scenario.StartInLimsa ? Limsa : Elsewhere;
         Standing = scenario.StartInLimsa ? ArrivalPosition : ElsewherePosition;
         GilLeft = scenario.Gil;
+        foreach (var (currency, held) in scenario.Currencies)
+        {
+            currencies[currency] = held;
+        }
+
         FreeSlots = scenario.FreeBagSlots;
         foreach (var (itemId, count) in scenario.Owned)
         {
@@ -563,7 +572,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         {
             Act("close", addon);
             // Closing any of a conversation's windows ends it, as Escape does in game.
-            if (addon is "Shop" or "SelectString" or "SelectIconString" or "Talk")
+            if (addon is "Shop" or "ShopExchangeCurrency" or "SelectString" or "SelectIconString" or "Talk")
             {
                 talking = null;
             }
@@ -644,6 +653,62 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public void CallRetainer(int sortedIndex) => Act("retainer", "not simulated");
 
+    /// <summary>Gets how much of a currency the character holds now.</summary>
+    /// <param name="currencyItemId">The currency item.</param>
+    /// <returns>The amount.</returns>
+    public long CurrencyCount(uint currencyItemId)
+    {
+        Update();
+        return currencies.GetValueOrDefault(currencyItemId);
+    }
+
+    /// <inheritdoc/>
+    public ExchangeLineInfo? ExchangeLine(uint itemId)
+    {
+        if (!open.Contains("ShopExchangeCurrency") || talking is not { Currency: not 0 } m)
+        {
+            return null;
+        }
+
+        var at = m.Items.FindIndex(i => i.ItemId == itemId);
+        return at < 0 ? null : new ExchangeLineInfo(at, m.WindowPrices.TryGetValue(itemId, out var shown) ? shown : m.Items[at].Price);
+    }
+
+    /// <inheritdoc/>
+    public void BuyFromExchange(int index, int amount)
+    {
+        Update();
+        if (talking is not { Currency: not 0 } merchant || !open.Contains("ShopExchangeCurrency") || index < 0 || index >= merchant.Items.Count || amount <= 0 || slow is not null)
+        {
+            Act("exchange", $"refused: line {index} x{amount}");
+            return;
+        }
+
+        if (merchant.AmountDialog)
+        {
+            exchangeAsked = (index, amount);
+            open.Add("ShopExchangeCurrencyDialog");
+            Act("open", $"{merchant.Name}: ShopExchangeCurrencyDialog");
+            return;
+        }
+
+        Exchange(merchant, index, amount);
+    }
+
+    /// <inheritdoc/>
+    public bool ConfirmExchangeDialog()
+    {
+        if (!open.Remove("ShopExchangeCurrencyDialog") || exchangeAsked is not { } asked || talking is not { } merchant)
+        {
+            return false;
+        }
+
+        exchangeAsked = null;
+        Act("exchange dialog", "Exchange");
+        Exchange(merchant, asked.Index, asked.Amount);
+        return true;
+    }
+
     /// <inheritdoc/>
     public bool AdvanceTalk()
     {
@@ -670,6 +735,35 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public int? StackSize(uint itemId) => Scenario?.StackSizes.TryGetValue(itemId, out var size) == true && size > 0 ? size : 999;
 
+    // One exchange: the currency goes and the pieces arrive, as the scenario's purchase outcomes say.
+    private void Exchange(SimulatedMerchant merchant, int index, int amount)
+    {
+        var item = merchant.Items[index];
+        var outcome = purchaseIndex < Scenario!.Purchases.Count ? Scenario.Purchases[purchaseIndex] : PurchaseOutcome.Taken;
+        purchaseIndex++;
+        var cost = (long)item.Price * amount;
+        Act("exchange", $"{amount}x {item.ItemId} for {cost} of {merchant.Currency} from {merchant.Name}: {outcome}");
+        var held = currencies.GetValueOrDefault(merchant.Currency);
+        switch (outcome)
+        {
+            case PurchaseOutcome.Refused or PurchaseOutcome.Gone:
+                return;
+            case PurchaseOutcome.Uncertain:
+                currencies[merchant.Currency] = Math.Max(0, held - cost);
+                return;
+            default:
+                if (cost > held || FreeSlots == 0 && !items.ContainsKey(item.ItemId))
+                {
+                    Act("exchange", "refused by the game: not enough currency or bag space");
+                    return;
+                }
+
+                currencies[merchant.Currency] = held - cost;
+                Receive(item.ItemId, amount, 0);
+                return;
+        }
+    }
+
     private static Vector3 MerchantPosition(SimulatedMerchant merchant) => new(merchant.X, merchant.Y, merchant.Z);
 
     private static string ShopName(SimulatedShopItem item) => item.Name is { Length: > 0 } name ? name : $"Item {item.ItemId}";
@@ -690,7 +784,7 @@ internal sealed class SimulatedShopping : IShoppingGame
             return;
         }
 
-        var window = menuAt < 0 ? "Talk" : CurrentMenu()?.Addon ?? "Shop";
+        var window = menuAt < 0 ? "Talk" : CurrentMenu()?.Addon ?? (merchant.Currency != 0 ? "ShopExchangeCurrency" : "Shop");
         open.Add(window);
         Act("open", $"{merchant.Name}: {window}");
     }

@@ -1,0 +1,174 @@
+#if QA_BUILD
+using System.Reflection;
+using Dalamud.Plugin.Services;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Money;
+using EstateKeeper.Qa;
+
+namespace EstateKeeper.Run.Tests;
+
+/// <summary>
+/// The real shopping run at exchanges for Poetics and scrips in the QA build's simulated game (general shopping
+/// step 3, 2026-12-18): the balance limits what it buys, a price it didn't plan is refused, and no gil is spent.
+/// Simulated results: they show what the run does with the exchange each scenario describes.
+/// </summary>
+public sealed class ExchangeRunTests
+{
+    private const uint Poetics = 28;
+    private const uint PurpleCrafters = 33913;
+    private const uint Bracelet = 23000;
+    private const uint Choker = 23001;
+    private const uint Materia = 41000;
+    private const uint Ingot = 5530;
+    private const long Start = 10_000_000;
+
+    static ExchangeRunTests()
+    {
+        typeof(Plugin).GetProperty("Log", BindingFlags.Static | BindingFlags.NonPublic)!
+            .SetValue(null, DispatchProxy.Create<IPluginLog, ShoppingRunTests.SilentLog>());
+    }
+
+    [Fact]
+    public void Poetics_are_exchanged_for_each_line_and_no_gil_is_spent()
+    {
+        var t = Run("exchange-poetics", (Bracelet, 2), (Choker, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((2, 2), (t.Sim.Held(Bracelet), t.Sim.Held(Choker)));
+        Assert.Equal(2000 - 1750, t.Sim.CurrencyCount(Poetics));
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        Assert.Equal(["Tomestone Exchange: Allagan Tomestones of Poetics"], t.Menus);
+        Assert.All(t.Run.Report!, l => Assert.Equal(("Poetics", (string?)null), (l.Currency, l.Problem)));
+        Assert.Equal(1750, t.Run.Report!.Sum(l => l.Spent));
+        Assert.Equal(0, t.Run.SpentThisRun);
+        Assert.Equal(0, t.Run.LastRecord!.Spent);
+        Assert.All(t.Run.LastRecord.Lines, l => Assert.Equal("Poetics", l.Currency));
+    }
+
+    [Fact]
+    public void A_short_balance_buys_what_it_covers_and_reports_the_rest()
+    {
+        var t = Run("exchange-short", (Bracelet, 2), (Choker, 2));
+
+        Assert.Equal((2, 1), (t.Sim.Held(Bracelet), t.Sim.Held(Choker)));
+        Assert.Equal(1640 - 750 - 500, t.Sim.CurrencyCount(Poetics));
+        var choker = t.Run.Report!.Single(l => l.Name == $"Item {Choker}");
+        Assert.Equal((2, 1), (choker.Wanted, choker.Bought));
+        Assert.Equal("not enough Poetics: you have 390, one costs 500", choker.Problem);
+    }
+
+    [Fact]
+    public void A_window_price_the_plan_did_not_expect_is_skipped()
+    {
+        var t = Run("exchange-price-differs", (Bracelet, 2), (Choker, 1));
+
+        Assert.Equal((0, 1), (t.Sim.Held(Bracelet), t.Sim.Held(Choker)));
+        Assert.Equal(2000 - 500, t.Sim.CurrencyCount(Poetics));
+        Assert.Equal("the exchange asks 400 Poetics, not the 375 EstateKeeper planned", t.Run.Report!.Single(l => l.Name == $"Item {Bracelet}").Problem);
+    }
+
+    [Fact]
+    public void The_amount_window_is_confirmed()
+    {
+        var t = Run("exchange-amount-dialog", (Bracelet, 2));
+
+        Assert.Equal(2, t.Sim.Held(Bracelet));
+        Assert.Contains(t.Sim.Actions, a => a.What == "exchange dialog");
+    }
+
+    [Fact]
+    public void Gil_goes_to_the_merchant_and_scrips_to_the_exchange()
+    {
+        var t = Run("exchange-and-gil", (Ingot, 3), (Materia, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((3, 2), (t.Sim.Held(Ingot), t.Sim.Held(Materia)));
+        Assert.Equal(1_000_000u - (3 * 14), t.Sim.Gil);
+        Assert.Equal(100, t.Sim.CurrencyCount(PurpleCrafters));
+        Assert.Equal(3 * 14, t.Run.SpentThisRun);
+        Assert.Equal(3 * 14, t.Run.LastRecord!.Spent);
+        var materia = t.Run.Report!.Single(l => l.Name == $"Item {Materia}");
+        Assert.Equal(("Purple Crafters' Scrips", 500L), (materia.Currency, materia.Spent));
+    }
+
+    [Fact]
+    public void A_refused_exchange_spends_nothing()
+    {
+        var t = Run("exchange-refused", (Bracelet, 1));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(0, t.Sim.Held(Bracelet));
+        Assert.Equal(2000, t.Sim.CurrencyCount(Poetics));
+        Assert.NotNull(Assert.Single(t.Run.Report!).Problem);
+    }
+
+    private static Trial Run(string scenario, params (uint Item, int Quantity)[] wants)
+    {
+        var trial = new Trial();
+        var loaded = ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", scenario + ShoppingScenario.FileSuffix)));
+        trial.Sim.Load(loaded);
+        var merchants = new List<ShoppingStop<ShoppingRun.Merchant>>();
+        var exchanges = new List<ShoppingStop<ShoppingRun.Merchant>>();
+        foreach (var merchant in loaded.Merchants)
+        {
+            trial.Host.Labels[merchant.ShopId] = merchant.Labels.Count > 0 ? merchant.Labels : [.. merchant.Menus.Select(m => m.Opens)];
+            var needs = wants
+                .Where(w => merchant.Items.Any(i => i.ItemId == w.Item))
+                .Select(w => new ShoppingNeed(w.Item, $"Item {w.Item}", w.Quantity, merchant.Items.First(i => i.ItemId == w.Item).Price))
+                .ToList();
+            if (needs.Count == 0)
+            {
+                continue;
+            }
+
+            var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, string.Empty, merchant.NpcId, merchant.Y);
+            var name = merchant.Currency switch { Poetics => "Poetics", PurpleCrafters => "Purple Crafters' Scrips", _ => null };
+            (merchant.Currency == 0 ? merchants : exchanges).Add(new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, merchant.ShopId, merchant.Currency, name), needs));
+        }
+
+        var plan = new ShoppingRun.RunPlan(
+            new Dictionary<uint, IReadOnlyList<WorldPrice>>(),
+            new ShoppingRoute<ShoppingRun.Merchant>(merchants, []),
+            [],
+            [],
+            false,
+            [],
+            [],
+            0)
+        {
+            Exchanges = new ShoppingRoute<ShoppingRun.Merchant>(exchanges, []),
+        };
+        trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
+        trial.Run.Start(plan, cap: 10, goHome: true, keepAtLeast: 100_000);
+        trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused, 600_000);
+        return trial;
+    }
+
+    private sealed class Trial
+    {
+        private long now = Start;
+
+        public Trial()
+        {
+            Sim = new SimulatedShopping(() => now, (_, _) => { });
+        }
+
+        public SimulatedShopping Sim { get; }
+
+        public FakeHost Host { get; } = new();
+
+        public ShoppingRun Run { get; set; } = null!;
+
+        public List<string> Menus => [.. Sim.Actions.Where(a => a.What == "menu").Select(a => a.Detail)];
+
+        public void AdvanceUntil(Func<bool> done, long limitMs)
+        {
+            for (var end = now + limitMs; now < end && !done();)
+            {
+                now += 250;
+                Run.Tick();
+            }
+        }
+    }
+}
+#endif

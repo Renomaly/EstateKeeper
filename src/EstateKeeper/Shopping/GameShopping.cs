@@ -359,6 +359,64 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     }
 
     /// <inheritdoc/>
+    public long CurrencyCount(uint currencyItemId) => GameReads.CurrencyCount(currencyItemId);
+
+    /// <inheritdoc/>
+    public ExchangeLineInfo? ExchangeLine(uint itemId)
+    {
+        var shop = Visible("ShopExchangeCurrency");
+        return shop != null && ShopCheck.ExchangeLine(shop, itemId) is { } line ? new ExchangeLineInfo(line.Index, line.Cost) : null;
+    }
+
+    /// <inheritdoc/>
+    public void BuyFromExchange(int index, int amount)
+    {
+        // ECommons' AddonMaster.ShopExchangeCurrency.ShopItemInfo.Select: callback 0, the line's index, the amount.
+        var shop = Visible("ShopExchangeCurrency");
+        if (shop == null)
+        {
+            return;
+        }
+
+        var values = stackalloc AtkValue[3];
+        values[0].Type = AtkValueType.Int;
+        values[0].Int = 0;
+        values[1].Type = AtkValueType.Int;
+        values[1].Int = index;
+        values[2].Type = AtkValueType.Int;
+        values[2].Int = amount;
+        shop->FireCallback(3, values, true);
+    }
+
+    /// <inheritdoc/>
+    public bool ConfirmExchangeDialog()
+    {
+        // ECommons' AddonMaster.ShopExchangeCurrencyDialog: Exchange is button 17.
+        var dialog = Visible("ShopExchangeCurrencyDialog");
+        if (dialog == null)
+        {
+            return false;
+        }
+
+        var button = dialog->GetComponentButtonById(17);
+        if (button == null || !button->IsEnabled)
+        {
+            return false;
+        }
+
+        // As ECommons' ClickAddonButton: send the button node's own registered event to the window.
+        var evt = button->AtkComponentBase.OwnerNode->AtkResNode.AtkEventManager.Event;
+        if (evt == null)
+        {
+            return false;
+        }
+
+        var data = stackalloc AtkEventData[1];
+        dialog->ReceiveEvent(evt->State.EventType, (int)evt->Param, evt, data);
+        return true;
+    }
+
+    /// <inheritdoc/>
     public bool RetainersReady => RetainerManager.Instance()->IsReady;
 
     /// <inheritdoc/>

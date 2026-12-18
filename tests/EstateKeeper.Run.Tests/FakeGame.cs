@@ -167,6 +167,16 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool AdvanceTalk() => false;
 
+    public long CurrencyCount(uint currencyItemId) => 0;
+
+    public ExchangeLineInfo? ExchangeLine(uint itemId) => null;
+
+    public void BuyFromExchange(int index, int amount)
+    {
+    }
+
+    public bool ConfirmExchangeDialog() => false;
+
     public IReadOnlyList<RetainerInfo?> Retainers() => [];
 
     public IReadOnlyList<AetheryteRow> Aetherytes() => [new AetheryteRow(8, 129, true, 0)];

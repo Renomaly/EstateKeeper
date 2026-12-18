@@ -1,0 +1,37 @@
+{
+  "name": "exchange-poetics",
+  "description": "An exchange for Poetics behind a menu: the run picks the line, exchanges for both items and spends 1,750 of 2,000 Poetics and no gil.",
+  "currencies": {
+    "28": 2000
+  },
+  "merchants": [
+    {
+      "name": "Tomestone Exchange",
+      "npcId": 1001300,
+      "shopId": 1769500,
+      "currency": 28,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [
+        {
+          "entries": [
+            "Allagan Tomestones of Poetics",
+            "Cancel"
+          ],
+          "opens": "Allagan Tomestones of Poetics"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 23000,
+          "price": 375
+        },
+        {
+          "itemId": 23001,
+          "price": 500
+        }
+      ]
+    }
+  ]
+}

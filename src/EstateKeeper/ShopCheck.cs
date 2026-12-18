@@ -23,7 +23,8 @@ internal static unsafe class ShopCheck
     private const int ShopItemIdValue = 441;
     private const int ShopPriceValue = 75;
 
-    // ECommons' AddonMaster.ShopExchangeCurrency: count at value 4, item ids from 1066, costs from 456, held from 1310.
+    // ECommons' AddonMaster.ShopExchangeCurrency: count at value 4, item ids from 1066, costs from 456, and from 1310 the
+    // line's index the exchange callback takes (logged as "held" by shopcheck before step 3).
     private const int ExchangeCountValue = 4;
     private const int ExchangeItemIdValue = 1066;
     private const int ExchangeCostValue = 456;
@@ -47,6 +48,29 @@ internal static unsafe class ShopCheck
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// Gets the exchange window's line that hands over <paramref name="itemId"/>: ECommons reads the item ids from
+    /// value 1066, costs from 456 and the index the game wants back from 1310 (general shopping step 3).
+    /// </summary>
+    public static (int Index, long Cost)? ExchangeLine(AtkUnitBase* shop, uint itemId)
+    {
+        if (shop == null || shop->AtkValuesCount <= ExchangeCountValue)
+        {
+            return null;
+        }
+
+        var count = (int)Math.Min(UInt(shop->AtkValues[ExchangeCountValue]), 200u);
+        for (var i = 0; i < count && ExchangeHeldValue + i < shop->AtkValuesCount; i++)
+        {
+            if (UInt(shop->AtkValues[ExchangeItemIdValue + i]) == itemId)
+            {
+                return ((int)UInt(shop->AtkValues[ExchangeHeldValue + i]), UInt(shop->AtkValues[ExchangeCostValue + i]));
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Runs `/estate shopcheck [mode id|name | args 3|4]`.</summary>
