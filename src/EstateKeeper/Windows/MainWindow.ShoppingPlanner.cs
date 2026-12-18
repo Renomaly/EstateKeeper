@@ -362,8 +362,15 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Caution, continuing is not null
                 ? $"Continuing the run that was interrupted {ShoppingWindow.When(continuing.Ended, capital: false)}: only what it didn't buy."
                 : "Only the pieces the last run missed.");
+            // On a narrow window the link goes on its own line rather than wrapping.
+            const string whole = "Plan the whole list instead";
             ImGui.SameLine();
-            if (Widgets.LinkText("Plan the whole list instead"))
+            if (ImGui.GetContentRegionAvail().X < ImGui.CalcTextSize(whole).X)
+            {
+                ImGui.NewLine();
+            }
+
+            if (Widgets.LinkText(whole))
             {
                 plugin.Planner.ClearRetry();
             }
