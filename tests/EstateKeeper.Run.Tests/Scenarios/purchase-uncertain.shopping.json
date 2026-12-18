@@ -1,0 +1,19 @@
+{
+  "name": "purchase-uncertain",
+  "description": "The gil goes but nothing arrives; the run holds and asks the player.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  },
+  "purchases": [
+    "uncertain"
+  ]
+}

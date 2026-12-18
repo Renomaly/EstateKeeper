@@ -22,12 +22,25 @@ public class SourceGuardTests
         return dir?.FullName ?? throw new InvalidOperationException("repository root not found");
     }
 
-    /// <summary>The source of every plugin file as the QA build sees it, with #if QA_BUILD resolved.</summary>
+    /// <summary>
+    /// The source of every plugin file as the QA build sees it, with #if QA_BUILD resolved. GameShopping is left out
+    /// because the QA build's project removes it (checked in Qa_build_shopping_run_only_gets_the_simulated_game).
+    /// </summary>
     private static Dictionary<string, string> QaSources() =>
         Directory.GetFiles(PluginDir, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && Path.GetRelativePath(PluginDir, f).Replace('\\', '/') != "Shopping/GameShopping.cs")
             .ToDictionary(f => Path.GetRelativePath(PluginDir, f).Replace('\\', '/'), f => QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: true));
+
+    /// <summary>The source of every plugin file as the published build sees it (no QA or Dev folders, #if resolved).</summary>
+    private static Dictionary<string, string> ReleaseSources() =>
+        Directory.GetFiles(PluginDir, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && !f.Contains($"{Path.DirectorySeparatorChar}Qa{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && !f.Contains($"{Path.DirectorySeparatorChar}Dev{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .ToDictionary(f => Path.GetRelativePath(PluginDir, f).Replace('\\', '/'), f => QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false));
 
     private static IEnumerable<string> FilesMatching(Dictionary<string, string> sources, string pattern) =>
         sources.Where(kv => Regex.IsMatch(StripComments(kv.Value), pattern)).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal);
@@ -74,22 +87,28 @@ public class SourceGuardTests
         var allowed = new[] { "LifestreamTravel.cs", "NavmeshWalker.cs" };
         Assert.Equal(allowed, FilesMatching(QaSources(), @"GetIpcSubscriber"));
 
-        // The QA build offers only: the answer other EstateKeeper copies read to know it is running, and DalamudQA's two
-        // read-only test hooks (Phase 3b), which exist in no other build.
+        // The QA build offers only: the answer other EstateKeeper copies read to know it is running, and DalamudQA's
+        // test hooks, which exist in no other build: the read-only snapshot and fixture reload (Phase 3b), and loading
+        // a simulated shopping scenario (Phase 3c), which only changes the simulated game.
         Assert.Equal(new[] { "EntryPoint.cs", "Qa/QaIpc.cs" }, FilesMatching(QaSources(), @"GetIpcProvider"));
         var hooks = StripComments(QaSources()["Qa/QaIpc.cs"]);
-        Assert.Equal(2, Regex.Matches(hooks, @"GetIpcProvider").Count);
+        Assert.Equal(3, Regex.Matches(hooks, @"GetIpcProvider").Count);
         Assert.Contains("pi.InternalName + SnapshotSuffix", hooks, StringComparison.Ordinal);
         Assert.Contains("pi.InternalName + ReloadFixturesSuffix", hooks, StringComparison.Ordinal);
+        Assert.Contains("pi.InternalName + SimulateShoppingSuffix", hooks, StringComparison.Ordinal);
         var lifestream = StripComments(QaSources()["LifestreamTravel.cs"]);
         var abort = lifestream[lifestream.IndexOf("public static void Abort()", StringComparison.Ordinal)..];
         Assert.Matches(@"^\s*\{\s*destination = null;\s*return;", abort[abort.IndexOf('{')..]);
     }
 
     [Fact]
-    public void Automatic_shopping_is_off_in_the_qa_build()
+    public void Automatic_shopping_in_the_qa_build_only_follows_the_simulation()
     {
-        Assert.Contains("public static bool AutomaticShopping => false;", StripComments(QaSources()["Features.cs"]), StringComparison.Ordinal);
+        // Never the player's settings: on only while a simulated shopping scenario is loaded, and then the run only has
+        // the simulated game (Qa_build_shopping_run_only_gets_the_simulated_game).
+        var features = StripComments(QaSources()["Features.cs"]);
+        Assert.Contains("public static bool AutomaticShopping => Qa.ShoppingSimulation.Active;", features, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShoppingAutomation.IsOn", features, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -115,24 +134,48 @@ public class SourceGuardTests
     {
         // Buying, talking to NPCs, teleporting and retainer handling: the game calls live only in GameShopping (the
         // shopping run's seam to the game, DalamudQA Phase 3c), which only the shopping run drives, and every run file
-        // that asks it to act checks Features.Shopping first (off in QA, see the test above).
-        // LifestreamTravel.cs names Lifestream's own "ExecuteCommand" IPC; it is covered by the integration tests above.
-        var hits = FilesMatching(QaSources(), @"->\s*FireCallback|->\s*InteractWithObject|Telepo\.Instance|ExecuteCommand\b|UseAction|ProcessChatBox|SendChat|RaptureShellModule|SendPurchaseRequestPacket|MoveItemSlot")
-            .Where(f => f != "LifestreamTravel.cs").ToList();
-        Assert.Equal(new[] { "Shopping/GameShopping.cs" }, hits);
+        // that asks it to act checks Features.Shopping first. LifestreamTravel.cs names Lifestream's own
+        // "ExecuteCommand" IPC; it is covered by the integration tests above.
+        const string raw = @"->\s*FireCallback|->\s*InteractWithObject|Telepo\.Instance|ExecuteCommand\b|UseAction|ProcessChatBox|SendChat|RaptureShellModule|SendPurchaseRequestPacket|MoveItemSlot";
+        var release = ReleaseSources();
+        Assert.Equal(new[] { "Shopping/GameShopping.cs" }, FilesMatching(release, raw).Where(f => f != "LifestreamTravel.cs"));
 
-        // Only Plugin creates the game seam, and only to hand it to the shopping run.
-        var creators = FilesMatching(QaSources(), @"new\s+(Shopping\.)?GameShopping\s*\(");
-        Assert.Equal(new[] { "Plugin.cs" }, creators);
-        Assert.Matches(@"new ShoppingRun\(this, new Shopping\.GameShopping\(\), new Shopping\.PluginShoppingHost\(this\), Features\.Shopping\)", StripComments(QaSources()["Plugin.cs"]));
+        // The QA build doesn't compile GameShopping at all, so it has none of those calls (Phase 3c).
+        Assert.Equal(Array.Empty<string>(), FilesMatching(QaSources(), raw).Where(f => f != "LifestreamTravel.cs"));
+
+        // Only Plugin creates the game seam, and only to hand it to the shopping run; never in the QA build.
+        Assert.Equal(new[] { "Plugin.cs" }, FilesMatching(release, @"new\s+(Shopping\.)?GameShopping\s*\("));
+        Assert.Matches(@"new ShoppingRun\(this, new Shopping\.GameShopping\(\), new Shopping\.PluginShoppingHost\(this\), Features\.Shopping\)", StripComments(release["Plugin.cs"]));
+        Assert.Empty(FilesMatching(QaSources(), @"\bGameShopping\b"));
 
         // Every run file that asks the game to act checks the opt-in.
-        var acts = FilesMatching(QaSources(), @"game\.(Teleport|Interact|BuyListing|BuyFromShop|FireCallbackInt|CallRetainer|MoveItem|WalkTo|ChangeWorldViaLimsa|GoToWard|HousingShard|AethernetTeleport|AdvanceTalk|RequestListings)\(");
+        var acts = FilesMatching(QaSources(), @"game\.(Teleport|Interact|BuyListing|BuyFromShop|FireCallbackInt|CallRetainer|MoveItem|WalkTo|ChangeWorldViaLimsa|GoToWard|HousingShard|AethernetTeleport|AdvanceTalk|RequestListings)\(").ToList();
         Assert.NotEmpty(acts);
         Assert.All(acts, f => Assert.StartsWith("ShoppingRun", f, StringComparison.Ordinal));
         foreach (var f in acts)
         {
             Assert.Contains("Refused(AutomatedAction.", QaSources()[f], StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Qa_build_shopping_run_only_gets_the_simulated_game()
+    {
+        // DalamudQA Phase 3c: the QA build's run is handed the simulator and nothing else, and its opt-in is on only
+        // while a scenario is loaded. GameShopping is removed from the QA build's compile list.
+        var qa = QaSources();
+        Assert.Equal(new[] { "Plugin.cs" }, FilesMatching(qa, @"new\s+ShoppingRun\s*\("));
+        Assert.Matches(@"new ShoppingRun\(this, Qa\.ShoppingSimulation\.Game, new Shopping\.PluginShoppingHost\(this\), Features\.Shopping\)", StripComments(qa["Plugin.cs"]));
+        Assert.Matches(@"public static bool AutomaticShopping => Qa\.ShoppingSimulation\.Active;", StripComments(qa["Features.cs"]));
+        Assert.Matches(@"public static SimulatedShopping Game \{ get; \} = new\(\(\) => Environment\.TickCount64, Print\);", StripComments(qa["Qa/ShoppingSimulation.cs"]));
+
+        var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));
+        Assert.Matches(@"<ItemGroup Condition=""'\$\(Configuration\)' == 'QA'"">\s*<Compile Remove=""Shopping\\GameShopping\.cs"" />", project);
+
+        // The simulator reads nothing from the game: no Plugin services, no game structs, no unsafe code.
+        foreach (var file in new[] { "Qa/SimulatedShopping.cs", "Qa/ShoppingScenario.cs" })
+        {
+            Assert.DoesNotMatch(@"\bPlugin\.|\bunsafe\b|Instance\(\)|FFXIVClientStructs\.FFXIV\.Client\.(UI|Game\.(Control|Object|UI))", StripComments(qa[file]));
         }
     }
 
@@ -174,7 +217,7 @@ public class SourceGuardTests
             .Select(f => (f, QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false)));
         foreach (var (file, code) in release)
         {
-            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaState|QaTabName|SimulatedNetwork|ActionGate|\bDev\.DevMode|DevDataCopy", StripComments(code));
+            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaState|QaTabName|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|SimulateShopping|\bDev\.DevMode|DevDataCopy", StripComments(code));
         }
 
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));

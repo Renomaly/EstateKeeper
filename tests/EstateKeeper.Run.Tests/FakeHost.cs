@@ -26,9 +26,9 @@ internal sealed class FakeHost : IShoppingHost
     {
     }
 
-    public void NoteCongested(string world)
-    {
-    }
+    public List<string> Congested { get; } = [];
+
+    public void NoteCongested(string world) => Congested.Add(world);
 
     public void WantLivePrices(IEnumerable<uint> itemIds)
     {

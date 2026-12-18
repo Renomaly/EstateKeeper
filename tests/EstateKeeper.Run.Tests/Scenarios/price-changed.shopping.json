@@ -1,0 +1,16 @@
+{
+  "name": "price-changed",
+  "description": "The listings cost three times the planned price; the run buys nothing and says why.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 300,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

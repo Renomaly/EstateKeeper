@@ -1,0 +1,21 @@
+{
+  "name": "travel-stall-forever",
+  "description": "Every trip is cancelled; the run gives up on the world after three retries.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": []
+    },
+    "Midgardsormr": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ],
+      "travel": "stall",
+      "stalls": 99
+    }
+  }
+}

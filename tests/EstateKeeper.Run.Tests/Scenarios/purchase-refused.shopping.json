@@ -1,0 +1,19 @@
+{
+  "name": "purchase-refused",
+  "description": "The game won't send the purchase; nothing is bought.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  },
+  "purchases": [
+    "refused"
+  ]
+}

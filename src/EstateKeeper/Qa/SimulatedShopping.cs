@@ -1,0 +1,665 @@
+// Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
+#if QA_BUILD
+using System.Numerics;
+using Dalamud.Game.ClientState.Objects.Enums;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Shopping;
+using FFXIVClientStructs.FFXIV.Client.Game;
+
+namespace EstateKeeper.Qa;
+
+/// <summary>
+/// The QA build's stand-in for the game, for the shopping run (DalamudQA Phase 3c): a model of one character in
+/// Limsa Lominsa Lower Decks on each world, with a market board, gil, bags, travel and walking, all driven by a
+/// <see cref="ShoppingScenario"/>. It never calls the game: it has no game types beyond the records the run's seam
+/// uses, and the QA build doesn't compile GameShopping at all. Merchants, retainers and housing shards aren't
+/// simulated; the run is told there are none.
+/// </summary>
+internal sealed class SimulatedShopping : IShoppingGame
+{
+    /// <summary>Limsa Lominsa Lower Decks.</summary>
+    public const uint Limsa = 129;
+
+    /// <summary>A zone with no market board, for scenarios that start away from Limsa.</summary>
+    public const uint Elsewhere = 132;
+
+    /// <summary>Limsa's main aetheryte row.</summary>
+    public const uint LimsaAetheryte = 8;
+
+    /// <summary>Gets how long a teleport's cast and load take.</summary>
+    public const long TeleportMs = 5_000;
+
+    /// <summary>Gets how long a world change takes.</summary>
+    public const long WorldChangeMs = 6_000;
+
+    /// <summary>Gets how long a stalled trip looks busy before nothing happens.</summary>
+    public const long StallBusyMs = 1_500;
+
+    /// <summary>Gets how late a slow purchase lands.</summary>
+    public const long SlowPurchaseMs = 12_000;
+
+    /// <summary>The congestion message the run listens for.</summary>
+    public const string CongestionMessage = "This World is experiencing congestion. Character movement is limited at this time.";
+
+    private const nint AetheryteHandle = 0x5110;
+    private const nint BoardHandle = 0x5120;
+    private const float WalkSpeed = 6f; // yalms a second
+    private const int MaxActions = 500;
+
+    private static readonly Vector3 AetherytePosition = new(-84.03f, 20.77f, 0.02f);
+    private static readonly Vector3 ArrivalPosition = new(-80f, 20.77f, 3f);
+    private static readonly Vector3 BoardPosition = new(-123.46f, 17.99f, 10.12f);
+    private static readonly Vector3 ElsewherePosition = new(10f, 0f, 10f);
+
+    private readonly Func<long> clock;
+    private readonly Action<string, bool> printer;
+    private readonly HashSet<string> open = new(StringComparer.Ordinal);
+    private readonly Dictionary<uint, int> items = [];
+    private readonly List<SimulatedAction> actions = [];
+    private readonly Dictionary<string, int> stallsLeft = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, List<SimulatedListing>> boards = new(StringComparer.OrdinalIgnoreCase);
+    private List<MarketListing> shown = [];
+    private List<SimulatedListing> shownSource = [];
+    private int purchaseIndex;
+    private long loadedAt;
+
+    // What's under way, by when it lands.
+    private (long Until, uint Territory)? teleport;
+    private (long Until, string World, bool Arrives)? worldChange;
+    private (long Start, Vector3 From, Vector3 To, float Range)? walk;
+    private (long At, uint ItemId, int Quantity, uint Paid)? slow;
+
+    /// <summary>Initializes a new instance of the <see cref="SimulatedShopping"/> class.</summary>
+    /// <param name="clock">Milliseconds, as the run counts them.</param>
+    /// <param name="printer">Where the run's chat lines go, and whether each is an error.</param>
+    public SimulatedShopping(Func<long> clock, Action<string, bool> printer)
+    {
+        this.clock = clock;
+        this.printer = printer;
+    }
+
+    /// <inheritdoc/>
+    public event Action<string>? ChatLine;
+
+    /// <summary>Gets the scenario loaded, or null when none is (the run then can't start: see <see cref="ShoppingSimulation"/>).</summary>
+    public ShoppingScenario? Scenario { get; private set; }
+
+    /// <summary>Gets what the run asked the simulated game to do, oldest first.</summary>
+    public IReadOnlyList<SimulatedAction> Actions => actions;
+
+    /// <summary>Gets the chat lines the run printed, oldest first.</summary>
+    public List<string> Chat { get; } = [];
+
+    /// <inheritdoc/>
+    public long Now => clock();
+
+    /// <inheritdoc/>
+    public bool IsLoggedIn => Scenario is not null;
+
+    /// <inheritdoc/>
+    public bool PlayerLoaded => Scenario is not null;
+
+    /// <inheritdoc/>
+    public ulong ContentId => Scenario is null ? 0UL : 0x5A5A_0000_0000_0001UL;
+
+    /// <inheritdoc/>
+    public uint Territory
+    {
+        get
+        {
+            Update();
+            return CurrentTerritory;
+        }
+    }
+
+    /// <inheritdoc/>
+    public Vector3? Position
+    {
+        get
+        {
+            Update();
+            return Scenario is null || BetweenAreasNow ? null : Where();
+        }
+    }
+
+    /// <inheritdoc/>
+    public string CurrentWorld
+    {
+        get
+        {
+            Update();
+            return World;
+        }
+    }
+
+    /// <inheritdoc/>
+    public string HomeWorld => Scenario?.HomeWorld ?? string.Empty;
+
+    /// <inheritdoc/>
+    public bool InCombat => Scenario is { CombatAtMs: { } at } s && Now - loadedAt >= at && Now - loadedAt < at + s.CombatForMs;
+
+    /// <inheritdoc/>
+    public bool InDuty => false;
+
+    /// <inheritdoc/>
+    public bool BetweenAreasOrCasting
+    {
+        get
+        {
+            Update();
+            return BetweenAreasNow;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool AtSummoningBell => false;
+
+    /// <inheritdoc/>
+    public uint Gil
+    {
+        get
+        {
+            Update();
+            return GilLeft;
+        }
+    }
+
+    /// <inheritdoc/>
+    public uint FreeBagSlots
+    {
+        get
+        {
+            Update();
+            return FreeSlots;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool CanChangeWorld => Scenario?.CanChangeWorld == true;
+
+    /// <inheritdoc/>
+    public bool TravelBusy
+    {
+        get
+        {
+            Update();
+            return worldChange is not null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool CanWalk => Scenario is not null;
+
+    /// <inheritdoc/>
+    public bool NavReady => Scenario is not null;
+
+    /// <inheritdoc/>
+    public float? NavBuildProgress => null;
+
+    /// <inheritdoc/>
+    public bool NavMoving
+    {
+        get
+        {
+            Update();
+            return walk is not null;
+        }
+    }
+
+    /// <inheritdoc/>
+    public bool RetainersReady => false;
+
+    private string World { get; set; } = string.Empty;
+
+    private uint CurrentTerritory { get; set; }
+
+    private Vector3 Standing { get; set; }
+
+    private uint GilLeft { get; set; }
+
+    private uint FreeSlots { get; set; }
+
+    private bool BetweenAreasNow => teleport is not null || worldChange is { } w && w.Until - Now < 2_000;
+
+    /// <summary>Starts a scenario afresh: the character, bags, boards and the record of actions.</summary>
+    /// <param name="scenario">The scenario, or null to unload.</param>
+    public void Load(ShoppingScenario? scenario)
+    {
+        Scenario = scenario;
+        actions.Clear();
+        Chat.Clear();
+        items.Clear();
+        open.Clear();
+        stallsLeft.Clear();
+        shown = [];
+        shownSource = [];
+        teleport = null;
+        worldChange = null;
+        walk = null;
+        slow = null;
+        purchaseIndex = 0;
+        loadedAt = Now;
+        boards = new(StringComparer.OrdinalIgnoreCase);
+        if (scenario is null)
+        {
+            World = string.Empty;
+            CurrentTerritory = 0;
+            return;
+        }
+
+        foreach (var (name, world) in scenario.Worlds)
+        {
+            boards[name] = [.. world.Listings.Select(l => new SimulatedListing { ItemId = l.ItemId, Quantity = l.Quantity, UnitPrice = l.UnitPrice, Hq = l.Hq })];
+            stallsLeft[name] = world.Stalls;
+        }
+
+        World = string.IsNullOrWhiteSpace(scenario.StartWorld) ? scenario.HomeWorld : scenario.StartWorld;
+        CurrentTerritory = scenario.StartInLimsa ? Limsa : Elsewhere;
+        Standing = scenario.StartInLimsa ? ArrivalPosition : ElsewherePosition;
+        GilLeft = scenario.Gil;
+        FreeSlots = scenario.FreeBagSlots;
+        Act("load", scenario.Name);
+    }
+
+    /// <summary>Gets how many of an item the character holds now.</summary>
+    /// <param name="itemId">The item.</param>
+    /// <returns>The count.</returns>
+    public int Held(uint itemId)
+    {
+        Update();
+        return items.GetValueOrDefault(itemId);
+    }
+
+    /// <inheritdoc/>
+    public void Print(string text, string tag) => Say(text, false);
+
+    /// <inheritdoc/>
+    public void PrintError(string text, string tag) => Say(text, true);
+
+    /// <inheritdoc/>
+    public int ItemCount(uint itemId) => Held(itemId);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<BagSlot?>? Container(InventoryType type) => null;
+
+    /// <inheritdoc/>
+    public BagSlot? Slot(InventoryType type, int slot) => null;
+
+    /// <inheritdoc/>
+    public int MoveItem(InventoryType from, int fromSlot, InventoryType to, int toSlot)
+    {
+        Act("move", $"{from} {fromSlot} to {to} {toSlot} (not simulated)");
+        return -1;
+    }
+
+    /// <inheritdoc/>
+    public void RequestListings(uint itemId)
+    {
+        Update();
+        Act("search", $"{itemId} on {World}");
+        shownSource = BoardHere()?.Where(l => l.ItemId == itemId).OrderBy(l => l.UnitPrice).ToList() ?? [];
+        shown = [.. shownSource.Select(l => new MarketListing(l.ItemId, l.Quantity, l.UnitPrice, Tax(l), l.Hq))];
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<MarketListing> Listings() => open.Contains("ItemSearch") ? shown : [];
+
+    /// <inheritdoc/>
+    public bool BuyListing(int index)
+    {
+        Update();
+        if (Scenario is null || index < 0 || index >= shown.Count || slow is not null)
+        {
+            Act("buy", $"refused: listing {index} isn't on the board");
+            return false;
+        }
+
+        var listing = shownSource[index];
+        var outcome = purchaseIndex < Scenario.Purchases.Count ? Scenario.Purchases[purchaseIndex] : PurchaseOutcome.Taken;
+        purchaseIndex++;
+        var paid = (listing.UnitPrice * listing.Quantity) + Tax(listing);
+        Act("buy", $"{listing.Quantity}x {listing.ItemId} at {listing.UnitPrice} on {World}: {outcome}");
+        switch (outcome)
+        {
+            case PurchaseOutcome.Refused:
+                return false;
+            case PurchaseOutcome.Gone:
+                Take(listing);
+                return true;
+            case PurchaseOutcome.Uncertain:
+                GilLeft -= Math.Min(GilLeft, paid);
+                Take(listing);
+                return true;
+            case PurchaseOutcome.Slow:
+                slow = (Now + SlowPurchaseMs, listing.ItemId, (int)listing.Quantity, paid);
+                Take(listing);
+                return true;
+            default:
+                if (paid > GilLeft || FreeSlots == 0 && !items.ContainsKey(listing.ItemId))
+                {
+                    Act("buy", "refused by the game: not enough gil or bag space");
+                    return false;
+                }
+
+                Receive(listing.ItemId, (int)listing.Quantity, paid);
+                Take(listing);
+                return true;
+        }
+    }
+
+    /// <inheritdoc/>
+    public void AbortTravel()
+    {
+        Act("abort travel", worldChange?.World ?? string.Empty);
+        worldChange = null;
+    }
+
+    /// <inheritdoc/>
+    public bool GoToWard(string world, ResidentialDistrict district, int ward)
+    {
+        Act("ward", $"{world} {district} {ward} (not simulated)");
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public bool ChangeWorldViaLimsa(string world)
+    {
+        Update();
+        if (Scenario is null || worldChange is not null || teleport is not null)
+        {
+            Act("world", $"{world}: refused, busy");
+            return false;
+        }
+
+        var target = Scenario.Worlds.GetValueOrDefault(world);
+        var travel = target?.Travel ?? TravelOutcome.Arrive;
+        if (travel == TravelOutcome.Stall && stallsLeft.GetValueOrDefault(world) <= 0)
+        {
+            travel = TravelOutcome.Arrive;
+        }
+
+        Act("world", $"{world}: {travel}");
+        walk = null;
+        switch (travel)
+        {
+            case TravelOutcome.Refuse:
+                return false;
+            case TravelOutcome.Congested:
+                ChatLine?.Invoke(CongestionMessage);
+                worldChange = (Now + StallBusyMs, world, false);
+                return true;
+            case TravelOutcome.Stall:
+                stallsLeft[world]--;
+                worldChange = (Now + StallBusyMs, world, false);
+                return true;
+            case TravelOutcome.WrongWorld when target!.LandsOn is { Length: > 0 } other:
+                worldChange = (Now + WorldChangeMs, other, true);
+                return true;
+            default:
+                worldChange = (Now + WorldChangeMs, world, true);
+                return true;
+        }
+    }
+
+    /// <inheritdoc/>
+    public (bool? SameDc, bool? CrossDc) CanVisitParts(string world)
+    {
+        if (Scenario is null)
+        {
+            return (false, false);
+        }
+
+        var sameDc = DataCentreOf(world).Equals(DataCentreOf(World), StringComparison.OrdinalIgnoreCase);
+        return (sameDc, !sameDc);
+    }
+
+    /// <inheritdoc/>
+    public bool HousingShard(uint housingAethernetRow)
+    {
+        Act("housing shard", $"{housingAethernetRow} (not simulated)");
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public bool AethernetTeleport(uint aetheryteRow)
+    {
+        Act("aethernet", $"{aetheryteRow} (not simulated)");
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public bool Teleport(uint aetheryte)
+    {
+        Update();
+        if (Scenario is null || aetheryte != LimsaAetheryte || teleport is not null || worldChange is not null)
+        {
+            Act("teleport", $"{aetheryte}: refused");
+            return false;
+        }
+
+        Act("teleport", $"{aetheryte} (Limsa Lominsa Lower Decks)");
+        walk = null;
+        teleport = (Now + TeleportMs, Limsa);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public uint? TeleportCost(uint aetheryte) => null;
+
+    /// <inheritdoc/>
+    public bool WalkTo(Vector3 target, float range)
+    {
+        Update();
+        if (Scenario is null || BetweenAreasNow)
+        {
+            return false;
+        }
+
+        Act("walk", $"to {target.X:0.0},{target.Y:0.0},{target.Z:0.0} within {range:0.0}");
+        walk = (Now, Standing, target, range);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void StopWalking()
+    {
+        Update();
+        if (walk is not null)
+        {
+            Standing = Where();
+            walk = null;
+            Act("stop walking", string.Empty);
+        }
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<WorldObject> TargetableObjects()
+    {
+        Update();
+        if (Scenario is null || BetweenAreasNow || CurrentTerritory != Limsa)
+        {
+            return [];
+        }
+
+        return
+        [
+            new WorldObject(AetheryteHandle, AetherytePosition, LimsaAetheryte, ObjectKind.Aetheryte, "Aetheryte"),
+            new WorldObject(BoardHandle, BoardPosition, 0, ObjectKind.EventObj, "Market Board"),
+        ];
+    }
+
+    /// <inheritdoc/>
+    public string Interact(nint handle, bool checkLineOfSight, bool setTarget)
+    {
+        Update();
+        var near = Vector3.Distance(Where(), BoardPosition) <= 4f;
+        Act("interact", $"{(handle == BoardHandle ? "market board" : handle.ToString("X"))}{(near ? string.Empty : " (too far)")}");
+        if (handle == BoardHandle && near && CurrentTerritory == Limsa)
+        {
+            open.Add("ItemSearch");
+            return "1";
+        }
+
+        return "0";
+    }
+
+    /// <inheritdoc/>
+    public void OpenMap(uint territory, uint map, int rawX, int rawY) => Act("map", $"{territory}");
+
+    /// <inheritdoc/>
+    public bool IsOpen(string addon) => open.Contains(addon);
+
+    /// <inheritdoc/>
+    public void Close(string addon)
+    {
+        if (open.Remove(addon))
+        {
+            Act("close", addon);
+        }
+    }
+
+    /// <inheritdoc/>
+    public List<string>? MenuEntries(string addon) => null;
+
+    /// <inheritdoc/>
+    public void FireCallbackInt(string addon, int value) => Act("callback", $"{addon} {value} (not simulated)");
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string?>? TextValues(string addon) => null;
+
+    /// <inheritdoc/>
+    public int ShopLineById(uint itemId) => -1;
+
+    /// <inheritdoc/>
+    public void BuyFromShop(int line, int amount, int argCount) => Act("shop buy", "not simulated");
+
+    /// <inheritdoc/>
+    public void CallRetainer(int sortedIndex) => Act("retainer", "not simulated");
+
+    /// <inheritdoc/>
+    public bool AdvanceTalk() => false;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<RetainerInfo?> Retainers() => [];
+
+    /// <inheritdoc/>
+    public IReadOnlyList<AetheryteRow> Aetherytes() => [new AetheryteRow(LimsaAetheryte, Limsa, true, 0)];
+
+    /// <inheritdoc/>
+    public IReadOnlySet<uint> ShardObjectIds() => new HashSet<uint>();
+
+    /// <inheritdoc/>
+    public int? StackSize(uint itemId) => 999;
+
+    private static uint Tax(SimulatedListing listing) => (uint)Math.Round(listing.UnitPrice * listing.Quantity * 0.05, MidpointRounding.AwayFromZero);
+
+    private string DataCentreOf(string world) =>
+        Scenario?.Worlds.GetValueOrDefault(world)?.DataCentre is { Length: > 0 } dc ? dc : Scenario?.DataCentre ?? string.Empty;
+
+    private List<SimulatedListing>? BoardHere() => CurrentTerritory == Limsa ? boards.GetValueOrDefault(World) : null;
+
+    private void Take(SimulatedListing listing)
+    {
+        if (boards.GetValueOrDefault(World) is { } board)
+        {
+            board.Remove(listing);
+        }
+
+        var at = shownSource.IndexOf(listing);
+        if (at >= 0)
+        {
+            shownSource.RemoveAt(at);
+            shown.RemoveAt(at);
+        }
+    }
+
+    private void Receive(uint itemId, int quantity, uint paid)
+    {
+        if (!items.ContainsKey(itemId) && FreeSlots > 0)
+        {
+            FreeSlots--;
+        }
+
+        items[itemId] = items.GetValueOrDefault(itemId) + quantity;
+        GilLeft -= Math.Min(GilLeft, paid);
+    }
+
+    private Vector3 Where()
+    {
+        if (walk is not { } w)
+        {
+            return Standing;
+        }
+
+        var distance = Vector3.Distance(w.From, w.To);
+        var travelled = (Now - w.Start) / 1000f * WalkSpeed;
+        return distance <= 0 || travelled >= distance ? w.To : Vector3.Lerp(w.From, w.To, travelled / distance);
+    }
+
+    // Lands whatever is due by now. Called before every read, so the model moves with the clock alone.
+    private void Update()
+    {
+        var now = Now;
+        if (teleport is { } t && now >= t.Until)
+        {
+            teleport = null;
+            CurrentTerritory = t.Territory;
+            Standing = ArrivalPosition;
+            open.Clear();
+            Act("arrived", "Limsa Lominsa Lower Decks");
+        }
+
+        if (worldChange is { } c && now >= c.Until)
+        {
+            worldChange = null;
+            if (c.Arrives)
+            {
+                World = c.World;
+                CurrentTerritory = Limsa;
+                Standing = ArrivalPosition;
+                open.Clear();
+                Act("arrived", c.World);
+            }
+            else
+            {
+                Act("trip went nowhere", c.World);
+            }
+        }
+
+        if (walk is { } w && Vector3.Distance(Where(), w.To) <= Math.Max(0.1f, w.Range * 0.5f))
+        {
+            Standing = Where();
+            walk = null;
+        }
+
+        if (slow is { } s && now >= s.At)
+        {
+            slow = null;
+            Receive(s.ItemId, s.Quantity, s.Paid);
+            Act("slow purchase landed", $"{s.Quantity}x {s.ItemId}");
+        }
+    }
+
+    private void Say(string text, bool error)
+    {
+        Chat.Add(text);
+        printer(text, error);
+    }
+
+    private void Act(string what, string detail)
+    {
+        if (actions.Count >= MaxActions)
+        {
+            actions.RemoveAt(0);
+        }
+
+        actions.Add(new SimulatedAction(Now - loadedAt, what, detail));
+    }
+}
+
+/// <summary>Something the run asked the simulated game to do.</summary>
+/// <param name="AtMs">Milliseconds after the scenario loaded.</param>
+/// <param name="What">The kind of action.</param>
+/// <param name="Detail">What it was about.</param>
+internal sealed record SimulatedAction(long AtMs, string What, string Detail);
+#endif
