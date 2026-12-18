@@ -6,6 +6,7 @@ using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Notifications;
 using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper;
@@ -143,7 +144,7 @@ internal sealed class DeadlineNotifier
                 Buttons = [new AlertButton("Open Lottery", () => open(target), Primary: true, Closes: false)],
                 Snooze = alert.Kind == DeadlineKind.EntryCloses,
                 Due = alert.DueAt,
-            });
+            }, QuietHours.For(alert));
         }
 
         foreach (var reminder in reminders)
@@ -177,7 +178,7 @@ internal sealed class DeadlineNotifier
                 },
                 Buttons = [new AlertButton("Open Estates", () => open(target), Primary: true, Closes: false)],
                 Duration = null,
-            });
+            }, QuietPass.HomeAtRisk);
         }
 
         foreach (var (estate, chore) in chores)
@@ -555,22 +556,34 @@ internal sealed class DeadlineNotifier
         };
     }
 
-    /// <summary>Shows an alert: chat line, sound, and EstateKeeper's own pop-up, which opens what it's about when clicked.</summary>
-    private void Show(AlertToast toast)
+    /// <summary>
+    /// Shows an alert: chat line, sound, and EstateKeeper's own pop-up, which opens what it's about when clicked. During
+    /// quiet hours only the chat line shows, unless the player lets this kind through; the pop-up waits for the
+    /// catch-up card.
+    /// </summary>
+    private void Show(AlertToast toast, QuietPass pass = QuietPass.None)
     {
         if (configuration.AlertsInChat)
         {
             Plugin.ChatGui.Print($"{toast.Title}: {toast.ChatText ?? toast.Body}", "EstateKeeper");
         }
 
-        if (configuration.AlertsWithSound)
+        var loud = plugin.Quiet.Allows(pass, DateTimeOffset.UtcNow);
+        if (configuration.AlertsWithSound && loud)
         {
             AlertSounds.Play(AlertSounds.For(toast.Tone));
         }
 
         if (configuration.AlertsAsToast)
         {
-            post(toast);
+            if (loud)
+            {
+                post(toast);
+            }
+            else
+            {
+                plugin.Quiet.Hold(toast);
+            }
         }
     }
 

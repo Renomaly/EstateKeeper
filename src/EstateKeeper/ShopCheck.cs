@@ -23,11 +23,45 @@ internal static unsafe class ShopCheck
     private const int ShopItemIdValue = 441;
     private const int ShopPriceValue = 75;
 
-    // ECommons' AddonMaster.ShopExchangeCurrency: count at value 4, item ids from 1066, costs from 456, held from 1310.
+    // ECommons' AddonMaster.ShopExchangeCurrency: count at value 4, item ids from 1066, costs from 456, and from 1310 the
+    // line's index the exchange callback takes (logged as "held" by shopcheck before step 3).
     private const int ExchangeCountValue = 4;
     private const int ExchangeItemIdValue = 1066;
     private const int ExchangeCostValue = 456;
     private const int ExchangeHeldValue = 1310;
+
+    // ECommons' AddonMaster.InclusionShop: the page's line count at value 298, then 18 values a line from 300: the item
+    // id first, its cost 11 values on. The callback takes the line's place on the page.
+    private const int InclusionCountValue = 298;
+    private const int InclusionFirstValue = 300;
+    private const int InclusionStride = 18;
+    private const int InclusionCostOffset = 11;
+
+    /// <summary>Gets the line on the InclusionShop window's current page that hands over <paramref name="itemId"/>.</summary>
+    public static (int Index, long Cost)? InclusionLine(AtkUnitBase* shop, uint itemId)
+    {
+        if (shop == null || shop->AtkValuesCount <= InclusionCountValue)
+        {
+            return null;
+        }
+
+        var count = (int)Math.Min(UInt(shop->AtkValues[InclusionCountValue]), 200u);
+        for (var i = 0; i < count; i++)
+        {
+            var at = InclusionFirstValue + (i * InclusionStride);
+            if (at + InclusionCostOffset >= shop->AtkValuesCount)
+            {
+                break;
+            }
+
+            if (UInt(shop->AtkValues[at]) == itemId)
+            {
+                return (i, UInt(shop->AtkValues[at + InclusionCostOffset]));
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>Gets the shop line that sells <paramref name="itemId"/>, read from the item ids in the shop window, or -1.</summary>
     public static int ShopLineById(AtkUnitBase* shop, uint itemId)
@@ -47,6 +81,29 @@ internal static unsafe class ShopCheck
         }
 
         return -1;
+    }
+
+    /// <summary>
+    /// Gets the exchange window's line that hands over <paramref name="itemId"/>: ECommons reads the item ids from
+    /// value 1066, costs from 456 and the index the game wants back from 1310 (general shopping step 3).
+    /// </summary>
+    public static (int Index, long Cost)? ExchangeLine(AtkUnitBase* shop, uint itemId)
+    {
+        if (shop == null || shop->AtkValuesCount <= ExchangeCountValue)
+        {
+            return null;
+        }
+
+        var count = (int)Math.Min(UInt(shop->AtkValues[ExchangeCountValue]), 200u);
+        for (var i = 0; i < count && ExchangeHeldValue + i < shop->AtkValuesCount; i++)
+        {
+            if (UInt(shop->AtkValues[ExchangeItemIdValue + i]) == itemId)
+            {
+                return ((int)UInt(shop->AtkValues[ExchangeHeldValue + i]), UInt(shop->AtkValues[ExchangeCostValue + i]));
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Runs `/estate shopcheck [mode id|name | args 3|4]`.</summary>

@@ -45,6 +45,10 @@ internal sealed partial class ShoppingRun
     private string travelFrom = string.Empty;
     private bool menuTried;
 
+    // How far the run got picking the exchange's page in an InclusionShop window: 0 nothing yet, 1 the category, 2 the
+    // subcategory, 3 the subcategory counted from 0 (the game's own numbering isn't certain).
+    private int pageStep;
+
     // The menus picked from on the way to a merchant's shop: a merchant can ask twice (a topic, then the shop), so
     // the run picks again when a different menu opens, up to MostMenus times (general shopping step 2, 2026-12-18).
     private readonly List<string> menusPicked = [];
@@ -74,6 +78,7 @@ internal sealed partial class ShoppingRun
     private long spendLimit = long.MaxValue;
     private long keepGil;
     private bool returnHome = true;
+    private bool wentHome;
     private string homeWorld = string.Empty;
     private long requestedAt;
     private Vector3? boardSpot;
@@ -283,6 +288,8 @@ internal sealed partial class ShoppingRun
         var sources = plugin.Sources;
         var list = items.ToList();
         var needs = new List<ShoppingNeed>();
+        var exchangeNeeds = new List<ShoppingNeed>();
+        var exchangeOf = new Dictionary<uint, ItemSources.CurrencyOffer>();
         var marketNeeds = new List<MarketNeed>();
         var marketCost = new Dictionary<MarketNeed, long>();
         var unpriced = new List<string>();
@@ -313,6 +320,12 @@ internal sealed partial class ShoppingRun
                         marketNeeds.Add(need);
                         marketCost[need] = part.Cost ?? 0;
                         stale |= item.PriceFetchedAt is not { } at || DateTimeOffset.UtcNow - at > TimeSpan.FromHours(1);
+                        break;
+                    // Shopping tab lists exchange Poetics and scrips (general shopping step 3); Decorate keeps them by hand.
+                    case SourceKind.SpecialCurrency when plugin.ShoppingQuality(item) is not null
+                        && sources.ReachableCurrencyOffers(item.ItemId).FirstOrDefault() is { } offer:
+                        exchangeOf[item.ItemId] = offer;
+                        exchangeNeeds.Add(new ShoppingNeed(item.ItemId, name, part.Quantity, offer.Each));
                         break;
                     case SourceKind.Craft or SourceKind.SpecialCurrency:
                         notBuyable.Add(new NotBuyable(name, part.Quantity, HowToGet(item.ItemId)));
@@ -350,6 +363,21 @@ internal sealed partial class ShoppingRun
                 .ToList(),
         };
 
+        var exchanges = ShoppingPlan.Plan(
+            exchangeNeeds,
+            id => exchangeOf.TryGetValue(id, out var offer)
+                ? sources.CurrencyVendors(offer.ShopId).Select(o => new Merchant(o.Vendor, o.ShopId, offer.Currency, offer.Short, sources.ExchangePage(o.ShopId, o.Vendor.NpcId)))
+                : [],
+            stop => Reach(stop.Vendor));
+        exchanges = exchanges with
+        {
+            Stops = exchanges.Stops
+                .OrderBy(st => Reach(st.Vendor.Vendor) ?? int.MaxValue)
+                .ThenBy(st => st.Vendor.Vendor.Label, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(st => st.Vendor.ShopId)
+                .ToList(),
+        };
+
         var world = CurrentWorld();
         var stops = MarketRun.ByWorld(marketNeeds, world, w => plugin.Worlds.DataCenterOf(w));
         if (!game.CanChangeWorld)
@@ -362,7 +390,7 @@ internal sealed partial class ShoppingRun
             .GroupBy(i => i.ItemId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<WorldPrice>)g.First().Elsewhere.Where(w => w.Price > 0).OrderBy(w => w.Price).ToList());
         var planned = stops.SelectMany(s => s.Items).Sum(n => marketCost.GetValueOrDefault(n));
-        return new RunPlan(others, merchants, stops, unpriced, stale, marketNeeds.Where(n => !stops.Any(s => s.Items.Contains(n))).ToList(), notBuyable, planned);
+        return new RunPlan(others, merchants, stops, unpriced, stale, marketNeeds.Where(n => !stops.Any(s => s.Items.Contains(n))).ToList(), notBuyable, planned) { Exchanges = exchanges };
     }
 
     /// <summary>Says how to get an item the run can't buy: special currency, crafting, or nothing known.</summary>
@@ -463,11 +491,15 @@ internal sealed partial class ShoppingRun
     {
         get
         {
-            var total = merchantCount + market.Count + (returnHome ? 1 : 0);
+            var total = merchantCount + market.Count + (GoesHome ? 1 : 0);
             var current = IsMerchantStep(step) ? stopIndex + 1 : step == Step.Home ? total : merchantCount + Math.Min(marketIndex, market.Count - 1) + 1;
             return (Math.Clamp(current, 0, Math.Max(1, total)), Math.Max(1, total));
         }
     }
+
+    // The trip home is a stop only when the run means to leave the home world: a run of merchants and exchanges on it
+    // stays where it ends, as the review says (DalamudQA recheck of PR 25, 2026-12-18).
+    private bool GoesHome => returnHome && (wentHome || market.Any(m => !m.World.Equals(homeWorld, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Gets every stop of the run in order: merchants, market worlds, then "Home" when the run returns.</summary>
     public IReadOnlyList<string> StopNames
@@ -481,7 +513,7 @@ internal sealed partial class ShoppingRun
             }
 
             names.AddRange(market.Select(m => m.World));
-            if (returnHome)
+            if (GoesHome)
             {
                 names.Add("Home");
             }
@@ -618,12 +650,14 @@ internal sealed partial class ShoppingRun
 
     public void Start(RunPlan planned, int cap, bool goHome, string projectName = "", long? keepAtLeast = null, RunContext? about = null, IReadOnlyList<CollectNeed>? collect = null, ShoppingPlanner.Carry? carry = null)
     {
-        if (!Running && Refused(planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0 ? AutomatedAction.CollectNow : AutomatedAction.StartRun))
+        // Gil merchants first, then the exchanges, as one route.
+        var stops = new ShoppingRoute<Merchant>([.. planned.Merchants.Stops, .. planned.Exchanges.Stops], [.. planned.Merchants.Unreachable, .. planned.Exchanges.Unreachable]);
+        if (!Running && Refused(stops.Stops.Count == 0 && planned.Market.Count == 0 ? AutomatedAction.CollectNow : AutomatedAction.StartRun))
         {
             return;
         }
 
-        if (Running || (planned.Merchants.Stops.Count == 0 && planned.Market.Count == 0 && collect is not { Count: > 0 }))
+        if (Running || (stops.Stops.Count == 0 && planned.Market.Count == 0 && collect is not { Count: > 0 }))
         {
             return;
         }
@@ -651,13 +685,13 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        route = planned.Merchants;
-        merchantCount = planned.Merchants.Stops.Count;
+        route = stops;
+        merchantCount = stops.Stops.Count;
         ProjectName = projectName;
         Paused = false;
         PausePending = false;
         CheapestSeen = null;
-        Planned = (planned.Merchants.Stops.Sum(st => st.Pieces) + planned.Market.Sum(m => m.Items.Sum(i => i.Quantity)), planned.Total);
+        Planned = (stops.Stops.Sum(st => st.Pieces) + planned.Market.Sum(m => m.Items.Sum(i => i.Quantity)), planned.Total);
         market = [.. planned.Market];
         alternatives = planned.Alternatives.ToDictionary(p => p.Key, p => p.Value);
         tried.Clear();
@@ -692,6 +726,7 @@ internal sealed partial class ShoppingRun
 
         keepGil = keep;
         returnHome = goHome;
+        wentHome = false;
         homeWorld = game.HomeWorld;
         results.Clear();
         ResetDropOff();
@@ -702,13 +737,13 @@ internal sealed partial class ShoppingRun
         itemIds.Clear();
         plannedPieces.Clear();
         LastRecord = null;
-        foreach (var (name, quantity) in planned.Merchants.Stops.SelectMany(st => st.Items.Select(i => (i.Name, i.Quantity)))
+        foreach (var (name, quantity) in stops.Stops.SelectMany(st => st.Items.Select(i => (i.Name, i.Quantity)))
                      .Concat(planned.Market.SelectMany(m => m.Items.Select(i => (i.Name, i.Quantity)))))
         {
             plannedPieces[name] = plannedPieces.GetValueOrDefault(name) + quantity;
         }
 
-        foreach (var need in planned.Merchants.Stops.SelectMany(st => st.Items))
+        foreach (var need in stops.Stops.SelectMany(st => st.Items))
         {
             itemIds[need.Name] = need.ItemId;
         }
@@ -734,13 +769,42 @@ internal sealed partial class ShoppingRun
         stopIndex = 0;
         marketIndex = 0;
         Report = null;
-        Plugin.Log.Information($"{Tag} start: {route.Stops.Count} merchants, {market.Count} worlds, about {cheapest:N0} gil with tax, limit {spendLimit:N0}, keeping {keepGil:N0}, cap {cap}%");
+        Plugin.Log.Information($"{Tag} start: {route.Stops.Count(s => !s.Vendor.Exchange)} merchants, {route.Stops.Count(s => s.Vendor.Exchange)} exchanges, {market.Count} worlds, about {cheapest:N0} gil with tax, limit {spendLimit:N0}, keeping {keepGil:N0}, cap {cap}%");
         if (route.Stops.Count == 0 && market.Count == 0)
         {
             game.Print($"Collecting {collect?.Sum(c => c.Quantity) ?? 0} pieces from your retainers. Click Stop in the shopping run window to stop.", "EstateKeeper");
         }
         else
-        game.Print($"Shopping run started: {route.Stops.Count} merchant{(route.Stops.Count == 1 ? string.Empty : "s")} and {market.Count} market board{(market.Count == 1 ? string.Empty : "s")}, about {cheapest:N0} gil. Click Stop in the Decorate tab to stop.", "EstateKeeper");
+        {
+            // Exchanges are named apart, with what they cost in their currency (DalamudQA recheck of PR 25).
+            var gilShops = route.Stops.Count(s => !s.Vendor.Exchange);
+            var exchangeStops = route.Stops.Count - gilShops;
+            var parts = new List<string>();
+            if (gilShops > 0)
+            {
+                parts.Add($"{gilShops} merchant{(gilShops == 1 ? string.Empty : "s")}");
+            }
+
+            if (exchangeStops > 0)
+            {
+                parts.Add($"{exchangeStops} exchange{(exchangeStops == 1 ? string.Empty : "s")}");
+            }
+
+            if (market.Count > 0 || parts.Count == 0)
+            {
+                parts.Add($"{market.Count} market board{(market.Count == 1 ? string.Empty : "s")}");
+            }
+
+            var costs = new List<string>();
+            if (cheapest > 0 || planned.CurrencyCosts.Count == 0)
+            {
+                costs.Add($"{cheapest:N0} gil");
+            }
+
+            costs.AddRange(planned.CurrencyCosts.Select(c => $"{c.Value:N0} {c.Key}"));
+            var joined = parts.Count > 1 ? $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}" : parts[0];
+            game.Print($"Shopping run started: {joined}, about {string.Join(" and ", costs)}. Click Stop in the shopping run window to stop.", "EstateKeeper");
+        }
         if (!BeginCollect(collect))
         {
             BeginStops();
@@ -790,7 +854,7 @@ internal sealed partial class ShoppingRun
                 {
                     var need = stop.Items[i];
                     var bought = s == stopIndex && i == itemIndex ? boughtOfItem : 0;
-                    results.Add(new ShoppingResult(need.Name, need.Quantity, bought, bought * need.UnitPrice, stop.Vendor.Vendor.Label, s == stopIndex ? why : later));
+                    results.Add(MerchantResult(stop, need, bought, s == stopIndex ? why : later));
                 }
             }
         }
@@ -827,7 +891,7 @@ internal sealed partial class ShoppingRun
         // Counted per item from the record: a fallback world repeats an item's line, so the lines would count it twice.
         var wanted = LastRecord?.Wanted ?? results.Sum(r => r.Wanted);
         var bought = results.Sum(r => r.Bought);
-        var spent = results.Sum(r => r.Spent);
+        var spent = results.Where(r => r.Currency is null).Sum(r => r.Spent);
         var missed = LastRecord?.Unresolved().Count ?? results.Count(r => r.Bought < r.Wanted);
         Plugin.Log.Information($"{Tag} report: bought {bought} of {wanted} for {spent:N0} gil, {missed} lines short");
         if (wanted > 0 || Collected.Count == 0)
@@ -1105,6 +1169,7 @@ internal sealed partial class ShoppingRun
         travelStarted = false;
         walkStarted = false;
         menuTried = false;
+        pageStep = 0;
         menusPicked.Clear();
         menuPickedAt = 0;
         housingShardSent = false;
@@ -1124,7 +1189,7 @@ internal sealed partial class ShoppingRun
         {
             var need = stop.Items[i];
             var bought = i == itemIndex ? boughtOfItem : 0;
-            results.Add(new ShoppingResult(need.Name, need.Quantity, bought, bought * need.UnitPrice, stop.Vendor.Vendor.Label, why));
+            results.Add(MerchantResult(stop, need, bought, why));
         }
 
         Plugin.Log.Information($"{Tag} skip {stop.Vendor.Vendor.Name}: {why}");
@@ -1140,6 +1205,8 @@ internal sealed partial class ShoppingRun
     private void NextStop()
     {
         game.Close("Shop");
+        game.Close("ShopExchangeCurrency");
+        game.Close("InclusionShop");
 
         stopIndex++;
         if (stopIndex >= route!.Stops.Count)
@@ -1546,7 +1613,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (game.IsOpen("Shop"))
+        if (game.IsOpen(stop.Vendor.Window))
         {
             Go(Step.Buy, $"Buying from {stop.Vendor.Vendor.Name}");
             return;
@@ -1589,7 +1656,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (game.IsOpen("Shop"))
+        if (game.IsOpen(stop.Vendor.Window))
         {
             Go(Step.Buy, $"Buying from {stop.Vendor.Vendor.Name}");
             return;
@@ -1664,6 +1731,12 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        if (stop.Vendor.Exchange)
+        {
+            Exchange(stop);
+            return;
+        }
+
         if (!game.IsOpen("Shop"))
         {
             if (Elapsed > 5_000)
@@ -1685,7 +1758,7 @@ internal sealed partial class ShoppingRun
         var left = need.Quantity - boughtOfItem;
         if (left <= 0)
         {
-            results.Add(new ShoppingResult(need.Name, need.Quantity, boughtOfItem, boughtOfItem * need.UnitPrice, stop.Vendor.Vendor.Label, null));
+            results.Add(MerchantResult(stop, need, boughtOfItem, null));
             itemIndex++;
             boughtOfItem = 0;
             return;
@@ -1731,6 +1804,114 @@ internal sealed partial class ShoppingRun
         Go(Step.Confirm, $"Buying {need.Name} from {stop.Vendor.Vendor.Name}");
     }
 
+    /// <summary>
+    /// Buys the stop's lines at an exchange for Poetics or scrips (general shopping step 3, Renomaly approved
+    /// estatekeeper/currency-shopping-concept.png, 2026-12-18). The balance is read before every exchange, and a line
+    /// the balance can't cover is reported and skipped, so the run never asks for more than the player holds. The
+    /// window's own price must match the plan's, or the line is skipped: a cost read wrongly from the game data
+    /// can't spend the wrong amount.
+    /// </summary>
+    private void Exchange(ShoppingStop<Merchant> stop)
+    {
+        var window = stop.Vendor.Window;
+        if (!game.IsOpen(window))
+        {
+            if (Elapsed > 5_000)
+            {
+                Stop($"{stop.Vendor.Vendor.Name}'s exchange closed.");
+            }
+
+            return;
+        }
+
+        var items = stop.Items;
+        if (itemIndex >= items.Count)
+        {
+            NextStop();
+            return;
+        }
+
+        var need = items[itemIndex];
+        var left = need.Quantity - boughtOfItem;
+        var currency = stop.Vendor.CurrencyName ?? "currency";
+        void Skip(string problem)
+        {
+            Plugin.Log.Information($"{Tag} exchange: skip {need.Name}: {problem}");
+            results.Add(MerchantResult(stop, need, boughtOfItem, problem));
+            itemIndex++;
+            boughtOfItem = 0;
+        }
+
+        if (left <= 0)
+        {
+            results.Add(MerchantResult(stop, need, boughtOfItem, null));
+            itemIndex++;
+            boughtOfItem = 0;
+            return;
+        }
+
+        var held = game.CurrencyCount(stop.Vendor.Currency);
+        var amount = Core.Shopping.ExchangeCurrencies.Amount(left, need.UnitPrice, game.StackSize(need.ItemId) ?? 1, held);
+        if (amount <= 0)
+        {
+            Skip($"not enough {currency}: you have {held:N0}, one costs {need.UnitPrice:N0}");
+            return;
+        }
+
+        if (!FitsBags(need.ItemId, amount, false))
+        {
+            if (!TryDropOff(true))
+            {
+                Stop(FullReason());
+            }
+
+            return;
+        }
+
+        // An InclusionShop window shows one page at a time: open the exchange's category, then its subcategory.
+        if (stop.Vendor.Page is { } page && pageStep < 2)
+        {
+            pageStep++;
+            Plugin.Log.Information($"{Tag} exchange page: {(pageStep == 1 ? $"category {page.Category}" : $"subcategory {page.Subcategory + 1}")}");
+            game.ShowExchangePage(pageStep == 1 ? 12 : 13, pageStep == 1 ? page.Category : page.Subcategory + 1);
+            nextTick = game.Now + 800;
+            return;
+        }
+
+        if (game.ExchangeLine(need.ItemId) is not { } line)
+        {
+            // The subcategory may be counted from 0 rather than 1: try that once before giving up on the line.
+            if (stop.Vendor.Page is { } again && pageStep == 2)
+            {
+                pageStep = 3;
+                Plugin.Log.Information($"{Tag} exchange page: {need.Name} not listed, subcategory {again.Subcategory}");
+                game.ShowExchangePage(13, again.Subcategory);
+                nextTick = game.Now + 800;
+                return;
+            }
+
+            Skip($"couldn't find it in {stop.Vendor.Vendor.Name}'s exchange");
+            return;
+        }
+
+        if (line.Cost != need.UnitPrice)
+        {
+            Skip($"the exchange asks {line.Cost:N0} {currency}, not the {need.UnitPrice:N0} EstateKeeper planned");
+            return;
+        }
+
+        if (Authorise(need.ItemId, need.Name, stop.Vendor.Vendor.Name, false, amount, amount * need.UnitPrice, stop.Vendor.Currency, currency) is { } refused)
+        {
+            Stop($"stopped before {need.Name}: {refused}.");
+            return;
+        }
+
+        Plugin.Log.Information($"{Tag} exchange {amount}x {need.Name} for {amount * need.UnitPrice:N0} {currency} (line {line.Index}, held {held:N0})");
+        game.BuyFromExchange(line.Index, amount);
+        purchaseSent = game.Now;
+        Go(Step.Confirm, $"Exchanging {currency} for {need.Name} at {stop.Vendor.Vendor.Name}");
+    }
+
     private void Confirm(ShoppingStop<Merchant> stop)
     {
         if (Refused(AutomatedAction.Purchase))
@@ -1750,12 +1931,32 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        // Some exchanges ask for the amount again in a small window of their own: the run already authorised it.
+        if (stop.Vendor.Exchange && (game.IsOpen("ShopExchangeCurrencyDialog") || game.IsOpen("ShopExchangeItemDialog")))
+        {
+            Plugin.Log.Information($"{Tag} exchange dialog: confirm");
+            game.ConfirmExchangeDialog();
+            return;
+        }
+
         var yesno = game.TextValues("SelectYesno");
         if (yesno is { Count: > 0 })
         {
             var text = yesno[0] ?? string.Empty;
             Plugin.Log.Information($"{Tag} prompt: {text}");
-            if (text.Contains(need.Name, StringComparison.OrdinalIgnoreCase) || text.Contains("gil", StringComparison.OrdinalIgnoreCase))
+
+            // Gear the current job can't wear asks again, with a Proceed box to tick first (DalamudQA live check of
+            // PR 25, 2026-12-18). The player put the item on the list, so the run proceeds.
+            if (Core.Shopping.ShopPrompts.IsCannotEquip(text))
+            {
+                var ticked = game.TickYesnoCheckbox();
+                Plugin.Log.Information($"{Tag} prompt: can't equip, proceed (box ticked: {ticked})");
+                game.FireCallbackInt("SelectYesno", 0);
+                return;
+            }
+
+            if (text.Contains(need.Name, StringComparison.OrdinalIgnoreCase) || text.Contains("gil", StringComparison.OrdinalIgnoreCase)
+                || (stop.Vendor.CurrencyName is { } paidIn && text.Contains(paidIn.TrimEnd('s'), StringComparison.OrdinalIgnoreCase)))
             {
                 game.FireCallbackInt("SelectYesno", 0);
                 return;
@@ -1840,6 +2041,7 @@ internal sealed partial class ShoppingRun
                 worldStarted = false;
                 travel.Reset();
                 travel.Sent();
+                wentHome = true;
                 Go(Step.Home, $"Going home to {homeWorld}");
                 return;
             }
@@ -2586,7 +2788,7 @@ internal sealed partial class ShoppingRun
     private string? nextWorldNote;
     private readonly HashSet<uint> fallbackNoted = [];
 
-    private long SpentSoFar(long current) => results.Sum(r => r.Spent) + current;
+    private long SpentSoFar(long current) => results.Where(r => r.Currency is null).Sum(r => r.Spent) + current;
 
     private void AwaitPurchase()
     {
@@ -2695,6 +2897,17 @@ internal sealed partial class ShoppingRun
     /// <param name="MarketCost">The plan's cost of the market lines, tax included.</param>
     internal sealed record RunPlan(IReadOnlyDictionary<uint, IReadOnlyList<WorldPrice>> Alternatives, ShoppingRoute<Merchant> Merchants, IReadOnlyList<MarketStop> Market, IReadOnlyList<string> Unpriced, bool PricesStale, IReadOnlyList<MarketNeed> Unreachable, IReadOnlyList<NotBuyable> NotBuyable, long MarketCost)
     {
+        /// <summary>
+        /// Gets the exchange stops (Poetics and scrips, general shopping step 3), visited after the gil merchants.
+        /// Their prices are in each stop's currency, so they are in none of the gil totals.
+        /// </summary>
+        public ShoppingRoute<Merchant> Exchanges { get; init; } = new([], []);
+
+        /// <summary>Gets what the exchanges cost in each currency, by its short name.</summary>
+        public IReadOnlyDictionary<string, long> CurrencyCosts => Exchanges.Stops
+            .GroupBy(s => s.Vendor.CurrencyName ?? string.Empty)
+            .ToDictionary(g => g.Key, g => g.Sum(s => s.Items.Sum(i => i.UnitPrice * i.Quantity)));
+
         /// <summary>Gets the run's estimate: merchants plus the plan's market lines with tax, the same figure as Cost to finish.</summary>
         public long Total => Merchants.Total + MarketCost;
 
@@ -2704,6 +2917,8 @@ internal sealed partial class ShoppingRun
                 .Concat(Market.SelectMany(m => m.Items.Select(i => (Where: $"Market board, {m.World}", Item: i.Name, i.Quantity, i.Price))))
                 .Concat(Unreachable.Select(i => (Where: $"Market board, {i.World}", Item: i.Name, i.Quantity, i.Price)))
                 .Concat(Merchants.Unreachable.Select(i => (Where: "Merchant (travel there yourself)", Item: i.Name, i.Quantity, Price: i.UnitPrice)))
+                .Concat(Exchanges.Stops.SelectMany(s => s.Items.Select(i => (Where: $"{s.Vendor.Vendor.Label}, {i.UnitPrice:N0} {s.Vendor.CurrencyName} each", Item: i.Name, i.Quantity, Price: 0L))))
+                .Concat(Exchanges.Unreachable.Select(i => (Where: "Exchange (travel there yourself)", Item: i.Name, i.Quantity, Price: 0L)))
                 .Concat(NotBuyable.Select(i => (Where: $"Not sold for gil: {i.How}", Item: i.Name, i.Quantity, Price: 0L)));
     }
 
@@ -2713,8 +2928,25 @@ internal sealed partial class ShoppingRun
     /// <param name="How">How to get it instead, in plain words.</param>
     internal sealed record NotBuyable(string Name, int Quantity, string How);
 
-    /// <summary>A merchant and the gil shop of theirs that sells the items.</summary>
-    internal sealed record Merchant(ItemSources.Vendor Vendor, uint ShopId);
+    /// <summary>
+    /// A merchant and the shop of theirs that sells the items: a gil shop, or an exchange that takes
+    /// <paramref name="Currency"/> (an Item row: Poetics or scrips, general shopping step 3), whose prices are then in it.
+    /// </summary>
+    internal sealed record Merchant(ItemSources.Vendor Vendor, uint ShopId, uint Currency = 0, string? CurrencyName = null, (int Category, int Subcategory)? Page = null)
+    {
+        /// <summary>Gets whether this stop is an exchange for Poetics or scrips rather than a gil shop.</summary>
+        public bool Exchange => Currency != 0;
+
+        /// <summary>
+        /// Gets the game window the shop opens in. An exchange with a page sits in an InclusionShop window (the Agora
+        /// merchant, scrip exchanges), the rest in their own.
+        /// </summary>
+        public string Window => !Exchange ? "Shop" : Page is null ? "ShopExchangeCurrency" : "InclusionShop";
+    }
+
+    // A report line for a merchant or exchange stop: an exchange's spend is in its currency, not gil.
+    private static ShoppingResult MerchantResult(ShoppingStop<Merchant> stop, ShoppingNeed need, int bought, string? problem) =>
+        new(need.Name, need.Quantity, bought, bought * need.UnitPrice, stop.Vendor.Vendor.Label, problem) { Currency = stop.Vendor.CurrencyName };
 
     private sealed record NpcSpot(nint Handle, Vector3 Position);
 }

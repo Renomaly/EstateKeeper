@@ -26,6 +26,9 @@ public sealed class RunRecordLine
 
     /// <summary>Gets or sets the price for one the piece was first authorised at, on a line an interrupted run left to buy; else 0.</summary>
     public long Planned { get; set; }
+
+    /// <summary>Gets or sets the currency an exchange line was paid in ("Poetics"), or null for gil; Spent is then in that currency.</summary>
+    public string? Currency { get; set; }
 }
 
 /// <summary>One list's part of a run that shopped for several (plan Phase 7).</summary>
@@ -292,7 +295,7 @@ public static class ShoppingHistory
             OriginalLimit = book.OriginalLimit,
             SpentBefore = book.SpentBefore,
             LimitRaised = book.LimitRaised,
-            Spent = bought.Sum(e => e.Paid),
+            Spent = bought.Where(e => e.Currency == 0).Sum(e => e.Paid),
             CutOff = true,
             StoppedBecause = book.Interruption is { Length: > 0 } why ? why : UnknownInterruption,
             PlannedPieces = planned.ToDictionary(g => g.Key, g => g.Sum(p => p.Quantity)),
@@ -301,7 +304,7 @@ public static class ShoppingHistory
             HaveBefore = book.HaveBefore,
             HaveAfter = Math.Min(book.Needed, book.HaveBefore + pieces),
             Projects = book.ListsNow(),
-            Lines = [.. bought.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where }), .. missing],
+            Lines = [.. bought.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where, Currency = e.CurrencyName }), .. missing],
         };
     }
 
@@ -338,8 +341,11 @@ public static class ShoppingHistory
             return record;
         }
 
-        record.Lines.Add(new RunRecordLine { ItemId = entry.ItemId, Name = entry.Name, Wanted = entry.Got, Bought = entry.Got, Spent = entry.Paid, Where = entry.Where });
-        record.Spent += entry.Paid;
+        record.Lines.Add(new RunRecordLine { ItemId = entry.ItemId, Name = entry.Name, Wanted = entry.Got, Bought = entry.Got, Spent = entry.Paid, Where = entry.Where, Currency = entry.CurrencyName });
+        if (entry.Currency == 0)
+        {
+            record.Spent += entry.Paid;
+        }
         if (record.Needed > 0)
         {
             record.HaveAfter = Math.Min(record.Needed, record.HaveAfter + entry.Got);

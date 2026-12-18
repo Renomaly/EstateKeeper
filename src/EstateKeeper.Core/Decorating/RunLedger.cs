@@ -57,6 +57,15 @@ public sealed class LedgerEntry
     public long Price { get; set; }
 
     /// <summary>
+    /// Gets or sets the currency item an exchange purchase is paid in (Poetics, scrips), or 0 for gil. Price, Paid
+    /// and GilBefore are then in that currency, and the purchase counts towards neither the gil limit nor the gil to keep.
+    /// </summary>
+    public uint Currency { get; set; }
+
+    /// <summary>Gets or sets the currency's short name ("Poetics") for an exchange purchase, or null for gil.</summary>
+    public string? CurrencyName { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the purchase was written off only because nothing had changed when
     /// the wait ran out. The game may still deliver it, so it's looked at again before the next purchase.
     /// </summary>
@@ -226,7 +235,7 @@ public sealed class RunLedger
 
     /// <summary>Gets what counts against the limit: gil that left, plus what planned, in-flight and uncertain purchases may cost.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public long Committed => Entries.Sum(e => e.State switch
+    public long Committed => Entries.Where(e => e.Currency == 0).Sum(e => e.State switch
     {
         PurchaseState.Confirmed => e.Paid,
         PurchaseState.Planned or PurchaseState.Sent or PurchaseState.Uncertain => e.Price,
@@ -235,7 +244,7 @@ public sealed class RunLedger
 
     /// <summary>Gets the gil that reliably left.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public long Confirmed => Entries.Where(e => e.State == PurchaseState.Confirmed).Sum(e => e.Paid);
+    public long Confirmed => Entries.Where(e => e.State == PurchaseState.Confirmed && e.Currency == 0).Sum(e => e.Paid);
 
     /// <summary>Gets what's left of the authorisation.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -282,15 +291,17 @@ public sealed class RunLedger
     /// <param name="quantity">How many pieces.</param>
     /// <param name="price">What it should cost, tax included.</param>
     /// <param name="now">The time.</param>
+    /// <param name="currency">The currency item an exchange is paid in, or 0 for gil (the only one the limit counts).</param>
+    /// <param name="currencyName">The currency's short name, for the report.</param>
     /// <returns>The entry, or null when the run may not spend: an uncertain purchase is open, or it's over the limit.</returns>
-    public LedgerEntry? Plan(uint itemId, string name, string where, bool market, int quantity, long price, DateTimeOffset now)
+    public LedgerEntry? Plan(uint itemId, string name, string where, bool market, int quantity, long price, DateTimeOffset now, uint currency = 0, string? currencyName = null)
     {
-        if (Closed || Blocked || quantity <= 0 || price < 0 || Committed + price > Limit)
+        if (Closed || Blocked || quantity <= 0 || price < 0 || (currency == 0 && Committed + price > Limit))
         {
             return null;
         }
 
-        var entry = new LedgerEntry { ItemId = itemId, Name = name, Where = where, Market = market, Quantity = quantity, Price = price, At = now };
+        var entry = new LedgerEntry { ItemId = itemId, Name = name, Where = where, Market = market, Quantity = quantity, Price = price, At = now, Currency = currency, CurrencyName = currency == 0 ? null : currencyName };
         Entries.Add(entry);
         return entry;
     }
@@ -316,7 +327,7 @@ public sealed class RunLedger
     /// <returns>True when the caller may send it.</returns>
     public bool Send(LedgerEntry entry, int count, long gil, DateTimeOffset now)
     {
-        if (Closed || entry.State != PurchaseState.Planned || !Entries.Contains(entry) || gil - entry.Price < KeepGil
+        if (Closed || entry.State != PurchaseState.Planned || !Entries.Contains(entry) || (entry.Currency == 0 ? gil - entry.Price < KeepGil : gil < entry.Price)
             || Entries.Any(e => e != entry && e.State is PurchaseState.Uncertain or PurchaseState.Sent))
         {
             return false;

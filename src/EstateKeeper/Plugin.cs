@@ -41,6 +41,7 @@ public sealed class Plugin : IDisposable
     private readonly LivePlotService live;
     private readonly EstateTracker estates;
     private readonly VisitorAlerts visitors;
+    private readonly QuietGate quiet;
     private readonly PlotPhotos photos;
     private readonly GilWatcher gil;
     private readonly FurnishingWatcher furnishings;
@@ -57,6 +58,7 @@ public sealed class Plugin : IDisposable
     public Plugin()
     {
         sources = new(() => new ItemSources(Furniture.AllIds()), LazyThreadSafetyMode.PublicationOnly);
+        market = new(() => new MarketCatalog(Sources.CurrencyItemIds), LazyThreadSafetyMode.PublicationOnly);
 #if QA_BUILD
         // Before anything is read: prove the data folders are the QA build's own, or don't load at all.
         Qa.QaMode.Start(PluginInterface);
@@ -102,6 +104,7 @@ public sealed class Plugin : IDisposable
         live = new LivePlotService(this);
         estates = new EstateTracker(this);
         visitors = new VisitorAlerts(this);
+        quiet = new QuietGate(this);
         gil = new GilWatcher(this);
         furnishings = new FurnishingWatcher(this);
         prices = new PriceService(this);
@@ -230,6 +233,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets EstateKeeper's own alert pop-ups.</summary>
     internal AlertToasts Toasts => toasts;
 
+    /// <summary>Gets notification quiet hours: background alerts ask it before playing a sound or popping up.</summary>
+    internal QuietGate Quiet => quiet;
+
     /// <summary>Opens the Plots tab's Compare page with this watched plot in it.</summary>
     internal void OpenCompare(Guid watchId) => mainWindow.OpenCompare(watchId);
 
@@ -299,7 +305,7 @@ public sealed class Plugin : IDisposable
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
 
     private ProjectPlans? plans;
-    private readonly Lazy<MarketCatalog> market = new(() => new MarketCatalog(), LazyThreadSafetyMode.PublicationOnly);
+    private readonly Lazy<MarketCatalog> market;
     private HashSet<uint>? shoppingListIds;
     private long shoppingListIdsUntil;
     private ShoppingPlanner? planner;
@@ -1160,6 +1166,7 @@ public sealed class Plugin : IDisposable
         {
             notifier.Tick(now);
             priceDrops.Tick(now, notifier.SummaryPending, notifier.Present);
+            quiet.Tick(now);
         }
         live.Tick(now, mainWindow.IsOpen);
         estates.Tick(now);
