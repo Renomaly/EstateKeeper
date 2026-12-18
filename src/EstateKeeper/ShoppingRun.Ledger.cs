@@ -132,6 +132,13 @@ internal sealed partial class ShoppingRun
 
     private RunLedger? ledger;
     private LedgerEntry? pending;
+
+    /// <summary>How long after a run ends a purchase written off on a timeout is still watched for.</summary>
+    private const long LateWatchFor = 60_000;
+
+    /// <summary>The ledger of the run that just ended, watched for a late purchase until <see cref="lateWatchUntil"/>.</summary>
+    private RunLedger? lateWatch;
+    private long lateWatchUntil;
     private bool recovered;
 
     /// <summary>Gets the ledger of the run in progress, or of the last one while it still has open questions.</summary>
@@ -177,6 +184,66 @@ internal sealed partial class ShoppingRun
         {
             Note("Thanks. Press Resume to carry on.");
         }
+    }
+
+    /// <summary>
+    /// After a run ends: a purchase written off on a timeout that lands now is counted in the report and the saved
+    /// record, or becomes a question for the player when the bags and gil disagree. Nothing is sent to the game.
+    /// </summary>
+    private void WatchLateArrival()
+    {
+        if (Running || lateWatch is not { } book)
+        {
+            return;
+        }
+
+        if (game.Now > lateWatchUntil || book.ContentId != game.ContentId)
+        {
+            lateWatch = null;
+            return;
+        }
+
+        if (book.LateArrival(id => game.ItemCount(id), game.Gil, DateTimeOffset.UtcNow) is not { } late)
+        {
+            return;
+        }
+
+        lateWatch = null;
+        Plugin.Log.Information($"{Tag} ledger: item {late.ItemId} x{late.Quantity} looked failed after the wait, now {late.State} (after the run ended)");
+        if (late.State == PurchaseState.Confirmed)
+        {
+            Report = LateReport(Report ?? [], late);
+            if (ShoppingHistory.Settle(host.Data.ShoppingHistory, book, late) is { } updated && LastRecord?.Id == updated.Id)
+            {
+                LastRecord = updated;
+            }
+
+            game.Print($"{late.Name} arrived after the run had finished, so it was bought after all ({late.Got} for {late.Paid:N0} gil). The report now counts it.", "EstateKeeper");
+        }
+        else
+        {
+            game.PrintError($"EstateKeeper can't tell whether {late.Name} was bought: your bags or gil changed after the run finished. Check your bags, then answer in the shopping run window.", "EstateKeeper");
+        }
+
+        SaveLedger();
+        host.InvalidatePlan();
+    }
+
+    /// <summary>The report with a late purchase counted on its item's first short line (or added when there is none).</summary>
+    internal static List<ShoppingResult> LateReport(IReadOnlyList<ShoppingResult> report, LedgerEntry late)
+    {
+        var lines = report.ToList();
+        var at = lines.FindIndex(r => r.Name == late.Name && r.Bought < r.Wanted);
+        if (at < 0)
+        {
+            lines.Add(new ShoppingResult(late.Name, late.Got, late.Got, late.Paid, late.Where, null));
+            return lines;
+        }
+
+        var line = lines[at];
+        var bought = line.Bought + late.Got;
+        lines[at] = line with { Bought = bought, Spent = line.Spent + late.Paid, Problem = bought >= line.Wanted ? null : line.Problem };
+        return lines;
     }
 
     /// <summary>
@@ -302,6 +369,7 @@ internal sealed partial class ShoppingRun
     private void BeginLedger(long estimate)
     {
         CutOff = false;
+        lateWatch = null;
         ledger = new RunLedger
         {
             ProjectName = ProjectName,
@@ -352,6 +420,11 @@ internal sealed partial class ShoppingRun
         {
             return;
         }
+
+        // The last purchase may have been written off on a timeout and still land (DalamudQA Phase 3c finding):
+        // keep watching the bags for a minute so the report catches up instead of saying it didn't go through.
+        lateWatch = ledger;
+        lateWatchUntil = game.Now + LateWatchFor;
 
         if (pending is { State: PurchaseState.Planned } planned)
         {
