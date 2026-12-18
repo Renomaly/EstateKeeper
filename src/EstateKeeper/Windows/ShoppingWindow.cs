@@ -386,7 +386,8 @@ internal sealed class ShoppingWindow : Window
             ImGui.SetCursorScreenPos(new Vector2(at.X, at.Y + size.Y + (pad.Y * 2) + style.ItemSpacing.Y));
         }
 
-        // One item as a card: name over a quiet line, Universalis on the right; the current one is outlined.
+        // One item as a card: name over a quiet line, a Universalis link on the right for items the market board sells;
+        // the current one is outlined.
         void Card(string title, string under, uint itemId, string linkId, bool isCurrent)
         {
             var at = ImGui.GetCursorScreenPos();
@@ -403,9 +404,15 @@ internal sealed class ShoppingWindow : Window
 
             draw.AddText(at + pad, ImGui.GetColorU32(Theme.Text), title);
             draw.AddText(at + pad + new Vector2(0, line + (2 * scale)), ImGui.GetColorU32(Theme.Muted), under);
-            var link = ImGui.CalcTextSize("Universalis");
-            ImGui.SetCursorScreenPos(new Vector2(at.X + wide - pad.X - link.X, at.Y + ((high - link.Y) / 2)));
-            Link($"Universalis##{linkId}", itemId);
+            // The Universalis link opens the item's market board page, so an item only merchants sell gets none
+            // (DalamudQA check of the merchant run, 2026-12-18: it read like a price source on merchant lines).
+            if (plugin.Furniture.IsMarketable(itemId))
+            {
+                var link = ImGui.CalcTextSize("Universalis");
+                ImGui.SetCursorScreenPos(new Vector2(at.X + wide - pad.X - link.X, at.Y + ((high - link.Y) / 2)));
+                Link($"Universalis##{linkId}", itemId);
+            }
+
             ImGui.SetCursorScreenPos(new Vector2(at.X, at.Y + high + (6 * scale)));
             ImGui.Dummy(Vector2.Zero);
         }

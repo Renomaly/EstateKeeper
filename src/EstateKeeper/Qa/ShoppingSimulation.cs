@@ -32,6 +32,18 @@ internal static class ShoppingSimulation
     /// <summary>Gets a value indicating whether a scenario is loaded, which is when the QA build's run may start.</summary>
     public static bool Active => Game.Scenario is not null;
 
+    /// <summary>
+    /// Gets the loaded scenario's merchants, which stand in for every gil merchant while a scenario is loaded (none
+    /// when it lists none), or null when no scenario is loaded and the game's own merchants count.
+    /// </summary>
+    public static IReadOnlyList<SimulatedMerchant>? Merchants => Game.Scenario?.Merchants;
+
+    /// <summary>Gets a simulated merchant as the planner's merchant: standing in Limsa Lominsa Lower Decks.</summary>
+    /// <param name="merchant">The scenario's merchant.</param>
+    /// <returns>The merchant for the planner and the run.</returns>
+    public static ItemSources.Vendor VendorOf(SimulatedMerchant merchant) =>
+        new(merchant.Name, "Limsa Lominsa Lower Decks", SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, "simulated", merchant.NpcId, merchant.Y);
+
     /// <summary>Gets the scenario names available, sorted.</summary>
     public static IReadOnlyList<string> Available => [.. Loaded.Keys.Order(StringComparer.OrdinalIgnoreCase)];
 

@@ -115,13 +115,31 @@ internal sealed class ItemSources
     public CraftRecipe? Recipe(uint itemId) => recipes.GetValueOrDefault(itemId);
 
     /// <summary>Gets the price at gil shops, or null when no gil shop sells it.</summary>
-    public long? GilPrice(uint itemId) => gilShops.TryGetValue(itemId, out var price) ? price : null;
+    public long? GilPrice(uint itemId)
+    {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            return simulated.SelectMany(m => m.Items).Where(i => i.ItemId == itemId).Select(i => (long?)i.Price).Min();
+        }
+#endif
+        return gilShops.TryGetValue(itemId, out var price) ? price : null;
+    }
 
     /// <summary>Gets what a special shop wants for it, such as "30 White Crafters' Scrip", or null.</summary>
     public string? SpecialCost(uint itemId) => specialShops.GetValueOrDefault(itemId);
 
     /// <summary>Gets the merchants whose gil shop sells the item, best known location first (issue #5).</summary>
-    public IReadOnlyList<Vendor> GilVendors(uint itemId) => VendorsFor(gilShopIds, itemId);
+    public IReadOnlyList<Vendor> GilVendors(uint itemId)
+    {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is not null)
+        {
+            return [.. GilOffers(itemId).Select(o => o.Vendor)];
+        }
+#endif
+        return VendorsFor(gilShopIds, itemId);
+    }
 
     /// <summary>Gets the merchants who trade the item for scrips or tokens.</summary>
     public IReadOnlyList<Vendor> SpecialVendors(uint itemId) => VendorsFor(specialShopIds, itemId);
@@ -132,6 +150,14 @@ internal sealed class ItemSources
     /// </summary>
     public IReadOnlyList<(Vendor Vendor, uint ShopId)> GilOffers(uint itemId)
     {
+#if QA_BUILD
+        // While a QA scenario is loaded its merchants are the only ones, so the planner sends the run to merchants the
+        // simulation has (DalamudQA check, 2026-12-18: the planner picked real Limsa merchants the scenario lacked).
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            return [.. simulated.Where(m => m.Items.Any(i => i.ItemId == itemId)).Select(m => (Qa.ShoppingSimulation.VendorOf(m), m.ShopId))];
+        }
+#endif
         if (!gilShopIds.TryGetValue(itemId, out var shops))
         {
             return [];
@@ -160,6 +186,12 @@ internal sealed class ItemSources
     /// </summary>
     public IReadOnlyList<(uint ItemId, string Name)> ShopLines(uint shopId)
     {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            return [.. simulated.Where(m => m.ShopId == shopId).SelectMany(m => m.Items).Select(i => (i.ItemId, i.Name ?? Name(i.ItemId)))];
+        }
+#endif
         if (shopLines.TryGetValue(shopId, out var cached))
         {
             return cached;
@@ -184,6 +216,12 @@ internal sealed class ItemSources
 
     public IReadOnlyCollection<string> MenuLabels(uint shopId)
     {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            return [.. simulated.Where(m => m.ShopId == shopId).SelectMany(m => m.Labels.Count > 0 ? m.Labels : m.Menus.Select(x => x.Opens))];
+        }
+#endif
         vendorsByShop ??= BuildVendors();
         var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (Plugin.DataManager.GetExcelSheet<GilShop>().GetRowOrDefault(shopId) is { } shop && shop.Name.ToString() is { Length: > 0 } name)
@@ -256,6 +294,12 @@ internal sealed class ItemSources
     /// <summary>Gets where a merchant stands in a territory that is nearest to <paramref name="from"/>, or null.</summary>
     public System.Numerics.Vector3? NearestSpot(Vendor vendor, System.Numerics.Vector3 from)
     {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is not null)
+        {
+            return new System.Numerics.Vector3(vendor.X, vendor.Y, vendor.Z);
+        }
+#endif
         vendorsByShop ??= BuildVendors();
         return AllSpots.TryGetValue((vendor.NpcId, vendor.Territory), out var places) && places.Count > 0
             ? places.MinBy(p => System.Numerics.Vector3.DistanceSquared(p, from))
