@@ -588,7 +588,14 @@ internal sealed partial class MainWindow
     {
         if (plugin.Furniture.IsMarketable(item.ItemId))
         {
-            return plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet";
+            // Bait and materials are often listed only in big stacks; the run doesn't buy pieces beyond the extra
+            // pieces allowed (Renomaly's Red Maggots, 2026-12-18).
+            return plugin.Plans.Line(item).Unresolved?.Reason switch
+            {
+                UnresolvedReason.OnlyLargerStacks => "Only bigger stacks listed · allow extra pieces in the planner",
+                UnresolvedReason.NotEnoughListings => "Not enough listed",
+                _ => plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet",
+            };
         }
 
         if (plugin.Sources.CurrencyOffers(item.ItemId).Count > 0)
@@ -1239,8 +1246,9 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Text, "Pay with");
                 ImGui.SameLine();
                 var chosen = PaysWithCurrency(list, item);
-                var label = chosen ? exchange.Short : "Cheapest gil";
-                var comboWidth = ImGui.CalcTextSize("Purple Gatherers' Scrips").X + (30 * scale);
+                // "Cheapest gil" can still end up at the exchange when no gil price fits (only bigger stacks listed).
+                var label = chosen ? exchange.Short : ExchangePart(item) is not null ? $"{exchange.Short} (no gil price fits)" : "Cheapest gil";
+                var comboWidth = Math.Max(ImGui.CalcTextSize("Purple Gatherers' Scrips").X, ImGui.CalcTextSize(label).X) + (30 * scale);
                 ImGui.SetCursorPosX(Math.Max(ImGui.GetCursorPosX(), x + rowWidth - comboWidth));
                 ImGui.SetNextItemWidth(comboWidth);
                 using var combo = ImRaii.Combo($"##pay-with-{item.Id}", label);
