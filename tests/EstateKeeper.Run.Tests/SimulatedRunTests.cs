@@ -136,6 +136,22 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void The_gil_spent_counts_purchases_on_the_line_still_being_bought()
+    {
+        // Live Dev run, 2026-12-18: the run window showed 0 gil spent while the first line was part bought.
+        var t = Begin("success");
+        var start = t.Sim.Gil;
+        t.AdvanceUntil(() => t.Run.Results.Count == 0 && t.Run.SpentThisRun > 0);
+
+        Assert.True(t.Run.Running);
+        Assert.Empty(t.Run.Results); // The line isn't finished, so it isn't in the results yet.
+        Assert.Equal(start - t.Sim.Gil, t.Run.SpentThisRun);
+
+        t.AdvanceUntil(() => !t.Run.Running, 600_000);
+        Assert.Equal(start - t.Sim.Gil, t.Run.Report!.Sum(r => r.Spent));
+    }
+
+    [Fact]
     public void A_slow_purchase_is_never_bought_twice()
     {
         var t = Run("purchase-slow");

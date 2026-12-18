@@ -61,7 +61,7 @@ internal interface IShoppingGame
     /// <summary>Gets how many of the four bag pages' slots are empty.</summary>
     uint FreeBagSlots { get; }
 
-    /// <summary>Gets how many of an item the character carries (the game's own count).</summary>
+    /// <summary>Gets how many of an item the character carries, normal and high quality together (the game's own counts).</summary>
     int ItemCount(uint itemId);
 
     /// <summary>Gets a container's slots (null entries where the game has none), or null when it isn't loaded.</summary>

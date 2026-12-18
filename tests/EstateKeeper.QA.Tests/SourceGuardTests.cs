@@ -48,6 +48,32 @@ public class SourceGuardTests
     private static string StripComments(string code) =>
         Regex.Replace(code, @"//[^\n]*|/\*.*?\*/", string.Empty, RegexOptions.Singleline);
 
+    /// <summary>
+    /// The game counts normal and high quality pieces apart, so a count of one alone misses the other. A shopping run
+    /// once paused on a high quality purchase it couldn't see (live Dev run, 2026-12-18). Every file that asks for the
+    /// normal quality count must also ask for the high quality one.
+    /// </summary>
+    [Fact]
+    public void Every_bag_count_includes_high_quality_pieces()
+    {
+        var all = Directory.GetFiles(PluginDir, "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal));
+        var unpaired = new List<string>();
+        foreach (var file in all)
+        {
+            var code = StripComments(File.ReadAllText(file));
+            var normal = Regex.Matches(code, @"GetInventoryItemCount\(\s*[^,()]+\)").Count;
+            var high = Regex.Matches(code, @"GetInventoryItemCount\(\s*[^,()]+,\s*true\s*\)").Count;
+            if (normal != high)
+            {
+                unpaired.Add(Path.GetRelativePath(PluginDir, file).Replace('\\', '/'));
+            }
+        }
+
+        Assert.Empty(unpaired);
+    }
+
     [Fact]
     public void Qa_build_creates_no_real_http_client()
     {
