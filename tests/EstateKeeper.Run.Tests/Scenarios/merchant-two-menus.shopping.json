@@ -1,0 +1,47 @@
+{
+  "name": "merchant-two-menus",
+  "description": "A merchant with a topic menu and then a shop menu; the run picks a line in each.",
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [
+        {
+          "entries": [
+            "Purchase Items",
+            "Ask about the guild",
+            "Cancel"
+          ],
+          "opens": "Purchase Items"
+        },
+        {
+          "entries": [
+            "Purchase Tools",
+            "Purchase Materials",
+            "Cancel"
+          ],
+          "opens": "Purchase Materials"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        },
+        {
+          "itemId": 5594,
+          "price": 9
+        }
+      ],
+      "labels": [
+        "Purchase Items",
+        "Purchase Materials"
+      ]
+    }
+  ]
+}

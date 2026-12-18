@@ -1,0 +1,29 @@
+{
+  "name": "merchant-large-quantity",
+  "description": "250 of an item that stacks to 99: the run buys 99, 99 and 52.",
+  "stackSizes": {
+    "5530": 99
+  },
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        },
+        {
+          "itemId": 5594,
+          "price": 9
+        }
+      ]
+    }
+  ]
+}
