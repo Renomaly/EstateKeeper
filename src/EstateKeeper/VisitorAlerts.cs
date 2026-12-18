@@ -82,7 +82,9 @@ internal sealed unsafe class VisitorAlerts
 
     private void Notify(List<string> names, string what, AlertSound sound, DateTimeOffset now)
     {
-        if (now - lastSound >= SoundGap)
+        // Quiet hours hold visitors back unless the player lets them through; nothing is kept for the catch-up card.
+        var loud = plugin.Quiet.Allows(Core.Notifications.QuietPass.Visitors, now);
+        if (loud && now - lastSound >= SoundGap)
         {
             lastSound = now;
             AlertSounds.Play(sound);
@@ -93,7 +95,7 @@ internal sealed unsafe class VisitorAlerts
             Plugin.ChatGui.Print($"{string.Join(", ", names)} {what}.", "EstateKeeper");
 
             // With names on, a card too (Renomaly, 2026-12-11). One card per kind, replaced as people come and go.
-            if (plugin.Configuration.AlertsAsToast)
+            if (plugin.Configuration.AlertsAsToast && loud)
             {
                 var arrived = what == "arrived";
                 plugin.Toasts.Add(new Windows.AlertToast(
