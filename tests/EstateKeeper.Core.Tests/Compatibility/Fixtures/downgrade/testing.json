@@ -500,6 +500,8 @@
         "market": true,
         "quantity": 601,
         "price": 300502,
+        "currency": 28,
+        "currencyName": "Poetics",
         "timedOut": true,
         "countBefore": 604,
         "gilBefore": 300505,
@@ -517,6 +519,8 @@
         "market": true,
         "quantity": 617,
         "price": 300518,
+        "currency": 28,
+        "currencyName": "Poetics",
         "timedOut": true,
         "countBefore": 620,
         "gilBefore": 300521,
@@ -657,7 +661,8 @@
           "spent": 300657,
           "where": "Where-658",
           "reason": "Reason-659",
-          "planned": 300660
+          "planned": 300660,
+          "currency": "Poetics"
         },
         {
           "itemId": 862,

@@ -217,13 +217,16 @@ internal sealed class ProjectPlans
             // Shopping tab items come from the market board (step 1, 2026-12-17) or a merchant who sells them for gil
             // (step 2, 2026-12-18). Merchants only sell normal quality, so a high-quality-only line skips them, and
             // only merchants the run can find on a map count. Crafting and special currencies stay out of lists.
+            // Exchanges for Poetics and scrips come in from step 3 (2026-12-18): used when nothing sells the item for
+            // gil, or when the player picks the currency under Pay with (a forced source on the list).
             var merchant = item.Quality != Core.Shopping.ItemQuality.HqOnly && sources.GilOffers(item.ItemId).Count > 0;
+            var exchange = item.Quality != Core.Shopping.ItemQuality.HqOnly ? sources.ReachableCurrencyOffers(item.ItemId).FirstOrDefault() : null;
             source = new ItemSourceInfo(
                 merchant ? sources.GilPrice(item.ItemId) : null,
                 merchant ? sources.GilVendors(item.ItemId).FirstOrDefault()?.Label ?? "Merchant" : "Merchant",
                 plugin.Furniture.IsMarketable(item.ItemId),
                 null,
-                null);
+                exchange is null ? null : $"{exchange.Each:N0} {exchange.Short}");
         }
         else
         {

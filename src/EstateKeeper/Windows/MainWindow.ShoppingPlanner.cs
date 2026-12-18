@@ -145,7 +145,7 @@ internal sealed partial class MainWindow
         var prefs = view.Preferences;
         var style = ImGui.GetStyle();
         var scale = ImGuiHelpers.GlobalScale;
-        var buys = plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0
+        var buys = plan.Merchants.Stops.Count > 0 || plan.Exchanges.Stops.Count > 0 || plan.Market.Count > 0
             || (plugin.Configuration.ShoppingCollectFromRetainers && view.Collect.Count > 0);
 
         // Carries on along the line when the next group fits, or starts a new line.
@@ -928,6 +928,7 @@ internal sealed partial class MainWindow
         var listId = project?.Id ?? Guid.Empty;
         var shownStops = plan.Market.Select(m => $"world:{m.World}")
             .Concat(plan.Merchants.Stops.Select(st => $"merchant:{st.Vendor.Vendor.Name}:{st.Vendor.Vendor.Place}"))
+            .Concat(plan.Exchanges.Stops.Select(st => $"exchange:{st.Vendor.Vendor.Name}:{st.Vendor.Vendor.Place}"))
             .ToHashSet(StringComparer.Ordinal);
         var merchants = plan.Merchants.Stops
             .GroupBy(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place, st.Vendor.Vendor.Territory))
@@ -936,7 +937,12 @@ internal sealed partial class MainWindow
         // "Shopping stops" heading, then numbered stops in the order the run takes them (Renomaly approved
         // estatekeeper/planner-compact-concept.png, 2026-12-16).
         var collects = view.CollectAll.Count > 0;
-        var stopCount = (collects ? 1 : 0) + merchants.Count + plan.Market.Count;
+        // Tomestone and scrip exchanges: their own stops, costed in the currency rather than gil.
+        var exchanges = plan.Exchanges.Stops
+            .GroupBy(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place, st.Vendor.Vendor.Territory))
+            .Select(g => (Vendor: g.First().Vendor.Vendor, Stops: g.ToList()))
+            .ToList();
+        var stopCount = (collects ? 1 : 0) + merchants.Count + exchanges.Count + plan.Market.Count;
         if (stopCount > 0)
         {
             ImGuiHelpers.ScaledDummy(4f);
@@ -947,7 +953,8 @@ internal sealed partial class MainWindow
 
             ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
-            ImGui.TextColored(Theme.Muted, $"{stopCount} stop{(stopCount == 1 ? string.Empty : "s")} · {Pieces(view.Pieces)} · {plan.Total:N0} gil");
+            var currencies = string.Concat(plan.CurrencyCosts.Select(c => $" · {c.Value:N0} {c.Key}"));
+            ImGui.TextColored(Theme.Muted, $"{stopCount} stop{(stopCount == 1 ? string.Empty : "s")} · {Pieces(view.Pieces)} · {plan.Total:N0} gil{currencies}");
             ImGuiHelpers.ScaledDummy(2f);
         }
 
@@ -978,6 +985,41 @@ internal sealed partial class MainWindow
                         foreach (var item in merchant.Items)
                         {
                             StopItem(project, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? item.Total / item.Quantity : 0, item.Total, false, link: false);
+                        }
+
+                        LeftOutIn(key, false);
+                    }
+                }
+
+                ImGuiHelpers.ScaledDummy(3f);
+            }
+        }
+
+        if (exchanges.Count > 0)
+        {
+            Widgets.Eyebrow($"{++section} · Exchanges · {exchanges.Count} stop{(exchanges.Count == 1 ? string.Empty : "s")}");
+            foreach (var exchange in exchanges)
+            {
+                var key = $"exchange:{exchange.Vendor.Name}:{exchange.Vendor.Place}";
+                var place = exchange.Vendor.Coords.Length > 0 ? $"{exchange.Vendor.Place} ({exchange.Vendor.Coords})" : exchange.Vendor.Place;
+                var items = exchange.Stops.SelectMany(st => st.Items).ToList();
+                var paid = string.Join(" + ", exchange.Stops.GroupBy(st => st.Vendor.CurrencyName ?? "currency").Select(c => $"{c.Sum(st => st.Items.Sum(i => i.Total)):N0} {c.Key}"));
+                if (!StopHeader(key, ++number, exchange.Vendor.Name, $"{place} · {Count(items.Count)} · {Pieces(items.Sum(i => i.Quantity))} · {paid}", 0, exchange.Vendor.Map != 0 ? exchange.Vendor : null, currency: true))
+                {
+                    continue;
+                }
+
+                using (var table = ImRaii.Table($"##planner-items-{key}", 5, StopsFlags))
+                {
+                    if (table)
+                    {
+                        SetupStops();
+                        foreach (var st in exchange.Stops)
+                        {
+                            foreach (var item in st.Items)
+                            {
+                                StopItem(project, key, item.ItemId, item.Name, item.Quantity, item.UnitPrice, item.Total, false, link: false, currency: st.Vendor.CurrencyName);
+                            }
                         }
 
                         LeftOutIn(key, false);
@@ -1129,7 +1171,7 @@ internal sealed partial class MainWindow
     /// A stop as a rounded card (the approved mock-up's rows): fold arrow, name, what's there, and the total on the
     /// right in line with the items' Total column. Click anywhere on it to fold. Returns whether it's open.
     /// </summary>
-    private bool StopHeader(string key, int number, string name, string detail, long total, ItemSources.Vendor? flag = null)
+    private bool StopHeader(string key, int number, string name, string detail, long total, ItemSources.Vendor? flag = null, bool currency = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var style = ImGui.GetStyle();
@@ -1163,7 +1205,7 @@ internal sealed partial class MainWindow
         var white = ImGui.GetColorU32(Theme.Text);
         draw.AddText(text, white, name);
         draw.AddText(text + new Vector2(0.7f * scale, 0), white, name);
-        var totalText = $"{total:N0}";
+        var totalText = currency ? string.Empty : $"{total:N0}";
         var totalX = max.X - lastColumn - style.CellPadding.X - ImGui.CalcTextSize(totalText).X;
         draw.PushClipRect(min, new Vector2(totalX - (8 * scale), max.Y), true);
         draw.AddText(text + new Vector2(ImGui.CalcTextSize(name).X + (1 * scale), 0), ImGui.GetColorU32(Theme.Muted), $" · {detail}");
@@ -1213,7 +1255,7 @@ internal sealed partial class MainWindow
         return clicked;
     }
 
-    private void StopItem(DecorProject? project, string stop, uint itemId, string name, int quantity, long each, long total, bool skipped, bool link)
+    private void StopItem(DecorProject? project, string stop, uint itemId, string name, int quantity, long each, long total, bool skipped, bool link, string? currency = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.TableNextRow();
@@ -1343,13 +1385,13 @@ internal sealed partial class MainWindow
         ImGui.TableNextColumn();
         if (!skipped || quantity > 0)
         {
-            RightAlign($"{each:N0} each", skipped ? Theme.Faint : Theme.Muted);
+            RightAlign(currency is null ? $"{each:N0} each" : $"{each:N0} {currency} each", skipped ? Theme.Faint : Theme.Muted);
         }
 
         ImGui.TableNextColumn();
         if (!skipped || quantity > 0)
         {
-            RightAlign($"{total:N0}", skipped ? Theme.Faint : Theme.Text);
+            RightAlign(currency is null ? $"{total:N0}" : $"{total:N0} {currency}", skipped ? Theme.Faint : Theme.Text);
         }
 
         ImGui.TableNextColumn();
