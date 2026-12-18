@@ -204,6 +204,7 @@ public sealed class SimulatedRunTests
         Assert.Equal(3, t.Sim.Held(Camise));
         Assert.Equal([$"3x 2997 at 99 on {world}: Taken"], t.Buys);
         Assert.Equal([$"{world}: Arrive", "Adamantoise: Arrive"], t.Sim.Actions.Where(a => a.What == "world").Select(a => a.Detail));
+        Assert.Contains(world, t.Run.LastRecord!.Worlds);
     }
 
     [Fact]
@@ -233,6 +234,9 @@ public sealed class SimulatedRunTests
         Assert.Equal(4, t.Sim.Actions.Count(a => a is { What: "world", Detail: "Midgardsormr: Stall" }));
         Assert.Empty(t.Buys);
         Assert.Equal("the trip to Midgardsormr was interrupted 4 times.", Assert.Single(t.Run.Report!).Problem);
+
+        // Finding F6: a world it never reached isn't listed as visited.
+        Assert.DoesNotContain("Midgardsormr", t.Run.LastRecord!.Worlds);
     }
 
     [Fact]
@@ -255,7 +259,9 @@ public sealed class SimulatedRunTests
         Assert.Empty(t.Buys);
         Assert.DoesNotContain(t.Sim.Actions, a => a.What is "search" or "interact");
         Assert.Equal("Adamantoise", t.Sim.CurrentWorld);
-        Assert.Equal("the trip to Midgardsormr was interrupted 4 times.", Assert.Single(t.Run.Report!).Problem);
+        // Finding F7: it says where it landed instead of calling it an interruption.
+        Assert.Equal("the trip to Midgardsormr kept landing on Jenova instead (4 tries).", Assert.Single(t.Run.Report!).Problem);
+        Assert.DoesNotContain("Jenova", t.Run.LastRecord!.Worlds);
     }
 
     [Fact]

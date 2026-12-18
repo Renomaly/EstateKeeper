@@ -40,6 +40,9 @@ internal sealed partial class ShoppingRun
     private long spentOfItem;
     private int merchantCount;
     private bool worldStarted;
+
+    // The world a market trip left from, so a trip that lands somewhere else can say so (DalamudQA finding F7).
+    private string travelFrom = string.Empty;
     private bool menuTried;
 
     // The menus picked from on the way to a merchant's shop: a merchant can ask twice (a topic, then the shop), so
@@ -1811,10 +1814,7 @@ internal sealed partial class ShoppingRun
         limsaTries = 0;
         travel.Reset();
         travel.Sent();
-        if (!seenWorlds.Contains(stop.World))
-        {
-            seenWorlds.Add(stop.World);
-        }
+        travelFrom = CurrentWorld();
 
         worldRefused = false;
         Go(Step.World, $"Going to {stop.World} for the market board ({marketIndex + 1} of {market.Count})");
@@ -1855,6 +1855,12 @@ internal sealed partial class ShoppingRun
         var stop = market[marketIndex];
         if (Arrived(stop.World))
         {
+            // Only a world the run reached counts as visited; one it set out for and never got to doesn't (DalamudQA finding F6).
+            if (!seenWorlds.Contains(stop.World, StringComparer.OrdinalIgnoreCase))
+            {
+                seenWorlds.Add(stop.World);
+            }
+
             Go(Step.Board, $"Walking to the market board on {stop.World}");
             return;
         }
@@ -1883,15 +1889,30 @@ internal sealed partial class ShoppingRun
         if (worldStarted && TravelStalled())
         {
             // The trip was sent, nothing is happening and we aren't there: the teleport was cancelled (Renomaly, 2026-12-14).
+            // Landing on a world other than the one it left from and the one it wanted is not an interruption: say where it went.
+            var here = CurrentWorld();
+            var landedInstead = here.Length > 0 && !here.Equals(stop.World, StringComparison.OrdinalIgnoreCase) && !here.Equals(travelFrom, StringComparison.OrdinalIgnoreCase) ? here : null;
             if (!travel.Retry())
             {
-                SkipWorld($"the trip to {stop.World} was interrupted {travel.Retries} times.");
+                SkipWorld(landedInstead is { } wrong
+                    ? $"the trip to {stop.World} kept landing on {wrong} instead ({travel.Retries} tries)."
+                    : $"the trip to {stop.World} was interrupted {travel.Retries} times.");
                 return;
             }
 
-            Plugin.Log.Information($"{Tag} the trip to {stop.World} stalled (teleport cancelled?); trying again ({travel.Retries} of 3)");
-            Status = $"The trip to {stop.World} was interrupted · trying again";
-            Note($"The trip to {stop.World} was interrupted. Trying again ({travel.Retries} of 3).");
+            if (landedInstead is { } other)
+            {
+                Plugin.Log.Information($"{Tag} the trip to {stop.World} landed on {other}; trying again ({travel.Retries} of 3)");
+                Status = $"Landed on {other} instead of {stop.World} · trying again";
+                Note($"The trip to {stop.World} landed on {other} instead. Trying again ({travel.Retries} of 3).");
+            }
+            else
+            {
+                Plugin.Log.Information($"{Tag} the trip to {stop.World} stalled (teleport cancelled?); trying again ({travel.Retries} of 3)");
+                Status = $"The trip to {stop.World} was interrupted · trying again";
+                Note($"The trip to {stop.World} was interrupted. Trying again ({travel.Retries} of 3).");
+            }
+
             worldStarted = false;
             limsaSentAt = 0;
             limsaTries = 0;
