@@ -86,7 +86,7 @@ public sealed record PlotOutlook
     public string SupplyText => Supply is not { Known: true } p ? "Not fully known"
         : string.Create(CultureInfo.InvariantCulture, $"{p.Comparable} other{(p.UsualComparable is { } u ? $" (usually {u:0.#})" : string.Empty)}");
 
-    /// <summary>Gets short caveats, such as "Limited historical data available."</summary>
+    /// <summary>Gets short caveats, such as "Limited history for this plot."</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 
     /// <summary>Builds the outlook for one plot.</summary>
@@ -226,14 +226,14 @@ public sealed record PlotOutlook
 
         if (p is null)
         {
-            notes.Add("Limited historical data available.");
+            notes.Add("Limited history for this plot.");
             return ("Not enough data for a prediction yet.", null, notes);
         }
 
         var history = p.History is { Confidence: >= 0.3 } h ? h : null;
         if (history is null)
         {
-            notes.Add("Limited historical data available.");
+            notes.Add("Limited history for this plot.");
         }
 
         var lotteries = history?.Layers.Where(l => l.Influence >= 0.05).Sum(l => l.Lotteries) ?? 0;

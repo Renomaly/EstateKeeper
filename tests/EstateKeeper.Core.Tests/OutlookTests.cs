@@ -281,7 +281,7 @@ public partial class OutlookTests
         var data = new LotteryHistoryData { Observations = [Seen(plot, Current, 100, 3)], Outcomes = [] };
         var outlook = Outlook(new EntryProjection(data, Clock, Left(100)), plot, 3, 100);
         Assert.Equal(ConfidenceLevel.Low, outlook.Confidence.Level);
-        Assert.Contains("Limited historical data available.", outlook.Notes);
+        Assert.Contains("Limited history for this plot.", outlook.Notes);
         Assert.Equal("Based primarily on current lottery activity.", outlook.Basis);
     }
 
