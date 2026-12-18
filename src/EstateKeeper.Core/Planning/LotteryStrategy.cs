@@ -83,10 +83,12 @@ public sealed record CalculatorResult(double OneWin, double SpreadWin, double Sp
 
 /// <summary>
 /// The lottery strategy planner (Renomaly's spec): compares putting every entry on one plot with spreading them out,
-/// and shows the chance of winning, of losing everything, and of winning twice where only one win can be kept. Square
-/// Enix (2022): several Free Company members may enter one plot or several; if more than one wins, the company keeps
-/// one and the other winner pays a 50% cancellation fee. The same happens when two characters on one service account
-/// win private plots on one world. Each entry is one ticket, so an entry's chance on a plot is 1 in (others + yours).
+/// and shows the chance of winning, of losing everything, and of winning twice where only one win can be kept. The
+/// official housing guide (Lodestone, "Additional Plots and Purchasing Guide"): one private and one Free Company plot per
+/// world per service account, and a win that isn't purchased in the results period loses 50% of its deposit. Square Enix's
+/// 2022 clarification adds that several FC members may enter one plot or several, and if more than one wins, the company
+/// keeps one and the other winner pays that fee. The same happens when two characters on one service account win private
+/// plots on one world. Each entry is one ticket, so an entry's chance on a plot is 1 in (others + yours).
 /// </summary>
 public static class LotteryStrategy
 {
