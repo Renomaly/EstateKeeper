@@ -42,9 +42,15 @@ internal sealed class FakeHost : IShoppingHost
 
     public (uint Row, string Name, Vector2 Position)? NearestHousingShard(uint territory, Vector3 target) => null;
 
-    public IReadOnlyCollection<string> MenuLabels(uint shopId) => [];
+    /// <summary>Gets the menu lines the game's data names for each shop, as a scenario's merchants set them.</summary>
+    public Dictionary<uint, List<string>> Labels { get; } = [];
 
-    public IReadOnlyList<(uint ItemId, string Name)> ShopLines(uint shopId) => [];
+    /// <summary>Gets each shop's lines as the game's data lists them.</summary>
+    public Dictionary<uint, List<(uint ItemId, string Name)>> Lines { get; } = [];
+
+    public IReadOnlyCollection<string> MenuLabels(uint shopId) => Labels.GetValueOrDefault(shopId) ?? [];
+
+    public IReadOnlyList<(uint ItemId, string Name)> ShopLines(uint shopId) => Lines.GetValueOrDefault(shopId) ?? [];
 
     public void ShowShoppingWindow()
     {

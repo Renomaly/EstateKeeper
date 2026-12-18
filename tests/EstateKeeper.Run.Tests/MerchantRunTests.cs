@@ -1,0 +1,198 @@
+#if QA_BUILD
+using System.Reflection;
+using Dalamud.Plugin.Services;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Money;
+using EstateKeeper.Qa;
+
+namespace EstateKeeper.Run.Tests;
+
+/// <summary>
+/// The real shopping run buying from merchants in the QA build's simulated game (general shopping step 2,
+/// 2026-12-18): greetings, one or two menus, a menu the run can't read, large amounts, full bags and refusals.
+/// Simulated results: they show what the run does with the merchant each scenario describes, not that every
+/// merchant in the game behaves that way.
+/// </summary>
+public sealed class MerchantRunTests
+{
+    private const uint Ingot = 5530;
+    private const uint Rivets = 5594;
+    private const uint Nails = 5057;
+    private const uint Camise = 2997;
+    private const long Start = 10_000_000;
+
+    static MerchantRunTests()
+    {
+        typeof(Plugin).GetProperty("Log", BindingFlags.Static | BindingFlags.NonPublic)!
+            .SetValue(null, DispatchProxy.Create<IPluginLog, ShoppingRunTests.SilentLog>());
+    }
+
+    [Fact]
+    public void A_shop_that_opens_at_once_is_bought_from()
+    {
+        var t = Run("merchant-direct", (Ingot, 3), (Rivets, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((3, 2), (t.Sim.Held(Ingot), t.Sim.Held(Rivets)));
+        Assert.Equal(1_000_000u - (3 * 14) - (2 * 9), t.Sim.Gil);
+        Assert.Equal(["3x 5530 at 14 from Material Supplier: Taken", "2x 5594 at 9 from Material Supplier: Taken"], t.Buys);
+        Assert.All(t.Run.Report!, l => Assert.Null(l.Problem));
+    }
+
+    [Fact]
+    public void A_greeting_is_clicked_through_and_the_shop_line_picked()
+    {
+        var t = Run("merchant-greeting-menu", (Ingot, 3));
+
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Contains(t.Sim.Actions, a => a is { What: "talk" });
+        Assert.Equal(["Material Supplier: Purchase Items"], t.Menus);
+    }
+
+    [Fact]
+    public void Two_menus_in_a_row_are_both_picked()
+    {
+        var t = Run("merchant-two-menus", (Ingot, 3));
+
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Equal(["Material Supplier: Purchase Items", "Material Supplier: Purchase Materials"], t.Menus);
+    }
+
+    [Fact]
+    public void A_menu_with_no_known_line_is_left_to_the_player_and_nothing_is_bought()
+    {
+        var t = Run("merchant-menu-unknown", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Empty(t.Buys);
+        Assert.Empty(t.Menus);
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("Pick the shop in Material Supplier's menu", StringComparison.Ordinal));
+        Assert.Equal("Material Supplier's shop didn't open.", Assert.Single(t.Run.Report!).Problem);
+    }
+
+    [Fact]
+    public void A_large_amount_is_bought_a_stack_at_a_time()
+    {
+        var t = Run("merchant-large-quantity", (Ingot, 250));
+
+        Assert.Equal(250, t.Sim.Held(Ingot));
+        Assert.Equal(
+            ["99x 5530 at 14 from Material Supplier: Taken", "99x 5530 at 14 from Material Supplier: Taken", "52x 5530 at 14 from Material Supplier: Taken"],
+            t.Buys);
+        var line = Assert.Single(t.Run.Report!);
+        Assert.Equal((250, 250, 250L * 14), (line.Wanted, line.Bought, line.Spent));
+    }
+
+    [Fact]
+    public void Two_merchants_and_the_market_board_in_one_run()
+    {
+        var t = Run("merchant-and-market", [(Ingot, 2), (Nails, 1)], market: true);
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((2, 1, 3), (t.Sim.Held(Ingot), t.Sim.Held(Nails), t.Sim.Held(Camise)));
+        Assert.Equal(["2x 5530 at 14 from Material Supplier: Taken", "1x 5057 at 120 from Ironworks Vendor: Taken"], t.Buys);
+        Assert.Contains(t.Sim.Actions, a => a is { What: "buy", Detail: "3x 2997 at 99 on Adamantoise: Taken" });
+    }
+
+    [Fact]
+    public void Full_bags_stop_the_run_before_it_buys_from_a_merchant()
+    {
+        var t = Run("merchant-full-bags", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Empty(t.Buys);
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        Assert.Equal("your inventory is full.", Assert.Single(t.Run.Report!).Problem);
+    }
+
+    [Fact]
+    public void A_refused_merchant_purchase_buys_nothing_and_says_so()
+    {
+        var t = Run("merchant-refused", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(0, t.Sim.Held(Ingot));
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        Assert.NotNull(Assert.Single(t.Run.Report!).Problem);
+    }
+
+    [Fact]
+    public void Starting_away_from_limsa_teleports_then_buys_from_the_merchant()
+    {
+        var t = Run("merchant-start-away", (Ingot, 3));
+
+        Assert.Equal("teleport", t.Sim.Actions[1].What);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+    }
+
+    private static Trial Run(string scenario, params (uint Item, int Quantity)[] wants) => Run(scenario, wants, market: false);
+
+    private static Trial Run(string scenario, (uint Item, int Quantity)[] wants, bool market)
+    {
+        var trial = new Trial();
+        var loaded = ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", scenario + ShoppingScenario.FileSuffix)));
+        trial.Sim.Load(loaded);
+        var stops = new List<ShoppingStop<ShoppingRun.Merchant>>();
+        foreach (var merchant in loaded.Merchants)
+        {
+            trial.Host.Labels[merchant.ShopId] = merchant.Labels.Count > 0 ? merchant.Labels : [.. merchant.Menus.Select(m => m.Opens)];
+            trial.Host.Lines[merchant.ShopId] = [.. merchant.Items.Select(i => (i.ItemId, i.Name ?? $"Item {i.ItemId}"))];
+            var needs = wants
+                .Where(w => merchant.Items.Any(i => i.ItemId == w.Item) && !stops.SelectMany(s => s.Items).Any(n => n.ItemId == w.Item))
+                .Select(w => new ShoppingNeed(w.Item, $"Item {w.Item}", w.Quantity, merchant.Items.First(i => i.ItemId == w.Item).Price))
+                .ToList();
+            if (needs.Count > 0)
+            {
+                var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, string.Empty, merchant.NpcId, merchant.Y);
+                stops.Add(new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, merchant.ShopId), needs));
+            }
+        }
+
+        IReadOnlyList<MarketStop> board = market
+            ? [new MarketStop("Adamantoise", "Aether", [new MarketNeed(Camise, "Hempen Camise", 3, 100, "Adamantoise")])]
+            : [];
+        var plan = new ShoppingRun.RunPlan(
+            new Dictionary<uint, IReadOnlyList<WorldPrice>>(),
+            new ShoppingRoute<ShoppingRun.Merchant>(stops, []),
+            board,
+            [],
+            false,
+            [],
+            [],
+            market ? MarketListing.TaxOn(300) + 300 : 0);
+        trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
+        trial.Run.Start(plan, cap: 10, goHome: true, keepAtLeast: 100_000);
+        trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused, 600_000);
+        return trial;
+    }
+
+    private sealed class Trial
+    {
+        private long now = Start;
+
+        public Trial()
+        {
+            Sim = new SimulatedShopping(() => now, (_, _) => { });
+        }
+
+        public SimulatedShopping Sim { get; }
+
+        public FakeHost Host { get; } = new();
+
+        public ShoppingRun Run { get; set; } = null!;
+
+        public List<string> Buys => [.. Sim.Actions.Where(a => a.What == "shop buy").Select(a => a.Detail)];
+
+        public List<string> Menus => [.. Sim.Actions.Where(a => a.What == "menu").Select(a => a.Detail)];
+
+        public void AdvanceUntil(Func<bool> done, long limitMs)
+        {
+            for (var end = now + limitMs; now < end && !done();)
+            {
+                now += 250;
+                Run.Tick();
+            }
+        }
+    }
+}
+#endif

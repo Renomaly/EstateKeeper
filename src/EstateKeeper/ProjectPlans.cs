@@ -214,9 +214,16 @@ internal sealed class ProjectPlans
         ItemSourceInfo source;
         if (shoppingList)
         {
-            // Step 1 of general shopping buys Shopping tab items on the market board only; merchants come in step 2
-            // (Renomaly approved estatekeeper/general-shopping-list-concept.png, 2026-12-17).
-            source = new ItemSourceInfo(null, "Merchant", plugin.Market.Find(item.ItemId) is not null, null, null);
+            // Shopping tab items come from the market board (step 1, 2026-12-17) or a merchant who sells them for gil
+            // (step 2, 2026-12-18). Merchants only sell normal quality, so a high-quality-only line skips them, and
+            // only merchants the run can find on a map count. Crafting and special currencies stay out of lists.
+            var merchant = item.Quality != Core.Shopping.ItemQuality.HqOnly && sources.GilOffers(item.ItemId).Count > 0;
+            source = new ItemSourceInfo(
+                merchant ? sources.GilPrice(item.ItemId) : null,
+                merchant ? sources.GilVendors(item.ItemId).FirstOrDefault()?.Label ?? "Merchant" : "Merchant",
+                plugin.Furniture.IsMarketable(item.ItemId),
+                null,
+                null);
         }
         else
         {

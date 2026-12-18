@@ -12,8 +12,9 @@ namespace EstateKeeper.Qa;
 /// The QA build's stand-in for the game, for the shopping run (DalamudQA Phase 3c): a model of one character in
 /// Limsa Lominsa Lower Decks on each world, with a market board, gil, bags, travel and walking, all driven by a
 /// <see cref="ShoppingScenario"/>. It never calls the game: it has no game types beyond the records the run's seam
-/// uses, and the QA build doesn't compile GameShopping at all. Merchants, retainers and housing shards aren't
-/// simulated; the run is told there are none.
+/// uses, and the QA build doesn't compile GameShopping at all. Merchants stand in Limsa when the scenario lists them
+/// (greeting, menus and shop; general shopping step 2, 2026-12-18). Retainers and housing shards aren't simulated;
+/// the run is told there are none.
 /// </summary>
 internal sealed class SimulatedShopping : IShoppingGame
 {
@@ -45,6 +46,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     private const nint BoardHandle = 0x5120;
     private const float WalkSpeed = 6f; // yalms a second
     private const int MaxActions = 500;
+    private const nint MerchantHandleBase = 0x6000;
 
     private static readonly Vector3 AetherytePosition = new(-84.03f, 20.77f, 0.02f);
     private static readonly Vector3 ArrivalPosition = new(-80f, 20.77f, 3f);
@@ -61,6 +63,10 @@ internal sealed class SimulatedShopping : IShoppingGame
     private List<MarketListing> shown = [];
     private List<SimulatedListing> shownSource = [];
     private int purchaseIndex;
+
+    // The merchant being talked to and how far through their menus the talk is (-1 the greeting).
+    private SimulatedMerchant? talking;
+    private int menuAt;
     private long loadedAt;
 
     // What's under way, by when it lands.
@@ -238,6 +244,8 @@ internal sealed class SimulatedShopping : IShoppingGame
         walk = null;
         slow = null;
         purchaseIndex = 0;
+        talking = null;
+        menuAt = 0;
         loadedAt = Now;
         boards = new(StringComparer.OrdinalIgnoreCase);
         if (scenario is null)
@@ -501,6 +509,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         [
             new WorldObject(AetheryteHandle, AetherytePosition, LimsaAetheryte, ObjectKind.Aetheryte, "Aetheryte"),
             new WorldObject(BoardHandle, BoardPosition, 0, ObjectKind.EventObj, "Market Board"),
+            .. Scenario.Merchants.Select((m, i) => new WorldObject(MerchantHandleBase + i, MerchantPosition(m), m.NpcId, ObjectKind.EventNpc, m.Name)),
         ];
     }
 
@@ -508,6 +517,21 @@ internal sealed class SimulatedShopping : IShoppingGame
     public string Interact(nint handle, bool checkLineOfSight, bool setTarget)
     {
         Update();
+        if (MerchantFor(handle) is { } merchant)
+        {
+            var close = Vector3.Distance(Where(), MerchantPosition(merchant)) <= 4f;
+            Act("interact", $"{merchant.Name}{(close ? string.Empty : " (too far)")}");
+            if (!close || CurrentTerritory != Limsa || talking is not null)
+            {
+                return "0";
+            }
+
+            talking = merchant;
+            menuAt = merchant.Greets ? -1 : 0;
+            ShowTalk();
+            return "1";
+        }
+
         var near = Vector3.Distance(Where(), BoardPosition) <= 4f;
         Act("interact", $"{(handle == BoardHandle ? "market board" : handle.ToString("X"))}{(near ? string.Empty : " (too far)")}");
         if (handle == BoardHandle && near && CurrentTerritory == Limsa)
@@ -531,29 +555,100 @@ internal sealed class SimulatedShopping : IShoppingGame
         if (open.Remove(addon))
         {
             Act("close", addon);
+            if (addon == "Shop")
+            {
+                talking = null;
+            }
         }
     }
 
     /// <inheritdoc/>
-    public List<string>? MenuEntries(string addon) => null;
+    public List<string>? MenuEntries(string addon) =>
+        open.Contains(addon) && CurrentMenu() is { } menu && menu.Addon == addon ? [.. menu.Entries] : null;
 
     /// <inheritdoc/>
-    public void FireCallbackInt(string addon, int value) => Act("callback", $"{addon} {value} (not simulated)");
+    public void FireCallbackInt(string addon, int value)
+    {
+        if (CurrentMenu() is not { } menu || menu.Addon != addon || !open.Contains(addon))
+        {
+            Act("callback", $"{addon} {value} (nothing open)");
+            return;
+        }
+
+        open.Remove(addon);
+        var line = value >= 0 && value < menu.Entries.Count ? menu.Entries[value] : "?";
+        Act("menu", $"{talking!.Name}: {line}");
+        if (!line.Equals(menu.Opens, StringComparison.Ordinal))
+        {
+            talking = null;
+            return;
+        }
+
+        menuAt++;
+        ShowTalk();
+    }
 
     /// <inheritdoc/>
-    public IReadOnlyList<string?>? TextValues(string addon) => null;
+    public IReadOnlyList<string?>? TextValues(string addon) =>
+        addon == "Shop" && open.Contains("Shop") && talking is { } m ? [.. m.Items.Select(ShopName)] : null;
 
     /// <inheritdoc/>
-    public int ShopLineById(uint itemId) => -1;
+    public int ShopLineById(uint itemId) =>
+        open.Contains("Shop") && talking is { } m ? m.Items.FindIndex(i => i.ItemId == itemId) : -1;
 
     /// <inheritdoc/>
-    public void BuyFromShop(int line, int amount, int argCount) => Act("shop buy", "not simulated");
+    public void BuyFromShop(int line, int amount, int argCount)
+    {
+        Update();
+        if (Scenario is null || talking is not { } merchant || !open.Contains("Shop") || line < 0 || line >= merchant.Items.Count || amount <= 0 || slow is not null)
+        {
+            Act("shop buy", $"refused: line {line} x{amount}");
+            return;
+        }
+
+        var item = merchant.Items[line];
+        var outcome = purchaseIndex < Scenario.Purchases.Count ? Scenario.Purchases[purchaseIndex] : PurchaseOutcome.Taken;
+        purchaseIndex++;
+        var paid = item.Price * (uint)amount;
+        Act("shop buy", $"{amount}x {item.ItemId} at {item.Price} from {merchant.Name}: {outcome}");
+        switch (outcome)
+        {
+            case PurchaseOutcome.Refused or PurchaseOutcome.Gone:
+                return;
+            case PurchaseOutcome.Uncertain:
+                GilLeft -= Math.Min(GilLeft, paid);
+                return;
+            case PurchaseOutcome.Slow:
+                slow = (Now + SlowPurchaseMs, item.ItemId, amount, paid);
+                return;
+            default:
+                if (paid > GilLeft || amount > (StackSize(item.ItemId) ?? 999) || FreeSlots == 0 && !items.ContainsKey(item.ItemId))
+                {
+                    Act("shop buy", "refused by the game: not enough gil or bag space");
+                    return;
+                }
+
+                Receive(item.ItemId, amount, paid);
+                return;
+        }
+    }
 
     /// <inheritdoc/>
     public void CallRetainer(int sortedIndex) => Act("retainer", "not simulated");
 
     /// <inheritdoc/>
-    public bool AdvanceTalk() => false;
+    public bool AdvanceTalk()
+    {
+        if (!open.Remove("Talk") || talking is null)
+        {
+            return false;
+        }
+
+        Act("talk", talking.Name);
+        menuAt = 0;
+        ShowTalk();
+        return true;
+    }
 
     /// <inheritdoc/>
     public IReadOnlyList<RetainerInfo?> Retainers() => [];
@@ -565,7 +660,32 @@ internal sealed class SimulatedShopping : IShoppingGame
     public IReadOnlySet<uint> ShardObjectIds() => new HashSet<uint>();
 
     /// <inheritdoc/>
-    public int? StackSize(uint itemId) => 999;
+    public int? StackSize(uint itemId) => Scenario?.StackSizes.TryGetValue(itemId, out var size) == true && size > 0 ? size : 999;
+
+    private static Vector3 MerchantPosition(SimulatedMerchant merchant) => new(merchant.X, merchant.Y, merchant.Z);
+
+    private static string ShopName(SimulatedShopItem item) => item.Name is { Length: > 0 } name ? name : $"Item {item.ItemId}";
+
+    private SimulatedMerchant? MerchantFor(nint handle)
+    {
+        var index = (int)(handle - MerchantHandleBase);
+        return Scenario is not null && handle >= MerchantHandleBase && index < Scenario.Merchants.Count ? Scenario.Merchants[index] : null;
+    }
+
+    private SimulatedMenu? CurrentMenu() => talking is { } m && menuAt >= 0 && menuAt < m.Menus.Count ? m.Menus[menuAt] : null;
+
+    // Opens what the talk shows now: the greeting, the next menu, or the shop.
+    private void ShowTalk()
+    {
+        if (talking is not { } merchant)
+        {
+            return;
+        }
+
+        var window = menuAt < 0 ? "Talk" : CurrentMenu()?.Addon ?? "Shop";
+        open.Add(window);
+        Act("open", $"{merchant.Name}: {window}");
+    }
 
     private static uint Tax(SimulatedListing listing) => (uint)Math.Round(listing.UnitPrice * listing.Quantity * 0.05, MidpointRounding.AwayFromZero);
 
@@ -622,6 +742,7 @@ internal sealed class SimulatedShopping : IShoppingGame
             CurrentTerritory = t.Territory;
             Standing = ArrivalPosition;
             open.Clear();
+            talking = null;
             Act("arrived", "Limsa Lominsa Lower Decks");
         }
 
