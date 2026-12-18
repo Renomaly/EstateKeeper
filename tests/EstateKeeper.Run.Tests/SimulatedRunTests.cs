@@ -318,6 +318,49 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void A_scenario_starts_with_only_its_own_bags()
+    {
+        var trial = new Trial();
+        trial.Sim.Load(Scenario("already-own"));
+        Assert.Equal(1, trial.Sim.Held(Camise));
+        Assert.Equal(new Dictionary<uint, int> { [Camise] = 1 }, trial.Sim.HeldItems());
+
+        trial.Sim.Load(Scenario("success"));
+        Assert.Empty(trial.Sim.HeldItems());
+    }
+
+    [Fact]
+    public void While_a_scenario_is_loaded_the_store_remembers_only_the_simulated_bags_and_gets_the_real_ones_back_after()
+    {
+        var real = new FurnishingStock { Key = "bags:1", Place = StockPlace.Bags, CharacterId = 1, Items = new() { [Camise] = 1 } };
+        var retainer = new FurnishingStock { Key = "retainer:9", Place = StockPlace.Retainer, CharacterId = 1, Items = new() { [Camise] = 5 } };
+        var stocks = new List<FurnishingStock> { real, retainer };
+        ShoppingSimulation.ReadFolder(Path.Combine(AppContext.BaseDirectory, "Scenarios"));
+        try
+        {
+            ShoppingSimulation.Use("success", running: false);
+            ShoppingSimulation.IsolateStocks(stocks, 1);
+            var only = Assert.Single(stocks);
+            Assert.Equal(ShoppingSimulation.StockKey, only.Key);
+            Assert.Equal(0, FurnishingInventory.Totals(stocks).GetValueOrDefault(Camise));
+
+            // Switching scenario keeps the real stocks set aside and shows the new scenario's bags.
+            ShoppingSimulation.Use("already-own", running: false);
+            ShoppingSimulation.IsolateStocks(stocks, 1);
+            Assert.Equal(1, FurnishingInventory.Totals(stocks)[Camise]);
+            Assert.Single(stocks);
+        }
+        finally
+        {
+            ShoppingSimulation.Use("off", running: false);
+            ShoppingSimulation.IsolateStocks(stocks, 1);
+        }
+
+        Assert.Equal([real, retainer], stocks);
+        Assert.Equal(6, FurnishingInventory.Totals(stocks)[Camise]);
+    }
+
+    [Fact]
     public void With_no_scenario_loaded_the_qa_run_is_off_and_touches_nothing()
     {
         Assert.Null(ShoppingSimulation.Game.Scenario);
@@ -344,6 +387,9 @@ public sealed class SimulatedRunTests
         [],
         [],
         MarketListing.TaxOn(300) + 300);
+
+    private static ShoppingScenario Scenario(string name) =>
+        ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", name + ShoppingScenario.FileSuffix)));
 
     private static Trial Begin(string scenario, string world = "Adamantoise")
     {

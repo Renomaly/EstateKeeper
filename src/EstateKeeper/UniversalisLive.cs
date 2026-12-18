@@ -24,6 +24,9 @@ internal sealed class UniversalisLive : IDisposable
     private CancellationTokenSource? stop;
     private DateTimeOffset lastWanted = DateTimeOffset.MinValue;
     private int failures;
+#if QA_BUILD
+    private static int qaFeedOfflineLogged;
+#endif
     private bool connecting;
     private Dictionary<uint, string> worldNames = [];
     private int receivedSinceLog;
@@ -167,7 +170,15 @@ internal sealed class UniversalisLive : IDisposable
             }
             catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or InvalidOperationException)
             {
+#if QA_BUILD
+                // The QA build never connects (see above); say so plainly, once, instead of a closed line per retry.
+                if (Interlocked.Exchange(ref qaFeedOfflineLogged, 1) == 0)
+                {
+                    Plugin.Log.Information($"[universalis] live feed: {QA.SimulatedNetwork.FeedOffline}");
+                }
+#else
                 Plugin.Log.Information($"[universalis] live feed closed: {ex.GetType().Name}");
+#endif
             }
             finally
             {
