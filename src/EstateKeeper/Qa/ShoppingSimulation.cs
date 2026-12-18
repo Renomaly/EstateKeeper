@@ -1,5 +1,7 @@
 // Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
 #if QA_BUILD
+using EstateKeeper.Core.Decorating;
+
 namespace EstateKeeper.Qa;
 
 /// <summary>
@@ -10,7 +12,13 @@ namespace EstateKeeper.Qa;
 /// </summary>
 internal static class ShoppingSimulation
 {
+    /// <summary>The key of the one stock the QA build remembers while a scenario is loaded.</summary>
+    public const string StockKey = "qa-simulation:bags";
+
     private static readonly Dictionary<string, ShoppingScenario> Loaded = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The QA store's remembered stocks, set aside while a scenario is loaded; null when none are.</summary>
+    private static List<FurnishingStock>? setAside;
 
     /// <summary>Gets the simulated game the QA build's run uses.</summary>
     public static SimulatedShopping Game { get; } = new(() => Environment.TickCount64, Print);
@@ -82,6 +90,39 @@ internal static class ShoppingSimulation
         Plugin.Log.Information($"QA MODE: shopping simulation \"{scenario.Name}\" loaded. The run only acts on the simulated game.");
         return $"Shopping simulation \"{scenario.Name}\" loaded: {scenario.Description}";
     }
+
+    /// <summary>
+    /// Makes the QA store's remembered stocks match the simulation: while a scenario is loaded they hold only the
+    /// simulated bags, so the planner never counts the real character's inventory, retainers or house; when the
+    /// simulation is turned off the stocks set aside come back. Only the QA build's own store is ever passed here.
+    /// </summary>
+    /// <param name="stocks">The QA store's stocks, changed in place.</param>
+    /// <param name="characterId">The logged-in character, for the planner's "your bags" grouping.</param>
+    public static void IsolateStocks(List<FurnishingStock> stocks, ulong characterId)
+    {
+        ArgumentNullException.ThrowIfNull(stocks);
+        if (Active)
+        {
+            setAside ??= [.. stocks];
+            stocks.Clear();
+            stocks.Add(SimulatedStock(characterId, DateTimeOffset.UtcNow));
+        }
+        else if (setAside is not null)
+        {
+            stocks.Clear();
+            stocks.AddRange(setAside);
+            setAside = null;
+        }
+    }
+
+    /// <summary>Gets the simulated character's bags as a stock to remember.</summary>
+    /// <param name="characterId">The character, for the planner's "your bags" grouping.</param>
+    /// <param name="now">When it was seen.</param>
+    /// <returns>The stock.</returns>
+    public static FurnishingStock SimulatedStock(ulong characterId, DateTimeOffset now) => new()
+    {
+        Key = StockKey, Place = StockPlace.Bags, Label = "the simulated character", CharacterId = characterId, SeenAt = now, Items = Game.HeldItems(),
+    };
 
     private static void Print(string text, bool error)
     {

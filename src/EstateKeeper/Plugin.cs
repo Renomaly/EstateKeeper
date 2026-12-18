@@ -1044,6 +1044,8 @@ public sealed class Plugin : IDisposable
     private string SimulateShopping(string name)
     {
         var message = Qa.ShoppingSimulation.Use(name.Trim(), shopping?.Running == true);
+        Qa.ShoppingSimulation.IsolateStocks(Store.Data.Furnishings, PlayerState.IsLoaded ? PlayerState.ContentId : 0);
+        ownedCache = null;
         Planner.Invalidate();
         return message;
     }

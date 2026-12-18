@@ -258,6 +258,14 @@ internal sealed class SimulatedShopping : IShoppingGame
         Standing = scenario.StartInLimsa ? ArrivalPosition : ElsewherePosition;
         GilLeft = scenario.Gil;
         FreeSlots = scenario.FreeBagSlots;
+        foreach (var (itemId, count) in scenario.Owned)
+        {
+            if (itemId != 0 && count > 0)
+            {
+                items[itemId] = count;
+            }
+        }
+
         Act("load", scenario.Name);
     }
 
@@ -268,6 +276,14 @@ internal sealed class SimulatedShopping : IShoppingGame
     {
         Update();
         return items.GetValueOrDefault(itemId);
+    }
+
+    /// <summary>Gets a copy of everything the character holds now, by item id.</summary>
+    /// <returns>The held items.</returns>
+    public Dictionary<uint, int> HeldItems()
+    {
+        Update();
+        return new Dictionary<uint, int>(items);
     }
 
     /// <inheritdoc/>
