@@ -36,7 +36,7 @@ internal static class QaMode
         }
 
         var loaded = LoadFixtures();
-        Plugin.Log.Warning($"QA MODE: data in {Paths.ConfigFolder}; {loaded} simulated web answers; shopping, travel and live feeds disabled.");
+        Plugin.Log.Warning($"QA MODE: data in {Paths.ConfigFolder}; {loaded} simulated web answers; real shopping, travel and live feeds disabled (the shopping run only acts on the simulated game).");
     }
 
     /// <summary>Gets the fixture files loaded last, by file name.</summary>
@@ -53,6 +53,7 @@ internal static class QaMode
         Paths.RequireQaPath(simulation);
         SimulatedNetwork.Handler.ClearScripts();
         FixtureFiles = [];
+        LoadShoppingScenarios(simulation);
         if (!Directory.Exists(simulation))
         {
             return 0;
@@ -75,6 +76,26 @@ internal static class QaMode
 
         FixtureFiles = [.. files.Select(Path.GetFileName)!];
         return loaded;
+    }
+
+    /// <summary>Gets why the shopping scenarios didn't load last time, or null.</summary>
+    public static string? ScenarioError { get; private set; }
+
+    // The simulated shopping run's scenarios (simulation/*.shopping.json). A bad file leaves none loaded, so the
+    // simulation can't start; it never stops the QA build loading.
+    private static void LoadShoppingScenarios(string simulation)
+    {
+        try
+        {
+            ScenarioError = null;
+            var count = ShoppingSimulation.ReadFolder(simulation);
+            Plugin.Log.Information($"QA MODE: {count} shopping scenario(s) available.");
+        }
+        catch (Exception e)
+        {
+            ScenarioError = $"{e.GetType().Name}: {e.Message}";
+            Plugin.Log.Warning($"QA MODE: shopping scenarios not loaded ({ScenarioError}).");
+        }
     }
 
     /// <summary>Checks once a second that the real plugin has not been loaded since. Returns true while halted.</summary>
