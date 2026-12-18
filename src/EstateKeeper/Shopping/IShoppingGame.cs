@@ -138,6 +138,33 @@ internal interface IShoppingGame
 
     /// <summary>Opens the game's map with a flag on a spot.</summary>
     void OpenMap(uint territory, uint map, int rawX, int rawY);
+
+    /// <summary>Gets a value indicating whether a game window (addon) is open and visible.</summary>
+    bool IsOpen(string addon);
+
+    /// <summary>Closes a game window when it's open.</summary>
+    void Close(string addon);
+
+    /// <summary>Gets the lines of an open SelectString or SelectIconString menu as plain text, or null when it isn't open.</summary>
+    List<string>? MenuEntries(string addon);
+
+    /// <summary>Sends a window's callback with one number (picking a menu line, answering yes).</summary>
+    void FireCallbackInt(string addon, int value);
+
+    /// <summary>Gets a window's values as plain text (null for values that aren't text), or null when it isn't open.</summary>
+    IReadOnlyList<string?>? TextValues(string addon);
+
+    /// <summary>Gets the line of an item in the open merchant shop by its id, or -1.</summary>
+    int ShopLineById(uint itemId);
+
+    /// <summary>Sends the open merchant shop's buy callback for a line and amount (the game then asks to confirm).</summary>
+    void BuyFromShop(int line, int amount, int argCount);
+
+    /// <summary>Calls a retainer from the open retainer list by their place in the sorted list.</summary>
+    void CallRetainer(int sortedIndex);
+
+    /// <summary>Clicks through a line of NPC talk. Returns true while a talk window is up.</summary>
+    bool AdvanceTalk();
 }
 
 /// <summary>An object near the character.</summary>

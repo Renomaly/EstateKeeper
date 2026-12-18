@@ -4,7 +4,9 @@ using Dalamud.Game.ClientState.Conditions;
 using System.Runtime.CompilerServices;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
+using FFXIVClientStructs.FFXIV.Component.GUI;
 using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
 
 namespace EstateKeeper.Shopping;
@@ -221,6 +223,145 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     /// <inheritdoc/>
     public void OpenMap(uint territory, uint map, int rawX, int rawY) =>
         Plugin.GameGui.OpenMapWithMapLink(new Dalamud.Game.Text.SeStringHandling.Payloads.MapLinkPayload(territory, map, rawX, rawY));
+
+    /// <inheritdoc/>
+    public bool IsOpen(string addon) => Visible(addon) != null;
+
+    /// <inheritdoc/>
+    public void Close(string addon)
+    {
+        var unit = Visible(addon);
+        if (unit != null)
+        {
+            unit->Close(true);
+        }
+    }
+
+    /// <inheritdoc/>
+    public List<string>? MenuEntries(string addon)
+    {
+        var unit = Visible(addon);
+        if (unit == null)
+        {
+            return null;
+        }
+
+        var menu = addon == "SelectIconString" ? (PopupMenu*)&((AddonSelectIconString*)unit)->PopupMenu : (PopupMenu*)&((AddonSelectString*)unit)->PopupMenu;
+        var entries = new List<string>();
+        for (var i = 0; i < menu->EntryCount; i++)
+        {
+            entries.Add(ShoppingRun.Clean(Dalamud.Memory.MemoryHelper.ReadSeStringNullTerminated((nint)(byte*)menu->EntryNames[i]).TextValue));
+        }
+
+        return entries;
+    }
+
+    /// <inheritdoc/>
+    public void FireCallbackInt(string addon, int value)
+    {
+        var unit = Visible(addon);
+        if (unit != null)
+        {
+            unit->FireCallbackInt(value);
+        }
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<string?>? TextValues(string addon)
+    {
+        var unit = Visible(addon);
+        if (unit == null)
+        {
+            return null;
+        }
+
+        var texts = new string?[unit->AtkValuesCount];
+        for (var i = 0; i < unit->AtkValuesCount; i++)
+        {
+            texts[i] = ShoppingRun.Text(unit->AtkValues[i]);
+        }
+
+        return texts;
+    }
+
+    /// <inheritdoc/>
+    public int ShopLineById(uint itemId)
+    {
+        var shop = Visible("Shop");
+        return shop == null ? -1 : ShopCheck.ShopLineById(shop, itemId);
+    }
+
+    /// <inheritdoc/>
+    public void BuyFromShop(int line, int amount, int argCount)
+    {
+        var shop = Visible("Shop");
+        if (shop == null)
+        {
+            return;
+        }
+
+        var values = stackalloc AtkValue[4];
+        values[0].Type = AtkValueType.Int;
+        values[0].Int = 0;
+        values[1].Type = AtkValueType.Int;
+        values[1].Int = line;
+        values[2].Type = AtkValueType.Int;
+        values[2].Int = amount;
+        values[3].Type = 0;
+        values[3].Int = 0;
+        shop->FireCallback((uint)argCount, values);
+    }
+
+    /// <inheritdoc/>
+    public void CallRetainer(int sortedIndex)
+    {
+        var list = Visible("RetainerList");
+        if (list == null)
+        {
+            return;
+        }
+
+        var values = stackalloc AtkValue[4];
+        values[0].Type = AtkValueType.Int;
+        values[0].Int = 2;
+        values[1].Type = AtkValueType.Int;
+        values[1].Int = sortedIndex;
+        values[2].Type = 0;
+        values[2].Int = 0;
+        values[3].Type = 0;
+        values[3].Int = 0;
+        list->FireCallback(4, values, true);
+    }
+
+    /// <inheritdoc/>
+    public bool AdvanceTalk()
+    {
+        var talk = Visible("Talk");
+        if (talk == null)
+        {
+            return false;
+        }
+
+        var evt = stackalloc AtkEvent[1];
+        evt->Listener = (AtkEventListener*)talk;
+        evt->Target = &AtkStage.Instance()->AtkEventTarget;
+        evt->State.StateFlags = (AtkEventStateFlags)132;
+        var data = stackalloc AtkEventData[1];
+        talk->ReceiveEvent(AtkEventType.MouseClick, 0, evt, data);
+        return true;
+    }
+
+    private static AtkUnitBase* Visible(string name)
+    {
+        var addon = Plugin.GameGui.GetAddonByName(name);
+        if (addon.Address == nint.Zero)
+        {
+            return null;
+        }
+
+        var unit = (AtkUnitBase*)addon.Address;
+        return unit->IsVisible ? unit : null;
+    }
 
     private static InfoProxyItemSearch* SearchProxy() =>
         (InfoProxyItemSearch*)InfoModule.Instance()->GetInfoProxyById(InfoProxyId.ItemSearch);

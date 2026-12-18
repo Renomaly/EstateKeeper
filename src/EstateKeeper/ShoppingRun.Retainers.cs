@@ -101,11 +101,7 @@ internal sealed unsafe partial class ShoppingRun
 
         if (fromMerchant)
         {
-            var shop = Visible("Shop");
-            if (shop != null)
-            {
-                shop->Close(true);
-            }
+            game.Close("Shop");
         }
         else
         {
@@ -243,7 +239,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Visible("RetainerList") != null)
+        if (game.IsOpen("RetainerList"))
         {
             StopWalking();
             DropTo(DropPhase.List, "Calling a retainer");
@@ -326,8 +322,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var list = Visible("RetainerList");
-        if (list == null)
+        if (!game.IsOpen("RetainerList"))
         {
             // A retainer has been picked: their greeting, then their menu.
             if (dropPicked && AdvanceTalk())
@@ -335,7 +330,7 @@ internal sealed unsafe partial class ShoppingRun
                 return;
             }
 
-            if (dropPicked && Visible("SelectString") != null)
+            if (dropPicked && game.IsOpen("SelectString"))
             {
                 DropTo(DropPhase.Menu, "Opening the retainer's inventory");
                 return;
@@ -382,16 +377,7 @@ internal sealed unsafe partial class ShoppingRun
             dropActedAt = now;
             dropPicked = true;
             Plugin.Log.Information($"{Tag} retainers: call retainer {i + 1} of {count} ({retainer->ItemCount} of {RetainerSlots} slots used)");
-            var values = stackalloc AtkValue[4];
-            values[0].Type = AtkValueType.Int;
-            values[0].Int = 2;
-            values[1].Type = AtkValueType.Int;
-            values[1].Int = (int)i;
-            values[2].Type = 0;
-            values[2].Int = 0;
-            values[3].Type = 0;
-            values[3].Int = 0;
-            list->FireCallback(4, values, true);
+            game.CallRetainer((int)i);
             stepStarted = now;
             return;
         }
@@ -523,10 +509,10 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         var open = RetainerInventory();
-        if (open != null)
+        if (open is not null)
         {
             dropActedAt = now;
-            open->Close(true);
+            game.Close(open);
             return;
         }
 
@@ -536,15 +522,14 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Visible("SelectString") != null)
+        if (game.IsOpen("SelectString"))
         {
             dropActedAt = now;
             PickLine("Quit", contains: false);
             return;
         }
 
-        var list = Visible("RetainerList");
-        if (list != null)
+        if (game.IsOpen("RetainerList"))
         {
             // Another retainer, when there's more to hand over and someone has room.
             if (collecting ? CollectAnythingLeft() && CollectRetainerLeft() : Remaining().Any() && AnyRetainerLeft())
@@ -555,7 +540,7 @@ internal sealed unsafe partial class ShoppingRun
             }
 
             dropActedAt = now;
-            list->Close(true);
+            game.Close("RetainerList");
             return;
         }
 
@@ -790,29 +775,11 @@ internal sealed unsafe partial class ShoppingRun
         return null;
     }
 
-    private static AtkUnitBase* RetainerInventory()
-    {
-        var large = Visible("InventoryRetainerLarge");
-        return large != null ? large : Visible("InventoryRetainer");
-    }
+    private string? RetainerInventory() =>
+        game.IsOpen("InventoryRetainerLarge") ? "InventoryRetainerLarge" : game.IsOpen("InventoryRetainer") ? "InventoryRetainer" : null;
 
     /// <summary>Clicks through a line of NPC talk. Returns true while a talk window is up.</summary>
-    private static bool AdvanceTalk()
-    {
-        var talk = Visible("Talk");
-        if (talk == null)
-        {
-            return false;
-        }
-
-        var evt = stackalloc AtkEvent[1];
-        evt->Listener = (AtkEventListener*)talk;
-        evt->Target = &AtkStage.Instance()->AtkEventTarget;
-        evt->State.StateFlags = (AtkEventStateFlags)132;
-        var data = stackalloc AtkEventData[1];
-        talk->ReceiveEvent(AtkEventType.MouseClick, 0, evt, data);
-        return true;
-    }
+    private bool AdvanceTalk() => game.AdvanceTalk();
 
     /// <summary>Picks a line of an open SelectString menu by its text. Returns true when one was picked.</summary>
     private bool PickLine(string text, bool contains)
@@ -822,17 +789,10 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        var unit = Visible("SelectString");
-        if (unit == null)
+        var entries = game.MenuEntries("SelectString");
+        if (entries is null)
         {
             return false;
-        }
-
-        var menu = (PopupMenu*)&((AddonSelectString*)unit)->PopupMenu;
-        var entries = new List<string>();
-        for (var i = 0; i < menu->EntryCount; i++)
-        {
-            entries.Add(Clean(Dalamud.Memory.MemoryHelper.ReadSeStringNullTerminated((nint)(byte*)menu->EntryNames[i]).TextValue));
         }
 
         var index = entries.FindIndex(e => contains ? e.Contains(text, StringComparison.OrdinalIgnoreCase) : e.StartsWith(text, StringComparison.OrdinalIgnoreCase));
@@ -842,7 +802,7 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        unit->FireCallbackInt(index);
+        game.FireCallbackInt("SelectString", index);
         return true;
     }
 }

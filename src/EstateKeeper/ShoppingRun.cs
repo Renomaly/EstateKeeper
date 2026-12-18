@@ -1049,21 +1049,9 @@ internal sealed unsafe partial class ShoppingRun
         game.BetweenAreasOrCasting
         || game.TravelBusy;
 
-    private static string Clean(string text) => new string(text.Where(c => !char.IsControl(c) && c != '￼').ToArray()).Trim();
+    internal static string Clean(string text) => new string(text.Where(c => !char.IsControl(c) && c != '￼').ToArray()).Trim();
 
-    private static AtkUnitBase* Visible(string name)
-    {
-        var addon = Plugin.GameGui.GetAddonByName(name);
-        if (addon.Address == nint.Zero)
-        {
-            return null;
-        }
-
-        var unit = (AtkUnitBase*)addon.Address;
-        return unit->IsVisible ? unit : null;
-    }
-
-    private static string? Text(AtkValue value) =>
+    internal static string? Text(AtkValue value) =>
         value.Type is AtkValueType.String or AtkValueType.ManagedString or AtkValueType.ConstString ? Plain(value) : null;
 
     /// <summary>
@@ -1116,11 +1104,7 @@ internal sealed unsafe partial class ShoppingRun
 
     private void NextStop()
     {
-        var shop = Visible("Shop");
-        if (shop != null)
-        {
-            shop->Close(true);
-        }
+        game.Close("Shop");
 
         stopIndex++;
         if (stopIndex >= route!.Stops.Count)
@@ -1543,13 +1527,13 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Visible("Shop") != null)
+        if (game.IsOpen("Shop"))
         {
             Go(Step.Buy, $"Buying from {stop.Vendor.Vendor.Name}");
             return;
         }
 
-        if (Visible("SelectString") != null || Visible("SelectIconString") != null)
+        if (game.IsOpen("SelectString") || game.IsOpen("SelectIconString"))
         {
             Go(Step.Menu);
             return;
@@ -1579,7 +1563,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Visible("Shop") != null)
+        if (game.IsOpen("Shop"))
         {
             Go(Step.Buy, $"Buying from {stop.Vendor.Vendor.Name}");
             return;
@@ -1596,24 +1580,17 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var unit = Visible("SelectString");
-        var isIcon = false;
-        if (unit == null)
+        var menuName = "SelectString";
+        var entries = game.MenuEntries(menuName);
+        if (entries is null)
         {
-            unit = Visible("SelectIconString");
-            isIcon = true;
+            menuName = "SelectIconString";
+            entries = game.MenuEntries(menuName);
         }
 
-        if (unit == null)
+        if (entries is null)
         {
             return;
-        }
-
-        var menu = isIcon ? (PopupMenu*)&((AddonSelectIconString*)unit)->PopupMenu : (PopupMenu*)&((AddonSelectString*)unit)->PopupMenu;
-        var entries = new List<string>();
-        for (var i = 0; i < menu->EntryCount; i++)
-        {
-            entries.Add(Clean(Dalamud.Memory.MemoryHelper.ReadSeStringNullTerminated((nint)(byte*)menu->EntryNames[i]).TextValue));
         }
 
         Plugin.Log.Information($"{Tag} menu: {string.Join(" | ", entries)}");
@@ -1634,7 +1611,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         Plugin.Log.Information($"{Tag} pick menu line {index}: {entries[index]}");
-        unit->FireCallbackInt(index);
+        game.FireCallbackInt(menuName, index);
     }
 
     private void Buy(ShoppingStop<Merchant> stop)
@@ -1644,8 +1621,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var shop = Visible("Shop");
-        if (shop == null)
+        if (!game.IsOpen("Shop"))
         {
             if (Elapsed > 5_000)
             {
@@ -1690,7 +1666,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var index = ShopIndex(shop, stop.Vendor.ShopId, need.ItemId, need.Name);
+        var index = ShopIndex(stop.Vendor.ShopId, need.ItemId, need.Name);
         if (index < 0)
         {
             Stop($"couldn't find {need.Name} in {stop.Vendor.Vendor.Name}'s shop.");
@@ -1706,16 +1682,7 @@ internal sealed unsafe partial class ShoppingRun
 
         var argCount = plugin.Configuration.ShopCallbackArgs == 3 ? 3 : 4;
         Plugin.Log.Information($"{Tag} buy {amount}x {need.Name} (shop line {index}, {argCount} callback values)");
-        var values = stackalloc AtkValue[4];
-        values[0].Type = AtkValueType.Int;
-        values[0].Int = 0;
-        values[1].Type = AtkValueType.Int;
-        values[1].Int = index;
-        values[2].Type = AtkValueType.Int;
-        values[2].Int = amount;
-        values[3].Type = 0;
-        values[3].Int = 0;
-        shop->FireCallback((uint)argCount, values);
+        game.BuyFromShop(index, amount, argCount);
         purchaseSent = game.Now;
         Go(Step.Confirm, $"Buying {need.Name} from {stop.Vendor.Vendor.Name}");
     }
@@ -1739,14 +1706,14 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var yesno = Visible("SelectYesno");
-        if (yesno != null && yesno->AtkValuesCount > 0)
+        var yesno = game.TextValues("SelectYesno");
+        if (yesno is { Count: > 0 })
         {
-            var text = Text(yesno->AtkValues[0]) ?? string.Empty;
+            var text = yesno[0] ?? string.Empty;
             Plugin.Log.Information($"{Tag} prompt: {text}");
             if (text.Contains(need.Name, StringComparison.OrdinalIgnoreCase) || text.Contains("gil", StringComparison.OrdinalIgnoreCase))
             {
-                yesno->FireCallbackInt(0);
+                game.FireCallbackInt("SelectYesno", 0);
                 return;
             }
 
@@ -1771,14 +1738,15 @@ internal sealed unsafe partial class ShoppingRun
     /// Finds the item's line in the shop window. The window lists item names as a run of text values, so the line
     /// is the name's place in that run. Logs the window's values the first time, for checking against the game.
     /// </summary>
-    private int ShopIndex(AtkUnitBase* shop, uint shopId, uint itemId, string name)
+    private int ShopIndex(uint shopId, uint itemId, string name)
     {
+        var values = game.TextValues("Shop") ?? [];
         if (itemIndex == 0 && boughtOfItem == 0)
         {
             var logged = new List<string>();
-            for (var i = 0; i < shop->AtkValuesCount; i++)
+            for (var i = 0; i < values.Count; i++)
             {
-                if (Text(shop->AtkValues[i]) is { Length: > 0 } t)
+                if (values[i] is { Length: > 0 } t)
                 {
                     logged.Add($"{i}={t}");
                 }
@@ -1790,7 +1758,7 @@ internal sealed unsafe partial class ShoppingRun
         if (!plugin.Configuration.ShopLookupByName)
         {
             // ECommons' AddonMaster.Shop reads the line count at value 2 and item ids from value 441 on.
-            var index = ShopCheck.ShopLineById(shop, itemId);
+            var index = game.ShopLineById(itemId);
             Plugin.Log.Information($"{Tag} shop line by id for {itemId}: {index}");
             if (index >= 0)
             {
@@ -1799,11 +1767,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         var shopNames = plugin.Sources.ShopLines(shopId).Select(l => Clean(l.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var texts = new string?[shop->AtkValuesCount];
-        for (var i = 0; i < shop->AtkValuesCount; i++)
-        {
-            texts[i] = Text(shop->AtkValues[i]);
-        }
+        var texts = values.ToArray();
 
         for (var p = 0; p < texts.Length; p++)
         {
@@ -2129,7 +2093,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         var stop = market[marketIndex];
-        if (Visible("ItemSearch") != null)
+        if (game.IsOpen("ItemSearch"))
         {
             StopWalking();
             NextMarketItem(first: true);
@@ -2466,7 +2430,7 @@ internal sealed unsafe partial class ShoppingRun
     {
         var stop = market[marketIndex];
         var need = stop.Items[itemIndex];
-        if (Visible("ItemSearch") == null && Visible("ItemSearchResult") == null)
+        if (!game.IsOpen("ItemSearch") && !game.IsOpen("ItemSearchResult"))
         {
             SkipWorld("the market board closed.");
             return;
@@ -2600,15 +2564,11 @@ internal sealed unsafe partial class ShoppingRun
         }
     }
 
-    private static void CloseMarket()
+    private void CloseMarket()
     {
         foreach (var name in new[] { "ItemSearchResult", "ItemSearch" })
         {
-            var unit = Visible(name);
-            if (unit != null)
-            {
-                unit->Close(true);
-            }
+            game.Close(name);
         }
     }
 
