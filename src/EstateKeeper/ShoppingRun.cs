@@ -48,6 +48,10 @@ internal sealed partial class ShoppingRun
     // The menus picked from on the way to a merchant's shop: a merchant can ask twice (a topic, then the shop), so
     // the run picks again when a different menu opens, up to MostMenus times (general shopping step 2, 2026-12-18).
     private readonly List<string> menusPicked = [];
+
+    // When the run reached a merchant's spot and found no such merchant there, and how long it waits for them.
+    private long? noNpcSince;
+    private const long MerchantMissingMs = 10_000;
     private long menuPickedAt;
     private const int MostMenus = 3;
     private int walkRefusals;
@@ -1072,6 +1076,7 @@ internal sealed partial class ShoppingRun
     {
         if (next != step)
         {
+            noNpcSince = null;
             walkBest = float.MaxValue;
             walkBestAt = game.Now;
             walkStuck = 0;
@@ -1390,6 +1395,25 @@ internal sealed partial class ShoppingRun
             Go(Step.Talk, $"Talking to {stop.Vendor.Vendor.Name}");
             return;
         }
+
+        // At the spot the game's data gives and no such merchant around: give up after a short wait for them to
+        // appear, instead of walking in place until the 4-minute limit (DalamudQA check, 2026-12-18).
+        if (npc is null && Vector3.Distance(me, target) <= InteractRange)
+        {
+            StopWalking();
+            noNpcSince ??= game.Now;
+            if (game.Now - noNpcSince > MerchantMissingMs)
+            {
+                var where = stop.Vendor.Vendor.Coords.Length > 0 ? $" ({stop.Vendor.Vendor.Coords})" : string.Empty;
+                Stop($"{stop.Vendor.Vendor.Name} isn't where the game's data puts them{where}. Find them yourself, then start the run again.");
+                return;
+            }
+
+            Status = $"Looking for {stop.Vendor.Vendor.Name}";
+            return;
+        }
+
+        noNpcSince = null;
 
         if (Elapsed > 240_000)
         {

@@ -125,9 +125,22 @@ public sealed class MerchantRunTests
         Assert.Equal(3, t.Sim.Held(Ingot));
     }
 
+    [Fact]
+    public void A_merchant_who_isnt_at_their_spot_stops_the_run_within_seconds()
+    {
+        // The planner's merchant stands where the simulation has nobody (DalamudQA live check, 2026-12-18: the run
+        // walked in place for 4 minutes, logging every tick, before "couldn't reach").
+        var t = Run("merchant-direct", [(Ingot, 3)], market: false, npcId: 1_009_999);
+
+        Assert.False(t.Run.Running);
+        Assert.Empty(t.Buys);
+        Assert.True(t.Elapsed < 60_000, $"took {t.Elapsed} ms");
+        Assert.StartsWith("Material Supplier isn't where the game's data puts them", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
+    }
+
     private static Trial Run(string scenario, params (uint Item, int Quantity)[] wants) => Run(scenario, wants, market: false);
 
-    private static Trial Run(string scenario, (uint Item, int Quantity)[] wants, bool market)
+    private static Trial Run(string scenario, (uint Item, int Quantity)[] wants, bool market, uint? npcId = null)
     {
         var trial = new Trial();
         var loaded = ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", scenario + ShoppingScenario.FileSuffix)));
@@ -143,7 +156,7 @@ public sealed class MerchantRunTests
                 .ToList();
             if (needs.Count > 0)
             {
-                var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, string.Empty, merchant.NpcId, merchant.Y);
+                var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, string.Empty, npcId ?? merchant.NpcId, merchant.Y);
                 stops.Add(new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, merchant.ShopId), needs));
             }
         }
@@ -169,6 +182,8 @@ public sealed class MerchantRunTests
     private sealed class Trial
     {
         private long now = Start;
+
+        public long Elapsed => now - Start;
 
         public Trial()
         {
