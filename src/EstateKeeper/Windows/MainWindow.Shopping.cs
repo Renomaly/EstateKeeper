@@ -31,6 +31,7 @@ internal sealed partial class MainWindow
     private bool shoppingSearchOpen;
     private bool shoppingDropHovered;
     private int shoppingFilter;
+    private bool shoppingCheaper;
     private Guid? shoppingOpenRow;
     private string newListName = string.Empty;
     private string renameListName = string.Empty;
@@ -733,6 +734,21 @@ internal sealed partial class MainWindow
             }
         }
 
+        // Price drop alerts' "Show them" (Renomaly, 2026-12-18).
+        var cheaper = items.Count(IsCheaperNow);
+        if (cheaper > 0 || shoppingCheaper)
+        {
+            if (FilterChip("##list-cheaper", "Cheaper now", cheaper, shoppingCheaper, Theme.Good))
+            {
+                shoppingCheaper = !shoppingCheaper;
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Show only items that are cheaper on the market board than the price in your list.");
+            }
+        }
+
         ImGuiHelpers.ScaledDummy(2f);
     }
 
@@ -746,7 +762,7 @@ internal sealed partial class MainWindow
             1 => plugin.Plans.Left(i) > 0,
             2 => plugin.Plans.Left(i) == 0,
             _ => true,
-        }).ToList();
+        } && (!shoppingCheaper || IsCheaperNow(i))).ToList();
 
         WishlistItem? remove = null;
         var header = true;
@@ -870,6 +886,8 @@ internal sealed partial class MainWindow
             ImGui.SameLine();
             Widgets.Pill("merchant too", Theme.Muted);
         }
+
+        DrawCheaperTag(item);
 
         // Quality.
         ImGui.TableSetColumnIndex(1);
@@ -1096,6 +1114,8 @@ internal sealed partial class MainWindow
 
         var excess = plugin.Planner.For(list).MaxExcess;
         Row("Extra pieces allowed", excess == 0 ? "none" : $"up to {excess}");
+        DrawCheaperNowLine(item);
+        DrawPriceAlertTarget(item, rowWidth);
         ImGui.EndGroup();
         bottom = Math.Max(bottom, ImGui.GetCursorPosY());
 

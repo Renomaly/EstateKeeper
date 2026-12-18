@@ -49,6 +49,12 @@ internal sealed class DeadlineNotifier
         this.post = post;
     }
 
+    /// <summary>Gets a value indicating whether a login summary is on its way.</summary>
+    public bool SummaryPending => summaryFrom is not null;
+
+    /// <summary>Shows an alert another part of EstateKeeper found (price drops) through the player's chosen channels.</summary>
+    public void Present(AlertToast toast) => Show(toast);
+
     /// <summary>The character logged out: the next login is a new session, checked at once and summarised.</summary>
     public void LoggedOut()
     {
@@ -415,6 +421,12 @@ internal sealed class DeadlineNotifier
             return;
         }
 
+        // The login price check, so its drops go in the summary instead of a card of their own.
+        if (sections.HasFlag(SummarySections.Shopping) && plugin.PriceDrops.Busy && now < summaryGiveUpAt)
+        {
+            return;
+        }
+
         summaryFrom = null;
         try
         {
@@ -464,6 +476,11 @@ internal sealed class DeadlineNotifier
             {
                 rows.Add(shopping);
             }
+        }
+
+        if (sections.HasFlag(SummarySections.Shopping) && LoginSummaries.PriceDrops(plugin.PriceDrops.TakeForSummary()) is { } drops)
+        {
+            rows.Add(drops);
         }
 
         var summary = new LoginSummary(

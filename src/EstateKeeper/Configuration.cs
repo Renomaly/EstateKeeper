@@ -121,6 +121,18 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool SavedSearchAlerts { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether items still needed alert when they get cheaper on the market board
+    /// (Renomaly's wishlist price drop alerts, 2026-12-18; mock-up estatekeeper/price-drop-alerts-concept.png). On by default.
+    /// </summary>
+    public bool PriceDropAlerts { get; set; } = true;
+
+    /// <summary>Gets or sets how much cheaper than the price in the list an item must be to alert, in percent.</summary>
+    public int PriceDropPercent { get; set; } = Core.Money.PriceDrops.DefaultPercent;
+
+    /// <summary>Gets or sets where price drop alerts look: home world, home data centre or the whole region.</summary>
+    public Core.Money.PriceDropScope PriceDropScope { get; set; } = Core.Money.PriceDropScope.Region;
+
     /// <summary>Gets the watchlist opportunity alerts the player chose.</summary>
     public Core.Planning.OpportunityAlertChoices OpportunityChoices() =>
         new(AlertWatchedOpens, AlertWatchedCompetition, AlertWatchedFavourable, AlertBetterMatch);
