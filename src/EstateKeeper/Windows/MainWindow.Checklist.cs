@@ -612,6 +612,15 @@ internal sealed partial class MainWindow
                 case ChecklistColumn.Sources:
                     DrawSources(item, a.Counted, left, []);
                     break;
+                case ChecklistColumn.UnitPrice when IsCheaperNow(item) && item.PriceDrop is { } drop:
+                    // The confirmed cheaper price, matching the row's tag; the hover has the list price.
+                    RightAlign($"{MarketRun.WithTax(drop.Price):N0}", Theme.Good);
+                    if (ImGui.IsItemHovered())
+                    {
+                        Widgets.Tooltip(UnitPrice(item) is { } listed ? $"Cheaper now{(drop.World is { } w ? $" on {w}" : string.Empty)}. The price in your list is {listed:N0}." : "Cheaper now.");
+                    }
+
+                    break;
                 case ChecklistColumn.UnitPrice:
                     var each = UnitPrice(item);
                     RightAlign(each is { } gil ? $"{gil:N0}" : "–", each is null ? Theme.Faint : Theme.Text);

@@ -324,10 +324,10 @@ internal sealed class PriceDropWatcher
         var was = a.Reference > 0 ? MarketRun.WithTax(a.Reference) : 0;
         var where = a.World is { } w ? $" on {w}" : string.Empty;
         var need = a.Missing == 1 ? "1" : N(a.Missing);
-        var because = a.ByTarget && line.PriceAlertTarget is { } target ? $"at or below your {N(target)} gil alert, " : string.Empty;
+        var because = a.ByTarget && line.PriceAlertTarget is { } target ? $"your alert price is {N(target)}, " : string.Empty;
         var chat = was > 0
-            ? $"{N(each)} gil{where}, {because}{(a.PercentOff > 0 ? $"{a.PercentOff}% below" : "against")} the {N(was)} in your list ({need} still needed)."
-            : $"{N(each)} gil{where}, {because}({need} still needed).";
+            ? $"now {N(each)} gil{where} ({because}was {N(was)} in your list, {need} still needed)."
+            : $"now {N(each)} gil{where} ({because}{need} still needed).";
         return new AlertToast(AlertTone.Opportunity, FontAwesomeIcon.ArrowTrendDown, "Price drop", Title(a), $"You still need {need}, for {ListName(line)}.", NavTarget.Open(MainTab.Decorate))
         {
             Items =
