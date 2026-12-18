@@ -131,7 +131,7 @@ internal sealed partial class MainWindow
         if (entrants.Count > 0)
         {
             var price = candidates.Count > 0 ? candidates.Min(c => c.Plot.Price) : goal.GoalGil;
-            Widgets.WrappedText(Theme.Muted, $"{entrants.Count} {(entrants.Count == 1 ? "entry" : "entries")} · each locks a deposit of the plot's price{(price > 0 ? $" (from {Gil.Short(price)})" : string.Empty)}, refunded in full if it loses");
+            Widgets.WrappedText(Theme.Muted, $"{entrants.Count} {(entrants.Count == 1 ? "entry" : "entries")} · each locks a deposit of the plot's price{(price > 0 ? $" (from {Gil.Short(price)})" : string.Empty)}, refunded in full if it loses{(planLimit > 0 ? ". The deposit limit may leave some unplaced" : string.Empty)}");
         }
 
         if (entrants.Count == 0)
@@ -348,7 +348,21 @@ internal sealed partial class MainWindow
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var count = outcomes.Count;
         var width = ImGui.GetContentRegionAvail().X;
-        var columns = width / count >= 170 * scale ? count : Math.Max(1, Math.Min(2, count));
+        // As many columns as fit the widest card's content (title + pill, the big number, the plot line).
+        float needed = 0;
+        foreach (var o in outcomes)
+        {
+            float stat;
+            using (plugin.Fonts.Stat.Push())
+            {
+                stat = ImGui.CalcTextSize("~" + LotteryStrategy.Percent(o.Win)).X;
+            }
+
+            needed = Math.Max(needed, Math.Max(ImGui.CalcTextSize(KindName(o.Kind)).X + spacing + Widgets.PillWidth("Best chance"), Math.Max(stat, ImGui.CalcTextSize(Describe(o)).X)));
+        }
+
+        needed += (Widgets.CardPadding.X * 2) + (8 * scale);
+        var columns = Math.Clamp((int)((width + spacing) / (needed + spacing)), 1, count);
         var cardWidth = (width - (spacing * (columns - 1))) / columns;
         var line = ImGui.GetTextLineHeightWithSpacing();
         float statHeight;
@@ -370,7 +384,7 @@ internal sealed partial class MainWindow
             Widgets.Card($"##strategy-{goal.Id}-{outcome.Kind}", height, () =>
             {
                 ImGui.TextColored(Theme.Muted, KindName(outcome.Kind));
-                if (outcome == best && outcome.Assignments.Count > 0)
+                if (outcome.Assignments.Count > 0 && outcome.Win >= best.Win - 1e-9)
                 {
                     ImGui.SameLine();
                     Widgets.Pill("Best chance", Theme.Entry);
@@ -457,7 +471,9 @@ internal sealed partial class MainWindow
             .Take(Math.Max(2, PlanRows - used.Count));
         var rows = used.Concat(rest).ToList();
 
-        using (var table = ImRaii.Table($"##plan-{goal.Id}", 6, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX))
+        var narrow = ImGui.GetContentRegionAvail().X < 600 * ImGuiHelpers.GlobalScale;
+        var nowMode = entryPeriod && strategyCountMode == 1;
+        using (var table = ImRaii.Table($"##plan-{goal.Id}", 6, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.Hideable))
         {
             if (table)
             {
@@ -468,6 +484,10 @@ internal sealed partial class MainWindow
                 ImGui.TableSetupColumn("Yours", ImGuiTableColumnFlags.WidthFixed, (ImGui.GetFrameHeight() * 2) + (40 * scale));
                 ImGui.TableSetupColumn("Who enters", ImGuiTableColumnFlags.WidthStretch, 1.8f);
                 ImGui.TableSetupColumn("Chance", ImGuiTableColumnFlags.WidthFixed, 60 * scale);
+
+                // A narrow window keeps the plot, the steppers and the chance; who enters moves to the plot's tooltip.
+                ImGui.TableSetColumnEnabled(2, !narrow);
+                ImGui.TableSetColumnEnabled(4, !narrow);
                 ImGui.TableHeadersRow();
 
                 foreach (var row in rows)
@@ -488,15 +508,18 @@ internal sealed partial class MainWindow
 
                     if (ImGui.IsItemHovered())
                     {
-                        Widgets.Tooltip(row.Plot.World);
+                        Widgets.Tooltip(narrow && !dim ? $"{row.Plot.World} · {selected.WhoEnters(row)}" : row.Plot.World);
                     }
 
                     ImGui.TableNextColumn();
                     if (entryPeriod)
                     {
+                        // The count only; its scan age is in the hover, so it can't run into the next column.
                         ImGui.TextColored(dim ? Theme.Faint : Theme.Text, (row.Plot.Entries ?? 0).ToString(CultureInfo.InvariantCulture));
-                        ImGui.SameLine();
-                        ImGui.TextColored(Theme.Faint, CountAge(row.Plot).TrimStart(' ', '·'));
+                        if (CountAge(row.Plot).TrimStart(' ', '·') is { Length: > 0 } age && ImGui.IsItemHovered())
+                        {
+                            Widgets.Tooltip(char.ToUpperInvariant(age[0]) + age[1..] + ".");
+                        }
                     }
                     else
                     {
@@ -504,7 +527,8 @@ internal sealed partial class MainWindow
                     }
 
                     ImGui.TableNextColumn();
-                    ImGui.TextColored(dim ? Theme.Faint : Theme.Muted, "~" + Math.Round(row.Others).ToString(CultureInfo.InvariantCulture));
+                    // In Entries now mode the plan doesn't use an estimate, so none is shown.
+                    ImGui.TextColored(dim ? Theme.Faint : Theme.Muted, nowMode ? "—" : "~" + Math.Round(row.Others).ToString(CultureInfo.InvariantCulture));
 
                     ImGui.TableNextColumn();
                     var value = mine;
@@ -554,7 +578,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void DrawCountModeSwitch(string id)
+    private void DrawCountModeSwitch(string id, string extra = "")
     {
         var segments = new List<Widgets.Segment>
         {
@@ -562,9 +586,9 @@ internal sealed partial class MainWindow
             new("Entries now", null, "Only the entries placed so far: assumes no more entries before the lottery closes."),
         };
         Widgets.SegmentSwitch($"count-mode-{id}", segments, ref strategyCountMode);
-        Widgets.WrappedText(Theme.Faint, strategyCountMode == 1
+        Widgets.WrappedText(Theme.Faint, (strategyCountMode == 1
             ? "Using only the entries placed so far: assumes no more entries before the lottery closes."
-            : "Using the entries expected when the lottery closes, from how counts grew in past lotteries.");
+            : "Using the entries expected when the lottery closes, from how counts grew in past lotteries.") + extra);
     }
 
     private static void DrawWarning(string text)
@@ -751,7 +775,7 @@ internal sealed partial class MainWindow
                 ImGui.AlignTextToFramePadding();
                 ImGui.TextColored(Theme.Muted, "Other players' entries:");
                 ImGui.SameLine();
-                DrawCountModeSwitch("calc");
+                DrawCountModeSwitch("calc", " It's the same setting as the plan's switch: changing one changes both.");
             }
         }
 
@@ -824,14 +848,20 @@ internal sealed partial class MainWindow
             }
         }
 
+        // The number sits in a fixed-width slot. Everything is placed relative to the item before it: SameLine with an
+        // absolute offset counts from the window, not the table column, and pushed + out of a plan row.
         ImGui.SameLine();
         var text = value.ToString(CultureInfo.InvariantCulture);
         var width = 22 * ImGuiHelpers.GlobalScale;
-        var x = ImGui.GetCursorPosX();
+        var textWidth = ImGui.CalcTextSize(text).X;
+        var lead = Math.Max(0, (width - textWidth) / 2);
+        ImGui.Dummy(new Vector2(lead, 1));
+        ImGui.SameLine(0, 0);
         ImGui.AlignTextToFramePadding();
-        ImGui.SetCursorPosX(x + ((width - ImGui.CalcTextSize(text).X) / 2));
         ImGui.TextColored(Theme.Text, text);
-        ImGui.SameLine(x + width + ImGui.GetStyle().ItemSpacing.X);
+        ImGui.SameLine(0, 0);
+        ImGui.Dummy(new Vector2(Math.Max(0, width - lead - textWidth), 1));
+        ImGui.SameLine();
         using (ImRaii.Disabled(value >= max))
         {
             if (Widgets.IconButton($"##{id}-up", FontAwesomeIcon.Plus))
