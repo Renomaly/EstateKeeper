@@ -4,8 +4,9 @@ using Lumina.Excel.Sheets;
 namespace EstateKeeper;
 
 /// <summary>
-/// Where a furnishing comes from, read once from the game's data (Renomaly's approved Decorate concept, 2026-12-13):
-/// its crafting recipe, the gil shops that sell it and special shops that trade it for scrips or tokens.
+/// Where an item comes from, read once from the game's data (Renomaly's approved Decorate concept, 2026-12-13):
+/// its crafting recipe, the gil shops that sell it (any item) and special shops that trade a furnishing for scrips
+/// or tokens.
 /// Everything else (events, achievements, quests, dungeons) shows as "other source".
 /// </summary>
 internal sealed class ItemSources
@@ -67,8 +68,10 @@ internal sealed class ItemSources
         {
             foreach (var entry in shop)
             {
+                // Every item a gil shop sells, not just furnishings: the Shopping tab's lists buy any item from
+                // merchants too (general shopping step 2, 2026-12-18).
                 var id = entry.Item.RowId;
-                if (!furnishings.Contains(id))
+                if (id == 0)
                 {
                     continue;
                 }

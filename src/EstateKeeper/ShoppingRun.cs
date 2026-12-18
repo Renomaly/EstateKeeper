@@ -41,6 +41,12 @@ internal sealed partial class ShoppingRun
     private int merchantCount;
     private bool worldStarted;
     private bool menuTried;
+
+    // The menus picked from on the way to a merchant's shop: a merchant can ask twice (a topic, then the shop), so
+    // the run picks again when a different menu opens, up to MostMenus times (general shopping step 2, 2026-12-18).
+    private readonly List<string> menusPicked = [];
+    private long menuPickedAt;
+    private const int MostMenus = 3;
     private int walkRefusals;
     private uint lastTerritory;
     private long settledFrom;
@@ -1086,6 +1092,8 @@ internal sealed partial class ShoppingRun
         travelStarted = false;
         walkStarted = false;
         menuTried = false;
+        menusPicked.Clear();
+        menuPickedAt = 0;
         housingShardSent = false;
         loggedAetheryte = false;
         Go(Step.Travel, $"Going to {stop.Vendor.Vendor.Label} ({stopIndex + 1} of {route.Stops.Count})");
@@ -1493,6 +1501,13 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        // Some merchants greet you first: click through what they say until their menu or shop opens.
+        if (game.IsOpen("Talk"))
+        {
+            game.AdvanceTalk();
+            return;
+        }
+
         // Talk once right away, and once more if nothing opened.
         if (Elapsed < 300 || (Elapsed > 4_000 && Elapsed < 4_300))
         {
@@ -1529,7 +1544,20 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        if (game.IsOpen("Talk") && !game.IsOpen("SelectString") && !game.IsOpen("SelectIconString"))
+        {
+            game.AdvanceTalk();
+            return;
+        }
+
+        // Left for the player (no line matched, or too many menus): wait for them to open the shop.
         if (menuTried)
+        {
+            return;
+        }
+
+        // Give a picked line a moment to close its menu before reading the next one.
+        if (menusPicked.Count > 0 && game.Now - menuPickedAt < 800)
         {
             return;
         }
@@ -1547,23 +1575,27 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        // The same menu still showing after a pick: the game hasn't moved on yet.
+        var key = menuName + ":" + string.Join("|", entries);
+        if (menusPicked.Count > 0 && menusPicked[^1] == key)
+        {
+            return;
+        }
+
         Plugin.Log.Information($"{Tag} menu: {string.Join(" | ", entries)}");
         var labels = host.MenuLabels(stop.Vendor.ShopId).Select(Clean).ToList();
         Plugin.Log.Information($"{Tag} looking for: {string.Join(" | ", labels)}");
-        var index = entries.FindIndex(e => labels.Any(l => e.Equals(l, StringComparison.OrdinalIgnoreCase)));
-        if (index < 0)
+        var index = Core.Shopping.MerchantMenu.Pick(entries, labels);
+        if (index < 0 || menusPicked.Count >= MostMenus)
         {
-            index = entries.FindIndex(e => labels.Any(l => e.Contains(l, StringComparison.OrdinalIgnoreCase) || l.Contains(e, StringComparison.OrdinalIgnoreCase)));
-        }
-
-        menuTried = true;
-        if (index < 0)
-        {
+            menuTried = true;
             Plugin.Log.Information($"{Tag} no menu line matches: {string.Join(" | ", labels)}");
             game.Print($"Pick the shop in {stop.Vendor.Vendor.Name}'s menu and EstateKeeper buys the list.", "EstateKeeper");
             return;
         }
 
+        menusPicked.Add(key);
+        menuPickedAt = game.Now;
         Plugin.Log.Information($"{Tag} pick menu line {index}: {entries[index]}");
         game.FireCallbackInt(menuName, index);
     }
@@ -1610,7 +1642,8 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (game.FreeBagSlots == 0)
+        // A full bag still takes pieces that fit the stacks already carried (merchants sell normal quality only).
+        if (!FitsBags(need.ItemId, decision.Amount, false))
         {
             if (!TryDropOff(true))
             {

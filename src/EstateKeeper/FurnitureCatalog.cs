@@ -131,8 +131,12 @@ internal sealed class FurnitureCatalog
     /// <summary>Gets every furnishing's item id.</summary>
     public HashSet<uint> AllIds() => [.. byId.Keys];
 
-    /// <summary>Gets whether the item can be listed on the market board.</summary>
-    public bool IsMarketable(uint itemId) => Find(itemId)?.Marketable ?? true;
+    /// <summary>
+    /// Gets whether the item can be listed on the market board. Items that aren't furnishings (Shopping tab lists)
+    /// are read from the Item sheet, so an item only merchants sell isn't priced on the market board.
+    /// </summary>
+    public bool IsMarketable(uint itemId) => Find(itemId)?.Marketable
+        ?? (Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(itemId) is not { } item || (item.ItemSearchCategory.RowId != 0 && !item.IsUntradable));
 
     /// <summary>The group name dyes share in Decorate's Category grouping.</summary>
     internal const string DyeCategory = "Dyes";

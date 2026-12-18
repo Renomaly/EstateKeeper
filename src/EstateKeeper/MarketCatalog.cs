@@ -3,8 +3,9 @@ using Lumina.Excel.Sheets;
 namespace EstateKeeper;
 
 /// <summary>
-/// Every item sold on the market board, for the Shopping tab's search (Renomaly approved
-/// estatekeeper/general-shopping-list-concept.png, 2026-12-17). Read from game data the first time it's needed.
+/// Every item sold on the market board or by a merchant for gil, for the Shopping tab's search (Renomaly approved
+/// estatekeeper/general-shopping-list-concept.png, 2026-12-17; merchant-only items from step 2, 2026-12-18). Read
+/// from game data the first time it's needed.
 /// </summary>
 internal sealed class MarketCatalog
 {
@@ -14,8 +15,17 @@ internal sealed class MarketCatalog
 
     public MarketCatalog()
     {
+        var soldByMerchants = new HashSet<uint>();
+        foreach (var shop in Plugin.DataManager.GetSubrowExcelSheet<GilShopItem>())
+        {
+            foreach (var entry in shop)
+            {
+                soldByMerchants.Add(entry.Item.RowId);
+            }
+        }
+
         all = Plugin.DataManager.GetExcelSheet<Item>()
-            .Where(i => i.RowId != 0 && i.ItemSearchCategory.RowId != 0 && !i.IsUntradable)
+            .Where(i => i.RowId != 0 && (Marketable(i) || (soldByMerchants.Contains(i.RowId) && i.PriceMid > 0)))
             .Select(i => new MarketItem(
                 i.RowId,
                 i.Name.ToString(),
@@ -23,7 +33,8 @@ internal sealed class MarketCatalog
                 i.ItemUICategory.IsValid ? i.ItemUICategory.Value.Name.ToString() : string.Empty,
                 i.CanBeHq,
                 Math.Max(1, (int)i.StackSize),
-                i.IsUnique))
+                i.IsUnique,
+                Marketable(i)))
             .Where(i => i.Name.Length > 0)
             .OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -51,13 +62,15 @@ internal sealed class MarketCatalog
             .ToList();
     }
 
-    /// <summary>Gets a market board item by id, or null when it isn't sold there.</summary>
+    /// <summary>Gets an item by id, or null when neither the market board nor a merchant sells it.</summary>
     public MarketItem? Find(uint itemId) => byId.GetValueOrDefault(itemId);
 
-    /// <summary>Finds a market board item by its exact name (any case), for pasted lists.</summary>
+    /// <summary>Finds an item by its exact name (any case), for pasted lists.</summary>
     public MarketItem? FindByName(string name) => byName.GetValueOrDefault(name.Trim());
 
-    /// <summary>An item sold on the market board.</summary>
+    private static bool Marketable(Item item) => item.ItemSearchCategory.RowId != 0 && !item.IsUntradable;
+
+    /// <summary>An item sold on the market board, by a merchant, or both.</summary>
     /// <param name="ItemId">The item.</param>
     /// <param name="Name">Its name in the client's language.</param>
     /// <param name="Icon">Its icon.</param>
@@ -65,5 +78,6 @@ internal sealed class MarketCatalog
     /// <param name="CanBeHq">Whether it exists in high quality.</param>
     /// <param name="StackSize">How many fit in one slot.</param>
     /// <param name="Unique">Whether a character may hold only one.</param>
-    internal sealed record MarketItem(uint ItemId, string Name, uint Icon, string Category, bool CanBeHq, int StackSize, bool Unique);
+    /// <param name="Marketable">Whether players can sell it on the market board; false for items only merchants sell.</param>
+    internal sealed record MarketItem(uint ItemId, string Name, uint Icon, string Category, bool CanBeHq, int StackSize, bool Unique, bool Marketable = true);
 }
