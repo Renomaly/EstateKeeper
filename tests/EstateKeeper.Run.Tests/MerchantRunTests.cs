@@ -138,9 +138,43 @@ public sealed class MerchantRunTests
         Assert.StartsWith("Material Supplier isn't where the game's data puts them", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_merchant_whose_shop_never_opens_is_skipped_and_the_run_carries_on()
+    {
+        // DalamudQA real run, 2026-12-18: Syneyhil's shop never opened and the whole run stopped, leaving the next
+        // merchant's line unbought with Syneyhil's reason.
+        var t = Run("merchant-shop-never-opens", (Ingot, 2), (Rivets, 1), (Nails, 1));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((2, 0, 1), (t.Sim.Held(Ingot), t.Sim.Held(Rivets), t.Sim.Held(Nails)));
+        Assert.Equal(["2x 5530 at 14 from Material Supplier: Taken", "1x 5057 at 120 from Ironworks Vendor: Taken"], t.Buys);
+        var skipped = Assert.Single(t.Run.Report!, l => l.Problem is not null);
+        Assert.Equal(("Item 5594", 0, "Fishing Supplier's shop didn't open."), (skipped.Name, skipped.Bought, skipped.Problem));
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("Skipped Fishing Supplier", StringComparison.Ordinal));
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("Shopping run finished: bought 3 of 4", StringComparison.Ordinal));
+        Assert.DoesNotContain(t.Sim.Chat, c => c.StartsWith("Shopping run stopped", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Lines_the_run_never_reached_say_where_it_stopped_instead_of_taking_that_stops_reason()
+    {
+        var t = Run(
+            "merchant-and-market",
+            [(Ingot, 2), (Nails, 1)],
+            market: true,
+            stopWhen: t => t.Sim.Actions.Any(a => a is { What: "interact", Detail: "Material Supplier" }));
+        t.Run.Stop();
+
+        var report = t.Run.Report!;
+        Assert.Equal("you stopped the run", report.Single(l => l.Name == "Item 5530").Problem);
+        const string later = "not reached: the run stopped at Material Supplier (you stopped the run)";
+        Assert.Equal(later, report.Single(l => l.Name == "Item 5057").Problem);
+        Assert.Equal(later, report.Single(l => l.Name == "Hempen Camise").Problem);
+    }
+
     private static Trial Run(string scenario, params (uint Item, int Quantity)[] wants) => Run(scenario, wants, market: false);
 
-    private static Trial Run(string scenario, (uint Item, int Quantity)[] wants, bool market, uint? npcId = null)
+    private static Trial Run(string scenario, (uint Item, int Quantity)[] wants, bool market, uint? npcId = null, Func<Trial, bool>? stopWhen = null)
     {
         var trial = new Trial();
         var loaded = ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", scenario + ShoppingScenario.FileSuffix)));
@@ -175,7 +209,7 @@ public sealed class MerchantRunTests
             market ? MarketListing.TaxOn(300) + 300 : 0);
         trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
         trial.Run.Start(plan, cap: 10, goHome: true, keepAtLeast: 100_000);
-        trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused, 600_000);
+        trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused || (stopWhen?.Invoke(trial) ?? false), 600_000);
         return trial;
     }
 
