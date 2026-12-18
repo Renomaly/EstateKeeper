@@ -977,6 +977,9 @@ internal sealed partial class MainWindow
             : $"Compares this lottery's final count with this plot's usual final count (~{usual}).";
     }
 
+    /// <summary>The competition line when there isn't enough history to compare with.</summary>
+    private const string LimitedHistory = "Limited history";
+
     /// <summary>How this lottery compares with the plot's usual count, or the relocation summary when sorting by it.</summary>
     private static (string Text, Vector4 Tone) CompetitionLine(Opportunity o, PlotSort sort)
     {
@@ -993,7 +996,7 @@ internal sealed partial class MainWindow
 
         if (outlook.OthersAtClose?.History is not { Confidence: >= 0.3 } history)
         {
-            return ("Limited historical data", Theme.Faint);
+            return (LimitedHistory, Theme.Faint);
         }
 
         // Final against final: the projected count at the close (or the closed count) against the usual final count.
@@ -1005,10 +1008,11 @@ internal sealed partial class MainWindow
             return ($"Usually ~{usual} entries", Theme.Muted);
         }
 
+        // Short enough for a Browse card's Competition column, which already names what it compares.
         var ratio = final / usual;
-        return ratio < 0.8 ? ($"Below typical competition (~{usual})", Theme.Good)
-            : ratio > 1.25 ? ($"Above typical competition (~{usual})", Theme.Caution)
-            : ($"Typical competition (~{usual})", Theme.Muted);
+        return ratio < 0.8 ? ($"Below typical (~{usual})", Theme.Good)
+            : ratio > 1.25 ? ($"Above typical (~{usual})", Theme.Caution)
+            : ($"About typical (~{usual})", Theme.Muted);
     }
 
     /// <summary>Details (accent while open), Simulate, Travel and the watch star. Returns true while one is hovered.</summary>
