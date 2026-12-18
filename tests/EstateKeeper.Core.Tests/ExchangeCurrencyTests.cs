@@ -20,6 +20,26 @@ public sealed class ExchangeCurrencyTests
         Assert.Equal(supported, ExchangeCurrencies.Supported(name));
     }
 
+    [Theory]
+    [InlineData(1u, 28u)]
+    [InlineData(2u, 33913u)]
+    [InlineData(4u, 33914u)]
+    [InlineData(6u, 41784u)]
+    [InlineData(7u, 41785u)]
+    public void Scrip_shop_costs_name_their_currency(uint index, uint currency)
+    {
+        Assert.Equal(currency, ExchangeCurrencies.ScripShopCurrency(index));
+    }
+
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(3u)]
+    [InlineData(25u)]
+    public void Unknown_scrip_shop_costs_are_left_out(uint index)
+    {
+        Assert.Null(ExchangeCurrencies.ScripShopCurrency(index));
+    }
+
     [Fact]
     public void Short_names_are_plural()
     {
