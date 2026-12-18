@@ -171,7 +171,23 @@ internal interface IShoppingGame
 
     /// <summary>Gets the character's retainers in the game's sorted order (null where the game has none).</summary>
     IReadOnlyList<RetainerInfo?> Retainers();
+
+    /// <summary>Gets the game's aetheryte sheet, in row order.</summary>
+    IReadOnlyList<AetheryteRow> Aetherytes();
+
+    /// <summary>Gets the object ids of aethernet shards (event objects, not aetherytes), from the game's data.</summary>
+    IReadOnlySet<uint> ShardObjectIds();
+
+    /// <summary>Gets an item's stack size from the game's data, or null when the item isn't known.</summary>
+    int? StackSize(uint itemId);
 }
+
+/// <summary>A row of the game's aetheryte sheet.</summary>
+/// <param name="RowId">The aetheryte.</param>
+/// <param name="Territory">The territory it stands in (0 for none).</param>
+/// <param name="IsAetheryte">Whether it's a main aetheryte, not a shard.</param>
+/// <param name="AethernetGroup">Its aethernet group (0 for none).</param>
+internal sealed record AetheryteRow(uint RowId, uint Territory, bool IsAetheryte, uint AethernetGroup);
 
 /// <summary>One of the character's retainers.</summary>
 /// <param name="RetainerId">The retainer's id (0 for an empty place).</param>
