@@ -153,6 +153,7 @@ internal sealed partial class ConfigWindow
             Bullet("Watchlist alerts for opportunities are optional and off until you turn them on in Notifications › Lottery.");
             Bullet("Plot details also show how a plot's expected competition compares with similar open plots, similar plots with a better chance, a warning when a count is early and most entries usually come later, and an entry graph: this lottery's entries over the entry period, the expected range at the close and the plot's last few lotteries.");
             Bullet("Mark watched plots as Favourite, Would like or Backup. The entry planner weighs that against the chance: favourites count double, backups half.");
+            Bullet("Planner › a house goal › Strategy is the lottery strategy planner: tick who's entering (for a Free Company, add the other members who'll enter), then compare all entries on one plot, one each spread out and the best mix. Each shows the chance to win, the chance everything loses, and the chance two entries win, which costs a 50% fee because only one win can be kept. Change any plot's number to try your own mix, and use the odds calculator below it, with a plot picker that fills in that plot's entries and price.");
             Bullet("The Entry simulator (Simulate entries on a plot's details) is a what-if calculator: change your entries, other players' entries and a late rush, and compare stacking your entries on one plot with spreading them.");
             EndFold();
         }
