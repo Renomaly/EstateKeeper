@@ -255,6 +255,14 @@ internal sealed class ProjectPlans
         }
 
         var book = plugin.Prices.Book;
+
+        // An item that has never had a price that fits (only bigger stacks listed, like Red Maggots) has no saved
+        // price world, so its scope is empty; it still has the region's listings from the last "Cheapest in" fetch.
+        if (book.Market(item.ItemId, acquisition.Scope) is null && plugin.Prices.LastRegion is { Length: > 0 } region && book.Market(item.ItemId, region) is not null)
+        {
+            acquisition.Scope = region;
+        }
+
         if (book.Market(item.ItemId, acquisition.Scope) is null)
         {
             book = SavedPriceBook(item, acquisition.Scope, availability.Missing);
