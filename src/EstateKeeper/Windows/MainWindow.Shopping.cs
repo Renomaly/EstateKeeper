@@ -393,6 +393,14 @@ internal sealed partial class MainWindow
         shoppingList = list.Id;
         shoppingOpenRow = null;
         plugin.Store.Save();
+
+        // A new list has nothing to plan yet, so it opens on its items (DalamudQA, 2026-12-18).
+        if (plugin.Configuration.ShoppingListView != 0)
+        {
+            plugin.Configuration.ShoppingListView = 0;
+            plugin.SaveConfiguration();
+        }
+
         return list;
     }
 
@@ -528,7 +536,7 @@ internal sealed partial class MainWindow
         DrawListTable(list, items, view);
         ImGuiHelpers.ScaledDummy(6f);
         ImGui.PushTextWrapPos();
-        ImGui.TextColored(Theme.Muted, "Gil prices include the 5% market tax. Shop in, Pay up to and Keep come from Settings > Decorate and can be changed per run in the Shopping Planner. Tomestones and scrips are counted from your currency and never spent past what you hold.");
+        ImGui.TextColored(Theme.Muted, "Gil prices include the 5% market tax. Tomestones and scrips are never spent past what you hold.");
         ImGui.PopTextWrapPos();
     }
 
@@ -553,6 +561,24 @@ internal sealed partial class MainWindow
         }
 
         ImGui.PopStyleColor(4);
+    }
+
+    /// <summary>Why a line has no price: still fetching, no listings, or nothing EstateKeeper can buy it from.</summary>
+    private string NoPriceReason(WishlistItem item)
+    {
+        if (plugin.Furniture.IsMarketable(item.ItemId))
+        {
+            return plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet";
+        }
+
+        if (plugin.Sources.CurrencyOffers(item.ItemId).Count > 0)
+        {
+            return item.Quality == ItemQuality.HqOnly ? "Exchanges sell normal quality" : "Its exchange isn't on a map · get it by hand";
+        }
+
+        return plugin.Sources.GilPrice(item.ItemId) is not null && item.Quality == ItemQuality.HqOnly
+            ? "Merchants sell normal quality"
+            : "Can't be bought · get it by hand";
     }
 
     /// <summary>The cheapest exchange for Poetics or scrips a merchant on a map runs for the item, or null.</summary>
@@ -1042,7 +1068,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            ImGui.TextColored(Theme.Muted, plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet");
+            ImGui.TextColored(Theme.Muted, NoPriceReason(item));
         }
 
         // Cost to finish.

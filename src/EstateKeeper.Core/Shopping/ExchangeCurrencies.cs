@@ -10,6 +10,39 @@ public static class ExchangeCurrencies
     /// <summary>The most pieces one exchange hands over, as in a merchant's shop.</summary>
     public const int MostPerExchange = 99;
 
+    /// <summary>Allagan Tomestone of Poetics.</summary>
+    public const uint Poetics = 28;
+
+    /// <summary>Purple Crafters' Scrip.</summary>
+    public const uint PurpleCrafters = 33913;
+
+    /// <summary>Purple Gatherers' Scrip.</summary>
+    public const uint PurpleGatherers = 33914;
+
+    /// <summary>Orange Crafters' Scrip.</summary>
+    public const uint OrangeCrafters = 41784;
+
+    /// <summary>Orange Gatherers' Scrip.</summary>
+    public const uint OrangeGatherers = 41785;
+
+    /// <summary>
+    /// Gets the currency item behind a scrip shop's cost (SpecialShop with UseCurrencyType 16), whose costs under 100
+    /// are an index rather than an item. Read from the sheets' own shop names: index 2 is used by "Purple Scrip
+    /// Exchange (Materia)", 4 by the purple gatherers' exchanges, 6 and 7 by "Orange Scrip Exchange" crafting and
+    /// gathering gear, and 1 by Poetics gear. Any other index is unknown and gets null, so it's left out.
+    /// </summary>
+    /// <param name="costIndex">The cost's index.</param>
+    /// <returns>The currency item, or null.</returns>
+    public static uint? ScripShopCurrency(uint costIndex) => costIndex switch
+    {
+        1 => Poetics,
+        2 => PurpleCrafters,
+        4 => PurpleGatherers,
+        6 => OrangeCrafters,
+        7 => OrangeGatherers,
+        _ => null,
+    };
+
     /// <summary>Gets whether the run may spend the currency with this name.</summary>
     /// <param name="currencyName">The currency item's name in the client's language.</param>
     /// <returns>True for Poetics and scrips.</returns>
