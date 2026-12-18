@@ -69,6 +69,21 @@ internal sealed unsafe class FurnishingWatcher
         }
 
         next = now + Interval;
+#if QA_BUILD
+        // A loaded scenario replaces every real place: remember only the simulated bags, and read nothing from the game.
+        if (Qa.ShoppingSimulation.Active)
+        {
+            var simulated = plugin.Store.Data.Furnishings;
+            simulated.RemoveAll(s => s.Key != Qa.ShoppingSimulation.StockKey);
+            if (FurnishingInventory.Record(simulated, Qa.ShoppingSimulation.SimulatedStock(Plugin.PlayerState.ContentId, now)))
+            {
+                plugin.Store.Save();
+            }
+
+            return;
+        }
+
+#endif
         var inventory = InventoryManager.Instance();
         if (inventory == null)
         {

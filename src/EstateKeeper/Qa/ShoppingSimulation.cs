@@ -1,5 +1,10 @@
 // Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
 #if QA_BUILD
+using System.Text.Json;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Money;
+using EstateKeeper.QA;
+
 namespace EstateKeeper.Qa;
 
 /// <summary>
@@ -10,7 +15,16 @@ namespace EstateKeeper.Qa;
 /// </summary>
 internal static class ShoppingSimulation
 {
+    /// <summary>The key of the one stock the QA build remembers while a scenario is loaded.</summary>
+    public const string StockKey = "qa-simulation:bags";
+
     private static readonly Dictionary<string, ShoppingScenario> Loaded = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The price answers a scenario replaced, by URL (null where there was none), to put back when it unloads.</summary>
+    private static readonly Dictionary<string, SimulatedResponse?> ReplacedPrices = new(StringComparer.Ordinal);
+
+    /// <summary>The QA store's remembered stocks, set aside while a scenario is loaded; null when none are.</summary>
+    private static List<FurnishingStock>? setAside;
 
     /// <summary>Gets the simulated game the QA build's run uses.</summary>
     public static SimulatedShopping Game { get; } = new(() => Environment.TickCount64, Print);
@@ -69,6 +83,7 @@ internal static class ShoppingSimulation
         if (name.Equals("off", StringComparison.OrdinalIgnoreCase))
         {
             Game.Load(null);
+            ScriptPrices(null);
             Plugin.Log.Information("QA MODE: shopping simulation off.");
             return "Shopping simulation off. Automatic shopping is off again.";
         }
@@ -79,8 +94,101 @@ internal static class ShoppingSimulation
         }
 
         Game.Load(scenario);
+        ScriptPrices(scenario);
         Plugin.Log.Information($"QA MODE: shopping simulation \"{scenario.Name}\" loaded. The run only acts on the simulated game.");
         return $"Shopping simulation \"{scenario.Name}\" loaded: {scenario.Description}";
+    }
+
+    /// <summary>
+    /// Makes the QA store's remembered stocks match the simulation: while a scenario is loaded they hold only the
+    /// simulated bags, so the planner never counts the real character's inventory, retainers or house; when the
+    /// simulation is turned off the stocks set aside come back. Only the QA build's own store is ever passed here.
+    /// </summary>
+    /// <param name="stocks">The QA store's stocks, changed in place.</param>
+    /// <param name="characterId">The logged-in character, for the planner's "your bags" grouping.</param>
+    public static void IsolateStocks(List<FurnishingStock> stocks, ulong characterId)
+    {
+        ArgumentNullException.ThrowIfNull(stocks);
+        if (Active)
+        {
+            setAside ??= [.. stocks];
+            stocks.Clear();
+            stocks.Add(SimulatedStock(characterId, DateTimeOffset.UtcNow));
+        }
+        else if (setAside is not null)
+        {
+            stocks.Clear();
+            stocks.AddRange(setAside);
+            setAside = null;
+        }
+    }
+
+    /// <summary>Gets the simulated character's bags as a stock to remember.</summary>
+    /// <param name="characterId">The character, for the planner's "your bags" grouping.</param>
+    /// <param name="now">When it was seen.</param>
+    /// <returns>The stock.</returns>
+    public static FurnishingStock SimulatedStock(ulong characterId, DateTimeOffset now) => new()
+    {
+        Key = StockKey, Place = StockPlace.Bags, Label = "the simulated character", CharacterId = characterId, SeenAt = now, Items = Game.HeldItems(),
+    };
+
+    /// <summary>
+    /// Makes the simulated Universalis answer the planner's region lookup for each item the scenario lists with the
+    /// scenario's own listings, so the plan is built from the scenario rather than a fixture or the real market. The
+    /// answers replaced are put back when the scenario unloads. Prices refresh on the planner's Refresh prices.
+    /// </summary>
+    /// <param name="scenario">The scenario, or null to put the previous answers back.</param>
+    public static void ScriptPrices(ShoppingScenario? scenario)
+    {
+        foreach (var (url, previous) in ReplacedPrices)
+        {
+            if (previous is null)
+            {
+                SimulatedNetwork.Handler.Unscript("GET", url);
+            }
+            else
+            {
+                SimulatedNetwork.Handler.Script("GET", url, previous);
+            }
+        }
+
+        ReplacedPrices.Clear();
+        if (scenario is null)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var items = scenario.Worlds
+            .SelectMany(w => w.Value.Listings.Select(l => (World: w.Key, Listing: l)))
+            .GroupBy(x => x.Listing.ItemId)
+            .ToList();
+        var ids = scenario.Worlds.Values.SelectMany(w => w.Listings).Select(l => l.ItemId).Distinct();
+        foreach (var itemId in ids)
+        {
+            var listings = items.FirstOrDefault(g => g.Key == itemId)?.ToList() ?? [];
+            var url = "https://universalis.app/api/v2/" + UniversalisMarket.ListingsPath(scenario.Region, [itemId], PriceService.RegionListings);
+            var body = JsonSerializer.Serialize(new
+            {
+                itemID = itemId,
+                lastUploadTime = now.ToUnixTimeMilliseconds(),
+                listingsCount = listings.Count,
+                unitsForSale = listings.Sum(x => (long)x.Listing.Quantity),
+                worldUploadTimes = new Dictionary<string, long>(),
+                listings = listings.Select((x, i) => new
+                {
+                    pricePerUnit = x.Listing.UnitPrice,
+                    quantity = x.Listing.Quantity,
+                    hq = x.Listing.Hq,
+                    tax = MarketListing.TaxOn((long)x.Listing.UnitPrice * x.Listing.Quantity),
+                    lastReviewTime = now.ToUnixTimeSeconds(),
+                    worldName = x.World,
+                    listingID = $"qa-sim-{i}",
+                }),
+            });
+            ReplacedPrices[url] = SimulatedNetwork.Handler.Scripted("GET", url);
+            SimulatedNetwork.Handler.Script("GET", url, new SimulatedResponse(200, body));
+        }
     }
 
     private static void Print(string text, bool error)
