@@ -364,6 +364,12 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     /// <inheritdoc/>
     public ExchangeLineInfo? ExchangeLine(uint itemId)
     {
+        var inclusion = Visible("InclusionShop");
+        if (inclusion != null)
+        {
+            return ShopCheck.InclusionLine(inclusion, itemId) is { } page ? new ExchangeLineInfo(page.Index, page.Cost) : null;
+        }
+
         var shop = Visible("ShopExchangeCurrency");
         return shop != null && ShopCheck.ExchangeLine(shop, itemId) is { } line ? new ExchangeLineInfo(line.Index, line.Cost) : null;
     }
@@ -372,7 +378,9 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     public void BuyFromExchange(int index, int amount)
     {
         // ECommons' AddonMaster.ShopExchangeCurrency.ShopItemInfo.Select: callback 0, the line's index, the amount.
-        var shop = Visible("ShopExchangeCurrency");
+        // InclusionShop's (AddonMaster.InclusionShop.ShopItemInfo.Select): callback 14, the line, the amount.
+        var inclusion = Visible("InclusionShop");
+        var shop = inclusion != null ? inclusion : Visible("ShopExchangeCurrency");
         if (shop == null)
         {
             return;
@@ -380,7 +388,7 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
 
         var values = stackalloc AtkValue[3];
         values[0].Type = AtkValueType.Int;
-        values[0].Int = 0;
+        values[0].Int = inclusion != null ? 14 : 0;
         values[1].Type = AtkValueType.Int;
         values[1].Int = index;
         values[2].Type = AtkValueType.Int;
@@ -391,6 +399,14 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     /// <inheritdoc/>
     public bool ConfirmExchangeDialog()
     {
+        // InclusionShop asks in ShopExchangeItemDialog, answered with callback 0 (as community scrip scripts do).
+        var itemDialog = Visible("ShopExchangeItemDialog");
+        if (itemDialog != null)
+        {
+            itemDialog->FireCallbackInt(0);
+            return true;
+        }
+
         // ECommons' AddonMaster.ShopExchangeCurrencyDialog: Exchange is button 17.
         var dialog = Visible("ShopExchangeCurrencyDialog");
         if (dialog == null)
@@ -414,6 +430,23 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
         var data = stackalloc AtkEventData[1];
         dialog->ReceiveEvent(evt->State.EventType, (int)evt->Param, evt, data);
         return true;
+    }
+
+    /// <inheritdoc/>
+    public void ShowExchangePage(int list, int position)
+    {
+        var shop = Visible("InclusionShop");
+        if (shop == null)
+        {
+            return;
+        }
+
+        var values = stackalloc AtkValue[2];
+        values[0].Type = AtkValueType.Int;
+        values[0].Int = list;
+        values[1].Type = AtkValueType.Int;
+        values[1].Int = position;
+        shop->FireCallback(2, values, true);
     }
 
     /// <inheritdoc/>

@@ -177,6 +177,10 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool ConfirmExchangeDialog() => false;
 
+    public void ShowExchangePage(int list, int position)
+    {
+    }
+
     public IReadOnlyList<RetainerInfo?> Retainers() => [];
 
     public IReadOnlyList<AetheryteRow> Aetherytes() => [new AetheryteRow(8, 129, true, 0)];

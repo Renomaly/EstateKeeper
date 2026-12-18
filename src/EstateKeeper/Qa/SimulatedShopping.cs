@@ -69,6 +69,8 @@ internal sealed class SimulatedShopping : IShoppingGame
     private int menuAt;
     private readonly Dictionary<uint, long> currencies = [];
     private (int Index, int Amount)? exchangeAsked;
+    private int pageCategory = -1;
+    private int pageSubcategory = -1;
     private long loadedAt;
 
     // What's under way, by when it lands.
@@ -572,7 +574,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         {
             Act("close", addon);
             // Closing any of a conversation's windows ends it, as Escape does in game.
-            if (addon is "Shop" or "ShopExchangeCurrency" or "SelectString" or "SelectIconString" or "Talk")
+            if (addon is "Shop" or "ShopExchangeCurrency" or "InclusionShop" or "SelectString" or "SelectIconString" or "Talk")
             {
                 talking = null;
             }
@@ -665,7 +667,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public ExchangeLineInfo? ExchangeLine(uint itemId)
     {
-        if (!open.Contains("ShopExchangeCurrency") || talking is not { Currency: not 0 } m)
+        if (talking is not { Currency: not 0 } m || !open.Contains(m.Window) || !OnPage(m))
         {
             return null;
         }
@@ -678,7 +680,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     public void BuyFromExchange(int index, int amount)
     {
         Update();
-        if (talking is not { Currency: not 0 } merchant || !open.Contains("ShopExchangeCurrency") || index < 0 || index >= merchant.Items.Count || amount <= 0 || slow is not null)
+        if (talking is not { Currency: not 0 } merchant || !open.Contains(merchant.Window) || !OnPage(merchant) || index < 0 || index >= merchant.Items.Count || amount <= 0 || slow is not null)
         {
             Act("exchange", $"refused: line {index} x{amount}");
             return;
@@ -687,8 +689,9 @@ internal sealed class SimulatedShopping : IShoppingGame
         if (merchant.AmountDialog)
         {
             exchangeAsked = (index, amount);
-            open.Add("ShopExchangeCurrencyDialog");
-            Act("open", $"{merchant.Name}: ShopExchangeCurrencyDialog");
+            var dialog = merchant.Inclusion is null ? "ShopExchangeCurrencyDialog" : "ShopExchangeItemDialog";
+            open.Add(dialog);
+            Act("open", $"{merchant.Name}: {dialog}");
             return;
         }
 
@@ -698,7 +701,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public bool ConfirmExchangeDialog()
     {
-        if (!open.Remove("ShopExchangeCurrencyDialog") || exchangeAsked is not { } asked || talking is not { } merchant)
+        if (!(open.Remove("ShopExchangeCurrencyDialog") | open.Remove("ShopExchangeItemDialog")) || exchangeAsked is not { } asked || talking is not { } merchant)
         {
             return false;
         }
@@ -707,6 +710,27 @@ internal sealed class SimulatedShopping : IShoppingGame
         Act("exchange dialog", "Exchange");
         Exchange(merchant, asked.Index, asked.Amount);
         return true;
+    }
+
+    /// <inheritdoc/>
+    public void ShowExchangePage(int list, int position)
+    {
+        if (talking is not { Inclusion.Length: 2 } || !open.Contains("InclusionShop"))
+        {
+            Act("exchange page", $"refused: {list} {position}");
+            return;
+        }
+
+        Act("exchange page", $"{(list == 12 ? "category" : "subcategory")} {position}");
+        if (list == 12)
+        {
+            pageCategory = position;
+            pageSubcategory = -1;
+        }
+        else if (list == 13)
+        {
+            pageSubcategory = position;
+        }
     }
 
     /// <inheritdoc/>
@@ -764,6 +788,11 @@ internal sealed class SimulatedShopping : IShoppingGame
         }
     }
 
+    // An InclusionShop shows the exchange's lines only on its own page; a window of its own always shows them.
+    private bool OnPage(SimulatedMerchant merchant) =>
+        merchant.Inclusion is not { Length: 2 } page
+        || (pageCategory == page[0] && pageSubcategory == page[1] + merchant.SubcategoryBase);
+
     private static Vector3 MerchantPosition(SimulatedMerchant merchant) => new(merchant.X, merchant.Y, merchant.Z);
 
     private static string ShopName(SimulatedShopItem item) => item.Name is { Length: > 0 } name ? name : $"Item {item.ItemId}";
@@ -784,7 +813,13 @@ internal sealed class SimulatedShopping : IShoppingGame
             return;
         }
 
-        var window = menuAt < 0 ? "Talk" : CurrentMenu()?.Addon ?? (merchant.Currency != 0 ? "ShopExchangeCurrency" : "Shop");
+        var window = menuAt < 0 ? "Talk" : CurrentMenu()?.Addon ?? merchant.Window;
+        if (window == "InclusionShop")
+        {
+            pageCategory = -1;
+            pageSubcategory = -1;
+        }
+
         open.Add(window);
         Act("open", $"{merchant.Name}: {window}");
     }

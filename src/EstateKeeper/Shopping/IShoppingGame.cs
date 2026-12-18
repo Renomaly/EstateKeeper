@@ -170,8 +170,9 @@ internal interface IShoppingGame
     long CurrencyCount(uint currencyItemId);
 
     /// <summary>
-    /// Gets the line of the open exchange window (ShopExchangeCurrency) that hands over the item: the index the
-    /// game wants back when exchanging, and what one costs. Null when the window isn't open or doesn't list it.
+    /// Gets the line of the open exchange window (ShopExchangeCurrency, or the page InclusionShop shows) that hands over
+    /// the item: the index the game wants back when exchanging, and what one costs. Null when the window isn't open or
+    /// doesn't list it.
     /// </summary>
     ExchangeLineInfo? ExchangeLine(uint itemId);
 
@@ -180,6 +181,12 @@ internal interface IShoppingGame
 
     /// <summary>Clicks Exchange on the amount window some exchanges show; false when it isn't open.</summary>
     bool ConfirmExchangeDialog();
+
+    /// <summary>
+    /// Picks a list on the open InclusionShop window: <paramref name="list"/> 12 is the category, 13 the subcategory
+    /// below it, at <paramref name="position"/>.
+    /// </summary>
+    void ShowExchangePage(int list, int position);
 
     /// <summary>Gets a value indicating whether the game has the character's retainers (after a summoning bell).</summary>
     bool RetainersReady { get; }
@@ -197,12 +204,16 @@ internal interface IShoppingGame
     int? StackSize(uint itemId);
 }
 
+/// <summary>A line of an exchange window.</summary>
+/// <param name="Index">The index the exchange callback takes.</param>
+/// <param name="Cost">What one costs in the window's currency.</param>
+internal sealed record ExchangeLineInfo(int Index, long Cost);
+
 /// <summary>A row of the game's aetheryte sheet.</summary>
 /// <param name="RowId">The aetheryte.</param>
 /// <param name="Territory">The territory it stands in (0 for none).</param>
 /// <param name="IsAetheryte">Whether it's a main aetheryte, not a shard.</param>
 /// <param name="AethernetGroup">Its aethernet group (0 for none).</param>
-internal sealed record ExchangeLineInfo(int Index, long Cost);
 
 internal sealed record AetheryteRow(uint RowId, uint Territory, bool IsAetheryte, uint AethernetGroup);
 

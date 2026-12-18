@@ -46,6 +46,43 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void An_inclusion_shop_page_is_picked_before_exchanging()
+    {
+        var t = Run("exchange-inclusion", (Bracelet, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(2, t.Sim.Held(Bracelet));
+        Assert.Equal(2000 - 560, t.Sim.CurrencyCount(Poetics));
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        Assert.All(t.Run.Report!, l => Assert.Equal(("Poetics", (string?)null), (l.Currency, l.Problem)));
+        Assert.False(t.Sim.IsOpen("InclusionShop"));
+
+        // Bought on the home world, so there was no trip home to show (DalamudQA recheck of PR 25).
+        Assert.False(t.Run.LastRecord!.ReturnedHome);
+    }
+
+    [Fact]
+    public void A_subcategory_counted_from_zero_is_tried_once()
+    {
+        var t = Run("exchange-inclusion-from-zero", (Bracelet, 1));
+
+        Assert.Equal(1, t.Sim.Held(Bracelet));
+        Assert.Equal(2000 - 280, t.Sim.CurrencyCount(Poetics));
+        Assert.Null(t.Run.Report!.Single().Problem);
+    }
+
+    [Fact]
+    public void An_item_missing_from_the_inclusion_page_is_skipped_without_spending()
+    {
+        var t = Run("exchange-inclusion-missing", (Choker, 1));
+
+        Assert.Equal(0, t.Sim.Held(Choker));
+        Assert.Equal(2000, t.Sim.CurrencyCount(Poetics));
+        Assert.Equal("couldn't find it in Agora merchant's exchange", t.Run.Report!.Single().Problem);
+        Assert.False(t.Sim.IsOpen("InclusionShop"));
+    }
+
+    [Fact]
     public void A_short_balance_buys_what_it_covers_and_reports_the_rest()
     {
         var t = Run("exchange-short", (Bracelet, 2), (Choker, 2));
@@ -123,7 +160,7 @@ public sealed class ExchangeRunTests
 
             var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, string.Empty, merchant.NpcId, merchant.Y);
             var name = merchant.Currency switch { Poetics => "Poetics", PurpleCrafters => "Purple Crafters' Scrips", _ => null };
-            (merchant.Currency == 0 ? merchants : exchanges).Add(new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, merchant.ShopId, merchant.Currency, name), needs));
+            (merchant.Currency == 0 ? merchants : exchanges).Add(new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, merchant.ShopId, merchant.Currency, name, merchant.Inclusion is { Length: 2 } page ? (page[0], page[1]) : null), needs));
         }
 
         var plan = new ShoppingRun.RunPlan(

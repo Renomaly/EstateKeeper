@@ -30,6 +30,39 @@ internal static unsafe class ShopCheck
     private const int ExchangeCostValue = 456;
     private const int ExchangeHeldValue = 1310;
 
+    // ECommons' AddonMaster.InclusionShop: the page's line count at value 298, then 18 values a line from 300: the item
+    // id first, its cost 11 values on. The callback takes the line's place on the page.
+    private const int InclusionCountValue = 298;
+    private const int InclusionFirstValue = 300;
+    private const int InclusionStride = 18;
+    private const int InclusionCostOffset = 11;
+
+    /// <summary>Gets the line on the InclusionShop window's current page that hands over <paramref name="itemId"/>.</summary>
+    public static (int Index, long Cost)? InclusionLine(AtkUnitBase* shop, uint itemId)
+    {
+        if (shop == null || shop->AtkValuesCount <= InclusionCountValue)
+        {
+            return null;
+        }
+
+        var count = (int)Math.Min(UInt(shop->AtkValues[InclusionCountValue]), 200u);
+        for (var i = 0; i < count; i++)
+        {
+            var at = InclusionFirstValue + (i * InclusionStride);
+            if (at + InclusionCostOffset >= shop->AtkValuesCount)
+            {
+                break;
+            }
+
+            if (UInt(shop->AtkValues[at]) == itemId)
+            {
+                return (i, UInt(shop->AtkValues[at + InclusionCostOffset]));
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Gets the shop line that sells <paramref name="itemId"/>, read from the item ids in the shop window, or -1.</summary>
     public static int ShopLineById(AtkUnitBase* shop, uint itemId)
     {
