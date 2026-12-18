@@ -246,6 +246,12 @@ internal sealed class ProjectPlans
             MaxExcess = Math.Max(0, plugin.Planner.OverridesOf(project)?.MaxExcess ?? config.ShoppingMaxExcess),
             Quality = shoppingList ? item.Quality : Core.Shopping.ItemQuality.Any,
         };
+        // A list only prices worlds its "Shop in" choice allows, like its planner (DalamudQA recheck of PR 30).
+        if (shoppingList && plugin.Planner.ShopIn(project).Worlds is { } shopIn)
+        {
+            acquisition.AllowedWorlds = shopIn;
+        }
+
         if (project is not null)
         {
             foreach (var choice in project.Overrides)

@@ -583,11 +583,27 @@ internal sealed partial class MainWindow
         return "…";
     }
 
+    // Whether the list's "Shop in" choice lets it buy on the world (true while that isn't known).
+    private bool ShopsIn(DecorProject list, string world) =>
+        plugin.Planner.ShopIn(list).Worlds is not { } worlds || worlds.Contains(world);
+
     /// <summary>Why a line has no price: still fetching, no listings, or nothing EstateKeeper can buy it from.</summary>
     private string NoPriceReason(WishlistItem item)
     {
         if (plugin.Furniture.IsMarketable(item.ItemId))
         {
+            // Listed in the region but not where the list shops: say so, rather than "No listings yet" (DalamudQA
+            // recheck of PR 30: the row priced Seraph while the Aether planner had nothing).
+            var list = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
+            var (worlds, label) = plugin.Planner.ShopIn(list);
+            if (worlds is not null && label.Length > 0 && plugin.Prices.LastRegion is { Length: > 0 } region
+                && plugin.Prices.Book.Market(item.ItemId, region) is { } market
+                && market.Listings.Any(l => item.Quality.Accepts(l.Hq)) && !market.Listings.Any(l => item.Quality.Accepts(l.Hq) && worlds.Contains(l.World))
+                && plugin.Plans.Line(item).Unresolved is { Reason: not UnresolvedReason.Excluded })
+            {
+                return $"None listed in {label}";
+            }
+
             // Bait and materials are often listed only in big stacks; the run doesn't buy pieces beyond the extra
             // pieces allowed (Renomaly's Red Maggots, 2026-12-18).
             return plugin.Plans.Line(item).Unresolved?.Reason switch
@@ -1092,7 +1108,7 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Muted, "(you chose)");
             }
         }
-        else if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world)
+        else if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world && ShopsIn(list, world))
         {
             ImGui.TextColored(Theme.Text, $"{N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))} · {world}");
             if (world.Equals(home, StringComparison.OrdinalIgnoreCase))
