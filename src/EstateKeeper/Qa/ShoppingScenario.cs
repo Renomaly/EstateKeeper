@@ -29,6 +29,9 @@ internal sealed class ShoppingScenario
     /// <summary>Gets or sets what the scenario checks, for the report.</summary>
     public string Description { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the Universalis region the planner asks for prices, which the scenario's listings answer.</summary>
+    public string Region { get; set; } = "North-America";
+
     /// <summary>Gets or sets the character's home world.</summary>
     public string HomeWorld { get; set; } = "Adamantoise";
 
