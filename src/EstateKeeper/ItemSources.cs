@@ -32,6 +32,22 @@ internal sealed class ItemSources
     private static readonly Dictionary<(uint Npc, uint Territory), List<System.Numerics.Vector3>> AllSpots = [];
     private readonly Dictionary<uint, IReadOnlyList<(uint ItemId, string Name)>> shopLines = [];
 
+    // Exchanges that trade an item for Poetics or scrips, by the item they hand over (general shopping step 3).
+    private readonly Dictionary<uint, List<CurrencyOffer>> currencyOffers = [];
+
+    /// <summary>
+    /// One exchange line: the special shop, the currency it takes (an Item row), what one trade costs and how many
+    /// pieces it hands over (always one: trades for a bundle are left for the player).
+    /// </summary>
+    public sealed record CurrencyOffer(uint ShopId, uint Currency, string CurrencyName, long Cost, int Yield)
+    {
+        /// <summary>Gets the short plural shown in the Shopping tab, such as "Poetics".</summary>
+        public string Short => Core.Shopping.ExchangeCurrencies.Short(CurrencyName);
+
+        /// <summary>Gets the cost of one piece, rounded up when a trade hands over several.</summary>
+        public long Each => (Cost + Math.Max(1, Yield) - 1) / Math.Max(1, Yield);
+    }
+
     public ItemSources(HashSet<uint> furnishings)
     {
         foreach (var recipe in Plugin.DataManager.GetExcelSheet<Recipe>())
@@ -85,10 +101,34 @@ internal sealed class ItemSources
             }
         }
 
+        var tomestones = Plugin.DataManager.GetExcelSheet<TomestonesItem>().Where(t => t.Tomestones.RowId != 0 && t.Item.RowId != 0)
+            .GroupBy(t => t.Tomestones.RowId).ToDictionary(g => g.Key, g => g.First().Item.RowId);
+        var scrips = Plugin.DataManager.GetExcelSheet<CurrencyScripConvert>();
         foreach (var shop in Plugin.DataManager.GetExcelSheet<SpecialShop>())
         {
             foreach (var entry in shop.Item)
             {
+                // Poetics and scrip trades for any item: one currency in, one item out (general shopping step 3).
+                var costs = entry.ItemCosts.Where(c => c.ItemCost.RowId != 0 && c.CurrencyCost > 0).ToList();
+                var gets = entry.ReceiveItems.Where(r => r.Item.RowId != 0 && r.ReceiveCount > 0).ToList();
+                // Trades that hand over one piece only, so pieces and trades are the same count for the run.
+                if (costs.Count == 1 && gets.Count == 1 && gets[0].ReceiveCount == 1 && !gets[0].ReceiveHq
+                    && CurrencyItem(costs[0].ItemCost.RowId, shop.UseCurrencyType, tomestones, scrips) is { } paidIn
+                    && items.GetRowOrDefault(paidIn) is { } currencyRow
+                    && Core.Shopping.ExchangeCurrencies.Supported(currencyRow.Name.ToString()))
+                {
+                    var got = gets[0].Item.RowId;
+                    if (!currencyOffers.TryGetValue(got, out var offers))
+                    {
+                        currencyOffers[got] = offers = [];
+                    }
+
+                    if (!offers.Any(o => o.ShopId == shop.RowId))
+                    {
+                        offers.Add(new CurrencyOffer(shop.RowId, paidIn, currencyRow.Name.ToString(), costs[0].CurrencyCost, (int)gets[0].ReceiveCount));
+                    }
+                }
+
                 foreach (var receive in entry.ReceiveItems)
                 {
                     var id = receive.Item.RowId;
@@ -110,6 +150,47 @@ internal sealed class ItemSources
             }
         }
     }
+
+    /// <summary>
+    /// Gets the item a special shop's cost id stands for. Ids under 100 are an index, not an item: scrip shops
+    /// (currency type 16) index CurrencyScripConvert, tomestone shops (2 and 4) index the Tomestones sheet. Anything
+    /// that doesn't resolve is null, so a cost read wrongly is left out rather than shown as the wrong currency.
+    /// </summary>
+    private static uint? CurrencyItem(uint costId, byte currencyType, Dictionary<uint, uint> tomestones, Lumina.Excel.ExcelSheet<CurrencyScripConvert> scrips)
+    {
+        if (costId >= 100)
+        {
+            return costId;
+        }
+
+        return currencyType switch
+        {
+            16 when scrips.GetRowOrDefault(costId) is { Unknown0: > 0 } scrip => scrip.Unknown0,
+            2 or 4 when tomestones.TryGetValue(costId, out var tomestone) => tomestone,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Gets the exchanges that trade the item for Poetics or scrips (general shopping step 3), cheapest first. Only
+    /// exchanges whose merchant the game places on a map are returned with a vendor; see <see cref="CurrencyVendors"/>.
+    /// </summary>
+    public IReadOnlyList<CurrencyOffer> CurrencyOffers(uint itemId) =>
+        currencyOffers.TryGetValue(itemId, out var offers) ? [.. offers.OrderBy(o => o.Each).ThenBy(o => o.ShopId)] : [];
+
+    /// <summary>Gets every item an exchange hands over for Poetics or scrips, for the Shopping tab's search.</summary>
+    public IReadOnlyCollection<uint> CurrencyItemIds => currencyOffers.Keys;
+
+    /// <summary>Gets the merchants that run an exchange, with the shop, for the shopping run.</summary>
+    public IReadOnlyList<(Vendor Vendor, uint ShopId)> CurrencyVendors(uint shopId)
+    {
+        vendorsByShop ??= BuildVendors();
+        return vendorsByShop.TryGetValue(shopId, out var vendors) ? [.. vendors.Where(v => v.Territory != 0).Select(v => (v, shopId))] : [];
+    }
+
+    /// <summary>Gets the cheapest exchange for the item in each currency a merchant on a map takes, cheapest first.</summary>
+    public IReadOnlyList<CurrencyOffer> ReachableCurrencyOffers(uint itemId) =>
+        [.. CurrencyOffers(itemId).Where(o => CurrencyVendors(o.ShopId).Count > 0).GroupBy(o => o.Currency).Select(g => g.First()).OrderBy(o => o.Each)];
 
     /// <summary>Gets an item's recipe, or null when it isn't crafted.</summary>
     public CraftRecipe? Recipe(uint itemId) => recipes.GetValueOrDefault(itemId);

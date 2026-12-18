@@ -210,7 +210,7 @@ internal sealed class ShoppingWindow : Window
         var results = run.Report ?? run.Results;
         var now = run.Now;
         var bought = results.Sum(r => r.Bought) + (now?.Bought ?? 0);
-        var spent = run.Report is null && run.Running ? run.SpentThisRun : results.Sum(r => r.Spent);
+        var spent = run.Report is null && run.Running ? run.SpentThisRun : results.Where(r => r.Currency is null).Sum(r => r.Spent);
         var planned = run.Planned;
 
         // Route in one line, no hovering (Renomaly chose option B of estatekeeper/run-route-concept.png, 2026-12-14):
@@ -451,7 +451,7 @@ internal sealed class ShoppingWindow : Window
             {
                 ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.6f);
                 ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 0.8f);
-                ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("00,000,000").X);
+                ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, SpentWidth(results.Any(r => r.Currency is not null)));
                 foreach (var line in results.Reverse())
                 {
                     var ok = line.Bought >= line.Wanted;
@@ -484,7 +484,7 @@ internal sealed class ShoppingWindow : Window
                     ImGui.TableNextColumn();
                     ImGui.TextColored(Theme.Muted, line.Where);
                     ImGui.TableNextColumn();
-                    var figure = line.Spent > 0 ? $"{line.Spent:N0}" : "-";
+                    var figure = line.Spent > 0 ? $"{line.Spent:N0}{(line.Currency is { } paidIn ? $" {paidIn}" : string.Empty)}" : "-";
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(figure).X));
                     ImGui.TextUnformatted(figure);
                 }
@@ -922,7 +922,7 @@ internal sealed class ShoppingWindow : Window
             {
                 ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.6f);
                 ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 0.8f);
-                ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("00,000,000").X);
+                ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, SpentWidth(boughtLines.Any(l => l.Currency is not null)));
                 foreach (var bought in boughtLines)
                 {
                     ImGui.TableNextRow();
@@ -936,7 +936,7 @@ internal sealed class ShoppingWindow : Window
                     ImGui.TableNextColumn();
                     ImGui.TextColored(Theme.Muted, bought.Where);
                     ImGui.TableNextColumn();
-                    var figure = bought.Spent > 0 ? $"{bought.Spent:N0}" : "-";
+                    var figure = bought.Spent > 0 ? $"{bought.Spent:N0}{(bought.Currency is { } paidIn ? $" {paidIn}" : string.Empty)}" : "-";
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(figure).X));
                     ImGui.TextUnformatted(figure);
                 }
@@ -1002,12 +1002,15 @@ internal sealed class ShoppingWindow : Window
     /// estatekeeper/run-doubt-concept.png with "Bought / Not bought", 2026-12-14): the question first, then what the
     /// run is known to have bought.
     /// </summary>
+    // The Spent column: room for gil, or for "1,500 Purple Crafters' Scrips" when a line was paid at an exchange.
+    private static float SpentWidth(bool currency) => ImGui.CalcTextSize(currency ? "0,000 Purple Crafters' Scrips" : "00,000,000").X;
+
     private void DrawCutOff(ShoppingRun run)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var done = run.Ledger?.Entries.Where(e => e.State == EstateKeeper.Core.Decorating.PurchaseState.Confirmed).ToList() ?? [];
         var pieces = done.Sum(e => e.Got);
-        var spent = done.Sum(e => e.Paid);
+        var spent = done.Where(e => e.Currency == 0).Sum(e => e.Paid);
         using (plugin.Fonts.Stat.Push())
         {
             ImGui.TextColored(Theme.Text, "Your last run was interrupted");
@@ -1031,7 +1034,7 @@ internal sealed class ShoppingWindow : Window
         var draw = ImGui.GetWindowDrawList();
         ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.6f);
         ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 0.8f);
-        ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, ImGui.CalcTextSize("00,000,000").X);
+        ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, SpentWidth(done.Any(e => e.Currency != 0)));
         foreach (var line in done.AsEnumerable().Reverse())
         {
             ImGui.TableNextRow();
@@ -1046,7 +1049,7 @@ internal sealed class ShoppingWindow : Window
             ImGui.TableNextColumn();
             ImGui.TextColored(Theme.Muted, line.Where);
             ImGui.TableNextColumn();
-            var figure = $"{line.Paid:N0}";
+            var figure = $"{line.Paid:N0}{(line.CurrencyName is { } paidIn ? $" {paidIn}" : string.Empty)}";
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(figure).X));
             ImGui.TextUnformatted(figure);
         }
@@ -1168,7 +1171,7 @@ internal sealed class ShoppingWindow : Window
     {
         var view = preview.View;
         var plan = preview.Plan;
-        var buys = plan.Merchants.Stops.SelectMany(s => s.Items.Select(i => new Core.Decorating.ReviewedLine($"merchant:{s.Vendor.ShopId}:{s.Vendor.Vendor.Label}", i.ItemId, i.Quantity, i.UnitPrice)))
+        var buys = plan.Merchants.Stops.Concat(plan.Exchanges.Stops).SelectMany(s => s.Items.Select(i => new Core.Decorating.ReviewedLine($"merchant:{s.Vendor.ShopId}:{s.Vendor.Vendor.Label}", i.ItemId, i.Quantity, i.UnitPrice)))
             .Concat(plan.Market.SelectMany(m => m.Items.Select(i => new Core.Decorating.ReviewedLine($"{m.DataCentre}:{m.World}", i.ItemId, i.Quantity, i.Price))));
         var terms = new List<string>
         {
@@ -1234,6 +1237,12 @@ internal sealed class ShoppingWindow : Window
         if (merchants > 0)
         {
             route.Add($"{merchants} merchant{(merchants == 1 ? string.Empty : "s")}");
+        }
+
+        var exchanges = plan.Exchanges.Stops.Select(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place)).Distinct().Count();
+        if (exchanges > 0)
+        {
+            route.Add($"{exchanges} exchange{(exchanges == 1 ? string.Empty : "s")} ({string.Join(", ", plan.CurrencyCosts.Select(c => $"{c.Value:N0} {c.Key}"))})");
         }
 
         if (plan.Market.Count > 0)
@@ -1507,12 +1516,40 @@ internal sealed class ShoppingWindow : Window
     private static unsafe (int Needed, int? Free) InventorySpace(ShoppingRun.RunPlan plan)
     {
         var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>();
-        var bought = plan.Merchants.Stops.SelectMany(st => st.Items).Select(i => (i.ItemId, i.Quantity))
+        var bought = plan.Merchants.Stops.Concat(plan.Exchanges.Stops).SelectMany(st => st.Items).Select(i => (i.ItemId, i.Quantity))
             .Concat(plan.Market.SelectMany(m => m.Items).Select(i => (i.ItemId, i.Quantity)))
             .GroupBy(i => i.ItemId)
             .Select(g => (g.Sum(i => i.Quantity), sheet.GetRowOrDefault(g.Key) is { } row ? Math.Max(1, (int)row.StackSize) : 1, 0));
         var needed = Core.Decorating.InventoryCapacity.SlotsNeeded(bought);
         return (needed, FreeSlots());
+    }
+
+    /// <summary>
+    /// Gets how much of a currency (Poetics, scrips) the character holds, or null when not logged in. In the QA build
+    /// with a scenario loaded, the simulated balance.
+    /// </summary>
+    internal static unsafe long? CurrencyHeld(uint currencyItemId)
+    {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Active)
+        {
+            return Qa.ShoppingSimulation.Game.CurrencyCount(currencyItemId);
+        }
+
+#endif
+        if (!Plugin.ClientState.IsLoggedIn || Plugin.ObjectTable.LocalPlayer is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Shopping.GameReads.CurrencyCount(currencyItemId);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static unsafe long? InventoryGil()

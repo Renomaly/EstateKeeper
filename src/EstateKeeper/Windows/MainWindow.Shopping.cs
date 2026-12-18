@@ -24,6 +24,9 @@ internal sealed partial class MainWindow
     private static readonly Vector4 HqGold = new(0.91f, 0.81f, 0.42f, 1f);
     private static readonly Vector4 ShopGreen = new(0.19f, 0.60f, 0.40f, 1f);
 
+    // Tomestone and scrip figures (estatekeeper/currency-shopping-concept.png, 2026-12-18).
+    private static readonly Vector4 CurrencyBlue = new(0.50f, 0.78f, 0.94f, 1f);
+
     private Guid shoppingList;
     private bool shoppingListRestored;
     private bool previewFromShoppingTab;
@@ -525,7 +528,7 @@ internal sealed partial class MainWindow
         DrawListTable(list, items, view);
         ImGuiHelpers.ScaledDummy(6f);
         ImGui.PushTextWrapPos();
-        ImGui.TextColored(Theme.Muted, "Prices include the 5% market tax. Shop in, Pay up to and Keep come from Settings > Decorate and can be changed per run in the Shopping Planner.");
+        ImGui.TextColored(Theme.Muted, "Gil prices include the 5% market tax. Shop in, Pay up to and Keep come from Settings > Decorate and can be changed per run in the Shopping Planner. Tomestones and scrips are counted from your currency and never spent past what you hold.");
         ImGui.PopTextWrapPos();
     }
 
@@ -551,6 +554,57 @@ internal sealed partial class MainWindow
 
         ImGui.PopStyleColor(4);
     }
+
+    /// <summary>The cheapest exchange for Poetics or scrips a merchant on a map runs for the item, or null.</summary>
+    private ItemSources.CurrencyOffer? ExchangeOffer(WishlistItem item) =>
+        item.ItemId == 0 ? null : plugin.Sources.ReachableCurrencyOffers(item.ItemId).FirstOrDefault();
+
+    /// <summary>The pieces the plan pays for with a currency, and the exchange, or null when it pays gil.</summary>
+    private (ItemSources.CurrencyOffer Offer, int Pieces, long Cost)? ExchangePart(WishlistItem item)
+    {
+        var pieces = plugin.Plans.Line(item).Lines.Where(l => l.Kind == SourceKind.SpecialCurrency).Sum(l => l.Quantity);
+        return pieces > 0 && ExchangeOffer(item) is { } offer ? (offer, pieces, offer.Each * pieces) : null;
+    }
+
+    /// <summary>Whether the player picked the currency under Pay with for this line (a forced source on the list).</summary>
+    private static bool PaysWithCurrency(DecorProject list, WishlistItem item) =>
+        list.Overrides.Any(o => o.ItemId == item.ItemId && o.ForceSource == SourceKind.SpecialCurrency);
+
+    /// <summary>Pay with: the cheapest gil source (null), or the item's exchange currency.</summary>
+    private void SetPayWith(DecorProject list, WishlistItem item, bool currency)
+    {
+        var choice = list.Overrides.FirstOrDefault(o => o.ItemId == item.ItemId);
+        if (currency)
+        {
+            if (choice is null)
+            {
+                list.Overrides.Add(choice = new ItemOverride { ItemId = item.ItemId });
+            }
+
+            choice.ForceSource = SourceKind.SpecialCurrency;
+        }
+        else if (choice is not null)
+        {
+            choice.ForceSource = null;
+            if (!choice.Exclude && !choice.Manual && choice.ForceWorld is null)
+            {
+                list.Overrides.Remove(choice);
+            }
+        }
+
+        plugin.Store.Save();
+        plugin.Plans.Invalidate();
+        plugin.Planner.Invalidate();
+    }
+
+    // "Poetics" or "scrips": short enough for the Cost to finish column.
+    private static string TinyCurrency(ItemSources.CurrencyOffer offer) => offer.Short == "Poetics" ? "Poetics" : "scrips";
+
+    /// <summary>What the list's exchanges cost in each currency, with what the player holds.</summary>
+    private List<(ItemSources.CurrencyOffer Offer, long Cost, long? Held)> CurrencyTotals(IEnumerable<WishlistItem> items) =>
+        [.. items.Select(ExchangePart).OfType<(ItemSources.CurrencyOffer Offer, int Pieces, long Cost)>()
+            .GroupBy(p => p.Offer.Currency)
+            .Select(g => (g.First().Offer, g.Sum(p => p.Cost), ShoppingWindow.CurrencyHeld(g.Key)))];
 
     /// <summary>"1,511 pieces to buy · 6 items", "About 467k gil with tax", "4 bag slots", "Prices 3 minutes ago · live".</summary>
     private void DrawListStats(List<WishlistItem> items, int toBuy, ShoppingPlanner.View view)
@@ -612,12 +666,33 @@ internal sealed partial class MainWindow
         Words("About", Theme.Text);
         Number(ShortGil(gil));
         Words("gil with tax", Theme.Text);
+        var currencies = CurrencyTotals(items);
+        foreach (var (offer, cost, held) in currencies)
+        {
+            Gap();
+            Number(cost.ToString("N0", CultureInfo.InvariantCulture));
+            Words(offer.Short, Theme.Text);
+            if (held is { } have)
+            {
+                Words($"· you have {have.ToString("N0", CultureInfo.InvariantCulture)}", Theme.Muted);
+            }
+        }
+
         Gap();
         Number(slots.ToString(CultureInfo.InvariantCulture));
         Words(slots == 1 ? "bag slot" : "bag slots", Theme.Text);
         Gap();
         Words(PricesText(view).Replace("Prices updated ", "Prices ", StringComparison.Ordinal), Theme.Muted);
         ImGui.SetCursorPosY(top + statHeight + (2 * scale));
+
+        // Short of a currency: say what the run will do about it (it never spends past the balance).
+        foreach (var (offer, cost, held) in currencies)
+        {
+            if (held is { } have && have < cost)
+            {
+                Widgets.Pill($"You're {(cost - have).ToString("N0", CultureInfo.InvariantCulture)} {offer.Short} short. The run buys what {have.ToString("N0", CultureInfo.InvariantCulture)} {offer.Short} cover and reports the rest.", Theme.Caution);
+            }
+        }
     }
 
     /// <summary>The search box and its dropdown of market board items; picking one adds it to the list.</summary>
@@ -626,7 +701,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var addWidth = ImGui.CalcTextSize("Add").X + (ImGui.GetStyle().FramePadding.X * 2) + (8 * scale);
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - addWidth - ImGui.GetStyle().ItemSpacing.X);
-        var enter = ImGui.InputTextWithHint("##list-search", "Add any item from the market board or a merchant…", ref shoppingSearch, 80, ImGuiInputTextFlags.EnterReturnsTrue);
+        var enter = ImGui.InputTextWithHint("##list-search", "Add any item from the market board, a merchant or an exchange…", ref shoppingSearch, 80, ImGuiInputTextFlags.EnterReturnsTrue);
         var active = ImGui.IsItemActive();
         var below = new Vector2(ImGui.GetItemRectMin().X, ImGui.GetItemRectMax().Y + (4 * scale));
         var boxWidth = ImGui.GetItemRectSize().X;
@@ -674,7 +749,7 @@ internal sealed partial class MainWindow
             shoppingDropHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
             if (results.Count == 0)
             {
-                ImGui.TextColored(Theme.Muted, "No item sold on the market board or by a merchant matches.");
+                ImGui.TextColored(Theme.Muted, "No item sold on the market board, by a merchant or at an exchange matches.");
             }
 
             var book = plugin.Prices.Book;
@@ -692,6 +767,10 @@ internal sealed partial class MainWindow
                 var note = from is { } price ? $"{item.Category} · from {price.ToString("N0", CultureInfo.InvariantCulture)} gil"
                     : !item.Marketable && plugin.Sources.GilPrice(item.ItemId) is { } gil ? $"{item.Category} · merchant {gil.ToString("N0", CultureInfo.InvariantCulture)} gil"
                     : item.Category;
+                if (plugin.Sources.ReachableCurrencyOffers(item.ItemId).FirstOrDefault() is { } trade)
+                {
+                    note += $" · {trade.Each.ToString("N0", CultureInfo.InvariantCulture)} {trade.Short}";
+                }
                 Widgets.SameLineRight(ImGui.CalcTextSize(note).X + (8 * scale));
                 ImGui.TextColored(Theme.Muted, note);
                 ImGui.SetCursorScreenPos(end);
@@ -705,7 +784,7 @@ internal sealed partial class MainWindow
 
             ImGui.Separator();
             ImGui.PushTextWrapPos(width - (12 * scale));
-            ImGui.TextColored(Theme.Muted, "Items sold on the market board or by a merchant for gil. Merchants only sell normal quality.");
+            ImGui.TextColored(Theme.Muted, "Items sold on the market board, by a merchant for gil, or at an exchange for Poetics and scrips. Merchants and exchanges sell normal quality.");
             ImGui.PopTextWrapPos();
         }
 
@@ -758,7 +837,7 @@ internal sealed partial class MainWindow
                 break;
             }
 
-            if (DrawListRow(item, view.Home, view.Region) is { } gone)
+            if (DrawListRow(list, item, view.Home, view.Region) is { } gone)
             {
                 remove = gone;
             }
@@ -833,7 +912,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>One item's row. Returns the item when its menu removed it.</summary>
-    private WishlistItem? DrawListRow(WishlistItem item, string home, string region)
+    private WishlistItem? DrawListRow(DecorProject list, WishlistItem item, string home, string region)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var market = plugin.Market.Find(item.ItemId);
@@ -859,6 +938,13 @@ internal sealed partial class MainWindow
         {
             ImGui.SameLine();
             Widgets.Pill("crystal bag", Theme.Muted);
+        }
+        else if (item.Quality != ItemQuality.HqOnly && ExchangeOffer(item) is { } offer)
+        {
+            // Tomestones and scrips (step 3): only an exchange sells it, or it can be paid for that way too.
+            ImGui.SameLine();
+            var gilToo = market is not { Marketable: false } || plugin.Sources.GilPrice(item.ItemId) is not null;
+            Widgets.Pill(gilToo ? $"{TinyCurrency(offer)} too" : "exchange only", CurrencyBlue);
         }
         else if (market is { Marketable: false })
         {
@@ -925,9 +1011,25 @@ internal sealed partial class MainWindow
         ImGui.TableSetColumnIndex(5);
         ImGui.SetCursorPosY(rowTop + (4 * scale));
         ImGui.AlignTextToFramePadding();
+        var exchange = left > 0 ? ExchangePart(item) : null;
         if (left == 0)
         {
             Widgets.Pill("Done", Theme.Good);
+        }
+        else if (exchange is { } paid)
+        {
+            ImGui.TextColored(CurrencyBlue, $"{N((int)Math.Min(int.MaxValue, paid.Offer.Each))} {paid.Offer.Short}");
+            if (plugin.Sources.CurrencyVendors(paid.Offer.ShopId).FirstOrDefault().Vendor is { Place.Length: > 0 } at)
+            {
+                ImGui.SameLine(0, 5 * scale);
+                ImGui.TextColored(Theme.Text, $"· {at.Place}");
+            }
+
+            if (PaysWithCurrency(list, item))
+            {
+                ImGui.SameLine(0, 5 * scale);
+                ImGui.TextColored(Theme.Muted, "(you chose)");
+            }
         }
         else if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world)
         {
@@ -948,7 +1050,14 @@ internal sealed partial class MainWindow
         ImGui.SetCursorPosY(rowTop + (4 * scale));
         ImGui.AlignTextToFramePadding();
         var cost = plugin.Plans.CostToFinish(item);
-        RightAligned(left == 0 ? "0" : cost is { } c ? c.ToString("N0", CultureInfo.InvariantCulture) : "–", left == 0 || cost is null ? Theme.Muted : Theme.Text);
+        if (exchange is { } spend && cost is null or 0)
+        {
+            RightAligned($"{spend.Cost.ToString("N0", CultureInfo.InvariantCulture)} {TinyCurrency(spend.Offer)}", CurrencyBlue);
+        }
+        else
+        {
+            RightAligned(left == 0 ? "0" : cost is { } c ? c.ToString("N0", CultureInfo.InvariantCulture) : "–", left == 0 || cost is null ? Theme.Muted : Theme.Text);
+        }
 
         // Menu.
         ImGui.TableSetColumnIndex(7);
@@ -1062,6 +1171,45 @@ internal sealed partial class MainWindow
         if (market is not { Marketable: false })
         {
             Row("Stacks for sale", listings.Count == 0 ? "no listings yet" : $"{listings.Min(l => l.Quantity)} to {listings.Max(l => l.Quantity)}");
+        }
+
+        if (quality != ItemQuality.HqOnly && ExchangeOffer(item) is { } exchange)
+        {
+            // Pay with (step 3): gil by default; the currency when the player picks it. Exchange-only items always
+            // use the currency, so there's nothing to choose.
+            var gilSource = market is not { Marketable: false } || plugin.Sources.GilPrice(item.ItemId) is not null;
+            if (gilSource)
+            {
+                var x = ImGui.GetCursorPosX();
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Text, "Pay with");
+                ImGui.SameLine();
+                var chosen = PaysWithCurrency(list, item);
+                var label = chosen ? exchange.Short : "Cheapest gil";
+                var comboWidth = ImGui.CalcTextSize("Purple Gatherers' Scrips").X + (30 * scale);
+                ImGui.SetCursorPosX(Math.Max(ImGui.GetCursorPosX(), x + rowWidth - comboWidth));
+                ImGui.SetNextItemWidth(comboWidth);
+                using var combo = ImRaii.Combo($"##pay-with-{item.Id}", label);
+                if (combo)
+                {
+                    if (ImGui.Selectable("Cheapest gil", !chosen) && chosen)
+                    {
+                        SetPayWith(list, item, false);
+                    }
+
+                    var held = ShoppingWindow.CurrencyHeld(exchange.Currency);
+                    ImGui.PushStyleColor(ImGuiCol.Text, CurrencyBlue);
+                    if (ImGui.Selectable($"{exchange.Short}{(held is { } h ? $" · you have {h.ToString("N0", CultureInfo.InvariantCulture)}" : string.Empty)}", chosen) && !chosen)
+                    {
+                        SetPayWith(list, item, true);
+                    }
+
+                    ImGui.PopStyleColor();
+                }
+            }
+
+            var at = plugin.Sources.CurrencyVendors(exchange.ShopId).FirstOrDefault().Vendor;
+            Row(at is null ? "Exchange" : at.Label, $"{exchange.Each.ToString("N0", CultureInfo.InvariantCulture)} {exchange.Short} each", CurrencyBlue);
         }
 
         if (plugin.Sources.GilPrice(item.ItemId) is { } merchantPrice)
