@@ -784,6 +784,11 @@ public sealed class Plugin : IDisposable
         {
             PriceCheck();
         }
+        else if (arg.Equals("pricedrops", StringComparison.OrdinalIgnoreCase))
+        {
+            // Checks wishlist prices for drops now instead of waiting up to 3 hours (for testing in game).
+            ChatGui.Print(priceDrops.CheckNow() ? "Checking your wishlist prices for drops now." : "Price drop alerts are off, or a check is already running.", "EstateKeeper");
+        }
         else if (arg.Equals("routecheck", StringComparison.OrdinalIgnoreCase))
         {
             RouteCheck();

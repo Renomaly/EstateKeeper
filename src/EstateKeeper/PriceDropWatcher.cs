@@ -25,6 +25,7 @@ internal sealed class PriceDropWatcher
     private readonly List<PriceDropAlert> held = [];
     private DateTimeOffset? loggedInAt;
     private DateTimeOffset nextTry = DateTimeOffset.MinValue;
+    private bool manual;
 
     public PriceDropWatcher(Plugin plugin) => this.plugin = plugin;
 
@@ -45,6 +46,22 @@ internal sealed class PriceDropWatcher
         return last is { } at
             ? $"price drop alerts: last check {AlertToasts.Ago(DateTimeOffset.UtcNow - at)}, {tagged} items cheaper now, looking {ScopeName(config.PriceDropScope)} for {config.PriceDropPercent}% or more"
             : "price drop alerts: not checked yet";
+    }
+
+    /// <summary>"/estate pricedrops": runs a check at the next frame instead of waiting for the 3-hour timer.</summary>
+    /// <returns>False when alerts are off or a check is running.</returns>
+    public bool CheckNow()
+    {
+        if (Busy || !plugin.Configuration.PriceDropAlerts)
+        {
+            return false;
+        }
+
+        plugin.Store.Data.LastPriceDropCheck = null;
+        manual = true;
+        nextTry = DateTimeOffset.MinValue;
+        loggedInAt = DateTimeOffset.MinValue;
+        return true;
     }
 
     /// <summary>The character logged out: the next login looks again if 3 hours have passed.</summary>
@@ -91,6 +108,7 @@ internal sealed class PriceDropWatcher
         var lines = Lines();
         if (world.Length == 0 || lines.Count == 0)
         {
+            Report(manual ? "No items still needed sell on the market board, so there was nothing to check." : null);
             plugin.Store.Data.LastPriceDropCheck = now;
             nextTry = now + PriceDrops.Interval;
             return;
@@ -165,6 +183,7 @@ internal sealed class PriceDropWatcher
         if (prices.Count == 0 && error is not null)
         {
             Plugin.Log.Information($"[prices] price drop check skipped: {error}");
+            Report(manual ? $"Price drop check: {error}. Try again later." : null);
             nextTry = now + RetryAfterError;
             return;
         }
@@ -182,6 +201,7 @@ internal sealed class PriceDropWatcher
         nextTry = now + PriceDrops.Interval;
         plugin.Store.Save();
         Plugin.Log.Information($"[prices] price drop check: {prices.Count} items priced, {found.Count} to tell");
+        Report(manual ? $"Price drop check: {prices.Count} items priced {ScopeName(scope)}, {(found.Count == 1 ? "1 drop" : $"{found.Count} drops")} to tell you about." : null);
         if (found.Count == 0)
         {
             return;
@@ -194,6 +214,15 @@ internal sealed class PriceDropWatcher
         }
 
         Present(found, show);
+    }
+
+    private void Report(string? line)
+    {
+        manual = false;
+        if (line is not null)
+        {
+            Plugin.ChatGui.Print(line, "EstateKeeper");
+        }
     }
 
     private void Present(IReadOnlyList<PriceDropAlert> found, Action<AlertToast> show)
