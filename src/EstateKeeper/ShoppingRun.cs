@@ -4,11 +4,6 @@ using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Shopping;
 using FFXIVClientStructs.FFXIV.Client.Game;
-using FFXIVClientStructs.FFXIV.Client.Game.Control;
-using System.Runtime.CompilerServices;
-using FFXIVClientStructs.FFXIV.Client.UI;
-using FFXIVClientStructs.FFXIV.Client.UI.Info;
-using FFXIVClientStructs.FFXIV.Component.GUI;
 
 namespace EstateKeeper;
 
@@ -19,7 +14,7 @@ namespace EstateKeeper;
 /// on the list, confirming the game's purchase prompt. It stops on combat, a duty, low gil, a full inventory or
 /// anything it doesn't recognise, and says why in chat. Every step logs to /xllog with [shopping].
 /// </summary>
-internal sealed unsafe partial class ShoppingRun
+internal sealed partial class ShoppingRun
 {
     private const string Tag = "[shopping]";
     private const float InteractRange = 3.5f;
@@ -1048,23 +1043,6 @@ internal sealed unsafe partial class ShoppingRun
         || game.TravelBusy;
 
     internal static string Clean(string text) => new string(text.Where(c => !char.IsControl(c) && c != '￼').ToArray()).Trim();
-
-    internal static string? Text(AtkValue value) =>
-        value.Type is AtkValueType.String or AtkValueType.ManagedString or AtkValueType.ConstString ? Plain(value) : null;
-
-    /// <summary>
-    /// Reads a string value as plain text. Shop and menu strings carry SeString payloads (item links, colours) that
-    /// showed as "H%I&amp;Riviera ChairIH" when read as raw bytes (Renomaly's shop check, 2026-12-14).
-    /// </summary>
-    internal static string Plain(AtkValue value)
-    {
-        if (value.String.Value == null)
-        {
-            return string.Empty;
-        }
-
-        return Clean(Dalamud.Memory.MemoryHelper.ReadSeStringNullTerminated((nint)value.String.Value).TextValue);
-    }
 
     private long Elapsed => game.Now - stepStarted;
 

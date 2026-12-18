@@ -2,10 +2,6 @@ using System.Numerics;
 using Dalamud.Game.ClientState.Objects.Enums;
 using EstateKeeper.Core.Decorating;
 using FFXIVClientStructs.FFXIV.Client.Game;
-using FFXIVClientStructs.FFXIV.Client.Game.Control;
-using FFXIVClientStructs.FFXIV.Client.UI;
-using FFXIVClientStructs.FFXIV.Component.GUI;
-
 using EstateKeeper.Shopping;
 
 namespace EstateKeeper;
@@ -16,7 +12,7 @@ namespace EstateKeeper;
 /// hands the pieces THIS RUN bought to retainers at a summoning bell, then carries on where it was. Nothing the
 /// player already had is moved. Logs never name a retainer.
 /// </summary>
-internal sealed unsafe partial class ShoppingRun
+internal sealed partial class ShoppingRun
 {
     private const int RetainerSlots = 175;
     private static readonly InventoryType[] Bags = [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
@@ -677,45 +673,6 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         return true;
-    }
-
-    /// <summary>
-    /// The logged-in character's retainers for Settings: from the game once a summoning bell has been rung this
-    /// session, otherwise the ones whose inventory EstateKeeper has seen.
-    /// </summary>
-    internal static List<(ulong Id, string Name)> KnownRetainers(Plugin plugin)
-    {
-        var known = new List<(ulong Id, string Name)>();
-        var manager = RetainerManager.Instance();
-        if (manager != null && manager->IsReady)
-        {
-            var count = manager->GetRetainerCount();
-            for (uint i = 0; i < count; i++)
-            {
-                var retainer = manager->GetRetainerBySortedIndex(i);
-                if (retainer != null && retainer->RetainerId != 0)
-                {
-                    known.Add((retainer->RetainerId, retainer->NameString));
-                }
-            }
-        }
-
-        if (known.Count > 0 || !Plugin.PlayerState.IsLoaded)
-        {
-            return known;
-        }
-
-        var me = Plugin.PlayerState.ContentId;
-        foreach (var stock in plugin.Store.Data.Furnishings)
-        {
-            if (stock.Place == Core.Decorating.StockPlace.Retainer && stock.CharacterId == me
-                && stock.Key.StartsWith("retainer:", StringComparison.Ordinal) && ulong.TryParse(stock.Key.AsSpan(9), out var id))
-            {
-                known.Add((id, stock.Label));
-            }
-        }
-
-        return known;
     }
 
     /// <summary>A bag slot holding something this run bought, never more of it than the run bought.</summary>

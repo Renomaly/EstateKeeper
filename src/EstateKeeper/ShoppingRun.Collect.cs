@@ -1,6 +1,5 @@
 using EstateKeeper.Core.Decorating;
 using FFXIVClientStructs.FFXIV.Client.Game;
-
 using EstateKeeper.Shopping;
 
 namespace EstateKeeper;
@@ -11,7 +10,7 @@ namespace EstateKeeper;
 /// 2026-12-15). It uses the drop-off's trip home, bell and retainer steps, moving the other way: only the planned
 /// items, from the retainers that were seen holding them, into the bags. Logs never name a retainer.
 /// </summary>
-internal sealed unsafe partial class ShoppingRun
+internal sealed partial class ShoppingRun
 {
     /// <summary>One line of what a run collected.</summary>
     /// <param name="ItemId">The item.</param>

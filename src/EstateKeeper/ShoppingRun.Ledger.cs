@@ -1,6 +1,5 @@
 using EstateKeeper.Core.Decorating;
 using FFXIVClientStructs.FFXIV.Client.Game;
-
 using EstateKeeper.Shopping;
 
 namespace EstateKeeper;
@@ -10,7 +9,7 @@ namespace EstateKeeper;
 /// every purchase is written down and saved before it's sent, only a planned one can be sent, a purchase counts as
 /// bought only when the pieces arrived and the gil left, and the run spends nothing while one is uncertain.
 /// </summary>
-internal sealed unsafe partial class ShoppingRun
+internal sealed partial class ShoppingRun
 {
     /// <summary>What the planner knows about a run when it starts, for the saved record (plan Phase 6).</summary>
     /// <param name="ProjectId">The project; null for the unsorted wishlist.</param>
