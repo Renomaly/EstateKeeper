@@ -15,7 +15,8 @@ namespace EstateKeeper;
 internal sealed class PriceService : IDisposable
 {
     // Enough listings that another world's cheapest usually shows up even when one world floods the top.
-    private const int RegionListings = 60;
+    /// <summary>How many listings per item a region lookup asks for.</summary>
+    internal const int RegionListings = 60;
     private const int RegionBatch = 50;
     private static readonly TimeSpan MinGap = TimeSpan.FromMilliseconds(250);
 

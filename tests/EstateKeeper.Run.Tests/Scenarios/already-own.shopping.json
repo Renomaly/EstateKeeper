@@ -1,0 +1,25 @@
+{
+  "name": "already-own",
+  "description": "The simulated bags already hold one piece; the planner counts it (and nothing from the real character) and the run buys only what is missing.",
+  "owned": {
+    "2997": 1
+  },
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 1,
+          "unitPrice": 99,
+          "hq": false
+        },
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 100,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

@@ -166,7 +166,11 @@ internal sealed partial class ShoppingRun
     public string? Status { get; private set; }
 
     /// <summary>Gets a value indicating whether vnavmesh, which walks to the merchant, is loaded.</summary>
+#if QA_BUILD
+    public static bool CanWalk => Qa.ShoppingSimulation.Game.CanWalk; // The QA build's planner asks the simulation, never vnavmesh.
+#else
     public static bool CanWalk => NavmeshWalker.IsAvailable;
+#endif
 
     /// <summary>
     /// Gets how hard EstateKeeper finds it to reach a merchant: 0 here already, 1 a housing district, 2 a zone
@@ -249,7 +253,11 @@ internal sealed partial class ShoppingRun
     public DateTimeOffset? ReportAt { get; private set; }
 
     /// <summary>Gets a value indicating whether Lifestream, which changes world, is loaded.</summary>
+#if QA_BUILD
+    public static bool CanChangeWorld => Qa.ShoppingSimulation.Game.CanChangeWorld; // The QA build's planner asks the simulation, never Lifestream.
+#else
     public static bool CanChangeWorld => LifestreamTravel.IsAvailable;
+#endif
 
     /// <summary>
     /// Plans the run for a project's items: merchants for what they sell, then the market board on the world where

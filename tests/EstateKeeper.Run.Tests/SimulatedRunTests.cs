@@ -318,6 +318,81 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void A_scenario_starts_with_only_its_own_bags()
+    {
+        var trial = new Trial();
+        trial.Sim.Load(Scenario("already-own"));
+        Assert.Equal(1, trial.Sim.Held(Camise));
+        Assert.Equal(new Dictionary<uint, int> { [Camise] = 1 }, trial.Sim.HeldItems());
+
+        trial.Sim.Load(Scenario("success"));
+        Assert.Empty(trial.Sim.HeldItems());
+    }
+
+    [Fact]
+    public void While_a_scenario_is_loaded_the_store_remembers_only_the_simulated_bags_and_gets_the_real_ones_back_after()
+    {
+        var real = new FurnishingStock { Key = "bags:1", Place = StockPlace.Bags, CharacterId = 1, Items = new() { [Camise] = 1 } };
+        var retainer = new FurnishingStock { Key = "retainer:9", Place = StockPlace.Retainer, CharacterId = 1, Items = new() { [Camise] = 5 } };
+        var stocks = new List<FurnishingStock> { real, retainer };
+        ShoppingSimulation.ReadFolder(Path.Combine(AppContext.BaseDirectory, "Scenarios"));
+        try
+        {
+            ShoppingSimulation.Use("success", running: false);
+            ShoppingSimulation.IsolateStocks(stocks, 1);
+            var only = Assert.Single(stocks);
+            Assert.Equal(ShoppingSimulation.StockKey, only.Key);
+            Assert.Equal(0, FurnishingInventory.Totals(stocks).GetValueOrDefault(Camise));
+
+            // Switching scenario keeps the real stocks set aside and shows the new scenario's bags.
+            ShoppingSimulation.Use("already-own", running: false);
+            ShoppingSimulation.IsolateStocks(stocks, 1);
+            Assert.Equal(1, FurnishingInventory.Totals(stocks)[Camise]);
+            Assert.Single(stocks);
+        }
+        finally
+        {
+            ShoppingSimulation.Use("off", running: false);
+            ShoppingSimulation.IsolateStocks(stocks, 1);
+        }
+
+        Assert.Equal([real, retainer], stocks);
+        Assert.Equal(6, FurnishingInventory.Totals(stocks)[Camise]);
+    }
+
+    [Fact]
+    public void A_loaded_scenario_answers_the_planners_price_lookup_and_travel_question_then_puts_them_back()
+    {
+        var url = "https://universalis.app/api/v2/" + UniversalisMarket.ListingsPath("North-America", [Camise], PriceService.RegionListings);
+        var fixture = new EstateKeeper.QA.SimulatedResponse(200, "{\"itemID\":2997,\"listings\":[]}");
+        EstateKeeper.QA.SimulatedNetwork.Handler.Script("GET", url, fixture);
+        ShoppingSimulation.ReadFolder(Path.Combine(AppContext.BaseDirectory, "Scenarios"));
+        try
+        {
+            Assert.False(ShoppingRun.CanChangeWorld);
+            ShoppingSimulation.Use("travel-same-dc", running: false);
+            Assert.True(ShoppingRun.CanChangeWorld);
+            Assert.True(ShoppingRun.CanWalk);
+            var answer = EstateKeeper.QA.SimulatedNetwork.Handler.Scripted("GET", url);
+            Assert.NotNull(answer);
+            var market = UniversalisMarket.ParseListings(answer.Body, "North-America", DateTimeOffset.UtcNow, _ => null)[Camise];
+            var listing = Assert.Single(market.Listings);
+            Assert.Equal("Midgardsormr", listing.World);
+            Assert.Equal(3, listing.Quantity);
+            Assert.Equal(99, listing.Unit);
+        }
+        finally
+        {
+            ShoppingSimulation.Use("off", running: false);
+        }
+
+        Assert.Same(fixture, EstateKeeper.QA.SimulatedNetwork.Handler.Scripted("GET", url));
+        Assert.False(ShoppingRun.CanChangeWorld);
+        Assert.False(ShoppingRun.CanWalk);
+        EstateKeeper.QA.SimulatedNetwork.Handler.Unscript("GET", url);
+    }
+
+    [Fact]
     public void With_no_scenario_loaded_the_qa_run_is_off_and_touches_nothing()
     {
         Assert.Null(ShoppingSimulation.Game.Scenario);
@@ -344,6 +419,9 @@ public sealed class SimulatedRunTests
         [],
         [],
         MarketListing.TaxOn(300) + 300);
+
+    private static ShoppingScenario Scenario(string name) =>
+        ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", name + ShoppingScenario.FileSuffix)));
 
     private static Trial Begin(string scenario, string world = "Adamantoise")
     {

@@ -29,6 +29,9 @@ internal sealed class ShoppingScenario
     /// <summary>Gets or sets what the scenario checks, for the report.</summary>
     public string Description { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the Universalis region the planner asks for prices, which the scenario's listings answer.</summary>
+    public string Region { get; set; } = "North-America";
+
     /// <summary>Gets or sets the character's home world.</summary>
     public string HomeWorld { get; set; } = "Adamantoise";
 
@@ -46,6 +49,12 @@ internal sealed class ShoppingScenario
 
     /// <summary>Gets or sets the free bag slots.</summary>
     public uint FreeBagSlots { get; set; } = 100;
+
+    /// <summary>
+    /// Gets or sets what the character's bags hold when the scenario loads, by item id. While a scenario is loaded the
+    /// QA build's planner counts only these (and what the simulated run buys), never the real character's inventory.
+    /// </summary>
+    public Dictionary<uint, int> Owned { get; set; } = [];
 
     /// <summary>Gets or sets whether world travel is available (Lifestream loaded).</summary>
     public bool CanChangeWorld { get; set; } = true;
