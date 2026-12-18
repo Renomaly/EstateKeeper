@@ -527,6 +527,11 @@ internal sealed class ShoppingPlanner
             {
                 comparison = null;
                 plannedFor = signature;
+
+                // Forget the plan last started: if the same needs come back (the list was done, then isn't), their
+                // signature must start a new plan. Otherwise it matches planningFor, no plan starts, and the planner
+                // shows "working out the route" until a price or preference changes.
+                planningFor = string.Empty;
             }
             else if (planningFor != signature)
             {
