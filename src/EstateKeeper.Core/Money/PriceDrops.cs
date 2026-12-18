@@ -191,6 +191,69 @@ public static class PriceDrops
         return alerts.OrderByDescending(a => a.Saving).ThenByDescending(a => a.PercentOff).ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>
+    /// The lines whose summary price would alert, before the live listings confirm it (Renomaly's live check of
+    /// 2026-12-18 found Universalis' cached summary hours behind the market). Changes nothing.
+    /// </summary>
+    /// <returns>The item ids worth confirming.</returns>
+    public static IReadOnlyCollection<uint> Candidates(
+        IEnumerable<(WishlistItem Line, int Missing)> lines,
+        IReadOnlyDictionary<uint, AggregatedPrice> prices,
+        PriceDropScope scope,
+        int percent,
+        Func<WishlistItem, ItemQuality> quality)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(prices);
+        ArgumentNullException.ThrowIfNull(quality);
+        percent = Math.Clamp(percent, 1, 90);
+        var ids = new HashSet<uint>();
+        foreach (var (line, missing) in lines)
+        {
+            if (missing > 0 && line.ItemId != 0 && prices.TryGetValue(line.ItemId, out var price) && Cheapest(price, scope, quality(line)) is { } best
+                && ((line.EstimatedPrice > 0 && best.Price <= Below(line.EstimatedPrice, percent))
+                    || (line.PriceAlertTarget is > 0 && MarketRun.WithTax(best.Price) <= line.PriceAlertTarget.Value)))
+            {
+                ids.Add(line.ItemId);
+            }
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// Turns live listings fetched for the chosen scope into a summary that <see cref="Check"/> reads: the cheapest
+    /// normal- and high-quality listing whose world's data may still be used (the same freshness rules as the
+    /// Shopping Planner), at every level, since the listings were asked for that scope.
+    /// </summary>
+    /// <param name="market">The listings.</param>
+    /// <param name="worldId">Maps a world name to its id.</param>
+    /// <param name="rules">The freshness rules.</param>
+    /// <param name="now">The time now.</param>
+    /// <returns>The summary.</returns>
+    public static AggregatedPrice FromListings(ItemMarket market, Func<string, uint?> worldId, FreshnessRules rules, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(market);
+        ArgumentNullException.ThrowIfNull(worldId);
+        ArgumentNullException.ThrowIfNull(rules);
+        var usable = market.Listings
+            .Where(l => l.Unit > 0 && FreshnessRules.Actionable(rules.Of(market.UploadOf(l.World), now)))
+            .ToList();
+        AggregatedEntry? Min(bool hq) => usable.Where(l => l.Hq == hq).OrderBy(l => l.Unit).Select(l => new AggregatedEntry(l.Unit, worldId(l.World))).FirstOrDefault();
+        var nq = Min(false);
+        var hq = Min(true);
+        return new AggregatedPrice
+        {
+            ItemId = market.ItemId,
+            MinWorld = nq,
+            MinDataCentre = nq,
+            MinRegion = nq,
+            MinWorldHq = hq,
+            MinDataCentreHq = hq,
+            MinRegionHq = hq,
+        };
+    }
+
     /// <summary>Writes the cheaper price into the list ("Use this price"). The tag goes, since the list now matches.</summary>
     /// <param name="line">The wishlist line.</param>
     /// <param name="now">When.</param>

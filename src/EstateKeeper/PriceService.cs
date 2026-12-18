@@ -122,7 +122,37 @@ internal sealed class PriceService : IDisposable
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
             {
-                error = $"Universalis could not be reached ({ex.GetType().Name})";
+                Plugin.Log.Information($"[prices] summary fetch failed: {ex.GetType().Name}");
+                error = "Universalis could not be reached";
+            }
+        }
+
+        return (found, error);
+    }
+
+    /// <summary>
+    /// Fetches live listings for <paramref name="ids"/> in <paramref name="scope"/> (a world, data centre or Universalis
+    /// region), 50 items a request, so price drop alerts can confirm a drop before telling the player. Nothing is saved.
+    /// </summary>
+    /// <returns>Each item's listings, and an error line when a request failed.</returns>
+    public async Task<(Dictionary<uint, ItemMarket> Markets, string? Error)> FetchListings(string scope, IReadOnlyCollection<uint> ids, Func<uint, string?> worldName)
+    {
+        var found = new Dictionary<uint, ItemMarket>();
+        string? error = null;
+        foreach (var batch in ids.Chunk(RegionBatch))
+        {
+            try
+            {
+                var json = await Get(UniversalisMarket.ListingsPath(scope, batch, RegionListings)).ConfigureAwait(false);
+                foreach (var (id, market) in UniversalisMarket.ParseListings(json, scope, DateTimeOffset.UtcNow, worldName))
+                {
+                    found[id] = market;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                Plugin.Log.Information($"[prices] listings fetch failed: {ex.GetType().Name}");
+                error = "Universalis could not be reached";
             }
         }
 

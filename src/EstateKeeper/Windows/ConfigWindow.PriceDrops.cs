@@ -22,7 +22,7 @@ internal sealed partial class ConfigWindow
         Widgets.Eyebrow("Decorating");
         changed |= CompactSetting(
             "Wishlist price drops",
-            "While you play, EstateKeeper looks up the market prices of the items you still need (Decorate projects, the Unsorted wishlist and shopping lists) every 3 hours, and tells you when one is clearly cheaper than the price in your list. It asks Universalis once for up to 100 items. Nothing is bought, and your list only changes when you pick Use this price.",
+            "Every 3 hours while you play, EstateKeeper checks the market prices of the items you still need and tells you when one is clearly cheaper than the price in your list. Nothing is bought.",
             Config.PriceDropAlerts,
             v => Config.PriceDropAlerts = v,
             note: "checks every 3 h while you play");

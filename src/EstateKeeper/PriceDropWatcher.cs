@@ -128,7 +128,53 @@ internal sealed class PriceDropWatcher
             }
             catch (Exception ex)
             {
-                error = ex.GetType().Name;
+                Plugin.Log.Information($"[prices] summary fetch failed: {ex.GetType().Name}");
+                error = "Universalis could not be reached";
+            }
+
+            // Universalis' cached summary can be hours behind (Renomaly's live check, 2026-12-18): confirm each
+            // possible drop against live listings in the same scope before saying anything.
+            var candidates = await Plugin.Framework.RunOnFrameworkThread(() =>
+                PriceDrops.Candidates(Lines(), prices, scope, percent, Quality)).ConfigureAwait(false);
+            var place = scope switch
+            {
+                PriceDropScope.HomeWorld => world,
+                PriceDropScope.DataCentre => plugin.Worlds.DataCenterOf(world),
+                _ => plugin.Worlds.RegionOf(world) ?? string.Empty,
+            };
+            if (candidates.Count > 0 && place.Length > 0)
+            {
+                Dictionary<uint, ItemMarket> markets = [];
+                string? listingsError = null;
+                try
+                {
+                    (markets, listingsError) = await plugin.Prices.FetchListings(place, candidates, id => plugin.Worlds.NameOf(id)).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.Information($"[prices] listings fetch failed: {ex.GetType().Name}");
+                    listingsError = "Universalis could not be reached";
+                }
+
+                var rules = plugin.Prices.Rules;
+                var now = DateTimeOffset.UtcNow;
+                foreach (var id in candidates)
+                {
+                    if (markets.TryGetValue(id, out var market))
+                    {
+                        prices[id] = PriceDrops.FromListings(market, name => plugin.Worlds.IdOf(name), rules, now);
+                    }
+                    else if (listingsError is null)
+                    {
+                        // Nothing listed in the scope after all.
+                        prices[id] = new AggregatedPrice { ItemId = id };
+                    }
+                    else
+                    {
+                        // Couldn't confirm: say nothing about it this time.
+                        prices.Remove(id);
+                    }
+                }
             }
 
             await Plugin.Framework.RunOnFrameworkThread(() =>
@@ -177,6 +223,12 @@ internal sealed class PriceDropWatcher
         .Where(p => p.Item2 > 0)
         .ToList();
 
+    /// <summary>The quality a line counts, as its shopping list row shows it (Any when the item has no HQ).</summary>
+    private Core.Shopping.ItemQuality Quality(WishlistItem line) =>
+        plugin.ShoppingQuality(line) is { } quality
+            ? Core.Shopping.ItemQualities.For(quality, plugin.Market.Find(line.ItemId)?.CanBeHq ?? false)
+            : Core.Shopping.ItemQuality.Any;
+
     private void Finish(string world, PriceDropScope scope, int percent, Dictionary<uint, AggregatedPrice> prices, string? error, bool summaryPending, Action<AlertToast> show)
     {
         var now = DateTimeOffset.UtcNow;
@@ -193,7 +245,7 @@ internal sealed class PriceDropWatcher
             prices,
             scope,
             percent,
-            w => plugin.ShoppingQuality(w) ?? Core.Shopping.ItemQuality.Any,
+            Quality,
             id => plugin.Worlds.NameOf(id),
             world,
             now);
@@ -269,7 +321,7 @@ internal sealed class PriceDropWatcher
             [
                 new AlertItemRow(plugin.Furniture.Find(itemId)?.Icon ?? ItemSources.Icon(itemId), $"{N(each)} gil each", a.World ?? "Market board")
                 {
-                    Value = was > each ? $"−{N(was - each)}" : null,
+                    Value = was > each ? $"-{N(was - each)}" : null,
                     Note = was > 0 ? $"was {N(was)} in your list" : null,
                 },
             ],
@@ -292,13 +344,13 @@ internal sealed class PriceDropWatcher
         var body = saving > 0 ? $"About {N(MarketRun.WithTax(saving))} gil less to finish, if you buy them now." : "Prices from Universalis, with tax.";
         var rows = lines.Take(MaxRowsOnCard).Select(l => new AlertItemRow(0, $"{l.Alert.Name} ×{N(l.Alert.Missing)}", ListName(l.Line))
         {
-            Value = l.Alert.PercentOff > 0 ? $"{N(MarketRun.WithTax(l.Alert.Price))} · −{l.Alert.PercentOff}%" : N(MarketRun.WithTax(l.Alert.Price)),
+            Value = l.Alert.PercentOff > 0 ? $"{N(MarketRun.WithTax(l.Alert.Price))} · -{l.Alert.PercentOff}%" : N(MarketRun.WithTax(l.Alert.Price)),
             Note = l.Alert.World,
         }).ToList();
         var more = lines.Count - rows.Count;
         var ids = lines.Select(l => l.Line.Id).ToList();
         var chat = string.Join("; ", lines.Select(l =>
-            $"{l.Alert.Name} {N(MarketRun.WithTax(l.Alert.Price))}{(l.Alert.World is { } w ? $" on {w}" : string.Empty)}{(l.Alert.PercentOff > 0 ? $" (−{l.Alert.PercentOff}%)" : string.Empty)}")) + ".";
+            $"{l.Alert.Name} {N(MarketRun.WithTax(l.Alert.Price))}{(l.Alert.World is { } w ? $" on {w}" : string.Empty)}{(l.Alert.PercentOff > 0 ? $" ({l.Alert.PercentOff}% cheaper)" : string.Empty)}")) + ".";
         return new AlertToast(AlertTone.Opportunity, FontAwesomeIcon.ArrowTrendDown, "Price drop", $"{lines.Count} items you need got cheaper", body, NavTarget.Open(MainTab.Decorate))
         {
             Items = rows,
