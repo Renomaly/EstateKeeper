@@ -159,6 +159,70 @@ public class ShoppingRunRecordTests
         Assert.Equal(2, history.Count);
     }
 
+    private static ShoppingRunRecord Combined(int minutes, params Guid?[] lists) =>
+        new()
+        {
+            ProjectId = lists[0],
+            Started = Now.AddMinutes(minutes),
+            Ended = Now.AddMinutes(minutes + 5),
+            Projects = [.. lists.Select(l => new RunRecordProject { ProjectId = l, Name = l?.ToString() ?? "Unsorted" })],
+        };
+
+    [Fact]
+    public void ACombinedRunIsOneRecordShownForEachOfItsLists()
+    {
+        var project = Guid.NewGuid();
+        var list = Guid.NewGuid();
+        var history = new List<ShoppingRunRecord>();
+        ShoppingHistory.Add(history, Combined(0, project, null, list));
+        Assert.Single(history);
+        Assert.Single(ShoppingHistory.For(history, project));
+        Assert.Single(ShoppingHistory.For(history, null));
+        Assert.Single(ShoppingHistory.For(history, list));
+        Assert.Same(ShoppingHistory.For(history, project)[0], ShoppingHistory.For(history, list)[0]);
+        Assert.Equal([project, null, list], ShoppingHistory.SourcesOf(history[0]));
+    }
+
+    [Fact]
+    public void ACombinedRunStaysWhileItIsRecentForAnyOfItsLists()
+    {
+        var project = Guid.NewGuid();
+        var list = Guid.NewGuid();
+        var history = new List<ShoppingRunRecord>();
+        ShoppingHistory.Add(history, Combined(0, project, list));
+
+        // Twenty newer runs of the project alone push it past the project's limit, but it's still the list's only run.
+        for (var i = 1; i <= ShoppingHistory.PerProject; i++)
+        {
+            ShoppingHistory.Add(history, Run(project, i));
+        }
+
+        Assert.Single(ShoppingHistory.For(history, list));
+        Assert.Equal(ShoppingHistory.PerProject + 1, ShoppingHistory.For(history, project).Count);
+
+        // Once it's past the limit for the list too, it goes.
+        for (var i = 1; i <= ShoppingHistory.PerProject; i++)
+        {
+            ShoppingHistory.Add(history, Run(list, 100 + i));
+        }
+
+        Assert.DoesNotContain(history, r => r.Projects.Count > 0);
+        Assert.Equal(ShoppingHistory.PerProject, ShoppingHistory.For(history, project).Count);
+        Assert.Equal(ShoppingHistory.PerProject, ShoppingHistory.For(history, list).Count);
+    }
+
+    [Fact]
+    public void ACombinedRunStaysWhenItsFirstListIsDeleted()
+    {
+        var gone = Guid.NewGuid();
+        var kept = Guid.NewGuid();
+        var history = new List<ShoppingRunRecord> { Combined(0, gone, kept), Combined(1, gone, Guid.NewGuid()), Combined(2, gone, null) };
+        Assert.Equal(1, ShoppingHistory.Prune(history, [kept]));
+        Assert.Equal(2, history.Count);
+        Assert.Single(ShoppingHistory.For(history, kept));
+        Assert.Single(ShoppingHistory.For(history, null));
+    }
+
     [Fact]
     public void HistorySurvivesSavingAndOlderSavesLoad()
     {

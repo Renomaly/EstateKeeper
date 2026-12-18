@@ -14,15 +14,16 @@ internal sealed class ShoppingPlanner
     private static readonly TimeSpan AutoFetchEvery = TimeSpan.FromMinutes(5);
 
     private readonly Plugin plugin;
-    private View? view;
-    private long viewUntil;
-    private string plannedFor = string.Empty;
-    private string planningFor = string.Empty;
-    private StrategyComparison? comparison;
+
+    // What was worked out, per selection (the open list and the lists picked with it), so the main window and the run
+    // window can show two selections without throwing each other's plans away (restructure, Renomaly 2026-12-18).
+    private readonly SelectionSlots<Slot> slots = new(4);
     private DateTimeOffset lastAutoFetch = DateTimeOffset.MinValue;
-    private (Guid? ProjectId, HashSet<uint> Items)? retry;
+
+    // A retry or continued run belongs to the selection its run served. Opening another list leaves it waiting
+    // instead of dropping it; it applies again when that selection is open.
+    private (string Key, Guid? ProjectId, HashSet<uint> Items)? retry;
     private Dictionary<Guid, List<Guid>> Extras => plugin.Store.Data.ShoppingWith;
-    private string viewLists = string.Empty;
 
     public ShoppingPlanner(Plugin plugin) => this.plugin = plugin;
 
@@ -121,7 +122,7 @@ internal sealed class ShoppingPlanner
         }
 
         plugin.Store.Save();
-
+        Repin(open);
         Invalidate();
     }
 
@@ -147,11 +148,44 @@ internal sealed class ShoppingPlanner
         }
 
         plugin.Store.Save();
+        Repin(open);
         Invalidate();
     }
 
-    /// <summary>Gets a value indicating whether the plan is only for the items a past run missed.</summary>
+    /// <summary>
+    /// Gets a value indicating whether a retry or continued run is waiting, for whichever selection it belongs to. The
+    /// open plan's own flag is <see cref="View.Retrying"/>.
+    /// </summary>
     public bool Retrying => retry is not null;
+
+    /// <summary>Gets the selection the shopping run window's review is for, or null when it follows the open list.</summary>
+    public (string Key, Guid? ProjectId)? Pinned { get; private set; }
+
+    /// <summary>Gets the selection key of a list and the lists picked to shop with it.</summary>
+    /// <param name="open">The list; null for the unsorted wishlist.</param>
+    /// <returns>The key.</returns>
+    public string SelectionOf(Guid? open) => PlanSelection.Key(open, ExtrasOf(open));
+
+    /// <summary>
+    /// Ties the review to a list's selection, so opening another list, project or tab while the review is open doesn't
+    /// swap the run it would start.
+    /// </summary>
+    /// <param name="open">The list; null for the unsorted wishlist.</param>
+    public void Pin(Guid? open) => Pinned = (SelectionOf(open), open);
+
+    /// <summary>Gets whether a plan is the one the review shows.</summary>
+    /// <param name="view">The plan.</param>
+    /// <returns>True when nothing is pinned or the plan is the pinned selection.</returns>
+    public bool ShowsInReview(View view) => Pinned is not { } pin || pin.Key == view.Key;
+
+    // Picking lists for the pinned list's run keeps the review on that list.
+    private void Repin(Guid? open)
+    {
+        if (Pinned is { } pin && pin.ProjectId == open)
+        {
+            Pin(open);
+        }
+    }
 
     /// <summary>
     /// "Retry remaining" on a run's report (plan Phase 6; Renomaly approved estatekeeper/run-report-concept.png,
@@ -169,7 +203,10 @@ internal sealed class ShoppingPlanner
             return;
         }
 
-        retry = (projectId, [.. items.Where(i => i != 0)]);
+        // A plain retry isn't a continued run; Continue sets its own after this.
+        Continuing = null;
+        retry = (SelectionOf(projectId), projectId, [.. items.Where(i => i != 0)]);
+        Pin(projectId);
         Invalidate();
         var me = Plugin.ObjectTable.LocalPlayer;
         var home = me is not null && me.HomeWorld.IsValid ? me.HomeWorld.Value.Name.ToString() : string.Empty;
@@ -188,10 +225,19 @@ internal sealed class ShoppingPlanner
     /// <param name="FirstPrices">The price for one each missing item was first authorised at.</param>
     /// <param name="SpentBefore">What that run and the runs before it spent.</param>
     /// <param name="LastLimit">That run's own limit.</param>
-    internal sealed record Continuation(Guid RunId, DateTimeOffset Ended, long Left, long FirstLimit, IReadOnlyDictionary<uint, long> FirstPrices, long SpentBefore, long LastLimit);
+    internal sealed record Continuation(Guid RunId, DateTimeOffset Ended, long Left, long FirstLimit, IReadOnlyDictionary<uint, long> FirstPrices, long SpentBefore, long LastLimit)
+    {
+        /// <summary>Gets the selection the interrupted run served.</summary>
+        public string Key { get; init; } = string.Empty;
+    }
 
-    /// <summary>Gets the interrupted run the plan continues, or null.</summary>
+    /// <summary>Gets the interrupted run waiting to be continued, for whichever selection it served, or null.</summary>
     internal Continuation? Continuing { get; private set; }
+
+    /// <summary>Gets the interrupted run a plan continues: only the one its own selection served.</summary>
+    /// <param name="view">The plan.</param>
+    /// <returns>The continuation, or null.</returns>
+    internal Continuation? ContinuationFor(View view) => Continuing is { } from && from.Key == view.Key ? from : null;
 
     /// <summary>A piece a continued run leaves out because the player didn't accept today's price for it.</summary>
     /// <param name="ItemId">The item.</param>
@@ -217,7 +263,7 @@ internal sealed class ShoppingPlanner
     private readonly Dictionary<uint, long> acceptedPrices = [];
 
     /// <summary>Gets the pieces of a continued run that cost more today than the ceiling first agreed to.</summary>
-    internal IReadOnlyList<(uint ItemId, long Now, long Ceiling)> OverCeiling(View view) => Continuing is not { } from
+    internal IReadOnlyList<(uint ItemId, long Now, long Ceiling)> OverCeiling(View view) => ContinuationFor(view) is not { } from
         ? []
         : FallbackCeiling.Over(
             view.Run.Market.SelectMany(m => m.Items.Select(i => (i.ItemId, i.Price, true)))
@@ -244,7 +290,7 @@ internal sealed class ShoppingPlanner
     /// <summary>Gets the pieces the continued run leaves out: over their ceiling and not accepted.</summary>
     internal IReadOnlyList<LeftOut> Declined(View view)
     {
-        if (Continuing is not { } from)
+        if (ContinuationFor(view) is not { } from)
         {
             return [];
         }
@@ -284,7 +330,7 @@ internal sealed class ShoppingPlanner
     }
 
     /// <summary>Gets whether the player ticked a limit of its own for the continued run, for the figure it has now.</summary>
-    internal bool LimitAccepted(View view) => Continuing is not null && acceptedLimit == SpendGuard.Limit(EstimateOf(view), Math.Max(0, view.Preferences.TolerancePercent));
+    internal bool LimitAccepted(View view) => ContinuationFor(view) is not null && acceptedLimit == SpendGuard.Limit(EstimateOf(view), Math.Max(0, view.Preferences.TolerancePercent));
 
     /// <summary>Ticks or unticks the continued run's higher limit. Price ceilings are untouched.</summary>
     internal void AcceptLimit(View view, bool accepted) => acceptedLimit = accepted ? SpendGuard.Limit(EstimateOf(view), Math.Max(0, view.Preferences.TolerancePercent)) : -1;
@@ -292,7 +338,7 @@ internal sealed class ShoppingPlanner
     /// <summary>Gets what the run started from this review takes over from the interrupted one; null for a run of its own.</summary>
     internal Carry? CarryFor(View view)
     {
-        if (Continuing is not { } from)
+        if (ContinuationFor(view) is not { } from)
         {
             return null;
         }
@@ -333,7 +379,10 @@ internal sealed class ShoppingPlanner
             record.FirstLimit,
             record.Lines.Where(l => l.ItemId != 0 && l.Bought == 0 && l.Planned > 0).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Max(l => l.Planned)),
             record.SpentInAll,
-            record.Limit);
+            record.Limit)
+        {
+            Key = retry?.Key ?? SelectionOf(record.ProjectId),
+        };
     }
 
     /// <summary>Notes on the interrupted run that its continuation started, so its unspent limit is handed on once.</summary>
@@ -346,9 +395,10 @@ internal sealed class ShoppingPlanner
         }
     }
 
-    /// <summary>Goes back to planning the whole list.</summary>
+    /// <summary>Goes back to planning the whole list, and lets the review follow the open list again.</summary>
     public void ClearRetry()
     {
+        Pinned = null;
         Continuing = null;
         if (retry is not null)
         {
@@ -360,7 +410,11 @@ internal sealed class ShoppingPlanner
     /// <summary>Drops what was worked out, after a preference or a tick changes.</summary>
     public void Invalidate()
     {
-        viewUntil = 0;
+        foreach (var slot in slots.All)
+        {
+            slot.Until = 0;
+        }
+
         plugin.Plans.Invalidate();
     }
 
@@ -369,24 +423,20 @@ internal sealed class ShoppingPlanner
     {
         var now = Environment.TickCount64;
         var listsKey = others is { Count: > 0 } ? string.Join('|', others.Select(o => o.Project?.Id ?? Guid.Empty)) : string.Empty;
-        if (view is not null && view.ProjectId == project?.Id && listsKey == viewLists && now < viewUntil)
+        var selection = SelectionOf(project?.Id);
+        var slot = slots.Get(selection, () => new Slot());
+        if (slot.View is not null && listsKey == slot.ListsKey && now < slot.Until)
         {
-            return view;
+            return slot.View;
         }
 
-        viewLists = listsKey;
-
-        viewUntil = now + 2_000;
+        slot.ListsKey = listsKey;
+        slot.Until = now + 2_000;
         var prefs = For(project);
         var skipped = OverridesOf(project)?.SkippedItems.ToHashSet() ?? [];
-        if (retry is { } other && other.ProjectId != project?.Id)
-        {
-            // Another list was opened: the retry was for the one before.
-            retry = null;
-            Continuing = null;
-        }
 
-        var only = retry?.Items;
+        // A retry for another selection waits for it (it used to be dropped as soon as another list was opened).
+        var only = retry is { } waiting && waiting.Key == selection ? waiting.Items : null;
         var included = items.Where(i => i.ItemId != 0 && !skipped.Contains(i.ItemId) && (only is null || only.Contains(i.ItemId))).ToList();
 
         // The other lists picked for this run join the plan; each keeps its own left-out items.
@@ -521,25 +571,25 @@ internal sealed class ShoppingPlanner
         };
 
         var signature = Signature(project?.Id, prefs, current, home, needs) + listsKey + '|' + string.Join(',', Avoided(prefs).Order(StringComparer.OrdinalIgnoreCase));
-        if (signature != plannedFor)
+        if (signature != slot.PlannedFor)
         {
             if (needs.Count == 0)
             {
-                comparison = null;
-                plannedFor = signature;
+                slot.Comparison = null;
+                slot.PlannedFor = signature;
 
                 // Forget the plan last started: if the same needs come back (the list was done, then isn't), their
                 // signature must start a new plan. Otherwise it matches planningFor, no plan starts, and the planner
                 // shows "working out the route" until a price or preference changes.
-                planningFor = string.Empty;
+                slot.PlanningFor = string.Empty;
             }
-            else if (planningFor != signature)
+            else if (slot.PlanningFor != signature)
             {
-                planningFor = signature;
+                slot.PlanningFor = signature;
                 _ = Task.Run(() => StrategyComparison.Compare(needs, options)).ContinueWith(
                     done => Plugin.Framework.RunOnFrameworkThread(() =>
                     {
-                        if (planningFor != signature)
+                        if (slot.PlanningFor != signature)
                         {
                             return;
                         }
@@ -547,21 +597,22 @@ internal sealed class ShoppingPlanner
                         if (done.IsFaulted)
                         {
                             Plugin.Log.Warning(done.Exception, "[planner] planning failed");
-                            comparison = null;
+                            slot.Comparison = null;
                         }
                         else
                         {
-                            comparison = done.Result;
+                            slot.Comparison = done.Result;
                         }
 
-                        plannedFor = signature;
-                        viewUntil = 0;
+                        slot.PlannedFor = signature;
+                        slot.Until = 0;
                     }),
                     TaskScheduler.Default);
             }
         }
 
-        var ready = signature == plannedFor;
+        var ready = signature == slot.PlannedFor;
+        var comparison = slot.Comparison;
         var route = ready ? comparison?.Of(prefs.Strategy).Plan : null;
         var runPlan = basePlan;
         if (route is not null)
@@ -590,7 +641,7 @@ internal sealed class ShoppingPlanner
         shares = [.. shares.Where(s => buyable.Contains(s.ItemId))];
         var merchantPieces = shops.Sum(st => st.Items.Sum(i => i.Quantity));
         var marketPieces = runPlan.Market.Sum(m => m.Items.Sum(i => i.Quantity));
-        view = new View(
+        var view = new View(
             project?.Id,
             prefs,
             runPlan,
@@ -612,7 +663,10 @@ internal sealed class ShoppingPlanner
             BuyInstead = buyInstead,
             SkippedOld = skippedOld,
             OldPrices = oldPrices,
+            Key = selection,
+            Retrying = only is not null,
         };
+        slot.View = view;
         return view;
     }
 
@@ -621,7 +675,7 @@ internal sealed class ShoppingPlanner
         qualities.TryGetValue(itemId, out var quality) ? quality : Core.Shopping.ItemQuality.NqOnly;
 
     /// <summary>Gets what the review shows and the run enforces.</summary>
-    public RunAuthorisation Authorise(View view) => new(EstimateOf(view), view.Preferences.TolerancePercent, view.Preferences.KeepGil) { Carried = Continuing?.Left, Raised = LimitAccepted(view) };
+    public RunAuthorisation Authorise(View view) => new(EstimateOf(view), view.Preferences.TolerancePercent, view.Preferences.KeepGil) { Carried = ContinuationFor(view)?.Left, Raised = LimitAccepted(view) };
 
     private HashSet<string>? AllowedWorlds(TravelScope scope, string home, string current, string region)
     {
@@ -728,5 +782,27 @@ internal sealed class ShoppingPlanner
 
         /// <summary>Gets what each list wants of each item, lists in picked order.</summary>
         public IReadOnlyList<RunShare> Shares { get; init; } = [];
+
+        /// <summary>Gets the selection the plan is for (<see cref="PlanSelection.Key"/>).</summary>
+        public string Key { get; init; } = string.Empty;
+
+        /// <summary>Gets a value indicating whether the plan covers only what a past run missed (a retry or continued run).</summary>
+        public bool Retrying { get; init; }
+    }
+
+    // One selection's worked-out plan: the view, how long it's good for, and the strategies planned for it.
+    private sealed class Slot
+    {
+        public View? View { get; set; }
+
+        public long Until { get; set; }
+
+        public string ListsKey { get; set; } = string.Empty;
+
+        public string PlannedFor { get; set; } = string.Empty;
+
+        public string PlanningFor { get; set; } = string.Empty;
+
+        public StrategyComparison? Comparison { get; set; }
     }
 }
