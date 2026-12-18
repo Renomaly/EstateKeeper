@@ -98,12 +98,12 @@ internal sealed partial class ShoppingRun
             OriginalLimit = ledger.OriginalLimit,
             SpentBefore = ledger.SpentBefore,
             LimitRaised = ledger.LimitRaised,
-            Spent = ledger.Entries.Where(e => e.State == PurchaseState.Confirmed).Sum(e => e.Paid),
+            Spent = ledger.Entries.Where(e => e.State == PurchaseState.Confirmed && e.Currency == 0).Sum(e => e.Paid),
             PlannedSavings = context?.Savings,
             SavingsItems = context?.SavingsItems ?? 0,
             StoppedBecause = stopReason,
             Worlds = [.. seenWorlds],
-            ReturnedHome = returnHome && stopReason is null,
+            ReturnedHome = wentHome && stopReason is null,
             HandedToRetainers = HandedToRetainers,
             Needed = haveBefore?.Needed ?? 0,
             HaveBefore = haveBefore?.Have ?? 0,
@@ -122,6 +122,7 @@ internal sealed partial class ShoppingRun
                 Spent = r.Spent,
                 Where = r.Where,
                 Reason = r.Problem,
+                Currency = r.Currency,
             })],
         };
         ShoppingHistory.Add(host.Data.ShoppingHistory, record);
@@ -136,7 +137,7 @@ internal sealed partial class ShoppingRun
     /// Gets the gil this run has spent so far: every purchase the bags and purse confirmed, including those on the
     /// line still being bought. The finished lines alone lag behind until the line ends (live Dev run, 2026-12-18).
     /// </summary>
-    public long SpentThisRun => ledger?.Confirmed ?? results.Sum(r => r.Spent);
+    public long SpentThisRun => ledger?.Confirmed ?? results.Where(r => r.Currency is null).Sum(r => r.Spent);
     private LedgerEntry? pending;
 
     /// <summary>How long after a run ends a purchase written off on a timeout is still watched for.</summary>
@@ -209,7 +210,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (book.LateArrival(id => game.ItemCount(id), game.Gil, DateTimeOffset.UtcNow) is not { } late)
+        if (book.LateArrival(id => game.ItemCount(id), Purse(book.Entries.LastOrDefault()?.Currency ?? 0), DateTimeOffset.UtcNow) is not { } late)
         {
             return;
         }
@@ -242,7 +243,7 @@ internal sealed partial class ShoppingRun
         var at = lines.FindIndex(r => r.Name == late.Name && r.Bought < r.Wanted);
         if (at < 0)
         {
-            lines.Add(new ShoppingResult(late.Name, late.Got, late.Got, late.Paid, late.Where, null));
+            lines.Add(new ShoppingResult(late.Name, late.Got, late.Got, late.Paid, late.Where, null) { Currency = late.CurrencyName });
             return lines;
         }
 
@@ -275,7 +276,7 @@ internal sealed partial class ShoppingRun
         var settled = 0;
         foreach (var entry in book.Uncertain.ToList())
         {
-            if (book.Reconcile(entry, game.ItemCount(entry.ItemId), game.Gil, now))
+            if (book.Reconcile(entry, game.ItemCount(entry.ItemId), Purse(entry.Currency), now))
             {
                 settled++;
             }
@@ -293,10 +294,10 @@ internal sealed partial class ShoppingRun
         // The report of a cut-off run comes from the ledger: what it's known to have bought (Renomaly, 2026-12-14).
         var boughtLines = book.Entries.Where(e => e.State == PurchaseState.Confirmed).ToList();
         var pieces = boughtLines.Sum(e => e.Got);
-        var paid = boughtLines.Sum(e => e.Paid);
+        var paid = boughtLines.Where(e => e.Currency == 0).Sum(e => e.Paid);
         if (cutOff)
         {
-            Report = [.. boughtLines.Select(e => new ShoppingResult(e.Name, e.Got, e.Got, e.Paid, e.Where, null))];
+            Report = [.. boughtLines.Select(e => new ShoppingResult(e.Name, e.Got, e.Got, e.Paid, e.Where, null) { Currency = e.CurrencyName })];
             ReportAt = now;
             ProjectName = book.ProjectName;
             Planned = (pieces, paid);
@@ -395,7 +396,7 @@ internal sealed partial class ShoppingRun
             // The plan as it stood at the start, so an interrupted run knows what is still to buy.
             PlannedLines =
             [
-                .. route.Stops.SelectMany(st => st.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = st.Vendor.Vendor.Name, Price = i.UnitPrice })),
+                .. route.Stops.SelectMany(st => st.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = st.Vendor.Vendor.Name, Price = st.Vendor.Exchange ? 0 : i.UnitPrice })),
                 .. market.SelectMany(m => m.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = m.World, Price = i.FirstPlanned })),
                 .. leftOut.Select(p => new LedgerPlanLine { ItemId = p.ItemId, Name = p.Name, Quantity = p.Quantity, Where = p.Where, Price = p.First, LeftOut = p.Reason }),
             ],
@@ -437,6 +438,15 @@ internal sealed partial class ShoppingRun
             ledger.Drop(planned);
         }
 
+        // A purchase still in flight when the run stops (on a prompt it didn't know, say) is looked at once more:
+        // with nothing arrived and nothing paid it's written off, and the late watch above still counts it if it lands.
+        // Left in flight, the next load asked "Was this item bought?" about a run that had ended cleanly (DalamudQA
+        // live check of PR 25, 2026-12-18).
+        if (pending is { State: PurchaseState.Sent })
+        {
+            Observe(timedOut: true);
+        }
+
         ledger.Closed = true;
         SaveLedger();
         pending = null;
@@ -460,7 +470,7 @@ internal sealed partial class ShoppingRun
     /// Writes a purchase into the ledger and saves it. Returns null when it may be sent to the game, otherwise the
     /// reason it must not be. The caller sends only on null.
     /// </summary>
-    private string? Authorise(uint itemId, string name, string where, bool marketBoard, int quantity, long price)
+    private string? Authorise(uint itemId, string name, string where, bool marketBoard, int quantity, long price, uint currency = 0, string? currencyName = null)
     {
         // The last check before a purchase is sent: a build without automatic shopping never buys.
         if (gate.Refuse(AutomatedAction.Purchase) is { } testingOnly)
@@ -477,13 +487,13 @@ internal sealed partial class ShoppingRun
         // A purchase written off on a timeout may have arrived since (follow-up review, 2026-12-15). Nothing else was
         // sent in between, so the bags and purse still tell. The run stops either way: its counts are behind, and a
         // fresh plan reads the bags.
-        if (ledger.LateArrival(id => game.ItemCount(id), game.Gil, now) is { } late)
+        if (ledger.LateArrival(id => game.ItemCount(id), Purse(ledger.Entries.LastOrDefault()?.Currency ?? 0), now) is { } late)
         {
             Plugin.Log.Information($"{Tag} ledger: item {late.ItemId} x{late.Quantity} looked failed after the wait, now {late.State}");
             SaveLedger();
             if (late.State == PurchaseState.Confirmed)
             {
-                results.Add(new ShoppingResult(late.Name, late.Got, late.Got, late.Paid, late.Where, null));
+                results.Add(new ShoppingResult(late.Name, late.Got, late.Got, late.Paid, late.Where, null) { Currency = late.CurrencyName });
                 NoteBought(late.ItemId, late.Got);
                 return $"an earlier purchase of {late.Name} arrived late, after EstateKeeper had counted it as failed. Start the run again and it will plan only what is still missing";
             }
@@ -494,16 +504,16 @@ internal sealed partial class ShoppingRun
             return "an earlier purchase is still in doubt";
         }
 
-        var entry = ledger.Plan(itemId, name, where, marketBoard, quantity, price, now);
+        var entry = ledger.Plan(itemId, name, where, marketBoard, quantity, price, now, currency, currencyName);
         if (entry is null)
         {
             return $"it would take the run over its limit of {ledger.Limit:N0} gil";
         }
 
-        if (!ledger.Send(entry, game.ItemCount(itemId), game.Gil, now))
+        if (!ledger.Send(entry, game.ItemCount(itemId), Purse(currency), now))
         {
             ledger.Drop(entry);
-            return $"it would leave you under the {ledger.KeepGil:N0} gil you keep";
+            return currency == 0 ? $"it would leave you under the {ledger.KeepGil:N0} gil you keep" : $"you don't have {price:N0} {currencyName}";
         }
 
         if (!SaveLedger())
@@ -518,6 +528,9 @@ internal sealed partial class ShoppingRun
         return null;
     }
 
+    /// <summary>Gets what's on hand to pay with: gil, or the currency an exchange takes (Poetics, scrips).</summary>
+    private long Purse(uint currency) => currency == 0 ? game.Gil : game.CurrencyCount(currency);
+
     /// <summary>Looks at the bags and purse for the purchase in flight, and saves when its state changes.</summary>
     private PurchaseState Observe(bool timedOut)
     {
@@ -526,7 +539,7 @@ internal sealed partial class ShoppingRun
             return PurchaseState.Failed;
         }
         var before = pending.State;
-        var state = ledger.Observe(pending, game.ItemCount(pending.ItemId), game.Gil, timedOut, DateTimeOffset.UtcNow);
+        var state = ledger.Observe(pending, game.ItemCount(pending.ItemId), Purse(pending.Currency), timedOut, DateTimeOffset.UtcNow);
         if (state != before)
         {
             Plugin.Log.Information($"{Tag} ledger: item {pending.ItemId} x{pending.Quantity} for up to {pending.Price:N0} is {state}{(pending.Reason is { } why ? $" ({why})" : string.Empty)}; run total {ledger.Committed:N0} of {ledger.Limit:N0}");

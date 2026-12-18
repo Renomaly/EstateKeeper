@@ -9,6 +9,33 @@ namespace EstateKeeper.Shopping;
 /// </summary>
 internal static unsafe class GameReads
 {
+    /// <summary>
+    /// Gets how much of a currency (Poetics, scrips) the character holds: the game's own count, or what the currency
+    /// container's slots add up to if that's more (general shopping step 3).
+    /// </summary>
+    internal static long CurrencyCount(uint currencyItemId)
+    {
+        var inventory = InventoryManager.Instance();
+        long held = inventory->GetInventoryItemCount(currencyItemId, false); // Currencies have no high quality.
+        var container = inventory->GetInventoryContainer(InventoryType.Currency);
+        if (container != null)
+        {
+            long inCurrency = 0;
+            for (var i = 0; i < container->Size; i++)
+            {
+                var slot = container->GetInventorySlot(i);
+                if (slot != null && slot->ItemId == currencyItemId)
+                {
+                    inCurrency += slot->Quantity;
+                }
+            }
+
+            held = Math.Max(held, inCurrency);
+        }
+
+        return held;
+    }
+
     internal static string? Text(AtkValue value) =>
         value.Type is AtkValueType.String or AtkValueType.ManagedString or AtkValueType.ConstString ? Plain(value) : null;
 

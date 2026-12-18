@@ -67,6 +67,14 @@ internal sealed class SimulatedShopping : IShoppingGame
     // The merchant being talked to and how far through their menus the talk is (-1 the greeting).
     private SimulatedMerchant? talking;
     private int menuAt;
+    private readonly Dictionary<uint, long> currencies = [];
+    private (int Index, int Amount)? exchangeAsked;
+    private int pageCategory = -1;
+    private (SimulatedMerchant Merchant, int Index, int Amount)? equipAsked;
+    private bool equipTicked;
+    private bool equipAccepted;
+    private const string CannotEquip = "You cannot currently equip this item. Proceed with the transaction?";
+    private int pageSubcategory = -1;
     private long loadedAt;
 
     // What's under way, by when it lands.
@@ -246,6 +254,8 @@ internal sealed class SimulatedShopping : IShoppingGame
         purchaseIndex = 0;
         talking = null;
         menuAt = 0;
+        currencies.Clear();
+        exchangeAsked = null;
         loadedAt = Now;
         boards = new(StringComparer.OrdinalIgnoreCase);
         if (scenario is null)
@@ -265,6 +275,11 @@ internal sealed class SimulatedShopping : IShoppingGame
         CurrentTerritory = scenario.StartInLimsa ? Limsa : Elsewhere;
         Standing = scenario.StartInLimsa ? ArrivalPosition : ElsewherePosition;
         GilLeft = scenario.Gil;
+        foreach (var (currency, held) in scenario.Currencies)
+        {
+            currencies[currency] = held;
+        }
+
         FreeSlots = scenario.FreeBagSlots;
         foreach (var (itemId, count) in scenario.Owned)
         {
@@ -563,7 +578,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         {
             Act("close", addon);
             // Closing any of a conversation's windows ends it, as Escape does in game.
-            if (addon is "Shop" or "SelectString" or "SelectIconString" or "Talk")
+            if (addon is "Shop" or "ShopExchangeCurrency" or "InclusionShop" or "SelectString" or "SelectIconString" or "Talk")
             {
                 talking = null;
             }
@@ -577,6 +592,21 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public void FireCallbackInt(string addon, int value)
     {
+        if (addon == "SelectYesno" && open.Remove("SelectYesno") && equipAsked is { } asked)
+        {
+            equipAsked = null;
+            if (value != 0 || !equipTicked)
+            {
+                Act("prompt", value != 0 ? "No" : "Yes refused: Proceed isn't ticked");
+                return;
+            }
+
+            Act("prompt", "Proceed");
+            equipAccepted = true;
+            Exchange(asked.Merchant, asked.Index, asked.Amount);
+            return;
+        }
+
         if (CurrentMenu() is not { } menu || menu.Addon != addon || !open.Contains(addon))
         {
             Act("callback", $"{addon} {value} (nothing open)");
@@ -598,7 +628,21 @@ internal sealed class SimulatedShopping : IShoppingGame
 
     /// <inheritdoc/>
     public IReadOnlyList<string?>? TextValues(string addon) =>
-        addon == "Shop" && open.Contains("Shop") && talking is { } m ? [.. m.Items.Select(ShopName)] : null;
+        addon == "SelectYesno" && open.Contains("SelectYesno") && equipAsked is not null ? [CannotEquip]
+        : addon == "Shop" && open.Contains("Shop") && talking is { } m ? [.. m.Items.Select(ShopName)] : null;
+
+    /// <inheritdoc/>
+    public bool TickYesnoCheckbox()
+    {
+        if (!open.Contains("SelectYesno") || equipAsked is null)
+        {
+            return false;
+        }
+
+        Act("prompt", "tick Proceed");
+        equipTicked = true;
+        return true;
+    }
 
     /// <inheritdoc/>
     public int ShopLineById(uint itemId) =>
@@ -644,6 +688,84 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public void CallRetainer(int sortedIndex) => Act("retainer", "not simulated");
 
+    /// <summary>Gets how much of a currency the character holds now.</summary>
+    /// <param name="currencyItemId">The currency item.</param>
+    /// <returns>The amount.</returns>
+    public long CurrencyCount(uint currencyItemId)
+    {
+        Update();
+        return currencies.GetValueOrDefault(currencyItemId);
+    }
+
+    /// <inheritdoc/>
+    public ExchangeLineInfo? ExchangeLine(uint itemId)
+    {
+        if (talking is not { Currency: not 0 } m || !open.Contains(m.Window) || !OnPage(m))
+        {
+            return null;
+        }
+
+        var at = m.Items.FindIndex(i => i.ItemId == itemId);
+        return at < 0 ? null : new ExchangeLineInfo(at, m.WindowPrices.TryGetValue(itemId, out var shown) ? shown : m.Items[at].Price);
+    }
+
+    /// <inheritdoc/>
+    public void BuyFromExchange(int index, int amount)
+    {
+        Update();
+        if (talking is not { Currency: not 0 } merchant || !open.Contains(merchant.Window) || !OnPage(merchant) || index < 0 || index >= merchant.Items.Count || amount <= 0 || slow is not null)
+        {
+            Act("exchange", $"refused: line {index} x{amount}");
+            return;
+        }
+
+        if (merchant.AmountDialog)
+        {
+            exchangeAsked = (index, amount);
+            var dialog = merchant.Inclusion is null ? "ShopExchangeCurrencyDialog" : "ShopExchangeItemDialog";
+            open.Add(dialog);
+            Act("open", $"{merchant.Name}: {dialog}");
+            return;
+        }
+
+        Exchange(merchant, index, amount);
+    }
+
+    /// <inheritdoc/>
+    public bool ConfirmExchangeDialog()
+    {
+        if (!(open.Remove("ShopExchangeCurrencyDialog") | open.Remove("ShopExchangeItemDialog")) || exchangeAsked is not { } asked || talking is not { } merchant)
+        {
+            return false;
+        }
+
+        exchangeAsked = null;
+        Act("exchange dialog", "Exchange");
+        Exchange(merchant, asked.Index, asked.Amount);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public void ShowExchangePage(int list, int position)
+    {
+        if (talking is not { Inclusion.Length: 2 } || !open.Contains("InclusionShop"))
+        {
+            Act("exchange page", $"refused: {list} {position}");
+            return;
+        }
+
+        Act("exchange page", $"{(list == 12 ? "category" : "subcategory")} {position}");
+        if (list == 12)
+        {
+            pageCategory = position;
+            pageSubcategory = -1;
+        }
+        else if (list == 13)
+        {
+            pageSubcategory = position;
+        }
+    }
+
     /// <inheritdoc/>
     public bool AdvanceTalk()
     {
@@ -670,6 +792,50 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public int? StackSize(uint itemId) => Scenario?.StackSizes.TryGetValue(itemId, out var size) == true && size > 0 ? size : 999;
 
+    // One exchange: the currency goes and the pieces arrive, as the scenario's purchase outcomes say.
+    private void Exchange(SimulatedMerchant merchant, int index, int amount)
+    {
+        if (merchant.EquipWarning && !equipAccepted)
+        {
+            equipAsked = (merchant, index, amount);
+            equipTicked = false;
+            open.Add("SelectYesno");
+            Act("open", $"SelectYesno: {CannotEquip}");
+            return;
+        }
+
+        equipAccepted = false;
+        var item = merchant.Items[index];
+        var outcome = purchaseIndex < Scenario!.Purchases.Count ? Scenario.Purchases[purchaseIndex] : PurchaseOutcome.Taken;
+        purchaseIndex++;
+        var cost = (long)item.Price * amount;
+        Act("exchange", $"{amount}x {item.ItemId} for {cost} of {merchant.Currency} from {merchant.Name}: {outcome}");
+        var held = currencies.GetValueOrDefault(merchant.Currency);
+        switch (outcome)
+        {
+            case PurchaseOutcome.Refused or PurchaseOutcome.Gone:
+                return;
+            case PurchaseOutcome.Uncertain:
+                currencies[merchant.Currency] = Math.Max(0, held - cost);
+                return;
+            default:
+                if (cost > held || FreeSlots == 0 && !items.ContainsKey(item.ItemId))
+                {
+                    Act("exchange", "refused by the game: not enough currency or bag space");
+                    return;
+                }
+
+                currencies[merchant.Currency] = held - cost;
+                Receive(item.ItemId, amount, 0);
+                return;
+        }
+    }
+
+    // An InclusionShop shows the exchange's lines only on its own page; a window of its own always shows them.
+    private bool OnPage(SimulatedMerchant merchant) =>
+        merchant.Inclusion is not { Length: 2 } page
+        || (pageCategory == page[0] && pageSubcategory == page[1] + merchant.SubcategoryBase);
+
     private static Vector3 MerchantPosition(SimulatedMerchant merchant) => new(merchant.X, merchant.Y, merchant.Z);
 
     private static string ShopName(SimulatedShopItem item) => item.Name is { Length: > 0 } name ? name : $"Item {item.ItemId}";
@@ -690,7 +856,13 @@ internal sealed class SimulatedShopping : IShoppingGame
             return;
         }
 
-        var window = menuAt < 0 ? "Talk" : CurrentMenu()?.Addon ?? "Shop";
+        var window = menuAt < 0 ? "Talk" : CurrentMenu()?.Addon ?? merchant.Window;
+        if (window == "InclusionShop")
+        {
+            pageCategory = -1;
+            pageSubcategory = -1;
+        }
+
         open.Add(window);
         Act("open", $"{merchant.Name}: {window}");
     }

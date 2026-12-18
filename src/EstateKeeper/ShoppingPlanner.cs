@@ -584,9 +584,11 @@ internal sealed class ShoppingPlanner
         }
 
         // Only what the run can buy is shared out between the lists.
-        var buyable = runPlan.Merchants.Stops.SelectMany(st => st.Items).Select(i => i.ItemId).Concat(runPlan.Market.SelectMany(m => m.Items).Select(i => i.ItemId)).ToHashSet();
+        // Exchanges for Poetics and scrips count as bought by the run too (DalamudQA recheck of PR 25, 2026-12-18).
+        var shops = runPlan.Merchants.Stops.Concat(runPlan.Exchanges.Stops).ToList();
+        var buyable = shops.SelectMany(st => st.Items).Select(i => i.ItemId).Concat(runPlan.Market.SelectMany(m => m.Items).Select(i => i.ItemId)).ToHashSet();
         shares = [.. shares.Where(s => buyable.Contains(s.ItemId))];
-        var merchantPieces = runPlan.Merchants.Stops.Sum(st => st.Items.Sum(i => i.Quantity));
+        var merchantPieces = shops.Sum(st => st.Items.Sum(i => i.Quantity));
         var marketPieces = runPlan.Market.Sum(m => m.Items.Sum(i => i.Quantity));
         view = new View(
             project?.Id,
@@ -599,7 +601,7 @@ internal sealed class ShoppingPlanner
             home,
             current,
             merchantPieces + marketPieces,
-            runPlan.Merchants.Stops.SelectMany(st => st.Items).Select(i => i.ItemId).Concat(runPlan.Market.SelectMany(m => m.Items).Select(i => i.ItemId)).Distinct().Count(),
+            buyable.Count,
             oldest,
             skipped)
         {
