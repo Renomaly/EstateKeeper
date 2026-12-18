@@ -74,7 +74,14 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     public uint FreeBagSlots => InventoryManager.Instance()->GetEmptySlotsInBag();
 
     /// <inheritdoc/>
-    public int ItemCount(uint itemId) => InventoryManager.Instance()->GetInventoryItemCount(itemId);
+    public int ItemCount(uint itemId)
+    {
+        // The game counts normal and high quality apart. A run buys either when the list says "Any", so a high quality
+        // piece must count too, or a purchase that went through looks like gil left with nothing arriving (live Dev
+        // run, 2026-12-18: an HQ Maple Lumber paused the run as "can't tell whether it was bought").
+        var inventory = InventoryManager.Instance();
+        return inventory->GetInventoryItemCount(itemId) + inventory->GetInventoryItemCount(itemId, true);
+    }
 
     /// <inheritdoc/>
     public IReadOnlyList<BagSlot?>? Container(InventoryType type)

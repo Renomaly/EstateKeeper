@@ -210,7 +210,7 @@ internal sealed class ShoppingWindow : Window
         var results = run.Report ?? run.Results;
         var now = run.Now;
         var bought = results.Sum(r => r.Bought) + (now?.Bought ?? 0);
-        var spent = results.Sum(r => r.Spent);
+        var spent = run.Report is null && run.Running ? run.SpentThisRun : results.Sum(r => r.Spent);
         var planned = run.Planned;
 
         // Route in one line, no hovering (Renomaly chose option B of estatekeeper/run-route-concept.png, 2026-12-14):
