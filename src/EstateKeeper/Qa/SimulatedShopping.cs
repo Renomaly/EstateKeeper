@@ -526,6 +526,13 @@ internal sealed class SimulatedShopping : IShoppingGame
                 return "0";
             }
 
+            // A merchant the game lets you talk to but whose shop never opens (DalamudQA real run, 2026-12-18:
+            // Syneyhil in Limsa Lower Decks): the interaction goes through and nothing appears.
+            if (merchant.Unresponsive)
+            {
+                return "1";
+            }
+
             talking = merchant;
             menuAt = merchant.Greets ? -1 : 0;
             ShowTalk();
@@ -555,7 +562,8 @@ internal sealed class SimulatedShopping : IShoppingGame
         if (open.Remove(addon))
         {
             Act("close", addon);
-            if (addon == "Shop")
+            // Closing any of a conversation's windows ends it, as Escape does in game.
+            if (addon is "Shop" or "SelectString" or "SelectIconString" or "Talk")
             {
                 talking = null;
             }

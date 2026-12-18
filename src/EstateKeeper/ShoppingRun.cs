@@ -777,6 +777,10 @@ internal sealed partial class ShoppingRun
     /// <summary>Writes "not bought" lines for everything the run hadn't got to.</summary>
     private void RecordUnfinished(string why)
     {
+        var at = route is not null && IsMerchantStep(step) && stopIndex < route.Stops.Count
+            ? route.Stops[stopIndex].Vendor.Vendor.Name
+            : marketIndex < market.Count ? market[marketIndex].World : null;
+        var later = at is null ? why : $"not reached: the run stopped at {at} ({why.TrimEnd('.')})";
         if (route is not null && (IsMerchantStep(step) || (step == Step.Deposit && dropFromMerchant)))
         {
             for (var s = stopIndex; s < route.Stops.Count; s++)
@@ -786,7 +790,7 @@ internal sealed partial class ShoppingRun
                 {
                     var need = stop.Items[i];
                     var bought = s == stopIndex && i == itemIndex ? boughtOfItem : 0;
-                    results.Add(new ShoppingResult(need.Name, need.Quantity, bought, bought * need.UnitPrice, stop.Vendor.Vendor.Label, why));
+                    results.Add(new ShoppingResult(need.Name, need.Quantity, bought, bought * need.UnitPrice, stop.Vendor.Vendor.Label, s == stopIndex ? why : later));
                 }
             }
         }
@@ -799,7 +803,8 @@ internal sealed partial class ShoppingRun
             {
                 var need = stop.Items[i];
                 var current = w == marketIndex && i == itemIndex && !IsMerchantStep(step);
-                results.Add(new ShoppingResult(need.Name, need.Quantity, current ? boughtOfItem : 0, current ? spentOfItem : 0, stop.World, why));
+                var here = w == marketIndex && !IsMerchantStep(step);
+                results.Add(new ShoppingResult(need.Name, need.Quantity, current ? boughtOfItem : 0, current ? spentOfItem : 0, stop.World, here ? why : later));
             }
         }
     }
@@ -1107,6 +1112,31 @@ internal sealed partial class ShoppingRun
         Go(Step.Travel, $"Going to {stop.Vendor.Vendor.Label} ({stopIndex + 1} of {route.Stops.Count})");
     }
 
+    /// <summary>
+    /// Gives up on the current merchant only: their lines go in the report with the reason, and the run carries on
+    /// with the next stop (DalamudQA real run, 2026-12-18: one merchant whose shop never opened stopped the whole run,
+    /// and the next merchant's line blamed the first).
+    /// </summary>
+    private void SkipMerchant(string why)
+    {
+        var stop = route!.Stops[stopIndex];
+        for (var i = itemIndex; i < stop.Items.Count; i++)
+        {
+            var need = stop.Items[i];
+            var bought = i == itemIndex ? boughtOfItem : 0;
+            results.Add(new ShoppingResult(need.Name, need.Quantity, bought, bought * need.UnitPrice, stop.Vendor.Vendor.Label, why));
+        }
+
+        Plugin.Log.Information($"{Tag} skip {stop.Vendor.Vendor.Name}: {why}");
+        Note($"Skipped {stop.Vendor.Vendor.Name}: {why}");
+        game.Print($"Skipped {stop.Vendor.Vendor.Name}: {why}", "EstateKeeper");
+        StopWalking();
+        game.Close("Talk");
+        game.Close("SelectString");
+        game.Close("SelectIconString");
+        NextStop();
+    }
+
     private void NextStop()
     {
         game.Close("Shop");
@@ -1405,7 +1435,7 @@ internal sealed partial class ShoppingRun
             if (game.Now - noNpcSince > MerchantMissingMs)
             {
                 var where = stop.Vendor.Vendor.Coords.Length > 0 ? $" ({stop.Vendor.Vendor.Coords})" : string.Empty;
-                Stop($"{stop.Vendor.Vendor.Name} isn't where the game's data puts them{where}. Find them yourself, then start the run again.");
+                SkipMerchant($"{stop.Vendor.Vendor.Name} isn't where the game's data puts them{where}. Buy these from them yourself once you find them.");
                 return;
             }
 
@@ -1540,8 +1570,8 @@ internal sealed partial class ShoppingRun
         {
             if (FindNpc(stop) is { } npc)
             {
-                Plugin.Log.Information($"{Tag} interact with {stop.Vendor.Vendor.Name}");
-                game.Interact(npc.Handle, true, setTarget: false);
+                var answer = game.Interact(npc.Handle, true, setTarget: false);
+                Plugin.Log.Information($"{Tag} interact with {stop.Vendor.Vendor.Name}: {answer}");
             }
         }
 
@@ -1567,7 +1597,7 @@ internal sealed partial class ShoppingRun
 
         if (Elapsed > 60_000)
         {
-            Stop($"{stop.Vendor.Vendor.Name}'s shop didn't open.");
+            SkipMerchant($"{stop.Vendor.Vendor.Name}'s shop didn't open.");
             return;
         }
 
