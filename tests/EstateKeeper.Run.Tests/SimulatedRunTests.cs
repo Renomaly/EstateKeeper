@@ -361,6 +361,38 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void A_loaded_scenario_answers_the_planners_price_lookup_and_travel_question_then_puts_them_back()
+    {
+        var url = "https://universalis.app/api/v2/" + UniversalisMarket.ListingsPath("North-America", [Camise], PriceService.RegionListings);
+        var fixture = new EstateKeeper.QA.SimulatedResponse(200, "{\"itemID\":2997,\"listings\":[]}");
+        EstateKeeper.QA.SimulatedNetwork.Handler.Script("GET", url, fixture);
+        ShoppingSimulation.ReadFolder(Path.Combine(AppContext.BaseDirectory, "Scenarios"));
+        try
+        {
+            Assert.False(ShoppingRun.CanChangeWorld);
+            ShoppingSimulation.Use("travel-same-dc", running: false);
+            Assert.True(ShoppingRun.CanChangeWorld);
+            Assert.True(ShoppingRun.CanWalk);
+            var answer = EstateKeeper.QA.SimulatedNetwork.Handler.Scripted("GET", url);
+            Assert.NotNull(answer);
+            var market = UniversalisMarket.ParseListings(answer.Body, "North-America", DateTimeOffset.UtcNow, _ => null)[Camise];
+            var listing = Assert.Single(market.Listings);
+            Assert.Equal("Midgardsormr", listing.World);
+            Assert.Equal(3, listing.Quantity);
+            Assert.Equal(99, listing.Unit);
+        }
+        finally
+        {
+            ShoppingSimulation.Use("off", running: false);
+        }
+
+        Assert.Same(fixture, EstateKeeper.QA.SimulatedNetwork.Handler.Scripted("GET", url));
+        Assert.False(ShoppingRun.CanChangeWorld);
+        Assert.False(ShoppingRun.CanWalk);
+        EstateKeeper.QA.SimulatedNetwork.Handler.Unscript("GET", url);
+    }
+
+    [Fact]
     public void With_no_scenario_loaded_the_qa_run_is_off_and_touches_nothing()
     {
         Assert.Null(ShoppingSimulation.Game.Scenario);

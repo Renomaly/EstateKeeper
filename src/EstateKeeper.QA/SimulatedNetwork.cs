@@ -44,6 +44,17 @@ public sealed class SimulatedHttpHandler : HttpMessageHandler
     /// <param name="response">The answer.</param>
     public void Script(string method, string url, SimulatedResponse response) => responses[Key(method, url)] = response;
 
+    /// <summary>Gets the scripted answer for a method and URL, if there is one.</summary>
+    /// <param name="method">HTTP method.</param>
+    /// <param name="url">Absolute URL.</param>
+    /// <returns>The answer, or null.</returns>
+    public SimulatedResponse? Scripted(string method, string url) => responses.TryGetValue(Key(method, url), out var r) ? r : null;
+
+    /// <summary>Removes the scripted answer for a method and URL, so the request is refused again.</summary>
+    /// <param name="method">HTTP method.</param>
+    /// <param name="url">Absolute URL.</param>
+    public void Unscript(string method, string url) => responses.TryRemove(Key(method, url), out _);
+
     /// <summary>Loads scripted answers from a fixture file: a JSON array of {method, url, status, body}.</summary>
     /// <param name="path">The fixture file.</param>
     /// <returns>How many answers were loaded.</returns>
