@@ -1101,6 +1101,17 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Muted, "home");
             }
         }
+        else if (plugin.Plans.Line(item).Lines.Where(l => l.Kind == SourceKind.Market && l.Quantity > 0 && l.Cost is not null).MinBy(l => l.Cost!.Value / l.Quantity) is { } bought)
+        {
+            // Priced by the plan but not saved: only stacks bigger than the need are listed and the list allows the
+            // extra pieces (DalamudQA recheck of PR 30: "No listings yet" sat beside a cost).
+            ImGui.TextColored(Theme.Text, $"{N((int)Math.Min(int.MaxValue, bought.Cost!.Value / bought.Quantity))} · {bought.Where}");
+            if (bought.Listings.Count == 1)
+            {
+                ImGui.SameLine(0, 5 * scale);
+                ImGui.TextColored(Theme.Muted, $"stack of {bought.Quantity:N0}");
+            }
+        }
         else
         {
             ImGui.TextColored(Theme.Muted, NoPriceReason(item));
