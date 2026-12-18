@@ -438,6 +438,15 @@ internal sealed partial class ShoppingRun
             ledger.Drop(planned);
         }
 
+        // A purchase still in flight when the run stops (on a prompt it didn't know, say) is looked at once more:
+        // with nothing arrived and nothing paid it's written off, and the late watch above still counts it if it lands.
+        // Left in flight, the next load asked "Was this item bought?" about a run that had ended cleanly (DalamudQA
+        // live check of PR 25, 2026-12-18).
+        if (pending is { State: PurchaseState.Sent })
+        {
+            Observe(timedOut: true);
+        }
+
         ledger.Closed = true;
         SaveLedger();
         pending = null;

@@ -70,6 +70,10 @@ internal sealed class SimulatedShopping : IShoppingGame
     private readonly Dictionary<uint, long> currencies = [];
     private (int Index, int Amount)? exchangeAsked;
     private int pageCategory = -1;
+    private (SimulatedMerchant Merchant, int Index, int Amount)? equipAsked;
+    private bool equipTicked;
+    private bool equipAccepted;
+    private const string CannotEquip = "You cannot currently equip this item. Proceed with the transaction?";
     private int pageSubcategory = -1;
     private long loadedAt;
 
@@ -588,6 +592,21 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public void FireCallbackInt(string addon, int value)
     {
+        if (addon == "SelectYesno" && open.Remove("SelectYesno") && equipAsked is { } asked)
+        {
+            equipAsked = null;
+            if (value != 0 || !equipTicked)
+            {
+                Act("prompt", value != 0 ? "No" : "Yes refused: Proceed isn't ticked");
+                return;
+            }
+
+            Act("prompt", "Proceed");
+            equipAccepted = true;
+            Exchange(asked.Merchant, asked.Index, asked.Amount);
+            return;
+        }
+
         if (CurrentMenu() is not { } menu || menu.Addon != addon || !open.Contains(addon))
         {
             Act("callback", $"{addon} {value} (nothing open)");
@@ -609,7 +628,21 @@ internal sealed class SimulatedShopping : IShoppingGame
 
     /// <inheritdoc/>
     public IReadOnlyList<string?>? TextValues(string addon) =>
-        addon == "Shop" && open.Contains("Shop") && talking is { } m ? [.. m.Items.Select(ShopName)] : null;
+        addon == "SelectYesno" && open.Contains("SelectYesno") && equipAsked is not null ? [CannotEquip]
+        : addon == "Shop" && open.Contains("Shop") && talking is { } m ? [.. m.Items.Select(ShopName)] : null;
+
+    /// <inheritdoc/>
+    public bool TickYesnoCheckbox()
+    {
+        if (!open.Contains("SelectYesno") || equipAsked is null)
+        {
+            return false;
+        }
+
+        Act("prompt", "tick Proceed");
+        equipTicked = true;
+        return true;
+    }
 
     /// <inheritdoc/>
     public int ShopLineById(uint itemId) =>
@@ -762,6 +795,16 @@ internal sealed class SimulatedShopping : IShoppingGame
     // One exchange: the currency goes and the pieces arrive, as the scenario's purchase outcomes say.
     private void Exchange(SimulatedMerchant merchant, int index, int amount)
     {
+        if (merchant.EquipWarning && !equipAccepted)
+        {
+            equipAsked = (merchant, index, amount);
+            equipTicked = false;
+            open.Add("SelectYesno");
+            Act("open", $"SelectYesno: {CannotEquip}");
+            return;
+        }
+
+        equipAccepted = false;
         var item = merchant.Items[index];
         var outcome = purchaseIndex < Scenario!.Purchases.Count ? Scenario.Purchases[purchaseIndex] : PurchaseOutcome.Taken;
         purchaseIndex++;

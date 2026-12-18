@@ -433,6 +433,36 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     }
 
     /// <inheritdoc/>
+    public bool TickYesnoCheckbox()
+    {
+        var yesno = (AddonSelectYesno*)Visible("SelectYesno");
+        if (yesno == null || yesno->ConfirmCheckBox == null)
+        {
+            return false;
+        }
+
+        var box = yesno->ConfirmCheckBox;
+        var owner = box->AtkComponentButton.AtkComponentBase.OwnerNode;
+        if (owner == null || !owner->AtkResNode.IsVisible())
+        {
+            return false;
+        }
+
+        // As YesAlready does: tick the box, then let Yes be pressed.
+        if (!box->IsChecked)
+        {
+            box->SetChecked(true);
+        }
+
+        if (yesno->YesButton != null)
+        {
+            yesno->YesButton->SetEnabledState(true);
+        }
+
+        return true;
+    }
+
+    /// <inheritdoc/>
     public void ShowExchangePage(int list, int position)
     {
         var shop = Visible("InclusionShop");

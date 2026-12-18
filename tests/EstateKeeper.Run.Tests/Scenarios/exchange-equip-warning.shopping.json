@@ -1,0 +1,31 @@
+{
+  "name": "exchange-equip-warning",
+  "description": "The Agora merchant's InclusionShop with gear the current job can't wear: the game asks \"You cannot currently equip this item. Proceed with the transaction?\" with a Proceed box; the run ticks it, says yes and the exchange goes through.",
+  "currencies": {
+    "28": 2000
+  },
+  "merchants": [
+    {
+      "name": "Agora merchant",
+      "npcId": 1001302,
+      "shopId": 1769502,
+      "currency": 28,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [],
+      "inclusion": [
+        2,
+        1
+      ],
+      "items": [
+        {
+          "itemId": 23000,
+          "price": 280
+        }
+      ],
+      "amountDialog": true,
+      "equipWarning": true
+    }
+  ]
+}

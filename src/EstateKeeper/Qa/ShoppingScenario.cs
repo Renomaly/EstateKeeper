@@ -161,6 +161,12 @@ internal sealed class SimulatedMerchant
     public int[]? Inclusion { get; set; }
 
     /// <summary>
+    /// Gets or sets whether an exchange warns that the current job can't equip the item: a SelectYesno with a Proceed
+    /// box that must be ticked before Yes goes through.
+    /// </summary>
+    public bool EquipWarning { get; set; }
+
+    /// <summary>
     /// Gets or sets the number the InclusionShop window gives its first subcategory: 1 as community scripts use it, 0
     /// to check the run's second try, or another number for a page the run can't find.
     /// </summary>

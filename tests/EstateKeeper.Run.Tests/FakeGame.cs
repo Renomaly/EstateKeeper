@@ -181,6 +181,8 @@ internal sealed class FakeGame : IShoppingGame
     {
     }
 
+    public bool TickYesnoCheckbox() => false;
+
     public IReadOnlyList<RetainerInfo?> Retainers() => [];
 
     public IReadOnlyList<AetheryteRow> Aetherytes() => [new AetheryteRow(8, 129, true, 0)];

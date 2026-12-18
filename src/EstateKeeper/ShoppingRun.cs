@@ -1944,6 +1944,17 @@ internal sealed partial class ShoppingRun
         {
             var text = yesno[0] ?? string.Empty;
             Plugin.Log.Information($"{Tag} prompt: {text}");
+
+            // Gear the current job can't wear asks again, with a Proceed box to tick first (DalamudQA live check of
+            // PR 25, 2026-12-18). The player put the item on the list, so the run proceeds.
+            if (Core.Shopping.ShopPrompts.IsCannotEquip(text))
+            {
+                var ticked = game.TickYesnoCheckbox();
+                Plugin.Log.Information($"{Tag} prompt: can't equip, proceed (box ticked: {ticked})");
+                game.FireCallbackInt("SelectYesno", 0);
+                return;
+            }
+
             if (text.Contains(need.Name, StringComparison.OrdinalIgnoreCase) || text.Contains("gil", StringComparison.OrdinalIgnoreCase)
                 || (stop.Vendor.CurrencyName is { } paidIn && text.Contains(paidIn.TrimEnd('s'), StringComparison.OrdinalIgnoreCase)))
             {
