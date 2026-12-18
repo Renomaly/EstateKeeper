@@ -463,13 +463,18 @@ internal sealed partial class MainWindow
 
     private void DrawPlanTable(Budget goal, List<StrategyEntrant> entrants, List<StrategyPlot> plots, StrategyOutcome selected, bool fc, bool entryPeriod)
     {
-        // Plots in the plan first, then the next best ones to add entries to.
+        // The plan's plots and the next best ones, in a fixed order (quietest for you first), so a row never moves
+        // under the cursor when + or − changes the plan.
         var used = selected.Plots.ToList();
         var rest = plots.Where(p => !used.Contains(p))
             .OrderBy(p => p.Others / Math.Max(0.01, p.Weight))
             .ThenBy(p => p.Plot.Price)
             .Take(Math.Max(2, PlanRows - used.Count));
-        var rows = used.Concat(rest).ToList();
+        var rows = used.Concat(rest)
+            .OrderBy(p => p.Others / Math.Max(0.01, p.Weight))
+            .ThenBy(p => p.Plot.Price)
+            .ThenBy(p => StrategyKey(p.Plot), StringComparer.Ordinal)
+            .ToList();
 
         var narrow = ImGui.GetContentRegionAvail().X < 600 * ImGuiHelpers.GlobalScale;
         var nowMode = entryPeriod && strategyCountMode == 1;
