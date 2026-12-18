@@ -1,0 +1,55 @@
+{
+  "name": "merchant-shop-never-opens",
+  "description": "Three merchants; talking to the second opens nothing. The run skips that merchant after a minute, buys from the other two and says which line wasn't bought and why.",
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        }
+      ]
+    },
+    {
+      "name": "Fishing Supplier",
+      "npcId": 1001202,
+      "shopId": 262159,
+      "x": -56.0,
+      "y": 20.0,
+      "z": 4.0,
+      "greets": false,
+      "unresponsive": true,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5594,
+          "price": 9
+        }
+      ]
+    },
+    {
+      "name": "Ironworks Vendor",
+      "npcId": 1001201,
+      "shopId": 262158,
+      "x": -50.0,
+      "y": 20.0,
+      "z": 15.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5057,
+          "price": 120
+        }
+      ]
+    }
+  ]
+}

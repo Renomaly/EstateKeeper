@@ -151,6 +151,9 @@ internal sealed class SimulatedMerchant
     /// <summary>Gets or sets whether the merchant says something first (the game's Talk window).</summary>
     public bool Greets { get; set; }
 
+    /// <summary>Gets or sets whether talking to the merchant opens nothing at all, so their shop never opens.</summary>
+    public bool Unresponsive { get; set; }
+
     /// <summary>Gets or sets the menus shown before the shop, in order; none opens the shop at once.</summary>
     public List<SimulatedMenu> Menus { get; set; } = [];
 
