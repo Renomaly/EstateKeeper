@@ -1096,7 +1096,7 @@ internal sealed partial class MainWindow
         else if (exchange is { } paid)
         {
             ImGui.TextColored(CurrencyBlue, $"{N((int)Math.Min(int.MaxValue, paid.Offer.Each))} {paid.Offer.Short}");
-            if (plugin.Sources.CurrencyVendors(paid.Offer.ShopId).FirstOrDefault().Vendor is { Place.Length: > 0 } at)
+            if (plugin.Shopping.NearestExchange(paid.Offer.ShopId) is { Place.Length: > 0 } at)
             {
                 ImGui.SameLine(0, 5 * scale);
                 ImGui.TextColored(Theme.Text, $"· {at.Place}");
@@ -1297,7 +1297,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            var at = plugin.Sources.CurrencyVendors(exchange.ShopId).FirstOrDefault().Vendor;
+            var at = plugin.Shopping.NearestExchange(exchange.ShopId);
             Row(at is null ? "Exchange" : at.Label, $"{exchange.Each.ToString("N0", CultureInfo.InvariantCulture)} {exchange.Short} each", CurrencyBlue);
         }
 

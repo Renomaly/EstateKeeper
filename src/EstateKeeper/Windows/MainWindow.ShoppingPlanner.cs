@@ -1453,12 +1453,23 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (plan.NotBuyable.Count > 0)
+        var notSold = plan.NotBuyable.Where(i => !i.ShortOfCurrency).ToList();
+        if (notSold.Count > 0)
         {
-            var count = plan.NotBuyable.Count;
+            var count = notSold.Count;
             Amber(
-                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} no gil merchant or market board sells: {Names(plan.NotBuyable.Select(i => i.Name), count)}",
-                string.Join("\n", plan.NotBuyable.Select(i => $"{i.Name} ×{i.Quantity}: {i.How}")));
+                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} no gil merchant or market board sells: {Names(notSold.Select(i => i.Name), count)}",
+                string.Join("\n", notSold.Select(i => $"{i.Name} ×{i.Quantity}: {i.How}")));
+        }
+
+        // An exchange the balance can't pay for one piece at gets no stop (owner, 2026-12-18).
+        var shortOf = plan.NotBuyable.Where(i => i.ShortOfCurrency).ToList();
+        if (shortOf.Count > 0)
+        {
+            var count = shortOf.Count;
+            Amber(
+                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} you don't have enough scrips or tomestones for: {Names(shortOf.Select(i => i.Name), count)}",
+                string.Join("\n", shortOf.Select(i => $"{i.Name} ×{i.Quantity}: {i.How}")));
         }
 
         if (plan.Unpriced.Count > 0)
