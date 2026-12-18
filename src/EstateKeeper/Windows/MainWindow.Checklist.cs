@@ -30,6 +30,7 @@ internal sealed partial class MainWindow
     // Per session: which filter is on, the retrieval toggle and which items are open.
     private int checklistFilter;
     private bool checklistRetrieval;
+    private bool checklistCheaper;
     private readonly HashSet<Guid> checklistOpen = [];
     private readonly Dictionary<Guid, float> checklistDetailHeight = [];
 
@@ -275,6 +276,21 @@ internal sealed partial class MainWindow
             }
         }
 
+        // Price drop alerts' "Show them" lands here (Renomaly, 2026-12-18). Like Requires Retrieval, it works with the others.
+        var cheaper = items.Count(IsCheaperNow);
+        if (cheaper > 0 || checklistCheaper)
+        {
+            if (FilterChip("##checklist-cheaper", "Cheaper now", cheaper, checklistCheaper, Theme.Good))
+            {
+                checklistCheaper = !checklistCheaper;
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Show only items that are cheaper on the market board than the price in your list.");
+            }
+        }
+
         // Search, Group by, Sort by and Columns on one line, wrapping when narrow.
         ImGuiHelpers.ScaledDummy(1f);
         ImGui.SetNextItemWidth(Math.Clamp(ImGui.GetContentRegionAvail().X * 0.3f, 110 * scale, 220 * scale));
@@ -346,6 +362,7 @@ internal sealed partial class MainWindow
             .Select(i => (Item: i, Line: plugin.Plans.LineAlone(i)))
             .Where(r => PassesFilter(checklistFilter, r.Line.Availability)
                 && (!checklistRetrieval || r.Line.Availability.ToRetrieve > 0)
+                && (!checklistCheaper || IsCheaperNow(r.Item))
                 && (query.Length == 0 || r.Item.Name.Contains(query, StringComparison.OrdinalIgnoreCase)))
             .ToList();
         if (rows.Count == 0)
@@ -581,6 +598,8 @@ internal sealed partial class MainWindow
                     Widgets.Tooltip($"You own {spare} more than this project needs.");
                 }
             }
+
+            DrawCheaperTag(item);
         }
 
         foreach (var column in extra)
@@ -791,6 +810,8 @@ internal sealed partial class MainWindow
             {
                 DetailLine("Market board · no price yet", null, Theme.Muted, width);
             }
+
+            DrawCheaperNowLine(item);
         }
 
         if (sources.GilPrice(item.ItemId) is { } gil)
@@ -830,6 +851,7 @@ internal sealed partial class MainWindow
         var cost = line.Lines.Any(l => l.Kind is SourceKind.Merchant or SourceKind.Market) ? line.Cost : (long?)null;
         ImGuiHelpers.ScaledDummy(1f);
         DetailLine("Estimated cost to finish", cost is { } c ? $"{c:N0} gil" : "no gil price", Theme.Muted, width, cost is null ? Theme.Faint : Theme.Text);
+        DrawPriceAlertTarget(item, width);
     }
 
     private void DrawShoppingPlanSection(WishlistItem item, AcquisitionLine line, bool excluded, float width)

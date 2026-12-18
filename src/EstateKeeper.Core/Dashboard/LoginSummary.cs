@@ -88,6 +88,9 @@ public enum SummaryRowKind
 
     /// <summary>New plots that match a saved search.</summary>
     SavedSearch,
+
+    /// <summary>Items still needed that got cheaper on the market board.</summary>
+    PriceDrop,
 }
 
 /// <summary>A plot a summary row is about, for its district icon and its address.</summary>
@@ -514,6 +517,37 @@ public static class LoginSummaries
                 };
             }
         }
+    }
+
+    /// <summary>
+    /// Price drops found by the login check (wishlist price drop alerts, Renomaly 2026-12-18): one row, "Riviera Armoire
+    /// is 22% cheaper" for one item, "3 items you need got cheaper" for several, both opening Decorate.
+    /// </summary>
+    public static SummaryRow? PriceDrops(IReadOnlyList<EstateKeeper.Core.Money.PriceDropAlert> found)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        if (found.Count == 0)
+        {
+            return null;
+        }
+
+        var target = NavTarget.Open(MainTab.Decorate);
+        if (found.Count == 1)
+        {
+            var one = found[0];
+            var title = one.ByTarget || one.PercentOff <= 0 ? $"{one.Name} is at your price" : $"{one.Name} is {one.PercentOff}% cheaper";
+            var price = EstateKeeper.Core.Decorating.MarketRun.WithTax(one.Price).ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+            return new SummaryRow(SummaryRowKind.PriceDrop, DigestTone.Shopping, title, one.World is { } w ? $"{price} gil on {w}" : $"{price} gil", null, DateTimeOffset.MaxValue)
+            {
+                Target = target,
+            };
+        }
+
+        var names = string.Join(", ", found.Take(3).Select(a => a.Name)) + (found.Count > 3 ? $" and {found.Count - 3} more" : string.Empty);
+        return new SummaryRow(SummaryRowKind.PriceDrop, DigestTone.Shopping, $"{found.Count} items you need got cheaper", names, null, DateTimeOffset.MaxValue)
+        {
+            Target = target,
+        };
     }
 
     /// <summary>Puts rows in order: red, amber, watchlist, chores, shopping; soonest first within each.</summary>

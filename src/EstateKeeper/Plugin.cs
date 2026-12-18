@@ -45,6 +45,7 @@ public sealed class Plugin : IDisposable
     private readonly GilWatcher gil;
     private readonly FurnishingWatcher furnishings;
     private readonly PriceService prices;
+    private readonly PriceDropWatcher priceDrops;
     private readonly FriendDirectory friends;
     private readonly Lazy<FurnitureCatalog> furniture = new(() => new FurnitureCatalog(), LazyThreadSafetyMode.PublicationOnly);
     private readonly Lazy<ItemSources> sources;
@@ -104,6 +105,7 @@ public sealed class Plugin : IDisposable
         gil = new GilWatcher(this);
         furnishings = new FurnishingWatcher(this);
         prices = new PriceService(this);
+        priceDrops = new PriceDropWatcher(this);
         friends = new FriendDirectory(this);
         photos = new PlotPhotos(this);
 
@@ -262,6 +264,23 @@ public sealed class Plugin : IDisposable
     internal LivePlotService Live => live;
 
     internal PriceService Prices => prices;
+
+    /// <summary>Gets wishlist price drop alerts.</summary>
+    internal PriceDropWatcher PriceDrops => priceDrops;
+
+    /// <summary>Opens the item a price drop alert is about, in its project or shopping list, with its details open.</summary>
+    internal void ShowWishItem(Guid lineId)
+    {
+        mainWindow.ShowWishItem(lineId);
+        ShowMainWindow();
+    }
+
+    /// <summary>Opens the first of these items' list with only the items that are cheaper now ("Show them").</summary>
+    internal void ShowPriceDrops(IReadOnlyList<Guid> lineIds)
+    {
+        mainWindow.ShowPriceDrops(lineIds);
+        ShowMainWindow();
+    }
 
     /// <summary>Gets each wishlist item's acquisition plan, which every decorating total reads.</summary>
     internal ProjectPlans Plans => plans ??= new ProjectPlans(this);
@@ -911,6 +930,9 @@ public sealed class Plugin : IDisposable
         var live = $"[pricecheck] {prices.Live.Describe()}";
         Log.Information(live);
         ChatGui.Print(live, "EstateKeeper");
+        var drops = $"[pricecheck] {priceDrops.Describe()}";
+        Log.Information(drops);
+        ChatGui.Print(drops, "EstateKeeper");
     }
 
     /// <summary>
@@ -1132,6 +1154,7 @@ public sealed class Plugin : IDisposable
         if (ClientState.IsLoggedIn)
         {
             notifier.Tick(now);
+            priceDrops.Tick(now, notifier.SummaryPending, notifier.Present);
         }
         live.Tick(now, mainWindow.IsOpen);
         estates.Tick(now);
@@ -1276,5 +1299,6 @@ public sealed class Plugin : IDisposable
         lastObservedContentId = 0;
         estates.Reset();
         notifier.LoggedOut();
+        priceDrops.LoggedOut();
     }
 }

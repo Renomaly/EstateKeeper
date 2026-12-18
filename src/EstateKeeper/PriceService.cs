@@ -102,6 +102,34 @@ internal sealed class PriceService : IDisposable
     }
 
     /// <summary>
+    /// Fetches Universalis' cached summary prices for <paramref name="ids"/> as seen from <paramref name="world"/> (its
+    /// world, data centre and region minimums), 100 items a request, for wishlist price drop alerts. Nothing is saved.
+    /// </summary>
+    /// <returns>The summaries by item id, and an error line when a request failed.</returns>
+    public async Task<(Dictionary<uint, AggregatedPrice> Prices, string? Error)> FetchSummaries(string world, IReadOnlyCollection<uint> ids)
+    {
+        var found = new Dictionary<uint, AggregatedPrice>();
+        string? error = null;
+        foreach (var batch in ids.Chunk(UniversalisPrices.MaxIdsPerRequest))
+        {
+            try
+            {
+                var json = await Get(UniversalisMarket.AggregatedPath(world, batch)).ConfigureAwait(false);
+                foreach (var (id, price) in UniversalisMarket.ParseAggregated(json).Prices)
+                {
+                    found[id] = price;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                error = $"Universalis could not be reached ({ex.GetType().Name})";
+            }
+        }
+
+        return (found, error);
+    }
+
+    /// <summary>
     /// Updates every market item with the cheapest listings in the physical data centre <paramref name="region"/> (a
     /// Universalis region name such as "North-America"), Renomaly 2026-12-13: the home world only wins when it is the
     /// cheapest. Listings are kept in <see cref="Book"/> so plans can pick whole stacks.

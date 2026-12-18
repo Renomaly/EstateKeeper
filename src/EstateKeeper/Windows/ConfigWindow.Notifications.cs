@@ -134,6 +134,9 @@ internal sealed partial class ConfigWindow
                 ("44 days", "A last call. Houses can be demolished at 45 days without a visit.", DemolitionDay(Config.DemolitionWarn44), v => SetDemolitionDay(v, () => Config.DemolitionWarn44 = v)),
             ], note: "houses can go at 45 days");
 
+            ImGuiHelpers.ScaledDummy(4f);
+            changed |= DrawPriceDropSettings();
+
             if (Features.VisitorAlerts)
             {
                 ImGuiHelpers.ScaledDummy(4f);
@@ -165,7 +168,7 @@ internal sealed partial class ConfigWindow
                 ("Lottery", "Claims, refunds and results to check, with the lottery phase on top.", Config.LoginSummaryLottery, v => Config.LoginSummaryLottery = v),
                 ("Watchlist", "Watched plots that started taking entries, got a lot busier or may have sold since your last summary.", Config.LoginSummaryWatchlist, v => Config.LoginSummaryWatchlist = v),
                 ("Homes", "Homes at risk of demolition and chores that are due.", Config.LoginSummaryHomes, v => Config.LoginSummaryHomes = v),
-                ("Shopping run", "A shopping run that was interrupted with items still to buy.", Config.LoginSummaryShopping, v => Config.LoginSummaryShopping = v),
+                ("Shopping run", "A shopping run that was interrupted with items still to buy, and items you need that got cheaper on the market board.", Config.LoginSummaryShopping, v => Config.LoginSummaryShopping = v),
             ]);
             changed |= CompactSetting("Show when all caught up", "Shows a one-line card with the lottery phase even when nothing needs you. It closes by itself.", Config.LoginSummaryWhenCaughtUp, v => Config.LoginSummaryWhenCaughtUp = v, note: "a one-line card");
         }
