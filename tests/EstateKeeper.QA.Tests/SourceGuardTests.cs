@@ -113,14 +113,24 @@ public class SourceGuardTests
     [Fact]
     public void Game_actions_only_exist_where_automatic_shopping_gates_them()
     {
-        // Buying, talking to NPCs, teleporting and retainer handling: only in the shopping run, which every step
-        // asks Features.Shopping first (off in QA, see the test above).
+        // Buying, talking to NPCs, teleporting and retainer handling: the game calls live only in GameShopping (the
+        // shopping run's seam to the game, DalamudQA Phase 3c), which only the shopping run drives, and every run file
+        // that asks it to act checks Features.Shopping first (off in QA, see the test above).
         // LifestreamTravel.cs names Lifestream's own "ExecuteCommand" IPC; it is covered by the integration tests above.
-        var hits = FilesMatching(QaSources(), @"FireCallback|InteractWithObject|Telepo\.Instance|ExecuteCommand\b|UseAction|ProcessChatBox|SendChat|RaptureShellModule")
+        var hits = FilesMatching(QaSources(), @"->\s*FireCallback|->\s*InteractWithObject|Telepo\.Instance|ExecuteCommand\b|UseAction|ProcessChatBox|SendChat|RaptureShellModule|SendPurchaseRequestPacket|MoveItemSlot")
             .Where(f => f != "LifestreamTravel.cs").ToList();
-        Assert.NotEmpty(hits);
-        Assert.All(hits, f => Assert.StartsWith("ShoppingRun", f, StringComparison.Ordinal));
-        foreach (var f in hits)
+        Assert.Equal(new[] { "Shopping/GameShopping.cs" }, hits);
+
+        // Only Plugin creates the game seam, and only to hand it to the shopping run.
+        var creators = FilesMatching(QaSources(), @"new\s+(Shopping\.)?GameShopping\s*\(");
+        Assert.Equal(new[] { "Plugin.cs" }, creators);
+        Assert.Matches(@"new ShoppingRun\(this, new Shopping\.GameShopping\(\), new Shopping\.PluginShoppingHost\(this\), Features\.Shopping\)", StripComments(QaSources()["Plugin.cs"]));
+
+        // Every run file that asks the game to act checks the opt-in.
+        var acts = FilesMatching(QaSources(), @"game\.(Teleport|Interact|BuyListing|BuyFromShop|FireCallbackInt|CallRetainer|MoveItem|WalkTo|ChangeWorldViaLimsa|GoToWard|HousingShard|AethernetTeleport|AdvanceTalk|RequestListings)\(");
+        Assert.NotEmpty(acts);
+        Assert.All(acts, f => Assert.StartsWith("ShoppingRun", f, StringComparison.Ordinal));
+        foreach (var f in acts)
         {
             Assert.Contains("Refused(AutomatedAction.", QaSources()[f], StringComparison.Ordinal);
         }

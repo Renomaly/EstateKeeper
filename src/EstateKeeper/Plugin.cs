@@ -465,7 +465,7 @@ public sealed class Plugin : IDisposable
 
     private ShoppingRun CreateShopping()
     {
-        var run = new ShoppingRun(this);
+        var run = new ShoppingRun(this, new Shopping.GameShopping(), new Shopping.PluginShoppingHost(this), Features.Shopping);
         run.Started += () =>
         {
             shoppingWindow.ShowPlan = false;

@@ -2,10 +2,7 @@ using System.Numerics;
 using Dalamud.Game.ClientState.Objects.Enums;
 using EstateKeeper.Core.Decorating;
 using FFXIVClientStructs.FFXIV.Client.Game;
-using FFXIVClientStructs.FFXIV.Client.Game.Control;
-using FFXIVClientStructs.FFXIV.Client.UI;
-using FFXIVClientStructs.FFXIV.Component.GUI;
-using GameObjectStruct = FFXIVClientStructs.FFXIV.Client.Game.Object.GameObject;
+using EstateKeeper.Shopping;
 
 namespace EstateKeeper;
 
@@ -15,7 +12,7 @@ namespace EstateKeeper;
 /// hands the pieces THIS RUN bought to retainers at a summoning bell, then carries on where it was. Nothing the
 /// player already had is moved. Logs never name a retainer.
 /// </summary>
-internal sealed unsafe partial class ShoppingRun
+internal sealed partial class ShoppingRun
 {
     private const int RetainerSlots = 175;
     private static readonly InventoryType[] Bags = [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
@@ -57,7 +54,7 @@ internal sealed unsafe partial class ShoppingRun
         if (quantity > 0)
         {
             runBought[itemId] = runBought.GetValueOrDefault(itemId) + quantity;
-            lastBoughtAt = Environment.TickCount64;
+            lastBoughtAt = game.Now;
         }
     }
 
@@ -65,14 +62,14 @@ internal sealed unsafe partial class ShoppingRun
 
     /// <summary>Why a full inventory stops the run, saying so when the retainer option had nothing of the run's to hand over.</summary>
     private string FullReason() =>
-        plugin.Configuration.ShoppingUseRetainers && !dropGaveUp && !runBought.Values.Any(v => v > 0)
+        host.Configuration.ShoppingUseRetainers && !dropGaveUp && !runBought.Values.Any(v => v > 0)
             ? "your inventory is full, and none of it is something this run bought, so there is nothing to hand to your retainers. Make some room and start again."
             : "your inventory is full.";
 
     private void ResetDropOff()
     {
         // A run restarted soon after it stopped may still hand over what the stopped run bought (Renomaly, 2026-12-14).
-        if (Environment.TickCount64 - lastBoughtAt > 30 * 60_000)
+        if (game.Now - lastBoughtAt > 30 * 60_000)
         {
             runBought.Clear();
         }
@@ -88,23 +85,19 @@ internal sealed unsafe partial class ShoppingRun
     /// </summary>
     private bool TryDropOff(bool fromMerchant)
     {
-        if (!plugin.Configuration.ShoppingUseRetainers || dropGaveUp || !runBought.Values.Any(v => v > 0) || homeWorld.Length == 0)
+        if (!host.Configuration.ShoppingUseRetainers || dropGaveUp || !runBought.Values.Any(v => v > 0) || homeWorld.Length == 0)
         {
             return false;
         }
 
-        if (!CurrentWorld().Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && !CanChangeWorld)
+        if (!CurrentWorld().Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && !game.CanChangeWorld)
         {
             return false;
         }
 
         if (fromMerchant)
         {
-            var shop = Visible("Shop");
-            if (shop != null)
-            {
-                shop->Close(true);
-            }
+            game.Close("Shop");
         }
         else
         {
@@ -125,7 +118,7 @@ internal sealed unsafe partial class ShoppingRun
         retainersTried.Clear();
         limsaSentAt = 0;
         Go(Step.Deposit, "Bags are full · taking this run's purchases to your retainers");
-        Plugin.ChatGui.Print("Your inventory is full. Taking what this run bought to your retainers, then carrying on.", "EstateKeeper");
+        game.Print("Your inventory is full. Taking what this run bought to your retainers, then carrying on.", "EstateKeeper");
         return true;
     }
 
@@ -202,33 +195,33 @@ internal sealed unsafe partial class ShoppingRun
         dropHomeSent = true;
         travel.Sent();
         Plugin.Log.Information($"{Tag} retainers: going home to {homeWorld}");
-        if (!LifestreamTravel.ChangeWorldVia(homeWorld, LifestreamTravel.LimsaGateway))
+        if (!game.ChangeWorldViaLimsa(homeWorld))
         {
             Stop(AtBell($"your inventory is full, and Lifestream couldn't start the trip home to {homeWorld} for your retainers."));
         }
     }
 
-    private static NpcSpot? FindBell()
+    private NpcSpot? FindBell()
     {
-        if (Plugin.ObjectTable.LocalPlayer is not { } me)
+        if (game.Position is not { } me)
         {
             return null;
         }
 
         NpcSpot? best = null;
         var bestDistance = float.MaxValue;
-        foreach (var obj in Plugin.ObjectTable)
+        foreach (var obj in game.TargetableObjects())
         {
-            if (!obj.IsTargetable || obj.ObjectKind != ObjectKind.EventObj || !obj.Name.TextValue.Equals("Summoning Bell", StringComparison.OrdinalIgnoreCase))
+            if (obj.Kind != ObjectKind.EventObj || !obj.Name.Equals("Summoning Bell", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var distance = Vector3.Distance(me.Position, obj.Position);
+            var distance = Vector3.Distance(me, obj.Position);
             if (distance < bestDistance)
             {
                 bestDistance = distance;
-                best = new NpcSpot(obj.Address, obj.Position);
+                best = new NpcSpot(obj.Handle, obj.Position);
             }
         }
 
@@ -242,14 +235,14 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Visible("RetainerList") != null)
+        if (game.IsOpen("RetainerList"))
         {
             StopWalking();
             DropTo(DropPhase.List, "Calling a retainer");
             return;
         }
 
-        if (Plugin.ObjectTable.LocalPlayer is not { } me)
+        if (game.Position is not { } me)
         {
             return;
         }
@@ -263,7 +256,7 @@ internal sealed unsafe partial class ShoppingRun
         var bell = FindBell();
         if (bell is null)
         {
-            if (Busy || Environment.TickCount64 - settledFrom < 3_000)
+            if (Busy || game.Now - settledFrom < 3_000)
             {
                 return;
             }
@@ -274,7 +267,7 @@ internal sealed unsafe partial class ShoppingRun
                 return;
             }
 
-            if (Elapsed > 45_000 && Environment.TickCount64 - settledFrom > 8_000)
+            if (Elapsed > 45_000 && game.Now - settledFrom > 8_000)
             {
                 Stop(AtBell("your inventory is full, and there's no summoning bell near here. Hand the purchases to a retainer yourself, then start the run again."));
             }
@@ -282,35 +275,33 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var away = Vector3.Distance(me.Position, bell.Position);
+        var away = Vector3.Distance(me, bell.Position);
         if (away <= InteractRange)
         {
             StopWalking();
-            var now = Environment.TickCount64;
+            var now = game.Now;
             if (now - dropActedAt > 4_000)
             {
                 dropActedAt = now;
                 dropTries++;
-                var target = (GameObjectStruct*)bell.Address;
-                TargetSystem.Instance()->Target = target;
-                var result = TargetSystem.Instance()->InteractWithObject(target, dropTries % 2 == 1);
+                var result = game.Interact(bell.Handle, dropTries % 2 == 1, setTarget: true);
                 Plugin.Log.Information($"{Tag} retainers: ring the summoning bell ({away:0.0} yalms, try {dropTries}, result {result})");
                 if (dropTries == 6 && !dropAsked)
                 {
                     dropAsked = true;
-                    Plugin.ChatGui.Print("Ring the summoning bell and EstateKeeper hands over the purchases.", "EstateKeeper");
+                    game.Print("Ring the summoning bell and EstateKeeper hands over the purchases.", "EstateKeeper");
                 }
             }
 
             return;
         }
 
-        if (!CanWalk)
+        if (!game.CanWalk)
         {
             if (!dropAsked)
             {
                 dropAsked = true;
-                Plugin.ChatGui.Print("Walk to a summoning bell and ring it. EstateKeeper hands over the purchases from there.", "EstateKeeper");
+                game.Print("Walk to a summoning bell and ring it. EstateKeeper hands over the purchases from there.", "EstateKeeper");
             }
 
             return;
@@ -327,8 +318,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var list = Visible("RetainerList");
-        if (list == null)
+        if (!game.IsOpen("RetainerList"))
         {
             // A retainer has been picked: their greeting, then their menu.
             if (dropPicked && AdvanceTalk())
@@ -336,7 +326,7 @@ internal sealed unsafe partial class ShoppingRun
                 return;
             }
 
-            if (dropPicked && Visible("SelectString") != null)
+            if (dropPicked && game.IsOpen("SelectString"))
             {
                 DropTo(DropPhase.Menu, "Opening the retainer's inventory");
                 return;
@@ -356,43 +346,34 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var manager = RetainerManager.Instance();
-        if (!manager->IsReady)
+        if (!game.RetainersReady)
         {
             return;
         }
 
-        var now = Environment.TickCount64;
+        var now = game.Now;
         if (now - dropActedAt < 5_000)
         {
             return;
         }
 
-        var count = manager->GetRetainerCount();
+        var retainers = game.Retainers();
+        var count = (uint)retainers.Count;
         for (uint i = 0; i < count; i++)
         {
-            var retainer = manager->GetRetainerBySortedIndex(i);
-            if (retainer == null || (collecting ? !CollectWants(retainer) : !MayUse(manager, retainer) || retainersTried.Contains(retainer->RetainerId)))
+            var retainer = retainers[(int)i];
+            if (retainer is null || (collecting ? !CollectWants(retainer) : !MayUse(retainers, retainer) || retainersTried.Contains(retainer.RetainerId)))
             {
                 continue;
             }
 
-            retainersTried.Add(retainer->RetainerId);
-            collectCalled.Add(retainer->RetainerId);
-            collectRetainer = retainer->RetainerId;
+            retainersTried.Add(retainer.RetainerId);
+            collectCalled.Add(retainer.RetainerId);
+            collectRetainer = retainer.RetainerId;
             dropActedAt = now;
             dropPicked = true;
-            Plugin.Log.Information($"{Tag} retainers: call retainer {i + 1} of {count} ({retainer->ItemCount} of {RetainerSlots} slots used)");
-            var values = stackalloc AtkValue[4];
-            values[0].Type = AtkValueType.Int;
-            values[0].Int = 2;
-            values[1].Type = AtkValueType.Int;
-            values[1].Int = (int)i;
-            values[2].Type = 0;
-            values[2].Int = 0;
-            values[3].Type = 0;
-            values[3].Int = 0;
-            list->FireCallback(4, values, true);
+            Plugin.Log.Information($"{Tag} retainers: call retainer {i + 1} of {count} ({retainer.ItemCount} of {RetainerSlots} slots used)");
+            game.CallRetainer((int)i);
             stepStarted = now;
             return;
         }
@@ -428,7 +409,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var now = Environment.TickCount64;
+        var now = game.Now;
         if (now - dropActedAt < 3_000)
         {
             return;
@@ -446,8 +427,6 @@ internal sealed unsafe partial class ShoppingRun
         {
             return;
         }
-
-        var inventory = InventoryManager.Instance();
         if (RetainerInventory() == null)
         {
             if (Elapsed > 10_000)
@@ -464,13 +443,13 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var now = Environment.TickCount64;
+        var now = game.Now;
 
         // One move at a time: wait until the slot we moved is empty before the next.
         if (dropPending is { } pending)
         {
-            var slot = inventory->GetInventorySlot(pending.Bag, pending.Slot);
-            if (slot != null && slot->ItemId == pending.Item && slot->Quantity > 0)
+            var slot = game.Slot(pending.Bag, pending.Slot);
+            if (slot is not null && slot.ItemId == pending.Item && slot.Quantity > 0)
             {
                 if (now - dropActedAt > 5_000)
                 {
@@ -494,8 +473,8 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var from = NextToHandOver(inventory);
-        var to = from is null ? null : EmptyRetainerSlot(inventory);
+        var from = NextToHandOver();
+        var to = from is null ? null : EmptyRetainerSlot();
         if (from is null || to is null)
         {
             Plugin.Log.Information($"{Tag} retainers: {(from is null ? "nothing more to hand over" : "this retainer is full")}, {dropMoved} pieces handed over so far");
@@ -506,14 +485,14 @@ internal sealed unsafe partial class ShoppingRun
         var (bag, index, item, quantity) = from.Value;
         dropActedAt = now;
         dropPending = from;
-        Status = $"Handing {ItemSources.Name(item)} to a retainer";
-        var result = inventory->MoveItemSlot(bag, (ushort)index, to.Value.Page, (ushort)to.Value.Slot, true);
+        Status = $"Handing {host.ItemName(item)} to a retainer";
+        var result = game.MoveItem(bag, index, to.Value.Page, to.Value.Slot);
         Plugin.Log.Information($"{Tag} retainers: move {quantity}x item {item} from {bag} slot {index} to {to.Value.Page} slot {to.Value.Slot} (result {result})");
     }
 
     private void DropClose()
     {
-        var now = Environment.TickCount64;
+        var now = game.Now;
         if (now - dropActedAt < 1_200)
         {
             return;
@@ -526,10 +505,10 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         var open = RetainerInventory();
-        if (open != null)
+        if (open is not null)
         {
             dropActedAt = now;
-            open->Close(true);
+            game.Close(open);
             return;
         }
 
@@ -539,15 +518,14 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        if (Visible("SelectString") != null)
+        if (game.IsOpen("SelectString"))
         {
             dropActedAt = now;
             PickLine("Quit", contains: false);
             return;
         }
 
-        var list = Visible("RetainerList");
-        if (list != null)
+        if (game.IsOpen("RetainerList"))
         {
             // Another retainer, when there's more to hand over and someone has room.
             if (collecting ? CollectAnythingLeft() && CollectRetainerLeft() : Remaining().Any() && AnyRetainerLeft())
@@ -558,11 +536,11 @@ internal sealed unsafe partial class ShoppingRun
             }
 
             dropActedAt = now;
-            list->Close(true);
+            game.Close("RetainerList");
             return;
         }
 
-        if (Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.OccupiedSummoningBell])
+        if (game.AtSummoningBell)
         {
             return;
         }
@@ -578,7 +556,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var free = InventoryManager.Instance()->GetEmptySlotsInBag();
+        var free = game.FreeBagSlots;
         Plugin.Log.Information($"{Tag} retainers: handed over {dropMoved} pieces, {free} bag slots free");
         if (dropMoved == 0 || free == 0)
         {
@@ -589,7 +567,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        Plugin.ChatGui.Print($"Handed {dropMoved} piece{(dropMoved == 1 ? string.Empty : "s")} to your retainers. Carrying on with the shopping run.", "EstateKeeper");
+        game.Print($"Handed {dropMoved} piece{(dropMoved == 1 ? string.Empty : "s")} to your retainers. Carrying on with the shopping run.", "EstateKeeper");
         if (dropFromMerchant && route is not null)
         {
             var stop = route.Stops[stopIndex];
@@ -625,7 +603,7 @@ internal sealed unsafe partial class ShoppingRun
     /// </summary>
     private bool DropOffBeforeLeaving()
     {
-        if (!plugin.Configuration.ShoppingUseRetainers || dropGaveUp || marketIndex >= market.Count || homeWorld.Length == 0)
+        if (!host.Configuration.ShoppingUseRetainers || dropGaveUp || marketIndex >= market.Count || homeWorld.Length == 0)
         {
             return false;
         }
@@ -637,14 +615,14 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         var left = market.Skip(marketIndex).Sum(m => m.Items.Sum(i => i.Quantity));
-        var free = (int)InventoryManager.Instance()->GetEmptySlotsInBag();
+        var free = (int)game.FreeBagSlots;
         if (free >= left || !Remaining().Any())
         {
             return false;
         }
 
         retainersTried.Clear();
-        if (RetainerManager.Instance()->IsReady && !AnyRetainerLeft())
+        if (game.RetainersReady && !AnyRetainerLeft())
         {
             return false;
         }
@@ -657,12 +635,10 @@ internal sealed unsafe partial class ShoppingRun
 
     private bool AnyRetainerLeft()
     {
-        var manager = RetainerManager.Instance();
-        var count = manager->GetRetainerCount();
-        for (uint i = 0; i < count; i++)
+        var retainers = game.Retainers();
+        foreach (var retainer in retainers)
         {
-            var retainer = manager->GetRetainerBySortedIndex(i);
-            if (retainer != null && MayUse(manager, retainer) && !retainersTried.Contains(retainer->RetainerId))
+            if (retainer is not null && MayUse(retainers, retainer) && !retainersTried.Contains(retainer.RetainerId))
             {
                 return true;
             }
@@ -675,24 +651,22 @@ internal sealed unsafe partial class ShoppingRun
     /// Whether a retainer has room and is one the player picked in Settings › Decorate. When none of this character's
     /// retainers are picked (nothing chosen, or the choice belongs to another character), any retainer will do.
     /// </summary>
-    private bool MayUse(RetainerManager* manager, RetainerManager.Retainer* retainer)
+    private bool MayUse(IReadOnlyList<RetainerInfo?> retainers, RetainerInfo retainer)
     {
-        if (retainer->RetainerId == 0 || !retainer->Available || retainer->ItemCount >= RetainerSlots)
+        if (retainer.RetainerId == 0 || !retainer.Available || retainer.ItemCount >= RetainerSlots)
         {
             return false;
         }
 
-        var chosen = plugin.Configuration.ShoppingRetainers;
-        if (chosen.Count == 0 || chosen.Contains(retainer->RetainerId))
+        var chosen = host.Configuration.ShoppingRetainers;
+        if (chosen.Count == 0 || chosen.Contains(retainer.RetainerId))
         {
             return true;
         }
 
-        var count = manager->GetRetainerCount();
-        for (uint i = 0; i < count; i++)
+        foreach (var other in retainers)
         {
-            var other = manager->GetRetainerBySortedIndex(i);
-            if (other != null && chosen.Contains(other->RetainerId))
+            if (other is not null && chosen.Contains(other.RetainerId))
             {
                 return false;
             }
@@ -701,68 +675,29 @@ internal sealed unsafe partial class ShoppingRun
         return true;
     }
 
-    /// <summary>
-    /// The logged-in character's retainers for Settings: from the game once a summoning bell has been rung this
-    /// session, otherwise the ones whose inventory EstateKeeper has seen.
-    /// </summary>
-    internal static List<(ulong Id, string Name)> KnownRetainers(Plugin plugin)
-    {
-        var known = new List<(ulong Id, string Name)>();
-        var manager = RetainerManager.Instance();
-        if (manager != null && manager->IsReady)
-        {
-            var count = manager->GetRetainerCount();
-            for (uint i = 0; i < count; i++)
-            {
-                var retainer = manager->GetRetainerBySortedIndex(i);
-                if (retainer != null && retainer->RetainerId != 0)
-                {
-                    known.Add((retainer->RetainerId, retainer->NameString));
-                }
-            }
-        }
-
-        if (known.Count > 0 || !Plugin.PlayerState.IsLoaded)
-        {
-            return known;
-        }
-
-        var me = Plugin.PlayerState.ContentId;
-        foreach (var stock in plugin.Store.Data.Furnishings)
-        {
-            if (stock.Place == Core.Decorating.StockPlace.Retainer && stock.CharacterId == me
-                && stock.Key.StartsWith("retainer:", StringComparison.Ordinal) && ulong.TryParse(stock.Key.AsSpan(9), out var id))
-            {
-                known.Add((id, stock.Label));
-            }
-        }
-
-        return known;
-    }
-
     /// <summary>A bag slot holding something this run bought, never more of it than the run bought.</summary>
-    private (InventoryType Bag, int Slot, uint Item, int Quantity)? NextToHandOver(InventoryManager* inventory)
+    private (InventoryType Bag, int Slot, uint Item, int Quantity)? NextToHandOver()
     {
         foreach (var bag in Bags)
         {
-            var container = inventory->GetInventoryContainer(bag);
-            if (container == null || !container->IsLoaded)
+            var container = game.Container(bag);
+            if (container is null)
             {
                 continue;
             }
 
-            for (var i = 0; i < container->Size; i++)
+            for (var i = 0; i < container.Count; i++)
             {
-                var slot = inventory->GetInventorySlot(bag, i);
-                if (slot == null || slot->ItemId == 0 || slot->Quantity <= 0)
+                var slot = container[i];
+                if (slot is null || slot.ItemId == 0 || slot.Quantity <= 0)
                 {
                     continue;
                 }
 
-                var left = runBought.GetValueOrDefault(slot->ItemId);
-                if (left > 0 && slot->Quantity <= left)
+                var left = runBought.GetValueOrDefault(slot.ItemId);
+                if (left > 0 && slot.Quantity <= left)
                 {
-                    return (bag, i, slot->ItemId, slot->Quantity);
+                    return (bag, i, slot.ItemId, slot.Quantity);
                 }
             }
         }
@@ -770,20 +705,20 @@ internal sealed unsafe partial class ShoppingRun
         return null;
     }
 
-    private static (InventoryType Page, int Slot)? EmptyRetainerSlot(InventoryManager* inventory)
+    private (InventoryType Page, int Slot)? EmptyRetainerSlot()
     {
         foreach (var page in RetainerPages)
         {
-            var container = inventory->GetInventoryContainer(page);
-            if (container == null || !container->IsLoaded)
+            var container = game.Container(page);
+            if (container is null)
             {
                 continue;
             }
 
-            for (var i = 0; i < container->Size; i++)
+            for (var i = 0; i < container.Count; i++)
             {
-                var slot = inventory->GetInventorySlot(page, i);
-                if (slot != null && slot->ItemId == 0)
+                var slot = container[i];
+                if (slot is not null && slot.ItemId == 0)
                 {
                     return (page, i);
                 }
@@ -793,29 +728,11 @@ internal sealed unsafe partial class ShoppingRun
         return null;
     }
 
-    private static AtkUnitBase* RetainerInventory()
-    {
-        var large = Visible("InventoryRetainerLarge");
-        return large != null ? large : Visible("InventoryRetainer");
-    }
+    private string? RetainerInventory() =>
+        game.IsOpen("InventoryRetainerLarge") ? "InventoryRetainerLarge" : game.IsOpen("InventoryRetainer") ? "InventoryRetainer" : null;
 
     /// <summary>Clicks through a line of NPC talk. Returns true while a talk window is up.</summary>
-    private static bool AdvanceTalk()
-    {
-        var talk = Visible("Talk");
-        if (talk == null)
-        {
-            return false;
-        }
-
-        var evt = stackalloc AtkEvent[1];
-        evt->Listener = (AtkEventListener*)talk;
-        evt->Target = &AtkStage.Instance()->AtkEventTarget;
-        evt->State.StateFlags = (AtkEventStateFlags)132;
-        var data = stackalloc AtkEventData[1];
-        talk->ReceiveEvent(AtkEventType.MouseClick, 0, evt, data);
-        return true;
-    }
+    private bool AdvanceTalk() => game.AdvanceTalk();
 
     /// <summary>Picks a line of an open SelectString menu by its text. Returns true when one was picked.</summary>
     private bool PickLine(string text, bool contains)
@@ -825,17 +742,10 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        var unit = Visible("SelectString");
-        if (unit == null)
+        var entries = game.MenuEntries("SelectString");
+        if (entries is null)
         {
             return false;
-        }
-
-        var menu = (PopupMenu*)&((AddonSelectString*)unit)->PopupMenu;
-        var entries = new List<string>();
-        for (var i = 0; i < menu->EntryCount; i++)
-        {
-            entries.Add(Clean(Dalamud.Memory.MemoryHelper.ReadSeStringNullTerminated((nint)(byte*)menu->EntryNames[i]).TextValue));
         }
 
         var index = entries.FindIndex(e => contains ? e.Contains(text, StringComparison.OrdinalIgnoreCase) : e.StartsWith(text, StringComparison.OrdinalIgnoreCase));
@@ -845,7 +755,7 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        unit->FireCallbackInt(index);
+        game.FireCallbackInt("SelectString", index);
         return true;
     }
 }
