@@ -1103,6 +1103,18 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Muted, "(you chose)");
             }
         }
+        else if (IsCheaperNow(item) && item.PriceDrop is { } drop)
+        {
+            // The confirmed cheaper price, so the row agrees with its "N% cheaper" tag (Renomaly's QA check, 2026-12-18).
+            var dropText = $"{N((int)Math.Min(int.MaxValue, MarketRun.WithTax(drop.Price)))}{(drop.World is { } dropWorld ? $" · {dropWorld}" : string.Empty)}";
+            ImGui.TextColored(Theme.Good, dropText);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(item.EstimatedPrice > 0
+                    ? $"Cheaper now, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. The price in your list is {N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))}{(item.PriceWorld is { } listed ? $" on {listed}" : string.Empty)}. Open the item to use the new price."
+                    : $"Cheaper now, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}.");
+            }
+        }
         else if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world)
         {
             ImGui.TextColored(Theme.Text, $"{N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))} · {world}");
