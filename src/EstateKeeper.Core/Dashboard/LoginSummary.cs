@@ -462,7 +462,11 @@ public static class LoginSummaries
     /// <param name="doubt">Whether the open run ledger has a purchase the player must confirm.</param>
     /// <param name="latest">The character's most recent run record, if any.</param>
     /// <param name="now">Now.</param>
-    public static SummaryRow? Shopping(bool doubt, ShoppingRunRecord? latest, DateTimeOffset now)
+    /// <param name="listExists">
+    /// Whether a list still exists (null is the unsorted wishlist). A run whose list was deleted can't be continued, so
+    /// it gets no row, the same rule as the report's Continue run (PR 31 live check, 2026-12-18). Null treats every list as there.
+    /// </param>
+    public static SummaryRow? Shopping(bool doubt, ShoppingRunRecord? latest, DateTimeOffset now, Func<Guid?, bool>? listExists = null)
     {
         if (doubt)
         {
@@ -470,6 +474,11 @@ public static class LoginSummaries
         }
 
         if (latest is not { CutOff: true, ContinuedAt: null } record || now - record.Ended > TimeSpan.FromDays(7))
+        {
+            return null;
+        }
+
+        if (listExists is not null && !listExists(record.ProjectId))
         {
             return null;
         }
