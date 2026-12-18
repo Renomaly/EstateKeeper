@@ -188,6 +188,12 @@ internal interface IShoppingGame
     /// </summary>
     void ShowExchangePage(int list, int position);
 
+    /// <summary>
+    /// Ticks the checkbox some SelectYesno prompts show before Yes can be pressed ("You cannot currently equip this
+    /// item. Proceed with the transaction?"); false when the prompt has none.
+    /// </summary>
+    bool TickYesnoCheckbox();
+
     /// <summary>Gets a value indicating whether the game has the character's retainers (after a summoning bell).</summary>
     bool RetainersReady { get; }
 

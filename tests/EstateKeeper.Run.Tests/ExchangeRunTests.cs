@@ -62,6 +62,18 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void Gear_the_job_cant_wear_is_exchanged_after_ticking_proceed()
+    {
+        var t = Run("exchange-equip-warning", (Bracelet, 1));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(1, t.Sim.Held(Bracelet));
+        Assert.Equal(2000 - 280, t.Sim.CurrencyCount(Poetics));
+        Assert.Null(t.Run.Report!.Single().Problem);
+        Assert.Null(t.Run.LastRecord!.StoppedBecause);
+    }
+
+    [Fact]
     public void A_subcategory_counted_from_zero_is_tried_once()
     {
         var t = Run("exchange-inclusion-from-zero", (Bracelet, 1));
