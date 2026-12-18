@@ -1000,9 +1000,13 @@ internal sealed partial class MainWindow
 
         void Row(string label, string value, Vector4? colour = null)
         {
+            // SameLine's offset counts from the group's start inside BeginGroup, so SameLine(x + ...) pushed the
+            // Buying column's values into the Change column (DalamudQA check, 2026-12-18). SetCursorPosX is
+            // window-relative, like x.
             var x = ImGui.GetCursorPosX();
             ImGui.TextColored(colour ?? Theme.Text, label);
-            ImGui.SameLine(x + rowWidth - ImGui.CalcTextSize(value).X);
+            ImGui.SameLine();
+            ImGui.SetCursorPosX(Math.Max(ImGui.GetCursorPosX(), x + rowWidth - ImGui.CalcTextSize(value).X));
             ImGui.TextColored(colour ?? Theme.Text, value);
         }
 
@@ -1063,10 +1067,20 @@ internal sealed partial class MainWindow
         if (plugin.Sources.GilPrice(item.ItemId) is { } merchantPrice)
         {
             // Merchants sell normal quality only, so a high-quality-only line never buys from them.
-            var vendor = plugin.Sources.GilVendors(item.ItemId).FirstOrDefault();
+            // Name a merchant only when there's just one: with several, the run picks the one nearest its route, so
+            // naming the first one here disagreed with the planner (DalamudQA check, 2026-12-18).
+            var vendors = plugin.Sources.GilOffers(item.ItemId).Select(o => o.Vendor.Name).Distinct(StringComparer.Ordinal).ToList();
+            var who = vendors.Count switch
+            {
+                0 => "Merchant",
+                1 => vendors[0],
+                _ => $"{vendors.Count} merchants",
+            };
             Row(
-                quality == ItemQuality.HqOnly ? "Merchant (normal quality only)" : vendor is null ? "Merchant" : vendor.Name,
-                $"{merchantPrice.ToString("N0", CultureInfo.InvariantCulture)} gil each",
+                quality == ItemQuality.HqOnly ? "Merchant (normal quality only)" : who,
+                vendors.Count > 1 && quality != ItemQuality.HqOnly
+                    ? $"{merchantPrice.ToString("N0", CultureInfo.InvariantCulture)} gil each · the run picks the nearest"
+                    : $"{merchantPrice.ToString("N0", CultureInfo.InvariantCulture)} gil each",
                 quality == ItemQuality.HqOnly ? Theme.Muted : null);
         }
         var stack = market?.StackSize ?? 1;
