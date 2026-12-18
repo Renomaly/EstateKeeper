@@ -351,6 +351,24 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
         return true;
     }
 
+    /// <inheritdoc/>
+    public bool RetainersReady => RetainerManager.Instance()->IsReady;
+
+    /// <inheritdoc/>
+    public IReadOnlyList<RetainerInfo?> Retainers()
+    {
+        var manager = RetainerManager.Instance();
+        var count = manager->GetRetainerCount();
+        var retainers = new RetainerInfo?[count];
+        for (uint i = 0; i < count; i++)
+        {
+            var retainer = manager->GetRetainerBySortedIndex(i);
+            retainers[i] = retainer == null ? null : new RetainerInfo(retainer->RetainerId, retainer->Available, retainer->ItemCount);
+        }
+
+        return retainers;
+    }
+
     private static AtkUnitBase* Visible(string name)
     {
         var addon = Plugin.GameGui.GetAddonByName(name);

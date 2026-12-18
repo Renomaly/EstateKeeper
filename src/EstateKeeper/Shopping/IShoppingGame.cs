@@ -165,7 +165,19 @@ internal interface IShoppingGame
 
     /// <summary>Clicks through a line of NPC talk. Returns true while a talk window is up.</summary>
     bool AdvanceTalk();
+
+    /// <summary>Gets a value indicating whether the game has the character's retainers (after a summoning bell).</summary>
+    bool RetainersReady { get; }
+
+    /// <summary>Gets the character's retainers in the game's sorted order (null where the game has none).</summary>
+    IReadOnlyList<RetainerInfo?> Retainers();
 }
+
+/// <summary>One of the character's retainers.</summary>
+/// <param name="RetainerId">The retainer's id (0 for an empty place).</param>
+/// <param name="Available">Whether the retainer can be called.</param>
+/// <param name="ItemCount">How many inventory slots they use.</param>
+internal sealed record RetainerInfo(ulong RetainerId, bool Available, int ItemCount);
 
 /// <summary>An object near the character.</summary>
 /// <param name="Handle">The game's handle for it (its address); only meaningful to the same <see cref="IShoppingGame"/>.</param>

@@ -113,18 +113,18 @@ internal sealed unsafe partial class ShoppingRun
 
     private bool CollectAnythingLeft() => !collectFull && collectLeft.Any(p => p.Value > 0 && !collectCalled.Contains(p.Key.Retainer));
 
-    private bool CollectWants(RetainerManager.Retainer* retainer) =>
-        retainer->RetainerId != 0 && retainer->Available && !collectCalled.Contains(retainer->RetainerId)
-        && collectLeft.Any(p => p.Key.Retainer == retainer->RetainerId && p.Value > 0);
+    private bool CollectWants(RetainerInfo retainer) =>
+        retainer.RetainerId != 0 && retainer.Available && !collectCalled.Contains(retainer.RetainerId)
+        && collectLeft.Any(p => p.Key.Retainer == retainer.RetainerId && p.Value > 0);
 
     private bool CollectRetainerLeft()
     {
-        var manager = RetainerManager.Instance();
-        var count = manager->GetRetainerCount();
-        for (uint i = 0; i < count; i++)
+        var retainers = game.Retainers();
+        var count = retainers.Count;
+        for (var i = 0; i < count; i++)
         {
-            var retainer = manager->GetRetainerBySortedIndex(i);
-            if (retainer != null && CollectWants(retainer))
+            var retainer = retainers[i];
+            if (retainer is not null && CollectWants(retainer))
             {
                 return true;
             }

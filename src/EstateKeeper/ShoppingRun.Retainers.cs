@@ -350,8 +350,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var manager = RetainerManager.Instance();
-        if (!manager->IsReady)
+        if (!game.RetainersReady)
         {
             return;
         }
@@ -362,21 +361,22 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
 
-        var count = manager->GetRetainerCount();
+        var retainers = game.Retainers();
+        var count = (uint)retainers.Count;
         for (uint i = 0; i < count; i++)
         {
-            var retainer = manager->GetRetainerBySortedIndex(i);
-            if (retainer == null || (collecting ? !CollectWants(retainer) : !MayUse(manager, retainer) || retainersTried.Contains(retainer->RetainerId)))
+            var retainer = retainers[(int)i];
+            if (retainer is null || (collecting ? !CollectWants(retainer) : !MayUse(retainers, retainer) || retainersTried.Contains(retainer.RetainerId)))
             {
                 continue;
             }
 
-            retainersTried.Add(retainer->RetainerId);
-            collectCalled.Add(retainer->RetainerId);
-            collectRetainer = retainer->RetainerId;
+            retainersTried.Add(retainer.RetainerId);
+            collectCalled.Add(retainer.RetainerId);
+            collectRetainer = retainer.RetainerId;
             dropActedAt = now;
             dropPicked = true;
-            Plugin.Log.Information($"{Tag} retainers: call retainer {i + 1} of {count} ({retainer->ItemCount} of {RetainerSlots} slots used)");
+            Plugin.Log.Information($"{Tag} retainers: call retainer {i + 1} of {count} ({retainer.ItemCount} of {RetainerSlots} slots used)");
             game.CallRetainer((int)i);
             stepStarted = now;
             return;
@@ -626,7 +626,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         retainersTried.Clear();
-        if (RetainerManager.Instance()->IsReady && !AnyRetainerLeft())
+        if (game.RetainersReady && !AnyRetainerLeft())
         {
             return false;
         }
@@ -639,12 +639,10 @@ internal sealed unsafe partial class ShoppingRun
 
     private bool AnyRetainerLeft()
     {
-        var manager = RetainerManager.Instance();
-        var count = manager->GetRetainerCount();
-        for (uint i = 0; i < count; i++)
+        var retainers = game.Retainers();
+        foreach (var retainer in retainers)
         {
-            var retainer = manager->GetRetainerBySortedIndex(i);
-            if (retainer != null && MayUse(manager, retainer) && !retainersTried.Contains(retainer->RetainerId))
+            if (retainer is not null && MayUse(retainers, retainer) && !retainersTried.Contains(retainer.RetainerId))
             {
                 return true;
             }
@@ -657,24 +655,22 @@ internal sealed unsafe partial class ShoppingRun
     /// Whether a retainer has room and is one the player picked in Settings › Decorate. When none of this character's
     /// retainers are picked (nothing chosen, or the choice belongs to another character), any retainer will do.
     /// </summary>
-    private bool MayUse(RetainerManager* manager, RetainerManager.Retainer* retainer)
+    private bool MayUse(IReadOnlyList<RetainerInfo?> retainers, RetainerInfo retainer)
     {
-        if (retainer->RetainerId == 0 || !retainer->Available || retainer->ItemCount >= RetainerSlots)
+        if (retainer.RetainerId == 0 || !retainer.Available || retainer.ItemCount >= RetainerSlots)
         {
             return false;
         }
 
         var chosen = plugin.Configuration.ShoppingRetainers;
-        if (chosen.Count == 0 || chosen.Contains(retainer->RetainerId))
+        if (chosen.Count == 0 || chosen.Contains(retainer.RetainerId))
         {
             return true;
         }
 
-        var count = manager->GetRetainerCount();
-        for (uint i = 0; i < count; i++)
+        foreach (var other in retainers)
         {
-            var other = manager->GetRetainerBySortedIndex(i);
-            if (other != null && chosen.Contains(other->RetainerId))
+            if (other is not null && chosen.Contains(other.RetainerId))
             {
                 return false;
             }
