@@ -124,10 +124,10 @@ internal sealed partial class ShoppingRun
                 Reason = r.Problem,
             })],
         };
-        ShoppingHistory.Add(plugin.Store.Data.ShoppingHistory, record);
-        ShoppingHistory.Prune(plugin.Store.Data.ShoppingHistory, [.. plugin.Store.Data.DecorProjects.Select(p => p.Id)]);
+        ShoppingHistory.Add(host.Data.ShoppingHistory, record);
+        ShoppingHistory.Prune(host.Data.ShoppingHistory, [.. host.Data.DecorProjects.Select(p => p.Id)]);
         LastRecord = record;
-        Plugin.Log.Information($"{Tag} record: {record.Bought} of {record.Wanted} pieces, {record.Spent:N0} gil of {record.Limit:N0} allowed, {record.Worlds.Count} worlds, {record.Elapsed.TotalMinutes:N0} min; {plugin.Store.Data.ShoppingHistory.Count} runs kept");
+        Plugin.Log.Information($"{Tag} record: {record.Bought} of {record.Wanted} pieces, {record.Spent:N0} gil of {record.Limit:N0} allowed, {record.Worlds.Count} worlds, {record.Elapsed.TotalMinutes:N0} min; {host.Data.ShoppingHistory.Count} runs kept");
     }
 
     private RunLedger? ledger;
@@ -135,7 +135,7 @@ internal sealed partial class ShoppingRun
     private bool recovered;
 
     /// <summary>Gets the ledger of the run in progress, or of the last one while it still has open questions.</summary>
-    public RunLedger? Ledger => ledger ?? plugin.Store.Data.ActiveRun;
+    public RunLedger? Ledger => ledger ?? host.Data.ActiveRun;
 
     /// <summary>Gets the purchases the player has to decide on before anything more is bought.</summary>
     public IReadOnlyList<LedgerEntry> Unresolved => Ledger?.Uncertain.ToList() ?? [];
@@ -161,7 +161,7 @@ internal sealed partial class ShoppingRun
         }
 
         // The saved report of a run that is over catches up with the answer (follow-up review, 2026-12-15).
-        if (!Running && ShoppingHistory.Settle(plugin.Store.Data.ShoppingHistory, book, entry) is { } updated)
+        if (!Running && ShoppingHistory.Settle(host.Data.ShoppingHistory, book, entry) is { } updated)
         {
             if (LastRecord?.Id == updated.Id)
             {
@@ -172,7 +172,7 @@ internal sealed partial class ShoppingRun
         }
 
         SaveLedger();
-        plugin.Planner.Invalidate();
+        host.InvalidatePlan();
         if (Running && !book.Blocked)
         {
             Note("Thanks. Press Resume to carry on.");
@@ -191,7 +191,7 @@ internal sealed partial class ShoppingRun
         }
 
         recovered = true;
-        if (plugin.Store.Data.ActiveRun is not { } book || book.ContentId != game.ContentId)
+        if (host.Data.ActiveRun is not { } book || book.ContentId != game.ContentId)
         {
             return;
         }
@@ -229,7 +229,7 @@ internal sealed partial class ShoppingRun
             Planned = (pieces, paid);
             CutOff = true;
             LastRecord = ShoppingHistory.CutOff(book);
-            ShoppingHistory.Add(plugin.Store.Data.ShoppingHistory, LastRecord);
+            ShoppingHistory.Add(host.Data.ShoppingHistory, LastRecord);
             SaveLedger();
             Status = "The run was interrupted. This is what it had bought. Continue run buys the rest.";
         }
@@ -250,7 +250,7 @@ internal sealed partial class ShoppingRun
         {
             // The report (or the question about a purchase in doubt) opens by itself, so Continue run is one click
             // away after a reload (Renomaly, 2026-12-15).
-            plugin.ShowShoppingWindow();
+            host.ShowShoppingWindow();
         }
     }
 
@@ -342,7 +342,7 @@ internal sealed partial class ShoppingRun
         }
 
         pending = null;
-        plugin.Store.Data.ActiveRun = ledger;
+        host.Data.ActiveRun = ledger;
         SaveLedger();
     }
 
@@ -368,7 +368,7 @@ internal sealed partial class ShoppingRun
     {
         try
         {
-            return plugin.Store.Save();
+            return host.Save();
         }
         catch (Exception ex)
         {
@@ -384,7 +384,7 @@ internal sealed partial class ShoppingRun
     private string? Authorise(uint itemId, string name, string where, bool marketBoard, int quantity, long price)
     {
         // The last check before a purchase is sent: a build without automatic shopping never buys.
-        if (Features.Shopping.Refuse(AutomatedAction.Purchase) is { } testingOnly)
+        if (gate.Refuse(AutomatedAction.Purchase) is { } testingOnly)
         {
             return testingOnly;
         }
