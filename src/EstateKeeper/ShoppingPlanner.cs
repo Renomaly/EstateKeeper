@@ -24,6 +24,7 @@ internal sealed class ShoppingPlanner
     // instead of dropping it; it applies again when that selection is open.
     private (string Key, Guid? ProjectId, HashSet<uint> Items)? retry;
     private Dictionary<Guid, List<Guid>> Extras => plugin.Store.Data.ShoppingWith;
+    private (string Key, string Name, int Frame)? viewed;
 
     public ShoppingPlanner(Plugin plugin) => this.plugin = plugin;
 
@@ -172,6 +173,20 @@ internal sealed class ShoppingPlanner
     /// </summary>
     /// <param name="open">The list; null for the unsorted wishlist.</param>
     public void Pin(Guid? open) => Pinned = (SelectionOf(open), open);
+
+    /// <summary>Lets the review follow the open list again. A waiting retry or continued run stays with its selection.</summary>
+    public void Unpin() => Pinned = null;
+
+    /// <summary>Notes the selection the main window is drawing this frame, for the review's "you're viewing" line.</summary>
+    /// <param name="view">The plan drawn.</param>
+    /// <param name="name">Its name.</param>
+    public void Viewed(View view, string name) => viewed = (view.Key, name, Dalamud.Bindings.ImGui.ImGui.GetFrameCount());
+
+    /// <summary>Gets the name of the selection the main window drew in the last frame or two, when it isn't the given one.</summary>
+    /// <param name="key">The selection the review is for.</param>
+    /// <returns>The other selection's name, or null.</returns>
+    public string? ViewingOther(string key) =>
+        viewed is { } v && v.Key != key && Dalamud.Bindings.ImGui.ImGui.GetFrameCount() - v.Frame <= 2 ? v.Name : null;
 
     /// <summary>Gets whether a plan is the one the review shows.</summary>
     /// <param name="view">The plan.</param>

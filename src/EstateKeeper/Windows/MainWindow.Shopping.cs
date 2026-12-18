@@ -456,6 +456,7 @@ internal sealed partial class MainWindow
         var items = DecorProjects.ItemsOf(data.Wishlist, list.Id, data.DecorProjects).ToList();
         previewFromShoppingTab = true;
         var (view, name) = PrepareShoppingPreview(list, items, FurnishingInventory.Totals(data.Furnishings));
+        plugin.Planner.Viewed(view, name);
         var toBuy = items.Sum(i => plugin.Plans.Left(i));
 
         // The name row: name, "Your list · last run 2 days ago", then the view's main action and the list's menu.

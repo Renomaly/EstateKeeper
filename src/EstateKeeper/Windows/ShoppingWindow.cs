@@ -58,8 +58,9 @@ internal sealed class ShoppingWindow : Window
 
     public override void OnClose()
     {
-        // A retry lasts as long as its review is open; the planner then shows the whole list again.
-        plugin.Planner.ClearRetry();
+        // Closing the review lets it follow the open list again. A retry or continued run waits with its own list
+        // until it starts or the player plans the whole list (PR 31 live check, 2026-12-18: closing lost it).
+        plugin.Planner.Unpin();
         Viewing = null;
         confirmedStamp = string.Empty;
     }
@@ -1246,6 +1247,14 @@ internal sealed class ShoppingWindow : Window
             ImGui.TextColored(Theme.Muted, "Only the pieces the last run missed, at fresh prices.");
         }
 
+        // The review keeps its own list; say so while the main window shows another (PR 31 QA suggestion).
+        if (plugin.MainWindowOpen && plugin.Planner.ViewingOther(view.Key) is { } other)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Caution);
+            ImGui.TextWrapped($"Planning for {preview.ProjectName}. The main window shows {other}; Start runs {preview.ProjectName}.");
+            ImGui.PopStyleColor();
+        }
+
         ImGui.TextColored(Theme.Muted, "Nothing is bought until you confirm.");
         ImGuiHelpers.ScaledDummy(2f);
 
@@ -1486,7 +1495,7 @@ internal sealed class ShoppingWindow : Window
         if (ImGui.Button("Back to planner"))
         {
             IsOpen = false;
-            plugin.Planner.ClearRetry();
+            plugin.Planner.Unpin();
             plugin.ShowMainWindow();
         }
 
