@@ -576,6 +576,7 @@ internal sealed partial class MainWindow
 
         previewFromShoppingTab = false;
         var (view, name) = PrepareShoppingPreview(project, items, owned);
+        plugin.Planner.Viewed(view, name);
         var shown = DrawProjectViews(items.Count == 0 ? null : (right, y) =>
         {
             if (plugin.Configuration.DecorProjectView == 1)
