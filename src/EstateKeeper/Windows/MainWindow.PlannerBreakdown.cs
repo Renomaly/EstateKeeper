@@ -40,7 +40,7 @@ internal sealed partial class MainWindow
         }
 
         var plan = view.Run;
-        var buys = plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0
+        var buys = plan.Merchants.Stops.Count > 0 || plan.Exchanges.Stops.Count > 0 || plan.Market.Count > 0
             || (plugin.Configuration.ShoppingCollectFromRetainers && view.Collect.Count > 0);
         var automatic = Features.AutomaticShopping;
         using (ImRaii.Disabled(!automatic || !buys || view.Planning))
@@ -114,15 +114,23 @@ internal sealed partial class MainWindow
             travelUnder.Add(Plural(merchants, "merchant"));
         }
 
+        var exchanges = plan.Exchanges.Stops.Select(st => (st.Vendor.Vendor.Name, st.Vendor.Vendor.Place)).Distinct().Count();
+        if (exchanges > 0)
+        {
+            travelUnder.Add(Plural(exchanges, "exchange"));
+        }
+
+        var currencies = string.Concat(plan.CurrencyCosts.Select(c => $" · {c.Value:N0} {c.Key}"));
+
         var savings = result is { Savings: not null, SavingsItems: > 0 } && view.Comparison is not null;
         var whole = savings && result!.SavingsItems >= view.Comparison!.Items;
         (string Figure, string Under, Vector4 Colour, string Tip)[] tiles =
         [
             (Plural(view.Pieces, "piece"), $"to buy · {Plural(view.Items, "item")}", Theme.Text,
-                "What the run buys: market board and merchant pieces. Items are counted once, even when they're bought in more than one place."),
-            (view.Planning ? "Planning" : $"{plan.Total:N0} gil", view.Planning ? "working out the route" : "this run, tax included", view.Planning ? Theme.Faint : Theme.Text,
+                "What the run buys: market board, merchant and exchange pieces. Items are counted once, even when they're bought in more than one place."),
+            (view.Planning ? "Planning" : $"{plan.Total:N0} gil", view.Planning ? "working out the route" : $"this run, tax included{currencies}", view.Planning ? Theme.Faint : Theme.Text,
                 "What this run is expected to spend, the 5% market tax included. The line below says how it differs from the project's estimate."),
-            (plan.Market.Count > 0 ? Plural(plan.Market.Count, "world") : merchants > 0 ? "No worlds" : "Nowhere", travelUnder.Count > 0 ? string.Join(" · ", travelUnder) : "nothing to buy", Theme.Text,
+            (plan.Market.Count > 0 ? Plural(plan.Market.Count, "world") : merchants + exchanges > 0 ? "No worlds" : "Nowhere", travelUnder.Count > 0 ? string.Join(" · ", travelUnder) : "nothing to buy", Theme.Text,
                 "Worlds the route visits, data centre transfers between them, and merchants before the market boards."),
             savings
                 ? ($"{result!.Savings:N0} gil", whole ? $"saved vs {view.Home}" : $"saved vs {view.Home} on {result.SavingsItems} of {view.Comparison!.Items} items", Theme.Entry,
@@ -258,10 +266,14 @@ internal sealed partial class MainWindow
         var plan = view.Run;
         var marketPieces = plan.Market.Sum(m => m.Items.Sum(i => i.Quantity));
         var merchantPieces = plan.Merchants.Stops.Sum(st => st.Items.Sum(i => i.Quantity));
+        var exchangePieces = plan.Exchanges.Stops.Sum(st => st.Items.Sum(i => i.Quantity));
+
+        // Exchange pieces sit in the lines' special currency part: the run buys them, so they move to Included.
+        var specialLeft = Math.Max(0, b.SpecialCurrency.Pieces - exchangePieces);
 
         // The route can buy pieces the item lines left unpriced (it looks at live listings) or leave some out. Those
         // come off Unresolved, or show as their own row, so the rows still add up to what's missing.
-        var difference = view.Pieces - b.Buyable;
+        var difference = view.Pieces - b.Buyable - (b.SpecialCurrency.Pieces - specialLeft);
         var unresolved = b.Unresolved.Pieces;
         var notPlaced = 0;
         var extra = 0;
@@ -276,7 +288,7 @@ internal sealed partial class MainWindow
             notPlaced = -difference;
         }
 
-        var notIncluded = b.Craft.Pieces + b.SpecialCurrency.Pieces + b.Manual.Pieces + b.LeftOut.Pieces + unresolved + notPlaced;
+        var notIncluded = b.Craft.Pieces + specialLeft + b.Manual.Pieces + b.LeftOut.Pieces + unresolved + notPlaced;
         var open = config.ShoppingBreakdownExpanded;
         var title = $"Where the {b.Missing:N0} missing pieces come from";
         if (FoldLabel("acquisition-breakdown", title, open))
@@ -363,6 +375,12 @@ internal sealed partial class MainWindow
         {
             Row("Market board", marketPieces, $"{Items(marketItems)} · {plan.Market.Count} world{(plan.Market.Count == 1 ? string.Empty : "s")}", Theme.Text);
             Row("Merchants", merchantPieces, $"{Items(merchantItems)} · {merchants} merchant{(merchants == 1 ? string.Empty : "s")}", Theme.Text);
+            if (exchangePieces > 0)
+            {
+                var exchangeItems = plan.Exchanges.Stops.SelectMany(st => st.Items).Select(i => i.ItemId).Distinct().Count();
+                Row("Exchanges", exchangePieces, $"{Items(exchangeItems)} · {string.Join(", ", plan.CurrencyCosts.Select(c => $"{c.Value:N0} {c.Key}"))}", Theme.Text);
+            }
+
             Row("In the run", view.Pieces, extra > 0 ? $"{Items(view.Items)} · {extra:N0} extra from listing sizes" : Items(view.Items), Theme.Text, strong: true);
         });
 
@@ -375,9 +393,9 @@ internal sealed partial class MainWindow
                     Row("Crafting", b.Craft.Pieces, $"{Items(b.Craft.Items)}, not sold on the market", Theme.Muted, "View materials", BreakdownMaterials);
                 }
 
-                if (b.SpecialCurrency.Pieces > 0)
+                if (specialLeft > 0)
                 {
-                    Row("Special currency", b.SpecialCurrency.Pieces, $"{Items(b.SpecialCurrency.Items)} · scrips, tokens and the like", Theme.Muted, "View sources", BreakdownSpecial);
+                    Row("Special currency", specialLeft, $"{Items(b.SpecialCurrency.Items)} · scrips, tokens and the like", Theme.Muted, "View sources", BreakdownSpecial);
                 }
 
                 if (b.Manual.Pieces > 0)

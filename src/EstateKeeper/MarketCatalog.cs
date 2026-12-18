@@ -3,7 +3,7 @@ using Lumina.Excel.Sheets;
 namespace EstateKeeper;
 
 /// <summary>
-/// Every item sold on the market board or by a merchant for gil, for the Shopping tab's search (Renomaly approved
+/// Every item sold on the market board, by a merchant for gil or at an exchange for Poetics or scrips, for the Shopping tab's search (Renomaly approved
 /// estatekeeper/general-shopping-list-concept.png, 2026-12-17; merchant-only items from step 2, 2026-12-18). Read
 /// from game data the first time it's needed.
 /// </summary>
@@ -13,8 +13,11 @@ internal sealed class MarketCatalog
     private readonly Dictionary<uint, MarketItem> byId;
     private readonly Dictionary<string, MarketItem> byName = new(StringComparer.OrdinalIgnoreCase);
 
-    public MarketCatalog()
+    /// <summary>Initializes a new instance of the <see cref="MarketCatalog"/> class.</summary>
+    /// <param name="exchangeable">Items exchanges hand over for Poetics or scrips (general shopping step 3), also searchable.</param>
+    public MarketCatalog(IReadOnlyCollection<uint>? exchangeable = null)
     {
+        var exchanges = exchangeable is null ? [] : new HashSet<uint>(exchangeable);
         var soldByMerchants = new HashSet<uint>();
         foreach (var shop in Plugin.DataManager.GetSubrowExcelSheet<GilShopItem>())
         {
@@ -25,7 +28,7 @@ internal sealed class MarketCatalog
         }
 
         all = Plugin.DataManager.GetExcelSheet<Item>()
-            .Where(i => i.RowId != 0 && (Marketable(i) || (soldByMerchants.Contains(i.RowId) && i.PriceMid > 0)))
+            .Where(i => i.RowId != 0 && (Marketable(i) || (soldByMerchants.Contains(i.RowId) && i.PriceMid > 0) || exchanges.Contains(i.RowId)))
             .Select(i => new MarketItem(
                 i.RowId,
                 i.Name.ToString(),
