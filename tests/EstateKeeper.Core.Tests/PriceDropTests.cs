@@ -9,7 +9,7 @@ public class PriceDropTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 18, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly Dictionary<uint, string> Worlds = new() { [1] = "Adamantoise", [2] = "Cactuar", [3] = "Faerie", [4] = "Exodus" };
+    private static readonly Dictionary<uint, string> Worlds = new() { [1] = "Adamantoise", [2] = "Cactuar", [3] = "Faerie", [4] = "Exodus", [5] = "Lamia", [6] = "Kraken", [7] = "Ultros" };
 
     private static WishlistItem Line(uint id, long price, string name = "Riviera Armoire", int quantity = 2) =>
         new() { ItemId = id, Name = name, EstimatedPrice = price, Quantity = quantity };
@@ -202,5 +202,48 @@ public class PriceDropTests
         Assert.Equal(140, parsed.MinDataCentreHq!.Price);
         Assert.Equal(3u, parsed.MinDataCentreHq.WorldId);
         Assert.Equal(130, parsed.MinRegionHq!.Price);
+    }
+
+    private static ItemMarket Listings(uint id, params MarketListing[] listings) => new()
+    {
+        ItemId = id,
+        Scope = "North-America",
+        Listings = listings,
+        WorldUploads = listings.Select(l => l.World).Distinct().ToDictionary(w => w, w => w == "Lamia" ? Now.AddDays(-3) : Now.AddMinutes(-20)),
+        LastUpload = Now.AddMinutes(-20),
+    };
+
+    private static MarketListing L(string world, long unit, bool hq = false) => new(world, 1, unit, hq, 0, Now);
+
+    private static uint? WorldId(string name) => Worlds.FirstOrDefault(w => w.Value == name).Key is var id && id != 0 ? id : null;
+
+    [Fact]
+    public void CandidatesAreOnlyLinesThatWouldAlert()
+    {
+        var lines = new[] { Line(10, 10_000), Line(11, 10_000), Line(12, 10_000) };
+        lines[2].Acquired = 2;
+        var ids = PriceDrops.Candidates(lines.Select(l => (l, l.Remaining)), new[] { Price(10, 8_000), Price(11, 9_500), Price(12, 1_000) }.ToDictionary(p => p.ItemId), PriceDropScope.Region, 15, _ => ItemQuality.Any);
+        Assert.Equal([10u], ids);
+        Assert.Null(lines[0].PriceDrop);
+    }
+
+    [Fact]
+    public void LiveListingsOverruleAStaleSummary()
+    {
+        // The summary said 2 on Lamia; the live listings have Lamia's data three days old, and 14 on Kraken.
+        var line = Line(10, 100);
+        var live = PriceDrops.FromListings(Listings(10, L("Lamia", 2, hq: true), L("Kraken", 14, hq: true), L("Ultros", 95)), WorldId, FreshnessRules.Default, Now);
+        var alert = Assert.Single(Check([line], [live], quality: ItemQuality.HqOnly));
+        Assert.Equal(14, alert.Price);
+        Assert.Equal("Kraken", alert.World);
+    }
+
+    [Fact]
+    public void NoFreshListingsMeansNoDrop()
+    {
+        var line = Line(10, 100);
+        var live = PriceDrops.FromListings(Listings(10, L("Lamia", 2)), WorldId, FreshnessRules.Default, Now);
+        Assert.Empty(Check([line], [live]));
+        Assert.Null(line.PriceDrop);
     }
 }

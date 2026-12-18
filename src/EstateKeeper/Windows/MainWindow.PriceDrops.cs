@@ -152,7 +152,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         var value = (int)Math.Clamp(item.PriceAlertTarget ?? 0, 0, MaxPriceAlertTarget);
         ImGui.SetNextItemWidth(Math.Min(110 * scale, Math.Max(60 * scale, width * 0.4f)));
-        if (Widgets.NumberBox($"##price-alert-{item.Id}", ref value, 0, MaxPriceAlertTarget))
+        if (Widgets.NumberBox($"##price-alert-{item.Id}", ref value, 0, MaxPriceAlertTarget, $"{config.PriceDropPercent}% rule"))
         {
             item.PriceAlertTarget = value > 0 ? value : null;
             plugin.Store.Save();
@@ -160,7 +160,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip("With tax, for one. Leave it at 0 to use your percentage rule instead.");
+            Widgets.Tooltip("A price for one, with tax. Leave it empty to use your percentage rule only.");
         }
 
         ImGui.SameLine();
@@ -169,8 +169,8 @@ internal sealed partial class MainWindow
         var note = !config.PriceDropAlerts
             ? "Price drop alerts are off in Settings › Notifications › Property Management."
             : item.PriceAlertTarget is null
-                ? $"Empty = your {config.PriceDropPercent}% rule. Set a price for items you'd only buy on a real bargain."
-                : $"Alerts at this price or lower, as well as at {config.PriceDropPercent}% below the price in your list.";
+                ? $"Empty: alerts at {config.PriceDropPercent}% below the price in your list. Set a price for items you'd only buy on a real bargain."
+                : $"Alerts at this price or lower, and at {config.PriceDropPercent}% below the price in your list. Clear it to go back to the {config.PriceDropPercent}% rule only.";
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
         ImGui.TextColored(Theme.Faint, note);
         ImGui.PopTextWrapPos();
