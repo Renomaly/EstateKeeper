@@ -460,7 +460,8 @@ internal sealed class DeadlineNotifier
             var me = Plugin.PlayerState.ContentId;
             var doubt = store.Data.ActiveRun is { Blocked: true } run && run.ContentId == me;
             var latest = store.Data.ShoppingHistory.Where(r => r.ContentId == me).MaxBy(r => r.Ended);
-            if (LoginSummaries.Shopping(doubt, latest, now) is { } shopping)
+            var lists = store.Data.DecorProjects.Select(p => p.Id).ToHashSet();
+            if (LoginSummaries.Shopping(doubt, latest, now, id => id is not { } listId || lists.Contains(listId)) is { } shopping)
             {
                 rows.Add(shopping);
             }

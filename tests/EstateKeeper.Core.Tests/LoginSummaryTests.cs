@@ -93,6 +93,22 @@ public sealed class LoginSummaryTests
     }
 
     [Fact]
+    public void NoShoppingRowForARunWhoseListWasDeleted()
+    {
+        var kept = Guid.NewGuid();
+        var gone = Guid.NewGuid();
+        bool Exists(Guid? id) => id is null || id == kept;
+        ShoppingRunRecord Interrupted(Guid? list) => new() { ProjectId = list, CutOff = true, Ended = Now.AddHours(-1), Lines = [new RunRecordLine { Wanted = 75 }] };
+
+        Assert.Null(LoginSummaries.Shopping(false, Interrupted(gone), Now, Exists));
+        Assert.NotNull(LoginSummaries.Shopping(false, Interrupted(kept), Now, Exists));
+        Assert.NotNull(LoginSummaries.Shopping(false, Interrupted(null), Now, Exists));
+
+        // A purchase in doubt is always asked about: the ledger needs the answer whatever happened to the list.
+        Assert.Equal(SummaryRowKind.ShoppingDoubt, LoginSummaries.Shopping(true, Interrupted(gone), Now, Exists)!.Kind);
+    }
+
+    [Fact]
     public void TitleMoreLineAndChat()
     {
         var phase = new SummaryPhase(LotteryPhase.Entry, TimeSpan.FromHours(52), 2, 3);
