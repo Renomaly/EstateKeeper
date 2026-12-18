@@ -46,8 +46,8 @@ public sealed class Plugin : IDisposable
     private readonly FurnishingWatcher furnishings;
     private readonly PriceService prices;
     private readonly FriendDirectory friends;
-    private FurnitureCatalog? furniture;
-    private ItemSources? sources;
+    private readonly Lazy<FurnitureCatalog> furniture = new(() => new FurnitureCatalog(), LazyThreadSafetyMode.PublicationOnly);
+    private readonly Lazy<ItemSources> sources;
     private ShoppingRun? shopping;
     private ulong lastObservedContentId;
     private WorldDirectory? worlds;
@@ -55,6 +55,7 @@ public sealed class Plugin : IDisposable
     /// <summary>Initializes a new instance of the <see cref="Plugin"/> class.</summary>
     public Plugin()
     {
+        sources = new(() => new ItemSources(Furniture.AllIds()), LazyThreadSafetyMode.PublicationOnly);
 #if QA_BUILD
         // Before anything is read: prove the data folders are the QA build's own, or don't load at all.
         Qa.QaMode.Start(PluginInterface);
@@ -164,6 +165,32 @@ public sealed class Plugin : IDisposable
 #if DEV_BUILD
         Dev.DevMode.AnnounceBuild(PluginInterface);
 #endif
+        WarmCatalogs();
+    }
+
+    /// <summary>
+    /// Reads the game-data catalogs the Shopping tab needs on a background thread, so its first open doesn't stall a
+    /// frame building them (DalamudQA finding F4: 147 and 206 ms UiBuilder hitches on the first open). The tab still
+    /// works if it opens first: it builds its own copy and the first one finished is kept. The lazies don't cache a
+    /// failure, so a failed background build can't break the tab.
+    /// </summary>
+    private void WarmCatalogs()
+    {
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var started = Environment.TickCount64;
+                _ = Market;
+                _ = Sources;
+                Log.Information($"Shopping catalogs ready in {Environment.TickCount64 - started} ms (built in the background).");
+            }
+            catch (Exception ex)
+            {
+                // Not fatal: the tab builds them itself when it first needs them.
+                Log.Warning($"Building the shopping catalogs in the background failed ({ex.GetType().Name}); the Shopping tab will build them when opened.");
+            }
+        });
     }
 
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
@@ -242,18 +269,18 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the Shopping Planner's figures (plan Phase 4).</summary>
     internal ShoppingPlanner Planner => planner ??= new ShoppingPlanner(this);
 
-    internal FurnitureCatalog Furniture => furniture ??= new FurnitureCatalog();
+    internal FurnitureCatalog Furniture => furniture.Value;
 
     /// <summary>Gets every market board item, for the Shopping tab.</summary>
-    internal MarketCatalog Market => market ??= new MarketCatalog();
+    internal MarketCatalog Market => market.Value;
 
     /// <summary>Gets where furnishings come from (recipes and shops), read from game data the first time it's needed.</summary>
-    internal ItemSources Sources => sources ??= new ItemSources(Furniture.AllIds());
+    internal ItemSources Sources => sources.Value;
 
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
 
     private ProjectPlans? plans;
-    private MarketCatalog? market;
+    private readonly Lazy<MarketCatalog> market = new(() => new MarketCatalog(), LazyThreadSafetyMode.PublicationOnly);
     private HashSet<uint>? shoppingListIds;
     private long shoppingListIdsUntil;
     private ShoppingPlanner? planner;

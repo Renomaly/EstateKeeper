@@ -1108,6 +1108,17 @@ internal sealed partial class MainWindow
             ImGui.OpenPopup("##edit-quantity");
         }
 
+        // Keep the popup inside this window. Opened at the "..." menu near the right edge it spilled past the window
+        // into a viewport of its own, and a click on its Save didn't register; Enter did (DalamudQA finding F9).
+        var scale = ImGuiHelpers.GlobalScale;
+        var size = new Vector2(340 * scale, 70 * scale);
+        var inside = ImGui.GetWindowPos();
+        var room = ImGui.GetWindowSize();
+        var at = ImGui.GetMousePos();
+        at.X = Math.Clamp(at.X, inside.X, Math.Max(inside.X, inside.X + room.X - size.X));
+        at.Y = Math.Clamp(at.Y, inside.Y, Math.Max(inside.Y, inside.Y + room.Y - size.Y));
+        ImGui.SetNextWindowPos(at, ImGuiCond.Appearing);
+
         using var popup = ImRaii.Popup("##edit-quantity");
         if (!popup)
         {
