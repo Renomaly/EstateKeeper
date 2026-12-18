@@ -1489,7 +1489,7 @@ internal sealed class ShoppingWindow : Window
                 : nothingLeft ? "Every piece is above its price ceiling and unticked, so there's nothing left to buy."
                 : !preview.CanStart ? "There's nothing to buy yet."
                 : !confirmed ? "Tick the box first."
-                : "Buys from merchants first, then travels to each world and buys from its market board. Stops on combat, low gil, a full inventory or Stop.");
+                : "Buys from merchants and exchanges first, then travels to each world and buys from its market board. Stops on combat, low gil, a full inventory or Stop.");
         }
 
         if (run.Report is { Count: > 0 } report)

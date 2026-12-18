@@ -1,0 +1,30 @@
+{
+  "name": "exchange-inclusion-from-zero",
+  "description": "An InclusionShop that counts subcategories from 0: the item isn't on the first page tried, so the run tries the other numbering once and then exchanges.",
+  "currencies": {
+    "28": 2000
+  },
+  "merchants": [
+    {
+      "name": "Agora merchant",
+      "npcId": 1001302,
+      "shopId": 1769502,
+      "currency": 28,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [],
+      "inclusion": [
+        2,
+        1
+      ],
+      "items": [
+        {
+          "itemId": 23000,
+          "price": 280
+        }
+      ],
+      "subcategoryBase": 0
+    }
+  ]
+}

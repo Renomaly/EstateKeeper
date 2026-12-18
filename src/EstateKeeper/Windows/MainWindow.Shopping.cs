@@ -563,6 +563,26 @@ internal sealed partial class MainWindow
         ImGui.PopStyleColor(4);
     }
 
+    /// <summary>Shortens text with an ellipsis to fit <paramref name="width"/>.</summary>
+    private static string FitText(string text, float width)
+    {
+        if (ImGui.CalcTextSize(text).X <= width)
+        {
+            return text;
+        }
+
+        for (var length = text.Length - 1; length > 1; length--)
+        {
+            var cut = text[..length].TrimEnd() + "…";
+            if (ImGui.CalcTextSize(cut).X <= width)
+            {
+                return cut;
+            }
+        }
+
+        return "…";
+    }
+
     /// <summary>Why a line has no price: still fetching, no listings, or nothing EstateKeeper can buy it from.</summary>
     private string NoPriceReason(WishlistItem item)
     {
@@ -845,7 +865,9 @@ internal sealed partial class MainWindow
 
     private void DrawListTable(DecorProject list, List<WishlistItem> items, ShoppingPlanner.View view)
     {
-        var region = view.Region.Length > 0 ? view.Region.Replace('-', ' ') : null;
+        // The region only means something for market board prices: a list paid for at exchanges says just "Cheapest".
+        var marketLines = items.Any(i => plugin.Plans.Left(i) > 0 && ExchangePart(i) is null);
+        var region = marketLines && view.Region.Length > 0 ? view.Region.Replace('-', ' ') : null;
         var shown = items.Where(i => shoppingFilter switch
         {
             1 => plugin.Plans.Left(i) > 0,
@@ -959,28 +981,34 @@ internal sealed partial class MainWindow
         DrawItemIcon(market?.Icon ?? ItemSources.Icon(item.ItemId));
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, market?.Name ?? ItemSources.Name(item.ItemId));
-        if (InventoryCapacity.IsCrystal(item.ItemId))
+
+        // The pill says where else it's sold; Tomestones and scrips (step 3): only an exchange sells it, or it can be
+        // paid for that way too.
+        (string Text, Vector4 Colour)? pill = InventoryCapacity.IsCrystal(item.ItemId) ? ("crystal bag", Theme.Muted)
+            : item.Quality != ItemQuality.HqOnly && ExchangeOffer(item) is { } offer
+                ? (market is not { Marketable: false } || plugin.Sources.GilPrice(item.ItemId) is not null ? $"{TinyCurrency(offer)} too" : "exchange only", CurrencyBlue)
+            : market is { Marketable: false } ? ("merchant only", Theme.Muted)
+            : plugin.Sources.GilPrice(item.ItemId) is not null && item.Quality != ItemQuality.HqOnly ? ("merchant too", Theme.Muted)
+            : null;
+
+        // A long name gives way to the pill, so the pill isn't cut off by the next column (DalamudQA recheck of PR 25).
+        var itemName = market?.Name ?? ItemSources.Name(item.ItemId);
+        if (pill is { } room)
         {
-            ImGui.SameLine();
-            Widgets.Pill("crystal bag", Theme.Muted);
+            var space = ImGui.GetContentRegionAvail().X - Widgets.PillWidth(room.Text) - (ImGui.GetStyle().ItemSpacing.X * 2);
+            itemName = FitText(itemName, space);
         }
-        else if (item.Quality != ItemQuality.HqOnly && ExchangeOffer(item) is { } offer)
+
+        ImGui.TextColored(Theme.Text, itemName);
+        if (ImGui.IsItemHovered() && itemName != (market?.Name ?? ItemSources.Name(item.ItemId)))
         {
-            // Tomestones and scrips (step 3): only an exchange sells it, or it can be paid for that way too.
-            ImGui.SameLine();
-            var gilToo = market is not { Marketable: false } || plugin.Sources.GilPrice(item.ItemId) is not null;
-            Widgets.Pill(gilToo ? $"{TinyCurrency(offer)} too" : "exchange only", CurrencyBlue);
+            Widgets.Tooltip(market?.Name ?? ItemSources.Name(item.ItemId));
         }
-        else if (market is { Marketable: false })
+
+        if (pill is { } shown)
         {
             ImGui.SameLine();
-            Widgets.Pill("merchant only", Theme.Muted);
-        }
-        else if (plugin.Sources.GilPrice(item.ItemId) is not null && item.Quality != ItemQuality.HqOnly)
-        {
-            ImGui.SameLine();
-            Widgets.Pill("merchant too", Theme.Muted);
+            Widgets.Pill(shown.Text, shown.Colour);
         }
 
         // Quality.

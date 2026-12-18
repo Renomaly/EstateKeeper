@@ -45,6 +45,10 @@ internal sealed partial class ShoppingRun
     private string travelFrom = string.Empty;
     private bool menuTried;
 
+    // How far the run got picking the exchange's page in an InclusionShop window: 0 nothing yet, 1 the category, 2 the
+    // subcategory, 3 the subcategory counted from 0 (the game's own numbering isn't certain).
+    private int pageStep;
+
     // The menus picked from on the way to a merchant's shop: a merchant can ask twice (a topic, then the shop), so
     // the run picks again when a different menu opens, up to MostMenus times (general shopping step 2, 2026-12-18).
     private readonly List<string> menusPicked = [];
@@ -74,6 +78,7 @@ internal sealed partial class ShoppingRun
     private long spendLimit = long.MaxValue;
     private long keepGil;
     private bool returnHome = true;
+    private bool wentHome;
     private string homeWorld = string.Empty;
     private long requestedAt;
     private Vector3? boardSpot;
@@ -361,7 +366,7 @@ internal sealed partial class ShoppingRun
         var exchanges = ShoppingPlan.Plan(
             exchangeNeeds,
             id => exchangeOf.TryGetValue(id, out var offer)
-                ? sources.CurrencyVendors(offer.ShopId).Select(o => new Merchant(o.Vendor, o.ShopId, offer.Currency, offer.Short))
+                ? sources.CurrencyVendors(offer.ShopId).Select(o => new Merchant(o.Vendor, o.ShopId, offer.Currency, offer.Short, sources.ExchangePage(o.ShopId, o.Vendor.NpcId)))
                 : [],
             stop => Reach(stop.Vendor));
         exchanges = exchanges with
@@ -486,11 +491,15 @@ internal sealed partial class ShoppingRun
     {
         get
         {
-            var total = merchantCount + market.Count + (returnHome ? 1 : 0);
+            var total = merchantCount + market.Count + (GoesHome ? 1 : 0);
             var current = IsMerchantStep(step) ? stopIndex + 1 : step == Step.Home ? total : merchantCount + Math.Min(marketIndex, market.Count - 1) + 1;
             return (Math.Clamp(current, 0, Math.Max(1, total)), Math.Max(1, total));
         }
     }
+
+    // The trip home is a stop only when the run means to leave the home world: a run of merchants and exchanges on it
+    // stays where it ends, as the review says (DalamudQA recheck of PR 25, 2026-12-18).
+    private bool GoesHome => returnHome && (wentHome || market.Any(m => !m.World.Equals(homeWorld, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Gets every stop of the run in order: merchants, market worlds, then "Home" when the run returns.</summary>
     public IReadOnlyList<string> StopNames
@@ -504,7 +513,7 @@ internal sealed partial class ShoppingRun
             }
 
             names.AddRange(market.Select(m => m.World));
-            if (returnHome)
+            if (GoesHome)
             {
                 names.Add("Home");
             }
@@ -717,6 +726,7 @@ internal sealed partial class ShoppingRun
 
         keepGil = keep;
         returnHome = goHome;
+        wentHome = false;
         homeWorld = game.HomeWorld;
         results.Clear();
         ResetDropOff();
@@ -765,7 +775,36 @@ internal sealed partial class ShoppingRun
             game.Print($"Collecting {collect?.Sum(c => c.Quantity) ?? 0} pieces from your retainers. Click Stop in the shopping run window to stop.", "EstateKeeper");
         }
         else
-        game.Print($"Shopping run started: {route.Stops.Count} merchant{(route.Stops.Count == 1 ? string.Empty : "s")} and {market.Count} market board{(market.Count == 1 ? string.Empty : "s")}, about {cheapest:N0} gil. Click Stop in the Decorate tab to stop.", "EstateKeeper");
+        {
+            // Exchanges are named apart, with what they cost in their currency (DalamudQA recheck of PR 25).
+            var gilShops = route.Stops.Count(s => !s.Vendor.Exchange);
+            var exchangeStops = route.Stops.Count - gilShops;
+            var parts = new List<string>();
+            if (gilShops > 0)
+            {
+                parts.Add($"{gilShops} merchant{(gilShops == 1 ? string.Empty : "s")}");
+            }
+
+            if (exchangeStops > 0)
+            {
+                parts.Add($"{exchangeStops} exchange{(exchangeStops == 1 ? string.Empty : "s")}");
+            }
+
+            if (market.Count > 0 || parts.Count == 0)
+            {
+                parts.Add($"{market.Count} market board{(market.Count == 1 ? string.Empty : "s")}");
+            }
+
+            var costs = new List<string>();
+            if (cheapest > 0 || planned.CurrencyCosts.Count == 0)
+            {
+                costs.Add($"{cheapest:N0} gil");
+            }
+
+            costs.AddRange(planned.CurrencyCosts.Select(c => $"{c.Value:N0} {c.Key}"));
+            var joined = parts.Count > 1 ? $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}" : parts[0];
+            game.Print($"Shopping run started: {joined}, about {string.Join(" and ", costs)}. Click Stop in the Decorate tab to stop.", "EstateKeeper");
+        }
         if (!BeginCollect(collect))
         {
             BeginStops();
@@ -1130,6 +1169,7 @@ internal sealed partial class ShoppingRun
         travelStarted = false;
         walkStarted = false;
         menuTried = false;
+        pageStep = 0;
         menusPicked.Clear();
         menuPickedAt = 0;
         housingShardSent = false;
@@ -1166,6 +1206,7 @@ internal sealed partial class ShoppingRun
     {
         game.Close("Shop");
         game.Close("ShopExchangeCurrency");
+        game.Close("InclusionShop");
 
         stopIndex++;
         if (stopIndex >= route!.Stops.Count)
@@ -1827,8 +1868,28 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        // An InclusionShop window shows one page at a time: open the exchange's category, then its subcategory.
+        if (stop.Vendor.Page is { } page && pageStep < 2)
+        {
+            pageStep++;
+            Plugin.Log.Information($"{Tag} exchange page: {(pageStep == 1 ? $"category {page.Category}" : $"subcategory {page.Subcategory + 1}")}");
+            game.ShowExchangePage(pageStep == 1 ? 12 : 13, pageStep == 1 ? page.Category : page.Subcategory + 1);
+            nextTick = game.Now + 800;
+            return;
+        }
+
         if (game.ExchangeLine(need.ItemId) is not { } line)
         {
+            // The subcategory may be counted from 0 rather than 1: try that once before giving up on the line.
+            if (stop.Vendor.Page is { } again && pageStep == 2)
+            {
+                pageStep = 3;
+                Plugin.Log.Information($"{Tag} exchange page: {need.Name} not listed, subcategory {again.Subcategory}");
+                game.ShowExchangePage(13, again.Subcategory);
+                nextTick = game.Now + 800;
+                return;
+            }
+
             Skip($"couldn't find it in {stop.Vendor.Vendor.Name}'s exchange");
             return;
         }
@@ -1871,7 +1932,7 @@ internal sealed partial class ShoppingRun
         }
 
         // Some exchanges ask for the amount again in a small window of their own: the run already authorised it.
-        if (stop.Vendor.Exchange && game.IsOpen("ShopExchangeCurrencyDialog"))
+        if (stop.Vendor.Exchange && (game.IsOpen("ShopExchangeCurrencyDialog") || game.IsOpen("ShopExchangeItemDialog")))
         {
             Plugin.Log.Information($"{Tag} exchange dialog: confirm");
             game.ConfirmExchangeDialog();
@@ -1969,6 +2030,7 @@ internal sealed partial class ShoppingRun
                 worldStarted = false;
                 travel.Reset();
                 travel.Sent();
+                wentHome = true;
                 Go(Step.Home, $"Going home to {homeWorld}");
                 return;
             }
@@ -2859,13 +2921,16 @@ internal sealed partial class ShoppingRun
     /// A merchant and the shop of theirs that sells the items: a gil shop, or an exchange that takes
     /// <paramref name="Currency"/> (an Item row: Poetics or scrips, general shopping step 3), whose prices are then in it.
     /// </summary>
-    internal sealed record Merchant(ItemSources.Vendor Vendor, uint ShopId, uint Currency = 0, string? CurrencyName = null)
+    internal sealed record Merchant(ItemSources.Vendor Vendor, uint ShopId, uint Currency = 0, string? CurrencyName = null, (int Category, int Subcategory)? Page = null)
     {
         /// <summary>Gets whether this stop is an exchange for Poetics or scrips rather than a gil shop.</summary>
         public bool Exchange => Currency != 0;
 
-        /// <summary>Gets the game window the shop opens in.</summary>
-        public string Window => Exchange ? "ShopExchangeCurrency" : "Shop";
+        /// <summary>
+        /// Gets the game window the shop opens in. An exchange with a page sits in an InclusionShop window (the Agora
+        /// merchant, scrip exchanges), the rest in their own.
+        /// </summary>
+        public string Window => !Exchange ? "Shop" : Page is null ? "ShopExchangeCurrency" : "InclusionShop";
     }
 
     // A report line for a merchant or exchange stop: an exchange's spend is in its currency, not gil.

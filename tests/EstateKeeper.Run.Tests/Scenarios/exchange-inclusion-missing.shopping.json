@@ -1,0 +1,30 @@
+{
+  "name": "exchange-inclusion-missing",
+  "description": "An InclusionShop whose pages don't match either numbering the run tries: the item never shows, so the run skips the line without exchanging and closes the window.",
+  "currencies": {
+    "28": 2000
+  },
+  "merchants": [
+    {
+      "name": "Agora merchant",
+      "npcId": 1001302,
+      "shopId": 1769502,
+      "currency": 28,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [],
+      "inclusion": [
+        2,
+        1
+      ],
+      "items": [
+        {
+          "itemId": 23001,
+          "price": 500
+        }
+      ],
+      "subcategoryBase": 5
+    }
+  ]
+}

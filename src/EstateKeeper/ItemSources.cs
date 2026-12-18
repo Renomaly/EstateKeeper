@@ -337,6 +337,29 @@ internal sealed class ItemSources
     // Topic menu names that lead to each shop, filled while vendors are built.
     private static readonly Dictionary<uint, HashSet<string>> TopicLabels = [];
 
+    // Exchanges the game shows inside an InclusionShop window (the Agora merchant, the scrip exchanges): the shop's
+    // place in that window's category and subcategory lists, for each merchant (DalamudQA recheck of PR 25, 2026-12-18).
+    private static readonly Dictionary<(uint Shop, uint Npc), (int Category, int Subcategory)> InclusionPages = [];
+
+    // Exchanges a merchant opens directly, in their own ShopExchangeCurrency window.
+    private static readonly HashSet<(uint Shop, uint Npc)> DirectShops = [];
+
+    /// <summary>
+    /// Gets where an exchange sits in its merchant's InclusionShop window, or null when the merchant opens it in a
+    /// window of its own.
+    /// </summary>
+    public (int Category, int Subcategory)? ExchangePage(uint shopId, uint npcId)
+    {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            return simulated.FirstOrDefault(m => m.ShopId == shopId && m.NpcId == npcId)?.Inclusion is { Length: 2 } shown ? (shown[0], shown[1]) : null;
+        }
+#endif
+        vendorsByShop ??= BuildVendors();
+        return DirectShops.Contains((shopId, npcId)) ? null : InclusionPages.TryGetValue((shopId, npcId), out var page) ? page : null;
+    }
+
     private static void AddShop(Dictionary<uint, HashSet<uint>> map, uint itemId, uint shopId)
     {
         if (!map.TryGetValue(itemId, out var shops))
@@ -551,7 +574,7 @@ internal sealed class ItemSources
         return byShop;
     }
 
-    private static void Resolve(uint handler, uint npc, Dictionary<uint, HashSet<uint>> shopNpcs, int depth)
+    private static void Resolve(uint handler, uint npc, Dictionary<uint, HashSet<uint>> shopNpcs, int depth, bool inInclusion = false)
     {
         if (depth > 3)
         {
@@ -563,19 +586,29 @@ internal sealed class ItemSources
         if (Plugin.DataManager.GetExcelSheet<InclusionShop>().GetRowOrDefault(handler) is { } inclusion)
         {
             var series = Plugin.DataManager.GetSubrowExcelSheet<InclusionShopSeries>();
+            var position = -1;
             foreach (var category in inclusion.Category)
             {
-                if (category.RowId == 0 || Plugin.DataManager.GetExcelSheet<InclusionShopCategory>().GetRowOrDefault(category.RowId) is not { } row
+                if (category.RowId == 0)
+                {
+                    continue;
+                }
+
+                position++;
+                if (Plugin.DataManager.GetExcelSheet<InclusionShopCategory>().GetRowOrDefault(category.RowId) is not { } row
                     || series.GetRowOrDefault(row.InclusionShopSeries.RowId) is not { } lines)
                 {
                     continue;
                 }
 
+                var subcategory = -1;
                 foreach (var line in lines)
                 {
+                    subcategory++;
                     if (line.SpecialShop.RowId != 0)
                     {
-                        Resolve(line.SpecialShop.RowId, npc, shopNpcs, depth + 1);
+                        InclusionPages.TryAdd((line.SpecialShop.RowId, npc), (position, subcategory));
+                        Resolve(line.SpecialShop.RowId, npc, shopNpcs, depth + 1, inInclusion: true);
                     }
                 }
             }
@@ -600,6 +633,11 @@ internal sealed class ItemSources
         {
             case GilShopKind:
             case SpecialShopKind:
+                if (!inInclusion)
+                {
+                    DirectShops.Add((handler, npc));
+                }
+
                 if (!shopNpcs.TryGetValue(handler, out var npcs))
                 {
                     shopNpcs[handler] = npcs = [];

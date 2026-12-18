@@ -1,0 +1,30 @@
+{
+  "name": "exchange-inclusion",
+  "description": "A Poetics exchange inside an InclusionShop window (the Agora merchant): the run picks the category and subcategory, then exchanges and confirms ShopExchangeItemDialog.",
+  "currencies": {
+    "28": 2000
+  },
+  "merchants": [
+    {
+      "name": "Agora merchant",
+      "npcId": 1001302,
+      "shopId": 1769502,
+      "currency": 28,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [],
+      "inclusion": [
+        2,
+        1
+      ],
+      "items": [
+        {
+          "itemId": 23000,
+          "price": 280
+        }
+      ],
+      "amountDialog": true
+    }
+  ]
+}

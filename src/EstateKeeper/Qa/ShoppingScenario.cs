@@ -151,8 +151,24 @@ internal sealed class SimulatedMerchant
     /// <summary>Gets or sets the price an exchange's window shows instead, by item id, to check the run refuses a price it didn't plan.</summary>
     public Dictionary<uint, uint> WindowPrices { get; set; } = [];
 
-    /// <summary>Gets or sets whether an exchange asks for the amount again in ShopExchangeCurrencyDialog.</summary>
+    /// <summary>Gets or sets whether an exchange asks for the amount again in ShopExchangeCurrencyDialog (ShopExchangeItemDialog in an InclusionShop).</summary>
     public bool AmountDialog { get; set; }
+
+    /// <summary>
+    /// Gets or sets where an exchange sits in an InclusionShop window, as [category, subcategory] counted from 0, or
+    /// null when it opens its own ShopExchangeCurrency window. Its lines show only once that page is picked.
+    /// </summary>
+    public int[]? Inclusion { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number the InclusionShop window gives its first subcategory: 1 as community scripts use it, 0
+    /// to check the run's second try, or another number for a page the run can't find.
+    /// </summary>
+    public int SubcategoryBase { get; set; } = 1;
+
+    /// <summary>Gets the window the merchant's shop opens in.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Window => Currency == 0 ? "Shop" : Inclusion is { Length: 2 } ? "InclusionShop" : "ShopExchangeCurrency";
 
     /// <summary>Gets or sets where the merchant stands in Limsa Lominsa Lower Decks.</summary>
     public float X { get; set; }
