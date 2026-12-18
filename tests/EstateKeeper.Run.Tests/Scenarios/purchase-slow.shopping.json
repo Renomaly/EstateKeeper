@@ -1,0 +1,19 @@
+{
+  "name": "purchase-slow",
+  "description": "The purchase lands after the run stopped waiting; it must not be bought twice.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  },
+  "purchases": [
+    "slow"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "name": "travel-wrong-world",
+  "description": "The trip lands on the wrong world every time; the run never buys there by mistake.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": []
+    },
+    "Midgardsormr": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ],
+      "travel": "wrongWorld",
+      "landsOn": "Jenova"
+    },
+    "Jenova": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 1,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

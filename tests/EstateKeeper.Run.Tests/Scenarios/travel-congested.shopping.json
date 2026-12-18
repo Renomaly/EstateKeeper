@@ -1,0 +1,20 @@
+{
+  "name": "travel-congested",
+  "description": "The world is congested; the run skips it and remembers that.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": []
+    },
+    "Midgardsormr": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ],
+      "travel": "congested"
+    }
+  }
+}

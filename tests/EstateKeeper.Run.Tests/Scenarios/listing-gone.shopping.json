@@ -1,0 +1,19 @@
+{
+  "name": "listing-gone",
+  "description": "Someone buys the listing first; nothing arrives, no gil goes, and the run reports it.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  },
+  "purchases": [
+    "gone"
+  ]
+}

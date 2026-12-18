@@ -1,0 +1,21 @@
+{
+  "name": "travel-stall",
+  "description": "The trip is cancelled once and goes through on the retry.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": []
+    },
+    "Midgardsormr": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ],
+      "travel": "stall",
+      "stalls": 1
+    }
+  }
+}

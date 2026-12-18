@@ -1,0 +1,17 @@
+{
+  "name": "full-bags",
+  "description": "No free bag slot and none of the item carried; the run stops before buying.",
+  "freeBagSlots": 0,
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

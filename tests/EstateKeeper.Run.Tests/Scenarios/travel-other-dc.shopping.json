@@ -1,0 +1,20 @@
+{
+  "name": "travel-other-dc",
+  "description": "The pieces are on another data centre; the run travels there, buys and goes home.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": []
+    },
+    "Famfrit": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ],
+      "dataCentre": "Primal"
+    }
+  }
+}
