@@ -369,6 +369,50 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
         return retainers;
     }
 
+    /// <inheritdoc/>
+    public IReadOnlyList<AetheryteRow> Aetherytes() =>
+        [.. Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Aetheryte>().Select(a => new AetheryteRow(a.RowId, a.Territory.RowId, a.IsAetheryte, a.AethernetGroup))];
+
+    // Housing district shards are event objects named "Aethernet shard", not aetheryte objects; Lifestream finds them by
+    // these EObjName rows' names (Utils.AethernetShards): 2000151 aethernet shard, 2003395 the housing one, 2014665.
+    private static HashSet<uint>? shardObjectIds;
+
+    /// <inheritdoc/>
+    public IReadOnlySet<uint> ShardObjectIds()
+    {
+        if (shardObjectIds is not null)
+        {
+            return shardObjectIds;
+        }
+
+        var ids = new HashSet<uint>();
+        try
+        {
+            var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.EObjName>();
+            var names = new[] { 2000151u, 2003395u, 2014665u }
+                .Select(id => sheet.GetRowOrDefault(id)?.Singular.ToString() ?? string.Empty)
+                .Where(n => n.Length > 0)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in sheet)
+            {
+                if (names.Contains(row.Singular.ToString()))
+                {
+                    ids.Add(row.RowId);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "[shopping] shard names");
+        }
+
+        return shardObjectIds = ids;
+    }
+
+    /// <inheritdoc/>
+    public int? StackSize(uint itemId) =>
+        Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Item>().GetRowOrDefault(itemId) is { } row ? (int)row.StackSize : null;
+
     private static AtkUnitBase* Visible(string name)
     {
         var addon = Plugin.GameGui.GetAddonByName(name);

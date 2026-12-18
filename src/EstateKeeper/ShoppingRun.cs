@@ -9,9 +9,6 @@ using System.Runtime.CompilerServices;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Component.GUI;
-using Aetheryte = Lumina.Excel.Sheets.Aetheryte;
-using GilShopItem = Lumina.Excel.Sheets.GilShopItem;
-using Item = Lumina.Excel.Sheets.Item;
 
 namespace EstateKeeper;
 
@@ -29,6 +26,7 @@ internal sealed unsafe partial class ShoppingRun
 
     private readonly Plugin plugin;
     private readonly IShoppingGame game;
+    private readonly IReadOnlyList<AetheryteRow> aetherytes;
     private readonly Dictionary<uint, uint> mainAetheryte = [];
     private readonly Dictionary<uint, (uint Shard, uint Main)> shardAetheryte = [];
 
@@ -87,9 +85,10 @@ internal sealed unsafe partial class ShoppingRun
         this.plugin = plugin;
         this.game = game;
         game.ChatLine += OnChatLine;
-        foreach (var aetheryte in Plugin.DataManager.GetExcelSheet<Aetheryte>())
+        aetherytes = game.Aetherytes();
+        foreach (var aetheryte in aetherytes)
         {
-            var territory = aetheryte.Territory.RowId;
+            var territory = aetheryte.Territory;
             if (territory == 0)
             {
                 continue;
@@ -101,17 +100,16 @@ internal sealed unsafe partial class ShoppingRun
             }
         }
 
-        foreach (var aetheryte in Plugin.DataManager.GetExcelSheet<Aetheryte>())
+        foreach (var aetheryte in aetherytes)
         {
-            var territory = aetheryte.Territory.RowId;
+            var territory = aetheryte.Territory;
             if (territory == 0 || aetheryte.IsAetheryte || aetheryte.AethernetGroup == 0 || shardAetheryte.ContainsKey(territory))
             {
                 continue;
             }
 
-            var main = Plugin.DataManager.GetExcelSheet<Aetheryte>()
-                .FirstOrDefault(a => a.IsAetheryte && a.AethernetGroup == aetheryte.AethernetGroup);
-            if (main.RowId != 0)
+            var main = aetherytes.FirstOrDefault(a => a.IsAetheryte && a.AethernetGroup == aetheryte.AethernetGroup);
+            if (main is { RowId: not 0 })
             {
                 shardAetheryte[territory] = (aetheryte.RowId, main.RowId);
             }
@@ -1157,7 +1155,7 @@ internal sealed unsafe partial class ShoppingRun
         {
             // Arrived at the shard's city: take the aethernet the rest of the way.
             if (shardAetheryte.TryGetValue(stop.Vendor.Vendor.Territory, out var shard)
-                && Plugin.DataManager.GetExcelSheet<Aetheryte>().GetRowOrDefault(shard.Main) is { } main && main.Territory.RowId == territory)
+                && aetherytes.FirstOrDefault(a => a.RowId == shard.Main) is { } main && main.Territory == territory)
             {
                 Go(Step.Shard);
                 return;
@@ -1336,44 +1334,9 @@ internal sealed unsafe partial class ShoppingRun
         }
     }
 
-    // Housing district shards are event objects named "Aethernet shard", not aetheryte objects; Lifestream finds them by
-    // these EObjName rows' names (Utils.AethernetShards): 2000151 aethernet shard, 2003395 the housing one, 2014665.
-    private static HashSet<uint>? shardObjectIds;
-
-    private static HashSet<uint> ShardObjectIds()
-    {
-        if (shardObjectIds is not null)
-        {
-            return shardObjectIds;
-        }
-
-        var ids = new HashSet<uint>();
-        try
-        {
-            var sheet = Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.EObjName>();
-            var names = new[] { 2000151u, 2003395u, 2014665u }
-                .Select(id => sheet.GetRowOrDefault(id)?.Singular.ToString() ?? string.Empty)
-                .Where(n => n.Length > 0)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var row in sheet)
-            {
-                if (names.Contains(row.Singular.ToString()))
-                {
-                    ids.Add(row.RowId);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.Debug(ex, $"{Tag} shard names");
-        }
-
-        return shardObjectIds = ids;
-    }
-
     private Vector3? NearestAetheryteObject(Vector3 from)
     {
-        var shards = ShardObjectIds();
+        var shards = game.ShardObjectIds();
         Vector3? best = null;
         var bestDistance = float.MaxValue;
         foreach (var obj in game.TargetableObjects())
@@ -1648,7 +1611,7 @@ internal sealed unsafe partial class ShoppingRun
             return;
         }
         var spent = SpentSoFar(boughtOfItem * need.UnitPrice);
-        var stack = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(need.ItemId) is { } row ? (int)row.StackSize : 1;
+        var stack = game.StackSize(need.ItemId) ?? 1;
         var decision = MerchantDecision.Decide(left, need.UnitPrice, stack, spent, spendLimit, game.Gil, keepGil);
         if (decision.Amount <= 0)
         {
@@ -2401,7 +2364,7 @@ internal sealed unsafe partial class ShoppingRun
             return true;
         }
 
-        var stack = Plugin.DataManager.GetExcelSheet<Item>().GetRowOrDefault(itemId) is { } row ? Math.Max(1, (int)row.StackSize) : 1;
+        var stack = game.StackSize(itemId) is { } size ? Math.Max(1, size) : 1;
         var room = 0;
         foreach (var type in BagTypes)
         {
