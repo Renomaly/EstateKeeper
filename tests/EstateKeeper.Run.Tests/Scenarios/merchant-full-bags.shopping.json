@@ -1,0 +1,27 @@
+{
+  "name": "merchant-full-bags",
+  "description": "No free bag slot and none of the item carried: the run stops before buying from the merchant.",
+  "freeBagSlots": 0,
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        },
+        {
+          "itemId": 5594,
+          "price": 9
+        }
+      ]
+    }
+  ]
+}

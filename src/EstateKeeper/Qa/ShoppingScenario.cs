@@ -62,7 +62,16 @@ internal sealed class ShoppingScenario
     /// <summary>Gets or sets the worlds the character can see, by name.</summary>
     public Dictionary<string, SimulatedWorld> Worlds { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Gets or sets how each purchase turns out, in order; purchases past the end are taken.</summary>
+    /// <summary>
+    /// Gets or sets the merchants standing in Limsa Lominsa Lower Decks (general shopping step 2, 2026-12-18): how
+    /// talking to each one goes and what their shop sells. The same on every world.
+    /// </summary>
+    public List<SimulatedMerchant> Merchants { get; set; } = [];
+
+    /// <summary>Gets or sets stack sizes by item id; items not listed stack to 999.</summary>
+    public Dictionary<uint, int> StackSizes { get; set; } = [];
+
+    /// <summary>Gets or sets how each purchase turns out (market board and merchants alike), in order; purchases past the end are taken.</summary>
     public List<PurchaseOutcome> Purchases { get; set; } = [];
 
     /// <summary>Gets or sets when combat starts, in milliseconds after the scenario loads, or null for never.</summary>
@@ -92,8 +101,93 @@ internal sealed class ShoppingScenario
             }
         }
 
+        foreach (var merchant in scenario.Merchants)
+        {
+            if (merchant.NpcId == 0 || merchant.ShopId == 0 || merchant.Items.Count == 0)
+            {
+                throw new InvalidDataException($"merchant \"{merchant.Name}\" needs an npcId, a shopId and items");
+            }
+
+            if (merchant.Items.Any(i => i.ItemId == 0 || i.Price == 0))
+            {
+                throw new InvalidDataException($"merchant \"{merchant.Name}\": every item needs an itemId and a price");
+            }
+
+            if (merchant.Menus.Any(m => m.Entries.Count == 0))
+            {
+                throw new InvalidDataException($"merchant \"{merchant.Name}\": every menu needs entries");
+            }
+        }
+
         return scenario;
     }
+}
+
+/// <summary>
+/// A merchant in a scenario. Talking to them shows a greeting when <see cref="Greets"/> is set, then each of
+/// <see cref="Menus"/> in turn (picking a menu's <see cref="SimulatedMenu.Opens"/> line goes on, any other line
+/// closes it), then the shop.
+/// </summary>
+internal sealed class SimulatedMerchant
+{
+    /// <summary>Gets or sets the merchant's name.</summary>
+    public string Name { get; set; } = "Merchant";
+
+    /// <summary>Gets or sets the NPC's base id, as the run finds them.</summary>
+    public uint NpcId { get; set; }
+
+    /// <summary>Gets or sets the gil shop the run buys from.</summary>
+    public uint ShopId { get; set; }
+
+    /// <summary>Gets or sets where the merchant stands in Limsa Lominsa Lower Decks.</summary>
+    public float X { get; set; }
+
+    /// <summary>Gets or sets the merchant's height.</summary>
+    public float Y { get; set; }
+
+    /// <summary>Gets or sets where the merchant stands in Limsa Lominsa Lower Decks.</summary>
+    public float Z { get; set; }
+
+    /// <summary>Gets or sets whether the merchant says something first (the game's Talk window).</summary>
+    public bool Greets { get; set; }
+
+    /// <summary>Gets or sets the menus shown before the shop, in order; none opens the shop at once.</summary>
+    public List<SimulatedMenu> Menus { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the menu lines the game's data says lead to the shop, for the offline tests' host (the QA build in
+    /// game reads the real ones). Empty means the lines each menu opens with.
+    /// </summary>
+    public List<string> Labels { get; set; } = [];
+
+    /// <summary>Gets or sets what the shop sells, in the shop window's order.</summary>
+    public List<SimulatedShopItem> Items { get; set; } = [];
+}
+
+/// <summary>One menu a merchant shows.</summary>
+internal sealed class SimulatedMenu
+{
+    /// <summary>Gets or sets the game window: SelectString or SelectIconString.</summary>
+    public string Addon { get; set; } = "SelectString";
+
+    /// <summary>Gets or sets the menu's lines, top first.</summary>
+    public List<string> Entries { get; set; } = [];
+
+    /// <summary>Gets or sets the line that goes on towards the shop.</summary>
+    public string Opens { get; set; } = string.Empty;
+}
+
+/// <summary>One line of a merchant's shop.</summary>
+internal sealed class SimulatedShopItem
+{
+    /// <summary>Gets or sets the item.</summary>
+    public uint ItemId { get; set; }
+
+    /// <summary>Gets or sets the name the shop window shows; "Item {id}" when empty.</summary>
+    public string? Name { get; set; }
+
+    /// <summary>Gets or sets the price of one.</summary>
+    public uint Price { get; set; }
 }
 
 /// <summary>One world in a scenario.</summary>
@@ -150,7 +244,7 @@ internal enum TravelOutcome
     WrongWorld,
 }
 
-/// <summary>How a market purchase turns out.</summary>
+/// <summary>How a purchase (market board or merchant) turns out.</summary>
 internal enum PurchaseOutcome
 {
     /// <summary>Bought: the gil goes and the pieces arrive.</summary>

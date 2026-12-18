@@ -13,7 +13,7 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The Shopping tab (general automatic shopping, step 1; Renomaly approved
-/// estatekeeper/general-shopping-list-concept.png "Build it as shown", 2026-12-17): lists of any market board item,
+/// estatekeeper/general-shopping-list-concept.png "Build it as shown", 2026-12-17): lists of any item from the market board or a merchant,
 /// not tied to a house, each with its own Shopping Planner. The tab only shows while automatic shopping (beta) is on.
 /// </summary>
 internal sealed partial class MainWindow
@@ -421,7 +421,7 @@ internal sealed partial class MainWindow
 
         pastedList = string.Empty;
         pasteMessage = unknown.Count == 0 ? null
-            : $"Added {added} of {lines.Count}. Not found on the market board: {string.Join(", ", unknown.Take(12))}{(unknown.Count > 12 ? $" and {unknown.Count - 12} more" : string.Empty)}.";
+            : $"Added {added} of {lines.Count}. Not sold on the market board or by a merchant: {string.Join(", ", unknown.Take(12))}{(unknown.Count > 12 ? $" and {unknown.Count - 12} more" : string.Empty)}.";
     }
 
     private void AddToList(DecorProject list, MarketCatalog.MarketItem item, int quantity, ItemQuality quality)
@@ -626,7 +626,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var addWidth = ImGui.CalcTextSize("Add").X + (ImGui.GetStyle().FramePadding.X * 2) + (8 * scale);
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - addWidth - ImGui.GetStyle().ItemSpacing.X);
-        var enter = ImGui.InputTextWithHint("##list-search", "Add any item from the market board…", ref shoppingSearch, 80, ImGuiInputTextFlags.EnterReturnsTrue);
+        var enter = ImGui.InputTextWithHint("##list-search", "Add any item from the market board or a merchant…", ref shoppingSearch, 80, ImGuiInputTextFlags.EnterReturnsTrue);
         var active = ImGui.IsItemActive();
         var below = new Vector2(ImGui.GetItemRectMin().X, ImGui.GetItemRectMax().Y + (4 * scale));
         var boxWidth = ImGui.GetItemRectSize().X;
@@ -674,7 +674,7 @@ internal sealed partial class MainWindow
             shoppingDropHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
             if (results.Count == 0)
             {
-                ImGui.TextColored(Theme.Muted, "No market board item matches.");
+                ImGui.TextColored(Theme.Muted, "No item sold on the market board or by a merchant matches.");
             }
 
             var book = plugin.Prices.Book;
@@ -689,7 +689,9 @@ internal sealed partial class MainWindow
                 ImGui.AlignTextToFramePadding();
                 ImGui.TextColored(Theme.Text, item.Name);
                 var from = book.Aggregated(item.ItemId)?.Cheapest?.Price;
-                var note = from is { } price ? $"{item.Category} · from {price.ToString("N0", CultureInfo.InvariantCulture)} gil" : item.Category;
+                var note = from is { } price ? $"{item.Category} · from {price.ToString("N0", CultureInfo.InvariantCulture)} gil"
+                    : !item.Marketable && plugin.Sources.GilPrice(item.ItemId) is { } gil ? $"{item.Category} · merchant {gil.ToString("N0", CultureInfo.InvariantCulture)} gil"
+                    : item.Category;
                 Widgets.SameLineRight(ImGui.CalcTextSize(note).X + (8 * scale));
                 ImGui.TextColored(Theme.Muted, note);
                 ImGui.SetCursorScreenPos(end);
@@ -703,7 +705,7 @@ internal sealed partial class MainWindow
 
             ImGui.Separator();
             ImGui.PushTextWrapPos(width - (12 * scale));
-            ImGui.TextColored(Theme.Muted, "Only items sold on the market board can be added for now. Items only merchants sell come in step 2.");
+            ImGui.TextColored(Theme.Muted, "Items sold on the market board or by a merchant for gil. Merchants only sell normal quality.");
             ImGui.PopTextWrapPos();
         }
 
@@ -858,10 +860,15 @@ internal sealed partial class MainWindow
             ImGui.SameLine();
             Widgets.Pill("crystal bag", Theme.Muted);
         }
-        else if (plugin.Sources.GilPrice(item.ItemId) is not null)
+        else if (market is { Marketable: false })
         {
             ImGui.SameLine();
-            Widgets.Pill("merchants in step 2", Theme.Caution);
+            Widgets.Pill("merchant only", Theme.Muted);
+        }
+        else if (plugin.Sources.GilPrice(item.ItemId) is not null && item.Quality != ItemQuality.HqOnly)
+        {
+            ImGui.SameLine();
+            Widgets.Pill("merchant too", Theme.Muted);
         }
 
         // Quality.
@@ -1048,7 +1055,20 @@ internal sealed partial class MainWindow
         var listings = view.Region.Length > 0 && plugin.Prices.Book.Market(item.ItemId, view.Region) is { } book
             ? book.Listings.Where(l => quality.Accepts(l.Hq)).ToList()
             : [];
-        Row("Stacks for sale", listings.Count == 0 ? "no listings yet" : $"{listings.Min(l => l.Quantity)} to {listings.Max(l => l.Quantity)}");
+        if (market is not { Marketable: false })
+        {
+            Row("Stacks for sale", listings.Count == 0 ? "no listings yet" : $"{listings.Min(l => l.Quantity)} to {listings.Max(l => l.Quantity)}");
+        }
+
+        if (plugin.Sources.GilPrice(item.ItemId) is { } merchantPrice)
+        {
+            // Merchants sell normal quality only, so a high-quality-only line never buys from them.
+            var vendor = plugin.Sources.GilVendors(item.ItemId).FirstOrDefault();
+            Row(
+                quality == ItemQuality.HqOnly ? "Merchant (normal quality only)" : vendor is null ? "Merchant" : vendor.Name,
+                $"{merchantPrice.ToString("N0", CultureInfo.InvariantCulture)} gil each",
+                quality == ItemQuality.HqOnly ? Theme.Muted : null);
+        }
         var stack = market?.StackSize ?? 1;
         if (InventoryCapacity.IsCrystal(item.ItemId))
         {
