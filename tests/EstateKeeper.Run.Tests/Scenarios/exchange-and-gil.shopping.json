@@ -1,0 +1,49 @@
+{
+  "name": "exchange-and-gil",
+  "description": "A gil merchant and a scrip exchange in one run: gil is spent only at the merchant, scrips only at the exchange.",
+  "currencies": {
+    "33913": 600
+  },
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        }
+      ]
+    },
+    {
+      "name": "Scrip Exchange",
+      "npcId": 1001301,
+      "shopId": 1769501,
+      "currency": 33913,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [
+        {
+          "addon": "SelectIconString",
+          "entries": [
+            "Purple Crafters' Scrips",
+            "Cancel"
+          ],
+          "opens": "Purple Crafters' Scrips"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 41000,
+          "price": 250
+        }
+      ]
+    }
+  ]
+}

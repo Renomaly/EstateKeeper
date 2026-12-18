@@ -1,0 +1,37 @@
+{
+  "name": "exchange-short",
+  "description": "1,640 Poetics for 1,750 worth: the run buys what the balance covers (two at 375, one at 500) and reports the last one as not enough Poetics.",
+  "currencies": {
+    "28": 1640
+  },
+  "merchants": [
+    {
+      "name": "Tomestone Exchange",
+      "npcId": 1001300,
+      "shopId": 1769500,
+      "currency": 28,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [
+        {
+          "entries": [
+            "Allagan Tomestones of Poetics",
+            "Cancel"
+          ],
+          "opens": "Allagan Tomestones of Poetics"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 23000,
+          "price": 375
+        },
+        {
+          "itemId": 23001,
+          "price": 500
+        }
+      ]
+    }
+  ]
+}

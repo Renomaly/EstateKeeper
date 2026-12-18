@@ -60,7 +60,11 @@ public sealed record MarketStop(string World, string DataCentre, IReadOnlyList<M
 /// <param name="Spent">Gil spent on it.</param>
 /// <param name="Where">Merchant or world.</param>
 /// <param name="Problem">Why it bought fewer than wanted, or null.</param>
-public sealed record ShoppingResult(string Name, int Wanted, int Bought, long Spent, string Where, string? Problem);
+public sealed record ShoppingResult(string Name, int Wanted, int Bought, long Spent, string Where, string? Problem)
+{
+    /// <summary>Gets the currency an exchange line was paid in ("Poetics"), or null for gil; Spent is then in that currency.</summary>
+    public string? Currency { get; init; }
+}
 
 /// <summary>
 /// Market board part of the shopping run (Renomaly approved the mock-up, 2026-12-13): buy each item on the world

@@ -676,7 +676,7 @@ internal sealed partial class MainWindow
                 Gil: view.Shares.Where(s => s.ProjectId == l.Project?.Id).Sum(PartOf))).ToList();
         var collect = view.Collect;
         var collectFirst = plugin.Configuration.ShoppingCollectFromRetainers && collect.Count > 0;
-        var canStart = !view.Planning && (plan.Merchants.Stops.Count > 0 || plan.Market.Count > 0 || collectFirst);
+        var canStart = !view.Planning && (plan.Merchants.Stops.Count > 0 || plan.Exchanges.Stops.Count > 0 || plan.Market.Count > 0 || collectFirst);
         plugin.ShoppingPreview = items.Count == 0
             ? null
             : new ShoppingWindow.Preview(plan, runName, view, canStart, () =>
@@ -711,6 +711,10 @@ internal sealed partial class MainWindow
                         {
                             Stops = [.. plan.Merchants.Stops.Select(s => s with { Items = [.. s.Items.Where(i => !declined.Contains(i.ItemId))] }).Where(s => s.Items.Count > 0)],
                         },
+                        Exchanges = plan.Exchanges with
+                        {
+                            Stops = [.. plan.Exchanges.Stops.Select(s => s with { Items = [.. s.Items.Where(i => !declined.Contains(i.ItemId))] }).Where(s => s.Items.Count > 0)],
+                        },
                         Market = [.. plan.Market.Select(m => m with { Items = [.. m.Items.Where(i => !declined.Contains(i.ItemId))] }).Where(m => m.Items.Count > 0)],
                         MarketCost = Math.Max(0, plan.MarketCost - plan.Market.SelectMany(m => m.Items).Where(i => declined.Contains(i.ItemId)).Sum(i => i.TotalWithTax)),
                     };
@@ -731,7 +735,7 @@ internal sealed partial class MainWindow
                 // "Collect now": the same trip to the retainers with nothing to buy (Renomaly, 2026-12-15).
                 CollectNow = () =>
                 {
-                    var nothing = plan with { Merchants = plan.Merchants with { Stops = [], Unreachable = [] }, Market = [], MarketCost = 0 };
+                    var nothing = plan with { Merchants = plan.Merchants with { Stops = [], Unreachable = [] }, Exchanges = new([], []), Market = [], MarketCost = 0 };
                     var about = new ShoppingRun.RunContext(project?.Id, "Collect only", string.Empty, null, 0, () => CompletionOf([.. allLists.SelectMany(l => l.Items)]));
                     plugin.Shopping.Start(nothing, 0, false, runName, 0, about, collect);
                 },
