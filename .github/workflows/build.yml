@@ -61,6 +61,10 @@ jobs:
         run: |
           Invoke-WebRequest -Uri https://goatcorp.github.io/dalamud-distrib/latest.zip -OutFile dalamud.zip
           Expand-Archive -Force dalamud.zip "$env:AppData\XIVLauncher\addon\Hooks\dev"
+      - name: Shopping run tests
+        # The real shopping run's steps, driven offline against a stand-in game (no game, no network). Needs Dalamud's
+        # assemblies, so it runs here rather than in the Core tests job.
+        run: dotnet test tests/EstateKeeper.Run.Tests --configuration Release
       - name: Pick version
         # Every build gets a higher version so Dalamud picks it up as an update.
         # Uses the run number, but never less than one above the newest version already

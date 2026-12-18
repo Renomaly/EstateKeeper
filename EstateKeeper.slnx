@@ -10,5 +10,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/EstateKeeper.Core.Tests/EstateKeeper.Core.Tests.csproj" />
     <Project Path="tests/EstateKeeper.QA.Tests/EstateKeeper.QA.Tests.csproj" />
+    <Project Path="tests/EstateKeeper.Run.Tests/EstateKeeper.Run.Tests.csproj" />
   </Folder>
 </Solution>

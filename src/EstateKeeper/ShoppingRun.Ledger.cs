@@ -1,5 +1,6 @@
 using EstateKeeper.Core.Decorating;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using EstateKeeper.Shopping;
 
 namespace EstateKeeper;
 
@@ -8,7 +9,7 @@ namespace EstateKeeper;
 /// every purchase is written down and saved before it's sent, only a planned one can be sent, a purchase counts as
 /// bought only when the pieces arrived and the gil left, and the run spends nothing while one is uncertain.
 /// </summary>
-internal sealed unsafe partial class ShoppingRun
+internal sealed partial class ShoppingRun
 {
     /// <summary>What the planner knows about a run when it starts, for the saved record (plan Phase 6).</summary>
     /// <param name="ProjectId">The project; null for the unsorted wishlist.</param>
@@ -123,10 +124,10 @@ internal sealed unsafe partial class ShoppingRun
                 Reason = r.Problem,
             })],
         };
-        ShoppingHistory.Add(plugin.Store.Data.ShoppingHistory, record);
-        ShoppingHistory.Prune(plugin.Store.Data.ShoppingHistory, [.. plugin.Store.Data.DecorProjects.Select(p => p.Id)]);
+        ShoppingHistory.Add(host.Data.ShoppingHistory, record);
+        ShoppingHistory.Prune(host.Data.ShoppingHistory, [.. host.Data.DecorProjects.Select(p => p.Id)]);
         LastRecord = record;
-        Plugin.Log.Information($"{Tag} record: {record.Bought} of {record.Wanted} pieces, {record.Spent:N0} gil of {record.Limit:N0} allowed, {record.Worlds.Count} worlds, {record.Elapsed.TotalMinutes:N0} min; {plugin.Store.Data.ShoppingHistory.Count} runs kept");
+        Plugin.Log.Information($"{Tag} record: {record.Bought} of {record.Wanted} pieces, {record.Spent:N0} gil of {record.Limit:N0} allowed, {record.Worlds.Count} worlds, {record.Elapsed.TotalMinutes:N0} min; {host.Data.ShoppingHistory.Count} runs kept");
     }
 
     private RunLedger? ledger;
@@ -134,7 +135,7 @@ internal sealed unsafe partial class ShoppingRun
     private bool recovered;
 
     /// <summary>Gets the ledger of the run in progress, or of the last one while it still has open questions.</summary>
-    public RunLedger? Ledger => ledger ?? plugin.Store.Data.ActiveRun;
+    public RunLedger? Ledger => ledger ?? host.Data.ActiveRun;
 
     /// <summary>Gets the purchases the player has to decide on before anything more is bought.</summary>
     public IReadOnlyList<LedgerEntry> Unresolved => Ledger?.Uncertain.ToList() ?? [];
@@ -160,7 +161,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         // The saved report of a run that is over catches up with the answer (follow-up review, 2026-12-15).
-        if (!Running && ShoppingHistory.Settle(plugin.Store.Data.ShoppingHistory, book, entry) is { } updated)
+        if (!Running && ShoppingHistory.Settle(host.Data.ShoppingHistory, book, entry) is { } updated)
         {
             if (LastRecord?.Id == updated.Id)
             {
@@ -171,7 +172,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         SaveLedger();
-        plugin.Planner.Invalidate();
+        host.InvalidatePlan();
         if (Running && !book.Blocked)
         {
             Note("Thanks. Press Resume to carry on.");
@@ -184,13 +185,13 @@ internal sealed unsafe partial class ShoppingRun
     /// </summary>
     private void RecoverLedger()
     {
-        if (recovered || Running || !Plugin.PlayerState.IsLoaded)
+        if (recovered || Running || !game.PlayerLoaded)
         {
             return;
         }
 
         recovered = true;
-        if (plugin.Store.Data.ActiveRun is not { } book || book.ContentId != Plugin.PlayerState.ContentId)
+        if (host.Data.ActiveRun is not { } book || book.ContentId != game.ContentId)
         {
             return;
         }
@@ -198,11 +199,10 @@ internal sealed unsafe partial class ShoppingRun
         var now = DateTimeOffset.UtcNow;
         var cutOff = !book.Closed;
         var changed = book.Recover(now);
-        var inventory = InventoryManager.Instance();
         var settled = 0;
         foreach (var entry in book.Uncertain.ToList())
         {
-            if (book.Reconcile(entry, inventory->GetInventoryItemCount(entry.ItemId), inventory->GetGil(), now))
+            if (book.Reconcile(entry, game.ItemCount(entry.ItemId), game.Gil, now))
             {
                 settled++;
             }
@@ -229,7 +229,7 @@ internal sealed unsafe partial class ShoppingRun
             Planned = (pieces, paid);
             CutOff = true;
             LastRecord = ShoppingHistory.CutOff(book);
-            ShoppingHistory.Add(plugin.Store.Data.ShoppingHistory, LastRecord);
+            ShoppingHistory.Add(host.Data.ShoppingHistory, LastRecord);
             SaveLedger();
             Status = "The run was interrupted. This is what it had bought. Continue run buys the rest.";
         }
@@ -237,20 +237,20 @@ internal sealed unsafe partial class ShoppingRun
         Plugin.Log.Information($"{Tag} ledger: recovered a run that was interrupted; {changed} in flight, {settled} confirmed from the bags, {open} uncertain");
         if (open > 0)
         {
-            Plugin.ChatGui.PrintError(
+            game.PrintError(
                 $"Your shopping run was interrupted while {open} purchase{(open == 1 ? " was" : "s were")} being made. Open the shopping run window (/estate shop) and answer whether {(open == 1 ? "it was" : "they were")} bought. Nothing more is bought until then.",
                 "EstateKeeper");
         }
         else if (cutOff)
         {
-            Plugin.ChatGui.Print($"Your last shopping run was interrupted after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); Continue run there buys what is still missing.", "EstateKeeper");
+            game.Print($"Your last shopping run was interrupted after buying {pieces} piece{(pieces == 1 ? string.Empty : "s")} for {paid:N0} gil. Nothing was left in doubt. The report is in the shopping run window (/estate shop); Continue run there buys what is still missing.", "EstateKeeper");
         }
 
         if (open > 0 || cutOff)
         {
             // The report (or the question about a purchase in doubt) opens by itself, so Continue run is one click
             // away after a reload (Renomaly, 2026-12-15).
-            plugin.ShowShoppingWindow();
+            host.ShowShoppingWindow();
         }
     }
 
@@ -273,9 +273,9 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         StopWalking();
-        if (LifestreamTravel.IsBusy)
+        if (game.TravelBusy)
         {
-            LifestreamTravel.Abort();
+            game.AbortTravel();
         }
 
         Plugin.Log.Information($"{Tag} interrupted ({why}); the ledger stays open");
@@ -305,7 +305,7 @@ internal sealed unsafe partial class ShoppingRun
         ledger = new RunLedger
         {
             ProjectName = ProjectName,
-            ContentId = Plugin.PlayerState.ContentId,
+            ContentId = game.ContentId,
             ProjectId = context?.ProjectId,
             Started = DateTimeOffset.UtcNow,
             Estimate = estimate,
@@ -342,7 +342,7 @@ internal sealed unsafe partial class ShoppingRun
         }
 
         pending = null;
-        plugin.Store.Data.ActiveRun = ledger;
+        host.Data.ActiveRun = ledger;
         SaveLedger();
     }
 
@@ -368,7 +368,7 @@ internal sealed unsafe partial class ShoppingRun
     {
         try
         {
-            return plugin.Store.Save();
+            return host.Save();
         }
         catch (Exception ex)
         {
@@ -384,7 +384,7 @@ internal sealed unsafe partial class ShoppingRun
     private string? Authorise(uint itemId, string name, string where, bool marketBoard, int quantity, long price)
     {
         // The last check before a purchase is sent: a build without automatic shopping never buys.
-        if (Features.Shopping.Refuse(AutomatedAction.Purchase) is { } testingOnly)
+        if (gate.Refuse(AutomatedAction.Purchase) is { } testingOnly)
         {
             return testingOnly;
         }
@@ -393,14 +393,12 @@ internal sealed unsafe partial class ShoppingRun
         {
             return "the run has no ledger";
         }
-
-        var inventory = InventoryManager.Instance();
         var now = DateTimeOffset.UtcNow;
 
         // A purchase written off on a timeout may have arrived since (follow-up review, 2026-12-15). Nothing else was
         // sent in between, so the bags and purse still tell. The run stops either way: its counts are behind, and a
         // fresh plan reads the bags.
-        if (ledger.LateArrival(id => inventory->GetInventoryItemCount(id), inventory->GetGil(), now) is { } late)
+        if (ledger.LateArrival(id => game.ItemCount(id), game.Gil, now) is { } late)
         {
             Plugin.Log.Information($"{Tag} ledger: item {late.ItemId} x{late.Quantity} looked failed after the wait, now {late.State}");
             SaveLedger();
@@ -423,7 +421,7 @@ internal sealed unsafe partial class ShoppingRun
             return $"it would take the run over its limit of {ledger.Limit:N0} gil";
         }
 
-        if (!ledger.Send(entry, inventory->GetInventoryItemCount(itemId), inventory->GetGil(), now))
+        if (!ledger.Send(entry, game.ItemCount(itemId), game.Gil, now))
         {
             ledger.Drop(entry);
             return $"it would leave you under the {ledger.KeepGil:N0} gil you keep";
@@ -448,10 +446,8 @@ internal sealed unsafe partial class ShoppingRun
         {
             return PurchaseState.Failed;
         }
-
-        var inventory = InventoryManager.Instance();
         var before = pending.State;
-        var state = ledger.Observe(pending, inventory->GetInventoryItemCount(pending.ItemId), inventory->GetGil(), timedOut, DateTimeOffset.UtcNow);
+        var state = ledger.Observe(pending, game.ItemCount(pending.ItemId), game.Gil, timedOut, DateTimeOffset.UtcNow);
         if (state != before)
         {
             Plugin.Log.Information($"{Tag} ledger: item {pending.ItemId} x{pending.Quantity} for up to {pending.Price:N0} is {state}{(pending.Reason is { } why ? $" ({why})" : string.Empty)}; run total {ledger.Committed:N0} of {ledger.Limit:N0}");
@@ -475,7 +471,7 @@ internal sealed unsafe partial class ShoppingRun
         Status = $"Paused · {Status}";
         Note(why, sticky: true);
         Plugin.Log.Information($"{Tag} paused: {why}");
-        Plugin.ChatGui.PrintError($"Shopping run paused: {why}", "EstateKeeper");
+        game.PrintError($"Shopping run paused: {why}", "EstateKeeper");
     }
 
     /// <summary>Pauses for combat or a duty; never in the middle of a purchase.</summary>
@@ -486,18 +482,16 @@ internal sealed unsafe partial class ShoppingRun
             return false;
         }
 
-        var combat = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InCombat];
-        var duty = Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty]
-            || Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty56]
-            || Plugin.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.BoundByDuty95];
+        var combat = game.InCombat;
+        var duty = game.InDuty;
         if (!combat && !duty)
         {
             return false;
         }
 
-        if (LifestreamTravel.IsBusy)
+        if (game.TravelBusy)
         {
-            LifestreamTravel.Abort();
+            game.AbortTravel();
         }
 
         Hold(combat ? "you are in combat. Press Resume when it's over." : "you are in a duty. Press Resume when you are out.");
@@ -507,7 +501,7 @@ internal sealed unsafe partial class ShoppingRun
     /// <summary>Checks the plugins a trip needs right before it starts, and holds the run with the reason if one is missing.</summary>
     private bool TravelReady(bool needsWorldChange)
     {
-        if (needsWorldChange && !CanChangeWorld)
+        if (needsWorldChange && !game.CanChangeWorld)
         {
             Hold("Lifestream isn't loaded, and the next stop is on another world. Turn it on, then press Resume.");
             return false;

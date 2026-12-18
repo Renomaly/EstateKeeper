@@ -284,7 +284,7 @@ internal sealed partial class ConfigWindow
                 // Which retainers may take the purchases (Renomaly, 2026-12-14). None picked = any with room.
                 var flash = FlashBegin("Retainers to use");
                 Label("Retainers to use");
-                var retainers = ShoppingRun.KnownRetainers(plugin);
+                var retainers = Shopping.GameShopping.KnownRetainers(plugin);
                 if (retainers.Count == 0)
                 {
                     ImGui.SameLine(0, 8 * scale);

@@ -86,6 +86,11 @@
     <ProjectReference Include="..\EstateKeeper.Core\EstateKeeper.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Drives the shopping run offline against a stand-in game (DalamudQA Phase 3c). -->
+    <InternalsVisibleTo Include="EstateKeeper.Run.Tests" />
+  </ItemGroup>
+
   <!-- QA and Dev builds get a manifest (so Dalamud can load them as a dev plugin) but never a zip. -->
   <Target Name="QaDalamudManifest" AfterTargets="Build" Condition="'$(Configuration)' == 'QA' Or '$(Configuration)' == 'Dev'">
     <DalamudPackager ProjectDir="$(ProjectDir)" OutputPath="$(OutputPath)" AssemblyName="$(AssemblyName)" MakeZip="false"
