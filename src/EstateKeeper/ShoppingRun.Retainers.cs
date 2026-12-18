@@ -62,7 +62,7 @@ internal sealed partial class ShoppingRun
 
     /// <summary>Why a full inventory stops the run, saying so when the retainer option had nothing of the run's to hand over.</summary>
     private string FullReason() =>
-        plugin.Configuration.ShoppingUseRetainers && !dropGaveUp && !runBought.Values.Any(v => v > 0)
+        host.Configuration.ShoppingUseRetainers && !dropGaveUp && !runBought.Values.Any(v => v > 0)
             ? "your inventory is full, and none of it is something this run bought, so there is nothing to hand to your retainers. Make some room and start again."
             : "your inventory is full.";
 
@@ -85,7 +85,7 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private bool TryDropOff(bool fromMerchant)
     {
-        if (!plugin.Configuration.ShoppingUseRetainers || dropGaveUp || !runBought.Values.Any(v => v > 0) || homeWorld.Length == 0)
+        if (!host.Configuration.ShoppingUseRetainers || dropGaveUp || !runBought.Values.Any(v => v > 0) || homeWorld.Length == 0)
         {
             return false;
         }
@@ -485,7 +485,7 @@ internal sealed partial class ShoppingRun
         var (bag, index, item, quantity) = from.Value;
         dropActedAt = now;
         dropPending = from;
-        Status = $"Handing {ItemSources.Name(item)} to a retainer";
+        Status = $"Handing {host.ItemName(item)} to a retainer";
         var result = game.MoveItem(bag, index, to.Value.Page, to.Value.Slot);
         Plugin.Log.Information($"{Tag} retainers: move {quantity}x item {item} from {bag} slot {index} to {to.Value.Page} slot {to.Value.Slot} (result {result})");
     }
@@ -603,7 +603,7 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private bool DropOffBeforeLeaving()
     {
-        if (!plugin.Configuration.ShoppingUseRetainers || dropGaveUp || marketIndex >= market.Count || homeWorld.Length == 0)
+        if (!host.Configuration.ShoppingUseRetainers || dropGaveUp || marketIndex >= market.Count || homeWorld.Length == 0)
         {
             return false;
         }
@@ -658,7 +658,7 @@ internal sealed partial class ShoppingRun
             return false;
         }
 
-        var chosen = plugin.Configuration.ShoppingRetainers;
+        var chosen = host.Configuration.ShoppingRetainers;
         if (chosen.Count == 0 || chosen.Contains(retainer.RetainerId))
         {
             return true;

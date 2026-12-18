@@ -21,6 +21,8 @@ internal sealed partial class ShoppingRun
 
     private readonly Plugin plugin;
     private readonly IShoppingGame game;
+    private readonly IShoppingHost host;
+    private readonly ShoppingAutomation gate;
     private readonly IReadOnlyList<AetheryteRow> aetherytes;
     private readonly Dictionary<uint, uint> mainAetheryte = [];
     private readonly Dictionary<uint, (uint Shard, uint Main)> shardAetheryte = [];
@@ -75,10 +77,12 @@ internal sealed partial class ShoppingRun
     // go to Limsa where the mb is close"). Ul'dah's boards are out of reach from where a world change lands.
     private const uint LimsaLowerDecks = 129;
 
-    public ShoppingRun(Plugin plugin, IShoppingGame game)
+    public ShoppingRun(Plugin plugin, IShoppingGame game, IShoppingHost host, ShoppingAutomation gate)
     {
         this.plugin = plugin;
         this.game = game;
+        this.host = host;
+        this.gate = gate;
         game.ChatLine += OnChatLine;
         aetherytes = game.Aetherytes();
         foreach (var aetheryte in aetherytes)
@@ -140,7 +144,7 @@ internal sealed partial class ShoppingRun
     /// </summary>
     private bool Refused(AutomatedAction action)
     {
-        if (Features.Shopping.Refuse(action) is not { } why)
+        if (gate.Refuse(action) is not { } why)
         {
             return false;
         }
@@ -603,7 +607,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (plugin.Store.Data.ActiveRun is { Blocked: true } open && open.ContentId == game.ContentId)
+        if (host.Data.ActiveRun is { Blocked: true } open && open.ContentId == game.ContentId)
         {
             game.PrintError("An earlier shopping run left a purchase in doubt. Open the shopping run window (/estate shop) and answer whether it was bought, then start again.", "EstateKeeper");
             return;
@@ -618,7 +622,7 @@ internal sealed partial class ShoppingRun
 
         var gil = game.Gil;
         var cheapest = planned.Total;
-        var keep = Math.Max(0, keepAtLeast ?? plugin.Configuration.ShoppingMinGil);
+        var keep = Math.Max(0, keepAtLeast ?? host.Configuration.ShoppingMinGil);
         if (cheapest > 0 && SpendGuard.RefuseStart(cheapest, gil, keep) is { } refused)
         {
             Plugin.Log.Information($"{Tag} not started: {refused}");
@@ -643,8 +647,8 @@ internal sealed partial class ShoppingRun
         capPercent = cap;
 
         // The extra pieces the plan allowed, so the run picks listings the way the planner did.
-        var runList = about?.ProjectId is { } listId ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == listId) : null;
-        runPrefs = plugin.Planner.For(runList) with { TolerancePercent = cap };
+        var runList = about?.ProjectId is { } listId ? host.Data.DecorProjects.FirstOrDefault(p => p.Id == listId) : null;
+        runPrefs = host.PreferencesFor(runList) with { TolerancePercent = cap };
         fallbackNoted.Clear();
         maxExcess = Math.Max(0, runPrefs.MaxExcess);
 
@@ -896,7 +900,7 @@ internal sealed partial class ShoppingRun
         RecoverLedger();
 
         // The beta was turned off (or never accepted) while a run is under way: it ends before any more steps run.
-        if (Features.Shopping.MustStop(Running))
+        if (gate.MustStop(Running))
         {
             Stop(ShoppingAutomation.TurnedOff);
             return;
@@ -928,7 +932,7 @@ internal sealed partial class ShoppingRun
 
         if (Running)
         {
-            plugin.Prices.Live.Want(market.SelectMany(m => m.Items).Select(i => i.ItemId));
+            host.WantLivePrices(market.SelectMany(m => m.Items).Select(i => i.ItemId));
         }
 
         var territory = game.Territory;
@@ -1257,8 +1261,8 @@ internal sealed partial class ShoppingRun
         }
 
         var vendor = stop.Vendor.Vendor;
-        var target = plugin.Sources.NearestSpot(vendor, me) ?? new Vector3(vendor.X, vendor.Y, vendor.Z);
-        var shard = plugin.Sources.NearestHousingShard(vendor.Territory, target);
+        var target = host.NearestSpot(vendor, me) ?? new Vector3(vendor.X, vendor.Y, vendor.Z);
+        var shard = host.NearestHousingShard(vendor.Territory, target);
         var flatTarget = new Vector2(target.X, target.Z);
         var mine = Vector2.Distance(new Vector2(me.X, me.Z), flatTarget);
         if (shard is not { } nearest || mine <= Vector2.Distance(nearest.Position, flatTarget) + 5f)
@@ -1358,7 +1362,7 @@ internal sealed partial class ShoppingRun
 
         var npc = FindNpc(stop);
         var target = npc?.Position
-            ?? plugin.Sources.NearestSpot(stop.Vendor.Vendor, me)
+            ?? host.NearestSpot(stop.Vendor.Vendor, me)
             ?? new Vector3(stop.Vendor.Vendor.X, stop.Vendor.Vendor.Y, stop.Vendor.Vendor.Z);
         if (npc is not null && Vector3.Distance(me, target) <= InteractRange)
         {
@@ -1535,7 +1539,7 @@ internal sealed partial class ShoppingRun
         }
 
         Plugin.Log.Information($"{Tag} menu: {string.Join(" | ", entries)}");
-        var labels = plugin.Sources.MenuLabels(stop.Vendor.ShopId).Select(Clean).ToList();
+        var labels = host.MenuLabels(stop.Vendor.ShopId).Select(Clean).ToList();
         Plugin.Log.Information($"{Tag} looking for: {string.Join(" | ", labels)}");
         var index = entries.FindIndex(e => labels.Any(l => e.Equals(l, StringComparison.OrdinalIgnoreCase)));
         if (index < 0)
@@ -1621,7 +1625,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        var argCount = plugin.Configuration.ShopCallbackArgs == 3 ? 3 : 4;
+        var argCount = host.Configuration.ShopCallbackArgs == 3 ? 3 : 4;
         Plugin.Log.Information($"{Tag} buy {amount}x {need.Name} (shop line {index}, {argCount} callback values)");
         game.BuyFromShop(index, amount, argCount);
         purchaseSent = game.Now;
@@ -1696,7 +1700,7 @@ internal sealed partial class ShoppingRun
             Plugin.Log.Information($"{Tag} shop values: {string.Join(" | ", logged)}");
         }
 
-        if (!plugin.Configuration.ShopLookupByName)
+        if (!host.Configuration.ShopLookupByName)
         {
             // ECommons' AddonMaster.Shop reads the line count at value 2 and item ids from value 441 on.
             var index = game.ShopLineById(itemId);
@@ -1707,7 +1711,7 @@ internal sealed partial class ShoppingRun
             }
         }
 
-        var shopNames = plugin.Sources.ShopLines(shopId).Select(l => Clean(l.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var shopNames = host.ShopLines(shopId).Select(l => Clean(l.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var texts = values.ToArray();
 
         for (var p = 0; p < texts.Length; p++)
@@ -1823,7 +1827,7 @@ internal sealed partial class ShoppingRun
             }
 
             // Remembered for an hour, so Retry remaining and Continue run plan around it too.
-            plugin.Planner.NoteCongested(stop.World);
+            host.NoteCongested(stop.World);
             SkipWorld($"{stop.World} is congested and isn't letting visitors in right now.");
             return;
         }
@@ -2240,7 +2244,7 @@ internal sealed partial class ShoppingRun
             room,
             CurrentWorld(),
             ahead,
-            w => plugin.Worlds.DataCenterOf(w),
+            w => host.DataCenterOf(w),
             _ => game.CanChangeWorld,
             runPrefs.FallbackCeilingFor(need.FirstPlanned),
             worldMustSave,
@@ -2272,7 +2276,7 @@ internal sealed partial class ShoppingRun
         }
         else
         {
-            market.Add(new MarketStop(replan.Choice.World, plugin.Worlds.DataCenterOf(replan.Choice.World), [line]));
+            market.Add(new MarketStop(replan.Choice.World, host.DataCenterOf(replan.Choice.World), [line]));
         }
 
         Plugin.Log.Information($"{Tag} replan ({replan.Choice.Kind}): {replan.Left}x {replan.Need.Name} on {replan.Choice.World} at {replan.Choice.UnitPrice:N0} (planned {replan.Need.Price:N0}), about {replan.Choice.Cost:N0} with tax");

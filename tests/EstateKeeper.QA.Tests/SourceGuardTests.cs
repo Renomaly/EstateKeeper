@@ -124,7 +124,7 @@ public class SourceGuardTests
         // Only Plugin creates the game seam, and only to hand it to the shopping run.
         var creators = FilesMatching(QaSources(), @"new\s+(Shopping\.)?GameShopping\s*\(");
         Assert.Equal(new[] { "Plugin.cs" }, creators);
-        Assert.Matches(@"new ShoppingRun\(this, new Shopping\.GameShopping\(\)\)", StripComments(QaSources()["Plugin.cs"]));
+        Assert.Matches(@"new ShoppingRun\(this, new Shopping\.GameShopping\(\), new Shopping\.PluginShoppingHost\(this\), Features\.Shopping\)", StripComments(QaSources()["Plugin.cs"]));
 
         // Every run file that asks the game to act checks the opt-in.
         var acts = FilesMatching(QaSources(), @"game\.(Teleport|Interact|BuyListing|BuyFromShop|FireCallbackInt|CallRetainer|MoveItem|WalkTo|ChangeWorldViaLimsa|GoToWard|HousingShard|AethernetTeleport|AdvanceTalk|RequestListings)\(");

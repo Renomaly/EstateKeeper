@@ -187,7 +187,7 @@ internal sealed partial class ShoppingRun
         var (page, index, item, quantity) = from.Value;
         dropActedAt = now;
         collectPending = from;
-        Status = $"Taking {ItemSources.Name(item)} from a retainer";
+        Status = $"Taking {host.ItemName(item)} from a retainer";
         var result = game.MoveItem(page, index, to.Value.Bag, to.Value.Slot);
         Plugin.Log.Information($"{Tag} collect: move {quantity}x item {item} from {page} slot {index} to {to.Value.Bag} slot {to.Value.Slot} (result {result})");
     }
