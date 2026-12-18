@@ -46,6 +46,14 @@
   </ItemGroup>
 
   <!--
+    The QA build never has the code that acts in the game for the shopping run: its run gets SimulatedShopping
+    (Qa/), and GameShopping isn't compiled in at all (DalamudQA Phase 3c).
+  -->
+  <ItemGroup Condition="'$(Configuration)' == 'QA'">
+    <Compile Remove="Shopping\GameShopping.cs" />
+  </ItemGroup>
+
+  <!--
     Dev build: dotnet build -c Dev. The private developer channel (see tools/dev-sync). The same code as the published
     plugin with testing features on, but its own internal name (EstateKeeperDev), so Dalamud gives it its own settings
     and data, and the installed EstateKeeper pauses while it runs (EntryPoint). Never published: the release workflow
