@@ -972,9 +972,9 @@ internal sealed partial class MainWindow
         var usual = (int)Math.Round(history.Typical);
         return outlook.Count.EntriesOpen
             ? outlook.OthersAtClose?.Likely is { } likely
-                ? $"Compares the expected count when entries close (~{likely}) with this plot's usual final count (~{usual}), not today's count."
+                ? $"Compares the expected count when entries close (about {likely}) with this plot's usual final count (about {usual}), not today's count."
                 : $"This plot usually ends with about {usual} entries."
-            : $"Compares this lottery's final count with this plot's usual final count (~{usual}).";
+            : $"Compares this lottery's final count with this plot's usual final count (about {usual}).";
     }
 
     /// <summary>The competition line when there isn't enough history to compare with.</summary>
