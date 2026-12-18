@@ -1174,6 +1174,15 @@ internal sealed partial class ShoppingRun
         menuPickedAt = 0;
         housingShardSent = false;
         loggedAetheryte = false;
+
+        // An exchange the balance can't pay for even one piece at is skipped before travelling there, so the run
+        // doesn't go to Mor Dhona to buy nothing (DalamudQA recheck of PR 30, 2026-12-18).
+        if (stop.Vendor.Exchange && stop.Items.Count > 0 && game.CurrencyCount(stop.Vendor.Currency) is var held && stop.Items.All(i => i.UnitPrice > held))
+        {
+            SkipMerchant($"not enough {stop.Vendor.CurrencyName ?? "currency"}: you have {held:N0}, one costs {stop.Items.Min(i => i.UnitPrice):N0}");
+            return;
+        }
+
         Go(Step.Travel, $"Going to {stop.Vendor.Vendor.Label} ({stopIndex + 1} of {route.Stops.Count})");
     }
 
