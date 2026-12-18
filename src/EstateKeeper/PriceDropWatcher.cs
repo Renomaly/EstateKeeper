@@ -156,6 +156,19 @@ internal sealed class PriceDropWatcher
                     listingsError = "Universalis could not be reached";
                 }
 
+                // The same fresh listings go in the price book, so the rows' "Cheapest in" column agrees with the
+                // alert (Renomaly's recheck, 2026-12-18). The list's own prices don't change until Use this price.
+                if (markets.Count > 0)
+                {
+                    var fresh = markets.Values.ToList();
+                    await Plugin.Framework.RunOnFrameworkThread(() =>
+                    {
+                        plugin.Prices.Book.Add(fresh);
+                        plugin.Plans.Invalidate();
+                        plugin.Planner.Invalidate();
+                    }).ConfigureAwait(false);
+                }
+
                 var rules = plugin.Prices.Rules;
                 var now = DateTimeOffset.UtcNow;
                 foreach (var id in candidates)
