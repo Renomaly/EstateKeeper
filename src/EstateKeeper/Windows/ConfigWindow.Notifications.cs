@@ -233,7 +233,8 @@ internal sealed partial class ConfigWindow
             {
                 Widgets.Tooltip("The start and end times are the same, so quiet hours last a whole day. Change one of the times for a shorter window.");
             }
-            ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
+
+            SameLineIfFits(ImGui.CalcTextSize("Not tonight").X, 10);
             if (Widgets.LinkText("Not tonight"))
             {
                 plugin.Quiet.SkipTonight(now);
@@ -244,14 +245,14 @@ internal sealed partial class ConfigWindow
                 Widgets.Tooltip("Alerts sound and pop up again now. Quiet hours start again at the usual time.");
             }
 
-            ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+            SameLineIfFits(ImGui.CalcTextSize("(alerts back on now)").X, 6);
             ImGui.TextColored(Theme.Faint, "(alerts back on now)");
         }
         else if (Config.QuietHours && Config.QuietSkippedUntil is { } skipped && now < skipped)
         {
             ImGuiHelpers.ScaledDummy(2f);
             ImGui.TextColored(Theme.Faint, $"Off tonight, until {skipped.ToLocalTime().ToString("t", culture)}.");
-            ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
+            SameLineIfFits(ImGui.CalcTextSize("Undo").X, 10);
             if (Widgets.LinkText("Undo"))
             {
                 plugin.Quiet.Unskip();
@@ -259,6 +260,16 @@ internal sealed partial class ConfigWindow
         }
 
         return changed;
+    }
+
+    /// <summary>Continues on the same line when an item this wide still fits before the switch column, else starts a new line.</summary>
+    private static void SameLineIfFits(float width, float gap)
+    {
+        ImGui.SameLine(0, gap * ImGuiHelpers.GlobalScale);
+        if (ImGui.GetContentRegionAvail().X - (18 * ImGuiHelpers.GlobalScale) < width)
+        {
+            ImGui.NewLine();
+        }
     }
 
     private void SetLetThrough(QuietPass pass, bool on) => Config.QuietLetThrough = on ? Config.QuietLetThrough | pass : Config.QuietLetThrough & ~pass;
