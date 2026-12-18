@@ -131,6 +131,12 @@ internal sealed partial class ShoppingRun
     }
 
     private RunLedger? ledger;
+
+    /// <summary>
+    /// Gets the gil this run has spent so far: every purchase the bags and purse confirmed, including those on the
+    /// line still being bought. The finished lines alone lag behind until the line ends (live Dev run, 2026-12-18).
+    /// </summary>
+    public long SpentThisRun => ledger?.Confirmed ?? results.Sum(r => r.Spent);
     private LedgerEntry? pending;
 
     /// <summary>How long after a run ends a purchase written off on a timeout is still watched for.</summary>
