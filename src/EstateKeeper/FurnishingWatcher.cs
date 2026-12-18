@@ -25,6 +25,12 @@ internal sealed unsafe class FurnishingWatcher
         InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4,
         InventoryType.SaddleBag1, InventoryType.SaddleBag2, InventoryType.PremiumSaddleBag1, InventoryType.PremiumSaddleBag2,
         InventoryType.Crystals,
+
+        // Gear bought on the market board lands in the Armoury Chest, so a list's Have count missed it and a second
+        // run would buy it again (found in the first supervised live run, 2026-12-18).
+        InventoryType.ArmoryMainHand, InventoryType.ArmoryOffHand, InventoryType.ArmoryHead, InventoryType.ArmoryBody,
+        InventoryType.ArmoryHands, InventoryType.ArmoryLegs, InventoryType.ArmoryFeets, InventoryType.ArmoryEar,
+        InventoryType.ArmoryNeck, InventoryType.ArmoryWrist, InventoryType.ArmoryRings,
     ];
 
     private static readonly InventoryType[] RetainerPages =
