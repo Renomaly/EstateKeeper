@@ -149,13 +149,28 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
-    public void A_slow_purchase_that_lands_after_the_run_ends_is_reported_as_not_bought()
+    public void A_slow_purchase_that_lands_after_the_run_ends_is_counted_in_the_report()
     {
-        // FINDING (Phase 3c, simulated): nothing looks at the ledger again once the run has finished, so the report
-        // says "didn't go through" while the pieces and gil changed. No second purchase happens. Kept as a test so a
-        // fix shows up here; if this starts failing, the report was corrected.
+        // Phase 3c finding, fixed: the run watches the bags for a minute after it ends.
         var t = Run("purchase-slow");
+        Assert.Equal(0, Assert.Single(t.Run.Report!).Bought);
+
         t.Advance(20_000);
+
+        Assert.Equal(3, t.Sim.Held(Camise));
+        var line = Assert.Single(t.Run.Report!);
+        Assert.Equal(3, line.Bought);
+        Assert.Null(line.Problem);
+        Assert.Contains(t.Sim.Chat, c => c.Contains("arrived after the run had finished", StringComparison.Ordinal));
+        Assert.Single(t.Buys);
+    }
+
+    [Fact]
+    public void A_purchase_landing_after_the_watch_ends_is_left_alone()
+    {
+        var t = Run("purchase-slow");
+        t.Wait(70_000); // The minute's watch is over before anything is looked at again.
+        t.Advance(1_000);
 
         Assert.Equal(3, t.Sim.Held(Camise));
         Assert.Equal(0, Assert.Single(t.Run.Report!).Bought);

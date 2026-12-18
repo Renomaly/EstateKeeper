@@ -906,6 +906,7 @@ internal sealed partial class ShoppingRun
     private void TickRun()
     {
         RecoverLedger();
+        WatchLateArrival();
 
         // The beta was turned off (or never accepted) while a run is under way: it ends before any more steps run.
         if (gate.MustStop(Running))
