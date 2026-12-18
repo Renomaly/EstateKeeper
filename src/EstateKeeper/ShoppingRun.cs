@@ -769,7 +769,7 @@ internal sealed partial class ShoppingRun
         stopIndex = 0;
         marketIndex = 0;
         Report = null;
-        Plugin.Log.Information($"{Tag} start: {route.Stops.Count} merchants, {market.Count} worlds, about {cheapest:N0} gil with tax, limit {spendLimit:N0}, keeping {keepGil:N0}, cap {cap}%");
+        Plugin.Log.Information($"{Tag} start: {route.Stops.Count(s => !s.Vendor.Exchange)} merchants, {route.Stops.Count(s => s.Vendor.Exchange)} exchanges, {market.Count} worlds, about {cheapest:N0} gil with tax, limit {spendLimit:N0}, keeping {keepGil:N0}, cap {cap}%");
         if (route.Stops.Count == 0 && market.Count == 0)
         {
             game.Print($"Collecting {collect?.Sum(c => c.Quantity) ?? 0} pieces from your retainers. Click Stop in the shopping run window to stop.", "EstateKeeper");
@@ -803,7 +803,7 @@ internal sealed partial class ShoppingRun
 
             costs.AddRange(planned.CurrencyCosts.Select(c => $"{c.Value:N0} {c.Key}"));
             var joined = parts.Count > 1 ? $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}" : parts[0];
-            game.Print($"Shopping run started: {joined}, about {string.Join(" and ", costs)}. Click Stop in the Decorate tab to stop.", "EstateKeeper");
+            game.Print($"Shopping run started: {joined}, about {string.Join(" and ", costs)}. Click Stop in the shopping run window to stop.", "EstateKeeper");
         }
         if (!BeginCollect(collect))
         {
