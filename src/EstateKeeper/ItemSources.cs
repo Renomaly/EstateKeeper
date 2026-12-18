@@ -32,6 +32,22 @@ internal sealed class ItemSources
     private static readonly Dictionary<(uint Npc, uint Territory), List<System.Numerics.Vector3>> AllSpots = [];
     private readonly Dictionary<uint, IReadOnlyList<(uint ItemId, string Name)>> shopLines = [];
 
+    // Exchanges that trade an item for Poetics or scrips, by the item they hand over (general shopping step 3).
+    private readonly Dictionary<uint, List<CurrencyOffer>> currencyOffers = [];
+
+    /// <summary>
+    /// One exchange line: the special shop, the currency it takes (an Item row), what one trade costs and how many
+    /// pieces it hands over (always one: trades for a bundle are left for the player).
+    /// </summary>
+    public sealed record CurrencyOffer(uint ShopId, uint Currency, string CurrencyName, long Cost, int Yield)
+    {
+        /// <summary>Gets the short plural shown in the Shopping tab, such as "Poetics".</summary>
+        public string Short => Core.Shopping.ExchangeCurrencies.Short(CurrencyName);
+
+        /// <summary>Gets the cost of one piece, rounded up when a trade hands over several.</summary>
+        public long Each => (Cost + Math.Max(1, Yield) - 1) / Math.Max(1, Yield);
+    }
+
     public ItemSources(HashSet<uint> furnishings)
     {
         foreach (var recipe in Plugin.DataManager.GetExcelSheet<Recipe>())
@@ -85,10 +101,33 @@ internal sealed class ItemSources
             }
         }
 
+        var tomestones = Plugin.DataManager.GetExcelSheet<TomestonesItem>().Where(t => t.Tomestones.RowId != 0 && t.Item.RowId != 0)
+            .GroupBy(t => t.Tomestones.RowId).ToDictionary(g => g.Key, g => g.First().Item.RowId);
         foreach (var shop in Plugin.DataManager.GetExcelSheet<SpecialShop>())
         {
             foreach (var entry in shop.Item)
             {
+                // Poetics and scrip trades for any item: one currency in, one item out (general shopping step 3).
+                var costs = entry.ItemCosts.Where(c => c.ItemCost.RowId != 0 && c.CurrencyCost > 0).ToList();
+                var gets = entry.ReceiveItems.Where(r => r.Item.RowId != 0 && r.ReceiveCount > 0).ToList();
+                // Trades that hand over one piece only, so pieces and trades are the same count for the run.
+                if (costs.Count == 1 && gets.Count == 1 && gets[0].ReceiveCount == 1 && !gets[0].ReceiveHq
+                    && CurrencyItem(costs[0].ItemCost.RowId, shop.UseCurrencyType, tomestones) is { } paidIn
+                    && items.GetRowOrDefault(paidIn) is { } currencyRow
+                    && Core.Shopping.ExchangeCurrencies.Supported(currencyRow.Name.ToString()))
+                {
+                    var got = gets[0].Item.RowId;
+                    if (!currencyOffers.TryGetValue(got, out var offers))
+                    {
+                        currencyOffers[got] = offers = [];
+                    }
+
+                    if (!offers.Any(o => o.ShopId == shop.RowId))
+                    {
+                        offers.Add(new CurrencyOffer(shop.RowId, paidIn, currencyRow.Name.ToString(), costs[0].CurrencyCost, (int)gets[0].ReceiveCount));
+                    }
+                }
+
                 foreach (var receive in entry.ReceiveItems)
                 {
                     var id = receive.Item.RowId;
@@ -111,6 +150,64 @@ internal sealed class ItemSources
         }
     }
 
+    /// <summary>
+    /// Gets the item a special shop's cost id stands for. Ids under 100 are an index, not an item: scrip shops
+    /// (currency type 16) use a fixed list (CurrencyScripConvert isn't it: DalamudQA found no scrip item planned,
+    /// 2026-12-18), tomestone shops (2 and 4) index the Tomestones sheet. Anything that doesn't resolve is null, so a
+    /// cost read wrongly is left out rather than shown as the wrong currency.
+    /// </summary>
+    private static uint? CurrencyItem(uint costId, byte currencyType, Dictionary<uint, uint> tomestones)
+    {
+        if (costId >= 100)
+        {
+            return costId;
+        }
+
+        return currencyType switch
+        {
+            16 => Core.Shopping.ExchangeCurrencies.ScripShopCurrency(costId),
+            2 or 4 when tomestones.TryGetValue(costId, out var tomestone) => tomestone,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Gets the exchanges that trade the item for Poetics or scrips (general shopping step 3), cheapest first. Only
+    /// exchanges whose merchant the game places on a map are returned with a vendor; see <see cref="CurrencyVendors"/>.
+    /// </summary>
+    public IReadOnlyList<CurrencyOffer> CurrencyOffers(uint itemId)
+    {
+#if QA_BUILD
+        // While a QA scenario is loaded its exchanges are the only ones, as with gil merchants (DalamudQA, 2026-12-18).
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            return [.. simulated.Where(m => m.Currency != 0).SelectMany(m => m.Items.Where(i => i.ItemId == itemId)
+                .Select(i => new CurrencyOffer(m.ShopId, m.Currency, Name(m.Currency), i.Price, 1))).OrderBy(o => o.Each).ThenBy(o => o.ShopId)];
+        }
+#endif
+        return currencyOffers.TryGetValue(itemId, out var offers) ? [.. offers.OrderBy(o => o.Each).ThenBy(o => o.ShopId)] : [];
+    }
+
+    /// <summary>Gets every item an exchange hands over for Poetics or scrips, for the Shopping tab's search.</summary>
+    public IReadOnlyCollection<uint> CurrencyItemIds => currencyOffers.Keys;
+
+    /// <summary>Gets the merchants that run an exchange, with the shop, for the shopping run.</summary>
+    public IReadOnlyList<(Vendor Vendor, uint ShopId)> CurrencyVendors(uint shopId)
+    {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            return [.. simulated.Where(m => m.Currency != 0 && m.ShopId == shopId).Select(m => (Qa.ShoppingSimulation.VendorOf(m), m.ShopId))];
+        }
+#endif
+        vendorsByShop ??= BuildVendors();
+        return vendorsByShop.TryGetValue(shopId, out var vendors) ? [.. vendors.Where(v => v.Territory != 0).Select(v => (v, shopId))] : [];
+    }
+
+    /// <summary>Gets the cheapest exchange for the item in each currency a merchant on a map takes, cheapest first.</summary>
+    public IReadOnlyList<CurrencyOffer> ReachableCurrencyOffers(uint itemId) =>
+        [.. CurrencyOffers(itemId).Where(o => CurrencyVendors(o.ShopId).Count > 0).GroupBy(o => o.Currency).Select(g => g.First()).OrderBy(o => o.Each)];
+
     /// <summary>Gets an item's recipe, or null when it isn't crafted.</summary>
     public CraftRecipe? Recipe(uint itemId) => recipes.GetValueOrDefault(itemId);
 
@@ -120,7 +217,7 @@ internal sealed class ItemSources
 #if QA_BUILD
         if (Qa.ShoppingSimulation.Merchants is { } simulated)
         {
-            return simulated.SelectMany(m => m.Items).Where(i => i.ItemId == itemId).Select(i => (long?)i.Price).Min();
+            return simulated.Where(m => m.Currency == 0).SelectMany(m => m.Items).Where(i => i.ItemId == itemId).Select(i => (long?)i.Price).Min();
         }
 #endif
         return gilShops.TryGetValue(itemId, out var price) ? price : null;
@@ -155,7 +252,7 @@ internal sealed class ItemSources
         // simulation has (DalamudQA check, 2026-12-18: the planner picked real Limsa merchants the scenario lacked).
         if (Qa.ShoppingSimulation.Merchants is { } simulated)
         {
-            return [.. simulated.Where(m => m.Items.Any(i => i.ItemId == itemId)).Select(m => (Qa.ShoppingSimulation.VendorOf(m), m.ShopId))];
+            return [.. simulated.Where(m => m.Currency == 0 && m.Items.Any(i => i.ItemId == itemId)).Select(m => (Qa.ShoppingSimulation.VendorOf(m), m.ShopId))];
         }
 #endif
         if (!gilShopIds.TryGetValue(itemId, out var shops))
@@ -239,6 +336,29 @@ internal sealed class ItemSources
 
     // Topic menu names that lead to each shop, filled while vendors are built.
     private static readonly Dictionary<uint, HashSet<string>> TopicLabels = [];
+
+    // Exchanges the game shows inside an InclusionShop window (the Agora merchant, the scrip exchanges): the shop's
+    // place in that window's category and subcategory lists, for each merchant (DalamudQA recheck of PR 25, 2026-12-18).
+    private static readonly Dictionary<(uint Shop, uint Npc), (int Category, int Subcategory)> InclusionPages = [];
+
+    // Exchanges a merchant opens directly, in their own ShopExchangeCurrency window.
+    private static readonly HashSet<(uint Shop, uint Npc)> DirectShops = [];
+
+    /// <summary>
+    /// Gets where an exchange sits in its merchant's InclusionShop window, or null when the merchant opens it in a
+    /// window of its own.
+    /// </summary>
+    public (int Category, int Subcategory)? ExchangePage(uint shopId, uint npcId)
+    {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            return simulated.FirstOrDefault(m => m.ShopId == shopId && m.NpcId == npcId)?.Inclusion is { Length: 2 } shown ? (shown[0], shown[1]) : null;
+        }
+#endif
+        vendorsByShop ??= BuildVendors();
+        return DirectShops.Contains((shopId, npcId)) ? null : InclusionPages.TryGetValue((shopId, npcId), out var page) ? page : null;
+    }
 
     private static void AddShop(Dictionary<uint, HashSet<uint>> map, uint itemId, uint shopId)
     {
@@ -454,7 +574,7 @@ internal sealed class ItemSources
         return byShop;
     }
 
-    private static void Resolve(uint handler, uint npc, Dictionary<uint, HashSet<uint>> shopNpcs, int depth)
+    private static void Resolve(uint handler, uint npc, Dictionary<uint, HashSet<uint>> shopNpcs, int depth, bool inInclusion = false)
     {
         if (depth > 3)
         {
@@ -466,19 +586,29 @@ internal sealed class ItemSources
         if (Plugin.DataManager.GetExcelSheet<InclusionShop>().GetRowOrDefault(handler) is { } inclusion)
         {
             var series = Plugin.DataManager.GetSubrowExcelSheet<InclusionShopSeries>();
+            var position = -1;
             foreach (var category in inclusion.Category)
             {
-                if (category.RowId == 0 || Plugin.DataManager.GetExcelSheet<InclusionShopCategory>().GetRowOrDefault(category.RowId) is not { } row
+                if (category.RowId == 0)
+                {
+                    continue;
+                }
+
+                position++;
+                if (Plugin.DataManager.GetExcelSheet<InclusionShopCategory>().GetRowOrDefault(category.RowId) is not { } row
                     || series.GetRowOrDefault(row.InclusionShopSeries.RowId) is not { } lines)
                 {
                     continue;
                 }
 
+                var subcategory = -1;
                 foreach (var line in lines)
                 {
+                    subcategory++;
                     if (line.SpecialShop.RowId != 0)
                     {
-                        Resolve(line.SpecialShop.RowId, npc, shopNpcs, depth + 1);
+                        InclusionPages.TryAdd((line.SpecialShop.RowId, npc), (position, subcategory));
+                        Resolve(line.SpecialShop.RowId, npc, shopNpcs, depth + 1, inInclusion: true);
                     }
                 }
             }
@@ -503,6 +633,11 @@ internal sealed class ItemSources
         {
             case GilShopKind:
             case SpecialShopKind:
+                if (!inInclusion)
+                {
+                    DirectShops.Add((handler, npc));
+                }
+
                 if (!shopNpcs.TryGetValue(handler, out var npcs))
                 {
                     shopNpcs[handler] = npcs = [];
