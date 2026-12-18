@@ -1005,14 +1005,14 @@ internal sealed partial class MainWindow
         double? expected = outlook.Count.EntriesOpen ? outlook.OthersAtClose?.Likely : outlook.Count.Reported;
         if (expected is not { } final || usual <= 0)
         {
-            return ($"Usually ~{usual} entries", Theme.Muted);
+            return ($"Usually {usual} entries", Theme.Muted);
         }
 
-        // Short enough for a Browse card's Competition column, which already names what it compares.
+        // Short enough for a Browse card's Competition column even with a three-digit count. No "~": it sits high beside the number.
         var ratio = final / usual;
-        return ratio < 0.8 ? ($"Below typical (~{usual})", Theme.Good)
-            : ratio > 1.25 ? ($"Above typical (~{usual})", Theme.Caution)
-            : ($"About typical (~{usual})", Theme.Muted);
+        return ratio < 0.8 ? ($"Fewer than usual ({usual})", Theme.Good)
+            : ratio > 1.25 ? ($"More than usual ({usual})", Theme.Caution)
+            : ($"Close to usual ({usual})", Theme.Muted);
     }
 
     /// <summary>Details (accent while open), Simulate, Travel and the watch star. Returns true while one is hovered.</summary>
