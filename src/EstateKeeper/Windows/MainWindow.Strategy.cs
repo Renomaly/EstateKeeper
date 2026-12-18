@@ -80,17 +80,16 @@ internal sealed partial class MainWindow
 
         var entryPeriod = state.Phase == LotteryPhase.Entry;
         var fc = goal.Buyer == BuyerType.FreeCompany;
-        ImGui.TextColored(Theme.Faint, $"Looking for: {goal.Size?.ToString() ?? "Any size"} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
+        Widgets.WrappedText(Theme.Faint, $"Looking for: {goal.Size?.ToString() ?? "Any size"} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
         if (entryPeriod)
         {
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, "· entries close in");
+            ImGui.TextColored(Theme.Faint, "Entries close in");
             ImGui.SameLine();
             ImGui.TextColored(Theme.Entry, AlertMessages.Duration(state.Remaining));
         }
         else
         {
-            ImGui.TextColored(Theme.Muted, $"Entries open {Theme.LocalDate(state.PhaseEndsAt)}. Until then the plan is a preview from past lotteries.");
+            Widgets.WrappedText(Theme.Muted, $"Entries open {Theme.LocalDate(state.PhaseEndsAt)}. Until then the plan is a preview from past lotteries.");
         }
 
         var projection = plugin.Store.Projection(now);
@@ -117,16 +116,22 @@ internal sealed partial class MainWindow
         if (planLimit == 0)
         {
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, "(0 = no limit)");
+            ImGui.TextColored(Theme.Faint, "No limit");
+        }
+        else
+        {
+            ImGui.SameLine();
+            if (ImGui.SmallButton("No limit##plan-no-limit"))
+            {
+                planLimit = 0;
+            }
         }
 
         var (candidates, skipped) = StrategyCandidates(now, state, goal, projection, entryPeriod);
         if (entrants.Count > 0)
         {
             var price = candidates.Count > 0 ? candidates.Min(c => c.Plot.Price) : goal.GoalGil;
-            ImGui.TextColored(Theme.Text, $"{entrants.Count} {(entrants.Count == 1 ? "entry" : "entries")}");
-            ImGui.SameLine(0, 0);
-            ImGui.TextColored(Theme.Muted, $" · each locks a deposit of the plot's price{(price > 0 ? $" (from {Gil.Short(price)})" : string.Empty)}, refunded in full if it loses");
+            Widgets.WrappedText(Theme.Muted, $"{entrants.Count} {(entrants.Count == 1 ? "entry" : "entries")} · each locks a deposit of the plot's price{(price > 0 ? $" (from {Gil.Short(price)})" : string.Empty)}, refunded in full if it loses");
         }
 
         if (entrants.Count == 0)
@@ -312,18 +317,16 @@ internal sealed partial class MainWindow
         var pickKind = strategyPick.TryGetValue(goal.Id, out var picked) && outcomes.Any(o => o.Kind == picked) ? picked : best.Kind;
         var selected = outcomes.First(o => o.Kind == pickKind);
 
-        Widgets.Eyebrow(entryPeriod ? "Compare" : "Compare · preview");
+        Widgets.Eyebrow(entryPeriod ? "Compare" : "Compare (preview from past lotteries)");
         DrawStrategyCards(goal, outcomes, best, selected, entryPeriod);
         if (LotteryStrategy.EitherIsFine(outcomes))
         {
             var one = outcomes.First(o => o.Kind == StrategyKind.OnePlot);
             var points = (best.Win - one.Win) * 100;
-            ImGui.TextColored(Theme.Muted, $"{KindName(best.Kind)} is only {points.ToString("0.0", CultureInfo.InvariantCulture)} points ahead of one plot, and one plot can never win twice.");
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Accent, "Either is a good pick.");
+            Widgets.WrappedText(Theme.Muted, $"{KindName(best.Kind)} is only {points.ToString("0.0", CultureInfo.InvariantCulture)} points ahead of one plot, and one plot can never win twice. Either is a good pick.");
         }
 
-        Widgets.Eyebrow($"The plan · {KindName(selected.Kind).ToLowerInvariant()}");
+        Widgets.Eyebrow($"The plan you're using · {KindName(selected.Kind).ToLowerInvariant()}");
         DrawPlanTable(goal, entrants, plots, selected, fc, entryPeriod);
 
         if (selected.TwoOrMore > 1e-9)
@@ -383,7 +386,7 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Text, "All lose");
                 ImGui.SameLine();
                 ImGui.TextColored(Theme.Muted, LotteryStrategy.Percent(outcome.LoseAll));
-                ImGui.TextColored(Theme.Text, "Two win");
+                ImGui.TextColored(Theme.Text, "Two or more win");
                 ImGui.SameLine();
                 if (outcome.TwoOrMore <= 1e-9)
                 {
@@ -532,18 +535,9 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Faint, $"{left} {(left == 1 ? "entry isn't" : "entries aren't")} placed{(planLimit > 0 && selected.Kind != StrategyKind.Custom ? " within the deposit limit" : string.Empty)}.");
         }
 
-        ImGui.TextColored(Theme.Muted, "Change any");
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Text, "Yours");
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Muted, "number and the plan becomes");
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Accent, "Your mix");
-        ImGui.SameLine(0, 0);
-        ImGui.TextColored(Theme.Muted, ", compared with the others above.");
+        Widgets.WrappedText(Theme.Muted, "Change any Yours number and the plan becomes Your mix, shown as its own card above so you can compare it.");
         if (strategyCustom.ContainsKey(goal.Id))
         {
-            ImGui.SameLine();
             if (Widgets.LinkText("Clear your mix"))
             {
                 strategyCustom.Remove(goal.Id);
@@ -554,7 +548,7 @@ internal sealed partial class MainWindow
         if (entryPeriod)
         {
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "Count others:");
+            ImGui.TextColored(Theme.Muted, "Other players' entries:");
             ImGui.SameLine();
             DrawCountModeSwitch("plan");
         }
@@ -568,6 +562,9 @@ internal sealed partial class MainWindow
             new("Entries now", null, "Only the entries placed so far: assumes no more entries before the lottery closes."),
         };
         Widgets.SegmentSwitch($"count-mode-{id}", segments, ref strategyCountMode);
+        Widgets.WrappedText(Theme.Faint, strategyCountMode == 1
+            ? "Using only the entries placed so far: assumes no more entries before the lottery closes."
+            : "Using the entries expected when the lottery closes, from how counts grew in past lotteries.");
     }
 
     private static void DrawWarning(string text)
@@ -752,7 +749,7 @@ internal sealed partial class MainWindow
             if (entryPeriod)
             {
                 ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Theme.Muted, "Count others:");
+                ImGui.TextColored(Theme.Muted, "Other players' entries:");
                 ImGui.SameLine();
                 DrawCountModeSwitch("calc");
             }
@@ -776,10 +773,8 @@ internal sealed partial class MainWindow
             }
         }
 
-        var assumes = picked is null || strategyCountMode == 1 || !entryPeriod
-            ? "Assumes no more entries before the lottery closes."
-            : "Other players' entries are the count expected when entries close.";
-        Widgets.WrappedText(Theme.Faint, $"{assumes} With equal competition everywhere, spreading wins a little more often; a quieter plot usually changes that.");
+        var assumes = picked is not null && entryPeriod ? string.Empty : "Assumes no more entries before the lottery closes. ";
+        Widgets.WrappedText(Theme.Faint, $"{assumes}With equal competition everywhere, spreading wins a little more often; a quieter plot usually changes that.");
     }
 
     private static string PlotChoice(LivePlot p) =>
