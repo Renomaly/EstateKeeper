@@ -1,0 +1,22 @@
+{
+  "name": "success",
+  "description": "Three pieces listed on the home world; the run buys them and finishes.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 1,
+          "unitPrice": 99,
+          "hq": false
+        },
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 100,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

@@ -119,6 +119,17 @@ public sealed class ShoppingRunTests
         Assert.Contains("the game refused the purchase", line.Problem, StringComparison.Ordinal);
     }
 
+#if !QA_BUILD
+    [Fact]
+    public void The_published_build_has_no_simulator()
+    {
+        var plugin = typeof(Plugin).Assembly;
+        Assert.NotNull(plugin.GetType("EstateKeeper.Shopping.GameShopping"));
+        Assert.Null(plugin.GetType("EstateKeeper.Qa.SimulatedShopping"));
+        Assert.Null(plugin.GetType("EstateKeeper.Qa.ShoppingSimulation"));
+    }
+
+#endif
     private static (ShoppingRun Run, FakeGame Game, FakeHost Host) Create(bool enabled = true)
     {
         var game = new FakeGame();

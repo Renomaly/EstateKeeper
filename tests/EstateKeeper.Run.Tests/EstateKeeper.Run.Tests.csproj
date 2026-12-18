@@ -13,6 +13,18 @@
     <DalamudDir Condition="'$(DalamudDir)' == ''">$(HOME)/.xlcore/dalamud/Hooks/dev/</DalamudDir>
   </PropertyGroup>
 
+  <!--
+    dotnet test -c QA builds the plugin's QA build (Configuration flows to the project reference) and adds the tests
+    of the simulated shopping run, which only exists there.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'QA'">
+    <DefineConstants>$(DefineConstants);QA_BUILD</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'QA'">
+    <None Include="Scenarios\*.shopping.json" CopyToOutputDirectory="PreserveNewest" LinkBase="Scenarios" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="xunit" Version="2.9.3" />

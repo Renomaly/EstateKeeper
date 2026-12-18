@@ -1,0 +1,19 @@
+{
+  "name": "travel-same-dc",
+  "description": "The pieces are on another world of the same data centre; the run travels, buys and goes home.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": []
+    },
+    "Midgardsormr": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  }
+}
