@@ -421,7 +421,7 @@ public sealed class Plugin : IDisposable
     }
 
     /// <summary>Opens Planner › Strategy with this plot in the odds calculator (from Simulate entries).</summary>
-    internal bool OpenStrategyFor(EstateKeeper.Core.Live.LivePlot plot) => mainWindow.OpenStrategyFor(plot);
+    internal bool OpenStrategyFor(EstateKeeper.Core.Live.LivePlot plot, int entries) => mainWindow.OpenStrategyFor(plot, entries);
 
     /// <summary>Opens the main window again, from the run window's "Open EstateKeeper".</summary>
     internal void ShowMainWindow()

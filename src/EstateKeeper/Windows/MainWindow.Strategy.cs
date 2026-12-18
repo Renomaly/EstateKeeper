@@ -38,7 +38,7 @@ internal sealed partial class MainWindow
     private int calcPlotOthers = -1;
 
     /// <summary>Opens the Planner's strategy section with a plot picked in the odds calculator (from Simulate entries).</summary>
-    internal bool OpenStrategyFor(LivePlot plot)
+    internal bool OpenStrategyFor(LivePlot plot, int entries)
     {
         var goals = plugin.Store.Data.Budgets;
         var goal = HousingGoals.Active(goals).FirstOrDefault(g => HousingGoals.Wants(g, plot))
@@ -53,6 +53,7 @@ internal sealed partial class MainWindow
         BringToFront();
         calcPlotKey = StrategyKey(plot);
         calcPlotOthers = -1;
+        calcYours = Math.Clamp(entries, 1, 30);
         return true;
     }
 
@@ -74,7 +75,7 @@ internal sealed partial class MainWindow
         {
             Widgets.Hint("Apartments aren't sold by lottery: buy one from any apartment building's entrance.");
             ImGuiHelpers.ScaledDummy(6f);
-            DrawOddsCalculator(now, state, null);
+            DrawOddsCalculator(now, state, null, goal);
             return;
         }
 
@@ -158,7 +159,7 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(8f);
-        DrawOddsCalculator(now, state, projection);
+        DrawOddsCalculator(now, state, projection, goal);
     }
 
     /// <summary>Character chips and, for an FC goal, the other members stepper. Returns everyone entering.</summary>
@@ -466,7 +467,7 @@ internal sealed partial class MainWindow
         // The plan's plots and the next best ones, in a fixed order (quietest for you first), so a row never moves
         // under the cursor when + or − changes the plan.
         var used = selected.Plots.ToList();
-        var rest = plots.Where(p => !used.Contains(p))
+        var rest = plots.Where(p => !used.Contains(p) && entrants.Any(e => string.Equals(e.World, p.Plot.World, StringComparison.OrdinalIgnoreCase)))
             .OrderBy(p => p.Others / Math.Max(0.01, p.Weight))
             .ThenBy(p => p.Plot.Price)
             .Take(Math.Max(2, PlanRows - used.Count));
@@ -693,7 +694,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The odds calculator (Renomaly's spec): sliders for other players' entries and yours, plus a plot picker that fills them in.</summary>
-    private void DrawOddsCalculator(DateTimeOffset now, LotteryState state, EntryProjection? projection)
+    private void DrawOddsCalculator(DateTimeOffset now, LotteryState state, EntryProjection? projection, Budget goal)
     {
         Widgets.Eyebrow("Odds calculator");
         var entryPeriod = state.Phase == LotteryPhase.Entry;
@@ -774,7 +775,11 @@ internal sealed partial class MainWindow
         if (picked is not null)
         {
             var now0 = picked.Entries is { } n ? $"{n} {(n == 1 ? "entry" : "entries")} now" : "no count yet";
-            ImGui.TextColored(Theme.Faint, $"{ShortPlot(picked)} · {picked.World} · {now0} · deposits {calcYours} × {Gil.Short(picked.Price)} = {Gil.Short(calcYours * picked.Price)}");
+            Widgets.WrappedText(Theme.Faint, $"{ShortPlot(picked)} · {picked.World} · {now0} · deposits {calcYours} × {Gil.Short(picked.Price)} = {Gil.Short(calcYours * picked.Price)}");
+            if (goal.IsHouse && !HousingGoals.Wants(goal, picked))
+            {
+                Widgets.WrappedText(Theme.Muted, $"This plot doesn't match {goal.Name} (size, buyers, districts, world or price), so the plan above leaves it out.");
+            }
             if (entryPeriod)
             {
                 ImGui.AlignTextToFramePadding();
