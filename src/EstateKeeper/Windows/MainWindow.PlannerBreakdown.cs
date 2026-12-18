@@ -47,6 +47,8 @@ internal sealed partial class MainWindow
         {
             if (Widgets.PrimaryButton($"{label}##header-review", new Vector2(width, 0)))
             {
+                // The review stays on this selection while it's open, whatever list is opened next.
+                plugin.Planner.Pin(view.ProjectId);
                 plugin.ShowShoppingPlan();
             }
         }
