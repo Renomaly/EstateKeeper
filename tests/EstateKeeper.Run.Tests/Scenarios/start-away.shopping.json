@@ -1,0 +1,17 @@
+{
+  "name": "start-away",
+  "description": "The character starts away from Limsa; the run teleports there first.",
+  "startInLimsa": false,
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "insufficient-gil",
+  "description": "The character has too little gil above the 100,000 to keep; the run refuses to start.",
+  "gil": 100100,
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

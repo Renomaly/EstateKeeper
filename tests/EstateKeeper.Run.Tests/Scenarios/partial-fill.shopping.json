@@ -1,0 +1,16 @@
+{
+  "name": "partial-fill",
+  "description": "Only two of the three pieces are listed anywhere; the run buys two and reports one short.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

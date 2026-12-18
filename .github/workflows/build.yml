@@ -136,7 +136,7 @@ jobs:
         run: |
           $problems = @()
           if (Get-ChildItem -Recurse -File dist | Where-Object { $_.Name -like 'EstateKeeperQA*' -or $_.Name -like 'EstateKeeperDev*' }) { $problems += 'dist contains QA or Dev files' }
-          $markers = 'EstateKeeper.QA', 'EstateKeeperQA', 'QaMode', 'SimulatedHttpHandler', 'IsolationGuard', 'QA MODE', 'QA_BUILD', 'EstateKeeperDev', 'DevMode', 'DevDataCopy', 'DEV_BUILD'
+          $markers = 'EstateKeeper.QA', 'EstateKeeperQA', 'QaMode', 'SimulatedHttpHandler', 'IsolationGuard', 'QA MODE', 'QA_BUILD', 'SimulatedShopping', 'ShoppingSimulation', 'EstateKeeperDev', 'DevMode', 'DevDataCopy', 'DEV_BUILD'
           # Ordinal search: Select-String compares culture-aware, which skips control characters, so two separate
           # string literals stored next to each other in a DLL (e.g. "EstateKeeper" and "Dev") read as one marker.
           # UTF-16 text is checked at both byte alignments.
@@ -294,7 +294,16 @@ jobs:
           if (Test-Path "$out/EstateKeeper.dll") { throw 'QA output contains EstateKeeper.dll' }
           if (Get-ChildItem -Recurse $out -Filter *.zip) { throw 'QA build produced a zip' }
           if (-not (Select-String -Path "$out/EstateKeeperQA.dll" -SimpleMatch 'QaMode' -Quiet)) { throw 'QA build lacks QaMode' }
+          # The QA build's shopping run only has the simulated game: the code that acts in the game isn't compiled in.
+          # Type names are UTF-8 in the metadata; ordinal search, as in the package check.
+          $qaText = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$out/EstateKeeperQA.dll"))
+          if ($qaText.Contains('GameShopping', [StringComparison]::Ordinal)) { throw 'QA build contains GameShopping' }
+          if (-not $qaText.Contains('SimulatedShopping', [StringComparison]::Ordinal)) { throw 'QA build lacks SimulatedShopping' }
           Write-Host "QA build OK: $($manifest.InternalName)"
+      - name: Simulated shopping run tests
+        # The real shopping run against the QA build's simulated game, one scenario file each: failures, travel,
+        # cancellation and recovery. Simulated results only; they don't show the game behaves this way.
+        run: dotnet test tests/EstateKeeper.Run.Tests --configuration QA
 
   publish:
     name: Publish

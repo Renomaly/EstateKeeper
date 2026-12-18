@@ -148,7 +148,7 @@ public sealed class Plugin : IDisposable
 
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += DrawQaMode;
-        qaIpc = new Qa.QaIpc(PluginInterface, QaState);
+        qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping);
 #endif
 #if DEV_BUILD
         PluginInterface.UiBuilder.Draw += DrawDevMode;
@@ -465,7 +465,12 @@ public sealed class Plugin : IDisposable
 
     private ShoppingRun CreateShopping()
     {
+#if QA_BUILD
+        // The QA build's run only ever gets the simulated game (DalamudQA Phase 3c).
+        var run = new ShoppingRun(this, Qa.ShoppingSimulation.Game, new Shopping.PluginShoppingHost(this), Features.Shopping);
+#else
         var run = new ShoppingRun(this, new Shopping.GameShopping(), new Shopping.PluginShoppingHost(this), Features.Shopping);
+#endif
         run.Started += () =>
         {
             shoppingWindow.ShowPlan = false;
@@ -709,6 +714,15 @@ public sealed class Plugin : IDisposable
         {
             RunBacktest();
         }
+#if QA_BUILD
+        else if (arg.StartsWith("sim", StringComparison.OrdinalIgnoreCase) && (arg.Length == 3 || arg[3] == ' '))
+        {
+            var name = arg.Length > 3 ? arg[4..].Trim() : string.Empty;
+            ChatGui.Print(name.Length == 0
+                ? $"Shopping scenarios: {(Qa.ShoppingSimulation.Available.Count == 0 ? "none" : string.Join(", ", Qa.ShoppingSimulation.Available))}. Loaded: {Qa.ShoppingSimulation.Game.Scenario?.Name ?? "none"}. Use {CommandName} sim <name>, or {CommandName} sim off."
+                : SimulateShopping(name), "EstateKeeperQA");
+        }
+#endif
         else if (arg.Equals("shop", StringComparison.OrdinalIgnoreCase))
         {
             shoppingWindow.IsOpen = !shoppingWindow.IsOpen;
@@ -998,9 +1012,40 @@ public sealed class Plugin : IDisposable
                 refused = requests.Count(r => !r.Answered),
                 recent = requests.TakeLast(20).Select(r => new { method = r.Method, url = r.Url, answered = r.Answered }),
             },
+            shopping = QaShopping(),
             mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
         };
+    }
+
+    // The simulated shopping run, for DalamudQA's structured assertions (Phase 3c).
+    private object QaShopping()
+    {
+        var sim = Qa.ShoppingSimulation.Game;
+        var run = shopping;
+        return new
+        {
+            scenario = sim.Scenario?.Name,
+            scenarios = Qa.ShoppingSimulation.Available,
+            scenarioError = Qa.QaMode.ScenarioError,
+            world = sim.Scenario is null ? null : sim.CurrentWorld,
+            gil = sim.Scenario is null ? (uint?)null : sim.Gil,
+            running = run?.Running ?? false,
+            paused = run?.Paused ?? false,
+            status = run?.Status,
+            report = run?.Report?.Select(r => new { item = r.Name, wanted = r.Wanted, bought = r.Bought, spent = r.Spent, where = r.Where, problem = r.Problem }),
+            unresolved = run?.Unresolved.Count ?? 0,
+            actions = sim.Actions.TakeLast(60).Select(a => new { at = a.AtMs, what = a.What, detail = a.Detail }),
+            chat = sim.Chat.TakeLast(20),
+        };
+    }
+
+    // Loads a simulated shopping scenario, or "off" (DalamudQA Phase 3c). Only ever touches the simulated game.
+    private string SimulateShopping(string name)
+    {
+        var message = Qa.ShoppingSimulation.Use(name.Trim(), shopping?.Running == true);
+        Planner.Invalidate();
+        return message;
     }
 
     private void DrawQaMode()

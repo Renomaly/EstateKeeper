@@ -27,8 +27,9 @@ internal static class Features
     /// Off until the player turns the beta on in Settings › Decorate and accepts its one-time warning.
     /// </summary>
 #if QA_BUILD
-    // The QA build never acts in the game, whatever the settings say.
-    public static bool AutomaticShopping => false;
+    // The QA build never acts in the game, whatever the settings say. Its run only has the simulated game
+    // (Qa.SimulatedShopping; GameShopping isn't compiled in), and counts as on only while a scenario is loaded.
+    public static bool AutomaticShopping => Qa.ShoppingSimulation.Active;
 #else
     public static bool AutomaticShopping => Settings is { } s && ShoppingAutomation.IsOn(s.AutomaticShoppingOn, s.AutomaticShoppingAcknowledgedAt);
 #endif

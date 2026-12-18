@@ -1,0 +1,403 @@
+#if QA_BUILD
+using System.Reflection;
+using Dalamud.Plugin.Services;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Money;
+using EstateKeeper.Qa;
+
+namespace EstateKeeper.Run.Tests;
+
+/// <summary>
+/// The real shopping run against the QA build's simulated game, one scenario file each (DalamudQA Phase 3c). These
+/// are simulated results: they show what the run does with the world the scenario describes, not that the game
+/// behaves that way.
+/// </summary>
+public sealed class SimulatedRunTests
+{
+    private const uint Camise = 2997;
+    private const long Start = 10_000_000;
+
+    static SimulatedRunTests()
+    {
+        typeof(Plugin).GetProperty("Log", BindingFlags.Static | BindingFlags.NonPublic)!
+            .SetValue(null, DispatchProxy.Create<IPluginLog, ShoppingRunTests.SilentLog>());
+    }
+
+    [Fact]
+    public void Every_scenario_file_parses_and_names_itself()
+    {
+        var files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Scenarios"), "*" + ShoppingScenario.FileSuffix);
+        Assert.True(files.Length >= 18, $"only {files.Length} scenarios");
+        foreach (var file in files)
+        {
+            var scenario = ShoppingScenario.Parse(File.ReadAllText(file));
+            Assert.Equal(Path.GetFileName(file), scenario.Name + ShoppingScenario.FileSuffix);
+            Assert.False(string.IsNullOrWhiteSpace(scenario.Description));
+        }
+    }
+
+    [Fact]
+    public void Success_buys_the_cheapest_listings_and_finishes()
+    {
+        var t = Run("success");
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Equal(1_000_000u - 314u, t.Sim.Gil);
+        var line = Assert.Single(t.Run.Report!);
+        Assert.Equal((3, 3, 314L, (string?)null), (line.Wanted, line.Bought, line.Spent, line.Problem));
+        Assert.Equal(["1x 2997 at 99 on Adamantoise: Taken", "2x 2997 at 100 on Adamantoise: Taken"], t.Buys);
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("Shopping run finished: bought all 3 pieces for 314 gil", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Partial_fill_buys_what_is_listed_and_reports_the_rest()
+    {
+        var t = Run("partial-fill");
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(2, t.Sim.Held(Camise));
+        var line = Assert.Single(t.Run.Report!);
+        Assert.Equal((3, 2), (line.Wanted, line.Bought));
+        Assert.Equal("no listings on Adamantoise", line.Problem);
+    }
+
+    [Fact]
+    public void A_price_far_above_the_plan_buys_nothing_and_says_why()
+    {
+        var t = Run("price-changed");
+
+        Assert.Empty(t.Buys);
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        var line = Assert.Single(t.Run.Report!);
+        Assert.Equal(0, line.Bought);
+        Assert.StartsWith("every listing was above", line.Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_listing_someone_else_bought_first_costs_nothing_and_is_reported()
+    {
+        var t = Run("listing-gone");
+
+        Assert.Single(t.Buys);
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        Assert.Equal(0, t.Sim.Held(Camise));
+        var line = Assert.Single(t.Run.Report!);
+        Assert.Equal(0, line.Bought);
+        Assert.Equal("a purchase didn't go through (someone may have bought it first)", line.Problem);
+    }
+
+    [Fact]
+    public void Too_little_gil_above_the_amount_to_keep_refuses_to_start()
+    {
+        var t = Run("insufficient-gil");
+
+        Assert.False(t.Run.Running);
+        Assert.Null(t.Run.Report);
+        Assert.Equal(["load"], t.Sim.Actions.Select(a => a.What));
+        Assert.Contains(t.Sim.Chat, c => c.Contains("keep at least 100,000", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Full_bags_stop_the_run_before_it_buys()
+    {
+        var t = Run("full-bags");
+
+        Assert.False(t.Run.Running);
+        Assert.Empty(t.Buys);
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        Assert.Equal("your inventory is full.", Assert.Single(t.Run.Report!).Problem);
+    }
+
+    [Fact]
+    public void A_purchase_the_game_refuses_buys_nothing()
+    {
+        var t = Run("purchase-refused");
+
+        Assert.Equal(1_000_000u, t.Sim.Gil);
+        Assert.Equal("the game refused the purchase", Assert.Single(t.Run.Report!).Problem);
+    }
+
+    [Fact]
+    public void An_uncertain_purchase_holds_the_run_until_the_player_answers()
+    {
+        var t = Run("purchase-uncertain");
+
+        Assert.True(t.Run.Running);
+        Assert.True(t.Run.Paused);
+        Assert.Single(t.Run.Unresolved);
+        Assert.Single(t.Buys);
+        Assert.Contains(t.Sim.Chat, c => c.Contains("can't tell whether Hempen Camise was bought", StringComparison.Ordinal));
+
+        // Resume without answering: still nothing more is bought.
+        t.Run.Resume();
+        t.Advance(30_000);
+        Assert.Single(t.Buys);
+    }
+
+    [Fact]
+    public void A_slow_purchase_is_never_bought_twice()
+    {
+        var t = Run("purchase-slow");
+
+        // The run gave up waiting after 8 seconds and moved on; the pieces land afterwards.
+        Assert.False(t.Run.Running);
+        Assert.Single(t.Buys);
+        t.Advance(20_000);
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Single(t.Buys);
+    }
+
+    [Fact]
+    public void A_slow_purchase_that_lands_after_the_run_ends_is_reported_as_not_bought()
+    {
+        // FINDING (Phase 3c, simulated): nothing looks at the ledger again once the run has finished, so the report
+        // says "didn't go through" while the pieces and gil changed. No second purchase happens. Kept as a test so a
+        // fix shows up here; if this starts failing, the report was corrected.
+        var t = Run("purchase-slow");
+        t.Advance(20_000);
+
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Equal(0, Assert.Single(t.Run.Report!).Bought);
+    }
+
+    [Theory]
+    [InlineData("travel-same-dc", "Midgardsormr")]
+    [InlineData("travel-other-dc", "Famfrit")]
+    public void Travel_buys_on_the_other_world_and_goes_home(string scenario, string world)
+    {
+        var t = Run(scenario, world);
+
+        Assert.False(t.Run.Running);
+        Assert.Equal("Adamantoise", t.Sim.CurrentWorld);
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Equal([$"3x 2997 at 99 on {world}: Taken"], t.Buys);
+        Assert.Equal([$"{world}: Arrive", "Adamantoise: Arrive"], t.Sim.Actions.Where(a => a.What == "world").Select(a => a.Detail));
+    }
+
+    [Fact]
+    public void A_trip_lifestream_refuses_skips_the_world()
+    {
+        var t = Run("travel-refused", "Midgardsormr");
+
+        Assert.Empty(t.Buys);
+        Assert.Equal("Adamantoise", t.Sim.CurrentWorld);
+        Assert.StartsWith("Lifestream couldn't go to Midgardsormr", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_cancelled_trip_is_retried_and_then_arrives()
+    {
+        var t = Run("travel-stall", "Midgardsormr");
+
+        Assert.Equal(["Midgardsormr: Stall", "Midgardsormr: Arrive", "Adamantoise: Arrive"], t.Sim.Actions.Where(a => a.What == "world").Select(a => a.Detail));
+        Assert.Equal(3, t.Sim.Held(Camise));
+    }
+
+    [Fact]
+    public void A_trip_that_never_goes_through_is_given_up_after_three_retries()
+    {
+        var t = Run("travel-stall-forever", "Midgardsormr");
+
+        Assert.Equal(4, t.Sim.Actions.Count(a => a is { What: "world", Detail: "Midgardsormr: Stall" }));
+        Assert.Empty(t.Buys);
+        Assert.Equal("the trip to Midgardsormr was interrupted 4 times.", Assert.Single(t.Run.Report!).Problem);
+    }
+
+    [Fact]
+    public void A_congested_world_is_skipped_and_remembered()
+    {
+        var t = Run("travel-congested", "Midgardsormr");
+
+        Assert.Empty(t.Buys);
+        Assert.Contains(t.Sim.Actions, a => a.What == "abort travel");
+        Assert.Equal(["Midgardsormr"], t.Host.Congested);
+        Assert.Equal("Midgardsormr is congested and isn't letting visitors in right now.", Assert.Single(t.Run.Report!).Problem);
+    }
+
+    [Fact]
+    public void Landing_on_the_wrong_world_never_buys_there()
+    {
+        var t = Run("travel-wrong-world", "Midgardsormr");
+
+        // Jenova lists the item at 1 gil; the run must not buy on a world it didn't plan.
+        Assert.Empty(t.Buys);
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "search" or "interact");
+        Assert.Equal("Adamantoise", t.Sim.CurrentWorld);
+        Assert.Equal("the trip to Midgardsormr was interrupted 4 times.", Assert.Single(t.Run.Report!).Problem);
+    }
+
+    [Fact]
+    public void Starting_away_from_limsa_teleports_there_first()
+    {
+        var t = Run("start-away");
+
+        Assert.Equal("teleport", t.Sim.Actions[1].What);
+        Assert.Equal(3, t.Sim.Held(Camise));
+    }
+
+    [Fact]
+    public void Combat_holds_the_run_before_it_buys()
+    {
+        var t = Run("combat");
+
+        Assert.True(t.Run.Running);
+        Assert.True(t.Run.Paused);
+        Assert.Empty(t.Buys);
+        Assert.Contains(t.Sim.Chat, c => c.Contains("you are in combat", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Stopping_while_walking_stops_the_walk_and_buys_nothing()
+    {
+        var t = Begin("success");
+        t.AdvanceUntil(() => t.Sim.NavMoving);
+        Assert.True(t.Sim.NavMoving);
+
+        t.Run.Stop();
+
+        Assert.False(t.Run.Running);
+        Assert.False(t.Sim.NavMoving);
+        t.Advance(30_000);
+        Assert.Empty(t.Buys);
+        Assert.Equal("you stopped the run", Assert.Single(t.Run.Report!).Problem);
+    }
+
+    [Fact]
+    public void Stopping_while_travelling_buys_nothing_on_arrival()
+    {
+        var t = Begin("travel-same-dc", "Midgardsormr");
+        t.AdvanceUntil(() => t.Sim.TravelBusy);
+        Assert.True(t.Sim.TravelBusy);
+
+        t.Run.Stop();
+        t.Advance(60_000);
+
+        Assert.False(t.Run.Running);
+        Assert.Empty(t.Buys);
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "interact" or "search");
+    }
+
+    [Fact]
+    public void An_unload_mid_purchase_is_recovered_from_the_ledger_on_restart()
+    {
+        var t = Begin("purchase-slow");
+        t.AdvanceUntil(() => t.Buys.Count > 0);
+        t.Run.Unload("the plugin unloaded");
+        t.Run.Dispose();
+
+        // The pieces land while the plugin is away; the next start reads them from the ledger.
+        t.Wait(20_000);
+        var again = new ShoppingRun(null!, t.Sim, t.Host, new ShoppingAutomation(true));
+        again.Tick();
+
+        Assert.Null(again.LastFailure);
+        Assert.False(again.Running);
+        var line = Assert.Single(again.Report!);
+        Assert.Equal((3, 312L), (line.Bought, line.Spent));
+        Assert.Single(t.Buys);
+    }
+
+    [Fact]
+    public void A_purchase_left_in_doubt_by_an_unload_blocks_the_next_run()
+    {
+        var t = Begin("purchase-uncertain");
+        t.AdvanceUntil(() => t.Buys.Count > 0);
+        t.Run.Unload("the plugin unloaded");
+        t.Run.Dispose();
+        t.Wait(5_000);
+
+        var again = new ShoppingRun(null!, t.Sim, t.Host, new ShoppingAutomation(true));
+        again.Tick();
+        again.Start(Plan("Adamantoise"), cap: 10, goHome: true, keepAtLeast: 100_000);
+        t.Advance(30_000, again);
+
+        Assert.False(again.Running);
+        Assert.Single(t.Buys);
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("An earlier shopping run left a purchase in doubt", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void With_no_scenario_loaded_the_qa_run_is_off_and_touches_nothing()
+    {
+        Assert.Null(ShoppingSimulation.Game.Scenario);
+        Assert.False(ShoppingSimulation.Active);
+        Assert.False(Features.AutomaticShopping);
+        Assert.False(ShoppingSimulation.Game.IsLoggedIn);
+    }
+
+    [Fact]
+    public void The_qa_build_has_no_code_that_acts_in_the_game()
+    {
+        var plugin = typeof(Plugin).Assembly;
+        Assert.Equal("EstateKeeperQA", plugin.GetName().Name);
+        Assert.Null(plugin.GetType("EstateKeeper.Shopping.GameShopping"));
+        Assert.NotNull(plugin.GetType("EstateKeeper.Qa.SimulatedShopping"));
+    }
+
+    private static ShoppingRun.RunPlan Plan(string world) => new(
+        new Dictionary<uint, IReadOnlyList<WorldPrice>>(),
+        new ShoppingRoute<ShoppingRun.Merchant>([], []),
+        [new MarketStop(world, world == "Famfrit" ? "Primal" : "Aether", [new MarketNeed(Camise, "Hempen Camise", 3, 100, world)])],
+        [],
+        false,
+        [],
+        [],
+        MarketListing.TaxOn(300) + 300);
+
+    private static Trial Begin(string scenario, string world = "Adamantoise")
+    {
+        var trial = new Trial();
+        trial.Sim.Load(ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", scenario + ShoppingScenario.FileSuffix))));
+        trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
+        trial.Run.Start(Plan(world), cap: 10, goHome: true, keepAtLeast: 100_000);
+        return trial;
+    }
+
+    private static Trial Run(string scenario, string world = "Adamantoise")
+    {
+        var trial = Begin(scenario, world);
+        trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused, 600_000);
+        return trial;
+    }
+
+    private sealed class Trial
+    {
+        private long now = Start;
+
+        public Trial()
+        {
+            Sim = new SimulatedShopping(() => now, (_, _) => { });
+        }
+
+        public SimulatedShopping Sim { get; }
+
+        public FakeHost Host { get; } = new();
+
+        public ShoppingRun Run { get; set; } = null!;
+
+        public List<string> Buys => [.. Sim.Actions.Where(a => a.What == "buy").Select(a => a.Detail)];
+
+        public void Advance(long ms, ShoppingRun? run = null)
+        {
+            for (var end = now + ms; now < end;)
+            {
+                now += 250;
+                (run ?? Run).Tick();
+            }
+        }
+
+        /// <summary>Lets time pass with no run ticking, as while the plugin is unloaded.</summary>
+        public void Wait(long ms) => now += ms;
+
+        public void AdvanceUntil(Func<bool> done, long limitMs = 120_000)
+        {
+            for (var end = now + limitMs; now < end && !done();)
+            {
+                now += 250;
+                Run.Tick();
+            }
+        }
+    }
+}
+#endif

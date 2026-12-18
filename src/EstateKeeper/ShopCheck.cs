@@ -165,7 +165,7 @@ internal static unsafe class ShopCheck
             var value = addon->AtkValues[i];
             if (value.Type is AtkValueType.String or AtkValueType.ManagedString or AtkValueType.ConstString && value.String.ToString() is { Length: > 0 } text)
             {
-                texts.Add($"{i}={Shopping.GameShopping.Plain(value)}");
+                texts.Add($"{i}={Shopping.GameReads.Plain(value)}");
             }
         }
 

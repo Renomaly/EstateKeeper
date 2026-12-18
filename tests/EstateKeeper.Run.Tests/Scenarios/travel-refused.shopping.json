@@ -1,0 +1,20 @@
+{
+  "name": "travel-refused",
+  "description": "Lifestream won't start the trip; the run skips the world.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": []
+    },
+    "Midgardsormr": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ],
+      "travel": "refuse"
+    }
+  }
+}
