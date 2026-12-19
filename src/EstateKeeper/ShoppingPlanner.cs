@@ -325,7 +325,7 @@ internal sealed class ShoppingPlanner
     internal IReadOnlyList<(uint ItemId, long Now, long Ceiling)> OverCeiling(View view) => ContinuationFor(view) is not { } from
         ? []
         : FallbackCeiling.Over(
-            view.Run.Market.SelectMany(m => m.Items.Select(i => (i.ItemId, i.Price, true)))
+            view.Run.Market.SelectMany(m => m.Items.Select(i => (i.Key, i.Price, true)))
                 .Concat(view.Run.Merchants.Stops.SelectMany(s => s.Items.Select(i => (i.ItemId, i.UnitPrice, false)))),
             from.FirstPrices,
             view.Preferences.FallbackCeilingFor);
@@ -358,7 +358,7 @@ internal sealed class ShoppingPlanner
         foreach (var (itemId, now, ceiling) in OverCeiling(view).Where(o => !PriceAccepted(o.ItemId, o.Now)))
         {
             var reason = $"left out: today's price of {now:N0} gil is above its ceiling of {ceiling:N0} and wasn't accepted in the review";
-            list.AddRange(view.Run.Market.SelectMany(m => m.Items.Where(i => i.ItemId == itemId)
+            list.AddRange(view.Run.Market.SelectMany(m => m.Items.Where(i => i.Key == itemId)
                 .Select(i => new LeftOut(itemId, i.Name, i.Quantity, m.World, from.FirstPrices.GetValueOrDefault(itemId), reason))));
 
             // A merchant's piece is left out the same way (Renomaly, 2026-12-15).
@@ -376,7 +376,7 @@ internal sealed class ShoppingPlanner
         return declined.Count == 0
             ? view.Run.Total
             : Math.Max(0, view.Run.Total
-                - view.Run.Market.SelectMany(m => m.Items).Where(i => declined.Contains(i.ItemId)).Sum(i => i.TotalWithTax)
+                - view.Run.Market.SelectMany(m => m.Items).Where(i => declined.Contains(i.Key)).Sum(i => i.TotalWithTax)
                 - view.Run.Merchants.Stops.SelectMany(s => s.Items).Where(i => declined.Contains(i.ItemId)).Sum(i => i.Total));
     }
 
@@ -384,7 +384,7 @@ internal sealed class ShoppingPlanner
     internal bool AnythingToBuy(View view)
     {
         var declined = Declined(view).Select(d => d.ItemId).ToHashSet();
-        return view.Run.Market.SelectMany(m => m.Items).Any(i => !declined.Contains(i.ItemId))
+        return view.Run.Market.SelectMany(m => m.Items).Any(i => !declined.Contains(i.Key))
             || view.Run.Merchants.Stops.SelectMany(s => s.Items).Any(i => !declined.Contains(i.ItemId));
     }
 
@@ -436,7 +436,7 @@ internal sealed class ShoppingPlanner
             record.Ended,
             record.LimitLeft,
             record.FirstLimit,
-            record.Lines.Where(l => l.ItemId != 0 && l.Bought == 0 && l.Planned > 0).GroupBy(l => l.ItemId).ToDictionary(g => g.Key, g => g.Max(l => l.Planned)),
+            record.Lines.Where(l => l.ItemId != 0 && l.Bought == 0 && l.Planned > 0).GroupBy(l => Core.Shopping.MixedQuality.Of(l.ItemId, l.Hq)).ToDictionary(g => g.Key, g => g.Max(l => l.Planned)),
             record.SpentInAll,
             record.Limit)
         {
@@ -537,6 +537,7 @@ internal sealed class ShoppingPlanner
         var shares = perList.Count > 1
             ? perList.SelectMany(l => l.Items.Select(i => new RunShare(l.Id, i.ItemId, plugin.Plans.Left(i)))).Where(s => s.Quantity > 0).ToList()
             : [];
+        var listOf = perList.SelectMany(l => l.Items.Select(i => (i.Id, l.Id))).GroupBy(x => x.Item1).ToDictionary(g => g.Key, g => g.First().Item2);
         var basePlan = plugin.Shopping.Plan(included, owned);
 
         var me = Plugin.ObjectTable.LocalPlayer;
@@ -556,6 +557,9 @@ internal sealed class ShoppingPlanner
         DateTimeOffset? oldest = null;
         var wantFetch = false;
         var qualities = new Dictionary<uint, Core.Shopping.ItemQuality>();
+        var split = new Dictionary<uint, (int Nq, int Hq)>();
+        var splitAlternatives = new Dictionary<uint, IReadOnlyList<WorldPrice>>();
+        var keyedShares = new List<RunShare>();
         foreach (var group in included.GroupBy(w => w.ItemId))
         {
             // Shopping tab lines buy only the quality they ask for; Decorate items keep every listing in the plan.
@@ -566,16 +570,24 @@ internal sealed class ShoppingPlanner
                 qualities[group.Key] = q;
             }
 
-            var quantity = group.Sum(w =>
+            int MarketPieces(WishlistItem w)
             {
                 var line = plugin.Plans.Line(w);
                 return line.Lines.Where(l => l.Kind == SourceKind.Market).Sum(l => l.Quantity)
                     + (line.Unresolved is { Reason: UnresolvedReason.Unpriced } gap && plugin.Furniture.IsMarketable(w.ItemId) ? gap.Quantity : 0);
-            });
+            }
+
+            var quantity = group.Sum(MarketPieces);
             if (quantity <= 0)
             {
                 continue;
             }
+
+            // "NQ only" and "HQ only" in one run: each quality is its own need, keyed apart (MixedQuality), with "Any"
+            // pieces going where they're cheaper (Renomaly chose "buy each quality separately", 2026-12-19).
+            var strictNq = group.Where(w => plugin.ShoppingQuality(w) == Core.Shopping.ItemQuality.NqOnly).Sum(MarketPieces);
+            var strictHq = group.Where(w => plugin.ShoppingQuality(w) == Core.Shopping.ItemQuality.HqOnly).Sum(MarketPieces);
+            var mixed = lineQualities.Contains(Core.Shopping.ItemQuality.HqOnly) && group.Any(w => plugin.ShoppingQuality(w) != Core.Shopping.ItemQuality.HqOnly);
 
             if (region.Length == 0 || book.Market(group.Key, region) is not { } market)
             {
@@ -607,7 +619,44 @@ internal sealed class ShoppingPlanner
                 }
             }
 
+            if (mixed)
+            {
+                var all = market.Listings.Where(l => FreshnessRules.Actionable(rules.Of(market.UploadOf(l.World), time))).ToList();
+                var (nqPieces, hqPieces) = Core.Shopping.MixedQuality.Split(strictNq, strictHq, quantity - strictNq - strictHq, all);
+                split[group.Key] = (nqPieces, hqPieces);
+                var hqKey = Core.Shopping.MixedQuality.Of(group.Key, true);
+                var name = ItemSources.Name(group.Key);
+                qualities[group.Key] = Core.Shopping.ItemQuality.NqOnly;
+                qualities[hqKey] = Core.Shopping.ItemQuality.HqOnly;
+                if (nqPieces > 0)
+                {
+                    needs.Add(new RouteNeed(group.Key, $"{name} (NQ)", nqPieces, [.. all.Where(l => !l.Hq)], homeFresh));
+                }
+
+                if (hqPieces > 0)
+                {
+                    needs.Add(new RouteNeed(hqKey, $"{name} (HQ)", hqPieces, [.. all.Where(l => l.Hq)], homeFresh));
+                }
+
+                // Each quality falls back to the next cheapest world that lists that quality.
+                splitAlternatives[group.Key] = Cheapest(all.Where(l => !l.Hq));
+                splitAlternatives[hqKey] = Cheapest(all.Where(l => l.Hq));
+
+                // Purchases go to "NQ only" and "HQ only" lines of their own quality first, then to "Any" lines.
+                keyedShares.AddRange(Core.Shopping.MixedQuality.Shares(
+                    [.. group.Select(w => (listOf.GetValueOrDefault(w.Id), plugin.ShoppingQuality(w), plugin.Plans.Left(w)))],
+                    group.Key,
+                    nqPieces - strictNq));
+                continue;
+            }
+
             needs.Add(new RouteNeed(group.Key, ItemSources.Name(group.Key), quantity, usable, homeFresh));
+        }
+
+        // Items bought in both qualities share out by quality; the rest as before.
+        if (split.Count > 0 && perList.Count > 1)
+        {
+            shares = [.. shares.Where(s => !split.ContainsKey(s.ItemId)), .. keyedShares];
         }
 
         // Prices load by themselves when the planner is open and they're missing or over an hour old.
@@ -683,13 +732,13 @@ internal sealed class ShoppingPlanner
         if (route is not null)
         {
             var stops = route.Stops
-                .Select(s => new MarketStop(s.World, s.DataCentre, s.Lines.Select(l => new MarketNeed(l.ItemId, l.Name, l.Quantity, l.Listings.Max(x => x.Unit), s.World) { Quality = QualityFor(qualities, l.ItemId) }).ToList()))
+                .Select(s => new MarketStop(s.World, s.DataCentre, s.Lines.Select(l => new MarketNeed(Core.Shopping.MixedQuality.ItemOf(l.ItemId), l.Name, l.Quantity, l.Listings.Max(x => x.Unit), s.World) { Quality = QualityFor(qualities, l.ItemId), Key = l.ItemId }).ToList()))
                 .ToList();
             // A world the run falls back to has to be one the preferences allow, too.
             var skip = options.ExcludedWorlds;
             runPlan = basePlan with
             {
-                Alternatives = basePlan.Alternatives.ToDictionary(
+                Alternatives = basePlan.Alternatives.Where(p => !split.ContainsKey(p.Key)).Concat(splitAlternatives).ToDictionary(
                     p => p.Key,
                     p => (IReadOnlyList<WorldPrice>)p.Value.Where(w => !skip.Contains(w.World) && (allowed is null || allowed.Contains(w.World))).ToList()),
                 Market = stops,
@@ -702,7 +751,7 @@ internal sealed class ShoppingPlanner
         // Only what the run can buy is shared out between the lists.
         // Exchanges for Poetics and scrips count as bought by the run too (DalamudQA recheck of PR 25, 2026-12-18).
         var shops = runPlan.Merchants.Stops.Concat(runPlan.Exchanges.Stops).ToList();
-        var buyable = shops.SelectMany(st => st.Items).Select(i => i.ItemId).Concat(runPlan.Market.SelectMany(m => m.Items).Select(i => i.ItemId)).ToHashSet();
+        var buyable = shops.SelectMany(st => st.Items).Select(i => i.ItemId).Concat(runPlan.Market.SelectMany(m => m.Items).Select(i => i.Key)).ToHashSet();
         shares = [.. shares.Where(s => buyable.Contains(s.ItemId))];
         var merchantPieces = shops.Sum(st => st.Items.Sum(i => i.Quantity));
         var marketPieces = runPlan.Market.Sum(m => m.Items.Sum(i => i.Quantity));
@@ -730,10 +779,17 @@ internal sealed class ShoppingPlanner
             OldPrices = oldPrices,
             Key = selection,
             Retrying = only is not null,
+            Split = split,
         };
         slot.View = view;
         return view;
     }
+
+    // Each world's cheapest price per piece, cheapest world first: an item's fallback worlds for one quality.
+    private static IReadOnlyList<WorldPrice> Cheapest(IEnumerable<MarketListing> listings) =>
+        [.. listings.GroupBy(l => l.World, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new WorldPrice { World = g.Key, Price = g.Min(l => l.Unit) })
+            .OrderBy(w => w.Price)];
 
     // The quality a run line buys: a Shopping tab line's own, else NQ, as Decorate runs always bought.
     private static Core.Shopping.ItemQuality QualityFor(Dictionary<uint, Core.Shopping.ItemQuality> qualities, uint itemId) =>
@@ -847,6 +903,12 @@ internal sealed class ShoppingPlanner
 
         /// <summary>Gets what each list wants of each item, lists in picked order.</summary>
         public IReadOnlyList<RunShare> Shares { get; init; } = [];
+
+        /// <summary>
+        /// Gets, for each item bought as NQ and HQ separately, the pieces planned of each (restructure phase 3). Items
+        /// bought in one quality aren't here.
+        /// </summary>
+        public IReadOnlyDictionary<uint, (int Nq, int Hq)> Split { get; init; } = new Dictionary<uint, (int Nq, int Hq)>();
 
         /// <summary>Gets the selection the plan is for (<see cref="PlanSelection.Key"/>).</summary>
         public string Key { get; init; } = string.Empty;

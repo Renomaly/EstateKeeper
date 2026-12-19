@@ -524,12 +524,13 @@ internal sealed partial class MainWindow
     {
         var data = plugin.Store.Data;
         var open = project?.Id ?? Guid.Empty;
-        // Shopping tab lists shop together with each other, Decorate projects with each other (general shopping, 2026-12-17).
+        // Every source can be in a run (restructure phase 3), so the tags know them all. Decorate's own "Shopping for"
+        // chips still offer only Decorate projects; the Shopping tab picks with its rail ticks instead.
         var shoppingList = project?.IsShoppingList == true;
-        var all = data.DecorProjects.Where(p => p.IsShoppingList == shoppingList).Select(p => (Id: p.Id, p.Name)).ToList();
-        if (!shoppingList && DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).Any())
+        var all = data.DecorProjects.Select(p => (Id: p.Id, p.Name, p.IsShoppingList)).ToList();
+        if (DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).Any())
         {
-            all.Add((Guid.Empty, "Unsorted wishlist"));
+            all.Add((Guid.Empty, "Unsorted wishlist", false));
         }
 
         plannerShares = view.Shares;
@@ -555,7 +556,7 @@ internal sealed partial class MainWindow
         {
             var left = view.Shares.GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => RunShares.Of(g, g.Key).Select(s => (List: s.ProjectId ?? Guid.Empty, s.Quantity)).ToList());
             var rows = view.Run.Merchants.Stops.SelectMany(st => st.Items.Select(i => (Stop: $"merchant:{st.Vendor.Vendor.Name}:{st.Vendor.Vendor.Place}", i.ItemId, i.Quantity)))
-                .Concat(view.Run.Market.SelectMany(m => m.Items.Select(i => (Stop: $"world:{m.World}", i.ItemId, i.Quantity))));
+                .Concat(view.Run.Market.SelectMany(m => m.Items.Select(i => (Stop: $"world:{m.World}", ItemId: i.Key, i.Quantity))));
             foreach (var (stop, itemId, quantity) in rows)
             {
                 if (!left.TryGetValue(itemId, out var wants))
@@ -592,8 +593,8 @@ internal sealed partial class MainWindow
             }
         }
 
-        var others = all.Where(a => a.Id != open).ToList();
-        if (others.Count == 0)
+        var others = all.Where(a => a.Id != open && a.IsShoppingList == shoppingList).Select(a => (a.Id, a.Name)).ToList();
+        if (others.Count == 0 || previewFromShoppingTab)
         {
             return;
         }
@@ -1131,8 +1132,8 @@ internal sealed partial class MainWindow
                         SetupStops();
                         foreach (var item in stop.Items)
                         {
-                            var cost = lines?.FirstOrDefault(l => l.ItemId == item.ItemId)?.Cost ?? item.TotalWithTax;
-                            StopItem(project, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? cost / item.Quantity : 0, cost, false, link: true);
+                            var cost = lines?.FirstOrDefault(l => l.ItemId == item.Key)?.Cost ?? item.TotalWithTax;
+                            StopItem(project, key, item.ItemId, item.Name, item.Quantity, item.Quantity > 0 ? cost / item.Quantity : 0, cost, false, link: true, needKey: item.Key);
                         }
 
                         LeftOutIn(key, true);
@@ -1307,8 +1308,10 @@ internal sealed partial class MainWindow
         return clicked;
     }
 
-    private void StopItem(DecorProject? project, string stop, uint itemId, string name, int quantity, long each, long total, bool skipped, bool link, string? currency = null)
+    private void StopItem(DecorProject? project, string stop, uint itemId, string name, int quantity, long each, long total, bool skipped, bool link, string? currency = null, uint needKey = 0)
     {
+        // An item bought in both qualities has two rows, one per need (restructure phase 3); tags and ids follow the need.
+        var tagKey = needKey != 0 ? needKey : itemId;
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
@@ -1317,7 +1320,7 @@ internal sealed partial class MainWindow
         var listId = project?.Id ?? Guid.Empty;
         {
             ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(2, 2) * scale);
-            if (ImGui.Checkbox($"##planner-include-{itemId}-{(skipped ? 1 : 0)}", ref included))
+            if (ImGui.Checkbox($"##planner-include-{tagKey}-{(skipped ? 1 : 0)}", ref included))
             {
                 var include = included;
                 if (include)
@@ -1331,7 +1334,7 @@ internal sealed partial class MainWindow
 
                 // In a run of several lists the tick is for every list that wants the item; each keeps its own.
                 var owners = plannerTags.Count > 1
-                    ? RunShares.Of(plannerShares, itemId).Select(s => plannerProjects.GetValueOrDefault(s.ProjectId ?? Guid.Empty)).ToList()
+                    ? RunShares.Of(plannerShares, itemId).Concat(RunShares.Of(plannerShares, Core.Shopping.MixedQuality.Of(itemId, true))).Select(s => s.ProjectId).Distinct().Select(id => plannerProjects.GetValueOrDefault(id ?? Guid.Empty)).ToList()
                     : [];
                 if (owners.Count == 0 || skipped)
                 {
@@ -1376,7 +1379,7 @@ internal sealed partial class MainWindow
             ImGui.Dummy(new Vector2(tagSize.X + (tagPad * 2), tagLine));
         }
 
-        if (!skipped && plannerTags.Count > 1 && plannerStopTags.TryGetValue((stop, itemId), out var wants) && wants.Count > 0)
+        if (!skipped && plannerTags.Count > 1 && plannerStopTags.TryGetValue((stop, tagKey), out var wants) && wants.Count > 0)
         {
             // Which list each piece is for.
             var draw = ImGui.GetWindowDrawList();

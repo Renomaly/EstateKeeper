@@ -37,10 +37,15 @@ internal sealed partial class MainWindow
             var subtitle = missing == 0 ? "nothing missing"
                 : progress.GilLeft > 0 ? $"{missing.ToString("N0", CultureInfo.InvariantCulture)} missing · about {ShortGil(progress.GilLeft)} gil"
                 : $"{missing.ToString("N0", CultureInfo.InvariantCulture)} missing";
-            var (clicked, _) = DrawRailRow($"decor-{source.Id}", project?.Name ?? "Unsorted wishlist", subtitle, shoppingOpen == source, null);
-            if (clicked)
+            var ticked = TickedSources().Contains(source);
+            var (clicked, _, toggled) = DrawRailRow($"decor-{source.Id}", project?.Name ?? "Unsorted wishlist", subtitle, ticked, null, ticked);
+            if (toggled)
             {
-                SelectShoppingSource(source);
+                ToggleShoppingTick(source);
+            }
+            else if (clicked)
+            {
+                SelectShoppingAlone(source);
             }
         }
     }
