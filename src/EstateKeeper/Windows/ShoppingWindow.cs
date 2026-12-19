@@ -634,7 +634,7 @@ internal sealed class ShoppingWindow : Window
             // check of PR 25, 2026-12-18); with gil too, the currency goes under the gil.
             var currencySpent = CurrencySpent(record);
             var spentTile = record.Spent == 0 && currencySpent.Count > 0
-                ? ($"{currencySpent[0].Spent:N0}", Theme.Text, $"{currencySpent[0].Currency} spent", string.Join(" · ", currencySpent.Skip(1).Select(c => $"{c.Spent:N0} {c.Currency}")))
+                ? ($"{currencySpent[0].Spent:N0}", Theme.Text, currencySpent[0].Currency, string.Join(" · ", currencySpent.Skip(1).Select(c => $"{c.Spent:N0} {c.Currency}").Prepend("spent")))
                 : ($"{record.Spent:N0}", Theme.Text, record.Estimate > 0 ? $"of {record.Estimate:N0} est." : "gil spent",
                     currencySpent.Count > 0 ? string.Join(" · ", currencySpent.Select(c => $"+ {c.Spent:N0} {c.Currency}"))
                     : record.Limit is > 0 and < long.MaxValue ? $"limit {record.Limit:N0}" : string.Empty);
@@ -932,12 +932,11 @@ internal sealed class ShoppingWindow : Window
         {
             var pieces = boughtLines.Sum(l => l.Bought);
             Widgets.Eyebrow($"Bought · {pieces} piece{(pieces == 1 ? string.Empty : "s")} · {record.Spent:N0} gil{string.Concat(CurrencySpent(record).Select(c => $" · {c.Spent:N0} {c.Currency}"))}");
-            using var table = ImRaii.Table("##report-bought", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
+            using var table = ImRaii.Table("##report-bought", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
             if (table)
             {
-                // Even columns: "Scrip exchange, Limsa Lominsa Lower Decks" wrapped over five lines at 0.8 (PR 36 QA).
-                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.2f);
-                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+                // Where sits under the item: side by side both wrapped over three lines at the default width (PR 37 QA).
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
                 ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, SpentWidth(boughtLines.Select(l => l.Currency)));
                 foreach (var bought in boughtLines)
                 {
@@ -949,7 +948,7 @@ internal sealed class ShoppingWindow : Window
                     draw.AddLine(mark + new Vector2(line * 0.35f, line * 0.80f), mark + new Vector2(line * 0.80f, line * 0.25f), colour, 1.6f * scale);
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + line + (2 * scale));
                     ImGui.TextWrapped($"{bought.Name} ×{bought.Bought}");
-                    ImGui.TableNextColumn();
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + line + (2 * scale));
                     ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
                     ImGui.TextWrapped(bought.Where);
                     ImGui.PopStyleColor();
