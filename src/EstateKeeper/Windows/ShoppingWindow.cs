@@ -58,8 +58,9 @@ internal sealed class ShoppingWindow : Window
 
     public override void OnClose()
     {
-        // A retry lasts as long as its review is open; the planner then shows the whole list again.
-        plugin.Planner.ClearRetry();
+        // Closing the review lets it follow the open list again. A retry or continued run waits with its own list
+        // until it starts or the player plans the whole list (PR 31 live check, 2026-12-18: closing lost it).
+        plugin.Planner.Unpin();
         Viewing = null;
         confirmedStamp = string.Empty;
     }
@@ -106,7 +107,9 @@ internal sealed class ShoppingWindow : Window
         {
             // The planner prepares the review while the main window draws it. When that window is closed, folded
             // or on another page, ask for it here, so the review never comes up empty.
-            if (ShowPlan && (plugin.ShoppingPreview is null || !plugin.MainWindowOpen || plugin.Planner.Retrying))
+            // A pinned review (opened from a list, or a retry or continued run) is prepared for its own selection,
+            // whichever list the main window shows (restructure, Renomaly 2026-12-18).
+            if (ShowPlan && (plugin.ShoppingPreview is null || !plugin.MainWindowOpen || plugin.Planner.Pinned is not null))
             {
                 try
                 {
@@ -1193,8 +1196,9 @@ internal sealed class ShoppingWindow : Window
         var terms = new List<string>
         {
             $"bags:{plugin.Configuration.ShoppingUseRetainers}",
-            $"continues:{plugin.Planner.Continuing?.RunId}",
-            $"retry:{plugin.Planner.Retrying}",
+            $"continues:{plugin.Planner.ContinuationFor(view)?.RunId}",
+            $"retry:{view.Retrying}",
+            $"selection:{view.Key}",
         };
         terms.AddRange(plugin.Planner.OverCeiling(view).Select(o => $"price:{o.ItemId}:{o.Now}:{o.Ceiling}:{plugin.Planner.PriceAccepted(o.ItemId, o.Now)}"));
         if (preview.For is { } lists)
@@ -1231,16 +1235,24 @@ internal sealed class ShoppingWindow : Window
             ImGui.TextColored(Theme.Text, "Review shopping run");
         }
 
-        var continuing = plugin.Planner.Continuing;
+        var continuing = plugin.Planner.ContinuationFor(view);
         if (continuing is not null)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
             ImGui.TextWrapped($"Continuing the run that was interrupted {When(continuing.Ended, capital: false)}. Only what it didn't buy, at fresh prices.");
             ImGui.PopStyleColor();
         }
-        else if (plugin.Planner.Retrying)
+        else if (view.Retrying)
         {
             ImGui.TextColored(Theme.Muted, "Only the pieces the last run missed, at fresh prices.");
+        }
+
+        // The review keeps its own list; say so while the main window shows another (PR 31 QA suggestion).
+        if (plugin.MainWindowOpen && plugin.Planner.ViewingOther(view.Key) is { } other)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Caution);
+            ImGui.TextWrapped($"Planning for {preview.ProjectName}. The main window shows {other}; Start runs {preview.ProjectName}.");
+            ImGui.PopStyleColor();
         }
 
         ImGui.TextColored(Theme.Muted, "Nothing is bought until you confirm.");
@@ -1483,7 +1495,7 @@ internal sealed class ShoppingWindow : Window
         if (ImGui.Button("Back to planner"))
         {
             IsOpen = false;
-            plugin.Planner.ClearRetry();
+            plugin.Planner.Unpin();
             plugin.ShowMainWindow();
         }
 

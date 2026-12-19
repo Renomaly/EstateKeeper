@@ -233,15 +233,48 @@ public static class ShoppingHistory
     /// <summary>How many runs are kept per project.</summary>
     public const int PerProject = 20;
 
-    /// <summary>Adds a run and drops the project's oldest beyond <see cref="PerProject"/>. A run already there is replaced.</summary>
-    /// <param name="history">The saved runs.</param>
+    /// <summary>
+    /// Adds a run and drops runs that are beyond <see cref="PerProject"/> for every list they served. A run already
+    /// there is replaced. A run of several lists is one record: it counts once towards each list's limit and stays
+    /// while it is among the newest for any of them (Decorate and Shopping restructure, Renomaly 2026-12-18).
+    /// </summary>
+    /// <param name="history">The saved runs, newest first.</param>
     /// <param name="record">The run.</param>
     public static void Add(List<ShoppingRunRecord> history, ShoppingRunRecord record)
     {
         history.RemoveAll(r => r.Id == record.Id);
         history.Insert(0, record);
-        var kept = 0;
-        history.RemoveAll(r => r.ProjectId == record.ProjectId && ++kept > PerProject);
+        var counts = new Dictionary<Guid, int>();
+        history.RemoveAll(r =>
+        {
+            var keep = false;
+            foreach (var source in SourcesOf(r))
+            {
+                var key = source ?? Guid.Empty;
+                var seen = counts.GetValueOrDefault(key);
+                counts[key] = seen + 1;
+                keep |= seen < PerProject;
+            }
+
+            return !keep;
+        });
+    }
+
+    /// <summary>Gets every list a run served: its first list, and the others of a run of several lists. Null is the unsorted wishlist.</summary>
+    /// <param name="record">The run.</param>
+    /// <returns>The lists, each once.</returns>
+    public static IReadOnlyList<Guid?> SourcesOf(ShoppingRunRecord record)
+    {
+        var sources = new List<Guid?> { record.ProjectId };
+        foreach (var project in record.Projects)
+        {
+            if (!sources.Contains(project.ProjectId))
+            {
+                sources.Add(project.ProjectId);
+            }
+        }
+
+        return sources;
     }
 
     /// <summary>
@@ -366,10 +399,13 @@ public static class ShoppingHistory
     public static IReadOnlyList<ShoppingRunRecord> For(IEnumerable<ShoppingRunRecord> history, Guid? projectId) =>
         [.. history.Where(r => r.ProjectId == projectId || r.Projects.Any(p => p.ProjectId == projectId)).OrderByDescending(r => r.Ended)];
 
-    /// <summary>Drops the runs of projects that no longer exist.</summary>
+    /// <summary>
+    /// Drops the runs whose lists no longer exist. A run of several lists stays while any of them is still there
+    /// (before 2026-12-18 it went with its first list). The unsorted wishlist always exists.
+    /// </summary>
     /// <param name="history">The saved runs.</param>
     /// <param name="projects">The ids of the projects that exist.</param>
     /// <returns>How many were dropped.</returns>
     public static int Prune(List<ShoppingRunRecord> history, IReadOnlyCollection<Guid> projects) =>
-        history.RemoveAll(r => r.ProjectId is { } id && !projects.Contains(id));
+        history.RemoveAll(r => SourcesOf(r).All(s => s is { } id && !projects.Contains(id)));
 }

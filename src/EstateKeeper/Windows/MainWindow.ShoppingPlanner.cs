@@ -349,9 +349,31 @@ internal sealed partial class MainWindow
             Widgets.Hint(priceStatus);
         }
 
-        if (run.Status is { } status)
+        // A finished or interrupted run's status shows only under the lists it served (PR 31 live check, 2026-12-18).
+        if (run.Status is { } status && (run.Running || run.LastRecord is not { } lastRun || ShoppingHistory.SourcesOf(lastRun).Any(view.Lists.Contains)))
         {
             ImGui.TextColored(run.Running ? Theme.Entry : Theme.Faint, status);
+        }
+
+        // A retry or continued run waits with this list after its review is closed; say so here, with the way out.
+        if (view.Retrying && !run.Running)
+        {
+            var continuing = plugin.Planner.ContinuationFor(view);
+            ImGui.TextColored(Theme.Caution, continuing is not null
+                ? $"Continuing the run that was interrupted {ShoppingWindow.When(continuing.Ended, capital: false)}: only what it didn't buy."
+                : "Only the pieces the last run missed.");
+            // On a narrow window the link goes on its own line rather than wrapping.
+            const string whole = "Plan the whole list instead";
+            ImGui.SameLine();
+            if (ImGui.GetContentRegionAvail().X < ImGui.CalcTextSize(whole).X)
+            {
+                ImGui.NewLine();
+            }
+
+            if (Widgets.LinkText(whole))
+            {
+                plugin.Planner.ClearRetry();
+            }
         }
 
         if (!run.Running && !Features.AutomaticShopping)
