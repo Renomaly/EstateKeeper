@@ -98,26 +98,29 @@ public sealed record PlotStatus(
         _ => null,
     };
 
-    /// <summary>Gets a short status, such as "Taking entries" or "Awaiting confirmation".</summary>
+    /// <summary>
+    /// Gets a short status, such as "Taking entries" or "Unconfirmed". Every screen uses these words (or
+    /// <see cref="ShortLabel"/>, which starts the same way), so one plot never reads two ways.
+    /// </summary>
     public string Label => Status switch
     {
         PlotAvailabilityStatus.ForSale => "First come, first served",
         PlotAvailabilityStatus.TakingEntries => "Taking entries",
         PlotAvailabilityStatus.InDraw => "In this draw",
         PlotAvailabilityStatus.ExpectedRelist => EntryPeriod ? "Expected to take entries" : "Expected next cycle",
-        PlotAvailabilityStatus.Upcoming => "Opens when entries reopen",
-        PlotAvailabilityStatus.AwaitingConfirmation => "Awaiting confirmation",
-        _ => "Not available",
+        PlotAvailabilityStatus.Upcoming => "Opens next cycle",
+        PlotAvailabilityStatus.AwaitingConfirmation => "Unconfirmed",
+        _ => "Unavailable",
     };
 
     /// <summary>Gets a one-word status for narrow columns, such as "Expected" or "Unconfirmed".</summary>
     public string ShortLabel => Status switch
     {
         PlotAvailabilityStatus.ForSale => "First come",
-        PlotAvailabilityStatus.TakingEntries => "Open",
+        PlotAvailabilityStatus.TakingEntries => "Taking entries",
         PlotAvailabilityStatus.InDraw => "In draw",
         PlotAvailabilityStatus.ExpectedRelist => "Expected",
-        PlotAvailabilityStatus.Upcoming => "Next cycle",
+        PlotAvailabilityStatus.Upcoming => "Opens next cycle",
         PlotAvailabilityStatus.AwaitingConfirmation => "Unconfirmed",
         _ => "Unavailable",
     };

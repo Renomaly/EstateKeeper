@@ -270,7 +270,7 @@ internal sealed partial class MainWindow
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
         var draw = ImGui.GetWindowDrawList();
-        var shown = live is not null && outlook is not null && Details.Shows(live);
+        var shown = live is not null && Details.Shows(live);
         var hovered = ImGui.IsMouseHoveringRect(start, start + new Vector2(width, height)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
         if (hovered || shown)
         {
@@ -440,7 +440,7 @@ internal sealed partial class MainWindow
             }
             else if (outlook is null && !liveStatus.Confirmed && liveStatus.ObservedAt is { } seen)
             {
-                ClockAge("last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
+                ClockAge(LastSeenAge(live) ?? "last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
             }
             else
             {
@@ -538,7 +538,7 @@ internal sealed partial class MainWindow
             {
                 ImGui.TextColored(Theme.Muted, $"{plot.Label}, {plot.World}");
                 ImGui.Separator();
-                if (live is { IsLottery: true } && outlook is not null && ImGui.MenuItem(Details.Shows(live) ? "Close details" : "Open details"))
+                if (live is { IsLottery: true } && ImGui.MenuItem(Details.Shows(live) ? "Close details" : "Open details"))
                 {
                     Details.Toggle(live);
                 }
@@ -560,7 +560,7 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(start);
         ImGui.Dummy(new Vector2(width, height));
         PlotMenu($"watchrow-{plot.Id}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-        if (hovered && !addressHovered && !controlsHovered && !noteHovered && !photoHovered && !editingNote && !ImGui.IsPopupOpen($"##watchmenu-{plot.Id}") && live is { IsLottery: true } && outlook is not null)
+        if (hovered && !addressHovered && !controlsHovered && !noteHovered && !photoHovered && !editingNote && !ImGui.IsPopupOpen($"##watchmenu-{plot.Id}") && live is { IsLottery: true })
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             if (RowClick())
@@ -573,7 +573,7 @@ internal sealed partial class MainWindow
         if (pendingDetails is not null && string.Equals(pendingDetails, NavTarget.PlotKey(plot.World, plot.District, plot.Ward, plot.Plot), StringComparison.OrdinalIgnoreCase))
         {
             pendingDetails = null;
-            if (live is { IsLottery: true } && outlook is not null)
+            if (live is { IsLottery: true })
             {
                 Details.Open(live);
             }

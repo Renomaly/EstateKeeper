@@ -493,6 +493,10 @@ internal sealed partial class MainWindow
             var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
             ClockAge(ShortAge(age), colour, rightAlign: true);
         }
+        else if (LastSeenAge(plot) is { } lastSeen)
+        {
+            ClockAge(lastSeen, Theme.Caution, rightAlign: true);
+        }
         else
         {
             RightText(plot.IsLottery ? "Not scanned" : string.Empty, Theme.Faint);
@@ -556,11 +560,11 @@ internal sealed partial class MainWindow
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
-        if (clicked && !addressHovered && o.Outlook is not null)
+        if (clicked && !addressHovered)
         {
             Details.Toggle(plot);
         }
-        else if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase) && o.Outlook is not null)
+        else if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase))
         {
             pendingDetails = null;
             Details.Open(plot);
@@ -785,7 +789,7 @@ internal sealed partial class MainWindow
         // Only the Details button opens the details; a click elsewhere on the card does nothing (Renomaly, 2026-12-12).
         PlotMenu($"card-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label, clickable: false);
 
-        if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase) && outlook is not null)
+        if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase))
         {
             pendingDetails = null;
             Details.Open(plot);
@@ -936,7 +940,7 @@ internal sealed partial class MainWindow
         else if (plot.IsLottery && o.Status is { Confirmed: false, ObservedAt: { } seen })
         {
             // Inferred status: when PaissaDB last saw the plot, so the player can judge how old the evidence is.
-            ClockAge("last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
+            ClockAge(LastSeenAge(plot) ?? "last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
             if (ImGui.IsItemHovered())
             {
                 Widgets.Tooltip($"PaissaDB last saw this plot {OddsFormat.Ago(DateTimeOffset.UtcNow - seen)}.");
@@ -1045,24 +1049,22 @@ internal sealed partial class MainWindow
             }
         }
 
-        using (ImRaii.Disabled(outlook is null))
+        // Every plot has details: plots without an outlook show their status, explanation and last sighting there.
+        if (shown)
         {
-            if (shown)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
-                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
-                ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
-            }
+            ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
+        }
 
-            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ListAlt, $"Details##card-details-{key}") && outlook is not null)
-            {
-                Details.Toggle(plot);
-            }
+        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ListAlt, $"Details##card-details-{key}"))
+        {
+            Details.Toggle(plot);
+        }
 
-            if (shown)
-            {
-                ImGui.PopStyleColor(3);
-            }
+        if (shown)
+        {
+            ImGui.PopStyleColor(3);
         }
 
         hovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
@@ -1396,6 +1398,16 @@ internal sealed partial class MainWindow
                 ClockAge(age, colour);
             }
         }
+        else if (plugin.Store.Status(plot, DateTimeOffset.UtcNow) is { Confirmed: false } status)
+        {
+            // Not confirmed in this lottery: the same status words as the card and details, and when PaissaDB last saw it.
+            RightAt(entriesRight, y1, status.Status == PlotAvailabilityStatus.AwaitingConfirmation ? Theme.Caution : Theme.Muted, status.Label);
+            if (LastSeenAge(plot) is { } lastSeen)
+            {
+                ImGui.SetCursorScreenPos(new Vector2(entriesRight - ClockAgeWidth(lastSeen), y2));
+                ClockAge(lastSeen, Theme.Caution);
+            }
+        }
         else
         {
             RightAt(entriesRight, y1, Theme.Faint, "No count yet");
@@ -1470,6 +1482,17 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>"25m ago", "9h ago", "3d ago": always says "ago", so it can't be read as time left.</summary>
+    /// <summary>
+    /// "last 3d ago" for a lottery plot whose status is inferred (not confirmed this lottery), from when PaissaDB last
+    /// saw it; null otherwise. Every list uses it, so an unconfirmed plot never reads "Not scanned" in one place and
+    /// "Unconfirmed" in another.
+    /// </summary>
+    private string? LastSeenAge(LivePlot plot)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return plot.IsLottery && plugin.Store.Status(plot, now) is { Confirmed: false, ObservedAt: { } seen } ? "last " + ShortAge(now - seen) : null;
+    }
+
     private static string ShortAge(TimeSpan age) =>
         age.TotalHours < 1 ? $"{Math.Max(1, (int)age.TotalMinutes)}m ago"
         : age.TotalDays < 1 ? $"{(int)age.TotalHours}h ago"

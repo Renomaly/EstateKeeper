@@ -208,6 +208,21 @@ public class PlotAvailabilityTests
         Assert.Equal(SummaryRowKind.WatchOpened, Assert.Single(LoginSummaries.Watchlist([watch], before, _ => (true, fresh), Taking)).Kind);
     }
 
+    [Fact]
+    public void EveryStatusReadsTheSameWayEverywhere()
+    {
+        // QA on PR 48: one plot read "Not scanned" in a list and "Awaiting confirmation" on its card. Narrow columns use
+        // ShortLabel, the rest Label; both must start with the same word so a plot never reads two ways.
+        foreach (var status in Enum.GetValues<PlotAvailabilityStatus>())
+        {
+            var resolved = new PlotStatus(status, AvailabilityReason.NoRecentScan, null, null, false, EntryPeriod: true);
+            Assert.StartsWith(resolved.ShortLabel.Split(' ')[0], resolved.Label, StringComparison.Ordinal);
+            Assert.DoesNotContain("scanned", resolved.Label, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Equal("Unconfirmed", At(Plot(LottoPhase.Results, EntriesOpened, 12, EntriesOpened.AddDays(-2)), EntryNow).Label);
+    }
+
     private static string Event(int phase, DateTimeOffset until, int entries, DateTimeOffset seen) =>
         "{\"type\": \"plot_update\", \"data\": {\"world_id\": 73, \"district_id\": 339, \"ward_number\": 2, \"plot_number\": 6, \"size\": 0,"
         + " \"price\": 3750000, \"last_updated_time\": " + seen.ToUnixTimeSeconds() + ", \"first_seen_time\": 1764000000,"

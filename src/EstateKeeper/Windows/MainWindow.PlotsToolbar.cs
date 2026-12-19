@@ -114,7 +114,7 @@ internal sealed partial class MainWindow
         {
             (PlotCycle.This, "This cycle", "This cycle", results ? "The plots being drawn now." : "Plots taking entries now, and plots expected to that nobody has scanned yet."),
             (PlotCycle.Next, "Next cycle", "Next", results ? "Plots that join the lottery when entries reopen." : "Plots you can only enter when entries reopen."),
-            (PlotCycle.All, "All", "All", "Every listed plot, including plots awaiting confirmation."),
+            (PlotCycle.All, "All", "All", "Every listed plot, including unconfirmed plots."),
         };
         var counts = cycles.Select(c =>
         {
@@ -550,7 +550,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip(extras > 0 ? $"More filters: {extras} in use." : "More filters: the highest price to show, and plots awaiting confirmation.");
+            Widgets.Tooltip(extras > 0 ? $"More filters: {extras} in use." : "More filters: the highest price to show, and unconfirmed plots.");
         }
 
         ImGui.SetNextWindowPos(moreAt + new Vector2(0, boxHeight + (2 * scale)), ImGuiCond.Appearing);
@@ -607,7 +607,7 @@ internal sealed partial class MainWindow
             changed = true;
         }
 
-        ImGui.TextColored(Theme.Faint, "Plots awaiting a new scan also show in This and Next cycle.");
+        ImGui.TextColored(Theme.Faint, "Unconfirmed plots also show in This and Next cycle.");
         return changed;
     }
 
