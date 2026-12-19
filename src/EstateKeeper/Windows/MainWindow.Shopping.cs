@@ -163,6 +163,9 @@ internal sealed partial class MainWindow
         shoppingRailOrder = [.. fromDecorate.Select(s => s.Source), .. lists.Select(l => l.Source)];
         var ticked = TickedSources();
         var scale = ImGuiHelpers.GlobalScale;
+#if DEV_BUILD || QA_BUILD
+        var railStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         using (var rail = ImRaii.Child("##shopping-rail", new Vector2(270 * scale, -1), true))
         {
             if (rail)
@@ -176,6 +179,10 @@ internal sealed partial class MainWindow
             }
         }
 
+#if DEV_BUILD || QA_BUILD
+        PerfNote("shopping rail", railStarted);
+        var mainStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         ImGui.SameLine();
         using (var main = ImRaii.Child("##shopping-main", new Vector2(-1, -1), false))
         {
@@ -200,6 +207,10 @@ internal sealed partial class MainWindow
             }
         }
 
+#if DEV_BUILD || QA_BUILD
+        // Includes the planner call; "shopping plan (planner)" gives that part alone.
+        PerfNote("shopping panel (To buy / Plan / Past runs)", mainStarted);
+#endif
         DrawDeleteModal();
     }
 
