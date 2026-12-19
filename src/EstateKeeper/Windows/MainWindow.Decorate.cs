@@ -1406,7 +1406,10 @@ internal sealed partial class MainWindow
         var size = new Vector2(ImGui.CalcTextSize(text + " Undo").X + ImGui.GetStyle().ItemSpacing.X + (pad.X * 2), ImGui.GetFrameHeight() + (pad.Y * 2));
         var back = ImGui.GetCursorPos();
         var top = ImGui.GetScrollY() + ImGui.GetWindowHeight() - size.Y - (12 * scale);
-        ImGui.SetCursorPos(new Vector2(12 * scale, Math.Min(back.Y, top)));
+        // A long list gets the toast over its visible bottom; a short one gets it in line after the list, taking its own
+        // room, so what follows (the Materials fold) isn't drawn under it (DalamudQA recheck on PR 55).
+        var overlay = top < back.Y;
+        ImGui.SetCursorPos(new Vector2(12 * scale, overlay ? top : back.Y));
         using (ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface3))
         using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 6 * scale))
         using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, pad))
@@ -1428,7 +1431,10 @@ internal sealed partial class MainWindow
             }
         }
 
-        ImGui.SetCursorPos(back);
+        if (overlay)
+        {
+            ImGui.SetCursorPos(back);
+        }
     }
 
     /// <summary>
