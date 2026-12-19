@@ -588,7 +588,9 @@ internal sealed class ShoppingPlanner
             // pieces going where they're cheaper (Renomaly chose "buy each quality separately", 2026-12-19).
             var strictNq = group.Where(w => plugin.ShoppingQuality(w) == Core.Shopping.ItemQuality.NqOnly).Sum(MarketPieces);
             var strictHq = group.Where(w => plugin.ShoppingQuality(w) == Core.Shopping.ItemQuality.HqOnly).Sum(MarketPieces);
-            var mixed = lineQualities.Contains(Core.Shopping.ItemQuality.HqOnly) && group.Any(w => plugin.ShoppingQuality(w) != Core.Shopping.ItemQuality.HqOnly);
+            // Only lines still missing pieces count: an HQ only line that's done doesn't split the item (DalamudQA recheck on PR 39).
+            var mixed = group.Any(w => plugin.ShoppingQuality(w) == Core.Shopping.ItemQuality.HqOnly && plugin.Plans.Left(w) > 0)
+                && group.Any(w => plugin.ShoppingQuality(w) != Core.Shopping.ItemQuality.HqOnly && plugin.Plans.Left(w) > 0);
 
             if (region.Length == 0 || book.Market(group.Key, region) is not { } market)
             {
@@ -659,7 +661,9 @@ internal sealed class ShoppingPlanner
                 continue;
             }
 
-            needs.Add(new RouteNeed(group.Key, ItemSources.Name(group.Key), quantity, usable, homeFresh));
+            // An HQ only item says so in the plan and the report, as a split one does (DalamudQA recheck on PR 39).
+            var plain = ItemSources.Name(group.Key);
+            needs.Add(new RouteNeed(group.Key, quality == Core.Shopping.ItemQuality.HqOnly ? $"{plain} (HQ)" : plain, quantity, usable, homeFresh));
         }
 
         // Items bought in both qualities share out by quality; the rest as before.

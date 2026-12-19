@@ -325,7 +325,12 @@ internal sealed partial class MainWindow
         ImGui.TableSetColumnIndex(4);
         ImGui.SetCursorPosY(rowTop + (4 * scale));
         ImGui.AlignTextToFramePadding();
-        if (QualitySplit(itemId, inRun, view) is { } parts)
+        // What the row buys: the qualities of the lines still missing pieces; a split item takes both.
+        var wanting = inRun.Where(l => plugin.Plans.Left(l.Item) > 0).ToList();
+        var rowQualities = (wanting.Count > 0 ? wanting : inRun).Select(l => plugin.ShoppingQuality(l.Item)).OfType<ItemQuality>().ToList();
+        var rowQuality = rowQualities.Count > 0 ? ShoppingLists.Combine(rowQualities) : ItemQuality.Any;
+        var split = QualitySplit(itemId, inRun, view);
+        if (split is { } parts)
         {
             DrawSplitPart("NQ", parts.Nq, parts.NqShort, skipped ? Theme.Muted : Theme.Text);
             ImGui.SameLine(0, 4 * scale);
@@ -333,15 +338,13 @@ internal sealed partial class MainWindow
         }
         else
         {
-            var qualities = inRun.Select(l => plugin.ShoppingQuality(l.Item)).OfType<ItemQuality>().ToList();
-            var quality = qualities.Count > 0 ? ShoppingLists.Combine(qualities) : ItemQuality.Any;
-            ImGui.TextColored(quality == ItemQuality.HqOnly ? HqGold : Theme.Muted, QualityNames[(int)quality]);
+            ImGui.TextColored(rowQuality == ItemQuality.HqOnly ? HqGold : Theme.Muted, QualityNames[(int)rowQuality]);
         }
 
         ImGui.TableSetColumnIndex(5);
         ImGui.SetCursorPosY(rowTop + (4 * scale));
         ImGui.AlignTextToFramePadding();
-        var (text, colour) = skipped ? ("Left out of this trip", Theme.Muted) : CheapestText(first.Item, line, view);
+        var (text, colour) = skipped ? ("Left out of this trip", Theme.Muted) : CheapestText(first.Item, line, view, split is null && rowQualities.Count > 0 ? rowQuality : ItemQuality.Any);
         var shownText = FitText(text, ImGui.GetContentRegionAvail().X);
         ImGui.TextColored(colour, shownText);
         if (shownText != text && ImGui.IsItemHovered())
@@ -366,7 +369,10 @@ internal sealed partial class MainWindow
         if (view.Split.TryGetValue(itemId, out var planned))
         {
             var gap = view.SplitShort.GetValueOrDefault(itemId);
-            return (planned.Nq + gap.Nq, planned.Hq + gap.Hq, gap.Nq, gap.Hq);
+            var shown = (planned.Nq + gap.Nq, planned.Hq + gap.Hq, gap.Nq, gap.Hq);
+
+            // A side with nothing to buy isn't shown, so a met HQ need never reads "HQ 0" (DalamudQA recheck on PR 39).
+            return shown.Item1 > 0 && shown.Item2 > 0 ? shown : null;
         }
 
         var qualities = lines.Select(l => plugin.ShoppingQuality(l.Item)).ToList();
@@ -377,7 +383,7 @@ internal sealed partial class MainWindow
 
         var hq = lines.Where(l => plugin.ShoppingQuality(l.Item) == ItemQuality.HqOnly).Sum(l => plugin.Plans.Left(l.Item));
         var nq = lines.Where(l => plugin.ShoppingQuality(l.Item) == ItemQuality.NqOnly).Sum(l => plugin.Plans.Left(l.Item));
-        return (nq, hq, 0, 0);
+        return nq > 0 && hq > 0 ? (nq, hq, 0, 0) : null;
     }
 
     /// <summary>One side of "NQ 2 · HQ 1"; a side with pieces no listing covers shows in amber, with why on hover.</summary>
