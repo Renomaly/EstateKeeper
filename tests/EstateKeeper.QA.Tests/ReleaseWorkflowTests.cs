@@ -4,7 +4,7 @@ namespace EstateKeeper.QA.Tests;
 
 /// <summary>
 /// Pins the release policy in .github/workflows/build.yml so it can't be loosened by accident: only a manual run on main
-/// publishes, only after the tests pass, only the Release package, and the publishing secret is used nowhere else.
+/// publishes stable (a push to main publishes testing only), only after the tests pass, only the Release package, and the publishing secret is used nowhere else.
 /// </summary>
 public class ReleaseWorkflowTests
 {
@@ -31,14 +31,16 @@ public class ReleaseWorkflowTests
     }
 
     [Fact]
-    public void Only_a_manual_run_on_main_can_publish()
+    public void Only_main_can_publish_and_only_a_manual_run_publishes_stable()
     {
         var publish = Job("publish");
         var condition = Regex.Match(publish, @"if: >-\n(.*?)\n    runs-on", RegexOptions.Singleline).Groups[1].Value;
-        Assert.Contains("github.event_name == 'workflow_dispatch' &&", condition, StringComparison.Ordinal);
-        Assert.Contains("github.ref == 'refs/heads/main' &&", condition, StringComparison.Ordinal);
-        Assert.DoesNotContain("||  github.event_name", condition, StringComparison.Ordinal);
+        Assert.StartsWith("      github.ref == 'refs/heads/main' &&", condition, StringComparison.Ordinal);
+        Assert.Contains("github.event_name == 'workflow_dispatch' && (inputs.release == 'testing' || inputs.release == 'stable')", condition, StringComparison.Ordinal);
         Assert.DoesNotContain("pull_request", condition, StringComparison.Ordinal);
+        // A push always maps to testing, and the release gate refuses stable from anything but a manual run.
+        Assert.Contains("CHANNEL: ${{ github.event_name == 'push' && 'testing' || inputs.release }}", publish, StringComparison.Ordinal);
+        Assert.Contains("only a manual run can publish stable", publish, StringComparison.Ordinal);
         Assert.Contains("environment: ${{ inputs.release == 'stable' && 'stable-release' || 'testing-release' }}", publish, StringComparison.Ordinal);
         Assert.Contains("name: Release gate", publish, StringComparison.Ordinal);
     }

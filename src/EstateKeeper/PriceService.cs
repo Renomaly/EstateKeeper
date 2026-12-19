@@ -51,6 +51,9 @@ internal sealed class PriceService : IDisposable
 
     public string? Status { get; private set; }
 
+    /// <summary>Gets the region last asked for "Cheapest in" prices, or empty. Framework thread only.</summary>
+    public string LastRegion { get; private set; } = string.Empty;
+
     /// <summary>Gets the freshness rules from Settings.</summary>
     public FreshnessRules Rules => new(
         TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceWarnHours)),
@@ -102,6 +105,64 @@ internal sealed class PriceService : IDisposable
     }
 
     /// <summary>
+    /// Fetches Universalis' cached summary prices for <paramref name="ids"/> as seen from <paramref name="world"/> (its
+    /// world, data centre and region minimums), 100 items a request, for wishlist price drop alerts. Nothing is saved.
+    /// </summary>
+    /// <returns>The summaries by item id, and an error line when a request failed.</returns>
+    public async Task<(Dictionary<uint, AggregatedPrice> Prices, string? Error)> FetchSummaries(string world, IReadOnlyCollection<uint> ids)
+    {
+        var found = new Dictionary<uint, AggregatedPrice>();
+        string? error = null;
+        foreach (var batch in ids.Chunk(UniversalisPrices.MaxIdsPerRequest))
+        {
+            try
+            {
+                var json = await Get(UniversalisMarket.AggregatedPath(world, batch)).ConfigureAwait(false);
+                foreach (var (id, price) in UniversalisMarket.ParseAggregated(json).Prices)
+                {
+                    found[id] = price;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                Plugin.Log.Information($"[prices] summary fetch failed: {ex.GetType().Name}");
+                error = "Universalis could not be reached";
+            }
+        }
+
+        return (found, error);
+    }
+
+    /// <summary>
+    /// Fetches live listings for <paramref name="ids"/> in <paramref name="scope"/> (a world, data centre or Universalis
+    /// region), 50 items a request, so price drop alerts can confirm a drop before telling the player. Nothing is saved.
+    /// </summary>
+    /// <returns>Each item's listings, and an error line when a request failed.</returns>
+    public async Task<(Dictionary<uint, ItemMarket> Markets, string? Error)> FetchListings(string scope, IReadOnlyCollection<uint> ids, Func<uint, string?> worldName)
+    {
+        var found = new Dictionary<uint, ItemMarket>();
+        string? error = null;
+        foreach (var batch in ids.Chunk(RegionBatch))
+        {
+            try
+            {
+                var json = await Get(UniversalisMarket.ListingsPath(scope, batch, RegionListings)).ConfigureAwait(false);
+                foreach (var (id, market) in UniversalisMarket.ParseListings(json, scope, DateTimeOffset.UtcNow, worldName))
+                {
+                    found[id] = market;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                Plugin.Log.Information($"[prices] listings fetch failed: {ex.GetType().Name}");
+                error = "Universalis could not be reached";
+            }
+        }
+
+        return (found, error);
+    }
+
+    /// <summary>
     /// Updates every market item with the cheapest listings in the physical data centre <paramref name="region"/> (a
     /// Universalis region name such as "North-America"), Renomaly 2026-12-13: the home world only wins when it is the
     /// cheapest. Listings are kept in <see cref="Book"/> so plans can pick whole stacks.
@@ -116,6 +177,7 @@ internal sealed class PriceService : IDisposable
 
         IsFetching = true;
         FetchingRegion = true;
+        LastRegion = region;
         Status = null;
         var names = WorldNames();
         _ = Task.Run(async () =>

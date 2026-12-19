@@ -121,6 +121,18 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool SavedSearchAlerts { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets a value indicating whether items still needed alert when they get cheaper on the market board
+    /// (Renomaly's wishlist price drop alerts, 2026-12-18; mock-up estatekeeper/price-drop-alerts-concept.png). On by default.
+    /// </summary>
+    public bool PriceDropAlerts { get; set; } = true;
+
+    /// <summary>Gets or sets how much cheaper than the price in the list an item must be to alert, in percent.</summary>
+    public int PriceDropPercent { get; set; } = Core.Money.PriceDrops.DefaultPercent;
+
+    /// <summary>Gets or sets where price drop alerts look: home world, home data centre or the whole region.</summary>
+    public Core.Money.PriceDropScope PriceDropScope { get; set; } = Core.Money.PriceDropScope.Region;
+
     /// <summary>Gets the watchlist opportunity alerts the player chose.</summary>
     public Core.Planning.OpportunityAlertChoices OpportunityChoices() =>
         new(AlertWatchedOpens, AlertWatchedCompetition, AlertWatchedFavourable, AlertBetterMatch);
@@ -139,6 +151,30 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Gets or sets a value indicating whether alerts also play a sound.</summary>
     public bool AlertsWithSound { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether quiet hours are on (Renomaly approved estatekeeper/quiet-hours-concept.png,
+    /// 2026-12-18): during them background alerts make no sound and don't pop up. Off by default.
+    /// </summary>
+    public bool QuietHours { get; set; }
+
+    /// <summary>Gets or sets when quiet hours start, in minutes after local midnight.</summary>
+    public int QuietStart { get; set; } = 22 * 60;
+
+    /// <summary>Gets or sets when quiet hours end, in minutes after local midnight. Earlier than the start runs past midnight.</summary>
+    public int QuietEnd { get; set; } = 8 * 60;
+
+    /// <summary>Gets or sets the days quiet hours start on.</summary>
+    public Core.Notifications.QuietDays QuietDays { get; set; } = Core.Notifications.QuietDays.All;
+
+    /// <summary>Gets or sets the kinds of alert that still sound and pop up during quiet hours.</summary>
+    public Core.Notifications.QuietPass QuietLetThrough { get; set; } = Core.Notifications.QuietPass.HomeAtRisk;
+
+    /// <summary>Gets or sets a value indicating whether one catch-up card lists the alerts held back when quiet hours end.</summary>
+    public bool QuietCatchUp { get; set; } = true;
+
+    /// <summary>Gets or sets "Not tonight": quiet hours don't apply before this time.</summary>
+    public DateTimeOffset? QuietSkippedUntil { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether one summary card is shown at login (Renomaly approved
@@ -396,6 +432,9 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Gets how long before a won plot's claim deadline to remind.</summary>
     public IReadOnlyCollection<TimeSpan> ClaimLeads() => AlertUnclaimedWin ? [TimeSpan.FromDays(1), TimeSpan.FromHours(1)] : [];
+
+    /// <summary>Gets the player's quiet hours.</summary>
+    public Core.Notifications.QuietSchedule QuietSchedule() => new(QuietHours, QuietStart, QuietEnd, QuietDays, QuietSkippedUntil);
 
     /// <summary>Gets a value indicating whether any alert can reach the player.</summary>
     [Newtonsoft.Json.JsonIgnore]

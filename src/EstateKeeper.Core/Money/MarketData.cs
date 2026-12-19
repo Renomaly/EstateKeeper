@@ -154,6 +154,12 @@ public sealed class AggregatedPrice
     /// <summary>Gets the cheapest high-quality listing in the region, for items that come in HQ.</summary>
     public AggregatedEntry? MinRegionHq { get; init; }
 
+    /// <summary>Gets the cheapest high-quality listing on the world asked for.</summary>
+    public AggregatedEntry? MinWorldHq { get; init; }
+
+    /// <summary>Gets the cheapest high-quality listing on the data centre.</summary>
+    public AggregatedEntry? MinDataCentreHq { get; init; }
+
     /// <summary>Gets the 4-day average sale price in the region.</summary>
     public double? AverageSaleRegion { get; init; }
 

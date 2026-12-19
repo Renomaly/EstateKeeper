@@ -34,6 +34,7 @@ internal sealed partial class MainWindow
     private bool shoppingSearchOpen;
     private bool shoppingDropHovered;
     private int shoppingFilter;
+    private bool shoppingCheaper;
     private Guid? shoppingOpenRow;
     private string newListName = string.Empty;
     private string renameListName = string.Empty;
@@ -584,12 +585,35 @@ internal sealed partial class MainWindow
         return "…";
     }
 
+    // Whether the list's "Shop in" choice lets it buy on the world (true while that isn't known).
+    private bool ShopsIn(DecorProject list, string world) =>
+        plugin.Planner.ShopIn(list).Worlds is not { } worlds || worlds.Contains(world);
+
     /// <summary>Why a line has no price: still fetching, no listings, or nothing EstateKeeper can buy it from.</summary>
     private string NoPriceReason(WishlistItem item)
     {
         if (plugin.Furniture.IsMarketable(item.ItemId))
         {
-            return plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet";
+            // Listed in the region but not where the list shops: say so, rather than "No listings yet" (DalamudQA
+            // recheck of PR 30: the row priced Seraph while the Aether planner had nothing).
+            var list = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
+            var (worlds, label) = plugin.Planner.ShopIn(list);
+            if (worlds is not null && label.Length > 0 && plugin.Prices.LastRegion is { Length: > 0 } region
+                && plugin.Prices.Book.Market(item.ItemId, region) is { } market
+                && market.Listings.Any(l => item.Quality.Accepts(l.Hq)) && !market.Listings.Any(l => item.Quality.Accepts(l.Hq) && worlds.Contains(l.World))
+                && plugin.Plans.Line(item).Unresolved is { Reason: not UnresolvedReason.Excluded })
+            {
+                return $"None listed in {label}";
+            }
+
+            // Bait and materials are often listed only in big stacks; the run doesn't buy pieces beyond the extra
+            // pieces allowed (Renomaly's Red Maggots, 2026-12-18).
+            return plugin.Plans.Line(item).Unresolved?.Reason switch
+            {
+                UnresolvedReason.OnlyLargerStacks => "Only bigger stacks listed · allow extra pieces in the planner",
+                UnresolvedReason.NotEnoughListings => "Not enough listed",
+                _ => plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet",
+            };
         }
 
         if (plugin.Sources.CurrencyOffers(item.ItemId).Count > 0)
@@ -859,6 +883,21 @@ internal sealed partial class MainWindow
             }
         }
 
+        // Price drop alerts' "Show them" (Renomaly, 2026-12-18).
+        var cheaper = items.Count(IsCheaperNow);
+        if (cheaper > 0 || shoppingCheaper)
+        {
+            if (FilterChip("##list-cheaper", "Cheaper now", cheaper, shoppingCheaper, Theme.Good))
+            {
+                shoppingCheaper = !shoppingCheaper;
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Show only items that are cheaper on the market board than the price in your list.");
+            }
+        }
+
         ImGuiHelpers.ScaledDummy(2f);
     }
 
@@ -874,7 +913,7 @@ internal sealed partial class MainWindow
             1 => plugin.Plans.Left(i) > 0,
             2 => plugin.Plans.Left(i) == 0,
             _ => true,
-        }).ToList();
+        } && (!shoppingCheaper || IsCheaperNow(i))).ToList();
 
         WishlistItem? remove = null;
         var header = true;
@@ -1012,6 +1051,9 @@ internal sealed partial class MainWindow
             Widgets.Pill(shown.Text, shown.Colour);
         }
 
+        // No "N% cheaper" pill here: the price column shows the cheaper price in green, and the pill was clipped
+        // beside the other tags (DalamudQA recheck, 2026-12-19).
+
         // Quality.
         ImGui.TableSetColumnIndex(1);
         ImGui.SetCursorPosY(rowTop + (4 * scale));
@@ -1074,7 +1116,7 @@ internal sealed partial class MainWindow
         else if (exchange is { } paid)
         {
             ImGui.TextColored(CurrencyBlue, $"{N((int)Math.Min(int.MaxValue, paid.Offer.Each))} {paid.Offer.Short}");
-            if (plugin.Sources.CurrencyVendors(paid.Offer.ShopId).FirstOrDefault().Vendor is { Place.Length: > 0 } at)
+            if (plugin.Shopping.NearestExchange(paid.Offer.ShopId) is { Place.Length: > 0 } at)
             {
                 ImGui.SameLine(0, 5 * scale);
                 ImGui.TextColored(Theme.Text, $"· {at.Place}");
@@ -1086,13 +1128,36 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Muted, "(you chose)");
             }
         }
-        else if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world)
+        else if (IsCheaperNow(item) && item.PriceDrop is { } drop)
+        {
+            // The confirmed cheaper price, so the row agrees with its "N% cheaper" tag (Renomaly's QA check, 2026-12-18).
+            var dropText = $"{N((int)Math.Min(int.MaxValue, MarketRun.WithTax(drop.Price)))}{(drop.World is { } dropWorld ? $" · {dropWorld}" : string.Empty)}";
+            ImGui.TextColored(Theme.Good, dropText);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(item.EstimatedPrice > 0
+                    ? $"{CheaperTag(item)[..1].ToUpperInvariant()}{CheaperTag(item)[1..]}, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. The price in your list is {N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))}{(item.PriceWorld is { } listed ? $" on {listed}" : string.Empty)}. Click the row, then Use it, to use the new price."
+                    : $"Cheaper now, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}.");
+            }
+        }
+        else if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world && ShopsIn(list, world))
         {
             ImGui.TextColored(Theme.Text, $"{N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))} · {world}");
             if (world.Equals(home, StringComparison.OrdinalIgnoreCase))
             {
                 ImGui.SameLine(0, 5 * scale);
                 ImGui.TextColored(Theme.Muted, "home");
+            }
+        }
+        else if (plugin.Plans.Line(item).Lines.Where(l => l.Kind == SourceKind.Market && l.Quantity > 0 && l.Cost is not null).MinBy(l => l.Cost!.Value / l.Quantity) is { } bought)
+        {
+            // Priced by the plan but not saved: only stacks bigger than the need are listed and the list allows the
+            // extra pieces (DalamudQA recheck of PR 30: "No listings yet" sat beside a cost).
+            ImGui.TextColored(Theme.Text, $"{N((int)Math.Min(int.MaxValue, bought.Cost!.Value / bought.Quantity))} · {bought.Where}");
+            if (bought.Listings.Count == 1)
+            {
+                ImGui.SameLine(0, 5 * scale);
+                ImGui.TextColored(Theme.Muted, $"stack of {bought.Quantity:N0}");
             }
         }
         else
@@ -1108,6 +1173,18 @@ internal sealed partial class MainWindow
         if (exchange is { } spend && cost is null or 0)
         {
             RightAligned($"{spend.Cost.ToString("N0", CultureInfo.InvariantCulture)} {TinyCurrency(spend.Offer)}", CurrencyBlue);
+        }
+        else if (left > 0 && exchange is null && IsCheaperNow(item) && item.PriceDrop is { } cheaper)
+        {
+            // The cost at the cheaper price, in green like the price beside it, so a row doesn't show two figures
+            // (DalamudQA recheck, 2026-12-19). The plan's own figure is in the hover until Use it.
+            RightAligned((left * MarketRun.WithTax(cheaper.Price)).ToString("N0", CultureInfo.InvariantCulture), Theme.Good);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(cost is { } planned
+                    ? $"At the cheaper price. At the price in your list it's {planned.ToString("N0", CultureInfo.InvariantCulture)}. Click the row, then Use it, to plan with the new price."
+                    : "At the cheaper price.");
+            }
         }
         else
         {
@@ -1240,8 +1317,9 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Text, "Pay with");
                 ImGui.SameLine();
                 var chosen = PaysWithCurrency(list, item);
-                var label = chosen ? exchange.Short : "Cheapest gil";
-                var comboWidth = ImGui.CalcTextSize("Purple Gatherers' Scrips").X + (30 * scale);
+                // "Cheapest gil" can still end up at the exchange when no gil price fits (only bigger stacks listed).
+                var label = chosen ? exchange.Short : ExchangePart(item) is not null ? $"{exchange.Short} (no gil price fits)" : "Cheapest gil";
+                var comboWidth = Math.Max(ImGui.CalcTextSize("Purple Gatherers' Scrips").X, ImGui.CalcTextSize(label).X) + (30 * scale);
                 ImGui.SetCursorPosX(Math.Max(ImGui.GetCursorPosX(), x + rowWidth - comboWidth));
                 ImGui.SetNextItemWidth(comboWidth);
                 using var combo = ImRaii.Combo($"##pay-with-{item.Id}", label);
@@ -1263,7 +1341,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            var at = plugin.Sources.CurrencyVendors(exchange.ShopId).FirstOrDefault().Vendor;
+            var at = plugin.Shopping.NearestExchange(exchange.ShopId);
             Row(at is null ? "Exchange" : at.Label, $"{exchange.Each.ToString("N0", CultureInfo.InvariantCulture)} {exchange.Short} each", CurrencyBlue);
         }
 
@@ -1299,6 +1377,8 @@ internal sealed partial class MainWindow
 
         var excess = plugin.Planner.For(list).MaxExcess;
         Row("Extra pieces allowed", excess == 0 ? "none" : $"up to {excess}");
+        DrawCheaperNowLine(item);
+        DrawPriceAlertTarget(item, rowWidth);
         ImGui.EndGroup();
         bottom = Math.Max(bottom, ImGui.GetCursorPosY());
 

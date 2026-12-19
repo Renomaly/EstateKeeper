@@ -78,6 +78,30 @@ internal sealed class ShoppingPlanner
     private HashSet<string> Avoided(ShoppingPreferences prefs) =>
         prefs.ExcludedWorlds.Concat(Congested.Current(DateTimeOffset.UtcNow).Select(c => c.World)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Gets the worlds a list's "Shop in" choice lets it buy on and their name ("Aether"), or null worlds when it
+    /// isn't known yet (logged out). The list's plan lines and rows use it too, so a row never prices an item on a
+    /// world the planner won't visit (DalamudQA recheck of PR 30, 2026-12-18).
+    /// </summary>
+    public (HashSet<string>? Worlds, string Label) ShopIn(DecorProject? project)
+    {
+        var prefs = For(project);
+        var me = Plugin.ObjectTable.LocalPlayer;
+        var home = me is not null && me.HomeWorld.IsValid ? me.HomeWorld.Value.Name.ToString() : string.Empty;
+        var current = me is not null && me.CurrentWorld.IsValid ? me.CurrentWorld.Value.Name.ToString() : home;
+        var region = home.Length > 0 ? plugin.Worlds.RegionOf(home) ?? string.Empty : string.Empty;
+        var worlds = AllowedWorlds(prefs.Scope, home, current, region);
+        worlds?.ExceptWith(prefs.ExcludedWorlds);
+        var label = !ShoppingRun.CanChangeWorld ? current
+            : prefs.Scope switch
+            {
+                TravelScope.HomeWorld => home,
+                TravelScope.DataCentre => home.Length > 0 ? plugin.Worlds.DataCenterOf(home) : string.Empty,
+                _ => region.Replace('-', ' '),
+            };
+        return (worlds, label);
+    }
+
     /// <summary>Gets the preferences a project's runs use.</summary>
     public ShoppingPreferences For(DecorProject? project) => Defaults.With(OverridesOf(project));
 

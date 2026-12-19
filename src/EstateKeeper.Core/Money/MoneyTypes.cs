@@ -211,6 +211,15 @@ public sealed class WishlistItem
     /// <summary>Gets or sets the decorating project it belongs to, or null for the unsorted wishlist.</summary>
     public Guid? ProjectId { get; set; }
 
+    /// <summary>
+    /// Gets or sets the price alert target, with tax as the player typed it: alert when the market is at or below it.
+    /// Null uses the percentage rule in Settings (price drop alerts, Renomaly 2026-12-18).
+    /// </summary>
+    public long? PriceAlertTarget { get; set; }
+
+    /// <summary>Gets or sets the latest price drop seen for this item, or null when there is none.</summary>
+    public PriceDropState? PriceDrop { get; set; }
+
     /// <summary>Gets how many are still needed.</summary>
     public int Remaining => Math.Max(0, Quantity - Acquired);
 
