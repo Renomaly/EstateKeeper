@@ -59,13 +59,15 @@ internal sealed partial class MainWindow
 
         // Two sections: Materials became a fold at the bottom of each project's Furnishings (Renomaly approved
         // estatekeeper/decorate-checklist-concept.png, 2026-12-16).
-        decorSection = Math.Clamp(decorSection, 0, 1);
-        Widgets.UnderlineTabs("decor-sections", ["Projects", "Furnishings you own"], ref decorSection, [null, owned.Values.Sum().ToString("N0", System.Globalization.CultureInfo.InvariantCulture)]);
+        // Retrieval across every project (restructure phase 4, A-decorate-project-retrieval.png): one retainer visit can serve all houses.
+        decorSection = Math.Clamp(decorSection, 0, 2);
+        Widgets.UnderlineTabs("decor-sections", ["Projects", "Furnishings you own", "Retrieval · all projects"], ref decorSection, [null, owned.Values.Sum().ToString("N0", System.Globalization.CultureInfo.InvariantCulture), null]);
 
         ImGuiHelpers.ScaledDummy(2f);
         switch (decorSection)
         {
             case 1: DrawOwnedFurnishings(owned); break;
+            case 2: DrawAllRetrieval(); break;
             default: DrawProjects(owned); DrawDeleteModal(); break;
         }
     }
@@ -160,21 +162,14 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Opens Decorate on a list's Shopping Planner; null is the unsorted wishlist.</summary>
+    /// <summary>
+    /// Opens a list's plan, which lives only in the Shopping tab now (restructure phase 4): a shopping list, a Decorate
+    /// project, or the unsorted wishlist (null). A project that no longer exists opens the unsorted wishlist.
+    /// </summary>
     internal void OpenShoppingPlanner(Guid? project)
     {
-        if (project is { } listId && plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == listId) is { IsShoppingList: true })
-        {
-            OpenShoppingList(listId, planner: true);
-            return;
-        }
-
-        OpenDecorate(project ?? UnsortedProject);
-        if (plugin.Configuration.DecorProjectView != 1)
-        {
-            plugin.Configuration.DecorProjectView = 1;
-            plugin.SaveConfiguration();
-        }
+        var found = project is { } id ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == id) : null;
+        OpenShoppingSource(ShoppingSource.Of(found), 1);
     }
 
     private void OpenDecorate(Guid? project)
@@ -471,20 +466,17 @@ internal sealed partial class MainWindow
         DrawProjectActions(project, items);
         ImGuiHelpers.ScaledDummy(2f);
 
-        previewFromShoppingTab = false;
-        var (view, name) = PrepareShoppingPreview(project, items, owned);
-        plugin.Planner.Viewed(view, name);
-        var shown = DrawProjectViews(items.Count == 0 ? null : (right, y) =>
-        {
-            if (plugin.Configuration.DecorProjectView == 1)
-            {
-                DrawReviewRunButton(view, right, y);
-            }
-            else
-            {
-                DrawPlanShoppingButton(project, right, y);
-            }
-        });
+        // Decorate tells you what you need; the plan, its route and the run live in Shopping (restructure phase 4,
+        // Renomaly approved estatekeeper/restructure/A-decorate-project-retrieval.png). Retrieval is the second view.
+        var breakdown = ChecklistBreakdown(project, items);
+
+        // Prices still load while a project is open: the planner fetches missing or old ones for "Left to pay" and the
+        // estimate, and the live feed keeps them current. Nothing here goes to the review.
+        plugin.Prices.Live.Want(items.Select(i => i.ItemId));
+        plugin.Planner.Get(project, items, owned, []);
+        var shown = DrawProjectViews(
+            items.Count == 0 || breakdown.Missing == 0 || plugin.Configuration.DecorProjectView != 0 ? null : (right, y) => DrawPlanShoppingButton(project, breakdown.Missing, right, y),
+            counts: [null, breakdown.ToRetrieve.Pieces > 0 ? breakdown.ToRetrieve.Pieces.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : null]);
 
         using var body = ImRaii.Child("##project-body", new Vector2(-1, -1), false);
         if (!body)
@@ -508,12 +500,13 @@ internal sealed partial class MainWindow
 
         if (shown == 1)
         {
-            DrawShoppingPlanner(project, view, name);
+            DrawRetrieval(project, items);
             return;
         }
 
-        var breakdown = ChecklistBreakdown(project, items);
-        DrawChecklistSummary(breakdown, items.Sum(plugin.WishCost), view);
+        // How old the prices behind the estimate are: the oldest among the pieces still to buy.
+        var pricesFrom = items.Where(i => plugin.Plans.LineAlone(i).Availability.Missing > 0).Select(i => i.PriceFetchedAt).OfType<DateTimeOffset>().DefaultIfEmpty().Min();
+        DrawChecklistSummary(breakdown, items.Sum(plugin.WishCost), pricesFrom == default ? null : pricesFrom);
         DrawChecklist(project, items, owned, breakdown);
 
         // The project's crafting, folded at the bottom (it was the Crafting view and the Materials tab).
@@ -670,21 +663,8 @@ internal sealed partial class MainWindow
             plugin.Planner.ClearRetry();
         }
 
-        if (previewFromShoppingTab)
-        {
-            RefreshShoppingListPreview();
-            return;
-        }
-
-        if (!decorProjectRestored)
-        {
-            decorProjectRestored = true;
-            decorProject = plugin.Configuration.DecorLastProject;
-        }
-
-        var project = data.DecorProjects.FirstOrDefault(p => p.Id == decorProject);
-        var items = DecorProjects.ItemsOf(data.Wishlist, project?.Id, data.DecorProjects).ToList();
-        PrepareShoppingPreview(project, items, FurnishingInventory.Totals(data.Furnishings));
+        // The plan lives only in the Shopping tab (restructure phase 4): the review follows what it has open.
+        RefreshShoppingListPreview();
     }
 
     private const string CraftedMaterials = "Materials for crafted items";
