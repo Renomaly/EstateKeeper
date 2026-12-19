@@ -422,7 +422,7 @@ internal sealed partial class MainWindow
             else if (outlook is null)
             {
                 // Not confirmed in this lottery: say what EstateKeeper believes instead of a count from an earlier one.
-                ImGui.TextColored(liveStatus.Status == Availability.AwaitingConfirmation ? Theme.Caution : Theme.Muted, liveStatus.ShortLabel);
+                ImGui.TextColored(liveStatus.Status == PlotAvailabilityStatus.AwaitingConfirmation ? Theme.Caution : Theme.Muted, liveStatus.ShortLabel);
                 if (ImGui.IsItemHovered())
                 {
                     Widgets.Tooltip($"{liveStatus.Label}. {liveStatus.Explanation}");

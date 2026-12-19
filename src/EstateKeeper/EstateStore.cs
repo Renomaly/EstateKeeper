@@ -498,13 +498,13 @@ internal sealed class EstateStore : IDisposable
         }
 
         var status = Status(live, now);
-        if (status.Status is not (Availability.TakingEntries or Availability.InDraw))
+        if (status.Status is not (PlotAvailabilityStatus.TakingEntries or PlotAvailabilityStatus.InDraw))
         {
             return null;
         }
 
         var cycle = Clock.CycleAt(now);
-        var open = status.EntryPeriod && status.Status == Availability.TakingEntries;
+        var open = status.EntryPeriod && status.Status == PlotAvailabilityStatus.TakingEntries;
         var current = status.CountIsCurrent;
         var report = new CountReport(current ? live.Entries : null, current ? live.LastUpdated : null, open);
         var yours = YoursOn(live.World, live.District, live.Ward, live.Plot, report.ReportedAt, now);

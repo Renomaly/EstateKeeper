@@ -325,11 +325,11 @@ internal sealed class DeadlineNotifier
         // Only a fresh scan in this entry period may say "taking entries now" (see PlotAvailability).
         string When(Core.Live.LivePlot p) => store.Status(p, now) switch
         {
-            { Status: Core.Live.Availability.ForSale } => "for sale now, first come, first served",
-            { Status: Core.Live.Availability.TakingEntries } => "taking entries now",
-            { Status: Core.Live.Availability.ExpectedRelist, EntryPeriod: true } => "expected to be taking entries (not confirmed yet)",
-            { Status: Core.Live.Availability.InDraw } => $"in the current draw; entries reopen on {opens:ddd d MMM}",
-            { Status: Core.Live.Availability.AwaitingConfirmation } => "not confirmed yet: open its placard to check",
+            { Status: Core.Live.PlotAvailabilityStatus.ForSale } => "for sale now, first come, first served",
+            { Status: Core.Live.PlotAvailabilityStatus.TakingEntries } => "taking entries now",
+            { Status: Core.Live.PlotAvailabilityStatus.ExpectedRelist, EntryPeriod: true } => "expected to be taking entries (not confirmed yet)",
+            { Status: Core.Live.PlotAvailabilityStatus.InDraw } => $"in the current draw; entries reopen on {opens:ddd d MMM}",
+            { Status: Core.Live.PlotAvailabilityStatus.AwaitingConfirmation } => "not confirmed yet: open its placard to check",
             _ => $"opens for entries on {opens:ddd d MMM}",
         };
 
@@ -459,7 +459,7 @@ internal sealed class DeadlineNotifier
             rows.AddRange(LoginSummaries.Homes(store.Estates.Statuses(now), store.Estates.All, now));
         }
 
-        bool Taking(Core.Live.LivePlot p) => store.Status(p, now).Status == Core.Live.Availability.TakingEntries;
+        bool Taking(Core.Live.LivePlot p) => store.Status(p, now).Status == Core.Live.PlotAvailabilityStatus.TakingEntries;
         (bool Fresh, Core.Live.LivePlot? Live) Current(Core.Watchlist.WatchedPlot w) =>
             fresh(w.World) ? (true, store.FindLive(w.World, w.District, w.Ward, w.Plot)) : (false, null);
         var before = store.Data.LoginSummaryWatches ?? [];
