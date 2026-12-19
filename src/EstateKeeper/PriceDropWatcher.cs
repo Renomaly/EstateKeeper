@@ -285,7 +285,7 @@ internal sealed class PriceDropWatcher
         nextTry = now + PriceDrops.Interval;
         plugin.Store.Save();
         Plugin.Log.Information($"[prices] price drop check: {prices.Count} items priced, {found.Count} to tell");
-        Report(manual ? $"Price drop check: {prices.Count} items priced {ScopeName(scope)}, {(found.Count == 1 ? "1 drop" : $"{found.Count} drops")} to tell you about." : null);
+        Report(manual ? $"Price drop check: {prices.Count} items checked {ScopeName(scope)} (shopping lists on their Shop in worlds), {(found.Count == 1 ? "1 drop" : $"{found.Count} drops")} to tell you about." : null);
         if (found.Count == 0)
         {
             return;

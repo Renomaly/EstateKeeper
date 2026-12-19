@@ -1050,7 +1050,8 @@ internal sealed partial class MainWindow
             Widgets.Pill(shown.Text, shown.Colour);
         }
 
-        DrawCheaperTag(item);
+        // No "N% cheaper" pill here: the price column shows the cheaper price in green, and the pill was clipped
+        // beside the other tags (DalamudQA recheck, 2026-12-19).
 
         // Quality.
         ImGui.TableSetColumnIndex(1);
@@ -1134,7 +1135,7 @@ internal sealed partial class MainWindow
             if (ImGui.IsItemHovered())
             {
                 Widgets.Tooltip(item.EstimatedPrice > 0
-                    ? $"Cheaper now, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. The price in your list is {N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))}{(item.PriceWorld is { } listed ? $" on {listed}" : string.Empty)}. Click the row, then Use it, to use the new price."
+                    ? $"{CheaperTag(item)[..1].ToUpperInvariant()}{CheaperTag(item)[1..]}, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. The price in your list is {N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))}{(item.PriceWorld is { } listed ? $" on {listed}" : string.Empty)}. Click the row, then Use it, to use the new price."
                     : $"Cheaper now, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}.");
             }
         }
