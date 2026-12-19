@@ -18,35 +18,8 @@ internal sealed partial class MainWindow
 {
     private Guid? decorSourceOpenRow;
 
-    /// <summary>
-    /// The Decorate projects, then the unsorted wishlist, that have pieces missing, each with its items. The source open
-    /// in the Shopping tab stays listed when it's done, so the page doesn't jump away from it.
-    /// </summary>
-    private List<(DecorProject? Project, List<WishlistItem> Items)> DecorateSources()
-    {
-        var data = plugin.Store.Data;
-        var sources = new List<(DecorProject? Project, List<WishlistItem> Items)>();
-        foreach (var project in data.DecorProjects.Where(p => !p.IsShoppingList))
-        {
-            var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects).ToList();
-            var open = !shoppingUnsorted && shoppingList == project.Id;
-            if (open || items.Any(i => plugin.Plans.Left(i) > 0))
-            {
-                sources.Add((project, items));
-            }
-        }
-
-        var loose = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).ToList();
-        if (shoppingUnsorted || loose.Any(i => plugin.Plans.Left(i) > 0))
-        {
-            sources.Add((null, loose));
-        }
-
-        return sources;
-    }
-
     /// <summary>The rail's "From Decorate" group: one row per project with pieces missing.</summary>
-    private void DrawDecorateRail(List<(DecorProject? Project, List<WishlistItem> Items)> sources)
+    private void DrawDecorateRail(List<SourceItems> sources)
     {
         Widgets.Eyebrow("From Decorate");
         if (sources.Count == 0)
@@ -57,20 +30,17 @@ internal sealed partial class MainWindow
             return;
         }
 
-        foreach (var (project, items) in sources)
+        foreach (var (source, project, items) in sources)
         {
             var progress = DecorProjects.Progress(items, plugin.Plans.HaveAlone, plugin.Plans.CostAlone);
             var missing = items.Sum(plugin.Plans.Left);
             var subtitle = missing == 0 ? "nothing missing"
                 : progress.GilLeft > 0 ? $"{missing.ToString("N0", CultureInfo.InvariantCulture)} missing · about {ShortGil(progress.GilLeft)} gil"
                 : $"{missing.ToString("N0", CultureInfo.InvariantCulture)} missing";
-            var selected = project is null ? shoppingUnsorted : !shoppingUnsorted && shoppingList == project.Id;
-            var (clicked, _) = DrawRailRow($"decor-{project?.Id ?? Guid.Empty}", project?.Name ?? "Unsorted wishlist", subtitle, selected, null);
+            var (clicked, _) = DrawRailRow($"decor-{source.Id}", project?.Name ?? "Unsorted wishlist", subtitle, shoppingOpen == source, null);
             if (clicked)
             {
-                shoppingUnsorted = project is null;
-                shoppingList = project?.Id ?? Guid.Empty;
-                decorSourceOpenRow = null;
+                SelectShoppingSource(source);
             }
         }
     }
