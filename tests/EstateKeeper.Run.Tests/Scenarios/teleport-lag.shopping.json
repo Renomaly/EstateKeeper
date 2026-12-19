@@ -1,0 +1,18 @@
+{
+  "name": "teleport-lag",
+  "description": "Starting away from Limsa on a laggy server: the teleport's cast starts 6 s after it's sent. The run waits for it instead of sending it again.",
+  "startInLimsa": false,
+  "teleportLagMs": 6000,
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

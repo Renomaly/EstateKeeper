@@ -165,6 +165,11 @@ internal sealed partial class MainWindow : Window
             ImGuiHelpers.ScaledDummy(2f);
         }
 
+#if DEV_BUILD || QA_BUILD
+        // Dev and QA builds name the tab behind a slow frame, to find the 190-260 ms first-open hitches DalamudQA saw on
+        // Decorate and Shopping (open live checks, 2026-12-19). Never in a released build.
+        var drawStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         switch (tab)
         {
             case 0:
@@ -188,6 +193,14 @@ internal sealed partial class MainWindow : Window
                 DrawSchedule(now);
                 break;
         }
+
+#if DEV_BUILD || QA_BUILD
+        var drawMs = System.Diagnostics.Stopwatch.GetElapsedTime(drawStarted).TotalMilliseconds;
+        if (drawMs >= 50)
+        {
+            Plugin.Log.Information($"[perf] tab {tab} drew in {drawMs:F0} ms");
+        }
+#endif
 
         DrawPlotHistory(now);
         ExpireFocus();
