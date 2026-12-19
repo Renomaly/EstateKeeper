@@ -1244,6 +1244,9 @@ internal sealed partial class MainWindow
     // The count being edited in place (mock-up F, Renomaly 2026-12-19): item, field, and the frame the click came in.
     private (Guid Item, int Field, int Since)? editingCount;
 
+    // The item whose count the mouse is over, and when: its row keeps its own tooltip quiet (DalamudQA on PR 55).
+    private (Guid Item, int Frame)? countHovered;
+
     // The furnishing being dragged from the list toward a project in the rail.
     private Guid? draggingItem;
 
@@ -1297,6 +1300,11 @@ internal sealed partial class MainWindow
         }
 
         var hovered = ImGui.IsItemHovered();
+        if (hovered)
+        {
+            countHovered = (item.Id, frame);
+        }
+
         var top = at.Y + ((ImGui.GetFrameHeight() - size.Y) / 2);
         var draw = ImGui.GetWindowDrawList();
         draw.AddText(new Vector2(at.X, top), ImGui.GetColorU32(hovered ? Theme.Text : colour), text);
@@ -1373,7 +1381,10 @@ internal sealed partial class MainWindow
         plugin.Planner.Invalidate();
     }
 
-    /// <summary>"Moved X to Y. Undo" for 5 s after a move.</summary>
+    /// <summary>
+    /// "Moved X to Y. Undo" for 5 s after a move, floating at the bottom of the window so the list doesn't shift when it
+    /// comes and goes (DalamudQA on PR 55: a row moved under the pointer mid-drag).
+    /// </summary>
     private void DrawMoveUndo()
     {
         if (lastMove is not { } move)
@@ -1387,16 +1398,26 @@ internal sealed partial class MainWindow
             return;
         }
 
-        ImGui.TextColored(Theme.Muted, $"Moved {item.Name} to {move.To}.");
-        ImGui.SameLine();
-        if (Widgets.LinkText("Undo"))
+        var scale = ImGuiHelpers.GlobalScale;
+        var pos = ImGui.GetWindowPos() + new Vector2(12 * scale, ImGui.GetWindowSize().Y - (12 * scale));
+        ImGui.SetNextWindowPos(pos, ImGuiCond.Always, new Vector2(0, 1));
+        using var colour = ImRaii.PushColor(ImGuiCol.WindowBg, Theme.Surface3);
+        using var flags = ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, 6 * scale);
+        if (ImGui.Begin("##decor-move-undo", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove))
         {
-            item.ProjectId = move.FromProject;
-            item.GoalId = move.FromGoal;
-            lastMove = null;
-            plugin.Store.Save();
-            plugin.Planner.Invalidate();
+            ImGui.TextColored(Theme.Text, $"Moved {item.Name} to {move.To}.");
+            ImGui.SameLine();
+            if (Widgets.LinkText("Undo"))
+            {
+                item.ProjectId = move.FromProject;
+                item.GoalId = move.FromGoal;
+                lastMove = null;
+                plugin.Store.Save();
+                plugin.Planner.Invalidate();
+            }
         }
+
+        ImGui.End();
     }
 
     /// <summary>
@@ -1476,7 +1497,8 @@ internal sealed partial class MainWindow
 
         // One level: the list opens in place instead of a submenu (mock-up F, Renomaly 2026-12-19).
         var showMove = moveOpenFor == item.Id;
-        if (ImGui.Selectable(showMove ? "Move to ▴" : "Move to ▾", false, ImGuiSelectableFlags.DontClosePopups))
+        // Plain text: the game font has no ▾ (DalamudQA on PR 55).
+        if (ImGui.Selectable(showMove ? "Move to (hide list)" : "Move to ›", false, ImGuiSelectableFlags.DontClosePopups))
         {
             moveOpenFor = showMove ? null : item.Id;
         }
