@@ -456,7 +456,7 @@ internal sealed partial class MainWindow
 
                     if (notPlaced > 0)
                     {
-                        why.Add($"{notPlaced:N0} the route couldn't place (not enough listings)");
+                        why.Add($"{notPlaced:N0} with no usable listings");
                     }
 
                     Row("Unresolved", unresolved + notPlaced, string.Join(" · ", why), Theme.Caution, unresolved > 0 ? "Review items" : null, unresolved > 0 ? BreakdownUnresolved : null);

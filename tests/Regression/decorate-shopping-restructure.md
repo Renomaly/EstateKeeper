@@ -82,6 +82,8 @@ This file is test documentation only. It doesn't ship.
 4. A full-bag hand-off to retainers, if practical.
 
 ## I. Saved data
+A dev plugin's version comes from its manifest, not from the DLL. For a live version-change test, change `AssemblyVersion` in the dev manifest too, or no version backup is made.
+
 1. Upgrade from stable 0.1.0.531 to Testing. Projects, lists, history, settings and in-progress ledgers are all kept.
 2. Downgrade from Testing to stable and back again. The decorating data is restored and the toast shows.
 3. Settings that were moved between pages keep their values. No saved key changed in Phase 6.

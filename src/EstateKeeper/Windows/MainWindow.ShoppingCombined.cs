@@ -241,6 +241,10 @@ internal sealed partial class MainWindow
         ImGui.TableSetupColumn("Cost to finish", ImGuiTableColumnFlags.WidthFixed, 110 * scale);
         ImGui.TableSetColumnEnabled(4, avail >= 640 * scale);
         ImGui.TableSetColumnEnabled(2, avail >= 540 * scale);
+
+        // Price columns go last, so item names keep room beside the rail (Phase 7 regression).
+        ImGui.TableSetColumnEnabled(5, avail >= 460 * scale);
+        ImGui.TableSetColumnEnabled(6, avail >= 360 * scale);
         if (header)
         {
             ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
