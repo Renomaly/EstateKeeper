@@ -80,6 +80,48 @@ internal sealed partial class MainWindow
         return outlook;
     }
 
+    /// <summary>How long the background warm-up may spend on outlooks in one frame.</summary>
+    private static readonly TimeSpan WarmBudget = TimeSpan.FromMilliseconds(1);
+
+    /// <summary>
+    /// Runs every frame, even while the window is closed: builds outlooks for watched worlds' lottery plots a few at a
+    /// time. An outlook takes about a millisecond, and the first draw of Plots used to build every plot's at once (QA on
+    /// PR 49: a 180 ms hitch when the window opened on Plots). Once a plot has a cached outlook, later refreshes are
+    /// already spread over frames by <see cref="OutlookBudgetPerFrame"/>.
+    /// </summary>
+    public override void PreOpenCheck()
+    {
+        base.PreOpenCheck();
+        if (!plugin.Store.PredictionsReady)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        foreach (var world in plugin.Configuration.WatchedWorlds)
+        {
+            if (plugin.Store.LiveWorld(world) is not { } data)
+            {
+                continue;
+            }
+
+            foreach (var plot in data.Plots)
+            {
+                if (!plot.IsLottery || outlookCache.ContainsKey(PlotKey(plot)))
+                {
+                    continue;
+                }
+
+                OutlookOf(plot, now);
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(started) > WarmBudget)
+                {
+                    return;
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// Draws a plot's compact status line. For lottery plots it is clickable and opens or closes the details window.
     /// </summary>
@@ -125,7 +167,6 @@ internal sealed partial class MainWindow
     private void DrawAvailabilityOnly(LivePlot live, DateTimeOffset now)
     {
         var status = plugin.Store.Status(live, now);
-        ImGui.TextColored(Theme.Text, live.Label);
         ImGui.TextColored(status.Confirmed ? Theme.Muted : Theme.Caution, status.Label);
         ImGui.PushTextWrapPos(0);
         ImGui.TextColored(Theme.Muted, status.Explanation);
@@ -165,7 +206,7 @@ internal sealed partial class MainWindow
                 }
                 else if (outlook is null && plugin.Store.PredictionsReady)
                 {
-                    DrawAvailabilityOnly(live, now);
+                    DrawPlotDetails(live, null, now, scope: "pop:");
                 }
                 else if (outlook is null)
                 {
@@ -394,7 +435,11 @@ internal sealed partial class MainWindow
     /// Its ImGui ids come from <paramref name="scope"/> plus the plot: the same plot drawn twice in one window with the
     /// same ids would share one child window, and the second card's content would be appended to the first.
     /// </remarks>
-    private void DrawPlotDetails(LivePlot live, PlotOutlook o, DateTimeOffset now, Opportunity? opportunity = null, string scope = "")
+    /// <remarks>
+    /// A plot without an outlook (not confirmed in this lottery, or first come) gets the same header and actions, then
+    /// its status, explanation and last sighting instead of a count and chance (QA on PR 49).
+    /// </remarks>
+    private void DrawPlotDetails(LivePlot live, PlotOutlook? o, DateTimeOffset now, Opportunity? opportunity = null, string scope = "")
     {
         var key = scope + PlotKey(live);
         opportunity ??= OpportunityOf(live, now);
@@ -499,7 +544,7 @@ internal sealed partial class MainWindow
             }
 
             var first = true;
-            if (o.Count.EntriesOpen)
+            if (o is { Count.EntriesOpen: true })
             {
                 Accent(true, () =>
                 {
@@ -553,7 +598,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            if (o.Count.EntriesOpen)
+            if (o is { Count.EntriesOpen: true })
             {
                 Next(FontAwesomeIcon.Ticket, "Record my entry");
                 if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Ticket, $"Record my entry##record-{key}"))
@@ -568,6 +613,13 @@ internal sealed partial class MainWindow
             }
 
             ImGuiHelpers.ScaledDummy(4f);
+            if (o is null)
+            {
+                DetailRule();
+                ImGuiHelpers.ScaledDummy(4f);
+                DrawAvailabilityOnly(live, now);
+                return;
+            }
 
             // The two answers side by side (stacked when narrow): estimated chance, then competition.
             var stale = o.Freshness == CountFreshness.Stale;

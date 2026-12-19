@@ -554,7 +554,8 @@ internal sealed partial class MainWindow
                     StartWatchNote(plot);
                 }
 
-                PlotMenuItems(plot.World, plot.District, plot.Ward, plot.Plot, plot.Label, travel: false);
+                // The menu already names the plot at the top (QA on PR 49 saw it twice).
+                PlotMenuItems(plot.World, plot.District, plot.Ward, plot.Plot, plot.Label, travel: false, header: false);
             }
         }
 

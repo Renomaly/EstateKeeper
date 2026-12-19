@@ -1226,7 +1226,7 @@ internal sealed partial class MainWindow
         {
             if (plugin.Store.PredictionsReady)
             {
-                DrawAvailabilityOnly(o.Plot, now);
+                DrawPlotDetails(o.Plot, null, now, o, scope: "side:");
             }
             else
             {
