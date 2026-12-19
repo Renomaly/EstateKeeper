@@ -1527,11 +1527,18 @@ internal sealed partial class MainWindow
                 string.Join("\n", shortOf.Select(i => $"{i.Name} ×{i.Quantity}: {i.How}")));
         }
 
-        if (plan.Unpriced.Count > 0)
+        // While prices load, an unpriced item isn't "not in this plan" yet: it may well end up at an exchange or on a
+        // board (DalamudQA, 2026-12-19: Red Maggots showed "no usable listings yet", then became the exchange plan).
+        if (plan.Unpriced.Count > 0 && plugin.Prices.IsFetching)
+        {
+            var count = plan.Unpriced.Count;
+            ImGui.TextColored(Theme.Muted, $"Fetching prices for {count} item{(count == 1 ? string.Empty : "s")}…");
+        }
+        else if (plan.Unpriced.Count > 0)
         {
             var count = plan.Unpriced.Count;
             Amber(
-                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} with no usable listings{(plugin.Prices.IsFetching ? " yet" : string.Empty)}: {Names(plan.Unpriced, count)}",
+                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} with no usable listings: {Names(plan.Unpriced, count)}",
                 string.Join("\n", plan.Unpriced));
 
             // Renomaly, 2026-12-15: an item whose prices are all too old says so, with the cheapest of them.
