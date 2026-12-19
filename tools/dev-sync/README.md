@@ -5,7 +5,7 @@ Three channels, kept apart:
 | Channel | Internal name | Who gets it | How it is made |
 | --- | --- | --- | --- |
 | Dev | `EstateKeeperDev` | Only the developer's PC | Every push builds a private CI artifact; this tool installs it as a Dalamud dev plugin |
-| Testing | `EstateKeeper` | Players who opted in to testing | Manual run of Build from main, release "testing" |
+| Testing | `EstateKeeper` | Players who opted in to testing | Every push to main (after all checks pass), or a manual run of Build from main, release "testing" |
 | Stable | `EstateKeeper` | Everyone | Manual run from main, release "stable", plus an approval on the stable-release environment |
 
 The QA build (`EstateKeeperQA`) is separate again and is never built into any of these.
