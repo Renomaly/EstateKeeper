@@ -9,7 +9,10 @@ namespace EstateKeeper;
 /// </summary>
 internal sealed class CodeWarmup : IDisposable
 {
-    private static readonly TimeSpan Delay = TimeSpan.FromSeconds(15);
+    // Short enough that a window opened soon after loading finds its code compiled (DalamudQA saw ~200 ms first opens
+    // within 15 s, PR 55), long enough to let the plugin's own start-up work go first. The thread runs at the lowest
+    // priority and only compiles, so it doesn't hold the game thread up (QA on PR 52: no stall while it ran).
+    private static readonly TimeSpan Delay = TimeSpan.FromSeconds(3);
 
     private readonly CancellationTokenSource stop = new();
     private readonly Thread thread;
@@ -37,7 +40,9 @@ internal sealed class CodeWarmup : IDisposable
             }
 
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            // The main window, its widgets and colours first: the first open draws them whichever tab it opens on.
             var types = CodeWarmer.TypesIn(typeof(CodeWarmup).Assembly, "EstateKeeper.Windows")
+                .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" ? 0 : 1)
                 .Concat(CodeWarmer.TypesIn(typeof(Core.Planning.Opportunities).Assembly, "EstateKeeper.Core.Planning", "EstateKeeper.Core.Live", "EstateKeeper.Core.Prediction", "EstateKeeper.Core.Housing", "EstateKeeper.Core.Dashboard"))
                 // Decorate and Shopping: plan lines, the planner and their Core code (DalamudQA on PR 51: rail 59 ms and
                 // planner 56 ms on Shopping's first open).

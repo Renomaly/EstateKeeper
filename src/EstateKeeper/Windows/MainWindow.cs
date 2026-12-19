@@ -123,6 +123,10 @@ internal sealed partial class MainWindow : Window
 
     public override void Draw()
     {
+#if DEV_BUILD || QA_BUILD
+        // With the tab line below, splits a first-open hitch into the header and tabs, then the tab itself.
+        var headerStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         SaveTypedCounts();
 
         // Was Settings in front of this window before the click? The gear then closes it, otherwise brings it forward
@@ -158,6 +162,9 @@ internal sealed partial class MainWindow : Window
             return;
         }
 
+#if DEV_BUILD || QA_BUILD
+        PerfNote("main window header and tabs", headerStarted);
+#endif
         DrawSaveProblem();
 
         // The first projection builds in the background: say so instead of showing blank or "not enough data" odds.
