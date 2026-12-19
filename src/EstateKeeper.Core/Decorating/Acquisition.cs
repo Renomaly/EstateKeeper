@@ -279,7 +279,10 @@ public static class Acquisition
             return new AcquisitionLine(itemId, name, availability, lines, null);
         }
 
-        if (Allowed(SourceKind.SpecialCurrency) && source.SpecialCurrency is { } currency && (force == SourceKind.SpecialCurrency || !source.Marketable))
+        // The special currency also takes what the market can't: listings only in stacks bigger than wanted (bait and
+        // materials, Renomaly's Red Maggots, 2026-12-18), or the rest when the listings run out.
+        var marketFallsShort = market is { OnlyLargerStacks: true } or { Cost: not null };
+        if (Allowed(SourceKind.SpecialCurrency) && source.SpecialCurrency is { } currency && (force == SourceKind.SpecialCurrency || !source.Marketable || marketFallsShort))
         {
             lines.Add(Fulfilment.Of(SourceKind.SpecialCurrency, left, null, currency));
             return new AcquisitionLine(itemId, name, availability, lines, null);

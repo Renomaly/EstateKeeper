@@ -107,6 +107,17 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void An_exchange_with_nothing_to_pay_is_skipped_before_travelling()
+    {
+        var t = Run("exchange-none-held", (Bracelet, 2), (Choker, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((0, 0), (t.Sim.Held(Bracelet), t.Sim.Held(Choker)));
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What is "walk" or "interact" or "teleport");
+        Assert.Equal(2, t.Run.Report!.Count(l => l.Problem == "not enough Poetics: you have 0, one costs 375"));
+    }
+
+    [Fact]
     public void A_window_price_the_plan_did_not_expect_is_skipped()
     {
         var t = Run("exchange-price-differs", (Bracelet, 2), (Choker, 1));

@@ -246,6 +246,12 @@ internal sealed class ProjectPlans
             MaxExcess = Math.Max(0, plugin.Planner.OverridesOf(project)?.MaxExcess ?? config.ShoppingMaxExcess),
             Quality = shoppingList ? item.Quality : Core.Shopping.ItemQuality.Any,
         };
+        // A list only prices worlds its "Shop in" choice allows, like its planner (DalamudQA recheck of PR 30).
+        if (shoppingList && plugin.Planner.ShopIn(project).Worlds is { } shopIn)
+        {
+            acquisition.AllowedWorlds = shopIn;
+        }
+
         if (project is not null)
         {
             foreach (var choice in project.Overrides)
@@ -255,6 +261,14 @@ internal sealed class ProjectPlans
         }
 
         var book = plugin.Prices.Book;
+
+        // An item that has never had a price that fits (only bigger stacks listed, like Red Maggots) has no saved
+        // price world, so its scope is empty; it still has the region's listings from the last "Cheapest in" fetch.
+        if (book.Market(item.ItemId, acquisition.Scope) is null && plugin.Prices.LastRegion is { Length: > 0 } region && book.Market(item.ItemId, region) is not null)
+        {
+            acquisition.Scope = region;
+        }
+
         if (book.Market(item.ItemId, acquisition.Scope) is null)
         {
             book = SavedPriceBook(item, acquisition.Scope, availability.Missing);
