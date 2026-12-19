@@ -127,7 +127,7 @@ internal sealed class ShoppingWindow : Window
             }
             else
             {
-                Widgets.Hint("No shopping run yet. Open a project in the Decorate tab and click Review Shopping Run in its Shopping Planner.");
+                Widgets.Hint("No shopping run yet. Open a project or list in the Shopping tab and click Review in its Plan.");
             }
 
             return;
@@ -1523,6 +1523,14 @@ internal sealed class ShoppingWindow : Window
                 : !preview.CanStart ? "There's nothing to buy yet."
                 : !confirmed ? "Tick the box first."
                 : "Buys from merchants and exchanges first, then travels to each world and buys from its market board. Stops on combat, low gil, a full inventory or Stop.");
+        }
+
+        // With the beta off the reason shows as a line too, not only on hover (DalamudQA on PR 35).
+        if (!Features.AutomaticShopping)
+        {
+            ImGui.PushTextWrapPos();
+            ImGui.TextColored(Theme.Muted, Core.Decorating.ShoppingAutomation.Off);
+            ImGui.PopTextWrapPos();
         }
 
         if (run.Report is { Count: > 0 } report)

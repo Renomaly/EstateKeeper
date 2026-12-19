@@ -36,14 +36,14 @@ internal sealed partial class MainWindow
     /// The two views under a project's name, as underlined tabs, with the shown view's main action at the right of
     /// the tab row (Renomaly approved estatekeeper/decorate-split-concept.png, 2026-12-16). Returns the one shown.
     /// </summary>
-    private int DrawProjectViews(Action<float, float>? primary, bool shoppingTab = false)
+    private int DrawProjectViews(Action<float, float>? primary, bool shoppingTab = false, IReadOnlyList<string?>? counts = null)
     {
         var config = plugin.Configuration;
         var views = shoppingTab ? ShoppingViews : ProjectViews;
         var view = Math.Clamp(shoppingTab ? config.ShoppingListView : config.DecorProjectView, 0, views.Length - 1);
         var start = ImGui.GetCursorScreenPos();
         var right = start.X + ImGui.GetContentRegionAvail().X;
-        if (Widgets.UnderlineTabs(shoppingTab ? "list-views" : "project-views", views, ref view))
+        if (Widgets.UnderlineTabs(shoppingTab ? "list-views" : "project-views", views, ref view, counts))
         {
             if (shoppingTab)
             {
@@ -417,6 +417,25 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Muted, $"Past runs · {name}");
+        DrawPastRunsTable(runs, inPopup: true);
+    }
+
+    /// <summary>The Shopping tab's Past runs view: the same table as the planner's Past runs button, in the page.</summary>
+    private void DrawPastRunsTab(IReadOnlyList<ShoppingRunRecord> runs)
+    {
+        if (runs.Count == 0)
+        {
+            Widgets.Hint("No shopping runs yet. A run shows here once it ends, with its report.");
+            return;
+        }
+
+        DrawPastRunsTable(runs, inPopup: false);
+        ImGuiHelpers.ScaledDummy(4f);
+        ImGui.TextColored(Theme.Faint, "A run that shopped for several lists is one run; it shows under each of them.");
+    }
+
+    private void DrawPastRunsTable(IReadOnlyList<ShoppingRunRecord> runs, bool inPopup)
+    {
         using var table = ImRaii.Table("##past-runs-table", 5, StopsFlags);
         if (!table)
         {
@@ -453,6 +472,14 @@ internal sealed partial class MainWindow
             ImGui.TextUnformatted(ShoppingWindow.When(record.Ended, capital: true));
             ImGui.TableNextColumn();
             ImGui.TextColored(colour, result);
+
+            // A run of several lists names them (one record for one run, restructure 2026-12-18).
+            if (record.Projects.Count > 1)
+            {
+                ImGui.SameLine(0, 0);
+                ImGui.TextColored(Theme.Muted, $" · for {string.Join(", ", record.Projects.Select(p => p.Name))}");
+            }
+
             if (detail.Length > 0)
             {
                 ImGui.SameLine(0, 0);
@@ -480,7 +507,10 @@ internal sealed partial class MainWindow
             if (ImGui.IsItemClicked())
             {
                 plugin.ShowShoppingReport(record);
-                ImGui.CloseCurrentPopup();
+                if (inPopup)
+                {
+                    ImGui.CloseCurrentPopup();
+                }
             }
         }
     }

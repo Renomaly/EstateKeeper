@@ -20,6 +20,9 @@ internal sealed class ShoppingPlanner
     private readonly SelectionSlots<Slot> slots = new(4);
     private DateTimeOffset lastAutoFetch = DateTimeOffset.MinValue;
 
+    // Items that had no listings when prices last loaded by themselves: a new one (a new project) loads at once.
+    private HashSet<uint> autoFetchedMissing = [];
+
     // A retry or continued run belongs to the selection its run served. Opening another list leaves it waiting
     // instead of dropping it; it applies again when that selection is open.
     private (string Key, Guid? ProjectId, HashSet<uint> Items)? retry;
@@ -549,6 +552,7 @@ internal sealed class ShoppingPlanner
         var skippedOld = new Dictionary<uint, SkippedPrice>();
         var oldPrices = new Dictionary<(string World, uint ItemId), DateTimeOffset>();
         var noListings = new List<string>();
+        var missingIds = new HashSet<uint>();
         DateTimeOffset? oldest = null;
         var wantFetch = false;
         var qualities = new Dictionary<uint, Core.Shopping.ItemQuality>();
@@ -576,6 +580,7 @@ internal sealed class ShoppingPlanner
             if (region.Length == 0 || book.Market(group.Key, region) is not { } market)
             {
                 noListings.Add(ItemSources.Name(group.Key));
+                missingIds.Add(group.Key);
                 wantFetch = true;
                 continue;
             }
@@ -606,9 +611,13 @@ internal sealed class ShoppingPlanner
         }
 
         // Prices load by themselves when the planner is open and they're missing or over an hour old.
-        if (wantFetch && region.Length > 0 && !plugin.Prices.IsFetching && time - lastAutoFetch > AutoFetchEvery && !plugin.Shopping.Running)
+        // Items never priced before don't wait for the five minutes (DalamudQA on PR 35: a new project said "No listings yet").
+        var known = autoFetchedMissing;
+        var newItems = missingIds.Any(id => !known.Contains(id));
+        if (wantFetch && region.Length > 0 && !plugin.Prices.IsFetching && (time - lastAutoFetch > AutoFetchEvery || newItems) && !plugin.Shopping.Running)
         {
             lastAutoFetch = time;
+            autoFetchedMissing = [.. known, .. missingIds];
             plugin.Prices.RefreshDataCentre(region);
         }
 
