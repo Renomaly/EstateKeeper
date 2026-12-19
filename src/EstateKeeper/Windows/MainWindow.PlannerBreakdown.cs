@@ -26,7 +26,8 @@ internal sealed partial class MainWindow
     {
         var run = plugin.Shopping;
         var style = ImGui.GetStyle();
-        var label = run.Running ? "Stop run" : "Review Shopping Run";
+        // With the beta off the review still shows the plan; only its Start waits for the beta (restructure, 2026-12-18).
+        var label = run.Running ? "Stop run" : Features.AutomaticShopping ? "Review Shopping Run" : "Review plan";
         var width = ImGui.CalcTextSize(label).X + (style.FramePadding.X * 2) + (8 * ImGuiHelpers.GlobalScale);
         ImGui.SetCursorScreenPos(new Vector2(right - width, y));
         if (run.Running)
@@ -43,7 +44,7 @@ internal sealed partial class MainWindow
         var buys = plan.Merchants.Stops.Count > 0 || plan.Exchanges.Stops.Count > 0 || plan.Market.Count > 0
             || (plugin.Configuration.ShoppingCollectFromRetainers && view.Collect.Count > 0);
         var automatic = Features.AutomaticShopping;
-        using (ImRaii.Disabled(!automatic || !buys || view.Planning))
+        using (ImRaii.Disabled(!buys || view.Planning))
         {
             if (Widgets.PrimaryButton($"{label}##header-review", new Vector2(width, 0)))
             {
@@ -55,8 +56,8 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip(!automatic ? "Automatic shopping (beta) is off. Turn it on in Settings > Decorate, or shop by hand with the stops below."
-                : view.Planning ? "Still working out the route."
+            Widgets.Tooltip(view.Planning ? "Still working out the route."
+                : !automatic && buys ? "Shows the plan: stops, pieces and the most it would spend. Starting it needs automatic shopping (beta) in Settings > Decorate; you can also shop by hand with the stops below."
                 : !buys ? "Nothing here can be bought by a run right now."
                 : "Shows what the run will buy and the most it may spend. Nothing is bought until you confirm there.");
         }
