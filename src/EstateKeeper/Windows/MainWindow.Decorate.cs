@@ -297,6 +297,14 @@ internal sealed partial class MainWindow
                     plugin.Store.Save();
                 }
 
+                // With no projects the rail was only the Unsorted wishlist, with no hint what a project is for (open live checks).
+                if (!data.DecorProjects.Any(p => !p.IsShoppingList))
+                {
+                    ImGui.PushTextWrapPos(0);
+                    ImGui.TextColored(Theme.Faint, "No projects yet. Make one for a room or a house, or import a Re:MakePlace layout, with the buttons below.");
+                    ImGui.PopTextWrapPos();
+                }
+
                 var unsorted = DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).ToList();
                 var unsortedProgress = DecorProjects.Progress(unsorted, plugin.Plans.HaveAlone, plugin.WishCost);
                 Widgets.Eyebrow("Not in a project");
