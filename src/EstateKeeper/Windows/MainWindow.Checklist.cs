@@ -414,6 +414,12 @@ internal sealed partial class MainWindow
         var extra = OptionalColumns.Where(c => columns.HasFlag(c.Column)).Append(LeftToPay).ToList();
         var font = ImGui.GetFontSize();
         var columnCount = 4 + (narrow ? 0 : 1) + extra.Count + 1;
+
+        // Status gives way before the item name does: the name keeps about 9 characters and Status shrinks, so the
+        // cheaper pill shortens to "N% off" instead of names being cut to a letter (DalamudQA on PR 58).
+        var fixedWidth = (font * (4.6f + 3.8f + 4f)) + ImGui.GetFrameHeight() + extra.Sum(e => e.Column == ChecklistColumn.Sources ? font * 6f : font * 5.6f)
+            + (ImGui.GetStyle().CellPadding.X * 2 * columnCount) + (ImGui.GetStyle().WindowPadding.X * 2);
+        var statusWidth = Math.Clamp(ImGui.GetContentRegionAvail().X - fixedWidth - (font * 9f), font * 7f, font * 12.5f);
         const ImGuiTableFlags Flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoSavedSettings;
         var segment = 0;
         bool Begin(bool headers)
@@ -429,7 +435,7 @@ internal sealed partial class MainWindow
             ImGui.TableSetupColumn("Missing", ImGuiTableColumnFlags.WidthFixed, font * 4f);
             if (!narrow)
             {
-                ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, font * 12.5f);
+                ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, statusWidth);
             }
 
             foreach (var (column, _, header) in extra)
@@ -630,7 +636,19 @@ internal sealed partial class MainWindow
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (10 * scale));
             // "Partly owned 1 to retrieve" when it fits; else the retrieve note alone, with the status on hover (DalamudQA on PR 43).
             var retrieveText = $"{a.ToRetrieve} to retrieve";
-            var both = a.ToRetrieve > 0 && ImGui.CalcTextSize($"{status} {retrieveText}").X + (6 * scale) <= ImGui.GetContentRegionAvail().X;
+            // The "N% cheaper" pill gets its room first: the status gives way to it, then the pill shortens to "N% off"
+            // (Renomaly, 2026-12-19: the pill was cut off after "Partly owned · 1 to retrieve").
+            var room = ImGui.GetContentRegionAvail().X;
+            var pillShort = false;
+            var pill = CheaperTagWidth(item, false);
+            var afterRetrieve = a.ToRetrieve > 0 ? ImGui.CalcTextSize(retrieveText).X : ImGui.CalcTextSize(status).X;
+            if (pill > 0 && afterRetrieve + pill > room)
+            {
+                pillShort = true;
+                pill = CheaperTagWidth(item, true);
+            }
+
+            var both = a.ToRetrieve > 0 && ImGui.CalcTextSize($"{status} {retrieveText}").X + (6 * scale) + pill <= room;
             if (a.ToRetrieve == 0 || both)
             {
                 ImGui.TextColored(statusColour, status);
@@ -659,7 +677,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            DrawCheaperTag(item);
+            DrawCheaperTag(item, pillShort);
         }
 
         foreach (var column in extra)

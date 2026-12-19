@@ -97,11 +97,17 @@ internal sealed partial class MainWindow
         && (drop.World is null || plugin.ShoppingListOf(item) is not { } list || plugin.Planner.ShopIn(list).Worlds is not { } worlds || worlds.Contains(drop.World));
 
     /// <summary>The tag's text: "22% cheaper", or "at your price" when only the target says so.</summary>
-    private static string CheaperTag(WishlistItem item) =>
-        item.PriceDrop is { PercentOff: > 0 and var off } ? $"{off}% cheaper" : "at your price";
+    private static string CheaperTag(WishlistItem item, bool shortText = false) =>
+        item.PriceDrop is { PercentOff: > 0 and var off } ? (shortText ? $"{off}% off" : $"{off}% cheaper") : (shortText ? "your price" : "at your price");
+
+    /// <summary>The room the pill takes after a status, gap included, or 0 when it doesn't show.</summary>
+    private float CheaperTagWidth(WishlistItem item, bool shortText) =>
+        IsCheaperNow(item) && item.PriceDrop is not null
+            ? ImGui.CalcTextSize(CheaperTag(item, shortText)).X + ((18 + 6) * ImGuiHelpers.GlobalScale)
+            : 0;
 
     /// <summary>The green "22% cheaper" pill after a status, with a hover that says where.</summary>
-    private void DrawCheaperTag(WishlistItem item)
+    private void DrawCheaperTag(WishlistItem item, bool shortText = false)
     {
         if (!IsCheaperNow(item) || item.PriceDrop is not { } drop)
         {
@@ -113,7 +119,7 @@ internal sealed partial class MainWindow
         // The status beside it sits on a frame-padded line; the pill's own padding is smaller, so it moves down by the
         // difference to centre on the status text, halfway between the row's lines (Renomaly, 2026-12-19).
         ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, ImGui.GetStyle().FramePadding.Y - (3 * ImGuiHelpers.GlobalScale)));
-        Widgets.Pill(CheaperTag(item), Theme.Good);
+        Widgets.Pill(CheaperTag(item, shortText), Theme.Good);
         if (ImGui.IsItemHovered())
         {
             var where = drop.World is { } w ? $" on {w}" : string.Empty;

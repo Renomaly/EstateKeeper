@@ -1,0 +1,43 @@
+{
+  "name": "exchange-category-menu",
+  "description": "A merchant with several Poetics exchanges (Hismena in Idyllshire) lists them by the special shop's own name; the run picks the exact one, not the first that starts the same, and exchanges.",
+  "currencies": {
+    "28": 2000
+  },
+  "merchants": [
+    {
+      "name": "Hismena",
+      "npcId": 1001303,
+      "shopId": 1769730,
+      "currency": 28,
+      "x": -40.0,
+      "y": 20.0,
+      "z": -10.0,
+      "menus": [
+        {
+          "entries": [
+            "Allagan Tomestones of Poetics (IL 240 Weapons)",
+            "Allagan Tomestones of Poetics (DoW, IL 240)",
+            "Allagan Tomestones of Poetics (DoM, IL 240)",
+            "Allagan Tomestones of Poetics (IL 270 Weapons)",
+            "Allagan Tomestones of Poetics (DoW, IL 270)",
+            "Allagan Tomestones of Poetics (DoM, IL 270)",
+            "Allagan Tomestones of Poetics (Special Arms)",
+            "Allagan Tomestones of Poetics (Other)",
+            "Nothing"
+          ],
+          "opens": "Allagan Tomestones of Poetics (Other)"
+        }
+      ],
+      "labels": [
+        "Allagan Tomestones of Poetics (Other)"
+      ],
+      "items": [
+        {
+          "itemId": 23000,
+          "price": 375
+        }
+      ]
+    }
+  ]
+}
