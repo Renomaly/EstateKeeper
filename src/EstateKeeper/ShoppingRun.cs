@@ -218,8 +218,8 @@ internal sealed partial class ShoppingRun
     /// </summary>
     public ItemSources.Vendor? NearestExchange(uint shopId)
     {
-        var vendors = plugin.Sources.CurrencyVendors(shopId).Select(v => v.Vendor).ToList();
-        return vendors.Where(v => Reach(v) is not null).MinBy(v => Reach(v)) ?? vendors.FirstOrDefault();
+        var vendors = plugin.Sources.CurrencyVendors(shopId).Select(v => (v.Vendor, Reach: Reach(v.Vendor))).ToList();
+        return vendors.Where(v => v.Reach is not null).MinBy(v => v.Reach).Vendor ?? vendors.FirstOrDefault().Vendor;
     }
 
     /// <summary>
@@ -367,7 +367,7 @@ internal sealed partial class ShoppingRun
                         // No stop for an exchange the balance can't pay for one piece at (owner, 2026-12-18).
                         if (game.CurrencyCount(offer.Currency) is var held && held < offer.Each)
                         {
-                            notBuyable.Add(new NotBuyable(name, part.Quantity, $"exchange for {offer.Each:N0} {offer.Short} each, you have {held:N0}", ShortOfCurrency: true));
+                            notBuyable.Add(new NotBuyable(name, part.Quantity, $"exchange for {offer.Each:N0} {offer.Short} each, you have {held:N0}", ShortOf: offer.Short));
                             break;
                         }
 
@@ -2998,7 +2998,11 @@ internal sealed partial class ShoppingRun
     /// <param name="Name">The item's name.</param>
     /// <param name="Quantity">How many are still needed.</param>
     /// <param name="How">How to get it instead, in plain words.</param>
-    internal sealed record NotBuyable(string Name, int Quantity, string How, bool ShortOfCurrency = false);
+    internal sealed record NotBuyable(string Name, int Quantity, string How, string? ShortOf = null)
+    {
+        /// <summary>Gets whether it's left out because the balance can't pay for one piece at its exchange.</summary>
+        public bool ShortOfCurrency => ShortOf is not null;
+    }
 
     /// <summary>
     /// A merchant and the shop of theirs that sells the items: a gil shop, or an exchange that takes
