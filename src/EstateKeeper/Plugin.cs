@@ -1234,16 +1234,18 @@ public sealed class Plugin : IDisposable
 
     private long frameMark;
 
-    // Dev and QA builds only (the calls compile away elsewhere): for the first minute after loading, names each part of
-    // a framework update that takes 10 ms or more, to find the ~150 ms update DalamudQA sees at every load (PR 55).
-    [System.Diagnostics.Conditional("DEV_BUILD")]
-    [System.Diagnostics.Conditional("QA_BUILD")]
-    private void FrameStart() => frameMark = System.Diagnostics.Stopwatch.GetTimestamp();
+    // Dev and QA builds only (empty elsewhere): for the first minute after loading, names each part of a framework update
+    // that takes 10 ms or more, to find the ~150 ms update DalamudQA sees at every load (PR 55).
+    private void FrameStart()
+    {
+#if DEV_BUILD || QA_BUILD
+        frameMark = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
+    }
 
-    [System.Diagnostics.Conditional("DEV_BUILD")]
-    [System.Diagnostics.Conditional("QA_BUILD")]
     private void FrameStep(string what)
     {
+#if DEV_BUILD || QA_BUILD
         var at = System.Diagnostics.Stopwatch.GetTimestamp();
         var ms = System.Diagnostics.Stopwatch.GetElapsedTime(frameMark, at).TotalMilliseconds;
         if (ms >= 10 && Environment.TickCount64 - loadedAtTicks < 60_000)
@@ -1252,6 +1254,11 @@ public sealed class Plugin : IDisposable
         }
 
         frameMark = at;
+#else
+        _ = what;
+        _ = frameMark;
+        _ = loadedAtTicks;
+#endif
     }
 
     // Saving can fail (a full disk, the file open in another program, no permission). Tell the player straight away,
