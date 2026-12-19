@@ -423,7 +423,7 @@ internal sealed partial class MainWindow
             ImGui.TableSetupColumn("Missing", ImGuiTableColumnFlags.WidthFixed, font * 4f);
             if (!narrow)
             {
-                ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, font * 10.5f);
+                ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, font * 12.5f);
             }
 
             foreach (var (column, _, header) in extra)
@@ -593,11 +593,26 @@ internal sealed partial class MainWindow
             ImGui.AlignTextToFramePadding();
             // A little room after the Missing figure.
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (10 * scale));
-            ImGui.TextColored(statusColour, status);
+            // "Partly owned 1 to retrieve" when it fits; else the retrieve note alone, with the status on hover (DalamudQA on PR 43).
+            var retrieveText = $"{a.ToRetrieve} to retrieve";
+            var both = a.ToRetrieve > 0 && ImGui.CalcTextSize($"{status} {retrieveText}").X + (6 * scale) <= ImGui.GetContentRegionAvail().X;
+            if (a.ToRetrieve == 0 || both)
+            {
+                ImGui.TextColored(statusColour, status);
+            }
+
             if (a.ToRetrieve > 0)
             {
-                ImGui.SameLine(0, 6 * scale);
-                ImGui.TextColored(Theme.Caution, $"{a.ToRetrieve} to retrieve");
+                if (both)
+                {
+                    ImGui.SameLine(0, 6 * scale);
+                }
+
+                ImGui.TextColored(Theme.Caution, retrieveText);
+                if (!both && ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip(status);
+                }
             }
             else if (DecorProjects.Surplus(item, owned) is > 0 and var spare)
             {

@@ -79,7 +79,7 @@ internal sealed partial class MainWindow
             Stat(items.ToString("N0", CultureInfo.InvariantCulture), items == 1 ? "item" : "items", false);
             Stat(places.Count.ToString("N0", CultureInfo.InvariantCulture), places.Count == 1 ? "place" : "places", false);
             ImGui.PushTextWrapPos();
-            ImGui.TextColored(Theme.Muted, "These already count as owned. Take them out before decorating, or before a shopping run so they aren't bought again.");
+            ImGui.TextColored(Theme.Muted, "These already count as owned, so a shopping run won't buy them again. Take them out before you decorate.");
             ImGui.PopTextWrapPos();
             ImGuiHelpers.ScaledDummy(2f);
 
@@ -180,6 +180,7 @@ internal sealed partial class MainWindow
         if (place.Pieces.Count > RetrievalRows)
         {
             var more = expanded ? "Show fewer" : $"+ {place.Pieces.Count - RetrievalRows:N0} more";
+            using var id = Dalamud.Interface.Utility.Raii.ImRaii.PushId($"more-{stock.Key}");
             if (Widgets.LinkText(more))
             {
                 if (!retrievalExpanded.Remove(stock.Key))

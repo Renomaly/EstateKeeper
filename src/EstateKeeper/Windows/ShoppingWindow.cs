@@ -694,10 +694,26 @@ internal sealed class ShoppingWindow : Window
             var bar = 5 * scale;
             var high = (pad.Y * 2) + line + (8 * scale) + bar;
             draw.AddRectFilled(at, at + new Vector2(wide, high), ImGui.GetColorU32(Theme.Surface2), 8 * scale);
-            draw.AddText(at + pad, ImGui.GetColorU32(Theme.Text), title);
             var before = $"{haveBefore:N0} owned before · ";
             var now = $"{haveAfter:N0} of {needed:N0}";
             const string Tail = " now";
+
+            // A long list name gives way to the figures: shortened with "…", and in a narrow window the
+            // "owned before" part goes, so the two never run into each other (DalamudQA on PR 43).
+            var room = wide - (pad.X * 2) - ImGui.CalcTextSize(before + now + Tail).X - (12 * scale);
+            if (room < ImGui.CalcTextSize(title).X && room < 90 * scale)
+            {
+                before = string.Empty;
+                room = wide - (pad.X * 2) - ImGui.CalcTextSize(now + Tail).X - (12 * scale);
+            }
+
+            var shown = title;
+            while (shown.Length > 1 && ImGui.CalcTextSize(shown).X > room)
+            {
+                shown = shown[..^2].TrimEnd() + "…";
+            }
+
+            draw.AddText(at + pad, ImGui.GetColorU32(Theme.Text), shown);
             var x = at.X + wide - pad.X - ImGui.CalcTextSize(before + now + Tail).X - (0.7f * scale);
             draw.AddText(new Vector2(x, at.Y + pad.Y), ImGui.GetColorU32(Theme.Muted), before);
             x += ImGui.CalcTextSize(before).X;
