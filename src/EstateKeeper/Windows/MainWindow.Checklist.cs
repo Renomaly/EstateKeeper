@@ -572,7 +572,7 @@ internal sealed partial class MainWindow
         if (draggingItem == item.Id)
         {
             var mouse = ImGui.GetMousePos();
-            var label = $"⠿ {item.Name}";
+            var label = $"Move {item.Name}";
             var pad = new Vector2(10, 4) * scale;
             var size = ImGui.CalcTextSize(label) + (pad * 2);
             var at = mouse + (new Vector2(12, 8) * scale);
@@ -582,7 +582,8 @@ internal sealed partial class MainWindow
             fg.AddText(at + pad, ImGui.GetColorU32(Theme.Text), label);
         }
 
-        if (ImGui.IsItemHovered() && draggingItem is null)
+        var overCount = countHovered is { } over && over.Item == item.Id && ImGui.GetFrameCount() - over.Frame <= 1;
+        if (ImGui.IsItemHovered() && draggingItem is null && !overCount)
         {
             Widgets.Tooltip(isOpen ? "Click to close the details." : "Click for where your pieces are and how to get the rest. Drag onto a project to move it.");
         }
@@ -828,9 +829,15 @@ internal sealed partial class MainWindow
     {
         var x = ImGui.GetCursorScreenPos().X;
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(item.Acquired > 0 ? Theme.Text : Theme.Muted, "Owned but not seen");
+        // A floor, not an addition: the count is the larger of this and what was seen (DalamudQA on PR 55).
+        ImGui.TextColored(item.Acquired > 0 ? Theme.Text : Theme.Muted, "You own at least");
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("If you have more than EstateKeeper has seen, type how many you own in total.");
+        }
+
         ImGui.SameLine();
-        if (DrawEditableCount(item, 1, item.Acquired, 0, x + width, item.Acquired > 0 ? Theme.Text : Theme.Faint, "Click to type how many you have that EstateKeeper hasn't seen") is { } acquired)
+        if (DrawEditableCount(item, 1, item.Acquired, 0, x + width, item.Acquired > 0 ? Theme.Text : Theme.Faint, "Click to type how many you own in total, if more than EstateKeeper has seen") is { } acquired)
         {
             item.Acquired = acquired;
             plugin.Store.Save();
@@ -936,7 +943,7 @@ internal sealed partial class MainWindow
         }
 
         // Move opens one plain list (mock-up F, Renomaly 2026-12-19). How many you want is edited in the row itself.
-        if (ImGui.Button($"Move to ▾##detail-move-{item.Id}"))
+        if (ImGui.Button($"Move to ›##detail-move-{item.Id}"))
         {
             moveFilter = string.Empty;
             ImGui.OpenPopup($"##detail-move-popup-{item.Id}");
