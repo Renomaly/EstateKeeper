@@ -43,6 +43,9 @@ public sealed class ExchangeRunTests
         Assert.Equal(0, t.Run.SpentThisRun);
         Assert.Equal(0, t.Run.LastRecord!.Spent);
         Assert.All(t.Run.LastRecord.Lines, l => Assert.Equal("Poetics", l.Currency));
+
+        // The chat line says what it cost in Poetics, not "for 0 gil" (PR 37 QA).
+        Assert.Contains(t.Sim.Chat, c => c.StartsWith("Shopping run finished: bought all 4 pieces for 1,750 Poetics.", StringComparison.Ordinal));
     }
 
     [Fact]

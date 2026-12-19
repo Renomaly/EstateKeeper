@@ -947,10 +947,13 @@ internal sealed partial class ShoppingRun
         var spent = results.Where(r => r.Currency is null).Sum(r => r.Spent);
         var missed = LastRecord?.Unresolved().Count ?? results.Count(r => r.Bought < r.Wanted);
         Plugin.Log.Information($"{Tag} report: bought {bought} of {wanted} for {spent:N0} gil, {missed} lines short");
+        // What it cost: gil, the currencies, or both (PR 37 QA: an exchange-only run said "for 0 gil").
+        var currencies = results.Where(r => r.Currency is not null && r.Spent > 0).GroupBy(r => r.Currency!).Select(g => $"{g.Sum(r => r.Spent):N0} {g.Key}").ToList();
+        var cost = currencies.Count == 0 ? $"{spent:N0} gil" : spent == 0 ? string.Join(" and ", currencies) : $"{spent:N0} gil and {string.Join(" and ", currencies)}";
         if (wanted > 0 || Collected.Count == 0)
         game.Print(missed == 0
-            ? $"Shopping run finished: bought {(bought == 1 ? "the 1 piece" : $"all {bought} pieces")} for {spent:N0} gil."
-            : $"Shopping run finished: bought {bought} of {wanted} pieces for {spent:N0} gil. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
+            ? $"Shopping run finished: bought {(bought == 1 ? "the 1 piece" : $"all {bought} pieces")} for {cost}."
+            : $"Shopping run finished: bought {bought} of {wanted} pieces for {cost}. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
         if (HandedToRetainers > 0)
         {
             game.Print($"{HandedToRetainers} of those pieces {(HandedToRetainers == 1 ? "is" : "are")} with your retainers.", "EstateKeeper");
