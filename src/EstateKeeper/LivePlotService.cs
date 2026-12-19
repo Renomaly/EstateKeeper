@@ -103,7 +103,10 @@ internal sealed class LivePlotService : IDisposable
     // the local copy straight away (Renomaly, 2026-12-16: a viewed plot didn't update). Nothing is uploaded.
     private void OnPlacardRead(SeenPlacard seen, System.Numerics.Vector2 _)
     {
-        if (PaissaFeed.ApplyPlacard(plugin.Store.Data.LiveWorlds, seen.World, seen.Info, seen.SeenAt) is { } plot)
+        // A placard with a count means entries are open, even when PaissaDB still has the plot's phase from before.
+        var state = plugin.Store.Clock.StateAt(seen.SeenAt);
+        DateTimeOffset? closes = state.Phase == LotteryPhase.Entry ? state.Cycle.ResultsStartAt : null;
+        if (PaissaFeed.ApplyPlacard(plugin.Store.Data.LiveWorlds, seen.World, seen.Info, seen.SeenAt, closes) is { } plot)
         {
             pending.Add(plot);
             Plugin.Log.Debug($"Placard count applied: {plot.Label} on {plot.World}, {plot.Entries} entries.");
