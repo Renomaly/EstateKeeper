@@ -167,6 +167,9 @@ internal sealed class ProjectPlans
     /// <summary>Gets how many pieces are still to get.</summary>
     public int Left(WishlistItem item) => Line(item).Availability.Missing;
 
+    /// <summary>Gets how many pieces are still to get for the item's list standing alone.</summary>
+    public int LeftAlone(WishlistItem item) => LineAlone(item).Availability.Missing;
+
     /// <summary>Gets the gil the item still costs: the plan's merchant and market lines.</summary>
     public long Cost(WishlistItem item) => Line(item).Cost;
 

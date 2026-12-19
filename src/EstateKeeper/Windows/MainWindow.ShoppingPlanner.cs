@@ -83,7 +83,7 @@ internal sealed partial class MainWindow
     {
         var prices = plugin.Prices;
         var text = prices.IsFetching ? "Fetching prices"
-            : view.PricesFrom is { } from ? $"Prices updated {Ago(DateTimeOffset.UtcNow - from)}"
+            : view.PricesFrom is { } from ? $"Prices updated {(DateTimeOffset.UtcNow - from < TimeSpan.FromMinutes(1) ? "just now" : Ago(DateTimeOffset.UtcNow - from))}"
             : view.Region.Length > 0 ? "Prices from Universalis" : "Log in to fetch prices";
         return prices.Live.Connected ? text + " · live" : text;
     }

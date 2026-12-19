@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Text.SeStringHandling.Payloads;
@@ -426,8 +427,22 @@ internal sealed partial class MainWindow
 
         var draw = ImGui.GetWindowDrawList();
         var rounding = 7 * scale;
-        draw.AddRectFilled(min, max, ImGui.GetColorU32(selected ? Theme.Surface3 : hovered ? Theme.Surface2 : Theme.WithAlpha(Theme.Surface2, 0.55f)), rounding);
-        draw.AddRect(min, max, ImGui.GetColorU32(selected ? Theme.Accent : Theme.Border), rounding, ImDrawFlags.None, (selected ? 1.5f : 1f) * scale);
+
+        // A furnishing dragged from the list drops here (mock-up F, Renomaly 2026-12-19).
+        var dropping = false;
+        if (draggingItem is { } dragged && plugin.Store.Data.Wishlist.FirstOrDefault(w => w.Id == dragged) is { } item
+            && (item.ProjectId ?? UnsortedProject) != id && ImGui.IsMouseHoveringRect(min, max))
+        {
+            dropping = true;
+            if (ImGui.IsMouseReleased(ImGuiMouseButton.Left))
+            {
+                MoveItem(item, id == UnsortedProject ? null : id);
+                draggingItem = null;
+            }
+        }
+
+        draw.AddRectFilled(min, max, ImGui.GetColorU32(dropping ? Theme.WithAlpha(Theme.Accent, 0.18f) : selected ? Theme.Surface3 : hovered ? Theme.Surface2 : Theme.WithAlpha(Theme.Surface2, 0.55f)), rounding);
+        draw.AddRect(min, max, ImGui.GetColorU32(selected || dropping ? Theme.Accent : Theme.Border), rounding, ImDrawFlags.None, (selected || dropping ? 1.5f : 1f) * scale);
         if (selected)
         {
             draw.AddRectFilled(min + new Vector2(0, pad.Y), new Vector2(min.X + (3 * scale), max.Y - pad.Y), ImGui.GetColorU32(Theme.Accent), 2 * scale);
@@ -1201,14 +1216,271 @@ internal sealed partial class MainWindow
         }
     }
 
+    // Counts being typed in an item's menu, by item and field, with the frame the field was last drawn.
+    private readonly Dictionary<(Guid Item, int Field), (int Value, int Frame)> typingCount = [];
+
+    /// <summary>
+    /// A count field that saves when the player presses Enter or leaves it, not on every key: saving each digit
+    /// re-sorted the list under the open menu, so rows bounced while typing (Renomaly, 2026-12-19). Returns the new
+    /// count once, or null. Field 0 is how many you want, 1 how many you have.
+    /// </summary>
+    private int? DrawCountField(string id, Guid item, int field, int current, int min, float width = 120)
+    {
+        var key = (item, field);
+        var value = typingCount.TryGetValue(key, out var typed) ? typed.Value : current;
+        ImGui.SetNextItemWidth(width * ImGuiHelpers.GlobalScale);
+        ImGui.InputInt(id, ref value, 0, 0);
+        if (ImGui.IsItemActive())
+        {
+            typingCount[key] = (value, ImGui.GetFrameCount());
+            return null;
+        }
+
+        typingCount.Remove(key);
+        var cancelled = ImGui.IsKeyPressed(ImGuiKey.Escape);
+        return !cancelled && ImGui.IsItemDeactivatedAfterEdit() && value >= min && value != current ? value : null;
+    }
+
+    // The count being edited in place (mock-up F, Renomaly 2026-12-19): item, field, and the frame the click came in.
+    private (Guid Item, int Field, int Since)? editingCount;
+
+    // The item whose count the mouse is over, and when: its row keeps its own tooltip quiet (DalamudQA on PR 55).
+    private (Guid Item, int Frame)? countHovered;
+
+    // The furnishing being dragged from the list toward a project in the rail.
+    private Guid? draggingItem;
+
+    // The item whose ••• menu shows its Move list, and the Move list's filter.
+    private Guid? moveOpenFor;
+    private string moveFilter = string.Empty;
+
+    // The last move, for the Undo line above the list: the item, where it came from, and until when.
+    private (Guid Item, Guid? FromProject, Guid? FromGoal, string To, DateTimeOffset Until)? lastMove;
+
+    /// <summary>
+    /// A count shown as text that turns into a field when clicked: a dashed underline on hover, Enter or clicking away
+    /// saves, Esc cancels. Right-aligned to <paramref name="right"/> on the current line. Returns the new count once.
+    /// Fields: 1 how many you have, 2 how many you want.
+    /// </summary>
+    private int? DrawEditableCount(WishlistItem item, int field, int current, int min, float right, Vector4 colour, string hint)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var frame = ImGui.GetFrameCount();
+        var y = ImGui.GetCursorScreenPos().Y;
+        if (editingCount is { } editing && editing.Item == item.Id && editing.Field == field)
+        {
+            const float width = 64f;
+            ImGui.SetCursorScreenPos(new Vector2(right - (width * scale), y));
+            if (frame - editing.Since <= 1)
+            {
+                ImGui.SetKeyboardFocusHere();
+            }
+
+            var result = DrawCountField($"##count-{field}-{item.Id}", item.Id, field, current, min, width);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Enter to save · Esc to cancel");
+            }
+
+            if (!ImGui.IsItemActive() && frame - editing.Since > 2)
+            {
+                editingCount = null;
+            }
+
+            return result;
+        }
+
+        var text = current.ToString("N0", CultureInfo.InvariantCulture);
+        var size = ImGui.CalcTextSize(text);
+        var at = new Vector2(right - size.X, y);
+        ImGui.SetCursorScreenPos(at);
+        if (ImGui.InvisibleButton($"##count-edit-{field}-{item.Id}", new Vector2(Math.Max(size.X, 1), ImGui.GetFrameHeight())))
+        {
+            editingCount = (item.Id, field, frame);
+        }
+
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
+        {
+            countHovered = (item.Id, frame);
+        }
+
+        var top = at.Y + ((ImGui.GetFrameHeight() - size.Y) / 2);
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddText(new Vector2(at.X, top), ImGui.GetColorU32(hovered ? Theme.Text : colour), text);
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.TextInput);
+            Widgets.Tooltip(hint);
+            var underline = top + size.Y + (1 * scale);
+            var dash = 3 * scale;
+            for (var x = at.X; x < at.X + size.X; x += dash * 2)
+            {
+                draw.AddLine(new Vector2(x, underline), new Vector2(Math.Min(x + dash, at.X + size.X), underline), ImGui.GetColorU32(Theme.Accent), 1 * scale);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Where an item can move, as one plain list (mock-up F, Renomaly 2026-12-19): a filter when there are many, then
+    /// each Decorate project with what it's missing, then the unsorted wishlist. Returns true when the item moved.
+    /// </summary>
+    private bool DrawMoveList(WishlistItem item)
+    {
+        var data = plugin.Store.Data;
+        var scale = ImGuiHelpers.GlobalScale;
+        var targets = data.DecorProjects.Where(p => p.Id != item.ProjectId && !p.IsShoppingList).ToList();
+        if (targets.Count > 6)
+        {
+            ImGui.SetNextItemWidth(230 * scale);
+            ImGui.InputTextWithHint("##move-filter", "Filter projects…", ref moveFilter, 60);
+        }
+
+        Widgets.Eyebrow($"Move {item.Name} to");
+        var filter = moveFilter.Trim();
+        foreach (var project in targets.Where(p => filter.Length == 0 || p.Name.Contains(filter, StringComparison.OrdinalIgnoreCase)))
+        {
+            var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects).ToList();
+            var missing = items.Sum(plugin.Plans.LeftAlone);
+            var note = missing > 0 ? $" · {missing:N0} missing" : items.Count > 0 ? " · done" : " · empty";
+            if (ImGui.Selectable($"{project.Name}##move-{project.Id}"))
+            {
+                MoveItem(item, project.Id);
+                return true;
+            }
+
+            ImGui.SameLine(0, 0);
+            ImGui.TextColored(Theme.Faint, note);
+        }
+
+        if (item.ProjectId is not null && (filter.Length == 0 || "Unsorted wishlist".Contains(filter, StringComparison.OrdinalIgnoreCase)) && ImGui.Selectable("Unsorted wishlist##move-unsorted"))
+        {
+            MoveItem(item, null);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Moves an item to a project, or to the unsorted wishlist with null, and offers Undo for 5 s.</summary>
+    private void MoveItem(WishlistItem item, Guid? project)
+    {
+        var data = plugin.Store.Data;
+        var target = project is { } id ? data.DecorProjects.FirstOrDefault(p => p.Id == id) : null;
+        lastMove = (item.Id, item.ProjectId, item.GoalId, target?.Name ?? "Unsorted wishlist", DateTimeOffset.UtcNow.AddSeconds(5));
+        item.ProjectId = project;
+        if (target is not null)
+        {
+            item.GoalId = target.GoalId;
+        }
+
+        moveFilter = string.Empty;
+        plugin.Store.Save();
+        plugin.Planner.Invalidate();
+    }
+
+    /// <summary>
+    /// "Moved X to Y. Undo" for 5 s after a move, floating at the bottom of the window so the list doesn't shift when it
+    /// comes and goes (DalamudQA on PR 55: a row moved under the pointer mid-drag).
+    /// </summary>
+    private void DrawMoveUndo()
+    {
+        if (lastMove is not { } move)
+        {
+            return;
+        }
+
+        if (DateTimeOffset.UtcNow > move.Until || plugin.Store.Data.Wishlist.FirstOrDefault(w => w.Id == move.Item) is not { } item)
+        {
+            lastMove = null;
+            return;
+        }
+
+        // A child drawn over the bottom of the visible list, not a window of its own: a separate window opened behind
+        // the main window after a drag (DalamudQA recheck on PR 55). The cursor goes back, so the list keeps its place.
+        var scale = ImGuiHelpers.GlobalScale;
+        var text = $"Moved {item.Name} to {move.To}.";
+        var pad = new Vector2(10, 6) * scale;
+        var size = new Vector2(ImGui.CalcTextSize(text + " Undo").X + ImGui.GetStyle().ItemSpacing.X + (pad.X * 2), ImGui.GetFrameHeight() + (pad.Y * 2));
+        var back = ImGui.GetCursorPos();
+        var top = ImGui.GetScrollY() + ImGui.GetWindowHeight() - size.Y - (12 * scale);
+        // A long list gets the toast over its visible bottom; a short one gets it in line after the list, taking its own
+        // room, so what follows (the Materials fold) isn't drawn under it (DalamudQA recheck on PR 55).
+        var overlay = top < back.Y;
+        ImGui.SetCursorPos(new Vector2(12 * scale, overlay ? top : back.Y));
+        using (ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface3))
+        using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 6 * scale))
+        using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, pad))
+        using (var toast = ImRaii.Child("##decor-move-undo", size, true, ImGuiWindowFlags.NoScrollbar))
+        {
+            if (toast)
+            {
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Text, text);
+                ImGui.SameLine();
+                if (Widgets.LinkText("Undo"))
+                {
+                    item.ProjectId = move.FromProject;
+                    item.GoalId = move.FromGoal;
+                    lastMove = null;
+                    plugin.Store.Save();
+                    plugin.Planner.Invalidate();
+                }
+            }
+        }
+
+        if (overlay)
+        {
+            ImGui.SetCursorPos(back);
+        }
+    }
+
+    /// <summary>
+    /// Keeps a count typed into a menu that closed before the field was left (a click outside it): the field isn't
+    /// drawn again, so it never reports the edit itself.
+    /// </summary>
+    private void SaveTypedCounts()
+    {
+        if (typingCount.Count == 0)
+        {
+            return;
+        }
+
+        var frame = ImGui.GetFrameCount();
+        foreach (var (key, typed) in typingCount.Where(p => frame - p.Value.Frame > 1).ToList())
+        {
+            typingCount.Remove(key);
+            if (plugin.Store.Data.Wishlist.FirstOrDefault(w => w.Id == key.Item) is not { } item)
+            {
+                continue;
+            }
+
+            if (key.Field is 0 or 2 && typed.Value >= 1 && typed.Value != item.Quantity)
+            {
+                item.Quantity = typed.Value;
+            }
+            else if (key.Field == 1 && typed.Value >= 0 && typed.Value != item.Acquired)
+            {
+                item.Acquired = typed.Value;
+            }
+            else
+            {
+                continue;
+            }
+
+            plugin.Store.Save();
+            plugin.Planner.Invalidate();
+        }
+    }
+
     /// <summary>Draws a project item's menu. Returns true when the player removed it.</summary>
     private bool DrawItemMenu(WishlistItem item)
     {
         var data = plugin.Store.Data;
         ImGui.TextColored(Theme.Muted, "How many you want");
-        var quantity = item.Quantity;
-        ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputInt("##want", ref quantity) && quantity >= 1)
+        if (DrawCountField("##want", item.Id, 0, item.Quantity, 1) is { } quantity)
         {
             item.Quantity = quantity;
             plugin.Store.Save();
@@ -1216,9 +1488,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Muted, "How many you have (if EstateKeeper hasn't seen them)");
-        var acquired = item.Acquired;
-        ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputInt("##have", ref acquired) && acquired >= 0)
+        if (DrawCountField("##have", item.Id, 1, item.Acquired, 0) is { } acquired)
         {
             item.Acquired = acquired;
             plugin.Store.Save();
@@ -1242,27 +1512,18 @@ internal sealed partial class MainWindow
             ImGui.Separator();
         }
 
-        using (var move = ImRaii.Menu("Move to project"))
+        // One level: the list opens in place instead of a submenu (mock-up F, Renomaly 2026-12-19).
+        var showMove = moveOpenFor == item.Id;
+        // Plain text: the game font has no ▾ (DalamudQA on PR 55).
+        if (ImGui.Selectable(showMove ? "Move to (hide list)" : "Move to ›", false, ImGuiSelectableFlags.DontClosePopups))
         {
-            if (move)
-            {
-                foreach (var project in data.DecorProjects.Where(p => p.Id != item.ProjectId && !p.IsShoppingList))
-                {
-                    if (ImGui.MenuItem($"{project.Name}##move-{project.Id}"))
-                    {
-                        item.ProjectId = project.Id;
-                        item.GoalId = project.GoalId;
+            moveOpenFor = showMove ? null : item.Id;
+        }
 
-                        plugin.Store.Save();
-                    }
-                }
-
-                if (item.ProjectId is not null && ImGui.MenuItem("Unsorted wishlist"))
-                {
-                    item.ProjectId = null;
-                    plugin.Store.Save();
-                }
-            }
+        if (moveOpenFor == item.Id && DrawMoveList(item))
+        {
+            moveOpenFor = null;
+            ImGui.CloseCurrentPopup();
         }
 
         ImGui.Separator();
