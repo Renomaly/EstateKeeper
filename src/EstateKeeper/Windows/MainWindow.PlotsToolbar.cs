@@ -112,9 +112,9 @@ internal sealed partial class MainWindow
         var results = lottery.PhaseAt(now) == LotteryPhase.Results;
         var cycles = new (PlotCycle Cycle, string Label, string Short, string Tip)[]
         {
-            (PlotCycle.This, "This cycle", "This cycle", results ? "The plots being drawn now." : "Plots taking entries now, and plots expected to that nobody has scanned yet."),
+            (PlotCycle.This, "This cycle", "This cycle", results ? "The plots being drawn now." : "Plots taking entries now, plots expected to that nobody has scanned yet, and unconfirmed plots that may still be open."),
             (PlotCycle.Next, "Next cycle", "Next", results ? "Plots that join the lottery when entries reopen." : "Plots you can only enter when entries reopen."),
-            (PlotCycle.All, "All", "All", "Every listed plot, including unconfirmed plots."),
+            (PlotCycle.All, "All", "All", "Every listed plot, including ones not open to buy."),
         };
         var counts = cycles.Select(c =>
         {
@@ -599,15 +599,16 @@ internal sealed partial class MainWindow
 
         ImGui.TextColored(Theme.Faint, "0 = any price. Applies as you type.");
 
-        // Plots last seen in an earlier lottery may have been won; they always show under All.
-        var unconfirmed = filter.IncludeUnconfirmed;
-        if (ImGui.Checkbox("Include unconfirmed plots##plot-unconfirmed", ref unconfirmed))
+        // Plots last seen in an earlier lottery may have been won, but may be taking entries, so they show unless hidden.
+        // They always show under All.
+        var hide = filter.HideUnconfirmed;
+        if (ImGui.Checkbox("Hide unconfirmed plots##plot-unconfirmed", ref hide))
         {
-            filter.IncludeUnconfirmed = unconfirmed;
+            filter.HideUnconfirmed = hide;
             changed = true;
         }
 
-        ImGui.TextColored(Theme.Faint, "Unconfirmed plots also show in This and Next cycle.");
+        ImGui.TextColored(Theme.Faint, "Unconfirmed plots still show under All.");
         return changed;
     }
 
@@ -805,7 +806,7 @@ internal sealed partial class MainWindow
             return null;
         }
 
-        var cycleOnly = new PlotFilter { Cycle = filter.Cycle, IncludeUnconfirmed = filter.IncludeUnconfirmed };
+        var cycleOnly = new PlotFilter { Cycle = filter.Cycle, HideUnconfirmed = filter.HideUnconfirmed };
         var total = data?.Plots.Count(p => cycleOnly.MatchesBrowse(p, plugin.Store.Clock, now)) ?? 0;
         return $"{shownCount} of {total}";
     }

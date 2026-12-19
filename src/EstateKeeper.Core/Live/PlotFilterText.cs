@@ -132,9 +132,9 @@ public static class PlotFilterText
             chips.Add(new FilterChip(FilterChipKind.MaxPrice, "Max price", Gil.Short(filter.MaxPrice)));
         }
 
-        if (filter.IncludeUnconfirmed)
+        if (filter.HideUnconfirmed)
         {
-            chips.Add(new FilterChip(FilterChipKind.Unconfirmed, string.Empty, "Incl. unconfirmed"));
+            chips.Add(new FilterChip(FilterChipKind.Unconfirmed, string.Empty, "No unconfirmed"));
         }
 
         return chips;
@@ -159,7 +159,7 @@ public static class PlotFilterText
                 filter.MaxPrice = 0;
                 break;
             case FilterChipKind.Unconfirmed:
-                filter.IncludeUnconfirmed = false;
+                filter.HideUnconfirmed = false;
                 break;
         }
     }
