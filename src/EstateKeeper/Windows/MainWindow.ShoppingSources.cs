@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Shopping;
 
 namespace EstateKeeper.Windows;
 
@@ -37,10 +38,15 @@ internal sealed partial class MainWindow
             var subtitle = missing == 0 ? "nothing missing"
                 : progress.GilLeft > 0 ? $"{missing.ToString("N0", CultureInfo.InvariantCulture)} missing · about {ShortGil(progress.GilLeft)} gil"
                 : $"{missing.ToString("N0", CultureInfo.InvariantCulture)} missing";
-            var (clicked, _) = DrawRailRow($"decor-{source.Id}", project?.Name ?? "Unsorted wishlist", subtitle, shoppingOpen == source, null);
-            if (clicked)
+            var ticked = TickedSources().Contains(source);
+            var (clicked, _, toggled) = DrawRailRow($"decor-{source.Id}", project?.Name ?? "Unsorted wishlist", subtitle, ticked, null, ticked);
+            if (toggled)
             {
-                SelectShoppingSource(source);
+                ToggleShoppingTick(source);
+            }
+            else if (clicked)
+            {
+                SelectShoppingAlone(source);
             }
         }
     }
@@ -329,8 +335,10 @@ internal sealed partial class MainWindow
 
     // "8,600 · Faerie", "36,800 · Mist merchant", or why it isn't in the run.
     // The price per piece the plan pays, so it agrees with Cost to finish (DalamudQA on PR 35: "241 · Diabolos" beside 528).
-    private (string Text, Vector4 Colour) CheapestText(WishlistItem item, AcquisitionLine line, ShoppingPlanner.View view)
+    private (string Text, Vector4 Colour) CheapestText(WishlistItem item, AcquisitionLine line, ShoppingPlanner.View view, ItemQuality? quality = null)
     {
+        // A list line's quality picks the listings shown: an HQ only line never shows an NQ price (DalamudQA recheck on PR 39).
+        quality ??= plugin.ShoppingQuality(item);
         // Every listing is too old for the planner to use: say so, as list rows do (DalamudQA recheck 2 of PR 35).
         if (OnlyOldListing(DecorProjectOf(item), item, line) is { } old)
         {
@@ -346,11 +354,15 @@ internal sealed partial class MainWindow
             return ($"{bought.Cost!.Value / bought.Quantity:N0} · {where}{home}", Theme.Text);
         }
 
-        if (view.Region.Length > 0 && plugin.Prices.Book.Market(item.ItemId, view.Region) is { Listings.Count: > 0 } market
-            && market.Listings.MinBy(l => l.Unit) is { } cheapest)
+        if (view.Region.Length > 0 && plugin.Prices.Book.Market(item.ItemId, view.Region) is { Listings.Count: > 0 } market)
         {
-            var home = cheapest.World.Equals(view.Home, StringComparison.OrdinalIgnoreCase) ? " (home)" : string.Empty;
-            return ($"{MarketRun.WithTax(cheapest.Unit):N0} · {cheapest.World}{home}", Theme.Text);
+            if (market.Listings.Where(l => quality is not { } q || ItemQualities.Accepts(q, l.Hq)).MinBy(l => l.Unit) is { } cheapest)
+            {
+                var home = cheapest.World.Equals(view.Home, StringComparison.OrdinalIgnoreCase) ? " (home)" : string.Empty;
+                return ($"{MarketRun.WithTax(cheapest.Unit):N0} · {cheapest.World}{home}", Theme.Text);
+            }
+
+            return ($"No {(quality == ItemQuality.HqOnly ? "HQ" : "NQ")} listings yet", Theme.Caution);
         }
 
         return line.Lines.FirstOrDefault(l => l.Kind is SourceKind.Craft or SourceKind.SpecialCurrency or SourceKind.Manual) switch

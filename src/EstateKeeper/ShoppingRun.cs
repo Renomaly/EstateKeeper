@@ -750,7 +750,7 @@ internal sealed partial class ShoppingRun
         tried.Clear();
         foreach (var need in market.SelectMany(m => m.Items))
         {
-            Tried(need.ItemId).Add(need.World);
+            Tried(need.Key).Add(need.World);
         }
         capPercent = cap;
 
@@ -771,7 +771,7 @@ internal sealed partial class ShoppingRun
         {
             market = [.. market.Select(m => m with
             {
-                Items = [.. m.Items.Select(i => firstPrices.TryGetValue(i.ItemId, out var was) && was > 0
+                Items = [.. m.Items.Select(i => firstPrices.TryGetValue(i.Key, out var was) && was > 0
                     ? i with { Planned = was, Ceiling = runPrefs.FallbackCeilingFor(was) ?? 0 }
                     : i)],
             })];
@@ -803,7 +803,7 @@ internal sealed partial class ShoppingRun
 
         foreach (var need in planned.Market.SelectMany(m => m.Items))
         {
-            itemIds[need.Name] = need.ItemId;
+            itemIds[need.Name] = need.Key;
         }
 
         // Pieces the player declined in the review are in the report from the start, with why.
@@ -2720,8 +2720,8 @@ internal sealed partial class ShoppingRun
     private string? TryNextWorld(MarketNeed need, int left, out bool asked)
     {
         asked = false;
-        var worlds = Tried(need.ItemId);
-        if (!alternatives.TryGetValue(need.ItemId, out var options))
+        var worlds = Tried(need.Key);
+        if (!alternatives.TryGetValue(need.Key, out var options))
         {
             return null;
         }
@@ -2758,7 +2758,7 @@ internal sealed partial class ShoppingRun
     /// <summary>Where an item's outstanding pieces would go next, without changing anything.</summary>
     private ReplanChoice NextWorld(MarketNeed need, int left)
     {
-        if (!alternatives.TryGetValue(need.ItemId, out var options))
+        if (!alternatives.TryGetValue(need.Key, out var options))
         {
             return new ReplanChoice(ReplanKind.None, string.Empty, 0, 0, null);
         }
@@ -2768,7 +2768,7 @@ internal sealed partial class ShoppingRun
         var (worldMustSave, transferMustSave) = runPrefs.DetourMustSave;
         return Replanner.Decide(
             [.. options.Select(o => (o.World, o.Price))],
-            Tried(need.ItemId),
+            Tried(need.Key),
             left,
             room,
             CurrentWorld(),
@@ -2797,6 +2797,7 @@ internal sealed partial class ShoppingRun
             Planned = first,
             Ceiling = runPrefs.FallbackCeilingFor(first) ?? 0,
             Quality = replan.Need.Quality,
+            Key = replan.Need.Key,
         };
         var later = market.FindIndex(Math.Min(replan.From, market.Count), m => m.World.Equals(replan.Choice.World, StringComparison.OrdinalIgnoreCase));
         if (later >= 0)
@@ -2941,7 +2942,7 @@ internal sealed partial class ShoppingRun
         var elsewhere = NextWorld(need, left);
         var reach = Replanner.Reach(runPrefs.FallbackCeilingFor(need.FirstPlanned), elsewhere, left, runPrefs.DetourMustSave.World, runPrefs.DetourMustSave.Transfer);
         var decision = MarketDecision.Decide(options, left, need.Price, capPercent, SpentSoFar(spentOfItem), spendLimit, game.Gil, keepGil, maxExcess, need.Ceiling, reach);
-        if (decision.Fallback && fallbackNoted.Add(need.ItemId))
+        if (decision.Fallback && fallbackNoted.Add(need.Key))
         {
             Note($"{need.Name}: the planned listing was gone. Buying from another seller on {stop.World} at {MarketRun.WithTax(options[decision.Index].Unit):N0} each instead of {MarketRun.WithTax(need.FirstPlanned):N0}.");
         }
@@ -2969,7 +2970,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (Authorise(need.ItemId, need.Name, stop.World, true, options[pick].Quantity, price) is { } refusedBuy)
+        if (Authorise(need.ItemId, need.Name, stop.World, true, options[pick].Quantity, price, hq: need.SplitHq) is { } refusedBuy)
         {
             Stop($"stopped before {need.Name}: {refusedBuy}.");
             return;

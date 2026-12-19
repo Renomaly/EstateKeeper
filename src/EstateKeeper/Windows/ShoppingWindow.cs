@@ -1332,7 +1332,8 @@ internal sealed class ShoppingWindow : Window
                     ImGui.TableNextColumn();
                     ImGui.TextColored(Theme.Muted, "For");
                     ImGui.TableNextColumn();
-                    foreach (var l in lists)
+                    // A ticked list this run buys nothing for isn't named (DalamudQA recheck on PR 39).
+                    foreach (var l in lists.Where(l => l.Pieces > 0))
                     {
                         var figures = $"{l.Pieces} piece{(l.Pieces == 1 ? string.Empty : "s")} · {l.Gil:N0} gil";
                         if (ImGui.CalcTextSize($"{l.Name} · {figures}").X <= ImGui.GetContentRegionAvail().X)
@@ -1415,7 +1416,7 @@ internal sealed class ShoppingWindow : Window
         var nothingLeft = continuing is not null && over.Count > 0 && preview.Collect.Count == 0 && !plugin.Planner.AnythingToBuy(view);
         if (continuing is not null && (tooLittle || over.Count > 0))
         {
-            var names = view.Run.Market.SelectMany(m => m.Items.Select(i => (i.ItemId, i.Name)))
+            var names = view.Run.Market.SelectMany(m => m.Items.Select(i => (ItemId: i.Key, i.Name)))
                 .Concat(view.Run.Merchants.Stops.SelectMany(s => s.Items.Select(i => (i.ItemId, i.Name))))
                 .GroupBy(n => n.ItemId).ToDictionary(g => g.Key, g => g.First().Name);
             if (tooLittle)
