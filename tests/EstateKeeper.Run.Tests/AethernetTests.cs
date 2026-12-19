@@ -90,6 +90,10 @@ public sealed class AethernetTests
         // A few steps away: walk.
         Assert.Null(run.CityShardHop(Vendor(LowerDecks, 30f, 20f)));
 
+        // Where a teleport lands, 20 yalms out from the aetheryte: Lifestream walks the rest and hops (Renomaly, 2026-12-19).
+        game.Position = new Vector3(-17f, 0f, 2f);
+        Assert.Equal(42u, run.CityShardHop(Vendor(LowerDecks, 160f, 150f)));
+
         // Not beside an aetheryte, Lifestream can't hop: walk.
         game.Position = new Vector3(-60f, 0f, -60f);
         Assert.Null(run.CityShardHop(Vendor(LowerDecks, 160f, 150f)));

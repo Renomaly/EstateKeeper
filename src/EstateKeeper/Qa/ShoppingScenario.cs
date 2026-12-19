@@ -191,6 +191,12 @@ internal sealed class SimulatedMerchant
     /// <summary>Gets or sets whether talking to the merchant opens nothing at all, so their shop never opens.</summary>
     public bool Unresponsive { get; set; }
 
+    /// <summary>
+    /// Gets or sets whether the merchant stands out of line of sight (half behind the Limsa scrip exchange's pillar,
+    /// DalamudQA 2026-12-19): talking with the line-of-sight check does nothing.
+    /// </summary>
+    public bool OutOfSight { get; set; }
+
     /// <summary>Gets or sets the menus shown before the shop, in order; none opens the shop at once.</summary>
     public List<SimulatedMenu> Menus { get; set; } = [];
 

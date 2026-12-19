@@ -536,7 +536,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         {
             var close = Vector3.Distance(Where(), MerchantPosition(merchant)) <= 4f;
             Act("interact", $"{merchant.Name}{(close ? string.Empty : " (too far)")}");
-            if (!close || CurrentTerritory != Limsa || talking is not null)
+            if (!close || CurrentTerritory != Limsa || talking is not null || (merchant.OutOfSight && checkLineOfSight))
             {
                 return "0";
             }

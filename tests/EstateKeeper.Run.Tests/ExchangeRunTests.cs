@@ -49,6 +49,17 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void A_merchant_out_of_sight_is_talked_to_without_the_line_of_sight_check()
+    {
+        var t = Run("exchange-out-of-sight", (Bracelet, 2), (Choker, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((2, 2), (t.Sim.Held(Bracelet), t.Sim.Held(Choker)));
+        Assert.True(t.Sim.Actions.Count(a => a.What == "interact") >= 2);
+        Assert.DoesNotContain(t.Sim.Chat, c => c.Contains("Open Tomestone Exchange's shop", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void An_inclusion_shop_page_is_picked_before_exchanging()
     {
         var t = Run("exchange-inclusion", (Bracelet, 2));
