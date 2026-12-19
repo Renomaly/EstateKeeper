@@ -244,7 +244,7 @@ internal sealed partial class MainWindow
     private static (string Text, Vector4 Colour) StatusText(ItemAvailability a) => ProjectBreakdown.StatusOf(a) switch
     {
         ChecklistStatus.Complete => ("Complete", Theme.Entry),
-        ChecklistStatus.PartiallyOwned => ("Partially owned", Theme.Accent),
+        ChecklistStatus.PartiallyOwned => ("Partly owned", Theme.Accent),
         _ => ("Missing", Theme.Muted),
     };
 
@@ -389,7 +389,7 @@ internal sealed partial class MainWindow
             1 => ProjectBreakdown.StatusOf(a) switch
             {
                 ChecklistStatus.Missing => ("s:0", "Missing", 0),
-                ChecklistStatus.PartiallyOwned => ("s:1", "Partially owned", 1),
+                ChecklistStatus.PartiallyOwned => ("s:1", "Partly owned", 1),
                 _ => ("s:2", "Complete", 2),
             },
             _ => ("all", string.Empty, 0),
@@ -423,7 +423,7 @@ internal sealed partial class MainWindow
             ImGui.TableSetupColumn("Missing", ImGuiTableColumnFlags.WidthFixed, font * 4f);
             if (!narrow)
             {
-                ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, font * 10.5f);
+                ImGui.TableSetupColumn("Status", ImGuiTableColumnFlags.WidthFixed, font * 12.5f);
             }
 
             foreach (var (column, _, header) in extra)
@@ -593,11 +593,26 @@ internal sealed partial class MainWindow
             ImGui.AlignTextToFramePadding();
             // A little room after the Missing figure.
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (10 * scale));
-            ImGui.TextColored(statusColour, status);
+            // "Partly owned 1 to retrieve" when it fits; else the retrieve note alone, with the status on hover (DalamudQA on PR 43).
+            var retrieveText = $"{a.ToRetrieve} to retrieve";
+            var both = a.ToRetrieve > 0 && ImGui.CalcTextSize($"{status} {retrieveText}").X + (6 * scale) <= ImGui.GetContentRegionAvail().X;
+            if (a.ToRetrieve == 0 || both)
+            {
+                ImGui.TextColored(statusColour, status);
+            }
+
             if (a.ToRetrieve > 0)
             {
-                ImGui.SameLine(0, 6 * scale);
-                ImGui.TextColored(Theme.Caution, $"{a.ToRetrieve} to retrieve");
+                if (both)
+                {
+                    ImGui.SameLine(0, 6 * scale);
+                }
+
+                ImGui.TextColored(Theme.Caution, retrieveText);
+                if (!both && ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip(status);
+                }
             }
             else if (DecorProjects.Surplus(item, owned) is > 0 and var spare)
             {
@@ -901,7 +916,7 @@ internal sealed partial class MainWindow
             var project = item.ProjectId is { } id ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == id) : null;
             if (Widgets.LinkText("Compare prices in Shopping ›"))
             {
-                OpenShoppingSource(ShoppingSource.Of(project), 0);
+                OpenShoppingItem(ShoppingSource.Of(project), item);
             }
         }
     }
