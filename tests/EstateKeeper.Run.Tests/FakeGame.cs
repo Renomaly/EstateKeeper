@@ -55,7 +55,7 @@ internal sealed class FakeGame : IShoppingGame
 
     public uint FreeBagSlots { get; set; } = 100;
 
-    public bool CanChangeWorld => false;
+    public bool CanChangeWorld { get; set; }
 
     public bool TravelBusy => false;
 
@@ -185,7 +185,9 @@ internal sealed class FakeGame : IShoppingGame
 
     public IReadOnlyList<RetainerInfo?> Retainers() => [];
 
-    public IReadOnlyList<AetheryteRow> Aetherytes() => [new AetheryteRow(8, 129, true, 0)];
+    public List<AetheryteRow> AetheryteRows { get; } = [new AetheryteRow(8, 129, true, 0)];
+
+    public IReadOnlyList<AetheryteRow> Aetherytes() => AetheryteRows;
 
     public IReadOnlySet<uint> ShardObjectIds() => new HashSet<uint>();
 
