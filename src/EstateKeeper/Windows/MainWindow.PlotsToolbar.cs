@@ -27,10 +27,6 @@ internal sealed partial class MainWindow
     private string presetName = string.Empty;
     private bool presetAlert = true;
 
-    // The preset the player last picked (or saved), so the Presets button can name it and say when the filters
-    // have been changed since. Null when none was picked, or after Clear all.
-    private string? activePresetName;
-    private PresetKind activePresetKind;
 
     /// <summary>
     /// "Show them" on a saved search alert: picks the saved preset on Browse, on the world of the first new plot. When
@@ -441,18 +437,21 @@ internal sealed partial class MainWindow
         return changed;
     }
 
-    /// <summary>The preset the Presets button names: the one last picked, else one the filters match exactly.</summary>
+    /// <summary>
+    /// The preset the Presets button names: the one last picked or saved (kept in the settings, so a reload doesn't
+    /// forget it, QA on PR 54), else one the filters match exactly. "· edited" shows when the filters differ from it.
+    /// </summary>
     private PlotPreset? ActivePreset(PlotFilter filter, IReadOnlyList<PlotPreset> all)
     {
-        if (activePresetName is { } name)
+        if (plugin.Configuration.PlotsPresetName is { } name)
         {
-            var picked = all.FirstOrDefault(p => p.Kind == activePresetKind && string.Equals(p.Name, name, StringComparison.Ordinal));
+            var picked = all.FirstOrDefault(p => p.Kind == plugin.Configuration.PlotsPresetKind && string.Equals(p.Name, name, StringComparison.Ordinal));
             if (picked is not null)
             {
                 return picked;
             }
 
-            activePresetName = null;
+            RememberPreset(null);
         }
 
         return filter.HasFilters ? PlotPresets.Matching(filter, all) : null;
@@ -460,8 +459,16 @@ internal sealed partial class MainWindow
 
     private void RememberPreset(PlotPreset? preset)
     {
-        activePresetName = preset?.Name;
-        activePresetKind = preset?.Kind ?? PresetKind.Saved;
+        var name = preset?.Name;
+        var kind = preset?.Kind ?? PresetKind.Saved;
+        if (plugin.Configuration.PlotsPresetName == name && plugin.Configuration.PlotsPresetKind == kind)
+        {
+            return;
+        }
+
+        plugin.Configuration.PlotsPresetName = name;
+        plugin.Configuration.PlotsPresetKind = kind;
+        plugin.SaveConfiguration();
     }
 
     /// <summary>Row 3: the search box takes the spare width, then More filters and Presets.</summary>
