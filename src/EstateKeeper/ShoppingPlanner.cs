@@ -83,7 +83,24 @@ internal sealed class ShoppingPlanner
     /// isn't known yet (logged out). The list's plan lines and rows use it too, so a row never prices an item on a
     /// world the planner won't visit (DalamudQA recheck of PR 30, 2026-12-18).
     /// </summary>
-    public (HashSet<string>? Worlds, string Label) ShopIn(DecorProject? project)
+    public (IReadOnlySet<string>? Worlds, string Label) ShopIn(DecorProject? project)
+    {
+        // Rows ask every frame: the answer is kept for half a second (PR 30 QA code note).
+        var now = Environment.TickCount64;
+        if (shopInCache.TryGetValue(project?.Id ?? Guid.Empty, out var kept) && now - kept.At < 500)
+        {
+            return kept.Value;
+        }
+
+        var value = WorkOutShopIn(project);
+        shopInCache[project?.Id ?? Guid.Empty] = (now, value);
+        return value;
+    }
+
+    // Shared by every caller, so handed out read-only.
+    private readonly Dictionary<Guid, (long At, (IReadOnlySet<string>? Worlds, string Label) Value)> shopInCache = [];
+
+    private (IReadOnlySet<string>? Worlds, string Label) WorkOutShopIn(DecorProject? project)
     {
         var prefs = For(project);
         var me = Plugin.ObjectTable.LocalPlayer;
