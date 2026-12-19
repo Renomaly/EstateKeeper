@@ -38,6 +38,7 @@ public sealed class Plugin : IDisposable
     private readonly AlertToasts toasts;
     private readonly HousingCapture capture = new();
     private readonly PlacardWatcher placards;
+    private readonly CodeWarmup codeWarmup;
     private readonly LivePlotService live;
     private readonly EstateTracker estates;
     private readonly VisitorAlerts visitors;
@@ -97,6 +98,7 @@ public sealed class Plugin : IDisposable
         }
 
         Store.StartPredictions();
+        codeWarmup = new CodeWarmup();
         notifier = new DeadlineNotifier(this, target => mainWindow.Navigate(target), toast => toasts.Add(toast));
         Fonts = new Fonts();
         toasts = new AlertToasts(this);
@@ -585,6 +587,7 @@ public sealed class Plugin : IDisposable
         Safely(() => shopping?.Dispose());
         Safely(() => Framework.Update -= OnFrameworkUpdate);
         Safely(() => ClientState.Logout -= OnLogout);
+        Safely(codeWarmup.Dispose);
         Safely(capture.Dispose);
         Safely(placardPrompt.Detach);
         Safely(placards.Dispose);

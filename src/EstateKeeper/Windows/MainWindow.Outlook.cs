@@ -136,13 +136,29 @@ internal sealed partial class MainWindow
                 if (took > WarmTooSlow)
                 {
                     warmStopped = true;
+#if DEV_BUILD || QA_BUILD
+                    Plugin.Log.Information($"[perf] stopped warming plot outlooks: one took {took.TotalMilliseconds:F0} ms");
+#else
                     Plugin.Log.Debug($"Stopped warming plot outlooks: one took {took.TotalMilliseconds:F0} ms.");
+#endif
                 }
 
+                warmed++;
                 return; // One per frame.
             }
         }
+
+#if DEV_BUILD || QA_BUILD
+        if (warmed > 0)
+        {
+            Plugin.Log.Information($"[perf] plot outlooks warmed: {warmed}");
+        }
+#endif
+        warmed = 0;
     }
+
+    // Outlooks the warm-up has built since it last found nothing to do; Dev and QA builds log the total once it's done.
+    private int warmed;
 
     /// <summary>
     /// Draws a plot's compact status line. For lottery plots it is clickable and opens or closes the details window.
