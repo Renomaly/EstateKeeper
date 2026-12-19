@@ -221,6 +221,13 @@ public class PlotAvailabilityTests
         }
 
         Assert.Equal("Unconfirmed", At(Plot(LottoPhase.Results, EntriesOpened, 12, EntriesOpened.AddDays(-2)), EntryNow).Label);
+
+        // QA on PR 49: a next-cycle plot is confirmed but has no count from this lottery, so lists show its status too.
+        var nextCycle = At(Plot(LottoPhase.Unavailable, CycleEnds, null, EntryNow.AddHours(-4)), EntryNow);
+        Assert.True(nextCycle.Confirmed);
+        Assert.False(nextCycle.InCurrentLottery);
+        Assert.Equal("Opens next cycle", nextCycle.Label);
+        Assert.True(At(Plot(LottoPhase.Entry, EntriesClose, 3, EntryNow), EntryNow).InCurrentLottery);
     }
 
     private static string Event(int phase, DateTimeOffset until, int entries, DateTimeOffset seen) =>

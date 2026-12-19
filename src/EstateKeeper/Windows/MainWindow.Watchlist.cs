@@ -438,7 +438,7 @@ internal sealed partial class MainWindow
             {
                 ClockAge(ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted);
             }
-            else if (outlook is null && !liveStatus.Confirmed && liveStatus.ObservedAt is { } seen)
+            else if (outlook is null && liveStatus.ObservedAt is { } seen)
             {
                 ClockAge(LastSeenAge(live) ?? "last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
             }
@@ -451,7 +451,8 @@ internal sealed partial class MainWindow
             if (cols.ShowClose)
             {
                 ImGui.SetCursorScreenPos(new Vector2(start.X + cols.CloseX, cy1));
-                ImGui.TextColored(Theme.Faint, outlook is { Count.EntriesOpen: true } ? "Expected" : "Final");
+                // A plot with no outlook has no count from this lottery: a dash, not "Final".
+                ImGui.TextColored(Theme.Faint, outlook is null ? string.Empty : outlook.Count.EntriesOpen ? "Expected" : "Final");
                 ImGui.SetCursorScreenPos(new Vector2(start.X + cols.CloseX, cy2));
                 ImGui.TextColored(Theme.Text, outlook is { Count.EntriesOpen: true, ExpectedTotal: not null } ? outlook.ProjectedText : outlook?.Count.Reported?.ToString(CultureInfo.InvariantCulture) ?? "—");
             }

@@ -937,7 +937,7 @@ internal sealed partial class MainWindow
             var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
             ClockAge(ShortAge(age), colour);
         }
-        else if (plot.IsLottery && o.Status is { Confirmed: false, ObservedAt: { } seen })
+        else if (plot.IsLottery && o.Status is { InCurrentLottery: false, ObservedAt: { } seen })
         {
             // Inferred status: when PaissaDB last saw the plot, so the player can judge how old the evidence is.
             ClockAge(LastSeenAge(plot) ?? "last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
@@ -1398,9 +1398,10 @@ internal sealed partial class MainWindow
                 ClockAge(age, colour);
             }
         }
-        else if (plugin.Store.Status(plot, DateTimeOffset.UtcNow) is { Confirmed: false } status)
+        else if (plugin.Store.Status(plot, DateTimeOffset.UtcNow) is { InCurrentLottery: false } status)
         {
-            // Not confirmed in this lottery: the same status words as the card and details, and when PaissaDB last saw it.
+            // Not in this lottery (unconfirmed, expected or next cycle): the same status words as the card and details,
+            // and when PaissaDB last saw it.
             RightAt(entriesRight, y1, status.Status == PlotAvailabilityStatus.AwaitingConfirmation ? Theme.Caution : Theme.Muted, status.Label);
             if (LastSeenAge(plot) is { } lastSeen)
             {
@@ -1483,14 +1484,14 @@ internal sealed partial class MainWindow
 
     /// <summary>"25m ago", "9h ago", "3d ago": always says "ago", so it can't be read as time left.</summary>
     /// <summary>
-    /// "last 3d ago" for a lottery plot whose status is inferred (not confirmed this lottery), from when PaissaDB last
-    /// saw it; null otherwise. Every list uses it, so an unconfirmed plot never reads "Not scanned" in one place and
+    /// "last 3d ago" for a lottery plot that isn't in the current lottery (unconfirmed, expected or next cycle), from
+    /// when PaissaDB last saw it; null otherwise. Every list uses it, so an unconfirmed plot never reads "Not scanned" in one place and
     /// "Unconfirmed" in another.
     /// </summary>
     private string? LastSeenAge(LivePlot plot)
     {
         var now = DateTimeOffset.UtcNow;
-        return plot.IsLottery && plugin.Store.Status(plot, now) is { Confirmed: false, ObservedAt: { } seen } ? "last " + ShortAge(now - seen) : null;
+        return plot.IsLottery && plugin.Store.Status(plot, now) is { InCurrentLottery: false, ObservedAt: { } seen } ? "last " + ShortAge(now - seen) : null;
     }
 
     private static string ShortAge(TimeSpan age) =>

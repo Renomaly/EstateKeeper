@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
     {
         var now = DateTimeOffset.UtcNow;
         var status = plugin.Store.Status(live, now);
-        return !status.Confirmed && status.ObservedAt is { } seen
+        return live.IsLottery && !status.InCurrentLottery && status.ObservedAt is { } seen
             ? $"{status.Label} · last seen {OddsFormat.Ago(now - seen)}"
             : status.Label;
     }

@@ -82,6 +82,9 @@ public sealed record PlotStatus(
     /// <summary>Gets a value indicating whether the status comes from a scan rather than an inference.</summary>
     public bool Confirmed => Status is PlotAvailabilityStatus.ForSale or PlotAvailabilityStatus.TakingEntries or PlotAvailabilityStatus.InDraw or PlotAvailabilityStatus.Upcoming or PlotAvailabilityStatus.Unavailable;
 
+    /// <summary>Gets a value indicating whether the plot is confirmed in the current lottery, so it has a count and odds of its own.</summary>
+    public bool InCurrentLottery => Status is PlotAvailabilityStatus.TakingEntries or PlotAvailabilityStatus.InDraw;
+
     /// <summary>Gets a value indicating whether the plot can be entered now: confirmed or expected.</summary>
     public bool Enterable => Status is PlotAvailabilityStatus.TakingEntries or PlotAvailabilityStatus.ExpectedRelist;
 
