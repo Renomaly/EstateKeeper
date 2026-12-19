@@ -1,0 +1,38 @@
+{
+  "name": "mixed-quality-partial",
+  "description": "NQ and HQ of one item in one run, with only one HQ piece listed on the first world and one more on Midgardsormr: the NQ need is bought in full, and only the HQ need falls back to the other world.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        },
+        {
+          "itemId": 2997,
+          "quantity": 1,
+          "unitPrice": 150,
+          "hq": true
+        }
+      ]
+    },
+    "Midgardsormr": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 1,
+          "unitPrice": 160,
+          "hq": true
+        },
+        {
+          "itemId": 2997,
+          "quantity": 9,
+          "unitPrice": 20,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

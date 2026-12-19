@@ -30,7 +30,7 @@ public class ShoppingSourceTests
     public void FromDecorateListsProjectsThenUnsortedWithPiecesMissing()
     {
         var wishlist = new List<WishlistItem> { Item(Garden.Id, 2), Item(Room.Id, 0), Item(null, 1), Item(Mats.Id, 3) };
-        var sources = ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, open: null);
+        var sources = ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, []);
 
         // The room has nothing missing and the list isn't from Decorate.
         Assert.Equal([ShoppingSource.Of(Garden), ShoppingSource.Unsorted], sources.Select(s => s.Source));
@@ -42,9 +42,19 @@ public class ShoppingSourceTests
     public void TheOpenSourceStaysListedWhenItIsDone()
     {
         var wishlist = new List<WishlistItem> { Item(Room.Id, 0) };
-        Assert.Empty(ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, open: null));
-        Assert.Equal([ShoppingSource.Of(Room)], ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, ShoppingSource.Of(Room)).Select(s => s.Source));
-        Assert.Equal([ShoppingSource.Unsorted], ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, ShoppingSource.Unsorted).Select(s => s.Source));
+        Assert.Empty(ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, []));
+        Assert.Equal([ShoppingSource.Of(Room)], ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, [ShoppingSource.Of(Room)]).Select(s => s.Source));
+        Assert.Equal([ShoppingSource.Unsorted], ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, [ShoppingSource.Unsorted]).Select(s => s.Source));
+    }
+
+    [Fact]
+    public void TickedSourcesStayListedWhenDone()
+    {
+        var wishlist = new List<WishlistItem> { Item(Room.Id, 0), Item(Garden.Id, 0) };
+        var kept = ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, [ShoppingSource.Of(Garden), ShoppingSource.Of(Room)]);
+
+        // Still in Decorate's order, not the ticked order.
+        Assert.Equal([ShoppingSource.Of(Room), ShoppingSource.Of(Garden)], kept.Select(s => s.Source));
     }
 
     [Fact]
@@ -52,7 +62,7 @@ public class ShoppingSourceTests
     {
         var gone = Guid.NewGuid();
         var wishlist = new List<WishlistItem> { Item(gone, 1) };
-        var source = ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, open: null).Single();
+        var source = ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, []).Single();
         Assert.Equal(ShoppingSource.Unsorted, source.Source);
         Assert.Null(ShoppingSources.Find(gone, Projects()));
     }
@@ -61,7 +71,7 @@ public class ShoppingSourceTests
     public void PickKeepsTheWantedSourceElseYourFirstListElseTheFirstProject()
     {
         var wishlist = new List<WishlistItem> { Item(Garden.Id, 1) };
-        var fromDecorate = ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, open: null);
+        var fromDecorate = ShoppingSources.FromDecorate(Projects(), wishlist, i => i.Quantity, []);
         var lists = ShoppingSources.Lists(Projects(), wishlist);
 
         Assert.Equal(ShoppingSource.Of(Garden), ShoppingSources.Pick(ShoppingSource.Of(Garden), fromDecorate, lists));

@@ -82,6 +82,8 @@ internal sealed class ProjectPlans
 
         if (!alone.TryGetValue(item.Id, out var line))
         {
+            // Counting a line can count its neighbours first, so the flag is put back as it was, not cleared.
+            var was = standingAlone;
             standingAlone = true;
             try
             {
@@ -89,7 +91,7 @@ internal sealed class ProjectPlans
             }
             finally
             {
-                standingAlone = false;
+                standingAlone = was;
             }
 
             alone[item.Id] = line;
@@ -160,16 +162,33 @@ internal sealed class ProjectPlans
         var options = OptionsFor(item, project, ignoreBuyInstead);
         var me = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
 
-        // In a run of several lists, what the lists picked before this one count of the item is held back from it,
-        // through the same reservations other projects' own reservations use.
+        // Pieces other lines of this item count are held back from this one, through the same reservations other
+        // projects' own reservations use. In a run of several lists that's every list picked; standing alone, its own
+        // list. Lines that ask for one quality count first, each from its own quality; "Any" and Decorate lines share
+        // what's left, in picked order (MixedQuality.CountsBefore; restructure phase 3, Renomaly 2026-12-19). So no
+        // piece counts twice, and "NQ only" no longer holds back an "HQ only" line's piece.
         IEnumerable<DecorReservation> reservations = plugin.Store.Data.DecorReservations;
-        var place = together.Count > 1 && !standingAlone ? together.IndexOf(project?.Id) : -1;
-        if (place > 0)
+        List<Guid?> lists = together.Count > 1 && !standingAlone ? together : [ListOf(item)];
+        if (lists.Contains(ListOf(item)))
         {
-            var earlier = together.Take(place).ToList();
-            var claimed = plugin.Store.Data.Wishlist
-                .Where(w => w.ItemId == item.ItemId && w.Id != item.Id && earlier.Contains(ListOf(w)))
-                .Sum(w => Line(w).Availability.Counted);
+            var lines = plugin.Store.Data.Wishlist
+                .Select((w, i) => (Line: w, Index: i))
+                .Where(x => x.Line.ItemId == item.ItemId && lists.Contains(ListOf(x.Line)))
+                .OrderBy(x => lists.IndexOf(ListOf(x.Line)))
+                .ThenBy(x => x.Index)
+                .Select(x => x.Line)
+                .ToList();
+            var place = lines.FindIndex(w => w.Id == item.Id);
+            var mine = plugin.ShoppingQuality(item);
+            var claimed = 0;
+            for (var j = 0; j < lines.Count; j++)
+            {
+                if (j != place && Core.Shopping.MixedQuality.CountsBefore(mine, place, plugin.ShoppingQuality(lines[j]), j))
+                {
+                    claimed += (standingAlone ? LineAlone(lines[j]) : Line(lines[j])).Availability.Counted;
+                }
+            }
+
             if (claimed > 0)
             {
                 // Any id but this list's own: Availability holds back what other projects reserve.

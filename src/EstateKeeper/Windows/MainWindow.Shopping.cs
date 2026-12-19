@@ -127,7 +127,8 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         RestoreShoppingSource();
         var lists = ShoppingSources.Lists(data.DecorProjects, data.Wishlist);
-        var fromDecorate = ShoppingSources.FromDecorate(data.DecorProjects, data.Wishlist, plugin.Plans.Left, shoppingOpen);
+        var keep = TickedSources();
+        var fromDecorate = ShoppingSources.FromDecorate(data.DecorProjects, data.Wishlist, plugin.Plans.Left, keep);
 
         // Keeps the open source while it shows; else your lists first, as before, then the first project with something missing.
         if (ShoppingSources.Pick(shoppingOpen, fromDecorate, lists) is { } pick)
@@ -148,6 +149,9 @@ internal sealed partial class MainWindow
             plugin.SaveConfiguration();
         }
 
+        // Ticked sources shop together, in rail order (approved estatekeeper/restructure/C-shopping-mixed-stable.png).
+        shoppingRailOrder = [.. fromDecorate.Select(s => s.Source), .. lists.Select(l => l.Source)];
+        var ticked = TickedSources();
         var scale = ImGuiHelpers.GlobalScale;
         using (var rail = ImRaii.Child("##shopping-rail", new Vector2(270 * scale, -1), true))
         {
@@ -155,6 +159,10 @@ internal sealed partial class MainWindow
             {
                 DrawDecorateRail(fromDecorate);
                 DrawShoppingRail(lists);
+                ImGuiHelpers.ScaledDummy(4f);
+                ImGui.PushTextWrapPos();
+                ImGui.TextColored(Theme.Faint, "Tick to shop for several at once. Click a name to see it alone.");
+                ImGui.PopTextWrapPos();
             }
         }
 
@@ -163,7 +171,11 @@ internal sealed partial class MainWindow
         {
             if (main)
             {
-                if (lists.FirstOrDefault(l => l.Source == shoppingOpen) is { Project: { } list })
+                if (ticked.Count > 1)
+                {
+                    DrawCombinedPanel([.. ticked.Select(t => fromDecorate.Concat(lists).FirstOrDefault(s => s.Source == t)).OfType<SourceItems>()]);
+                }
+                else if (lists.FirstOrDefault(l => l.Source == shoppingOpen) is { Project: { } list })
                 {
                     DrawShoppingListPanel(list);
                 }
@@ -273,10 +285,15 @@ internal sealed partial class MainWindow
     private int DrawShoppingListRow(DecorProject list, string subtitle)
     {
         var source = ShoppingSource.Of(list);
-        var (clicked, step) = DrawRailRow($"list-{list.Id}", list.Name, subtitle, shoppingOpen == source, () => DrawListMenuItems(list));
-        if (clicked)
+        var ticked = TickedSources();
+        var (clicked, step, toggled) = DrawRailRow($"list-{list.Id}", list.Name, subtitle, ticked.Contains(source), () => DrawListMenuItems(list), ticked.Contains(source));
+        if (toggled)
         {
-            SelectShoppingSource(source);
+            ToggleShoppingTick(source);
+        }
+        else if (clicked)
+        {
+            SelectShoppingAlone(source);
             pasteMessage = null;
         }
 
@@ -287,7 +304,7 @@ internal sealed partial class MainWindow
     /// A row in the Shopping rail, for a list or a Decorate source: name and subtitle, the selected accent, a context
     /// menu when given. Returns whether it was clicked and -1 or +1 while dragged past a neighbour.
     /// </summary>
-    private static (bool Clicked, int Step) DrawRailRow(string key, string name, string subtitle, bool selected, Action? menu)
+    private static (bool Clicked, int Step, bool Toggled) DrawRailRow(string key, string name, string subtitle, bool selected, Action? menu, bool? ticked = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var min = ImGui.GetCursorScreenPos();
@@ -296,13 +313,31 @@ internal sealed partial class MainWindow
         var pad = new Vector2(12, 8) * scale;
         var height = (pad.Y * 2) + (line * 2) + (2 * scale);
         var max = min + new Vector2(width, height);
-        var clicked = ImGui.InvisibleButton($"##shopping-{key}", new Vector2(width, height));
+
+        // The tick box takes the row's left end; the rest of the row opens the source on its own.
+        var box = line;
+        var tickWidth = ticked is null ? 0 : pad.X + box + (4 * scale);
+        var toggled = false;
+        var tickHovered = false;
+        if (ticked is not null)
+        {
+            toggled = ImGui.InvisibleButton($"##shopping-tick-{key}", new Vector2(tickWidth, height));
+            tickHovered = ImGui.IsItemHovered();
+            if (tickHovered)
+            {
+                Widgets.Tooltip(ticked.Value ? "Take this out of the combined trip." : "Shop for this in the same trip.");
+            }
+
+            ImGui.SameLine(0, 0);
+        }
+
+        var clicked = ImGui.InvisibleButton($"##shopping-{key}", new Vector2(width - tickWidth, height));
         if (menu is not null)
         {
             ImGui.OpenPopupOnItemClick($"##shopping-context-{key}", ImGuiPopupFlags.MouseButtonRight);
         }
 
-        var hovered = ImGui.IsItemHovered();
+        var hovered = ImGui.IsItemHovered() || tickHovered;
         var step = 0;
         if (ImGui.IsItemActive() && !hovered)
         {
@@ -322,6 +357,22 @@ internal sealed partial class MainWindow
         }
 
         var left = min.X + pad.X;
+        if (ticked is { } on)
+        {
+            // The font has no tick glyph, so the box and tick are drawn.
+            var at = new Vector2(left, min.Y + pad.Y + (1 * scale));
+            var boxMax = at + new Vector2(box, box);
+            draw.AddRectFilled(at, boxMax, ImGui.GetColorU32(on ? Theme.Accent : Theme.Surface3), 3 * scale);
+            if (on)
+            {
+                var white = ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 1f));
+                draw.AddLine(at + new Vector2(box * 0.20f, box * 0.52f), at + new Vector2(box * 0.42f, box * 0.74f), white, 1.6f * scale);
+                draw.AddLine(at + new Vector2(box * 0.42f, box * 0.74f), at + new Vector2(box * 0.80f, box * 0.28f), white, 1.6f * scale);
+            }
+
+            left += box + (6 * scale);
+        }
+
         draw.PushClipRect(min, max, true);
         var text = ImGui.GetColorU32(Theme.Text);
         draw.AddText(new Vector2(left, min.Y + pad.Y), text, name);
@@ -340,7 +391,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        return (clicked, step);
+        return (clicked, step, toggled);
     }
 
     private void DrawListMenuItems(DecorProject list)

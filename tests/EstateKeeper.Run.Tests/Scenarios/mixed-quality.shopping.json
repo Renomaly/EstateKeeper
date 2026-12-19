@@ -1,0 +1,28 @@
+{
+  "name": "mixed-quality",
+  "description": "One item wanted NQ only by one list, HQ only by another and in any quality by a third: the run buys NQ and HQ as two separate needs, only from listings of each quality, and shares the pieces out to each list.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        },
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 150,
+          "hq": true
+        },
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 40,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

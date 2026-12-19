@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Shopping;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using EstateKeeper.Shopping;
 
@@ -44,6 +45,13 @@ internal sealed partial class ShoppingRun
 
     /// <summary>Gets the saved record of the run whose report is on show, or null.</summary>
     public ShoppingRunRecord? LastRecord { get; private set; }
+
+    /// <summary>Gets the record key of a report line, by its name: an item's split HQ need is kept apart from its NQ need.</summary>
+    private string KeyOfName(string name)
+    {
+        var key = itemIds.GetValueOrDefault(name);
+        return ShoppingRunRecord.KeyOf(MixedQuality.ItemOf(key), name, MixedQuality.IsHq(key));
+    }
 
     /// <summary>Writes the finished run into the history: lines from the report, gil from the ledger.</summary>
     private void SaveRecord()
@@ -112,10 +120,11 @@ internal sealed partial class ShoppingRun
             HaveAfter = haveBefore is { } before ? Math.Min(before.Needed, Math.Max(after?.Have ?? 0, before.Have + bought)) : 0,
             Projects = parts,
             Collected = [.. Collected.Select(c => new RunRecordLine { ItemId = c.ItemId, Name = c.Name, Wanted = c.Wanted, Bought = c.Got, Where = c.Retainer, Reason = c.Problem })],
-            PlannedPieces = plannedPieces.ToDictionary(p => ShoppingRunRecord.KeyOf(itemIds.GetValueOrDefault(p.Key), p.Key), p => p.Value),
+            PlannedPieces = plannedPieces.ToDictionary(p => KeyOfName(p.Key), p => p.Value),
             Lines = [.. results.Select(r => new RunRecordLine
             {
-                ItemId = itemIds.GetValueOrDefault(r.Name),
+                ItemId = MixedQuality.ItemOf(itemIds.GetValueOrDefault(r.Name)),
+                Hq = MixedQuality.IsHq(itemIds.GetValueOrDefault(r.Name)),
                 Name = r.Name,
                 Wanted = r.Wanted,
                 Bought = r.Bought,
@@ -397,8 +406,8 @@ internal sealed partial class ShoppingRun
             PlannedLines =
             [
                 .. route.Stops.SelectMany(st => st.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = st.Vendor.Vendor.Name, Price = st.Vendor.Exchange ? 0 : i.UnitPrice })),
-                .. market.SelectMany(m => m.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = m.World, Price = i.FirstPlanned })),
-                .. leftOut.Select(p => new LedgerPlanLine { ItemId = p.ItemId, Name = p.Name, Quantity = p.Quantity, Where = p.Where, Price = p.First, LeftOut = p.Reason }),
+                .. market.SelectMany(m => m.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Hq = i.SplitHq, Name = i.Name, Quantity = i.Quantity, Where = m.World, Price = i.FirstPlanned })),
+                .. leftOut.Select(p => new LedgerPlanLine { ItemId = MixedQuality.ItemOf(p.ItemId), Hq = MixedQuality.IsHq(p.ItemId), Name = p.Name, Quantity = p.Quantity, Where = p.Where, Price = p.First, LeftOut = p.Reason }),
             ],
         };
         if (context is { Lists.Count: > 1 } several && listsBefore.Count == several.Lists.Count)
@@ -470,7 +479,7 @@ internal sealed partial class ShoppingRun
     /// Writes a purchase into the ledger and saves it. Returns null when it may be sent to the game, otherwise the
     /// reason it must not be. The caller sends only on null.
     /// </summary>
-    private string? Authorise(uint itemId, string name, string where, bool marketBoard, int quantity, long price, uint currency = 0, string? currencyName = null)
+    private string? Authorise(uint itemId, string name, string where, bool marketBoard, int quantity, long price, uint currency = 0, string? currencyName = null, bool hq = false)
     {
         // The last check before a purchase is sent: a build without automatic shopping never buys.
         if (gate.Refuse(AutomatedAction.Purchase) is { } testingOnly)
@@ -504,7 +513,7 @@ internal sealed partial class ShoppingRun
             return "an earlier purchase is still in doubt";
         }
 
-        var entry = ledger.Plan(itemId, name, where, marketBoard, quantity, price, now, currency, currencyName);
+        var entry = ledger.Plan(itemId, name, where, marketBoard, quantity, price, now, currency, currencyName, hq);
         if (entry is null)
         {
             return $"it would take the run over its limit of {ledger.Limit:N0} gil";

@@ -55,31 +55,33 @@ public static class ShoppingSources
 {
     /// <summary>
     /// Gets the "From Decorate" sources: Decorate projects in their order, then the unsorted wishlist, that still have
-    /// pieces missing. The open source stays listed when it's done, so the page doesn't jump away from it.
+    /// pieces missing. The open and ticked sources stay listed when they're done, so the page doesn't jump away and a
+    /// ticked source can still be unticked.
     /// </summary>
     /// <param name="projects">Every project and list.</param>
     /// <param name="wishlist">The whole wishlist.</param>
     /// <param name="left">Pieces still missing of an item.</param>
-    /// <param name="open">The source open in the Shopping tab, if any.</param>
+    /// <param name="keep">The sources open or ticked in the Shopping tab, listed even when done.</param>
     /// <returns>The sources.</returns>
-    public static List<SourceItems> FromDecorate(IReadOnlyCollection<DecorProject> projects, IReadOnlyCollection<WishlistItem> wishlist, Func<WishlistItem, int> left, ShoppingSource? open)
+    public static List<SourceItems> FromDecorate(IReadOnlyCollection<DecorProject> projects, IReadOnlyCollection<WishlistItem> wishlist, Func<WishlistItem, int> left, IReadOnlyCollection<ShoppingSource> keep)
     {
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentNullException.ThrowIfNull(wishlist);
         ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(keep);
         var sources = new List<SourceItems>();
         foreach (var project in projects.Where(p => !p.IsShoppingList))
         {
             var source = ShoppingSource.Of(project);
             var items = DecorProjects.ItemsOf(wishlist, project.Id, projects).ToList();
-            if (open == source || items.Any(i => left(i) > 0))
+            if (keep.Contains(source) || items.Any(i => left(i) > 0))
             {
                 sources.Add(new(source, project, items));
             }
         }
 
         var loose = DecorProjects.ItemsOf(wishlist, null, projects).ToList();
-        if (open == ShoppingSource.Unsorted || loose.Any(i => left(i) > 0))
+        if (keep.Contains(ShoppingSource.Unsorted) || loose.Any(i => left(i) > 0))
         {
             sources.Add(new(ShoppingSource.Unsorted, null, loose));
         }
