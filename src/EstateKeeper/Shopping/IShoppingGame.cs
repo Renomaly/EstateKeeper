@@ -221,7 +221,11 @@ internal sealed record ExchangeLineInfo(int Index, long Cost);
 /// <param name="IsAetheryte">Whether it's a main aetheryte, not a shard.</param>
 /// <param name="AethernetGroup">Its aethernet group (0 for none).</param>
 
-internal sealed record AetheryteRow(uint RowId, uint Territory, bool IsAetheryte, uint AethernetGroup);
+internal sealed record AetheryteRow(uint RowId, uint Territory, bool IsAetheryte, uint AethernetGroup)
+{
+    /// <summary>Gets where an aethernet shard stands on the ground plane (x, z), from its map marker, or null when unknown.</summary>
+    public System.Numerics.Vector2? Position { get; init; }
+}
 
 /// <summary>One of the character's retainers.</summary>
 /// <param name="RetainerId">The retainer's id (0 for an empty place).</param>

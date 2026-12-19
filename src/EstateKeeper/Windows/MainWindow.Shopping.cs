@@ -568,9 +568,13 @@ internal sealed partial class MainWindow
     private bool ShopsIn(DecorProject list, string world) =>
         plugin.Planner.ShopIn(list).Worlds is not { } worlds || worlds.Contains(world);
 
+    // The full sentence behind the last short reason, for the row's tooltip, or null.
+    private string? noPriceDetail;
+
     /// <summary>Why a line has no price: still fetching, no listings, or nothing EstateKeeper can buy it from.</summary>
     private string NoPriceReason(WishlistItem item)
     {
+        noPriceDetail = null;
         if (plugin.Furniture.IsMarketable(item.ItemId))
         {
             // Listed in the region but not where the list shops: say so, rather than "No listings yet" (DalamudQA
@@ -583,6 +587,29 @@ internal sealed partial class MainWindow
                 && plugin.Plans.Line(item).Unresolved is { Reason: not UnresolvedReason.Excluded })
             {
                 return $"None listed in {label}";
+            }
+
+            // Listed where the list shops, but every listing is too old to plan with: say so, like the planner, rather
+            // than "No listings yet", which sounds like it's still loading (DalamudQA check of PR 32, 2026-12-19).
+            if (plugin.Plans.Line(item).Unresolved is { Reason: UnresolvedReason.Unpriced } && plugin.Prices.LastRegion is { Length: > 0 } oldRegion
+                && plugin.Prices.Book.Market(item.ItemId, oldRegion) is { } oldMarket)
+            {
+                var rules = plugin.Planner.RulesFor(list);
+                var now = DateTimeOffset.UtcNow;
+                var old = oldMarket.Listings
+                    .Where(l => item.Quality.Accepts(l.Hq) && (worlds is null || worlds.Contains(l.World)))
+                    .Select(l => (Listing: l, Uploaded: oldMarket.UploadOf(l.World)))
+                    .Where(x => x.Uploaded is not null && !FreshnessRules.Actionable(rules.Of(x.Uploaded, now)))
+                    .OrderBy(x => x.Listing.Unit)
+                    .FirstOrDefault();
+                if (old.Listing is { } listing)
+                {
+                    // Short enough for the column (DalamudQA: "seen 35 hours ago" was cut off); the row's tooltip has it all.
+                    var age = now - old.Uploaded!.Value;
+                    var ago = age.TotalHours >= 48 ? $"{(int)age.TotalDays} d ago" : $"{Math.Max(1, (int)age.TotalHours)} h ago";
+                    noPriceDetail = $"The only listings where this list shops are too old to plan with: {MarketRun.WithTax(listing.Unit):N0} gil on {listing.World}, seen {PriceAge.Ago(old.Uploaded.Value, now)}.";
+                    return $"Old listing · {MarketRun.WithTax(listing.Unit):N0} · {ago}";
+                }
             }
 
             // Bait and materials are often listed only in big stacks; the run doesn't buy pieces beyond the extra
@@ -740,7 +767,12 @@ internal sealed partial class MainWindow
         {
             if (held is { } have && have < cost)
             {
-                Widgets.Pill($"You're {(cost - have).ToString("N0", CultureInfo.InvariantCulture)} {offer.Short} short. The run buys what {have.ToString("N0", CultureInfo.InvariantCulture)} {offer.Short} cover and reports the rest.", Theme.Caution);
+                // Below the price of one piece the plan leaves the exchange out, so say that rather than "buys what 0 cover".
+                Widgets.Pill(
+                    have <= 0 ? $"You have no {offer.Short}, so the run skips what needs them."
+                    : have < offer.Each ? $"You have {have.ToString("N0", CultureInfo.InvariantCulture)} {offer.Short}, not enough for one, so the run skips what needs them."
+                    : $"You're {(cost - have).ToString("N0", CultureInfo.InvariantCulture)} {offer.Short} short. The run buys what {have.ToString("N0", CultureInfo.InvariantCulture)} {offer.Short} cover and reports the rest.",
+                    Theme.Caution);
             }
         }
     }
@@ -875,7 +907,10 @@ internal sealed partial class MainWindow
     {
         // The region only means something for market board prices: a list paid for at exchanges says just "Cheapest".
         var marketLines = items.Any(i => plugin.Plans.Left(i) > 0 && ExchangePart(i) is null);
-        var region = marketLines && view.Region.Length > 0 ? view.Region.Replace('-', ' ') : null;
+        // The column names where the list shops ("Cheapest in Aether"), now that rows only price those worlds (PR 30 QA).
+        var shopIn = plugin.Planner.ShopIn(list);
+        var place = shopIn.Worlds is not null && shopIn.Label.Length > 0 ? shopIn.Label : view.Region.Replace('-', ' ');
+        var region = marketLines && place.Length > 0 ? place : null;
         var shown = items.Where(i => shoppingFilter switch
         {
             1 => plugin.Plans.Left(i) > 0,
@@ -1130,7 +1165,12 @@ internal sealed partial class MainWindow
         }
         else
         {
-            ImGui.TextColored(Theme.Muted, NoPriceReason(item));
+            var reason = NoPriceReason(item);
+            ImGui.TextColored(Theme.Muted, reason);
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(noPriceDetail ?? reason);
+            }
         }
 
         // Cost to finish.

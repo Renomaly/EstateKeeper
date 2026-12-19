@@ -498,8 +498,53 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<AetheryteRow> Aetherytes() =>
-        [.. Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Aetheryte>().Select(a => new AetheryteRow(a.RowId, a.Territory.RowId, a.IsAetheryte, a.AethernetGroup))];
+    public IReadOnlyList<AetheryteRow> Aetherytes()
+    {
+        var rows = new List<AetheryteRow>();
+        foreach (var a in Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Aetheryte>())
+        {
+            rows.Add(new AetheryteRow(a.RowId, a.Territory.RowId, a.IsAetheryte, a.AethernetGroup)
+            {
+                Position = a.IsAetheryte || a.AethernetGroup == 0 ? null : ShardPosition(a),
+            });
+        }
+
+        return rows;
+    }
+
+    // An aethernet shard's place on the ground plane, read from its zone map's marker (the marker's key is the shard's
+    // aethernet name), so the run takes the shard nearest the merchant (Renomaly's scrip exchange run, 2026-12-19).
+    private static System.Numerics.Vector2? ShardPosition(Lumina.Excel.Sheets.Aetheryte shard)
+    {
+        try
+        {
+            if (!shard.Territory.IsValid || !shard.Territory.Value.Map.IsValid || shard.AethernetName.RowId == 0)
+            {
+                return null;
+            }
+
+            var map = shard.Territory.Value.Map.Value;
+            var scale = map.SizeFactor / 100f;
+            if (scale <= 0 || !Plugin.DataManager.GetSubrowExcelSheet<Lumina.Excel.Sheets.MapMarker>().TryGetRow(map.MapMarkerRange, out var markers))
+            {
+                return null;
+            }
+
+            foreach (var marker in markers)
+            {
+                if (marker.DataType == 4 && marker.DataKey.RowId == shard.AethernetName.RowId)
+                {
+                    return new System.Numerics.Vector2(((marker.X - 1024f) / scale) - map.OffsetX, ((marker.Y - 1024f) / scale) - map.OffsetY);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, $"Couldn't place aethernet shard {shard.RowId}.");
+        }
+
+        return null;
+    }
 
     // Housing district shards are event objects named "Aethernet shard", not aetheryte objects; Lifestream finds them by
     // these EObjName rows' names (Utils.AethernetShards): 2000151 aethernet shard, 2003395 the housing one, 2014665.
