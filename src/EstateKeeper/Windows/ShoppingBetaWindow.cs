@@ -110,7 +110,7 @@ internal sealed class ShoppingBetaWindow : Window
         if (!FromSwitch)
         {
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Faint, "You can turn it on later in Settings > Decorate.");
+            ImGui.TextColored(Theme.Faint, "You can turn it on later in Settings › Shopping.");
             ImGui.SameLine();
         }
 

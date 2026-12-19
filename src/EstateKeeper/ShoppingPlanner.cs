@@ -793,6 +793,9 @@ internal sealed class ShoppingPlanner
             OldPrices = oldPrices,
             Key = selection,
             Retrying = only is not null,
+            NotRetried = only is null ? 0 : items.Concat((others ?? []).SelectMany(o => o.Items))
+                .Where(i => i.ItemId != 0 && !only.Contains(i.ItemId) && !skipped.Contains(i.ItemId))
+                .Sum(i => plugin.Plans.Left(i)),
             Split = split,
             SplitShort = splitShort,
         };
@@ -936,6 +939,9 @@ internal sealed class ShoppingPlanner
 
         /// <summary>Gets a value indicating whether the plan covers only what a past run missed (a retry or continued run).</summary>
         public bool Retrying { get; init; }
+
+        /// <summary>Gets the missing pieces a retry leaves out because the run it retries didn't miss them.</summary>
+        public int NotRetried { get; init; }
     }
 
     // One selection's worked-out plan: the view, how long it's good for, and the strategies planned for it.
