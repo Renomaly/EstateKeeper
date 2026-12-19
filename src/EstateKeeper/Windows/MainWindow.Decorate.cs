@@ -576,6 +576,7 @@ internal sealed partial class MainWindow
 
         previewFromShoppingTab = false;
         var (view, name) = PrepareShoppingPreview(project, items, owned);
+        plugin.Planner.Viewed(view, name);
         var shown = DrawProjectViews(items.Count == 0 ? null : (right, y) =>
         {
             if (plugin.Configuration.DecorProjectView == 1)
@@ -677,7 +678,8 @@ internal sealed partial class MainWindow
         var collect = view.Collect;
         var collectFirst = plugin.Configuration.ShoppingCollectFromRetainers && collect.Count > 0;
         var canStart = !view.Planning && (plan.Merchants.Stops.Count > 0 || plan.Exchanges.Stops.Count > 0 || plan.Market.Count > 0 || collectFirst);
-        plugin.ShoppingPreview = items.Count == 0
+        // Only the selection the review is pinned to fills it, so another list drawn meanwhile can't swap its run.
+        var preview = items.Count == 0
             ? null
             : new ShoppingWindow.Preview(plan, runName, view, canStart, () =>
             {
@@ -740,6 +742,10 @@ internal sealed partial class MainWindow
                     plugin.Shopping.Start(nothing, 0, false, runName, 0, about, collect);
                 },
             };
+        if (plugin.Planner.ShowsInReview(view))
+        {
+            plugin.ShoppingPreview = preview;
+        }
 
         return (view, name);
     }
@@ -748,6 +754,21 @@ internal sealed partial class MainWindow
     internal void RefreshShoppingPreview()
     {
         var data = plugin.Store.Data;
+        if (plugin.Planner.Pinned is { } pin)
+        {
+            // The review's own selection, whichever tab or list is open.
+            var pinned = pin.ProjectId is { } id ? data.DecorProjects.FirstOrDefault(p => p.Id == id) : null;
+            if (pin.ProjectId is null || pinned is not null)
+            {
+                var pinnedItems = DecorProjects.ItemsOf(data.Wishlist, pinned?.Id, data.DecorProjects).ToList();
+                PrepareShoppingPreview(pinned, pinnedItems, FurnishingInventory.Totals(data.Furnishings));
+                return;
+            }
+
+            // Its list was deleted: the review follows the open list again.
+            plugin.Planner.ClearRetry();
+        }
+
         if (previewFromShoppingTab)
         {
             RefreshShoppingListPreview();
