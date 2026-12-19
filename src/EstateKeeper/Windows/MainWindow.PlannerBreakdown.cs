@@ -130,15 +130,22 @@ internal sealed partial class MainWindow
         [
             (Plural(view.Pieces, "piece"), $"to buy · {Plural(view.Items, "item")}", Theme.Text,
                 "What the run buys: market board, merchant and exchange pieces. Items are counted once, even when they're bought in more than one place."),
-            (view.Planning ? "Planning" : $"{plan.Total:N0} gil", view.Planning ? "working out the route" : $"this run, tax included{currencies}", view.Planning ? Theme.Faint : Theme.Text,
-                "What this run is expected to spend, the 5% market tax included. The line below says how it differs from the project's estimate."),
+            // An exchange-only run spends no gil: the tile shows its currency instead (PR 37 QA: "5 Orange G…" was cut off).
+            view.Planning ? ("Planning", "working out the route", Theme.Faint, "What this run is expected to spend, the 5% market tax included.")
+            : plan.Total == 0 && plan.CurrencyCosts.Count == 1
+                ? ($"{plan.CurrencyCosts.First().Value:N0}", plan.CurrencyCosts.First().Key, Theme.Text, $"This run spends {plan.CurrencyCosts.First().Value:N0} {plan.CurrencyCosts.First().Key} and no gil.")
+                : ($"{plan.Total:N0} gil", plan.CurrencyCosts.Count > 0 ? $"tax included{currencies}" : "this run, tax included", Theme.Text,
+                    $"What this run is expected to spend, the 5% market tax included{(plan.CurrencyCosts.Count > 0 ? $", plus{string.Join(" and", plan.CurrencyCosts.Select(c => $" {c.Value:N0} {c.Key}"))}" : string.Empty)}. The line below says how it differs from the project's estimate."),
             (plan.Market.Count > 0 ? Plural(plan.Market.Count, "world") : merchants + exchanges > 0 ? "No worlds" : "Nowhere", travelUnder.Count > 0 ? string.Join(" · ", travelUnder) : "nothing to buy", Theme.Text,
                 "Worlds the route visits, data centre transfers between them, and merchants before the market boards."),
             savings
                 ? ($"{result!.Savings:N0} gil", whole ? $"saved vs {view.Home}" : $"saved vs {view.Home} on {result.SavingsItems} of {view.Comparison!.Items} items", Theme.Entry,
                     whole ? "Against buying every item on your home world." : $"Counted only on the {result.SavingsItems} items your home world has fresh, complete prices for, against buying them there.")
-                : ("No saving yet", view.Home.Length > 0 ? $"not enough {view.Home} prices" : "not enough home world prices", Theme.Faint,
-                    "Savings only count items your home world has fresh, complete prices for."),
+                : plan.Market.Count == 0 && exchanges + merchants > 0
+                    ? (exchanges > 0 && merchants == 0 ? "Exchange only" : "No market board", "nothing to compare", Theme.Faint,
+                        "Savings compare market board prices with your home world's; this run buys nothing on the market board.")
+                    : ("No saving yet", view.Home.Length > 0 ? $"not enough {view.Home} prices" : "not enough home world prices", Theme.Faint,
+                        "Savings only count items your home world has fresh, complete prices for."),
         ];
         var draw = ImGui.GetWindowDrawList();
         var style = ImGui.GetStyle();
