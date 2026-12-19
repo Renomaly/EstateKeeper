@@ -123,6 +123,46 @@ public class PlotToolbarTests
     }
 
     [Fact]
+    public void PlotsWonInAnEarlierDrawShowOnlyUnderAll()
+    {
+        var now = new DateTimeOffset(2026, 12, 19, 4, 0, 0, TimeSpan.Zero);
+        LivePlot Lottery(int number, LottoPhase phase, DateTimeOffset until, int? entries)
+        {
+            var plot = At(ResidentialDistrict.Mist, 1, number);
+            plot.IsLottery = true;
+            plot.Phase = phase;
+            plot.PhaseUntil = until;
+            plot.Entries = entries;
+            return plot;
+        }
+
+        // Entry period: last seen in the draw that ended on 16 Dec, not scanned since.
+        var wonResult = Lottery(1, LottoPhase.Results, now.AddDays(-3), 12);
+        var wonEntry = Lottery(2, LottoPhase.Entry, now.AddDays(-7), 4);
+        var emptyResult = Lottery(3, LottoPhase.Results, now.AddDays(-3), 0);
+        var relisted = Lottery(4, LottoPhase.Unavailable, now.AddDays(-3), null);
+        var open = Lottery(5, LottoPhase.Entry, now.AddDays(2), 30);
+        var plots = new[] { wonResult, wonEntry, emptyResult, relisted, open };
+        var filter = new PlotFilter();
+
+        Assert.Equal([emptyResult, relisted, open], plots.Where(p => filter.MatchesBrowse(p, now, resultsPeriod: false)));
+        filter.Cycle = PlotCycle.Next;
+        Assert.DoesNotContain(plots, p => filter.MatchesBrowse(p, now, resultsPeriod: false));
+        filter.Cycle = PlotCycle.All;
+        Assert.Equal(5, plots.Count(p => filter.MatchesBrowse(p, now, resultsPeriod: true)));
+
+        // Results period: the current draw stays in This cycle; an older winner is in neither.
+        var closed = now.AddDays(-1);
+        var drawing = Lottery(6, LottoPhase.Entry, closed, 9);
+        var olderWinner = Lottery(7, LottoPhase.Results, now.AddDays(-5), 9);
+        filter.Cycle = PlotCycle.This;
+        Assert.True(filter.MatchesBrowse(drawing, now, resultsPeriod: true, entriesClosedAt: closed));
+        Assert.False(filter.MatchesBrowse(olderWinner, now, resultsPeriod: true, entriesClosedAt: closed));
+        filter.Cycle = PlotCycle.Next;
+        Assert.False(filter.MatchesBrowse(olderWinner, now, resultsPeriod: true, entriesClosedAt: closed));
+    }
+
+    [Fact]
     public void PresetsApplyAndAreRecognised()
     {
         var goal = new Budget { Name = "Dream FC house", Size = PlotSize.Large, Buyer = BuyerType.FreeCompany, GoalGil = 50_000_000 };

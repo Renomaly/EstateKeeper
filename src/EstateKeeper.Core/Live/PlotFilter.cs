@@ -178,7 +178,8 @@ public sealed class PlotFilter
     /// (its entry phase ended when <paramref name="entriesClosedAt"/> did, so it is being drawn now). Every other lottery
     /// plot relists, so it is Next cycle, including entry phases from older cycles and plots with no phase. In the entry period, This cycle holds every
     /// plot taking entries, including plots whose recorded phase has ended (all plots reopen); Next cycle holds plots
-    /// PaissaDB still lists as unavailable. Goals and recommendations keep using <see cref="Matches"/>.
+    /// PaissaDB still lists as unavailable. In either period, a plot last seen with entries in a draw that has already
+    /// finished was almost certainly won, so it shows only under All. Goals and recommendations keep using <see cref="Matches"/>.
     /// </summary>
     public bool MatchesBrowse(LivePlot plot, DateTimeOffset now, bool resultsPeriod, DateTimeOffset? entriesClosedAt = null)
     {
@@ -194,11 +195,27 @@ public sealed class PlotFilter
         }
 
         var ended = plot.PhaseUntil is { } until && until <= now;
+        var inCurrentDraw = resultsPeriod && ((plot.Phase == LottoPhase.Results && !ended) || InClosedEntry(plot, entriesClosedAt));
+        if (plot.IsLottery && !inCurrentDraw && WonInEarlierDraw(plot, ended))
+        {
+            return false;
+        }
+
         var thisCycle = !plot.IsLottery || (resultsPeriod
-            ? (plot.Phase == LottoPhase.Results && !ended) || InClosedEntry(plot, entriesClosedAt)
+            ? inCurrentDraw
             : plot.Phase is LottoPhase.Entry or LottoPhase.Unknown || ended);
         return Cycle == PlotCycle.This ? thisCycle : plot.IsLottery && !thisCycle;
     }
+
+    // PaissaDB keeps a plot's last scanned phase until someone passes it again, and only drops a sold plot once its
+    // ward is scanned. A plot last seen with entries in a draw that has finished almost always had a winner: of the
+    // 1,194 plots in the draw that closed on 12 Dec 2026, only 64 were later seen taking entries (25 of them had no
+    // entries). So it belongs to neither cycle and shows only under All until PaissaDB catches up. Unavailable plots
+    // and plots with no entries were never won, so they still relist.
+    private static bool WonInEarlierDraw(LivePlot plot, bool ended) =>
+        ended
+        && plot.Phase is LottoPhase.Entry or LottoPhase.Results
+        && plot.Entries is > 0;
 
     // A placard read during the entry period records that period's close as its phase end; allow a day either way for
     // the clock's estimate. Cycles are nine days apart, so an older cycle's entry phase never falls inside.
