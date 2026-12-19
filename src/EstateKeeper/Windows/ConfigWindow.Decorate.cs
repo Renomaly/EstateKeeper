@@ -310,8 +310,21 @@ internal sealed partial class ConfigWindow
                 var retainers = Shopping.GameReads.KnownRetainers(plugin);
                 if (retainers.Count == 0)
                 {
+                    const string bell = "ring a summoning bell once and they show here";
                     ImGui.SameLine(0, 8 * scale);
-                    ImGui.TextColored(Theme.Faint, "ring a summoning bell once and they show here");
+                    if (ImGui.GetContentRegionAvail().X - right >= ImGui.CalcTextSize(bell).X)
+                    {
+                        ImGui.TextColored(Theme.Faint, bell);
+                    }
+                    else
+                    {
+                        ImGui.Dummy(Vector2.Zero);
+                    }
+
+                    if (ImGui.IsItemHovered())
+                    {
+                        Widgets.Tooltip("Ring a summoning bell once and your retainers show here.");
+                    }
                 }
                 else
                 {
@@ -462,11 +475,16 @@ internal sealed partial class ConfigWindow
                 // Leaves room for the switch itself (CompactSetting's toggle width), or a narrow window pushes it off the
                 // right edge (DalamudQA on PR 46).
                 var toggle = (ImGui.GetFrameHeight() * 0.8f * 1.8f) + (18 * ImGuiHelpers.GlobalScale);
-                if (ImGui.GetContentRegionAvail().X - toggle - (18 * ImGuiHelpers.GlobalScale) >= ImGui.CalcTextSize(note).X)
+                // Measured on the label's line, after the pill (DalamudQA recheck: measured before SameLine it saw the whole row).
+                ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
+                if (ImGui.GetContentRegionAvail().X - toggle >= ImGui.CalcTextSize(note).X)
                 {
-                    ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
                     ImGui.AlignTextToFramePadding();
                     ImGui.TextColored(Theme.Faint, note);
+                }
+                else
+                {
+                    ImGui.Dummy(Vector2.Zero);
                 }
             });
         if (changed && Config.AutomaticShoppingOn != on)
