@@ -169,6 +169,83 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
+    /// A Shopping source's title row: the name in the stat font and a grey subtitle, in the space the header buttons
+    /// leave. The subtitle shortens first; when the name still doesn't fit, the buttons move to a second line
+    /// (DalamudQA recheck of PR 35: "QA rec" under "Plan shopping for 3 pieces ›").
+    /// </summary>
+    /// <param name="name">The source's name.</param>
+    /// <param name="subtitle">The grey line beside it.</param>
+    /// <param name="buttons">The width of the buttons on the right, with their gaps.</param>
+    /// <returns>Where the buttons go (their top) and where the row ends.</returns>
+    private (float ButtonsY, Vector2 RowEnd) DrawSourceTitle(string name, string subtitle, float buttons)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var rowStart = ImGui.GetCursorScreenPos();
+        var room = ImGui.GetContentRegionAvail().X - buttons - (12 * scale);
+        float nameWidth;
+        using (plugin.Fonts.Stat.Push())
+        {
+            nameWidth = ImGui.CalcTextSize(name).X;
+        }
+
+        var twoLines = nameWidth > room;
+        if (twoLines)
+        {
+            room = ImGui.GetContentRegionAvail().X;
+        }
+
+        var shown = FitText(name, room, plugin.Fonts.Stat);
+        using (plugin.Fonts.Stat.Push())
+        {
+            ImGui.TextColored(Theme.Text, shown);
+        }
+
+        if (ImGui.IsItemHovered() && shown != name)
+        {
+            Widgets.Tooltip(name);
+        }
+
+        var subRoom = room - ImGui.GetItemRectSize().X - (12 * scale);
+        if (subRoom > 40 * scale)
+        {
+            ImGui.SameLine(0, 12 * scale);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
+            var sub = FitText(subtitle, subRoom);
+            ImGui.TextColored(Theme.Muted, sub);
+            if (ImGui.IsItemHovered() && sub != subtitle)
+            {
+                Widgets.Tooltip(subtitle);
+            }
+        }
+
+        var end = Math.Max(ImGui.GetItemRectMax().Y, rowStart.Y + ImGui.GetFrameHeight());
+        if (!twoLines)
+        {
+            return (rowStart.Y, new Vector2(rowStart.X, end));
+        }
+
+        var buttonsY = end + (4 * scale);
+        return (buttonsY, new Vector2(rowStart.X, buttonsY + ImGui.GetFrameHeight()));
+    }
+
+    // Shortens text with "…" to fit, measured in the given font.
+    private static string FitText(string text, float width, Dalamud.Interface.ManagedFontAtlas.IFontHandle font)
+    {
+        using (font.Push())
+        {
+            return FitText(text, width);
+        }
+    }
+
+    // The header's main button: Plan shopping for N pieces, or Review (or Stop) on the Plan view.
+    private static float HeaderActionWidth(int toBuy, bool plan, bool running)
+    {
+        var label = !plan ? $"Plan shopping for {toBuy.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} piece{(toBuy == 1 ? string.Empty : "s")} ›"
+            : running ? "Stop run" : Features.AutomaticShopping ? "Review Shopping Run" : "Review plan";
+        return ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + (8 * ImGuiHelpers.GlobalScale);
+    }
+
+    /// <summary>
     /// One row in an item search's results: the icon, the name, a short grey tag, and a note on the right. Returns
     /// whether it was clicked.
     /// </summary>

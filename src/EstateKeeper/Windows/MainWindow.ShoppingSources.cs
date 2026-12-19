@@ -89,25 +89,19 @@ internal sealed partial class MainWindow
 
         // Pieces this trip buys: items left out of it don't count (DalamudQA on PR 35).
         var leftOut = plugin.Planner.OverridesOf(project)?.SkippedItems.ToHashSet() ?? [];
-        var inTrip = items.Where(i => !leftOut.Contains(i.ItemId)).Sum(plugin.Plans.Left);
+        var inTrip = items.Where(i => !leftOut.Contains(i.ItemId)).Sum(RunPieces);
 
         // The name row: name, "From Decorate · last run 2 days ago", then the view's main action and Open in Decorate.
         var rowStart = ImGui.GetCursorScreenPos();
         var right = rowStart.X + ImGui.GetContentRegionAvail().X;
-        using (plugin.Fonts.Stat.Push())
-        {
-            ImGui.TextColored(Theme.Text, name);
-        }
-
-        ImGui.SameLine(0, 12 * scale);
-        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
-        var lastRun = runs.Count > 0 ? runs[0].Ended : (DateTimeOffset?)null;
-        ImGui.TextColored(Theme.Muted, lastRun is { } at ? $"From Decorate · last run {Ago(DateTimeOffset.UtcNow - at)}" : "From Decorate");
-        var rowEnd = new Vector2(rowStart.X, Math.Max(ImGui.GetItemRectMax().Y, rowStart.Y + ImGui.GetFrameHeight()));
-
         const string edit = "Open in Decorate";
         var editWidth = ImGui.CalcTextSize(edit).X + (ImGui.GetStyle().FramePadding.X * 2) + (6 * scale);
-        ImGui.SetCursorScreenPos(new Vector2(right - editWidth, rowStart.Y));
+        var planView = plugin.Configuration.ShoppingListView == 1;
+        var buttons = editWidth + (inTrip > 0 ? (8 * scale) + HeaderActionWidth(inTrip, planView, plugin.Shopping.Running) : 0);
+        var lastRun = runs.Count > 0 ? runs[0].Ended : (DateTimeOffset?)null;
+        var (buttonsY, rowEnd) = DrawSourceTitle(name, lastRun is { } at ? $"From Decorate · last run {Ago(DateTimeOffset.UtcNow - at)}" : "From Decorate", buttons);
+
+        ImGui.SetCursorScreenPos(new Vector2(right - editWidth, buttonsY));
         if (ImGui.Button($"{edit}##decor-source-edit", new Vector2(editWidth, 0)))
         {
             OpenFurnishings(project?.Id);
@@ -121,13 +115,13 @@ internal sealed partial class MainWindow
         var actionRight = right - editWidth - (8 * scale);
         if (inTrip > 0)
         {
-            if (plugin.Configuration.ShoppingListView == 1)
+            if (planView)
             {
-                DrawReviewRunButton(view, actionRight, rowStart.Y);
+                DrawReviewRunButton(view, actionRight, buttonsY);
             }
             else
             {
-                DrawPlanListButton(inTrip, actionRight, rowStart.Y);
+                DrawPlanListButton(inTrip, actionRight, buttonsY);
             }
         }
 
@@ -174,7 +168,8 @@ internal sealed partial class MainWindow
         var lines = rows.ToDictionary(i => i.Id, plugin.Plans.Line);
         var skipped = plugin.Planner.OverridesOf(project)?.SkippedItems.ToHashSet() ?? [];
         var trip = rows.Where(i => !skipped.Contains(i.ItemId)).ToList();
-        var pieces = trip.Sum(plugin.Plans.Left);
+        var pieces = trip.Sum(RunPieces);
+        var byHand = trip.Sum(plugin.Plans.Left) - pieces;
         var gil = trip.Sum(i => plugin.Plans.CostToFinish(i) ?? 0);
         var leftOut = rows.Count - trip.Count;
         var retrieve = items.Sum(i => plugin.Plans.Line(i).Availability.ToRetrieve);
@@ -186,7 +181,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine(0, 4 * scale);
-        ImGui.TextColored(Theme.Muted, $"piece{(pieces == 1 ? string.Empty : "s")} · {trip.Count} item{(trip.Count == 1 ? string.Empty : "s")}" + (leftOut > 0 ? $" · {leftOut} left out" : string.Empty));
+        ImGui.TextColored(Theme.Muted, $"piece{(pieces == 1 ? string.Empty : "s")} · {trip.Count} item{(trip.Count == 1 ? string.Empty : "s")}" + (byHand > 0 ? $" · {byHand.ToString("N0", CultureInfo.InvariantCulture)} by hand" : string.Empty) + (leftOut > 0 ? $" · {leftOut} left out" : string.Empty));
         ImGui.SameLine(0, 22 * scale);
         using (plugin.Fonts.Stat.Push())
         {
@@ -261,7 +256,7 @@ internal sealed partial class MainWindow
                 }
                 else
                 {
-                    ImGui.TextColored(Theme.Muted, names[c]);
+                    ImGui.TextColored(Theme.Muted, c == 3 ? CheapestHeader(names[c]) : names[c]);
                 }
             }
         }
@@ -314,8 +309,9 @@ internal sealed partial class MainWindow
         ImGui.TableSetColumnIndex(4);
         ImGui.SetCursorPosY(rowTop + (4 * scale));
         ImGui.AlignTextToFramePadding();
-        var cost = plugin.Plans.CostToFinish(item);
-        RightAligned(cost is { } c && c > 0 ? c.ToString("N0", CultureInfo.InvariantCulture) : "–", skipped || cost is null ? Theme.Muted : Theme.Text);
+        // A left-out row shows a dash, like the summary that leaves its gil out (DalamudQA recheck of PR 35).
+        var cost = skipped ? null : plugin.Plans.CostToFinish(item);
+        RightAligned(cost is { } c && c > 0 ? c.ToString("N0", CultureInfo.InvariantCulture) : "–", cost is null ? Theme.Muted : Theme.Text);
     }
 
     // "8,600 · Faerie", "36,800 · Mist merchant", or why it isn't in the run.
@@ -345,6 +341,15 @@ internal sealed partial class MainWindow
         };
     }
 
+    // Pieces of an item the run buys: what's missing, less what you craft, buy with special currency or get yourself
+    // (DalamudQA recheck of PR 35: "Plan shopping for 3 pieces" when two were by hand).
+    private int RunPieces(WishlistItem item)
+    {
+        var line = plugin.Plans.Line(item);
+        var byHand = line.Lines.Where(l => l.Kind is SourceKind.Craft or SourceKind.SpecialCurrency or SourceKind.Manual).Sum(l => l.Quantity);
+        return Math.Max(0, plugin.Plans.Left(item) - byHand);
+    }
+
     // The cheapest gil source the plan uses for a line: market board or merchant.
     private static Fulfilment? PlanBuys(AcquisitionLine line) =>
         line.Lines.Where(l => l.Kind is SourceKind.Market or SourceKind.Merchant && l.Quantity > 0 && l.Cost is not null).MinBy(l => l.Cost!.Value / l.Quantity);
@@ -353,15 +358,19 @@ internal sealed partial class MainWindow
     private void DrawDecorToBuyDetails(DecorProject? project, WishlistItem item, AcquisitionLine line, bool skipped, ShoppingPlanner.View view)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        using var child = ImRaii.Child($"##decor-details-{item.Id}", new Vector2(-1, 0), true, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoScrollbar);
-        if (!child)
-        {
-            return;
-        }
+        // A framed panel as tall as what's in it: a child window sized 0 filled the rest of the page and pushed the
+        // next rows off screen (DalamudQA recheck on PR 35).
+        var pad = new Vector2(10, 8) * scale;
+        var frameStart = ImGui.GetCursorScreenPos();
+        var frameWidth = ImGui.GetContentRegionAvail().X;
+        ImGui.SetCursorScreenPos(frameStart + pad);
+
+        // The outer group holds all three parts, so the frame fits the tallest and stacked parts line up inside it.
+        ImGui.BeginGroup();
 
         // Each part keeps its column's width, so the right-aligned prices can't spill into the next part
         // (DalamudQA on PR 35); narrow windows stack the parts.
-        var width = ImGui.GetContentRegionAvail().X;
+        var width = frameWidth - (pad.X * 2);
         var stacked = width < 520 * scale;
         var column = stacked ? width : (width - (24 * scale)) / 3;
         var a = line.Availability;
@@ -438,6 +447,11 @@ internal sealed partial class MainWindow
 
         ImGui.Dummy(new Vector2(column, 0));
         ImGui.EndGroup();
+        ImGui.EndGroup();
+        var frameEnd = new Vector2(frameStart.X + frameWidth, ImGui.GetItemRectMax().Y + pad.Y);
+        ImGui.GetWindowDrawList().AddRect(frameStart, frameEnd, ImGui.GetColorU32(Theme.Border), 6 * scale);
+        ImGui.SetCursorScreenPos(new Vector2(frameStart.X, frameEnd.Y));
+        ImGuiHelpers.ScaledDummy(2f);
     }
 
     // A Decorate item left out of the trip: the planner's existing per-list choice, saved with the list.
