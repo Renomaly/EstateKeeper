@@ -41,7 +41,8 @@ internal sealed class CodeWarmup : IDisposable
                 .Concat(CodeWarmer.TypesIn(typeof(Core.Planning.Opportunities).Assembly, "EstateKeeper.Core.Planning", "EstateKeeper.Core.Live", "EstateKeeper.Core.Prediction", "EstateKeeper.Core.Housing", "EstateKeeper.Core.Dashboard"));
             var count = CodeWarmer.Prepare(types, stop.Token);
 #if DEV_BUILD || QA_BUILD
-            Plugin.Log.Information($"[perf] code warm-up compiled {count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms");
+            var verb = stop.IsCancellationRequested ? "stopped after" : "compiled";
+            Plugin.Log.Information($"[perf] code warm-up {verb} {count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms");
 #else
             _ = count;
             _ = started;
