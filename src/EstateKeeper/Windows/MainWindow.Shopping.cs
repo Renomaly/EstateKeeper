@@ -436,19 +436,13 @@ internal sealed partial class MainWindow
         // The name row: name, "Your list · last run 2 days ago", then the view's main action and the list's menu.
         var rowStart = ImGui.GetCursorScreenPos();
         var right = rowStart.X + ImGui.GetContentRegionAvail().X;
-        using (plugin.Fonts.Stat.Push())
-        {
-            ImGui.TextColored(Theme.Text, list.Name);
-        }
-
-        ImGui.SameLine(0, 12 * scale);
-        var lastRun = data.ShoppingHistory.Where(r => r.ProjectId == list.Id).Select(r => (DateTimeOffset?)r.Ended).Max();
-        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
-        ImGui.TextColored(Theme.Muted, lastRun is { } at ? $"Your list · last run {Ago(DateTimeOffset.UtcNow - at)}" : "Your list");
-        var rowEnd = new Vector2(rowStart.X, Math.Max(ImGui.GetItemRectMax().Y, rowStart.Y + ImGui.GetFrameHeight()));
-
         var menuWidth = ImGui.CalcTextSize("•••").X + (ImGui.GetStyle().FramePadding.X * 2) + (6 * scale);
-        ImGui.SetCursorScreenPos(new Vector2(right - menuWidth, rowStart.Y));
+        var planView = plugin.Configuration.ShoppingListView == 1;
+        var buttons = menuWidth + (items.Count > 0 ? (8 * scale) + HeaderActionWidth(toBuy, planView, plugin.Shopping.Running) : 0);
+        var lastRun = data.ShoppingHistory.Where(r => r.ProjectId == list.Id).Select(r => (DateTimeOffset?)r.Ended).Max();
+        var (buttonsY, rowEnd) = DrawSourceTitle(list.Name, lastRun is { } at ? $"Your list · last run {Ago(DateTimeOffset.UtcNow - at)}" : "Your list", buttons);
+
+        ImGui.SetCursorScreenPos(new Vector2(right - menuWidth, buttonsY));
         if (ImGui.Button("•••##list-menu", new Vector2(menuWidth, 0)))
         {
             ImGui.OpenPopup("##list-menu-popup");
@@ -465,13 +459,13 @@ internal sealed partial class MainWindow
         var actionRight = right - menuWidth - (8 * scale);
         if (items.Count > 0)
         {
-            if (plugin.Configuration.ShoppingListView == 1)
+            if (planView)
             {
-                DrawReviewRunButton(view, actionRight, rowStart.Y);
+                DrawReviewRunButton(view, actionRight, buttonsY);
             }
             else
             {
-                DrawPlanListButton(toBuy, actionRight, rowStart.Y);
+                DrawPlanListButton(toBuy, actionRight, buttonsY);
             }
         }
 
@@ -701,7 +695,7 @@ internal sealed partial class MainWindow
             statHeight = ImGui.GetTextLineHeight();
         }
 
-        var textY = top + ((statHeight - ImGui.GetTextLineHeight()) * 0.75f);
+        var textOffset = (statHeight - ImGui.GetTextLineHeight()) * 0.75f;
         var first = true;
 
         void Words(string text, Vector4 colour)
@@ -712,7 +706,7 @@ internal sealed partial class MainWindow
             }
 
             first = false;
-            ImGui.SetCursorPosY(textY);
+            ImGui.SetCursorPosY(top + textOffset);
             ImGui.TextColored(colour, text);
         }
 
@@ -731,9 +725,20 @@ internal sealed partial class MainWindow
             }
         }
 
+        // The next group goes on a new line when less than about 130 px is left, so "0 bag slots" isn't cut (DalamudQA on PR 35).
         void Gap()
         {
-            ImGui.SameLine(0, 24 * scale);
+            var left = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - ImGui.GetItemRectMax().X - (24 * scale);
+            if (left < 130 * scale)
+            {
+                top += statHeight + (2 * scale);
+                ImGui.SetCursorPosY(top);
+            }
+            else
+            {
+                ImGui.SameLine(0, 24 * scale);
+            }
+
             first = true;
         }
 
@@ -987,7 +992,7 @@ internal sealed partial class MainWindow
         ImGui.TableSetupColumn(region is null ? "Cheapest" : $"Cheapest in {region}", ImGuiTableColumnFlags.WidthStretch, 2.1f);
         ImGui.TableSetupColumn("Cost to finish", ImGuiTableColumnFlags.WidthFixed, 110 * scale);
         ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthFixed, 34 * scale);
-        ImGui.TableSetColumnEnabled(1, avail >= 560 * scale);
+        ImGui.TableSetColumnEnabled(1, avail >= 620 * scale);
         ImGui.TableSetColumnEnabled(2, avail >= 680 * scale);
         ImGui.TableSetColumnEnabled(3, avail >= 680 * scale);
         if (header)
@@ -1003,13 +1008,17 @@ internal sealed partial class MainWindow
                 }
                 else
                 {
-                    ImGui.TextColored(Theme.Muted, names[c]);
+                    ImGui.TextColored(Theme.Muted, c == 5 ? CheapestHeader(names[c]) : names[c]);
                 }
             }
         }
 
         return true;
     }
+
+    // "Cheapest in North America", or just "Cheapest" when the column is too narrow for it (DalamudQA recheck of PR 35).
+    private static string CheapestHeader(string full) =>
+        ImGui.CalcTextSize(full).X <= ImGui.GetContentRegionAvail().X ? full : "Cheapest";
 
     private static void RightAligned(string text, Vector4 colour)
     {
@@ -1050,18 +1059,22 @@ internal sealed partial class MainWindow
             : plugin.Sources.GilPrice(item.ItemId) is not null && item.Quality != ItemQuality.HqOnly ? ("merchant too", Theme.Muted)
             : null;
 
-        // A long name gives way to the pill, so the pill isn't cut off by the next column (DalamudQA recheck of PR 25).
-        var itemName = market?.Name ?? ItemSources.Name(item.ItemId);
-        if (pill is { } room)
+        // The name comes first: the pill shows only when the whole name fits beside it, else it moves to the name's
+        // hover (DalamudQA recheck of PR 35: names cut to "Win…" next to "merchant too").
+        var fullName = market?.Name ?? ItemSources.Name(item.ItemId);
+        var hidden = (string?)null;
+        if (pill is { } room
+            && ImGui.CalcTextSize(fullName).X > ImGui.GetContentRegionAvail().X - Widgets.PillWidth(room.Text) - (ImGui.GetStyle().ItemSpacing.X * 2))
         {
-            var space = ImGui.GetContentRegionAvail().X - Widgets.PillWidth(room.Text) - (ImGui.GetStyle().ItemSpacing.X * 2);
-            itemName = FitText(itemName, space);
+            hidden = room.Text;
+            pill = null;
         }
 
+        var itemName = FitText(fullName, ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X);
         ImGui.TextColored(Theme.Text, itemName);
-        if (ImGui.IsItemHovered() && itemName != (market?.Name ?? ItemSources.Name(item.ItemId)))
+        if (ImGui.IsItemHovered() && (itemName != fullName || hidden is not null))
         {
-            Widgets.Tooltip(market?.Name ?? ItemSources.Name(item.ItemId));
+            Widgets.Tooltip(hidden is null ? fullName : $"{fullName} · {hidden}");
         }
 
         if (pill is { } shown)
