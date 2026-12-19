@@ -950,10 +950,12 @@ internal sealed partial class ShoppingRun
         // What it cost: gil, the currencies, or both (PR 37 QA: an exchange-only run said "for 0 gil").
         var currencies = results.Where(r => r.Currency is not null && r.Spent > 0).GroupBy(r => r.Currency!).Select(g => $"{g.Sum(r => r.Spent):N0} {g.Key}").ToList();
         var cost = currencies.Count == 0 ? $"{spent:N0} gil" : spent == 0 ? string.Join(" and ", currencies) : $"{spent:N0} gil and {string.Join(" and ", currencies)}";
+        // A run the player or a problem stopped says so, not "finished" (DalamudQA, 2026-12-19).
+        var ended = LastRecord?.StoppedBecause is { Length: > 0 } ? "stopped" : "finished";
         if (wanted > 0 || Collected.Count == 0)
         game.Print(missed == 0
-            ? $"Shopping run finished: bought {(bought == 1 ? "the 1 piece" : $"all {bought} pieces")} for {cost}."
-            : $"Shopping run finished: bought {bought} of {wanted} pieces for {cost}. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
+            ? $"Shopping run {ended}: bought {(bought == 1 ? "the 1 piece" : $"all {bought} pieces")} for {cost}."
+            : $"Shopping run {ended}: bought {bought} of {wanted} pieces for {cost}. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
         if (HandedToRetainers > 0)
         {
             game.Print($"{HandedToRetainers} of those pieces {(HandedToRetainers == 1 ? "is" : "are")} with your retainers.", "EstateKeeper");
@@ -1231,6 +1233,8 @@ internal sealed partial class ShoppingRun
         housingShardSent = false;
         cityHop = null;
         hoppedInTown = false;
+        nextTalk = 0;
+        talkTries = 0;
         loggedAetheryte = false;
 
         // An exchange the balance can't pay for even one piece at is skipped before travelling there, so the run
@@ -1763,6 +1767,10 @@ internal sealed partial class ShoppingRun
         }
     }
 
+    // When the run next tries to talk to the merchant, and how many tries it has made at this stop.
+    private long nextTalk;
+    private int talkTries;
+
     private void Talk(ShoppingStop<Merchant> stop)
     {
         if (Refused(AutomatedAction.Interact))
@@ -1789,13 +1797,32 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        // Talk once right away, and once more if nothing opened.
-        if (Elapsed < 300 || (Elapsed > 4_000 && Elapsed < 4_300))
+        // Talk right away, then every 2 s until something opens: targeting the merchant, and every other try without
+        // the line-of-sight check, as the market board and summoning bell do (DalamudQA, 2026-12-19: at the Limsa
+        // scrip exchange, arrived facing away with the merchant half behind a pillar, the one line-of-sight try never
+        // opened the shop). Too far away, it walks closer first.
+        if (game.Now >= nextTalk)
         {
+            nextTalk = game.Now + 2_000;
             if (FindNpc(stop) is { } npc)
             {
-                var answer = game.Interact(npc.Handle, true, setTarget: false);
-                Plugin.Log.Information($"{Tag} interact with {stop.Vendor.Vendor.Name}: {answer}");
+                var distance = game.Position is { } me ? Vector3.Distance(me, npc.Position) : float.MaxValue;
+                if (distance > InteractRange && talkTries < 6)
+                {
+                    Plugin.Log.Information($"{Tag} {stop.Vendor.Vendor.Name} is {distance:0.0} yalms away: stepping closer");
+                    walkStarted = false;
+                    Go(Step.Walk, $"Walking to {stop.Vendor.Vendor.Name}");
+                    talkTries++;
+                    return;
+                }
+
+                var answer = game.Interact(npc.Handle, talkTries % 2 == 0, setTarget: true);
+                Plugin.Log.Information($"{Tag} interact with {stop.Vendor.Vendor.Name} (try {talkTries + 1}, {distance:0.0} yalms, line of sight {talkTries % 2 == 0}): {answer}");
+                talkTries++;
+            }
+            else
+            {
+                Plugin.Log.Information($"{Tag} {stop.Vendor.Vendor.Name} isn't in sight to talk to");
             }
         }
 
