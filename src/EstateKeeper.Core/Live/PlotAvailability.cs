@@ -4,7 +4,7 @@ using EstateKeeper.Core.Lottery;
 namespace EstateKeeper.Core.Live;
 
 /// <summary>What EstateKeeper believes about a listed plot right now, from PaissaDB's last observation and the lottery schedule.</summary>
-public enum Availability
+public enum PlotAvailabilityStatus
 {
     /// <summary>First come, first served: for sale while PaissaDB lists it.</summary>
     ForSale,
@@ -28,7 +28,7 @@ public enum Availability
     Unavailable,
 }
 
-/// <summary>Why EstateKeeper reached an <see cref="Availability"/>, so the plot can explain itself.</summary>
+/// <summary>Why EstateKeeper reached an <see cref="PlotAvailabilityStatus"/>, so the plot can explain itself.</summary>
 public enum AvailabilityReason
 {
     /// <summary>First come, first served.</summary>
@@ -71,7 +71,7 @@ public enum AvailabilityReason
 /// <param name="EntryPeriod">Whether the schedule is in an entry period.</param>
 /// <param name="LastEntries">The entry count from an earlier lottery, kept only to explain the status.</param>
 public sealed record PlotStatus(
-    Availability Status,
+    PlotAvailabilityStatus Status,
     AvailabilityReason Reason,
     DateTimeOffset? ObservedAt,
     DateTimeOffset? OpensAt,
@@ -80,10 +80,10 @@ public sealed record PlotStatus(
     int? LastEntries = null)
 {
     /// <summary>Gets a value indicating whether the status comes from a scan rather than an inference.</summary>
-    public bool Confirmed => Status is Availability.ForSale or Availability.TakingEntries or Availability.InDraw or Availability.Upcoming or Availability.Unavailable;
+    public bool Confirmed => Status is PlotAvailabilityStatus.ForSale or PlotAvailabilityStatus.TakingEntries or PlotAvailabilityStatus.InDraw or PlotAvailabilityStatus.Upcoming or PlotAvailabilityStatus.Unavailable;
 
     /// <summary>Gets a value indicating whether the plot can be entered now: confirmed or expected.</summary>
-    public bool Enterable => Status is Availability.TakingEntries or Availability.ExpectedRelist;
+    public bool Enterable => Status is PlotAvailabilityStatus.TakingEntries or PlotAvailabilityStatus.ExpectedRelist;
 
     /// <summary>
     /// Gets the Browse cycle this plot belongs to, or null when it shows only under All. This cycle holds confirmed and
@@ -91,34 +91,34 @@ public sealed record PlotStatus(
     /// </summary>
     public PlotCycle? Cycle(bool includeUnconfirmed = false) => Status switch
     {
-        Availability.ForSale or Availability.TakingEntries or Availability.InDraw => PlotCycle.This,
-        Availability.ExpectedRelist => EntryPeriod ? PlotCycle.This : PlotCycle.Next,
-        Availability.Upcoming => PlotCycle.Next,
-        Availability.AwaitingConfirmation when includeUnconfirmed => EntryPeriod ? PlotCycle.This : PlotCycle.Next,
+        PlotAvailabilityStatus.ForSale or PlotAvailabilityStatus.TakingEntries or PlotAvailabilityStatus.InDraw => PlotCycle.This,
+        PlotAvailabilityStatus.ExpectedRelist => EntryPeriod ? PlotCycle.This : PlotCycle.Next,
+        PlotAvailabilityStatus.Upcoming => PlotCycle.Next,
+        PlotAvailabilityStatus.AwaitingConfirmation when includeUnconfirmed => EntryPeriod ? PlotCycle.This : PlotCycle.Next,
         _ => null,
     };
 
     /// <summary>Gets a short status, such as "Taking entries" or "Awaiting confirmation".</summary>
     public string Label => Status switch
     {
-        Availability.ForSale => "First come, first served",
-        Availability.TakingEntries => "Taking entries",
-        Availability.InDraw => "In this draw",
-        Availability.ExpectedRelist => EntryPeriod ? "Expected to take entries" : "Expected next cycle",
-        Availability.Upcoming => "Opens when entries reopen",
-        Availability.AwaitingConfirmation => "Awaiting confirmation",
+        PlotAvailabilityStatus.ForSale => "First come, first served",
+        PlotAvailabilityStatus.TakingEntries => "Taking entries",
+        PlotAvailabilityStatus.InDraw => "In this draw",
+        PlotAvailabilityStatus.ExpectedRelist => EntryPeriod ? "Expected to take entries" : "Expected next cycle",
+        PlotAvailabilityStatus.Upcoming => "Opens when entries reopen",
+        PlotAvailabilityStatus.AwaitingConfirmation => "Awaiting confirmation",
         _ => "Not available",
     };
 
     /// <summary>Gets a one-word status for narrow columns, such as "Expected" or "Unconfirmed".</summary>
     public string ShortLabel => Status switch
     {
-        Availability.ForSale => "First come",
-        Availability.TakingEntries => "Open",
-        Availability.InDraw => "In draw",
-        Availability.ExpectedRelist => "Expected",
-        Availability.Upcoming => "Next cycle",
-        Availability.AwaitingConfirmation => "Unconfirmed",
+        PlotAvailabilityStatus.ForSale => "First come",
+        PlotAvailabilityStatus.TakingEntries => "Open",
+        PlotAvailabilityStatus.InDraw => "In draw",
+        PlotAvailabilityStatus.ExpectedRelist => "Expected",
+        PlotAvailabilityStatus.Upcoming => "Next cycle",
+        PlotAvailabilityStatus.AwaitingConfirmation => "Unconfirmed",
         _ => "Unavailable",
     };
 
@@ -173,12 +173,12 @@ public static class PlotAvailability
         var cycle = clock.CycleAt(now);
         var entryPeriod = cycle.PhaseAt(now) == LotteryPhase.Entry;
         DateTimeOffset? observed = plot.LastUpdated > ObservationCheck.EarliestPlausible ? plot.LastUpdated : null;
-        PlotStatus Status(Availability status, AvailabilityReason reason, DateTimeOffset? opens = null, bool count = false, int? last = null) =>
+        PlotStatus Status(PlotAvailabilityStatus status, AvailabilityReason reason, DateTimeOffset? opens = null, bool count = false, int? last = null) =>
             new(status, reason, observed, opens, count && ObservationCheck.CountIsCurrent(plot, clock, now), entryPeriod, last);
 
         if (!plot.IsLottery)
         {
-            return Status(Availability.ForSale, AvailabilityReason.FirstCome);
+            return Status(PlotAvailabilityStatus.ForSale, AvailabilityReason.FirstCome);
         }
 
         var until = plot.PhaseUntil;
@@ -186,14 +186,14 @@ public static class PlotAvailability
         switch (plot.Phase)
         {
             case LottoPhase.Entry when live || until is null && SeenSince(plot, cycle.EntryStartsAt) && entryPeriod:
-                return Status(Availability.TakingEntries, AvailabilityReason.SeenTakingEntries, count: true);
+                return Status(PlotAvailabilityStatus.TakingEntries, AvailabilityReason.SeenTakingEntries, count: true);
             case LottoPhase.Entry when !entryPeriod && until is { } closed && Near(closed, cycle.ResultsStartAt):
             case LottoPhase.Results when live:
-                return Status(Availability.InDraw, AvailabilityReason.SeenInDraw, count: true);
+                return Status(PlotAvailabilityStatus.InDraw, AvailabilityReason.SeenInDraw, count: true);
             case LottoPhase.Unavailable when live:
                 return Near(until!.Value, cycle.EndsAt)
-                    ? Status(Availability.Upcoming, AvailabilityReason.SeenUnavailable, opens: until)
-                    : Status(Availability.Unavailable, AvailabilityReason.SeenUnavailable, opens: until);
+                    ? Status(PlotAvailabilityStatus.Upcoming, AvailabilityReason.SeenUnavailable, opens: until)
+                    : Status(PlotAvailabilityStatus.Unavailable, AvailabilityReason.SeenUnavailable, opens: until);
         }
 
         // Nothing current: work out from the last observation whether the plot is in this lottery.
@@ -201,13 +201,13 @@ public static class PlotAvailability
         if (inThisLottery)
         {
             return entryPeriod
-                ? Status(Availability.ExpectedRelist, reason)
-                : Status(Availability.AwaitingConfirmation, AvailabilityReason.DrawUnscanned);
+                ? Status(PlotAvailabilityStatus.ExpectedRelist, reason)
+                : Status(PlotAvailabilityStatus.AwaitingConfirmation, AvailabilityReason.DrawUnscanned);
         }
 
         return plot.Phase is LottoPhase.Entry or LottoPhase.Results && plot.Entries is > 0
-            ? Status(Availability.AwaitingConfirmation, AvailabilityReason.ProbablyWon, last: plot.Entries)
-            : Status(Availability.AwaitingConfirmation, AvailabilityReason.NoRecentScan);
+            ? Status(PlotAvailabilityStatus.AwaitingConfirmation, AvailabilityReason.ProbablyWon, last: plot.Entries)
+            : Status(PlotAvailabilityStatus.AwaitingConfirmation, AvailabilityReason.NoRecentScan);
     }
 
     /// <summary>
@@ -244,7 +244,7 @@ public static class PlotAvailability
 
     /// <summary>Gets the plot's availability for a quick yes/no: whether it's confirmed taking entries now.</summary>
     public static bool IsTakingEntries(LivePlot plot, LotteryClock clock, DateTimeOffset now) =>
-        Resolve(plot, clock, now).Status == Availability.TakingEntries;
+        Resolve(plot, clock, now).Status == PlotAvailabilityStatus.TakingEntries;
 
     private static bool SeenSince(LivePlot plot, DateTimeOffset boundary) => plot.LastUpdated >= boundary + ScanSlack;
 

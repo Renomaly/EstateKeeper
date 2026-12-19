@@ -214,7 +214,7 @@ public static class Opportunities
         var evidence = EvidenceOf(outlook);
         var indicators = IndicatorsOf(outlook, relative, evidence);
         var (reason, tone) = !plot.IsLottery ? ("First come, first served", OpportunityTone.Neutral)
-            : outlook is null ? (status?.Label ?? "Not taking entries right now", status?.Status == Availability.AwaitingConfirmation ? OpportunityTone.Caution : OpportunityTone.Neutral)
+            : outlook is null ? (status?.Label ?? "Not taking entries right now", status?.Status == PlotAvailabilityStatus.AwaitingConfirmation ? OpportunityTone.Caution : OpportunityTone.Neutral)
             : ReasonFor(outlook, relative);
         if (eligibility.Status == EligibilityStatus.Ineligible)
         {
@@ -381,7 +381,7 @@ public static class Opportunities
         var lines = new List<string>();
         var outlook = o.Outlook;
         var kind = $"{o.Plot.Size.ToString().ToLowerInvariant()} {BuyersName(o.Plot)}";
-        if (o.Status is { Status: Availability.ExpectedRelist or Availability.AwaitingConfirmation or Availability.Upcoming } status)
+        if (o.Status is { Status: PlotAvailabilityStatus.ExpectedRelist or PlotAvailabilityStatus.AwaitingConfirmation or PlotAvailabilityStatus.Upcoming } status)
         {
             lines.Add(status.Explanation);
         }
