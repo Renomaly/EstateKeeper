@@ -246,4 +246,19 @@ public class PriceDropTests
         Assert.Empty(Check([line], [live]));
         Assert.Null(line.PriceDrop);
     }
+
+    [Fact]
+    public void ShopInWorldsLimitTheListings()
+    {
+        // A list that shops only in Aether: a cheaper listing on another data centre doesn't count.
+        var line = Line(10, 14);
+        var market = Listings(10, L("Malboro", 2, hq: true), L("Cactuar", 13, hq: true));
+        var aether = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Cactuar", "Adamantoise" };
+        var live = PriceDrops.FromListings(market, WorldId, FreshnessRules.Default, Now, aether);
+        Assert.Empty(Check([line], [live], quality: ItemQuality.HqOnly));
+        Assert.Null(line.PriceDrop);
+
+        var cheaper = PriceDrops.FromListings(Listings(10, L("Malboro", 2, hq: true), L("Cactuar", 10, hq: true)), WorldId, FreshnessRules.Default, Now, aether);
+        Assert.Equal("Cactuar", Assert.Single(Check([line], [cheaper], quality: ItemQuality.HqOnly)).World);
+    }
 }

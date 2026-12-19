@@ -126,8 +126,26 @@ public static class PriceDrops
         string? homeWorld,
         DateTimeOffset now)
     {
-        ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(prices);
+        return Check(lines, line => prices.GetValueOrDefault(line.ItemId), scope, percent, quality, worldName, homeWorld, now);
+    }
+
+    /// <summary>
+    /// As the other overload, with each line's price looked up by line, so a shopping list can be priced only on the
+    /// worlds its "Shop in" choice visits (Renomaly's QA recheck, 2026-12-19). Null leaves the line alone.
+    /// </summary>
+    public static IReadOnlyList<PriceDropAlert> Check(
+        IEnumerable<(WishlistItem Line, int Missing)> lines,
+        Func<WishlistItem, AggregatedPrice?> priceOf,
+        PriceDropScope scope,
+        int percent,
+        Func<WishlistItem, ItemQuality> quality,
+        Func<uint, string?> worldName,
+        string? homeWorld,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(priceOf);
         ArgumentNullException.ThrowIfNull(quality);
         ArgumentNullException.ThrowIfNull(worldName);
         percent = Math.Clamp(percent, 1, 90);
@@ -135,7 +153,7 @@ public static class PriceDrops
         var alerts = new List<PriceDropAlert>();
         foreach (var (line, missing) in lines)
         {
-            if (missing <= 0 || line.ItemId == 0 || !prices.TryGetValue(line.ItemId, out var price))
+            if (missing <= 0 || line.ItemId == 0 || priceOf(line) is not { } price)
             {
                 continue;
             }
@@ -231,13 +249,14 @@ public static class PriceDrops
     /// <param name="rules">The freshness rules.</param>
     /// <param name="now">The time now.</param>
     /// <returns>The summary.</returns>
-    public static AggregatedPrice FromListings(ItemMarket market, Func<string, uint?> worldId, FreshnessRules rules, DateTimeOffset now)
+    /// <param name="allowed">The worlds a list may buy on, or null for every world in the listings.</param>
+    public static AggregatedPrice FromListings(ItemMarket market, Func<string, uint?> worldId, FreshnessRules rules, DateTimeOffset now, IReadOnlySet<string>? allowed = null)
     {
         ArgumentNullException.ThrowIfNull(market);
         ArgumentNullException.ThrowIfNull(worldId);
         ArgumentNullException.ThrowIfNull(rules);
         var usable = market.Listings
-            .Where(l => l.Unit > 0 && FreshnessRules.Actionable(rules.Of(market.UploadOf(l.World), now)))
+            .Where(l => l.Unit > 0 && (allowed is null || allowed.Contains(l.World)) && FreshnessRules.Actionable(rules.Of(market.UploadOf(l.World), now)))
             .ToList();
         AggregatedEntry? Min(bool hq) => usable.Where(l => l.Hq == hq).OrderBy(l => l.Unit).Select(l => new AggregatedEntry(l.Unit, worldId(l.World))).FirstOrDefault();
         var nq = Min(false);

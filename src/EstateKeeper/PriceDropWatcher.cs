@@ -134,8 +134,12 @@ internal sealed class PriceDropWatcher
 
             // Universalis' cached summary can be hours behind (Renomaly's live check, 2026-12-18): confirm each
             // possible drop against live listings in the same scope before saying anything.
+            // Tagged items are confirmed too, so a tag never lives on from the summary alone.
             var candidates = await Plugin.Framework.RunOnFrameworkThread(() =>
-                PriceDrops.Candidates(Lines(), prices, scope, percent, Quality)).ConfigureAwait(false);
+                PriceDrops.Candidates(Lines(), prices, scope, percent, Quality)
+                    .Concat(Lines().Where(l => l.Line.PriceDrop is not null).Select(l => l.Line.ItemId))
+                    .ToHashSet()).ConfigureAwait(false);
+            Dictionary<uint, ItemMarket> markets = [];
             var place = scope switch
             {
                 PriceDropScope.HomeWorld => world,
@@ -144,7 +148,6 @@ internal sealed class PriceDropWatcher
             };
             if (candidates.Count > 0 && place.Length > 0)
             {
-                Dictionary<uint, ItemMarket> markets = [];
                 string? listingsError = null;
                 try
                 {
@@ -195,7 +198,7 @@ internal sealed class PriceDropWatcher
                 Busy = false;
                 try
                 {
-                    Finish(world, scope, percent, prices, error, summaryPending, show);
+                    Finish(world, scope, percent, prices, markets, error, summaryPending, show);
                 }
                 catch (Exception ex)
                 {
@@ -242,8 +245,24 @@ internal sealed class PriceDropWatcher
             ? Core.Shopping.ItemQualities.For(quality, plugin.Market.Find(line.ItemId)?.CanBeHq ?? false)
             : Core.Shopping.ItemQuality.Any;
 
-    private void Finish(string world, PriceDropScope scope, int percent, Dictionary<uint, AggregatedPrice> prices, string? error, bool summaryPending, Action<AlertToast> show)
+    private void Finish(string world, PriceDropScope scope, int percent, Dictionary<uint, AggregatedPrice> prices, Dictionary<uint, ItemMarket> markets, string? error, bool summaryPending, Action<AlertToast> show)
     {
+        // A shopping list is priced only on the worlds its "Shop in" choice visits, as its rows and planner are
+        // (Renomaly's QA recheck, 2026-12-19: a drop on another data centre showed beside an Aether-only plan).
+        var rules = plugin.Prices.Rules;
+        var at = DateTimeOffset.UtcNow;
+        AggregatedPrice? PriceOf(WishlistItem line)
+        {
+            if (plugin.ShoppingListOf(line) is { } list && plugin.Planner.ShopIn(list).Worlds is { } worlds)
+            {
+                return markets.TryGetValue(line.ItemId, out var market)
+                    ? PriceDrops.FromListings(market, name => plugin.Worlds.IdOf(name), rules, at, worlds)
+                    : prices.ContainsKey(line.ItemId) ? new AggregatedPrice { ItemId = line.ItemId } : null;
+            }
+
+            return prices.GetValueOrDefault(line.ItemId);
+        }
+
         var now = DateTimeOffset.UtcNow;
         if (prices.Count == 0 && error is not null)
         {
@@ -255,7 +274,7 @@ internal sealed class PriceDropWatcher
 
         var found = PriceDrops.Check(
             Lines(),
-            prices,
+            PriceOf,
             scope,
             percent,
             Quality,

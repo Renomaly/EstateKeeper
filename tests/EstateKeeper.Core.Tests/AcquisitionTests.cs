@@ -213,6 +213,24 @@ public class AcquisitionTests
     }
 
     [Fact]
+    public void AnExchangeTakesWhatOnlyLargerStacksCantCover()
+    {
+        // Renomaly's Red Maggots (2026-12-18): listed only in stacks of 25 to 99, also 5 Orange Gatherers' Scrips each.
+        var scrips = new ItemSourceInfo(null, string.Empty, true, null, "5 Orange Gatherers' Scrips");
+        var line = Acquisition.PlanItem(Bed, "Bed", Need(1), scrips, Book(L(5, 10)), Options(), Now);
+        Assert.Null(line.Unresolved);
+        Assert.Equal(SourceKind.SpecialCurrency, Assert.Single(line.Lines).Kind);
+
+        // With a listing that fits, the market still wins.
+        var fits = Acquisition.PlanItem(Bed, "Bed", Need(1), scrips, Book(L(1, 10)), Options(), Now);
+        Assert.Equal(SourceKind.Market, Assert.Single(fits.Lines).Kind);
+
+        // With no prices yet, it waits for them rather than switching.
+        var unpriced = Acquisition.PlanItem(Bed, "Bed", Need(1), scrips, new PriceBook(), Options(), Now);
+        Assert.Equal(UnresolvedReason.Unpriced, unpriced.Unresolved!.Reason);
+    }
+
+    [Fact]
     public void OnlyLargerStacksIsReportedInsteadOfOverbuying()
     {
         var line = Acquisition.PlanItem(Bed, "Bed", Need(1), Market, Book(L(5, 10)), Options(), Now);

@@ -584,12 +584,35 @@ internal sealed partial class MainWindow
         return "…";
     }
 
+    // Whether the list's "Shop in" choice lets it buy on the world (true while that isn't known).
+    private bool ShopsIn(DecorProject list, string world) =>
+        plugin.Planner.ShopIn(list).Worlds is not { } worlds || worlds.Contains(world);
+
     /// <summary>Why a line has no price: still fetching, no listings, or nothing EstateKeeper can buy it from.</summary>
     private string NoPriceReason(WishlistItem item)
     {
         if (plugin.Furniture.IsMarketable(item.ItemId))
         {
-            return plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet";
+            // Listed in the region but not where the list shops: say so, rather than "No listings yet" (DalamudQA
+            // recheck of PR 30: the row priced Seraph while the Aether planner had nothing).
+            var list = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
+            var (worlds, label) = plugin.Planner.ShopIn(list);
+            if (worlds is not null && label.Length > 0 && plugin.Prices.LastRegion is { Length: > 0 } region
+                && plugin.Prices.Book.Market(item.ItemId, region) is { } market
+                && market.Listings.Any(l => item.Quality.Accepts(l.Hq)) && !market.Listings.Any(l => item.Quality.Accepts(l.Hq) && worlds.Contains(l.World))
+                && plugin.Plans.Line(item).Unresolved is { Reason: not UnresolvedReason.Excluded })
+            {
+                return $"None listed in {label}";
+            }
+
+            // Bait and materials are often listed only in big stacks; the run doesn't buy pieces beyond the extra
+            // pieces allowed (Renomaly's Red Maggots, 2026-12-18).
+            return plugin.Plans.Line(item).Unresolved?.Reason switch
+            {
+                UnresolvedReason.OnlyLargerStacks => "Only bigger stacks listed · allow extra pieces in the planner",
+                UnresolvedReason.NotEnoughListings => "Not enough listed",
+                _ => plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet",
+            };
         }
 
         if (plugin.Sources.CurrencyOffers(item.ItemId).Count > 0)
@@ -1091,7 +1114,7 @@ internal sealed partial class MainWindow
         else if (exchange is { } paid)
         {
             ImGui.TextColored(CurrencyBlue, $"{N((int)Math.Min(int.MaxValue, paid.Offer.Each))} {paid.Offer.Short}");
-            if (plugin.Sources.CurrencyVendors(paid.Offer.ShopId).FirstOrDefault().Vendor is { Place.Length: > 0 } at)
+            if (plugin.Shopping.NearestExchange(paid.Offer.ShopId) is { Place.Length: > 0 } at)
             {
                 ImGui.SameLine(0, 5 * scale);
                 ImGui.TextColored(Theme.Text, $"· {at.Place}");
@@ -1111,17 +1134,28 @@ internal sealed partial class MainWindow
             if (ImGui.IsItemHovered())
             {
                 Widgets.Tooltip(item.EstimatedPrice > 0
-                    ? $"Cheaper now, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. The price in your list is {N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))}{(item.PriceWorld is { } listed ? $" on {listed}" : string.Empty)}. Open the item to use the new price."
+                    ? $"Cheaper now, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. The price in your list is {N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))}{(item.PriceWorld is { } listed ? $" on {listed}" : string.Empty)}. Click the row, then Use it, to use the new price."
                     : $"Cheaper now, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}.");
             }
         }
-        else if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world)
+        else if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world && ShopsIn(list, world))
         {
             ImGui.TextColored(Theme.Text, $"{N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))} · {world}");
             if (world.Equals(home, StringComparison.OrdinalIgnoreCase))
             {
                 ImGui.SameLine(0, 5 * scale);
                 ImGui.TextColored(Theme.Muted, "home");
+            }
+        }
+        else if (plugin.Plans.Line(item).Lines.Where(l => l.Kind == SourceKind.Market && l.Quantity > 0 && l.Cost is not null).MinBy(l => l.Cost!.Value / l.Quantity) is { } bought)
+        {
+            // Priced by the plan but not saved: only stacks bigger than the need are listed and the list allows the
+            // extra pieces (DalamudQA recheck of PR 30: "No listings yet" sat beside a cost).
+            ImGui.TextColored(Theme.Text, $"{N((int)Math.Min(int.MaxValue, bought.Cost!.Value / bought.Quantity))} · {bought.Where}");
+            if (bought.Listings.Count == 1)
+            {
+                ImGui.SameLine(0, 5 * scale);
+                ImGui.TextColored(Theme.Muted, $"stack of {bought.Quantity:N0}");
             }
         }
         else
@@ -1269,8 +1303,9 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Text, "Pay with");
                 ImGui.SameLine();
                 var chosen = PaysWithCurrency(list, item);
-                var label = chosen ? exchange.Short : "Cheapest gil";
-                var comboWidth = ImGui.CalcTextSize("Purple Gatherers' Scrips").X + (30 * scale);
+                // "Cheapest gil" can still end up at the exchange when no gil price fits (only bigger stacks listed).
+                var label = chosen ? exchange.Short : ExchangePart(item) is not null ? $"{exchange.Short} (no gil price fits)" : "Cheapest gil";
+                var comboWidth = Math.Max(ImGui.CalcTextSize("Purple Gatherers' Scrips").X, ImGui.CalcTextSize(label).X) + (30 * scale);
                 ImGui.SetCursorPosX(Math.Max(ImGui.GetCursorPosX(), x + rowWidth - comboWidth));
                 ImGui.SetNextItemWidth(comboWidth);
                 using var combo = ImRaii.Combo($"##pay-with-{item.Id}", label);
@@ -1292,7 +1327,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            var at = plugin.Sources.CurrencyVendors(exchange.ShopId).FirstOrDefault().Vendor;
+            var at = plugin.Shopping.NearestExchange(exchange.ShopId);
             Row(at is null ? "Exchange" : at.Label, $"{exchange.Each.ToString("N0", CultureInfo.InvariantCulture)} {exchange.Short} each", CurrencyBlue);
         }
 

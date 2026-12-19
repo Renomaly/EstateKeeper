@@ -87,8 +87,14 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Gets whether an item shows the green tag: a drop is saved and it still needs pieces.</summary>
-    private bool IsCheaperNow(WishlistItem item) => item.PriceDrop is { Price: > 0 } && plugin.Plans.Left(item) > 0;
+    /// <summary>
+    /// Gets whether an item shows the green tag: a drop is saved and it still needs pieces. A shopping list's drop must
+    /// be on a world its "Shop in" choice visits.
+    /// </summary>
+    private bool IsCheaperNow(WishlistItem item) =>
+        item.PriceDrop is { Price: > 0 } drop
+        && plugin.Plans.Left(item) > 0
+        && (drop.World is null || plugin.ShoppingListOf(item) is not { } list || plugin.Planner.ShopIn(list).Worlds is not { } worlds || worlds.Contains(drop.World));
 
     /// <summary>The tag's text: "22% cheaper", or "at your price" when only the target says so.</summary>
     private static string CheaperTag(WishlistItem item) =>
@@ -108,7 +114,7 @@ internal sealed partial class MainWindow
         {
             var where = drop.World is { } w ? $" on {w}" : string.Empty;
             var was = drop.Reference > 0 ? $", against {MarketRun.WithTax(drop.Reference).ToString("N0", CultureInfo.InvariantCulture)} in your list" : string.Empty;
-            Widgets.Tooltip($"{MarketRun.WithTax(drop.Price).ToString("N0", CultureInfo.InvariantCulture)} gil each with tax{where}{was}. Seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. Open the item to use this price.");
+            Widgets.Tooltip($"{MarketRun.WithTax(drop.Price).ToString("N0", CultureInfo.InvariantCulture)} gil each with tax{where}{was}. Seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. Click the row to use this price.");
         }
     }
 
