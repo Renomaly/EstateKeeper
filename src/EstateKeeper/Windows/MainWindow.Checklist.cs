@@ -255,6 +255,14 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var skipped = plugin.Planner.OverridesOf(project)?.SkippedItems.ToHashSet() ?? [];
 
+        // A drag that let go anywhere but a project ends here; the rail, drawn first, has already taken a drop.
+        if (draggingItem is not null && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            draggingItem = null;
+        }
+
+        DrawMoveUndo();
+
         // Filters: item types, not pieces (Renomaly, 2026-12-16). Requires retrieval is a separate toggle, as it overlaps the others.
         var counts = new[]
         {
@@ -555,9 +563,28 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (ImGui.IsItemHovered())
+        // Drag a row onto a project in the rail to move it there (mock-up F, Renomaly 2026-12-19).
+        if (ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 6 * scale))
         {
-            Widgets.Tooltip(isOpen ? "Click to close the details." : "Click for where your pieces are and how to get the rest.");
+            draggingItem = item.Id;
+        }
+
+        if (draggingItem == item.Id)
+        {
+            var mouse = ImGui.GetMousePos();
+            var label = $"⠿ {item.Name}";
+            var pad = new Vector2(10, 4) * scale;
+            var size = ImGui.CalcTextSize(label) + (pad * 2);
+            var at = mouse + (new Vector2(12, 8) * scale);
+            var fg = ImGui.GetForegroundDrawList();
+            fg.AddRectFilled(at, at + size, ImGui.GetColorU32(Theme.WithAlpha(Theme.Surface3, 0.92f)), 4 * scale);
+            fg.AddRect(at, at + size, ImGui.GetColorU32(Theme.Accent), 4 * scale);
+            fg.AddText(at + pad, ImGui.GetColorU32(Theme.Text), label);
+        }
+
+        if (ImGui.IsItemHovered() && draggingItem is null)
+        {
+            Widgets.Tooltip(isOpen ? "Click to close the details." : "Click for where your pieces are and how to get the rest. Drag onto a project to move it.");
         }
 
         ImGui.SetCursorPos(rowStart);
@@ -579,7 +606,15 @@ internal sealed partial class MainWindow
 
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        RightAlign($"{item.Quantity:N0}", Theme.Text);
+        // Click the number to change it (mock-up F, Renomaly 2026-12-19); "Edit how many" is gone.
+        var needRight = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        if (DrawEditableCount(item, 2, item.Quantity, 1, needRight, Theme.Text, "Click to change how many you want") is { } need)
+        {
+            item.Quantity = need;
+            plugin.Store.Save();
+            plugin.Planner.Invalidate();
+        }
+
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
         RightAlign($"{a.Counted:N0}", a.Counted == 0 ? Theme.Faint : a.Missing == 0 ? Theme.Entry : Theme.Text);
@@ -756,6 +791,7 @@ internal sealed partial class MainWindow
         if (a.Places.Count == 0 && item.Acquired <= 0)
         {
             DetailLine("None seen yet. EstateKeeper counts what it sees in your houses, storerooms, inventory and retainers.", null, Theme.Faint, width);
+            DrawOwnedByHand(item, width);
             return;
         }
 
@@ -781,14 +817,25 @@ internal sealed partial class MainWindow
             DetailLine("Reserved for other projects · not counted", $"{reserved:N0}", Theme.Faint, width);
         }
 
-        var seen = a.Places.Where(p => Availability.Counts(p.State, options)).Sum(p => p.Location.Count);
-        if (item.Acquired > 0 && item.Acquired > Math.Min(seen, item.Quantity))
-        {
-            DetailLine("Marked as owned by you", $"{item.Acquired:N0}", Theme.Text, width);
-        }
+        DrawOwnedByHand(item, width);
 
         ImGuiHelpers.ScaledDummy(1f);
         DetailLine($"{a.Counted:N0} of {a.Required:N0} count towards this project", null, Theme.Muted, width);
+    }
+
+    /// <summary>"Owned but not seen" with the count clickable to edit (mock-up F, Renomaly 2026-12-19).</summary>
+    private void DrawOwnedByHand(WishlistItem item, float width)
+    {
+        var x = ImGui.GetCursorScreenPos().X;
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(item.Acquired > 0 ? Theme.Text : Theme.Muted, "Owned but not seen");
+        ImGui.SameLine();
+        if (DrawEditableCount(item, 1, item.Acquired, 0, x + width, item.Acquired > 0 ? Theme.Text : Theme.Faint, "Click to type how many you have that EstateKeeper hasn't seen") is { } acquired)
+        {
+            item.Acquired = acquired;
+            plugin.Store.Save();
+            plugin.Planner.Invalidate();
+        }
     }
 
     private void DrawAcquisitionOptions(WishlistItem item, AcquisitionLine line, float width)
@@ -888,26 +935,18 @@ internal sealed partial class MainWindow
             DetailLine($"Left out of shopping trips. Tick it again in Shopping to include it.", null, Theme.Muted, width);
         }
 
-        // Edit how many and Move open the item's own menu, the same as its ••• button.
-        if (ImGui.Button($"Edit how many##detail-edit-{item.Id}"))
+        // Move opens one plain list (mock-up F, Renomaly 2026-12-19). How many you want is edited in the row itself.
+        if (ImGui.Button($"Move to ▾##detail-move-{item.Id}"))
         {
-            ImGui.OpenPopup($"##detail-menu-{item.Id}");
+            moveFilter = string.Empty;
+            ImGui.OpenPopup($"##detail-move-popup-{item.Id}");
         }
 
-        ImGui.SameLine();
-        if (ImGui.Button($"Move##detail-move-{item.Id}"))
+        using (var popup = ImRaii.Popup($"##detail-move-popup-{item.Id}"))
         {
-            ImGui.OpenPopup($"##detail-menu-{item.Id}");
-        }
-
-        using (var menu = ImRaii.Popup($"##detail-menu-{item.Id}"))
-        {
-            if (menu)
+            if (popup.Success && DrawMoveList(item))
             {
-                if (DrawItemMenu(item))
-                {
-                    checklistRemove = item;
-                }
+                ImGui.CloseCurrentPopup();
             }
         }
 
