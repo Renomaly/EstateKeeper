@@ -456,10 +456,10 @@ internal sealed partial class MainWindow
 
                     if (notPlaced > 0)
                     {
-                        why.Add($"{notPlaced:N0} the route couldn't place (not enough listings)");
+                        why.Add($"{notPlaced:N0} with no usable listings");
                     }
 
-                    Row("Unresolved", unresolved + notPlaced, string.Join(" · ", why), Theme.Caution, unresolved > 0 ? "Review items" : null, unresolved > 0 ? BreakdownUnresolved : null);
+                    Row("Unresolved", unresolved + notPlaced, string.Join(" · ", why), Theme.Caution, "Review items", BreakdownUnresolved);
                 }
             });
         }
@@ -480,12 +480,12 @@ internal sealed partial class MainWindow
             ImGui.OpenPopup(toOpen);
         }
 
-        DrawBreakdownPopups(lines);
+        DrawBreakdownPopups(lines, view);
         ImGuiHelpers.ScaledDummy(2f);
     }
 
     /// <summary>The breakdown's lists: special currency sources, by-hand items, exclusions to manage, unresolved items.</summary>
-    private void DrawBreakdownPopups(List<(WishlistItem Item, AcquisitionLine Line, bool LeftOut, DecorProject? List)> lines)
+    private void DrawBreakdownPopups(List<(WishlistItem Item, AcquisitionLine Line, bool LeftOut, DecorProject? List)> lines, ShoppingPlanner.View view)
     {
         static int Of(AcquisitionLine line, SourceKind kind) => line.Lines.Where(l => l.Kind == kind).Sum(l => l.Quantity);
         void List(string id, string heading, IEnumerable<(string Name, int Pieces, string Note)> rows)
@@ -497,6 +497,8 @@ internal sealed partial class MainWindow
                 return;
             }
 
+            // Wrapped inside the popup's own width, so a long heading or note can't run off the window (Phase 7 recheck).
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + (420 * ImGuiHelpers.GlobalScale));
             ImGui.TextColored(Theme.Muted, heading);
             ImGuiHelpers.ScaledDummy(2f);
             foreach (var (name, pieces, note) in rows)
@@ -508,6 +510,8 @@ internal sealed partial class MainWindow
                     ImGui.TextColored(Theme.Faint, note);
                 }
             }
+
+            ImGui.PopTextWrapPos();
         }
 
         List(BreakdownSpecial, "Sold for scrips, tokens or other currencies. Runs don't buy these.", lines
@@ -520,15 +524,23 @@ internal sealed partial class MainWindow
             .Where(l => !l.LeftOut && Of(l.Line, SourceKind.Manual) > 0)
             .Select(l => (l.Item.Name, Of(l.Line, SourceKind.Manual), string.Empty)));
 
-        List(BreakdownUnresolved, "No usable price or source yet. Refresh prices, widen Shop in, or allow larger stacks in More preferences.", lines
+        // Every piece the Unresolved row counts: the lines with no usable price, then the pieces the route couldn't
+        // place (Phase 7 recheck: the row said 2, the list showed 1). An old price says so, as the stops do.
+        var unresolvedRows = lines
             .Where(l => !l.LeftOut && l.Line.Unresolved is { Reason: not UnresolvedReason.Excluded })
-            .Select(l => (l.Item.Name, l.Line.Unresolved!.Quantity, l.Line.Unresolved.Reason switch
+            .Select(l => (Name: l.Item.Name, Pieces: l.Line.Unresolved!.Quantity, Note: l.Line.Unresolved.Reason switch
             {
-                UnresolvedReason.Unpriced => "no price yet",
+                UnresolvedReason.Unpriced => view.SkippedOld.ContainsKey(l.Item.ItemId) ? "only prices too old to use" : "no price yet",
                 UnresolvedReason.OnlyLargerStacks => "only larger stacks listed",
                 UnresolvedReason.NotEnoughListings => "not enough listings",
                 _ => "no known source",
-            })));
+            }))
+            .ToList();
+        var listed = unresolvedRows.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+        unresolvedRows.AddRange((view.Route?.Gaps ?? [])
+            .Where(g => g.Short > 0 && !listed.Contains(g.Name))
+            .Select(g => (g.Name, g.Short, g.OnlyLargerStacks ? "only larger stacks listed" : "no usable listings")));
+        List(BreakdownUnresolved, "No usable price or source yet. Refresh prices, widen Shop in, or allow larger stacks in More preferences.", unresolvedRows);
 
         // Exclusions: untick to shop for it again, as the tick boxes in the stops do.
         ImGui.SetNextWindowSizeConstraints(new Vector2(320, 0) * ImGuiHelpers.GlobalScale, new Vector2(620, 420) * ImGuiHelpers.GlobalScale);
