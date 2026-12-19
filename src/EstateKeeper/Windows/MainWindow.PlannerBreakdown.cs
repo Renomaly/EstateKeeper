@@ -448,15 +448,26 @@ internal sealed partial class MainWindow
                 // One Unresolved row: items with no usable price or source, plus pieces this route couldn't place.
                 if (unresolved + notPlaced > 0)
                 {
+                    // Pieces whose only prices are too old say so, in the same words as the popup and the stops
+                    // (open live checks recheck: one item had three wordings).
+                    var oldLines = Math.Min(unresolved, lines
+                        .Where(l => !l.LeftOut && l.Line.Unresolved is { Reason: UnresolvedReason.Unpriced } && view.SkippedOld.ContainsKey(l.Item.ItemId))
+                        .Sum(l => l.Line.Unresolved!.Quantity));
+                    var oldGaps = Math.Min(notPlaced, (view.Route?.Gaps ?? []).Where(g => view.SkippedOld.ContainsKey(g.ItemId)).Sum(g => g.Short));
                     var why = new List<string>();
-                    if (unresolved > 0)
+                    if (oldLines + oldGaps > 0)
                     {
-                        why.Add($"{unresolved:N0} with no usable price or source");
+                        why.Add($"{oldLines + oldGaps:N0} with only prices too old to use");
                     }
 
-                    if (notPlaced > 0)
+                    if (unresolved - oldLines > 0)
                     {
-                        why.Add($"{notPlaced:N0} with no usable listings");
+                        why.Add($"{unresolved - oldLines:N0} with no usable price or source");
+                    }
+
+                    if (notPlaced - oldGaps > 0)
+                    {
+                        why.Add($"{notPlaced - oldGaps:N0} with no usable listings");
                     }
 
                     Row("Unresolved", unresolved + notPlaced, string.Join(" · ", why), Theme.Caution, "Review items", BreakdownUnresolved);
@@ -539,7 +550,7 @@ internal sealed partial class MainWindow
         var listed = unresolvedRows.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
         unresolvedRows.AddRange((view.Route?.Gaps ?? [])
             .Where(g => g.Short > 0 && !listed.Contains(g.Name))
-            .Select(g => (g.Name, g.Short, g.OnlyLargerStacks ? "only larger stacks listed" : "no usable listings")));
+            .Select(g => (g.Name, g.Short, g.OnlyLargerStacks ? "only larger stacks listed" : view.SkippedOld.ContainsKey(g.ItemId) ? "only prices too old to use" : "no usable listings")));
         List(BreakdownUnresolved, "Why these pieces aren't in the plan. Refresh prices, widen Shop in, or allow larger stacks in More preferences.", unresolvedRows);
 
         // Exclusions: untick to shop for it again, as the tick boxes in the stops do.

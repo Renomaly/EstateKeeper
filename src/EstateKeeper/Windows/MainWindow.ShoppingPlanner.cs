@@ -1563,13 +1563,14 @@ internal sealed partial class MainWindow
         else if (plan.Unpriced.Count > 0)
         {
             var count = plan.Unpriced.Count;
-            Amber(
-                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} with no usable listings: {Names(plan.Unpriced, count)}",
-                string.Join("\n", plan.Unpriced));
 
             // Renomaly, 2026-12-15: an item whose prices are all too old says so, with the cheapest of them.
             var unpriced = plan.Unpriced.ToHashSet(StringComparer.Ordinal);
             var onlyOld = plannerSkippedOld.Where(o => unpriced.Contains(ItemSources.Name(o.Key))).OrderBy(o => ItemSources.Name(o.Key), StringComparer.Ordinal).ToList();
+            var why = onlyOld.Count >= count ? "with only prices too old to use" : "with no usable listings";
+            Amber(
+                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} {why}: {Names(plan.Unpriced, count)}",
+                string.Join("\n", plan.Unpriced));
             var nowUtc = DateTimeOffset.UtcNow;
             ImGui.PushTextWrapPos(0);
             foreach (var (itemId, old) in onlyOld.Take(8))
