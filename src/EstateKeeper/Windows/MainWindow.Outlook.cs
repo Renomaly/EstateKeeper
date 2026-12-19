@@ -80,25 +80,42 @@ internal sealed partial class MainWindow
         return outlook;
     }
 
-    /// <summary>How long the background warm-up may spend on outlooks in one frame.</summary>
-    private static readonly TimeSpan WarmBudget = TimeSpan.FromMilliseconds(1);
+    /// <summary>How long after the first predictions are ready the warm-up waits, so it stays clear of the loading burst.</summary>
+    private static readonly TimeSpan WarmDelay = TimeSpan.FromSeconds(20);
+
+    /// <summary>A single warm-up outlook slower than this stops the warm-up for the session.</summary>
+    private static readonly TimeSpan WarmTooSlow = TimeSpan.FromMilliseconds(20);
+
+    private DateTimeOffset? warmFrom;
+    private bool warmStopped;
 
     /// <summary>
-    /// Runs every frame, even while the window is closed: builds outlooks for watched worlds' lottery plots a few at a
-    /// time. An outlook takes about a millisecond, and the first draw of Plots used to build every plot's at once (QA on
-    /// PR 49: a 180 ms hitch when the window opened on Plots). Once a plot has a cached outlook, later refreshes are
-    /// already spread over frames by <see cref="OutlookBudgetPerFrame"/>.
+    /// Runs every frame, even while the window is closed: builds the outlook of one watched-world lottery plot per frame
+    /// that doesn't have one yet. An outlook takes about a millisecond, and the first draw of Plots used to build every
+    /// plot's at once (QA on PR 49: a 180 ms hitch when the window opened on Plots). Once a plot has a cached outlook,
+    /// later refreshes are already spread over frames by <see cref="OutlookBudgetPerFrame"/>.
     /// </summary>
+    /// <remarks>
+    /// QA on PR 49 then found a 2-3 s freeze about 3 s after loading, when the first warm-up outlook landed during the
+    /// shopping catalog load. The first outlook is now built in the background with the projection
+    /// (EstateStore.Prime), the warm-up waits <see cref="WarmDelay"/> after predictions are ready, builds
+    /// one outlook per frame, and gives up for the session if one ever takes longer than <see cref="WarmTooSlow"/>.
+    /// </remarks>
     public override void PreOpenCheck()
     {
         base.PreOpenCheck();
-        if (!plugin.Store.PredictionsReady)
+        if (warmStopped || !plugin.Store.PredictionsReady)
         {
             return;
         }
 
         var now = DateTimeOffset.UtcNow;
-        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        warmFrom ??= now + WarmDelay;
+        if (now < warmFrom)
+        {
+            return;
+        }
+
         foreach (var world in plugin.Configuration.WatchedWorlds)
         {
             if (plugin.Store.LiveWorld(world) is not { } data)
@@ -113,11 +130,16 @@ internal sealed partial class MainWindow
                     continue;
                 }
 
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
                 OutlookOf(plot, now);
-                if (System.Diagnostics.Stopwatch.GetElapsedTime(started) > WarmBudget)
+                var took = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                if (took > WarmTooSlow)
                 {
-                    return;
+                    warmStopped = true;
+                    Plugin.Log.Debug($"Stopped warming plot outlooks: one took {took.TotalMilliseconds:F0} ms.");
                 }
+
+                return; // One per frame.
             }
         }
     }
