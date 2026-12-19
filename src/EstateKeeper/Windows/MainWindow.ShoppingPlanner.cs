@@ -284,9 +284,20 @@ internal sealed partial class MainWindow
         }
 
         DrawRunPreferences(project, name, view);
-        ImGui.SameLine();
+
+        // Below the group's width each button moves down when it doesn't fit, so none clips (DalamudQA on PR 31).
+        void Next(string label)
+        {
+            ImGui.SameLine();
+            if (ImGui.GetContentRegionAvail().X < ButtonWidth(label))
+            {
+                ImGui.NewLine();
+            }
+        }
+
+        Next("Refresh prices");
         DrawRefreshPrices(view);
-        ImGui.SameLine();
+        Next(showPast ? pastLabel : secondLabel);
         if (run.Running)
         {
             if (ImGui.Button(secondLabel))
@@ -304,7 +315,7 @@ internal sealed partial class MainWindow
                 }
 
                 DrawPastRuns(name, pastRuns);
-                ImGui.SameLine();
+                Next(secondLabel);
             }
 
             using (ImRaii.Disabled(!buys))
@@ -383,7 +394,7 @@ internal sealed partial class MainWindow
             ImGui.SameLine(0, 4 * scale);
             if (Widgets.LinkText("Turn it on in Settings"))
             {
-                plugin.OpenDecorateSettings();
+                plugin.OpenShoppingSettings();
             }
 
             ImGui.SameLine(0, 4 * scale);
@@ -748,6 +759,14 @@ internal sealed partial class MainWindow
                 under = view.Planning ? "Working out the route" : "Nothing to buy on the market board";
             }
 
+            // A narrow card drops the transfers, then shortens with "…", rather than cutting a word (DalamudQA on PR 31).
+            var room = max.X - pad.X - at.X;
+            if (ImGui.CalcTextSize(under).X > room && view.Comparison?.Of(strategy) is { } fit)
+            {
+                var gil = $"{fit.Plan.Cost + merchants:N0} gil · {fit.Plan.Worlds} world{(fit.Plan.Worlds == 1 ? string.Empty : "s")}";
+                under = FitText(stacked && fit.CoverageNote is not null ? $"{gil} · leaves out {fit.LeftOut}" : gil, room);
+            }
+
             draw.PushClipRect(min, max - new Vector2(pad.X / 2, 0), true);
             draw.AddText(at, ImGui.GetColorU32(Theme.Muted), under);
             draw.PopClipRect();
@@ -835,7 +854,7 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             var pieces = ticked.Sum(c => c.Quantity);
-            Widgets.Tooltip(!Features.AutomaticShopping ? "Automatic shopping (beta) is off. Turn it on in Settings > Decorate, or take these pieces at a summoning bell."
+            Widgets.Tooltip(!Features.AutomaticShopping ? "Automatic shopping (beta) is off. Turn it on in Settings › Shopping, or take these pieces at a summoning bell."
                 : run.Running ? "A run is going."
                 : ticked.Count == 0 ? "Tick at least one piece."
                 : $"Goes to the summoning bell in Limsa on your home world and takes the {pieces} ticked piece{(pieces == 1 ? string.Empty : "s")}. Nothing is bought.");
@@ -1007,7 +1026,14 @@ internal sealed partial class MainWindow
             ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
             var currencies = string.Concat(plan.CurrencyCosts.Select(c => $" · {c.Value:N0} {c.Key}"));
-            ImGui.TextColored(Theme.Muted, $"{stopCount} stop{(stopCount == 1 ? string.Empty : "s")} · {Pieces(view.Pieces)} · {plan.Total:N0} gil{currencies}");
+            // Shortened with "…" in a narrow window, the whole line on hover (DalamudQA on PR 46).
+            var stopsLine = $"{stopCount} stop{(stopCount == 1 ? string.Empty : "s")} · {Pieces(view.Pieces)} · {plan.Total:N0} gil{currencies}";
+            var stopsShown = FitText(stopsLine, ImGui.GetContentRegionAvail().X);
+            ImGui.TextColored(Theme.Muted, stopsShown);
+            if (stopsShown != stopsLine && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(stopsLine);
+            }
             ImGuiHelpers.ScaledDummy(2f);
         }
 
@@ -1763,7 +1789,7 @@ internal sealed partial class MainWindow
             ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip("From your defaults. Change it in Settings › Decorate.");
+                Widgets.Tooltip("From your defaults. Change it in Settings › Shopping.");
             }
 
             ImGui.SameLine();
@@ -1845,7 +1871,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip("Copies this list's preferences to Settings › Decorate, for every list.");
+            Widgets.Tooltip("Copies this list's preferences to Settings › Shopping, for every list.");
         }
 
         ImGui.SameLine();
