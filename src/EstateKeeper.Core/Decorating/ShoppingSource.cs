@@ -1,0 +1,151 @@
+using EstateKeeper.Core.Money;
+
+namespace EstateKeeper.Core.Decorating;
+
+/// <summary>What a Shopping tab source is.</summary>
+public enum ShoppingSourceKind
+{
+    /// <summary>A Decorate project, read live from Decorate.</summary>
+    Project,
+
+    /// <summary>The unsorted wishlist: Decorate items in no project.</summary>
+    Unsorted,
+
+    /// <summary>A list made on the Shopping tab.</summary>
+    List,
+}
+
+/// <summary>
+/// One thing the Shopping tab can shop for: a Decorate project, the unsorted wishlist or a shopping list. It names its
+/// items by reference, so nothing is copied out of Decorate (Decorate and Shopping restructure, Renomaly 2026-12-18:
+/// "Decorate tells me what I need. Shopping helps me get it.").
+/// </summary>
+/// <param name="Kind">What it is.</param>
+/// <param name="Id">The project or list id; <see cref="Guid.Empty"/> for the unsorted wishlist.</param>
+public readonly record struct ShoppingSource(ShoppingSourceKind Kind, Guid Id)
+{
+    /// <summary>Gets the unsorted wishlist.</summary>
+    public static ShoppingSource Unsorted { get; } = new(ShoppingSourceKind.Unsorted, Guid.Empty);
+
+    /// <summary>Gets the project id its items carry, or null for the unsorted wishlist.</summary>
+    public Guid? ProjectId => Kind == ShoppingSourceKind.Unsorted ? null : Id;
+
+    /// <summary>Gets a value indicating whether it comes from Decorate (a project or the unsorted wishlist).</summary>
+    public bool FromDecorate => Kind != ShoppingSourceKind.List;
+
+    /// <summary>Gets the source for a project or list, or the unsorted wishlist for null.</summary>
+    /// <param name="project">The project or list, or null.</param>
+    /// <returns>The source.</returns>
+    public static ShoppingSource Of(DecorProject? project) =>
+        project is null ? Unsorted : new(project.IsShoppingList ? ShoppingSourceKind.List : ShoppingSourceKind.Project, project.Id);
+}
+
+/// <summary>A source with what it is and its items, as read now.</summary>
+/// <param name="Source">The source.</param>
+/// <param name="Project">The project or list; null for the unsorted wishlist.</param>
+/// <param name="Items">Its wishlist items (the same objects, not copies).</param>
+public sealed record SourceItems(ShoppingSource Source, DecorProject? Project, List<WishlistItem> Items)
+{
+    /// <summary>Gets the name shown for it.</summary>
+    public string Name => Project?.Name ?? "Unsorted wishlist";
+}
+
+/// <summary>Finds the sources the Shopping tab shows and keeps its open source valid.</summary>
+public static class ShoppingSources
+{
+    /// <summary>
+    /// Gets the "From Decorate" sources: Decorate projects in their order, then the unsorted wishlist, that still have
+    /// pieces missing. The open source stays listed when it's done, so the page doesn't jump away from it.
+    /// </summary>
+    /// <param name="projects">Every project and list.</param>
+    /// <param name="wishlist">The whole wishlist.</param>
+    /// <param name="left">Pieces still missing of an item.</param>
+    /// <param name="open">The source open in the Shopping tab, if any.</param>
+    /// <returns>The sources.</returns>
+    public static List<SourceItems> FromDecorate(IReadOnlyCollection<DecorProject> projects, IReadOnlyCollection<WishlistItem> wishlist, Func<WishlistItem, int> left, ShoppingSource? open)
+    {
+        ArgumentNullException.ThrowIfNull(projects);
+        ArgumentNullException.ThrowIfNull(wishlist);
+        ArgumentNullException.ThrowIfNull(left);
+        var sources = new List<SourceItems>();
+        foreach (var project in projects.Where(p => !p.IsShoppingList))
+        {
+            var source = ShoppingSource.Of(project);
+            var items = DecorProjects.ItemsOf(wishlist, project.Id, projects).ToList();
+            if (open == source || items.Any(i => left(i) > 0))
+            {
+                sources.Add(new(source, project, items));
+            }
+        }
+
+        var loose = DecorProjects.ItemsOf(wishlist, null, projects).ToList();
+        if (open == ShoppingSource.Unsorted || loose.Any(i => left(i) > 0))
+        {
+            sources.Add(new(ShoppingSource.Unsorted, null, loose));
+        }
+
+        return sources;
+    }
+
+    /// <summary>Gets the Shopping tab's own lists, in their order.</summary>
+    /// <param name="projects">Every project and list.</param>
+    /// <param name="wishlist">The whole wishlist.</param>
+    /// <returns>The lists with their items.</returns>
+    public static List<SourceItems> Lists(IReadOnlyCollection<DecorProject> projects, IReadOnlyCollection<WishlistItem> wishlist)
+    {
+        ArgumentNullException.ThrowIfNull(projects);
+        ArgumentNullException.ThrowIfNull(wishlist);
+        return [.. projects.Where(p => p.IsShoppingList).Select(p => new SourceItems(ShoppingSource.Of(p), p, DecorProjects.ItemsOf(wishlist, p.Id, projects).ToList()))];
+    }
+
+    /// <summary>Gets the source a project id names now, or null when that project or list is gone.</summary>
+    /// <param name="projectId">The project id; null for the unsorted wishlist.</param>
+    /// <param name="projects">Every project and list.</param>
+    /// <returns>The source, or null.</returns>
+    public static ShoppingSource? Find(Guid? projectId, IEnumerable<DecorProject> projects)
+    {
+        ArgumentNullException.ThrowIfNull(projects);
+        if (projectId is not { } id || id == Guid.Empty)
+        {
+            return ShoppingSource.Unsorted;
+        }
+
+        return projects.FirstOrDefault(p => p.Id == id) is { } project ? ShoppingSource.Of(project) : null;
+    }
+
+    /// <summary>
+    /// Gets the source to open: the wanted one while it is still shown, else the first of your lists (as before the
+    /// restructure), else the first Decorate source, else null.
+    /// </summary>
+    /// <param name="wanted">The source last open, if any.</param>
+    /// <param name="fromDecorate">The From Decorate sources.</param>
+    /// <param name="lists">Your lists.</param>
+    /// <returns>The source to open, or null when there's nothing to show.</returns>
+    public static ShoppingSource? Pick(ShoppingSource? wanted, IReadOnlyList<SourceItems> fromDecorate, IReadOnlyList<SourceItems> lists)
+    {
+        ArgumentNullException.ThrowIfNull(fromDecorate);
+        ArgumentNullException.ThrowIfNull(lists);
+        if (wanted is { } w && (lists.Any(l => l.Source == w) || fromDecorate.Any(s => s.Source == w)))
+        {
+            return w;
+        }
+
+        return lists.FirstOrDefault()?.Source ?? fromDecorate.FirstOrDefault()?.Source;
+    }
+
+    /// <summary>Reads the source saved in the settings (last list id and the unsorted flag).</summary>
+    /// <param name="lastList">The saved id.</param>
+    /// <param name="lastUnsorted">Whether the unsorted wishlist was open.</param>
+    /// <param name="projects">Every project and list.</param>
+    /// <returns>The saved source, or null when it's gone or nothing was saved.</returns>
+    public static ShoppingSource? Restore(Guid lastList, bool lastUnsorted, IEnumerable<DecorProject> projects)
+    {
+        ArgumentNullException.ThrowIfNull(projects);
+        if (lastUnsorted)
+        {
+            return ShoppingSource.Unsorted;
+        }
+
+        return lastList == Guid.Empty ? null : Find(lastList, projects);
+    }
+}

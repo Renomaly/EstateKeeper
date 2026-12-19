@@ -1,0 +1,207 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Decorating;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// Pieces Decorate projects and Shopping lists share (Decorate and Shopping restructure, phase 2; Renomaly 2026-12-19:
+/// "Consolidate genuinely duplicated UI components ... preserve contextual differences"). Each tab still words them for
+/// what it holds: furnishings in Decorate, any item in Shopping.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    // The project or list waiting for the delete confirmation, from either tab.
+    private Guid? deletePending;
+
+    /// <summary>The "+ New project" or "+ New list" popup: a name box and Create.</summary>
+    /// <param name="popupId">The popup's id, opened with ImGui.OpenPopup.</param>
+    /// <param name="prompt">The line above the box.</param>
+    /// <param name="hint">The example shown in the empty box.</param>
+    /// <param name="name">The name being typed.</param>
+    /// <returns>The trimmed name when Create (or Enter) was pressed, else null.</returns>
+    private static string? DrawNamePopup(string popupId, string prompt, string hint, ref string name)
+    {
+        using var popup = ImRaii.Popup(popupId);
+        if (!popup)
+        {
+            return null;
+        }
+
+        ImGui.TextColored(Theme.Muted, prompt);
+        if (ImGui.IsWindowAppearing())
+        {
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
+        var enter = ImGui.InputTextWithHint($"{popupId}-name", hint, ref name, 60, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.SameLine();
+        using (ImRaii.Disabled(name.Trim().Length == 0))
+        {
+            enter |= Widgets.PrimaryButton("Create");
+        }
+
+        if (!enter || name.Trim().Length == 0)
+        {
+            return null;
+        }
+
+        var made = name.Trim();
+        name = string.Empty;
+        ImGui.CloseCurrentPopup();
+        return made;
+    }
+
+    /// <summary>The name box in a project's or list's menu. Enter saves the new name and closes the menu.</summary>
+    /// <param name="project">The project or list.</param>
+    /// <param name="label">The line above the box.</param>
+    /// <param name="buffer">The name being typed.</param>
+    private void DrawRenameField(DecorProject project, string label, ref string buffer)
+    {
+        ImGui.TextColored(Theme.Muted, label);
+        ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
+        if (ImGui.InputText($"##rename-{project.Id}", ref buffer, 60, ImGuiInputTextFlags.EnterReturnsTrue) && buffer.Trim().Length > 0)
+        {
+            project.Name = buffer.Trim();
+            plugin.Store.Save();
+            ImGui.CloseCurrentPopup();
+        }
+    }
+
+    /// <summary>
+    /// Asks before deleting a project or a list (Renomaly couldn't find how to delete one, 2026-12-13). A project can
+    /// keep its items in the unsorted wishlist; a list's items go with it.
+    /// </summary>
+    private void DrawDeleteModal()
+    {
+        const string popupId = "###delete-project-or-list";
+        var data = plugin.Store.Data;
+        var project = deletePending is { } id ? data.DecorProjects.FirstOrDefault(p => p.Id == id) : null;
+        if (deletePending is not null && project is null)
+        {
+            deletePending = null;
+        }
+
+        var kind = project?.IsShoppingList == true ? "list" : "project";
+        if (project is not null && !ImGui.IsPopupOpen(popupId))
+        {
+            ImGui.OpenPopup($"Delete {kind}?{popupId}");
+        }
+
+        var open = true;
+        using var modal = ImRaii.PopupModal($"Delete {kind}?{popupId}", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings);
+        if (!modal)
+        {
+            if (!open)
+            {
+                deletePending = null;
+            }
+
+            return;
+        }
+
+        if (project is null)
+        {
+            ImGui.CloseCurrentPopup();
+            return;
+        }
+
+        var count = data.Wishlist.Count(w => w.ProjectId == project.Id);
+        if (project.IsShoppingList)
+        {
+            ImGui.TextColored(Theme.Text, $"Delete \"{project.Name}\" and its {(count == 1 ? "1 item" : $"{count} items")}?");
+            ImGui.TextColored(Theme.Muted, "This can't be undone.");
+        }
+        else
+        {
+            ImGui.TextColored(Theme.Text, $"Delete \"{project.Name}\"?");
+            ImGui.TextColored(Theme.Muted, count == 0 ? "It has no furnishings." : $"It has {count} furnishing{(count == 1 ? string.Empty : "s")} on its list.");
+        }
+
+        ImGuiHelpers.ScaledDummy(4f);
+        using (ImRaii.PushColor(ImGuiCol.Button, Theme.Danger))
+        {
+            var label = project.IsShoppingList ? "Delete" : count == 0 ? "Delete project" : "Delete project and its list";
+            if (ImGui.Button(label))
+            {
+                FinishDelete(project, keepItems: false);
+            }
+        }
+
+        if (!project.IsShoppingList && count > 0)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Delete, keep items in the unsorted wishlist"))
+            {
+                FinishDelete(project, keepItems: true);
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
+            deletePending = null;
+            ImGui.CloseCurrentPopup();
+        }
+    }
+
+    /// <summary>Deletes a project or list, and drops plans and selections that pointed at it.</summary>
+    private void FinishDelete(DecorProject project, bool keepItems)
+    {
+        var data = plugin.Store.Data;
+        DecorProjects.Delete(data.DecorProjects, data.Wishlist, project, keepItems);
+        if (decorProject == project.Id)
+        {
+            decorProject = UnsortedProject;
+        }
+
+        // The Shopping tab picks another source by itself next frame.
+        deletePending = null;
+        plugin.Store.Save();
+
+        // A deleted project's plan was stale until the next change (restructure phase 2); lists already did this.
+        plugin.Planner.Invalidate();
+        plugin.Plans.Invalidate();
+        ImGui.CloseCurrentPopup();
+    }
+
+    /// <summary>
+    /// One row in an item search's results: the icon, the name, a short grey tag, and a note on the right. Returns
+    /// whether it was clicked.
+    /// </summary>
+    /// <param name="key">A unique id for the row.</param>
+    /// <param name="icon">The item's icon.</param>
+    /// <param name="name">The item's name.</param>
+    /// <param name="tag">A grey word after the name (such as "indoor"), or null.</param>
+    /// <param name="note">The note on the right, or null.</param>
+    /// <param name="noteColour">The note's colour.</param>
+    /// <param name="width">The row width; 0 fills the line.</param>
+    private static bool DrawItemPickRow(string key, uint icon, string name, string? tag, string? note, Vector4 noteColour, float width = 0)
+    {
+        var start = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.Selectable($"##{key}", false, ImGuiSelectableFlags.None, new Vector2(width, ImGui.GetFrameHeight()));
+        var end = ImGui.GetCursorScreenPos();
+        ImGui.SetCursorScreenPos(start);
+        DrawItemIcon(icon);
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Text, name);
+        if (tag is not null)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Faint, tag);
+        }
+
+        if (note is not null)
+        {
+            Widgets.SameLineRight(ImGui.CalcTextSize(note).X + (8 * ImGuiHelpers.GlobalScale));
+            ImGui.TextColored(noteColour, note);
+        }
+
+        ImGui.SetCursorScreenPos(end);
+        return clicked;
+    }
+}

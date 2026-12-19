@@ -33,7 +33,6 @@ internal sealed partial class MainWindow
     private string decorSearch = string.Empty;
     private string ownedSearch = string.Empty;
     private bool decorAdding;
-    private Guid? deleteProject;
     private readonly HashSet<string> materialsOpen = new(StringComparer.Ordinal);
     private string decorItemSearch = string.Empty;
     private string newProjectName = string.Empty;
@@ -67,7 +66,7 @@ internal sealed partial class MainWindow
         switch (decorSection)
         {
             case 1: DrawOwnedFurnishings(owned); break;
-            default: DrawProjects(owned); DrawDeleteProjectModal(); break;
+            default: DrawProjects(owned); DrawDeleteModal(); break;
         }
     }
 
@@ -234,7 +233,7 @@ internal sealed partial class MainWindow
                     {
                         if (ImGui.Selectable("Delete project"))
                         {
-                            deleteProject = project.Id;
+                            deletePending = project.Id;
                         }
 
                         ImGui.EndPopup();
@@ -266,34 +265,12 @@ internal sealed partial class MainWindow
                     Widgets.Tooltip("A list of furnishings for a room or a house, such as \"Living room\" or \"Garden\".");
                 }
 
-                using (var popup = ImRaii.Popup("##new-project-popup"))
+                if (DrawNamePopup("##new-project-popup", "Name the project", "Living room", ref newProjectName) is { } newName)
                 {
-                    if (popup)
-                    {
-                        ImGui.TextColored(Theme.Muted, "Name the project");
-                        if (ImGui.IsWindowAppearing())
-                        {
-                            ImGui.SetKeyboardFocusHere();
-                        }
-
-                        ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
-                        var enter = ImGui.InputTextWithHint("##new-project", "Living room", ref newProjectName, 60, ImGuiInputTextFlags.EnterReturnsTrue);
-                        ImGui.SameLine();
-                        using (ImRaii.Disabled(newProjectName.Trim().Length == 0))
-                        {
-                            enter |= Widgets.PrimaryButton("Create");
-                        }
-
-                        if (enter && newProjectName.Trim().Length > 0)
-                        {
-                            var project = new DecorProject { Name = newProjectName.Trim(), CreatedAt = DateTimeOffset.UtcNow };
-                            data.DecorProjects.Insert(0, project);
-                            decorProject = project.Id;
-                            newProjectName = string.Empty;
-                            plugin.Store.Save();
-                            ImGui.CloseCurrentPopup();
-                        }
-                    }
+                    var project = new DecorProject { Name = newName, CreatedAt = DateTimeOffset.UtcNow };
+                    data.DecorProjects.Insert(0, project);
+                    decorProject = project.Id;
+                    plugin.Store.Save();
                 }
 
                 ImGui.SameLine();
@@ -331,86 +308,6 @@ internal sealed partial class MainWindow
 
         var selected = data.DecorProjects.FirstOrDefault(p => p.Id == decorProject);
         DrawProjectPanel(selected, owned);
-    }
-
-    /// <summary>Asks before deleting a project (Renomaly couldn't find how to delete one, 2026-12-13).</summary>
-    private void DrawDeleteProjectModal()
-    {
-        const string popupId = "Delete project?##decor-delete";
-        var data = plugin.Store.Data;
-        if (deleteProject is { } pending && !ImGui.IsPopupOpen(popupId))
-        {
-            if (data.DecorProjects.Any(p => p.Id == pending))
-            {
-                ImGui.OpenPopup(popupId);
-            }
-            else
-            {
-                deleteProject = null;
-            }
-        }
-
-        var open = true;
-        using var modal = ImRaii.PopupModal(popupId, ref open, ImGuiWindowFlags.AlwaysAutoResize);
-        if (!modal)
-        {
-            if (!open)
-            {
-                deleteProject = null;
-            }
-
-            return;
-        }
-
-        var project = data.DecorProjects.FirstOrDefault(p => p.Id == deleteProject);
-        if (project is null)
-        {
-            deleteProject = null;
-            ImGui.CloseCurrentPopup();
-            return;
-        }
-
-        var items = data.Wishlist.Where(w => w.ProjectId == project.Id).ToList();
-        ImGui.TextColored(Theme.Text, $"Delete \"{project.Name}\"?");
-        ImGui.TextColored(Theme.Muted, items.Count == 0 ? "It has no furnishings." : $"It has {items.Count} furnishing{(items.Count == 1 ? string.Empty : "s")} on its list.");
-        ImGuiHelpers.ScaledDummy(4f);
-
-        void Finish(bool removeItems)
-        {
-            DecorProjects.Delete(data.DecorProjects, data.Wishlist, project, keepItems: !removeItems);
-            if (decorProject == project.Id)
-            {
-                decorProject = UnsortedProject;
-            }
-
-            deleteProject = null;
-            plugin.Store.Save();
-            ImGui.CloseCurrentPopup();
-        }
-
-        using (ImRaii.PushColor(ImGuiCol.Button, Theme.Danger))
-        {
-            if (ImGui.Button(items.Count == 0 ? "Delete project" : "Delete project and its list"))
-            {
-                Finish(true);
-            }
-        }
-
-        if (items.Count > 0)
-        {
-            ImGui.SameLine();
-            if (ImGui.Button("Delete, keep items in the unsorted wishlist"))
-            {
-                Finish(false);
-            }
-        }
-
-        ImGui.SameLine();
-        if (ImGui.Button("Cancel"))
-        {
-            deleteProject = null;
-            ImGui.CloseCurrentPopup();
-        }
     }
 
     private static string ProjectSubtitle(DecorProject project, DecorProgress progress)
@@ -976,14 +873,7 @@ internal sealed partial class MainWindow
         }
 
         var data = plugin.Store.Data;
-        ImGui.TextColored(Theme.Muted, "Name");
-        ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputText("##rename-project", ref renameProject, 60, ImGuiInputTextFlags.EnterReturnsTrue) && renameProject.Trim().Length > 0)
-        {
-            project.Name = renameProject.Trim();
-            plugin.Store.Save();
-            ImGui.CloseCurrentPopup();
-        }
+        DrawRenameField(project, "Name", ref renameProject);
 
         ImGuiHelpers.ScaledDummy(2f);
         ImGui.TextColored(Theme.Muted, "Counts towards housing goal");
@@ -1018,7 +908,7 @@ internal sealed partial class MainWindow
         {
             if (ImGui.Selectable("Delete project"))
             {
-                deleteProject = project.Id;
+                deletePending = project.Id;
                 ImGui.CloseCurrentPopup();
             }
         }
@@ -1053,25 +943,8 @@ internal sealed partial class MainWindow
         foreach (var f in results)
         {
             var existing = data.Wishlist.FirstOrDefault(w => w.ItemId == f.ItemId && w.ProjectId == project?.Id);
-            var start = ImGui.GetCursorScreenPos();
-            var clicked = ImGui.Selectable($"##decor-add-{f.ItemId}", false, ImGuiSelectableFlags.None, new Vector2(0, ImGui.GetFrameHeight()));
-            var end = ImGui.GetCursorScreenPos();
-            ImGui.SetCursorScreenPos(start);
-            DrawItemIcon(f.Icon);
-            ImGui.SameLine();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Text, f.Name);
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, f.Outdoor ? "outdoor" : "indoor");
-            if (existing is not null)
-            {
-                var note = $"in this project × {existing.Quantity}";
-                Widgets.SameLineRight(ImGui.CalcTextSize(note).X + (8 * ImGuiHelpers.GlobalScale));
-                ImGui.TextColored(Theme.Entry, note);
-            }
-
-            ImGui.SetCursorScreenPos(end);
-            if (clicked)
+            var note = existing is null ? null : $"in this project × {existing.Quantity}";
+            if (DrawItemPickRow($"decor-add-{f.ItemId}", f.Icon, f.Name, f.Outdoor ? "outdoor" : "indoor", note, Theme.Entry))
             {
                 if (existing is not null)
                 {
