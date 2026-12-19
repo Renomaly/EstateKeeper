@@ -1173,6 +1173,18 @@ internal sealed partial class MainWindow
         {
             RightAligned($"{spend.Cost.ToString("N0", CultureInfo.InvariantCulture)} {TinyCurrency(spend.Offer)}", CurrencyBlue);
         }
+        else if (left > 0 && exchange is null && IsCheaperNow(item) && item.PriceDrop is { } cheaper)
+        {
+            // The cost at the cheaper price, in green like the price beside it, so a row doesn't show two figures
+            // (DalamudQA recheck, 2026-12-19). The plan's own figure is in the hover until Use it.
+            RightAligned((left * MarketRun.WithTax(cheaper.Price)).ToString("N0", CultureInfo.InvariantCulture), Theme.Good);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(cost is { } planned
+                    ? $"At the cheaper price. At the price in your list it's {planned.ToString("N0", CultureInfo.InvariantCulture)}. Click the row, then Use it, to plan with the new price."
+                    : "At the cheaper price.");
+            }
+        }
         else
         {
             RightAligned(left == 0 ? "0" : cost is { } c ? c.ToString("N0", CultureInfo.InvariantCulture) : "–", left == 0 || cost is null ? Theme.Muted : Theme.Text);
