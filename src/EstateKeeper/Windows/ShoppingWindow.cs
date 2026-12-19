@@ -1332,7 +1332,8 @@ internal sealed class ShoppingWindow : Window
                     ImGui.TableNextColumn();
                     ImGui.TextColored(Theme.Muted, "For");
                     ImGui.TableNextColumn();
-                    foreach (var l in lists)
+                    // A ticked list this run buys nothing for isn't named (DalamudQA recheck on PR 39).
+                    foreach (var l in lists.Where(l => l.Pieces > 0))
                     {
                         var figures = $"{l.Pieces} piece{(l.Pieces == 1 ? string.Empty : "s")} · {l.Gil:N0} gil";
                         if (ImGui.CalcTextSize($"{l.Name} · {figures}").X <= ImGui.GetContentRegionAvail().X)
