@@ -587,9 +587,13 @@ internal sealed partial class MainWindow
     private bool ShopsIn(DecorProject list, string world) =>
         plugin.Planner.ShopIn(list).Worlds is not { } worlds || worlds.Contains(world);
 
+    // The full sentence behind the last short reason, for the row's tooltip, or null.
+    private string? noPriceDetail;
+
     /// <summary>Why a line has no price: still fetching, no listings, or nothing EstateKeeper can buy it from.</summary>
     private string NoPriceReason(WishlistItem item)
     {
+        noPriceDetail = null;
         if (plugin.Furniture.IsMarketable(item.ItemId))
         {
             // Listed in the region but not where the list shops: say so, rather than "No listings yet" (DalamudQA
@@ -619,7 +623,11 @@ internal sealed partial class MainWindow
                     .FirstOrDefault();
                 if (old.Listing is { } listing)
                 {
-                    return $"Only old listings · {MarketRun.WithTax(listing.Unit):N0} on {listing.World}, seen {PriceAge.Ago(old.Uploaded!.Value, now)}";
+                    // Short enough for the column (DalamudQA: "seen 35 hours ago" was cut off); the row's tooltip has it all.
+                    var age = now - old.Uploaded!.Value;
+                    var ago = age.TotalHours >= 48 ? $"{(int)age.TotalDays} d ago" : $"{Math.Max(1, (int)age.TotalHours)} h ago";
+                    noPriceDetail = $"The only listings where this list shops are too old to plan with: {MarketRun.WithTax(listing.Unit):N0} gil on {listing.World}, seen {PriceAge.Ago(old.Uploaded.Value, now)}.";
+                    return $"Old listing · {MarketRun.WithTax(listing.Unit):N0} · {ago}";
                 }
             }
 
@@ -1157,7 +1165,12 @@ internal sealed partial class MainWindow
         }
         else
         {
-            ImGui.TextColored(Theme.Muted, NoPriceReason(item));
+            var reason = NoPriceReason(item);
+            ImGui.TextColored(Theme.Muted, reason);
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip(noPriceDetail ?? reason);
+            }
         }
 
         // Cost to finish.
