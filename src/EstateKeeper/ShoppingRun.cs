@@ -191,6 +191,16 @@ internal sealed partial class ShoppingRun
 #endif
 
     /// <summary>
+    /// Gets the exchange a run would visit for a shop: the nearest one it can reach, else the first known, so a list row
+    /// names the same town as the planner's stop (DalamudQA recheck of PR 30, 2026-12-18).
+    /// </summary>
+    public ItemSources.Vendor? NearestExchange(uint shopId)
+    {
+        var vendors = plugin.Sources.CurrencyVendors(shopId).Select(v => v.Vendor).ToList();
+        return vendors.Where(v => Reach(v) is not null).MinBy(v => Reach(v)) ?? vendors.FirstOrDefault();
+    }
+
+    /// <summary>
     /// Gets how hard EstateKeeper finds it to reach a merchant: 0 here already, 1 a housing district, 2 a zone
     /// with an aetheryte, 3 a zone reached by aethernet shard. Null when it can't get there by itself.
     /// </summary>
@@ -324,6 +334,13 @@ internal sealed partial class ShoppingRun
                     // Shopping tab lists exchange Poetics and scrips (general shopping step 3); Decorate keeps them by hand.
                     case SourceKind.SpecialCurrency when plugin.ShoppingQuality(item) is not null
                         && sources.ReachableCurrencyOffers(item.ItemId).FirstOrDefault() is { } offer:
+                        // No stop for an exchange the balance can't pay for one piece at (owner, 2026-12-18).
+                        if (game.CurrencyCount(offer.Currency) is var held && held < offer.Each)
+                        {
+                            notBuyable.Add(new NotBuyable(name, part.Quantity, $"exchange for {offer.Each:N0} {offer.Short} each, you have {held:N0}", ShortOfCurrency: true));
+                            break;
+                        }
+
                         exchangeOf[item.ItemId] = offer;
                         exchangeNeeds.Add(new ShoppingNeed(item.ItemId, name, part.Quantity, offer.Each));
                         break;
@@ -1174,6 +1191,15 @@ internal sealed partial class ShoppingRun
         menuPickedAt = 0;
         housingShardSent = false;
         loggedAetheryte = false;
+
+        // An exchange the balance can't pay for even one piece at is skipped before travelling there, so the run
+        // doesn't go to Mor Dhona to buy nothing (DalamudQA recheck of PR 30, 2026-12-18).
+        if (stop.Vendor.Exchange && stop.Items.Count > 0 && game.CurrencyCount(stop.Vendor.Currency) is var held && stop.Items.All(i => i.UnitPrice > held))
+        {
+            SkipMerchant($"not enough {stop.Vendor.CurrencyName ?? "currency"}: you have {held:N0}, one costs {stop.Items.Min(i => i.UnitPrice):N0}");
+            return;
+        }
+
         Go(Step.Travel, $"Going to {stop.Vendor.Vendor.Label} ({stopIndex + 1} of {route.Stops.Count})");
     }
 
@@ -2919,14 +2945,14 @@ internal sealed partial class ShoppingRun
                 .Concat(Merchants.Unreachable.Select(i => (Where: "Merchant (travel there yourself)", Item: i.Name, i.Quantity, Price: i.UnitPrice)))
                 .Concat(Exchanges.Stops.SelectMany(s => s.Items.Select(i => (Where: $"{s.Vendor.Vendor.Label}, {i.UnitPrice:N0} {s.Vendor.CurrencyName} each", Item: i.Name, i.Quantity, Price: 0L))))
                 .Concat(Exchanges.Unreachable.Select(i => (Where: "Exchange (travel there yourself)", Item: i.Name, i.Quantity, Price: 0L)))
-                .Concat(NotBuyable.Select(i => (Where: $"Not sold for gil: {i.How}", Item: i.Name, i.Quantity, Price: 0L)));
+                .Concat(NotBuyable.Select(i => (Where: i.ShortOfCurrency ? $"Not enough to {i.How}" : $"Not sold for gil: {i.How}", Item: i.Name, i.Quantity, Price: 0L)));
     }
 
     /// <summary>An item the run can't buy for gil.</summary>
     /// <param name="Name">The item's name.</param>
     /// <param name="Quantity">How many are still needed.</param>
     /// <param name="How">How to get it instead, in plain words.</param>
-    internal sealed record NotBuyable(string Name, int Quantity, string How);
+    internal sealed record NotBuyable(string Name, int Quantity, string How, bool ShortOfCurrency = false);
 
     /// <summary>
     /// A merchant and the shop of theirs that sells the items: a gil shop, or an exchange that takes

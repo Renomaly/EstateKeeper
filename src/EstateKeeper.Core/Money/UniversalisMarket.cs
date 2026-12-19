@@ -113,6 +113,8 @@ public static class UniversalisMarket
                 MinDataCentre = Entry(nq, "minListing", "dc"),
                 MinRegion = Entry(nq, "minListing", "region"),
                 MinRegionHq = Entry(hq, "minListing", "region"),
+                MinWorldHq = Entry(hq, "minListing", "world"),
+                MinDataCentreHq = Entry(hq, "minListing", "dc"),
                 AverageSaleRegion = Number(nq, "averageSalePrice", "region", "price"),
                 DailyVelocityRegion = Number(nq, "dailySaleVelocity", "region", "quantity"),
                 WorldUploads = uploads,

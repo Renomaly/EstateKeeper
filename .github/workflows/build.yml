@@ -7,9 +7,9 @@ on:
   pull_request:
     paths-ignore: ['README.md', 'docs/**', 'docs-src/**', 'discord/**', '.github/workflows/discord-*.yml', '.github/workflows/pages.yml']
   # Release policy (Renomaly, 2026-12-17):
-  # - Pull requests and pushes to main build, run every test and keep the package as a private CI artifact. They never
-  #   publish anything.
-  # - A public testing release needs a manual run: Actions -> Build -> Run workflow, branch main, release "testing".
+  # - Pull requests build, run every test and keep the package as a private CI artifact. They never publish anything.
+  # - Every push to main publishes a testing release once all tests and package checks pass (Renomaly, 2026-12-19).
+  #   A manual run (Actions -> Build -> Run workflow, branch main, release "testing") also publishes testing.
   # - A stable release needs a manual run with release "stable" AND an approval on the stable-release environment.
   # - Only main can publish, only the Release configuration is ever packaged, and QA and Dev builds are never eligible.
   # - Developer channel: every PR push also builds the private EstateKeeper Dev artifact (see tools/dev-sync).
@@ -307,14 +307,15 @@ jobs:
 
   publish:
     name: Publish
-    # Only a manual run on main that asked for a release. Pull requests and pushes never get here. Nothing is published
+    # A push to main publishes testing; a manual run on main publishes the channel it asked for. Pull requests never get
+    # here, and stable is never published by a push. Nothing is published
     # unless the Core tests, the QA safeguard tests, the plugin build with its package checks, and the QA build check all
     # passed in this run.
     needs: [test, plugin, qa-build]
     if: >-
-      github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
-      (inputs.release == 'testing' || inputs.release == 'stable')
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && (inputs.release == 'testing' || inputs.release == 'stable')))
     runs-on: ubuntu-latest
     # testing-release: main only. stable-release: main only, and a required reviewer approves each run before this job
     # starts. Both are set up in Settings -> Environments; the release gate below refuses to publish stable if the
@@ -326,11 +327,11 @@ jobs:
     # One publish per channel at a time. Publish-Plugin.ps1 also refuses to list a version older than the one already
     # listed, so a slow older run can't overwrite a newer build.
     concurrency:
-      group: publish-${{ inputs.release }}
+      group: publish-${{ github.event_name == 'push' && 'testing' || inputs.release }}
       cancel-in-progress: false
     env:
       PLUGINS_REPO_TOKEN: ${{ secrets.PLUGINS_REPO_TOKEN }}
-      CHANNEL: ${{ inputs.release }}
+      CHANNEL: ${{ github.event_name == 'push' && 'testing' || inputs.release }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -343,7 +344,9 @@ jobs:
           ENVIRONMENT: ${{ inputs.release == 'stable' && 'stable-release' || 'testing-release' }}
         run: |
           $problems = @()
-          if ('${{ github.event_name }}' -ne 'workflow_dispatch') { $problems += 'not a manual run' }
+          $event = '${{ github.event_name }}'
+          if ($event -notin 'push', 'workflow_dispatch') { $problems += "not a push to main or a manual run ($event)" }
+          if ($event -ne 'workflow_dispatch' -and $env:CHANNEL -ne 'testing') { $problems += 'only a manual run can publish stable' }
           if ('${{ github.ref }}' -ne 'refs/heads/main') { $problems += 'not run from main' }
           if ($env:CHANNEL -notin 'testing', 'stable') { $problems += "unknown channel '$env:CHANNEL'" }
           if (-not $env:PLUGINS_REPO_TOKEN) { $problems += 'PLUGINS_REPO_TOKEN is not available to this job' }

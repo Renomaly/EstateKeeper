@@ -51,6 +51,19 @@ internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plo
     public (bool Personal, bool FreeCompany)? Buyers { get; init; }
 }
 
+/// <summary>
+/// An item strip inside an alert (price drop alerts, 2026-12-18): optional item icon, a bright line over a grey one,
+/// and a green value over a grey note on the right.
+/// </summary>
+internal sealed record AlertItemRow(uint Icon, string Title, string Detail)
+{
+    /// <summary>Gets the value on the right, such as "−4,050", or null.</summary>
+    public string? Value { get; init; }
+
+    /// <summary>Gets the small line under the value, or null.</summary>
+    public string? Note { get; init; }
+}
+
 /// <summary>A button on an alert. Pressing it runs the action; it closes the alert when <c>Closes</c> (not for Open, Map, Travel).</summary>
 internal sealed record AlertButton(string Label, Action Run, bool Primary = false, bool Closes = true);
 
@@ -84,6 +97,12 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
 
     /// <summary>Gets the chat line's text after the title, where it differs from the body (it has no plot strip).</summary>
     public string? ChatText { get; init; }
+
+    /// <summary>Gets item strips shown under the body, such as price drops; empty for none.</summary>
+    public IReadOnlyList<AlertItemRow> Items { get; init; } = [];
+
+    /// <summary>Gets a grey line under the item strips, such as "and 1 more", or null.</summary>
+    public string? ItemsMore { get; init; }
 }
 
 /// <summary>The login summary inside an alert card: the lottery line, up to five rows, and "+N more".</summary>
@@ -281,6 +300,17 @@ internal sealed class AlertToasts
                 DrawPlot(plot, live.Id);
             }
 
+            for (var i = 0; i < toast.Items.Count; i++)
+            {
+                ImGuiHelpers.ScaledDummy(i == 0 ? 2f : 1f);
+                DrawItem(toast.Items[i], live.Id, i);
+            }
+
+            if (toast.ItemsMore is { } more)
+            {
+                ImGui.TextColored(Theme.Muted, more);
+            }
+
             // Buttons: the first is primary (accent).
             ImGuiHelpers.ScaledDummy(2f);
             var buttons = toast.Buttons.ToList();
@@ -450,6 +480,61 @@ internal sealed class AlertToasts
         ImGui.PopClipRect();
     }
 
+    /// <summary>An item strip: icon, title over detail on the left, value over note on the right.</summary>
+    private void DrawItem(AlertItemRow row, long id, int index)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var line = ImGui.GetTextLineHeight();
+        var pad = new Vector2(10, 7) * scale;
+        var rowGap = 2 * scale;
+        var height = (line * 2) + rowGap + (pad.Y * 2) + (2 * scale);
+        using var child = ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface2);
+        using var rounding = ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 8 * scale)
+            .Push(ImGuiStyleVar.WindowPadding, pad)
+            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(6, 0) * scale);
+        using var strip = ImRaii.Child($"##alert-item-{id}-{index}", new Vector2(-1, height), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoInputs);
+        if (!strip)
+        {
+            return;
+        }
+
+        var origin = ImGui.GetCursorScreenPos();
+        var y1 = origin.Y;
+        var y2 = origin.Y + line + rowGap;
+        var right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
+        var valueWidth = row.Value is { } v ? ImGui.CalcTextSize(v).X : 0;
+        var noteWidth = row.Note is { } n ? ImGui.CalcTextSize(n).X : 0;
+        var rightWidth = Math.Max(valueWidth, noteWidth);
+        if (row.Value is { } value)
+        {
+            ImGui.SetCursorScreenPos(new Vector2(right - valueWidth, y1));
+            ImGui.TextColored(Theme.Good, value);
+        }
+
+        if (row.Note is { } note)
+        {
+            ImGui.SetCursorScreenPos(new Vector2(right - noteWidth, y2));
+            ImGui.TextColored(Theme.Muted, note);
+        }
+
+        var textX = origin.X;
+        if (row.Icon != 0)
+        {
+            var size = (line * 2) + rowGap;
+            var wrap = Plugin.TextureProvider.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(row.Icon)).GetWrapOrEmpty();
+            ImGui.GetWindowDrawList().AddImageRounded(wrap.Handle, origin, origin + new Vector2(size, size), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 4 * scale);
+            textX += size + (8 * scale);
+        }
+
+        var limit = right - rightWidth - (rightWidth > 0 ? 14 * scale : 0);
+        ImGui.PushClipRect(new Vector2(textX, origin.Y - pad.Y), new Vector2(limit, origin.Y + height), true);
+        ImGui.SetCursorScreenPos(new Vector2(textX, y1));
+        ImGui.TextColored(Theme.Text, row.Title);
+        ImGui.SetCursorScreenPos(new Vector2(textX, y2));
+        ImGui.TextColored(Theme.Muted, row.Detail);
+        ImGui.PopClipRect();
+    }
+
     /// <summary>
     /// The login summary's body (Renomaly approved estatekeeper/login-summary-concept.png, 2026-12-16): the lottery
     /// line in a strip, then one clickable line per row (tone tile, district icon, title and grey detail, value on the
@@ -594,6 +679,7 @@ internal sealed class AlertToasts
         SummaryRowKind.WatchSold => FontAwesomeIcon.Tag,
         SummaryRowKind.ShoppingDoubt => FontAwesomeIcon.QuestionCircle,
         SummaryRowKind.SavedSearch => FontAwesomeIcon.Bell,
+        SummaryRowKind.PriceDrop => FontAwesomeIcon.ArrowTrendDown,
         _ => FontAwesomeIcon.ShoppingCart,
     };
 
