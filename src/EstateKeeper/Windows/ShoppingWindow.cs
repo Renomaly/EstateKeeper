@@ -127,7 +127,7 @@ internal sealed class ShoppingWindow : Window
             }
             else
             {
-                Widgets.Hint("No shopping run yet. Open a project in the Decorate tab and click Review Shopping Run in its Shopping Planner.");
+                Widgets.Hint("No shopping run yet. Open a project or list in the Shopping tab and click Review in its Plan.");
             }
 
             return;

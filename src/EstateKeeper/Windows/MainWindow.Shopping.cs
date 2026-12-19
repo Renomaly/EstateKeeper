@@ -18,7 +18,8 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private static readonly string[] ShoppingViews = ["List", "Shopping Planner"];
+    // To buy · Plan · Past runs, for lists and Decorate sources alike (approved estatekeeper/restructure/C-shopping-mixed-stable.png, 2026-12-18).
+    private static readonly string[] ShoppingViews = ["To buy", "Plan", "Past runs"];
     private static readonly string[] QualityNames = ["Any", "NQ only", "HQ only"];
     private static readonly string[] ShoppingFilterNames = ["All", "To buy", "Done"];
     private static readonly Vector4 HqGold = new(0.91f, 0.81f, 0.42f, 1f);
@@ -27,7 +28,9 @@ internal sealed partial class MainWindow
     // Tomestone and scrip figures (estatekeeper/currency-shopping-concept.png, 2026-12-18).
     private static readonly Vector4 CurrencyBlue = new(0.50f, 0.78f, 0.94f, 1f);
 
+    // The source open in the Shopping tab: a shopping list or a Decorate project by id, or the unsorted wishlist.
     private Guid shoppingList;
+    private bool shoppingUnsorted;
     private bool shoppingListRestored;
     private bool previewFromShoppingTab;
     private string shoppingSearch = string.Empty;
@@ -44,27 +47,17 @@ internal sealed partial class MainWindow
     private Guid? editRow;
     private int editQuantity;
 
-    /// <summary>The main tab row, with the Shopping tab and its BETA pill while automatic shopping is on.</summary>
+    /// <summary>
+    /// The main tab row. Shopping shows for everyone; only the automatic run stays behind the beta (Renomaly,
+    /// 2026-12-18: lists, prices, strategies, routes and combined plans are for stable players too).
+    /// </summary>
     private void DrawMainTabs()
     {
-        var shopping = Features.AutomaticShopping;
-        if (!shopping && tab == (int)MainTab.Shopping)
-        {
-            tab = (int)MainTab.Decorate;
-        }
-
-        if (!shopping)
-        {
-            Widgets.UnderlineTabs("tabs", Tabs, ref tab);
-            return;
-        }
-
         // Shopping is the last tab shown, though its number comes after the Schedule's.
         string[] labels = [.. Tabs, "Shopping"];
-        string?[] pills = [.. Tabs.Select(_ => (string?)null), "BETA"];
         // The Schedule isn't a tab: while it shows, no tab is underlined.
         var shown = tab == (int)MainTab.Shopping ? Tabs.Length : tab == (int)MainTab.Schedule ? -1 : tab;
-        if (Widgets.UnderlineTabs("tabs", labels, ref shown, null, pills))
+        if (Widgets.UnderlineTabs("tabs", labels, ref shown))
         {
             tab = shown == Tabs.Length ? (int)MainTab.Shopping : shown;
         }
@@ -75,6 +68,7 @@ internal sealed partial class MainWindow
     {
         tab = (int)MainTab.Shopping;
         shoppingList = list;
+        shoppingUnsorted = false;
         shoppingListRestored = true;
         if (planner && plugin.Configuration.ShoppingListView != 1)
         {
@@ -91,12 +85,15 @@ internal sealed partial class MainWindow
         {
             shoppingListRestored = true;
             shoppingList = plugin.Configuration.ShoppingLastList;
+            shoppingUnsorted = plugin.Configuration.ShoppingLastUnsorted;
         }
 
-        if (data.DecorProjects.FirstOrDefault(p => p.Id == shoppingList && p.IsShoppingList) is { } list)
+        // A list, a Decorate project or the unsorted wishlist: whatever the Shopping tab has open.
+        var source = shoppingUnsorted ? null : data.DecorProjects.FirstOrDefault(p => p.Id == shoppingList);
+        if (shoppingUnsorted || source is not null)
         {
-            var items = DecorProjects.ItemsOf(data.Wishlist, list.Id, data.DecorProjects).ToList();
-            PrepareShoppingPreview(list, items, FurnishingInventory.Totals(data.Furnishings));
+            var items = DecorProjects.ItemsOf(data.Wishlist, source?.Id, data.DecorProjects).ToList();
+            PrepareShoppingPreview(source, items, FurnishingInventory.Totals(data.Furnishings));
         }
     }
 
@@ -108,17 +105,23 @@ internal sealed partial class MainWindow
         {
             shoppingListRestored = true;
             shoppingList = config.ShoppingLastList;
+            shoppingUnsorted = config.ShoppingLastUnsorted;
         }
 
         var lists = data.DecorProjects.Where(p => p.IsShoppingList).ToList();
-        if (lists.All(l => l.Id != shoppingList))
+        var fromDecorate = DecorateSources();
+        var valid = shoppingUnsorted ? fromDecorate.Any(s => s.Project is null) : lists.Any(l => l.Id == shoppingList) || fromDecorate.Any(s => s.Project?.Id == shoppingList);
+        if (!valid)
         {
-            shoppingList = lists.FirstOrDefault()?.Id ?? Guid.Empty;
+            // Your lists first, as before; else the first project with something missing.
+            shoppingUnsorted = lists.Count == 0 && fromDecorate.FirstOrDefault() is { Project: null, Items.Count: > 0 };
+            shoppingList = lists.FirstOrDefault()?.Id ?? fromDecorate.FirstOrDefault().Project?.Id ?? Guid.Empty;
         }
 
-        if (config.ShoppingLastList != shoppingList)
+        if (config.ShoppingLastList != shoppingList || config.ShoppingLastUnsorted != shoppingUnsorted)
         {
             config.ShoppingLastList = shoppingList;
+            config.ShoppingLastUnsorted = shoppingUnsorted;
             plugin.SaveConfiguration();
         }
 
@@ -127,6 +130,7 @@ internal sealed partial class MainWindow
         {
             if (rail)
             {
+                DrawDecorateRail(fromDecorate);
                 DrawShoppingRail(lists);
             }
         }
@@ -136,13 +140,17 @@ internal sealed partial class MainWindow
         {
             if (main)
             {
-                if (lists.FirstOrDefault(l => l.Id == shoppingList) is { } list)
+                if (!shoppingUnsorted && lists.FirstOrDefault(l => l.Id == shoppingList) is { } list)
                 {
                     DrawShoppingListPanel(list);
                 }
+                else if (fromDecorate.FirstOrDefault(s => shoppingUnsorted ? s.Project is null : s.Project?.Id == shoppingList) is { Items: not null } source)
+                {
+                    DrawDecorSourcePanel(source.Project, source.Items);
+                }
                 else
                 {
-                    Widgets.Hint("Make a list with + New list, or paste one from a crafting planner with Paste a list.");
+                    DrawShoppingEmpty();
                 }
             }
         }
@@ -153,7 +161,13 @@ internal sealed partial class MainWindow
     private void DrawShoppingRail(List<DecorProject> lists)
     {
         var data = plugin.Store.Data;
+        ImGuiHelpers.ScaledDummy(4f);
         Widgets.Eyebrow("Your lists");
+        if (lists.Count == 0)
+        {
+            ImGui.TextColored(Theme.Muted, "None yet.");
+        }
+
         (Guid Id, int Step)? move = null;
         foreach (var list in lists)
         {
@@ -257,6 +271,24 @@ internal sealed partial class MainWindow
     /// <summary>One list in the rail: its name, and its items and gil left. Returns -1 or +1 while dragged past a neighbour.</summary>
     private int DrawShoppingListRow(DecorProject list, string subtitle)
     {
+        var (clicked, step) = DrawRailRow($"list-{list.Id}", list.Name, subtitle, !shoppingUnsorted && shoppingList == list.Id, () => DrawListMenuItems(list));
+        if (clicked)
+        {
+            shoppingList = list.Id;
+            shoppingUnsorted = false;
+            shoppingOpenRow = null;
+            pasteMessage = null;
+        }
+
+        return step;
+    }
+
+    /// <summary>
+    /// A row in the Shopping rail, for a list or a Decorate source: name and subtitle, the selected accent, a context
+    /// menu when given. Returns whether it was clicked and -1 or +1 while dragged past a neighbour.
+    /// </summary>
+    private static (bool Clicked, int Step) DrawRailRow(string key, string name, string subtitle, bool selected, Action? menu)
+    {
         var scale = ImGuiHelpers.GlobalScale;
         var min = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
@@ -264,15 +296,12 @@ internal sealed partial class MainWindow
         var pad = new Vector2(12, 8) * scale;
         var height = (pad.Y * 2) + (line * 2) + (2 * scale);
         var max = min + new Vector2(width, height);
-        var selected = shoppingList == list.Id;
-        if (ImGui.InvisibleButton($"##shopping-list-{list.Id}", new Vector2(width, height)))
+        var clicked = ImGui.InvisibleButton($"##shopping-{key}", new Vector2(width, height));
+        if (menu is not null)
         {
-            shoppingList = list.Id;
-            shoppingOpenRow = null;
-            pasteMessage = null;
+            ImGui.OpenPopupOnItemClick($"##shopping-context-{key}", ImGuiPopupFlags.MouseButtonRight);
         }
 
-        ImGui.OpenPopupOnItemClick($"##shopping-list-context-{list.Id}", ImGuiPopupFlags.MouseButtonRight);
         var hovered = ImGui.IsItemHovered();
         var step = 0;
         if (ImGui.IsItemActive() && !hovered)
@@ -295,22 +324,23 @@ internal sealed partial class MainWindow
         var left = min.X + pad.X;
         draw.PushClipRect(min, max, true);
         var text = ImGui.GetColorU32(Theme.Text);
-        draw.AddText(new Vector2(left, min.Y + pad.Y), text, list.Name);
-        draw.AddText(new Vector2(left + (0.7f * scale), min.Y + pad.Y), text, list.Name);
+        draw.AddText(new Vector2(left, min.Y + pad.Y), text, name);
+        draw.AddText(new Vector2(left + (0.7f * scale), min.Y + pad.Y), text, name);
         draw.AddText(new Vector2(left, min.Y + pad.Y + line + (2 * scale)), ImGui.GetColorU32(Theme.Muted), subtitle);
         draw.PopClipRect();
         ImGui.SetCursorScreenPos(new Vector2(min.X, max.Y));
         ImGuiHelpers.ScaledDummy(2f);
 
-        using (var popup = ImRaii.Popup($"##shopping-list-context-{list.Id}"))
+        if (menu is not null)
         {
+            using var popup = ImRaii.Popup($"##shopping-context-{key}");
             if (popup)
             {
-                DrawListMenuItems(list);
+                menu();
             }
         }
 
-        return step;
+        return (clicked, step);
     }
 
     private void DrawListMenuItems(DecorProject list)
@@ -457,6 +487,7 @@ internal sealed partial class MainWindow
         var items = DecorProjects.ItemsOf(data.Wishlist, list.Id, data.DecorProjects).ToList();
         previewFromShoppingTab = true;
         var (view, name) = PrepareShoppingPreview(list, items, FurnishingInventory.Totals(data.Furnishings));
+        var runs = ShoppingHistory.For(data.ShoppingHistory, list.Id);
         plugin.Planner.Viewed(view, name);
         var toBuy = items.Sum(i => plugin.Plans.Left(i));
 
@@ -504,11 +535,17 @@ internal sealed partial class MainWindow
 
         ImGui.SetCursorScreenPos(rowEnd);
         ImGuiHelpers.ScaledDummy(4f);
-        var shown = DrawProjectViews(null, shoppingTab: true);
+        var shown = DrawProjectViews(null, shoppingTab: true, counts: ShoppingViewCounts(toBuy, runs.Count));
 
         using var body = ImRaii.Child("##list-body", new Vector2(-1, -1), false);
         if (!body)
         {
+            return;
+        }
+
+        if (shown == 2)
+        {
+            DrawPastRunsTab(runs);
             return;
         }
 
