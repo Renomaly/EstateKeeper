@@ -247,8 +247,8 @@ internal sealed partial class MainWindow
         IEnumerable<LivePlot> live = plugin.Store.Data.LiveWorlds.SelectMany(w => w.Plots).Where(p => p.IsLottery);
         if (entryPeriod)
         {
-            live = live.Where(p => p.Phase is LottoPhase.Entry or LottoPhase.Unknown && p.Entries is not null && HousingGoals.Wants(goal, p))
-                .Where(p => ObservationCheck.CountIsCurrent(p, plugin.Store.Clock, now));
+            live = live.Where(p => p.Entries is not null && HousingGoals.Wants(goal, p))
+                .Where(p => plugin.Store.Status(p, now) is { Status: Availability.TakingEntries, CountIsCurrent: true });
         }
         else
         {
@@ -701,7 +701,7 @@ internal sealed partial class MainWindow
 
         // Plot picker: watched plots first, then the rest on your worlds, quietest first.
         var all = plugin.Store.Data.LiveWorlds.SelectMany(w => w.Plots)
-            .Where(p => p.IsLottery && (!entryPeriod || (p.Phase is LottoPhase.Entry or LottoPhase.Unknown && p.Entries is not null)))
+            .Where(p => p.IsLottery && (!entryPeriod || (p.Entries is not null && plugin.Store.Status(p, now) is { Status: Availability.TakingEntries, CountIsCurrent: true })))
             .ToList();
         var picked = calcPlotKey is null ? null : all.FirstOrDefault(p => StrategyKey(p) == calcPlotKey);
         var scale = ImGuiHelpers.GlobalScale;

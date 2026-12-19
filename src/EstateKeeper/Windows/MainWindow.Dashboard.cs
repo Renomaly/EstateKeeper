@@ -774,7 +774,7 @@ internal sealed partial class MainWindow
         var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse && g.IsActive).ToList();
         var best = plugin.Store.Data.LiveWorlds
             .SelectMany(w => w.Plots)
-            .Where(p => p is { IsLottery: true, Phase: LottoPhase.Entry, Entries: not null } && ObservationCheck.CountIsCurrent(p, plugin.Store.Clock, now))
+            .Where(p => p is { IsLottery: true, Entries: not null } && plugin.Store.Status(p, now) is { Status: Availability.TakingEntries, CountIsCurrent: true })
             .Where(p => goals.Count == 0 || goals.Any(g => HousingGoals.Wants(g, p)))
             .Select(p => (Plot: p, Outlook: OutlookOf(p, now)))
             .Where(x => x.Outlook is not null)

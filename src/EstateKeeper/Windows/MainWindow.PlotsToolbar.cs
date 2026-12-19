@@ -53,14 +53,12 @@ internal sealed partial class MainWindow
             var first = plots[0];
             plugin.Configuration.PlotsWorld = first.World;
             var now = DateTimeOffset.UtcNow;
-            var lottery = plugin.Store.Clock.CycleAt(now);
-            var results = lottery.PhaseAt(now) == LotteryPhase.Results;
-            if (!filter.MatchesBrowse(first, now, results, lottery.ResultsStartAt))
+            if (!filter.MatchesBrowse(first, plugin.Store.Clock, now))
             {
                 foreach (var cycle in new[] { PlotCycle.This, PlotCycle.Next, PlotCycle.All })
                 {
                     filter.Cycle = cycle;
-                    if (filter.MatchesBrowse(first, now, results, lottery.ResultsStartAt))
+                    if (filter.MatchesBrowse(first, plugin.Store.Clock, now))
                     {
                         break;
                     }
@@ -114,15 +112,15 @@ internal sealed partial class MainWindow
         var results = lottery.PhaseAt(now) == LotteryPhase.Results;
         var cycles = new (PlotCycle Cycle, string Label, string Short, string Tip)[]
         {
-            (PlotCycle.This, "This cycle", "This cycle", results ? "The plots being drawn now. Every other plot relists when entries reopen." : "Plots accepting entries now."),
-            (PlotCycle.Next, "Next cycle", "Next", results ? "Plots that relist when entries reopen." : "Plots you can only enter when entries reopen."),
-            (PlotCycle.All, "All", "All", "Every plot, whatever its lottery period."),
+            (PlotCycle.This, "This cycle", "This cycle", results ? "The plots being drawn now." : "Plots taking entries now, and plots expected to that nobody has scanned yet."),
+            (PlotCycle.Next, "Next cycle", "Next", results ? "Plots that join the lottery when entries reopen." : "Plots you can only enter when entries reopen."),
+            (PlotCycle.All, "All", "All", "Every listed plot, including plots awaiting confirmation."),
         };
         var counts = cycles.Select(c =>
         {
             var probe = filter.Clone();
             probe.Cycle = c.Cycle;
-            var count = data?.Plots.Count(p => probe.MatchesBrowse(p, now, results, lottery.ResultsStartAt) && search.Matches(p)) ?? 0;
+            var count = data?.Plots.Count(p => probe.MatchesBrowse(p, plugin.Store.Clock, now) && search.Matches(p)) ?? 0;
             return count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }).ToList();
 
@@ -552,7 +550,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip(extras > 0 ? $"More filters: {extras} in use." : "More filters: the highest price to show.");
+            Widgets.Tooltip(extras > 0 ? $"More filters: {extras} in use." : "More filters: the highest price to show, and plots awaiting confirmation.");
         }
 
         ImGui.SetNextWindowPos(moreAt + new Vector2(0, boxHeight + (2 * scale)), ImGuiCond.Appearing);
@@ -600,6 +598,16 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Faint, "0 = any price. Applies as you type.");
+
+        // Plots last seen in an earlier lottery may have been won; they always show under All.
+        var unconfirmed = filter.IncludeUnconfirmed;
+        if (ImGui.Checkbox("Include unconfirmed plots##plot-unconfirmed", ref unconfirmed))
+        {
+            filter.IncludeUnconfirmed = unconfirmed;
+            changed = true;
+        }
+
+        ImGui.TextColored(Theme.Faint, "Plots awaiting a new scan also show in This and Next cycle.");
         return changed;
     }
 
@@ -797,10 +805,8 @@ internal sealed partial class MainWindow
             return null;
         }
 
-        var lottery = plugin.Store.Clock.CycleAt(now);
-        var results = lottery.PhaseAt(now) == LotteryPhase.Results;
-        var cycleOnly = new PlotFilter { Cycle = filter.Cycle };
-        var total = data?.Plots.Count(p => cycleOnly.MatchesBrowse(p, now, results, lottery.ResultsStartAt)) ?? 0;
+        var cycleOnly = new PlotFilter { Cycle = filter.Cycle, IncludeUnconfirmed = filter.IncludeUnconfirmed };
+        var total = data?.Plots.Count(p => cycleOnly.MatchesBrowse(p, plugin.Store.Clock, now)) ?? 0;
         return $"{shownCount} of {total}";
     }
 

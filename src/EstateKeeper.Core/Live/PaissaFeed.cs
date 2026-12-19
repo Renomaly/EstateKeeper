@@ -71,7 +71,16 @@ public static class PaissaFeed
         }
 
         var index = world.Plots.FindIndex(p => p.IsAt(world.World, plot.District, plot.Ward, plot.Plot));
+
+        // A delayed update older than what is already known (such as a placard read in the game) never replaces it.
+        if (message.Type != "plot_sold" && index >= 0 && plot.LastUpdated > History.ObservationCheck.EarliestPlausible
+            && plot.LastUpdated < world.Plots[index].LastUpdated)
+        {
+            return null;
+        }
+
         world.FetchedAt = now;
+        world.Revision++;
         if (message.Type == "plot_sold")
         {
             if (index < 0)
@@ -107,7 +116,8 @@ public static class PaissaFeed
     /// A placard only shows "Current participants" while the plot is taking entries, so the plot is also marked as in
     /// the entry period. PaissaDB keeps a plot's last scanned phase until someone scans it again, so a plot that opened
     /// between lotteries can still say "unavailable" days into the next entry period; without this, its count was
-    /// stored but never shown (Renomaly, 2026-12-19: Empyreum Ward 23 Plot 55).
+    /// stored but never shown (Renomaly, 2026-12-19: Empyreum Ward 23 Plot 55). An entry phase left over from an earlier
+    /// lottery is replaced the same way, so the plot reads as confirmed for this one.
     /// </remarks>
     /// <param name="entriesCloseAt">When the current entry period ends, by EstateKeeper's lottery schedule, if known.</param>
     public static LivePlot? ApplyPlacard(List<LiveWorld> worlds, string world, PlacardInfo placard, DateTimeOffset seenAt, DateTimeOffset? entriesCloseAt = null)
@@ -122,7 +132,7 @@ public static class PaissaFeed
         }
 
         plot.Entries = count;
-        if (plot.Phase != LottoPhase.Entry)
+        if (plot.Phase != LottoPhase.Entry || plot.PhaseUntil is { } ended && ended <= seenAt)
         {
             plot.Phase = LottoPhase.Entry;
             plot.PhaseUntil = entriesCloseAt;
@@ -133,6 +143,7 @@ public static class PaissaFeed
             plot.LastUpdated = seenAt;
         }
 
+        loaded.Revision++;
         return plot;
     }
 }
