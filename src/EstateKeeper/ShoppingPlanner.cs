@@ -703,6 +703,13 @@ internal sealed class ShoppingPlanner
         {
             if (needs.Count == 0)
             {
+#if DEV_BUILD || QA_BUILD
+                // Traces strategy cards saying "Nothing to buy on the market board" while the tiles show a market plan (DalamudQA on PR 50).
+                if (basePlan.Market.Count > 0)
+                {
+                    Plugin.Log.Information($"[planner] no route needs but {basePlan.Market.Sum(m => m.Items.Count)} market line(s) in the base plan; prices for {string.Join(", ", basePlan.Market.SelectMany(m => m.Items).Select(i => i.Name).Distinct().Take(5))}");
+                }
+#endif
                 slot.Comparison = null;
                 slot.PlannedFor = signature;
 
