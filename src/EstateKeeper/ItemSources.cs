@@ -25,7 +25,7 @@ internal sealed class ItemSources
     private readonly Dictionary<uint, string> specialShops = [];
     private readonly Dictionary<uint, HashSet<uint>> gilShopIds = [];
     private readonly Dictionary<uint, HashSet<uint>> specialShopIds = [];
-    private Dictionary<uint, List<Vendor>>? vendorsByShop;
+    private volatile Dictionary<uint, List<Vendor>>? vendorsByShop;
 
     // Every place a merchant stands, by NPC and territory. A housing district's merchants stand in each ward and
     // subdivision, so the shopping run walks to the nearest copy, not the first one in the sheet (Renomaly, 2026-12-14).
@@ -200,7 +200,7 @@ internal sealed class ItemSources
             return [.. simulated.Where(m => m.Currency != 0 && m.ShopId == shopId).Select(m => (Qa.ShoppingSimulation.VendorOf(m), m.ShopId))];
         }
 #endif
-        vendorsByShop ??= BuildVendors();
+        EnsureVendors();
         return vendorsByShop.TryGetValue(shopId, out var vendors) ? [.. vendors.Where(v => v.Territory != 0).Select(v => (v, shopId))] : [];
     }
 
@@ -260,7 +260,7 @@ internal sealed class ItemSources
             return [];
         }
 
-        vendorsByShop ??= BuildVendors();
+        EnsureVendors();
         var result = new List<(Vendor, uint)>();
         foreach (var shop in shops.Order())
         {
@@ -319,7 +319,7 @@ internal sealed class ItemSources
             return [.. simulated.Where(m => m.ShopId == shopId).SelectMany(m => m.Labels.Count > 0 ? m.Labels : m.Menus.Select(x => x.Opens))];
         }
 #endif
-        vendorsByShop ??= BuildVendors();
+        EnsureVendors();
         var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (Plugin.DataManager.GetExcelSheet<GilShop>().GetRowOrDefault(shopId) is { } shop && shop.Name.ToString() is { Length: > 0 } name)
         {
@@ -356,7 +356,7 @@ internal sealed class ItemSources
             return simulated.FirstOrDefault(m => m.ShopId == shopId && m.NpcId == npcId)?.Inclusion is { Length: 2 } shown ? (shown[0], shown[1]) : null;
         }
 #endif
-        vendorsByShop ??= BuildVendors();
+        EnsureVendors();
         return DirectShops.Contains((shopId, npcId)) ? null : InclusionPages.TryGetValue((shopId, npcId), out var page) ? page : null;
     }
 
@@ -377,7 +377,7 @@ internal sealed class ItemSources
             return [];
         }
 
-        vendorsByShop ??= BuildVendors();
+        EnsureVendors();
         var result = new List<Vendor>();
         foreach (var shop in shops)
         {
@@ -420,7 +420,7 @@ internal sealed class ItemSources
             return new System.Numerics.Vector3(vendor.X, vendor.Y, vendor.Z);
         }
 #endif
-        vendorsByShop ??= BuildVendors();
+        EnsureVendors();
         return AllSpots.TryGetValue((vendor.NpcId, vendor.Territory), out var places) && places.Count > 0
             ? places.MinBy(p => System.Numerics.Vector3.DistanceSquared(p, from))
             : null;
@@ -483,6 +483,25 @@ internal sealed class ItemSources
         }
 
         return list;
+    }
+
+    private static readonly object VendorsLock = new();
+
+    /// <summary>
+    /// Builds the merchant lookup once. The plugin warms it on a background thread (reading town layouts takes a moment),
+    /// and the lock keeps a Shopping tab opened meanwhile from building a second copy into the shared tables.
+    /// </summary>
+    public void EnsureVendors()
+    {
+        if (vendorsByShop is not null)
+        {
+            return;
+        }
+
+        lock (VendorsLock)
+        {
+            vendorsByShop ??= BuildVendors();
+        }
     }
 
     private static Dictionary<uint, List<Vendor>> BuildVendors()
@@ -548,6 +567,14 @@ internal sealed class ItemSources
                 spots[id] = new Vendor(name, place, territory.RowId, map.RowId, level.X, level.Z, coords, id, level.Y);
             }
 
+            // Some merchants have no Level row (the Limsa Lominsa and Gridania scrip exchanges): find them in the towns'
+            // and zones' layout files instead, so the run can pick the nearest one (Renomaly, 2026-12-19).
+            var missing = names.Keys.Where(id => !spots.ContainsKey(id)).ToHashSet();
+            if (missing.Count > 0)
+            {
+                FindInLayouts(missing, names, spots);
+            }
+
             foreach (var (shop, npcs) in shopNpcs)
             {
                 var list = new List<Vendor>();
@@ -574,6 +601,103 @@ internal sealed class ItemSources
         return byShop;
     }
 
+    /// <summary>
+    /// Finds merchants the Level sheet doesn't place by reading the event and planner layouts of every town and field
+    /// zone. Festival layers are skipped, so a seasonal copy of a merchant isn't used.
+    /// </summary>
+    // Most merchants stand in planevent.lgb; the Limsa Lominsa and Gridania scrip exchanges stand in planner.lgb
+    // (found live on the Dev build, 2026-12-19).
+    private static readonly string[] LayoutFiles = ["planevent", "planner"];
+
+    private static void FindInLayouts(HashSet<uint> missing, Dictionary<uint, string> names, Dictionary<uint, Vendor> spots)
+    {
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var found = 0;
+        var layoutsRead = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var territory in Plugin.DataManager.GetExcelSheet<TerritoryType>())
+        {
+            // Towns (0) and open zones (1) only: quest and cutscene copies of a city (Limsa's e0091) share its layout
+            // but aren't somewhere a run can go.
+            var bg = territory.Bg.ToString();
+            var level = bg.IndexOf("/level/", StringComparison.Ordinal);
+            if (level < 0 || territory.TerritoryIntendedUse.RowId > 1
+                || !(bg.Contains("/twn/", StringComparison.Ordinal) || bg.Contains("/fld/", StringComparison.Ordinal))
+                || !territory.PlaceName.IsValid || !territory.Map.IsValid || !layoutsRead.Add(bg))
+            {
+                continue;
+            }
+
+            foreach (var file in LayoutFiles)
+            {
+                Lumina.Data.Files.LgbFile? layout;
+                try
+                {
+                    layout = Plugin.DataManager.GetFile<Lumina.Data.Files.LgbFile>($"bg/{bg[..(level + 1)]}level/{file}.lgb");
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.Debug(ex, $"Couldn't read the {file} layout of territory {territory.RowId}.");
+                    continue;
+                }
+
+                if (layout is null)
+                {
+                    continue;
+                }
+
+                foreach (var layer in layout.Layers)
+                {
+                    if (layer.FestivalID != 0)
+                    {
+                        continue;
+                    }
+
+                    foreach (var instance in layer.InstanceObjects)
+                    {
+                        if (instance.AssetType != Lumina.Data.Parsing.Layer.LayerEntryType.EventNPC
+                            || instance.Object is not Lumina.Data.Parsing.Layer.LayerCommon.ENPCInstanceObject npc)
+                        {
+                            continue;
+                        }
+
+                        var id = npc.ParentData.ParentData.BaseId;
+                        if (!missing.Contains(id))
+                        {
+                            continue;
+                        }
+
+                        var at = instance.Transform.Translation;
+                        var key = (id, territory.RowId);
+                        if (!AllSpots.TryGetValue(key, out var places))
+                        {
+                            AllSpots[key] = places = [];
+                        }
+
+                        places.Add(new System.Numerics.Vector3(at.X, at.Y, at.Z));
+                        if (spots.ContainsKey(id))
+                        {
+                            continue;
+                        }
+
+                        var place = territory.PlaceName.Value.Name.ToString();
+                        var map = territory.Map.Value;
+                        var scale = map.SizeFactor / 100f;
+                        if (place.Length == 0 || scale <= 0)
+                        {
+                            continue;
+                        }
+
+                        float Coord(float value, short offset) => (41f / scale * (((value + offset) * scale) + 1024f) / 2048f) + 1f;
+                        spots[id] = new Vendor(names[id], place, territory.RowId, map.RowId, at.X, at.Z, $"X {Coord(at.X, map.OffsetX):0.0}, Y {Coord(at.Z, map.OffsetY):0.0}", id, at.Y);
+                        found++;
+                    }
+                }
+            }
+        }
+
+        Plugin.Log.Information($"Found {found} of {missing.Count} merchants without a map spot in the layouts ({started.ElapsedMilliseconds} ms).");
+    }
+
     private static void Resolve(uint handler, uint npc, Dictionary<uint, HashSet<uint>> shopNpcs, int depth, bool inInclusion = false)
     {
         if (depth > 3)
@@ -586,6 +710,9 @@ internal sealed class ItemSources
         if (Plugin.DataManager.GetExcelSheet<InclusionShop>().GetRowOrDefault(handler) is { } inclusion)
         {
             var series = Plugin.DataManager.GetSubrowExcelSheet<InclusionShopSeries>();
+            // The merchant's menu line for the window is the inclusion shop's name ("Scrip Exchange"), so the run can pick
+            // it (Renomaly's scrip exchange run stuck on that menu, 2026-12-19).
+            var shopName = inclusion.ShopName.ToString();
             var position = -1;
             foreach (var category in inclusion.Category)
             {
@@ -607,6 +734,16 @@ internal sealed class ItemSources
                     subcategory++;
                     if (line.SpecialShop.RowId != 0)
                     {
+                        if (shopName.Length > 0)
+                        {
+                            if (!TopicLabels.TryGetValue(line.SpecialShop.RowId, out var named))
+                            {
+                                TopicLabels[line.SpecialShop.RowId] = named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                            }
+
+                            named.Add(shopName);
+                        }
+
                         InclusionPages.TryAdd((line.SpecialShop.RowId, npc), (position, subcategory));
                         Resolve(line.SpecialShop.RowId, npc, shopNpcs, depth + 1, inInclusion: true);
                     }

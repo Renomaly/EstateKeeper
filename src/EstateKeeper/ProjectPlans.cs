@@ -249,7 +249,7 @@ internal sealed class ProjectPlans
         // A list only prices worlds its "Shop in" choice allows, like its planner (DalamudQA recheck of PR 30).
         if (shoppingList && plugin.Planner.ShopIn(project).Worlds is { } shopIn)
         {
-            acquisition.AllowedWorlds = shopIn;
+            acquisition.AllowedWorlds = new HashSet<string>(shopIn, StringComparer.OrdinalIgnoreCase);
         }
 
         if (project is not null)

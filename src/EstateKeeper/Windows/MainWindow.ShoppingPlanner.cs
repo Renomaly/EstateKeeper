@@ -1520,7 +1520,7 @@ internal sealed partial class MainWindow
         {
             var count = shortOf.Count;
             Amber(
-                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} you don't have enough scrips or tomestones for: {Names(shortOf.Select(i => i.Name), count)}",
+                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} you don't have enough {string.Join(" or ", shortOf.Select(i => i.ShortOf).Distinct())} for: {Names(shortOf.Select(i => i.Name), count)}",
                 string.Join("\n", shortOf.Select(i => $"{i.Name} ×{i.Quantity}: {i.How}")));
         }
 
