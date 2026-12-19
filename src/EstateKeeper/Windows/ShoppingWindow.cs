@@ -1521,6 +1521,14 @@ internal sealed class ShoppingWindow : Window
                 : "Buys from merchants and exchanges first, then travels to each world and buys from its market board. Stops on combat, low gil, a full inventory or Stop.");
         }
 
+        // With the beta off the reason shows as a line too, not only on hover (DalamudQA on PR 35).
+        if (!Features.AutomaticShopping)
+        {
+            ImGui.PushTextWrapPos();
+            ImGui.TextColored(Theme.Muted, Core.Decorating.ShoppingAutomation.Off);
+            ImGui.PopTextWrapPos();
+        }
+
         if (run.Report is { Count: > 0 } report)
         {
             ImGuiHelpers.ScaledDummy(4f);

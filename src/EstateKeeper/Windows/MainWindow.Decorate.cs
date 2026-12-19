@@ -917,7 +917,7 @@ internal sealed partial class MainWindow
     private void DrawDecorSearch(DecorProject? project)
     {
         ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint("##decor-search", "Search furnishings, e.g. \"oak table\"", ref decorSearch, 60);
+        ImGui.InputTextWithHint("##decor-search", "Search furnishings, e.g. \"round table\"", ref decorSearch, 60);
         if (decorSearch.Trim().Length < 2)
         {
             return;

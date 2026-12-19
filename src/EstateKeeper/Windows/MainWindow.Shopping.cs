@@ -528,7 +528,7 @@ internal sealed partial class MainWindow
 
     private void DrawPlanListButton(int toBuy, float right, float y)
     {
-        var label = $"Plan shopping for {toBuy.ToString("N0", CultureInfo.InvariantCulture)} pieces ›";
+        var label = $"Plan shopping for {toBuy.ToString("N0", CultureInfo.InvariantCulture)} piece{(toBuy == 1 ? string.Empty : "s")} ›";
         var width = ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + (8 * ImGuiHelpers.GlobalScale);
         ImGui.SetCursorScreenPos(new Vector2(right - width, y));
         ImGui.PushStyleColor(ImGuiCol.Button, ShopGreen);
@@ -758,9 +758,20 @@ internal sealed partial class MainWindow
         Gap();
         Number(slots.ToString(CultureInfo.InvariantCulture));
         Words(slots == 1 ? "bag slot" : "bag slots", Theme.Text);
-        Gap();
-        Words(PricesText(view).Replace("Prices updated ", "Prices ", StringComparison.Ordinal), Theme.Muted);
-        ImGui.SetCursorPosY(top + statHeight + (2 * scale));
+        // The prices note goes under the figures when it wouldn't fit beside them (DalamudQA on PR 35: "Prices 5 m").
+        var pricesNote = PricesText(view).Replace("Prices updated ", "Prices ", StringComparison.Ordinal);
+        var room = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X - ImGui.GetItemRectMax().X - (24 * scale);
+        if (ImGui.CalcTextSize(pricesNote).X <= room)
+        {
+            Gap();
+            Words(pricesNote, Theme.Muted);
+            ImGui.SetCursorPosY(top + statHeight + (2 * scale));
+        }
+        else
+        {
+            ImGui.SetCursorPosY(top + statHeight + (2 * scale));
+            ImGui.TextColored(Theme.Muted, pricesNote);
+        }
 
         // Short of a currency: say what the run will do about it (it never spends past the balance).
         foreach (var (offer, cost, held) in currencies)
@@ -961,7 +972,9 @@ internal sealed partial class MainWindow
     private static bool BeginListTable(bool header, string? region)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        if (!ImGui.BeginTable("##list-items", 8, ListTableFlags))
+        // Narrow windows drop Want and Have, then Quality, so the item names keep room (DalamudQA on PR 35).
+        var avail = ImGui.GetContentRegionAvail().X;
+        if (!ImGui.BeginTable("##list-items", 8, ListTableFlags | ImGuiTableFlags.Hideable))
         {
             return false;
         }
@@ -974,6 +987,9 @@ internal sealed partial class MainWindow
         ImGui.TableSetupColumn(region is null ? "Cheapest" : $"Cheapest in {region}", ImGuiTableColumnFlags.WidthStretch, 2.1f);
         ImGui.TableSetupColumn("Cost to finish", ImGuiTableColumnFlags.WidthFixed, 110 * scale);
         ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthFixed, 34 * scale);
+        ImGui.TableSetColumnEnabled(1, avail >= 560 * scale);
+        ImGui.TableSetColumnEnabled(2, avail >= 680 * scale);
+        ImGui.TableSetColumnEnabled(3, avail >= 680 * scale);
         if (header)
         {
             ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
