@@ -169,7 +169,8 @@ internal sealed partial class MainWindow
         var skipped = plugin.Planner.OverridesOf(project)?.SkippedItems.ToHashSet() ?? [];
         var trip = rows.Where(i => !skipped.Contains(i.ItemId)).ToList();
         var pieces = trip.Sum(RunPieces);
-        var byHand = trip.Sum(plugin.Plans.Left) - pieces;
+        var old = trip.Where(i => OnlyOldListing(project, i, plugin.Plans.Line(i)) is not null).Sum(plugin.Plans.Left);
+        var byHand = trip.Sum(plugin.Plans.Left) - pieces - old;
         var gil = trip.Sum(i => plugin.Plans.CostToFinish(i) ?? 0);
         var leftOut = rows.Count - trip.Count;
         var retrieve = items.Sum(i => plugin.Plans.Line(i).Availability.ToRetrieve);
@@ -181,7 +182,8 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine(0, 4 * scale);
-        ImGui.TextColored(Theme.Muted, $"piece{(pieces == 1 ? string.Empty : "s")} · {trip.Count} item{(trip.Count == 1 ? string.Empty : "s")}" + (byHand > 0 ? $" · {byHand.ToString("N0", CultureInfo.InvariantCulture)} by hand" : string.Empty) + (leftOut > 0 ? $" · {leftOut} left out" : string.Empty));
+        ImGui.TextColored(Theme.Muted, $"piece{(pieces == 1 ? string.Empty : "s")} · {trip.Count} item{(trip.Count == 1 ? string.Empty : "s")}" + (byHand > 0 ? $" · {byHand.ToString("N0", CultureInfo.InvariantCulture)} by hand" : string.Empty)
+            + (old > 0 ? $" · {old.ToString("N0", CultureInfo.InvariantCulture)} with only old listings" : string.Empty) + (leftOut > 0 ? $" · {leftOut} left out" : string.Empty));
         ImGui.SameLine(0, 22 * scale);
         using (plugin.Fonts.Stat.Push())
         {
@@ -292,7 +294,13 @@ internal sealed partial class MainWindow
         DrawItemIcon(plugin.Furniture.Find(item.ItemId)?.Icon ?? ItemSources.Icon(item.ItemId));
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(skipped ? Theme.Muted : Theme.Text, line.Name);
+        // Narrow windows cut names with "…", and the full name shows on hover (DalamudQA recheck 2 of PR 35).
+        var shownName = FitText(line.Name, ImGui.GetContentRegionAvail().X);
+        ImGui.TextColored(skipped ? Theme.Muted : Theme.Text, shownName);
+        if (shownName != line.Name && ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(line.Name);
+        }
 
         ImGui.TableSetColumnIndex(2);
         ImGui.SetCursorPosY(rowTop + (4 * scale));
@@ -304,7 +312,12 @@ internal sealed partial class MainWindow
         ImGui.SetCursorPosY(rowTop + (4 * scale));
         ImGui.AlignTextToFramePadding();
         var (text, colour) = skipped ? ("Left out of this trip", Theme.Muted) : CheapestText(item, line, view);
-        ImGui.TextColored(colour, text);
+        var shownText = FitText(text, ImGui.GetContentRegionAvail().X);
+        ImGui.TextColored(colour, shownText);
+        if (shownText != text && ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(text);
+        }
 
         ImGui.TableSetColumnIndex(4);
         ImGui.SetCursorPosY(rowTop + (4 * scale));
@@ -318,6 +331,14 @@ internal sealed partial class MainWindow
     // The price per piece the plan pays, so it agrees with Cost to finish (DalamudQA on PR 35: "241 · Diabolos" beside 528).
     private (string Text, Vector4 Colour) CheapestText(WishlistItem item, AcquisitionLine line, ShoppingPlanner.View view)
     {
+        // Every listing is too old for the planner to use: say so, as list rows do (DalamudQA recheck 2 of PR 35).
+        if (OnlyOldListing(DecorProjectOf(item), item, line) is { } old)
+        {
+            var age = DateTimeOffset.UtcNow - old.Seen;
+            var ago = age.TotalHours >= 48 ? $"{(int)age.TotalDays} d ago" : $"{Math.Max(1, (int)age.TotalHours)} h ago";
+            return ($"Old listing · {old.Price:N0} · {ago}", Theme.Muted);
+        }
+
         if (PlanBuys(line) is { } bought)
         {
             var where = bought.Where.Length > 0 ? bought.Where : bought.Kind == SourceKind.Merchant ? "merchant" : "market board";
@@ -346,8 +367,41 @@ internal sealed partial class MainWindow
     private int RunPieces(WishlistItem item)
     {
         var line = plugin.Plans.Line(item);
+        if (OnlyOldListing(DecorProjectOf(item), item, line) is not null)
+        {
+            return 0;
+        }
+
         var byHand = line.Lines.Where(l => l.Kind is SourceKind.Craft or SourceKind.SpecialCurrency or SourceKind.Manual).Sum(l => l.Quantity);
         return Math.Max(0, plugin.Plans.Left(item) - byHand);
+    }
+
+    // The project an item belongs to, or null for the unsorted wishlist.
+    private DecorProject? DecorProjectOf(WishlistItem item) =>
+        item.ProjectId is { } id ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == id) : null;
+
+    /// <summary>
+    /// The cheapest market listing for a line the plan would buy on the market, when every listing in the region is
+    /// too old for the planner to use (it leaves such items out), else null.
+    /// </summary>
+    private (long Price, string World, DateTimeOffset Seen)? OnlyOldListing(DecorProject? project, WishlistItem item, AcquisitionLine line)
+    {
+        if (!line.Lines.Any(l => l.Kind == SourceKind.Market && l.Quantity > 0) || plugin.Prices.LastRegion is not { Length: > 0 } region
+            || plugin.Prices.Book.Market(item.ItemId, region) is not { Listings.Count: > 0 } market)
+        {
+            return null;
+        }
+
+        var rules = plugin.Planner.RulesFor(project);
+        var now = DateTimeOffset.UtcNow;
+        var seen = market.Listings.Select(l => (Listing: l, Uploaded: market.UploadOf(l.World))).ToList();
+        if (seen.Any(x => x.Uploaded is null || FreshnessRules.Actionable(rules.Of(x.Uploaded, now))))
+        {
+            return null;
+        }
+
+        var cheapest = seen.MinBy(x => x.Listing.Unit);
+        return (MarketRun.WithTax(cheapest.Listing.Unit), cheapest.Listing.World, cheapest.Uploaded!.Value);
     }
 
     // The cheapest gil source the plan uses for a line: market board or merchant.

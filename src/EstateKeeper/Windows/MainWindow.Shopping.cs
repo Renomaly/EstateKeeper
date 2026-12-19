@@ -743,7 +743,7 @@ internal sealed partial class MainWindow
         }
 
         Number(toBuy.ToString("N0", CultureInfo.InvariantCulture));
-        Words($"pieces to buy · {buying} item{(buying == 1 ? string.Empty : "s")}", Theme.Text);
+        Words($"piece{(toBuy == 1 ? string.Empty : "s")} to buy · {buying} item{(buying == 1 ? string.Empty : "s")}", Theme.Text);
         Gap();
         Words("About", Theme.Text);
         Number(ShortGil(gil));
