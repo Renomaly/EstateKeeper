@@ -83,6 +83,22 @@ internal sealed class ShoppingPlanner
     /// </summary>
     public (HashSet<string>? Worlds, string Label) ShopIn(DecorProject? project)
     {
+        // Rows ask every frame: the answer is kept for half a second (PR 30 QA code note).
+        var now = Environment.TickCount64;
+        if (shopInCache.TryGetValue(project?.Id ?? Guid.Empty, out var kept) && now - kept.At < 500)
+        {
+            return kept.Value;
+        }
+
+        var value = WorkOutShopIn(project);
+        shopInCache[project?.Id ?? Guid.Empty] = (now, value);
+        return value;
+    }
+
+    private readonly Dictionary<Guid, (long At, (HashSet<string>? Worlds, string Label) Value)> shopInCache = [];
+
+    private (HashSet<string>? Worlds, string Label) WorkOutShopIn(DecorProject? project)
+    {
         var prefs = For(project);
         var me = Plugin.ObjectTable.LocalPlayer;
         var home = me is not null && me.HomeWorld.IsValid ? me.HomeWorld.Value.Name.ToString() : string.Empty;

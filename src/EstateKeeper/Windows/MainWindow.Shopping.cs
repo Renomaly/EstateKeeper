@@ -759,7 +759,12 @@ internal sealed partial class MainWindow
         {
             if (held is { } have && have < cost)
             {
-                Widgets.Pill($"You're {(cost - have).ToString("N0", CultureInfo.InvariantCulture)} {offer.Short} short. The run buys what {have.ToString("N0", CultureInfo.InvariantCulture)} {offer.Short} cover and reports the rest.", Theme.Caution);
+                // Below the price of one piece the plan leaves the exchange out, so say that rather than "buys what 0 cover".
+                Widgets.Pill(
+                    have <= 0 ? $"You have no {offer.Short}, so the run skips what needs them."
+                    : have < offer.Each ? $"You have {have.ToString("N0", CultureInfo.InvariantCulture)} {offer.Short}, not enough for one, so the run skips what needs them."
+                    : $"You're {(cost - have).ToString("N0", CultureInfo.InvariantCulture)} {offer.Short} short. The run buys what {have.ToString("N0", CultureInfo.InvariantCulture)} {offer.Short} cover and reports the rest.",
+                    Theme.Caution);
             }
         }
     }
@@ -890,7 +895,10 @@ internal sealed partial class MainWindow
     {
         // The region only means something for market board prices: a list paid for at exchanges says just "Cheapest".
         var marketLines = items.Any(i => plugin.Plans.Left(i) > 0 && ExchangePart(i) is null);
-        var region = marketLines && view.Region.Length > 0 ? view.Region.Replace('-', ' ') : null;
+        // The column names where the list shops ("Cheapest in Aether"), now that rows only price those worlds (PR 30 QA).
+        var shopIn = plugin.Planner.ShopIn(list);
+        var place = shopIn.Worlds is not null && shopIn.Label.Length > 0 ? shopIn.Label : view.Region.Replace('-', ' ');
+        var region = marketLines && place.Length > 0 ? place : null;
         var shown = items.Where(i => shoppingFilter switch
         {
             1 => plugin.Plans.Left(i) > 0,
