@@ -1168,8 +1168,21 @@ public sealed class Plugin : IDisposable
 #endif
         FrameStart();
 
+        // The first update after loading ran every service's first tick at once, ~150 ms of first-time work (DalamudQA on
+        // PR 57: notifier 49-61 ms, shopping 22-31, estates 20-36, character 12-26, furnishings 11-47). Each service now
+        // starts on its own frame, a frame apart, so no single frame carries more than one of them.
+        var frame = startupFrame;
+        if (startupFrame < StartupFrames)
+        {
+            startupFrame++;
+        }
+
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
-        (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick();
+        if (frame >= 2)
+        {
+            (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick();
+        }
+
         FrameStep("shopping");
         if (Environment.TickCount64 >= liveTickAt)
         {
@@ -1203,7 +1216,7 @@ public sealed class Plugin : IDisposable
             }
         }
 
-        if (ClientState.IsLoggedIn)
+        if (ClientState.IsLoggedIn && frame >= 3)
         {
             notifier.Tick(now);
             priceDrops.Tick(now, notifier.SummaryPending, notifier.Present);
@@ -1212,17 +1225,29 @@ public sealed class Plugin : IDisposable
         FrameStep("setup, notifier, price drops, quiet hours");
         live.Tick(now, mainWindow.IsOpen);
         FrameStep("live plots");
-        estates.Tick(now);
+        if (frame >= 4)
+        {
+            estates.Tick(now);
+        }
+
         FrameStep("estates");
-        if (ClientState.IsLoggedIn && Features.VisitorAlerts)
+        if (ClientState.IsLoggedIn && Features.VisitorAlerts && frame >= 5)
         {
             visitors.Tick(now);
         }
         FrameStep("visitors");
 
-        gil.Tick(now);
+        if (frame >= 5)
+        {
+            gil.Tick(now);
+        }
+
         FrameStep("gil");
-        furnishings.Tick(now);
+        if (frame >= 6)
+        {
+            furnishings.Tick(now);
+        }
+
         FrameStep("furnishings");
         MaybeMeasurePerformance(now);
         FrameStep("performance check");
@@ -1233,6 +1258,10 @@ public sealed class Plugin : IDisposable
     }
 
     private long frameMark;
+
+    // Frames since loading, counted up to StartupFrames: services start one per frame (see OnFrameworkUpdate).
+    private const int StartupFrames = 6;
+    private int startupFrame;
 
     // Dev and QA builds only (empty elsewhere): for the first minute after loading, names each part of a framework update
     // that takes 10 ms or more, to find the ~150 ms update DalamudQA sees at every load (PR 55).
