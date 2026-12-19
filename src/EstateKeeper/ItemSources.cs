@@ -602,84 +602,95 @@ internal sealed class ItemSources
     }
 
     /// <summary>
-    /// Finds merchants the Level sheet doesn't place by reading the event layout (planevent.lgb) of every town and field
+    /// Finds merchants the Level sheet doesn't place by reading the event and planner layouts of every town and field
     /// zone. Festival layers are skipped, so a seasonal copy of a merchant isn't used.
     /// </summary>
+    // Most merchants stand in planevent.lgb; the Limsa Lominsa and Gridania scrip exchanges stand in planner.lgb
+    // (found live on the Dev build, 2026-12-19).
+    private static readonly string[] LayoutFiles = ["planevent", "planner"];
+
     private static void FindInLayouts(HashSet<uint> missing, Dictionary<uint, string> names, Dictionary<uint, Vendor> spots)
     {
         var started = System.Diagnostics.Stopwatch.StartNew();
         var found = 0;
+        var layoutsRead = new HashSet<string>(StringComparer.Ordinal);
         foreach (var territory in Plugin.DataManager.GetExcelSheet<TerritoryType>())
         {
+            // Towns (0) and open zones (1) only: quest and cutscene copies of a city (Limsa's e0091) share its layout
+            // but aren't somewhere a run can go.
             var bg = territory.Bg.ToString();
             var level = bg.IndexOf("/level/", StringComparison.Ordinal);
-            if (level < 0 || !(bg.Contains("/twn/", StringComparison.Ordinal) || bg.Contains("/fld/", StringComparison.Ordinal))
-                || !territory.PlaceName.IsValid || !territory.Map.IsValid)
+            if (level < 0 || territory.TerritoryIntendedUse.RowId > 1
+                || !(bg.Contains("/twn/", StringComparison.Ordinal) || bg.Contains("/fld/", StringComparison.Ordinal))
+                || !territory.PlaceName.IsValid || !territory.Map.IsValid || !layoutsRead.Add(bg))
             {
                 continue;
             }
 
-            Lumina.Data.Files.LgbFile? layout;
-            try
+            foreach (var file in LayoutFiles)
             {
-                layout = Plugin.DataManager.GetFile<Lumina.Data.Files.LgbFile>($"bg/{bg[..(level + 1)]}level/planevent.lgb");
-            }
-            catch (Exception ex)
-            {
-                Plugin.Log.Debug(ex, $"Couldn't read the layout of territory {territory.RowId}.");
-                continue;
-            }
+                Lumina.Data.Files.LgbFile? layout;
+                try
+                {
+                    layout = Plugin.DataManager.GetFile<Lumina.Data.Files.LgbFile>($"bg/{bg[..(level + 1)]}level/{file}.lgb");
+                }
+                catch (Exception ex)
+                {
+                    Plugin.Log.Debug(ex, $"Couldn't read the {file} layout of territory {territory.RowId}.");
+                    continue;
+                }
 
-            if (layout is null)
-            {
-                continue;
-            }
-
-            foreach (var layer in layout.Layers)
-            {
-                if (layer.FestivalID != 0)
+                if (layout is null)
                 {
                     continue;
                 }
 
-                foreach (var instance in layer.InstanceObjects)
+                foreach (var layer in layout.Layers)
                 {
-                    if (instance.AssetType != Lumina.Data.Parsing.Layer.LayerEntryType.EventNPC
-                        || instance.Object is not Lumina.Data.Parsing.Layer.LayerCommon.ENPCInstanceObject npc)
+                    if (layer.FestivalID != 0)
                     {
                         continue;
                     }
 
-                    var id = npc.ParentData.ParentData.BaseId;
-                    if (!missing.Contains(id))
+                    foreach (var instance in layer.InstanceObjects)
                     {
-                        continue;
-                    }
+                        if (instance.AssetType != Lumina.Data.Parsing.Layer.LayerEntryType.EventNPC
+                            || instance.Object is not Lumina.Data.Parsing.Layer.LayerCommon.ENPCInstanceObject npc)
+                        {
+                            continue;
+                        }
 
-                    var at = instance.Transform.Translation;
-                    var key = (id, territory.RowId);
-                    if (!AllSpots.TryGetValue(key, out var places))
-                    {
-                        AllSpots[key] = places = [];
-                    }
+                        var id = npc.ParentData.ParentData.BaseId;
+                        if (!missing.Contains(id))
+                        {
+                            continue;
+                        }
 
-                    places.Add(new System.Numerics.Vector3(at.X, at.Y, at.Z));
-                    if (spots.ContainsKey(id))
-                    {
-                        continue;
-                    }
+                        var at = instance.Transform.Translation;
+                        var key = (id, territory.RowId);
+                        if (!AllSpots.TryGetValue(key, out var places))
+                        {
+                            AllSpots[key] = places = [];
+                        }
 
-                    var place = territory.PlaceName.Value.Name.ToString();
-                    var map = territory.Map.Value;
-                    var scale = map.SizeFactor / 100f;
-                    if (place.Length == 0 || scale <= 0)
-                    {
-                        continue;
-                    }
+                        places.Add(new System.Numerics.Vector3(at.X, at.Y, at.Z));
+                        if (spots.ContainsKey(id))
+                        {
+                            continue;
+                        }
 
-                    float Coord(float value, short offset) => (41f / scale * (((value + offset) * scale) + 1024f) / 2048f) + 1f;
-                    spots[id] = new Vendor(names[id], place, territory.RowId, map.RowId, at.X, at.Z, $"X {Coord(at.X, map.OffsetX):0.0}, Y {Coord(at.Z, map.OffsetY):0.0}", id, at.Y);
-                    found++;
+                        var place = territory.PlaceName.Value.Name.ToString();
+                        var map = territory.Map.Value;
+                        var scale = map.SizeFactor / 100f;
+                        if (place.Length == 0 || scale <= 0)
+                        {
+                            continue;
+                        }
+
+                        float Coord(float value, short offset) => (41f / scale * (((value + offset) * scale) + 1024f) / 2048f) + 1f;
+                        spots[id] = new Vendor(names[id], place, territory.RowId, map.RowId, at.X, at.Z, $"X {Coord(at.X, map.OffsetX):0.0}, Y {Coord(at.Z, map.OffsetY):0.0}", id, at.Y);
+                        found++;
+                    }
                 }
             }
         }
