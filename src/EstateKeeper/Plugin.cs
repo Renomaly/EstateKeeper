@@ -760,7 +760,7 @@ public sealed class Plugin : IDisposable
     internal void ShowShoppingBeta(bool fromSwitch) => shoppingBeta.Show(fromSwitch);
 
     /// <summary>Opens Settings on the Decorate page, where automatic shopping (beta) is turned on.</summary>
-    internal void OpenDecorateSettings() => configWindow.OpenDecorate();
+    internal void OpenShoppingSettings() => configWindow.OpenShopping();
 
     /// <summary>Opens Settings › Help &amp; About › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
     internal void OpenPredictionsHelp() => configWindow.OpenPredictionsHelp();

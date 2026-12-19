@@ -394,7 +394,7 @@ internal sealed partial class MainWindow
             ImGui.SameLine(0, 4 * scale);
             if (Widgets.LinkText("Turn it on in Settings"))
             {
-                plugin.OpenDecorateSettings();
+                plugin.OpenShoppingSettings();
             }
 
             ImGui.SameLine(0, 4 * scale);
@@ -854,7 +854,7 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             var pieces = ticked.Sum(c => c.Quantity);
-            Widgets.Tooltip(!Features.AutomaticShopping ? "Automatic shopping (beta) is off. Turn it on in Settings > Decorate, or take these pieces at a summoning bell."
+            Widgets.Tooltip(!Features.AutomaticShopping ? "Automatic shopping (beta) is off. Turn it on in Settings › Shopping, or take these pieces at a summoning bell."
                 : run.Running ? "A run is going."
                 : ticked.Count == 0 ? "Tick at least one piece."
                 : $"Goes to the summoning bell in Limsa on your home world and takes the {pieces} ticked piece{(pieces == 1 ? string.Empty : "s")}. Nothing is bought.");
@@ -1782,7 +1782,7 @@ internal sealed partial class MainWindow
             ImGui.PopStyleColor();
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip("From your defaults. Change it in Settings › Decorate.");
+                Widgets.Tooltip("From your defaults. Change it in Settings › Shopping.");
             }
 
             ImGui.SameLine();
@@ -1864,7 +1864,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
-            Widgets.Tooltip("Copies this list's preferences to Settings › Decorate, for every list.");
+            Widgets.Tooltip("Copies this list's preferences to Settings › Shopping, for every list.");
         }
 
         ImGui.SameLine();
