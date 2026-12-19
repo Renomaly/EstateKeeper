@@ -109,6 +109,10 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+
+        // The status beside it sits on a frame-padded line; the pill's own padding is smaller, so it moves down by the
+        // difference to centre on the status text, halfway between the row's lines (Renomaly, 2026-12-19).
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, ImGui.GetStyle().FramePadding.Y - (3 * ImGuiHelpers.GlobalScale)));
         Widgets.Pill(CheaperTag(item), Theme.Good);
         if (ImGui.IsItemHovered())
         {
