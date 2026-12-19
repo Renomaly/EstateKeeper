@@ -301,9 +301,10 @@ internal sealed partial class ConfigWindow
                 "when your bags are full",
                 Config.ShoppingUseRetainers,
                 v => Config.ShoppingUseRetainers = v);
-            if (Config.ShoppingUseRetainers)
+            // Which retainers may take the purchases (Renomaly, 2026-12-14). None picked = any with room. Always shown,
+            // greyed while hand-offs are off, so search never lands on a hidden row (DalamudQA on PR 46).
+            using (ImRaii.Disabled(!Config.ShoppingUseRetainers))
             {
-                // Which retainers may take the purchases (Renomaly, 2026-12-14). None picked = any with room.
                 var flash = FlashBegin("Retainers to use");
                 Label("Retainers to use");
                 var retainers = Shopping.GameReads.KnownRetainers(plugin);
@@ -458,7 +459,10 @@ internal sealed partial class ConfigWindow
             {
                 Widgets.Pill("BETA", Theme.Caution);
                 var note = "buys, travels and uses retainers for you";
-                if (ImGui.GetContentRegionAvail().X - (60 * ImGuiHelpers.GlobalScale) >= ImGui.CalcTextSize(note).X)
+                // Leaves room for the switch itself (CompactSetting's toggle width), or a narrow window pushes it off the
+                // right edge (DalamudQA on PR 46).
+                var toggle = (ImGui.GetFrameHeight() * 0.8f * 1.8f) + (18 * ImGuiHelpers.GlobalScale);
+                if (ImGui.GetContentRegionAvail().X - toggle - (18 * ImGuiHelpers.GlobalScale) >= ImGui.CalcTextSize(note).X)
                 {
                     ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
                     ImGui.AlignTextToFramePadding();
