@@ -16,7 +16,7 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private static readonly string[] ProjectViews = ["Furnishings", "Shopping Planner"];
+    private static readonly string[] ProjectViews = ["Furnishings", "Retrieval"];
     private static readonly RouteStrategy[] Strategies = [RouteStrategy.MaximumSavings, RouteStrategy.Balanced, RouteStrategy.Fastest];
     private const ImGuiTableFlags StopsFlags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH;
     // Where a left-out item was when it was unticked, so it stays greyed in that stop (as in the approved mock-up).

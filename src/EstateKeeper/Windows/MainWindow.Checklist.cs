@@ -18,14 +18,20 @@ internal sealed partial class MainWindow
 {
     private static readonly string[] ChecklistGroupNames = ["Category", "Status", "None"];
     private static readonly string[] ChecklistSortNames = ["Most missing", "Name", "Required"];
-    private static readonly string[] ChecklistFilterNames = ["All", "Incomplete", "Partially Owned", "Complete"];
+    private static readonly string[] ChecklistFilterNames = ["All", "Incomplete", "Partly owned", "Complete"];
     private static readonly (ChecklistColumn Column, string Name, string Header)[] OptionalColumns =
     [
         (ChecklistColumn.Sources, "Acquisition sources", "Where to get it"),
         (ChecklistColumn.UnitPrice, "Estimated unit price", "Price each"),
-        (ChecklistColumn.CostToFinish, "Estimated cost to finish", "Cost to finish"),
-        (ChecklistColumn.BestSource, "Recommended source or world", "Best source"),
     ];
+
+    // "Left to pay" is always shown: the project's remaining cost per item, its only price column besides the
+    // optional price each (restructure phase 4; Renomaly approved A-decorate-project-retrieval.png). The route's
+    // "best source" moved to Shopping with the planner.
+    private static readonly (ChecklistColumn Column, string Name, string Header) LeftToPay = (ChecklistColumn.CostToFinish, "Left to pay", "Left to pay");
+
+    // An item removed from its details' menu, taken out after the table is drawn.
+    private WishlistItem? checklistRemove;
 
     // Per session: which filter is on, the retrieval toggle and which items are open.
     private int checklistFilter;
@@ -52,10 +58,13 @@ internal sealed partial class MainWindow
         return ProjectBreakdown.Of(items.Select(i => (plugin.Plans.LineAlone(i), skipped?.Contains(i.ItemId) == true && i.ItemId != 0)));
     }
 
-    /// <summary>"Plan Shopping", the Furnishings view's primary action in the pinned header.</summary>
-    private void DrawPlanShoppingButton(DecorProject? project, float right, float y)
+    /// <summary>
+    /// "Shop for N missing ›", the Furnishings view's primary action in the pinned header: Decorate tells you what you
+    /// need, Shopping helps you get it (restructure phase 4). It opens this project in the Shopping tab.
+    /// </summary>
+    private void DrawPlanShoppingButton(DecorProject? project, int missing, float right, float y)
     {
-        const string Label = "Plan Shopping ›";
+        var Label = $"Shop for {missing:N0} missing ›";
         var style = ImGui.GetStyle();
         var width = ImGui.CalcTextSize(Label).X + (style.FramePadding.X * 2) + (8 * ImGuiHelpers.GlobalScale);
         ImGui.SetCursorScreenPos(new Vector2(right - width, y));
@@ -66,20 +75,20 @@ internal sealed partial class MainWindow
         ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 1f, 1f, 1f));
         if (ImGui.Button($"{Label}##plan-shopping", new Vector2(width, 0)))
         {
-            OpenShoppingPlanner(project?.Id);
+            OpenShoppingSource(ShoppingSource.Of(project), 0);
         }
 
         ImGui.PopStyleColor(4);
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip("Opens the Shopping Planner: how to get the missing pieces, which of them a run can buy, and where.");
+            Widgets.Tooltip("Opens this project in Shopping: prices across your region, a trip plan and its route.");
         }
     }
 
     /// <summary>
     /// "346 missing · 283 owned (42 to retrieve) · 629 required", the estimate with its warnings, and the progress bar.
     /// </summary>
-    private void DrawChecklistSummary(ProjectBreakdown b, long estimate, ShoppingPlanner.View view)
+    private void DrawChecklistSummary(ProjectBreakdown b, long estimate, DateTimeOffset? pricesFrom)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var gap = 16 * scale;
@@ -98,7 +107,7 @@ internal sealed partial class MainWindow
         {
             ImGui.TextColored(Theme.Entry, "Everything's in");
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, $"all {b.Required:N0} required pieces are owned");
+            ImGui.TextColored(Theme.Faint, $"all {b.Required:N0} pieces needed are owned");
         }
         else
         {
@@ -120,7 +129,7 @@ internal sealed partial class MainWindow
                 Widgets.Tooltip("Pieces that count towards this project. Pieces with a retainer or in a storeroom count too, but need fetching before you place them.");
             }
 
-            var required = $"{b.Required:N0} required";
+            var required = $"{b.Required:N0} needed";
             Next(required);
             ImGui.TextColored(Theme.Text, required);
             if (b.InFlight > 0)
@@ -142,7 +151,7 @@ internal sealed partial class MainWindow
                 warnings.Add($"{b.Unpriced} unpriced");
             }
 
-            if (view.PricesFrom is { } from && DateTimeOffset.UtcNow - from > TimeSpan.FromDays(1))
+            if (pricesFrom is { } from && DateTimeOffset.UtcNow - from > TimeSpan.FromDays(1))
             {
                 warnings.Add("prices over a day old");
             }
@@ -163,7 +172,7 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Muted, estimateText);
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip("Every missing piece that has a gil price, at the cheapest price EstateKeeper knows, tax included. Pieces you craft or buy with special currency aren't in it. The Shopping Planner shows what a run would cost. Refresh prices there.");
+                Widgets.Tooltip("Every missing piece that has a gil price, at the cheapest price EstateKeeper knows, tax included. Pieces you craft or buy with special currency aren't in it. Shopping shows what a trip would cost, and refreshes prices.");
             }
 
             if (warning.Length > 0)
@@ -265,7 +274,7 @@ internal sealed partial class MainWindow
 
         if (b.ToRetrieve.Items > 0 || checklistRetrieval)
         {
-            if (FilterChip("##checklist-retrieval", "Requires Retrieval", b.ToRetrieve.Items, checklistRetrieval, Theme.Caution))
+            if (FilterChip("##checklist-retrieval", "Needs retrieval", b.ToRetrieve.Items, checklistRetrieval, Theme.Caution))
             {
                 checklistRetrieval = !checklistRetrieval;
             }
@@ -396,7 +405,7 @@ internal sealed partial class MainWindow
 
         // Narrow windows drop the Status column for a coloured dot before the name.
         var narrow = ImGui.GetContentRegionAvail().X < 560 * scale;
-        var extra = OptionalColumns.Where(c => columns.HasFlag(c.Column)).ToList();
+        var extra = OptionalColumns.Where(c => columns.HasFlag(c.Column)).Append(LeftToPay).ToList();
         var font = ImGui.GetFontSize();
         var columnCount = 4 + (narrow ? 0 : 1) + extra.Count + 1;
         const ImGuiTableFlags Flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoSavedSettings;
@@ -422,7 +431,6 @@ internal sealed partial class MainWindow
                 ImGui.TableSetupColumn(header, column == ChecklistColumn.Sources ? ImGuiTableColumnFlags.WidthStretch : ImGuiTableColumnFlags.WidthFixed, column switch
                 {
                     ChecklistColumn.Sources => 0.9f,
-                    ChecklistColumn.BestSource => font * 7f,
                     _ => font * 5.6f,
                 });
             }
@@ -515,6 +523,8 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Faint, "Owned counts what EstateKeeper has seen in your houses, storerooms, inventory and retainers, or what you typed in.");
+        remove ??= checklistRemove;
+        checklistRemove = null;
         if (remove is not null)
         {
             plugin.Store.Data.Wishlist.Remove(remove);
@@ -634,9 +644,6 @@ internal sealed partial class MainWindow
                     var cost = left > 0 && line.Lines.Any(l => l.Kind is SourceKind.Merchant or SourceKind.Market) ? line.Cost : (long?)null;
                     RightAlign(left == 0 ? "Done" : cost is { } c ? $"{c:N0}" : "No gil price", left == 0 ? Theme.Entry : cost is null ? Theme.Faint : Theme.Text);
                     break;
-                case ChecklistColumn.BestSource:
-                    ImGui.TextColored(Theme.Muted, BestSource(line));
-                    break;
             }
         }
 
@@ -669,29 +676,9 @@ internal sealed partial class MainWindow
         return item.ItemId != 0 ? plugin.Sources.GilPrice(item.ItemId) : null;
     }
 
-    /// <summary>Where the plan gets most of the missing pieces: a world, a merchant, or how else.</summary>
-    private static string BestSource(AcquisitionLine line)
-    {
-        if (line.Availability.Missing == 0)
-        {
-            return "–";
-        }
-
-        var top = line.Lines.Where(l => l.Kind is not (SourceKind.Owned or SourceKind.Retrieve)).OrderByDescending(l => l.Quantity).FirstOrDefault();
-        return top?.Kind switch
-        {
-            SourceKind.Market => top.Where.Length > 0 ? top.Where : "Market board",
-            SourceKind.Merchant => top.Where.Length > 0 ? top.Where : "Merchant",
-            SourceKind.Craft => "Craft",
-            SourceKind.SpecialCurrency => "Special currency",
-            SourceKind.Manual => "By hand",
-            _ => line.Unresolved is not null ? "Unresolved" : "–",
-        };
-    }
-
     /// <summary>
     /// An open item's details in three sections, side by side when there's room and stacked when narrow:
-    /// Ownership Locations, Acquisition Options and Shopping Plan.
+    /// Ownership Locations, Acquisition Options and Change.
     /// </summary>
     private void DrawChecklistDetails(WishlistItem item, AcquisitionLine line, bool excluded)
     {
@@ -710,7 +697,7 @@ internal sealed partial class MainWindow
         var columnWidth = stacked ? width - (pad.X * 2) : (width - (pad.X * 2) - (gap * 2)) / 3;
         var y = start.Y + pad.Y;
         var bottom = y;
-        Action[] sections = [() => DrawOwnershipLocations(item, line, columnWidth), () => DrawAcquisitionOptions(item, line, columnWidth), () => DrawShoppingPlanSection(item, line, excluded, columnWidth)];
+        Action[] sections = [() => DrawOwnershipLocations(item, line, columnWidth), () => DrawAcquisitionOptions(item, line, columnWidth), () => DrawChangeSection(item, line, excluded, columnWidth)];
         for (var i = 0; i < sections.Length; i++)
         {
             var x = start.X + pad.X + (stacked ? 0 : i * (columnWidth + gap));
@@ -863,13 +850,17 @@ internal sealed partial class MainWindow
         DrawPriceAlertTarget(item, width);
     }
 
-    private void DrawShoppingPlanSection(WishlistItem item, AcquisitionLine line, bool excluded, float width)
+    /// <summary>
+    /// The details' third section (restructure phase 4; Renomaly approved A-decorate-project-retrieval.png): what to
+    /// change here, and the way to Shopping for prices and the trip. Routes and worlds live in Shopping now.
+    /// </summary>
+    private void DrawChangeSection(WishlistItem item, AcquisitionLine line, bool excluded, float width)
     {
         var a = line.Availability;
-        Widgets.Eyebrow("Shopping Plan");
+        Widgets.Eyebrow("Change");
         if (a.ToRetrieve > 0)
         {
-            DetailLine($"Retrieve {a.ToRetrieve:N0} before shopping (Shopping Planner, Retrieve before shopping).", null, Theme.Caution, width);
+            DetailLine($"Retrieve {a.ToRetrieve:N0} first: they count as owned already (Retrieval view).", null, Theme.Caution, width);
         }
 
         if (a.InFlight > 0)
@@ -877,48 +868,41 @@ internal sealed partial class MainWindow
             DetailLine($"{a.InFlight:N0} bought or being bought by the current run.", null, Theme.Entry, width);
         }
 
-        if (a.Missing == 0)
+        if (excluded && a.Missing > 0)
         {
-            if (a.ToRetrieve == 0 && a.InFlight == 0)
+            DetailLine($"Left out of shopping trips. Tick it again in Shopping to include it.", null, Theme.Muted, width);
+        }
+
+        // Edit how many and Move open the item's own menu, the same as its ••• button.
+        if (ImGui.Button($"Edit how many##detail-edit-{item.Id}"))
+        {
+            ImGui.OpenPopup($"##detail-menu-{item.Id}");
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button($"Move##detail-move-{item.Id}"))
+        {
+            ImGui.OpenPopup($"##detail-menu-{item.Id}");
+        }
+
+        using (var menu = ImRaii.Popup($"##detail-menu-{item.Id}"))
+        {
+            if (menu)
             {
-                DetailLine("Nothing to shop for.", null, Theme.Faint, width);
+                if (DrawItemMenu(item))
+                {
+                    checklistRemove = item;
+                }
             }
-
-            return;
         }
 
-        if (excluded)
+        if (a.Missing > 0 && item.ItemId != 0)
         {
-            DetailLine($"Excluded: {a.Missing:N0} left out of shopping. Tick it again in the Shopping Planner to include it.", null, Theme.Muted, width);
-            return;
-        }
-
-        foreach (var part in line.Lines.Where(l => l.Kind is not (SourceKind.Owned or SourceKind.Retrieve)))
-        {
-            var (text, colour) = part.Kind switch
+            var project = item.ProjectId is { } id ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == id) : null;
+            if (Widgets.LinkText("Compare prices in Shopping ›"))
             {
-                SourceKind.Market => ($"In the run: {part.Quantity:N0} on {(part.Where.Length > 0 ? part.Where : "the market board")}", Theme.Text),
-                SourceKind.Merchant => ($"In the run: {part.Quantity:N0} from {(part.Where.Length > 0 ? part.Where : "a merchant")}", Theme.Text),
-                SourceKind.Craft => ($"Not in the run: craft {part.Quantity:N0} yourself", Theme.Muted),
-                SourceKind.SpecialCurrency => ($"Not in the run: {part.Quantity:N0} for special currency, by hand", Theme.Muted),
-                _ => ($"Not in the run: {part.Quantity:N0} you'll get yourself", Theme.Muted),
-            };
-            DetailLine(text, part.Cost is { } gil && part.Kind is SourceKind.Market or SourceKind.Merchant ? $"{gil:N0}" : null, colour, width);
+                OpenShoppingSource(ShoppingSource.Of(project), 0);
+            }
         }
-
-        if (line.Unresolved is { } gap)
-        {
-            DetailLine(gap.Reason switch
-            {
-                UnresolvedReason.Unpriced => $"Unresolved: {gap.Quantity:N0} with no price yet",
-                UnresolvedReason.OnlyLargerStacks => $"Unresolved: {gap.Quantity:N0}, only larger stacks are listed",
-                UnresolvedReason.NotEnoughListings => $"Unresolved: {gap.Quantity:N0}, not enough listings",
-                UnresolvedReason.Excluded => $"Excluded: {gap.Quantity:N0} left out of shopping",
-                _ => $"Unresolved: {gap.Quantity:N0} with no known source",
-            }, null, Theme.Caution, width);
-        }
-
-        ImGuiHelpers.ScaledDummy(1f);
-        DetailLine("The Shopping Planner picks the final route. Edit, move or remove the item from its ••• menu.", null, Theme.Faint, width);
     }
 }
