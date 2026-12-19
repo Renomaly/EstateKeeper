@@ -649,6 +649,12 @@ internal sealed partial class ShoppingRun
         }
     }
 
+    /// <summary>Gets whether the run is at a merchant or exchange now, not the market board.</summary>
+    public bool AtMerchant => Running && IsMerchantStep(step);
+
+    /// <summary>Gets the items the run buys on the market board.</summary>
+    public IReadOnlySet<uint> MarketItemIds => market.SelectMany(s => s.Items).Select(i => i.ItemId).ToHashSet();
+
     /// <summary>Gets what comes after the item being bought: name, id, how many, where and the most it pays.</summary>
     public IReadOnlyList<(string Name, uint ItemId, int Quantity, string Where, long Cap)> Upcoming
     {
@@ -943,7 +949,7 @@ internal sealed partial class ShoppingRun
         Plugin.Log.Information($"{Tag} report: bought {bought} of {wanted} for {spent:N0} gil, {missed} lines short");
         if (wanted > 0 || Collected.Count == 0)
         game.Print(missed == 0
-            ? $"Shopping run finished: bought all {bought} pieces for {spent:N0} gil."
+            ? $"Shopping run finished: bought {(bought == 1 ? "the 1 piece" : $"all {bought} pieces")} for {spent:N0} gil."
             : $"Shopping run finished: bought {bought} of {wanted} pieces for {spent:N0} gil. {missed} item{(missed == 1 ? " wasn't" : "s weren't")} fully bought: the report is in the shopping run window.", "EstateKeeper");
         if (HandedToRetainers > 0)
         {
@@ -1221,6 +1227,7 @@ internal sealed partial class ShoppingRun
         menuPickedAt = 0;
         housingShardSent = false;
         cityHop = null;
+        hoppedInTown = false;
         loggedAetheryte = false;
 
         // An exchange the balance can't pay for even one piece at is skipped before travelling there, so the run
@@ -1380,8 +1387,9 @@ internal sealed partial class ShoppingRun
         return shards.MinBy(s => s.Position is { } p ? Vector2.DistanceSquared(p, at) : float.MaxValue)!.RowId;
     }
 
-    // The shard of a hop inside the zone you're already in, or null.
+    // The shard of a hop inside the zone you're already in, or null; and whether one just landed.
     private uint? cityHop;
+    private bool hoppedInTown;
 
     /// <summary>
     /// Gets the shard to hop to when the merchant is across the zone you're standing in and you're next to an aetheryte
@@ -1463,6 +1471,7 @@ internal sealed partial class ShoppingRun
         if (arrived || (walkStarted && Elapsed > 20_000))
         {
             Plugin.Log.Information($"{Tag} aethernet in town: {(arrived ? "arrived" : "no hop, walking")}");
+            hoppedInTown = arrived;
             cityHop = null;
             walkStarted = false;
             Go(Step.Walk, $"Walking to {stop.Vendor.Vendor.Name}");
@@ -1695,7 +1704,8 @@ internal sealed partial class ShoppingRun
         // zone has been settled for 4 seconds so vnavmesh has started loading the new one.
         if (game.Now - settledFrom < 4_000)
         {
-            Status = "Waiting for the zone to load";
+            // An aethernet hop inside the zone has a loading screen too, but the zone stays (PR 36 QA).
+            Status = hoppedInTown ? "Arriving at the shard" : "Waiting for the zone to load";
             walkBestAt = game.Now;
             return;
         }
