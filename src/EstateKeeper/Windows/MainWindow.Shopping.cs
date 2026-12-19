@@ -604,6 +604,25 @@ internal sealed partial class MainWindow
                 return $"None listed in {label}";
             }
 
+            // Listed where the list shops, but every listing is too old to plan with: say so, like the planner, rather
+            // than "No listings yet", which sounds like it's still loading (DalamudQA check of PR 32, 2026-12-19).
+            if (plugin.Plans.Line(item).Unresolved is { Reason: UnresolvedReason.Unpriced } && plugin.Prices.LastRegion is { Length: > 0 } oldRegion
+                && plugin.Prices.Book.Market(item.ItemId, oldRegion) is { } oldMarket)
+            {
+                var rules = plugin.Planner.RulesFor(list);
+                var now = DateTimeOffset.UtcNow;
+                var old = oldMarket.Listings
+                    .Where(l => item.Quality.Accepts(l.Hq) && (worlds is null || worlds.Contains(l.World)))
+                    .Select(l => (Listing: l, Uploaded: oldMarket.UploadOf(l.World)))
+                    .Where(x => x.Uploaded is not null && !FreshnessRules.Actionable(rules.Of(x.Uploaded, now)))
+                    .OrderBy(x => x.Listing.Unit)
+                    .FirstOrDefault();
+                if (old.Listing is { } listing)
+                {
+                    return $"Only old listings · {MarketRun.WithTax(listing.Unit):N0} on {listing.World}, seen {PriceAge.Ago(old.Uploaded!.Value, now)}";
+                }
+            }
+
             // Bait and materials are often listed only in big stacks; the run doesn't buy pieces beyond the extra
             // pieces allowed (Renomaly's Red Maggots, 2026-12-18).
             return plugin.Plans.Line(item).Unresolved?.Reason switch
