@@ -41,6 +41,14 @@ public sealed class LedgerEntry
     /// <summary>Gets or sets the item.</summary>
     public uint ItemId { get; set; }
 
+    /// <summary>
+    /// Gets or sets whether this is the HQ need of an item a run bought in both qualities (restructure phase 3), kept
+    /// apart from the NQ need of the same item. False in older saves and for every other line, and then not saved, so
+    /// saves look as they did before.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hq { get; set; }
+
     /// <summary>Gets or sets the item's name, for the report.</summary>
     public string Name { get; set; } = string.Empty;
 
@@ -98,6 +106,14 @@ public sealed class LedgerPlanLine
 {
     /// <summary>Gets or sets the item.</summary>
     public uint ItemId { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether this is the HQ need of an item a run bought in both qualities (restructure phase 3), kept
+    /// apart from the NQ need of the same item. False in older saves and for every other line, and then not saved, so
+    /// saves look as they did before.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hq { get; set; }
 
     /// <summary>Gets or sets the item's name.</summary>
     public string Name { get; set; } = string.Empty;
@@ -214,7 +230,7 @@ public sealed class RunLedger
         }
 
         var bought = Entries.Where(e => e.State == PurchaseState.Confirmed && e.ItemId != 0 && e.Got > 0)
-            .GroupBy(e => e.ItemId)
+            .GroupBy(e => EstateKeeper.Core.Shopping.MixedQuality.Of(e.ItemId, e.Hq))
             .ToDictionary(g => g.Key, g => g.Sum(e => e.Got));
         var given = RunShares.Allocate(Shares, bought);
         return [.. Lists.Select(list =>
@@ -294,14 +310,14 @@ public sealed class RunLedger
     /// <param name="currency">The currency item an exchange is paid in, or 0 for gil (the only one the limit counts).</param>
     /// <param name="currencyName">The currency's short name, for the report.</param>
     /// <returns>The entry, or null when the run may not spend: an uncertain purchase is open, or it's over the limit.</returns>
-    public LedgerEntry? Plan(uint itemId, string name, string where, bool market, int quantity, long price, DateTimeOffset now, uint currency = 0, string? currencyName = null)
+    public LedgerEntry? Plan(uint itemId, string name, string where, bool market, int quantity, long price, DateTimeOffset now, uint currency = 0, string? currencyName = null, bool hq = false)
     {
         if (Closed || Blocked || quantity <= 0 || price < 0 || (currency == 0 && Committed + price > Limit))
         {
             return null;
         }
 
-        var entry = new LedgerEntry { ItemId = itemId, Name = name, Where = where, Market = market, Quantity = quantity, Price = price, At = now, Currency = currency, CurrencyName = currency == 0 ? null : currencyName };
+        var entry = new LedgerEntry { ItemId = itemId, Hq = hq, Name = name, Where = where, Market = market, Quantity = quantity, Price = price, At = now, Currency = currency, CurrencyName = currency == 0 ? null : currencyName };
         Entries.Add(entry);
         return entry;
     }

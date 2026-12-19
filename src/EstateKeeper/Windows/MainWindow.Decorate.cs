@@ -555,7 +555,11 @@ internal sealed partial class MainWindow
         plugin.Prices.Live.Want(others.SelectMany(o => o.Items).Select(i => i.ItemId));
         var view = plugin.Planner.Get(project, items, owned, others);
         var plan = view.Run;
-        var runName = others.Count == 0 ? name : $"{allLists.Count} {(allLists.Any(l => l.Project is null) ? "lists" : "projects")}";
+        // Decorate projects with Shopping lists (restructure phase 3) are "sources"; otherwise as before.
+        var mixed = allLists.Any(l => l.Project?.IsShoppingList == true) && allLists.Any(l => l.Project?.IsShoppingList != true);
+        var runName = others.Count == 0 ? name
+            : mixed ? $"{allLists.Count} sources"
+            : $"{allLists.Count} {(allLists.Any(l => l.Project is null) || allLists.All(l => l.Project?.IsShoppingList == true) ? "lists" : "projects")}";
         (int Have, int Needed) CompletionOf(List<WishlistItem> list) => (list.Sum(i => Math.Min(plugin.Plans.Have(i), i.Quantity)), list.Sum(i => i.Quantity));
         // Each list's part of this run's estimate, so the lines add up to the total (Renomaly's review, 2026-12-15):
         // an item's planned cost is split by the pieces each list gets.

@@ -1409,7 +1409,7 @@ internal sealed class ShoppingWindow : Window
         var nothingLeft = continuing is not null && over.Count > 0 && preview.Collect.Count == 0 && !plugin.Planner.AnythingToBuy(view);
         if (continuing is not null && (tooLittle || over.Count > 0))
         {
-            var names = view.Run.Market.SelectMany(m => m.Items.Select(i => (i.ItemId, i.Name)))
+            var names = view.Run.Market.SelectMany(m => m.Items.Select(i => (ItemId: i.Key, i.Name)))
                 .Concat(view.Run.Merchants.Stops.SelectMany(s => s.Items.Select(i => (i.ItemId, i.Name))))
                 .GroupBy(n => n.ItemId).ToDictionary(g => g.Key, g => g.First().Name);
             if (tooLittle)

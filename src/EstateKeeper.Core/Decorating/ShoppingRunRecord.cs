@@ -29,6 +29,14 @@ public sealed class RunRecordLine
 
     /// <summary>Gets or sets the currency an exchange line was paid in ("Poetics"), or null for gil; Spent is then in that currency.</summary>
     public string? Currency { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether this is the HQ need of an item a run bought in both qualities (restructure phase 3), kept
+    /// apart from the NQ need of the same item. False in older saves and for every other line, and then not saved, so
+    /// saves look as they did before.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hq { get; set; }
 }
 
 /// <summary>One list's part of a run that shopped for several (plan Phase 7).</summary>
@@ -167,7 +175,14 @@ public sealed class ShoppingRunRecord
     /// <param name="itemId">The item, or 0.</param>
     /// <param name="name">Its name.</param>
     /// <returns>The key.</returns>
-    public static string KeyOf(uint itemId, string name) => itemId != 0 ? $"#{itemId}" : name;
+    public static string KeyOf(uint itemId, string name) => KeyOf(itemId, name, false);
+
+    /// <summary>Gets the key an item's lines are grouped under; an item's split HQ need is grouped apart from its NQ need.</summary>
+    /// <param name="itemId">The item; 0 in older records.</param>
+    /// <param name="name">Its name.</param>
+    /// <param name="hq">Whether the line is the item's split HQ need.</param>
+    /// <returns>The key.</returns>
+    public static string KeyOf(uint itemId, string name, bool hq) => itemId != 0 ? (hq ? $"#{itemId}:hq" : $"#{itemId}") : name;
 
     /// <summary>
     /// Gets or sets the lists a run shopped for when there was more than one (plan Phase 7; Renomaly approved
@@ -212,7 +227,7 @@ public sealed class ShoppingRunRecord
         // The same item can appear at several stops when a fallback world was tried: what it wanted is the largest
         // ask, what it got is the sum.
         var list = new List<(uint, string, int)>();
-        foreach (var group in Lines.GroupBy(l => KeyOf(l.ItemId, l.Name)))
+        foreach (var group in Lines.GroupBy(l => KeyOf(l.ItemId, l.Name, l.Hq)))
         {
             var first = group.First();
             var wanted = PlannedPieces.TryGetValue(group.Key, out var planned) ? Math.Max(planned, group.Sum(l => l.Bought)) : group.Max(l => l.Wanted);
@@ -291,12 +306,12 @@ public static class ShoppingHistory
 
         // What the run was planned to buy and didn't: one line per item, so the report lists it under "Still to buy"
         // and Continue run can plan it.
-        var planned = book.PlannedLines.Where(p => p.Quantity > 0 && p.LeftOut is null).GroupBy(p => ShoppingRunRecord.KeyOf(p.ItemId, p.Name)).ToList();
+        var planned = book.PlannedLines.Where(p => p.Quantity > 0 && p.LeftOut is null).GroupBy(p => ShoppingRunRecord.KeyOf(p.ItemId, p.Name, p.Hq)).ToList();
         var missing = new List<RunRecordLine>();
         foreach (var group in planned)
         {
             var first = group.First();
-            var got = bought.Where(e => ShoppingRunRecord.KeyOf(e.ItemId, e.Name) == group.Key).Sum(e => e.Got);
+            var got = bought.Where(e => ShoppingRunRecord.KeyOf(e.ItemId, e.Name, e.Hq) == group.Key).Sum(e => e.Got);
             var left = group.Sum(p => p.Quantity) - got;
             if (left > 0)
             {
@@ -304,6 +319,7 @@ public static class ShoppingHistory
                 {
                     ItemId = first.ItemId,
                     Name = first.Name,
+                    Hq = first.Hq,
                     Wanted = left,
                     Where = string.Join(", ", group.Select(p => p.Where).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)),
                     Planned = group.Max(p => p.Price),
@@ -313,7 +329,7 @@ public static class ShoppingHistory
 
         // Pieces the player declined in the review stay listed, with why, and keep their first price.
         missing.AddRange(book.PlannedLines.Where(p => p.Quantity > 0 && p.LeftOut is not null)
-            .Select(p => new RunRecordLine { ItemId = p.ItemId, Name = p.Name, Wanted = p.Quantity, Where = p.Where, Planned = p.Price, Reason = p.LeftOut }));
+            .Select(p => new RunRecordLine { ItemId = p.ItemId, Name = p.Name, Hq = p.Hq, Wanted = p.Quantity, Where = p.Where, Planned = p.Price, Reason = p.LeftOut }));
 
         return new ShoppingRunRecord
         {
@@ -337,7 +353,7 @@ public static class ShoppingHistory
             HaveBefore = book.HaveBefore,
             HaveAfter = Math.Min(book.Needed, book.HaveBefore + pieces),
             Projects = book.ListsNow(),
-            Lines = [.. bought.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where, Currency = e.CurrencyName }), .. missing],
+            Lines = [.. bought.Select(e => new RunRecordLine { ItemId = e.ItemId, Name = e.Name, Hq = e.Hq, Wanted = e.Got, Bought = e.Got, Spent = e.Paid, Where = e.Where, Currency = e.CurrencyName }), .. missing],
         };
     }
 
@@ -374,7 +390,7 @@ public static class ShoppingHistory
             return record;
         }
 
-        record.Lines.Add(new RunRecordLine { ItemId = entry.ItemId, Name = entry.Name, Wanted = entry.Got, Bought = entry.Got, Spent = entry.Paid, Where = entry.Where, Currency = entry.CurrencyName });
+        record.Lines.Add(new RunRecordLine { ItemId = entry.ItemId, Name = entry.Name, Hq = entry.Hq, Wanted = entry.Got, Bought = entry.Got, Spent = entry.Paid, Where = entry.Where, Currency = entry.CurrencyName });
         if (entry.Currency == 0)
         {
             record.Spent += entry.Paid;

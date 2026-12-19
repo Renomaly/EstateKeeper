@@ -23,6 +23,22 @@ public sealed record MarketNeed(uint ItemId, string Name, int Quantity, long Pri
     /// <summary>Gets the most one may cost on this line, before tax, when a fallback rule sets one; 0 for none.</summary>
     public long Ceiling { get; init; }
 
+    /// <summary>
+    /// Gets the key the run plans, falls back and shares out this line under: the item id, or the item's HQ key
+    /// (MixedQuality) for the HQ need of an item a run buys in both qualities, so each keeps its own need
+    /// (restructure phase 3). Defaults to the item id.
+    /// </summary>
+    public uint Key
+    {
+        get => key != 0 ? key : ItemId;
+        init => key = value;
+    }
+
+    /// <summary>Gets a value indicating whether this is the HQ need of an item bought in both qualities.</summary>
+    public bool SplitHq => EstateKeeper.Core.Shopping.MixedQuality.IsHq(Key);
+
+    private readonly uint key;
+
     /// <summary>Gets the price first planned: this line's own, unless it is a fallback.</summary>
     public long FirstPlanned => Planned > 0 ? Planned : Price;
 
