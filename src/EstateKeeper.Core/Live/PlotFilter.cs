@@ -98,14 +98,20 @@ public sealed class PlotFilter
         }
     }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether This cycle and Next cycle also list plots awaiting confirmation (last
+    /// seen in an earlier lottery, so they may have been won). They always show under All.
+    /// </summary>
+    public bool IncludeUnconfirmed { get; set; }
+
     /// <summary>Gets or sets how the browser orders plots.</summary>
     public PlotSort Sort { get; set; }
 
     /// <summary>Gets a value indicating whether anything narrows the list (the sort order doesn't count).</summary>
-    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || Buyer != BuyerFilter.Any || Cycle != PlotCycle.This;
+    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || Buyer != BuyerFilter.Any || Cycle != PlotCycle.This || IncludeUnconfirmed;
 
     /// <summary>Gets how many of the options behind the Filters button are in use.</summary>
-    public int ExtraFilterCount => MaxPrice > 0 ? 1 : 0;
+    public int ExtraFilterCount => (MaxPrice > 0 ? 1 : 0) + (IncludeUnconfirmed ? 1 : 0);
 
     /// <summary>Gets a copy that can be changed without touching this one.</summary>
     public PlotFilter Clone() => new()
@@ -116,6 +122,7 @@ public sealed class PlotFilter
         Buyer = Buyer,
         EnterableOnly = EnterableOnly,
         NextCycleOnly = NextCycleOnly,
+        IncludeUnconfirmed = IncludeUnconfirmed,
         Sort = Sort,
     };
 
@@ -129,6 +136,7 @@ public sealed class PlotFilter
         Buyer = other.Buyer;
         EnterableOnly = other.EnterableOnly;
         NextCycleOnly = other.NextCycleOnly;
+        IncludeUnconfirmed = other.IncludeUnconfirmed;
         Sort = other.Sort;
     }
 
@@ -141,6 +149,7 @@ public sealed class PlotFilter
         Buyer = BuyerFilter.Any;
         EnterableOnly = true;
         NextCycleOnly = false;
+        IncludeUnconfirmed = false;
     }
 
     /// <summary>Says whether another filter shows the same plots in the same order (list order doesn't matter).</summary>
@@ -153,6 +162,7 @@ public sealed class PlotFilter
             && Buyer == other.Buyer
             && EnterableOnly == other.EnterableOnly
             && NextCycleOnly == other.NextCycleOnly
+            && IncludeUnconfirmed == other.IncludeUnconfirmed
             && Sort == other.Sort;
     }
 
@@ -172,41 +182,21 @@ public sealed class PlotFilter
     }
 
     /// <summary>
-    /// Gets a value indicating whether a plot shows in the Plots tab's Browse list, with its cycle chips counted the way
-    /// xiv-housing.com counts them (Renomaly, 2026-12-14). In the results period, This cycle holds only the plots
-    /// PaissaDB has seen in the draw: results phase, or last scanned while the entry period that just closed was open
-    /// (its entry phase ended when <paramref name="entriesClosedAt"/> did, so it is being drawn now). Every other lottery
-    /// plot relists, so it is Next cycle, including entry phases from older cycles and plots with no phase. In the entry period, This cycle holds every
-    /// plot taking entries, including plots whose recorded phase has ended (all plots reopen); Next cycle holds plots
-    /// PaissaDB still lists as unavailable. Goals and recommendations keep using <see cref="Matches"/>.
+    /// Gets a value indicating whether a plot shows in the Plots tab's Browse list. The cycle chips follow
+    /// <see cref="PlotAvailability"/>: This cycle holds confirmed and expected plots for the current lottery (in the
+    /// results period, the draw), Next cycle the plots that join the next one, and plots awaiting confirmation show only
+    /// under All unless <see cref="IncludeUnconfirmed"/> is on. Goals and recommendations keep using <see cref="Matches"/>.
     /// </summary>
-    public bool MatchesBrowse(LivePlot plot, DateTimeOffset now, bool resultsPeriod, DateTimeOffset? entriesClosedAt = null)
+    public bool MatchesBrowse(LivePlot plot, Lottery.LotteryClock clock, DateTimeOffset now) =>
+        MatchesBrowse(plot, PlotAvailability.Resolve(plot, clock, now));
+
+    /// <summary>Gets a value indicating whether a plot with an already resolved status shows in the Browse list.</summary>
+    public bool MatchesBrowse(LivePlot plot, PlotStatus status)
     {
         ArgumentNullException.ThrowIfNull(plot);
-        if (!MatchesIgnoringCycle(plot))
-        {
-            return false;
-        }
-
-        if (Cycle == PlotCycle.All)
-        {
-            return true;
-        }
-
-        var ended = plot.PhaseUntil is { } until && until <= now;
-        var thisCycle = !plot.IsLottery || (resultsPeriod
-            ? (plot.Phase == LottoPhase.Results && !ended) || InClosedEntry(plot, entriesClosedAt)
-            : plot.Phase is LottoPhase.Entry or LottoPhase.Unknown || ended);
-        return Cycle == PlotCycle.This ? thisCycle : plot.IsLottery && !thisCycle;
+        ArgumentNullException.ThrowIfNull(status);
+        return MatchesIgnoringCycle(plot) && (Cycle == PlotCycle.All || status.Cycle(IncludeUnconfirmed) == Cycle);
     }
-
-    // A placard read during the entry period records that period's close as its phase end; allow a day either way for
-    // the clock's estimate. Cycles are nine days apart, so an older cycle's entry phase never falls inside.
-    private static bool InClosedEntry(LivePlot plot, DateTimeOffset? entriesClosedAt) =>
-        plot.Phase == LottoPhase.Entry
-        && entriesClosedAt is { } closed
-        && plot.PhaseUntil is { } until
-        && (until - closed).Duration() <= TimeSpan.FromDays(1);
 
     private bool MatchesIgnoringCycle(LivePlot plot)
     {

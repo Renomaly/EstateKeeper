@@ -85,6 +85,10 @@ public sealed class LiveWorld
 
     /// <summary>Gets or sets the open plots.</summary>
     public List<LivePlot> Plots { get; set; } = [];
+
+    /// <summary>Gets or sets a number that goes up whenever a plot changes this session (feed events, placard reads), so views rebuild at once.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Revision { get; set; }
 }
 
 /// <summary>Turns PaissaDB responses into <see cref="LivePlot"/>s.</summary>

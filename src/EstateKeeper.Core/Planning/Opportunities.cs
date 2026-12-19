@@ -78,6 +78,9 @@ public sealed record Opportunity
     /// <summary>Gets the plot.</summary>
     public required LivePlot Plot { get; init; }
 
+    /// <summary>Gets the plot's resolved availability, when the caller knows the lottery schedule.</summary>
+    public PlotStatus? Status { get; init; }
+
     /// <summary>Gets the plot's outlook, or null for first-come plots and plots outside a lottery.</summary>
     public PlotOutlook? Outlook { get; init; }
 
@@ -165,7 +168,10 @@ public static class Opportunities
     public const int MinimumComparable = 3;
 
     /// <summary>Builds opportunities for every plot given (pass all open plots on a world, so comparisons see the whole market).</summary>
-    public static IReadOnlyList<Opportunity> Build(IEnumerable<(LivePlot Plot, PlotOutlook? Outlook)> plots, HousingProfile profile)
+    /// <param name="plots">The plots and their outlooks.</param>
+    /// <param name="profile">What EstateKeeper knows about the player.</param>
+    /// <param name="status">Resolves each plot's availability; without it, plots without an outlook read as not taking entries.</param>
+    public static IReadOnlyList<Opportunity> Build(IEnumerable<(LivePlot Plot, PlotOutlook? Outlook)> plots, HousingProfile profile, Func<LivePlot, PlotStatus>? status = null)
     {
         ArgumentNullException.ThrowIfNull(plots);
         ArgumentNullException.ThrowIfNull(profile);
@@ -191,12 +197,12 @@ public static class Opportunities
                 }
             }
 
-            return Describe(p.Plot, p.Outlook, relative, compared, profile);
+            return Describe(p.Plot, p.Outlook, relative, compared, profile, status?.Invoke(p.Plot));
         }).ToList();
     }
 
     /// <summary>Describes one plot. <paramref name="relative"/> is its competition against comparable open plots (1 = typical).</summary>
-    public static Opportunity Describe(LivePlot plot, PlotOutlook? outlook, double? relative, int comparedWith, HousingProfile profile)
+    public static Opportunity Describe(LivePlot plot, PlotOutlook? outlook, double? relative, int comparedWith, HousingProfile profile, PlotStatus? status = null)
     {
         ArgumentNullException.ThrowIfNull(plot);
         ArgumentNullException.ThrowIfNull(profile);
@@ -208,7 +214,7 @@ public static class Opportunities
         var evidence = EvidenceOf(outlook);
         var indicators = IndicatorsOf(outlook, relative, evidence);
         var (reason, tone) = !plot.IsLottery ? ("First come, first served", OpportunityTone.Neutral)
-            : outlook is null ? ("Not taking entries right now", OpportunityTone.Neutral)
+            : outlook is null ? (status?.Label ?? "Not taking entries right now", status?.Status == PlotAvailabilityStatus.AwaitingConfirmation ? OpportunityTone.Caution : OpportunityTone.Neutral)
             : ReasonFor(outlook, relative);
         if (eligibility.Status == EligibilityStatus.Ineligible)
         {
@@ -239,6 +245,7 @@ public static class Opportunities
             Budget = budget,
             Relocation = relocation,
             Goals = goals,
+            Status = status,
         };
         return opportunity with { Explanations = Explain(opportunity) };
     }
@@ -374,6 +381,10 @@ public static class Opportunities
         var lines = new List<string>();
         var outlook = o.Outlook;
         var kind = $"{o.Plot.Size.ToString().ToLowerInvariant()} {BuyersName(o.Plot)}";
+        if (o.Status is { Status: PlotAvailabilityStatus.ExpectedRelist or PlotAvailabilityStatus.AwaitingConfirmation or PlotAvailabilityStatus.Upcoming } status)
+        {
+            lines.Add(status.Explanation);
+        }
 
         if (o.Eligibility.Status != EligibilityStatus.Eligible && o.Eligibility.Reason.Length > 0)
         {

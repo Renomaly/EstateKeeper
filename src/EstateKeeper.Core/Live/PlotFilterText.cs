@@ -19,6 +19,9 @@ public enum FilterChipKind
 
     /// <summary>The highest price.</summary>
     MaxPrice,
+
+    /// <summary>Plots awaiting confirmation are listed in This cycle and Next cycle too.</summary>
+    Unconfirmed,
 }
 
 /// <summary>A removable chip on the Browse toolbar: an optional grey label, then the value.</summary>
@@ -129,6 +132,11 @@ public static class PlotFilterText
             chips.Add(new FilterChip(FilterChipKind.MaxPrice, "Max price", Gil.Short(filter.MaxPrice)));
         }
 
+        if (filter.IncludeUnconfirmed)
+        {
+            chips.Add(new FilterChip(FilterChipKind.Unconfirmed, string.Empty, "Incl. unconfirmed"));
+        }
+
         return chips;
     }
 
@@ -149,6 +157,9 @@ public static class PlotFilterText
                 break;
             case FilterChipKind.MaxPrice:
                 filter.MaxPrice = 0;
+                break;
+            case FilterChipKind.Unconfirmed:
+                filter.IncludeUnconfirmed = false;
                 break;
         }
     }
