@@ -628,13 +628,19 @@ internal sealed class ShoppingWindow : Window
             }
 
             var high = (pad.Y * 2) + statHeight + (line * 2) + (2 * scale);
+
+            // A currency name too long for the tile is shortened ("Orange G. Scrips"): DalamudQA saw "Orange Gatherers"
+            // with "Scrips" cut off at the default window width (2026-12-19).
+            string TileName(string name) => ImGui.CalcTextSize(name).X <= tile - (pad.X * 1.5f)
+                ? name
+                : name.Replace("Gatherers' ", "G. ", StringComparison.Ordinal).Replace("Crafters' ", "C. ", StringComparison.Ordinal);
             var wanted = record.Wanted;
             var saving = record.Savings;
             // An exchange-only run spent no gil: the tile says what it spent in its currency instead (DalamudQA live
             // check of PR 25, 2026-12-18); with gil too, the currency goes under the gil.
             var currencySpent = CurrencySpent(record);
             var spentTile = record.Spent == 0 && currencySpent.Count > 0
-                ? ($"{currencySpent[0].Spent:N0}", Theme.Text, currencySpent[0].Currency, string.Join(" · ", currencySpent.Skip(1).Select(c => $"{c.Spent:N0} {c.Currency}").Prepend("spent")))
+                ? ($"{currencySpent[0].Spent:N0}", Theme.Text, TileName(currencySpent[0].Currency), string.Join(" · ", currencySpent.Skip(1).Select(c => $"{c.Spent:N0} {c.Currency}").Prepend("spent")))
                 : ($"{record.Spent:N0}", Theme.Text, record.Estimate > 0 ? $"of {record.Estimate:N0} est." : "gil spent",
                     currencySpent.Count > 0 ? string.Join(" · ", currencySpent.Select(c => $"+ {c.Spent:N0} {c.Currency}"))
                     : record.Limit is > 0 and < long.MaxValue ? $"limit {record.Limit:N0}" : string.Empty);

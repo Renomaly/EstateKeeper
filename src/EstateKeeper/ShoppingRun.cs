@@ -1233,6 +1233,7 @@ internal sealed partial class ShoppingRun
         housingShardSent = false;
         cityHop = null;
         hoppedInTown = false;
+        hopChecked = false;
         nextTalk = 0;
         talkTries = 0;
         loggedAetheryte = false;
@@ -1309,6 +1310,7 @@ internal sealed partial class ShoppingRun
                 }
                 else if (CityShardHop(stop.Vendor.Vendor) is { } hop)
                 {
+                    hopChecked = true;
                     cityHop = hop;
                     Go(Step.Shard, $"Taking the aethernet to {stop.Vendor.Vendor.Name}");
                 }
@@ -1397,6 +1399,7 @@ internal sealed partial class ShoppingRun
     // The shard of a hop inside the zone you're already in, or null; and whether one just landed.
     private uint? cityHop;
     private bool hoppedInTown;
+    private bool hopChecked;
 
     /// <summary>
     /// Gets the shard to hop to when the merchant is across the zone you're standing in and you're next to an aetheryte
@@ -1412,8 +1415,9 @@ internal sealed partial class ShoppingRun
             return null;
         }
 
-        // Lifestream only takes the aethernet from beside an aetheryte or shard.
-        if (!game.TargetableObjects().Any(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && Vector3.Distance(o.Position, me) <= 12f))
+        // Lifestream takes the aethernet from near an aetheryte or shard, walking the last bit itself (30 yalms, as
+        // WalkingToWorldAetheryte uses); a teleport lands further out than 12 (Renomaly, 2026-12-19).
+        if (!game.TargetableObjects().Any(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && Vector3.Distance(o.Position, me) <= 30f))
         {
             return null;
         }
@@ -1479,6 +1483,7 @@ internal sealed partial class ShoppingRun
         {
             Plugin.Log.Information($"{Tag} aethernet in town: {(arrived ? "arrived" : "no hop, walking")}");
             hoppedInTown = arrived;
+            hopChecked = true;
             cityHop = null;
             walkStarted = false;
             Go(Step.Walk, $"Walking to {stop.Vendor.Vendor.Name}");
@@ -1642,6 +1647,20 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        // Right after a teleport the aetheryte isn't in the object list yet, so the hop check on arrival found none
+        // and the run walked across the Lower Decks (Renomaly, 2026-12-19). Check again once the zone has settled,
+        // before the first step, and only once per stop.
+        if (!walkStarted && !hopChecked && game.Now - settledFrom >= 1_500 && !Busy)
+        {
+            hopChecked = true;
+            if (CityShardHop(stop.Vendor.Vendor) is { } hop)
+            {
+                cityHop = hop;
+                Go(Step.Shard, $"Taking the aethernet to {stop.Vendor.Vendor.Name}");
+                return;
+            }
+        }
+
         var npc = FindNpc(stop);
         var target = npc?.Position
             ?? host.NearestSpot(stop.Vendor.Vendor, me)
@@ -1725,6 +1744,13 @@ internal sealed partial class ShoppingRun
             }
 
             return;
+        }
+
+        // The wait above changed the status: say where it's going again (DalamudQA: "Waiting for the zone to load"
+        // stayed for 20 s while walking through Limsa).
+        if (Status is "Waiting for the zone to load" or "Arriving at the shard" || Status?.StartsWith("vnavmesh is loading", StringComparison.Ordinal) == true)
+        {
+            Status = $"Walking to {what}";
         }
 
         var distance = game.Position is { } me ? Vector3.Distance(me, target) : float.MaxValue;
