@@ -321,6 +321,7 @@ internal sealed partial class MainWindow
                     var project = new DecorProject { Name = newName, CreatedAt = DateTimeOffset.UtcNow };
                     data.DecorProjects.Insert(0, project);
                     decorProject = project.Id;
+                    plugin.Configuration.DecorProjectView = 0; // A new project starts on Furnishings, not the last view used (DalamudQA on PR 45).
                     plugin.Store.Save();
                 }
 
@@ -1526,6 +1527,7 @@ internal sealed partial class MainWindow
 
             data.DecorProjects.Insert(0, project);
             decorProject = project.Id;
+            plugin.Configuration.DecorProjectView = 0;
             plugin.Store.Save();
             var names = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
             importMessage = names.Count == 0
