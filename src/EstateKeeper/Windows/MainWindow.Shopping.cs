@@ -129,9 +129,16 @@ internal sealed partial class MainWindow
         var data = plugin.Store.Data;
         var config = plugin.Configuration;
         RestoreShoppingSource();
+#if DEV_BUILD || QA_BUILD
+        var sourcesStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         var lists = ShoppingSources.Lists(data.DecorProjects, data.Wishlist);
         var keep = TickedSources();
         var fromDecorate = ShoppingSources.FromDecorate(data.DecorProjects, data.Wishlist, plugin.Plans.Left, keep);
+#if DEV_BUILD || QA_BUILD
+        // With the tab total ([perf] tab 7), splits the first-open hitch: owned counts for every project, then the plan.
+        PerfNote("shopping sources (owned counts)", sourcesStarted);
+#endif
 
         // Keeps the open source while it shows; else your lists first, as before, then the first project with something missing.
         if (ShoppingSources.Pick(shoppingOpen, fromDecorate, lists) is { } pick)
