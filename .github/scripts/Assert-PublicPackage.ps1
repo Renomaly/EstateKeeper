@@ -37,8 +37,15 @@ $markers = @(
     'EstateKeeper.QA', 'EstateKeeperQA', 'QaMode', 'QaIdentity', 'QaShared', 'QA MODE', 'QA_BUILD',
     'SimulatedHttpHandler', 'SimulatedNetwork', 'IsolationGuard', 'ActionGate', 'X-EstateKeeper-QA', 'QaProbe', 'QaIpc', '.Qa.Snapshot', '.Qa.ReloadFixtures',
     'EstateKeeperDev', 'DevMode', 'DevDataCopy', 'DEV_BUILD',
-    'DalamudQA', 'xunit', 'Microsoft.NET.Test.Sdk', 'Microsoft.TestPlatform', 'coverlet', 'Moq', 'NSubstitute'
+    'DalamudQA', 'xunit', 'Microsoft.NET.Test.Sdk', 'Microsoft.TestPlatform', 'coverlet', 'NSubstitute'
 )
+
+# Markers too short to search a DLL's raw bytes for: three letters turn up by chance in compiled code (PR 53: IL bytes
+# 4D 6F 71 read as "Moq"). They are searched in manifests as text, and in DLLs as referenced assembly names.
+$shortMarkers = @('Moq')
+
+# Test and development libraries a production DLL must never reference.
+$testAssemblies = @('Moq', 'NSubstitute', 'xunit', 'xunit.assert', 'xunit.core', 'xunit.abstractions', 'Microsoft.TestPlatform', 'coverlet', 'DalamudQA')
 
 $problems = [System.Collections.Generic.List[string]]::new()
 $work = Join-Path ([IO.Path]::GetTempPath()) ("package-check-" + [guid]::NewGuid().ToString('N'))
@@ -61,9 +68,21 @@ try {
         $texts = @([Text.Encoding]::UTF8.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes))
         if ($bytes.Length -gt 1) { $texts += [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1) }
         foreach ($text in $texts) {
-            foreach ($marker in $markers) {
+            foreach ($marker in $markers + $(if ($file.Extension -eq '.json') { $shortMarkers } else { @() })) {
                 if ($text.Contains($marker, [StringComparison]::Ordinal)) { $problems.Add("$relative contains '$marker'") }
             }
+        }
+
+        if ($file.Extension -eq '.dll') {
+            $refStream = [IO.File]::OpenRead($file.FullName)
+            try {
+                $refReader = [Reflection.Metadata.PEReaderExtensions]::GetMetadataReader([Reflection.PortableExecutable.PEReader]::new($refStream))
+                foreach ($handle in $refReader.AssemblyReferences) {
+                    $name = $refReader.GetString($refReader.GetAssemblyReference($handle).Name)
+                    if ($testAssemblies | Where-Object { $name -ceq $_ -or $name.StartsWith("$_.", [StringComparison]::Ordinal) }) { $problems.Add("$relative references '$name'") }
+                }
+            }
+            finally { $refStream.Dispose() }
         }
     }
 
