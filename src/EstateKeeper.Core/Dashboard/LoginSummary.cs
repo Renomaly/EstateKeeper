@@ -379,8 +379,8 @@ public static class LoginSummaries
         }
     }
 
-    /// <summary>Whether a live plot is taking lottery entries.</summary>
-    private static bool Taking(LivePlot? live) => live is { IsLottery: true, Phase: LottoPhase.Entry };
+    /// <summary>Whether a live plot is taking lottery entries, by its recorded phase alone (for callers without a schedule).</summary>
+    private static bool PhaseTaking(LivePlot live) => live is { IsLottery: true, Phase: LottoPhase.Entry };
 
     /// <summary>
     /// Rows for real changes to watched plots since the last summary: started taking entries, got a lot busier, or
@@ -389,8 +389,11 @@ public static class LoginSummaries
     /// <param name="watched">The watchlist.</param>
     /// <param name="before">Snapshots from the last summary.</param>
     /// <param name="current">For a watched plot: whether its world's data is fresh this session, and its live plot.</param>
-    public static IEnumerable<SummaryRow> Watchlist(IEnumerable<WatchedPlot> watched, IReadOnlyList<WatchSnapshot> before, Func<WatchedPlot, (bool Fresh, LivePlot? Live)> current)
+    /// <param name="taking">Whether a plot is confirmed taking entries now (<see cref="PlotAvailability"/>); an expired phase never counts.</param>
+    public static IEnumerable<SummaryRow> Watchlist(IEnumerable<WatchedPlot> watched, IReadOnlyList<WatchSnapshot> before, Func<WatchedPlot, (bool Fresh, LivePlot? Live)> current, Func<LivePlot, bool>? taking = null)
     {
+        taking ??= PhaseTaking;
+        bool Taking(LivePlot? live) => live is not null && taking(live);
         ArgumentNullException.ThrowIfNull(watched);
         ArgumentNullException.ThrowIfNull(before);
         ArgumentNullException.ThrowIfNull(current);
@@ -439,8 +442,10 @@ public static class LoginSummaries
     /// The snapshots to keep for next time: fresh plots as they are now, the rest as they were (so a world that
     /// didn't load this session still compares against what was last seen).
     /// </summary>
-    public static List<WatchSnapshot> Snapshot(IEnumerable<WatchedPlot> watched, IReadOnlyList<WatchSnapshot> before, Func<WatchedPlot, (bool Fresh, LivePlot? Live)> current)
+    public static List<WatchSnapshot> Snapshot(IEnumerable<WatchedPlot> watched, IReadOnlyList<WatchSnapshot> before, Func<WatchedPlot, (bool Fresh, LivePlot? Live)> current, Func<LivePlot, bool>? taking = null)
     {
+        taking ??= PhaseTaking;
+        bool Taking(LivePlot? live) => live is not null && taking(live);
         ArgumentNullException.ThrowIfNull(watched);
         ArgumentNullException.ThrowIfNull(before);
         ArgumentNullException.ThrowIfNull(current);

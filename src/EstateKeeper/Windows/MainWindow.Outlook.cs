@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
         var key = PlotKey(live);
         var assumption = plugin.Store.AssumptionFor(live.World, live.District, live.Ward, live.Plot, now);
         var mine = plugin.Store.Entries.InCycle(now).Count(e => live.IsAt(e.World, e.District, e.Ward, e.Plot));
-        var signature = string.Create(CultureInfo.InvariantCulture, $"{live.Entries}|{live.LastUpdated.UtcTicks}|{live.Phase}|{mine}|{assumption?.Submitted}|{assumption?.Planned}|{assumption?.Counted}");
+        var signature = string.Create(CultureInfo.InvariantCulture, $"{live.Entries}|{live.LastUpdated.UtcTicks}|{live.Phase}|{live.PhaseUntil?.UtcTicks}|{plugin.Store.Status(live, now).Status}|{mine}|{assumption?.Submitted}|{assumption?.Planned}|{assumption?.Counted}");
         var found = outlookCache.TryGetValue(key, out var cached);
         if (found && ReferenceEquals(cached.Model, model) && cached.Signature == signature && now - cached.At < TimeSpan.FromSeconds(60))
         {
@@ -87,7 +87,12 @@ internal sealed partial class MainWindow
     {
         if (outlook is null)
         {
-            ImGui.TextColored(Theme.Faint, LiveSummary(live, includesYou: false));
+            ImGui.TextColored(Theme.Faint, LiveSummary(live));
+            if (ImGui.IsItemHovered() && live.IsLottery)
+            {
+                Widgets.Tooltip(plugin.Store.Status(live, DateTimeOffset.UtcNow).Explanation);
+            }
+
             return;
         }
 
@@ -113,6 +118,30 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// For a plot with no outlook (not confirmed in this lottery, or first come): its status, why EstateKeeper thinks so,
+    /// and when PaissaDB last saw it. Nothing here is a count or a chance, because none belongs to this lottery.
+    /// </summary>
+    private void DrawAvailabilityOnly(LivePlot live, DateTimeOffset now)
+    {
+        var status = plugin.Store.Status(live, now);
+        ImGui.TextColored(Theme.Text, live.Label);
+        ImGui.TextColored(status.Confirmed ? Theme.Muted : Theme.Caution, status.Label);
+        ImGui.PushTextWrapPos(0);
+        ImGui.TextColored(Theme.Muted, status.Explanation);
+        ImGui.PopTextWrapPos();
+
+        if (status.OpensAt is { } opens)
+        {
+            ImGui.TextColored(Theme.Faint, $"Opens for entries {LongLocal(opens)}.");
+        }
+
+        if (status.ObservedAt is { } seen)
+        {
+            ImGui.TextColored(Theme.Faint, $"PaissaDB last saw it {OddsFormat.Ago(now - seen)}.");
+        }
+    }
+
     // True while the details window shows the entry simulator instead of the plot's card.
     private bool simulating;
 
@@ -133,6 +162,10 @@ internal sealed partial class MainWindow
                 if (live is null)
                 {
                     ImGui.TextColored(Theme.Muted, "This plot isn't listed as open any more, so there are no details to show.");
+                }
+                else if (outlook is null && plugin.Store.PredictionsReady)
+                {
+                    DrawAvailabilityOnly(live, now);
                 }
                 else if (outlook is null)
                 {
