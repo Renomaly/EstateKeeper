@@ -1398,26 +1398,37 @@ internal sealed partial class MainWindow
             return;
         }
 
+        // A child drawn over the bottom of the visible list, not a window of its own: a separate window opened behind
+        // the main window after a drag (DalamudQA recheck on PR 55). The cursor goes back, so the list keeps its place.
         var scale = ImGuiHelpers.GlobalScale;
-        var pos = ImGui.GetWindowPos() + new Vector2(12 * scale, ImGui.GetWindowSize().Y - (12 * scale));
-        ImGui.SetNextWindowPos(pos, ImGuiCond.Always, new Vector2(0, 1));
-        using var colour = ImRaii.PushColor(ImGuiCol.WindowBg, Theme.Surface3);
-        using var flags = ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, 6 * scale);
-        if (ImGui.Begin("##decor-move-undo", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove))
+        var text = $"Moved {item.Name} to {move.To}.";
+        var pad = new Vector2(10, 6) * scale;
+        var size = new Vector2(ImGui.CalcTextSize(text + " Undo").X + ImGui.GetStyle().ItemSpacing.X + (pad.X * 2), ImGui.GetFrameHeight() + (pad.Y * 2));
+        var back = ImGui.GetCursorPos();
+        var top = ImGui.GetScrollY() + ImGui.GetWindowHeight() - size.Y - (12 * scale);
+        ImGui.SetCursorPos(new Vector2(12 * scale, Math.Min(back.Y, top)));
+        using (ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface3))
+        using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 6 * scale))
+        using (ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, pad))
+        using (var toast = ImRaii.Child("##decor-move-undo", size, true, ImGuiWindowFlags.NoScrollbar))
         {
-            ImGui.TextColored(Theme.Text, $"Moved {item.Name} to {move.To}.");
-            ImGui.SameLine();
-            if (Widgets.LinkText("Undo"))
+            if (toast)
             {
-                item.ProjectId = move.FromProject;
-                item.GoalId = move.FromGoal;
-                lastMove = null;
-                plugin.Store.Save();
-                plugin.Planner.Invalidate();
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Theme.Text, text);
+                ImGui.SameLine();
+                if (Widgets.LinkText("Undo"))
+                {
+                    item.ProjectId = move.FromProject;
+                    item.GoalId = move.FromGoal;
+                    lastMove = null;
+                    plugin.Store.Save();
+                    plugin.Planner.Invalidate();
+                }
             }
         }
 
-        ImGui.End();
+        ImGui.SetCursorPos(back);
     }
 
     /// <summary>

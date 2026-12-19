@@ -261,8 +261,6 @@ internal sealed partial class MainWindow
             draggingItem = null;
         }
 
-        DrawMoveUndo();
-
         // Filters: item types, not pieces (Renomaly, 2026-12-16). Requires retrieval is a separate toggle, as it overlaps the others.
         var counts = new[]
         {
@@ -531,6 +529,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Faint, "Owned counts what EstateKeeper has seen in your houses, storerooms, inventory and retainers, or what you typed in.");
+        DrawMoveUndo();
         remove ??= checklistRemove;
         checklistRemove = null;
         if (remove is not null)
