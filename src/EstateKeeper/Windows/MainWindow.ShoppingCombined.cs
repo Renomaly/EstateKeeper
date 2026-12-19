@@ -325,11 +325,11 @@ internal sealed partial class MainWindow
         ImGui.TableSetColumnIndex(4);
         ImGui.SetCursorPosY(rowTop + (4 * scale));
         ImGui.AlignTextToFramePadding();
-        if (view.Split.TryGetValue(itemId, out var parts))
+        if (QualitySplit(itemId, inRun, view) is { } parts)
         {
-            ImGui.TextColored(Theme.Text, $"NQ {parts.Nq:N0}");
+            DrawSplitPart("NQ", parts.Nq, parts.NqShort, skipped ? Theme.Muted : Theme.Text);
             ImGui.SameLine(0, 4 * scale);
-            ImGui.TextColored(HqGold, $"HQ {parts.Hq:N0}");
+            DrawSplitPart("HQ", parts.Hq, parts.HqShort, skipped ? Theme.Muted : HqGold);
         }
         else
         {
@@ -354,6 +354,40 @@ internal sealed partial class MainWindow
         ImGui.AlignTextToFramePadding();
         var costs = skipped ? [] : inRun.Select(l => plugin.Plans.CostToFinish(l.Item)).OfType<long>().ToList();
         RightAligned(costs.Sum() is var c && c > 0 ? c.ToString("N0", CultureInfo.InvariantCulture) : "–", costs.Count == 0 ? Theme.Muted : Theme.Text);
+    }
+
+    /// <summary>
+    /// Gets an item's NQ and HQ pieces when its lines ask for both "NQ only" and "HQ only": what the plan buys of each
+    /// plus what no listing covers yet, or, when the item is left out of the trip, what each quality's lines want.
+    /// Null for an item wanted in one quality.
+    /// </summary>
+    private (int Nq, int Hq, int NqShort, int HqShort)? QualitySplit(uint itemId, List<(SourceItems Source, WishlistItem Item)> lines, ShoppingPlanner.View view)
+    {
+        if (view.Split.TryGetValue(itemId, out var planned))
+        {
+            var gap = view.SplitShort.GetValueOrDefault(itemId);
+            return (planned.Nq + gap.Nq, planned.Hq + gap.Hq, gap.Nq, gap.Hq);
+        }
+
+        var qualities = lines.Select(l => plugin.ShoppingQuality(l.Item)).ToList();
+        if (!qualities.Contains(ItemQuality.NqOnly) || !qualities.Contains(ItemQuality.HqOnly))
+        {
+            return null;
+        }
+
+        var hq = lines.Where(l => plugin.ShoppingQuality(l.Item) == ItemQuality.HqOnly).Sum(l => plugin.Plans.Left(l.Item));
+        var nq = lines.Where(l => plugin.ShoppingQuality(l.Item) == ItemQuality.NqOnly).Sum(l => plugin.Plans.Left(l.Item));
+        return (nq, hq, 0, 0);
+    }
+
+    /// <summary>One side of "NQ 2 · HQ 1"; a side with pieces no listing covers shows in amber, with why on hover.</summary>
+    private static void DrawSplitPart(string label, int pieces, int unlisted, Vector4 colour)
+    {
+        ImGui.TextColored(unlisted > 0 ? Theme.Caution : colour, $"{label} {pieces:N0}");
+        if (unlisted > 0 && ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip($"{unlisted:N0} {label} {(unlisted == 1 ? "piece has" : "pieces have")} no {label} listings yet, so this trip can't buy {(unlisted == 1 ? "it" : "them")}.");
+        }
     }
 
     /// <summary>Under an opened row: who needs it and how many, the region's prices, and the trip choice.</summary>
@@ -382,9 +416,14 @@ internal sealed partial class MainWindow
             DetailLine("What you own counts once: NQ only and HQ only lines first, then the others in rail order.", null, Theme.Muted, column);
         }
 
-        if (view.Split.TryGetValue(itemId, out var parts))
+        if (QualitySplit(itemId, lines, view) is { } parts)
         {
-            DetailLine("Bought as", $"NQ {parts.Nq:N0} · HQ {parts.Hq:N0}", Theme.Text, column);
+            DetailLine("Wanted as", $"NQ {parts.Nq:N0} · HQ {parts.Hq:N0}", Theme.Text, column);
+            if (parts.NqShort + parts.HqShort > 0)
+            {
+                var gaps = string.Join(" and ", new[] { (parts.NqShort, "NQ"), (parts.HqShort, "HQ") }.Where(g => g.Item1 > 0).Select(g => $"{g.Item1:N0} {g.Item2}"));
+                DetailLine($"No listings yet for {gaps}, so this trip can't buy {(parts.NqShort + parts.HqShort == 1 ? "it" : "them")}.", null, Theme.Caution, column);
+            }
         }
 
         ImGui.Dummy(new Vector2(column, 0));
@@ -424,9 +463,17 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (lines.FirstOrDefault(l => l.Source.Source.FromDecorate) is { Source: var decor } && Widgets.LinkText("Edit quantities in Decorate ›"))
+        // Decorate quantities are edited in Decorate; a list's in the list itself (DalamudQA on PR 39).
+        if (lines.Select(l => l.Source).FirstOrDefault(l => l.Source.FromDecorate) is { } decor)
         {
-            OpenFurnishings(decor.Project?.Id);
+            if (Widgets.LinkText("Edit quantities in Decorate ›"))
+            {
+                OpenFurnishings(decor.Project?.Id);
+            }
+        }
+        else if (lines.Select(l => l.Source).FirstOrDefault() is { } list && Widgets.LinkText($"Edit how many in {list.Name} ›"))
+        {
+            SelectShoppingAlone(list.Source);
         }
 
         ImGui.Dummy(new Vector2(column, 0));
