@@ -79,7 +79,7 @@ internal sealed class ShoppingBetaWindow : Window
         Widgets.Pill("BETA", Theme.Caution);
         if (!FromSwitch)
         {
-            ImGui.TextColored(Theme.Text, "Decorate's Shopping Planner can now do the shopping for you. It's off until you turn it on.");
+            ImGui.TextColored(Theme.Text, "Shopping's plan can now do the shopping for you. It's off until you turn it on.");
             ImGuiHelpers.ScaledDummy(2f);
         }
 
