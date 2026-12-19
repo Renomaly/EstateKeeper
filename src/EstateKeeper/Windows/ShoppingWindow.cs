@@ -391,7 +391,7 @@ internal sealed class ShoppingWindow : Window
 
         // One item as a card: name over a quiet line, a Universalis link on the right for items the market board sells;
         // the current one is outlined.
-        void Card(string title, string under, uint itemId, string linkId, bool isCurrent)
+        void Card(string title, string under, uint itemId, string linkId, bool isCurrent, bool onMarket = true)
         {
             var at = ImGui.GetCursorScreenPos();
             var wide = ImGui.GetContentRegionAvail().X;
@@ -409,7 +409,8 @@ internal sealed class ShoppingWindow : Window
             draw.AddText(at + pad + new Vector2(0, line + (2 * scale)), ImGui.GetColorU32(Theme.Muted), under);
             // The Universalis link opens the item's market board page, so an item only merchants sell gets none
             // (DalamudQA check of the merchant run, 2026-12-18: it read like a price source on merchant lines).
-            if (plugin.Furniture.IsMarketable(itemId))
+            // Nor does a line bought at a merchant or exchange (PR 36 QA: the Red Maggots exchange line had one).
+            if (onMarket && plugin.Furniture.IsMarketable(itemId))
             {
                 var link = ImGui.CalcTextSize("Universalis");
                 ImGui.SetCursorScreenPos(new Vector2(at.X + wide - pad.X - link.X, at.Y + ((high - link.Y) / 2)));
@@ -426,17 +427,18 @@ internal sealed class ShoppingWindow : Window
             Widgets.Eyebrow($"This stop · {item.Where}");
             var cheapest = run.CheapestSeen is { } seen ? $" · cheapest listing {seen:N0}" : string.Empty;
             var progress = item.Wanted > 1 ? $" · buying {Math.Min(item.Bought + 1, item.Wanted)} of {item.Wanted}" : string.Empty;
-            Card($"{item.Name} ×{item.Wanted}", (item.Cap is { } cap ? $"pays up to {cap:N0} each" : string.Empty) + progress + cheapest, item.ItemId, "now", true);
+            Card($"{item.Name} ×{item.Wanted}", (item.Cap is { } cap ? $"pays up to {cap:N0} each" : string.Empty) + progress + cheapest, item.ItemId, "now", true, !run.AtMerchant);
         }
 
         // Up next.
         var upcoming = run.Upcoming;
+        var marketIds = run.MarketItemIds;
         if (upcoming.Count > 0)
         {
             Widgets.Eyebrow("Up next");
             foreach (var next in upcoming.Take(12))
             {
-                Card($"{next.Name} ×{next.Quantity}", $"{next.Where} · pays up to {next.Cap:N0}", next.ItemId, $"next-{next.ItemId}-{next.Where}", false);
+                Card($"{next.Name} ×{next.Quantity}", $"{next.Where} · pays up to {next.Cap:N0}", next.ItemId, $"next-{next.ItemId}-{next.Where}", false, marketIds.Contains(next.ItemId));
             }
 
             if (upcoming.Count > 12)
@@ -647,7 +649,9 @@ internal sealed class ShoppingWindow : Window
                     ? ($"{record.LimitLeft:N0}", Theme.Text, "budget remaining", saving is { } kept ? $"saved {kept:N0}" : string.Empty)
                     : saving is { } saved
                         ? ($"{saved:N0}", Theme.Entry, "saved against", "home world")
-                        : ("-", Theme.Muted, "Not enough", "price data"),
+                        : record.Spent == 0 && currencySpent.Count > 0
+                            ? ("0", Theme.Muted, "gil spent", "exchange only") // PR 36 QA: "not enough price data" read oddly here.
+                            : ("-", Theme.Muted, "Not enough", "price data"),
             };
             if (collectOnly)
             {
@@ -931,8 +935,9 @@ internal sealed class ShoppingWindow : Window
             using var table = ImRaii.Table("##report-bought", 3, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
             if (table)
             {
-                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.6f);
-                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+                // Even columns: "Scrip exchange, Limsa Lominsa Lower Decks" wrapped over five lines at 0.8 (PR 36 QA).
+                ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthStretch, 1.2f);
                 ImGui.TableSetupColumn("Spent", ImGuiTableColumnFlags.WidthFixed, SpentWidth(boughtLines.Select(l => l.Currency)));
                 foreach (var bought in boughtLines)
                 {
