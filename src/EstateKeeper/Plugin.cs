@@ -456,6 +456,12 @@ public sealed class Plugin : IDisposable
         mainWindow.BringToFront();
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the Shopping tab prepared the review just now. When another tab is showing, the
+    /// review prepares itself, so it never shows a plan from before an edit made elsewhere (restructure phase 5).
+    /// </summary>
+    internal bool ShoppingTabPrepared => mainWindow.ShoppingTabPrepared;
+
     /// <summary>Gets a value indicating whether the main window is open.</summary>
     internal bool MainWindowOpen => mainWindow.IsOpen;
 
@@ -492,6 +498,28 @@ public sealed class Plugin : IDisposable
     internal void OpenShoppingPlanner(Guid? projectId)
     {
         mainWindow.OpenShoppingPlanner(projectId);
+        ShowMainWindow();
+    }
+
+    /// <summary>
+    /// Opens the main window on a past run's plan, its sources ticked as they were (restructure phase 5). Returns the
+    /// source it opened on, or null when every source of the run was deleted.
+    /// </summary>
+    internal Core.Decorating.ShoppingSource? ReopenRun(Core.Decorating.ShoppingRunRecord record)
+    {
+        var open = mainWindow.ReopenRun(record);
+        if (open is not null)
+        {
+            ShowMainWindow();
+        }
+
+        return open;
+    }
+
+    /// <summary>Opens the main window on the Shopping tab's plan for the review's own selection, else the one open.</summary>
+    internal void OpenReviewedPlan(Guid? projectId, bool pinned)
+    {
+        mainWindow.OpenReviewedPlan(projectId, pinned);
         ShowMainWindow();
     }
 

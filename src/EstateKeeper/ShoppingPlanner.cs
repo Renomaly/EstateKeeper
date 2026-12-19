@@ -419,7 +419,8 @@ internal sealed class ShoppingPlanner
     /// run may spend what the first one left of its limit.
     /// </summary>
     /// <param name="record">The interrupted run.</param>
-    public void Continue(ShoppingRunRecord record)
+    /// <param name="open">The source it reopened on: its first list, or the next one when that was deleted.</param>
+    public void Continue(ShoppingRunRecord record, Guid? open)
     {
         // Both lead only to an automatic run, which stable builds don't have.
         if (Features.Shopping.Refuse(AutomatedAction.ContinueRun) is { } testingOnly)
@@ -428,7 +429,7 @@ internal sealed class ShoppingPlanner
             return;
         }
 
-        Retry(record.ProjectId, record.Unresolved().Select(m => m.ItemId));
+        Retry(open, record.Unresolved().Select(m => m.ItemId));
         acceptedLimit = -1;
         acceptedPrices.Clear();
         Continuing = new Continuation(
@@ -440,7 +441,7 @@ internal sealed class ShoppingPlanner
             record.SpentInAll,
             record.Limit)
         {
-            Key = retry?.Key ?? SelectionOf(record.ProjectId),
+            Key = retry?.Key ?? SelectionOf(open),
         };
     }
 

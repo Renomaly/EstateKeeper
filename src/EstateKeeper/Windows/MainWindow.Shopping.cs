@@ -38,6 +38,9 @@ internal sealed partial class MainWindow
     private int shoppingFilter;
     private bool shoppingCheaper;
     private Guid? shoppingOpenRow;
+
+    // A row to scroll to once, when another tab opened Shopping on it.
+    private Guid? shoppingScrollTo;
     private string newListName = string.Empty;
     private string renameListName = string.Empty;
     private string pastedList = string.Empty;
@@ -479,6 +482,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var items = DecorProjects.ItemsOf(data.Wishlist, list.Id, data.DecorProjects).ToList();
         previewFromShoppingTab = true;
+        shoppingPreparedFrame = ImGui.GetFrameCount();
         var (view, name) = PrepareShoppingPreview(list, items, FurnishingInventory.Totals(data.Furnishings));
         var runs = ShoppingHistory.For(data.ShoppingHistory, list.Id);
         plugin.Planner.Viewed(view, name);
@@ -1094,6 +1098,13 @@ internal sealed partial class MainWindow
         if (ImGui.Selectable($"##list-row-{item.Id}", shoppingOpenRow == item.Id, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowItemOverlap, new Vector2(0, ImGui.GetFrameHeight())))
         {
             shoppingOpenRow = shoppingOpenRow == item.Id ? null : item.Id;
+        }
+
+        // Arriving from Decorate's "Compare prices in Shopping": bring the item's row into view once.
+        if (shoppingScrollTo == item.Id)
+        {
+            ImGui.SetScrollHereY(0.3f);
+            shoppingScrollTo = null;
         }
 
         ImGui.SameLine(0, 0);

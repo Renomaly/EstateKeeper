@@ -89,4 +89,26 @@ public class ShoppingSourceTests
         Assert.Null(ShoppingSources.Restore(Guid.NewGuid(), false, Projects()));
         Assert.Null(ShoppingSources.Restore(Guid.Empty, false, Projects()));
     }
+
+    [Fact]
+    public void A_past_run_reopens_on_its_sources_that_are_left()
+    {
+        var gone = Guid.NewGuid();
+        var record = new ShoppingRunRecord
+        {
+            ProjectId = gone,
+            Projects = [new RunRecordProject { ProjectId = gone }, new RunRecordProject { ProjectId = Mats.Id }, new RunRecordProject { ProjectId = null }, new RunRecordProject { ProjectId = Room.Id }],
+        };
+
+        // Its first list was deleted: it opens on the next and ticks the rest, in the run's order.
+        var reopen = ShoppingSources.Reopen(record, Projects());
+        Assert.NotNull(reopen);
+        Assert.Equal(ShoppingSource.Of(Mats), reopen.Value.Open);
+        Assert.Equal([ShoppingSource.Unsorted, ShoppingSource.Of(Room)], reopen.Value.Extras);
+
+        // A run of one list opens it alone; a run whose every list is gone has nothing to open.
+        Assert.Empty(ShoppingSources.Reopen(new ShoppingRunRecord { ProjectId = Garden.Id }, Projects())!.Value.Extras);
+        Assert.Null(ShoppingSources.Reopen(new ShoppingRunRecord { ProjectId = gone }, Projects()));
+        Assert.Equal(ShoppingSource.Unsorted, ShoppingSources.Reopen(new ShoppingRunRecord(), Projects())!.Value.Open);
+    }
 }
