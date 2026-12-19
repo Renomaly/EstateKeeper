@@ -104,26 +104,35 @@ public class PlotToolbarTests
         var plots = new[] { open, won, relisted, upcoming };
         var filter = new PlotFilter();
 
-        Assert.Equal([open, relisted], plots.Where(p => filter.MatchesBrowse(p, clock, entry)));
+        // Unconfirmed plots show in the cycle they'd belong to by default, so nobody misses a plot taking entries
+        // (Renomaly, 2026-12-19). That isn't a filter.
+        Assert.False(filter.HasFilters);
+        Assert.Equal([open, won, relisted], plots.Where(p => filter.MatchesBrowse(p, clock, entry)));
         filter.Cycle = PlotCycle.Next;
         Assert.Equal([upcoming], plots.Where(p => filter.MatchesBrowse(p, clock, entry)));
         filter.Cycle = PlotCycle.All;
         Assert.Equal(4, plots.Count(p => filter.MatchesBrowse(p, clock, entry)));
 
-        // The optional filter brings plots awaiting confirmation into the cycle they'd belong to.
+        // Hiding them is the optional filter, with a chip; All still lists them.
+        filter.HideUnconfirmed = true;
+        Assert.Equal(4, plots.Count(p => filter.MatchesBrowse(p, clock, entry)));
         filter.Cycle = PlotCycle.This;
-        filter.IncludeUnconfirmed = true;
         Assert.True(filter.HasFilters);
         Assert.Equal(1, filter.ExtraFilterCount);
-        Assert.Equal([open, won, relisted], plots.Where(p => filter.MatchesBrowse(p, clock, entry)));
+        Assert.Equal([open, relisted], plots.Where(p => filter.MatchesBrowse(p, clock, entry)));
         Assert.Contains(PlotFilterText.Chips(filter, null), c => c.Kind == FilterChipKind.Unconfirmed);
         PlotFilterText.Remove(filter, FilterChipKind.Unconfirmed);
-        Assert.False(filter.IncludeUnconfirmed);
+        Assert.False(filter.HideUnconfirmed);
+        Assert.Contains(won, plots.Where(p => filter.MatchesBrowse(p, clock, entry)));
 
         // Results period: the plot scanned while entries were open is in the draw; the rest wait for the next one.
         Assert.Equal([open], plots.Where(p => filter.MatchesBrowse(p, clock, results)));
         filter.Cycle = PlotCycle.Next;
-        Assert.Equal([upcoming], plots.Where(p => filter.MatchesBrowse(p, clock, results)));
+        Assert.Contains(upcoming, plots.Where(p => filter.MatchesBrowse(p, clock, results)));
+        Assert.Contains(won, plots.Where(p => filter.MatchesBrowse(p, clock, results)));
+        filter.HideUnconfirmed = true;
+        Assert.DoesNotContain(won, plots.Where(p => filter.MatchesBrowse(p, clock, results)));
+        filter.HideUnconfirmed = false;
 
         filter.Cycle = PlotCycle.This;
         filter.Sizes = [PlotSize.Large];
