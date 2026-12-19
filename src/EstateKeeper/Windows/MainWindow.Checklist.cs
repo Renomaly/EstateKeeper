@@ -630,7 +630,19 @@ internal sealed partial class MainWindow
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (10 * scale));
             // "Partly owned 1 to retrieve" when it fits; else the retrieve note alone, with the status on hover (DalamudQA on PR 43).
             var retrieveText = $"{a.ToRetrieve} to retrieve";
-            var both = a.ToRetrieve > 0 && ImGui.CalcTextSize($"{status} {retrieveText}").X + (6 * scale) <= ImGui.GetContentRegionAvail().X;
+            // The "N% cheaper" pill gets its room first: the status gives way to it, then the pill shortens to "N% off"
+            // (Renomaly, 2026-12-19: the pill was cut off after "Partly owned · 1 to retrieve").
+            var room = ImGui.GetContentRegionAvail().X;
+            var pillShort = false;
+            var pill = CheaperTagWidth(item, false);
+            var afterRetrieve = a.ToRetrieve > 0 ? ImGui.CalcTextSize(retrieveText).X : ImGui.CalcTextSize(status).X;
+            if (pill > 0 && afterRetrieve + pill > room)
+            {
+                pillShort = true;
+                pill = CheaperTagWidth(item, true);
+            }
+
+            var both = a.ToRetrieve > 0 && ImGui.CalcTextSize($"{status} {retrieveText}").X + (6 * scale) + pill <= room;
             if (a.ToRetrieve == 0 || both)
             {
                 ImGui.TextColored(statusColour, status);
@@ -659,7 +671,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            DrawCheaperTag(item);
+            DrawCheaperTag(item, pillShort);
         }
 
         foreach (var column in extra)
