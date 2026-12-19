@@ -715,12 +715,14 @@ internal static class Widgets
     /// A whole-number box that shows thousands separators (100,000) when it isn't being typed in (Renomaly,
     /// 2026-12-14). Returns true when the value changed.
     /// </summary>
-    public static bool NumberBox(string id, ref int value, int min, int max)
+    /// <param name="hint">Grey text shown instead of 0, such as "Off", or null to show 0.</param>
+    public static bool NumberBox(string id, ref int value, int min, int max, string? hint = null)
     {
         var editing = numberBoxId == id;
-        var text = editing ? numberBoxText : value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+        var text = editing ? numberBoxText : hint is not null && value == 0 ? string.Empty : value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         var changed = false;
-        if (ImGui.InputText(id, ref text, 16, ImGuiInputTextFlags.CharsDecimal | ImGuiInputTextFlags.AutoSelectAll))
+        const ImGuiInputTextFlags flags = ImGuiInputTextFlags.CharsDecimal | ImGuiInputTextFlags.AutoSelectAll;
+        if (hint is not null ? ImGui.InputTextWithHint(id, hint, ref text, 16, flags) : ImGui.InputText(id, ref text, 16, flags))
         {
             var digits = new string(text.Where(char.IsDigit).ToArray());
             var parsed = digits.Length == 0 ? 0 : long.TryParse(digits, out var number) ? number : max;
