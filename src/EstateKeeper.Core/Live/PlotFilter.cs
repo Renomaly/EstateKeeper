@@ -99,19 +99,21 @@ public sealed class PlotFilter
     }
 
     /// <summary>
-    /// Gets or sets a value indicating whether This cycle and Next cycle also list plots awaiting confirmation (last
-    /// seen in an earlier lottery, so they may have been won). They always show under All.
+    /// Gets or sets a value indicating whether This cycle and Next cycle leave out unconfirmed plots (last seen in an
+    /// earlier lottery, so they may have been won). They show by default, because hiding them could make players miss a
+    /// plot that is taking entries (Renomaly, 2026-12-19), and always show under All. Replaces PR 44's opt-in
+    /// IncludeUnconfirmed, whose saved value is ignored.
     /// </summary>
-    public bool IncludeUnconfirmed { get; set; }
+    public bool HideUnconfirmed { get; set; }
 
     /// <summary>Gets or sets how the browser orders plots.</summary>
     public PlotSort Sort { get; set; }
 
     /// <summary>Gets a value indicating whether anything narrows the list (the sort order doesn't count).</summary>
-    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || Buyer != BuyerFilter.Any || Cycle != PlotCycle.This || IncludeUnconfirmed;
+    public bool HasFilters => Districts.Count > 0 || Sizes.Count > 0 || MaxPrice > 0 || Buyer != BuyerFilter.Any || Cycle != PlotCycle.This || HideUnconfirmed;
 
     /// <summary>Gets how many of the options behind the Filters button are in use.</summary>
-    public int ExtraFilterCount => (MaxPrice > 0 ? 1 : 0) + (IncludeUnconfirmed ? 1 : 0);
+    public int ExtraFilterCount => (MaxPrice > 0 ? 1 : 0) + (HideUnconfirmed ? 1 : 0);
 
     /// <summary>Gets a copy that can be changed without touching this one.</summary>
     public PlotFilter Clone() => new()
@@ -122,7 +124,7 @@ public sealed class PlotFilter
         Buyer = Buyer,
         EnterableOnly = EnterableOnly,
         NextCycleOnly = NextCycleOnly,
-        IncludeUnconfirmed = IncludeUnconfirmed,
+        HideUnconfirmed = HideUnconfirmed,
         Sort = Sort,
     };
 
@@ -136,7 +138,7 @@ public sealed class PlotFilter
         Buyer = other.Buyer;
         EnterableOnly = other.EnterableOnly;
         NextCycleOnly = other.NextCycleOnly;
-        IncludeUnconfirmed = other.IncludeUnconfirmed;
+        HideUnconfirmed = other.HideUnconfirmed;
         Sort = other.Sort;
     }
 
@@ -149,7 +151,7 @@ public sealed class PlotFilter
         Buyer = BuyerFilter.Any;
         EnterableOnly = true;
         NextCycleOnly = false;
-        IncludeUnconfirmed = false;
+        HideUnconfirmed = false;
     }
 
     /// <summary>Says whether another filter shows the same plots in the same order (list order doesn't matter).</summary>
@@ -162,7 +164,7 @@ public sealed class PlotFilter
             && Buyer == other.Buyer
             && EnterableOnly == other.EnterableOnly
             && NextCycleOnly == other.NextCycleOnly
-            && IncludeUnconfirmed == other.IncludeUnconfirmed
+            && HideUnconfirmed == other.HideUnconfirmed
             && Sort == other.Sort;
     }
 
@@ -184,8 +186,8 @@ public sealed class PlotFilter
     /// <summary>
     /// Gets a value indicating whether a plot shows in the Plots tab's Browse list. The cycle chips follow
     /// <see cref="PlotAvailability"/>: This cycle holds confirmed and expected plots for the current lottery (in the
-    /// results period, the draw), Next cycle the plots that join the next one, and plots awaiting confirmation show only
-    /// under All unless <see cref="IncludeUnconfirmed"/> is on. Goals and recommendations keep using <see cref="Matches"/>.
+    /// results period, the draw), Next cycle the plots that join the next one. Unconfirmed plots show in This cycle (Next
+    /// cycle in the results period) unless <see cref="HideUnconfirmed"/> is on. Goals and recommendations keep using <see cref="Matches"/>.
     /// </summary>
     public bool MatchesBrowse(LivePlot plot, Lottery.LotteryClock clock, DateTimeOffset now) =>
         MatchesBrowse(plot, PlotAvailability.Resolve(plot, clock, now));
@@ -195,7 +197,7 @@ public sealed class PlotFilter
     {
         ArgumentNullException.ThrowIfNull(plot);
         ArgumentNullException.ThrowIfNull(status);
-        return MatchesIgnoringCycle(plot) && (Cycle == PlotCycle.All || status.Cycle(IncludeUnconfirmed) == Cycle);
+        return MatchesIgnoringCycle(plot) && (Cycle == PlotCycle.All || status.Cycle(includeUnconfirmed: !HideUnconfirmed) == Cycle);
     }
 
     private bool MatchesIgnoringCycle(LivePlot plot)
