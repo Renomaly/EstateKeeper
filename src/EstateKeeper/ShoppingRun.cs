@@ -1220,6 +1220,7 @@ internal sealed partial class ShoppingRun
         menusPicked.Clear();
         menuPickedAt = 0;
         housingShardSent = false;
+        cityHop = null;
         loggedAetheryte = false;
 
         // An exchange the balance can't pay for even one piece at is skipped before travelling there, so the run
@@ -1291,6 +1292,11 @@ internal sealed partial class ShoppingRun
                 if (PaissaMapping.DistrictWithId((int)territory) is not null && game.CanChangeWorld)
                 {
                     Go(Step.HousingShard, $"Taking the aethernet to {stop.Vendor.Vendor.Name}");
+                }
+                else if (CityShardHop(stop.Vendor.Vendor) is { } hop)
+                {
+                    cityHop = hop;
+                    Go(Step.Shard, $"Taking the aethernet to {stop.Vendor.Vendor.Name}");
                 }
                 else
                 {
@@ -1374,10 +1380,44 @@ internal sealed partial class ShoppingRun
         return shards.MinBy(s => s.Position is { } p ? Vector2.DistanceSquared(p, at) : float.MaxValue)!.RowId;
     }
 
+    // The shard of a hop inside the zone you're already in, or null.
+    private uint? cityHop;
+
+    /// <summary>
+    /// Gets the shard to hop to when the merchant is across the zone you're standing in and you're next to an aetheryte
+    /// or shard: Lifestream's aethernet is quicker than the walk (Renomaly's scrip exchange run from the Lower Decks
+    /// aetheryte walked to the exchange, 2026-12-19). Null when walking is as good, or Lifestream can't hop from here.
+    /// </summary>
+    internal uint? CityShardHop(ItemSources.Vendor vendor)
+    {
+        if (!game.CanChangeWorld || game.Position is not { } me || vendor.Territory != game.Territory
+            || NearestShard(vendor) is not { } shard
+            || shardsIn.GetValueOrDefault(vendor.Territory)?.FirstOrDefault(a => a.RowId == shard)?.Position is not { } shardAt)
+        {
+            return null;
+        }
+
+        // Lifestream only takes the aethernet from beside an aetheryte or shard.
+        if (!game.TargetableObjects().Any(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && Vector3.Distance(o.Position, me) <= 12f))
+        {
+            return null;
+        }
+
+        var at = new Vector2(vendor.X, vendor.Z);
+        var walk = Vector2.Distance(new Vector2(me.X, me.Z), at);
+        return Vector2.Distance(shardAt, at) + 40f < walk ? shard : null;
+    }
+
     private void TakeShard(ShoppingStop<Merchant> stop)
     {
         if (Refused(AutomatedAction.Travel))
         {
+            return;
+        }
+
+        if (cityHop is { } hop)
+        {
+            HopInCity(stop, hop);
             return;
         }
 
@@ -1406,6 +1446,38 @@ internal sealed partial class ShoppingRun
             if (!game.AethernetTeleport(shard))
             {
                 Stop($"Lifestream couldn't take the aethernet to {stop.Vendor.Vendor.Place}. It needs you next to an aetheryte.");
+            }
+        }
+    }
+
+    // Hops to a shard in the zone you're in, then walks; if the hop doesn't happen, the run walks instead.
+    private void HopInCity(ShoppingStop<Merchant> stop, uint hop)
+    {
+        if (Busy)
+        {
+            return;
+        }
+
+        var shardAt = shardsIn.GetValueOrDefault(stop.Vendor.Vendor.Territory)?.FirstOrDefault(a => a.RowId == hop)?.Position;
+        var arrived = walkStarted && shardAt is { } p && game.Position is { } me && Vector2.Distance(new Vector2(me.X, me.Z), p) <= 25f;
+        if (arrived || (walkStarted && Elapsed > 20_000))
+        {
+            Plugin.Log.Information($"{Tag} aethernet in town: {(arrived ? "arrived" : "no hop, walking")}");
+            cityHop = null;
+            walkStarted = false;
+            Go(Step.Walk, $"Walking to {stop.Vendor.Vendor.Name}");
+            return;
+        }
+
+        if (!walkStarted)
+        {
+            walkStarted = true;
+            Plugin.Log.Information($"{Tag} aethernet shard {hop} in town");
+            if (!game.AethernetTeleport(hop))
+            {
+                cityHop = null;
+                walkStarted = false;
+                Go(Step.Walk, $"Walking to {stop.Vendor.Vendor.Name}");
             }
         }
     }
