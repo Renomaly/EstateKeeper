@@ -598,7 +598,13 @@ internal sealed partial class MainWindow
         var allLists = new List<(DecorProject? Project, List<WishlistItem> Items)> { (project, items) };
         allLists.AddRange(others);
         plugin.Prices.Live.Want(others.SelectMany(o => o.Items).Select(i => i.ItemId));
+#if DEV_BUILD || QA_BUILD
+        var planStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         var view = plugin.Planner.Get(project, items, owned, others);
+#if DEV_BUILD || QA_BUILD
+        PerfNote("shopping plan (planner)", planStarted);
+#endif
         var plan = view.Run;
         // Decorate projects with Shopping lists (restructure phase 3) are "sources"; otherwise as before.
         var mixed = allLists.Any(l => l.Project?.IsShoppingList == true) && allLists.Any(l => l.Project?.IsShoppingList != true);
@@ -625,7 +631,9 @@ internal sealed partial class MainWindow
         var collectFirst = plugin.Configuration.ShoppingCollectFromRetainers && collect.Count > 0;
         var canStart = !view.Planning && (plan.Merchants.Stops.Count > 0 || plan.Exchanges.Stops.Count > 0 || plan.Market.Count > 0 || collectFirst);
         // Only the selection the review is pinned to fills it, so another list drawn meanwhile can't swap its run.
-        var preview = items.Count == 0
+        // Empty only when every source of the selection is: an empty open list ticked with others still has a run
+        // (open live checks recheck: Review showed "No shopping run yet").
+        var preview = allLists.All(l => l.Items.Count == 0)
             ? null
             : new ShoppingWindow.Preview(plan, runName, view, canStart, () =>
             {
@@ -696,6 +704,18 @@ internal sealed partial class MainWindow
         return (view, name);
     }
 
+#if DEV_BUILD || QA_BUILD
+    // Dev and QA builds only: logs a part of a frame that took 20 ms or more, to trace first-open hitches.
+    private static void PerfNote(string what, long started)
+    {
+        var ms = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        if (ms >= 20)
+        {
+            Plugin.Log.Information($"[perf] {what} took {ms:F0} ms");
+        }
+    }
+
+#endif
     /// <summary>The sources ticked with a project or list in Shopping, with their items: the rest of its selection.</summary>
     private List<(DecorProject? Project, List<WishlistItem> Items)> OthersOf(DecorProject? project)
     {
