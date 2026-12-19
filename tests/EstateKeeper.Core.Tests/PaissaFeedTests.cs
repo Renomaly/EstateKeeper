@@ -93,6 +93,38 @@ public class PaissaFeedTests
     }
 
     [Fact]
+    public void APlacardCountMarksAStaleUnavailablePlotAsTakingEntries()
+    {
+        // PaissaDB still has the phase from the last scan ("unavailable" until the previous cycle ended).
+        var worlds = Loaded();
+        var stale = worlds[0].Plots[0];
+        stale.Phase = LottoPhase.Unavailable;
+        stale.Entries = null;
+        stale.PhaseUntil = Now.AddDays(-2);
+        var closes = Now.AddDays(3);
+        var placard = new PlacardInfo(ResidentialDistrict.LavenderBeds, 9, 33, PlotSize.Large, 47500000, true, true) { Participants = 7 };
+
+        var plot = PaissaFeed.ApplyPlacard(worlds, "Adamantoise", placard, Now, closes)!;
+
+        Assert.Equal(7, plot.Entries);
+        Assert.Equal(LottoPhase.Entry, plot.Phase);
+        Assert.Equal(closes, plot.PhaseUntil);
+    }
+
+    [Fact]
+    public void APlacardCountKeepsAnEntryPlotsOwnPhaseEnd()
+    {
+        var worlds = Loaded();
+        var until = worlds[0].Plots[0].PhaseUntil;
+        var placard = new PlacardInfo(ResidentialDistrict.LavenderBeds, 9, 33, PlotSize.Large, 47500000, true, true) { Participants = 15 };
+
+        var plot = PaissaFeed.ApplyPlacard(worlds, "Adamantoise", placard, Now, Now.AddDays(9))!;
+
+        Assert.Equal(LottoPhase.Entry, plot.Phase);
+        Assert.Equal(until, plot.PhaseUntil);
+    }
+
+    [Fact]
     public void APlacardWithoutACountOrElsewhereChangesNothing()
     {
         var worlds = Loaded();
