@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
@@ -167,7 +168,16 @@ internal sealed partial class MainWindow
                 draw.AddText(min + pad, ImGui.GetColorU32(tile.Colour), tile.Figure);
             }
 
-            draw.AddText(min + pad + new Vector2(0, figureHeight + (1 * scale)), ImGui.GetColorU32(Theme.Muted), tile.Under);
+            // A narrow tile drops "this run," then shortens with "…" rather than cutting a word (DalamudQA on PR 46);
+            // the hover keeps the whole story.
+            var under = tile.Under;
+            var room = width - (pad.X * 2);
+            if (ImGui.CalcTextSize(under).X > room)
+            {
+                under = FitText(under.Replace("this run, ", string.Empty, StringComparison.Ordinal), room);
+            }
+
+            draw.AddText(min + pad + new Vector2(0, figureHeight + (1 * scale)), ImGui.GetColorU32(Theme.Muted), under);
             draw.PopClipRect();
             if (ImGui.IsItemHovered())
             {
@@ -249,7 +259,12 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine(0, 6 * scale);
-        ImGui.TextColored(Theme.Faint, "ⓘ");
+        // The game font has no ⓘ, so it drew as a stray glyph (DalamudQA on PR 46): the icon font's info circle instead.
+        using (ImRaii.PushFont(UiBuilder.IconFont))
+        {
+            ImGui.TextColored(Theme.Faint, FontAwesomeIcon.InfoCircle.ToIconString());
+        }
+
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip("The project estimate (also on its card and in Furnishings) prices every missing piece at the cheapest price EstateKeeper knows for it. "
@@ -420,11 +435,14 @@ internal sealed partial class MainWindow
 
                 // A retry plans only what the last run missed, so the rest isn't unresolved: it's out of this retry on
                 // purpose (DalamudQA on PR 31: "Unresolved 2" with one item being retried).
-                var notRetried = Math.Min(view.NotRetried, notPlaced);
+                // Items outside the retry aren't priced either, so they can sit in Unresolved too (DalamudQA on PR 46).
+                var notRetried = Math.Min(view.NotRetried, notPlaced + unresolved);
                 if (notRetried > 0)
                 {
                     Row("Not in this retry", notRetried, "items the last run didn't miss", Theme.Muted);
-                    notPlaced -= notRetried;
+                    var fromPlaced = Math.Min(notRetried, notPlaced);
+                    notPlaced -= fromPlaced;
+                    unresolved -= notRetried - fromPlaced;
                 }
 
                 // One Unresolved row: items with no usable price or source, plus pieces this route couldn't place.

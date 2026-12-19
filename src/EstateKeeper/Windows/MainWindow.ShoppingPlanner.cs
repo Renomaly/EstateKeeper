@@ -1026,7 +1026,14 @@ internal sealed partial class MainWindow
             ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
             var currencies = string.Concat(plan.CurrencyCosts.Select(c => $" · {c.Value:N0} {c.Key}"));
-            ImGui.TextColored(Theme.Muted, $"{stopCount} stop{(stopCount == 1 ? string.Empty : "s")} · {Pieces(view.Pieces)} · {plan.Total:N0} gil{currencies}");
+            // Shortened with "…" in a narrow window, the whole line on hover (DalamudQA on PR 46).
+            var stopsLine = $"{stopCount} stop{(stopCount == 1 ? string.Empty : "s")} · {Pieces(view.Pieces)} · {plan.Total:N0} gil{currencies}";
+            var stopsShown = FitText(stopsLine, ImGui.GetContentRegionAvail().X);
+            ImGui.TextColored(Theme.Muted, stopsShown);
+            if (stopsShown != stopsLine && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(stopsLine);
+            }
             ImGuiHelpers.ScaledDummy(2f);
         }
 
