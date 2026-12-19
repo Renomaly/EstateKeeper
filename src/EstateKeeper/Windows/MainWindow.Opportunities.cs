@@ -109,7 +109,15 @@ internal sealed partial class MainWindow
                 .ToList();
         }
 
+#if DEV_BUILD || QA_BUILD
+        // With the tab total ([perf] tab 2), splits a first-open hitch on Plots: the list, the toolbar, then the results.
+        var perfStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         Build();
+#if DEV_BUILD || QA_BUILD
+        PerfNote("plots list", perfStarted);
+        perfStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
 
         // The toolbar stays put; only the results below it scroll.
         if (DrawPlotsToolbar(filter, search, shown.Count, data, now))
@@ -117,6 +125,9 @@ internal sealed partial class MainWindow
             plugin.Store.Save();
             Build();
         }
+#if DEV_BUILD || QA_BUILD
+        PerfNote("plots toolbar", perfStarted);
+#endif
 
         ImGuiHelpers.ScaledDummy(2f);
         using var results = ImRaii.Child("##plots-results", new Vector2(-1, -1), false);
