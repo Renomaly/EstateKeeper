@@ -78,7 +78,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     private long loadedAt;
 
     // What's under way, by when it lands.
-    private (long Until, uint Territory)? teleport;
+    private (long Until, uint Territory, long CastFrom)? teleport;
     private (long Until, string World, bool Arrives)? worldChange;
     private (long Start, Vector3 From, Vector3 To, float Range)? walk;
     private (long At, uint ItemId, int Quantity, uint Paid)? slow;
@@ -233,7 +233,7 @@ internal sealed class SimulatedShopping : IShoppingGame
 
     private uint FreeSlots { get; set; }
 
-    private bool BetweenAreasNow => teleport is not null || worldChange is { } w && w.Until - Now < 2_000;
+    private bool BetweenAreasNow => teleport is { } cast && Now >= cast.CastFrom || worldChange is { } w && w.Until - Now < 2_000;
 
     /// <summary>Starts a scenario afresh: the character, bags, boards and the record of actions.</summary>
     /// <param name="scenario">The scenario, or null to unload.</param>
@@ -478,7 +478,9 @@ internal sealed class SimulatedShopping : IShoppingGame
 
         Act("teleport", $"{aetheryte} (Limsa Lominsa Lower Decks)");
         walk = null;
-        teleport = (Now + TeleportMs, Limsa);
+        // A laggy server starts the cast late: until then nothing is casting (open live checks, 2026-12-19).
+        var lag = Scenario.TeleportLagMs;
+        teleport = (Now + lag + TeleportMs, Limsa, Now + lag);
         return true;
     }
 

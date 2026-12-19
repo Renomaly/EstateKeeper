@@ -44,6 +44,9 @@ internal sealed class ShoppingScenario
     /// <summary>Gets or sets whether the character starts in Limsa Lominsa Lower Decks by the aetheryte (else somewhere with no board).</summary>
     public bool StartInLimsa { get; set; } = true;
 
+    /// <summary>Gets or sets how long a teleport's cast takes to start (server lag); nothing is casting until then.</summary>
+    public long TeleportLagMs { get; set; }
+
     /// <summary>Gets or sets the gil on hand.</summary>
     public uint Gil { get; set; } = 1_000_000;
 

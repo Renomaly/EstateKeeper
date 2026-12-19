@@ -274,6 +274,15 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void A_teleport_that_starts_late_is_not_sent_twice()
+    {
+        var t = Run("teleport-lag");
+
+        Assert.Single(t.Sim.Actions, a => a.What == "teleport");
+        Assert.Equal(3, t.Sim.Held(Camise));
+    }
+
+    [Fact]
     public void Combat_holds_the_run_before_it_buys()
     {
         var t = Run("combat");
