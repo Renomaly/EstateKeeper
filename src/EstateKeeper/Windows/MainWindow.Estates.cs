@@ -105,7 +105,7 @@ internal sealed partial class MainWindow
     {
         var now = DateTimeOffset.UtcNow;
         var status = plugin.Store.Status(live, now);
-        return !status.Confirmed && status.ObservedAt is { } seen
+        return live.IsLottery && !status.InCurrentLottery && status.ObservedAt is { } seen
             ? $"{status.Label} · last seen {OddsFormat.Ago(now - seen)}"
             : status.Label;
     }
@@ -165,9 +165,13 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The plot menu's items: map, travel, lottery history (the address is copied by clicking it on the plot). Shared by the right-click and ••• menus.</summary>
-    private void PlotMenuItems(string world, ResidentialDistrict district, int ward, int plot, string label, bool travel = true)
+    private void PlotMenuItems(string world, ResidentialDistrict district, int ward, int plot, string label, bool travel = true, bool header = true)
     {
-        ImGui.TextColored(Theme.Muted, $"{label}, {world}");
+        if (header)
+        {
+            ImGui.TextColored(Theme.Muted, $"{label}, {world}");
+        }
+
         ImGui.Separator();
         if (ImGui.MenuItem("Show on map"))
         {
