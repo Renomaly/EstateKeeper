@@ -150,4 +150,28 @@ public static class ShoppingSources
 
         return lastList == Guid.Empty ? null : Find(lastList, projects);
     }
+
+    /// <summary>
+    /// Gets the sources to reopen for a past run's Retry, Continue or Back to planner (restructure phase 5): the run's
+    /// sources that still exist, in the run's order, the first one open and the rest ticked with it. A run whose first
+    /// list was deleted reopens on the next one. Null when none of its sources is left.
+    /// </summary>
+    /// <param name="record">The run.</param>
+    /// <param name="projects">Every project and list.</param>
+    /// <returns>The source to open and the others to tick, or null.</returns>
+    public static (ShoppingSource Open, IReadOnlyList<ShoppingSource> Extras)? Reopen(ShoppingRunRecord record, IReadOnlyCollection<DecorProject> projects)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(projects);
+        var left = new List<ShoppingSource>();
+        foreach (var id in ShoppingHistory.SourcesOf(record))
+        {
+            if (Find(id, projects) is { } source && !left.Contains(source))
+            {
+                left.Add(source);
+            }
+        }
+
+        return left.Count == 0 ? null : (left[0], left.Skip(1).ToList());
+    }
 }

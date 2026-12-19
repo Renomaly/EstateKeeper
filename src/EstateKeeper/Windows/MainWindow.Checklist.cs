@@ -244,7 +244,7 @@ internal sealed partial class MainWindow
     private static (string Text, Vector4 Colour) StatusText(ItemAvailability a) => ProjectBreakdown.StatusOf(a) switch
     {
         ChecklistStatus.Complete => ("Complete", Theme.Entry),
-        ChecklistStatus.PartiallyOwned => ("Partially owned", Theme.Accent),
+        ChecklistStatus.PartiallyOwned => ("Partly owned", Theme.Accent),
         _ => ("Missing", Theme.Muted),
     };
 
@@ -389,7 +389,7 @@ internal sealed partial class MainWindow
             1 => ProjectBreakdown.StatusOf(a) switch
             {
                 ChecklistStatus.Missing => ("s:0", "Missing", 0),
-                ChecklistStatus.PartiallyOwned => ("s:1", "Partially owned", 1),
+                ChecklistStatus.PartiallyOwned => ("s:1", "Partly owned", 1),
                 _ => ("s:2", "Complete", 2),
             },
             _ => ("all", string.Empty, 0),
@@ -901,7 +901,7 @@ internal sealed partial class MainWindow
             var project = item.ProjectId is { } id ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == id) : null;
             if (Widgets.LinkText("Compare prices in Shopping ›"))
             {
-                OpenShoppingSource(ShoppingSource.Of(project), 0);
+                OpenShoppingItem(ShoppingSource.Of(project), item);
             }
         }
     }

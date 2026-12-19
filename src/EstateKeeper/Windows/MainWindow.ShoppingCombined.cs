@@ -100,6 +100,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var first = sources[0];
         previewFromShoppingTab = true;
+        shoppingPreparedFrame = ImGui.GetFrameCount();
         var (view, name) = PrepareShoppingPreview(first.Project, first.Items, FurnishingInventory.Totals(data.Furnishings));
         plugin.Planner.Viewed(view, name);
 
