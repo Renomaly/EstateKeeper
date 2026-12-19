@@ -115,13 +115,28 @@ public class PaissaFeedTests
     public void APlacardCountKeepsAnEntryPlotsOwnPhaseEnd()
     {
         var worlds = Loaded();
-        var until = worlds[0].Plots[0].PhaseUntil;
+        var until = Now.AddDays(2);
+        worlds[0].Plots[0].PhaseUntil = until;
         var placard = new PlacardInfo(ResidentialDistrict.LavenderBeds, 9, 33, PlotSize.Large, 47500000, true, true) { Participants = 15 };
 
         var plot = PaissaFeed.ApplyPlacard(worlds, "Adamantoise", placard, Now, Now.AddDays(9))!;
 
         Assert.Equal(LottoPhase.Entry, plot.Phase);
         Assert.Equal(until, plot.PhaseUntil);
+    }
+
+    [Fact]
+    public void APlacardCountReplacesAnEntryPhaseFromAnEarlierLottery()
+    {
+        var worlds = Loaded();
+        worlds[0].Plots[0].PhaseUntil = Now.AddDays(-7);
+        var closes = Now.AddDays(3);
+        var placard = new PlacardInfo(ResidentialDistrict.LavenderBeds, 9, 33, PlotSize.Large, 47500000, true, true) { Participants = 3 };
+
+        var plot = PaissaFeed.ApplyPlacard(worlds, "Adamantoise", placard, Now, closes)!;
+
+        Assert.Equal(3, plot.Entries);
+        Assert.Equal(closes, plot.PhaseUntil);
     }
 
     [Fact]

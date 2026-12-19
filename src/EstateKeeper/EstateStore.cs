@@ -482,17 +482,30 @@ internal sealed class EstateStore : IDisposable
         return YourEntries.From(recorded, assumption?.Planned ?? 0, assumption?.Counted ?? CountedChoice.Auto, countReportedAt);
     }
 
+    /// <summary>Resolves whether a live plot is taking entries, in the draw, coming up or awaiting confirmation.</summary>
+    public PlotStatus Status(LivePlot live, DateTimeOffset now) => PlotAvailability.Resolve(live, Clock, now);
+
     /// <summary>Builds the shared outlook for a live lottery plot: count, projection, odds, confidence and explanation.</summary>
+    /// <remarks>
+    /// Only plots confirmed in the current lottery get one (<see cref="PlotAvailability"/>): an expired phase or a count
+    /// from an earlier lottery never feeds this lottery's odds.
+    /// </remarks>
     public PlotOutlook? Outlook(LivePlot live, DateTimeOffset now)
     {
-        if (live is not { IsLottery: true } || live.Phase is not (LottoPhase.Entry or LottoPhase.Results))
+        if (live is not { IsLottery: true })
+        {
+            return null;
+        }
+
+        var status = Status(live, now);
+        if (status.Status is not (PlotAvailabilityStatus.TakingEntries or PlotAvailabilityStatus.InDraw))
         {
             return null;
         }
 
         var cycle = Clock.CycleAt(now);
-        var open = Clock.StateAt(now).Phase == LotteryPhase.Entry && live.Phase == LottoPhase.Entry;
-        var current = ObservationCheck.CountIsCurrent(live, Clock, now);
+        var open = status.EntryPeriod && status.Status == PlotAvailabilityStatus.TakingEntries;
+        var current = status.CountIsCurrent;
         var report = new CountReport(current ? live.Entries : null, current ? live.LastUpdated : null, open);
         var yours = YoursOn(live.World, live.District, live.Ward, live.Plot, report.ReportedAt, now);
         return Projection(now) is { } projection ? PlotOutlook.Build(projection, PlotTraits.Of(live), report, cycle, now, yours) : null;
@@ -512,7 +525,7 @@ internal sealed class EstateStore : IDisposable
         }
 
         outlook ??= live => Outlook(live, now);
-        return Core.Planning.Opportunities.Build(data.Plots.Select(p => (p, outlook(p))), profile ?? Profile());
+        return Core.Planning.Opportunities.Build(data.Plots.Select(p => (p, outlook(p))), profile ?? Profile(), p => Status(p, now));
     }
 
     /// <summary>Finds a plot in the last PaissaDB data, if that world has been fetched.</summary>

@@ -411,12 +411,22 @@ internal sealed partial class MainWindow
         else
         {
             // Entries over the scan age.
+            var liveStatus = plugin.Store.Status(live, DateTimeOffset.UtcNow);
             ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, cy1));
             if (outlook?.Count.Reported is { } n)
             {
                 ImGui.TextColored(Theme.Text, n.ToString(CultureInfo.InvariantCulture));
                 ImGui.SameLine(0, 4 * scale);
                 ImGui.TextColored(Theme.Muted, n == 1 ? "entry" : "entries");
+            }
+            else if (outlook is null)
+            {
+                // Not confirmed in this lottery: say what EstateKeeper believes instead of a count from an earlier one.
+                ImGui.TextColored(liveStatus.Status == PlotAvailabilityStatus.AwaitingConfirmation ? Theme.Caution : Theme.Muted, liveStatus.ShortLabel);
+                if (ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip($"{liveStatus.Label}. {liveStatus.Explanation}");
+                }
             }
             else
             {
@@ -427,6 +437,10 @@ internal sealed partial class MainWindow
             if (outlook?.Count.Reported is not null && outlook.CountAge is { } age)
             {
                 ClockAge(ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted);
+            }
+            else if (outlook is null && !liveStatus.Confirmed && liveStatus.ObservedAt is { } seen)
+            {
+                ClockAge("last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
             }
             else
             {

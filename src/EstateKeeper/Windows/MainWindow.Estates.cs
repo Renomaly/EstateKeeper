@@ -97,20 +97,17 @@ internal sealed partial class MainWindow
                 : $" · scanned {OddsFormat.Ago(age)}";
     }
 
-    private static string LiveSummary(LivePlot live, bool includesYou)
+    /// <summary>
+    /// The status line for a plot without an outlook: what EstateKeeper believes (see <see cref="PlotAvailability"/>) and,
+    /// for an inferred status, how old PaissaDB's last sighting is. Counts from an earlier lottery are never shown here.
+    /// </summary>
+    private string LiveSummary(LivePlot live)
     {
-        if (!live.IsLottery)
-        {
-            return "First come, first served";
-        }
-
-        return live.Phase switch
-        {
-            LottoPhase.Entry when live.Entries is { } n => $"{n} {(n == 1 ? "entry" : "entries")}{CountAge(live)} · {OddsFormat.OneIn(n, includesYou)}",
-            LottoPhase.Results => live.Entries is { } n ? $"Results period · {n} entries" : "Results period",
-            LottoPhase.Unavailable => "Not available until the next entry period",
-            _ => "Entry count not known yet",
-        };
+        var now = DateTimeOffset.UtcNow;
+        var status = plugin.Store.Status(live, now);
+        return !status.Confirmed && status.ObservedAt is { } seen
+            ? $"{status.Label} · last seen {OddsFormat.Ago(now - seen)}"
+            : status.Label;
     }
 
     /// <summary>

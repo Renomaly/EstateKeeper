@@ -19,7 +19,7 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private readonly Dictionary<string, (DateTimeOffset At, DateTimeOffset Fetched, IReadOnlyList<Opportunity> List)> opportunityCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (DateTimeOffset At, DateTimeOffset Fetched, int Revision, IReadOnlyList<Opportunity> List)> opportunityCache = new(StringComparer.OrdinalIgnoreCase);
     private string plotSearchText = string.Empty;
 
     // The Plots tab's page: 0 Browse, 1 Watchlist, 2 Compare. Navigation sets the pending page for one frame.
@@ -43,13 +43,13 @@ internal sealed partial class MainWindow
             return [];
         }
 
-        if (opportunityCache.TryGetValue(world, out var cached) && cached.Fetched == data.FetchedAt && now - cached.At < TimeSpan.FromSeconds(20))
+        if (opportunityCache.TryGetValue(world, out var cached) && cached.Fetched == data.FetchedAt && cached.Revision == data.Revision && now - cached.At < TimeSpan.FromSeconds(20))
         {
             return cached.List;
         }
 
         var list = plugin.Store.Opportunities(world, now, plugin.Store.Profile(), live => OutlookOf(live, now));
-        opportunityCache[world] = (now, data.FetchedAt, list);
+        opportunityCache[world] = (now, data.FetchedAt, data.Revision, list);
         return list;
     }
 
@@ -68,9 +68,7 @@ internal sealed partial class MainWindow
         }
 
         var search = PlotSearch.Parse(plotSearchText);
-        var lottery = plugin.Store.Clock.CycleAt(now);
-        var resultsPeriod = lottery.PhaseAt(now) == LotteryPhase.Results;
-        bool Shows(LivePlot plot) => filter.MatchesBrowse(plot, now, resultsPeriod, lottery.ResultsStartAt) && search.Matches(plot);
+        bool Shows(LivePlot plot) => filter.MatchesBrowse(plot, plugin.Store.Clock, now) && search.Matches(plot);
 
         // One watched world at a time: a tab per world when there are several.
         var world = worlds.FirstOrDefault(w => w.Equals(plugin.Configuration.PlotsWorld, StringComparison.OrdinalIgnoreCase)) ?? worlds[0];
@@ -935,6 +933,15 @@ internal sealed partial class MainWindow
             var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
             ClockAge(ShortAge(age), colour);
         }
+        else if (plot.IsLottery && o.Status is { Confirmed: false, ObservedAt: { } seen })
+        {
+            // Inferred status: when PaissaDB last saw the plot, so the player can judge how old the evidence is.
+            ClockAge("last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip($"PaissaDB last saw this plot {OddsFormat.Ago(DateTimeOffset.UtcNow - seen)}.");
+            }
+        }
         else
         {
             ImGui.TextColored(Theme.Faint, plot.IsLottery ? "Not scanned yet" : "First come, first served");
@@ -964,6 +971,11 @@ internal sealed partial class MainWindow
     /// <summary>What the typical-competition line compares, with the expected final count it doesn't show.</summary>
     private static string? CompetitionHelp(Opportunity o)
     {
+        if (o.Outlook is null && o.Plot.IsLottery && o.Status is { } status)
+        {
+            return status.Explanation;
+        }
+
         if (o.Outlook is not { OthersAtClose.History: { Confidence: >= 0.3 } history } outlook)
         {
             return null;
@@ -1210,7 +1222,15 @@ internal sealed partial class MainWindow
     {
         if (o.Outlook is not { } outlook)
         {
-            ImGui.TextColored(Theme.Faint, PredictionsLoadingText);
+            if (plugin.Store.PredictionsReady)
+            {
+                DrawAvailabilityOnly(o.Plot, now);
+            }
+            else
+            {
+                ImGui.TextColored(Theme.Faint, PredictionsLoadingText);
+            }
+
             return;
         }
 

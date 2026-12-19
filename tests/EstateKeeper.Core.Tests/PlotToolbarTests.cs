@@ -1,5 +1,6 @@
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using Xunit;
@@ -76,50 +77,57 @@ public class PlotToolbarTests
     }
 
     [Fact]
-    public void BrowseCyclesCountLikeXivHousing()
+    public void BrowseCyclesFollowResolvedAvailability()
     {
-        var now = new DateTimeOffset(2026, 12, 14, 15, 0, 0, TimeSpan.Zero);
-        LivePlot Lottery(int number, LottoPhase phase, DateTimeOffset? until)
+        var clock = new LotteryClock();
+        var entry = new DateTimeOffset(2026, 12, 19, 4, 0, 0, TimeSpan.Zero);
+        var results = new DateTimeOffset(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
+        var cycleEnd = new DateTimeOffset(2026, 12, 25, 15, 0, 0, TimeSpan.Zero);
+        var lastCycleEnd = new DateTimeOffset(2026, 12, 16, 15, 0, 0, TimeSpan.Zero);
+        var entriesClose = new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.Zero);
+        LivePlot Lottery(int number, LottoPhase phase, DateTimeOffset until, int? entries, DateTimeOffset seen)
         {
             var plot = At(ResidentialDistrict.Mist, 1, number);
             plot.IsLottery = true;
             plot.Phase = phase;
             plot.PhaseUntil = until;
+            plot.Entries = entries;
+            plot.FirstSeen = seen;
+            plot.LastUpdated = seen;
             return plot;
         }
 
-        var drawn = Lottery(1, LottoPhase.Results, now.AddDays(2));
-        var staleEntry = Lottery(2, LottoPhase.Entry, now.AddDays(-2));
-        var unavailable = Lottery(3, LottoPhase.Unavailable, now.AddDays(2));
-        var unknown = Lottery(4, LottoPhase.Unknown, null);
-        var plots = new[] { drawn, staleEntry, unavailable, unknown };
+        var open = Lottery(1, LottoPhase.Entry, entriesClose, 30, entry.AddHours(-5));
+        var won = Lottery(2, LottoPhase.Results, lastCycleEnd, 12, lastCycleEnd.AddDays(-2));
+        var relisted = Lottery(3, LottoPhase.Unavailable, lastCycleEnd, null, lastCycleEnd.AddDays(-3));
+        var upcoming = Lottery(4, LottoPhase.Unavailable, cycleEnd, null, entry.AddHours(-2));
+        var plots = new[] { open, won, relisted, upcoming };
         var filter = new PlotFilter();
 
-        // Results period: only the draw is this cycle; everything else relists.
-        Assert.Equal([drawn], plots.Where(p => filter.MatchesBrowse(p, now, resultsPeriod: true)));
+        Assert.Equal([open, relisted], plots.Where(p => filter.MatchesBrowse(p, clock, entry)));
         filter.Cycle = PlotCycle.Next;
-        Assert.Equal([staleEntry, unavailable, unknown], plots.Where(p => filter.MatchesBrowse(p, now, resultsPeriod: true)));
+        Assert.Equal([upcoming], plots.Where(p => filter.MatchesBrowse(p, clock, entry)));
         filter.Cycle = PlotCycle.All;
-        Assert.Equal(4, plots.Count(p => filter.MatchesBrowse(p, now, resultsPeriod: true)));
+        Assert.Equal(4, plots.Count(p => filter.MatchesBrowse(p, clock, entry)));
 
-        // A plot last scanned during the entry period that just closed is in this draw too.
-        var closed = now.AddDays(-1);
-        var justClosed = Lottery(7, LottoPhase.Entry, closed.AddMinutes(-3));
+        // The optional filter brings plots awaiting confirmation into the cycle they'd belong to.
         filter.Cycle = PlotCycle.This;
-        Assert.True(filter.MatchesBrowse(justClosed, now, resultsPeriod: true, entriesClosedAt: closed));
-        Assert.False(filter.MatchesBrowse(staleEntry, now, resultsPeriod: true, entriesClosedAt: now.AddDays(-9)));
+        filter.IncludeUnconfirmed = true;
+        Assert.True(filter.HasFilters);
+        Assert.Equal(1, filter.ExtraFilterCount);
+        Assert.Equal([open, won, relisted], plots.Where(p => filter.MatchesBrowse(p, clock, entry)));
+        Assert.Contains(PlotFilterText.Chips(filter, null), c => c.Kind == FilterChipKind.Unconfirmed);
+        PlotFilterText.Remove(filter, FilterChipKind.Unconfirmed);
+        Assert.False(filter.IncludeUnconfirmed);
+
+        // Results period: the plot scanned while entries were open is in the draw; the rest wait for the next one.
+        Assert.Equal([open], plots.Where(p => filter.MatchesBrowse(p, clock, results)));
         filter.Cycle = PlotCycle.Next;
-        Assert.False(filter.MatchesBrowse(justClosed, now, resultsPeriod: true, entriesClosedAt: closed));
+        Assert.Equal([upcoming], plots.Where(p => filter.MatchesBrowse(p, clock, results)));
 
-        // Entry period: plots whose recorded phase ended are open again; unavailable ones wait.
-        var open = Lottery(5, LottoPhase.Entry, now.AddDays(2));
-        var oldResult = Lottery(6, LottoPhase.Results, now.AddDays(-1));
         filter.Cycle = PlotCycle.This;
-        Assert.True(filter.MatchesBrowse(open, now, resultsPeriod: false));
-        Assert.True(filter.MatchesBrowse(oldResult, now, resultsPeriod: false));
-        Assert.False(filter.MatchesBrowse(unavailable, now, resultsPeriod: false));
         filter.Sizes = [PlotSize.Large];
-        Assert.False(filter.MatchesBrowse(open, now, resultsPeriod: false));
+        Assert.False(filter.MatchesBrowse(open, clock, entry));
     }
 
     [Fact]
