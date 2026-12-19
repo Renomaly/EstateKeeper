@@ -51,6 +51,9 @@ internal sealed class PriceService : IDisposable
 
     public string? Status { get; private set; }
 
+    /// <summary>Gets the region last asked for "Cheapest in" prices, or empty. Framework thread only.</summary>
+    public string LastRegion { get; private set; } = string.Empty;
+
     /// <summary>Gets the freshness rules from Settings.</summary>
     public FreshnessRules Rules => new(
         TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceWarnHours)),
@@ -174,6 +177,7 @@ internal sealed class PriceService : IDisposable
 
         IsFetching = true;
         FetchingRegion = true;
+        LastRegion = region;
         Status = null;
         var names = WorldNames();
         _ = Task.Run(async () =>
