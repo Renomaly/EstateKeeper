@@ -649,7 +649,7 @@ internal sealed class ShoppingWindow : Window
                     ? ($"{record.LimitLeft:N0}", Theme.Text, "budget remaining", saving is { } kept ? $"saved {kept:N0}" : string.Empty)
                     : saving is { } saved
                         ? ($"{saved:N0}", Theme.Entry, "saved against", "home world")
-                        : record.Spent == 0 && currencySpent.Count > 0
+                        : record.Spent == 0 && (currencySpent.Count > 0 || (record.Lines.Count > 0 && record.Lines.All(l => l.Currency is not null)))
                             ? ("0", Theme.Muted, "gil spent", "exchange only") // PR 36 QA: "not enough price data" read oddly here.
                             : ("-", Theme.Muted, "Not enough", "price data"),
             };
