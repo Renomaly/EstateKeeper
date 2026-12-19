@@ -558,6 +558,7 @@ internal sealed class ShoppingPlanner
         var wantFetch = false;
         var qualities = new Dictionary<uint, Core.Shopping.ItemQuality>();
         var split = new Dictionary<uint, (int Nq, int Hq)>();
+        var splitShort = new Dictionary<uint, (int Nq, int Hq)>();
         var splitAlternatives = new Dictionary<uint, IReadOnlyList<WorldPrice>>();
         var keyedShares = new List<RunShare>();
         foreach (var group in included.GroupBy(w => w.ItemId))
@@ -624,13 +625,21 @@ internal sealed class ShoppingPlanner
                 var all = market.Listings.Where(l => FreshnessRules.Actionable(rules.Of(market.UploadOf(l.World), time))).ToList();
                 var (nqPieces, hqPieces) = Core.Shopping.MixedQuality.Split(strictNq, strictHq, quantity - strictNq - strictHq, all);
                 split[group.Key] = (nqPieces, hqPieces);
+
+                // Pieces a strict line wants that no listing of its quality covers: still wanted, just not buyable on
+                // this trip (DalamudQA on PR 39: an HQ need with no HQ listings read as "HQ 0").
+                int Short(Core.Shopping.ItemQuality q) => group.Where(w => plugin.ShoppingQuality(w) == q).Sum(w => Math.Max(0, plugin.Plans.Left(w) - MarketPieces(w)));
+                splitShort[group.Key] = (Short(Core.Shopping.ItemQuality.NqOnly), Short(Core.Shopping.ItemQuality.HqOnly));
                 var hqKey = Core.Shopping.MixedQuality.Of(group.Key, true);
                 var name = ItemSources.Name(group.Key);
+
+                // The quality goes in the name only when the plan has a row of each (DalamudQA on PR 39).
+                var both = nqPieces > 0 && hqPieces > 0;
                 qualities[group.Key] = Core.Shopping.ItemQuality.NqOnly;
                 qualities[hqKey] = Core.Shopping.ItemQuality.HqOnly;
                 if (nqPieces > 0)
                 {
-                    needs.Add(new RouteNeed(group.Key, $"{name} (NQ)", nqPieces, [.. all.Where(l => !l.Hq)], homeFresh));
+                    needs.Add(new RouteNeed(group.Key, both ? $"{name} (NQ)" : name, nqPieces, [.. all.Where(l => !l.Hq)], homeFresh));
                 }
 
                 if (hqPieces > 0)
@@ -780,6 +789,7 @@ internal sealed class ShoppingPlanner
             Key = selection,
             Retrying = only is not null,
             Split = split,
+            SplitShort = splitShort,
         };
         slot.View = view;
         return view;
@@ -909,6 +919,12 @@ internal sealed class ShoppingPlanner
         /// bought in one quality aren't here.
         /// </summary>
         public IReadOnlyDictionary<uint, (int Nq, int Hq)> Split { get; init; } = new Dictionary<uint, (int Nq, int Hq)>();
+
+        /// <summary>
+        /// Gets, for the same items, the pieces "NQ only" and "HQ only" lines want that no listing of their quality
+        /// covers: still wanted, but this trip can't buy them.
+        /// </summary>
+        public IReadOnlyDictionary<uint, (int Nq, int Hq)> SplitShort { get; init; } = new Dictionary<uint, (int Nq, int Hq)>();
 
         /// <summary>Gets the selection the plan is for (<see cref="PlanSelection.Key"/>).</summary>
         public string Key { get; init; } = string.Empty;
