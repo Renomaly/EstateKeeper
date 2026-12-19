@@ -133,8 +133,10 @@ internal sealed class FakeGame : IShoppingGame
     {
     }
 
+    public List<WorldObject> MoreObjects { get; } = [];
+
     public IReadOnlyList<WorldObject> TargetableObjects() =>
-        [new WorldObject(BoardHandle, new Vector3(1, 0, 0), 0, ObjectKind.EventObj, "Market Board")];
+        [new WorldObject(BoardHandle, new Vector3(1, 0, 0), 0, ObjectKind.EventObj, "Market Board"), .. MoreObjects];
 
     public string Interact(nint handle, bool checkLineOfSight, bool setTarget)
     {

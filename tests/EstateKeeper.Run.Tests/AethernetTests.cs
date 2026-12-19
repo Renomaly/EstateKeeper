@@ -1,3 +1,4 @@
+using Dalamud.Game.ClientState.Objects.Enums;
 using System.Numerics;
 using System.Reflection;
 using Dalamud.Plugin.Services;
@@ -72,6 +73,31 @@ public sealed class AethernetTests
 
         game.CanChangeWorld = true;
         Assert.Equal(2, run.Reach(Vendor(Thal, 151f, -20f)));
+    }
+
+    [Fact]
+    public void Beside_the_aetheryte_a_far_merchant_in_the_same_zone_is_reached_by_shard()
+    {
+        var (run, game) = Create(g => g.AetheryteRows.Add(new AetheryteRow(42, LowerDecks, false, 1) { Position = new Vector2(150f, 140f) }));
+        game.Territory = LowerDecks;
+        game.CanChangeWorld = true;
+        game.Position = Vector3.Zero;
+        game.MoreObjects.Add(new WorldObject(0x200, new Vector3(3f, 0f, 2f), 8, ObjectKind.Aetheryte, "Aetheryte"));
+
+        // Across the Lower Decks: the shard by the exchange.
+        Assert.Equal(42u, run.CityShardHop(Vendor(LowerDecks, 160f, 150f)));
+
+        // A few steps away: walk.
+        Assert.Null(run.CityShardHop(Vendor(LowerDecks, 30f, 20f)));
+
+        // Not beside an aetheryte, Lifestream can't hop: walk.
+        game.Position = new Vector3(-60f, 0f, -60f);
+        Assert.Null(run.CityShardHop(Vendor(LowerDecks, 160f, 150f)));
+
+        // Without Lifestream: walk.
+        game.Position = Vector3.Zero;
+        game.CanChangeWorld = false;
+        Assert.Null(run.CityShardHop(Vendor(LowerDecks, 160f, 150f)));
     }
 
     private static ItemSources.Vendor Vendor(uint territory, float x, float z) =>
