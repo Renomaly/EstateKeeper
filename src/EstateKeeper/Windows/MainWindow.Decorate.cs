@@ -1201,14 +1201,74 @@ internal sealed partial class MainWindow
         }
     }
 
+    // Counts being typed in an item's menu, by item and field, with the frame the field was last drawn.
+    private readonly Dictionary<(Guid Item, int Field), (int Value, int Frame)> typingCount = [];
+
+    /// <summary>
+    /// A count field that saves when the player presses Enter or leaves it, not on every key: saving each digit
+    /// re-sorted the list under the open menu, so rows bounced while typing (Renomaly, 2026-12-19). Returns the new
+    /// count once, or null. Field 0 is how many you want, 1 how many you have.
+    /// </summary>
+    private int? DrawCountField(string id, Guid item, int field, int current, int min)
+    {
+        var key = (item, field);
+        var value = typingCount.TryGetValue(key, out var typed) ? typed.Value : current;
+        ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
+        ImGui.InputInt(id, ref value, 0, 0);
+        if (ImGui.IsItemActive())
+        {
+            typingCount[key] = (value, ImGui.GetFrameCount());
+            return null;
+        }
+
+        typingCount.Remove(key);
+        return ImGui.IsItemDeactivatedAfterEdit() && value >= min && value != current ? value : null;
+    }
+
+    /// <summary>
+    /// Keeps a count typed into a menu that closed before the field was left (a click outside it): the field isn't
+    /// drawn again, so it never reports the edit itself.
+    /// </summary>
+    private void SaveTypedCounts()
+    {
+        if (typingCount.Count == 0)
+        {
+            return;
+        }
+
+        var frame = ImGui.GetFrameCount();
+        foreach (var (key, typed) in typingCount.Where(p => frame - p.Value.Frame > 1).ToList())
+        {
+            typingCount.Remove(key);
+            if (plugin.Store.Data.Wishlist.FirstOrDefault(w => w.Id == key.Item) is not { } item)
+            {
+                continue;
+            }
+
+            if (key.Field == 0 && typed.Value >= 1 && typed.Value != item.Quantity)
+            {
+                item.Quantity = typed.Value;
+            }
+            else if (key.Field == 1 && typed.Value >= 0 && typed.Value != item.Acquired)
+            {
+                item.Acquired = typed.Value;
+            }
+            else
+            {
+                continue;
+            }
+
+            plugin.Store.Save();
+            plugin.Planner.Invalidate();
+        }
+    }
+
     /// <summary>Draws a project item's menu. Returns true when the player removed it.</summary>
     private bool DrawItemMenu(WishlistItem item)
     {
         var data = plugin.Store.Data;
         ImGui.TextColored(Theme.Muted, "How many you want");
-        var quantity = item.Quantity;
-        ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputInt("##want", ref quantity) && quantity >= 1)
+        if (DrawCountField("##want", item.Id, 0, item.Quantity, 1) is { } quantity)
         {
             item.Quantity = quantity;
             plugin.Store.Save();
@@ -1216,9 +1276,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Muted, "How many you have (if EstateKeeper hasn't seen them)");
-        var acquired = item.Acquired;
-        ImGui.SetNextItemWidth(120 * ImGuiHelpers.GlobalScale);
-        if (ImGui.InputInt("##have", ref acquired) && acquired >= 0)
+        if (DrawCountField("##have", item.Id, 1, item.Acquired, 0) is { } acquired)
         {
             item.Acquired = acquired;
             plugin.Store.Save();
