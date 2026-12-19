@@ -142,6 +142,19 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void A_menu_of_several_exchanges_opens_the_one_named_for_the_shop()
+    {
+        // Renomaly's run, 2026-12-19: Hismena's menu lists eight Poetics exchanges by name and the run had no label for
+        // them, so it waited a minute and skipped her.
+        var t = Run("exchange-category-menu", (Bracelet, 1));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(1, t.Sim.Held(Bracelet));
+        Assert.Equal(["Hismena: Allagan Tomestones of Poetics (Other)"], t.Menus);
+        Assert.Equal(2000 - 375, t.Sim.CurrencyCount(Poetics));
+    }
+
+    [Fact]
     public void The_amount_window_is_confirmed()
     {
         var t = Run("exchange-amount-dialog", (Bracelet, 2));

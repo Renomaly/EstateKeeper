@@ -326,6 +326,13 @@ internal sealed class ItemSources
             labels.Add(name);
         }
 
+        // A merchant with several exchanges lists them by the special shop's own name, such as Hismena's "Allagan
+        // Tomestones of Poetics (Other)" in Idyllshire (Renomaly's run, 2026-12-19: no label, so no line matched).
+        if (Plugin.DataManager.GetExcelSheet<SpecialShop>().GetRowOrDefault(shopId) is { } special && special.Name.ToString() is { Length: > 0 } specialName)
+        {
+            labels.Add(specialName);
+        }
+
         if (TopicLabels.TryGetValue(shopId, out var topics))
         {
             labels.UnionWith(topics);
