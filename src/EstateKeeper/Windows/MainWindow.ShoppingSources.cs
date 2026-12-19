@@ -87,6 +87,10 @@ internal sealed partial class MainWindow
         var runs = ShoppingHistory.For(data.ShoppingHistory, project?.Id);
         var toBuy = items.Sum(plugin.Plans.Left);
 
+        // Pieces this trip buys: items left out of it don't count (DalamudQA on PR 35).
+        var leftOut = plugin.Planner.OverridesOf(project)?.SkippedItems.ToHashSet() ?? [];
+        var inTrip = items.Where(i => !leftOut.Contains(i.ItemId)).Sum(plugin.Plans.Left);
+
         // The name row: name, "From Decorate · last run 2 days ago", then the view's main action and Open in Decorate.
         var rowStart = ImGui.GetCursorScreenPos();
         var right = rowStart.X + ImGui.GetContentRegionAvail().X;
@@ -115,7 +119,7 @@ internal sealed partial class MainWindow
         }
 
         var actionRight = right - editWidth - (8 * scale);
-        if (toBuy > 0)
+        if (inTrip > 0)
         {
             if (plugin.Configuration.ShoppingListView == 1)
             {
@@ -123,13 +127,13 @@ internal sealed partial class MainWindow
             }
             else
             {
-                DrawPlanListButton(toBuy, actionRight, rowStart.Y);
+                DrawPlanListButton(inTrip, actionRight, rowStart.Y);
             }
         }
 
         ImGui.SetCursorScreenPos(rowEnd);
         ImGuiHelpers.ScaledDummy(4f);
-        var shown = DrawProjectViews(null, shoppingTab: true, counts: ShoppingViewCounts(toBuy, runs.Count));
+        var shown = DrawProjectViews(null, shoppingTab: true, counts: ShoppingViewCounts(inTrip, runs.Count));
 
         using var body = ImRaii.Child("##decor-source-body", new Vector2(-1, -1), false);
         if (!body)
@@ -169,8 +173,10 @@ internal sealed partial class MainWindow
         var rows = items.Where(i => i.ItemId != 0 && plugin.Plans.Left(i) > 0).OrderBy(i => ItemSources.Name(i.ItemId), StringComparer.CurrentCultureIgnoreCase).ToList();
         var lines = rows.ToDictionary(i => i.Id, plugin.Plans.Line);
         var skipped = plugin.Planner.OverridesOf(project)?.SkippedItems.ToHashSet() ?? [];
-        var pieces = rows.Sum(plugin.Plans.Left);
-        var gil = rows.Where(i => !skipped.Contains(i.ItemId)).Sum(i => plugin.Plans.CostToFinish(i) ?? 0);
+        var trip = rows.Where(i => !skipped.Contains(i.ItemId)).ToList();
+        var pieces = trip.Sum(plugin.Plans.Left);
+        var gil = trip.Sum(i => plugin.Plans.CostToFinish(i) ?? 0);
+        var leftOut = rows.Count - trip.Count;
         var retrieve = items.Sum(i => plugin.Plans.Line(i).Availability.ToRetrieve);
 
         // The summary: pieces and gil for the trip, retrieval, and how old the prices are.
@@ -180,7 +186,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine(0, 4 * scale);
-        ImGui.TextColored(Theme.Muted, $"pieces · {rows.Count} item{(rows.Count == 1 ? string.Empty : "s")}");
+        ImGui.TextColored(Theme.Muted, $"piece{(pieces == 1 ? string.Empty : "s")} · {trip.Count} item{(trip.Count == 1 ? string.Empty : "s")}" + (leftOut > 0 ? $" · {leftOut} left out" : string.Empty));
         ImGui.SameLine(0, 22 * scale);
         using (plugin.Fonts.Stat.Push())
         {
@@ -313,19 +319,21 @@ internal sealed partial class MainWindow
     }
 
     // "8,600 · Faerie", "36,800 · Mist merchant", or why it isn't in the run.
+    // The price per piece the plan pays, so it agrees with Cost to finish (DalamudQA on PR 35: "241 · Diabolos" beside 528).
     private (string Text, Vector4 Colour) CheapestText(WishlistItem item, AcquisitionLine line, ShoppingPlanner.View view)
     {
+        if (PlanBuys(line) is { } bought)
+        {
+            var where = bought.Where.Length > 0 ? bought.Where : bought.Kind == SourceKind.Merchant ? "merchant" : "market board";
+            var home = where.Equals(view.Home, StringComparison.OrdinalIgnoreCase) ? " (home)" : string.Empty;
+            return ($"{bought.Cost!.Value / bought.Quantity:N0} · {where}{home}", Theme.Text);
+        }
+
         if (view.Region.Length > 0 && plugin.Prices.Book.Market(item.ItemId, view.Region) is { Listings.Count: > 0 } market
             && market.Listings.MinBy(l => l.Unit) is { } cheapest)
         {
             var home = cheapest.World.Equals(view.Home, StringComparison.OrdinalIgnoreCase) ? " (home)" : string.Empty;
             return ($"{MarketRun.WithTax(cheapest.Unit):N0} · {cheapest.World}{home}", Theme.Text);
-        }
-
-        var bought = line.Lines.Where(l => l.Kind is SourceKind.Market or SourceKind.Merchant && l.Quantity > 0 && l.Cost is not null).MinBy(l => l.Cost!.Value / l.Quantity);
-        if (bought is not null)
-        {
-            return ($"{bought.Cost!.Value / bought.Quantity:N0} · {(bought.Where.Length > 0 ? bought.Where : bought.Kind == SourceKind.Merchant ? "merchant" : "market board")}", Theme.Text);
         }
 
         return line.Lines.FirstOrDefault(l => l.Kind is SourceKind.Craft or SourceKind.SpecialCurrency or SourceKind.Manual) switch
@@ -337,6 +345,10 @@ internal sealed partial class MainWindow
         };
     }
 
+    // The cheapest gil source the plan uses for a line: market board or merchant.
+    private static Fulfilment? PlanBuys(AcquisitionLine line) =>
+        line.Lines.Where(l => l.Kind is SourceKind.Market or SourceKind.Merchant && l.Quantity > 0 && l.Cost is not null).MinBy(l => l.Cost!.Value / l.Quantity);
+
     /// <summary>Under an opened row: who needs it, prices across the region, and the trip choice.</summary>
     private void DrawDecorToBuyDetails(DecorProject? project, WishlistItem item, AcquisitionLine line, bool skipped, ShoppingPlanner.View view)
     {
@@ -347,11 +359,30 @@ internal sealed partial class MainWindow
             return;
         }
 
+        // Each part keeps its column's width, so the right-aligned prices can't spill into the next part
+        // (DalamudQA on PR 35); narrow windows stack the parts.
         var width = ImGui.GetContentRegionAvail().X;
-        var column = (width - (24 * scale)) / 3;
+        var stacked = width < 520 * scale;
+        var column = stacked ? width : (width - (24 * scale)) / 3;
         var a = line.Availability;
 
-        using (ImRaii.Group())
+        void Next()
+        {
+            ImGui.Dummy(new Vector2(column, 0));
+            ImGui.EndGroup();
+            if (stacked)
+            {
+                ImGuiHelpers.ScaledDummy(4f);
+            }
+            else
+            {
+                ImGui.SameLine(0, 12 * scale);
+            }
+
+            ImGui.BeginGroup();
+        }
+
+        ImGui.BeginGroup();
         {
             Widgets.Eyebrow("For this project");
             DetailLine("Missing", a.Missing.ToString("N0", CultureInfo.InvariantCulture), Theme.Text, column);
@@ -366,8 +397,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        ImGui.SameLine(0, 12 * scale);
-        using (ImRaii.Group())
+        Next();
         {
             var region = view.Region.Length > 0 ? view.Region.Replace('-', ' ') : "your region";
             Widgets.Eyebrow($"Prices across {region}");
@@ -384,10 +414,15 @@ internal sealed partial class MainWindow
                 var home = worlds[i].World.Equals(view.Home, StringComparison.OrdinalIgnoreCase) ? " (home)" : string.Empty;
                 DetailLine($"{worlds[i].World}{home}", MarketRun.WithTax(worlds[i].Unit).ToString("N0", CultureInfo.InvariantCulture), Theme.Text, column, i == 0 ? Theme.Good : null);
             }
+
+            // When the plan pays more than the cheapest listing, say why.
+            if (worlds.Count > 0 && PlanBuys(line) is { Kind: SourceKind.Market } plan && plan.Cost!.Value / plan.Quantity > MarketRun.WithTax(worlds[0].Unit))
+            {
+                DetailLine("The plan pays more: the cheaper listings are bigger stacks than you need, too old, or on worlds this trip skips.", null, Theme.Muted, column);
+            }
         }
 
-        ImGui.SameLine(0, 12 * scale);
-        using (ImRaii.Group())
+        Next();
         {
             Widgets.Eyebrow("This trip");
             if (ImGui.Button(skipped ? $"Include it##trip-{item.Id}" : $"Leave out##trip-{item.Id}"))
@@ -400,6 +435,9 @@ internal sealed partial class MainWindow
                 OpenFurnishings(project?.Id);
             }
         }
+
+        ImGui.Dummy(new Vector2(column, 0));
+        ImGui.EndGroup();
     }
 
     // A Decorate item left out of the trip: the planner's existing per-list choice, saved with the list.

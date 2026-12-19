@@ -112,8 +112,8 @@ internal sealed partial class MainWindow
         var count = data.Wishlist.Count(w => w.ProjectId == project.Id);
         if (project.IsShoppingList)
         {
-            ImGui.TextColored(Theme.Text, $"Delete \"{project.Name}\" and its {(count == 1 ? "1 item" : $"{count} items")}?");
-            ImGui.TextColored(Theme.Muted, "This can't be undone.");
+            ImGui.TextColored(Theme.Text, count == 0 ? $"Delete \"{project.Name}\"?" : $"Delete \"{project.Name}\" and its {(count == 1 ? "1 item" : $"{count} items")}?");
+            ImGui.TextColored(Theme.Muted, count == 0 ? "It's empty." : "This can't be undone.");
         }
         else
         {
