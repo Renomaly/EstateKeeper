@@ -426,6 +426,15 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets which watched world the Plots tab shows, when more than one is watched (null: the first).</summary>
     public string? PlotsWorld { get; set; }
 
+    /// <summary>
+    /// Gets or sets the Browse preset the player last picked or saved (null: none, or Clear all), so the Presets button
+    /// still names it, and says when it's been edited, after a reload (QA on PR 54).
+    /// </summary>
+    public string? PlotsPresetName { get; set; }
+
+    /// <summary>Gets or sets the kind of <see cref="PlotsPresetName"/> (built-in, from a goal, or saved).</summary>
+    public Core.Planning.PresetKind PlotsPresetKind { get; set; }
+
     /// <summary>Gets the lottery alerts the player chose.</summary>
     public Core.Lottery.AlertChoices AlertChoices() => new(
         AlertEntryOpens,
