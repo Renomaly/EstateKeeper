@@ -16,3 +16,6 @@ coverage*/
 .DS_Store
 Thumbs.db
 _site/
+
+# Written by local plugin builds (Dalamud SDK); not tracked
+src/EstateKeeper/packages.lock.json
