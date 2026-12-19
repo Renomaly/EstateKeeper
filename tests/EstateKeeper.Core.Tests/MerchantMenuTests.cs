@@ -29,4 +29,12 @@ public sealed class MerchantMenuTests
         Assert.Equal(-1, MerchantMenu.Pick(["Cancel"], ["Cancel purchase"]));
         Assert.Equal(-1, MerchantMenu.Pick(["Purchase Items"], []));
     }
+
+    [Fact]
+    public void A_scrip_exchange_menu_picks_its_inclusion_shop_name()
+    {
+        // The scrip exchange's first menu (Renomaly's screenshot, 2026-12-19); the label is the InclusionShop's ShopName.
+        Assert.Equal(0, MerchantMenu.Pick(["Scrip Exchange", "Small Talk", "Nothing"], ["Scrip Exchange"]));
+        Assert.Equal(-1, MerchantMenu.Pick(["Scrip Exchange", "Small Talk", "Nothing"], []));
+    }
 }
