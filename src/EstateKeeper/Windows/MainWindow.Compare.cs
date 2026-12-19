@@ -254,6 +254,11 @@ internal sealed partial class MainWindow
                 var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
                 ClockAge(ShortAge(age), colour);
             }
+            else if (live is not null && LastSeenAge(live) is { } lastSeen)
+            {
+                ImGui.TextColored(Theme.Caution, plugin.Store.Status(live, DateTimeOffset.UtcNow).Label);
+                ClockAge(lastSeen, Theme.Caution);
+            }
             else
             {
                 ImGui.TextColored(Theme.Faint, live is null ? "Not for sale" : live.IsLottery ? "Not scanned yet" : "First come, first served");
@@ -423,7 +428,7 @@ internal sealed partial class MainWindow
         }
 
         var live = row.Live;
-        using (ImRaii.Disabled(live is null || row.Outlook is null))
+        using (ImRaii.Disabled(live is null))
         {
             Accent(live is not null && Details.Shows(live), () =>
             {

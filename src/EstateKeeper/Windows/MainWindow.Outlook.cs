@@ -80,6 +80,70 @@ internal sealed partial class MainWindow
         return outlook;
     }
 
+    /// <summary>How long after the first predictions are ready the warm-up waits, so it stays clear of the loading burst.</summary>
+    private static readonly TimeSpan WarmDelay = TimeSpan.FromSeconds(20);
+
+    /// <summary>A single warm-up outlook slower than this stops the warm-up for the session.</summary>
+    private static readonly TimeSpan WarmTooSlow = TimeSpan.FromMilliseconds(20);
+
+    private DateTimeOffset? warmFrom;
+    private bool warmStopped;
+
+    /// <summary>
+    /// Runs every frame, even while the window is closed: builds the outlook of one watched-world lottery plot per frame
+    /// that doesn't have one yet. An outlook takes about a millisecond, and the first draw of Plots used to build every
+    /// plot's at once (QA on PR 49: a 180 ms hitch when the window opened on Plots). Once a plot has a cached outlook,
+    /// later refreshes are already spread over frames by <see cref="OutlookBudgetPerFrame"/>.
+    /// </summary>
+    /// <remarks>
+    /// QA on PR 49 then found a 2-3 s freeze about 3 s after loading, when the first warm-up outlook landed during the
+    /// shopping catalog load. The first outlook is now built in the background with the projection
+    /// (EstateStore.Prime), the warm-up waits <see cref="WarmDelay"/> after predictions are ready, builds
+    /// one outlook per frame, and gives up for the session if one ever takes longer than <see cref="WarmTooSlow"/>.
+    /// </remarks>
+    public override void PreOpenCheck()
+    {
+        base.PreOpenCheck();
+        if (warmStopped || !plugin.Store.PredictionsReady)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        warmFrom ??= now + WarmDelay;
+        if (now < warmFrom)
+        {
+            return;
+        }
+
+        foreach (var world in plugin.Configuration.WatchedWorlds)
+        {
+            if (plugin.Store.LiveWorld(world) is not { } data)
+            {
+                continue;
+            }
+
+            foreach (var plot in data.Plots)
+            {
+                if (!plot.IsLottery || outlookCache.ContainsKey(PlotKey(plot)))
+                {
+                    continue;
+                }
+
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                OutlookOf(plot, now);
+                var took = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                if (took > WarmTooSlow)
+                {
+                    warmStopped = true;
+                    Plugin.Log.Debug($"Stopped warming plot outlooks: one took {took.TotalMilliseconds:F0} ms.");
+                }
+
+                return; // One per frame.
+            }
+        }
+    }
+
     /// <summary>
     /// Draws a plot's compact status line. For lottery plots it is clickable and opens or closes the details window.
     /// </summary>
@@ -125,7 +189,6 @@ internal sealed partial class MainWindow
     private void DrawAvailabilityOnly(LivePlot live, DateTimeOffset now)
     {
         var status = plugin.Store.Status(live, now);
-        ImGui.TextColored(Theme.Text, live.Label);
         ImGui.TextColored(status.Confirmed ? Theme.Muted : Theme.Caution, status.Label);
         ImGui.PushTextWrapPos(0);
         ImGui.TextColored(Theme.Muted, status.Explanation);
@@ -165,7 +228,7 @@ internal sealed partial class MainWindow
                 }
                 else if (outlook is null && plugin.Store.PredictionsReady)
                 {
-                    DrawAvailabilityOnly(live, now);
+                    DrawPlotDetails(live, null, now, scope: "pop:");
                 }
                 else if (outlook is null)
                 {
@@ -394,7 +457,11 @@ internal sealed partial class MainWindow
     /// Its ImGui ids come from <paramref name="scope"/> plus the plot: the same plot drawn twice in one window with the
     /// same ids would share one child window, and the second card's content would be appended to the first.
     /// </remarks>
-    private void DrawPlotDetails(LivePlot live, PlotOutlook o, DateTimeOffset now, Opportunity? opportunity = null, string scope = "")
+    /// <remarks>
+    /// A plot without an outlook (not confirmed in this lottery, or first come) gets the same header and actions, then
+    /// its status, explanation and last sighting instead of a count and chance (QA on PR 49).
+    /// </remarks>
+    private void DrawPlotDetails(LivePlot live, PlotOutlook? o, DateTimeOffset now, Opportunity? opportunity = null, string scope = "")
     {
         var key = scope + PlotKey(live);
         opportunity ??= OpportunityOf(live, now);
@@ -499,7 +566,7 @@ internal sealed partial class MainWindow
             }
 
             var first = true;
-            if (o.Count.EntriesOpen)
+            if (o is { Count.EntriesOpen: true })
             {
                 Accent(true, () =>
                 {
@@ -553,7 +620,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            if (o.Count.EntriesOpen)
+            if (o is { Count.EntriesOpen: true })
             {
                 Next(FontAwesomeIcon.Ticket, "Record my entry");
                 if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Ticket, $"Record my entry##record-{key}"))
@@ -568,6 +635,13 @@ internal sealed partial class MainWindow
             }
 
             ImGuiHelpers.ScaledDummy(4f);
+            if (o is null)
+            {
+                DetailRule();
+                ImGuiHelpers.ScaledDummy(4f);
+                DrawAvailabilityOnly(live, now);
+                return;
+            }
 
             // The two answers side by side (stacked when narrow): estimated chance, then competition.
             var stale = o.Freshness == CountFreshness.Stale;

@@ -327,8 +327,36 @@ internal sealed class EstateStore : IDisposable
 
     private bool performanceChanged;
 
-    private EntryProjection Build(LotteryHistoryData history, IReadOnlyCollection<CycleOutcome> shared, Core.Evaluation.PredictionPerformance? performance, DateTimeOffset now) =>
-        new(history, Clock, now, shared: shared, performance: performance);
+    private EntryProjection Build(LotteryHistoryData history, IReadOnlyCollection<CycleOutcome> shared, Core.Evaluation.PredictionPerformance? performance, DateTimeOffset now)
+    {
+        var built = new EntryProjection(history, Clock, now, shared: shared, performance: performance);
+        Prime(built, history, shared, now);
+        return built;
+    }
+
+    /// <summary>
+    /// Builds one outlook on the new projection while still in the background, before the game thread can see it. The
+    /// first outlook after loading pays for compiling the whole odds path and for the projection's lazy parts (QA on
+    /// PR 49: a 2-3 s freeze when that first outlook ran on the game thread while the shopping catalogs were loading).
+    /// </summary>
+    private void Prime(EntryProjection built, LotteryHistoryData history, IReadOnlyCollection<CycleOutcome> shared, DateTimeOffset now)
+    {
+        if ((history.Outcomes ?? []).Concat(shared).FirstOrDefault(o => o.Size is not null) is not { } sample)
+        {
+            return;
+        }
+
+        try
+        {
+            var traits = new PlotTraits(sample.World, sample.District, sample.Ward, sample.Plot, sample.Size, true, true);
+            _ = built.Supply.Elasticity;
+            _ = PlotOutlook.Build(built, traits, new CountReport(1, now, true), Clock.CycleAt(now), now);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Warming the odds path failed; the first outlook will build on the game thread.");
+        }
+    }
 
     /// <summary>Saves the history in the background when it changed, at most every few minutes.</summary>
     public void MaybeSaveHistory(DateTimeOffset now)
