@@ -2470,8 +2470,10 @@ internal sealed partial class ShoppingRun
         if (limsaSentAt != 0)
         {
             // Sent, and this is only reached when nothing is casting or loading. A few seconds on and still not in Limsa
-            // means the cast was cancelled: send it again, twice at most, then carry on from wherever we are.
-            if (game.Now - limsaSentAt < 4_000)
+            // means the cast was cancelled: send it again, twice at most, then carry on from wherever we are. 10 s, not
+            // 4: with lag the cast can start late, and a resend then only gets "Another teleport is already underway"
+            // (open live checks, 2026-12-19).
+            if (game.Now - limsaSentAt < 10_000)
             {
                 return true;
             }

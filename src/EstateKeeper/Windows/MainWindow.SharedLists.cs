@@ -152,10 +152,30 @@ internal sealed partial class MainWindow
     private void FinishDelete(DecorProject project, bool keepItems)
     {
         var data = plugin.Store.Data;
+
+        // The sources ticked with the deleted one, read before it goes.
+        var ticked = plugin.Planner.ExtrasOf(project.Id).ToList();
+        var openId = shoppingOpen?.ProjectId;
         DecorProjects.Delete(data.DecorProjects, data.Wishlist, project, keepItems);
         if (decorProject == project.Id)
         {
             decorProject = UnsortedProject;
+        }
+
+        // Deleting the open source of a combined selection opens the next ticked one with the rest still ticked,
+        // instead of an unrelated list on its own (Phase 7 open live checks, B5). A deleted extra just leaves it.
+        if (openId == project.Id && ticked.Select(t => ShoppingSources.Find(t, data.DecorProjects)).FirstOrDefault(s => s is not null) is { } next)
+        {
+            SelectShoppingSource(next);
+            plugin.Planner.SetExtras(next.ProjectId, ticked.Where(t => t != (next.ProjectId ?? Guid.Empty)));
+        }
+        else if (shoppingOpen is { } open && open.ProjectId != project.Id)
+        {
+            var extras = plugin.Planner.ExtrasOf(open.ProjectId);
+            if (extras.Contains(project.Id))
+            {
+                plugin.Planner.SetExtras(open.ProjectId, extras.Where(e => e != project.Id).ToList());
+            }
         }
 
         // The Shopping tab picks another source by itself next frame.
