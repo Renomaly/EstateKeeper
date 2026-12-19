@@ -109,7 +109,7 @@ internal sealed class ShoppingWindow : Window
             // or on another page, ask for it here, so the review never comes up empty.
             // A pinned review (opened from a list, or a retry or continued run) is prepared for its own selection,
             // whichever list the main window shows (restructure, Renomaly 2026-12-18).
-            if (ShowPlan && (plugin.ShoppingPreview is null || !plugin.MainWindowOpen || plugin.Planner.Pinned is not null))
+            if (ShowPlan && (plugin.ShoppingPreview is null || !plugin.MainWindowOpen || !plugin.ShoppingTabPrepared || plugin.Planner.Pinned is not null))
             {
                 try
                 {
@@ -513,7 +513,8 @@ internal sealed class ShoppingWindow : Window
 
         // "Collect now" buys nothing: its report is about the retainers (Renomaly, 2026-12-15).
         var collectOnly = record.Lines.Count == 0 && record.Collected.Count > 0;
-        var projectExists = record.ProjectId is not { } id || plugin.Store.Data.DecorProjects.Any(p => p.Id == id);
+        // A run of several lists can be picked up while any of them is left (restructure phase 5); it reopens on the first left.
+        var projectExists = Core.Decorating.ShoppingSources.Reopen(record, plugin.Store.Data.DecorProjects) is not null;
 
         // Headline, with Back to planner on its right.
         var headAt = ImGui.GetCursorScreenPos();
@@ -583,13 +584,8 @@ internal sealed class ShoppingWindow : Window
         {
             if (Widgets.PrimaryButton("Continue run"))
             {
-                plugin.OpenShoppingPlanner(record.ProjectId);
-                if (record.Projects.Count > 1)
-                {
-                    plugin.Planner.SetExtras(record.ProjectId, record.Projects.Where(p => p.ProjectId != record.ProjectId).Select(p => p.ProjectId ?? Guid.Empty));
-                }
-
-                plugin.Planner.Continue(record);
+                var open = plugin.ReopenRun(record);
+                plugin.Planner.Continue(record, open?.ProjectId);
                 Viewing = null;
                 plugin.ShowShoppingPlan();
             }
@@ -603,7 +599,7 @@ internal sealed class ShoppingWindow : Window
             Viewing = null;
             if (projectExists)
             {
-                plugin.OpenShoppingPlanner(record.ProjectId);
+                plugin.ReopenRun(record);
             }
             else
             {
@@ -873,13 +869,8 @@ internal sealed class ShoppingWindow : Window
                 {
                     if (Widgets.PrimaryButton("Retry remaining"))
                     {
-                        plugin.OpenShoppingPlanner(record.ProjectId);
-                        if (record.Projects.Count > 1)
-                        {
-                            plugin.Planner.SetExtras(record.ProjectId, record.Projects.Where(p => p.ProjectId != record.ProjectId).Select(p => p.ProjectId ?? Guid.Empty));
-                        }
-
-                        plugin.Planner.Retry(record.ProjectId, missing.Select(m => m.ItemId));
+                        var open = plugin.ReopenRun(record);
+                        plugin.Planner.Retry(open?.ProjectId, missing.Select(m => m.ItemId));
                         Viewing = null;
                         plugin.ShowShoppingPlan();
                     }
@@ -1505,9 +1496,11 @@ internal sealed class ShoppingWindow : Window
         Widgets.SameLineRight(startWidth);
         if (ImGui.Button("Back to planner"))
         {
+            // Back to the plan this review is for, in the Shopping tab, whichever tab was open (restructure phase 5).
             IsOpen = false;
+            var pinned = plugin.Planner.Pinned;
             plugin.Planner.Unpin();
-            plugin.ShowMainWindow();
+            plugin.OpenReviewedPlan(pinned is { } pin ? pin.ProjectId : null, pinned is not null);
         }
 
         ImGui.SameLine();

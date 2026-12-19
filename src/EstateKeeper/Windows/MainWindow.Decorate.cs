@@ -172,6 +172,62 @@ internal sealed partial class MainWindow
         OpenShoppingSource(ShoppingSource.Of(found), 1);
     }
 
+    /// <summary>
+    /// Reopens a past run's sources on the Shopping tab's Plan view, the way it shopped (restructure phase 5): its
+    /// first source that is left open, the others ticked with it. Returns the source opened, or null when every one of
+    /// them was deleted.
+    /// </summary>
+    internal ShoppingSource? ReopenRun(ShoppingRunRecord record)
+    {
+        if (ShoppingSources.Reopen(record, plugin.Store.Data.DecorProjects) is not { } reopen)
+        {
+            return null;
+        }
+
+        if (!plugin.Shopping.Running && shoppingOpen is { } old && old != reopen.Open)
+        {
+            plugin.Planner.SetExtras(old.ProjectId, []);
+        }
+
+        OpenShoppingSource(reopen.Open, 1);
+        plugin.Planner.SetExtras(reopen.Open.ProjectId, reopen.Extras.Select(s => s.Id));
+        combinedOpenRow = null;
+        return reopen.Open;
+    }
+
+    /// <summary>
+    /// "Back to planner" from the review: the Shopping tab's Plan view of the selection the review was pinned to, else
+    /// of the source the Shopping tab has open, which is the one the review follows.
+    /// </summary>
+    internal void OpenReviewedPlan(Guid? projectId, bool pinned)
+    {
+        if (pinned)
+        {
+            OpenShoppingPlanner(projectId);
+            return;
+        }
+
+        RestoreShoppingSource();
+        if (shoppingOpen is { } open)
+        {
+            OpenShoppingSource(open, 1);
+        }
+        else
+        {
+            tab = (int)Core.Dashboard.MainTab.Shopping;
+        }
+    }
+
+    /// <summary>Opens a source in the Shopping tab's To buy view with one item's row open, for its prices across the region.</summary>
+    internal void OpenShoppingItem(ShoppingSource source, WishlistItem item)
+    {
+        OpenShoppingSource(source, 0);
+        decorSourceOpenRow = item.Id;
+        shoppingOpenRow = item.Id;
+        combinedOpenRow = item.ItemId;
+        shoppingScrollTo = item.Id;
+    }
+
     private void OpenDecorate(Guid? project)
     {
         tab = (int)Core.Dashboard.MainTab.Decorate;
@@ -473,7 +529,8 @@ internal sealed partial class MainWindow
         // Prices still load while a project is open: the planner fetches missing or old ones for "Left to pay" and the
         // estimate, and the live feed keeps them current. Nothing here goes to the review.
         plugin.Prices.Live.Want(items.Select(i => i.ItemId));
-        plugin.Planner.Get(project, items, owned, []);
+        // The same selection Shopping plans for this project (its ticked sources too), so the two never replan each other's.
+        plugin.Planner.Get(project, items, owned, OthersOf(project));
         var shown = DrawProjectViews(
             items.Count == 0 || breakdown.Missing == 0 || plugin.Configuration.DecorProjectView != 0 ? null : (right, y) => DrawPlanShoppingButton(project, breakdown.Missing, right, y),
             counts: [null, breakdown.ToRetrieve.Pieces > 0 ? breakdown.ToRetrieve.Pieces.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : null]);
@@ -527,21 +584,7 @@ internal sealed partial class MainWindow
         plugin.Prices.Live.Want(items.Select(i => i.ItemId));
 
         // The other lists picked in the planner's "Shopping for" row (plan Phase 7).
-        var others = new List<(DecorProject? Project, List<WishlistItem> Items)>();
-        foreach (var extra in plugin.Planner.ExtrasOf(project?.Id))
-        {
-            var other = extra == Guid.Empty ? null : data.DecorProjects.FirstOrDefault(p => p.Id == extra);
-            if (extra != Guid.Empty && other is null)
-            {
-                continue;
-            }
-
-            var theirs = DecorProjects.ItemsOf(data.Wishlist, other?.Id, data.DecorProjects).ToList();
-            if (theirs.Count > 0)
-            {
-                others.Add((other, theirs));
-            }
-        }
+        var others = OthersOf(project);
 
         var allLists = new List<(DecorProject? Project, List<WishlistItem> Items)> { (project, items) };
         allLists.AddRange(others);
@@ -644,7 +687,36 @@ internal sealed partial class MainWindow
         return (view, name);
     }
 
-    /// <summary>Prepares the review for the list that is open in Decorate, without drawing this window.</summary>
+    /// <summary>The sources ticked with a project or list in Shopping, with their items: the rest of its selection.</summary>
+    private List<(DecorProject? Project, List<WishlistItem> Items)> OthersOf(DecorProject? project)
+    {
+        var data = plugin.Store.Data;
+        var others = new List<(DecorProject? Project, List<WishlistItem> Items)>();
+        foreach (var extra in plugin.Planner.ExtrasOf(project?.Id))
+        {
+            var other = extra == Guid.Empty ? null : data.DecorProjects.FirstOrDefault(p => p.Id == extra);
+            if (extra != Guid.Empty && other is null)
+            {
+                continue;
+            }
+
+            var theirs = DecorProjects.ItemsOf(data.Wishlist, other?.Id, data.DecorProjects).ToList();
+            if (theirs.Count > 0)
+            {
+                others.Add((other, theirs));
+            }
+        }
+
+        return others;
+    }
+
+    // The frame the Shopping tab last prepared the review in; other tabs leave the review to prepare its own.
+    private int shoppingPreparedFrame = -10;
+
+    /// <summary>Gets a value indicating whether the Shopping tab prepared the review in the last frame or so.</summary>
+    internal bool ShoppingTabPrepared => ImGui.GetFrameCount() - shoppingPreparedFrame <= 2;
+
+    /// <summary>Prepares the review for the source open in the Shopping tab, without drawing this window.</summary>
     internal void RefreshShoppingPreview()
     {
         var data = plugin.Store.Data;

@@ -88,6 +88,7 @@ internal sealed partial class MainWindow
         var data = plugin.Store.Data;
         var scale = ImGuiHelpers.GlobalScale;
         previewFromShoppingTab = true;
+        shoppingPreparedFrame = ImGui.GetFrameCount();
         var (view, name) = PrepareShoppingPreview(project, items, FurnishingInventory.Totals(data.Furnishings));
         plugin.Planner.Viewed(view, name);
         var runs = ShoppingHistory.For(data.ShoppingHistory, project?.Id);
@@ -294,6 +295,13 @@ internal sealed partial class MainWindow
         if (ImGui.Selectable($"##decor-row-{item.Id}", decorSourceOpenRow == item.Id, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowItemOverlap, new Vector2(0, ImGui.GetFrameHeight())))
         {
             decorSourceOpenRow = decorSourceOpenRow == item.Id ? null : item.Id;
+        }
+
+        // Arriving from Decorate's "Compare prices in Shopping": bring the item's row into view once.
+        if (shoppingScrollTo == item.Id)
+        {
+            ImGui.SetScrollHereY(0.3f);
+            shoppingScrollTo = null;
         }
 
         ImGui.SameLine(0, 0);
