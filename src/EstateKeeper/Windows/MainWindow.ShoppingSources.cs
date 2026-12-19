@@ -241,7 +241,8 @@ internal sealed partial class MainWindow
     private static bool BeginDecorToBuyTable(bool header, string? region)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        if (!ImGui.BeginTable("##decor-to-buy", 5, ListTableFlags))
+        var avail = ImGui.GetContentRegionAvail().X;
+        if (!ImGui.BeginTable("##decor-to-buy", 5, ListTableFlags | ImGuiTableFlags.Hideable))
         {
             return false;
         }
@@ -252,6 +253,10 @@ internal sealed partial class MainWindow
         ImGui.TableSetupColumn("To buy", ImGuiTableColumnFlags.WidthFixed, 64 * scale);
         ImGui.TableSetupColumn(cheapest, ImGuiTableColumnFlags.WidthStretch, 2.4f);
         ImGui.TableSetupColumn("Cost to finish", ImGuiTableColumnFlags.WidthFixed, 110 * scale);
+
+        // Price columns go first in a narrow window, so item names keep room beside the rail (Phase 7 regression).
+        ImGui.TableSetColumnEnabled(3, avail >= 440 * scale);
+        ImGui.TableSetColumnEnabled(4, avail >= 340 * scale);
         if (header)
         {
             ImGui.TableNextRow(ImGuiTableRowFlags.Headers);

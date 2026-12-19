@@ -1050,6 +1050,11 @@ internal sealed partial class MainWindow
         ImGui.TableSetColumnEnabled(1, avail >= 620 * scale);
         ImGui.TableSetColumnEnabled(2, avail >= 680 * scale);
         ImGui.TableSetColumnEnabled(3, avail >= 680 * scale);
+
+        // Beside the rail a narrow window leaves the table only ~250 px: the price columns go too, so names stay
+        // (Phase 7 regression: names vanished at ~450 px). The row details still show prices.
+        ImGui.TableSetColumnEnabled(5, avail >= 440 * scale);
+        ImGui.TableSetColumnEnabled(6, avail >= 340 * scale);
         if (header)
         {
             ImGui.TableNextRow(ImGuiTableRowFlags.Headers);
