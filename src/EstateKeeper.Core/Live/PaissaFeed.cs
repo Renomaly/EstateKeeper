@@ -103,7 +103,14 @@ public static class PaissaFeed
     /// anywhere: this changes only the local copy. Returns the updated plot, or null when the placard showed no count
     /// or the plot isn't in a loaded world.
     /// </summary>
-    public static LivePlot? ApplyPlacard(List<LiveWorld> worlds, string world, PlacardInfo placard, DateTimeOffset seenAt)
+    /// <remarks>
+    /// A placard only shows "Current participants" while the plot is taking entries, so the plot is also marked as in
+    /// the entry period. PaissaDB keeps a plot's last scanned phase until someone scans it again, so a plot that opened
+    /// between lotteries can still say "unavailable" days into the next entry period; without this, its count was
+    /// stored but never shown (Renomaly, 2026-12-19: Empyreum Ward 23 Plot 55).
+    /// </remarks>
+    /// <param name="entriesCloseAt">When the current entry period ends, by EstateKeeper's lottery schedule, if known.</param>
+    public static LivePlot? ApplyPlacard(List<LiveWorld> worlds, string world, PlacardInfo placard, DateTimeOffset seenAt, DateTimeOffset? entriesCloseAt = null)
     {
         ArgumentNullException.ThrowIfNull(worlds);
         ArgumentNullException.ThrowIfNull(placard);
@@ -115,6 +122,12 @@ public static class PaissaFeed
         }
 
         plot.Entries = count;
+        if (plot.Phase != LottoPhase.Entry)
+        {
+            plot.Phase = LottoPhase.Entry;
+            plot.PhaseUntil = entriesCloseAt;
+        }
+
         if (seenAt > plot.LastUpdated)
         {
             plot.LastUpdated = seenAt;
