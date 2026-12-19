@@ -185,7 +185,7 @@ public sealed class Plugin : IDisposable
             {
                 var started = Environment.TickCount64;
                 _ = Market;
-                _ = Sources;
+                Sources.EnsureVendors();
                 Log.Information($"Shopping catalogs ready in {Environment.TickCount64 - started} ms (built in the background).");
             }
             catch (Exception ex)

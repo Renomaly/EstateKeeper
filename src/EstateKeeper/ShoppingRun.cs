@@ -27,6 +27,12 @@ internal sealed partial class ShoppingRun
     private readonly Dictionary<uint, uint> mainAetheryte = [];
     private readonly Dictionary<uint, (uint Shard, uint Main)> shardAetheryte = [];
 
+    // Every aethernet shard by territory, with its place when the map shows it, to pick the one nearest a merchant.
+    private readonly Dictionary<uint, List<AetheryteRow>> shardsIn = [];
+
+    // Each city zone's aethernet group, to tell that a merchant is in the same city as the player.
+    private readonly Dictionary<uint, uint> aethernetGroupOf = [];
+
     private ShoppingRoute<Merchant>? route;
     private int stopIndex;
     private int itemIndex;
@@ -120,7 +126,23 @@ internal sealed partial class ShoppingRun
         foreach (var aetheryte in aetherytes)
         {
             var territory = aetheryte.Territory;
-            if (territory == 0 || aetheryte.IsAetheryte || aetheryte.AethernetGroup == 0 || shardAetheryte.ContainsKey(territory))
+            if (territory != 0 && aetheryte.AethernetGroup != 0)
+            {
+                aethernetGroupOf.TryAdd(territory, aetheryte.AethernetGroup);
+            }
+
+            if (territory == 0 || aetheryte.IsAetheryte || aetheryte.AethernetGroup == 0)
+            {
+                continue;
+            }
+
+            if (!shardsIn.TryGetValue(territory, out var inZone))
+            {
+                shardsIn[territory] = inZone = [];
+            }
+
+            inZone.Add(aetheryte);
+            if (shardAetheryte.ContainsKey(territory))
             {
                 continue;
             }
@@ -218,6 +240,14 @@ internal sealed partial class ShoppingRun
         if (vendor.Territory == here)
         {
             return 0;
+        }
+
+        // Elsewhere in the city you're in (Limsa's upper and lower decks): nearer than any teleport, whatever the
+        // teleport list says the city costs from where you stand (Renomaly's scrip exchange run, 2026-12-19).
+        if (aethernetGroupOf.TryGetValue(here, out var myCity) && aethernetGroupOf.TryGetValue(vendor.Territory, out var theirCity)
+            && myCity == theirCity && (mainAetheryte.ContainsKey(vendor.Territory) || game.CanChangeWorld))
+        {
+            return 2;
         }
 
         if (PaissaMapping.DistrictWithId((int)vendor.Territory) is not null)
@@ -1328,6 +1358,22 @@ internal sealed partial class ShoppingRun
         }
     }
 
+    /// <summary>
+    /// Gets the aethernet shard in the merchant's zone nearest to them, so the run doesn't take the zone's first shard and
+    /// walk across town (Renomaly's scrip exchange run went to the far end of Ul'dah, 2026-12-19). Shards without a
+    /// map marker come last; null when the zone has none.
+    /// </summary>
+    internal uint? NearestShard(ItemSources.Vendor vendor)
+    {
+        if (!shardsIn.TryGetValue(vendor.Territory, out var shards) || shards.Count == 0)
+        {
+            return null;
+        }
+
+        var at = new Vector2(vendor.X, vendor.Z);
+        return shards.MinBy(s => s.Position is { } p ? Vector2.DistanceSquared(p, at) : float.MaxValue)!.RowId;
+    }
+
     private void TakeShard(ShoppingStop<Merchant> stop)
     {
         if (Refused(AutomatedAction.Travel))
@@ -1353,11 +1399,11 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (!walkStarted && shardAetheryte.TryGetValue(stop.Vendor.Vendor.Territory, out var shard))
+        if (!walkStarted && NearestShard(stop.Vendor.Vendor) is { } shard)
         {
             walkStarted = true;
-            Plugin.Log.Information($"{Tag} aethernet shard {shard.Shard}");
-            if (!game.AethernetTeleport(shard.Shard))
+            Plugin.Log.Information($"{Tag} aethernet shard {shard}");
+            if (!game.AethernetTeleport(shard))
             {
                 Stop($"Lifestream couldn't take the aethernet to {stop.Vendor.Vendor.Place}. It needs you next to an aetheryte.");
             }

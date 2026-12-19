@@ -1,0 +1,96 @@
+using System.Numerics;
+using System.Reflection;
+using Dalamud.Plugin.Services;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Shopping;
+
+namespace EstateKeeper.Run.Tests;
+
+/// <summary>
+/// Which aethernet shard the run takes and how near it scores a merchant in the city you're in (Renomaly's scrip
+/// exchange run from Limsa went to Ul'dah and took the wrong shard there, 2026-12-19). Unit tests on the run's own
+/// route choices; the game data positions are made up.
+/// </summary>
+public sealed class AethernetTests
+{
+    // Ul'dah: the Steps of Nald (130) has the aetheryte, the Steps of Thal (131) only shards. Limsa: 128 and 129.
+    private const uint Nald = 130;
+    private const uint Thal = 131;
+    private const uint UpperDecks = 128;
+    private const uint LowerDecks = 129;
+
+    static AethernetTests()
+    {
+        typeof(Plugin).GetProperty("Log", BindingFlags.Static | BindingFlags.NonPublic)!
+            .SetValue(null, DispatchProxy.Create<IPluginLog, ShoppingRunTests.SilentLog>());
+    }
+
+    [Fact]
+    public void The_shard_nearest_the_merchant_is_taken_not_the_zones_first()
+    {
+        var (run, _) = Create();
+        var exchange = Vendor(Thal, 151f, -20f);
+
+        Assert.Equal(125u, run.NearestShard(exchange));
+        Assert.Equal(35u, run.NearestShard(Vendor(Thal, -84f, 28f)));
+    }
+
+    [Fact]
+    public void A_shard_without_a_map_marker_is_only_a_last_resort()
+    {
+        var (run, _) = Create(game =>
+        {
+            game.AetheryteRows.RemoveAll(a => a.RowId is 35 or 125);
+            game.AetheryteRows.Add(new AetheryteRow(36, Thal, false, 3));
+        });
+
+        Assert.Equal(36u, run.NearestShard(Vendor(Thal, 151f, -20f)));
+        Assert.Null(run.NearestShard(Vendor(999, 0f, 0f)));
+    }
+
+    [Fact]
+    public void A_merchant_elsewhere_in_your_city_beats_any_teleport()
+    {
+        var (run, game) = Create();
+        game.Territory = UpperDecks;
+
+        var here = run.Reach(Vendor(LowerDecks, 0f, 0f));
+        var farCity = run.Reach(Vendor(Nald, 0f, 0f));
+
+        Assert.Equal(2, here);
+        Assert.True(farCity > here, $"Ul'dah scored {farCity}, the Lower Decks {here}");
+    }
+
+    [Fact]
+    public void A_shard_only_zone_in_your_city_needs_Lifestream()
+    {
+        var (run, game) = Create();
+        game.Territory = Nald;
+
+        game.CanChangeWorld = false;
+        Assert.Null(run.Reach(Vendor(Thal, 151f, -20f)));
+
+        game.CanChangeWorld = true;
+        Assert.Equal(2, run.Reach(Vendor(Thal, 151f, -20f)));
+    }
+
+    private static ItemSources.Vendor Vendor(uint territory, float x, float z) =>
+        new("Scrip exchange", "Somewhere", territory, 0, x, z, string.Empty, 1001617);
+
+    private static (ShoppingRun Run, FakeGame Game) Create(Action<FakeGame>? change = null)
+    {
+        var game = new FakeGame();
+        game.AetheryteRows.Clear();
+        game.AetheryteRows.AddRange(
+        [
+            new AetheryteRow(8, LowerDecks, true, 1),
+            new AetheryteRow(41, UpperDecks, false, 1) { Position = new Vector2(10f, 10f) },
+            new AetheryteRow(9, Nald, true, 3),
+            new AetheryteRow(35, Thal, false, 3) { Position = new Vector2(-84f, 28f) },
+            new AetheryteRow(125, Thal, false, 3) { Position = new Vector2(131f, -30f) },
+        ]);
+        change?.Invoke(game);
+        var run = new ShoppingRun(null!, game, new FakeHost(), new ShoppingAutomation(() => true));
+        return (run, game);
+    }
+}
