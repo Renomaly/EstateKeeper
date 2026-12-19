@@ -20,6 +20,7 @@ internal sealed partial class ConfigWindow : Window
         Housing,
         Notifications,
         Decorate,
+        Shopping,
         Appearance,
         Integrations,
         DataPrivacy,
@@ -30,7 +31,8 @@ internal sealed partial class ConfigWindow : Window
     [
         ("Housing", FontAwesomeIcon.Home, "Your worlds, characters and the lottery schedule.", ["Worlds", "Characters", "Schedule"]),
         ("Notifications", FontAwesomeIcon.Bell, "What EstateKeeper tells you about, and how.", ["Lottery", "Estates", "Delivery"]),
-        ("Decorate", FontAwesomeIcon.Couch, "Defaults for every project. The Shopping Planner can change some of them for one run.", ["Purchasing", "Travel", "Inventory", "Pricing"]),
+        ("Decorate", FontAwesomeIcon.Couch, "How projects count what you own. Buying and travel settings are under Shopping.", []),
+        ("Shopping", FontAwesomeIcon.ShoppingCart, "Defaults for every shopping run. The Plan view can change some of them for one run.", ["Purchasing", "Travel", "Retainers", "Pricing"]),
         ("Appearance", FontAwesomeIcon.WindowRestore, "For the main EstateKeeper window and the shopping run window.", []),
         ("Integrations", FontAwesomeIcon.Plug, "Services EstateKeeper reads from, and plugins it works with.", ["Data services", "Companion plugins"]),
         ("Data & Privacy", FontAwesomeIcon.ShieldAlt, "What EstateKeeper keeps, where, and how to check it.", ["Privacy", "Storage", "Diagnostics"]),
@@ -48,7 +50,7 @@ internal sealed partial class ConfigWindow : Window
     {
         this.plugin = plugin;
         BgAlpha = 0.98f;
-        Size = new Vector2(600, 460);
+        Size = new Vector2(640, 460);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints
         {
@@ -117,8 +119,8 @@ internal sealed partial class ConfigWindow : Window
         Raise();
     }
 
-    /// <summary>Opens Settings on the Decorate page, from "Turn it on in Settings".</summary>
-    internal void OpenDecorate() => Open(Page.Decorate);
+    /// <summary>Opens Settings on the Shopping page, from "Turn it on in Settings".</summary>
+    internal void OpenShopping() => Open(Page.Shopping);
 
     /// <summary>Opens Help &amp; About › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
     internal void OpenPredictionsHelp() => Open(Page.Help, 2, "Reading the numbers", "help-reading");
@@ -172,8 +174,8 @@ internal sealed partial class ConfigWindow : Window
         ImGui.PopTextWrapPos();
         ImGuiHelpers.ScaledDummy(2f);
 
-        // Decorate puts its automatic shopping switch above its tabs, so it draws them itself.
-        if (labels.Length > 0 && page != Page.Decorate)
+        // Shopping puts its automatic shopping switch above its tabs, so it draws them itself.
+        if (labels.Length > 0 && page != Page.Shopping)
         {
             Widgets.UnderlineTabs($"tabs-{page}", labels, ref Tab);
             ImGuiHelpers.ScaledDummy(2f);
@@ -184,6 +186,7 @@ internal sealed partial class ConfigWindow : Window
             case Page.Housing: DrawHousing(); break;
             case Page.Notifications: DrawAlerts(); break;
             case Page.Decorate: DrawDecorate(); break;
+            case Page.Shopping: DrawDecorate(); break;
             case Page.Appearance: DrawAppearance(); break;
             case Page.Integrations: DrawIntegrations(); break;
             case Page.DataPrivacy: DrawDataPrivacy(); break;
@@ -208,11 +211,11 @@ internal sealed partial class ConfigWindow : Window
 
         for (var i = 0; i < Pages.Length; i++)
         {
-            if (i is 0 or 5)
+            if (i == 0 || i == (int)Page.DataPrivacy)
             {
                 if (rail)
                 {
-                    if (i == 5)
+                    if (i == (int)Page.DataPrivacy)
                     {
                         ImGuiHelpers.ScaledDummy(3f);
                         var at = ImGui.GetCursorScreenPos();

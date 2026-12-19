@@ -6,9 +6,10 @@ using Dalamud.Interface.Utility.Raii;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// Settings › Decorate (plan Phase 4; Renomaly approved estatekeeper/decorate-settings-concept.png, 2026-12-14, and the
-/// Purchasing / Travel / Inventory / Pricing split, 2026-12-16): every Decorate default once. A project's Shopping
-/// Planner can change some of them for its own runs.
+/// Settings › Decorate and Settings › Shopping (plan Phase 4; Renomaly approved estatekeeper/decorate-settings-concept.png,
+/// 2026-12-14, the Purchasing / Travel / Inventory / Pricing split, 2026-12-16, and the Decorate / Shopping split,
+/// estatekeeper/restructure/E-settings-split.png, 2026-12-19): Decorate keeps what counts as owned; Shopping has every
+/// run default once. A run's Plan can change some of them for its own runs.
 /// </summary>
 internal sealed partial class ConfigWindow
 {
@@ -135,15 +136,33 @@ internal sealed partial class ConfigWindow
         var home = Plugin.PlayerState.IsLoaded ? plugin.Store.Characters.Find(Plugin.PlayerState.ContentId)?.HomeWorldName ?? string.Empty : string.Empty;
         var region = home.Length > 0 ? plugin.Worlds.RegionOf(home) ?? string.Empty : string.Empty;
 
-        DrawAutomaticShopping();
-        Widgets.UnderlineTabs("decorate-tabs", Pages[(int)Page.Decorate].Tabs, ref Tab);
-        ImGuiHelpers.ScaledDummy(2f);
-        switch (Tab)
+        if (page == Page.Decorate)
         {
-            case 0: DrawPurchasing(); break;
-            case 1: DrawTravel(); break;
-            case 2: DrawInventory(); break;
-            default: DrawPricing(); break;
+            DrawOwned();
+            Note("These also decide what a shopping run counts as already owned, so it never buys them again.");
+            Widgets.Eyebrow("Shopping");
+            Label("Prices, strategy, worlds and retainers");
+            const string open = "Open Shopping settings ›";
+            Widgets.SameLineRight(ImGui.CalcTextSize(open).X + right);
+            if (LinkText(open))
+            {
+                Open(Page.Shopping);
+            }
+
+            EndRow();
+        }
+        else
+        {
+            DrawAutomaticShopping();
+            Widgets.UnderlineTabs("shopping-tabs", Pages[(int)Page.Shopping].Tabs, ref Tab);
+            ImGuiHelpers.ScaledDummy(2f);
+            switch (Tab)
+            {
+                case 0: DrawPurchasing(); break;
+                case 1: DrawTravel(); break;
+                case 2: DrawRetainers(); break;
+                default: DrawPricing(); break;
+            }
         }
 
         void DrawPurchasing()
@@ -259,13 +278,16 @@ internal sealed partial class ConfigWindow
             }
         }
 
-        void DrawInventory()
+        void DrawOwned()
         {
             Widgets.Eyebrow("What counts as owned");
-            replan |= Switch("Pieces in retainers and storerooms", "Counted as owned and not bought again.", "shown as \"needs retrieval\"", Config.DecorCountRetrieval, v => Config.DecorCountRetrieval = v);
+            replan |= Switch("Pieces in retainers and storerooms", "Counted as owned and not bought again.", "shown as \"to retrieve\"", Config.DecorCountRetrieval, v => Config.DecorCountRetrieval = v);
             replan |= Switch("Pieces placed in another house", "On = pieces placed in your other houses count as owned.", null, Config.DecorCountPlacedElsewhere, v => Config.DecorCountPlacedElsewhere = v);
             replan |= Switch("Pieces on other characters", "On = pieces your other characters hold count as owned.", null, Config.DecorCountOtherCharacters, v => Config.DecorCountOtherCharacters = v);
+        }
 
+        void DrawRetainers()
+        {
             Widgets.Eyebrow("Retainers");
             changed |= Switch(
                 "Collect pieces from my retainers first",
@@ -324,6 +346,11 @@ internal sealed partial class ConfigWindow
 
                 EndRow();
                 FlashEnd(flash);
+            }
+
+            if (LinkText("What counts as owned is under Decorate ›"))
+            {
+                Open(Page.Decorate);
             }
         }
 
@@ -402,7 +429,7 @@ internal sealed partial class ConfigWindow
         var on = Features.AutomaticShopping;
         var changed = CompactSetting(
             "Automatic shopping",
-            "Lets a shopping run travel, walk to merchants and market boards, buy and use your retainers for you. A beta: off until you turn it on. The Shopping Planner, map flags and Export list work either way.",
+            "Lets a shopping run travel, walk to merchants and market boards, buy and use your retainers for you. A beta: off until you turn it on. Lists, plans, map flags and Export list work either way.",
             on,
             value =>
             {
@@ -446,7 +473,7 @@ internal sealed partial class ConfigWindow
 
         if (!on)
         {
-            Note("Off: the Shopping Planner, map flags and Export list still work; you buy by hand.");
+            Note("Off: lists, plans, map flags and Export list still work; you buy by hand.");
         }
     }
 }

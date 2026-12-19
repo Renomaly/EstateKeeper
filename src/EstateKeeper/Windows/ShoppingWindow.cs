@@ -1467,7 +1467,7 @@ internal sealed class ShoppingWindow : Window
             Box(
                 plugin.Configuration.ShoppingUseRetainers
                     ? $"{shortfall} When your bags fill up, the run goes home and hands what it bought to your retainers, then carries on."
-                    : $"{shortfall} The run stops when your inventory is full. Settings › Decorate can have it hand purchases to your retainers instead.",
+                    : $"{shortfall} The run stops when your inventory is full. Settings › Shopping › Retainers can have it hand purchases to your retainers instead.",
                 Theme.Results);
         }
 

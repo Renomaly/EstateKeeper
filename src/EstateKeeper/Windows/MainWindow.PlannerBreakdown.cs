@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             Widgets.Tooltip(view.Planning ? "Still working out the route."
-                : !automatic && buys ? "Shows the plan: stops, pieces and the most it would spend. Starting it needs automatic shopping (beta) in Settings > Decorate; you can also shop by hand with the stops below."
+                : !automatic && buys ? "Shows the plan: stops, pieces and the most it would spend. Starting it needs automatic shopping (beta) in Settings › Shopping; you can also shop by hand with the stops below."
                 : !buys ? "Nothing here can be bought by a run right now."
                 : "Shows what the run will buy and the most it may spend. Nothing is bought until you confirm there.");
         }
