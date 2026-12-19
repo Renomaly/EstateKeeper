@@ -10,16 +10,36 @@ namespace EstateKeeper;
 /// </summary>
 internal sealed class ProjectPlans
 {
+    // A line older than this is rebuilt when next asked for, a few lines a frame (see Refreshes).
+    private const long RefreshEveryMs = 1_000;
+
+    // Lines rebuilt only because they aged may take this long a frame; the rest wait a frame, showing their last figures.
+    private const double RefreshBudgetMs = 3;
+
     private readonly Plugin plugin;
-    private readonly Dictionary<Guid, AcquisitionLine> cache = [];
-    private long cacheUntil;
+    private readonly Dictionary<Guid, Entry> cache = [];
+    private readonly Dictionary<Guid, Entry> alone = [];
+
+    // Invalidate bumps this: every line built before it is rebuilt when next asked for, whatever the budget.
+    private long generation;
+
+    // Refresh sets this: lines built up to then count as aged, rebuilt within the budget like any aged line.
+    private long agedBefore;
+
+    // The frame the refresh budget was last reset in, and how much of it is spent.
+    private long budgetFrame = -1;
+    private double budgetSpent;
+    private long prunedAt;
 
     public ProjectPlans(Plugin plugin) => this.plugin = plugin;
 
     private List<Guid?> together = [];
-    private readonly Dictionary<Guid, AcquisitionLine> alone = [];
-    private long aloneUntil;
     private bool standingAlone;
+
+    private sealed record Entry(AcquisitionLine Line, long Generation, long BuiltAt)
+    {
+        public long UsedAt { get; set; } = BuiltAt;
+    }
 
     /// <summary>
     /// Says which lists are planned as one run, in picked order (follow-up review, 2026-12-15). Lists share owned
@@ -35,31 +55,17 @@ internal sealed class ProjectPlans
         }
     }
 
-    /// <summary>Drops the cached lines, after prices or owned pieces change.</summary>
-    public void Invalidate()
-    {
-        cacheUntil = 0;
-        aloneUntil = 0;
-    }
+    /// <summary>Drops the cached lines, after prices or owned pieces change. The next ask rebuilds each one.</summary>
+    public void Invalidate() => Interlocked.Increment(ref generation);
+
+    /// <summary>
+    /// Rebuilds the lines over the next frames, within the budget, after a change that can show a frame late, such as
+    /// a live price from Universalis. Edits the player makes use <see cref="Invalidate"/>, so they show at once.
+    /// </summary>
+    public void Refresh() => Interlocked.Exchange(ref agedBefore, Environment.TickCount64);
 
     /// <summary>Gets an item's plan line.</summary>
-    public AcquisitionLine Line(WishlistItem item)
-    {
-        var now = Environment.TickCount64;
-        if (now >= cacheUntil)
-        {
-            cache.Clear();
-            cacheUntil = now + 1_000;
-        }
-
-        if (!cache.TryGetValue(item.Id, out var line))
-        {
-            line = Build(item);
-            cache[item.Id] = line;
-        }
-
-        return line;
-    }
+    public AcquisitionLine Line(WishlistItem item) => Get(cache, item, Build);
 
     /// <summary>
     /// Gets an item's plan line for its list standing alone: what the project cards, goals and budgets show. Which
@@ -73,31 +79,80 @@ internal sealed class ProjectPlans
             return Line(item);
         }
 
-        var now = Environment.TickCount64;
-        if (now >= aloneUntil)
-        {
-            alone.Clear();
-            aloneUntil = now + 1_000;
-        }
-
-        if (!alone.TryGetValue(item.Id, out var line))
+        return Get(alone, item, i =>
         {
             // Counting a line can count its neighbours first, so the flag is put back as it was, not cleared.
             var was = standingAlone;
             standingAlone = true;
             try
             {
-                line = Build(item);
+                return Build(i);
             }
             finally
             {
                 standingAlone = was;
             }
+        });
+    }
 
-            alone[item.Id] = line;
+    /// <summary>
+    /// Lines used to be dropped all at once every second, so whichever window asked next rebuilt every line in one
+    /// frame: the Shopping tab's rail and plan stuttered by 50-60 ms each second (DalamudQA on PRs 50-51). Now a line
+    /// that has only aged is rebuilt within a small budget a frame, and shows its last figures for a frame or two
+    /// meanwhile. A new line, or one built before an Invalidate, is always rebuilt at once, so edits show straight away.
+    /// </summary>
+    private AcquisitionLine Get(Dictionary<Guid, Entry> lines, WishlistItem item, Func<WishlistItem, AcquisitionLine> build)
+    {
+        var now = Environment.TickCount64;
+        var current = Interlocked.Read(ref generation);
+        Prune(now);
+        if (lines.TryGetValue(item.Id, out var entry) && entry.Generation == current
+            && ((now - entry.BuiltAt < RefreshEveryMs && entry.BuiltAt > Interlocked.Read(ref agedBefore)) || !Refreshes()))
+        {
+            entry.UsedAt = now;
+            return entry.Line;
         }
 
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var line = build(item);
+        if (entry is not null && entry.Generation == current)
+        {
+            budgetSpent += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+        }
+
+        lines[item.Id] = new Entry(line, current, now);
         return line;
+    }
+
+    // Whether an aged line may be rebuilt this frame.
+    private bool Refreshes()
+    {
+        var frame = Plugin.Framework.LastUpdateUTC.Ticks;
+        if (frame != budgetFrame)
+        {
+            budgetFrame = frame;
+            budgetSpent = 0;
+        }
+
+        return budgetSpent < RefreshBudgetMs;
+    }
+
+    // Lines of deleted or moved items are no longer asked for: forget them after a while.
+    private void Prune(long now)
+    {
+        if (now - prunedAt < 10_000)
+        {
+            return;
+        }
+
+        prunedAt = now;
+        foreach (var lines in new[] { cache, alone })
+        {
+            foreach (var id in lines.Where(p => now - p.Value.UsedAt > 10_000).Select(p => p.Key).ToList())
+            {
+                lines.Remove(id);
+            }
+        }
     }
 
     /// <summary>Gets how many pieces count as owned toward the item's list standing alone.</summary>

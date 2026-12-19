@@ -310,7 +310,8 @@ internal sealed class UniversalisLive : IDisposable
 
         if (changed && prices.SaveRegionPrice(feed.ItemId, scope))
         {
-            plugin.Plans.Invalidate();
+            // A live price can show a frame late: rebuilding every line at once here stuttered the open tab.
+            plugin.Plans.Refresh();
             plugin.Store.Save();
         }
     }
