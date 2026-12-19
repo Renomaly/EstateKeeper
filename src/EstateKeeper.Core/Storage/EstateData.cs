@@ -120,6 +120,9 @@ public sealed class EstateData
     /// <summary>Gets or sets the plots saved search alerts already named, by address and first-seen time.</summary>
     public List<string>? SavedSearchSent { get; set; }
 
+    /// <summary>Gets or sets when wishlist price drop alerts last checked prices, so a reload doesn't check again at once.</summary>
+    public DateTimeOffset? LastPriceDropCheck { get; set; }
+
     /// <summary>Gets or sets the start of a known entry period, or null to use the built-in default.</summary>
     public DateTimeOffset? LotteryAnchor { get; set; }
 

@@ -34,6 +34,7 @@ internal sealed partial class MainWindow
     private bool shoppingSearchOpen;
     private bool shoppingDropHovered;
     private int shoppingFilter;
+    private bool shoppingCheaper;
     private Guid? shoppingOpenRow;
     private string newListName = string.Empty;
     private string renameListName = string.Empty;
@@ -881,6 +882,21 @@ internal sealed partial class MainWindow
             }
         }
 
+        // Price drop alerts' "Show them" (Renomaly, 2026-12-18).
+        var cheaper = items.Count(IsCheaperNow);
+        if (cheaper > 0 || shoppingCheaper)
+        {
+            if (FilterChip("##list-cheaper", "Cheaper now", cheaper, shoppingCheaper, Theme.Good))
+            {
+                shoppingCheaper = !shoppingCheaper;
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Show only items that are cheaper on the market board than the price in your list.");
+            }
+        }
+
         ImGuiHelpers.ScaledDummy(2f);
     }
 
@@ -896,7 +912,7 @@ internal sealed partial class MainWindow
             1 => plugin.Plans.Left(i) > 0,
             2 => plugin.Plans.Left(i) == 0,
             _ => true,
-        }).ToList();
+        } && (!shoppingCheaper || IsCheaperNow(i))).ToList();
 
         WishlistItem? remove = null;
         var header = true;
@@ -1034,6 +1050,9 @@ internal sealed partial class MainWindow
             Widgets.Pill(shown.Text, shown.Colour);
         }
 
+        // No "N% cheaper" pill here: the price column shows the cheaper price in green, and the pill was clipped
+        // beside the other tags (DalamudQA recheck, 2026-12-19).
+
         // Quality.
         ImGui.TableSetColumnIndex(1);
         ImGui.SetCursorPosY(rowTop + (4 * scale));
@@ -1108,6 +1127,18 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Muted, "(you chose)");
             }
         }
+        else if (IsCheaperNow(item) && item.PriceDrop is { } drop)
+        {
+            // The confirmed cheaper price, so the row agrees with its "N% cheaper" tag (Renomaly's QA check, 2026-12-18).
+            var dropText = $"{N((int)Math.Min(int.MaxValue, MarketRun.WithTax(drop.Price)))}{(drop.World is { } dropWorld ? $" · {dropWorld}" : string.Empty)}";
+            ImGui.TextColored(Theme.Good, dropText);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(item.EstimatedPrice > 0
+                    ? $"{CheaperTag(item)[..1].ToUpperInvariant()}{CheaperTag(item)[1..]}, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. The price in your list is {N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))}{(item.PriceWorld is { } listed ? $" on {listed}" : string.Empty)}. Click the row, then Use it, to use the new price."
+                    : $"Cheaper now, seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}.");
+            }
+        }
         else if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world && ShopsIn(list, world))
         {
             ImGui.TextColored(Theme.Text, $"{N((int)Math.Min(int.MaxValue, MarketRun.WithTax(item.EstimatedPrice)))} · {world}");
@@ -1141,6 +1172,18 @@ internal sealed partial class MainWindow
         if (exchange is { } spend && cost is null or 0)
         {
             RightAligned($"{spend.Cost.ToString("N0", CultureInfo.InvariantCulture)} {TinyCurrency(spend.Offer)}", CurrencyBlue);
+        }
+        else if (left > 0 && exchange is null && IsCheaperNow(item) && item.PriceDrop is { } cheaper)
+        {
+            // The cost at the cheaper price, in green like the price beside it, so a row doesn't show two figures
+            // (DalamudQA recheck, 2026-12-19). The plan's own figure is in the hover until Use it.
+            RightAligned((left * MarketRun.WithTax(cheaper.Price)).ToString("N0", CultureInfo.InvariantCulture), Theme.Good);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(cost is { } planned
+                    ? $"At the cheaper price. At the price in your list it's {planned.ToString("N0", CultureInfo.InvariantCulture)}. Click the row, then Use it, to plan with the new price."
+                    : "At the cheaper price.");
+            }
         }
         else
         {
@@ -1333,6 +1376,8 @@ internal sealed partial class MainWindow
 
         var excess = plugin.Planner.For(list).MaxExcess;
         Row("Extra pieces allowed", excess == 0 ? "none" : $"up to {excess}");
+        DrawCheaperNowLine(item);
+        DrawPriceAlertTarget(item, rowWidth);
         ImGui.EndGroup();
         bottom = Math.Max(bottom, ImGui.GetCursorPosY());
 
