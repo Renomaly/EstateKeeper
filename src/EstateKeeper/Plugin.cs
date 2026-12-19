@@ -98,6 +98,7 @@ public sealed class Plugin : IDisposable
         }
 
         Store.StartPredictions();
+        loadedAtTicks = Environment.TickCount64;
         codeWarmup = new CodeWarmup();
         notifier = new DeadlineNotifier(this, target => mainWindow.Navigate(target), toast => toasts.Add(toast));
         Fonts = new Fonts();
@@ -845,7 +846,11 @@ public sealed class Plugin : IDisposable
     // Replays finished lotteries on this install's own data and writes a Markdown report to the config folder.
     // Nothing is uploaded; the report is only what this install's data shows.
     private bool measuringPerformance;
-    private DateTimeOffset nextPerformanceCheck = DateTimeOffset.MinValue;
+    // The first check waits a minute after loading: it copies the whole history on the game thread, and loading is busy
+    // enough (DalamudQA's ~150 ms framework update at load, PR 55). MeasureSoon still runs it straight away.
+    private DateTimeOffset nextPerformanceCheck = DateTimeOffset.UtcNow.AddMinutes(1);
+
+    private long loadedAtTicks;
 
     private void RunBacktest()
     {
@@ -1161,19 +1166,37 @@ public sealed class Plugin : IDisposable
         }
 
 #endif
+        FrameStart();
+
+        // The first update after loading ran every service's first tick at once, ~150 ms of first-time work (DalamudQA on
+        // PR 57: notifier 49-61 ms, shopping 22-31, estates 20-36, character 12-26, furnishings 11-47). Each service now
+        // starts on its own frame, a frame apart, so no single frame carries more than one of them.
+        var frame = startupFrame;
+        if (startupFrame < StartupFrames)
+        {
+            startupFrame++;
+        }
+
         // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
-        (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick();
+        if (frame >= 2)
+        {
+            (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick();
+        }
+
+        FrameStep("shopping");
         if (Environment.TickCount64 >= liveTickAt)
         {
             liveTickAt = Environment.TickCount64 + 1_000;
             prices.Live.Tick();
         }
+        FrameStep("prices");
         // With one character, "Assuming you enter once" goes without saying.
         Core.Planning.PlotOutlook.AssumptionIsObvious = Store.Characters.All.Count <= 1;
         var now = DateTimeOffset.UtcNow;
         RefreshTimeZone(now);
         ObserveCurrentCharacter(now);
         SeedWatchedWorlds();
+        FrameStep("character and worlds");
         if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
         {
             // First use: offer the setup wizard once per session until it's finished or closed.
@@ -1193,24 +1216,78 @@ public sealed class Plugin : IDisposable
             }
         }
 
-        if (ClientState.IsLoggedIn)
+        if (ClientState.IsLoggedIn && frame >= 3)
         {
             notifier.Tick(now);
             priceDrops.Tick(now, notifier.SummaryPending, notifier.Present);
             quiet.Tick(now);
         }
+        FrameStep("setup, notifier, price drops, quiet hours");
         live.Tick(now, mainWindow.IsOpen);
-        estates.Tick(now);
-        if (ClientState.IsLoggedIn && Features.VisitorAlerts)
+        FrameStep("live plots");
+        if (frame >= 4)
+        {
+            estates.Tick(now);
+        }
+
+        FrameStep("estates");
+        if (ClientState.IsLoggedIn && Features.VisitorAlerts && frame >= 5)
         {
             visitors.Tick(now);
         }
+        FrameStep("visitors");
 
-        gil.Tick(now);
-        furnishings.Tick(now);
+        if (frame >= 5)
+        {
+            gil.Tick(now);
+        }
+
+        FrameStep("gil");
+        if (frame >= 6)
+        {
+            furnishings.Tick(now);
+        }
+
+        FrameStep("furnishings");
         MaybeMeasurePerformance(now);
+        FrameStep("performance check");
         Store.MaybeSaveHistory(now);
+        FrameStep("history save");
         WatchSaving(now);
+        FrameStep("saving");
+    }
+
+    private long frameMark;
+
+    // Frames since loading, counted up to StartupFrames: services start one per frame (see OnFrameworkUpdate).
+    private const int StartupFrames = 6;
+    private int startupFrame;
+
+    // Dev and QA builds only (empty elsewhere): for the first minute after loading, names each part of a framework update
+    // that takes 10 ms or more, to find the ~150 ms update DalamudQA sees at every load (PR 55).
+    private void FrameStart()
+    {
+#if DEV_BUILD || QA_BUILD
+        frameMark = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
+    }
+
+    private void FrameStep(string what)
+    {
+#if DEV_BUILD || QA_BUILD
+        var at = System.Diagnostics.Stopwatch.GetTimestamp();
+        var ms = System.Diagnostics.Stopwatch.GetElapsedTime(frameMark, at).TotalMilliseconds;
+        if (ms >= 10 && Environment.TickCount64 - loadedAtTicks < 60_000)
+        {
+            Log.Information($"[perf] framework update: {what} took {ms:F0} ms");
+        }
+
+        frameMark = at;
+#else
+        _ = what;
+        _ = frameMark;
+        _ = loadedAtTicks;
+#endif
     }
 
     // Saving can fail (a full disk, the file open in another program, no permission). Tell the player straight away,
