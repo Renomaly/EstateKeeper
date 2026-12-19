@@ -284,9 +284,20 @@ internal sealed partial class MainWindow
         }
 
         DrawRunPreferences(project, name, view);
-        ImGui.SameLine();
+
+        // Below the group's width each button moves down when it doesn't fit, so none clips (DalamudQA on PR 31).
+        void Next(string label)
+        {
+            ImGui.SameLine();
+            if (ImGui.GetContentRegionAvail().X < ButtonWidth(label))
+            {
+                ImGui.NewLine();
+            }
+        }
+
+        Next("Refresh prices");
         DrawRefreshPrices(view);
-        ImGui.SameLine();
+        Next(showPast ? pastLabel : secondLabel);
         if (run.Running)
         {
             if (ImGui.Button(secondLabel))
@@ -304,7 +315,7 @@ internal sealed partial class MainWindow
                 }
 
                 DrawPastRuns(name, pastRuns);
-                ImGui.SameLine();
+                Next(secondLabel);
             }
 
             using (ImRaii.Disabled(!buys))
@@ -746,6 +757,14 @@ internal sealed partial class MainWindow
             else
             {
                 under = view.Planning ? "Working out the route" : "Nothing to buy on the market board";
+            }
+
+            // A narrow card drops the transfers, then shortens with "…", rather than cutting a word (DalamudQA on PR 31).
+            var room = max.X - pad.X - at.X;
+            if (ImGui.CalcTextSize(under).X > room && view.Comparison?.Of(strategy) is { } fit)
+            {
+                var gil = $"{fit.Plan.Cost + merchants:N0} gil · {fit.Plan.Worlds} world{(fit.Plan.Worlds == 1 ? string.Empty : "s")}";
+                under = FitText(stacked && fit.CoverageNote is not null ? $"{gil} · leaves out {fit.LeftOut}" : gil, room);
             }
 
             draw.PushClipRect(min, max - new Vector2(pad.X / 2, 0), true);

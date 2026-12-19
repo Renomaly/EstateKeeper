@@ -418,6 +418,15 @@ internal sealed partial class MainWindow
                     Row("Excluded", b.LeftOut.Pieces, $"{Items(b.LeftOut.Items)} left out of shopping", Theme.Muted, "Manage exclusions", BreakdownExcluded);
                 }
 
+                // A retry plans only what the last run missed, so the rest isn't unresolved: it's out of this retry on
+                // purpose (DalamudQA on PR 31: "Unresolved 2" with one item being retried).
+                var notRetried = Math.Min(view.NotRetried, notPlaced);
+                if (notRetried > 0)
+                {
+                    Row("Not in this retry", notRetried, "items the last run didn't miss", Theme.Muted);
+                    notPlaced -= notRetried;
+                }
+
                 // One Unresolved row: items with no usable price or source, plus pieces this route couldn't place.
                 if (unresolved + notPlaced > 0)
                 {

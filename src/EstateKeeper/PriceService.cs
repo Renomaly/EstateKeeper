@@ -215,7 +215,9 @@ internal sealed class PriceService : IDisposable
                 }
 
                 IsFetching = false;
-                Status = error ?? $"Cheapest {place} prices for {priced} of the items. Items with no recent listings in {place} keep their old price.";
+                // Every region world is read; the plan still shops only where "Shop in" allows (DalamudQA on PR 45: "North America" read
+                // as if the plan ignored Shop in = Aether).
+                Status = error ?? $"Read listings on every {place} world for {priced} of the items. The plan uses the worlds in Shop in. Items with no recent listings keep their old price.";
                 plugin.Plans.Invalidate();
                 plugin.Store.Save();
                 Live.Refresh();
