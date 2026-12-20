@@ -324,11 +324,17 @@ internal sealed partial class MainWindow
             ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
             ImGui.SetCursorPosY(lineTop + big - ImGui.GetTextLineHeight() - (4 * ImGuiHelpers.GlobalScale));
             ImGui.TextColored(Theme.Muted, $"of {Gil.Short(status.Needed)} gil · {Math.Min(status.Progress, 1f) * 100:0}%");
+            // A completed or archived goal's gil is spent: its title pill says so, and a funding pill would mislead.
+            var finished = goal.Status is GoalStatus.Completed or GoalStatus.Archived;
             var (label, labelColor) = FundingLabel(status);
-            Widgets.SameLineRight(Widgets.PillWidth(label));
-            ImGui.SetCursorPosY(lineTop + big - ImGui.GetTextLineHeight() - (6 * ImGuiHelpers.GlobalScale));
-            Widgets.Pill(label, labelColor);
-            if (ImGui.IsItemHovered())
+            if (!finished)
+            {
+                Widgets.SameLineRight(Widgets.PillWidth(label));
+                ImGui.SetCursorPosY(lineTop + big - ImGui.GetTextLineHeight() - (6 * ImGuiHelpers.GlobalScale));
+                Widgets.Pill(label, labelColor);
+            }
+
+            if (!finished && ImGui.IsItemHovered())
             {
                 Widgets.Tooltip(status.Funding switch
                 {
@@ -501,17 +507,25 @@ internal sealed partial class MainWindow
         var next = goals.FirstOrDefault(g => g.Id == goal.NextGoalId);
         if (ImGui.MenuItem("Nothing (a goal of its own)", string.Empty, next is null))
         {
-            goal.NextGoalId = null;
+            HousingGoals.LeadTo(goals, goal, null);
             plugin.Store.Save();
         }
 
         foreach (var other in goals.Where(g => g.Id != goal.Id))
         {
             var allowed = HousingGoals.CanLeadTo(goals, goal, other);
-            if (ImGui.MenuItem($"{other.Name}##leads-{other.Id}", string.Empty, other.Id == goal.NextGoalId, allowed))
+
+            // A goal follows one goal only: picking one that already follows another moves it here.
+            var before = HousingGoals.LeadingTo(goals, other) is { } b && b.Id != goal.Id ? b : null;
+            if (ImGui.MenuItem($"{other.Name}##leads-{other.Id}", before is null ? string.Empty : $"now after {before.Name}", other.Id == goal.NextGoalId, allowed))
             {
-                goal.NextGoalId = other.Id;
+                HousingGoals.LeadTo(goals, goal, other);
                 plugin.Store.Save();
+            }
+
+            if (before is not null && allowed && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip($"{other.Name} follows {before.Name} now. Picking it moves it to follow this goal instead, and {before.Name} stands on its own.");
             }
         }
     }
@@ -624,7 +638,7 @@ internal sealed partial class MainWindow
                     ImGui.TableSetupColumn("##prefs", ImGuiTableColumnFlags.WidthStretch, 1.4f);
                     ImGui.TableSetupColumn("##side", ImGuiTableColumnFlags.WidthStretch, 1f);
                     ImGui.TableNextColumn();
-                    DrawPreferencesCard(goal);
+                    DrawPreferencesCard(goal, path);
                     ImGui.TableNextColumn();
                     DrawGoalPathCard(goals, goal, path);
                     if (goal.IsHouse)
@@ -637,7 +651,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            DrawPreferencesCard(goal);
+            DrawPreferencesCard(goal, path);
             ImGuiHelpers.ScaledDummy(4f);
             DrawGoalPathCard(goals, goal, path);
             if (goal.IsHouse)
@@ -720,8 +734,10 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void DrawPreferencesCard(Budget goal)
+    private void DrawPreferencesCard(Budget goal, GoalPathPlan path)
     {
+        // A later path step that moves the earlier step's house is a relocation even without an owned house picked.
+        var purchase = path.StepOf(goal) is { Kind: PathStepKind.Relocation } ? "Relocation" : HousingGoals.PurchaseType(goal);
         AutoCard($"##prefs-{goal.Id}", Theme.Surface, () =>
         {
             var style = ImGui.GetStyle();
@@ -759,7 +775,7 @@ internal sealed partial class MainWindow
                 ("Size", goal.Size?.ToString() ?? "Apartment"),
                 ("World", goal.World.Length > 0 ? goal.World : "Home world"),
                 ("Districts", goal.Districts.Count == 0 ? "Any" : string.Join(", ", goal.Districts.Select(d => HousingInfo.Name(d).Replace("The ", string.Empty, StringComparison.Ordinal)))),
-                ("Purchase", HousingGoals.PurchaseType(goal)),
+                ("Purchase", purchase),
                 ("Whose gil counts", ScopeLabel(goal)),
             };
             var columns = ImGui.GetContentRegionAvail().X >= 420 * ImGuiHelpers.GlobalScale ? 3 : 2;

@@ -179,6 +179,37 @@ public static class HousingGoals
         }
     }
 
+    /// <summary>
+    /// Makes <paramref name="goal"/> lead to <paramref name="next"/> (or to nothing). A goal follows at most one goal,
+    /// so any other goal that led to <paramref name="next"/> is unlinked: otherwise it would sit on two paths that cost it
+    /// differently (QA on PR 66). Returns the goal that was unlinked, or null.
+    /// </summary>
+    public static Budget? LeadTo(IEnumerable<Budget> goals, Budget goal, Budget? next)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        ArgumentNullException.ThrowIfNull(goal);
+        Budget? unlinked = null;
+        if (next is not null)
+        {
+            foreach (var other in goals.Where(g => g.Id != goal.Id && g.NextGoalId == next.Id))
+            {
+                other.NextGoalId = null;
+                unlinked = other;
+            }
+        }
+
+        goal.NextGoalId = next?.Id;
+        return unlinked;
+    }
+
+    /// <summary>Gets the goal that leads to <paramref name="goal"/>, or null.</summary>
+    public static Budget? LeadingTo(IEnumerable<Budget> goals, Budget goal)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        ArgumentNullException.ThrowIfNull(goal);
+        return goals.FirstOrDefault(g => g.Id != goal.Id && g.NextGoalId == goal.Id);
+    }
+
     /// <summary>Gets whether <paramref name="goal"/> can lead to <paramref name="next"/> without making a loop.</summary>
     public static bool CanLeadTo(IEnumerable<Budget> goals, Budget goal, Budget next)
     {

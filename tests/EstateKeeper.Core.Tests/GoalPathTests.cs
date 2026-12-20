@@ -203,4 +203,33 @@ public class GoalPathTests
         GoalPathMath.Plan([small, large], g => StatusOf(g, 0));
         Assert.Contains(large.Lines, GoalPathMath.IsPermit);
     }
+
+    [Fact]
+    public void AGoalFollowsOnlyOneGoal()
+    {
+        // QA on PR 66: linking to a goal that already followed another left it on two paths.
+        var cottage = HousingGoals.Create(PlotSize.Small, BuyerType.Personal);
+        var medium = HousingGoals.Create(PlotSize.Medium, BuyerType.FreeCompany);
+        var large = HousingGoals.Create(PlotSize.Large, BuyerType.Personal);
+        var goals = new List<Budget> { cottage, medium, large };
+        HousingGoals.LeadTo(goals, cottage, medium);
+
+        var unlinked = HousingGoals.LeadTo(goals, large, medium);
+
+        Assert.Same(cottage, unlinked);
+        Assert.Null(cottage.NextGoalId);
+        Assert.Equal(medium.Id, large.NextGoalId);
+        Assert.Same(large, HousingGoals.LeadingTo(goals, medium));
+        Assert.Equal([large, medium], HousingGoals.Path(goals, medium));
+        Assert.Single(HousingGoals.Path(goals, cottage));
+    }
+
+    [Fact]
+    public void LeadingToNothingUnlinksOnlyThisGoal()
+    {
+        var (small, large) = FcPath();
+        var goals = new List<Budget> { small, large };
+        Assert.Null(HousingGoals.LeadTo(goals, small, null));
+        Assert.Null(small.NextGoalId);
+    }
 }
