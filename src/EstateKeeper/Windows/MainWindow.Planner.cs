@@ -268,14 +268,20 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Faint, $"step {number} of {path.Steps.Count}");
             }
 
-            ImGui.TextColored(Theme.Muted, $"{HousingGoals.Summary(goal)} · {PurchaseLabel(goal, path)}");
+            ImGui.TextColored(Theme.Muted, TitleDetails(goal, path));
             ImGui.EndGroup();
             var top = ImGui.GetItemRectMin().Y - ImGui.GetWindowPos().Y + ImGui.GetScrollY();
             var titleHeight = ImGui.GetItemRectSize().Y;
 
-            var (state, stateColor) = funded ? ("Ready to buy", Theme.Entry) : FundingLabel(status);
-            var stateWidth = finished ? 0 : Widgets.PillWidth(state) + style.ItemSpacing.X;
-            var showState = !finished && Widgets.FreeAfterLastItem() >= stateWidth + ImGui.GetFrameHeight();
+            // Same words as the Overview: "Ready to buy", "Ready if refunded", "N to go". Paused goals show only "Paused".
+            var (state, stateColor) = status.Funding switch
+            {
+                Funding.FullyFunded => ("Ready to buy", Theme.Entry),
+                Funding.FundedIfRefunded => ("Ready if refunded", Theme.Results),
+                _ => ($"{Gil.Short(status.Shortfall)} to go", Theme.Results),
+            };
+            var stateWidth = goal.IsActive ? Widgets.PillWidth(state) + style.ItemSpacing.X : 0;
+            var showState = goal.IsActive && Widgets.FreeAfterLastItem() >= stateWidth + ImGui.GetFrameHeight();
             Widgets.SameLineRight((showState ? stateWidth : 0) + ImGui.GetFrameHeight());
             if (showState)
             {
@@ -394,6 +400,15 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Faint, $"{status.StaleCharacters} character(s) in this goal haven't been seen yet, so their gil isn't counted.");
             }
         }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 6.5f));
+    }
+
+    /// <summary>"Medium · Home world · Personal · Relocation": size, world, ownership, then how it's bought (QA on PR 69).</summary>
+    private static string TitleDetails(Budget goal, GoalPathPlan path)
+    {
+        var size = goal.Size?.ToString() ?? "Apartment";
+        var world = goal.World.Length > 0 ? goal.World : "Home world";
+        var owner = goal.IsHouse && goal.Buyer == BuyerType.FreeCompany ? "Free Company" : "Personal";
+        return $"{size} · {world} · {owner} · {PurchaseLabel(goal, path)}";
     }
 
     /// <summary>"New purchase" or "Relocation", the latter for a path step that moves the earlier step's house too.</summary>
@@ -744,7 +759,7 @@ internal sealed partial class MainWindow
         }
 
         DrawRelocationNote(goal, path);
-        DrawSharedGilCard(goals, goal, own, path);
+        DrawSharedGilCard(goals, goal, own, status, path);
     }
 
     /// <summary>
@@ -788,7 +803,7 @@ internal sealed partial class MainWindow
     /// them together, one at a time, or not at all. Goals on this goal's path are costed in order by the Goal path card,
     /// so they aren't added up here (that double-counted a relocation as a second full purchase).
     /// </summary>
-    private void DrawSharedGilCard(List<Budget> goals, Budget goal, BudgetStatus own, GoalPathPlan path)
+    private void DrawSharedGilCard(List<Budget> goals, Budget goal, BudgetStatus own, BudgetStatus status, GoalPathPlan path)
     {
         var competing = goal.IsActive ? HousingGoals.Competing(goals, goal, plugin.Store.Characters.All).Where(g => path.StepOf(g) is null).ToList() : [];
         if (competing.Count == 0)
@@ -803,7 +818,9 @@ internal sealed partial class MainWindow
             var otherPath = PathPlanOf(goals, other);
             return (Goal: other, Path: otherPath, Needed: GoalPathMath.StatusOnPath(OwnStatus(other), otherPath.StepOf(other)).Needed);
         }).ToList();
-        var mine = path.IsSequential ? path.Total : own.Needed;
+        // This goal costs what it costs on its path (relocation credit off, no second permit), like the other goals do,
+        // so the card adds up the same from every goal's page (QA on PR 69).
+        var mine = path.IsSequential ? path.Total : status.Needed;
         var needs = new List<long> { mine };
         needs.AddRange(others.Select(o => o.Needed));
         var total = needs.Sum();
@@ -814,7 +831,7 @@ internal sealed partial class MainWindow
         AutoCard($"##sharing-{goal.Id}", Theme.Surface, () =>
         {
             var scale = ImGuiHelpers.GlobalScale;
-            CardTitle("Goals sharing this gil", "These goals count some of the same characters' gil, so the same gil can't pay for both. Click one to open it.");
+            CardTitle("Goals sharing this gil", "These goals count some of the same characters' gil, and gil can only be spent once. Click a goal to open it.");
             ImGui.SameLine(0, 8 * scale);
             ImGui.TextColored(Theme.Faint, "· independent");
 
@@ -898,7 +915,8 @@ internal sealed partial class MainWindow
                     break;
                 case NextStepKind.EnterNow:
                 {
-                    var open = OpenPlotsFor(goal, now);
+                    var counts = OpenPlotsFor(goal, now);
+                    var open = counts?.Open;
                     ImGui.TextColored(Theme.Text, "Entries close in");
                     ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
                     ImGui.TextColored(Theme.Entry, countdown);
@@ -909,7 +927,7 @@ internal sealed partial class MainWindow
                         0 => ". No open plots fit this goal right now.",
                         1 => ". 1 open plot fits this goal.",
                         _ => $". {open} open plots fit this goal.",
-                    });
+                    } + (counts is { Expected: > 0 } c ? $" {c.Expected} more {(c.Expected == 1 ? "is" : "are")} expected to take entries." : string.Empty));
                     links.Add(("Find matching plots ›", "Open the Plots tab filtered to this goal", () => FindPlotsFor(goal)));
                     links.Add(("Plan entries in Strategy ›", "Open this goal's Strategy", () => goalSection = 3));
                     break;
@@ -921,7 +939,7 @@ internal sealed partial class MainWindow
                     links.Add(("Find matching plots ›", "Open the Plots tab filtered to this goal", () => FindPlotsFor(goal)));
                     break;
                 case NextStepKind.CollectRefunds:
-                    Widgets.WrappedText(Theme.Text, $"Covered once your lottery deposits come back. Collect unsuccessful entries' refunds at the placard; without them it's {Gil.Short(next.Shortfall)} short.");
+                    Widgets.WrappedText(Theme.Text, $"Covered if your lottery deposits come back. Entries that don't win are refunded at the placard once results are out; until then it's {Gil.Short(next.Shortfall)} short.");
                     links.Add(("Open the Lottery tab ›", "Your entries and refunds", () => Navigate(Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery))));
                     break;
                 case NextStepKind.BuyApartment:
@@ -954,14 +972,17 @@ internal sealed partial class MainWindow
         }, Widgets.CardHeightFor(line * 3.4f));
     }
 
-    private readonly Dictionary<Guid, (DateTimeOffset At, int Count)> openPlotsCache = [];
+    private readonly Dictionary<Guid, (DateTimeOffset At, int Open, int Expected)> openPlotsCache = [];
 
-    /// <summary>How many plots taking entries now fit the goal (cached for 30 seconds), or null with no live data.</summary>
-    private int? OpenPlotsFor(Budget goal, DateTimeOffset now)
+    /// <summary>
+    /// How many plots fitting the goal take entries now, and how many more are expected to (Find matching plots lists
+    /// both), cached for 30 seconds; null with no live data.
+    /// </summary>
+    private (int Open, int Expected)? OpenPlotsFor(Budget goal, DateTimeOffset now)
     {
         if (openPlotsCache.TryGetValue(goal.Id, out var cached) && now - cached.At < TimeSpan.FromSeconds(30))
         {
-            return cached.Count;
+            return (cached.Open, cached.Expected);
         }
 
         var worlds = plugin.Store.Data.LiveWorlds;
@@ -970,10 +991,18 @@ internal sealed partial class MainWindow
             return null;
         }
 
-        var count = worlds.SelectMany(w => w.Plots)
-            .Count(p => p.IsLottery && HousingGoals.Wants(goal, p) && plugin.Store.Status(p, now) is { Status: Core.Live.PlotAvailabilityStatus.TakingEntries });
-        openPlotsCache[goal.Id] = (now, count);
-        return count;
+        int open = 0, expected = 0;
+        foreach (var plot in worlds.SelectMany(w => w.Plots).Where(p => p.IsLottery && HousingGoals.Wants(goal, p)))
+        {
+            switch (plugin.Store.Status(plot, now)?.Status)
+            {
+                case Core.Live.PlotAvailabilityStatus.TakingEntries: open++; break;
+                case Core.Live.PlotAvailabilityStatus.ExpectedRelist: expected++; break;
+            }
+        }
+
+        openPlotsCache[goal.Id] = (now, open, expected);
+        return (open, expected);
     }
 
     /// <summary>A small card's title: faint capitals, with an optional ⓘ on the right that explains the card.</summary>
