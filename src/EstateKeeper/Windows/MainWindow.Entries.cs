@@ -322,7 +322,7 @@ internal sealed partial class MainWindow
     private void DrawCycleTable(List<EntryRow> rows, LotteryState state)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var wide = ImGui.GetContentRegionAvail().X >= 620 * scale;
+        var wide = ImGui.GetContentRegionAvail().X >= 700 * scale;
         var columns = wide ? 5 : 3;
         using var table = ImRaii.Table("##lottery-cycle-table", columns, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX);
         if (!table)
@@ -367,7 +367,7 @@ internal sealed partial class MainWindow
             {
                 ImGui.TableNextColumn();
                 RightText(Gil.Short(entry.Deposit), Theme.Text);
-                RightText(DepositNote(EntryStage.DepositOf(entry.Outcome, state.Cycle, state.At), forThisCycle: true), Theme.Faint);
+                FitRightText(DepositNote(EntryStage.DepositOf(entry.Outcome, state.Cycle, state.At), forThisCycle: true), Theme.Faint);
 
                 ImGui.TableNextColumn();
                 if (waiting && row.Count is { } n)
@@ -385,13 +385,22 @@ internal sealed partial class MainWindow
 
                     if (row.Age is { } age)
                     {
-                        ClockAge("counted " + ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : row.Stale ? Theme.Caution : Theme.Faint, rightAlign: true);
+                        var ageColour = age > TimeSpan.FromDays(1) ? Theme.Bad : row.Stale ? Theme.Caution : Theme.Faint;
+                        var counted = "counted " + ShortAge(age);
+                        if (ClockAgeWidth(counted) <= ImGui.GetContentRegionAvail().X)
+                        {
+                            ClockAge(counted, ageColour, rightAlign: true);
+                        }
+                        else
+                        {
+                            FitRightText(ShortAge(age), ageColour);
+                        }
                     }
                 }
                 else if (waiting)
                 {
                     RightText("—", Theme.Faint);
-                    RightText("no count yet", Theme.Faint);
+                    FitRightText("no count yet", Theme.Faint);
                 }
             }
 
@@ -421,18 +430,25 @@ internal sealed partial class MainWindow
         ImGui.SetCursorPosY(start);
         using (ImRaii.Group())
         {
+            // The address is the link (a "›" after it sat below the baseline in the game font, QA on PR 68).
             ImGui.TextColored(Theme.Text, $"{ShortDistrict(entry.District)} · Ward {entry.Ward} · Plot {entry.Plot}");
-            var min = ImGui.GetItemRectMin();
-            ImGui.SameLine(0, 4 * scale);
-            ImGui.TextColored(Theme.Accent, "›");
-            if (ClickArea(min, ImGui.GetItemRectMax(), "Open this plot's details"))
+            if (ClickArea(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), "Open this plot's details"))
             {
                 Navigate(NavTarget.Plot(entry.World, entry.District, entry.Ward, entry.Plot));
             }
 
             var character = plugin.Store.Characters.Find(entry.CharacterId)?.Name ?? "Unknown character";
             var details = $"{entry.Size} · {HousingInfo.Name(entry.Buyer)} · {character}" + (wide ? string.Empty : $" · {Gil.Short(entry.Deposit)}");
+            if (ImGui.CalcTextSize(details).X > ImGui.GetContentRegionAvail().X)
+            {
+                details = $"{entry.Size} · {(entry.Buyer == BuyerType.FreeCompany ? "FC" : "Personal")} · {character}" + (wide ? string.Empty : $" · {Gil.Short(entry.Deposit)}");
+            }
+
             ImGui.TextColored(Theme.Faint, details);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip($"{entry.Size} · {HousingInfo.Name(entry.Buyer)} · entered by {character} · {Gil.Short(entry.Deposit)} deposit");
+            }
         }
     }
 
@@ -447,7 +463,7 @@ internal sealed partial class MainWindow
         if (row.Chance is not { } chance)
         {
             RightText("—", Theme.Faint);
-            RightText("no chance yet", Theme.Faint);
+            FitRightText("no chance yet", Theme.Faint);
             return;
         }
 
@@ -475,12 +491,25 @@ internal sealed partial class MainWindow
         };
         var scale = ImGuiHelpers.GlobalScale;
         var dotSize = 6 * scale;
-        var labelWidth = ImGui.CalcTextSize(label).X + dotSize + (4 * scale);
+        // Too narrow for the words: just the dot, with the words in its hover.
+        var showLabel = ImGui.CalcTextSize(label).X + dotSize + (4 * scale) <= ImGui.GetContentRegionAvail().X;
+        var labelWidth = showLabel ? ImGui.CalcTextSize(label).X + dotSize + (4 * scale) : dotSize;
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - labelWidth));
         var at = ImGui.GetCursorScreenPos();
         ImGui.GetWindowDrawList().AddCircleFilled(at + new Vector2(dotSize / 2, ImGui.GetTextLineHeight() / 2), dotSize / 2, ImGui.GetColorU32(dot));
-        ImGui.SetCursorScreenPos(at + new Vector2(dotSize + (4 * scale), 0));
-        ImGui.TextColored(Theme.Faint, label);
+        if (showLabel)
+        {
+            ImGui.SetCursorScreenPos(at + new Vector2(dotSize + (4 * scale), 0));
+            ImGui.TextColored(Theme.Faint, label);
+        }
+        else
+        {
+            ImGui.Dummy(new Vector2(dotSize, ImGui.GetTextLineHeight()));
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(label);
+            }
+        }
     }
 
     /// <summary>The status pill: waiting for the draw during entries, then the result and what's left to do.</summary>
@@ -520,6 +549,28 @@ internal sealed partial class MainWindow
         DepositState.RefundExpired => Theme.Faint,
         _ => Theme.Text,
     };
+
+    /// <summary>Right-aligned text that never spills out of its column: cut with "…" when it doesn't fit, whole in the hover.</summary>
+    private static void FitRightText(string text, Vector4 colour)
+    {
+        var avail = ImGui.GetContentRegionAvail().X;
+        var shown = text;
+        if (ImGui.CalcTextSize(shown).X > avail)
+        {
+            while (shown.Length > 1 && ImGui.CalcTextSize(shown + "…").X > avail)
+            {
+                shown = shown[..^1];
+            }
+
+            shown = shown.TrimEnd() + "…";
+        }
+
+        RightText(shown, colour);
+        if (shown != text && ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(text);
+        }
+    }
 
     private void DrawMoreButton(LotteryEntry entry)
     {
@@ -580,12 +631,21 @@ internal sealed partial class MainWindow
             ImGui.EndMenu();
         }
 
+        // Delete asks once more (QA on PR 68): it sits next to Correct and can't be undone.
         ImGui.Separator();
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Danger);
-        if (ImGui.Selectable($"Delete this record##{entry.Id}-delete"))
+        if (ImGui.BeginMenu($"Delete this record##{entry.Id}-delete"))
         {
-            ledger.Remove(entry.Id);
-            plugin.Store.Save();
+            ImGui.PopStyleColor();
+            ImGui.TextColored(Theme.Muted, "This can't be undone.");
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Danger);
+            if (ImGui.Selectable($"Yes, delete it##{entry.Id}-delete-yes"))
+            {
+                ledger.Remove(entry.Id);
+                plugin.Store.Save();
+            }
+
+            ImGui.EndMenu();
         }
 
         ImGui.PopStyleColor();
@@ -769,6 +829,7 @@ internal sealed partial class MainWindow
         {
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
+            var rowMin = ImGui.GetCursorScreenPos();
             var cycle = plugin.Store.Clock.CycleAt(entry.CycleStart);
             var closed = TimeZoneInfo.ConvertTime(cycle.ResultsStartAt, TimeZoneInfo.Local);
             ImGui.TextColored(Theme.Muted, $"{closed:d MMM}");
@@ -806,18 +867,21 @@ internal sealed partial class MainWindow
                 _ => ("No result", Theme.Faint),
             };
             ImGui.TextColored(resultColour, resultText);
-            var menuOpened = ImGui.IsItemClicked(ImGuiMouseButton.Right);
 
             ImGui.TableNextColumn();
             var deposit = EntryStage.DepositOf(entry.Outcome, cycle, now);
             ImGui.TextColored(DepositColour(deposit), deposit == DepositState.Held ? "Result not recorded" : DepositNote(deposit, forThisCycle: false));
-            menuOpened |= ImGui.IsItemClicked(ImGuiMouseButton.Right);
-            if (ImGui.IsItemHovered())
+
+            // Right-click anywhere on the row (QA on PR 68: only two cells used to respond).
+            var rowMax = new Vector2(ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X, ImGui.GetItemRectMax().Y);
+            var rowHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows) && ImGui.IsMouseHoveringRect(rowMin, rowMax)
+                && !ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId);
+            if (rowHovered && !ImGui.IsAnyItemHovered())
             {
                 Widgets.Tooltip("Right-click to correct the result or delete this record");
             }
 
-            if (menuOpened)
+            if (rowHovered && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
             {
                 ImGui.OpenPopup($"##entry-menu-{entry.Id}");
             }
@@ -850,6 +914,12 @@ internal sealed partial class MainWindow
         {
             var scale = ImGuiHelpers.GlobalScale;
             ImGui.TextColored(Theme.Muted, "LIFETIME");
+            if (historyCharacter is not null || historyBuyer is not null)
+            {
+                ImGui.SameLine(0, 10 * scale);
+                ImGui.TextColored(Theme.Faint, "· all entries, not filtered");
+            }
+
             if (record.LossStreak >= 2)
             {
                 ImGui.SameLine(0, 10 * scale);
