@@ -15,6 +15,21 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(15, new DateOnly(2026, 12, 20), "Shopping for any item, saved search alerts and quiet hours",
+        [
+            "Shopping tab: make shopping lists for any item, not just furnishings. Paste or search items, pick NQ, HQ or either, and EstateKeeper finds the cheapest way to get them from the market board, NPC merchants or exchanges paid with Poetics and crafters' or gatherers' scrips. Your Decorate projects sit beside your lists, and you can plan several of them as one trip.",
+            "Decorate now tells you what you need and Shopping helps you get it. Each project has Furnishings (owned, missing and where your pieces are) and a new Retrieval view that lists what to collect from each retainer and storeroom. Planning, strategies, routes and past runs live in the Shopping tab.",
+            "Automatic shopping (beta) can now buy any item on your lists, including from NPC merchants and scrip exchanges. It is still off until you turn it on in Settings > Shopping and accept the one-time warning. A run takes the aethernet across town when that's quicker, keeps trying a merchant until the shop opens, and buys NQ and HQ pieces separately as your lists ask.",
+            "Saved search alerts: ring the bell on a saved Plots preset and EstateKeeper tells you when a new plot that matches it comes up for sale.",
+            "Wishlist price drop alerts: get told when an item you still need gets cheaper on the market board, checked against live listings. Set how much cheaper and where to look in Settings > Notifications, or type /estate pricedrops to check now.",
+            "Quiet hours: no alert sounds or pop-ups during the hours you set, with a catch-up card when they end. Choose the days and what still gets through in Settings > Notifications.",
+            "Lottery strategy planner (Planner > Strategy): compare entering one plot, spreading your characters across several, or the best mix, with estimated chances for each.",
+            "Plots: This cycle and every count and alert now agree on which plots take entries, plots waiting for confirmation show in This cycle with one clear name, every plot has Details, plots won in an earlier draw stay out, and the preset you picked stays active after a reload.",
+            "Lottery entries record the buyer you pick in the deposit prompt, personal or Free Company.",
+            "Settings has separate Decorate and Shopping pages.",
+            "Smoother: less stutter when opening Plots, Decorate and Shopping for the first time, and no more once-a-second hitch while a shopping plan is open.",
+            "Fixes: Save on the \"Edit how many\" popup, a planner stuck on \"working out the route\", purchases that land after a run ends, gear in the Armoury Chest now counts as owned, placard entry counts show on plots still listed as unavailable, and cut-off text on plot cards.",
+        ]),
         new(14, new DateOnly(2026, 12, 17), "Login summary and a tidier Plots tab",
         [
             "Login summary: when you log in, one card lists what needs you, such as lottery deadlines, watched plots, homes that need a visit, shopping and alerts you missed. Choose what it covers in Settings > Notifications, or turn it off.",
