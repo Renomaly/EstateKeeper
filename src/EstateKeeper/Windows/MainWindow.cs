@@ -314,20 +314,20 @@ internal sealed partial class MainWindow : Window
             return;
         }
 
-        var chips = new List<(string Text, Vector4 Color)>();
+        var chips = new List<(string Text, Vector4 Color, int Keep)>();
         if (refundCollected && kind == HeroCountdownKind.NextEntryOpens)
         {
-            chips.Add(("✓ Refund collected", Theme.Good));
+            chips.Add(("✓ Refund collected", Theme.Good, 2));
         }
 
         if (ledger.ActiveCount > 0)
         {
-            chips.Add(($"{ledger.ActiveCount} {(ledger.ActiveCount == 1 ? "entry" : "entries")}", Theme.Muted));
+            chips.Add(($"{ledger.ActiveCount} {(ledger.ActiveCount == 1 ? "entry" : "entries")}", Theme.Muted, 1));
         }
 
         if (ledger.GilHeld > 0)
         {
-            chips.Add(($"{Gil.Short(ledger.GilHeld)} gil deposited", Theme.Muted));
+            chips.Add(($"{Gil.Short(ledger.GilHeld)} gil deposited", Theme.Muted, 0));
         }
 
         var situation = Situation(now);
@@ -336,13 +336,13 @@ internal sealed partial class MainWindow : Window
             var count = ledger.ActionItems(now).Count + EstateAttentionCount(now);
             if (count > 0)
             {
-                chips.Add(($"{count} need{(count == 1 ? "s" : string.Empty)} attention", Theme.Results));
+                chips.Add(($"{count} need{(count == 1 ? "s" : string.Empty)} attention", Theme.Results, 3));
             }
         }
         else if (AttentionRows(now).Count == 0)
         {
             // Nothing to do: a chip on the strip instead of a card of its own (audit 2026-12-20, mock-up A).
-            chips.Add(("✓ All caught up", Theme.Good));
+            chips.Add(("✓ All caught up", Theme.Good, 3));
             heroCaughtUp = true;
         }
 
@@ -390,26 +390,51 @@ internal sealed partial class MainWindow : Window
                 DrawCustomizeLink(rightAligned: true);
             }
 
-            if (chips.Count > 0)
+            // Chips on the date's line, their words on its baseline (Renomaly, 2026-12-17). When they don't all fit,
+            // the least important go first (deposited, then entries, then refund collected), so "All caught up" or
+            // "N need attention" stays. If even that doesn't fit, the chips get a row of their own (QA on PR 67).
+            var shown = chips.ToList();
+            float Width(List<(string Text, Vector4 Color, int Keep)> list) =>
+                list.Sum(c => Widgets.PillWidth(c.Text)) + (style.ItemSpacing.X * Math.Max(0, list.Count - 1));
+            var right = ImGui.GetWindowPos().X + left + ImGui.GetContentRegionAvail().X;
+            while (shown.Count > 1 && right - Width(shown) <= dateEnd + style.ItemSpacing.X)
             {
-                var width = chips.Sum(c => Widgets.PillWidth(c.Text)) + (style.ItemSpacing.X * (chips.Count - 1));
-                var right = ImGui.GetWindowPos().X + left + ImGui.GetContentRegionAvail().X;
-                if (right - width > dateEnd + style.ItemSpacing.X)
+                shown.Remove(shown.MinBy(c => c.Keep));
+            }
+
+            var below = top + big + style.ItemSpacing.Y;
+            if (shown.Count > 0)
+            {
+                var onDateLine = right - Width(shown) > dateEnd + style.ItemSpacing.X;
+                var x = onDateLine ? right - Width(shown) - ImGui.GetWindowPos().X : left;
+                var y = onDateLine ? dateY - (3 * scale) : below;
+                if (!onDateLine)
                 {
-                    // Every chip on the date's line, its words on the date's baseline (Renomaly, 2026-12-17).
-                    var x = right - width - ImGui.GetWindowPos().X;
-                    for (var i = 0; i < chips.Count; i++)
+                    // Their own row: every chip that fits the width, most important first.
+                    shown = [.. chips.OrderByDescending(c => c.Keep)];
+                    while (shown.Count > 1 && Width(shown) > right - ImGui.GetWindowPos().X - left)
                     {
-                        ImGui.SetCursorPos(new Vector2(x, dateY - (3 * scale)));
-                        Widgets.Pill(chips[i].Text, chips[i].Color);
-                        x += Widgets.PillWidth(chips[i].Text) + style.ItemSpacing.X;
+                        shown.RemoveAt(shown.Count - 1);
                     }
+                }
+
+                foreach (var chip in shown)
+                {
+                    ImGui.SetCursorPos(new Vector2(x, y));
+                    Widgets.Pill(chip.Text, chip.Color);
+                    x += Widgets.PillWidth(chip.Text) + style.ItemSpacing.X;
+                }
+
+                if (!onDateLine)
+                {
+                    below = ImGui.GetCursorPosY();
                 }
             }
 
-            ImGui.SetCursorPos(new Vector2(left, top + big + style.ItemSpacing.Y));
+            ImGui.SetCursorPos(new Vector2(left, below));
             Widgets.ProgressLine(state.Progress, color);
         }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 3f));
+
 
         var when = kind switch
         {

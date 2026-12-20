@@ -495,7 +495,7 @@ internal sealed partial class MainWindow
         }
         else if (row.Chance is { } c)
         {
-            top = (row.Rough ? "~" : string.Empty) + OddsFormat.Percent(c);
+            top = OddsFormat.Percent(c);
             topColour = Theme.Prediction;
             (bottom, dot) = row.Level switch
             {
@@ -515,8 +515,17 @@ internal sealed partial class MainWindow
 
         var dotSize = 6 * scale;
         var bottomWidth = ImGui.CalcTextSize(bottom).X + dotSize + (4 * scale);
-        var rightWidth = Math.Max(ImGui.CalcTextSize(top).X, bottomWidth);
-        ImGui.SetCursorScreenPos(new Vector2(right - ImGui.CalcTextSize(top).X, y1));
+        // A rough estimate gets the drawn tilde: the font's "~" sits high (QA on PR 67).
+        var tilde = row.Rough && entry.Outcome == EntryOutcome.Entered && row.Chance is not null;
+        var topWidth = ImGui.CalcTextSize(top).X + (tilde ? Widgets.TildeWidth() : 0);
+        var rightWidth = Math.Max(topWidth, bottomWidth);
+        ImGui.SetCursorScreenPos(new Vector2(right - topWidth, y1));
+        if (tilde)
+        {
+            Widgets.Tilde(Theme.Faint);
+            ImGui.SameLine(0, 0);
+        }
+
         ImGui.TextColored(topColour, top);
         var bottomX = right - bottomWidth;
         draw.AddCircleFilled(new Vector2(bottomX + (dotSize / 2), y2 + (line / 2)), dotSize / 2, ImGui.GetColorU32(dot));
