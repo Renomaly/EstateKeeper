@@ -10,6 +10,7 @@ using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
+using EstateKeeper.Core.Prediction;
 
 namespace EstateKeeper.Windows;
 
@@ -190,13 +191,18 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Am I making progress towards my housing goals?</summary>
+    /// <summary>
+    /// Am I making progress towards my housing goals? (mock-up A, audit 2026-12-20) Each goal shows a state rather than
+    /// only a percent: "Ready to buy" with a route to matching plots, or how much is still to go. When goals count the
+    /// same characters' gil, one line says so instead of each goal looking as if the gil were its own.
+    /// </summary>
     private void DrawGoals()
     {
         var all = HousingGoals.Active(plugin.Store.Data.Budgets);
         var goals = all.Take(3).ToList();
+        var shared = goals.Count > 1 && goals.Any(g => HousingGoals.Competing(goals, g, plugin.Store.Characters.All).Count > 0);
         var line = ImGui.GetTextLineHeightWithSpacing();
-        var height = goals.Count == 0 ? line * 3.2f : line * (1.6f + (goals.Count * 3.4f));
+        var height = goals.Count == 0 ? line * 3.2f : line * (1.6f + (shared ? 1f : 0f) + (goals.Count * 3.4f));
         AutoCard("##dash-goals", Theme.Surface, () =>
         {
             HeadlineTitle("Housing goals", all.Count > goals.Count ? $"{goals.Count} of {all.Count}" : null);
@@ -211,11 +217,23 @@ internal sealed partial class MainWindow
                 return;
             }
 
+            if (shared)
+            {
+                var gil = OwnStatus(goals[0]).Available;
+                Widgets.WrappedText(Theme.Results, goals.Count == 2 ? $"Both goals draw on the same {Gil.Short(gil)}" : $"These goals draw on the same {Gil.Short(gil)}");
+                if (ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip("They count some of the same characters' gil, so it can only be spent once. Goals linked with \"Leads to\" are counted in order: a later step gets what the earlier ones leave.");
+                }
+
+                ImGuiHelpers.ScaledDummy(2f);
+            }
+
             for (var i = 0; i < goals.Count; i++)
             {
                 if (i > 0)
                 {
-                    ImGuiHelpers.ScaledDummy(2f);
+                    Rule();
                 }
 
                 DrawGoalProgress(goals[i]);
@@ -231,27 +249,76 @@ internal sealed partial class MainWindow
         var status = GoalPathMath.StatusOnPath(own, path.StepOf(goal));
         var funded = status.Funding == Funding.FullyFunded;
         var color = funded ? Theme.Entry : Theme.Accent;
+        var scale = ImGuiHelpers.GlobalScale;
         var row = RowStart();
 
         ImGui.TextColored(Theme.Text, goal.Name);
         if (path.IsSequential && path.NumberOf(goal) is var number and > 1)
         {
-            ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+            ImGui.SameLine(0, 6 * scale);
             ImGui.TextColored(Theme.Faint, $"step {number}" + (path.Steps[number - 1].Kind == PathStepKind.Relocation ? " · relocation" : string.Empty));
         }
-        var percent = $"{Math.Min(status.Progress, 1f) * 100:0}%";
-        using (plugin.Fonts.Stat.Push())
-        {
-            Widgets.SameLineRight(ImGui.CalcTextSize(percent).X);
-            ImGui.TextColored(color, percent);
-        }
 
-        Widgets.ProgressLine(status.Progress, color);
-        ImGui.TextColored(Theme.Muted, $"{Gil.Short(status.Available)} of {Gil.Short(status.Needed)}" + (own.Available > status.Available ? " after earlier steps" : string.Empty));
-        if (!funded)
+        var linkClicked = false;
+        if (status.Funding != Funding.Insufficient)
         {
+            // A state, not a percent: ready now, or ready once lottery deposits come back.
+            ImGui.SameLine(0, 8 * scale);
+            Widgets.Pill(funded ? "Ready to buy" : "Ready if refunded", funded ? Theme.Entry : Theme.Results);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(funded
+                    ? "Your spendable gil covers this goal."
+                    : "Covered once your lottery deposits come back as refunds, which they won't for an entry that wins.");
+            }
+
+            if (goal.IsHouse)
+            {
+                const string Find = "Find plots ›";
+                Widgets.SameLineRight(ImGui.CalcTextSize(Find).X);
+                ImGui.TextColored(Theme.Accent, Find);
+                linkClicked = ClickLastItem("Open the Plots tab filtered to this goal");
+                if (linkClicked)
+                {
+                    FindPlotsFor(goal);
+                }
+            }
+
+            var left = status.Available - status.Needed;
+            ImGui.TextColored(Theme.Muted, $"Needs {Gil.Short(status.Needed)}"
+                + (left >= 0 ? $" · {Gil.Short(left)} left after buying" : $" · {Gil.Short(status.Shortfall)} short until refunds come back"));
+        }
+        else
+        {
+            var percent = $"{Math.Min(status.Progress, 1f) * 100:0}%";
+            using (plugin.Fonts.Stat.Push())
+            {
+                Widgets.SameLineRight(ImGui.CalcTextSize(percent).X);
+                ImGui.TextColored(color, percent);
+            }
+
+            Widgets.ProgressLine(status.Progress, color);
             var (label, labelColor) = FundingLabel(status);
-            Widgets.SameLineRight(ImGui.CalcTextSize(label).X);
+            var amounts = $"{Gil.Short(status.Available)} of {Gil.Short(status.Needed)}";
+            var suffix = own.Available > status.Available ? " after earlier steps" : string.Empty;
+            if (suffix.Length > 0
+                && ImGui.CalcTextSize(amounts + suffix).X + ImGui.GetStyle().ItemSpacing.X + ImGui.CalcTextSize(label).X > ImGui.GetContentRegionAvail().X)
+            {
+                suffix = string.Empty; // the Planner still says which steps come first
+            }
+
+            ImGui.TextColored(Theme.Muted, amounts + suffix);
+            var width = ImGui.CalcTextSize(label).X;
+            if (Widgets.FreeAfterLastItem() >= width)
+            {
+                Widgets.SameLineRight(width);
+            }
+            else
+            {
+                // Too narrow for both: the label takes its own line, still right-aligned.
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - width));
+            }
+
             ImGui.TextColored(labelColor, label);
         }
 
@@ -267,7 +334,7 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Faint, $"At your last 30 days' pace, about {days} {(days == 1 ? "day" : "days")}");
         }
 
-        if (RowClicked(row, funded ? "Open this goal in the Planner" : "Open this goal's finances in the Planner"))
+        if (RowClicked(row, funded ? "Open this goal in the Planner" : "Open this goal's finances in the Planner") && !linkClicked)
         {
             Navigate(NavTarget.Goal(goal.Id));
         }
@@ -306,26 +373,95 @@ internal sealed partial class MainWindow
                 return;
             }
 
-            HeadlineTitle("Best opportunity for you", null);
+            // Mock-up A: the plot, then which goal it matches, why it stands out, and how fresh and reliable the count is.
+            using (plugin.Fonts.Stat.Push())
+            {
+                ImGui.TextColored(Theme.Text, "Best opportunity");
+            }
 
+            var strength = best.StrongOpportunity ? ("Strong", Theme.Entry) : best.Tone == OpportunityTone.Good ? ("Good", Theme.Entry) : ("Worth a look", Theme.Muted);
+            Widgets.SameLineRight(Widgets.PillWidth(strength.Item1));
+            Widgets.Pill(strength.Item1, strength.Item2);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(best.StrongOpportunity
+                    ? "Fewer entries than similar plots usually get, backed by reliable counts."
+                    : "Good projected odds for a plot you can enter.");
+            }
+
+            ImGuiHelpers.ScaledDummy(2f);
             var plot = best.Plot;
+            var scale = ImGuiHelpers.GlobalScale;
             var row = RowStart();
             ImGuiHelpers.ScaledDummy(1f);
             Widgets.DistrictTile(plot.District);
             ImGui.SameLine();
             ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, HousingInfo.Name(plot.District));
+            ImGui.TextColored(Theme.Text, $"{ShortDistrict(plot.District)} · Ward {plot.Ward} · Plot {plot.Plot}");
             var world = plugin.Configuration.WatchedWorlds.Distinct(StringComparer.OrdinalIgnoreCase).Count() > 1 ? $" · {plot.World}" : string.Empty;
             var entries = plot.IsLottery && best.Outlook?.Count.Reported is { } n ? $" · {n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")}" : string.Empty;
-            ImGui.TextColored(Theme.Muted, $"{plot.Size} · Ward {plot.Ward} · Plot {plot.Plot} · {Gil.Short(plot.Price)}{entries}{world}");
-            ImGui.TextColored(best.Tone == OpportunityTone.Good ? Theme.Entry : Theme.Muted, best.Reason);
+            ImGui.TextColored(Theme.Muted, $"{plot.Size} · {Gil.Short(plot.Price)}{entries}{world}");
             ImGui.EndGroup();
             DrawChevron(row);
-            if (RowClicked(row, "Open this plot's details in the Plots tab"))
+            var rowClicked = RowClicked(row, "Open this plot's details in the Plots tab");
+
+            ImGuiHelpers.ScaledDummy(2f);
+            void Reason(Vector4 mark, string label, string text, Vector4 colour)
+            {
+                Widgets.Dot(mark);
+                ImGui.SameLine(0, 6 * scale);
+                ImGui.TextColored(Theme.Muted, label);
+                ImGui.SameLine(0, 4 * scale);
+                ImGui.PushTextWrapPos(0);
+                ImGui.TextColored(colour, text);
+                ImGui.PopTextWrapPos();
+            }
+
+            var matches = best.Goals.Count > 0 ? string.Join(", ", best.Goals)
+                : best.Relocation is { } move ? $"Moving {move.Estate.Label}"
+                : "Plots you can enter";
+            Reason(best.Goals.Count > 0 || best.Relocation is not null ? Theme.Good : Theme.Faint, "Matches", matches, Theme.Text);
+            Reason(best.Tone == OpportunityTone.Good ? Theme.Good : Theme.Faint, "Why", best.Reason, Theme.Text);
+            if (best.Outlook is { } outlook)
+            {
+                var age = outlook.CountAge is { } a ? $"counted {ShortAge(a)}" : "no count yet";
+                var trust = outlook.Confidence.Level switch
+                {
+                    ConfidenceLevel.High => ("high confidence", Theme.Good),
+                    ConfidenceLevel.Moderate => ("moderate confidence", Theme.Accent),
+                    _ => ("rough estimate", Theme.Caution),
+                };
+                Reason(trust.Item2, "Data", $"{age} · {trust.Item1}", Theme.Text);
+                if (ImGui.IsItemHovered() && outlook.Confidence.Reasons.Count > 0)
+                {
+                    Widgets.Tooltip(string.Join('\n', outlook.Confidence.Reasons));
+                }
+            }
+
+            // Actions: watch it (when not watched yet) and open it.
+            ImGuiHelpers.ScaledDummy(2f);
+            var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot)) is not null;
+            const string View = "View plot";
+            const string Watch = "Watch";
+            var style = ImGui.GetStyle();
+            var buttons = ImGui.CalcTextSize(View).X + (style.FramePadding.X * 2) + (watched ? 0 : ImGui.CalcTextSize(Watch).X + (style.FramePadding.X * 2) + style.ItemSpacing.X);
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - buttons));
+            if (!watched)
+            {
+                if (ImGui.Button($"{Watch}##dash-best-watch"))
+                {
+                    plugin.Store.Watchlist.AddAddress(plot.World, plot.District, plot.Ward, plot.Plot, plot.Size, now);
+                    plugin.Store.Save();
+                }
+
+                ImGui.SameLine();
+            }
+
+            if (Widgets.PrimaryButton($"{View}##dash-best-view") || rowClicked)
             {
                 Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
             }
-        }, estimate: Widgets.CardHeightFor(line * (best is null ? 2.6f : 4.9f)));
+        }, estimate: Widgets.CardHeightFor(line * (best is null ? 2.6f : 8.4f)));
     }
 
     /// <summary>A headline section's title, with an optional quiet note on the right such as "2 actions".</summary>
