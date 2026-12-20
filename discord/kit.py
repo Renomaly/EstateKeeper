@@ -219,7 +219,7 @@ What's coming, roughly in order. Plans can change, and nothing here has a date y
 - Your own recurring upkeep tasks for each home
 - Full backup and restore, for moving to a new PC
 - A backup of your furniture layout
-- Shopping extras: buy with other tokens, such as tomestones and seals, and craft with Artisan
+- Shopping extras: buy with other tomestones, seals and tokens, and craft with Artisan
 - French, German and Japanese game clients"""),
     ("ESTATEKEEPER", "roadmap", """**Later**
 - Crossbreeding planner for your garden
