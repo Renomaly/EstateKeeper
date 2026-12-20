@@ -129,6 +129,14 @@ internal sealed partial class MainWindow
                 Widgets.Tooltip("Pieces that count towards this project. Pieces with a retainer or in a storeroom count too, but need fetching before you place them.");
             }
 
+            // Pieces already in place in the project's home (approved mock-up, 2026-12-21).
+            if (b.PlacedHere > 0)
+            {
+                var here = $"{b.PlacedHere:N0} placed here";
+                ImGui.SameLine(0, 6 * scale);
+                ImGui.TextColored(Theme.Entry, here);
+            }
+
             var required = $"{b.Required:N0} needed";
             Next(required);
             ImGui.TextColored(Theme.Text, required);

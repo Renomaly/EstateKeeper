@@ -59,7 +59,7 @@ public sealed class DecorProject
     /// <summary>Gets or sets what this project's shopping runs change from the player's defaults, or null for none.</summary>
     public RunOverrides? Shopping { get; set; }
 
-    /// <summary>Gets or sets the house the project decorates, so pieces placed there count as in use; null when unset.</summary>
+    /// <summary>Gets or sets the home (house, apartment or private chamber) the project decorates, so pieces placed there count as owned; null when unset.</summary>
     public Guid? EstateId { get; set; }
 
     /// <summary>Gets or sets the player's per-item choices (force a source or world, exclude, get it myself).</summary>

@@ -107,4 +107,24 @@ public class PlacedFurnishingsTests
         Assert.False(gate.Settled(Now.AddMinutes(4).AddSeconds(3)));
         Assert.True(gate.Settled(Now.AddMinutes(4) + PlaceReadGate.Settle));
     }
+
+    [Fact]
+    public void PiecesPlacedInTheProjectsHomeCountAndShowAsPlacedHere()
+    {
+        var apartment = Guid.NewGuid();
+        var stocks = new List<FurnishingStock>
+        {
+            new() { Key = $"estate:{apartment}:placed", Place = StockPlace.PlacedIndoors, EstateId = apartment, Items = new() { [5] = 3 } },
+            new() { Key = "bags:1", Place = StockPlace.Bags, CharacterId = 1, Items = new() { [5] = 1 } },
+        };
+        var linked = Availability.For(5, 2, stocks, 1, Guid.NewGuid(), apartment, [], new AvailabilityOptions());
+        var unlinked = Availability.For(5, 2, stocks, 1, Guid.NewGuid(), null, [], new AvailabilityOptions());
+
+        var b = ProjectBreakdown.Of([(new AcquisitionLine(5, "Item", linked, [], null), false)]);
+        Assert.Equal(2, b.Owned);
+        Assert.Equal(2, b.PlacedHere);
+
+        // Without a home, placed pieces are "placed elsewhere" and don't count by default: only the bag piece does.
+        Assert.Equal(1, unlinked.Counted);
+    }
 }
