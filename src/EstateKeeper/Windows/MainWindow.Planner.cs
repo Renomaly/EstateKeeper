@@ -108,7 +108,7 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(2f);
         switch (goalSection)
         {
-            case 0: DrawGoalSummary(goals, goal, own, path); break;
+            case 0: DrawGoalSummary(goals, goal, own, status, path, state, now); break;
             case 1: DrawGoalBudget(now, goal, status, own, path); break;
             case 2: DrawGoalFurnishings(goal); break;
             default: DrawEntryPlanner(now, state, goal); break;
@@ -240,11 +240,15 @@ internal sealed partial class MainWindow
         var competing = goal.IsActive ? HousingGoals.Competing(goals, goal, plugin.Store.Characters.All).Where(g => path.StepOf(g) is null).ToList() : [];
         var number = path.NumberOf(goal);
         var funded = status.Funding == Funding.FullyFunded;
+        var finished = goal.Status is GoalStatus.Completed or GoalStatus.Archived;
         var color = goal.IsActive ? funded ? Theme.Entry : Theme.Accent : Theme.Faint;
 
         AutoCard($"##goal-{goal.Id}", Theme.Surface, () =>
         {
             var style = ImGui.GetStyle();
+            var scale = ImGuiHelpers.GlobalScale;
+
+            // Title: name, Primary, "step 1 of 2", then size, world, ownership and purchase. State pill and ••• right.
             Widgets.IconTile(goal.IsHouse ? FontAwesomeIcon.Home : FontAwesomeIcon.Building, color);
             ImGui.SameLine();
             ImGui.BeginGroup();
@@ -258,41 +262,39 @@ internal sealed partial class MainWindow
             };
             ImGui.SameLine();
             Widgets.Pill(pill.Item1, pill.Item2);
-            ImGui.TextColored(Theme.Muted, HousingGoals.Summary(goal));
+            if (path.IsSequential && number > 0)
+            {
+                ImGui.SameLine(0, 6 * scale);
+                ImGui.TextColored(Theme.Faint, $"step {number} of {path.Steps.Count}");
+            }
+
+            ImGui.TextColored(Theme.Muted, $"{HousingGoals.Summary(goal)} · {PurchaseLabel(goal, path)}");
             ImGui.EndGroup();
-
-            // Spendable gil and lottery deposits, right-aligned beside the name, then the ••• menu.
-            const string SpendLabel = "Spendable gil";
-            const string LotteryLabel = "In the lottery";
-            var spend = Gil.Short(own.Available);
-            var held = Gil.Short(status.InLottery);
-            float spendValue, heldValue;
-            using (plugin.Fonts.Stat.Push())
-            {
-                spendValue = ImGui.CalcTextSize(spend).X;
-                heldValue = ImGui.CalcTextSize(held).X;
-            }
-
-            var spendWidth = Math.Max(ImGui.CalcTextSize(SpendLabel).X, spendValue);
-            var heldWidth = Math.Max(ImGui.CalcTextSize(LotteryLabel).X, heldValue);
-            var gap = 22 * ImGuiHelpers.GlobalScale;
-            var total = spendWidth + gap + heldWidth + gap + ImGui.GetFrameHeight();
             var top = ImGui.GetItemRectMin().Y - ImGui.GetWindowPos().Y + ImGui.GetScrollY();
-            var showStats = ImGui.GetContentRegionAvail().X - style.ItemSpacing.X > total + ImGui.CalcTextSize(HousingGoals.Summary(goal)).X;
-            if (showStats)
+            var titleHeight = ImGui.GetItemRectSize().Y;
+
+            var (state, stateColor) = funded ? ("Ready to buy", Theme.Entry) : FundingLabel(status);
+            var stateWidth = finished ? 0 : Widgets.PillWidth(state) + style.ItemSpacing.X;
+            var showState = !finished && Widgets.FreeAfterLastItem() >= stateWidth + ImGui.GetFrameHeight();
+            Widgets.SameLineRight((showState ? stateWidth : 0) + ImGui.GetFrameHeight());
+            if (showState)
             {
-                Widgets.SameLineRight(total);
-                RightStat(SpendLabel, spend, Theme.Text, spendWidth, null);
-                ImGui.SameLine(0, gap);
-                RightStat(LotteryLabel, held, status.InLottery > 0 ? Theme.Results : Theme.Text, heldWidth, "Gil held in lottery entries. You only get it back if an entry is unsuccessful and you collect the refund.");
-                ImGui.SameLine(0, gap);
-            }
-            else
-            {
-                Widgets.SameLineRight(ImGui.GetFrameHeight());
+                ImGui.SetCursorPosY(top + ((titleHeight - ImGui.GetTextLineHeight()) / 2));
+                Widgets.Pill(state, stateColor);
+                if (ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip(status.Funding switch
+                    {
+                        Funding.FullyFunded => "Your spendable gil covers this goal.",
+                        Funding.FundedIfRefunded => "Covered once your lottery deposits come back as refunds, which they won't for an entry that wins.",
+                        _ => $"{Gil.Full(status.Shortfall)} more needed.",
+                    });
+                }
+
+                ImGui.SameLine();
             }
 
-            ImGui.SetCursorPosY(top + ((ImGui.GetTextLineHeightWithSpacing() * 2) - ImGui.GetFrameHeight()) / 2);
+            ImGui.SetCursorPosY(top + ((titleHeight - ImGui.GetFrameHeight()) / 2));
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
             if (Widgets.IconButton($"##goal-menu-{goal.Id}", FontAwesomeIcon.EllipsisH))
             {
@@ -306,87 +308,177 @@ internal sealed partial class MainWindow
             }
 
             DrawGoalMenu(goals, goal, now);
-
-            // Narrow cards: the two numbers go on their own line.
-            if (!showStats)
-            {
-                ImGui.TextColored(Theme.Muted, $"{SpendLabel} {spend} · {LotteryLabel.ToLowerInvariant()} {held}");
-            }
-
+            ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), top + titleHeight + style.ItemSpacing.Y));
             ImGuiHelpers.ScaledDummy(4f);
-            var lineTop = ImGui.GetCursorPosY();
-            using (plugin.Fonts.Display.Push())
-            {
-                ImGui.TextColored(Theme.Text, Gil.Short(status.Available));
-            }
 
-            var big = ImGui.GetItemRectSize().Y;
-            ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
-            ImGui.SetCursorPosY(lineTop + big - ImGui.GetTextLineHeight() - (4 * ImGuiHelpers.GlobalScale));
-            ImGui.TextColored(Theme.Muted, $"of {Gil.Short(status.Needed)} gil · {Math.Min(status.Progress, 1f) * 100:0}%");
-            // A completed or archived goal's gil is spent: its title pill says so, and a funding pill would mislead.
-            var finished = goal.Status is GoalStatus.Completed or GoalStatus.Archived;
-            var (label, labelColor) = FundingLabel(status);
-            if (!finished)
+            // Funding summary (mock-up C): target, spendable (or what earlier steps leave), left after buying or still
+            // to go, and lottery deposits. Find matching plots sits on the right.
+            var earlierSteps = own.Available > status.Available;
+            var left = status.Available - status.Needed;
+            var stats = new List<(string Label, string Value, Vector4 Colour, string? Tip)>
             {
-                Widgets.SameLineRight(Widgets.PillWidth(label));
-                ImGui.SetCursorPosY(lineTop + big - ImGui.GetTextLineHeight() - (6 * ImGuiHelpers.GlobalScale));
-                Widgets.Pill(label, labelColor);
-            }
-
-            if (!finished && ImGui.IsItemHovered())
+                ("Target budget", Gil.Short(status.Needed), Theme.Text, goal.IsHouse ? "The plot, its permit unless relocating, other costs and furnishings, as set in Finances." : null),
+                (earlierSteps ? "Left after earlier steps" : "Spendable gil", Gil.Short(status.Available), Theme.Text,
+                    earlierSteps ? $"Your spendable gil is {Gil.Full(own.Available)}. Earlier steps on this path spend some of it first." : null),
+                finished ? ("Spent", Gil.Short(status.Needed), Theme.Muted, null)
+                    : left >= 0 ? ("Left after buying", Gil.Short(left), Theme.Entry, null) : ("Still to go", Gil.Short(status.Shortfall), Theme.Caution, null),
+                ("In lottery deposits", Gil.Short(status.InLottery), status.InLottery > 0 ? Theme.Results : Theme.Muted,
+                    "Gil held in lottery entries. You only get it back if an entry is unsuccessful and you collect the refund."),
+            };
+            const string FindLabel = "Find matching plots";
+            var showFind = goal.IsHouse && goal.IsActive;
+            var findWidth = showFind ? ImGui.CalcTextSize(FindLabel).X + (style.FramePadding.X * 2) : 0;
+            var gap = 26 * scale;
+            var big = ImGui.GetContentRegionAvail().X >= 700 * scale;
+            var statTop = ImGui.GetCursorPosY();
+            var bottom = statTop;
+            for (var i = 0; i < stats.Count; i++)
             {
-                Widgets.Tooltip(status.Funding switch
+                var (label, value, colour, tip) = stats[i];
+                float valueWidth;
+                using (big ? plugin.Fonts.Display.Push() : plugin.Fonts.Stat.Push())
                 {
-                    Funding.FullyFunded => "Your spendable gil covers this goal.",
-                    Funding.FundedIfRefunded => "Covered once your lottery deposits come back as refunds.",
-                    _ => $"{Gil.Full(status.Shortfall)} more needed.",
-                });
+                    valueWidth = ImGui.CalcTextSize(value).X;
+                }
+
+                var width = Math.Max(ImGui.CalcTextSize(label).X, valueWidth);
+                if (i > 0)
+                {
+                    if (Widgets.FreeAfterLastItem() >= width + gap)
+                    {
+                        ImGui.SameLine(0, gap);
+                    }
+                }
+
+                using (ImRaii.Group())
+                {
+                    ImGui.TextColored(Theme.Muted, label);
+                    using (big ? plugin.Fonts.Display.Push() : plugin.Fonts.Stat.Push())
+                    {
+                        ImGui.TextColored(colour, value);
+                    }
+                }
+
+                bottom = Math.Max(bottom, ImGui.GetItemRectMax().Y - ImGui.GetWindowPos().Y + ImGui.GetScrollY());
+                if (tip is not null && ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip(tip);
+                }
             }
 
-            ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), lineTop + big + style.ItemSpacing.Y));
+            if (showFind)
+            {
+                if (Widgets.FreeAfterLastItem() >= findWidth + gap)
+                {
+                    Widgets.SameLineRight(findWidth);
+                    ImGui.SetCursorPosY(bottom - ImGui.GetFrameHeight() - (2 * scale));
+                }
+
+                if (Widgets.PrimaryButton($"{FindLabel}##card-plots"))
+                {
+                    FindPlotsFor(goal);
+                }
+
+                if (ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip("Opens the Plots tab filtered to this goal's size, ownership, districts and price.");
+                }
+            }
+
+            ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), bottom + style.ItemSpacing.Y));
             Widgets.ProgressLine(status.Progress, color);
-
-            if (path.IsSequential && goal.IsActive && number > 0)
-            {
-                var step = path.Steps[number - 1];
-                var earlier = path.Steps.Take(number - 1).Where(s => !s.Done).ToList();
-                var later = path.Steps.Skip(number).FirstOrDefault(s => !s.Done);
-                var text = earlier.Count > 0
-                    ? $"Step {number} of {path.Steps.Count}: counts the gil left after {earlier[^1].Goal.Name}"
-                    : later is not null
-                        ? $"Step {number} of {path.Steps.Count}: {later.Goal.Name} gets the gil left after this"
-                        : $"Step {number} of {path.Steps.Count}";
-                if (step.Kind == PathStepKind.Relocation && step.Credit > 0)
-                {
-                    text += $" · {Gil.Short(step.Credit)} relocation credit";
-                }
-
-                ImGui.TextColored(Theme.Muted, text);
-                if (ImGui.IsItemHovered())
-                {
-                    Widgets.Tooltip(earlier.Count > 0
-                        ? $"Your spendable gil is {Gil.Full(own.Available)}. The earlier steps on this path cost {Gil.Full(earlier.Sum(s => s.Cost))} of it first."
-                        : "Goals on a path are bought in order, so the next step is measured on what this one leaves. See Goal path in Summary.");
-                }
-            }
-
-            if (competing.Count > 0)
-            {
-                ImGui.TextColored(Theme.Results, competing.Count == 1
-                    ? $"Shares this gil with {competing[0].Name}"
-                    : $"Shares this gil with {competing.Count} other goals");
-                if (ImGui.IsItemHovered())
-                {
-                    Widgets.Tooltip("These goals count some of the same characters' gil, so the same gil can't pay for both. See Summary.");
-                }
-            }
+            DrawSharedGilLine(goal, status, own, path, competing);
 
             if (status.StaleCharacters > 0)
             {
                 ImGui.TextColored(Theme.Faint, $"{status.StaleCharacters} character(s) in this goal haven't been seen yet, so their gil isn't counted.");
             }
-        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 5.5f));
+        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 6.5f));
+    }
+
+    /// <summary>"New purchase" or "Relocation", the latter for a path step that moves the earlier step's house too.</summary>
+    private static string PurchaseLabel(Budget goal, GoalPathPlan path) =>
+        path.StepOf(goal) is { Kind: PathStepKind.Relocation } ? "Relocation" : HousingGoals.PurchaseType(goal);
+
+    /// <summary>
+    /// The goal card's one line about gil it shares (mock-up C): what buying this goal leaves for the next path step or
+    /// for goals counting the same characters, with a link to the full picture in Summary.
+    /// </summary>
+    private void DrawSharedGilLine(Budget goal, BudgetStatus status, BudgetStatus own, GoalPathPlan path, List<Budget> competing)
+    {
+        if (!goal.IsActive)
+        {
+            return;
+        }
+
+        var number = path.NumberOf(goal);
+        string? text = null;
+        string? tip = null;
+        string link = "See path ›";
+        if (path.IsSequential && number > 0)
+        {
+            var step = path.Steps[number - 1];
+            var earlier = path.Steps.Take(number - 1).Where(s => !s.Done).ToList();
+            var later = path.Steps.Skip(number).FirstOrDefault(s => !s.Done);
+            if (earlier.Count > 0)
+            {
+                text = $"Counts the gil left after {earlier[^1].Goal.Name} (step {path.NumberOf(earlier[^1].Goal)})."
+                    + (step.Kind == PathStepKind.Relocation && step.Credit > 0 ? $" {Gil.Short(step.Credit)} relocation credit, no new permit." : string.Empty);
+                tip = $"Your spendable gil is {Gil.Full(own.Available)}. The earlier steps on this path cost {Gil.Full(earlier.Sum(s => s.Cost))} of it first.";
+            }
+            else if (later is not null)
+            {
+                text = $"{later.Goal.Name} (step {path.NumberOf(later.Goal)}) counts the same characters. Buying this leaves it {Gil.Short(step.After)}.";
+                tip = "Goals on a path are bought in order, so the next step is measured on what this one leaves.";
+            }
+        }
+
+        if (text is null && competing.Count > 0)
+        {
+            var names = competing.Count == 1 ? competing[0].Name : $"{competing.Count} other goals";
+            var verb = competing.Count == 1 ? "counts" : "count";
+            var left = Math.Max(0, status.Available - status.Needed);
+            text = $"{names} also {verb} these characters' gil. Buying this leaves {Gil.Short(left)} for {(competing.Count == 1 ? "it" : "them")}.";
+            tip = "The same gil can't pay for both. Summary shows whether it covers them together.";
+            link = "See Summary ›";
+        }
+
+        if (text is null)
+        {
+            return;
+        }
+
+        const string Label = "Shared gil:";
+        ImGui.TextColored(Theme.Caution, Label);
+        var hovered = ImGui.IsItemHovered();
+        ImGui.SameLine();
+        var linkWidth = ImGui.CalcTextSize(link).X;
+        var room = ImGui.GetContentRegionAvail().X - linkWidth - (12 * ImGuiHelpers.GlobalScale);
+        if (ImGui.CalcTextSize(text).X > room)
+        {
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + room);
+            ImGui.TextColored(Theme.Muted, text);
+            ImGui.PopTextWrapPos();
+        }
+        else
+        {
+            ImGui.TextColored(Theme.Muted, text);
+        }
+
+        hovered |= ImGui.IsItemHovered();
+        if (hovered && tip is not null)
+        {
+            Widgets.Tooltip(tip);
+        }
+
+        var lineY = ImGui.GetItemRectMin().Y;
+        Widgets.SameLineRight(linkWidth);
+        ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, lineY));
+        ImGui.TextColored(Theme.Accent, link);
+        if (ClickLastItem(link == "See path ›" ? "Show the goal path in Summary" : "Show the goals sharing this gil in Summary"))
+        {
+            goalSection = 0;
+        }
     }
 
     /// <summary>A small right-aligned stat: a faint label over a value, in a column <paramref name="width"/> wide.</summary>
@@ -622,86 +714,266 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Summary (Renomaly approved planner-tight-concept.png, 2026-12-14): the preferences as a grid with Edit and Find
-    /// matching plots in its title, Goal path and Relocation as small cards beside it (explanations in the ⓘ hover),
-    /// then the goals that share its gil. Narrow windows stack the cards.
+    /// Summary (mock-up C, Renomaly's refinement, 2026-12-20): the goal path on the left; preferences and the next step
+    /// on the right. A goal that replaces a house you own gets a one-line note (the Relocation editor is in Finances),
+    /// then goals drawing on the same gil are judged together. Narrow windows stack the cards.
     /// </summary>
-    private void DrawGoalSummary(List<Budget> goals, Budget goal, BudgetStatus own, GoalPathPlan path)
+    private void DrawGoalSummary(List<Budget> goals, Budget goal, BudgetStatus own, BudgetStatus status, GoalPathPlan path, LotteryState state, DateTimeOffset now)
     {
         var wide = ImGui.GetContentRegionAvail().X >= 640 * ImGuiHelpers.GlobalScale;
         if (wide)
         {
-            using (var columns = ImRaii.Table("##goal-summary", 2, ImGuiTableFlags.SizingStretchProp))
+            using var columns = ImRaii.Table("##goal-summary", 2, ImGuiTableFlags.SizingStretchProp);
+            if (columns)
             {
-                if (columns)
-                {
-                    ImGui.TableSetupColumn("##prefs", ImGuiTableColumnFlags.WidthStretch, 1.4f);
-                    ImGui.TableSetupColumn("##side", ImGuiTableColumnFlags.WidthStretch, 1f);
-                    ImGui.TableNextColumn();
-                    DrawPreferencesCard(goal, path);
-                    ImGui.TableNextColumn();
-                    DrawGoalPathCard(goals, goal, path);
-                    if (goal.IsHouse)
-                    {
-                        ImGuiHelpers.ScaledDummy(4f);
-                        AutoCard($"##relocation-{goal.Id}", Theme.Surface, () => DrawRelocations(goal), Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 3f));
-                    }
-                }
+                ImGui.TableSetupColumn("##path", ImGuiTableColumnFlags.WidthStretch, 1.1f);
+                ImGui.TableSetupColumn("##side", ImGuiTableColumnFlags.WidthStretch, 1f);
+                ImGui.TableNextColumn();
+                DrawGoalPathCard(goals, goal, path);
+                ImGui.TableNextColumn();
+                DrawPreferencesCard(goal);
+                DrawNextStepCard(goal, status, path, state, now);
             }
         }
         else
         {
-            DrawPreferencesCard(goal, path);
-            ImGuiHelpers.ScaledDummy(4f);
             DrawGoalPathCard(goals, goal, path);
-            if (goal.IsHouse)
-            {
-                ImGuiHelpers.ScaledDummy(4f);
-                AutoCard($"##relocation-{goal.Id}", Theme.Surface, () => DrawRelocations(goal), Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 3f));
-            }
+            ImGuiHelpers.ScaledDummy(4f);
+            DrawPreferencesCard(goal);
+            DrawNextStepCard(goal, status, path, state, now);
         }
 
-        // Independent goals drawing on the same gil. Goals on this goal's path are costed in order by the Goal path
-        // card, so they aren't added up here (that double-counted a relocation as a second full purchase).
-        var competing = goal.IsActive ? HousingGoals.Competing(goals, goal, plugin.Store.Characters.All).Where(g => path.StepOf(g) is null).ToList() : [];
-        if (competing.Count > 0)
+        DrawRelocationNote(goal, path);
+        DrawSharedGilCard(goals, goal, own, path);
+    }
+
+    /// <summary>
+    /// A goal that replaces a house you own, outside a goal path: one line with what the move costs after the
+    /// relocation credit, and a link to the Relocation editor in Finances. Path relocations show on the path instead.
+    /// </summary>
+    private void DrawRelocationNote(Budget goal, GoalPathPlan path)
+    {
+        if (!goal.IsHouse || goal.ReplacesEstateId is not { } replaced || path.StepOf(goal) is { Kind: PathStepKind.Relocation } && path.IsSequential)
         {
-            ImGuiHelpers.ScaledDummy(6f);
-            Widgets.Eyebrow("Goals sharing this gil");
-            var status = own;
-            long total = path.IsSequential ? path.Total : own.Needed;
-            var count = competing.Count + (path.IsSequential ? path.Steps.Count(s => !s.Done) : 1);
-            foreach (var other in competing)
+            return;
+        }
+
+        var plan = plugin.Store.Data.Relocations.FirstOrDefault(p => p.EstateId == replaced);
+        var estate = plugin.Store.Estates.All.FirstOrDefault(e => e.Id == replaced);
+        if (plan is null)
+        {
+            return;
+        }
+
+        var cost = RelocationMath.Cost(plan);
+        ImGuiHelpers.ScaledDummy(4f);
+        Widgets.Dot(Theme.Accent);
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Muted, $"Replaces {estate?.Label ?? "a house you no longer own"}: {Gil.Short(Math.Max(0, cost.NetCost))} after a {Gil.Short(cost.Refund)} relocation credit, no new permit.");
+        const string Link = "Edit in Finances ›";
+        if (Widgets.FreeAfterLastItem() >= ImGui.CalcTextSize(Link).X)
+        {
+            Widgets.SameLineRight(ImGui.CalcTextSize(Link).X);
+        }
+
+        ImGui.TextColored(Theme.Accent, Link);
+        if (ClickLastItem("Open the Relocation editor in Finances"))
+        {
+            goalSection = 1;
+        }
+    }
+
+    /// <summary>
+    /// Independent goals drawing on the same gil (mock-up C2): each goal's cost, then whether the spendable gil covers
+    /// them together, one at a time, or not at all. Goals on this goal's path are costed in order by the Goal path card,
+    /// so they aren't added up here (that double-counted a relocation as a second full purchase).
+    /// </summary>
+    private void DrawSharedGilCard(List<Budget> goals, Budget goal, BudgetStatus own, GoalPathPlan path)
+    {
+        var competing = goal.IsActive ? HousingGoals.Competing(goals, goal, plugin.Store.Characters.All).Where(g => path.StepOf(g) is null).ToList() : [];
+        if (competing.Count == 0)
+        {
+            return;
+        }
+
+        // Another path's step counts what it costs on that path (after its relocation credit, without a second permit),
+        // so every view of the same goals adds up to the same total (QA on PR 66).
+        var others = competing.Select(other =>
+        {
+            var otherPath = PathPlanOf(goals, other);
+            return (Goal: other, Path: otherPath, Needed: GoalPathMath.StatusOnPath(OwnStatus(other), otherPath.StepOf(other)).Needed);
+        }).ToList();
+        var mine = path.IsSequential ? path.Total : own.Needed;
+        var needs = new List<long> { mine };
+        needs.AddRange(others.Select(o => o.Needed));
+        var total = needs.Sum();
+        var verdict = SharedGil.Judge(own.Available, needs);
+        var line = ImGui.GetTextLineHeightWithSpacing();
+
+        ImGuiHelpers.ScaledDummy(4f);
+        AutoCard($"##sharing-{goal.Id}", Theme.Surface, () =>
+        {
+            var scale = ImGuiHelpers.GlobalScale;
+            CardTitle("Goals sharing this gil", "These goals count some of the same characters' gil, so the same gil can't pay for both. Click one to open it.");
+            ImGui.SameLine(0, 8 * scale);
+            ImGui.TextColored(Theme.Faint, "· independent");
+
+            void Row(string name, string? note, long needed)
             {
-                // Another path's step counts what it costs on that path (after its relocation credit, without a second
-                // permit), so every view of the same goals adds up to the same total (QA on PR 66).
-                var otherPath = PathPlanOf(goals, other);
-                var needed = GoalPathMath.StatusOnPath(OwnStatus(other), otherPath.StepOf(other)).Needed;
-                total += needed;
-                var row = RowStart();
-                ImGui.TextColored(Theme.Text, other.Name);
-                if (otherPath.IsSequential)
+                ImGui.TextColored(Theme.Text, name);
+                if (note is not null)
                 {
-                    ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
-                    ImGui.TextColored(Theme.Faint, $"step {otherPath.NumberOf(other)} of {otherPath.Steps.Count}");
+                    ImGui.SameLine(0, 6 * scale);
+                    ImGui.TextColored(Theme.Faint, note);
                 }
 
-                var need = $"needs {Gil.Short(needed)}";
-                Widgets.SameLineRight(ImGui.CalcTextSize(need).X);
-                ImGui.TextColored(Theme.Muted, need);
+                var amount = Gil.Short(needed);
+                Widgets.SameLineRight(ImGui.CalcTextSize(amount).X);
+                ImGui.TextColored(Theme.Muted, amount);
+            }
+
+            Row(path.IsSequential ? $"{goal.Name} path" : goal.Name, path.IsSequential ? $"({path.Steps.Count(s => !s.Done)} steps, this goal)" : "(this goal)", mine);
+            foreach (var other in others)
+            {
+                var row = RowStart();
+                Row(other.Goal.Name, other.Path.IsSequential ? $"step {other.Path.NumberOf(other.Goal)} of {other.Path.Steps.Count}" : null, other.Needed);
                 if (RowClicked(row, "Open this goal"))
                 {
-                    selectedGoal = other.Id;
+                    selectedGoal = other.Goal.Id;
                 }
             }
 
-            var verdict = status.Available >= total
-                ? $"Your spendable gil ({Gil.Short(status.Available)}) covers all {count} goals ({Gil.Short(total)})."
-                : $"Together these goals need {Gil.Short(total)}, and this gil ({Gil.Short(status.Available)}) can only be spent once.";
-            ImGui.PushTextWrapPos(0);
-            ImGui.TextColored(status.Available >= total ? Theme.Entry : Theme.Results, verdict);
-            ImGui.PopTextWrapPos();
+            Rule();
+            ImGui.TextColored(Theme.Muted, "Together");
+            var all = needs.Count == 2 ? "Covers both" : "Covers all";
+            var (pill, colour) = verdict switch
+            {
+                SharedGilVerdict.CoversAll => (all, Theme.Entry),
+                SharedGilVerdict.OneAtATime => ("One at a time", Theme.Caution),
+                _ => ($"{Gil.Short(total - own.Available)} short", Theme.Caution),
+            };
+            var figures = $"{Gil.Short(total)} of {Gil.Short(own.Available)} spendable";
+            var width = ImGui.CalcTextSize(figures).X + ImGui.GetStyle().ItemSpacing.X + Widgets.PillWidth(pill);
+            Widgets.SameLineRight(width);
+            ImGui.TextColored(Theme.Text, figures);
+            ImGui.SameLine();
+            Widgets.Pill(pill, colour);
+
+            if (verdict == SharedGilVerdict.OneAtATime && others.Count == 1)
+            {
+                Widgets.WrappedText(Theme.Faint, $"Covers one at a time: buying {goal.Name} leaves {Gil.Short(own.Available - mine)} for {others[0].Goal.Name}, and buying {others[0].Goal.Name} leaves {Gil.Short(own.Available - others[0].Needed)} for {goal.Name}.");
+            }
+            else if (verdict == SharedGilVerdict.OneAtATime)
+            {
+                Widgets.WrappedText(Theme.Faint, "Your spendable gil covers each goal on its own, but not all of them together.");
+            }
+        }, Widgets.CardHeightFor(line * (3.6f + others.Count + (verdict == SharedGilVerdict.OneAtATime ? 1.2f : 0))));
+    }
+
+    /// <summary>
+    /// Next step (mock-up C): what to do now for this goal, with links to Plots and Strategy, the earlier path step, or
+    /// Finances. The advice comes from Core GoalNextStep.
+    /// </summary>
+    private void DrawNextStepCard(Budget goal, BudgetStatus status, GoalPathPlan path, LotteryState state, DateTimeOffset now)
+    {
+        var next = GoalNextStep.For(goal, status, path, state.Phase);
+        if (next.Kind == NextStepKind.None)
+        {
+            return;
         }
+
+        var line = ImGui.GetTextLineHeightWithSpacing();
+        ImGuiHelpers.ScaledDummy(4f);
+        AutoCard($"##next-step-{goal.Id}", Theme.Surface, () =>
+        {
+            CardTitle("Next step", null);
+            var countdown = AlertMessages.Countdown(state.Remaining);
+            var opens = TimeZoneInfo.ConvertTime(state.PhaseEndsAt, TimeZoneInfo.Local);
+            var links = new List<(string Text, string Tip, Action Go)>();
+            switch (next.Kind)
+            {
+                case NextStepKind.FinishEarlierStep:
+                    Widgets.WrappedText(Theme.Text, $"Buy {next.EarlierStep!.Name} first. This step is measured on the gil it leaves.");
+                    links.Add(($"Open {next.EarlierStep.Name} ›", "Open the earlier step", () => selectedGoal = next.EarlierStep.Id));
+                    break;
+                case NextStepKind.EnterNow:
+                {
+                    var open = OpenPlotsFor(goal, now);
+                    ImGui.TextColored(Theme.Text, "Entries close in");
+                    ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
+                    ImGui.TextColored(Theme.Entry, countdown);
+                    ImGui.SameLine(0, 0);
+                    Widgets.WrappedText(Theme.Text, open switch
+                    {
+                        null => ".",
+                        0 => ". No open plots fit this goal right now.",
+                        1 => ". 1 open plot fits this goal.",
+                        _ => $". {open} open plots fit this goal.",
+                    });
+                    links.Add(("Find matching plots ›", "Open the Plots tab filtered to this goal", () => FindPlotsFor(goal)));
+                    links.Add(("Plan entries in Strategy ›", "Open this goal's Strategy", () => goalSection = 3));
+                    break;
+                }
+
+                case NextStepKind.WaitForEntries:
+                    Widgets.WrappedText(Theme.Text, $"The gil is ready. The next entry period opens {opens:ddd d MMM} at {opens:h:mm tt}, in {countdown}.");
+                    links.Add(("Preview in Strategy ›", "See which plots to enter next time", () => goalSection = 3));
+                    links.Add(("Find matching plots ›", "Open the Plots tab filtered to this goal", () => FindPlotsFor(goal)));
+                    break;
+                case NextStepKind.CollectRefunds:
+                    Widgets.WrappedText(Theme.Text, $"Covered once your lottery deposits come back. Collect unsuccessful entries' refunds at the placard; without them it's {Gil.Short(next.Shortfall)} short.");
+                    links.Add(("Open the Lottery tab ›", "Your entries and refunds", () => Navigate(Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery))));
+                    break;
+                case NextStepKind.BuyApartment:
+                    Widgets.WrappedText(Theme.Text, "The gil is ready. Apartments are bought directly at the apartment building in your chosen district.");
+                    break;
+                default:
+                {
+                    var pace = GoalPace.DaysToGo(goal.Progress, next.Shortfall, now);
+                    Widgets.WrappedText(Theme.Text, $"Save {Gil.Short(next.Shortfall)} more."
+                        + (pace is { } days ? $" At your last 30 days' pace, about {days} {(days == 1 ? "day" : "days")}." : string.Empty));
+                    links.Add(("See Finances ›", "What the goal costs and where the gil is", () => goalSection = 1));
+                    break;
+                }
+            }
+
+            for (var i = 0; i < links.Count; i++)
+            {
+                var (text, tip, go) = links[i];
+                if (i > 0 && Widgets.FreeAfterLastItem() >= ImGui.CalcTextSize(text).X + (14 * ImGuiHelpers.GlobalScale))
+                {
+                    ImGui.SameLine(0, 14 * ImGuiHelpers.GlobalScale);
+                }
+
+                ImGui.TextColored(Theme.Accent, text);
+                if (ClickLastItem(tip))
+                {
+                    go();
+                }
+            }
+        }, Widgets.CardHeightFor(line * 3.4f));
+    }
+
+    private readonly Dictionary<Guid, (DateTimeOffset At, int Count)> openPlotsCache = [];
+
+    /// <summary>How many plots taking entries now fit the goal (cached for 30 seconds), or null with no live data.</summary>
+    private int? OpenPlotsFor(Budget goal, DateTimeOffset now)
+    {
+        if (openPlotsCache.TryGetValue(goal.Id, out var cached) && now - cached.At < TimeSpan.FromSeconds(30))
+        {
+            return cached.Count;
+        }
+
+        var worlds = plugin.Store.Data.LiveWorlds;
+        if (worlds.Count == 0)
+        {
+            return null;
+        }
+
+        var count = worlds.SelectMany(w => w.Plots)
+            .Count(p => p.IsLottery && HousingGoals.Wants(goal, p) && plugin.Store.Status(p, now) is { Status: Core.Live.PlotAvailabilityStatus.TakingEntries });
+        openPlotsCache[goal.Id] = (now, count);
+        return count;
     }
 
     /// <summary>A small card's title: faint capitals, with an optional ⓘ on the right that explains the card.</summary>
@@ -734,67 +1006,61 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void DrawPreferencesCard(Budget goal, GoalPathPlan path)
+    /// <summary>The goal's preferences as a grid, with Edit. Find matching plots is on the goal card (mock-up C).</summary>
+    private void DrawPreferencesCard(Budget goal)
     {
-        // A later path step that moves the earlier step's house is a relocation even without an owned house picked.
-        var purchase = path.StepOf(goal) is { Kind: PathStepKind.Relocation } ? "Relocation" : HousingGoals.PurchaseType(goal);
         AutoCard($"##prefs-{goal.Id}", Theme.Surface, () =>
         {
             var style = ImGui.GetStyle();
             var editLabel = editingBudget == goal.Id ? "Done editing" : "Edit";
-            const string FindLabel = "Find matching plots";
-            var buttons = ImGui.CalcTextSize(editLabel).X + (style.FramePadding.X * 2)
-                + (goal.IsHouse ? ImGui.CalcTextSize(FindLabel).X + (style.FramePadding.X * 2) + style.ItemSpacing.X : 0);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "GOAL PREFERENCES");
-            Widgets.SameLineRight(buttons);
+            ImGui.TextColored(Theme.Muted, "PREFERENCES");
+            Widgets.SameLineRight(ImGui.CalcTextSize(editLabel).X + (style.FramePadding.X * 2));
             if (ImGui.Button($"{editLabel}##sum-edit"))
             {
                 editingBudget = editingBudget == goal.Id ? null : goal.Id;
                 plugin.Store.Save();
             }
 
-            if (goal.IsHouse)
-            {
-                ImGui.SameLine();
-                if (Widgets.PrimaryButton($"{FindLabel}##sum-plots"))
-                {
-                    FindPlotsFor(goal);
-                }
-
-                if (ImGui.IsItemHovered())
-                {
-                    Widgets.Tooltip("Opens the Plots tab filtered to this goal's size, ownership, districts and price.");
-                }
-            }
-
-            ImGuiHelpers.ScaledDummy(4f);
+            ImGuiHelpers.ScaledDummy(2f);
             var cells = new (string Label, string Value)[]
             {
                 ("Ownership", !goal.IsHouse ? "Personal" : goal.Buyer == BuyerType.FreeCompany ? "Free Company" : "Personal"),
                 ("Size", goal.Size?.ToString() ?? "Apartment"),
                 ("World", goal.World.Length > 0 ? goal.World : "Home world"),
                 ("Districts", goal.Districts.Count == 0 ? "Any" : string.Join(", ", goal.Districts.Select(d => HousingInfo.Name(d).Replace("The ", string.Empty, StringComparison.Ordinal)))),
-                ("Purchase", purchase),
-                ("Whose gil counts", ScopeLabel(goal)),
             };
-            var columns = ImGui.GetContentRegionAvail().X >= 420 * ImGuiHelpers.GlobalScale ? 3 : 2;
-            using var grid = ImRaii.Table($"##prefs-grid-{goal.Id}", columns, ImGuiTableFlags.SizingStretchSame);
-            if (!grid)
+
+            // Label and value pairs, two pairs a row when there's room; "Gil from" is long, so it gets its own line.
+            var pairs = ImGui.GetContentRegionAvail().X >= 380 * ImGuiHelpers.GlobalScale ? 2 : 1;
+            using (var grid = ImRaii.Table($"##prefs-grid-{goal.Id}", pairs * 2, ImGuiTableFlags.SizingStretchProp))
             {
-                return;
+                if (grid)
+                {
+                    for (var i = 0; i < pairs; i++)
+                    {
+                        ImGui.TableSetupColumn($"##label{i}", ImGuiTableColumnFlags.WidthStretch, 0.8f);
+                        ImGui.TableSetupColumn($"##value{i}", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+                    }
+
+                    foreach (var (label, value) in cells)
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.TextColored(Theme.Faint, label);
+                        ImGui.TableNextColumn();
+                        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Text);
+                        ImGui.TextWrapped(value);
+                        ImGui.PopStyleColor();
+                    }
+                }
             }
 
-            foreach (var (label, value) in cells)
-            {
-                ImGui.TableNextColumn();
-                ImGui.TextColored(Theme.Faint, label);
-                ImGui.PushStyleColor(ImGuiCol.Text, Theme.Text);
-                ImGui.TextWrapped(value);
-                ImGui.PopStyleColor();
-                ImGuiHelpers.ScaledDummy(3f);
-            }
-        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 6f));
+            ImGui.TextColored(Theme.Faint, "Gil from");
+            ImGui.SameLine(0, 12 * ImGuiHelpers.GlobalScale);
+            ImGui.PushTextWrapPos(0);
+            ImGui.TextColored(Theme.Text, ScopeLabel(goal));
+            ImGui.PopTextWrapPos();
+        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 4.6f));
     }
 
     /// <summary>
@@ -990,7 +1256,7 @@ internal sealed partial class MainWindow
 
         if (relocating && step!.Credit == 0 && goal.ReplacesEstateId is not null)
         {
-            ImGui.TextColored(Theme.Faint, "Add what your current plot cost under Relocation in Summary to count the relocation credit.");
+            ImGui.TextColored(Theme.Faint, "Add what your current plot cost under Relocation below to count the relocation credit.");
         }
 
         if (step is { Done: false } && own.Available > step.Before)
@@ -1019,6 +1285,13 @@ internal sealed partial class MainWindow
                 Widgets.SameLineRight(ImGui.CalcTextSize(verdict).X);
                 ImGui.TextColored(status.ShortfallIfRefunded == 0 ? Theme.Entry : Theme.Results, verdict);
             });
+        }
+
+        // The Relocation editor moved here from Summary (mock-up C): Summary keeps a one-line note.
+        if (goal.IsHouse)
+        {
+            ImGuiHelpers.ScaledDummy(6f);
+            AutoCard($"##relocation-{goal.Id}", Theme.Surface, () => DrawRelocations(goal, path), Widgets.CardHeightFor(line * 3f));
         }
 
         ImGuiHelpers.ScaledDummy(8f);
