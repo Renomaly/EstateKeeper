@@ -179,6 +179,17 @@ public sealed class ExchangeRunTests
     }
 
     [Fact]
+    public void The_run_window_counts_currency_against_its_plan()
+    {
+        // DalamudQA recheck of PR 58: a currency run's window said "0 of 0 gil" and "pays up to 5 each" with no currency.
+        var t = Run("exchange-and-gil", (Ingot, 3), (Materia, 2));
+
+        Assert.Equal(new Dictionary<string, long> { ["Purple Crafters' Scrips"] = 500 }, t.Run.PlannedCurrency);
+        Assert.Equal(new Dictionary<string, long> { ["Purple Crafters' Scrips"] = 500 }, t.Run.CurrencySpentThisRun);
+        Assert.Equal(3 * 14, t.Run.SpentThisRun);
+    }
+
+    [Fact]
     public void A_refused_exchange_spends_nothing()
     {
         var t = Run("exchange-refused", (Bracelet, 1));

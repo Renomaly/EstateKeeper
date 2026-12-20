@@ -1166,6 +1166,13 @@ internal sealed partial class MainWindow
         {
             ImGui.SameLine();
             Widgets.Pill(shown.Text, shown.Colour);
+            // The currency pill points at Pay with, which lives in the row's details: clicking the pill opens the row
+            // like any click on it (DalamudQA recheck of PR 58: Pay with was easy to miss).
+            if (shown.Text.EndsWith(" too", StringComparison.Ordinal) && shown.Colour == CurrencyBlue && ImGui.IsItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip(shoppingOpenRow == item.Id ? "Choose how to pay under Pay with below." : "Click to choose how to pay (Pay with).");
+            }
         }
 
         // No "N% cheaper" pill here: the price column shows the cheaper price in green, and the pill was clipped
