@@ -330,10 +330,18 @@ internal sealed class ShoppingWindow : Window
             var high = (pad.Y * 2) + statHeight + (ImGui.GetTextLineHeight() * 2) + (2 * scale);
             var tight = run.Running && free is { } slotsFree && slotsFree < left;
             var limit = run.SpendLimit is > 0 and < long.MaxValue ? $" · limit {run.SpendLimit:N0}" : string.Empty;
+            // A run that pays only in Poetics or scrips shows that currency in the money tile, not "0 of 0 gil"; a run
+            // that pays in both keeps gil and names the currency underneath (DalamudQA recheck of PR 58).
+            var currencyPlanned = run.PlannedCurrency;
+            var currencySpent = run.CurrencySpentThisRun;
+            var currencyLines = string.Join(" · ", currencyPlanned.Select(c => $"{currencySpent.GetValueOrDefault(c.Key):N0} of {c.Value:N0} {c.Key}"));
+            var money = planned.Gil == 0 && currencyPlanned.Count == 1 && currencyPlanned.First() is var only
+                ? ($"{currencySpent.GetValueOrDefault(only.Key):N0}", Theme.Text, $"of {only.Value:N0} {only.Key}", string.Empty, string.Empty)
+                : ($"{spent:N0}", Theme.Text, $"of {planned.Gil:N0} gil", currencyPlanned.Count > 0 ? $"+ {currencyLines}" : limit.TrimStart(' ', '·').TrimStart(), string.Join(" ", new[] { gil is { } have ? $"You have {have:N0} gil." : string.Empty, limit.Length > 0 && currencyPlanned.Count > 0 ? $"Limit {run.SpendLimit:N0} gil." : string.Empty }.Where(t => t.Length > 0)));
             var tiles = new (string Figure, Vector4 Colour, string Line1, string Line2, string Hover)[]
             {
                 ($"{bought} of {planned.Pieces}", Theme.Text, "pieces bought", string.Empty, string.Empty),
-                ($"{spent:N0}", Theme.Text, $"of {planned.Gil:N0} gil", limit.TrimStart(' ', '·').TrimStart(), gil is { } have ? $"You have {have:N0} gil." : string.Empty),
+                money,
                 (free is { } f ? $"{f} free" : "?", tight ? Theme.Danger : Theme.Text, "bag slots", run.Running && left > 0 ? $"{left} piece{(left == 1 ? string.Empty : "s")} to go" : string.Empty, "Furnishings take one slot each."),
             };
             for (var i = 0; i < tiles.Length; i++)
@@ -427,7 +435,7 @@ internal sealed class ShoppingWindow : Window
             Widgets.Eyebrow($"This stop · {item.Where}");
             var cheapest = run.CheapestSeen is { } seen ? $" · cheapest listing {seen:N0}" : string.Empty;
             var progress = item.Wanted > 1 ? $" · buying {Math.Min(item.Bought + 1, item.Wanted)} of {item.Wanted}" : string.Empty;
-            Card($"{item.Name} ×{item.Wanted}", (item.Cap is { } cap ? $"pays up to {cap:N0} each" : string.Empty) + progress + cheapest, item.ItemId, "now", true, !run.AtMerchant);
+            Card($"{item.Name} ×{item.Wanted}", (item.Cap is { } cap ? $"pays up to {cap:N0}{(item.Currency is { } paidIn ? $" {paidIn}" : string.Empty)} each" : string.Empty) + progress + cheapest, item.ItemId, "now", true, !run.AtMerchant);
         }
 
         // Up next.
@@ -438,7 +446,7 @@ internal sealed class ShoppingWindow : Window
             Widgets.Eyebrow("Up next");
             foreach (var next in upcoming.Take(12))
             {
-                Card($"{next.Name} ×{next.Quantity}", $"{next.Where} · pays up to {next.Cap:N0}", next.ItemId, $"next-{next.ItemId}-{next.Where}", false, marketIds.Contains(next.ItemId));
+                Card($"{next.Name} ×{next.Quantity}", $"{next.Where} · pays up to {next.Cap:N0}{(next.Currency is { } paidIn ? $" {paidIn}" : string.Empty)}", next.ItemId, $"next-{next.ItemId}-{next.Where}", false, marketIds.Contains(next.ItemId));
             }
 
             if (upcoming.Count > 12)
@@ -1356,6 +1364,9 @@ internal sealed class ShoppingWindow : Window
                 }
 
                 Row("Route", route.Count > 0 ? string.Join(" · ", route) : "Nothing to buy");
+                // The exchanges' Poetics and scrips sit beside the gil limit, so a currency-only run doesn't read as
+                // "may spend 0 gil" (DalamudQA recheck of PR 58).
+                var andCurrency = string.Concat(plan.CurrencyCosts.Select(c => $" · {c.Value:N0} {c.Key}"));
                 Row("Estimated total", $"{auth.Estimate:N0} gil");
                 Row("Price tolerance", $"+{prefs.TolerancePercent}% · on listing prices before tax");
                 if (continuing is not null)
@@ -1363,14 +1374,14 @@ internal sealed class ShoppingWindow : Window
                     Row(
                         "Spending limit",
                         auth.IsRaised
-                            ? $"{auth.Limit:N0} gil · raised by you from the {continuing.Left:N0} the first run left"
-                            : $"{auth.Limit:N0} gil · left of the last run's {continuing.LastLimit:N0}",
+                            ? $"{auth.Limit:N0} gil{andCurrency} · raised by you from the {continuing.Left:N0} the first run left"
+                            : $"{auth.Limit:N0} gil{andCurrency} · left of the last run's {continuing.LastLimit:N0}",
                         auth.CarriedTooLittle ? Theme.Danger : auth.IsRaised ? Theme.Results : null,
                         strong: true);
                 }
                 else
                 {
-                    Row("Most this run may spend", $"{auth.Limit:N0} gil", strong: true);
+                    Row("Most this run may spend", $"{auth.Limit:N0} gil{andCurrency}", strong: true);
                 }
 
                 if (gil is { } owned)

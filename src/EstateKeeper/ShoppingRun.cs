@@ -472,6 +472,9 @@ internal sealed partial class ShoppingRun
     /// <summary>Gets how many pieces and how much gil the run set out to buy.</summary>
     public (int Pieces, long Gil) Planned { get; private set; }
 
+    /// <summary>Gets what the run's exchanges cost in each currency (Poetics, scrips), by short name; empty for a gil-only run.</summary>
+    public IReadOnlyDictionary<string, long> PlannedCurrency { get; private set; } = new Dictionary<string, long>();
+
     /// <summary>Gets the cheapest listing seen for the item being bought on the market board, or null.</summary>
     public long? CheapestSeen { get; private set; }
 
@@ -622,8 +625,8 @@ internal sealed partial class ShoppingRun
         noticeSticky = sticky;
     }
 
-    /// <summary>Gets the item being bought now: name, id, pieces bought, pieces wanted, most it pays and where.</summary>
-    public (string Name, uint ItemId, int Bought, int Wanted, long? Cap, string Where)? Now
+    /// <summary>Gets the item being bought now: name, id, pieces bought, pieces wanted, most it pays, where, and the currency (null for gil).</summary>
+    public (string Name, uint ItemId, int Bought, int Wanted, long? Cap, string Where, string? Currency)? Now
     {
         get
         {
@@ -636,13 +639,13 @@ internal sealed partial class ShoppingRun
             {
                 var stop = route.Stops[stopIndex];
                 var need = stop.Items[itemIndex];
-                return (need.Name, need.ItemId, boughtOfItem, need.Quantity, need.UnitPrice, stop.Vendor.Vendor.Name);
+                return (need.Name, need.ItemId, boughtOfItem, need.Quantity, need.UnitPrice, stop.Vendor.Vendor.Name, stop.Vendor.CurrencyName);
             }
 
             if (!IsMerchantStep(step) && step != Step.Home && marketIndex < market.Count && itemIndex < market[marketIndex].Items.Count)
             {
                 var need = market[marketIndex].Items[itemIndex];
-                return (need.Name, need.ItemId, boughtOfItem, need.Quantity, MarketRun.WithTax(need.CapFor(capPercent)), need.World);
+                return (need.Name, need.ItemId, boughtOfItem, need.Quantity, MarketRun.WithTax(need.CapFor(capPercent)), need.World, null);
             }
 
             return null;
@@ -655,12 +658,12 @@ internal sealed partial class ShoppingRun
     /// <summary>Gets the items the run buys on the market board.</summary>
     public IReadOnlySet<uint> MarketItemIds => market.SelectMany(s => s.Items).Select(i => i.ItemId).ToHashSet();
 
-    /// <summary>Gets what comes after the item being bought: name, id, how many, where and the most it pays.</summary>
-    public IReadOnlyList<(string Name, uint ItemId, int Quantity, string Where, long Cap)> Upcoming
+    /// <summary>Gets what comes after the item being bought: name, id, how many, where, the most it pays and its currency (null for gil).</summary>
+    public IReadOnlyList<(string Name, uint ItemId, int Quantity, string Where, long Cap, string? Currency)> Upcoming
     {
         get
         {
-            var list = new List<(string, uint, int, string, long)>();
+            var list = new List<(string, uint, int, string, long, string?)>();
             if (!Running)
             {
                 return list;
@@ -674,7 +677,7 @@ internal sealed partial class ShoppingRun
                     var stop = route.Stops[s];
                     for (var i = s == stopIndex ? itemIndex + 1 : 0; i < stop.Items.Count; i++)
                     {
-                        list.Add((stop.Items[i].Name, stop.Items[i].ItemId, stop.Items[i].Quantity, stop.Vendor.Vendor.Name, stop.Items[i].UnitPrice));
+                        list.Add((stop.Items[i].Name, stop.Items[i].ItemId, stop.Items[i].Quantity, stop.Vendor.Vendor.Name, stop.Items[i].UnitPrice, stop.Vendor.CurrencyName));
                     }
                 }
             }
@@ -684,7 +687,7 @@ internal sealed partial class ShoppingRun
                 var stop = market[w];
                 for (var i = !merchantPhase && w == marketIndex ? itemIndex + 1 : 0; i < stop.Items.Count; i++)
                 {
-                    list.Add((stop.Items[i].Name, stop.Items[i].ItemId, stop.Items[i].Quantity, stop.World, MarketRun.WithTax(stop.Items[i].CapFor(capPercent))));
+                    list.Add((stop.Items[i].Name, stop.Items[i].ItemId, stop.Items[i].Quantity, stop.World, MarketRun.WithTax(stop.Items[i].CapFor(capPercent)), null));
                 }
             }
 
@@ -745,6 +748,7 @@ internal sealed partial class ShoppingRun
         PausePending = false;
         CheapestSeen = null;
         Planned = (stops.Stops.Sum(st => st.Pieces) + planned.Market.Sum(m => m.Items.Sum(i => i.Quantity)), planned.Total);
+        PlannedCurrency = planned.CurrencyCosts;
         market = [.. planned.Market];
         alternatives = planned.Alternatives.ToDictionary(p => p.Key, p => p.Value);
         tried.Clear();

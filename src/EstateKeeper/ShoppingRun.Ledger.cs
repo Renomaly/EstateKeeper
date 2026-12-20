@@ -147,6 +147,11 @@ internal sealed partial class ShoppingRun
     /// line still being bought. The finished lines alone lag behind until the line ends (live Dev run, 2026-12-18).
     /// </summary>
     public long SpentThisRun => ledger?.Confirmed ?? results.Where(r => r.Currency is null).Sum(r => r.Spent);
+
+    /// <summary>Gets what this run has spent so far in each currency (Poetics, scrips), by short name.</summary>
+    public IReadOnlyDictionary<string, long> CurrencySpentThisRun => ledger is not null
+        ? ledger.Entries.Where(e => e.State == PurchaseState.Confirmed && e.Currency != 0 && e.CurrencyName is not null).GroupBy(e => e.CurrencyName!).ToDictionary(g => g.Key, g => g.Sum(e => e.Paid))
+        : results.Where(r => r.Currency is not null).GroupBy(r => r.Currency!).ToDictionary(g => g.Key, g => g.Sum(r => r.Spent));
     private LedgerEntry? pending;
 
     /// <summary>How long after a run ends a purchase written off on a timeout is still watched for.</summary>
