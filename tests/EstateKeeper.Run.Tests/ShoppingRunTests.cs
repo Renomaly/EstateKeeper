@@ -119,6 +119,36 @@ public sealed class ShoppingRunTests
         Assert.Contains("the game refused the purchase", line.Problem, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Collecting_rings_the_summoning_bell_in_an_apartment_instead_of_going_to_Limsa()
+    {
+        // Renomaly, 2026-12-20: standing at the summoning bell in her apartment, collecting set off for Limsa. A bell
+        // placed as furniture is a housing object, not an event object like the city bells.
+        const nint bellHandle = 0x200;
+        var (run, game, _) = Create();
+        game.Territory = 608; // Topmast Apartment
+        game.MoreObjects.Add(new Shopping.WorldObject(bellHandle, new System.Numerics.Vector3(1, 0, 1), 196627, Dalamud.Game.ClientState.Objects.Enums.ObjectKind.HousingEventObject, "Summoning Bell"));
+        var nothingToBuy = Plan(0, 0) with { Market = [] };
+        var collect = new[] { new CollectNeed(Chair, "Chair", 2, 77, "A retainer", DateTimeOffset.UnixEpoch) };
+
+        run.Start(nothingToBuy, cap: 10, goHome: false, collect: collect);
+        RunToEnd(run, game, ticks: 40);
+
+        Assert.Contains($"interact {bellHandle}", game.Actions);
+        Assert.DoesNotContain(game.Actions, a => a.StartsWith("teleport", StringComparison.Ordinal) || a.StartsWith("world", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Both_city_and_housing_summoning_bells_count_as_bells()
+    {
+        static Shopping.WorldObject Thing(Dalamud.Game.ClientState.Objects.Enums.ObjectKind kind, string name) => new(1, default, 0, kind, name);
+
+        Assert.True(ShoppingRun.IsSummoningBell(Thing(Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventObj, "Summoning Bell")));
+        Assert.True(ShoppingRun.IsSummoningBell(Thing(Dalamud.Game.ClientState.Objects.Enums.ObjectKind.HousingEventObject, "Summoning Bell")));
+        Assert.False(ShoppingRun.IsSummoningBell(Thing(Dalamud.Game.ClientState.Objects.Enums.ObjectKind.HousingEventObject, "Wooden Chair")));
+        Assert.False(ShoppingRun.IsSummoningBell(Thing(Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventNpc, "Summoning Bell")));
+    }
+
 #if !QA_BUILD
     [Fact]
     public void The_published_build_has_no_simulator()
