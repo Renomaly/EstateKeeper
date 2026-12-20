@@ -558,14 +558,24 @@ internal sealed partial class ConfigWindow : Window
 
         var draw = ImGui.GetWindowDrawList();
         var titleAt = new Vector2(top.X + chevron + (6 * scale), textY);
-        draw.AddText(titleAt, ImGui.GetColorU32(hovered ? Theme.AccentHover : Theme.Text), title);
+        var shown = title;
         if (summary is not null)
         {
+            // A long title (a release name in Help & About › Changelog) is shortened with "…" so the summary keeps
+            // its place; the summary only drops when the title would have almost no room left.
             var summaryWidth = ImGui.CalcTextSize(summary).X;
-            if (chevron + (6 * scale) + ImGui.CalcTextSize(title).X + (16 * scale) + summaryWidth <= width)
+            var titleRoom = width - chevron - (6 * scale) - (16 * scale) - summaryWidth;
+            if (titleRoom >= Math.Min(80 * scale, ImGui.CalcTextSize(title).X))
             {
+                shown = FitFoldTitle(title, titleRoom);
                 draw.AddText(new Vector2(top.X + width - summaryWidth, textY), ImGui.GetColorU32(Theme.Faint), summary);
             }
+        }
+
+        draw.AddText(titleAt, ImGui.GetColorU32(hovered ? Theme.AccentHover : Theme.Text), shown);
+        if (hovered && !ReferenceEquals(shown, title))
+        {
+            ImGui.SetTooltip(title);
         }
 
         ImGui.SetCursorScreenPos(after);
@@ -579,6 +589,26 @@ internal sealed partial class ConfigWindow : Window
         FlashEnd(flash);
         ImGui.Indent(20 * scale);
         return true;
+    }
+
+    /// <summary>Shortens a fold title with "…" to fit <paramref name="width"/>; returns the same string when it fits.</summary>
+    private static string FitFoldTitle(string title, float width)
+    {
+        if (ImGui.CalcTextSize(title).X <= width)
+        {
+            return title;
+        }
+
+        for (var length = title.Length - 1; length > 1; length--)
+        {
+            var cut = title[..length].TrimEnd() + "…";
+            if (ImGui.CalcTextSize(cut).X <= width)
+            {
+                return cut;
+            }
+        }
+
+        return "…";
     }
 
     private static void EndFold()
