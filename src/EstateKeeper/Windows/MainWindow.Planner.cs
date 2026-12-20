@@ -117,7 +117,7 @@ internal sealed partial class MainWindow
 
     /// <summary>A goal's own status, measured against all the gil its characters have.</summary>
     private BudgetStatus OwnStatus(Budget goal) =>
-        BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist), plugin.WishCost);
+        BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.Holding(DateTimeOffset.UtcNow), HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist), plugin.WishCost);
 
     /// <summary>The goal's path costed in order: each step after the ones before it, relocation credit taken off.</summary>
     private GoalPathPlan PathPlanOf(IEnumerable<Budget> goals, Budget goal) =>

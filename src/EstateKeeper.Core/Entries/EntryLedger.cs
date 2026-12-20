@@ -117,10 +117,17 @@ public sealed class EntryLedger
     /// <summary>Gets the cycle an entry belongs to.</summary>
     public LotteryCycle CycleOf(LotteryEntry entry) => clock.CycleAt(entry.CycleStart);
 
-    /// <summary>Gets the gil still tied up in deposits: entries awaiting a result, wins not yet claimed and refunds not yet collected.</summary>
-    public long GilHeld => entries
-        .Where(e => e.Outcome is EntryOutcome.Entered or EntryOutcome.Won or EntryOutcome.Lost)
-        .Sum(e => e.Deposit);
+    /// <summary>
+    /// Gets the entries whose deposit is still tied up at <paramref name="now"/>: awaiting a result, won but not yet
+    /// claimed, or not won with the refund still collectable. A refund left past its 90-day window can't come back, so
+    /// it no longer counts (QA on PR 69).
+    /// </summary>
+    public IReadOnlyList<LotteryEntry> Holding(DateTimeOffset now) => entries
+        .Where(e => EntryStage.DepositOf(e.Outcome, CycleOf(e), now) is DepositState.Held or DepositState.ClaimDue or DepositState.RefundDue)
+        .ToList();
+
+    /// <summary>Gets the gil still tied up in deposits at <paramref name="now"/> (see <see cref="Holding"/>).</summary>
+    public long GilHeldAt(DateTimeOffset now) => Holding(now).Sum(e => e.Deposit);
 
     /// <summary>Counts entries still waiting on a result.</summary>
     public int ActiveCount => entries.Count(e => e.Outcome == EntryOutcome.Entered);
