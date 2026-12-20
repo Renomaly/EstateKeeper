@@ -114,7 +114,7 @@ internal sealed partial class MainWindow
             removed = Widgets.IconButton($"##rm-reloc-{plan.Id}", FontAwesomeIcon.TrashAlt);
             ImGui.PopStyleColor();
 
-            ImGui.TextColored(Theme.Faint, $"New plot {Gil.Full(plan.TargetPrice)} − refund {Gil.Full(cost.Refund)} ({RelocationMath.RefundShare:P0} of {Gil.Full(plan.FromPrice)})");
+            ImGui.TextColored(Theme.Faint, $"New plot {Gil.Full(plan.TargetPrice)} - refund {Gil.Full(cost.Refund)} ({RelocationMath.RefundShare:P0} of {Gil.Full(plan.FromPrice)})");
             foreach (var warning in warnings)
             {
                 ImGui.TextColored(Theme.Results, warning);

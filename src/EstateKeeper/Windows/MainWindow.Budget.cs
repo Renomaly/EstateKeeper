@@ -46,7 +46,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    private static bool IsPermit(BudgetLine line) => line.Title.EndsWith("construction permit", StringComparison.OrdinalIgnoreCase);
+    private static bool IsPermit(BudgetLine line) => GoalPathMath.IsPermit(line);
 
     /// <summary>Replaces the budget's construction permit line with the one for <paramref name="size"/>.</summary>
     private static void SetPermit(Budget budget, PlotSize size)

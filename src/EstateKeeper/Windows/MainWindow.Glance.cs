@@ -225,12 +225,20 @@ internal sealed partial class MainWindow
 
     private void DrawGoalProgress(Budget goal)
     {
-        var status = BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, plugin.Store.Entries.All, HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist), plugin.WishCost);
+        // A later path step is measured on the gil the earlier steps leave (GoalPathMath, audit 2026-12-20).
+        var own = OwnStatus(goal);
+        var path = PathPlanOf(plugin.Store.Data.Budgets, goal);
+        var status = GoalPathMath.StatusOnPath(own, path.StepOf(goal));
         var funded = status.Funding == Funding.FullyFunded;
         var color = funded ? Theme.Entry : Theme.Accent;
         var row = RowStart();
 
         ImGui.TextColored(Theme.Text, goal.Name);
+        if (path.IsSequential && path.NumberOf(goal) is var number and > 1)
+        {
+            ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+            ImGui.TextColored(Theme.Faint, $"step {number}" + (path.Steps[number - 1].Kind == PathStepKind.Relocation ? " · relocation" : string.Empty));
+        }
         var percent = $"{Math.Min(status.Progress, 1f) * 100:0}%";
         using (plugin.Fonts.Stat.Push())
         {
@@ -239,7 +247,7 @@ internal sealed partial class MainWindow
         }
 
         Widgets.ProgressLine(status.Progress, color);
-        ImGui.TextColored(Theme.Muted, $"{Gil.Short(status.Available)} of {Gil.Short(status.Needed)}");
+        ImGui.TextColored(Theme.Muted, $"{Gil.Short(status.Available)} of {Gil.Short(status.Needed)}" + (own.Available > status.Available ? " after earlier steps" : string.Empty));
         if (!funded)
         {
             var (label, labelColor) = FundingLabel(status);
@@ -249,7 +257,7 @@ internal sealed partial class MainWindow
 
         // Round 2: one reading of the goal's gil a day, and a pace estimate once there's a week of it.
         var now = DateTimeOffset.UtcNow;
-        if (status.Available > 0 && GoalPace.Record(goal.Progress, status.Available, now))
+        if (own.Available > 0 && GoalPace.Record(goal.Progress, own.Available, now))
         {
             plugin.Store.Save();
         }
