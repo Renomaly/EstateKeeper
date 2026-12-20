@@ -413,6 +413,15 @@ internal static class Widgets
     }
 
     /// <summary>Moves to the same line, flush with the right edge, for an item <paramref name="width"/> wide.</summary>
+    /// <summary>Width left on the current line after the last item, before the content edge.</summary>
+    /// <remarks>Call it right after drawing an item, before SameLine: it measures from the item's right edge.</remarks>
+    public static float FreeAfterLastItem()
+    {
+        var start = ImGui.GetCursorScreenPos().X;
+        var right = start + ImGui.GetContentRegionAvail().X;
+        return right - ImGui.GetItemRectMax().X - ImGui.GetStyle().ItemSpacing.X;
+    }
+
     public static void SameLineRight(float width)
     {
         ImGui.SameLine();

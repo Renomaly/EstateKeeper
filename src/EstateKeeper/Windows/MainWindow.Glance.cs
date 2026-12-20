@@ -298,9 +298,27 @@ internal sealed partial class MainWindow
             }
 
             Widgets.ProgressLine(status.Progress, color);
-            ImGui.TextColored(Theme.Muted, $"{Gil.Short(status.Available)} of {Gil.Short(status.Needed)}" + (own.Available > status.Available ? " after earlier steps" : string.Empty));
             var (label, labelColor) = FundingLabel(status);
-            Widgets.SameLineRight(ImGui.CalcTextSize(label).X);
+            var amounts = $"{Gil.Short(status.Available)} of {Gil.Short(status.Needed)}";
+            var suffix = own.Available > status.Available ? " after earlier steps" : string.Empty;
+            if (suffix.Length > 0
+                && ImGui.CalcTextSize(amounts + suffix).X + ImGui.GetStyle().ItemSpacing.X + ImGui.CalcTextSize(label).X > ImGui.GetContentRegionAvail().X)
+            {
+                suffix = string.Empty; // the Planner still says which steps come first
+            }
+
+            ImGui.TextColored(Theme.Muted, amounts + suffix);
+            var width = ImGui.CalcTextSize(label).X;
+            if (Widgets.FreeAfterLastItem() >= width)
+            {
+                Widgets.SameLineRight(width);
+            }
+            else
+            {
+                // Too narrow for both: the label takes its own line, still right-aligned.
+                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - width));
+            }
+
             ImGui.TextColored(labelColor, label);
         }
 

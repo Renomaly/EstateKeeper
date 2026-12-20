@@ -383,6 +383,18 @@ internal sealed partial class MainWindow
 
         var middle = ImGui.GetItemRectMin().Y + (ImGui.GetItemRectSize().Y / 2);
         var textY = middle - (ImGui.GetTextLineHeight() / 2);
+
+        // Narrow cards: drop the note before the link would clip, and move it into the info hover.
+        var gap = 8 * ImGuiHelpers.GlobalScale;
+        var free = Widgets.FreeAfterLastItem();
+        var infoWidth = info is null ? 0 : gap + 16 * ImGuiHelpers.GlobalScale;
+        var linkWidth = link is null ? 0 : gap + ImGui.CalcTextSize(link).X;
+        if (note is not null && gap + ImGui.CalcTextSize("· " + note).X + infoWidth + linkWidth > free)
+        {
+            info = info is null ? char.ToUpperInvariant(note[0]) + note[1..] : $"{char.ToUpperInvariant(note[0])}{note[1..]}.\n{info}";
+            note = null;
+        }
+
         if (note is not null)
         {
             ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
@@ -634,10 +646,36 @@ internal sealed partial class MainWindow
                     { ForSale: true } => ($"For sale · {EntriesText(status.Entries)}", Theme.Good),
                     _ => ("Not for sale", Theme.Faint),
                 };
+                // Shorten rather than clip in narrow cards: the short text, then without the pill.
+                var shortSale = status switch
+                {
+                    { NewlyForSale: true } => "Now for sale",
+                    { Changed: true, EntriesAdded: { } gained } => $"+{gained} today",
+                    _ => sale,
+                };
                 var tag = status.FitsGoal ? "fits goal" : null;
+                var free = Widgets.FreeAfterLastItem();
+                float Width(string text, string? pill) => ImGui.CalcTextSize(text).X + (pill is null ? 0 : Widgets.PillWidth(pill) + ImGui.GetStyle().ItemSpacing.X);
+                if (Width(sale, tag) > free)
+                {
+                    if (Width(shortSale, tag) <= free)
+                    {
+                        sale = shortSale;
+                    }
+                    else if (tag is not null && Width(sale, null) <= free)
+                    {
+                        tag = null;
+                    }
+                    else
+                    {
+                        sale = shortSale;
+                        tag = null;
+                    }
+                }
+
                 var tagWidth = tag is null ? 0 : Widgets.PillWidth(tag) + ImGui.GetStyle().ItemSpacing.X;
                 var saleWidth = ImGui.CalcTextSize(sale).X;
-                if (ImGui.GetContentRegionAvail().X > saleWidth + tagWidth + ImGui.GetStyle().ItemSpacing.X)
+                if (free >= saleWidth + tagWidth)
                 {
                     Widgets.SameLineRight(saleWidth + tagWidth);
                     if (tag is not null)
