@@ -432,6 +432,57 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
         return true;
     }
 
+    /// <summary>
+    /// Picks a ward (1 to 30) in the game's ward list (HousingSelectBlock), as Lifestream does at the aetheryte. Used by
+    /// plot travel's ward hop at the ferry skipper, not by the shopping run. Returns false until the list is open.
+    /// </summary>
+    public bool SelectHousingWard(int ward)
+    {
+        var block = Visible("HousingSelectBlock");
+        if (block == null || !block->IsReady)
+        {
+            return false;
+        }
+
+        var values = stackalloc AtkValue[2];
+        values[0].Type = AtkValueType.Int;
+        values[0].Int = 1;
+        values[1].Type = AtkValueType.Int;
+        values[1].Int = ward - 1;
+        block->FireCallback(2, values, true);
+        return true;
+    }
+
+    /// <summary>Presses the ward list's travel button (button 34, as Lifestream). Returns false until it can be pressed.</summary>
+    public bool PressHousingWardGo()
+    {
+        var block = Visible("HousingSelectBlock");
+        if (block == null || !block->IsReady)
+        {
+            return false;
+        }
+
+        var button = block->GetComponentButtonById(34);
+        if (button == null || !button->IsEnabled)
+        {
+            return false;
+        }
+
+        var evt = button->AtkComponentBase.OwnerNode->AtkResNode.AtkEventManager.Event;
+        if (evt == null)
+        {
+            return false;
+        }
+
+        var data = stackalloc AtkEventData[1];
+        block->ReceiveEvent(evt->State.EventType, (int)evt->Param, evt, data);
+        return true;
+    }
+
+    /// <summary>Gets the game's own text for an Addon sheet row (menu wording in the player's language).</summary>
+    public static string AddonText(uint row) =>
+        Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Addon>().GetRowOrDefault(row)?.Text.ToString().Trim() ?? string.Empty;
+
     /// <inheritdoc/>
     public bool TickYesnoCheckbox()
     {

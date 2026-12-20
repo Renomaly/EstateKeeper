@@ -17,6 +17,12 @@ internal static class LifestreamTravel
     private static string? destination;
     private static long destinationSince;
 
+#if QA_BUILD
+    private static bool HopActive => false;
+#else
+    private static bool HopActive => WardHop.Active;
+#endif
+
     /// <summary>Gets a value indicating whether Lifestream is already travelling somewhere.</summary>
     public static bool IsBusy
     {
@@ -46,6 +52,17 @@ internal static class LifestreamTravel
         try
         {
             var address = TravelAddress.For(world, district, ward, plot);
+#if !QA_BUILD
+            // Inside the plot's district, change ward at the ferry skipper or stay in the ward, instead of Lifestream's
+            // trip back to the city aetheryte (Renomaly, 2026-12-20). WardHop hands back to Lifestream when it can't.
+            if (WardHop.TryStart(world, district, ward, plot))
+            {
+                destination = address;
+                destinationSince = Environment.TickCount64;
+                return true;
+            }
+
+#endif
             Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand").InvokeAction(address);
             destination = address;
             destinationSince = Environment.TickCount64;
@@ -58,6 +75,10 @@ internal static class LifestreamTravel
             return false;
         }
     }
+
+    /// <summary>Hands an address straight to Lifestream's /li travel (the ward hop's way back to Lifestream).</summary>
+    internal static void Send(string address) =>
+        Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand").InvokeAction(address);
 
     /// <summary>
     /// Asks Lifestream to teleport to a ward without walking to a plot (the Directory's Teleport, Renomaly 2026-12-12).
@@ -244,7 +265,28 @@ internal static class LifestreamTravel
         }
     }
 
-    /// <summary>Stops a trip in progress.</summary>
+    /// <summary>
+    /// Gets the spot in front of a plot's entrance from Lifestream's housing paths (plot 1 to 60), or null when
+    /// Lifestream isn't loaded or has no path for it.
+    /// </summary>
+    public static System.Numerics.Vector3? PlotEntrance(uint territory, int plot)
+    {
+        if (!IsAvailable)
+        {
+            return null;
+        }
+
+        try
+        {
+            return Plugin.PluginInterface.GetIpcSubscriber<uint, int, System.Numerics.Vector3?>("Lifestream.GetPlotEntrance").InvokeFunc(territory, plot - 1);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Lifestream.GetPlotEntrance failed");
+            return null;
+        }
+    }
+
     /// <summary>
     /// Gets whether the trip Lifestream is on now is the one EstateKeeper started to this plot, so its Travel button
     /// can turn into Stop (Renomaly, 2026-12-14). Counts the first few seconds too, before Lifestream reports busy.
@@ -256,7 +298,7 @@ internal static class LifestreamTravel
             return false;
         }
 
-        if (Environment.TickCount64 - destinationSince > 4_000 && !IsBusy)
+        if (Environment.TickCount64 - destinationSince > 4_000 && !IsBusy && !HopActive)
         {
             destination = null;
             return false;
@@ -265,6 +307,7 @@ internal static class LifestreamTravel
         return destination == TravelAddress.For(world, district, ward, plot);
     }
 
+    /// <summary>Stops a trip in progress, EstateKeeper's own ward hop included.</summary>
     public static void Abort()
     {
         destination = null;
@@ -272,6 +315,9 @@ internal static class LifestreamTravel
         return;
 #endif
 #pragma warning disable CS0162 // Unreachable in QA builds only.
+#if !QA_BUILD
+        WardHop.Stop(null);
+#endif
         try
         {
             Plugin.PluginInterface.GetIpcSubscriber<object>("Lifestream.Abort").InvokeAction();
