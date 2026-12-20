@@ -198,6 +198,10 @@ public sealed class Plugin : IDisposable
                 // Not fatal: the tab builds them itself when it first needs them.
                 Log.Warning($"Building the shopping catalogs in the background failed ({ex.GetType().Name}); the Shopping tab will build them when opened.");
             }
+            finally
+            {
+                catalogsReady = true;
+            }
         });
     }
 
@@ -1170,9 +1174,11 @@ public sealed class Plugin : IDisposable
 
         // The first update after loading ran every service's first tick at once, ~150 ms of first-time work (DalamudQA on
         // PR 57: notifier 49-61 ms, shopping 22-31, estates 20-36, character 12-26, furnishings 11-47). Each service now
-        // starts on its own frame, a frame apart, so no single frame carries more than one of them.
+        // starts on its own frame, a frame apart, so no single frame carries more than one of them. They also wait for the
+        // shopping catalogs (DalamudQA recheck: a service touching them while they built in the background waited on
+        // the build, 490-1,727 ms), or 15 s if building them is slow or failed.
         var frame = startupFrame;
-        if (startupFrame < StartupFrames)
+        if (startupFrame < StartupFrames && (catalogsReady || Environment.TickCount64 - loadedAtTicks > 15_000))
         {
             startupFrame++;
         }
@@ -1223,7 +1229,11 @@ public sealed class Plugin : IDisposable
             quiet.Tick(now);
         }
         FrameStep("setup, notifier, price drops, quiet hours");
-        live.Tick(now, mainWindow.IsOpen);
+        if (frame >= 1)
+        {
+            live.Tick(now, mainWindow.IsOpen);
+        }
+
         FrameStep("live plots");
         if (frame >= 4)
         {
@@ -1259,9 +1269,13 @@ public sealed class Plugin : IDisposable
 
     private long frameMark;
 
-    // Frames since loading, counted up to StartupFrames: services start one per frame (see OnFrameworkUpdate).
+    // Frames since the shopping catalogs were ready, counted up to StartupFrames: services start one per frame then
+    // (see OnFrameworkUpdate).
     private const int StartupFrames = 6;
     private int startupFrame;
+
+    // Set by WarmCatalogs once the shopping catalogs are built (or building them failed).
+    private volatile bool catalogsReady;
 
     // Dev and QA builds only (empty elsewhere): for the first minute after loading, names each part of a framework update
     // that takes 10 ms or more, to find the ~150 ms update DalamudQA sees at every load (PR 55).
