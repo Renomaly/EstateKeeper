@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Interface;
@@ -20,6 +21,8 @@ internal sealed partial class MainWindow
     private bool quickOpen;
     private bool buttonDragged;
     private string quickSearch = string.Empty;
+    private bool gameLeftDown;
+    private bool gameRightDown;
 
     // Out of the way in cutscenes always, and in duties and combat unless the player turns that off (Renomaly, 2026-12-12).
     private static bool InCutscene() =>
@@ -69,13 +72,48 @@ internal sealed partial class MainWindow
             quickHovered = DrawQuickDirectory(pos, size, min, max, scale);
         }
 
-        // A click anywhere else closes the quick Directory, unless one of its menus is open.
+        // A click anywhere else closes the quick Address Book, unless one of its menus is open: on another plugin window
+        // (ImGui sees it) or on the game itself (only Windows sees it, see GameClicked) (Renomaly, 2026-12-20).
+        var gameClicked = GameClicked();
         if (quickOpen && !buttonHovered && !quickHovered && !ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel)
-            && (ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)))
+            && (gameClicked || ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)))
         {
             quickOpen = false;
         }
     }
+
+    /// <summary>
+    /// Whether a mouse button went down this frame while the game is the active window. Dalamud only passes a click on
+    /// to ImGui when the mouse is over a plugin window, so a click on the game world or the game's own UI never shows up
+    /// in <see cref="ImGui.IsMouseClicked(ImGuiMouseButton)"/>. Read the buttons from Windows instead. Call every frame.
+    /// </summary>
+    private bool GameClicked()
+    {
+        var left = (GetAsyncKeyState(VkLButton) & 0x8000) != 0;
+        var right = (GetAsyncKeyState(VkRButton) & 0x8000) != 0;
+        var pressed = (left && !gameLeftDown) || (right && !gameRightDown);
+        gameLeftDown = left;
+        gameRightDown = right;
+        return pressed && GameIsForeground();
+    }
+
+    private static bool GameIsForeground()
+    {
+        var window = GetForegroundWindow();
+        return window != nint.Zero && GetWindowThreadProcessId(window, out var process) != 0 && process == (uint)Environment.ProcessId;
+    }
+
+    private const int VkLButton = 0x01;
+    private const int VkRButton = 0x02;
+
+    [LibraryImport("user32.dll")]
+    private static partial short GetAsyncKeyState(int key);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    private static partial uint GetWindowThreadProcessId(nint window, out uint processId);
 
     /// <summary>The button itself: drag to move, click to open, right-click for Lock and Hide. Returns whether it's hovered.</summary>
     private bool DrawFloatingButton(Vector2 pos, Vector2 size, float scale)
