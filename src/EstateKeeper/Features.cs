@@ -30,6 +30,18 @@ internal static class Features
     public static string Channel => "Stable";
 #endif
 
+    /// <summary>Gets a short note on this build's channel, or null for stable.</summary>
+    // Kept behind the same symbols so stable and testing DLLs carry no QA or Dev wording (the package check looks).
+#if QA_BUILD
+    public static string? ChannelNote => "Test build, never published.";
+#elif DEV_BUILD
+    public static string? ChannelNote => "Private developer build of main. Never published.";
+#elif TESTING_FEATURES
+    public static string? ChannelNote => "Testing builds get changes first, before they go to everyone.";
+#else
+    public static string? ChannelNote => null;
+#endif
+
     /// <summary>Gets or sets the player's settings, which hold the automatic shopping opt-in. Set when the plugin loads.</summary>
     public static Configuration? Settings { get; set; }
 

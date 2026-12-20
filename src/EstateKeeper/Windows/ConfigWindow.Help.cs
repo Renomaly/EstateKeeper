@@ -51,14 +51,7 @@ internal sealed partial class ConfigWindow
         var flash = FlashBegin("Version");
         ValueRow("Version", Plugin.PluginInterface.Manifest.AssemblyVersion.ToString());
         FlashEnd(flash);
-        var channelNote = Features.Channel switch
-        {
-            "Testing" => "Testing builds get changes first, before they go to everyone.",
-            "Dev" => "Private developer build of main. Never published.",
-            "QA" => "Test build for DalamudQA. Never published.",
-            _ => null,
-        };
-        ValueRow("Channel", Features.Channel, channelNote, Features.Channel == "Stable" ? Theme.Entry : Theme.Results);
+        ValueRow("Channel", Features.Channel, Features.ChannelNote, Features.Channel == "Stable" ? Theme.Entry : Theme.Results);
         ValueRow("Release notes in this build", $"Release {latest.Release} · {latest.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}");
         ValueRow("Developer", "Renomaly");
         ValueRow("Licence", "AGPL-3.0");
