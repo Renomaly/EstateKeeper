@@ -328,10 +328,7 @@ internal sealed partial class MainWindow
                 if (DrawNamePopup("##new-project-popup", "Name the project", "Living room", ref newProjectName) is { } newName)
                 {
                     var project = new DecorProject { Name = newName, CreatedAt = DateTimeOffset.UtcNow };
-                    // Imported while standing in one of your homes: the design is for it (approved mock-up, 2026-12-21).
-            var linked = HomeStandingIn();
-            project.EstateId = linked?.Id;
-            data.DecorProjects.Insert(0, project);
+                    data.DecorProjects.Insert(0, project);
                     decorProject = project.Id;
                     plugin.Configuration.DecorProjectView = 0; // A new project starts on Furnishings, not the last view used (DalamudQA on PR 45).
                     plugin.Store.Save();
@@ -1829,6 +1826,9 @@ internal sealed partial class MainWindow
                 return;
             }
 
+            // Imported while standing in one of your homes: the design is for it (approved mock-up, 2026-12-21).
+            var linked = HomeStandingIn();
+            project.EstateId = linked?.Id;
             data.DecorProjects.Insert(0, project);
             decorProject = project.Id;
             plugin.Configuration.DecorProjectView = 0;
