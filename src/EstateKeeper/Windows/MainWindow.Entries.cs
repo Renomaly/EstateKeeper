@@ -874,7 +874,7 @@ internal sealed partial class MainWindow
 
             // Right-click anywhere on the row (QA on PR 68: only two cells used to respond).
             var rowMax = new Vector2(ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X, ImGui.GetItemRectMax().Y);
-            var rowHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows) && ImGui.IsMouseHoveringRect(rowMin, rowMax)
+            var rowHovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows) && ImGui.IsMouseHoveringRect(rowMin, rowMax, false)
                 && !ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId);
             if (rowHovered && !ImGui.IsAnyItemHovered())
             {
