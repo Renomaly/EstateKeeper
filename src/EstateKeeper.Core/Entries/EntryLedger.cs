@@ -91,6 +91,17 @@ public sealed class EntryLedger
         entry.Outcome = outcome;
     }
 
+    /// <summary>
+    /// Corrects an entry's outcome by hand to any other outcome, for example when a result was recorded by mistake.
+    /// Unlike <see cref="SetOutcome"/>, which only allows the next step, this can go back.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entry doesn't exist.</exception>
+    public void Correct(Guid id, EntryOutcome outcome)
+    {
+        var entry = Find(id) ?? throw new InvalidOperationException("Unknown entry.");
+        entry.Outcome = outcome;
+    }
+
     /// <summary>Gets the outcomes an entry can move to next.</summary>
     public static IReadOnlyList<EntryOutcome> NextOutcomes(EntryOutcome current) => current switch
     {
