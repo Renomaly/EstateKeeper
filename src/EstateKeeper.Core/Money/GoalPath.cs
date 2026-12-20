@@ -96,8 +96,8 @@ public static class GoalPathMath
 
     /// <summary>
     /// Gets how <paramref name="goal"/> gets its house. A goal that replaces an owned house is a relocation. So is a
-    /// house goal that follows a house goal for the same kind of owner: a Free Company owns one house, and a personal
-    /// upgrade moves the house the earlier step bought.
+    /// house goal that follows a house goal for the same kind of owner and the same characters: a Free Company owns one
+    /// house, and a personal upgrade moves the house the earlier step bought.
     /// </summary>
     public static PathStepKind KindOf(Budget goal, Budget? previous)
     {
@@ -112,7 +112,23 @@ public static class GoalPathMath
             return PathStepKind.Relocation;
         }
 
-        return previous is { IsHouse: true } && previous.Buyer == goal.Buyer ? PathStepKind.Relocation : PathStepKind.NewPurchase;
+        return previous is { IsHouse: true } && previous.Buyer == goal.Buyer && SameCharacters(previous, goal) ? PathStepKind.Relocation : PathStepKind.NewPurchase;
+    }
+
+    /// <summary>
+    /// Gets whether two goals count the same characters' gil, so they're for the same owner: two personal goals for
+    /// different characters are two houses, not a move.
+    /// </summary>
+    public static bool SameCharacters(Budget a, Budget b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        return a.Scope == b.Scope && a.Scope switch
+        {
+            BudgetScope.Character => a.CharacterId == b.CharacterId,
+            BudgetScope.Account => string.Equals(a.AccountTag, b.AccountTag, StringComparison.OrdinalIgnoreCase),
+            _ => true,
+        };
     }
 
     /// <summary>

@@ -89,6 +89,33 @@ public class GoalPathTests
     }
 
     [Fact]
+    public void PersonalGoalsForDifferentCharactersAreNotARelocation()
+    {
+        // QA review on PR 66: two personal houses for different characters are two purchases, not a move.
+        var first = HousingGoals.Create(PlotSize.Small, BuyerType.Personal);
+        var second = HousingGoals.Create(PlotSize.Medium, BuyerType.Personal);
+        first.Scope = second.Scope = BudgetScope.Character;
+        first.CharacterId = 1;
+        second.CharacterId = 2;
+        Assert.Equal(PathStepKind.NewPurchase, GoalPathMath.KindOf(second, first));
+
+        second.CharacterId = 1;
+        Assert.Equal(PathStepKind.Relocation, GoalPathMath.KindOf(second, first));
+    }
+
+    [Fact]
+    public void EachStepCountsOnlyItsOwnWishlist()
+    {
+        var (small, large) = FcPath();
+        small.IncludeWishlist = large.IncludeWishlist = true;
+        var wishlist = new[] { new WishlistItem { GoalId = large.Id, EstimatedPrice = 1_000_000, Quantity = 1 } };
+        BudgetStatus Of(Budget g) => BudgetMath.Status(g, Characters, [new GilSnapshot { CharacterId = Me, Gil = 0 }], [], HousingGoals.ItemsFor(g, wishlist));
+        var plan = GoalPathMath.Plan([small, large], Of);
+        Assert.Equal(Of(small).Needed, plan.Steps[0].Cost);
+        Assert.Equal(4_200_000 + 50_000_000 - 562_500 + 1_000_000, plan.Total);
+    }
+
+    [Fact]
     public void ApartmentThenHouseIsANewPurchase()
     {
         var flat = HousingGoals.Create(null, BuyerType.Personal);

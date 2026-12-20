@@ -659,11 +659,20 @@ internal sealed partial class MainWindow
             var count = competing.Count + (path.IsSequential ? path.Steps.Count(s => !s.Done) : 1);
             foreach (var other in competing)
             {
-                var o = OwnStatus(other);
-                total += o.Needed;
+                // Another path's step counts what it costs on that path (after its relocation credit, without a second
+                // permit), so every view of the same goals adds up to the same total (QA on PR 66).
+                var otherPath = PathPlanOf(goals, other);
+                var needed = GoalPathMath.StatusOnPath(OwnStatus(other), otherPath.StepOf(other)).Needed;
+                total += needed;
                 var row = RowStart();
                 ImGui.TextColored(Theme.Text, other.Name);
-                var need = $"needs {Gil.Short(o.Needed)}";
+                if (otherPath.IsSequential)
+                {
+                    ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+                    ImGui.TextColored(Theme.Faint, $"step {otherPath.NumberOf(other)} of {otherPath.Steps.Count}");
+                }
+
+                var need = $"needs {Gil.Short(needed)}";
                 Widgets.SameLineRight(ImGui.CalcTextSize(need).X);
                 ImGui.TextColored(Theme.Muted, need);
                 if (RowClicked(row, "Open this goal"))
@@ -827,7 +836,7 @@ internal sealed partial class MainWindow
                         var parts = new List<string> { $"{Gil.Short(step.Goal.GoalGil)} plot" };
                         if (step.Credit > 0)
                         {
-                            parts.Add($"− {Gil.Short(step.Credit)} relocation credit");
+                            parts.Add($"- {Gil.Short(step.Credit)} relocation credit");
                         }
 
                         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (14 * scale));
