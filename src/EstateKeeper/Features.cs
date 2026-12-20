@@ -19,6 +19,17 @@ internal static class Features
     public static bool TestingBuild => false;
 #endif
 
+    /// <summary>Gets the channel this build belongs to, as Settings › Help &amp; About shows it.</summary>
+#if QA_BUILD
+    public static string Channel => "QA";
+#elif DEV_BUILD
+    public static string Channel => "Dev";
+#elif TESTING_FEATURES
+    public static string Channel => "Testing";
+#else
+    public static string Channel => "Stable";
+#endif
+
     /// <summary>Gets or sets the player's settings, which hold the automatic shopping opt-in. Set when the plugin loads.</summary>
     public static Configuration? Settings { get; set; }
 

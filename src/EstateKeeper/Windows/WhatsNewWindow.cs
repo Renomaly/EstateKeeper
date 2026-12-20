@@ -82,14 +82,20 @@ internal sealed class WhatsNewWindow : Window
     /// <summary>Draws one update: its title, date and changes as a bulleted list.</summary>
     internal static void DrawEntry(ChangelogEntry update, Func<string, bool>? isNew = null)
     {
+        // A long title pushes the date past the window's edge, so the date drops to its own line when both don't fit.
+        var date = update.Date.ToString("d MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
+        var both = ImGui.CalcTextSize(update.Title).X + ImGui.GetStyle().ItemSpacing.X + ImGui.CalcTextSize(date).X;
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
         ImGui.TextColored(Theme.Text, update.Title);
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Faint, update.Date.ToString("d MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture));
+        ImGui.PopTextWrapPos();
+        if (both <= ImGui.GetContentRegionAvail().X)
+            ImGui.SameLine();
+        ImGui.TextColored(Theme.Faint, date);
         ImGuiHelpers.ScaledDummy(2f);
         DrawChanges(update, isNew);
     }
 
-    /// <summary>Draws a release's changes, unseen ones first with a New pill (Settings › Help &amp; About › Changelog).</summary>
+    /// <summary>Draws a release's changes, unseen ones first with an Unread pill (Settings › Help &amp; About › Changelog).</summary>
     internal static void DrawChanges(ChangelogEntry update, Func<string, bool>? isNew = null)
     {
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - (18 * ImGuiHelpers.GlobalScale));
@@ -100,7 +106,7 @@ internal sealed class WhatsNewWindow : Window
             ImGui.SameLine();
             if (isNew?.Invoke(change) == true)
             {
-                Widgets.Pill("New", Theme.Accent);
+                Widgets.Pill("Unread", Theme.Accent);
                 ImGui.SameLine();
             }
 

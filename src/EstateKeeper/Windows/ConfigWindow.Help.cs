@@ -51,7 +51,14 @@ internal sealed partial class ConfigWindow
         var flash = FlashBegin("Version");
         ValueRow("Version", Plugin.PluginInterface.Manifest.AssemblyVersion.ToString());
         FlashEnd(flash);
-        ValueRow("Channel", Features.TestingBuild ? "Testing" : "Stable", Features.TestingBuild ? "Testing builds get changes first, before they go to everyone." : null, Features.TestingBuild ? Theme.Results : Theme.Entry);
+        var channelNote = Features.Channel switch
+        {
+            "Testing" => "Testing builds get changes first, before they go to everyone.",
+            "Dev" => "Private developer build of main. Never published.",
+            "QA" => "Test build for DalamudQA. Never published.",
+            _ => null,
+        };
+        ValueRow("Channel", Features.Channel, channelNote, Features.Channel == "Stable" ? Theme.Entry : Theme.Results);
         ValueRow("Release notes in this build", $"Release {latest.Release} · {latest.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}");
         ValueRow("Developer", "Renomaly");
         ValueRow("Licence", "AGPL-3.0");
@@ -188,7 +195,7 @@ internal sealed partial class ConfigWindow
             }
 
             var newCount = update.Changes.Count(change => WhatsNewWindow.IsNew(Config, update, change));
-            var summary = update.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture) + (newCount > 0 ? $" · {newCount} new" : string.Empty);
+            var summary = update.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture) + (newCount > 0 ? $" · {newCount} unread" : string.Empty);
             if (Fold(id, $"Release {update.Release} · {update.Title}", summary))
             {
                 WhatsNewWindow.DrawChanges(update, change => WhatsNewWindow.IsNew(Config, update, change));
