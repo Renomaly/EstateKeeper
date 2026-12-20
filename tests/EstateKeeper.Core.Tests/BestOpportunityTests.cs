@@ -38,4 +38,19 @@ public partial class OutlookTests
         Assert.Same(small, BestOpportunity.Pick([medium, small], hasHouseGoal: true));
         Assert.Same(medium, BestOpportunity.Pick([medium, small], hasHouseGoal: false));
     }
+
+    [Fact]
+    public void BestPlotsRankAgreesWithBestOpportunity()
+    {
+        // The Overview's "Best plots" card uses Rank, so its first plot is always Best opportunity (owner, 2026-12-20).
+        var profile = Profile();
+        var good = Opportunities.Describe(Open(1), Synth(5), null, 0, profile);
+        var fair = Opportunities.Describe(Open(2), Synth(14), null, 0, profile);
+        var poor = Opportunities.Describe(Open(3), Synth(80), null, 0, profile);
+
+        var ranked = BestOpportunity.Rank([poor, fair, good], hasHouseGoal: false);
+
+        Assert.Same(BestOpportunity.Pick([poor, fair, good], hasHouseGoal: false), ranked[0]);
+        Assert.DoesNotContain(poor, ranked);
+    }
 }

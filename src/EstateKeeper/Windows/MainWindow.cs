@@ -305,6 +305,7 @@ internal sealed partial class MainWindow : Window
         // close in only while an entry waits on the draw or a result; house hunters with nothing left see when entries
         // open again; everyone else sees no countdown. Customize sits on the strip's eyebrow row.
         heroCustomize = false;
+        heroCaughtUp = false;
         var ledger = plugin.Store.Entries;
         var hunting = plugin.Store.Data.Budgets.Any(g => g.IsHouse && g.IsActive) || plugin.Store.Data.Watchlist.Count > 0;
         var (kind, refundCollected) = HeroCountdown.Choose(state.Phase, ledger.InCycle(now).Select(e => e.Outcome).ToList(), hunting);
@@ -338,58 +339,77 @@ internal sealed partial class MainWindow : Window
                 chips.Add(($"{count} need{(count == 1 ? "s" : string.Empty)} attention", Theme.Results));
             }
         }
+        else if (AttentionRows(now).Count == 0)
+        {
+            // Nothing to do: a chip on the strip instead of a card of its own (audit 2026-12-20, mock-up A).
+            chips.Add(("✓ All caught up", Theme.Good));
+            heroCaughtUp = true;
+        }
 
         AutoCard("##hero", Theme.Surface, () =>
         {
             var color = Theme.PhaseColor(state.Phase);
             var style = ImGui.GetStyle();
+            var scale = ImGuiHelpers.GlobalScale;
 
-            ImGui.TextColored(Theme.Muted, kind switch
-            {
-                HeroCountdownKind.EntriesClose => "ENTRIES CLOSE IN",
-                HeroCountdownKind.NextEntryOpens => "NEXT ENTRY PERIOD OPENS IN",
-                _ => "RESULTS CLOSE IN",
-            });
-            ImGui.SameLine();
-            customizeSituation = situation;
-            heroCustomize = true;
-            DrawCustomizeLink(rightAligned: true);
+            // Compact strip (mock-up A): the big countdown on the left, with the eyebrow over the date beside it, so the
+            // eyebrow no longer takes a row of its own. Customize sits top right, the chips bottom right.
             var top = ImGui.GetCursorPosY();
+            var left = ImGui.GetCursorPosX();
             using (plugin.Fonts.Display.Push())
             {
                 ImGui.TextColored(Theme.Text, AlertMessages.Countdown(state.Remaining));
             }
 
             var big = ImGui.GetItemRectSize().Y;
+            var textX = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + (12 * scale);
+            var line = ImGui.GetTextLineHeight();
+            var dateY = top + big - line - (4 * scale);
+            var eyebrowY = Math.Max(top, dateY - line - (2 * scale));
+            ImGui.SetCursorPos(new Vector2(textX, eyebrowY));
+            ImGui.TextColored(Theme.Muted, kind switch
+            {
+                HeroCountdownKind.EntriesClose => "ENTRIES CLOSE IN",
+                HeroCountdownKind.NextEntryOpens => "NEXT ENTRY PERIOD OPENS IN",
+                _ => "RESULTS CLOSE IN",
+            });
+            var eyebrowEnd = ImGui.GetItemRectMax().X;
+
             var local = TimeZoneInfo.ConvertTime(state.PhaseEndsAt, TimeZoneInfo.Local);
-            ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
-            ImGui.SetCursorPosY(top + big - ImGui.GetTextLineHeight() - (4 * ImGuiHelpers.GlobalScale));
+            ImGui.SetCursorPos(new Vector2(textX, dateY));
             ImGui.TextColored(Theme.Muted, $"{local:ddd d MMM} · {local:h:mm tt}");
+            var dateEnd = ImGui.GetItemRectMax().X;
+
+            customizeSituation = situation;
+            heroCustomize = true;
+            var customizeWidth = ImGui.CalcTextSize("Customize").X + (style.FramePadding.X * 2);
+            if (ImGui.GetWindowPos().X + left + ImGui.GetContentRegionAvail().X - customizeWidth > eyebrowEnd + style.ItemSpacing.X)
+            {
+                ImGui.SetCursorPos(new Vector2(left, top));
+                ImGui.SetCursorPosY(top);
+                DrawCustomizeLink(rightAligned: true);
+            }
+
             if (chips.Count > 0)
             {
                 var width = chips.Sum(c => Widgets.PillWidth(c.Text)) + (style.ItemSpacing.X * (chips.Count - 1));
-                if (ImGui.GetContentRegionAvail().X > width + style.ItemSpacing.X)
+                var right = ImGui.GetWindowPos().X + left + ImGui.GetContentRegionAvail().X;
+                if (right - width > dateEnd + style.ItemSpacing.X)
                 {
-                    // Every chip on the date's line, its words on the date's baseline (Renomaly, 2026-12-17). Each chip
-                    // sets its own height: SameLine put the second one back at the first's starting height.
-                    var chipY = top + big - ImGui.GetTextLineHeight() - (4 * ImGuiHelpers.GlobalScale) - (3 * ImGuiHelpers.GlobalScale);
-                    Widgets.SameLineRight(width);
+                    // Every chip on the date's line, its words on the date's baseline (Renomaly, 2026-12-17).
+                    var x = right - width - ImGui.GetWindowPos().X;
                     for (var i = 0; i < chips.Count; i++)
                     {
-                        if (i > 0)
-                        {
-                            ImGui.SameLine();
-                        }
-
-                        ImGui.SetCursorPosY(chipY);
+                        ImGui.SetCursorPos(new Vector2(x, dateY - (3 * scale)));
                         Widgets.Pill(chips[i].Text, chips[i].Color);
+                        x += Widgets.PillWidth(chips[i].Text) + style.ItemSpacing.X;
                     }
                 }
             }
 
-            ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), top + big + style.ItemSpacing.Y));
+            ImGui.SetCursorPos(new Vector2(left, top + big + style.ItemSpacing.Y));
             Widgets.ProgressLine(state.Progress, color);
-        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 4f));
+        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 3f));
 
         var when = kind switch
         {

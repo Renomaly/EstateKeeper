@@ -11,7 +11,13 @@ public static class BestOpportunity
     /// fair projected odds. Plots that fit a housing goal come first when the player has one; then reliable
     /// evidence, then the best projected odds, then the cheapest.
     /// </summary>
-    public static Opportunity? Pick(IEnumerable<Opportunity> opportunities, bool hasHouseGoal)
+    public static Opportunity? Pick(IEnumerable<Opportunity> opportunities, bool hasHouseGoal) => Rank(opportunities, hasHouseGoal).FirstOrDefault();
+
+    /// <summary>
+    /// Gets every plot worth suggesting, best first, by the same rules as <see cref="Pick"/>. The Overview's optional
+    /// "Best plots" card shows the top few, so it never disagrees with Best opportunity (audit 2026-12-20).
+    /// </summary>
+    public static IReadOnlyList<Opportunity> Rank(IEnumerable<Opportunity> opportunities, bool hasHouseGoal)
     {
         ArgumentNullException.ThrowIfNull(opportunities);
         return opportunities
@@ -23,6 +29,6 @@ public static class BestOpportunity
             .ThenByDescending(o => o.Indicators.HasFlag(OpportunityIndicators.Favourable))
             .ThenByDescending(o => o.RankingChance ?? o.Outlook?.CurrentChance ?? 0)
             .ThenBy(o => o.Plot.Price)
-            .FirstOrDefault();
+            .ToList();
     }
 }
