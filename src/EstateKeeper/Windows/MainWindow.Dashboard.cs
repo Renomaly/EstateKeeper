@@ -102,6 +102,9 @@ internal sealed partial class MainWindow
     private bool customizePending;
     private bool heroCustomize;
     private bool heroCaughtUp;
+
+    /// <summary>How much the watchlist rows were shortened last frame (0 full, 1 short text, 2 also no pills).</summary>
+    private int watchShortLevel;
     private DashboardSituation? customizeSituation;
 
     private void DrawColumn(List<DashboardSection> sections, DateTimeOffset now, LotteryState state)
@@ -331,7 +334,7 @@ internal sealed partial class MainWindow
         AutoCard("##dash-entries", Theme.Surface, () =>
         {
             var info = rows.Count == 0 ? null
-                : "Chances use your submitted entries." + (anyRough ? "\n~ marks a rough estimate: there isn't enough history for this plot yet." : string.Empty);
+                : "Chances use your submitted entries." + (anyRough ? "\nA wavy mark before a chance means it is a rough estimate: there isn't enough history for this plot yet." : string.Empty);
             var results = TimeZoneInfo.ConvertTime(state.Phase == LotteryPhase.Entry ? state.Cycle.ResultsStartAt : state.PhaseEndsAt, TimeZoneInfo.Local);
             string? note = rows.Count == 0 ? null
                 : state.Phase == LotteryPhase.Entry ? $"results from {results:ddd d MMM}" : $"results close {results:ddd d MMM}";
@@ -627,6 +630,7 @@ internal sealed partial class MainWindow
             }
 
             var scale = ImGuiHelpers.GlobalScale;
+            var neededLevel = 0;
             foreach (var status in shown)
             {
                 var plot = status.Plot;
@@ -653,24 +657,22 @@ internal sealed partial class MainWindow
                     { Changed: true, EntriesAdded: { } gained } => $"+{gained} today",
                     _ => sale,
                 };
+                // Shorten rather than clip in narrow cards, the same way for every row: the short text first, then
+                // no pills. The level is the most any row needed last frame, so the list reads consistently.
                 var tag = status.FitsGoal ? "fits goal" : null;
                 var free = Widgets.FreeAfterLastItem();
                 float Width(string text, string? pill) => ImGui.CalcTextSize(text).X + (pill is null ? 0 : Widgets.PillWidth(pill) + ImGui.GetStyle().ItemSpacing.X);
-                if (Width(sale, tag) > free)
+                var need = Width(sale, tag) <= free ? 0 : Width(shortSale, tag) <= free ? 1 : 2;
+                neededLevel = Math.Max(neededLevel, need);
+                var level = Math.Max(watchShortLevel, need);
+                if (level >= 1)
                 {
-                    if (Width(shortSale, tag) <= free)
-                    {
-                        sale = shortSale;
-                    }
-                    else if (tag is not null && Width(sale, null) <= free)
-                    {
-                        tag = null;
-                    }
-                    else
-                    {
-                        sale = shortSale;
-                        tag = null;
-                    }
+                    sale = shortSale;
+                }
+
+                if (level >= 2)
+                {
+                    tag = null;
                 }
 
                 var tagWidth = tag is null ? 0 : Widgets.PillWidth(tag) + ImGui.GetStyle().ItemSpacing.X;
@@ -698,6 +700,7 @@ internal sealed partial class MainWindow
                 }
             }
 
+            watchShortLevel = neededLevel;
             var more = watched.Count - shown.Count;
             if (more > 0)
             {
