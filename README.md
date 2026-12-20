@@ -24,19 +24,17 @@ Stable is recommended. To try features early, turn on **Get plugin testing build
 
 ## What it does
 
-- **Find a plot**: open plots on your worlds with entry counts from PaissaDB, estimated chances, filters, a watchlist and Compare.
-- **Enter the lottery**: entries record themselves on every character, with reminders for deadlines, claims and refunds, and a login summary of what needs you.
+- **Find a plot**: open plots on your worlds with entry counts from PaissaDB, estimated chances, filters, saved search alerts, a watchlist and Compare.
+- **Enter the lottery**: entries record themselves on every character, with reminders for deadlines, claims and refunds, and a login summary of what needs you, and a strategy planner for one plot or several.
 - **Keep your home**: demolition reminders for every house, apartment and private chambers.
 - **Plan**: housing goals, savings, entry strategy and relocation costs.
-- **Decorate and shop**: Re:MakePlace imports, owned and missing furnishings, and a Shopping Planner with three strategies. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
+- **Decorate and shop**: Re:MakePlace imports, owned, missing and stored furnishings, shopping lists for any item (market board, NPC merchants and scrip exchanges) and a Shopping Planner with three strategies. Automatic shopping is an optional beta with [real risks](https://renomaly.github.io/EstateKeeper/guides/automatic-shopping/).
 
 See [Features](https://renomaly.github.io/EstateKeeper/features/) and the [Guides](https://renomaly.github.io/EstateKeeper/guides/).
 
 ## Upcoming features
 
-1. **Saved search alerts**: save the kind of plot you want and get told when a matching one opens (being built now)
-2. **Automatic shopping for any item**: market board and NPC merchants, not just furnishings
-3. **Gardening tracker**: what's planted where, with watering and harvest reminders
+1. **Gardening tracker**: what's planted where, with watering and harvest reminders
 
 See the [roadmap](https://renomaly.github.io/EstateKeeper/roadmap/).
 

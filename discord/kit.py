@@ -211,8 +211,6 @@ New here? The EstateKeeper install guide is in #faq. Good luck in the next lotte
 What's coming, roughly in order. Plans can change, and nothing here has a date yet. Ideas welcome in #suggestions.
 
 **Up next**
-- Saved search alerts: save the kind of plot you want and get told when a matching one opens (being built now)
-- Automatic shopping for any item: buy from the market board and NPC merchants, not just furnishings
 - Gardening tracker: what's planted where, with watering and harvest reminders
 
 **Planned**
@@ -220,8 +218,8 @@ What's coming, roughly in order. Plans can change, and nothing here has a date y
 - Private chambers and apartments get their own reminders
 - Your own recurring upkeep tasks for each home
 - Full backup and restore, for moving to a new PC
-- Price drop alerts for your furnishings, and a backup of your furniture layout
-- Shopping extras: take items out of retainers, buy from scrip and token shops, and craft with Artisan
+- A backup of your furniture layout
+- Shopping extras: buy with other tokens, such as tomestones and seals, and craft with Artisan
 - French, German and Japanese game clients"""),
     ("ESTATEKEEPER", "roadmap", """**Later**
 - Crossbreeding planner for your garden
