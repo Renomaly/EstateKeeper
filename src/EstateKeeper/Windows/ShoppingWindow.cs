@@ -654,9 +654,10 @@ internal sealed class ShoppingWindow : Window
                 ((record.CutOff && record.PlannedPieces.Count == 0) || wanted <= 0 ? $"{record.Bought}" : $"{record.Bought} of {wanted}", Theme.Text, "pieces bought", string.Empty),
                 spentTile,
                 // The third tile is what is left of the run's limit (Renomaly, 2026-12-15); the saving, when it can be
-                // said, sits under it.
+                // said, sits under it. Both name gil, so a currency run's report doesn't read "1 / budget remaining"
+                // (DalamudQA on PR 61).
                 record.Limit is > 0 and < long.MaxValue
-                    ? ($"{record.LimitLeft:N0}", Theme.Text, "budget remaining", saving is { } kept ? $"saved {kept:N0}" : string.Empty)
+                    ? ($"{record.LimitLeft:N0}", Theme.Text, "gil left of budget", saving is > 0 and var kept ? $"saved {kept:N0} gil" : string.Empty)
                     : saving is { } saved
                         ? ($"{saved:N0}", Theme.Entry, "saved against", "home world")
                         : record.Spent == 0 && (currencySpent.Count > 0 || (record.Lines.Count > 0 && record.Lines.All(l => l.Currency is not null)))
