@@ -107,14 +107,20 @@ internal sealed partial class MainWindow
             : 0;
 
     /// <summary>The green "22% cheaper" pill after a status, with a hover that says where.</summary>
-    private void DrawCheaperTag(WishlistItem item, bool shortText = false)
+    /// <param name="item">The furnishing.</param>
+    /// <param name="shortText">Whether to use the short "N% off" text.</param>
+    /// <param name="aloneStatus">The row's status when the pill shows alone (no status text before it), for its hover.</param>
+    private void DrawCheaperTag(WishlistItem item, bool shortText = false, string? aloneStatus = null)
     {
         if (!IsCheaperNow(item) || item.PriceDrop is not { } drop)
         {
             return;
         }
 
-        ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+        if (aloneStatus is null)
+        {
+            ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+        }
 
         // The status beside it sits on a frame-padded line; the pill's own padding is smaller, so it moves down by the
         // difference to centre on the status text, halfway between the row's lines (Renomaly, 2026-12-19).
@@ -124,7 +130,7 @@ internal sealed partial class MainWindow
         {
             var where = drop.World is { } w ? $" on {w}" : string.Empty;
             var was = drop.Reference > 0 ? $", against {MarketRun.WithTax(drop.Reference).ToString("N0", CultureInfo.InvariantCulture)} in your list" : string.Empty;
-            Widgets.Tooltip($"{MarketRun.WithTax(drop.Price).ToString("N0", CultureInfo.InvariantCulture)} gil each with tax{where}{was}. Seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. Click the row to use this price.");
+            Widgets.Tooltip($"{(aloneStatus is null ? string.Empty : aloneStatus + "\n")}{MarketRun.WithTax(drop.Price).ToString("N0", CultureInfo.InvariantCulture)} gil each with tax{where}{was}. Seen {AlertToasts.Ago(DateTimeOffset.UtcNow - drop.SeenAt)}. Click the row to use this price.");
         }
     }
 

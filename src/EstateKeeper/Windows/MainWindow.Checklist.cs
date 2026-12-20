@@ -648,36 +648,46 @@ internal sealed partial class MainWindow
                 pill = CheaperTagWidth(item, true);
             }
 
-            var both = a.ToRetrieve > 0 && ImGui.CalcTextSize($"{status} {retrieveText}").X + (6 * scale) + pill <= room;
-            if (a.ToRetrieve == 0 || both)
+            // Even the short pill doesn't fit after the text (Status at its narrowest): the pill shows alone and its
+            // hover names the status (DalamudQA on PR 58: "yo", "50", "75% of" were clipped).
+            var pillAlone = pill > 0 && afterRetrieve + pill > room;
+            if (pillAlone)
             {
-                ImGui.TextColored(statusColour, status);
+                DrawCheaperTag(item, true, a.ToRetrieve > 0 ? $"{status}, {retrieveText}." : $"{status}.");
             }
-
-            if (a.ToRetrieve > 0)
+            else
             {
-                if (both)
+                var both = a.ToRetrieve > 0 && ImGui.CalcTextSize($"{status} {retrieveText}").X + (6 * scale) + pill <= room;
+                if (a.ToRetrieve == 0 || both)
+                {
+                    ImGui.TextColored(statusColour, status);
+                }
+
+                if (a.ToRetrieve > 0)
+                {
+                    if (both)
+                    {
+                        ImGui.SameLine(0, 6 * scale);
+                    }
+
+                    ImGui.TextColored(Theme.Caution, retrieveText);
+                    if (!both && ImGui.IsItemHovered())
+                    {
+                        Widgets.Tooltip(status);
+                    }
+                }
+                else if (DecorProjects.Surplus(item, owned) is > 0 and var spare)
                 {
                     ImGui.SameLine(0, 6 * scale);
+                    ImGui.TextColored(Theme.Faint, $"{spare} spare");
+                    if (ImGui.IsItemHovered())
+                    {
+                        Widgets.Tooltip($"You own {spare} more than this project needs.");
+                    }
                 }
 
-                ImGui.TextColored(Theme.Caution, retrieveText);
-                if (!both && ImGui.IsItemHovered())
-                {
-                    Widgets.Tooltip(status);
-                }
+                DrawCheaperTag(item, pillShort);
             }
-            else if (DecorProjects.Surplus(item, owned) is > 0 and var spare)
-            {
-                ImGui.SameLine(0, 6 * scale);
-                ImGui.TextColored(Theme.Faint, $"{spare} spare");
-                if (ImGui.IsItemHovered())
-                {
-                    Widgets.Tooltip($"You own {spare} more than this project needs.");
-                }
-            }
-
-            DrawCheaperTag(item, pillShort);
         }
 
         foreach (var column in extra)
