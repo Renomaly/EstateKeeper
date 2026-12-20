@@ -114,16 +114,18 @@ internal sealed unsafe class EstateTracker
         foreach (var estate in estates.Reconcile(characterId, listings, now))
         {
             var found = $"Found your {Estate.KindName(estate.Kind).ToLowerInvariant()}";
-            const string hint = "Go inside once so EstateKeeper can confirm its demolition timer.";
+
+            // Only houses have a demolition timer; apartments and private chambers never get one.
+            var hint = estate.CanBeDemolished ? " Go inside once so EstateKeeper can confirm its demolition timer." : string.Empty;
             if (plugin.Configuration.AlertsInChat || !plugin.Configuration.AlertsAsToast)
             {
-                Plugin.ChatGui.Print($"{found}: {estate.Label}. {hint}", "EstateKeeper");
+                Plugin.ChatGui.Print($"{found}: {estate.Label}.{hint}", "EstateKeeper");
             }
 
             if (plugin.Configuration.AlertsAsToast)
             {
                 var target = Core.Dashboard.NavTarget.Estate(estate.Id);
-                plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, Dalamud.Interface.FontAwesomeIcon.Home, "Your home", found, $"{estate.Label}. {hint}", target)
+                plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, estate.CanBeDemolished ? Dalamud.Interface.FontAwesomeIcon.Home : Dalamud.Interface.FontAwesomeIcon.Building, "Your home", found, $"{estate.Label}.{hint}", target)
                 {
                     Buttons = [new Windows.AlertButton("Open Estates", () => plugin.OpenAt(target), Primary: true, Closes: false)],
                     Duration = TimeSpan.FromSeconds(20),
