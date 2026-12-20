@@ -201,6 +201,15 @@ internal sealed partial class ShoppingRun
         }
     }
 
+    /// <summary>
+    /// Whether an object is a summoning bell: a city one (an event object) or one placed as furniture in a house or
+    /// apartment, which the game lists as a housing object (Renomaly, 2026-12-20: standing at the bell in an
+    /// apartment, collecting set off for Limsa instead).
+    /// </summary>
+    internal static bool IsSummoningBell(WorldObject obj) =>
+        obj.Kind is ObjectKind.EventObj or ObjectKind.HousingEventObject
+        && obj.Name.Equals("Summoning Bell", StringComparison.OrdinalIgnoreCase);
+
     private NpcSpot? FindBell()
     {
         if (game.Position is not { } me)
@@ -212,7 +221,7 @@ internal sealed partial class ShoppingRun
         var bestDistance = float.MaxValue;
         foreach (var obj in game.TargetableObjects())
         {
-            if (obj.Kind != ObjectKind.EventObj || !obj.Name.Equals("Summoning Bell", StringComparison.OrdinalIgnoreCase))
+            if (!IsSummoningBell(obj))
             {
                 continue;
             }
