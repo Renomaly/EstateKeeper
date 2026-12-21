@@ -288,6 +288,9 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool DecorHomeHintShown { get; set; }
 
+    /// <summary>Gets or sets whether Import layout also brings in the layout's fixtures (walls, floors, lights, roof, windows, doors…).</summary>
+    public bool DecorImportFixtures { get; set; }
+
     /// <summary>Gets or sets whether pieces placed in another of the player's houses count (default no).</summary>
     public bool DecorCountPlacedElsewhere { get; set; }
 

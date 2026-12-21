@@ -68,7 +68,7 @@ public class ProjectBreakdownTests
     }
 
     [Fact]
-    public void UnpricedCountsItemsWithNoGilPrice()
+    public void UnpricedCountsSoldItemsWithNoGilPriceAndNotSoldTheRest()
     {
         var b = ProjectBreakdown.Of(
         [
@@ -77,7 +77,9 @@ public class ProjectBreakdownTests
             (Line(Have(3, 2, 0), new Unresolved(2, UnresolvedReason.OnlyLargerStacks)), false),
         ]);
 
-        Assert.Equal(2, b.Unpriced);
+        // Items nothing sells are counted apart (Re:MakePlace follow-ups, 2026-12-21).
+        Assert.Equal(1, b.Unpriced);
+        Assert.Equal(1, b.NotSold);
         Assert.Equal(new BreakdownPart(6, 3), b.Unresolved);
     }
 }

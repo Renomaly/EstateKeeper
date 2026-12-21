@@ -544,7 +544,7 @@ internal sealed partial class MainWindow
                 UnresolvedReason.Unpriced => view.SkippedOld.ContainsKey(l.Item.ItemId) ? "only prices too old to use" : "no price yet",
                 UnresolvedReason.OnlyLargerStacks => "only larger stacks listed",
                 UnresolvedReason.NotEnoughListings => "not enough listings",
-                _ => "no known source",
+                _ => "not sold anywhere",
             }))
             .ToList();
         var listed = unresolvedRows.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);

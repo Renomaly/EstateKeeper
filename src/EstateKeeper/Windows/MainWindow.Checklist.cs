@@ -159,6 +159,11 @@ internal sealed partial class MainWindow
                 warnings.Add($"{b.Unpriced} unpriced");
             }
 
+            if (b.NotSold > 0)
+            {
+                warnings.Add($"{b.NotSold} not sold anywhere");
+            }
+
             if (pricesFrom is { } from && DateTimeOffset.UtcNow - from > TimeSpan.FromDays(1))
             {
                 warnings.Add("prices over a day old");
@@ -560,6 +565,12 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var isOpen = checklistOpen.Contains(item.Id);
         var (status, statusColour) = StatusText(a);
+        if (a.Missing > 0 && a.Counted == 0 && line.Unresolved is { Reason: UnresolvedReason.NoSource })
+        {
+            // Nothing sells or makes it (approved mock-up, 2026-12-21): "Not sold" instead of "Missing".
+            (status, statusColour) = ("Not sold", Theme.Faint);
+        }
+
         ImGui.TableNextRow(ImGuiTableRowFlags.None, ImGui.GetFrameHeight());
         if (isOpen)
         {
@@ -945,7 +956,9 @@ internal sealed partial class MainWindow
 
         if (!any)
         {
-            DetailLine("No known source.", null, Theme.Faint, width);
+            // Approved mock-up, 2026-12-21.
+            DetailLine("Not sold on the market board or by any merchant. Usually a Mog Station, event or reward item.", null, Theme.Text, width);
+            DetailLine("You can still mark pieces you got another way as owned.", null, Theme.Faint, width);
         }
 
         var cost = line.Lines.Any(l => l.Kind is SourceKind.Merchant or SourceKind.Market) ? line.Cost : (long?)null;

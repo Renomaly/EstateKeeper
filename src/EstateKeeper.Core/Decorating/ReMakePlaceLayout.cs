@@ -7,7 +7,8 @@ namespace EstateKeeper.Core.Decorating;
 /// <param name="Name">The name in the file.</param>
 /// <param name="Outdoor">Whether it goes in the yard.</param>
 /// <param name="Count">How many the layout uses.</param>
-public sealed record LayoutItem(uint ItemId, string Name, bool Outdoor, int Count);
+/// <param name="Fixture">Whether it came from a fixture list (walls, floors, lights, roof, windows, doors…).</param>
+public sealed record LayoutItem(uint ItemId, string Name, bool Outdoor, int Count, bool Fixture = false);
 
 /// <summary>A dye colour a layout uses, with how many pieces are dyed it (one dye each).</summary>
 /// <param name="Rgb">The colour as 0xRRGGBB, matching the game's Stain colour.</param>
@@ -46,6 +47,7 @@ public static class ReMakePlaceLayout
             }
 
             var counts = new Dictionary<(uint Id, string Name, bool Outdoor), int>();
+            var fixtures = new HashSet<(uint Id, string Name, bool Outdoor)>();
             var foundList = false;
             foreach (var property in doc.RootElement.EnumerateObject())
             {
@@ -61,7 +63,14 @@ public static class ReMakePlaceLayout
                 var outdoor = name.StartsWith("exterior", StringComparison.OrdinalIgnoreCase) || name.StartsWith("outdoor", StringComparison.OrdinalIgnoreCase);
                 foreach (var entry in property.Value.EnumerateArray())
                 {
-                    Add(entry, outdoor, counts, depth: 0);
+                    if (isFixture && !isFurniture)
+                    {
+                        AddFixture(entry, outdoor, counts, fixtures);
+                    }
+                    else
+                    {
+                        Add(entry, outdoor, counts, depth: 0);
+                    }
                 }
             }
 
@@ -84,7 +93,7 @@ public static class ReMakePlaceLayout
             }
 
             return merged
-                .Select(kv => new LayoutItem(kv.Key.Id, kv.Key.Name, kv.Key.Outdoor, kv.Value))
+                .Select(kv => new LayoutItem(kv.Key.Id, kv.Key.Name, kv.Key.Outdoor, kv.Value, fixtures.Contains(kv.Key)))
                 .OrderByDescending(i => i.Count)
                 .ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
@@ -160,6 +169,27 @@ public static class ReMakePlaceLayout
                     AddDye(child, counts, depth + 1);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// A fixture row: <c>{ "level": "Ground Floor", "type": "Light", "name": "Wisteria Ceiling Lamp", "itemId": … }</c>.
+    /// The "District" row only names the district, so it's skipped (Renomaly's Re:MakePlace screenshot, 2026-12-21).
+    /// </summary>
+    private static void AddFixture(JsonElement entry, bool outdoor, Dictionary<(uint, string, bool), int> counts, HashSet<(uint, string, bool)> fixtures)
+    {
+        if (entry.ValueKind != JsonValueKind.Object
+            || (entry.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
+                && string.Equals(type.GetString(), "District", StringComparison.OrdinalIgnoreCase)))
+        {
+            return;
+        }
+
+        var before = counts.Keys.ToHashSet();
+        Add(entry, outdoor, counts, depth: 0);
+        foreach (var key in counts.Keys.Where(k => !before.Contains(k)))
+        {
+            fixtures.Add(key);
         }
     }
 

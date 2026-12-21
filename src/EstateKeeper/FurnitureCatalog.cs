@@ -12,6 +12,7 @@ internal sealed class FurnitureCatalog
     private readonly Dictionary<string, Furnishing> byName;
     private readonly Dictionary<DyeBin, uint> spectrum = [];
     private readonly Dictionary<uint, string> catalogCategory = [];
+    private readonly HashSet<uint> paintingIds;
 
     public FurnitureCatalog()
     {
@@ -62,11 +63,22 @@ internal sealed class FurnitureCatalog
             }
         }
 
+        // Fixtures (walls, floors, lights, roofs, windows, doors…) for "Include fixtures" on import (approved mock-up,
+        // 2026-12-21). Found by the English names of their item categories, so it works in every client language.
+        var fixtureCategories = Plugin.DataManager.GetExcelSheet<ItemUICategory>(ClientLanguage.English)
+            .Where(c => IndoorFixtureCategories.Contains(c.Name.ToString()) || OutdoorFixtureCategories.Contains(c.Name.ToString()))
+            .ToDictionary(c => c.RowId, c => OutdoorFixtureCategories.Contains(c.Name.ToString()));
+        var fixtures = items
+            .Where(i => fixtureCategories.ContainsKey(i.ItemUICategory.RowId))
+            .Select(i => new Furnishing(i.RowId, i.Name.ToString(), i.Icon, fixtureCategories[i.ItemUICategory.RowId], i.ItemSearchCategory.RowId != 0, FixtureCategory))
+            .ToList();
+        paintingIds = items.Where(i => i.ItemUICategory.RowId == PaintingCategory).Select(i => i.RowId).ToHashSet();
+
         var dyes = dyeIds
             .Select(id => items.GetRowOrDefault(id))
             .Where(i => i is not null)
             .Select(i => new Furnishing(i!.Value.RowId, i.Value.Name.ToString(), i.Value.Icon, false, i.Value.ItemSearchCategory.RowId != 0, DyeCategory));
-        all = indoor.Concat(outdoor).Concat(paintings).Concat(dyes)
+        all = indoor.Concat(outdoor).Concat(paintings).Concat(dyes).Concat(fixtures)
             .Where(f => f.Name.Length > 0)
             .DistinctBy(f => f.ItemId)
             .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
@@ -140,6 +152,22 @@ internal sealed class FurnitureCatalog
 
     /// <summary>The group name dyes share in Decorate's Category grouping.</summary>
     internal const string DyeCategory = "Dyes";
+
+    /// <summary>The group name fixtures share in Decorate's Category grouping.</summary>
+    internal const string FixtureCategory = "Fixtures";
+
+    // The game's item categories for fixtures, by their English names.
+    private static readonly HashSet<string> IndoorFixtureCategories = new(StringComparer.OrdinalIgnoreCase) { "Interior Wall", "Flooring", "Ceiling Light" };
+    private static readonly HashSet<string> OutdoorFixtureCategories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Roof", "Exterior Wall", "Window", "Door", "Roof Decoration", "Exterior Wall Decoration", "Placard", "Fence",
+    };
+
+    /// <summary>
+    /// Gets whether an item takes one of a home's furnishing slots. Dyes, paintings (they go in a frame) and fixtures
+    /// don't (item-limit warning, approved mock-up 2026-12-21).
+    /// </summary>
+    public bool TakesSlot(uint itemId) => Find(itemId) is { } f && f.Category is not (DyeCategory or FixtureCategory) && !paintingIds.Contains(itemId);
 
     /// <summary>
     /// Gets the item's housing catalog category (Tables, Partitions, Wall-mounted…). The item's own UI category is
