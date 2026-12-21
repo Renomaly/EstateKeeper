@@ -258,7 +258,7 @@ internal sealed partial class MainWindow
             {
                 clicked = compact
                     ? Widgets.IconButton($"##dir-travel-{house.Id}", icon)
-                    : ImGuiComponents.IconButtonWithText(icon, $"{(travelling ? "Stop" : "Travel")}##dir-travel-{house.Id}");
+                    : Widgets.TravelButton(travelling, FontAwesomeIcon.MapMarkerAlt, $"##dir-travel-{house.Id}");
             }
 
             if (clicked && travelling)

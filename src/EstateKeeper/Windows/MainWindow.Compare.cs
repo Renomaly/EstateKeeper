@@ -463,7 +463,7 @@ internal sealed partial class MainWindow
                 ImGui.NewLine();
             }
 
-            if (ImGuiComponents.IconButtonWithText(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt, (busy ? "Stop" : "Travel") + $"##compare-travel-{key}"))
+            if (Widgets.TravelButton(busy, FontAwesomeIcon.MapMarkerAlt, $"##compare-travel-{key}"))
             {
                 if (busy)
                 {
