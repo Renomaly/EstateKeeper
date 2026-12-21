@@ -38,6 +38,8 @@ internal static class WardHop
     private static long walkBestAt;
     private static bool mountTried;
     private static long mountAt;
+    private static long closeMenusUntil;
+    private static bool walkStarted;
 
     private static string world = string.Empty;
     private static ResidentialDistrict district;
@@ -122,6 +124,7 @@ internal static class WardHop
             return false;
         }
 
+        closeMenusUntil = 0;
         world = toWorld;
         district = toDistrict;
         ward = toWard;
@@ -160,6 +163,7 @@ internal static class WardHop
         if (talking)
         {
             CloseMenus();
+            closeMenusUntil = (game?.Now ?? 0) + 2_000;
         }
 
         if (why is not null)
@@ -171,8 +175,20 @@ internal static class WardHop
     /// <summary>Moves the hop on. Called every frame; does nothing when no hop is under way.</summary>
     public static unsafe void Tick()
     {
-        if (step == Step.None || game is null)
+        if (game is null)
         {
+            return;
+        }
+
+        if (step == Step.None)
+        {
+            // Stopped just as the skipper was spoken to: the dialogue can open after the stop (PR 72 QA), so keep
+            // closing it for a moment.
+            if (closeMenusUntil != 0 && game.Now < closeMenusUntil)
+            {
+                CloseMenus();
+            }
+
             return;
         }
 
@@ -495,19 +511,56 @@ internal static class WardHop
                 walkBestAt = now;
                 if (++stuck >= 3)
                 {
-                    Stop($"EstateKeeper got stuck on the way to {what}. Walk there yourself, then press Travel again.");
+                    GiveUpWalking(me, what);
+                    return null;
                 }
             }
 
             return left;
         }
 
+        // vnavmesh can end its path at once and be asked again every half second without the player moving (PR 72 QA:
+        // a fence corner beside a shard). No progress for 6 seconds counts as stuck too.
+        if (walkStarted && now - walkBestAt > 6_000)
+        {
+            walkBestAt = now;
+            if (++stuck >= 3)
+            {
+                GiveUpWalking(me, what);
+                return null;
+            }
+        }
+
+        walkStarted = true;
         if (!game.WalkTo(target, range) && ++stuck >= 3)
         {
-            Stop($"vnavmesh couldn't find a way to {what}. Check that it's up to date.");
+            GiveUpWalking(me, what);
+            return null;
         }
 
         return left;
+    }
+
+    /// <summary>
+    /// A walk that can't get through: before the ward changes Lifestream takes the trip as it used to; on the way to the
+    /// plot's shard the rest is walked; only the last stretch to the plot stops (PR 72 QA: stuck at two shards).
+    /// </summary>
+    private static void GiveUpWalking(Vector3 me, string what)
+    {
+        Plugin.Log.Information($"{Tag} stuck at {me} on the way to {what} ({step})");
+        switch (step)
+        {
+            case Step.WalkToShard:
+            case Step.WalkToSkipper:
+                HandBack($"stuck on the way to {what}");
+                return;
+            case Step.WalkToPlotShard:
+                Go(Step.WalkToPlot);
+                return;
+            default:
+                Stop($"EstateKeeper got stuck on the way to {what}. Walk there yourself, then press Travel again.");
+                return;
+        }
     }
 
     private static bool TimedOut(long limit)
@@ -556,6 +609,7 @@ internal static class WardHop
         walkBestAt = stepAt;
         lastPoke = 0;
         mountTried = false;
+        walkStarted = false;
     }
 
     private static Shopping.WorldObject? FindSkipper(Vector3 me)
