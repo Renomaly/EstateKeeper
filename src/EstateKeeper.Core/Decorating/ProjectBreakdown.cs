@@ -38,6 +38,9 @@ public sealed record ProjectBreakdown
     /// <summary>Gets the pieces that count as owned (retrieval included).</summary>
     public int Owned { get; init; }
 
+    /// <summary>Gets the counted pieces already placed in the project's own home.</summary>
+    public int PlacedHere { get; init; }
+
     /// <summary>Gets the owned pieces that must first be fetched from a retainer or storeroom.</summary>
     public BreakdownPart ToRetrieve { get; init; }
 
@@ -109,7 +112,7 @@ public sealed record ProjectBreakdown
         ArgumentNullException.ThrowIfNull(lines);
         var b = new ProjectBreakdown();
         var statuses = Enum.GetValues<ChecklistStatus>().ToDictionary(s => s, _ => 0);
-        int required = 0, owned = 0, inFlight = 0, missing = 0, items = 0, unpriced = 0, buyableItems = 0;
+        int required = 0, owned = 0, placedHere = 0, inFlight = 0, missing = 0, items = 0, unpriced = 0, buyableItems = 0;
         long cost = 0;
         BreakdownPart retrieve = default, market = default, merchant = default, craft = default, special = default, manual = default, leftOut = default, unresolved = default;
         foreach (var (line, left) in lines)
@@ -119,6 +122,7 @@ public sealed record ProjectBreakdown
             statuses[StatusOf(a)]++;
             required += a.Required;
             owned += a.Counted;
+            placedHere += Math.Min(a.Counts.GetValueOrDefault(OwnershipState.PlacedHere), a.Required);
             inFlight += a.InFlight;
             missing += a.Missing;
             retrieve = retrieve.Add(a.ToRetrieve);
@@ -170,6 +174,7 @@ public sealed record ProjectBreakdown
         {
             Required = required,
             Owned = owned,
+            PlacedHere = placedHere,
             InFlight = inFlight,
             Missing = missing,
             ToRetrieve = retrieve,

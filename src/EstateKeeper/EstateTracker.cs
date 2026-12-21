@@ -66,7 +66,8 @@ internal sealed unsafe class EstateTracker
     public void Reset() => ownedScannedFor = 0;
 
     /// <summary>Gets the house the player is standing inside, if any (not apartments).</summary>
-    internal static (string World, Core.Housing.ResidentialDistrict District, int Ward, int Plot)? HouseInside()
+    /// <summary>Gets the indoor address the player is standing in (a house, apartment or chamber), or null outside.</summary>
+    internal static (string World, HouseAddress Address)? HomeInside()
     {
         var housing = HousingManager.Instance();
         if (housing == null || !housing->IsInside())
@@ -74,9 +75,7 @@ internal sealed unsafe class EstateTracker
             return null;
         }
 
-        return HouseAddress.Decode((ulong)housing->GetCurrentIndoorHouseId()) is { IsApartment: false } a
-            ? (WorldName(a.WorldId), a.District, a.Ward, a.Plot)
-            : null;
+        return HouseAddress.Decode((ulong)housing->GetCurrentIndoorHouseId()) is { } a ? (WorldName(a.WorldId), a) : null;
     }
 
     internal static string WorldName(uint id) =>

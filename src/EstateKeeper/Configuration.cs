@@ -282,6 +282,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets whether retainer and storeroom pieces reduce what a project buys (Renomaly's default: yes).</summary>
     public bool DecorCountRetrieval { get; set; } = true;
 
+    /// <summary>
+    /// Gets or sets whether Decorate has already shown the "Which home is this design for?" hint. It shows once, on
+    /// the first project opened without a home (Renomaly 2026-12-21: "Hint should only popup once").
+    /// </summary>
+    public bool DecorHomeHintShown { get; set; }
+
     /// <summary>Gets or sets whether pieces placed in another of the player's houses count (default no).</summary>
     public bool DecorCountPlacedElsewhere { get; set; }
 

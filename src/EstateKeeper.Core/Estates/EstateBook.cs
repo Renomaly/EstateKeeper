@@ -69,6 +69,26 @@ public sealed class EstateBook
     /// <summary>Gets the recorded demolition suspensions.</summary>
     public IReadOnlyList<DemolitionPause> Pauses => pauses;
 
+    /// <summary>
+    /// Finds which of the player's homes an indoor address is: a house (room 0), one of the player's apartments
+    /// (matched by ward and room), or one of the player's private chambers (plot and room). Returns null for anyone
+    /// else's home. Used to remember what's placed inside, so furnishings placed in an apartment or a chamber are
+    /// remembered as well as those in a house (Renomaly 2026-12-21: placed pieces were forgotten after a restart).
+    /// </summary>
+    /// <param name="world">The world's name.</param>
+    /// <param name="address">The decoded indoor address.</param>
+    /// <returns>The estate, or null.</returns>
+    public Estate? HomeAt(string world, HouseAddress address)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        return estates.FirstOrDefault(e => string.Equals(e.World, world, StringComparison.OrdinalIgnoreCase)
+            && e.District == address.District && e.Ward == address.Ward && (address.IsApartment
+                ? e.Kind == EstateKind.Apartment && e.Room == address.Room
+                : address.Room == 0
+                    ? e.CanBeDemolished && e.Plot == address.Plot
+                    : e.Kind == EstateKind.PrivateChamber && e.Plot == address.Plot && e.Room == address.Room));
+    }
+
     /// <summary>Gets the estates: houses first, fewest days left first.</summary>
     public IReadOnlyList<Estate> All => estates
         .OrderBy(e => e.CanBeDemolished ? 0 : 1)

@@ -53,6 +53,7 @@ internal sealed unsafe class FurnishingWatcher
     ];
 
     private readonly Plugin plugin;
+    private readonly PlaceReadGate homeGate = new();
     private DateTimeOffset next = DateTimeOffset.MinValue;
     private HashSet<uint>? furnishingIds;
 
@@ -68,7 +69,11 @@ internal sealed unsafe class FurnishingWatcher
             return;
         }
 
-        next = now + Interval;
+        // While a retainer is called, read often: a collection run takes pieces and dismisses the retainer within a
+        // few seconds, and a slower read could keep the retainer's old contents, so those pieces would count twice and then
+        // stay "with the retainer" after they were placed.
+        var retainerOpen = RetainerManager.Instance() is var rm && rm != null && rm->IsReady && rm->GetActiveRetainer() is var a && a != null && a->RetainerId != 0;
+        next = now + (retainerOpen ? TimeSpan.FromSeconds(1) : Interval);
 #if QA_BUILD
         // A loaded scenario replaces every real place: remember only the simulated bags, and read nothing from the game.
         if (Qa.ShoppingSimulation.Active)
@@ -117,33 +122,28 @@ internal sealed unsafe class FurnishingWatcher
             });
         }
 
-        if (EstateTracker.HouseInside() is { } house
-            && plugin.Store.Estates.All.FirstOrDefault(e => e.CanBeDemolished && string.Equals(e.World, house.World, StringComparison.OrdinalIgnoreCase)
-                && e.District == house.District && e.Ward == house.Ward && e.Plot == house.Plot) is { } estate)
+        // Houses, apartments and private chambers (Renomaly 2026-12-21: pieces placed in an apartment were never
+        // remembered, so they were forgotten once the game closed). A home is only read once it has settled, and an
+        // empty read doesn't wipe it straight away: just after entering or logging in, the game can say its
+        // furniture is loaded before it has arrived.
+        var home = EstateTracker.HomeInside() is { } inside ? plugin.Store.Estates.HomeAt(inside.World, inside.Address) : null;
+        homeGate.At(home?.Id, now);
+        if (home is not null && homeGate.Settled(now))
         {
-            var label = estate.Kind == EstateKind.FreeCompanyHouse ? "your FC house" : "your house";
-            if (Read(inventory, IndoorPlaced) is { } placed)
+            var label = home.Kind switch
             {
-                changed |= FurnishingInventory.Record(stocks, new FurnishingStock
-                {
-                    Key = $"estate:{estate.Id}:placed", Place = StockPlace.PlacedIndoors, Label = label, EstateId = estate.Id, SeenAt = now, Items = placed,
-                });
-            }
+                EstateKind.FreeCompanyHouse => "your FC house",
+                EstateKind.Apartment => "your apartment",
+                EstateKind.PrivateChamber => "your private chamber",
+                _ => "your house",
+            };
+            changed |= RecordHome(inventory, stocks, IndoorPlaced, $"estate:{home.Id}:placed", StockPlace.PlacedIndoors, label, home.Id, now);
 
-            if (Read(inventory, [InventoryType.HousingExteriorPlacedItems]) is { } yard)
+            // Yards and storerooms belong to houses only; a chamber's storeroom is its company house's.
+            if (home.CanBeDemolished)
             {
-                changed |= FurnishingInventory.Record(stocks, new FurnishingStock
-                {
-                    Key = $"estate:{estate.Id}:yard", Place = StockPlace.PlacedOutdoors, Label = $"{label}'s yard", EstateId = estate.Id, SeenAt = now, Items = yard,
-                });
-            }
-
-            if (Read(inventory, Storeroom) is { } stored)
-            {
-                changed |= FurnishingInventory.Record(stocks, new FurnishingStock
-                {
-                    Key = $"estate:{estate.Id}:storeroom", Place = StockPlace.Storeroom, Label = label, EstateId = estate.Id, SeenAt = now, Items = stored,
-                });
+                changed |= RecordHome(inventory, stocks, [InventoryType.HousingExteriorPlacedItems], $"estate:{home.Id}:yard", StockPlace.PlacedOutdoors, $"{label}'s yard", home.Id, now);
+                changed |= RecordHome(inventory, stocks, Storeroom, $"estate:{home.Id}:storeroom", StockPlace.Storeroom, label, home.Id, now);
             }
         }
 
@@ -151,6 +151,19 @@ internal sealed unsafe class FurnishingWatcher
         {
             plugin.Store.Save();
         }
+    }
+
+    private bool RecordHome(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
+    {
+        if (Read(inventory, types) is not { } items || !homeGate.Accept(stocks, key, items, now))
+        {
+            return false;
+        }
+
+        return FurnishingInventory.Record(stocks, new FurnishingStock
+        {
+            Key = key, Place = place, Label = label, EstateId = estateId, SeenAt = now, Items = items,
+        });
     }
 
     /// <summary>Counts the furnishings in the containers, or null when none of them is loaded.</summary>

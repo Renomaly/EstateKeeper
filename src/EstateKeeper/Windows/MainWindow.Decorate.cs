@@ -526,23 +526,33 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Text, project?.Name ?? "Unsorted wishlist");
         }
 
-        var meta = new List<string>();
-        if (project?.FileName is { Length: > 0 } file)
+        var source = project?.FileName is { Length: > 0 } file
+            ? $"Imported from {file}"
+            : project is null ? "Furnishings not in a project" : project.Source == DecorSource.ReMakePlace ? "Re:MakePlace layout" : "Your project";
+        var goalId = project?.GoalId;
+        var towards = goalId is { } g && data.Budgets.FirstOrDefault(b => b.Id == g) is { } goal ? $"counts towards {goal.Name}" : null;
+        if (project is null)
         {
-            meta.Add($"Imported from {file}");
+            ImGui.TextColored(Theme.Muted, towards is null ? source : $"{source} · {towards}");
         }
         else
         {
-            meta.Add(project is null ? "Furnishings not in a project" : project.Source == DecorSource.ReMakePlace ? "Re:MakePlace layout" : "Your project");
-        }
+            // "Re:MakePlace layout · for [home ▾] · counts towards …" (Renomaly approved
+            // estatekeeper/project-home/project-home-concept.png, 2026-12-21).
+            ImGui.TextColored(Theme.Muted, $"{source} · for");
+            ImGui.SameLine();
+            DrawProjectHome(project);
+            if (towards is not null)
+            {
+                ImGui.SameLine();
+                if (ImGui.GetContentRegionAvail().X < ImGui.CalcTextSize($"· {towards}").X)
+                {
+                    ImGui.NewLine();
+                }
 
-        var goalId = project?.GoalId;
-        if (goalId is { } g && data.Budgets.FirstOrDefault(b => b.Id == g) is { } goal)
-        {
-            meta.Add($"counts towards {goal.Name}");
+                ImGui.TextColored(Theme.Muted, $"· {towards}");
+            }
         }
-
-        ImGui.TextColored(Theme.Muted, string.Join(" · ", meta));
         DrawProjectActions(project, items);
         ImGuiHelpers.ScaledDummy(2f);
 
@@ -584,6 +594,8 @@ internal sealed partial class MainWindow
             DrawRetrieval(project, items);
             return;
         }
+
+        DrawHomeHint(project);
 
         // How old the prices behind the estimate are: the oldest among the pieces still to buy.
         var pricesFrom = items.Where(i => plugin.Plans.LineAlone(i).Availability.Missing > 0).Select(i => i.PriceFetchedAt).OfType<DateTimeOffset>().DefaultIfEmpty().Min();
@@ -1814,14 +1826,18 @@ internal sealed partial class MainWindow
                 return;
             }
 
+            // Imported while standing in one of your homes: the design is for it (approved mock-up, 2026-12-21).
+            var linked = HomeStandingIn();
+            project.EstateId = linked?.Id;
             data.DecorProjects.Insert(0, project);
             decorProject = project.Id;
             plugin.Configuration.DecorProjectView = 0;
             plugin.Store.Save();
+            var linkNote = linked is null ? string.Empty : $" Linked to {HomeKind(linked)} because you're inside it; change it beside the project's name.";
             var names = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
             importMessage = names.Count == 0
-                ? $"Imported {added} items{DyeNote(dyeCount)}."
-                : $"Imported {added} items{DyeNote(dyeCount)}. Left out, not recognised: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" and {names.Count - 5} more" : string.Empty)}.";
+                ? $"Imported {added} items{DyeNote(dyeCount)}.{linkNote}"
+                : $"Imported {added} items{DyeNote(dyeCount)}.{linkNote} Left out, not recognised: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" and {names.Count - 5} more" : string.Empty)}.";
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
