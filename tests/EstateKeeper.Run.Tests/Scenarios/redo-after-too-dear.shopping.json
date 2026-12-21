@@ -1,0 +1,22 @@
+{
+  "name": "redo-after-too-dear",
+  "description": "The planned world's listings are far above the plan; the run buys nothing and tells the price book what the board listed, so a redone run isn't sent back there.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 4,
+          "unitPrice": 300,
+          "hq": false
+        },
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 450,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

@@ -30,6 +30,11 @@ internal sealed class FakeHost : IShoppingHost
 
     public void NoteCongested(string world) => Congested.Add(world);
 
+    /// <summary>Gets each board the run read: item, world and what it listed.</summary>
+    public List<(uint ItemId, string World, IReadOnlyList<Core.Money.MarketListing> Listings)> Boards { get; } = [];
+
+    public void NoteBoard(uint itemId, string world, IReadOnlyList<Core.Money.MarketListing> listings) => Boards.Add((itemId, world, listings));
+
     public void WantLivePrices(IEnumerable<uint> itemIds)
     {
     }

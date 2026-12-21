@@ -2905,6 +2905,16 @@ internal sealed partial class ShoppingRun
         return InventoryCapacity.Fits(quantity, stack, room, 0);
     }
 
+    // What the board really listed goes to the price book, so the next plan doesn't send a run back to a world whose
+    // cheap listings were gone or too dear (Renomaly, 2026-12-21: a redone run went back to the worlds already tried).
+    private void NoteBoard(uint itemId, string world, IReadOnlyList<MarketListing> listings)
+    {
+        var at = DateTimeOffset.UtcNow;
+        host.NoteBoard(itemId, world, [.. listings
+            .Where(l => l.ItemId == itemId && l.Quantity > 0)
+            .Select(l => new Core.Money.MarketListing(world, (int)l.Quantity, l.UnitPrice, l.IsHqItem, l.TotalTax, at))]);
+    }
+
     private static readonly InventoryType[] BagTypes = [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
 
     private void Search()
@@ -2924,11 +2934,18 @@ internal sealed partial class ShoppingRun
         {
             if (game.Now - requestedAt > 7_000)
             {
+                if (count == 0)
+                {
+                    NoteBoard(need.ItemId, stop.World, listings);
+                }
+
                 MarketResult(need, $"no listings on {stop.World}");
             }
 
             return;
         }
+
+        NoteBoard(need.ItemId, stop.World, listings);
 
         var options = new List<(int Quantity, long Unit, long Paid)>();
         for (var i = 0; i < count; i++)

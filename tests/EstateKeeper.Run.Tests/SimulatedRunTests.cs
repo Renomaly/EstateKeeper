@@ -75,6 +75,44 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void A_world_found_too_dear_is_not_planned_again_on_a_redo()
+    {
+        var t = Run("redo-after-too-dear");
+
+        Assert.Empty(t.Buys);
+        var board = Assert.Single(t.Host.Boards);
+        Assert.Equal((Camise, "Adamantoise"), (board.ItemId, board.World));
+        Assert.Equal([(4, 300L), (2, 450L)], board.Listings.Select(l => (l.Quantity, l.Unit)));
+
+        // Universalis still says 100 on Adamantoise; with the board read, the next plan goes to Midgardsormr instead.
+        var uploaded = DateTimeOffset.UtcNow.AddHours(-2);
+        var book = new PriceBook();
+        book.Add([new ItemMarket
+        {
+            ItemId = Camise,
+            Scope = "North-America",
+            Listings = [new MarketListing("Adamantoise", 4, 100, false, 0, uploaded), new MarketListing("Midgardsormr", 4, 150, false, 0, uploaded)],
+            ListingsCount = 2,
+            WorldUploads = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase) { ["Adamantoise"] = uploaded, ["Midgardsormr"] = uploaded },
+            LastUpload = uploaded,
+            FetchedAt = uploaded,
+        }]);
+        Assert.Equal("Adamantoise", book.QuoteListings(Camise, 4, "North-America", DateTimeOffset.UtcNow).World);
+
+        book.Observe(board.ItemId, board.World, board.Listings, DateTimeOffset.UtcNow);
+
+        Assert.Equal("Midgardsormr", book.QuoteListings(Camise, 4, "North-America", DateTimeOffset.UtcNow).World);
+    }
+
+    [Fact]
+    public void A_board_with_no_listings_is_remembered_as_empty()
+    {
+        var t = Run("partial-fill");
+
+        Assert.Contains(t.Host.Boards, b => b.World == "Adamantoise" && b.Listings.Count == 0);
+    }
+
+    [Fact]
     public void A_listing_someone_else_bought_first_costs_nothing_and_is_reported()
     {
         var t = Run("listing-gone");
