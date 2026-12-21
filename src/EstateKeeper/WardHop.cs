@@ -434,7 +434,7 @@ internal static class WardHop
         }
 
         Plugin.Log.Information($"{Tag} plot leg: walk {Vector2.Distance(flatMe, flatDoor):0} yalms");
-        Go(Step.WalkToPlot);
+        WalkOrHandBack(me, "no shard in reach and the plot is too far to walk");
         return true;
     }
 
