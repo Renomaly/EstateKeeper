@@ -38,7 +38,14 @@ internal sealed class EstateStore : IDisposable
     /// <param name="settingsFile">Dalamud's settings file for EstateKeeper, backed up with the data when the version changes.</param>
     public EstateStore(string directory, string version, string? settingsFile)
     {
-        file = new JsonFileStore<EstateData>(Path.Combine(directory, "estate-data.json"), keepUnknown: true, safetyCopy: Path.Combine(directory, SafetyCopyName), savedBy: version);
+        var mainPath = Path.Combine(directory, "estate-data.json");
+        var backups = Path.Combine(directory, VersionBackups.FolderName);
+        file = new JsonFileStore<EstateData>(
+            mainPath,
+            keepUnknown: true,
+            safetyCopy: Path.Combine(directory, SafetyCopyName),
+            savedBy: version,
+            olderCopies: () => VersionBackups.NewestFirst(backups, mainPath));
         historyFile = HistoryStorage.StoreIn(directory);
 
         var result = file.Load();
@@ -48,7 +55,7 @@ internal sealed class EstateStore : IDisposable
         try
         {
             var made = VersionBackups.BeforeVersionChange(
-                Path.Combine(directory, VersionBackups.FolderName),
+                backups,
                 settingsFile is null ? [file.Path] : [file.Path, settingsFile],
                 result.SavedBy,
                 version,
@@ -72,14 +79,13 @@ internal sealed class EstateStore : IDisposable
                 false));
         }
 
-        if (result.RecoveredFrom is not null)
+        if (RecoveryNotice.For(result) is { } recovery)
         {
-            // Only the file name is logged; full paths contain the local user name.
-            Plugin.Log.Warning($"Saved data could not be read and was moved aside as {Path.GetFileName(result.RecoveredFrom)}.");
-            SaveHealth.Tell(new SaveNotice(
-                "EstateKeeper couldn't read its saved data",
-                $"The file was damaged, so EstateKeeper started fresh and kept the old file as {Path.GetFileName(result.RecoveredFrom)} in its settings folder.",
-                true));
+            // Only file names are logged; full paths contain the local user name.
+            var problem = result.CouldNotOpen ? "could not be opened" : result.RecoveredFrom is { } aside ? $"could not be read and was moved aside as {Path.GetFileName(aside)}" : "was missing";
+            var used = result.SourcePath is { } copy ? $"loaded {Path.GetFileName(copy)} instead" : "no copy could be read, so it starts fresh";
+            Plugin.Log.Warning($"Saved data {problem}; {used}.{(result.KeptSafetyCopy is { } kept ? $" The safety copy as it was is kept as {Path.GetFileName(kept)}." : string.Empty)}");
+            SaveHealth.Tell(recovery);
         }
 
         Data = result.Value;
@@ -564,6 +570,32 @@ internal sealed class EstateStore : IDisposable
     /// <summary>Gets the last fetched data for a world, if any.</summary>
     public LiveWorld? LiveWorld(string world) =>
         Data.LiveWorlds.FirstOrDefault(w => w.World.Equals(world, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Corrects the lottery schedule from an observed phase end. When it moved, what is saved for the current period moves
+    /// with it (see <see cref="ScheduleMove"/>). Returns whether it moved.
+    /// </summary>
+    public bool ObserveSchedule(LotteryPhase phase, DateTimeOffset phaseEndsAt, DateTimeOffset now)
+    {
+        if (ScheduleMove.Observe(Data, History, Clock, phase, phaseEndsAt, now) is not { } moved)
+        {
+            return false;
+        }
+
+        Plugin.Log.Information($"The lottery schedule moved: this period now starts {moved.To:u} instead of {moved.From:u}. {moved.Entries} entries moved with it.");
+        try
+        {
+            // The file still holds what was saved before the move.
+            file.Backup($"before-schedule-move-{now.UtcDateTime:yyyyMMddTHHmmss}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Plugin.Log.Warning($"Couldn't back up saved data before the schedule move: {ex.GetType().Name}");
+        }
+
+        Save();
+        return true;
+    }
 
     /// <summary>Saves the main data. Returns false (and warns the player through <see cref="SaveHealth"/>) when it fails.</summary>
     public bool Save()

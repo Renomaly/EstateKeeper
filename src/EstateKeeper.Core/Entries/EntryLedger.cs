@@ -186,8 +186,8 @@ public sealed class EntryLedger
     /// <summary>Removes an entry, for example one recorded by mistake.</summary>
     public bool Remove(Guid id) => entries.RemoveAll(e => e.Id == id) > 0;
 
-    /// <summary>Gets the cycle an entry belongs to.</summary>
-    public LotteryCycle CycleOf(LotteryEntry entry) => clock.CycleAt(entry.CycleStart);
+    /// <summary>Gets the cycle an entry belongs to. It starts when the entry says, also after the schedule has moved.</summary>
+    public LotteryCycle CycleOf(LotteryEntry entry) => clock.CycleFrom(entry.CycleStart);
 
     /// <summary>
     /// Gets the entries whose deposit is still tied up at <paramref name="now"/>: awaiting a result, won but not yet

@@ -52,6 +52,9 @@ public sealed class LotteryHistory
     /// <summary>A last entry-period count this close to the close counts as "last seen before close".</summary>
     public static readonly TimeSpan NearClose = TimeSpan.FromHours(12);
 
+    /// <summary>How far a schedule move can shift a period: half of one, since the nearest period is the one that moved.</summary>
+    private static readonly TimeSpan LongestMove = LotteryRules.Default.CycleLength / 2;
+
     /// <summary>Initializes a new instance of the <see cref="LotteryHistory"/> class.</summary>
     public LotteryHistory(LotteryHistoryData data)
     {
@@ -127,6 +130,37 @@ public sealed class LotteryHistory
         Data.Supply.RemoveAll(c => census.ObservedAt - c.CycleStart > KeepOutcomes);
         Version++;
         return true;
+    }
+
+    /// <summary>
+    /// Files everything kept for the period starting at <paramref name="from"/> under <paramref name="to"/> instead,
+    /// because the lottery schedule moved. Call <see cref="RefreshOutcomes"/> afterwards. Changed records are replaced
+    /// by copies, since a background snapshot may still be reading the originals.
+    /// </summary>
+    public void MovePeriod(DateTimeOffset from, DateTimeOffset to)
+    {
+        if (from == to)
+        {
+            return;
+        }
+
+        Data.Observations = Data.Observations.Select(o => o.CycleStart == from ? o.InPeriod(to) : o).ToList();
+        Data.Predictions = Data.Predictions.Select(p => p.CycleStart == from ? p.InPeriod(to) : p).ToList();
+
+        var taken = Data.Outcomes.Where(o => o.CycleStart == to).Select(o => o.Key).ToHashSet();
+        Data.Outcomes.RemoveAll(o => o.CycleStart == from && taken.Contains(o.Key with { CycleStart = to }));
+        foreach (var outcome in Data.Outcomes.Where(o => o.CycleStart == from))
+        {
+            outcome.CycleStart = to;
+        }
+
+        // One census per world and period: the one listing more plots wins, as in RecordCensus.
+        Data.Supply = (Data.Supply ?? [])
+            .Select(c => c.CycleStart == from ? c.InPeriod(to) : c)
+            .GroupBy(c => (World: c.World.ToUpperInvariant(), c.CycleStart))
+            .Select(g => g.MaxBy(c => c.Plots.Count)!)
+            .ToList();
+        Version++;
     }
 
     /// <summary>Re-derives every outcome, for example after a schedule change or migration.</summary>
@@ -270,7 +304,8 @@ public sealed class LotteryHistory
         && o.Entries >= 0
         && o.ObservedAt >= ObservationCheck.EarliestPlausible
         && o.CycleStart >= ObservationCheck.EarliestPlausible - TimeSpan.FromDays(9)
-        && o.ObservedAt >= o.CycleStart;
+        // A period that turned out to start later (the schedule moved) keeps the counts seen before its new start.
+        && o.ObservedAt >= o.CycleStart - LongestMove;
 
     private AddResult Add(LotteryObservation observation)
     {

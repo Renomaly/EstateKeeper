@@ -22,6 +22,9 @@ public sealed class JsonFileStore<T>
     /// <summary>The property naming the EstateKeeper version that saved the file.</summary>
     public const string SavedByProperty = "savedBy";
 
+    private const int OpenAttempts = 5;
+    private static readonly TimeSpan OpenRetry = TimeSpan.FromMilliseconds(100);
+
     private static readonly JsonSerializerOptions Indented = new()
     {
         WriteIndented = true,
@@ -35,7 +38,11 @@ public sealed class JsonFileStore<T>
     private readonly JsonSerializerOptions options;
     private readonly bool keepUnknown;
     private readonly string? savedBy;
+    private readonly Func<IEnumerable<string>>? olderCopies;
     private JsonNode? unknownSource;
+
+    // Set when the file couldn't be opened at load: where to keep it before the first save replaces it.
+    private string? keepBeforeSaving;
 
     /// <summary>Initializes a new instance of the <see cref="JsonFileStore{T}"/> class.</summary>
     /// <param name="path">The file to read and write.</param>
@@ -44,7 +51,8 @@ public sealed class JsonFileStore<T>
     /// <param name="keepUnknown">Keep properties this build doesn't know (written by a newer version) when saving.</param>
     /// <param name="safetyCopy">A second file written at every save, used to restore what an older version dropped.</param>
     /// <param name="savedBy">The version written into the file as <see cref="SavedByProperty"/>.</param>
-    public JsonFileStore(string path, TimeProvider? time = null, bool compact = false, bool keepUnknown = false, string? safetyCopy = null, string? savedBy = null)
+    /// <param name="olderCopies">Lists older copies of the file, best first, to load when the file and its safety copy are both damaged.</param>
+    public JsonFileStore(string path, TimeProvider? time = null, bool compact = false, bool keepUnknown = false, string? safetyCopy = null, string? savedBy = null, Func<IEnumerable<string>>? olderCopies = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         Path = path;
@@ -53,6 +61,7 @@ public sealed class JsonFileStore<T>
         this.keepUnknown = keepUnknown;
         SafetyCopy = safetyCopy;
         this.savedBy = savedBy;
+        this.olderCopies = olderCopies;
     }
 
     /// <summary>Gets the file path.</summary>
@@ -65,38 +74,121 @@ public sealed class JsonFileStore<T>
     public bool KeepsUnknown => unknownSource is not null;
 
     /// <summary>
-    /// Loads the document. A missing file gives a new document. An unreadable file is renamed aside (so nothing is
-    /// lost) and a new document is returned; <see cref="LoadResult.RecoveredFrom"/> names the backup. Nothing is ever
-    /// written over the stored file here.
+    /// Loads the document. When the file is damaged, or missing although its safety copy is there, the safety copy is
+    /// used instead, then the newest older copy that can be read; only then is a new document returned
+    /// (<see cref="LoadResult.Source"/> says which). The damaged file and the safety copy are kept aside first, so the
+    /// next save can't lose either. A file another program holds open is read from its safety copy and kept aside before
+    /// the first save over it.
     /// </summary>
+    /// <exception cref="IOException">The file can't be opened and has no safety copy to use. Nothing was changed.</exception>
+    /// <exception cref="UnauthorizedAccessException">As above.</exception>
     public LoadResult Load()
     {
-        if (!File.Exists(Path))
+        keepBeforeSaving = null;
+        unknownSource = null;
+        JsonNode? node = null;
+        Exception? blocked = null;
+        if (File.Exists(Path))
+        {
+            try
+            {
+                node = ReadNode(Path);
+            }
+            catch (Exception ex) when (SafetyCopy is not null && ex is IOException or UnauthorizedAccessException)
+            {
+                blocked = ex;
+            }
+
+            if (node is not null)
+            {
+                var savedByOnDisk = SavedByIn(node);
+                var restored = RestoreFromSafetyCopy(node, out var restoreBackup);
+                if (Read(node) is { } value)
+                {
+                    return new LoadResult(value, null) { Restored = restored, RestoreBackup = restoreBackup, SavedBy = savedByOnDisk };
+                }
+            }
+        }
+        else if (SafetyCopy is null || !File.Exists(SafetyCopy))
         {
             return new LoadResult(new T(), null);
         }
 
-        JsonNode? node;
-        try
+        return LoadCopy(blocked);
+    }
+
+    // The file itself can't be used: find the best copy, keep everything that would be saved over, then put the copy in
+    // the file's place, so whatever happens next (a version backup, a migration, a crash) finds good data there.
+    private LoadResult LoadCopy(Exception? blocked)
+    {
+        var (value, node, source, path) = BestCopy(safetyCopyOnly: blocked is not null);
+        if (blocked is not null && value is null)
         {
-            using (var stream = File.OpenRead(Path))
+            // The file may be perfectly good. Starting empty, or from something older, would save over it.
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(blocked);
+        }
+
+        string? keptSafetyCopy = null;
+        if (SafetyCopy is not null && File.Exists(SafetyCopy))
+        {
+            keptSafetyCopy = $"{Path}.safety-copy-{Now()}";
+            File.Copy(SafetyCopy, keptSafetyCopy, overwrite: true);
+        }
+
+        string? aside = null;
+        if (blocked is not null)
+        {
+            keepBeforeSaving = $"{Path}.unopened-{Now()}";
+        }
+        else
+        {
+            aside = File.Exists(Path) ? MoveAside() : null;
+            if (path is not null)
             {
-                node = JsonNode.Parse(stream);
+                var bytes = File.ReadAllBytes(path);
+                WriteAtomically(Path, stream => stream.Write(bytes));
             }
         }
-        catch (JsonException)
+
+        return new LoadResult(value ?? new T(), aside)
         {
-            node = null;
+            Source = source,
+            SourcePath = path,
+            KeptSafetyCopy = keptSafetyCopy,
+            CouldNotOpen = blocked is not null,
+            SavedBy = node is null ? null : SavedByIn(node),
+        };
+    }
+
+    private (T? Value, JsonNode? Node, LoadSource Source, string? Path) BestCopy(bool safetyCopyOnly)
+    {
+        // A safety copy that can't be opened stops the load, because the next save would replace it unseen.
+        if (SafetyCopy is not null && File.Exists(SafetyCopy) && ReadNode(SafetyCopy) is { } safe && Read(safe) is { } fromSafe)
+        {
+            return (fromSafe, safe, LoadSource.SafetyCopy, SafetyCopy);
         }
 
-        if (node is null)
+        foreach (var older in safetyCopyOnly ? [] : olderCopies?.Invoke() ?? [])
         {
-            return new LoadResult(new T(), MoveAside());
+            try
+            {
+                if (ReadNode(older) is { } node && Read(node) is { } value)
+                {
+                    return (value, node, LoadSource.OlderCopy, older);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Try the next one.
+            }
         }
 
-        var savedByOnDisk = node is JsonObject root && root[SavedByProperty] is JsonValue v && v.TryGetValue<string>(out var version) ? version : null;
-        var restored = RestoreFromSafetyCopy(node, out var restoreBackup);
+        return (null, null, LoadSource.New, null);
+    }
 
+    // Reads the document, and remembers what this build doesn't know in it. Null when it isn't one.
+    private T? Read(JsonNode node)
+    {
         T? value;
         try
         {
@@ -104,26 +196,44 @@ public sealed class JsonFileStore<T>
         }
         catch (JsonException)
         {
-            value = null;
+            return null;
         }
 
-        if (value is null)
-        {
-            return new LoadResult(new T(), MoveAside());
-        }
-
-        unknownSource = null;
-        if (keepUnknown)
+        if (value is not null && keepUnknown)
         {
             var written = JsonSerializer.SerializeToNode(value, options)!;
-            if (JsonMerge.FillMissing(written, node, typeof(T), SavedModel.Current, StampProperty, SavedByProperty).Count > 0)
-            {
-                unknownSource = node;
-            }
+            unknownSource = JsonMerge.FillMissing(written, node, typeof(T), SavedModel.Current, StampProperty, SavedByProperty).Count > 0 ? node : null;
         }
 
-        return new LoadResult(value, null) { Restored = restored, RestoreBackup = restoreBackup, SavedBy = savedByOnDisk };
+        return value;
     }
+
+    // Null when the file isn't JSON. An antivirus scan or cloud sync holds a file for a moment, so opening is tried a
+    // few times before giving up.
+    private static JsonNode? ReadNode(string path)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var stream = File.OpenRead(path);
+                return JsonNode.Parse(stream);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+            catch (Exception ex) when (attempt < OpenAttempts && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(OpenRetry);
+            }
+        }
+    }
+
+    private static string? SavedByIn(JsonNode node) =>
+        node is JsonObject root && root[SavedByProperty] is JsonValue v && v.TryGetValue<string>(out var version) ? version : null;
+
+    private string Now() => $"{time.GetUtcNow():yyyyMMddTHHmmssZ}";
 
     /// <summary>Copies the stored file aside as "&lt;file&gt;.&lt;label&gt;.bak", once per label. Does nothing when there is no file.</summary>
     public string? Backup(string label)
@@ -169,6 +279,7 @@ public sealed class JsonFileStore<T>
                 WriteAtomically(SafetyCopy, stream => stream.Write(bytes));
             }
 
+            KeepUnopenedFile();
             WriteAtomically(Path, stream => stream.Write(bytes));
             return;
         }
@@ -197,7 +308,23 @@ public sealed class JsonFileStore<T>
             WriteAtomically(SafetyCopy, stream => Write(stream, node));
         }
 
+        KeepUnopenedFile();
         WriteAtomically(Path, stream => Write(stream, node));
+    }
+
+    // While another program still holds the file this throws, so the save fails (and is tried again) rather than
+    // replacing a file nobody has read. The safety copy is already written by then.
+    private void KeepUnopenedFile()
+    {
+        if (keepBeforeSaving is { } aside)
+        {
+            if (File.Exists(Path))
+            {
+                File.Copy(Path, aside, overwrite: true);
+            }
+
+            keepBeforeSaving = null;
+        }
     }
 
     // Puts the stamp and version first in an object already written, or returns null when it isn't a non-empty object.
@@ -250,6 +377,9 @@ public sealed class JsonFileStore<T>
         using (var stream = File.Create(temp))
         {
             write(stream);
+
+            // On the disk before the rename: a power cut in between could otherwise leave a file of zeros.
+            stream.Flush(flushToDisk: true);
         }
 
         File.Move(temp, path, overwrite: true);
@@ -257,7 +387,7 @@ public sealed class JsonFileStore<T>
 
     private string MoveAside()
     {
-        var backup = $"{Path}.unreadable-{time.GetUtcNow():yyyyMMddTHHmmssZ}";
+        var backup = $"{Path}.unreadable-{Now()}";
         File.Move(Path, backup, overwrite: true);
         return backup;
     }
@@ -273,18 +403,7 @@ public sealed class JsonFileStore<T>
             return [];
         }
 
-        JsonNode? copy;
-        try
-        {
-            using var stream = File.OpenRead(SafetyCopy);
-            copy = JsonNode.Parse(stream);
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
-
-        if (copy is not JsonObject copyRoot || !copyRoot.ContainsKey(StampProperty))
+        if (ReadNode(SafetyCopy) is not JsonObject copyRoot || !copyRoot.ContainsKey(StampProperty))
         {
             return [];
         }
@@ -292,7 +411,7 @@ public sealed class JsonFileStore<T>
         var restored = JsonMerge.FillMissing(root, copyRoot, typeof(T), SavedModel.Release12, StampProperty, SavedByProperty);
         if (restored.Count > 0)
         {
-            backup = $"{Path}.before-restore-{time.GetUtcNow():yyyyMMddTHHmmssZ}";
+            backup = $"{Path}.before-restore-{Now()}";
             File.Copy(Path, backup, overwrite: true);
             File.Copy(SafetyCopy, backup + ".safety-copy", overwrite: true);
         }
@@ -305,6 +424,18 @@ public sealed class JsonFileStore<T>
     /// <param name="RecoveredFrom">The backup path when the stored file could not be read; otherwise null.</param>
     public sealed record LoadResult(T Value, string? RecoveredFrom)
     {
+        /// <summary>Gets where the document came from.</summary>
+        public LoadSource Source { get; init; } = LoadSource.File;
+
+        /// <summary>Gets the copy that was loaded in place of the file, when one was.</summary>
+        public string? SourcePath { get; init; }
+
+        /// <summary>Gets where the safety copy was kept as it was, when the file itself couldn't be used.</summary>
+        public string? KeptSafetyCopy { get; init; }
+
+        /// <summary>Gets a value indicating whether the file couldn't be opened, for example because another program held it.</summary>
+        public bool CouldNotOpen { get; init; }
+
         /// <summary>Gets the JSON paths filled back in from the safety copy after an older version saved the file.</summary>
         public IReadOnlyList<string> Restored { get; init; } = [];
 
@@ -314,4 +445,20 @@ public sealed class JsonFileStore<T>
         /// <summary>Gets the EstateKeeper version that last saved the file, or null when it didn't say (0.1.0.349 and earlier).</summary>
         public string? SavedBy { get; init; }
     }
+}
+
+/// <summary>Where a loaded document came from.</summary>
+public enum LoadSource
+{
+    /// <summary>The file itself, or a new document when nothing was saved yet.</summary>
+    File,
+
+    /// <summary>The safety copy written with the last save.</summary>
+    SafetyCopy,
+
+    /// <summary>An older copy, such as a version backup: changes made since then are missing.</summary>
+    OlderCopy,
+
+    /// <summary>A new document, because the file was damaged and no copy could be read.</summary>
+    New,
 }
