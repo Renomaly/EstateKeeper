@@ -52,8 +52,8 @@ public static partial class PlacardReader
 
     /// <summary>
     /// Reads the result the game shows at the placard after the draw (Renomaly's capture, 2026-12-13): "The winning number
-    /// is...1. May you have better luck in the future!" is a loss. Won is true or false when the wording says so, null when
-    /// it doesn't (the winning wording hasn't been seen yet).
+    /// is...1. May you have better luck in the future!" is a loss; "The winning number is...4! Congratulations! You are the winner of this
+    /// lottery. …" (Renomaly's capture, 2026-12-21) is a win. Won is null when the wording says neither.
     /// </summary>
     public static (int WinningNumber, bool? Won)? ParseResult(string message)
     {
@@ -65,10 +65,61 @@ public static partial class PlacardReader
         }
 
         bool? won = message.Contains("better luck", StringComparison.OrdinalIgnoreCase) ? false
-            : message.Contains("congratulations", StringComparison.OrdinalIgnoreCase) ? true
+            : message.Contains("congratulations", StringComparison.OrdinalIgnoreCase) || message.Contains("you are the winner", StringComparison.OrdinalIgnoreCase) ? true
             : null;
         return (int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture), won);
     }
+
+    /// <summary>
+    /// Reads the claim deadline from the win prompt, exactly as the game wrote it: "※Plot available until 1:59 a.m.
+    /// 26/12/2026." gives "1:59 a.m. 26/12/2026". The date order follows the player's client settings, so it is kept as
+    /// text rather than parsed. Null when the message has no deadline.
+    /// </summary>
+    public static string? ParseClaimDeadline(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var match = ClaimDeadlinePattern().Match(message);
+        return match.Success ? match.Groups["when"].Value.Trim() : null;
+    }
+
+    [GeneratedRegex(@"available until (?<when>[^\r\n]*?\d{4})", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex ClaimDeadlinePattern();
+
+    /// <summary>
+    /// Reads the game's message after a won plot is bought (Renomaly's capture, 2026-12-21, log message 3350): "You
+    /// purchase the deed to plot 48, ward 20, the Goblet." English client.
+    /// </summary>
+    public static (ResidentialDistrict District, int Ward, int Plot)? ParseDeedPurchased(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var match = DeedPattern().Match(message);
+        if (!match.Success || !Districts.TryGetValue(match.Groups["district"].Value.Trim(), out var district))
+        {
+            return null;
+        }
+
+        return (district, int.Parse(match.Groups["ward"].Value, CultureInfo.InvariantCulture), int.Parse(match.Groups["plot"].Value, CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// Reads who a won plot is being bought for from the purchase prompt (Renomaly's capture, 2026-12-21): "Confirm the
+    /// purchase of this free company plot? ※The amount of your deposit will be applied in full …". Null for other text.
+    /// </summary>
+    public static BuyerType? ParsePurchaseBuyer(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (!message.Contains("Confirm the purchase of this", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return message.Contains("free company plot", StringComparison.OrdinalIgnoreCase) ? BuyerType.FreeCompany
+            : message.Contains("personal plot", StringComparison.OrdinalIgnoreCase) ? BuyerType.Personal
+            : null;
+    }
+
+    [GeneratedRegex(@"You purchase the deed to plot (?<plot>\d+), ward (?<ward>\d+), (?<district>[^.]+)\.", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex DeedPattern();
 
     /// <summary>
     /// Reads who the entry is for from the deposit prompt (Renomaly's capture, 2026-12-17): "Do you wish to deposit
