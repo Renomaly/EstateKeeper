@@ -456,7 +456,7 @@ internal sealed partial class MainWindow
 
         if (LifestreamTravel.IsAvailable)
         {
-            var busy = LifestreamTravel.IsBusy;
+            var busy = LifestreamTravel.Travelling;
             ImGui.SameLine();
             if (ImGui.GetCursorPosX() + ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.MapMarkerAlt, "Travel") > ImGui.GetWindowContentRegionMax().X)
             {
@@ -471,7 +471,7 @@ internal sealed partial class MainWindow
                 }
                 else if (LifestreamTravel.GoTo(plot.World, plot.District, plot.Ward, plot.Plot))
                 {
-                    Plugin.ChatGui.Print($"Travelling to {HousingInfo.Name(plot.District)}, Ward {plot.Ward}, Plot {plot.Plot}, {plot.World} with Lifestream.", "EstateKeeper");
+                    Plugin.ChatGui.Print($"Travelling to {HousingInfo.Name(plot.District)}, Ward {plot.Ward}, Plot {plot.Plot}, {plot.World}{LifestreamTravel.How}.", "EstateKeeper");
                 }
             }
         }

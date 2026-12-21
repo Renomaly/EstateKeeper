@@ -168,6 +168,10 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += mainWindow.DrawPhotoViewer;
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
+#if !QA_BUILD
+        // Plot travel's ward hop inside a district (ferry skipper, shards); the QA build never travels.
+        WardHop.Init(new Shopping.GameShopping(), (territory, at) => Sources.NearestHousingShard(territory, at));
+#endif
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
 #if DEV_BUILD
@@ -590,6 +594,9 @@ public sealed class Plugin : IDisposable
         // disposed on its own, so one failing can't skip the final save (release audit, 2026-12-16).
         Safely(() => shopping?.Unload("the plugin was switched off or reloaded, or the game was closed"));
         Safely(() => shopping?.Dispose());
+#if !QA_BUILD
+        Safely(WardHop.Shutdown);
+#endif
         Safely(() => Framework.Update -= OnFrameworkUpdate);
         Safely(() => ClientState.Logout -= OnLogout);
         Safely(codeWarmup.Dispose);
@@ -1189,6 +1196,9 @@ public sealed class Plugin : IDisposable
             (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick();
         }
 
+#if !QA_BUILD
+        WardHop.Tick();
+#endif
         FrameStep("shopping");
         if (Environment.TickCount64 >= liveTickAt)
         {
