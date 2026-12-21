@@ -450,13 +450,38 @@ internal sealed class ItemSources
 #if QA_BUILD
         if (Qa.ShoppingSimulation.Merchants is not null)
         {
-            return new System.Numerics.Vector3(vendor.X, vendor.Y, vendor.Z);
+            return MerchantSpots(vendor).MinBy(p => System.Numerics.Vector3.DistanceSquared(p, from));
         }
 #endif
         EnsureVendors();
         return AllSpots.TryGetValue((vendor.NpcId, vendor.Territory), out var places) && places.Count > 0
             ? places.MinBy(p => System.Numerics.Vector3.DistanceSquared(p, from))
             : null;
+    }
+
+    /// <summary>Gets every spot where a merchant stands in their territory; none when the game's data has none.</summary>
+    public IReadOnlyList<System.Numerics.Vector3> MerchantSpots(Vendor vendor)
+    {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            return simulated.FirstOrDefault(m => m.NpcId == vendor.NpcId)?.AllSpots ?? [new System.Numerics.Vector3(vendor.X, vendor.Y, vendor.Z)];
+        }
+#endif
+        EnsureVendors();
+        return AllSpots.GetValueOrDefault((vendor.NpcId, vendor.Territory)) ?? [];
+    }
+
+    /// <summary>Gets a housing district's aethernet shards, or none for any other territory.</summary>
+    public IReadOnlyList<Core.Decorating.HousingShardSpot> HousingShards(uint territory)
+    {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is not null)
+        {
+            return Qa.ShoppingSimulation.Game.HousingShards(territory);
+        }
+#endif
+        return [.. ShardsOf(territory).Select(s => new Core.Decorating.HousingShardSpot(s.Row, s.Name, s.Position))];
     }
 
     /// <summary>
@@ -466,13 +491,19 @@ internal sealed class ItemSources
     /// </summary>
     public (uint Row, string Name, System.Numerics.Vector2 Position)? NearestHousingShard(uint territory, System.Numerics.Vector3 target)
     {
+        var shards = ShardsOf(territory);
+        var flat = new System.Numerics.Vector2(target.X, target.Z);
+        return shards.Count == 0 ? null : shards.MinBy(s => System.Numerics.Vector2.DistanceSquared(s.Position, flat));
+    }
+
+    private List<(uint Row, string Name, System.Numerics.Vector2 Position)> ShardsOf(uint territory)
+    {
         if (!housingShards.TryGetValue(territory, out var shards))
         {
             housingShards[territory] = shards = ReadHousingShards(territory);
         }
 
-        var flat = new System.Numerics.Vector2(target.X, target.Z);
-        return shards.Count == 0 ? null : shards.MinBy(s => System.Numerics.Vector2.DistanceSquared(s.Position, flat));
+        return shards;
     }
 
     private readonly Dictionary<uint, List<(uint Row, string Name, System.Numerics.Vector2 Position)>> housingShards = [];

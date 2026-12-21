@@ -2,6 +2,7 @@
 #if QA_BUILD
 using System.Numerics;
 using Dalamud.Game.ClientState.Objects.Enums;
+using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Shopping;
 using FFXIVClientStructs.FFXIV.Client.Game;
@@ -13,8 +14,8 @@ namespace EstateKeeper.Qa;
 /// Limsa Lominsa Lower Decks on each world, with a market board, gil, bags, travel and walking, all driven by a
 /// <see cref="ShoppingScenario"/>. It never calls the game: it has no game types beyond the records the run's seam
 /// uses, and the QA build doesn't compile GameShopping at all. Merchants stand in Limsa when the scenario lists them
-/// (greeting, menus and shop; general shopping step 2, 2026-12-18). Retainers and housing shards aren't simulated;
-/// the run is told there are none.
+/// (greeting, menus and shop; general shopping step 2, 2026-12-18), or in its housing district, whose aethernet shards
+/// and floors it models (2026-12-22). Retainers aren't simulated; the run is told there are none.
 /// </summary>
 internal sealed class SimulatedShopping : IShoppingGame
 {
@@ -47,6 +48,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     private const float WalkSpeed = 6f; // yalms a second
     private const int MaxActions = 500;
     private const nint MerchantHandleBase = 0x6000;
+    private const nint ShardHandleBase = 0x7000;
 
     private static readonly Vector3 AetherytePosition = new(-84.03f, 20.77f, 0.02f);
     private static readonly Vector3 ArrivalPosition = new(-80f, 20.77f, 3f);
@@ -82,6 +84,9 @@ internal sealed class SimulatedShopping : IShoppingGame
     private (long Until, string World, bool Arrives)? worldChange;
     private (long Start, Vector3 From, Vector3 To, float Range)? walk;
     private (long At, uint ItemId, int Quantity, uint Paid)? slow;
+    private (long Until, SimulatedShard Shard)? hop;
+    private string floor = string.Empty;
+    private bool blocked;
 
     /// <summary>Initializes a new instance of the <see cref="SimulatedShopping"/> class.</summary>
     /// <param name="clock">Milliseconds, as the run counts them.</param>
@@ -233,7 +238,7 @@ internal sealed class SimulatedShopping : IShoppingGame
 
     private uint FreeSlots { get; set; }
 
-    private bool BetweenAreasNow => teleport is { } cast && Now >= cast.CastFrom || worldChange is { } w && w.Until - Now < 2_000;
+    private bool BetweenAreasNow => teleport is { } cast && Now >= cast.CastFrom || hop is not null || worldChange is { } w && w.Until - Now < 2_000;
 
     /// <summary>Starts a scenario afresh: the character, bags, boards and the record of actions.</summary>
     /// <param name="scenario">The scenario, or null to unload.</param>
@@ -250,6 +255,9 @@ internal sealed class SimulatedShopping : IShoppingGame
         teleport = null;
         worldChange = null;
         walk = null;
+        hop = null;
+        blocked = false;
+        floor = string.Empty;
         slow = null;
         purchaseIndex = 0;
         talking = null;
@@ -274,6 +282,13 @@ internal sealed class SimulatedShopping : IShoppingGame
         World = string.IsNullOrWhiteSpace(scenario.StartWorld) ? scenario.HomeWorld : scenario.StartWorld;
         CurrentTerritory = scenario.StartInLimsa ? Limsa : Elsewhere;
         Standing = scenario.StartInLimsa ? ArrivalPosition : ElsewherePosition;
+        if (scenario.District is { } district)
+        {
+            CurrentTerritory = district.Territory;
+            Standing = district.Start.At;
+            floor = district.Start.Floor;
+        }
+
         GilLeft = scenario.Gil;
         foreach (var (currency, held) in scenario.Currencies)
         {
@@ -455,9 +470,27 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public bool HousingShard(uint housingAethernetRow)
     {
-        Act("housing shard", $"{housingAethernetRow} (not simulated)");
-        return false;
+        Update();
+        var shards = Scenario?.District is { } district && CurrentTerritory == district.Territory ? district.Shards : [];
+        if (hop is not null || shards.FirstOrDefault(s => s.Row == housingAethernetRow) is not { } to || !shards.Any(s => Vector3.Distance(s.At, Where()) <= 4.6f))
+        {
+            Act("housing shard", $"{housingAethernetRow}: refused");
+            return false;
+        }
+
+        Act("housing shard", to.Name);
+        walk = null;
+        hop = (Now + 3_000, to);
+        return true;
     }
+
+    /// <summary>Gets the shards of the scenario's housing district, or none for any other territory.</summary>
+    /// <param name="territory">The territory asked about.</param>
+    /// <returns>The shards.</returns>
+    public IReadOnlyList<HousingShardSpot> HousingShards(uint territory) =>
+        Scenario?.District is { } district && district.Territory == territory
+            ? [.. district.Shards.Select(s => new HousingShardSpot(s.Row, s.Name, new Vector2(s.X, s.Z)))]
+            : [];
 
     /// <inheritdoc/>
     public bool AethernetTeleport(uint aetheryteRow)
@@ -497,8 +530,18 @@ internal sealed class SimulatedShopping : IShoppingGame
         }
 
         Act("walk", $"to {target.X:0.0},{target.Y:0.0},{target.Z:0.0} within {range:0.0}");
-        walk = (Now, Standing, target, range);
+        // Another floor: vnavmesh walks to right below or above it, then pushes against the wall.
+        blocked = !SameFloor(target);
+        walk = (Now, Standing, blocked ? new Vector3(target.X, Standing.Y, target.Z) : target, range);
         return true;
+    }
+
+    /// <inheritdoc/>
+    public Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to)
+    {
+        Update();
+        Act("find path", $"to {to.X:0.0},{to.Y:0.0},{to.Z:0.0}");
+        return Task.FromResult<List<Vector3>>(SameFloor(to) ? [from, to, to] : [from, new Vector3(to.X, from.Y, to.Z), to]);
     }
 
     /// <inheritdoc/>
@@ -517,7 +560,24 @@ internal sealed class SimulatedShopping : IShoppingGame
     public IReadOnlyList<WorldObject> TargetableObjects()
     {
         Update();
-        if (Scenario is null || BetweenAreasNow || CurrentTerritory != Limsa)
+        if (Scenario is null || BetweenAreasNow)
+        {
+            return [];
+        }
+
+        if (Scenario.District is { } district && CurrentTerritory == district.Territory)
+        {
+            // Like the game, only what is near enough to see.
+            var me = Where();
+            List<WorldObject> all =
+            [
+                .. district.Shards.Select((s, i) => new WorldObject(ShardHandleBase + i, s.At, s.Row, ObjectKind.Aetheryte, "Aethernet shard")),
+                .. Scenario.Merchants.SelectMany((m, i) => m.AllSpots.Select(p => new WorldObject(MerchantHandleBase + i, p, m.NpcId, ObjectKind.EventNpc, m.Name))),
+            ];
+            return [.. all.Where(o => Vector3.Distance(o.Position, me) <= 100f)];
+        }
+
+        if (CurrentTerritory != Limsa)
         {
             return [];
         }
@@ -526,7 +586,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         [
             new WorldObject(AetheryteHandle, AetherytePosition, LimsaAetheryte, ObjectKind.Aetheryte, "Aetheryte"),
             new WorldObject(BoardHandle, BoardPosition, 0, ObjectKind.EventObj, "Market Board"),
-            .. Scenario.Merchants.Select((m, i) => new WorldObject(MerchantHandleBase + i, MerchantPosition(m), m.NpcId, ObjectKind.EventNpc, m.Name)),
+            .. (Scenario.District is null ? Scenario.Merchants : []).Select((m, i) => new WorldObject(MerchantHandleBase + i, MerchantPosition(m), m.NpcId, ObjectKind.EventNpc, m.Name)),
         ];
     }
 
@@ -536,9 +596,9 @@ internal sealed class SimulatedShopping : IShoppingGame
         Update();
         if (MerchantFor(handle) is { } merchant)
         {
-            var close = Vector3.Distance(Where(), MerchantPosition(merchant)) <= 4f;
+            var close = merchant.AllSpots.Any(p => Vector3.Distance(Where(), p) <= 4f);
             Act("interact", $"{merchant.Name}{(close ? string.Empty : " (too far)")}");
-            if (!close || CurrentTerritory != Limsa || talking is not null || (merchant.OutOfSight && checkLineOfSight))
+            if (!close || CurrentTerritory != (Scenario?.District?.Territory ?? Limsa) || talking is not null || (merchant.OutOfSight && checkLineOfSight))
             {
                 return "0";
             }
@@ -902,6 +962,11 @@ internal sealed class SimulatedShopping : IShoppingGame
         GilLeft -= Math.Min(GilLeft, paid);
     }
 
+    // Only a housing district has floors: the one a place is on is the nearest shard's or merchant's.
+    private bool SameFloor(Vector3 place) =>
+        Scenario?.District is not { } district || CurrentTerritory != district.Territory
+        || district.Shards.Concat<SimulatedPlace>(Scenario.Merchants.SelectMany(m => m.Places)).MinBy(p => Vector3.Distance(p.At, place))?.Floor == floor;
+
     private Vector3 Where()
     {
         if (walk is not { } w)
@@ -945,7 +1010,15 @@ internal sealed class SimulatedShopping : IShoppingGame
             }
         }
 
-        if (walk is { } w && Vector3.Distance(Where(), w.To) <= Math.Max(0.1f, w.Range * 0.5f))
+        if (hop is { } h && now >= h.Until)
+        {
+            hop = null;
+            Standing = h.Shard.At + new Vector3(2f, 0f, 0f);
+            floor = h.Shard.Floor;
+            Act("arrived", h.Shard.Name);
+        }
+
+        if (!blocked && walk is { } w && Vector3.Distance(Where(), w.To) <= Math.Max(0.1f, w.Range * 0.5f))
         {
             Standing = Where();
             walk = null;

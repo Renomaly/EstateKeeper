@@ -38,11 +38,11 @@ internal static class ShoppingSimulation
     /// </summary>
     public static IReadOnlyList<SimulatedMerchant>? Merchants => Game.Scenario?.Merchants;
 
-    /// <summary>Gets a simulated merchant as the planner's merchant: standing in Limsa Lominsa Lower Decks.</summary>
+    /// <summary>Gets a simulated merchant as the planner's merchant: standing in Limsa Lominsa Lower Decks, or the scenario's housing district.</summary>
     /// <param name="merchant">The scenario's merchant.</param>
     /// <returns>The merchant for the planner and the run.</returns>
     public static ItemSources.Vendor VendorOf(SimulatedMerchant merchant) =>
-        new(merchant.Name, "Limsa Lominsa Lower Decks", SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, "simulated", merchant.NpcId, merchant.Y);
+        new(merchant.Name, Game.Scenario?.District is null ? "Limsa Lominsa Lower Decks" : "Housing district", Game.Scenario?.District?.Territory ?? SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, "simulated", merchant.NpcId, merchant.Y);
 
     /// <summary>Gets the scenario names available, sorted.</summary>
     public static IReadOnlyList<string> Available => [.. Loaded.Keys.Order(StringComparer.OrdinalIgnoreCase)];
