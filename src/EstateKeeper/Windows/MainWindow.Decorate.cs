@@ -50,6 +50,8 @@ internal sealed partial class MainWindow
         {
             fileDialog.Draw();
         }
+
+        DrawLayoutUpdateModal();
         var data = plugin.Store.Data;
         var owned = FurnishingInventory.Totals(data.Furnishings);
         if (pendingDecorSection is { } pending)
@@ -985,6 +987,13 @@ internal sealed partial class MainWindow
         }
 
         var data = plugin.Store.Data;
+        if (project.Source == DecorSource.ReMakePlace)
+        {
+            DrawUpdateFromFileItems(project);
+            ImGui.Separator();
+            ImGuiHelpers.ScaledDummy(2f);
+        }
+
         DrawRenameField(project, "Name", ref renameProject);
 
         ImGuiHelpers.ScaledDummy(2f);
@@ -1760,71 +1769,76 @@ internal sealed partial class MainWindow
 
     private static string DyeNote(int dyes) => dyes > 0 ? $", including {dyes} {(dyes == 1 ? "dye" : "dyes")}" : string.Empty;
 
+    /// <summary>
+    /// Reads a Re:MakePlace file into lines matched to items, dyes included: shared by Import and Update from file.
+    /// Throws <see cref="FormatException"/> or an I/O exception when the file can't be read.
+    /// </summary>
+    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount) ReadLayout(string path)
+    {
+        var json = File.ReadAllText(path);
+        var layout = ReMakePlaceLayout.Parse(json).ToList();
+        var colours = new List<string>();
+        var dyeCount = 0;
+        foreach (var dye in ReMakePlaceLayout.Dyes(json))
+        {
+            if (plugin.Furniture.DyeFor(dye.Rgb) is { } dyeId)
+            {
+                layout.Add(new LayoutItem(dyeId, string.Empty, false, dye.Count));
+                dyeCount += dye.Count;
+            }
+            else
+            {
+                colours.Add($"#{dye.Rgb:X6}");
+            }
+        }
+
+        var lines = new List<LayoutLine>();
+        var unknown = new List<string>();
+        foreach (var entry in layout)
+        {
+            var furnishing = entry.ItemId != 0 ? plugin.Furniture.Find(entry.ItemId) : plugin.Furniture.FindByName(entry.Name);
+            if (furnishing is null)
+            {
+                unknown.Add(entry.Name.Length > 0 ? entry.Name : $"item {entry.ItemId}");
+                continue;
+            }
+
+            lines.Add(new LayoutLine(furnishing.ItemId, furnishing.Name, furnishing.Outdoor, entry.Count));
+        }
+
+        var leftOut = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
+        return (lines, leftOut, dyeCount);
+    }
+
+    private static string LeftOutNote(List<string> names) => names.Count == 0
+        ? string.Empty
+        : $" Left out, not recognised: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" and {names.Count - 5} more" : string.Empty)}.";
+
     private void ImportLayout(string path)
     {
         try
         {
-            var json = File.ReadAllText(path);
-            var layout = ReMakePlaceLayout.Parse(json).ToList();
-            var colours = new List<string>();
-            var dyeCount = 0;
-            foreach (var dye in ReMakePlaceLayout.Dyes(json))
-            {
-                if (plugin.Furniture.DyeFor(dye.Rgb) is { } dyeId)
-                {
-                    layout.Add(new LayoutItem(dyeId, string.Empty, false, dye.Count));
-                    dyeCount += dye.Count;
-                }
-                else
-                {
-                    colours.Add($"#{dye.Rgb:X6}");
-                }
-            }
-
+            var (lines, leftOut, dyeCount) = ReadLayout(path);
             var data = plugin.Store.Data;
             var project = new DecorProject
             {
                 Name = Path.GetFileNameWithoutExtension(path),
                 Source = DecorSource.ReMakePlace,
                 FileName = Path.GetFileName(path),
+                FilePath = path,
                 CreatedAt = DateTimeOffset.UtcNow,
             };
+
             // A new project no longer joins the first housing goal by itself: the player links it from the Planner.
-            var unknown = new List<string>();
-            var added = 0;
-            foreach (var entry in layout)
-            {
-                var furnishing = entry.ItemId != 0 ? plugin.Furniture.Find(entry.ItemId) : plugin.Furniture.FindByName(entry.Name);
-                if (furnishing is null)
-                {
-                    unknown.Add(entry.Name.Length > 0 ? entry.Name : $"item {entry.ItemId}");
-                    continue;
-                }
-
-                var existing = data.Wishlist.FirstOrDefault(w => w.ProjectId == project.Id && w.ItemId == furnishing.ItemId);
-                if (existing is not null)
-                {
-                    existing.Quantity += entry.Count;
-                    continue;
-                }
-
-                data.Wishlist.Add(new WishlistItem
-                {
-                    ItemId = furnishing.ItemId,
-                    Name = furnishing.Name,
-                    Outdoor = furnishing.Outdoor,
-                    Quantity = entry.Count,
-                    ProjectId = project.Id,
-                    GoalId = project.GoalId,
-                });
-                added++;
-            }
-
-            if (added == 0)
+            // Adding is an update of an empty project, so both paths fold repeated items the same way.
+            var update = LayoutUpdate.Compare(data.Wishlist, project.Id, lines);
+            if (update.Added.Count == 0)
             {
                 importMessage = "That layout has no furnishings EstateKeeper recognises.";
                 return;
             }
+
+            update.Apply(data.Wishlist, project, data.DecorReservations);
 
             // Imported while standing in one of your homes: the design is for it (approved mock-up, 2026-12-21).
             var linked = HomeStandingIn();
@@ -1834,10 +1848,7 @@ internal sealed partial class MainWindow
             plugin.Configuration.DecorProjectView = 0;
             plugin.Store.Save();
             var linkNote = linked is null ? string.Empty : $" Linked to {HomeKind(linked)} because you're inside it; change it beside the project's name.";
-            var names = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
-            importMessage = names.Count == 0
-                ? $"Imported {added} items{DyeNote(dyeCount)}.{linkNote}"
-                : $"Imported {added} items{DyeNote(dyeCount)}.{linkNote} Left out, not recognised: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" and {names.Count - 5} more" : string.Empty)}.";
+            importMessage = $"Imported {update.Added.Count} items{DyeNote(dyeCount)}.{linkNote}{LeftOutNote(leftOut)}";
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {

@@ -50,6 +50,12 @@ public sealed class DecorProject
     /// <summary>Gets or sets the imported file's name (no folder), when imported.</summary>
     public string? FileName { get; set; }
 
+    /// <summary>
+    /// Gets or sets where the imported file was, on this PC, so "Update from file" can read it again; null for
+    /// projects imported before it was kept. Never leaves the player's PC.
+    /// </summary>
+    public string? FilePath { get; set; }
+
     /// <summary>Gets or sets the housing goal its cost counts towards, or null.</summary>
     public Guid? GoalId { get; set; }
 
