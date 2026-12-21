@@ -489,7 +489,7 @@ internal sealed partial class MainWindow
         var controlsHovered = ImGui.IsItemHovered();
         var buttonY = start.Y + ((height - ImGui.GetFrameHeight()) / 2);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TravelX, buttonY));
-        var busy = LifestreamTravel.IsBusy;
+        var busy = LifestreamTravel.Travelling;
         using (ImRaii.Disabled(!LifestreamTravel.IsAvailable))
         {
             if (ImGuiComponents.IconButtonWithText(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.Plane, (busy ? "Stop" : "Travel") + $"##watch-travel-{plot.Id}"))

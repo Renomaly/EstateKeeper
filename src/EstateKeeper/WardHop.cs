@@ -152,8 +152,16 @@ internal static class WardHop
         }
 
         Plugin.Log.Information($"{Tag} stopped at {step}{(why is null ? string.Empty : $": {why}")}");
+        var talking = step is Step.TalkToSkipper or Step.PickWard;
         step = Step.None;
         game?.StopWalking();
+
+        // Stopped at the skipper: leave no menu or ward list open (PR 72 QA).
+        if (talking)
+        {
+            CloseMenus();
+        }
+
         if (why is not null)
         {
             Plugin.ChatGui.PrintError(why, "EstateKeeper");
@@ -532,7 +540,7 @@ internal static class WardHop
 
     private static void CloseMenus()
     {
-        foreach (var name in new[] { "SelectString", "SelectIconString", "HousingSelectBlock", "Talk" })
+        foreach (var name in new[] { "SelectYesno", "SelectString", "SelectIconString", "HousingSelectBlock", "Talk" })
         {
             game?.Close(name);
         }

@@ -456,7 +456,7 @@ internal sealed partial class MainWindow
 
         if (LifestreamTravel.IsAvailable)
         {
-            var busy = LifestreamTravel.IsBusy;
+            var busy = LifestreamTravel.Travelling;
             ImGui.SameLine();
             if (ImGui.GetCursorPosX() + ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.MapMarkerAlt, "Travel") > ImGui.GetWindowContentRegionMax().X)
             {

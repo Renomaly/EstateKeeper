@@ -184,7 +184,7 @@ internal sealed partial class MainWindow
         }
         else if (LifestreamTravel.IsAvailable)
         {
-            if (LifestreamTravel.IsBusy)
+            if (LifestreamTravel.Travelling)
             {
                 if (ImGui.MenuItem("Stop travelling"))
                 {

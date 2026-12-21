@@ -23,6 +23,12 @@ internal static class LifestreamTravel
     private static bool HopActive => WardHop.Active;
 #endif
 
+    /// <summary>
+    /// Gets a value indicating whether a trip is under way, Lifestream's or EstateKeeper's own ward hop, so Travel
+    /// buttons show Stop (PR 72 QA: the buttons only asked Lifestream and missed the hop).
+    /// </summary>
+    public static bool Travelling => IsBusy || HopActive;
+
     /// <summary>Gets a value indicating whether Lifestream is already travelling somewhere.</summary>
     public static bool IsBusy
     {

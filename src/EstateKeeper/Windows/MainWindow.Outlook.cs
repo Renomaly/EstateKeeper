@@ -621,7 +621,7 @@ internal sealed partial class MainWindow
 
             if (LifestreamTravel.IsAvailable)
             {
-                var busy = LifestreamTravel.IsBusy;
+                var busy = LifestreamTravel.Travelling;
                 Next(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt, busy ? "Stop" : "Travel");
                 if (ImGuiComponents.IconButtonWithText(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt, (busy ? "Stop" : "Travel") + $"##travel-{key}"))
                 {
