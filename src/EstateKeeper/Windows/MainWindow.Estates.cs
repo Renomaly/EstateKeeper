@@ -184,7 +184,7 @@ internal sealed partial class MainWindow
         }
         else if (LifestreamTravel.IsAvailable)
         {
-            if (LifestreamTravel.IsBusy)
+            if (LifestreamTravel.Travelling)
             {
                 if (ImGui.MenuItem("Stop travelling"))
                 {
@@ -195,7 +195,7 @@ internal sealed partial class MainWindow
             {
                 if (LifestreamTravel.GoTo(world, district, ward, plot))
                 {
-                    Plugin.ChatGui.Print($"Travelling to {label}, {world} with Lifestream.", "EstateKeeper");
+                    Plugin.ChatGui.Print($"Travelling to {label}, {world}{LifestreamTravel.How}.", "EstateKeeper");
                 }
             }
         }

@@ -606,7 +606,7 @@ internal sealed class DeadlineNotifier
             {
                 if (LifestreamTravel.GoTo(world, district, ward, plot))
                 {
-                    Plugin.ChatGui.Print($"Travelling to {HousingInfo.Name(district)}, Ward {ward}, Plot {plot}, {world} with Lifestream.", "EstateKeeper");
+                    Plugin.ChatGui.Print($"Travelling to {HousingInfo.Name(district)}, Ward {ward}, Plot {plot}, {world}{LifestreamTravel.How}.", "EstateKeeper");
                 }
             }, Closes: false));
         }
