@@ -81,4 +81,13 @@ public class WardFerryTests
         Assert.True(WardFerry.HopToPlotShard(200f, 30f, false));
         Assert.False(WardFerry.HopToPlotShard(200f, 30f, true));
     }
+
+    [Fact]
+    public void MountsForLongerWalksOnly()
+    {
+        Assert.True(WardFerry.ShouldMount(60f, mounted: false, alreadyTried: false));
+        Assert.False(WardFerry.ShouldMount(20f, mounted: false, alreadyTried: false));
+        Assert.False(WardFerry.ShouldMount(60f, mounted: true, alreadyTried: false));
+        Assert.False(WardFerry.ShouldMount(60f, mounted: false, alreadyTried: true));
+    }
 }

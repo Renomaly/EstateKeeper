@@ -36,6 +36,8 @@ internal static class WardHop
     private static int stuck;
     private static float walkBest;
     private static long walkBestAt;
+    private static bool mountTried;
+    private static long mountAt;
 
     private static string world = string.Empty;
     private static ResidentialDistrict district;
@@ -277,6 +279,17 @@ internal static class WardHop
                     return;
                 }
 
+                if (game.Mounted)
+                {
+                    if (now - lastPoke > 1_500)
+                    {
+                        lastPoke = now;
+                        game.Dismount();
+                    }
+
+                    return;
+                }
+
                 if (now - lastPoke > 1_500 && FindSkipper(me) is { } skipper)
                 {
                     lastPoke = now;
@@ -451,6 +464,21 @@ internal static class WardHop
             walkBestAt = now;
         }
 
+        // A longer walk rides: call a mount once, then give it a moment to arrive before walking off.
+        if (WardFerry.ShouldMount(left, game.Mounted, mountTried) && !game.NavMoving)
+        {
+            mountTried = true;
+            mountAt = now;
+            Plugin.Log.Information($"{Tag} mount for {left:0} yalms to {what}: {game.MountUp()}");
+            return left;
+        }
+
+        if (mountTried && !game.Mounted && now - mountAt < 2_500)
+        {
+            walkBestAt = now;
+            return left;
+        }
+
         if (game.NavMoving)
         {
             if (now - walkBestAt > 8_000)
@@ -519,6 +547,7 @@ internal static class WardHop
         walkBest = float.MaxValue;
         walkBestAt = stepAt;
         lastPoke = 0;
+        mountTried = false;
     }
 
     private static Shopping.WorldObject? FindSkipper(Vector3 me)

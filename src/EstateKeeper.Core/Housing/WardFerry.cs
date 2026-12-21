@@ -14,6 +14,13 @@ public static class WardFerry
     /// <summary>The farthest EstateKeeper walks to reach a shard before it lets Lifestream teleport instead.</summary>
     public const float MaxWalkToShard = 80f;
 
+    /// <summary>Walks longer than this call a mount first (Renomaly, 2026-12-21: mount up when a shard is some way off).</summary>
+    public const float MountFrom = 35f;
+
+    /// <summary>Gets whether to call a mount before walking this far: once per walk, and not when already riding.</summary>
+    public static bool ShouldMount(float distance, bool mounted, bool alreadyTried) =>
+        !mounted && !alreadyTried && distance > MountFrom;
+
     /// <summary>Gets whether a district has a ferry skipper who changes ward (the Lavender Beds and Shirogane docks).</summary>
     public static bool HasSkipper(ResidentialDistrict district) =>
         district is ResidentialDistrict.LavenderBeds or ResidentialDistrict.Shirogane;

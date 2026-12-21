@@ -479,6 +479,26 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
         return true;
     }
 
+    /// <summary>Gets a value indicating whether the player is on a mount.</summary>
+    public bool Mounted => Plugin.Condition[ConditionFlag.Mounted];
+
+    /// <summary>
+    /// Calls a mount with Mount Roulette (general action 9), for plot travel's longer walks. Returns false when the game
+    /// says it can't be used here and now.
+    /// </summary>
+    public bool MountUp()
+    {
+        var actions = ActionManager.Instance();
+        return actions != null && actions->GetActionStatus(ActionType.GeneralAction, 9) == 0 && actions->UseAction(ActionType.GeneralAction, 9);
+    }
+
+    /// <summary>Gets off the mount (general action 23, Dismount).</summary>
+    public bool Dismount()
+    {
+        var actions = ActionManager.Instance();
+        return actions != null && actions->UseAction(ActionType.GeneralAction, 23);
+    }
+
     /// <summary>Gets the game's own text for an Addon sheet row (menu wording in the player's language).</summary>
     public static string AddonText(uint row) =>
         Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.Addon>().GetRowOrDefault(row)?.Text.ToString().Trim() ?? string.Empty;
