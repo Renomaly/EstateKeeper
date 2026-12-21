@@ -384,8 +384,8 @@ internal static class WardHop
             case Step.HopToPlotShard:
                 if (!Hop(me, () => Go(Step.WalkToPlot)))
                 {
-                    // No hop: walk the whole way instead.
-                    Go(Step.WalkToPlot);
+                    // No hop: walk the whole way instead, if it's a walk at all.
+                    WalkOrHandBack(me, "Lifestream refused the shard");
                 }
 
                 return;
@@ -505,11 +505,11 @@ internal static class WardHop
 
         if (game.NavMoving)
         {
-            if (now - walkBestAt > 8_000)
+            if (now - walkBestAt > 6_000)
             {
                 game.StopWalking();
                 walkBestAt = now;
-                if (++stuck >= 3)
+                if (++stuck >= 2)
                 {
                     GiveUpWalking(me, what);
                     return null;
@@ -520,11 +520,11 @@ internal static class WardHop
         }
 
         // vnavmesh can end its path at once and be asked again every half second without the player moving (PR 72 QA:
-        // a fence corner beside a shard). No progress for 6 seconds counts as stuck too.
-        if (walkStarted && now - walkBestAt > 6_000)
+        // a fence corner beside a shard). No progress for 4 seconds counts as stuck too; twice gives up.
+        if (walkStarted && now - walkBestAt > 4_000)
         {
             walkBestAt = now;
-            if (++stuck >= 3)
+            if (++stuck >= 2)
             {
                 GiveUpWalking(me, what);
                 return null;
@@ -555,12 +555,27 @@ internal static class WardHop
                 HandBack($"stuck on the way to {what}");
                 return;
             case Step.WalkToPlotShard:
-                Go(Step.WalkToPlot);
+                WalkOrHandBack(me, "stuck on the way to the shard");
                 return;
             default:
                 Stop($"EstateKeeper got stuck on the way to {what}. Walk there yourself, then press Travel again.");
                 return;
         }
+    }
+
+    /// <summary>
+    /// The shard to the plot can't be used: walk the rest, unless the plot is too far to walk, as in the other division
+    /// of the ward (PR 72 recheck: "mount for 1083 yalms to plot 48"); then Lifestream takes the trip.
+    /// </summary>
+    private static void WalkOrHandBack(Vector3 me, string why)
+    {
+        if (entrance is { } door && Vector2.Distance(new Vector2(me.X, me.Z), new Vector2(door.X, door.Z)) <= WardFerry.MaxWalkToPlot)
+        {
+            Go(Step.WalkToPlot);
+            return;
+        }
+
+        HandBack(why);
     }
 
     private static bool TimedOut(long limit)

@@ -14,6 +14,12 @@ public static class WardFerry
     /// <summary>The farthest EstateKeeper walks to reach a shard before it lets Lifestream teleport instead.</summary>
     public const float MaxWalkToShard = 80f;
 
+    /// <summary>
+    /// The farthest walk to a plot when its shard can't be used. The subdivision is a separate part of the map, about
+    /// 1,000 yalms away, so a plot there is never walked to (PR 72 recheck).
+    /// </summary>
+    public const float MaxWalkToPlot = 300f;
+
     /// <summary>Walks longer than this call a mount first (Renomaly, 2026-12-21: mount up when a shard is some way off).</summary>
     public const float MountFrom = 35f;
 
