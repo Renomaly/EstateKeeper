@@ -56,7 +56,7 @@ internal sealed partial class MainWindow
     {
         try
         {
-            var (lines, leftOut, _) = ReadLayout(path);
+            var (lines, leftOut, _) = ReadLayout(path, project.IncludeFixtures);
             layoutUpdate = (project.Id, path, LayoutUpdate.Compare(plugin.Store.Data.Wishlist, project.Id, lines), leftOut);
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)

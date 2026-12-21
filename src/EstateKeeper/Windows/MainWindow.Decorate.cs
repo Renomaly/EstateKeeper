@@ -353,6 +353,18 @@ internal sealed partial class MainWindow
                     Widgets.Tooltip("Pick a layout saved from Re:MakePlace (a .json file). It becomes a project listing every furnishing it uses, so you can see what you still need.");
                 }
 
+                // Fixtures too, when asked (approved mock-up, 2026-12-21). Remembered between imports.
+                var fixtures = plugin.Configuration.DecorImportFixtures;
+                if (ImGui.Checkbox("Include fixtures", ref fixtures))
+                {
+                    plugin.Configuration.DecorImportFixtures = fixtures;
+                    plugin.SaveConfiguration();
+                }
+
+                ImGui.PushTextWrapPos();
+                ImGui.TextColored(Theme.Faint, "Walls, floors, lights, roof, doors, windows and fences from the layout");
+                ImGui.PopTextWrapPos();
+
                 if (importMessage is { } message)
                 {
                     ImGui.PushTextWrapPos();
@@ -602,6 +614,7 @@ internal sealed partial class MainWindow
         // How old the prices behind the estimate are: the oldest among the pieces still to buy.
         var pricesFrom = items.Where(i => plugin.Plans.LineAlone(i).Availability.Missing > 0).Select(i => i.PriceFetchedAt).OfType<DateTimeOffset>().DefaultIfEmpty().Min();
         DrawChecklistSummary(breakdown, items.Sum(plugin.WishCost), pricesFrom == default ? null : pricesFrom);
+        DrawPlacementWarning(project, items);
         DrawChecklist(project, items, owned, breakdown);
 
         // The project's crafting, folded at the bottom (it was the Crafting view and the Materials tab).
@@ -1773,10 +1786,10 @@ internal sealed partial class MainWindow
     /// Reads a Re:MakePlace file into lines matched to items, dyes included: shared by Import and Update from file.
     /// Throws <see cref="FormatException"/> or an I/O exception when the file can't be read.
     /// </summary>
-    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount) ReadLayout(string path)
+    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount) ReadLayout(string path, bool includeFixtures)
     {
         var json = File.ReadAllText(path);
-        var layout = ReMakePlaceLayout.Parse(json).ToList();
+        var layout = ReMakePlaceLayout.Parse(json, includeFixtures).ToList();
         var colours = new List<string>();
         var dyeCount = 0;
         foreach (var dye in ReMakePlaceLayout.Dyes(json))
@@ -1799,7 +1812,12 @@ internal sealed partial class MainWindow
             var furnishing = entry.ItemId != 0 ? plugin.Furniture.Find(entry.ItemId) : plugin.Furniture.FindByName(entry.Name);
             if (furnishing is null)
             {
-                unknown.Add(entry.Name.Length > 0 ? entry.Name : $"item {entry.ItemId}");
+                // Default fixtures (such as a chamber door) aren't items: they're skipped quietly.
+                if (!entry.Fixture)
+                {
+                    unknown.Add(entry.Name.Length > 0 ? entry.Name : $"item {entry.ItemId}");
+                }
+
                 continue;
             }
 
@@ -1818,7 +1836,8 @@ internal sealed partial class MainWindow
     {
         try
         {
-            var (lines, leftOut, dyeCount) = ReadLayout(path);
+            var withFixtures = plugin.Configuration.DecorImportFixtures;
+            var (lines, leftOut, dyeCount) = ReadLayout(path, withFixtures);
             var data = plugin.Store.Data;
             var project = new DecorProject
             {
@@ -1826,6 +1845,7 @@ internal sealed partial class MainWindow
                 Source = DecorSource.ReMakePlace,
                 FileName = Path.GetFileName(path),
                 FilePath = path,
+                IncludeFixtures = withFixtures,
                 CreatedAt = DateTimeOffset.UtcNow,
             };
 

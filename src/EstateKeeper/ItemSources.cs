@@ -148,6 +148,32 @@ internal sealed class ItemSources
                 }
             }
         }
+
+        // Grand Company seals and company credits buy furnishings too (Mog Station items sold in game, 2026-12-21).
+        // They only name the cost: these trades are done by hand, so no vendor is added.
+        foreach (var shop in Plugin.DataManager.GetSubrowExcelSheet<GCScripShopItem>())
+        {
+            foreach (var entry in shop)
+            {
+                var id = entry.Item.RowId;
+                if (furnishings.Contains(id) && !specialShops.ContainsKey(id) && entry.CostGCSeals > 0)
+                {
+                    specialShops[id] = $"{entry.CostGCSeals:N0} company seals";
+                }
+            }
+        }
+
+        foreach (var shop in Plugin.DataManager.GetExcelSheet<FccShop>())
+        {
+            foreach (var entry in shop.ItemData)
+            {
+                var id = entry.Item.RowId;
+                if (furnishings.Contains(id) && !specialShops.ContainsKey(id) && entry.Cost > 0)
+                {
+                    specialShops[id] = $"{entry.Cost:N0} company credits";
+                }
+            }
+        }
     }
 
     /// <summary>

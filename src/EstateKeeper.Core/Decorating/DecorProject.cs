@@ -56,6 +56,10 @@ public sealed class DecorProject
     /// </summary>
     public string? FilePath { get; set; }
 
+    /// <summary>Gets or sets whether the layout's fixtures (walls, floors, lights, roof, windows, doors…) were imported, so an update reads the file the same way.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IncludeFixtures { get; set; }
+
     /// <summary>Gets or sets the housing goal its cost counts towards, or null.</summary>
     public Guid? GoalId { get; set; }
 

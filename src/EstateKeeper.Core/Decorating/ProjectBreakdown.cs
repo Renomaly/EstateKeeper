@@ -74,8 +74,14 @@ public sealed record ProjectBreakdown
     /// <summary>Gets the gil the market and merchant lines cost, tax included.</summary>
     public long Cost { get; init; }
 
-    /// <summary>Gets the item types whose missing pieces have no gil price (unpriced or no source).</summary>
+    /// <summary>Gets the item types whose missing pieces have no gil price yet (sold, but unpriced).</summary>
     public int Unpriced { get; init; }
+
+    /// <summary>
+    /// Gets the item types with pieces missing that nothing sells or makes: not on the market board, at a merchant,
+    /// for special currency or by crafting. Usually Mog Station, event or reward items (approved mock-up, 2026-12-21).
+    /// </summary>
+    public int NotSold { get; init; }
 
     /// <summary>Gets the item types by ownership.</summary>
     public IReadOnlyDictionary<ChecklistStatus, int> Statuses { get; init; } = new Dictionary<ChecklistStatus, int>();
@@ -112,7 +118,7 @@ public sealed record ProjectBreakdown
         ArgumentNullException.ThrowIfNull(lines);
         var b = new ProjectBreakdown();
         var statuses = Enum.GetValues<ChecklistStatus>().ToDictionary(s => s, _ => 0);
-        int required = 0, owned = 0, placedHere = 0, inFlight = 0, missing = 0, items = 0, unpriced = 0, buyableItems = 0;
+        int required = 0, owned = 0, placedHere = 0, inFlight = 0, missing = 0, items = 0, unpriced = 0, notSold = 0, buyableItems = 0;
         long cost = 0;
         BreakdownPart retrieve = default, market = default, merchant = default, craft = default, special = default, manual = default, leftOut = default, unresolved = default;
         foreach (var (line, left) in lines)
@@ -164,7 +170,11 @@ public sealed record ProjectBreakdown
                 }
             }
 
-            if (line.HasUnpriced)
+            if (line.Unresolved is { Reason: UnresolvedReason.NoSource })
+            {
+                notSold++;
+            }
+            else if (line.HasUnpriced && line.Unresolved is not { Reason: UnresolvedReason.SourceOff })
             {
                 unpriced++;
             }
@@ -187,6 +197,7 @@ public sealed record ProjectBreakdown
             Unresolved = unresolved,
             Cost = cost,
             Unpriced = unpriced,
+            NotSold = notSold,
             Statuses = statuses,
             Items = items,
             BuyableItems = buyableItems,

@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Windows;
 
@@ -237,5 +238,69 @@ internal sealed partial class MainWindow
             centre + new Vector2(0, size * 0.6f),
             colour);
         return clicked;
+    }
+
+    /// <summary>
+    /// A house's size from the game's plot data (HousingLandSet: one row per district, in the same order as
+    /// <see cref="ResidentialDistrict"/>; the subdivision mirrors the main ward when the row lists only 30 plots).
+    /// </summary>
+    private static PlotSize? HouseSize(Estate estate)
+    {
+        if (estate.Kind is not (EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse) || estate.Plot < 1)
+        {
+            return null;
+        }
+
+        if (Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.HousingLandSet>().GetRowOrDefault((uint)estate.District) is not { } row)
+        {
+            return null;
+        }
+
+        var plots = row.LandSet;
+        if (plots.Count == 0)
+        {
+            return null;
+        }
+
+        var index = (estate.Plot - 1) % plots.Count;
+        return plots[index].PlotSize switch
+        {
+            0 => PlotSize.Small,
+            1 => PlotSize.Medium,
+            2 => PlotSize.Large,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// "This design places 412 indoor furnishings, but an apartment holds 100." under the summary, only when the
+    /// project's home can't hold it (approved mock-up estatekeeper/remakeplace-followups, 2026-12-21).
+    /// </summary>
+    private void DrawPlacementWarning(DecorProject? project, List<WishlistItem> items)
+    {
+        if (project is null || HomeOf(project) is not { } home)
+        {
+            return;
+        }
+
+        var counted = items.Where(i => plugin.Furniture.TakesSlot(i.ItemId)).ToList();
+        var indoor = counted.Where(i => !i.Outdoor).Sum(i => i.Quantity);
+        var outdoor = counted.Where(i => i.Outdoor).Sum(i => i.Quantity);
+        var warnings = PlacementLimits.Warnings(home.Kind, HouseSize(home), indoor, outdoor);
+        if (warnings.Count == 0)
+        {
+            return;
+        }
+
+        var text = $"{string.Join(" ", warnings)} You'll only be able to place part of it here.";
+        var inner = ImGui.GetContentRegionAvail().X - (Widgets.CardPadding.X * 2);
+        var height = ImGui.CalcTextSize(text, false, inner).Y;
+        ImGuiHelpers.ScaledDummy(2f);
+        Widgets.Card("##placement-warning", Widgets.CardHeightFor(height), () =>
+        {
+            ImGui.PushTextWrapPos();
+            ImGui.TextColored(Theme.Caution, text);
+            ImGui.PopTextWrapPos();
+        }, background: Theme.Caution with { W = 0.10f }, scroll: false);
     }
 }
