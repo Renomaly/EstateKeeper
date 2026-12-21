@@ -184,7 +184,7 @@ internal sealed partial class MainWindow
             ? ImGui.GetFrameHeight()
             : ImGui.CalcTextSize(text, false, inner).Y + style.ItemSpacing.Y + ImGui.GetFrameHeight();
         var popupId = $"##home-hint-{project.Id}";
-        Widgets.Card("##home-hint", Widgets.CardHeightFor(height) - (8 * scale), () =>
+        Widgets.Card("##home-hint", Widgets.CardHeightFor(height), () =>
         {
             if (oneLine)
             {
