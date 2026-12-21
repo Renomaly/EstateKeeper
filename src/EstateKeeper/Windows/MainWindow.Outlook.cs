@@ -631,7 +631,7 @@ internal sealed partial class MainWindow
                     }
                     else if (LifestreamTravel.GoTo(live.World, live.District, live.Ward, live.Plot))
                     {
-                        Plugin.ChatGui.Print($"Travelling to {live.Label}, {live.World} with Lifestream.", "EstateKeeper");
+                        Plugin.ChatGui.Print($"Travelling to {live.Label}, {live.World}{LifestreamTravel.How}.", "EstateKeeper");
                     }
                 }
             }

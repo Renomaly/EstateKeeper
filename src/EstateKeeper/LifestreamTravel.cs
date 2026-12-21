@@ -29,6 +29,12 @@ internal static class LifestreamTravel
     /// </summary>
     public static bool Travelling => IsBusy || HopActive;
 
+    /// <summary>
+    /// Gets the end of the "Travelling to …" chat line: " with Lifestream", or nothing when EstateKeeper's own ward hop
+    /// took the trip (PR 72 QA: skipper trips said "with Lifestream").
+    /// </summary>
+    public static string How => HopActive ? string.Empty : " with Lifestream";
+
     /// <summary>Gets a value indicating whether Lifestream is already travelling somewhere.</summary>
     public static bool IsBusy
     {

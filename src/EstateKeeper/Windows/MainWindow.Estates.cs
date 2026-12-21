@@ -195,7 +195,7 @@ internal sealed partial class MainWindow
             {
                 if (LifestreamTravel.GoTo(world, district, ward, plot))
                 {
-                    Plugin.ChatGui.Print($"Travelling to {label}, {world} with Lifestream.", "EstateKeeper");
+                    Plugin.ChatGui.Print($"Travelling to {label}, {world}{LifestreamTravel.How}.", "EstateKeeper");
                 }
             }
         }

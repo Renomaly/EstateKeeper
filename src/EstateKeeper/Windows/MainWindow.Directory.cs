@@ -268,7 +268,7 @@ internal sealed partial class MainWindow
             }
             else if (clicked && LifestreamTravel.GoTo(house.World, house.District, house.Ward, house.Plot))
             {
-                Plugin.ChatGui.Print($"Travelling to {house.Name} with Lifestream.", "EstateKeeper");
+                Plugin.ChatGui.Print($"Travelling to {house.Name}{LifestreamTravel.How}.", "EstateKeeper");
             }
         }
 
