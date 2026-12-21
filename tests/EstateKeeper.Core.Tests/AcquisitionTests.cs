@@ -254,6 +254,16 @@ public class AcquisitionTests
     }
 
     [Fact]
+    public void AnItemSoldForSealsIsNotNotSoldWhenTheMarketIsForced()
+    {
+        // Some Mog Station items are sold in game (Renomaly, 2026-12-21): a source turned off isn't "not sold".
+        var options = Options();
+        options.Overrides[Bed] = new ItemOverride { ItemId = Bed, ForceSource = SourceKind.Market };
+        var line = Acquisition.PlanItem(Bed, "Bed", Need(1), new ItemSourceInfo(null, string.Empty, false, null, "2,000 company seals"), new PriceBook(), options, Now);
+        Assert.NotEqual(UnresolvedReason.NoSource, line.Unresolved!.Reason);
+    }
+
+    [Fact]
     public void AnOlderSaveFileLoadsWithTheNewFieldsEmpty()
     {
         var directory = Path.Combine(Path.GetTempPath(), "ek-acq-" + Guid.NewGuid().ToString("N"));

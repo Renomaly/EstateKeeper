@@ -290,7 +290,10 @@ public static class Acquisition
 
         var reason = market switch
         {
-            null when !source.Marketable && source.MerchantPrice is null => UnresolvedReason.NoSource,
+            // Only when nothing in game sells it at all: a source that is turned off still means the item is sold
+            // (Renomaly, 2026-12-21: some Mog Station items are sold in game too).
+            null when !source.Marketable && source.MerchantPrice is null && source.SpecialCurrency is null && source.Craft is null
+                => UnresolvedReason.NoSource,
             { OnlyLargerStacks: true } => UnresolvedReason.OnlyLargerStacks,
             { Cost: not null } => UnresolvedReason.NotEnoughListings,
             _ => UnresolvedReason.Unpriced,
