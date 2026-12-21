@@ -21,9 +21,20 @@ internal sealed partial class MainWindow
     private long planLimit;
     private Guid? editingRelocation;
 
-    private void DrawRelocations(Budget goal)
+    private void DrawRelocations(Budget goal, GoalPathPlan path)
     {
         CardTitle("Relocation", "If this goal replaces a house you own (a move or an upgrade): what it costs after the refund, and which furnishings wouldn't come along. The refund share and item limits are from the housing guide; check them in game before you move.");
+
+        // A later path step already moves the earlier step's house: offering "Moving from" that same house again
+        // counted the move twice (deferred from PR 66).
+        var number = path.NumberOf(goal);
+        if (goal.ReplacesEstateId is null && number > 1 && path.StepOf(goal) is { Kind: PathStepKind.Relocation } step)
+        {
+            var previous = path.Steps[number - 2].Goal;
+            Widgets.WrappedText(Theme.Muted, $"This step moves the house from {previous.Name}. Its relocation credit"
+                + (step.Credit > 0 ? $" ({Gil.Short(step.Credit)})" : string.Empty) + " is counted on the goal path, and no new permit is needed.");
+            return;
+        }
 
         var plans = plugin.Store.Data.Relocations;
         var houses = plugin.Store.Estates.All.Where(e => e.Kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse).ToList();
