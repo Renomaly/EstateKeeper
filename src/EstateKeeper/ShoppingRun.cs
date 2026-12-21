@@ -2907,7 +2907,7 @@ internal sealed partial class ShoppingRun
 
     // What the board really listed goes to the price book, so the next plan doesn't send a run back to a world whose
     // cheap listings were gone or too dear (Renomaly, 2026-12-21: a redone run went back to the worlds already tried).
-    private void NoteBoard(uint itemId, string world, IReadOnlyList<MarketListing> listings)
+    private void NoteBoard(uint itemId, string world, IReadOnlyList<Shopping.MarketListing> listings)
     {
         var at = DateTimeOffset.UtcNow;
         host.NoteBoard(itemId, world, [.. listings
