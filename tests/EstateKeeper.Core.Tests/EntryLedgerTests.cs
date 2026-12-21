@@ -99,7 +99,7 @@ public class EntryLedgerTests
         var b = ledger.Add(Entry(character: 2, deposit: 16_000_000), InEntry);
         var c = ledger.Add(Entry(character: 3, deposit: 40_000_000), InEntry);
 
-        Assert.Equal(59_000_000, ledger.GilHeld);
+        Assert.Equal(59_000_000, ledger.GilHeldAt(InEntry));
 
         ledger.SetOutcome(a.Id, EntryOutcome.Lost);
         ledger.SetOutcome(a.Id, EntryOutcome.Refunded);
@@ -107,8 +107,20 @@ public class EntryLedgerTests
         ledger.SetOutcome(b.Id, EntryOutcome.Claimed);
         ledger.SetOutcome(c.Id, EntryOutcome.Lost);
 
-        Assert.Equal(40_000_000, ledger.GilHeld);
+        Assert.Equal(40_000_000, ledger.GilHeldAt(InResults));
         Assert.Equal(0, ledger.ActiveCount);
+    }
+
+    [Fact]
+    public void An_expired_refund_is_no_longer_held()
+    {
+        var ledger = NewLedger(out _);
+        var lost = ledger.Add(Entry(character: 1, deposit: 3_750_000), InEntry);
+        ledger.SetOutcome(lost.Id, EntryOutcome.Lost);
+
+        Assert.Equal(3_750_000, ledger.GilHeldAt(CycleEnd + EntryLedger.RefundWindow - TimeSpan.FromMinutes(1)));
+        Assert.Equal(0, ledger.GilHeldAt(CycleEnd + EntryLedger.RefundWindow));
+        Assert.Empty(ledger.Holding(CycleEnd + EntryLedger.RefundWindow));
     }
 
     [Fact]

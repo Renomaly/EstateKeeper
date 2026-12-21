@@ -325,9 +325,10 @@ internal sealed partial class MainWindow : Window
             chips.Add(($"{ledger.ActiveCount} {(ledger.ActiveCount == 1 ? "entry" : "entries")}", Theme.Muted, 1));
         }
 
-        if (ledger.GilHeld > 0)
+        var held = ledger.GilHeldAt(now);
+        if (held > 0)
         {
-            chips.Add(($"{Gil.Short(ledger.GilHeld)} gil deposited", Theme.Muted, 0));
+            chips.Add(($"{Gil.Short(held)} gil deposited", Theme.Muted, 0));
         }
 
         var situation = Situation(now);
