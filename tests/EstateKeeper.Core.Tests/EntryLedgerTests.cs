@@ -208,4 +208,100 @@ public class EntryLedgerTests
     {
         Assert.Equal("3,000,000 gil", Gil.Full(3_000_000));
     }
+
+    [Fact]
+    public void AwaitingResult_finds_the_entry_for_that_plot()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(), InEntry);
+
+        Assert.Same(entry, ledger.AwaitingResult(1, ResidentialDistrict.Mist, 12, 19, InResults));
+        Assert.Null(ledger.AwaitingResult(1, ResidentialDistrict.Mist, 12, 20, InResults));
+        Assert.Null(ledger.AwaitingResult(2, ResidentialDistrict.Mist, 12, 19, InResults));
+    }
+
+    [Fact]
+    public void AwaitingResult_skips_entries_that_already_have_a_result()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(), InEntry);
+        ledger.SetOutcome(entry.Id, EntryOutcome.Won);
+
+        Assert.Null(ledger.AwaitingResult(1, ResidentialDistrict.Mist, 12, 19, InResults));
+    }
+
+    [Fact]
+    public void AwaitingResult_ignores_entries_from_long_ago()
+    {
+        var ledger = NewLedger(out _);
+        ledger.Add(Entry(), InEntry);
+
+        Assert.Null(ledger.AwaitingResult(1, ResidentialDistrict.Mist, 12, 19, InEntry.AddDays(30)));
+    }
+
+    [Fact]
+    public void AddWon_records_a_won_entry_in_the_cycle_being_drawn()
+    {
+        var ledger = NewLedger(out var store);
+
+        var entry = ledger.AddWon(Entry(), InResults);
+
+        Assert.Same(entry, Assert.Single(store));
+        Assert.Equal(EntryOutcome.Won, entry.Outcome);
+        Assert.Equal(new DateTimeOffset(2026, 12, 7, 14, 59, 0, TimeSpan.Zero), entry.CycleStart);
+        Assert.Equal(CycleEnd, ledger.CycleOf(entry).EndsAt);
+        Assert.Contains(ledger.ActionItems(InResults), i => i.Kind == ActionKind.ClaimPlot && i.Entry == entry && i.DueAt == CycleEnd);
+    }
+
+    [Fact]
+    public void AddWon_only_during_results() =>
+        Assert.Throws<InvalidOperationException>(() => NewLedger(out _).AddWon(Entry(), InEntry));
+
+    [Fact]
+    public void AddWon_never_adds_a_second_entry_for_the_cycle()
+    {
+        var ledger = NewLedger(out var store);
+        ledger.Add(Entry(), InEntry);
+
+        Assert.Throws<InvalidOperationException>(() => ledger.AddWon(Entry(), InResults));
+        Assert.Single(store);
+    }
+
+    [Fact]
+    public void AddWon_needs_a_deposit() =>
+        Assert.Throws<InvalidOperationException>(() => NewLedger(out _).AddWon(Entry(deposit: 0), InResults));
+
+    [Fact]
+    public void MarkClaimed_claims_a_won_entry()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.AddWon(Entry(), InResults);
+
+        Assert.Same(entry, ledger.MarkClaimed(1, ResidentialDistrict.Mist, 12, 19, InResults));
+        Assert.Equal(EntryOutcome.Claimed, entry.Outcome);
+        Assert.DoesNotContain(ledger.ActionItems(InResults), i => i.Kind == ActionKind.ClaimPlot);
+    }
+
+    [Fact]
+    public void MarkClaimed_also_claims_an_entry_whose_win_was_missed()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(), InEntry);
+
+        ledger.MarkClaimed(1, ResidentialDistrict.Mist, 12, 19, InResults);
+
+        Assert.Equal(EntryOutcome.Claimed, entry.Outcome);
+    }
+
+    [Fact]
+    public void MarkClaimed_leaves_other_plots_and_losses_alone()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(), InEntry);
+        ledger.SetOutcome(entry.Id, EntryOutcome.Lost);
+
+        Assert.Null(ledger.MarkClaimed(1, ResidentialDistrict.Mist, 12, 19, InResults));
+        Assert.Null(ledger.MarkClaimed(1, ResidentialDistrict.Mist, 12, 20, InResults));
+        Assert.Equal(EntryOutcome.Lost, entry.Outcome);
+    }
 }

@@ -460,6 +460,12 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             return;
         }
 
+        if ((int)message.LogKind == 57 && PlacardReader.ParseDeedPurchased(message.Message.TextValue) is { } bought)
+        {
+            RecordClaimed(bought.District, bought.Ward, bought.Plot);
+            return;
+        }
+
         if ((int)message.LogKind != 57 || PlacardReader.ParseEntrySubmitted(message.Message.TextValue) is not { } entered)
         {
             return;
@@ -564,10 +570,6 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     /// <summary>The entry just marked refunded, waiting for the "You obtain N gil." line with the real amount.</summary>
     private (Guid Entry, DateTimeOffset At)? lastRefund;
 
-    /// <summary>
-    /// Marks results by itself (Renomaly's capture, 2026-12-12): after the draw, opening the plot's placard shows "The
-    /// winning number is...1. May you have better luck in the future!" for an entry that lost.
-    /// </summary>
     /// <summary>Who the last lottery deposit prompt was for, and when: the entry is recorded for that buyer.</summary>
     private (BuyerType Buyer, DateTimeOffset At)? depositBuyer;
 
@@ -602,6 +604,12 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
     }
 
+    /// <summary>
+    /// Marks results by itself: after the draw, opening the plot's placard shows "The winning number is...1. May you have
+    /// better luck in the future!" for an entry that lost (Renomaly's capture, 2026-12-12) and "The winning number is...4!
+    /// Congratulations! You are the winner of this lottery. … ※Plot available until 1:59 a.m. 26/12/2026." for a win
+    /// (2026-12-21). Only reads the prompt; it never answers it.
+    /// </summary>
     private void OnYesNo(AddonEvent type, AddonArgs args)
     {
         try
@@ -618,9 +626,16 @@ internal sealed unsafe class PlacardWatcher : IDisposable
                 return;
             }
 
-            if (PlacardReader.ParseResult(value.String.ToString()) is { } result)
+            var text = value.String.ToString();
+            if (PlacardReader.ParsePurchaseBuyer(text) is { } buyer)
             {
-                RecordResult(result.WinningNumber, result.Won);
+                purchaseBuyer = (buyer, DateTimeOffset.UtcNow);
+                return;
+            }
+
+            if (PlacardReader.ParseResult(text) is { } result)
+            {
+                RecordResult(result.WinningNumber, result.Won, PlacardReader.ParseClaimDeadline(text));
             }
         }
         catch (InvalidOperationException ex)
@@ -629,7 +644,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
     }
 
-    private void RecordResult(int winning, bool? won)
+    private void RecordResult(int winning, bool? won, string? claimBy)
     {
         var now = DateTimeOffset.UtcNow;
         var characterId = Plugin.PlayerState.ContentId;
@@ -639,14 +654,16 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
 
         var ledger = plugin.Store.Entries;
-        var entry = ledger.All
-            .Where(e => e.CharacterId == characterId && e.Outcome == Core.Entries.EntryOutcome.Entered
-                && e.District == last.Info.District && e.Ward == last.Info.Ward && e.Plot == last.Info.Plot
-                && now - e.CycleStart < TimeSpan.FromDays(10))
-            .OrderByDescending(e => e.CycleStart)
-            .FirstOrDefault();
+        var entry = ledger.AwaitingResult(characterId, last.Info.District, last.Info.Ward, last.Info.Plot, now);
         if (entry is null)
         {
+            // A win for an entry EstateKeeper never saw (placed before it was installed, or on another PC): the game
+            // only says "you are the winner" to the character who entered, so record the win from the placard.
+            if (won == true)
+            {
+                RecordUnseenWin(last, winning, claimBy, now);
+            }
+
             return;
         }
 
@@ -669,8 +686,90 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             "Lottery",
             isWin ? "You won the lottery!" : "Not this time",
             isWin
-                ? $"Ward {entry.Ward} · Plot {entry.Plot} is yours. Claim it at the placard before the results period ends."
+                ? ClaimText(entry, claimBy)
                 : $"Ward {entry.Ward} · Plot {entry.Plot}: the winning number was {winning}.{yours} Your deposit can be collected at the placard.",
+            target)
+        {
+            Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+        });
+    }
+
+    /// <summary>Who the last "Confirm the purchase of this … plot?" prompt was for, and when.</summary>
+    private (BuyerType Buyer, DateTimeOffset At)? purchaseBuyer;
+
+    /// <summary>
+    /// Marks the win claimed when the game confirms the purchase (Renomaly's capture, 2026-12-21): "You purchase the deed
+    /// to plot 48, ward 20, the Goblet." The claim reminders stop, and the deposit counts as paid for the plot.
+    /// </summary>
+    private void RecordClaimed(ResidentialDistrict district, int ward, int plotNumber)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var entry = plugin.Store.Entries.MarkClaimed(Plugin.PlayerState.ContentId, district, ward, plotNumber, now);
+        if (entry is null)
+        {
+            Plugin.Log.Information("Plot purchase confirmed, but no won entry for it was recorded.");
+            return;
+        }
+
+        if (purchaseBuyer is { } chosen && now - chosen.At < TimeSpan.FromMinutes(2))
+        {
+            entry.Buyer = chosen.Buyer;
+        }
+
+        purchaseBuyer = null;
+        plugin.Store.Save();
+        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
+        plugin.Toasts.Add(new Windows.AlertToast(
+            Windows.AlertTone.Opportunity,
+            FontAwesomeIcon.Home,
+            "Lottery",
+            "Plot claimed",
+            $"Ward {ward} · Plot {plotNumber} is yours. EstateKeeper marked the win claimed, so there are no more claim reminders.",
+            target)
+        {
+            Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+        });
+    }
+
+    private static string ClaimText(Core.Entries.LotteryEntry entry, string? claimBy) => claimBy is { Length: > 0 }
+        ? $"Ward {entry.Ward} · Plot {entry.Plot} is yours. Claim it at the placard by {claimBy}, or half the deposit is lost."
+        : $"Ward {entry.Ward} · Plot {entry.Plot} is yours. Claim it at the placard before the results period ends.";
+
+    private void RecordUnseenWin(SeenPlacard last, int winning, string? claimBy, DateTimeOffset now)
+    {
+        Core.Entries.LotteryEntry entry;
+        try
+        {
+            entry = plugin.Store.Entries.AddWon(new Core.Entries.LotteryEntry
+            {
+                CharacterId = last.CharacterId,
+                World = last.World,
+                District = last.Info.District,
+                Ward = last.Info.Ward,
+                Plot = last.Info.Plot,
+                Size = last.Info.Size,
+                Buyer = last.Info.DefaultBuyer,
+                Deposit = last.Info.Price,
+                LotteryNumber = winning,
+                Detected = true,
+            }, now);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Usually another entry is recorded for this character this cycle; the player can correct it in the Lottery tab.
+            Plugin.Log.Information($"Lottery win seen at the placard but not recorded: {ex.Message}");
+            return;
+        }
+
+        plugin.Store.Save();
+        lastLoss = null;
+        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
+        plugin.Toasts.Add(new Windows.AlertToast(
+            Windows.AlertTone.Opportunity,
+            FontAwesomeIcon.Trophy,
+            "Lottery",
+            "You won the lottery!",
+            $"{ClaimText(entry, claimBy)} EstateKeeper hadn't recorded this entry, so it's added to the Lottery tab now.",
             target)
         {
             Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
