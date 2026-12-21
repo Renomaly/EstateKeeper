@@ -40,10 +40,11 @@ public class ReMakePlaceFollowUpTests
     }
 
     [Theory]
-    [InlineData(EstateKind.Apartment, null, 100, 0)]
-    [InlineData(EstateKind.PrivateChamber, null, 50, 0)]
-    [InlineData(EstateKind.PersonalHouse, PlotSize.Small, 200, 20)]
-    [InlineData(EstateKind.FreeCompanyHouse, PlotSize.Large, 400, 40)]
+    [InlineData(EstateKind.Apartment, null, 150, 0)]
+    [InlineData(EstateKind.PrivateChamber, null, 150, 0)]
+    [InlineData(EstateKind.PersonalHouse, PlotSize.Small, 300, 40)]
+    [InlineData(EstateKind.PersonalHouse, PlotSize.Medium, 450, 60)]
+    [InlineData(EstateKind.FreeCompanyHouse, PlotSize.Large, 600, 80)]
     public void LimitsFollowTheHome(EstateKind kind, PlotSize? size, int indoor, int outdoor)
     {
         Assert.Equal(new PlacementLimit(indoor, outdoor), PlacementLimits.For(kind, size));
@@ -52,14 +53,14 @@ public class ReMakePlaceFollowUpTests
     [Fact]
     public void WarnsOnlyWhenOver()
     {
-        Assert.Empty(PlacementLimits.Warnings(EstateKind.Apartment, null, 100, 0));
+        Assert.Empty(PlacementLimits.Warnings(EstateKind.Apartment, null, 150, 0));
         Assert.Empty(PlacementLimits.Warnings(EstateKind.PersonalHouse, null, 999, 99));
         Assert.Equal(
-            ["This design places 412 indoor furnishings, but an apartment holds 100.", "This design places 3 yard furnishings, but an apartment has no yard."],
+            ["This design places 412 indoor furnishings, but an apartment holds 150.", "This design places 3 yard furnishings, but an apartment has no yard."],
             PlacementLimits.Warnings(EstateKind.Apartment, null, 412, 3));
         Assert.Equal(
-            ["This design places 38 yard furnishings, but a Small house's yard holds 20."],
-            PlacementLimits.Warnings(EstateKind.PersonalHouse, PlotSize.Small, 150, 38));
+            ["This design places 45 yard furnishings, but a Small house's yard holds 40."],
+            PlacementLimits.Warnings(EstateKind.PersonalHouse, PlotSize.Small, 250, 45));
     }
 
     [Fact]
@@ -74,5 +75,15 @@ public class ReMakePlaceFollowUpTests
 
         Assert.Equal(1, b.NotSold);
         Assert.Equal(1, b.Unpriced);
+    }
+
+    [Fact]
+    public void ASourceTurnedOffIsNeitherNotSoldNorUnpriced()
+    {
+        static ItemAvailability Missing(uint id) => new(id, 1, new Dictionary<OwnershipState, int>(), 0, 0, []);
+        var b = ProjectBreakdown.Of([(new AcquisitionLine(3, "Lamp", Missing(3), [], new Unresolved(1, UnresolvedReason.SourceOff)), false)]);
+
+        Assert.Equal(0, b.NotSold);
+        Assert.Equal(0, b.Unpriced);
     }
 }

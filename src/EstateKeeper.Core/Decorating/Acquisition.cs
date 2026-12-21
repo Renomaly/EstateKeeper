@@ -44,6 +44,9 @@ public enum UnresolvedReason
 
     /// <summary>The player excluded the item.</summary>
     Excluded,
+
+    /// <summary>It is sold or made only by a source the player turned off (crafting or special currency), not for gil.</summary>
+    SourceOff,
 }
 
 /// <summary>Part of an item's need and where it comes from.</summary>
@@ -111,7 +114,7 @@ public sealed record AcquisitionLine(uint ItemId, string Name, ItemAvailability 
     public long Cost => Lines.Where(l => l.Kind is SourceKind.Merchant or SourceKind.Market).Sum(l => l.Cost ?? 0);
 
     /// <summary>Gets whether some of what must be bought has no price (so totals must say so, never count 0).</summary>
-    public bool HasUnpriced => Unresolved is { Reason: UnresolvedReason.Unpriced or UnresolvedReason.NoSource };
+    public bool HasUnpriced => Unresolved is { Reason: UnresolvedReason.Unpriced or UnresolvedReason.NoSource or UnresolvedReason.SourceOff };
 }
 
 /// <summary>Plan-wide settings.</summary>
@@ -290,10 +293,11 @@ public static class Acquisition
 
         var reason = market switch
         {
-            // Only when nothing in game sells it at all: a source that is turned off still means the item is sold
-            // (Renomaly, 2026-12-21: some Mog Station items are sold in game too).
+            // "Not sold" only when nothing in game sells or makes it (Renomaly, 2026-12-21: some Mog Station items are
+            // sold in game too). A crafting or special-currency source the player turned off is its own reason.
             null when !source.Marketable && source.MerchantPrice is null && source.SpecialCurrency is null && source.Craft is null
                 => UnresolvedReason.NoSource,
+            null when !source.Marketable && source.MerchantPrice is null => UnresolvedReason.SourceOff,
             { OnlyLargerStacks: true } => UnresolvedReason.OnlyLargerStacks,
             { Cost: not null } => UnresolvedReason.NotEnoughListings,
             _ => UnresolvedReason.Unpriced,

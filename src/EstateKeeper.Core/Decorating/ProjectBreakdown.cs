@@ -174,7 +174,7 @@ public sealed record ProjectBreakdown
             {
                 notSold++;
             }
-            else if (line.HasUnpriced)
+            else if (line.HasUnpriced && line.Unresolved is not { Reason: UnresolvedReason.SourceOff })
             {
                 unpriced++;
             }

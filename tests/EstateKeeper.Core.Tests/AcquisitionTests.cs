@@ -260,7 +260,7 @@ public class AcquisitionTests
         var options = Options();
         options.Overrides[Bed] = new ItemOverride { ItemId = Bed, ForceSource = SourceKind.Market };
         var line = Acquisition.PlanItem(Bed, "Bed", Need(1), new ItemSourceInfo(null, string.Empty, false, null, "2,000 company seals"), new PriceBook(), options, Now);
-        Assert.NotEqual(UnresolvedReason.NoSource, line.Unresolved!.Reason);
+        Assert.Equal(UnresolvedReason.SourceOff, line.Unresolved!.Reason);
     }
 
     [Fact]

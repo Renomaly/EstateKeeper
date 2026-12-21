@@ -11,23 +11,24 @@ public sealed record PlacementLimit(int Indoor, int Outdoor);
 /// <summary>
 /// Warns when a Decorate project places more than its home can hold (Renomaly approved
 /// estatekeeper/remakeplace-followups/remakeplace-followups-concept.png, 2026-12-21). Dyes, paintings and fixtures
-/// don't take a furnishing slot, so the caller leaves them out of the counts.
+/// don't take a furnishing slot, so the caller leaves them out of the counts. Limits are the ones patch 7.5 raised
+/// (consolegameswiki Mansion page, History: apartments and private chambers 100 to 150; houses 200/300/400 to
+/// 300/450/600 indoors and 20/30/40 to 40/60/80 in the yard).
 /// </summary>
 public static class PlacementLimits
 {
-    /// <summary>Gets a home's limits: houses by size (200/300/400 indoors, 20/30/40 in the yard), apartments 100, private chambers 50.</summary>
+    /// <summary>Gets a home's limits: houses by size (300/450/600 indoors, 40/60/80 in the yard), apartments and private chambers 150.</summary>
     /// <param name="kind">The kind of home.</param>
     /// <param name="size">A house's size, when known.</param>
     /// <returns>The limits, or null for a house of unknown size.</returns>
     public static PlacementLimit? For(EstateKind kind, PlotSize? size) => kind switch
     {
-        EstateKind.Apartment => new PlacementLimit(100, 0),
-        EstateKind.PrivateChamber => new PlacementLimit(50, 0),
+        EstateKind.Apartment or EstateKind.PrivateChamber => new PlacementLimit(150, 0),
         _ => size switch
         {
-            PlotSize.Small => new PlacementLimit(200, 20),
-            PlotSize.Medium => new PlacementLimit(300, 30),
-            PlotSize.Large => new PlacementLimit(400, 40),
+            PlotSize.Small => new PlacementLimit(300, 40),
+            PlotSize.Medium => new PlacementLimit(450, 60),
+            PlotSize.Large => new PlacementLimit(600, 80),
             _ => null,
         },
     };
@@ -46,7 +47,7 @@ public static class PlacementLimits
 
     /// <summary>
     /// Gets the warnings for a design, at most one indoors and one for the yard, such as "This design places 412
-    /// indoor furnishings, but an apartment holds 100." Empty when everything fits.
+    /// indoor furnishings, but an apartment holds 150." Empty when everything fits.
     /// </summary>
     /// <param name="kind">The kind of home.</param>
     /// <param name="size">A house's size, when known.</param>
