@@ -460,6 +460,19 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             return;
         }
 
+        // Fallback when log message 1258 wasn't seen (QA on PR 68, 2026-12-21): exactly this entry's deposit came back
+        // within two minutes of reading its plot's placard, after results were out.
+        if ((int)message.LogKind == 62 && lastRefund is null
+            && Last is { } seen && seen.CharacterId == Plugin.PlayerState.ContentId && DateTimeOffset.UtcNow - seen.SeenAt < TimeSpan.FromMinutes(2)
+            && PlacardReader.ParseGilObtained(message.Message.TextValue) is { } back
+            && plugin.Store.Entries.RefundCandidate(seen.CharacterId, (seen.Info.District, seen.Info.Ward, seen.Info.Plot), DateTimeOffset.UtcNow) is { } match
+            && match.Deposit == back && match.District == seen.Info.District && match.Ward == seen.Info.Ward && match.Plot == seen.Info.Plot)
+        {
+            RefundEntry(match, DateTimeOffset.UtcNow);
+            lastRefund = null;
+            return;
+        }
+
         if ((int)message.LogKind == 57 && PlacardReader.ParseDeedPurchased(message.Message.TextValue) is { } bought)
         {
             RecordClaimed(bought.District, bought.Ward, bought.Plot);
@@ -485,20 +498,31 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     {
         var now = DateTimeOffset.UtcNow;
         var ledger = plugin.Store.Entries;
+        var characterId = Plugin.PlayerState.ContentId;
         var entry = lastLoss is { } loss && now - loss.At < TimeSpan.FromMinutes(10) ? ledger.Find(loss.Entry) : null;
-        if (entry is null && Last is { } last && last.CharacterId == Plugin.PlayerState.ContentId && now - last.SeenAt < TimeSpan.FromMinutes(5))
-        {
-            // A loss marked earlier (or by hand) whose deposit is collected now, at that plot's placard.
-            entry = ledger.All.FirstOrDefault(e => e.CharacterId == last.CharacterId && e.Outcome == Core.Entries.EntryOutcome.Lost
-                && e.District == last.Info.District && e.Ward == last.Info.Ward && e.Plot == last.Info.Plot);
-        }
-
         if (entry is not { Outcome: Core.Entries.EntryOutcome.Lost })
         {
+            // A loss marked earlier (or by hand), or an entry whose result prompt EstateKeeper missed, whose deposit is
+            // collected now: the entry at the placard just read, or the character's only deposit that can come back.
+            var placard = Last is { } last && last.CharacterId == characterId && now - last.SeenAt < TimeSpan.FromMinutes(5)
+                ? (last.Info.District, last.Info.Ward, last.Info.Plot)
+                : ((ResidentialDistrict, int, int)?)null;
+            entry = ledger.RefundCandidate(characterId, placard, now);
+        }
+
+        if (entry is not { Outcome: Core.Entries.EntryOutcome.Lost or Core.Entries.EntryOutcome.Entered })
+        {
+            Plugin.Log.Information("A lottery deposit came back, but EstateKeeper couldn't tell which entry; mark it in the Lottery tab.");
             return;
         }
 
-        ledger.SetOutcome(entry.Id, Core.Entries.EntryOutcome.Refunded);
+        RefundEntry(entry, now);
+    }
+
+    /// <summary>Marks an entry refunded (through Lost if it was still waiting) and says so.</summary>
+    private void RefundEntry(Core.Entries.LotteryEntry entry, DateTimeOffset now)
+    {
+        plugin.Store.Entries.MarkRefunded(entry.Id);
         plugin.Store.Save();
         lastLoss = null;
         lastRefund = (entry.Id, now);

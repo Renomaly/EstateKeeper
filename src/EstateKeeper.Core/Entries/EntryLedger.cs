@@ -92,6 +92,43 @@ public sealed class EntryLedger
         .FirstOrDefault();
 
     /// <summary>
+    /// Finds the entry a returned deposit belongs to ("You obtain N gil." after log message 1258 at a placard). A refund
+    /// only comes back for an entry that didn't win, once results are out, so an entry still marked waiting counts too:
+    /// the game skipped or EstateKeeper missed the result prompt (QA on PR 68, 2026-12-21). With a placard read, the
+    /// entry at that plot; otherwise the character's only entry whose deposit can come back. Null when it's unclear.
+    /// </summary>
+    public LotteryEntry? RefundCandidate(ulong characterId, (ResidentialDistrict District, int Ward, int Plot)? placard, DateTimeOffset now)
+    {
+        var candidates = Holding(now)
+            .Where(e => e.CharacterId == characterId
+                && (e.Outcome == EntryOutcome.Lost || (e.Outcome == EntryOutcome.Entered && now >= CycleOf(e).ResultsStartAt)))
+            .ToList();
+        if (placard is { } at)
+        {
+            var here = candidates.Where(e => e.District == at.District && e.Ward == at.Ward && e.Plot == at.Plot).ToList();
+            if (here.Count == 1)
+            {
+                return here[0];
+            }
+        }
+
+        return candidates.Count == 1 ? candidates[0] : null;
+    }
+
+    /// <summary>Marks an entry refunded, through Lost when it was still waiting on its result.</summary>
+    /// <exception cref="InvalidOperationException">The entry can't have been refunded (it won, or is already settled).</exception>
+    public void MarkRefunded(Guid id)
+    {
+        var entry = Find(id) ?? throw new InvalidOperationException("Unknown entry.");
+        if (entry.Outcome == EntryOutcome.Entered)
+        {
+            SetOutcome(id, EntryOutcome.Lost);
+        }
+
+        SetOutcome(id, EntryOutcome.Refunded);
+    }
+
+    /// <summary>
     /// Records a win the game announced at the placard for an entry EstateKeeper never saw being placed (Renomaly's
     /// capture, 2026-12-21: "Congratulations! You are the winner of this lottery."). Only during the results period, and
     /// only when the character has nothing recorded for that cycle, since the game allows one entry per character.

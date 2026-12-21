@@ -304,4 +304,33 @@ public class EntryLedgerTests
         Assert.Null(ledger.MarkClaimed(1, ResidentialDistrict.Mist, 12, 20, InResults));
         Assert.Equal(EntryOutcome.Lost, entry.Outcome);
     }
+
+    [Fact]
+    public void A_returned_deposit_finds_a_waiting_entry_once_results_are_out()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(character: 1), InEntry);
+
+        // During entries nothing can be refunded yet.
+        Assert.Null(ledger.RefundCandidate(1, (ResidentialDistrict.Mist, 12, 19), InEntry));
+
+        // Results out, result prompt missed: the placard's plot, or the character's only entry.
+        Assert.Same(entry, ledger.RefundCandidate(1, (ResidentialDistrict.Mist, 12, 19), InResults));
+        Assert.Same(entry, ledger.RefundCandidate(1, null, InResults));
+        Assert.Null(ledger.RefundCandidate(2, null, InResults));
+
+        ledger.MarkRefunded(entry.Id);
+        Assert.Equal(EntryOutcome.Refunded, entry.Outcome);
+        Assert.Null(ledger.RefundCandidate(1, null, InResults));
+    }
+
+    [Fact]
+    public void A_won_entry_is_never_a_refund_candidate()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(character: 1), InEntry);
+        ledger.SetOutcome(entry.Id, EntryOutcome.Won);
+        Assert.Null(ledger.RefundCandidate(1, (ResidentialDistrict.Mist, 12, 19), InResults));
+        Assert.Throws<InvalidOperationException>(() => ledger.MarkRefunded(entry.Id));
+    }
 }
