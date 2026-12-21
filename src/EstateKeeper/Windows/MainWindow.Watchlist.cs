@@ -492,7 +492,7 @@ internal sealed partial class MainWindow
         var busy = LifestreamTravel.Travelling;
         using (ImRaii.Disabled(!LifestreamTravel.IsAvailable))
         {
-            if (ImGuiComponents.IconButtonWithText(busy ? FontAwesomeIcon.Stop : FontAwesomeIcon.Plane, (busy ? "Stop" : "Travel") + $"##watch-travel-{plot.Id}"))
+            if (Widgets.TravelButton(busy, FontAwesomeIcon.Plane, $"##watch-travel-{plot.Id}"))
             {
                 if (busy)
                 {

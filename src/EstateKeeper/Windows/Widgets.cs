@@ -11,6 +11,21 @@ namespace EstateKeeper.Windows;
 /// <summary>Small custom-drawn controls that give EstateKeeper a modern look.</summary>
 internal static class Widgets
 {
+    /// <summary>
+    /// Draws a plot's Travel button, or Stop while a trip is under way, always as wide as "Travel" so it doesn't jump
+    /// to another row when the label changes (PR 72 QA: a second click in the same place missed it).
+    /// </summary>
+    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id)
+    {
+        var width = Math.Max(
+            Dalamud.Interface.Components.ImGuiComponents.GetIconButtonWithTextWidth(travelIcon, "Travel"),
+            Dalamud.Interface.Components.ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Stop, "Stop"));
+        return Dalamud.Interface.Components.ImGuiComponents.IconButtonWithText(
+            busy ? FontAwesomeIcon.Stop : travelIcon,
+            (busy ? "Stop" : "Travel") + id,
+            new Vector2(width, ImGui.GetFrameHeight()));
+    }
+
     private static float Scale => ImGuiHelpers.GlobalScale;
 
     private static uint U32(Vector4 color) => ImGui.GetColorU32(color);
