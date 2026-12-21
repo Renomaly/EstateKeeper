@@ -1786,13 +1786,14 @@ internal sealed partial class MainWindow
     /// Reads a Re:MakePlace file into lines matched to items, dyes included: shared by Import and Update from file.
     /// Throws <see cref="FormatException"/> or an I/O exception when the file can't be read.
     /// </summary>
-    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount) ReadLayout(string path, bool includeFixtures)
+    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed) ReadLayout(string path, bool includeFixtures)
     {
         var json = File.ReadAllText(path);
         var layout = ReMakePlaceLayout.Parse(json, includeFixtures).ToList();
         var colours = new List<string>();
         var dyeCount = 0;
-        foreach (var dye in ReMakePlaceLayout.Dyes(json))
+        var pieces = ReMakePlaceLayout.DyedPieces(json);
+        foreach (var dye in pieces.GroupBy(p => p.Rgb).Select(g => new LayoutDye(g.Key, g.Sum(p => p.Count))).OrderByDescending(d => d.Count))
         {
             if (plugin.Furniture.DyeFor(dye.Rgb) is { } dyeId)
             {
@@ -1802,6 +1803,16 @@ internal sealed partial class MainWindow
             else
             {
                 colours.Add($"#{dye.Rgb:X6}");
+            }
+        }
+
+        // Which pieces take which colour, so owned pieces already that colour need no dye (Renomaly, 2026-12-21).
+        var dyed = new List<DyedPiece>();
+        foreach (var piece in pieces.Where(p => p.ItemId != 0))
+        {
+            if (plugin.Furniture.StainFor(piece.Rgb) is { } stain && plugin.Furniture.DyeFor(piece.Rgb) is { } dyeItem)
+            {
+                dyed.Add(new DyedPiece { ItemId = piece.ItemId, Stain = stain, DyeItemId = dyeItem, Count = piece.Count });
             }
         }
 
@@ -1825,7 +1836,7 @@ internal sealed partial class MainWindow
         }
 
         var leftOut = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
-        return (lines, leftOut, dyeCount);
+        return (lines, leftOut, dyeCount, dyed);
     }
 
     private static string LeftOutNote(List<string> names) => names.Count == 0
@@ -1837,7 +1848,7 @@ internal sealed partial class MainWindow
         try
         {
             var withFixtures = plugin.Configuration.DecorImportFixtures;
-            var (lines, leftOut, dyeCount) = ReadLayout(path, withFixtures);
+            var (lines, leftOut, dyeCount, dyed) = ReadLayout(path, withFixtures);
             var data = plugin.Store.Data;
             var project = new DecorProject
             {
@@ -1846,6 +1857,7 @@ internal sealed partial class MainWindow
                 FileName = Path.GetFileName(path),
                 FilePath = path,
                 IncludeFixtures = withFixtures,
+                DyedPieces = dyed.Count > 0 ? dyed : null,
                 CreatedAt = DateTimeOffset.UtcNow,
             };
 

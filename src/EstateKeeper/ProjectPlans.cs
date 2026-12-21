@@ -195,6 +195,12 @@ internal sealed class ProjectPlans
         return AvailabilityOf(item, project, ignoreBuyInstead: true).ToRetrieve;
     }
 
+    /// <summary>Gets how many of the project's pieces using this dye the player already owns in that colour.</summary>
+    public int AlreadyDyed(WishlistItem item) =>
+        item.ProjectId is { } pid && plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) is { DyedPieces: { Count: > 0 } pieces }
+            ? FurnishingInventory.AlreadyDyed(plugin.Store.Data.Furnishings, pieces, item.ItemId)
+            : 0;
+
     /// <summary>Gets which kinds of owned pieces count toward the item's list (for the Furnishings details).</summary>
     public AvailabilityOptions CountingOf(WishlistItem item) =>
         OptionsFor(item, item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null, ignoreBuyInstead: false);
@@ -278,6 +284,13 @@ internal sealed class ProjectPlans
         if (marked > availability.Counted)
         {
             availability = availability with { Counted = marked, ToRetrieve = Math.Min(availability.ToRetrieve, marked) };
+        }
+
+        // A layout's dye line needs nothing for pieces the player owns already dyed that colour (Renomaly, 2026-12-21).
+        if (project?.DyedPieces is { Count: > 0 } && availability.Missing > 0
+            && FurnishingInventory.AlreadyDyed(plugin.Store.Data.Furnishings, project.DyedPieces, item.ItemId) is var dyed and > 0)
+        {
+            availability = availability with { Counted = availability.Counted + Math.Min(dyed, availability.Missing) };
         }
 
         var name = item.ItemId != 0 ? ItemSources.Name(item.ItemId) : item.Name;

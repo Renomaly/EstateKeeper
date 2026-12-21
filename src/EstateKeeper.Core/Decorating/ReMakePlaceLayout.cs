@@ -15,6 +15,12 @@ public sealed record LayoutItem(uint ItemId, string Name, bool Outdoor, int Coun
 /// <param name="Count">How many pieces use it.</param>
 public sealed record LayoutDye(uint Rgb, int Count);
 
+/// <summary>Pieces of one furnishing that a layout dyes one colour.</summary>
+/// <param name="ItemId">The furnishing's item id.</param>
+/// <param name="Rgb">The colour as 0xRRGGBB.</param>
+/// <param name="Count">How many pieces of it use that colour.</param>
+public sealed record LayoutDyedPiece(uint ItemId, uint Rgb, int Count);
+
 /// <summary>
 /// Reads a Re:MakePlace layout file (JSON) into a shopping list. Furniture lists (indoor and outdoor) and
 /// items attached to other furniture are counted; fixtures (walls, floors, lighting) are left out unless asked.
@@ -107,7 +113,18 @@ public static class ReMakePlaceLayout
     /// <param name="json">The file's text.</param>
     /// <returns>Each colour once, with how many pieces use it, most used first.</returns>
     /// <exception cref="FormatException">The text isn't valid JSON.</exception>
-    public static IReadOnlyList<LayoutDye> Dyes(string json)
+    public static IReadOnlyList<LayoutDye> Dyes(string json) =>
+        DyedPieces(json).GroupBy(p => p.Rgb).Select(g => new LayoutDye(g.Key, g.Sum(p => p.Count)))
+            .OrderByDescending(d => d.Count).ThenBy(d => d.Rgb).ToList();
+
+    /// <summary>
+    /// Gets which furnishings a layout dyes and in which colour, so pieces the player owns already dyed that colour
+    /// need no dye (Renomaly, 2026-12-21). Pieces without an item id count under item 0.
+    /// </summary>
+    /// <param name="json">The file's text.</param>
+    /// <returns>Each furnishing and colour once, with how many pieces use it.</returns>
+    /// <exception cref="FormatException">The text isn't valid JSON.</exception>
+    public static IReadOnlyList<LayoutDyedPiece> DyedPieces(string json)
     {
         JsonDocument doc;
         try
@@ -121,7 +138,7 @@ public static class ReMakePlaceLayout
 
         using (doc)
         {
-            var counts = new Dictionary<uint, int>();
+            var counts = new Dictionary<(uint ItemId, uint Rgb), int>();
             if (doc.RootElement.ValueKind == JsonValueKind.Object)
             {
                 foreach (var property in doc.RootElement.EnumerateObject())
@@ -136,7 +153,8 @@ public static class ReMakePlaceLayout
                 }
             }
 
-            return counts.Select(kv => new LayoutDye(kv.Key, kv.Value)).OrderByDescending(d => d.Count).ThenBy(d => d.Rgb).ToList();
+            return counts.Select(kv => new LayoutDyedPiece(kv.Key.ItemId, kv.Key.Rgb, kv.Value))
+                .OrderBy(p => p.ItemId).ThenBy(p => p.Rgb).ToList();
         }
     }
 
@@ -146,7 +164,7 @@ public static class ReMakePlaceLayout
     public static uint? Colour(string? text) =>
         text is { Length: >= 6 } && uint.TryParse(text.AsSpan(0, 6), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var rgb) ? rgb : null;
 
-    private static void AddDye(JsonElement entry, Dictionary<uint, int> counts, int depth)
+    private static void AddDye(JsonElement entry, Dictionary<(uint ItemId, uint Rgb), int> counts, int depth)
     {
         if (entry.ValueKind != JsonValueKind.Object || depth > 8)
         {
@@ -157,7 +175,8 @@ public static class ReMakePlaceLayout
             && properties.TryGetProperty("color", out var color) && color.ValueKind == JsonValueKind.String
             && Colour(color.GetString()) is { } rgb)
         {
-            counts[rgb] = counts.GetValueOrDefault(rgb) + 1;
+            var key = (ItemIdOf(entry), rgb);
+            counts[key] = counts.GetValueOrDefault(key) + 1;
         }
 
         foreach (var field in entry.EnumerateObject())
@@ -200,22 +219,11 @@ public static class ReMakePlaceLayout
             return;
         }
 
-        uint id = 0;
+        var id = ItemIdOf(entry);
         var name = string.Empty;
         foreach (var field in entry.EnumerateObject())
         {
-            if (field.NameEquals("itemId") || field.NameEquals("ItemId") || field.NameEquals("itemID"))
-            {
-                if (field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetUInt32(out var n))
-                {
-                    id = n;
-                }
-                else if (field.Value.ValueKind == JsonValueKind.String && uint.TryParse(field.Value.GetString(), out var s))
-                {
-                    id = s;
-                }
-            }
-            else if ((field.NameEquals("name") || field.NameEquals("Name")) && field.Value.ValueKind == JsonValueKind.String)
+            if ((field.NameEquals("name") || field.NameEquals("Name")) && field.Value.ValueKind == JsonValueKind.String)
             {
                 name = field.Value.GetString()?.Trim() ?? string.Empty;
             }
@@ -246,5 +254,26 @@ public static class ReMakePlaceLayout
                 }
             }
         }
+    }
+
+    private static uint ItemIdOf(JsonElement entry)
+    {
+        foreach (var field in entry.EnumerateObject())
+        {
+            if (field.NameEquals("itemId") || field.NameEquals("ItemId") || field.NameEquals("itemID"))
+            {
+                if (field.Value.ValueKind == JsonValueKind.Number && field.Value.TryGetUInt32(out var n))
+                {
+                    return n;
+                }
+
+                if (field.Value.ValueKind == JsonValueKind.String && uint.TryParse(field.Value.GetString(), out var s))
+                {
+                    return s;
+                }
+            }
+        }
+
+        return 0;
     }
 }

@@ -17,7 +17,7 @@ internal sealed partial class MainWindow
     private const string LayoutUpdatePopup = "Update from file##layout-update";
 
     // The preview waiting to be shown or applied.
-    private (Guid ProjectId, string Path, LayoutUpdate Update, List<string> LeftOut)? layoutUpdate;
+    private (Guid ProjectId, string Path, LayoutUpdate Update, List<string> LeftOut, List<DyedPiece> Dyed)? layoutUpdate;
 
     private void DrawUpdateFromFileItems(DecorProject project)
     {
@@ -56,8 +56,8 @@ internal sealed partial class MainWindow
     {
         try
         {
-            var (lines, leftOut, _) = ReadLayout(path, project.IncludeFixtures);
-            layoutUpdate = (project.Id, path, LayoutUpdate.Compare(plugin.Store.Data.Wishlist, project.Id, lines), leftOut);
+            var (lines, leftOut, _, dyed) = ReadLayout(path, project.IncludeFixtures);
+            layoutUpdate = (project.Id, path, LayoutUpdate.Compare(plugin.Store.Data.Wishlist, project.Id, lines), leftOut, dyed);
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
@@ -165,6 +165,7 @@ internal sealed partial class MainWindow
                 update.Apply(data.Wishlist, project, data.DecorReservations);
                 project.FileName = file;
                 project.FilePath = pending.Path;
+                project.DyedPieces = pending.Dyed.Count > 0 ? pending.Dyed : null;
                 plugin.Store.Save();
                 plugin.Planner.Invalidate();
                 var parts = new List<string>();
@@ -187,8 +188,10 @@ internal sealed partial class MainWindow
             }
             else
             {
-                // Remember where the file is even when nothing changed, so the quick Update finds it next time.
+                // Remember where the file is even when nothing changed, so the quick Update finds it next time. Which
+                // pieces are dyed is kept too: a project imported before that was remembered gets it here.
                 project.FilePath = pending.Path;
+                project.DyedPieces = pending.Dyed.Count > 0 ? pending.Dyed : null;
                 plugin.Store.Save();
             }
 
