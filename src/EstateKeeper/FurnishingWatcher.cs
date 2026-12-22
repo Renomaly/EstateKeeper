@@ -62,6 +62,9 @@ internal sealed unsafe class FurnishingWatcher
     private DateTimeOffset next = DateTimeOffset.MinValue;
     private HashSet<uint>? furnishingIds;
 
+    // Why the home the player is in was last left unread, so the log says it once and not every few seconds.
+    private string? homeSkipped;
+
     // Designs applied to placed pieces (walls on partitions, paintings, fish prints), and the pieces that hold them:
     // by HousingFurniture row for placed objects, by item for the placed items' containers.
     private AppliedDecorations? decorations;
@@ -158,6 +161,7 @@ internal sealed unsafe class FurnishingWatcher
             }
         }
 
+        NoteSkippedHome(inventory, home is not null, homeGate.Settled(now));
         if (changed)
         {
             plugin.Store.Save();
@@ -222,6 +226,52 @@ internal sealed unsafe class FurnishingWatcher
 
         var expected = placed.Where(kv => holderItems.Contains(kv.Key)).Sum(kv => kv.Value);
         decorations!.AddTo(placed, applied, read >= expected, remembered);
+    }
+
+    /// <summary>
+    /// Logs why the inside of a home isn't being read, once per reason (in-game check of PR 85, 2026-12-22: nothing was
+    /// recorded inside a company house, and nothing said why). The log never names the home.
+    /// </summary>
+    private void NoteSkippedHome(InventoryManager* inventory, bool known, bool settled)
+    {
+        var housing = HousingManager.Instance();
+        if (housing == null || housing->IndoorTerritory == null)
+        {
+            homeSkipped = null;
+            return;
+        }
+
+        string? reason = null;
+        if (!known)
+        {
+            reason = !housing->IsInside() ? "the game doesn't say the player is inside"
+                : EstateTracker.HomeInside() is not { } inside ? "the game's house id couldn't be read"
+                : $"it isn't one of the {plugin.Store.Estates.All.Count} saved homes ({(inside.Address.IsApartment ? "an apartment" : inside.Address.Room == 0 ? "a house" : "a room in a house")})";
+        }
+        else if (!settled)
+        {
+            return;
+        }
+        else
+        {
+            var loaded = 0;
+            foreach (var type in IndoorPlaced)
+            {
+                var container = inventory->GetInventoryContainer(type);
+                loaded += container != null && container->IsLoaded ? 1 : 0;
+            }
+
+            if (loaded == 0)
+            {
+                reason = "the game hasn't loaded any of its placed furnishings";
+            }
+        }
+
+        if (reason != homeSkipped)
+        {
+            Plugin.Log.Information(reason is null ? "Furnishings: reading this home again." : $"Furnishings: this home isn't being read: {reason}.");
+            homeSkipped = reason;
+        }
     }
 
     private void LoadDecorations()
