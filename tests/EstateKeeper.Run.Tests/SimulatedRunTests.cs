@@ -75,6 +75,63 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void A_world_found_too_dear_is_not_planned_again_on_a_redo()
+    {
+        var t = Run("redo-after-too-dear");
+
+        Assert.Empty(t.Buys);
+        var board = Assert.Single(t.Host.Boards);
+        Assert.Equal((Camise, "Adamantoise"), (board.ItemId, board.World));
+        Assert.Equal([(4, 300L), (2, 450L)], board.Listings.Select(l => (l.Quantity, l.Unit)));
+
+        // Universalis still says 100 on Adamantoise; with the board read, the next plan goes to Midgardsormr instead.
+        var uploaded = DateTimeOffset.UtcNow.AddHours(-2);
+        var book = new PriceBook();
+        book.Add([new ItemMarket
+        {
+            ItemId = Camise,
+            Scope = "North-America",
+            Listings = [new MarketListing("Adamantoise", 4, 100, false, 0, uploaded), new MarketListing("Midgardsormr", 4, 150, false, 0, uploaded)],
+            ListingsCount = 2,
+            WorldUploads = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase) { ["Adamantoise"] = uploaded, ["Midgardsormr"] = uploaded },
+            LastUpload = uploaded,
+            FetchedAt = uploaded,
+        }]);
+        Assert.Equal("Adamantoise", book.QuoteListings(Camise, 4, "North-America", DateTimeOffset.UtcNow).World);
+
+        book.Observe(board.ItemId, board.World, board.Listings, DateTimeOffset.UtcNow);
+
+        Assert.Equal("Midgardsormr", book.QuoteListings(Camise, 4, "North-America", DateTimeOffset.UtcNow).World);
+    }
+
+    [Fact]
+    public void A_search_the_board_ignores_after_a_purchase_is_sent_again()
+    {
+        var t = Run("search-ignored");
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Equal(3, t.Buys.Count);
+        Assert.Null(Assert.Single(t.Run.Report!).Problem);
+
+        // One search went unanswered and was sent again.
+        Assert.Equal(4, t.Sim.Actions.Count(a => a.What == "search"));
+    }
+
+    [Fact]
+    public void A_board_that_never_answers_says_no_listings_after_asking_again()
+    {
+        var t = Run("search-never-answered");
+
+        Assert.Empty(t.Buys);
+        Assert.Equal("no listings on Adamantoise", Assert.Single(t.Run.Report!).Problem);
+        Assert.Equal(3, t.Sim.Actions.Count(a => a.What == "search"));
+
+        // A board that didn't answer isn't remembered as empty.
+        Assert.Empty(t.Host.Boards);
+    }
+
+    [Fact]
     public void A_listing_someone_else_bought_first_costs_nothing_and_is_reported()
     {
         var t = Run("listing-gone");

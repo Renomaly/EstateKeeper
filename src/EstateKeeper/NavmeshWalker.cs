@@ -28,6 +28,11 @@ internal static class NavmeshWalker
         () => Plugin.PluginInterface.GetIpcSubscriber<Vector3, bool, float, bool>("vnavmesh.SimpleMove.PathfindAndMoveCloseTo").InvokeFunc(target, false, range),
         false);
 
+    /// <summary>Asks vnavmesh for the path between two points in this zone without walking it, or null when it can't be asked.</summary>
+    public static Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => Call<Task<List<Vector3>>?>(
+        () => Plugin.PluginInterface.GetIpcSubscriber<Vector3, Vector3, bool, Task<List<Vector3>>>("vnavmesh.Nav.Pathfind").InvokeFunc(from, to, false),
+        null);
+
     /// <summary>Stops any walk in progress.</summary>
     public static void Stop()
     {

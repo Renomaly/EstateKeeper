@@ -60,6 +60,10 @@ public sealed class DecorProject
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool IncludeFixtures { get; set; }
 
+    /// <summary>Gets or sets which side of the layout the project holds, so an update only reads that side of the file.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public LayoutSide Side { get; set; }
+
     /// <summary>
     /// Gets or sets which furnishings the layout dyes and in which colour, so owned pieces already that colour need no
     /// dye (Renomaly, 2026-12-21). Null for hand-made projects and layouts imported before this was kept.

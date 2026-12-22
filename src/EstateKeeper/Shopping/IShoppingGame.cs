@@ -127,6 +127,12 @@ internal interface IShoppingGame
     /// <summary>Asks vnavmesh to walk to within a range of a point; false when it can't start a path.</summary>
     bool WalkTo(System.Numerics.Vector3 target, float range);
 
+    /// <summary>
+    /// Asks vnavmesh for the path between two points in this zone without walking it, or null when it can't be asked.
+    /// A path that can't get there ends as near as it can, with the goal added as its last point.
+    /// </summary>
+    System.Threading.Tasks.Task<List<System.Numerics.Vector3>>? FindPath(System.Numerics.Vector3 from, System.Numerics.Vector3 to);
+
     /// <summary>Stops vnavmesh walking.</summary>
     void StopWalking();
 

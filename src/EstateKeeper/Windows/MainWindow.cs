@@ -58,6 +58,7 @@ internal sealed partial class MainWindow : Window
 
     public override void PreDraw()
     {
+        GuardLayoutWindows();
         WindowOptions.Apply(this, plugin.Configuration, BaseFlags);
         style = Theme.Push();
     }

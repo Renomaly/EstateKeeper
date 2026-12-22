@@ -66,7 +66,7 @@ public static class ReMakePlaceLayout
                 }
 
                 foundList |= isFurniture;
-                var outdoor = name.StartsWith("exterior", StringComparison.OrdinalIgnoreCase) || name.StartsWith("outdoor", StringComparison.OrdinalIgnoreCase);
+                var outdoor = IsOutdoor(name);
                 foreach (var entry in property.Value.EnumerateArray())
                 {
                     if (isFixture && !isFurniture)
@@ -111,10 +111,11 @@ public static class ReMakePlaceLayout
     /// from Renomaly, 2026-12-14) and takes one dye. Undyed pieces have no colour or an empty one.
     /// </summary>
     /// <param name="json">The file's text.</param>
+    /// <param name="side">Which side's furniture to count.</param>
     /// <returns>Each colour once, with how many pieces use it, most used first.</returns>
     /// <exception cref="FormatException">The text isn't valid JSON.</exception>
-    public static IReadOnlyList<LayoutDye> Dyes(string json) =>
-        DyedPieces(json).GroupBy(p => p.Rgb).Select(g => new LayoutDye(g.Key, g.Sum(p => p.Count)))
+    public static IReadOnlyList<LayoutDye> Dyes(string json, LayoutSide side = LayoutSide.Both) =>
+        DyedPieces(json, side).GroupBy(p => p.Rgb).Select(g => new LayoutDye(g.Key, g.Sum(p => p.Count)))
             .OrderByDescending(d => d.Count).ThenBy(d => d.Rgb).ToList();
 
     /// <summary>
@@ -122,9 +123,10 @@ public static class ReMakePlaceLayout
     /// need no dye (Renomaly, 2026-12-21). Pieces without an item id count under item 0.
     /// </summary>
     /// <param name="json">The file's text.</param>
+    /// <param name="side">Which side's furniture to count.</param>
     /// <returns>Each furnishing and colour once, with how many pieces use it.</returns>
     /// <exception cref="FormatException">The text isn't valid JSON.</exception>
-    public static IReadOnlyList<LayoutDyedPiece> DyedPieces(string json)
+    public static IReadOnlyList<LayoutDyedPiece> DyedPieces(string json, LayoutSide side = LayoutSide.Both)
     {
         JsonDocument doc;
         try
@@ -143,7 +145,8 @@ public static class ReMakePlaceLayout
             {
                 foreach (var property in doc.RootElement.EnumerateObject())
                 {
-                    if (property.Value.ValueKind == JsonValueKind.Array && property.Name.Contains("Furniture", StringComparison.OrdinalIgnoreCase))
+                    if (property.Value.ValueKind == JsonValueKind.Array && property.Name.Contains("Furniture", StringComparison.OrdinalIgnoreCase)
+                        && side.Includes(IsOutdoor(property.Name)))
                     {
                         foreach (var entry in property.Value.EnumerateArray())
                         {
@@ -163,6 +166,9 @@ public static class ReMakePlaceLayout
     /// <returns>The colour, or null when empty or not a colour.</returns>
     public static uint? Colour(string? text) =>
         text is { Length: >= 6 } && uint.TryParse(text.AsSpan(0, 6), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var rgb) ? rgb : null;
+
+    private static bool IsOutdoor(string list) =>
+        list.StartsWith("exterior", StringComparison.OrdinalIgnoreCase) || list.StartsWith("outdoor", StringComparison.OrdinalIgnoreCase);
 
     private static void AddDye(JsonElement entry, Dictionary<(uint ItemId, uint Rgb), int> counts, int depth)
     {

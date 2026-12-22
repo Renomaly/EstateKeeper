@@ -105,6 +105,10 @@ public static class OpportunityAlerts
     /// <summary>A better match needs at least this multiple of the watched plot's projected odds.</summary>
     public const double BetterBy = 1.5;
 
+    /// <summary>Gets what starts every pair already suggested in the period starting at <paramref name="cycleStart"/>.</summary>
+    public static string CycleTag(DateTimeOffset cycleStart) =>
+        cycleStart.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) + "|";
+
     /// <summary>
     /// Checks the watchlist. <paramref name="watched"/> pairs each watched plot with its opportunity when the plot is open
     /// (null when it isn't listed as open). <paramref name="market"/> is every opportunity on the watched worlds.
@@ -122,7 +126,7 @@ public static class OpportunityAlerts
         // Better-match pairs already suggested this lottery, by address (Renomaly, 2026-12-12): unwatching and watching a
         // plot again gives it a new id and a fresh state, which used to repeat the same suggestion minutes later.
         sentPairs ??= [];
-        var cycleTag = cycleStart.ToUniversalTime().ToString("O", System.Globalization.CultureInfo.InvariantCulture) + "|";
+        var cycleTag = CycleTag(cycleStart);
         sentPairs.RemoveAll(k => !k.StartsWith(cycleTag, StringComparison.Ordinal));
         ArgumentNullException.ThrowIfNull(watched);
         ArgumentNullException.ThrowIfNull(market);

@@ -1,4 +1,6 @@
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Live;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
 
@@ -76,6 +78,25 @@ internal sealed unsafe class EstateTracker
         }
 
         return HouseAddress.Decode((ulong)housing->GetCurrentIndoorHouseId()) is { } a ? (WorldName(a.WorldId), a) : null;
+    }
+
+    /// <summary>Gets the address of the plot the player is standing on in a ward, or null elsewhere.</summary>
+    internal static (string World, HouseAddress Address)? PlotOutside()
+    {
+        var housing = HousingManager.Instance();
+        if (housing == null || !housing->IsOutside()
+            || PaissaMapping.DistrictWithId((int)Plugin.ClientState.TerritoryType) is not { } district
+            || Plugin.ObjectTable.LocalPlayer is not { } player || !player.CurrentWorld.IsValid)
+        {
+            return null;
+        }
+
+        // Both count from 0; the plot is negative off a plot and at an apartment building.
+        var ward = housing->GetCurrentWard() + 1;
+        var plot = housing->GetCurrentPlot() + 1;
+        return ward is < 1 or > HousingInfo.Wards || plot is < 1 or > HousingInfo.PlotsPerWard
+            ? null
+            : (player.CurrentWorld.Value.Name.ToString(), new HouseAddress(player.CurrentWorld.RowId, district, ward, plot, 0, false, false));
     }
 
     internal static string WorldName(uint id) =>

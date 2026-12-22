@@ -59,9 +59,9 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool TravelBusy => false;
 
-    public bool CanWalk => false;
+    public bool CanWalk { get; set; }
 
-    public bool NavReady => false;
+    public bool NavReady { get; set; }
 
     public float? NavBuildProgress => null;
 
@@ -128,6 +128,11 @@ internal sealed class FakeGame : IShoppingGame
     public uint? TeleportCost(uint aetheryte) => null;
 
     public bool WalkTo(Vector3 target, float range) => Act("walk") == 0;
+
+    /// <summary>Gets or sets where a path really ends when vnavmesh is asked for one; the goal itself by default.</summary>
+    public Func<Vector3, Vector3> PathEnds { get; set; } = goal => goal;
+
+    public Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => Task.FromResult<List<Vector3>>([from, PathEnds(to), to]);
 
     public void StopWalking()
     {

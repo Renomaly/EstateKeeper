@@ -830,7 +830,7 @@ internal sealed partial class MainWindow
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
             var rowMin = ImGui.GetCursorScreenPos();
-            var cycle = plugin.Store.Clock.CycleAt(entry.CycleStart);
+            var cycle = plugin.Store.Entries.CycleOf(entry);
             var closed = TimeZoneInfo.ConvertTime(cycle.ResultsStartAt, TimeZoneInfo.Local);
             ImGui.TextColored(Theme.Muted, $"{closed:d MMM}");
             if (ImGui.IsItemHovered())

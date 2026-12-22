@@ -52,6 +52,7 @@ internal sealed partial class MainWindow
         }
 
         DrawLayoutUpdateModal();
+        DrawImportModal();
         var data = plugin.Store.Data;
         var owned = FurnishingInventory.Totals(data.Furnishings);
         if (pendingDecorSection is { } pending)
@@ -343,7 +344,7 @@ internal sealed partial class MainWindow
                     {
                         if (ok)
                         {
-                            ImportLayout(path);
+                            StartImport(path);
                         }
                     });
                 }
@@ -1003,6 +1004,11 @@ internal sealed partial class MainWindow
         if (project.Source == DecorSource.ReMakePlace)
         {
             DrawUpdateFromFileItems(project);
+        }
+
+        var canSplit = DrawSplitItem(project);
+        if (canSplit || project.Source == DecorSource.ReMakePlace)
+        {
             ImGui.Separator();
             ImGuiHelpers.ScaledDummy(2f);
         }
@@ -1719,7 +1725,7 @@ internal sealed partial class MainWindow
         var stocks = plugin.Store.Data.Furnishings;
         if (stocks.Count == 0)
         {
-            Widgets.Hint("EstateKeeper remembers your furnishings as it sees them: go inside your house (open the storeroom too), open your inventory, or call a retainer. Nothing is read from other players.");
+            Widgets.Hint("EstateKeeper remembers your furnishings as it sees them: go inside your house (open the storeroom too), stand in its yard, open your inventory, or call a retainer. Nothing is read from other players.");
             return;
         }
 
@@ -1784,15 +1790,16 @@ internal sealed partial class MainWindow
 
     /// <summary>
     /// Reads a Re:MakePlace file into lines matched to items, dyes included: shared by Import and Update from file.
+    /// One side leaves out the other's furnishings, fixtures and dyes.
     /// Throws <see cref="FormatException"/> or an I/O exception when the file can't be read.
     /// </summary>
-    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed) ReadLayout(string path, bool includeFixtures)
+    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed) ReadLayout(string path, bool includeFixtures, LayoutSide side = LayoutSide.Both)
     {
         var json = File.ReadAllText(path);
         var layout = ReMakePlaceLayout.Parse(json, includeFixtures).ToList();
         var colours = new List<string>();
         var dyeCount = 0;
-        var pieces = ReMakePlaceLayout.DyedPieces(json);
+        var pieces = ReMakePlaceLayout.DyedPieces(json, side);
         foreach (var dye in pieces.GroupBy(p => p.Rgb).Select(g => new LayoutDye(g.Key, g.Sum(p => p.Count))).OrderByDescending(d => d.Count))
         {
             if (plugin.Furniture.DyeFor(dye.Rgb) is { } dyeId)
@@ -1824,7 +1831,7 @@ internal sealed partial class MainWindow
             if (furnishing is null)
             {
                 // Default fixtures (such as a chamber door) aren't items: they're skipped quietly.
-                if (!entry.Fixture)
+                if (!entry.Fixture && side.Includes(entry.Outdoor))
                 {
                     unknown.Add(entry.Name.Length > 0 ? entry.Name : $"item {entry.ItemId}");
                 }
@@ -1832,7 +1839,12 @@ internal sealed partial class MainWindow
                 continue;
             }
 
-            lines.Add(new LayoutLine(furnishing.ItemId, furnishing.Name, furnishing.Outdoor, entry.Count));
+            // The game's side, not the file's: Re:MakePlace lists windows and doors with the interior. Dyes are already
+            // counted for this side only.
+            if (furnishing.Category == FurnitureCatalog.DyeCategory || side.Includes(furnishing.Outdoor))
+            {
+                lines.Add(new LayoutLine(furnishing.ItemId, furnishing.Name, furnishing.Outdoor, entry.Count));
+            }
         }
 
         var leftOut = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
@@ -1842,51 +1854,6 @@ internal sealed partial class MainWindow
     private static string LeftOutNote(List<string> names) => names.Count == 0
         ? string.Empty
         : $" Left out, not recognised: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" and {names.Count - 5} more" : string.Empty)}.";
-
-    private void ImportLayout(string path)
-    {
-        try
-        {
-            var withFixtures = plugin.Configuration.DecorImportFixtures;
-            var (lines, leftOut, dyeCount, dyed) = ReadLayout(path, withFixtures);
-            var data = plugin.Store.Data;
-            var project = new DecorProject
-            {
-                Name = Path.GetFileNameWithoutExtension(path),
-                Source = DecorSource.ReMakePlace,
-                FileName = Path.GetFileName(path),
-                FilePath = path,
-                IncludeFixtures = withFixtures,
-                DyedPieces = dyed.Count > 0 ? dyed : null,
-                CreatedAt = DateTimeOffset.UtcNow,
-            };
-
-            // A new project no longer joins the first housing goal by itself: the player links it from the Planner.
-            // Adding is an update of an empty project, so both paths fold repeated items the same way.
-            var update = LayoutUpdate.Compare(data.Wishlist, project.Id, lines);
-            if (update.Added.Count == 0)
-            {
-                importMessage = "That layout has no furnishings EstateKeeper recognises.";
-                return;
-            }
-
-            update.Apply(data.Wishlist, project, data.DecorReservations);
-
-            // Imported while standing in one of your homes: the design is for it (approved mock-up, 2026-12-21).
-            var linked = HomeStandingIn();
-            project.EstateId = linked?.Id;
-            data.DecorProjects.Insert(0, project);
-            decorProject = project.Id;
-            plugin.Configuration.DecorProjectView = 0;
-            plugin.Store.Save();
-            var linkNote = linked is null ? string.Empty : $" Linked to {HomeKind(linked)} because you're inside it; change it beside the project's name.";
-            importMessage = $"Imported {update.Added.Count} items{DyeNote(dyeCount)}.{linkNote}{LeftOutNote(leftOut)}";
-        }
-        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
-        {
-            importMessage = e is FormatException ? e.Message : "Couldn't read that file.";
-        }
-    }
 
     private static void RightAlign(string text, Vector4 colour)
     {

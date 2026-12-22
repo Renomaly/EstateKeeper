@@ -1,18 +1,23 @@
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using Lumina.Excel.Sheets;
 
 namespace EstateKeeper;
 
 /// <summary>
 /// Remembers which furnishings the player owns (Renomaly's approved Decorate concept, 2026-12-13): every few seconds it
 /// reads whatever the game has loaded of the character's bags, the active retainer, and, inside one of the player's
-/// houses, what's placed there and in its storeroom. A place is only replaced when the game has it loaded, so a
+/// houses or in its yard, what's placed there and in its storeroom. A place is only replaced when the game has it loaded, so a
 /// storeroom isn't forgotten because it wasn't opened. Kept on this computer only.
 /// </summary>
 internal sealed unsafe class FurnishingWatcher
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
+
+    // Where a placed piece's SharedGroupStainInfo (0xE0 bytes) keeps the key of the design applied to it.
+    private const int DecorationKeyOffset = 0xCC;
 
     // Craft materials of wishlist items, remembered alongside furnishings (plan: material snapshots).
     private HashSet<uint> materials = [];
@@ -43,19 +48,35 @@ internal sealed unsafe class FurnishingWatcher
     [
         InventoryType.HousingInteriorPlacedItems1, InventoryType.HousingInteriorPlacedItems2, InventoryType.HousingInteriorPlacedItems3, InventoryType.HousingInteriorPlacedItems4,
         InventoryType.HousingInteriorPlacedItems5, InventoryType.HousingInteriorPlacedItems6, InventoryType.HousingInteriorPlacedItems7, InventoryType.HousingInteriorPlacedItems8,
+
+        // Added with patch 7.5's higher furnishing limits.
+        InventoryType.HousingInteriorPlacedItems9, InventoryType.HousingInteriorPlacedItems10, InventoryType.HousingInteriorPlacedItems11, InventoryType.HousingInteriorPlacedItems12,
     ];
 
     private static readonly InventoryType[] Storeroom =
     [
         InventoryType.HousingInteriorStoreroom1, InventoryType.HousingInteriorStoreroom2, InventoryType.HousingInteriorStoreroom3, InventoryType.HousingInteriorStoreroom4,
         InventoryType.HousingInteriorStoreroom5, InventoryType.HousingInteriorStoreroom6, InventoryType.HousingInteriorStoreroom7, InventoryType.HousingInteriorStoreroom8,
-        InventoryType.HousingExteriorStoreroom,
+        InventoryType.HousingInteriorStoreroom9, InventoryType.HousingInteriorStoreroom10, InventoryType.HousingInteriorStoreroom11,
     ];
+
+    private static readonly InventoryType[] YardPlaced = [InventoryType.HousingExteriorPlacedItems, InventoryType.HousingExteriorPlacedItems2];
+
+    private static readonly InventoryType[] YardStoreroom = [InventoryType.HousingExteriorStoreroom, InventoryType.HousingExteriorStoreroom2];
 
     private readonly Plugin plugin;
     private readonly PlaceReadGate homeGate = new();
     private DateTimeOffset next = DateTimeOffset.MinValue;
     private HashSet<uint>? furnishingIds;
+
+    // Why the home the player is in was last left unread, so the log says it once and not every few seconds.
+    private string? homeSkipped;
+
+    // Designs applied to placed pieces (walls on partitions, paintings, fish prints), and the pieces that hold them:
+    // by HousingFurniture row for placed objects, by item for the placed items' containers.
+    private AppliedDecorations? decorations;
+    private readonly Dictionary<uint, uint> holders = [];
+    private readonly HashSet<uint> holderItems = [];
 
     public FurnishingWatcher(Plugin plugin)
     {
@@ -127,7 +148,24 @@ internal sealed unsafe class FurnishingWatcher
         // empty read doesn't wipe it straight away: just after entering or logging in, the game can say its
         // furniture is loaded before it has arrived.
         var home = EstateTracker.HomeInside() is { } inside ? plugin.Store.Estates.HomeAt(inside.World, inside.Address) : null;
-        homeGate.At(home?.Id, now);
+
+        // The yard is outside the house, and the game only has it while the player stands on the plot (Renomaly
+        // 2026-12-22: placed yard pieces still showed as "to retrieve", because the yard was only read from inside).
+        // Going between the yard and the house is a new place, so each settles on its own.
+        var yard = home is null && EstateTracker.PlotOutside() is { } outside ? plugin.Store.Estates.HomeAt(outside.World, outside.Address) : null;
+        homeGate.At(home is not null ? (home.Id, false) : yard is not null ? (yard.Id, true) : null, now);
+        if ((home ?? yard) is { CanBeDemolished: true } house)
+        {
+            changed |= YardStock.Separate(stocks, house.Id, $"estate:{house.Id}:storeroom", YardLabel(house), id => plugin.Furniture.Find(id)?.Outdoor == true);
+        }
+
+        if (yard is not null && homeGate.Settled(now))
+        {
+            var label = yard.Kind == EstateKind.FreeCompanyHouse ? "your FC house" : "your house";
+            changed |= RecordYard(inventory, stocks, YardPlaced, YardStock.PlacedKey(yard.Id), StockPlace.PlacedOutdoors, $"{label}'s yard", yard.Id, now);
+            changed |= RecordYard(inventory, stocks, YardStoreroom, YardStock.StoreroomKey(yard.Id), StockPlace.Storeroom, YardLabel(yard), yard.Id, now);
+        }
+
         if (home is not null && homeGate.Settled(now))
         {
             var label = home.Kind switch
@@ -139,23 +177,40 @@ internal sealed unsafe class FurnishingWatcher
             };
             changed |= RecordHome(inventory, stocks, IndoorPlaced, $"estate:{home.Id}:placed", StockPlace.PlacedIndoors, label, home.Id, now);
 
-            // Yards and storerooms belong to houses only; a chamber's storeroom is its company house's.
+            // Storerooms belong to houses only; a chamber's storeroom is its company house's.
             if (home.CanBeDemolished)
             {
-                changed |= RecordHome(inventory, stocks, [InventoryType.HousingExteriorPlacedItems], $"estate:{home.Id}:yard", StockPlace.PlacedOutdoors, $"{label}'s yard", home.Id, now);
                 changed |= RecordHome(inventory, stocks, Storeroom, $"estate:{home.Id}:storeroom", StockPlace.Storeroom, label, home.Id, now);
             }
         }
 
+        NoteSkippedHome(inventory, home is not null, homeGate.Settled(now));
         if (changed)
         {
             plugin.Store.Save();
         }
     }
 
+    private static string YardLabel(Estate house) => house.Kind == EstateKind.FreeCompanyHouse ? "your FC yard" : "your yard";
+
+    /// <summary>Records a yard, unless the game still holds the player's other house's yard.</summary>
+    private bool RecordYard(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now) =>
+        Read(inventory, types) is { } items && !YardStock.IsAnotherYard(stocks, estateId, place, items.Items)
+            && RecordHome(inventory, stocks, types, key, place, label, estateId, now);
+
     private bool RecordHome(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
     {
-        if (Read(inventory, types) is not { } read || !homeGate.Accept(stocks, key, read.Items, now))
+        if (Read(inventory, types) is not { } read)
+        {
+            return false;
+        }
+
+        if (place == StockPlace.PlacedIndoors)
+        {
+            AddApplied(read.Items, stocks.FirstOrDefault(s => s.Key == key)?.Items);
+        }
+
+        if (!homeGate.Accept(stocks, key, read.Items, now))
         {
             return false;
         }
@@ -164,6 +219,109 @@ internal sealed unsafe class FurnishingWatcher
         {
             Key = key, Place = place, Label = label, EstateId = estateId, SeenAt = now, Items = read.Items, Dyed = read.Dyed,
         });
+    }
+
+    /// <summary>
+    /// Adds the designs applied to placed pieces: a wall on a partition or a painting in a frame has left the bags and
+    /// isn't in the placed items either, only on the placed object itself.
+    /// </summary>
+    private void AddApplied(Dictionary<uint, int> placed, Dictionary<uint, int>? remembered)
+    {
+        LoadDecorations();
+        var applied = new Dictionary<uint, int>();
+        var read = 0;
+        var housing = HousingManager.Instance();
+        if (housing != null && housing->IndoorTerritory != null)
+        {
+            foreach (var pointer in housing->IndoorTerritory->FurnitureManager.ObjectManager.ObjectArray.Objects)
+            {
+                var piece = (HousingObject*)pointer.Value;
+                if (piece == null || piece->HousingObjectId.Type != HousingObjectType.Furniture
+                    || !holders.TryGetValue(piece->HousingObjectId.Id, out var holder)
+                    || piece->SharedGroupLayoutInstance == null || piece->SharedGroupLayoutInstance->StainInfo == null)
+                {
+                    continue;
+                }
+
+                read++;
+
+                // FFXIVClientStructs has no name for this field; Re:MakePlace reads the same one for its layouts.
+                var key = *(ushort*)((byte*)piece->SharedGroupLayoutInstance->StainInfo + DecorationKeyOffset);
+                if (decorations!.ItemFor(holder, key) is { } item && (furnishingIds!.Contains(item) || listed.Contains(item)))
+                {
+                    applied[item] = applied.GetValueOrDefault(item) + 1;
+                }
+            }
+        }
+
+        var expected = placed.Where(kv => holderItems.Contains(kv.Key)).Sum(kv => kv.Value);
+        decorations!.AddTo(placed, applied, read >= expected, remembered);
+    }
+
+    /// <summary>
+    /// Logs why the inside of a home isn't being read, once per reason (in-game check of PR 85, 2026-12-22: nothing was
+    /// recorded inside a company house, and nothing said why). The log never names the home.
+    /// </summary>
+    private void NoteSkippedHome(InventoryManager* inventory, bool known, bool settled)
+    {
+        var housing = HousingManager.Instance();
+        if (housing == null || housing->IndoorTerritory == null)
+        {
+            homeSkipped = null;
+            return;
+        }
+
+        string? reason = null;
+        if (!known)
+        {
+            reason = !housing->IsInside() ? "the game doesn't say the player is inside"
+                : EstateTracker.HomeInside() is not { } inside ? "the game's house id couldn't be read"
+                : $"it isn't one of the {plugin.Store.Estates.All.Count} saved homes ({(inside.Address.IsApartment ? "an apartment" : inside.Address.Room == 0 ? "a house" : "a room in a house")})";
+        }
+        else if (!settled)
+        {
+            return;
+        }
+        else
+        {
+            var loaded = 0;
+            foreach (var type in IndoorPlaced)
+            {
+                var container = inventory->GetInventoryContainer(type);
+                loaded += container != null && container->IsLoaded ? 1 : 0;
+            }
+
+            if (loaded == 0)
+            {
+                reason = "the game hasn't loaded any of its placed furnishings";
+            }
+        }
+
+        if (reason != homeSkipped)
+        {
+            Plugin.Log.Information(reason is null ? "Furnishings: reading this home again." : $"Furnishings: this home isn't being read: {reason}.");
+            homeSkipped = reason;
+        }
+    }
+
+    private void LoadDecorations()
+    {
+        if (decorations is not null)
+        {
+            return;
+        }
+
+        foreach (var row in Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.HousingFurniture>())
+        {
+            if (row.Item.RowId != 0 && AppliedDecorations.HolderOf(row.UsageType, row.UsageParameter) is { } holder)
+            {
+                holders[row.RowId] = holder;
+                holderItems.Add(row.Item.RowId);
+            }
+        }
+
+        decorations = new AppliedDecorations(Plugin.DataManager.GetExcelSheet<VaseFlower>()
+            .Select(r => new DecorationRow(r.RowId, r.Unknown0, r.Item.RowId)));
     }
 
     /// <summary>

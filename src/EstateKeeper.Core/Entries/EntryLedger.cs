@@ -78,6 +78,115 @@ public sealed class EntryLedger
         return entry;
     }
 
+    /// <summary>How far back a placard result can reach: one full cycle plus a day of slack.</summary>
+    private static readonly TimeSpan ResultReach = TimeSpan.FromDays(10);
+
+    /// <summary>
+    /// Finds the entry a placard's result belongs to: the character's newest entry for that plot that is still waiting
+    /// on its result. Null when there is none, for example when the entry was never recorded.
+    /// </summary>
+    public LotteryEntry? AwaitingResult(ulong characterId, ResidentialDistrict district, int ward, int plot, DateTimeOffset now) => All
+        .Where(e => e.CharacterId == characterId && e.Outcome == EntryOutcome.Entered
+            && e.District == district && e.Ward == ward && e.Plot == plot
+            && now - e.CycleStart < ResultReach)
+        .FirstOrDefault();
+
+    /// <summary>
+    /// Finds the entry a returned deposit belongs to ("You obtain N gil." after log message 1258 at a placard). A refund
+    /// only comes back for an entry that didn't win, once results are out, so an entry still marked waiting counts too:
+    /// the game skipped or EstateKeeper missed the result prompt (QA on PR 68, 2026-12-21). With a placard read, the
+    /// entry at that plot; otherwise the character's only entry whose deposit can come back. Null when it's unclear.
+    /// </summary>
+    public LotteryEntry? RefundCandidate(ulong characterId, (ResidentialDistrict District, int Ward, int Plot)? placard, DateTimeOffset now)
+    {
+        var candidates = Holding(now)
+            .Where(e => e.CharacterId == characterId
+                && (e.Outcome == EntryOutcome.Lost || (e.Outcome == EntryOutcome.Entered && now >= CycleOf(e).ResultsStartAt)))
+            .ToList();
+        if (placard is { } at)
+        {
+            var here = candidates.Where(e => e.District == at.District && e.Ward == at.Ward && e.Plot == at.Plot).ToList();
+            if (here.Count == 1)
+            {
+                return here[0];
+            }
+        }
+
+        return candidates.Count == 1 ? candidates[0] : null;
+    }
+
+    /// <summary>Marks an entry refunded, through Lost when it was still waiting on its result.</summary>
+    /// <exception cref="InvalidOperationException">The entry can't have been refunded (it won, or is already settled).</exception>
+    public void MarkRefunded(Guid id)
+    {
+        var entry = Find(id) ?? throw new InvalidOperationException("Unknown entry.");
+        if (entry.Outcome == EntryOutcome.Entered)
+        {
+            SetOutcome(id, EntryOutcome.Lost);
+        }
+
+        SetOutcome(id, EntryOutcome.Refunded);
+    }
+
+    /// <summary>
+    /// Records a win the game announced at the placard for an entry EstateKeeper never saw being placed (Renomaly's
+    /// capture, 2026-12-21: "Congratulations! You are the winner of this lottery."). Only during the results period, and
+    /// only when the character has nothing recorded for that cycle, since the game allows one entry per character.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">It's not the results period, or the entry breaks a game rule.</exception>
+    public LotteryEntry AddWon(LotteryEntry entry, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        var state = clock.StateAt(now);
+        if (state.Phase != LotteryPhase.Results)
+        {
+            throw new InvalidOperationException("A win can only be announced during the results period.");
+        }
+
+        if (entry.Ward is < 1 or > HousingInfo.Wards || entry.Plot is < 1 or > HousingInfo.PlotsPerWard)
+        {
+            throw new InvalidOperationException("That isn't a valid plot.");
+        }
+
+        if (entry.Deposit <= 0)
+        {
+            throw new InvalidOperationException("The deposit must be more than 0 gil.");
+        }
+
+        var cycleStart = state.Cycle.EntryStartsAt;
+        if (entries.Any(e => e.CharacterId == entry.CharacterId && e.CycleStart == cycleStart))
+        {
+            throw new InvalidOperationException("This character already has an entry recorded for this cycle.");
+        }
+
+        entry.CycleStart = cycleStart;
+        entry.Outcome = EntryOutcome.Won;
+        entry.RecordedAt = now;
+        entries.Add(entry);
+        return entry;
+    }
+
+    /// <summary>
+    /// Marks the character's won entry for that plot as claimed when the game says the deed was bought. An entry still
+    /// waiting on its result is moved through Won first, since a plot can only be bought by its winner. Null when no
+    /// recent entry for that plot is open.
+    /// </summary>
+    public LotteryEntry? MarkClaimed(ulong characterId, ResidentialDistrict district, int ward, int plot, DateTimeOffset now)
+    {
+        var entry = All.FirstOrDefault(e => e.CharacterId == characterId
+            && e.Outcome is EntryOutcome.Entered or EntryOutcome.Won
+            && e.District == district && e.Ward == ward && e.Plot == plot
+            && now - e.CycleStart < ResultReach);
+        if (entry is null)
+        {
+            return null;
+        }
+
+        entry.Outcome = EntryOutcome.Claimed;
+        return entry;
+    }
+
     /// <summary>Sets an entry's outcome.</summary>
     /// <exception cref="InvalidOperationException">The change is not a valid next step.</exception>
     public void SetOutcome(Guid id, EntryOutcome outcome)
@@ -114,8 +223,8 @@ public sealed class EntryLedger
     /// <summary>Removes an entry, for example one recorded by mistake.</summary>
     public bool Remove(Guid id) => entries.RemoveAll(e => e.Id == id) > 0;
 
-    /// <summary>Gets the cycle an entry belongs to.</summary>
-    public LotteryCycle CycleOf(LotteryEntry entry) => clock.CycleAt(entry.CycleStart);
+    /// <summary>Gets the cycle an entry belongs to. It starts when the entry says, also after the schedule has moved.</summary>
+    public LotteryCycle CycleOf(LotteryEntry entry) => clock.CycleFrom(entry.CycleStart);
 
     /// <summary>
     /// Gets the entries whose deposit is still tied up at <paramref name="now"/>: awaiting a result, won but not yet

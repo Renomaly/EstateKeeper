@@ -56,7 +56,7 @@ internal sealed partial class MainWindow
     {
         try
         {
-            var (lines, leftOut, _, dyed) = ReadLayout(path, project.IncludeFixtures);
+            var (lines, leftOut, _, dyed) = ReadLayout(path, project.IncludeFixtures, project.Side);
             layoutUpdate = (project.Id, path, LayoutUpdate.Compare(plugin.Store.Data.Wishlist, project.Id, lines), leftOut, dyed);
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
@@ -111,7 +111,7 @@ internal sealed partial class MainWindow
             ? $"This file matches the project · {file}"
             : $"From {file} · {Furnishings(update.FileItems, update.FilePieces)} (was {update.ProjectItems:N0}, {update.ProjectPieces:N0})");
 
-        var close = false;
+        var close = EscapePressedHere();
         if (!update.NoChanges)
         {
             // Long lists scroll; the buttons stay in view.

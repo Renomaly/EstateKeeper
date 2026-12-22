@@ -198,6 +198,9 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     public bool WalkTo(Vector3 target, float range) => NavmeshWalker.MoveCloseTo(target, range);
 
     /// <inheritdoc/>
+    public System.Threading.Tasks.Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => NavmeshWalker.FindPath(from, to);
+
+    /// <inheritdoc/>
     public void StopWalking() => NavmeshWalker.Stop();
 
     /// <inheritdoc/>

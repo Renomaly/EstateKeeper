@@ -71,6 +71,12 @@ internal sealed class ShoppingScenario
     /// </summary>
     public List<SimulatedMerchant> Merchants { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets the housing district the merchants stand in instead of Limsa, with its aethernet shards, or null.
+    /// The character starts there, and only walks between places on the same floor.
+    /// </summary>
+    public SimulatedDistrict? District { get; set; }
+
     /// <summary>Gets or sets the currencies held (Poetics, scrips), by currency item id.</summary>
     public Dictionary<uint, long> Currencies { get; set; } = [];
 
@@ -79,6 +85,12 @@ internal sealed class ShoppingScenario
 
     /// <summary>Gets or sets how each purchase turns out (market board and merchants alike), in order; purchases past the end are taken.</summary>
     public List<PurchaseOutcome> Purchases { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets which market board searches the server ignores, counted from 1 over the whole run: the board shows
+    /// nothing for them, as when a search comes too soon after a purchase (Renomaly's run 2026-12-22).
+    /// </summary>
+    public List<int> IgnoredSearches { get; set; } = [];
 
     /// <summary>Gets or sets when combat starts, in milliseconds after the scenario loads, or null for never.</summary>
     public long? CombatAtMs { get; set; }
@@ -127,6 +139,49 @@ internal sealed class ShoppingScenario
 
         return scenario;
     }
+}
+
+/// <summary>A housing district in a scenario.</summary>
+internal sealed class SimulatedDistrict
+{
+    /// <summary>Gets or sets the district's territory; the Goblet by default.</summary>
+    public uint Territory { get; set; } = 341;
+
+    /// <summary>Gets or sets where the character starts.</summary>
+    public SimulatedPlace Start { get; set; } = new();
+
+    /// <summary>Gets or sets the district's aethernet shards.</summary>
+    public List<SimulatedShard> Shards { get; set; } = [];
+}
+
+/// <summary>A place in a scenario's housing district. There is no way to walk between two floors.</summary>
+internal class SimulatedPlace
+{
+    /// <summary>Gets or sets where it is.</summary>
+    public float X { get; set; }
+
+    /// <summary>Gets or sets its height.</summary>
+    public float Y { get; set; }
+
+    /// <summary>Gets or sets where it is.</summary>
+    public float Z { get; set; }
+
+    /// <summary>Gets or sets the floor's name.</summary>
+    public string Floor { get; set; } = string.Empty;
+
+    /// <summary>Gets the place as a point.</summary>
+    [JsonIgnore]
+    public System.Numerics.Vector3 At => new(X, Y, Z);
+}
+
+/// <summary>A residential aethernet shard in a scenario.</summary>
+internal sealed class SimulatedShard : SimulatedPlace
+{
+    /// <summary>Gets or sets the shard's HousingAethernet row.</summary>
+    public uint Row { get; set; }
+
+    /// <summary>Gets or sets the shard's name.</summary>
+    public string Name { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -187,6 +242,20 @@ internal sealed class SimulatedMerchant
 
     /// <summary>Gets or sets where the merchant stands in Limsa Lominsa Lower Decks.</summary>
     public float Z { get; set; }
+
+    /// <summary>Gets or sets the floor the merchant stands on, in a housing district.</summary>
+    public string Floor { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the merchant's other spots: a housing district has one of each in both divisions.</summary>
+    public List<SimulatedPlace> AlsoAt { get; set; } = [];
+
+    /// <summary>Gets every place the merchant stands.</summary>
+    [JsonIgnore]
+    public List<SimulatedPlace> Places => [new SimulatedPlace { X = X, Y = Y, Z = Z, Floor = Floor }, .. AlsoAt];
+
+    /// <summary>Gets every spot the merchant stands at.</summary>
+    [JsonIgnore]
+    public List<System.Numerics.Vector3> AllSpots => [.. Places.Select(p => p.At)];
 
     /// <summary>Gets or sets whether the merchant says something first (the game's Talk window).</summary>
     public bool Greets { get; set; }

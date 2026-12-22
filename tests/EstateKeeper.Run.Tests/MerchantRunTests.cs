@@ -172,6 +172,41 @@ public sealed class MerchantRunTests
         Assert.Equal(later, report.Single(l => l.Name == "Hempen Camise").Problem);
     }
 
+    [Fact]
+    public void A_housing_merchant_above_the_nearest_shard_is_reached_from_the_other_division()
+    {
+        // Renomaly's run, 2026-12-22: starting beside the Goblet's subdivision shard, 8 yalms below the merchant.
+        var t = Run("merchant-goblet-other-floor", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Equal(["Goblet Exchange"], Hops(t));
+        Assert.True(t.Elapsed < 60_000, $"took {t.Elapsed} ms");
+    }
+
+    [Fact]
+    public void A_shard_with_no_way_to_the_merchant_is_left_for_the_next_and_not_tried_again()
+    {
+        var t = Run("merchant-goblet-dead-end-shard", (Ingot, 3), (Rivets, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal((3, 2), (t.Sim.Held(Ingot), t.Sim.Held(Rivets)));
+        Assert.Equal(["Goblet Exchange Subdivision", "Goblet Exchange"], Hops(t));
+    }
+
+    [Fact]
+    public void A_housing_merchant_no_shard_leads_to_stops_the_run_instead_of_hopping_forever()
+    {
+        var t = Run("merchant-goblet-unreachable", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Empty(t.Buys);
+        Assert.Equal(["Goblet Exchange Subdivision", "Goblet Exchange"], Hops(t));
+        Assert.StartsWith("got stuck on the way to the merchant", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
+    }
+
+    private static List<string> Hops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "housing shard").Select(a => a.Detail)];
+
     private static Trial Run(string scenario, params (uint Item, int Quantity)[] wants) => Run(scenario, wants, market: false);
 
     private static Trial Run(string scenario, (uint Item, int Quantity)[] wants, bool market, uint? npcId = null, Func<Trial, bool>? stopWhen = null)
@@ -179,9 +214,11 @@ public sealed class MerchantRunTests
         var trial = new Trial();
         var loaded = ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", scenario + ShoppingScenario.FileSuffix)));
         trial.Sim.Load(loaded);
+        trial.Host.Shards.AddRange(trial.Sim.HousingShards(loaded.District?.Territory ?? 0));
         var stops = new List<ShoppingStop<ShoppingRun.Merchant>>();
         foreach (var merchant in loaded.Merchants)
         {
+            trial.Host.Spots[merchant.NpcId] = merchant.AllSpots;
             trial.Host.Labels[merchant.ShopId] = merchant.Labels.Count > 0 ? merchant.Labels : [.. merchant.Menus.Select(m => m.Opens)];
             trial.Host.Lines[merchant.ShopId] = [.. merchant.Items.Select(i => (i.ItemId, i.Name ?? $"Item {i.ItemId}"))];
             var needs = wants
@@ -190,7 +227,7 @@ public sealed class MerchantRunTests
                 .ToList();
             if (needs.Count > 0)
             {
-                var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, string.Empty, npcId ?? merchant.NpcId, merchant.Y);
+                var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", loaded.District?.Territory ?? SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, string.Empty, npcId ?? merchant.NpcId, merchant.Y);
                 stops.Add(new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, merchant.ShopId), needs));
             }
         }

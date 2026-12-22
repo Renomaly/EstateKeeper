@@ -53,16 +53,34 @@ public static class VersionBackups
         return made;
     }
 
-    // Newest first by the time in the name (a copy keeps the original's modification time, so that can't be used).
+    /// <summary>Lists the backups of <paramref name="file"/> in <paramref name="folder"/>, newest first.</summary>
+    public static IReadOnlyList<string> NewestFirst(string folder, string file)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(folder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(file);
+        return Directory.Exists(folder) ? NewestFirst(folder, Path.GetFileNameWithoutExtension(file), Path.GetExtension(file)) : [];
+    }
+
+    /// <summary>Gets when a backup was made, from its name, or null when the name doesn't say.</summary>
+    public static DateTimeOffset? MadeAt(string? backup) =>
+        DateTimeOffset.TryParseExact(
+            Path.GetFileNameWithoutExtension(backup)?.Split('-')[^1],
+            "yyyyMMdd'T'HHmmss'Z'",
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal,
+            out var made) ? made : null;
+
+    // By the time in the name (a copy keeps the original's modification time, so that can't be used).
+    private static List<string> NewestFirst(string folder, string name, string extension) =>
+        [.. Directory.GetFiles(folder, $"{name}-*{extension}")
+            .OrderByDescending(f => Path.GetFileNameWithoutExtension(f).Split('-')[^1], StringComparer.Ordinal)
+            .ThenByDescending(Path.GetFileName, StringComparer.Ordinal)];
+
     private static void Prune(string folder, string name, string extension)
     {
-        var old = new DirectoryInfo(folder).GetFiles($"{name}-*{extension}")
-            .OrderByDescending(f => Path.GetFileNameWithoutExtension(f.Name).Split('-')[^1], StringComparer.Ordinal)
-            .ThenByDescending(f => f.Name, StringComparer.Ordinal)
-            .Skip(Keep);
-        foreach (var file in old)
+        foreach (var file in NewestFirst(folder, name, extension).Skip(Keep))
         {
-            file.Delete();
+            File.Delete(file);
         }
     }
 
