@@ -75,6 +75,9 @@ public sealed class PriceBook
 {
     private readonly Dictionary<(uint ItemId, string Scope), ItemMarket> markets = [];
     private readonly Dictionary<uint, AggregatedPrice> aggregated = [];
+    private readonly Dictionary<(uint ItemId, string World), BoardRead> boardReads = [];
+
+    private sealed record BoardRead(string World, IReadOnlyList<MarketListing> Listings, DateTimeOffset At);
 
     /// <summary>Gets or sets the age limits.</summary>
     public FreshnessRules Rules { get; set; } = FreshnessRules.Default;
@@ -108,7 +111,74 @@ public sealed class PriceBook
     /// <param name="itemId">The item.</param>
     /// <param name="scope">World, data centre or region.</param>
     /// <returns>The market, or null.</returns>
-    public ItemMarket? Market(uint itemId, string scope) => markets.GetValueOrDefault((itemId, scope.ToUpperInvariant()));
+    public ItemMarket? Market(uint itemId, string scope) =>
+        markets.GetValueOrDefault((itemId, scope.ToUpperInvariant())) is { } market ? WithBoardReads(market) : null;
+
+    /// <summary>
+    /// Remembers what a shopping run saw on a world's market board. Until Universalis has newer data for that world,
+    /// the board's listings stand in for the cached ones, so a run that found an item too dear or gone isn't planned
+    /// back to the same world (Renomaly, 2026-12-21: a redone run went back to the worlds it had already tried).
+    /// </summary>
+    /// <param name="itemId">The item.</param>
+    /// <param name="world">The world whose board was read.</param>
+    /// <param name="listings">Everything the board listed for the item; empty when it listed nothing.</param>
+    /// <param name="at">When the board was read.</param>
+    public void Observe(uint itemId, string world, IReadOnlyList<MarketListing> listings, DateTimeOffset at)
+    {
+        ArgumentNullException.ThrowIfNull(listings);
+        if (world.Length == 0)
+        {
+            return;
+        }
+
+        boardReads[(itemId, world.ToUpperInvariant())] = new BoardRead(world, [.. listings.Select(l => l with { World = world })], at);
+    }
+
+    /// <summary>Gets when a run last read an item's board on a world, if it has.</summary>
+    /// <param name="itemId">The item.</param>
+    /// <param name="world">The world.</param>
+    /// <returns>The time, or null.</returns>
+    public DateTimeOffset? BoardReadAt(uint itemId, string world) =>
+        boardReads.GetValueOrDefault((itemId, world.ToUpperInvariant()))?.At;
+
+    // A market with each world the run has read since its last upload showing the board's listings instead.
+    private ItemMarket WithBoardReads(ItemMarket market)
+    {
+        var reads = boardReads.Where(r => r.Key.ItemId == market.ItemId).Select(r => r.Value)
+            .Where(r => Covers(market, r.World) && (market.UploadOf(r.World) is not { } upload || r.At >= upload))
+            .ToList();
+        if (reads.Count == 0)
+        {
+            return market;
+        }
+
+        var worlds = reads.Select(r => r.World).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var listings = market.Listings.Where(l => !worlds.Contains(l.World)).Concat(reads.SelectMany(r => r.Listings)).OrderBy(l => l.Unit).ToList();
+        var uploads = new Dictionary<string, DateTimeOffset>(market.WorldUploads, StringComparer.OrdinalIgnoreCase);
+        foreach (var read in reads)
+        {
+            uploads[read.World] = read.At;
+        }
+
+        var replaced = market.Listings.Count(l => worlds.Contains(l.World));
+        var newest = reads.Max(r => r.At);
+        return new ItemMarket
+        {
+            ItemId = market.ItemId,
+            Scope = market.Scope,
+            Listings = listings,
+            ListingsCount = Math.Max(listings.Count, market.ListingsCount - replaced + reads.Sum(r => r.Listings.Count)),
+            UnitsForSale = listings.Sum(l => l.Quantity),
+            WorldUploads = uploads,
+            LastUpload = market.LastUpload is { } last && last > newest ? last : newest,
+            FetchedAt = market.FetchedAt,
+        };
+    }
+
+    private static bool Covers(ItemMarket market, string world) =>
+        market.Scope.Equals(world, StringComparison.OrdinalIgnoreCase)
+        || market.WorldUploads.ContainsKey(world)
+        || market.Listings.Any(l => l.World.Equals(world, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Gets the stored aggregated summary for an item.</summary>
     /// <param name="itemId">The item.</param>
@@ -133,6 +203,16 @@ public sealed class PriceBook
     {
         ArgumentNullException.ThrowIfNull(removedIds);
         var changed = false;
+
+        // A board the run read keeps up with what the live feed says changed there since.
+        if (boardReads.TryGetValue((itemId, world.ToUpperInvariant()), out var read) && at >= read.At)
+        {
+            var kept = read.Listings.Where(l => l.ListingId.Length == 0 || !removedIds.Contains(l.ListingId))
+                .Concat((added ?? []).Where(a => a.ListingId.Length == 0 || read.Listings.All(l => l.ListingId != a.ListingId)).Select(l => l with { World = read.World }))
+                .ToList();
+            boardReads[(itemId, world.ToUpperInvariant())] = read with { Listings = kept, At = at };
+        }
+
         foreach (var key in markets.Keys.Where(k => k.ItemId == itemId).ToList())
         {
             var market = markets[key];
