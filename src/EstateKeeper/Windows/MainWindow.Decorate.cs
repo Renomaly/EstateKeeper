@@ -1719,7 +1719,7 @@ internal sealed partial class MainWindow
         var stocks = plugin.Store.Data.Furnishings;
         if (stocks.Count == 0)
         {
-            Widgets.Hint("EstateKeeper remembers your furnishings as it sees them: go inside your house (open the storeroom too), open your inventory, or call a retainer. Nothing is read from other players.");
+            Widgets.Hint("EstateKeeper remembers your furnishings as it sees them: go inside your house (open the storeroom too), stand in its yard, open your inventory, or call a retainer. Nothing is read from other players.");
             return;
         }
 
