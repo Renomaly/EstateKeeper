@@ -127,6 +127,18 @@ internal interface IShoppingGame
     /// <summary>Asks vnavmesh to walk to within a range of a point; false when it can't start a path.</summary>
     bool WalkTo(System.Numerics.Vector3 target, float range);
 
+    /// <summary>
+    /// Asks vnavmesh to go in a straight line to a point without looking for a path, for ground its mesh doesn't cover
+    /// (a plot's yard). Returns false when it can't.
+    /// </summary>
+    bool WalkStraight(System.Numerics.Vector3 target);
+
+    /// <summary>
+    /// Gets the spot on the road in front of the plot the player stands on, or null when they aren't on a plot or it
+    /// isn't known.
+    /// </summary>
+    System.Numerics.Vector3? PlotGate { get; }
+
     /// <summary>Gets a value indicating whether the player is on a mount.</summary>
     bool Mounted { get; }
 

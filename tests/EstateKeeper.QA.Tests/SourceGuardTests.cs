@@ -175,7 +175,7 @@ public class SourceGuardTests
         Assert.Empty(FilesMatching(QaSources(), @"\bGameShopping\b"));
 
         // Every run file that asks the game to act checks the opt-in.
-        var acts = FilesMatching(QaSources(), @"game\.(Teleport|Interact|BuyListing|BuyFromShop|FireCallbackInt|CallRetainer|MoveItem|WalkTo|ChangeWorldViaLimsa|GoToWard|HousingShard|AethernetTeleport|AdvanceTalk|RequestListings)\(").ToList();
+        var acts = FilesMatching(QaSources(), @"game\.(Teleport|Interact|BuyListing|BuyFromShop|FireCallbackInt|CallRetainer|MoveItem|WalkTo|WalkStraight|ChangeWorldViaLimsa|GoToWard|HousingShard|AethernetTeleport|AdvanceTalk|RequestListings)\(").ToList();
         Assert.NotEmpty(acts);
         Assert.All(acts, f => Assert.StartsWith("ShoppingRun", f, StringComparison.Ordinal));
         foreach (var f in acts)

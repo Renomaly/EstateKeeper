@@ -1246,6 +1246,7 @@ internal sealed partial class ShoppingRun
         housingShardRow = 0;
         shardHops = 0;
         mustHop = false;
+        ForgetWayOut();
         cityHop = null;
         hoppedInTown = false;
         hopChecked = false;
@@ -1538,10 +1539,16 @@ internal sealed partial class ShoppingRun
         {
             // Lifestream is walking to the aetheryte, using it, or the hop is loading.
             housingShardBusySeen |= housingShardSent;
+            wardTripBusySeen |= wardTripOn;
+            if (wardTripOn && Elapsed > 120_000)
+            {
+                Stop($"the trip to {stop.Vendor.Vendor.Place} took too long.");
+            }
+
             return;
         }
 
-        if (game.Position is not { } me)
+        if (game.Position is not { } me || WayOutUnderWay(me))
         {
             return;
         }
@@ -1633,6 +1640,12 @@ internal sealed partial class ShoppingRun
 
             loggedAetheryte = true;
             stepStarted = game.Now;
+        }
+
+        if (noWayToAnyShard)
+        {
+            FindWayOut(me, vendor);
+            return;
         }
 
         var aetheryte = shardToWalkTo;

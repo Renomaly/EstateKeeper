@@ -150,6 +150,15 @@ internal sealed class SimulatedDistrict
     /// <summary>Gets or sets where the character starts.</summary>
     public SimulatedPlace Start { get; set; } = new();
 
+    /// <summary>Gets or sets the road in front of the plot the character starts on; null when they aren't on one.</summary>
+    public SimulatedPlace? Gate { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a fence stops the way straight from the start to the gate.</summary>
+    public bool GateBlocked { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether Lifestream refuses a trip to the district's ward.</summary>
+    public bool WardTripRefused { get; set; }
+
     /// <summary>Gets or sets the district's aethernet shards.</summary>
     public List<SimulatedShard> Shards { get; set; } = [];
 }

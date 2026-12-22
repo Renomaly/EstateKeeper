@@ -605,6 +605,7 @@ internal sealed partial class ShoppingRun
             housingShardRow = 0;
             shardHops = 0;
             mustHop = false;
+            ForgetWayOut();
             loggedAetheryte = false;
             Go(Step.Travel, $"Going back to {stop.Vendor.Vendor.Label}");
             return;

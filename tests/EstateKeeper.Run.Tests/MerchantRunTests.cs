@@ -220,6 +220,45 @@ public sealed class MerchantRunTests
         Assert.False(t.Sim.Mounted);
     }
 
+    [Fact]
+    public void From_a_yard_the_run_goes_to_the_gate_first_and_then_finds_a_shard()
+    {
+        // Live run of PR 88, 2026-12-22: the mesh leaves out plot yards, so every path from one failed and the run stood
+        // there queueing the same walk to the merchant.
+        var t = Run("merchant-goblet-from-yard", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Equal("to -729.7,-24.0,-644.3", Assert.Single(t.Sim.Actions, a => a.What == "walk straight").Detail);
+        Assert.StartsWith("to -713.5,", t.Sim.Actions.First(a => a.What == "walk").Detail, StringComparison.Ordinal);
+        Assert.Equal(["Goblet Exchange"], Hops(t));
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "ward");
+    }
+
+    [Fact]
+    public void From_a_yard_with_the_gate_blocked_Lifestream_takes_the_trip_once()
+    {
+        var t = Run("merchant-goblet-from-fenced-yard", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Single(t.Sim.Actions, a => a.What == "walk straight");
+        Assert.Single(t.Sim.Actions, a => a.What == "ward");
+        Assert.True(t.Elapsed < 90_000, $"took {t.Elapsed} ms");
+    }
+
+    [Fact]
+    public void With_no_way_out_of_a_yard_the_run_stops_and_says_what_to_do()
+    {
+        var t = Run("merchant-goblet-no-way-out", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Empty(t.Buys);
+        Assert.Empty(Hops(t));
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "walk");
+        Assert.Contains("Go to an aethernet shard", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
+    }
+
     private static List<string> Hops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "housing shard").Select(a => a.Detail)];
 
     private static Trial Run(string scenario, params (uint Item, int Quantity)[] wants) => Run(scenario, wants, market: false);

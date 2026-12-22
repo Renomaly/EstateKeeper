@@ -423,8 +423,19 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public bool GoToWard(string world, ResidentialDistrict district, int ward)
     {
-        Act("ward", $"{world} {district} {ward} (not simulated)");
-        return false;
+        Update();
+        if (Scenario?.District is not { WardTripRefused: false, Shards: [var first, ..] } || hop is not null)
+        {
+            Act("ward", $"{world} {district} {ward} (not simulated)");
+            return false;
+        }
+
+        // Lifestream goes by way of the city and lands by the district's main aetheryte, the scenario's first shard.
+        Act("ward", $"{world} {district} {ward}");
+        walk = null;
+        Mounted = false;
+        hop = (Now + 20_000, first);
+        return true;
     }
 
     /// <inheritdoc/>
@@ -544,7 +555,30 @@ internal sealed class SimulatedShopping : IShoppingGame
         Act("walk", $"to {target.X:0.0},{target.Y:0.0},{target.Z:0.0} within {range:0.0}");
         // Another floor: vnavmesh walks to right below or above it, then pushes against the wall.
         blocked = !SameFloor(target);
-        walk = (Now, Standing, blocked ? new Vector3(target.X, Standing.Y, target.Z) : target, range);
+        walk = (Now, Standing, blocked ? NearestReachable(Standing, target) : target, range);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public Vector3? PlotGate => Scenario?.District is { Gate: { } gate } district && Vector3.Distance(Where(), district.Start.At) < 20f ? gate.At : null;
+
+    /// <inheritdoc/>
+    public bool WalkStraight(Vector3 target)
+    {
+        Update();
+        if (Scenario?.District is not { Gate: { } gate } district || BetweenAreasNow)
+        {
+            return false;
+        }
+
+        Act("walk straight", $"to {target.X:0.0},{target.Y:0.0},{target.Z:0.0}");
+        blocked = district.GateBlocked;
+        walk = (Now, Standing, blocked ? Vector3.Lerp(Standing, target, 0.3f) : target, 0.1f);
+        if (!blocked && Vector3.Distance(gate.At, target) < 1f)
+        {
+            floor = gate.Floor;
+        }
+
         return true;
     }
 
@@ -572,7 +606,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     {
         Update();
         Act("find path", $"to {to.X:0.0},{to.Y:0.0},{to.Z:0.0}");
-        return Task.FromResult<List<Vector3>>(SameFloor(to) ? [from, to, to] : [from, new Vector3(to.X, from.Y, to.Z), to]);
+        return Task.FromResult<List<Vector3>>(SameFloor(to) ? [from, to, to] : [from, NearestReachable(from, to), to]);
     }
 
     /// <inheritdoc/>
@@ -992,6 +1026,10 @@ internal sealed class SimulatedShopping : IShoppingGame
         items[itemId] = items.GetValueOrDefault(itemId) + quantity;
         GilLeft -= Math.Min(GilLeft, paid);
     }
+
+    // With no way to a place, a path ends right below or above it, or where it starts when the height is the same (a yard).
+    private static Vector3 NearestReachable(Vector3 from, Vector3 to) =>
+        MathF.Abs(from.Y - to.Y) > MerchantApproach.MaxHeightGap ? new Vector3(to.X, from.Y, to.Z) : from;
 
     // Only a housing district has floors: the one a place is on is the nearest shard's or merchant's.
     private bool SameFloor(Vector3 place) =>
