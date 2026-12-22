@@ -111,7 +111,7 @@ internal sealed partial class MainWindow
             ? $"This file matches the project · {file}"
             : $"From {file} · {Furnishings(update.FileItems, update.FilePieces)} (was {update.ProjectItems:N0}, {update.ProjectPieces:N0})");
 
-        var close = false;
+        var close = ImGui.IsKeyPressed(ImGuiKey.Escape);
         if (!update.NoChanges)
         {
             // Long lists scroll; the buttons stay in view.

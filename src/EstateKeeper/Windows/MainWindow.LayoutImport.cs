@@ -18,6 +18,22 @@ internal sealed partial class MainWindow
     // The layout waiting for the player to say what to bring in.
     private (string Path, int Interior, int Exterior)? layoutImport;
 
+    /// <summary>
+    /// Escape in the import or update window closes that window only: EstateKeeper itself ignores the key while one is
+    /// open, and until the key is let go (in-game check of PR 86, 2026-12-22).
+    /// </summary>
+    private void GuardLayoutWindows()
+    {
+        if (layoutImport is not null || layoutUpdate is not null)
+        {
+            RespectCloseHotkey = false;
+        }
+        else if (!ImGui.IsKeyDown(ImGuiKey.Escape))
+        {
+            RespectCloseHotkey = true;
+        }
+    }
+
     private void StartImport(string path)
     {
         try
@@ -94,10 +110,13 @@ internal sealed partial class MainWindow
         Option(LayoutImportChoice.Interior, "Interior only", $"{pending.Interior:N0} furnishings");
         Option(LayoutImportChoice.Exterior, "Exterior only", $"{pending.Exterior:N0} furnishings");
 
+        // The projects count these too, so their totals are higher than the figures above (in-game check, 2026-12-22).
+        ImGui.TextColored(Theme.Faint, config.DecorImportFixtures ? "Plus the dyes and fixtures they use." : "Plus the dyes they use.");
+
         ImGuiHelpers.ScaledDummy(4f);
         var style = ImGui.GetStyle();
         Widgets.SameLineRight(ImGui.CalcTextSize("Cancel").X + ImGui.CalcTextSize("Import").X + (style.FramePadding.X * 4) + style.ItemSpacing.X);
-        var close = ImGui.Button("Cancel");
+        var close = ImGui.Button("Cancel") || ImGui.IsKeyPressed(ImGuiKey.Escape);
         ImGui.SameLine();
         if (Widgets.PrimaryButton("Import"))
         {
@@ -123,7 +142,10 @@ internal sealed partial class MainWindow
             // Read every side before adding anything, so a file that can't be read never leaves half an import.
             var parts = sides.Select(side => (Side: side, Layout: ReadLayout(path, withFixtures, side))).ToList();
             var data = plugin.Store.Data;
-            var name = Path.GetFileNameWithoutExtension(path);
+            var name = LayoutSides.FreeName(
+                Path.GetFileNameWithoutExtension(path),
+                parts.Count > 1 ? sides : [LayoutSide.Both],
+                data.DecorProjects.Where(p => !p.IsShoppingList));
 
             // Imported while standing in one of your homes: the design is for it (approved mock-up, 2026-12-21).
             var linked = HomeStandingIn();

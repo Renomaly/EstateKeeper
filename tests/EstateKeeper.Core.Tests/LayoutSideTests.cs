@@ -129,6 +129,17 @@ public class LayoutSideTests
     }
 
     [Fact]
+    public void ARepeatedNameIsNumberedTheSameOnBothSides()
+    {
+        LayoutSide[] both = [LayoutSide.Exterior, LayoutSide.Interior];
+        var projects = new List<DecorProject> { new() { Name = "Maple" }, new() { Name = "maple · Exterior" }, new() { Name = "Maple (2) · Interior" } };
+
+        Assert.Equal("Maple (3)", LayoutSides.FreeName("Maple", both, projects));
+        Assert.Equal("Maple (2)", LayoutSides.FreeName("Maple", [LayoutSide.Both], projects));
+        Assert.Equal("Oak", LayoutSides.FreeName("Oak", both, projects));
+    }
+
+    [Fact]
     public void WithoutTheFileDyesStayWithTheInterior()
     {
         var project = new DecorProject();

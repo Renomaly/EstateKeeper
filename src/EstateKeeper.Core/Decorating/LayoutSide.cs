@@ -66,6 +66,28 @@ public static class LayoutSides
     /// <returns>The name.</returns>
     public static string NameOf(string name, LayoutSide side) => side == LayoutSide.Both ? name : $"{name} · {side}";
 
+    /// <summary>
+    /// Gets a name whose projects don't share a name with one already there, such as "Maple Syrup (2)", so both sides
+    /// of one import get the same number (in-game check of PR 86, 2026-12-22).
+    /// </summary>
+    /// <param name="name">The layout's or project's name.</param>
+    /// <param name="sides">The sides projects are made for.</param>
+    /// <param name="projects">The projects already there.</param>
+    /// <returns>The name, numbered only when it's taken.</returns>
+    public static string FreeName(string name, IReadOnlyList<LayoutSide> sides, IEnumerable<DecorProject> projects)
+    {
+        ArgumentNullException.ThrowIfNull(sides);
+        ArgumentNullException.ThrowIfNull(projects);
+        var taken = projects.Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var free = name;
+        for (var n = 2; sides.Any(s => taken.Contains(NameOf(free, s))); n++)
+        {
+            free = $"{name} ({n})";
+        }
+
+        return free;
+    }
+
     /// <summary>Gets whether a project holds both sides and so can be split. Dyes have no side of their own.</summary>
     /// <param name="project">The project.</param>
     /// <param name="wishlist">Every wishlist line.</param>
@@ -115,9 +137,10 @@ public static class LayoutSides
         // A copy keeps every setting, including ones added later; then each side drops what isn't its own.
         var exterior = Copy(project);
         exterior.Id = Guid.NewGuid();
-        exterior.Name = NameOf(project.Name, LayoutSide.Exterior);
+        var name = FreeName(project.Name, Of(LayoutImportChoice.Separate), projects);
+        exterior.Name = NameOf(name, LayoutSide.Exterior);
         exterior.Side = LayoutSide.Exterior;
-        project.Name = NameOf(project.Name, LayoutSide.Interior);
+        project.Name = NameOf(name, LayoutSide.Interior);
         project.Side = LayoutSide.Interior;
 
         var dyesLeft = exteriorDyes.ToDictionary(d => d.Key, d => d.Value);

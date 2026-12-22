@@ -36,6 +36,9 @@ internal sealed partial class MainWindow
 
     public override void OnClose()
     {
+        // An import or update still waiting for an answer is dropped, not shown again next time.
+        layoutImport = null;
+        layoutUpdate = null;
         var now = DateTimeOffset.UtcNow;
         foreach (var world in plugin.Store.Data.LiveWorlds)
         {
