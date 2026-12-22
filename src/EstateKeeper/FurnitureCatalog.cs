@@ -140,6 +140,13 @@ internal sealed class FurnitureCatalog
         return own != 0 ? own : null;
     }
 
+    /// <summary>Gets every fixture item, with the game's fixture row it installs.</summary>
+    public IEnumerable<(uint ItemId, uint Row)> FixtureRows()
+    {
+        var items = Plugin.DataManager.GetExcelSheet<Item>();
+        return all.Where(f => f.Category == FixtureCategory).Select(f => (f.ItemId, items.GetRow(f.ItemId).AdditionalData.RowId));
+    }
+
     /// <summary>Gets every furnishing's item id.</summary>
     public HashSet<uint> AllIds() => [.. byId.Keys];
 
