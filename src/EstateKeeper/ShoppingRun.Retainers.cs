@@ -288,6 +288,11 @@ internal sealed partial class ShoppingRun
         if (away <= InteractRange)
         {
             StopWalking();
+            if (GettingOffMount())
+            {
+                return;
+            }
+
             var now = game.Now;
             if (now - dropActedAt > 4_000)
             {
@@ -600,6 +605,7 @@ internal sealed partial class ShoppingRun
             housingShardRow = 0;
             shardHops = 0;
             mustHop = false;
+            ForgetWayOut();
             loggedAetheryte = false;
             Go(Step.Travel, $"Going back to {stop.Vendor.Vendor.Label}");
             return;

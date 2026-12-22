@@ -198,6 +198,26 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     public bool WalkTo(Vector3 target, float range) => NavmeshWalker.MoveCloseTo(target, range);
 
     /// <inheritdoc/>
+    public bool WalkStraight(Vector3 target) => NavmeshWalker.MoveStraight(target);
+
+    /// <inheritdoc/>
+    public Vector3? PlotGate
+    {
+        get
+        {
+            var housing = HousingManager.Instance();
+            if (housing == null || !housing->IsOutside())
+            {
+                return null;
+            }
+
+            // Counts from 0, and is negative off a plot.
+            var plot = housing->GetCurrentPlot() + 1;
+            return plot is < 1 or > HousingInfo.PlotsPerWard ? null : LifestreamTravel.PlotEntrance(Territory, plot);
+        }
+    }
+
+    /// <inheritdoc/>
     public System.Threading.Tasks.Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => NavmeshWalker.FindPath(from, to);
 
     /// <inheritdoc/>

@@ -134,6 +134,16 @@ internal sealed class FakeGame : IShoppingGame
 
     public Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => Task.FromResult<List<Vector3>>([from, PathEnds(to), to]);
 
+    public bool WalkStraight(Vector3 target) => false;
+
+    public Vector3? PlotGate => null;
+
+    public bool Mounted => false;
+
+    public bool MountUp() => false;
+
+    public bool Dismount() => false;
+
     public void StopWalking()
     {
     }
