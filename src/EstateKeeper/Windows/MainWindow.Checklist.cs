@@ -908,6 +908,12 @@ internal sealed partial class MainWindow
         }
 
         var sources = plugin.Sources;
+        if (plugin.Plans.AlreadyDyed(item) is var dyed and > 0)
+        {
+            // Renomaly, 2026-12-21: owned pieces already the design's colour need no dye.
+            DetailLine($"{dyed} {(dyed == 1 ? "piece you own is" : "pieces you own are")} already dyed the right colour, so {(dyed == 1 ? "it needs" : "they need")} no dye.", null, Theme.Text, width);
+        }
+
         var any = false;
         if (plugin.Furniture.IsMarketable(item.ItemId))
         {

@@ -1793,13 +1793,14 @@ internal sealed partial class MainWindow
     /// One side leaves out the other's furnishings, fixtures and dyes.
     /// Throws <see cref="FormatException"/> or an I/O exception when the file can't be read.
     /// </summary>
-    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount) ReadLayout(string path, bool includeFixtures, LayoutSide side = LayoutSide.Both)
+    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed) ReadLayout(string path, bool includeFixtures, LayoutSide side = LayoutSide.Both)
     {
         var json = File.ReadAllText(path);
         var layout = ReMakePlaceLayout.Parse(json, includeFixtures).ToList();
         var colours = new List<string>();
         var dyeCount = 0;
-        foreach (var dye in ReMakePlaceLayout.Dyes(json, side))
+        var pieces = ReMakePlaceLayout.DyedPieces(json, side);
+        foreach (var dye in pieces.GroupBy(p => p.Rgb).Select(g => new LayoutDye(g.Key, g.Sum(p => p.Count))).OrderByDescending(d => d.Count))
         {
             if (plugin.Furniture.DyeFor(dye.Rgb) is { } dyeId)
             {
@@ -1809,6 +1810,16 @@ internal sealed partial class MainWindow
             else
             {
                 colours.Add($"#{dye.Rgb:X6}");
+            }
+        }
+
+        // Which pieces take which colour, so owned pieces already that colour need no dye (Renomaly, 2026-12-21).
+        var dyed = new List<DyedPiece>();
+        foreach (var piece in pieces.Where(p => p.ItemId != 0))
+        {
+            if (plugin.Furniture.StainFor(piece.Rgb) is { } stain && plugin.Furniture.DyeFor(piece.Rgb) is { } dyeItem)
+            {
+                dyed.Add(new DyedPiece { ItemId = piece.ItemId, Stain = stain, DyeItemId = dyeItem, Count = piece.Count });
             }
         }
 
@@ -1837,7 +1848,7 @@ internal sealed partial class MainWindow
         }
 
         var leftOut = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
-        return (lines, leftOut, dyeCount);
+        return (lines, leftOut, dyeCount, dyed);
     }
 
     private static string LeftOutNote(List<string> names) => names.Count == 0

@@ -64,6 +64,12 @@ public sealed class DecorProject
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public LayoutSide Side { get; set; }
 
+    /// <summary>
+    /// Gets or sets which furnishings the layout dyes and in which colour, so owned pieces already that colour need no
+    /// dye (Renomaly, 2026-12-21). Null for hand-made projects and layouts imported before this was kept.
+    /// </summary>
+    public List<DyedPiece>? DyedPieces { get; set; }
+
     /// <summary>Gets or sets the housing goal its cost counts towards, or null.</summary>
     public Guid? GoalId { get; set; }
 
@@ -280,4 +286,20 @@ public static class DecorProjects
 
         projects.Remove(project);
     }
+}
+
+/// <summary>Pieces of one furnishing a layout dyes one colour, and the dye item that colour takes.</summary>
+public sealed class DyedPiece
+{
+    /// <summary>Gets or sets the furnishing's item id.</summary>
+    public uint ItemId { get; set; }
+
+    /// <summary>Gets or sets the game's dye colour (Stain row).</summary>
+    public uint Stain { get; set; }
+
+    /// <summary>Gets or sets the dye item the colour takes, such as a spectrum dye.</summary>
+    public uint DyeItemId { get; set; }
+
+    /// <summary>Gets or sets how many pieces use the colour.</summary>
+    public int Count { get; set; }
 }

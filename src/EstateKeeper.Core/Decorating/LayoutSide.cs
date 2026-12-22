@@ -211,6 +211,7 @@ public static class LayoutSides
     private static void KeepChoices(DecorProject project, Func<uint, bool> mine)
     {
         project.Overrides.RemoveAll(o => !mine(o.ItemId));
+        project.DyedPieces = project.DyedPieces?.Where(p => mine(p.ItemId)).ToList() is { Count: > 0 } dyed ? dyed : null;
         if (project.Shopping is { } shopping)
         {
             shopping.SkippedItems.RemoveAll(i => !mine(i));

@@ -128,7 +128,7 @@ internal sealed unsafe class FurnishingWatcher
         {
             changed |= FurnishingInventory.Record(stocks, new FurnishingStock
             {
-                Key = $"bags:{characterId}", Place = StockPlace.Bags, Label = characterName, CharacterId = characterId, SeenAt = now, Items = bags,
+                Key = $"bags:{characterId}", Place = StockPlace.Bags, Label = characterName, CharacterId = characterId, SeenAt = now, Items = bags.Items, Dyed = bags.Dyed,
             });
         }
 
@@ -139,7 +139,7 @@ internal sealed unsafe class FurnishingWatcher
             var name = active->NameString;
             changed |= FurnishingInventory.Record(stocks, new FurnishingStock
             {
-                Key = $"retainer:{active->RetainerId}", Place = StockPlace.Retainer, Label = name.Length > 0 ? name : "a retainer", CharacterId = characterId, SeenAt = now, Items = retainerItems,
+                Key = $"retainer:{active->RetainerId}", Place = StockPlace.Retainer, Label = name.Length > 0 ? name : "a retainer", CharacterId = characterId, SeenAt = now, Items = retainerItems.Items, Dyed = retainerItems.Dyed,
             });
         }
 
@@ -195,29 +195,29 @@ internal sealed unsafe class FurnishingWatcher
 
     /// <summary>Records a yard, unless the game still holds the player's other house's yard.</summary>
     private bool RecordYard(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now) =>
-        Read(inventory, types) is { } items && !YardStock.IsAnotherYard(stocks, estateId, place, items)
+        Read(inventory, types) is { } items && !YardStock.IsAnotherYard(stocks, estateId, place, items.Items)
             && RecordHome(inventory, stocks, types, key, place, label, estateId, now);
 
     private bool RecordHome(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
     {
-        if (Read(inventory, types) is not { } items)
+        if (Read(inventory, types) is not { } read)
         {
             return false;
         }
 
         if (place == StockPlace.PlacedIndoors)
         {
-            AddApplied(items, stocks.FirstOrDefault(s => s.Key == key)?.Items);
+            AddApplied(read.Items, stocks.FirstOrDefault(s => s.Key == key)?.Items);
         }
 
-        if (!homeGate.Accept(stocks, key, items, now))
+        if (!homeGate.Accept(stocks, key, read.Items, now))
         {
             return false;
         }
 
         return FurnishingInventory.Record(stocks, new FurnishingStock
         {
-            Key = key, Place = place, Label = label, EstateId = estateId, SeenAt = now, Items = items,
+            Key = key, Place = place, Label = label, EstateId = estateId, SeenAt = now, Items = read.Items, Dyed = read.Dyed,
         });
     }
 
@@ -324,10 +324,13 @@ internal sealed unsafe class FurnishingWatcher
             .Select(r => new DecorationRow(r.RowId, r.Unknown0, r.Item.RowId)));
     }
 
-    /// <summary>Counts the furnishings in the containers, or null when none of them is loaded.</summary>
-    private Dictionary<uint, int>? Read(InventoryManager* inventory, InventoryType[] types)
+    /// <summary>
+    /// Counts the furnishings in the containers, and the dyed ones by colour, or null when none of them is loaded.
+    /// </summary>
+    private (Dictionary<uint, int> Items, Dictionary<ulong, int> Dyed)? Read(InventoryManager* inventory, InventoryType[] types)
     {
         Dictionary<uint, int>? items = null;
+        var dyed = new Dictionary<ulong, int>();
         foreach (var type in types)
         {
             var container = inventory->GetInventoryContainer(type);
@@ -354,6 +357,13 @@ internal sealed unsafe class FurnishingWatcher
                 var quantity = Math.Max(1, (int)slot->GetQuantity());
                 items[id] = items.GetValueOrDefault(id) + quantity;
 
+                // A dyed furnishing needs no dye for a layout that wants it that colour (Renomaly, 2026-12-21).
+                if (furnishingIds!.Contains(id) && slot->GetStain(0) is var stain and not 0)
+                {
+                    var key = FurnishingInventory.DyedKey(id, stain);
+                    dyed[key] = dyed.GetValueOrDefault(key) + quantity;
+                }
+
                 // Shopping tab items also keep their HQ pieces apart, under the game's HQ id (id + 1,000,000), so a
                 // line can count only the quality it asks for. The total under the plain id stays as it was.
                 if (listed.Contains(id) && slot->IsHighQuality())
@@ -364,6 +374,6 @@ internal sealed unsafe class FurnishingWatcher
             }
         }
 
-        return items;
+        return items is null ? null : (items, dyed);
     }
 }

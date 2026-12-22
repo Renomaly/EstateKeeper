@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
     {
         try
         {
-            var (lines, _, _) = ReadLayout(path, includeFixtures: false);
+            var (lines, _, _, _) = ReadLayout(path, includeFixtures: false);
             int Pieces(bool outdoor) => lines.Where(l => l.Outdoor == outdoor && plugin.Furniture.TakesSlot(l.ItemId)).Sum(l => l.Count);
             var (interior, exterior) = (Pieces(false), Pieces(true));
             if (interior > 0 && exterior > 0)
@@ -178,6 +178,7 @@ internal sealed partial class MainWindow
                     FilePath = path,
                     IncludeFixtures = withFixtures,
                     Side = side,
+                    DyedPieces = layout.Dyed.Count > 0 ? layout.Dyed : null,
                     EstateId = linked?.Id,
                     CreatedAt = DateTimeOffset.UtcNow,
                 };
