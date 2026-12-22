@@ -65,6 +65,26 @@ public sealed record ItemAvailability(uint ItemId, int Required, IReadOnlyDictio
 
     /// <summary>Gets how many of the counted pieces need fetching from a retainer or storeroom first.</summary>
     public int ToRetrieve { get; init; }
+
+    /// <summary>
+    /// Gets how many of the counted pieces are furnishings already the design's colour, which need no dye. Only a dye
+    /// line has any; the rest of <see cref="Counted"/> are dyes.
+    /// </summary>
+    public int AlreadyDyed { get; init; }
+
+    /// <summary>Gets how many held pieces the line uses up, so other lines of the item can't count them.</summary>
+    public int SetAside => Counted - AlreadyDyed;
+
+    /// <summary>
+    /// Counts at least as many held pieces as the player said they own, up to what the line needs.
+    /// </summary>
+    /// <param name="acquired">What the player typed.</param>
+    /// <returns>The availability.</returns>
+    public ItemAvailability AtLeast(int acquired)
+    {
+        var marked = Math.Min(Math.Max(0, Required - AlreadyDyed), Math.Max(0, acquired));
+        return marked > SetAside ? this with { Counted = AlreadyDyed + marked, ToRetrieve = Math.Min(ToRetrieve, marked) } : this;
+    }
 }
 
 /// <summary>Works out <see cref="ItemAvailability"/> from remembered places, reservations and options.</summary>
@@ -167,6 +187,24 @@ public static class Availability
         var result = new ItemAvailability(itemId, need, counts, counted, Math.Max(0, inFlight), places) { ToRetrieve = retrieve };
         counts[OwnershipState.Missing] = result.Missing;
         return result;
+    }
+
+    /// <summary>
+    /// Counts a dye line: pieces already the design's colour come off the need first, and only the rest takes dyes. The
+    /// other way round, a finished house set aside (and asked to retrieve) dyes it had no use for (DalamudQA on PR 79,
+    /// 2026-12-22).
+    /// </summary>
+    /// <param name="required">Pieces the design dyes with it.</param>
+    /// <param name="alreadyDyed">How many of those are owned in the right colour.</param>
+    /// <param name="dyes">Counts the held dyes for a need.</param>
+    /// <returns>The availability for the whole line.</returns>
+    public static ItemAvailability ForDye(int required, int alreadyDyed, Func<int, ItemAvailability> dyes)
+    {
+        ArgumentNullException.ThrowIfNull(dyes);
+        var need = Math.Max(0, required);
+        var dyed = Math.Clamp(alreadyDyed, 0, need);
+        var rest = dyes(need - dyed);
+        return dyed == 0 ? rest : rest with { Required = need, Counted = rest.Counted + dyed, AlreadyDyed = dyed };
     }
 
     /// <summary>Gets whether pieces in a state count toward the project.</summary>

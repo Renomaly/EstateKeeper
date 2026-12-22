@@ -120,12 +120,7 @@ internal sealed class FurnitureCatalog
     /// </summary>
     public uint? DyeFor(uint rgb)
     {
-        var stain = Plugin.DataManager.GetExcelSheet<Stain>()
-            .Where(s => s.RowId != 0 && (s.Color & 0xFFFFFF) == rgb)
-            .OrderByDescending(s => s.IsHousingApplicable)
-            .Select(s => (Stain?)s)
-            .FirstOrDefault();
-        if (stain is not { } found)
+        if (StainRow(rgb) is not { } found)
         {
             return null;
         }
@@ -139,6 +134,15 @@ internal sealed class FurnitureCatalog
         var own = found.Item.FirstOrDefault(i => i.RowId != 0 && i.IsValid).RowId;
         return own != 0 ? own : null;
     }
+
+    /// <summary>Gets the game's dye colour (Stain row) for a layout colour, or null when no dye has that colour.</summary>
+    public uint? StainFor(uint rgb) => StainRow(rgb)?.RowId;
+
+    private static Stain? StainRow(uint rgb) => Plugin.DataManager.GetExcelSheet<Stain>()
+        .Where(s => s.RowId != 0 && (s.Color & 0xFFFFFF) == rgb)
+        .OrderByDescending(s => s.IsHousingApplicable)
+        .Select(s => (Stain?)s)
+        .FirstOrDefault();
 
     /// <summary>Gets every furnishing's item id.</summary>
     public HashSet<uint> AllIds() => [.. byId.Keys];
