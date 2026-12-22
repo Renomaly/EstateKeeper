@@ -539,10 +539,9 @@ internal sealed class LivePlotService : IDisposable
         stored.RemoveAll(w => w.World.Equals(world.World, StringComparison.OrdinalIgnoreCase));
         stored.Add(world);
 
-        if (ScheduleCheck.Suggest(world.Plots, plugin.Store.Clock, now) is { } moved && plugin.Store.Clock.Observe(moved.Phase, moved.EndsAt))
+        if (ScheduleCheck.Suggest(world.Plots, plugin.Store.Clock, now) is { } moved && plugin.Store.ObserveSchedule(moved.Phase, moved.EndsAt, now))
         {
             Plugin.Log.Information($"PaissaDB shows the lottery schedule has moved; the current phase now ends {moved.EndsAt:u}.");
-            plugin.Store.History.RefreshOutcomes(plugin.Store.Clock, now);
         }
 
         // A full download shows every lottery plot open on the world this period: the period's housing supply.
