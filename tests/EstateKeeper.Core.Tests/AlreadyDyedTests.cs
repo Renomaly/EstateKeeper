@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Core.Tests;
 
@@ -63,6 +64,47 @@ public class AlreadyDyedTests
     }
 
     [Fact]
+    public void AFinishedHouseSetsNoDyesAside()
+    {
+        // DalamudQA on PR 79, 2026-12-22: 85 pieces already dyed and 456 dyes in the bags still set 85 dyes aside.
+        var a = DyeLine(85, alreadyDyed: 85, bags: 456);
+
+        Assert.Equal((85, 85, 0), (a.Required, a.Counted, a.Missing));
+        Assert.Equal((85, 0), (a.AlreadyDyed, a.SetAside));
+        var line = new WishlistItem { ItemId = Spectrum, Quantity = 85 };
+        Assert.Equal(456, DecorProjects.Surplus(line, new Dictionary<uint, int> { [Spectrum] = 456 }, a.AlreadyDyed));
+    }
+
+    [Fact]
+    public void OnlyThePiecesNotYetDyedTakeDyes()
+    {
+        var a = DyeLine(85, alreadyDyed: 60, bags: 10, retainer: 5);
+
+        Assert.Equal((75, 10, 5), (a.Counted, a.Missing, a.ToRetrieve));
+        Assert.Equal((60, 15), (a.AlreadyDyed, a.SetAside));
+        Assert.Equal(0, DyeLine(85, alreadyDyed: 80, bags: 5, retainer: 5).ToRetrieve);
+    }
+
+    [Fact]
+    public void WithNothingDyedADyeLineCountsAsBefore()
+    {
+        var a = DyeLine(85, alreadyDyed: 0, bags: 20);
+
+        Assert.Equal((20, 65, 0, 20), (a.Counted, a.Missing, a.AlreadyDyed, a.SetAside));
+        Assert.Equal(85, DyeLine(85, alreadyDyed: 200, bags: 0).AlreadyDyed);
+    }
+
+    [Fact]
+    public void DyesTypedInByHandCoverOnlyTheRest()
+    {
+        var a = DyeLine(85, alreadyDyed: 60, bags: 10);
+
+        Assert.Equal((80, 5), (a.AtLeast(20).Counted, a.AtLeast(20).Missing));
+        Assert.Equal((85, 0), (a.AtLeast(100).Counted, a.AtLeast(100).Missing));
+        Assert.Equal(70, a.AtLeast(3).Counted);
+    }
+
+    [Fact]
     public void ADyeChangeIsAChangeToRemember()
     {
         var stocks = new List<FurnishingStock>();
@@ -72,6 +114,16 @@ public class AlreadyDyedTests
         Assert.False(FurnishingInventory.Record(stocks, Stock("bags", (8789, 1, Brown, 1))));
         Assert.True(FurnishingInventory.Record(stocks, Stock("bags", (8789, 1, Green, 1))));
         Assert.Equal(1, stocks[0].Dyed![FurnishingInventory.DyedKey(8789, Green)]);
+    }
+
+    private static ItemAvailability DyeLine(int required, int alreadyDyed, int bags, int retainer = 0)
+    {
+        var stocks = new List<FurnishingStock>
+        {
+            new() { Key = "bags", Place = StockPlace.Bags, CharacterId = 1, Items = new() { [Spectrum] = bags } },
+            new() { Key = "retainer", Place = StockPlace.Retainer, CharacterId = 1, Items = new() { [Spectrum] = retainer } },
+        };
+        return Availability.ForDye(required, alreadyDyed, need => Availability.For(Spectrum, need, stocks, 1, null, null, [], new AvailabilityOptions()));
     }
 
     private static FurnishingStock Stock(string key, params (uint Item, int Count, uint Stain, int DyedCount)[] items) => new()

@@ -695,7 +695,7 @@ internal sealed partial class MainWindow
                         Widgets.Tooltip(status);
                     }
                 }
-                else if (DecorProjects.Surplus(item, owned) is > 0 and var spare)
+                else if (DecorProjects.Surplus(item, owned, a.AlreadyDyed) is > 0 and var spare)
                 {
                     ImGui.SameLine(0, 6 * scale);
                     ImGui.TextColored(Theme.Faint, $"{spare} spare");
@@ -895,7 +895,7 @@ internal sealed partial class MainWindow
     {
         var missing = line.Availability.Missing;
         Widgets.Eyebrow(missing > 0 ? $"Acquisition Options · {missing:N0} to get" : "Acquisition Options");
-        if (plugin.Plans.AlreadyDyed(item) is var dyed and > 0)
+        if (line.Availability.AlreadyDyed is var dyed and > 0)
         {
             // Renomaly, 2026-12-21: owned pieces already the design's colour need no dye. Said even when
             // nothing is left to get: that is when those pieces cover the whole line, or enough dye is held.

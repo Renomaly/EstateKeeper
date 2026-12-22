@@ -177,12 +177,13 @@ public static class DecorProjects
     /// <summary>Gets the extra pieces owned beyond what the item asks for (a duplicate warning), or 0.</summary>
     /// <param name="item">The wishlist item.</param>
     /// <param name="owned">Owned totals.</param>
+    /// <param name="needless">Pieces of the need that take none of the item: furnishings already dyed, for a dye.</param>
     /// <returns>How many more are owned than needed.</returns>
-    public static int Surplus(WishlistItem item, IReadOnlyDictionary<uint, int> owned)
+    public static int Surplus(WishlistItem item, IReadOnlyDictionary<uint, int> owned, int needless = 0)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(owned);
-        return item.ItemId == 0 ? 0 : Math.Max(0, owned.GetValueOrDefault(item.ItemId) - item.Quantity);
+        return item.ItemId == 0 ? 0 : Math.Max(0, owned.GetValueOrDefault(item.ItemId) - Math.Max(0, item.Quantity - needless));
     }
 
     /// <summary>Gets a project's progress.</summary>
