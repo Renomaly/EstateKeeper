@@ -43,9 +43,18 @@ internal sealed class FakeHost : IShoppingHost
 
     public string ItemName(uint itemId) => $"Item {itemId}";
 
-    public Vector3? NearestSpot(ItemSources.Vendor vendor, Vector3 from) => null;
+    /// <summary>Gets where each merchant stands, by NPC, when a test sets it.</summary>
+    public Dictionary<uint, List<Vector3>> Spots { get; } = [];
 
-    public (uint Row, string Name, Vector2 Position)? NearestHousingShard(uint territory, Vector3 target) => null;
+    /// <summary>Gets the housing district's shards.</summary>
+    public List<HousingShardSpot> Shards { get; } = [];
+
+    public Vector3? NearestSpot(ItemSources.Vendor vendor, Vector3 from) =>
+        Spots.GetValueOrDefault(vendor.NpcId) is { Count: > 0 } spots ? spots.MinBy(s => Vector3.Distance(s, from)) : null;
+
+    public IReadOnlyList<Vector3> MerchantSpots(ItemSources.Vendor vendor) => Spots.GetValueOrDefault(vendor.NpcId) ?? [];
+
+    public IReadOnlyList<HousingShardSpot> HousingShards(uint territory) => Shards;
 
     /// <summary>Gets the menu lines the game's data names for each shop, as a scenario's merchants set them.</summary>
     public Dictionary<uint, List<string>> Labels { get; } = [];
