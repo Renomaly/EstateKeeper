@@ -235,6 +235,8 @@ public sealed class Plugin : IDisposable
 
     [PluginService] internal static ICondition Condition { get; private set; } = null!;
 
+    [PluginService] internal static IKeyState KeyState { get; private set; } = null!;
+
     internal Configuration Configuration { get; }
 
     internal EstateStore Store { get; }
