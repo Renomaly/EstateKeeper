@@ -61,6 +61,15 @@ public static class VersionBackups
         return Directory.Exists(folder) ? NewestFirst(folder, Path.GetFileNameWithoutExtension(file), Path.GetExtension(file)) : [];
     }
 
+    /// <summary>Gets when a backup was made, from its name, or null when the name doesn't say.</summary>
+    public static DateTimeOffset? MadeAt(string? backup) =>
+        DateTimeOffset.TryParseExact(
+            Path.GetFileNameWithoutExtension(backup)?.Split('-')[^1],
+            "yyyyMMdd'T'HHmmss'Z'",
+            System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal,
+            out var made) ? made : null;
+
     // By the time in the name (a copy keeps the original's modification time, so that can't be used).
     private static List<string> NewestFirst(string folder, string name, string extension) =>
         [.. Directory.GetFiles(folder, $"{name}-*{extension}")

@@ -5,9 +5,12 @@ public static class RecoveryNotice
 {
     /// <summary>Gets what to tell the player about a load of the main data, or null when the file itself loaded normally.</summary>
     /// <remarks>Only file names are used: full paths contain the local user name.</remarks>
-    public static SaveNotice? For(JsonFileStore<EstateData>.LoadResult result)
+    public static SaveNotice? For(JsonFileStore<EstateData>.LoadResult result, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(result);
+
+        // How old a backup is says how much to check again (in-game check of PR 83, 2026-12-22).
+        var age = VersionBackups.MadeAt(result.SourcePath) is { } made ? $", made {Lottery.AlertMessages.Ago(now - made)}" : string.Empty;
         var damaged = result.RecoveredFrom is { } aside
             ? $"The damaged file is kept as {Path.GetFileName(aside)} in EstateKeeper's settings folder."
             : null;
@@ -23,7 +26,7 @@ public static class RecoveryNotice
                 true),
             LoadSource.OlderCopy => new(
                 "EstateKeeper loaded an older backup",
-                Join("The saved file and its safety copy were damaged", $", so EstateKeeper loaded the backup {Path.GetFileName(result.SourcePath)}. Changes made since then are missing, so check your lottery entries and lists.", damaged),
+                Join("The saved file and its safety copy were damaged", $", so EstateKeeper loaded the backup {Path.GetFileName(result.SourcePath)}{age}. Changes made since then are missing, so check your lottery entries and lists.", damaged),
                 true),
             LoadSource.New => new(
                 "EstateKeeper couldn't read its saved data",

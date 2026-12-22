@@ -22,6 +22,9 @@ public sealed class JsonFileStore<T>
     /// <summary>The property naming the EstateKeeper version that saved the file.</summary>
     public const string SavedByProperty = "savedBy";
 
+    /// <summary>How many files of each kind kept aside by a recovery (damaged, unopened, safety copy) stay in the folder.</summary>
+    public const int KeepAside = 5;
+
     private const int OpenAttempts = 5;
     private static readonly TimeSpan OpenRetry = TimeSpan.FromMilliseconds(100);
 
@@ -131,8 +134,11 @@ public sealed class JsonFileStore<T>
         string? keptSafetyCopy = null;
         if (SafetyCopy is not null && File.Exists(SafetyCopy))
         {
-            keptSafetyCopy = $"{Path}.safety-copy-{Now()}";
+            // A damaged one is kept too, since it may still hold something, but its name says it isn't a good copy.
+            var kind = source == LoadSource.SafetyCopy ? "safety-copy" : "damaged-safety-copy";
+            keptSafetyCopy = $"{Path}.{kind}-{Now()}";
             File.Copy(SafetyCopy, keptSafetyCopy, overwrite: true);
+            PruneAside(kind, keptSafetyCopy);
         }
 
         string? aside = null;
@@ -321,6 +327,7 @@ public sealed class JsonFileStore<T>
             if (File.Exists(Path))
             {
                 File.Copy(Path, aside, overwrite: true);
+                PruneAside("unopened", aside);
             }
 
             keepBeforeSaving = null;
@@ -389,7 +396,30 @@ public sealed class JsonFileStore<T>
     {
         var backup = $"{Path}.unreadable-{Now()}";
         File.Move(Path, backup, overwrite: true);
+        PruneAside("unreadable", backup);
         return backup;
+    }
+
+    // Removes the oldest files of one kind kept aside, so they don't pile up (in-game check of PR 83, 2026-12-22). The
+    // names end in the time, so they sort by it. One that can't be removed is left for next time.
+    private void PruneAside(string kind, string justKept)
+    {
+        try
+        {
+            var folder = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(Path))!;
+            var old = Directory.GetFiles(folder, $"{System.IO.Path.GetFileName(Path)}.{kind}-*")
+                .Where(f => System.IO.Path.GetFileName(f) != System.IO.Path.GetFileName(justKept))
+                .OrderByDescending(f => f, StringComparer.Ordinal)
+                .Skip(KeepAside - 1);
+            foreach (var file in old)
+            {
+                File.Delete(file);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Tidying up never stops a load or a save.
+        }
     }
 
     // A file without the save stamp was last saved by an older EstateKeeper (0.1.0.349 or earlier), which drops what it

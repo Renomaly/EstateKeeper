@@ -79,7 +79,7 @@ internal sealed class EstateStore : IDisposable
                 false));
         }
 
-        if (RecoveryNotice.For(result) is { } recovery)
+        if (RecoveryNotice.For(result, DateTimeOffset.UtcNow) is { } recovery)
         {
             // Only file names are logged; full paths contain the local user name.
             var problem = result.CouldNotOpen ? "could not be opened" : result.RecoveredFrom is { } aside ? $"could not be read and was moved aside as {Path.GetFileName(aside)}" : "was missing";

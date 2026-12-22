@@ -139,13 +139,13 @@ public sealed class StorageRecoveryTests : IDisposable
     {
         var first = Store().Load();
         Assert.Equal(LoadSource.File, first.Source);
-        Assert.Null(RecoveryNotice.For(first));
+        Assert.Null(RecoveryNotice.For(first, Now));
         Assert.Empty(Directory.GetFiles(directory));
 
         Store().Save(WithCharacter(42));
         var second = Store().Load();
         Assert.Equal(LoadSource.File, second.Source);
-        Assert.Null(RecoveryNotice.For(second));
+        Assert.Null(RecoveryNotice.For(second, Now));
         Assert.Equal(2, Directory.GetFiles(directory).Length);
     }
 
@@ -217,24 +217,66 @@ public sealed class StorageRecoveryTests : IDisposable
     }
 
     [Fact]
-    public void Notices_name_the_copy_used_and_the_damaged_file_without_full_paths()
+    public void Damaged_safety_copy_is_not_kept_under_a_good_copys_name()
     {
         Store().Save(WithCharacter(42));
         VersionBackups.BeforeVersionChange(BackupFolder, [MainPath], "0.1.0.650", "0.1.0.700", Now);
         Damage(MainPath, "zeros");
-        var fromSafety = RecoveryNotice.For(Store().Load())!;
+        Damage(SafetyPath, "truncated");
+
+        var result = Store().Load();
+
+        Assert.Equal(LoadSource.OlderCopy, result.Source);
+        Assert.Contains(".damaged-safety-copy-", result.KeptSafetyCopy, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(directory, "estate-data.json.safety-copy-*"));
+    }
+
+    [Fact]
+    public void Only_the_newest_files_kept_aside_stay()
+    {
+        const int keep = JsonFileStore<EstateData>.KeepAside;
+        Store().Save(WithCharacter(42));
+        for (var day = 1; day <= keep + 2; day++)
+        {
+            File.WriteAllText($"{MainPath}.unreadable-202611{day:00}T000000Z", "old");
+            File.WriteAllText($"{MainPath}.safety-copy-202611{day:00}T000000Z", "old");
+        }
+
+        var other = Path.Combine(directory, "settings.unreadable-20261101T000000Z.json");
+        File.WriteAllText(other, "not ours to remove");
+        Damage(MainPath, "zeros");
+        var result = Store().Load();
+
+        var damaged = Directory.GetFiles(directory, "estate-data.json.unreadable-*");
+        var copies = Directory.GetFiles(directory, "estate-data.json.safety-copy-*");
+        Assert.Equal(keep, damaged.Length);
+        Assert.Equal(keep, copies.Length);
+        Assert.Contains(result.RecoveredFrom, damaged);
+        Assert.Contains(result.KeptSafetyCopy, copies);
+        Assert.DoesNotContain(damaged, f => f.EndsWith("20261103T000000Z", StringComparison.Ordinal));
+        Assert.True(File.Exists(other));
+        Assert.True(File.Exists(SafetyPath));
+    }
+
+    [Fact]
+    public void Notices_name_the_copy_used_and_the_damaged_file_without_full_paths()
+    {
+        Store().Save(WithCharacter(42));
+        VersionBackups.BeforeVersionChange(BackupFolder, [MainPath], "0.1.0.650", "0.1.0.700", Now.AddHours(-3));
+        Damage(MainPath, "zeros");
+        var fromSafety = RecoveryNotice.For(Store().Load(), Now)!;
         Assert.Contains("safety copy", fromSafety.Body, StringComparison.Ordinal);
         Assert.Contains("estate-data.json.unreadable-20261222T010203Z", fromSafety.Body, StringComparison.Ordinal);
 
         Damage(MainPath, "zeros");
         Damage(SafetyPath, "zeros");
-        var fromBackup = RecoveryNotice.For(Store().Load())!;
-        Assert.Contains("estate-data-0.1.0.650-20261222T010203Z.json", fromBackup.Body, StringComparison.Ordinal);
+        var fromBackup = RecoveryNotice.For(Store().Load(), Now)!;
+        Assert.Contains("estate-data-0.1.0.650-20261221T220203Z.json, made 3h ago.", fromBackup.Body, StringComparison.Ordinal);
 
         Directory.Delete(BackupFolder, recursive: true);
         Damage(MainPath, "zeros");
         Damage(SafetyPath, "zeros");
-        var empty = RecoveryNotice.For(Store().Load())!;
+        var empty = RecoveryNotice.For(Store().Load(), Now)!;
         Assert.Contains("started fresh", empty.Body, StringComparison.Ordinal);
 
         Assert.All([fromSafety, fromBackup, empty], n => Assert.DoesNotContain(directory, n.Body, StringComparison.Ordinal));
