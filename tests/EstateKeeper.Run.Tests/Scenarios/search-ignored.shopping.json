@@ -1,0 +1,14 @@
+{
+  "name": "search-ignored",
+  "description": "After the first purchase the board ignores the next search, as when it comes too soon; the run searches again and buys the rest instead of saying there are no listings.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        { "itemId": 2997, "quantity": 1, "unitPrice": 99, "hq": false },
+        { "itemId": 2997, "quantity": 1, "unitPrice": 99, "hq": false },
+        { "itemId": 2997, "quantity": 1, "unitPrice": 99, "hq": false }
+      ]
+    }
+  },
+  "ignoredSearches": [2]
+}

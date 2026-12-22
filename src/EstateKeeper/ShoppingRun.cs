@@ -87,6 +87,11 @@ internal sealed partial class ShoppingRun
     private bool wentHome;
     private string homeWorld = string.Empty;
     private long requestedAt;
+
+    // Searches sent again for one item when the board didn't answer, and when to send one.
+    private int searchRetries;
+    private const int SearchRetries = 2;
+    private const long SearchRetryMs = 3_500;
     private Vector3? boardSpot;
     private int boardSide;
     private int boardTries;
@@ -2894,6 +2899,7 @@ internal sealed partial class ShoppingRun
 
     private void MarketResult(MarketNeed need, string? problem)
     {
+        searchRetries = 0;
         nextWorldNote = null;
         var asked = false;
         if (problem is not null && TryNextWorld(need, need.Quantity - boughtOfItem, out asked) is { } nextWorld)
@@ -2960,6 +2966,16 @@ internal sealed partial class ShoppingRun
         return InventoryCapacity.Fits(quantity, stack, room, 0);
     }
 
+    // What the board really listed goes to the price book, so the next plan doesn't send a run back to a world whose
+    // cheap listings were gone or too dear (Renomaly, 2026-12-21: a redone run went back to the worlds already tried).
+    private void NoteBoard(uint itemId, string world, IReadOnlyList<Shopping.MarketListing> listings)
+    {
+        var at = DateTimeOffset.UtcNow;
+        host.NoteBoard(itemId, world, [.. listings
+            .Where(l => l.ItemId == itemId && l.Quantity > 0)
+            .Select(l => new Core.Money.MarketListing(world, (int)l.Quantity, l.UnitPrice, l.IsHqItem, l.TotalTax, at))]);
+    }
+
     private static readonly InventoryType[] BagTypes = [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
 
     private void Search()
@@ -2977,6 +2993,16 @@ internal sealed partial class ShoppingRun
         var ready = count > 0 && listings[0].ItemId == need.ItemId;
         if (!ready)
         {
+            // A search sent too soon after a purchase can go unanswered while the board itself still lists plenty
+            // (Renomaly's run 2026-12-22: "no listings on Excalibur" beside 33 listings). Ask again before believing it.
+            if (count == 0 && game.Now - requestedAt > SearchRetryMs && searchRetries < SearchRetries)
+            {
+                searchRetries++;
+                Plugin.Log.Information($"{Tag} {need.Name}: no answer from the board on {stop.World}; searching again ({searchRetries} of {SearchRetries})");
+                RequestListings(need);
+                return;
+            }
+
             if (game.Now - requestedAt > 7_000)
             {
                 MarketResult(need, $"no listings on {stop.World}");
@@ -2984,6 +3010,9 @@ internal sealed partial class ShoppingRun
 
             return;
         }
+
+        searchRetries = 0;
+        NoteBoard(need.ItemId, stop.World, listings);
 
         var options = new List<(int Quantity, long Unit, long Paid)>();
         for (var i = 0; i < count; i++)

@@ -1,0 +1,12 @@
+{
+  "name": "search-never-answered",
+  "description": "The board never answers the search; the run asks twice more, then reports no listings and doesn't remember the board as empty.",
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        { "itemId": 2997, "quantity": 3, "unitPrice": 99, "hq": false }
+      ]
+    }
+  },
+  "ignoredSearches": [1, 2, 3]
+}

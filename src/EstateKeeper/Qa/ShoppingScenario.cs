@@ -86,6 +86,12 @@ internal sealed class ShoppingScenario
     /// <summary>Gets or sets how each purchase turns out (market board and merchants alike), in order; purchases past the end are taken.</summary>
     public List<PurchaseOutcome> Purchases { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets which market board searches the server ignores, counted from 1 over the whole run: the board shows
+    /// nothing for them, as when a search comes too soon after a purchase (Renomaly's run 2026-12-22).
+    /// </summary>
+    public List<int> IgnoredSearches { get; set; } = [];
+
     /// <summary>Gets or sets when combat starts, in milliseconds after the scenario loads, or null for never.</summary>
     public long? CombatAtMs { get; set; }
 
