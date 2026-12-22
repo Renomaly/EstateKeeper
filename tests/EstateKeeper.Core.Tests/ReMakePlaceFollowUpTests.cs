@@ -26,17 +26,32 @@ public class ReMakePlaceFollowUpTests
     }
 
     [Fact]
-    public void FixturesAreMarkedAndTheDistrictRowIsSkipped()
+    public void OnlyExteriorFixturesComeInWhenAsked()
     {
         var items = ReMakePlaceLayout.Parse(Layout, includeFixtures: true);
 
-        Assert.DoesNotContain(items, i => i.Name == "Mist");
+        // The room's lamp and chamber door stay out, as designs often list ones they don't need (Renomaly, 2026-12-22).
+        Assert.Equal([6000u, 7002u], items.Select(i => i.ItemId).Order());
         Assert.False(items.Single(i => i.ItemId == 6000).Fixture);
-        Assert.True(items.Single(i => i.ItemId == 7001).Fixture);
-        Assert.True(items.Single(i => i.Name == "Chamber Door").Fixture);
         var window = items.Single(i => i.ItemId == 7002);
         Assert.True(window.Fixture);
         Assert.True(window.Outdoor);
+    }
+
+    [Fact]
+    public void WallsOnPartitionsStayWhenTheRoomsOwnWallIsLeftOut()
+    {
+        const string json = """
+        {
+          "interiorFurniture": [
+            { "name": "Highland Partition", "itemId": 6000, "properties": { "material": { "name": "Masonwork Interior Wall", "itemId": 8831 } } },
+            { "name": "Highland Partition", "itemId": 6000, "properties": { "material": { "name": "Masonwork Interior Wall", "itemId": 8831 } } }
+          ],
+          "interiorFixture": [ { "level": "Basement", "type": "Wall", "name": "Masonwork Interior Wall", "itemId": 8831 } ]
+        }
+        """;
+
+        Assert.Equal(2, ReMakePlaceLayout.Parse(json, includeFixtures: true).Single(i => i.ItemId == 8831).Count);
     }
 
     [Theory]

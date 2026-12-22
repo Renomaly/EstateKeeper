@@ -288,7 +288,7 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool DecorHomeHintShown { get; set; }
 
-    /// <summary>Gets or sets whether Import layout also brings in the layout's fixtures (walls, floors, lights, roof, windows, doors…).</summary>
+    /// <summary>Gets or sets whether Import layout also brings in the layout's exterior fixtures (roof, walls, windows, doors, fence…).</summary>
     public bool DecorImportFixtures { get; set; }
 
     /// <summary>Gets or sets what the last import of a layout with an interior and an exterior brought in; the import window starts on it.</summary>

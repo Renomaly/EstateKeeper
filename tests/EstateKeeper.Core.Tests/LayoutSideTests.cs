@@ -150,4 +150,27 @@ public class LayoutSideTests
 
         Assert.Equal((project.Id, 10), (dye.ProjectId, dye.Quantity));
     }
+
+    [Fact]
+    public void DyedPiecesFollowTheirSide()
+    {
+        const string json = """
+        {
+          "interiorFurniture": [ { "itemId": 1, "properties": { "color": "112233FF" } } ],
+          "exteriorFurniture": [ { "itemId": 2, "properties": { "color": "112233FF" } } ]
+        }
+        """;
+        Assert.Equal([new LayoutDyedPiece(1, 0x112233, 1)], ReMakePlaceLayout.DyedPieces(json, LayoutSide.Interior));
+        Assert.Equal([new LayoutDyedPiece(2, 0x112233, 1)], ReMakePlaceLayout.DyedPieces(json, LayoutSide.Exterior));
+
+        var project = new DecorProject
+        {
+            DyedPieces = [new DyedPiece { ItemId = 1, Stain = 5, DyeItemId = Dye, Count = 1 }, new DyedPiece { ItemId = 2, Stain = 5, DyeItemId = Dye, Count = 1 }],
+        };
+        var wishlist = new List<WishlistItem> { Line(project, 1, 1), Line(project, 2, 1, outdoor: true), Line(project, Dye, 2) };
+        var exterior = LayoutSides.Split([project], wishlist, [], project, IsDye, new Dictionary<uint, int> { [Dye] = 1 });
+
+        Assert.Equal([1u], project.DyedPieces!.Select(p => p.ItemId));
+        Assert.Equal([2u], exterior.DyedPieces!.Select(p => p.ItemId));
+    }
 }

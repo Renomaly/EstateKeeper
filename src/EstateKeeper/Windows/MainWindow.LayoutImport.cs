@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
     {
         try
         {
-            var (lines, _, _) = ReadLayout(path, includeFixtures: false);
+            var (lines, _, _, _) = ReadLayout(path, includeFixtures: false);
             int Pieces(bool outdoor) => lines.Where(l => l.Outdoor == outdoor && plugin.Furniture.TakesSlot(l.ItemId)).Sum(l => l.Count);
             var (interior, exterior) = (Pieces(false), Pieces(true));
             if (interior > 0 && exterior > 0)
@@ -127,7 +127,7 @@ internal sealed partial class MainWindow
         Option(LayoutImportChoice.Exterior, "Exterior only", $"{pending.Exterior:N0} furnishings");
 
         // The projects count these too, so their totals are higher than the figures above (in-game check, 2026-12-22).
-        ImGui.TextColored(Theme.Faint, config.DecorImportFixtures ? "Plus the dyes and fixtures they use." : "Plus the dyes they use.");
+        ImGui.TextColored(Theme.Faint, config.DecorImportFixtures ? "Plus the dyes and exterior fixtures they use." : "Plus the dyes they use.");
 
         ImGuiHelpers.ScaledDummy(4f);
         var style = ImGui.GetStyle();
@@ -178,6 +178,7 @@ internal sealed partial class MainWindow
                     FilePath = path,
                     IncludeFixtures = withFixtures,
                     Side = side,
+                    DyedPieces = layout.Dyed.Count > 0 ? layout.Dyed : null,
                     EstateId = linked?.Id,
                     CreatedAt = DateTimeOffset.UtcNow,
                 };

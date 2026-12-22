@@ -354,16 +354,16 @@ internal sealed partial class MainWindow
                     Widgets.Tooltip("Pick a layout saved from Re:MakePlace (a .json file). It becomes a project listing every furnishing it uses, so you can see what you still need.");
                 }
 
-                // Fixtures too, when asked (approved mock-up, 2026-12-21). Remembered between imports.
+                // Exterior fixtures too, when asked (approved mock-up, 2026-12-21; interior ones never, 2026-12-22). Remembered between imports.
                 var fixtures = plugin.Configuration.DecorImportFixtures;
-                if (ImGui.Checkbox("Include fixtures", ref fixtures))
+                if (ImGui.Checkbox("Include exterior fixtures", ref fixtures))
                 {
                     plugin.Configuration.DecorImportFixtures = fixtures;
                     plugin.SaveConfiguration();
                 }
 
                 ImGui.PushTextWrapPos();
-                ImGui.TextColored(Theme.Faint, "Walls, floors, lights, roof, doors, windows and fences from the layout");
+                ImGui.TextColored(Theme.Faint, "Roof, outside walls, doors, windows and fences from the layout");
                 ImGui.PopTextWrapPos();
 
                 if (importMessage is { } message)
@@ -1793,13 +1793,14 @@ internal sealed partial class MainWindow
     /// One side leaves out the other's furnishings, fixtures and dyes.
     /// Throws <see cref="FormatException"/> or an I/O exception when the file can't be read.
     /// </summary>
-    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount) ReadLayout(string path, bool includeFixtures, LayoutSide side = LayoutSide.Both)
+    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed) ReadLayout(string path, bool includeFixtures, LayoutSide side = LayoutSide.Both)
     {
         var json = File.ReadAllText(path);
         var layout = ReMakePlaceLayout.Parse(json, includeFixtures).ToList();
         var colours = new List<string>();
         var dyeCount = 0;
-        foreach (var dye in ReMakePlaceLayout.Dyes(json, side))
+        var pieces = ReMakePlaceLayout.DyedPieces(json, side);
+        foreach (var dye in pieces.GroupBy(p => p.Rgb).Select(g => new LayoutDye(g.Key, g.Sum(p => p.Count))).OrderByDescending(d => d.Count))
         {
             if (plugin.Furniture.DyeFor(dye.Rgb) is { } dyeId)
             {
@@ -1812,6 +1813,16 @@ internal sealed partial class MainWindow
             }
         }
 
+        // Which pieces take which colour, so owned pieces already that colour need no dye (Renomaly, 2026-12-21).
+        var dyed = new List<DyedPiece>();
+        foreach (var piece in pieces.Where(p => p.ItemId != 0))
+        {
+            if (plugin.Furniture.StainFor(piece.Rgb) is { } stain && plugin.Furniture.DyeFor(piece.Rgb) is { } dyeItem)
+            {
+                dyed.Add(new DyedPiece { ItemId = piece.ItemId, Stain = stain, DyeItemId = dyeItem, Count = piece.Count });
+            }
+        }
+
         var lines = new List<LayoutLine>();
         var unknown = new List<string>();
         foreach (var entry in layout)
@@ -1819,7 +1830,7 @@ internal sealed partial class MainWindow
             var furnishing = entry.ItemId != 0 ? plugin.Furniture.Find(entry.ItemId) : plugin.Furniture.FindByName(entry.Name);
             if (furnishing is null)
             {
-                // Default fixtures (such as a chamber door) aren't items: they're skipped quietly.
+                // Default fixtures aren't items: they're skipped quietly.
                 if (!entry.Fixture && side.Includes(entry.Outdoor))
                 {
                     unknown.Add(entry.Name.Length > 0 ? entry.Name : $"item {entry.ItemId}");
@@ -1828,7 +1839,7 @@ internal sealed partial class MainWindow
                 continue;
             }
 
-            // The game's side, not the file's: Re:MakePlace lists windows and doors with the interior. Dyes are already
+            // The game's side, not the file's. Dyes are already
             // counted for this side only.
             if (furnishing.Category == FurnitureCatalog.DyeCategory || side.Includes(furnishing.Outdoor))
             {
@@ -1837,7 +1848,7 @@ internal sealed partial class MainWindow
         }
 
         var leftOut = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
-        return (lines, leftOut, dyeCount);
+        return (lines, leftOut, dyeCount, dyed);
     }
 
     private static string LeftOutNote(List<string> names) => names.Count == 0

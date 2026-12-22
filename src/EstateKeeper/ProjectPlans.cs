@@ -195,6 +195,12 @@ internal sealed class ProjectPlans
         return AvailabilityOf(item, project, ignoreBuyInstead: true).ToRetrieve;
     }
 
+    // How many of the project's pieces using this dye the player already owns in that colour (Renomaly, 2026-12-21).
+    private int AlreadyDyed(WishlistItem item) =>
+        item.ProjectId is { } pid && plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) is { DyedPieces: { Count: > 0 } pieces }
+            ? FurnishingInventory.AlreadyDyed(plugin.Store.Data.Furnishings, pieces, item.ItemId)
+            : 0;
+
     /// <summary>Gets which kinds of owned pieces count toward the item's list (for the Furnishings details).</summary>
     public AvailabilityOptions CountingOf(WishlistItem item) =>
         OptionsFor(item, item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null, ignoreBuyInstead: false);
@@ -226,6 +232,7 @@ internal sealed class ProjectPlans
         // what's left, in picked order (MixedQuality.CountsBefore; restructure phase 3, Renomaly 2026-12-19). So no
         // piece counts twice, and "NQ only" no longer holds back an "HQ only" line's piece.
         IEnumerable<DecorReservation> reservations = plugin.Store.Data.DecorReservations;
+        var alreadyDyed = AlreadyDyed(item);
         List<Guid?> lists = together.Count > 1 && !standingAlone ? together : [ListOf(item)];
         if (lists.Contains(ListOf(item)))
         {
@@ -243,7 +250,11 @@ internal sealed class ProjectPlans
             {
                 if (j != place && Core.Shopping.MixedQuality.CountsBefore(mine, place, plugin.ShoppingQuality(lines[j]), j))
                 {
-                    claimed += (standingAlone ? LineAlone(lines[j]) : Line(lines[j])).Availability.Counted;
+                    var other = (standingAlone ? LineAlone(lines[j]) : Line(lines[j])).Availability;
+                    claimed += other.SetAside;
+
+                    // A second line of the dye in the same project doesn't get the same dyed pieces again.
+                    alreadyDyed -= ListOf(lines[j]) == ListOf(item) ? other.AlreadyDyed : 0;
                 }
             }
 
@@ -258,7 +269,10 @@ internal sealed class ProjectPlans
         var stocks = project is { IsShoppingList: true }
             ? HeldQuality.Only(plugin.Store.Data.Furnishings, item.ItemId, item.Quality)
             : plugin.Store.Data.Furnishings;
-        return Availability.For(item.ItemId, item.Quantity, stocks, me, project?.Id, project?.EstateId, reservations, options);
+        return Availability.ForDye(
+            item.Quantity,
+            alreadyDyed,
+            need => Availability.For(item.ItemId, need, stocks, me, project?.Id, project?.EstateId, reservations, options));
     }
 
     // The list an item belongs to: its project while that exists, else the unsorted wishlist.
@@ -274,11 +288,7 @@ internal sealed class ProjectPlans
             : AvailabilityOf(item, project, ignoreBuyInstead: false);
 
         // Pieces the player marked as got by hand still count, as they always have.
-        var marked = Math.Min(Math.Max(0, item.Quantity), Math.Max(0, item.Acquired));
-        if (marked > availability.Counted)
-        {
-            availability = availability with { Counted = marked, ToRetrieve = Math.Min(availability.ToRetrieve, marked) };
-        }
+        availability = availability.AtLeast(item.Acquired);
 
         var name = item.ItemId != 0 ? ItemSources.Name(item.ItemId) : item.Name;
         if (item.ItemId == 0)

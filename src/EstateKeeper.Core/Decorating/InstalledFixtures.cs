@@ -7,20 +7,17 @@ namespace EstateKeeper.Core.Decorating;
 public sealed record ExteriorSet(uint RowId, uint Roof, uint Walls);
 
 /// <summary>
-/// Works out which fixture items are installed in a home: room walls, floors and ceiling lights inside, and the roof,
-/// walls, windows and so on outside. Installing one uses the item up, so without this it looked lost and a project
-/// planned to buy it again (Renomaly's screenshot, 2026-12-22).
+/// Works out which fixture items are installed on the outside of a house: its roof, walls, windows and so on.
+/// Installing one uses the item up, so without this it looked lost and a project planned to buy it again (Renomaly's
+/// screenshot, 2026-12-22). Room walls, floors and lights are left out, as layouts are imported without them.
 /// </summary>
 public sealed class InstalledFixtures
 {
-    // HousingInterior rows start here. A room may keep the row or only its number past this.
-    private const uint InteriorBase = 65536;
-
     private readonly Dictionary<uint, uint> items = [];
     private readonly Dictionary<(uint Roof, uint Walls), uint> sets = [];
 
     /// <summary>Initializes a new instance of the <see cref="InstalledFixtures"/> class.</summary>
-    /// <param name="fixtures">Every fixture item, with the fixture row it points to. Only fixtures: other kinds of item reuse the same numbers.</param>
+    /// <param name="fixtures">Every exterior fixture item, with the fixture row it points to. Only fixtures: other kinds of item reuse the same numbers.</param>
     /// <param name="exteriorSets">The game's whole exteriors.</param>
     public InstalledFixtures(IEnumerable<(uint ItemId, uint Row)> fixtures, IEnumerable<ExteriorSet> exteriorSets)
     {
@@ -41,23 +38,6 @@ public sealed class InstalledFixtures
                 sets.TryAdd((set.Roof, set.Walls), item);
             }
         }
-    }
-
-    /// <summary>Counts the items installed in a home's rooms. Fixtures a home comes with that aren't items are left out.</summary>
-    /// <param name="keys">The walls, floor and light of each floor, 0 or less where there is none.</param>
-    /// <returns>Item id to count, or null when nothing is loaded yet.</returns>
-    public Dictionary<uint, int>? Inside(IEnumerable<int> keys)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
-        Dictionary<uint, int>? found = null;
-        foreach (var key in keys.Where(k => k > 0))
-        {
-            found ??= [];
-            var row = (uint)key < InteriorBase ? (uint)key + InteriorBase : (uint)key;
-            Count(found, row);
-        }
-
-        return found;
     }
 
     /// <summary>Counts the items installed on a house's outside.</summary>

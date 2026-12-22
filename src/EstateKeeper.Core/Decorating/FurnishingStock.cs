@@ -45,6 +45,12 @@ public sealed class FurnishingStock
 
     /// <summary>Gets or sets how many of each furnishing (by item id) were there.</summary>
     public Dictionary<uint, int> Items { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the dyed pieces among them, by <see cref="FurnishingInventory.DyedKey"/> (item and colour), or
+    /// null when none are dyed. Lets a layout skip dyes for pieces already that colour (Renomaly, 2026-12-21).
+    /// </summary>
+    public Dictionary<ulong, int>? Dyed { get; set; }
 }
 
 /// <summary>Where some of one furnishing are kept.</summary>
@@ -67,6 +73,7 @@ public static class FurnishingInventory
         ArgumentNullException.ThrowIfNull(stocks);
         ArgumentNullException.ThrowIfNull(seen);
         var items = seen.Items.Where(kv => kv.Key != 0 && kv.Value > 0).ToDictionary(kv => kv.Key, kv => kv.Value);
+        var dyed = seen.Dyed?.Where(kv => kv.Value > 0).ToDictionary(kv => kv.Key, kv => kv.Value) is { Count: > 0 } d ? d : null;
         var existing = stocks.FirstOrDefault(s => s.Key == seen.Key);
         if (existing is null)
         {
@@ -76,6 +83,7 @@ public static class FurnishingInventory
             }
 
             seen.Items = items;
+            seen.Dyed = dyed;
             stocks.Add(seen);
             return true;
         }
@@ -83,14 +91,50 @@ public static class FurnishingInventory
         var changed = existing.Label != seen.Label
             || existing.Place != seen.Place
             || existing.Items.Count != items.Count
-            || items.Any(kv => !existing.Items.TryGetValue(kv.Key, out var n) || n != kv.Value);
+            || items.Any(kv => !existing.Items.TryGetValue(kv.Key, out var n) || n != kv.Value)
+            || (existing.Dyed?.Count ?? 0) != (dyed?.Count ?? 0)
+            || (dyed?.Any(kv => existing.Dyed is null || !existing.Dyed.TryGetValue(kv.Key, out var n) || n != kv.Value) ?? false);
         existing.Label = seen.Label;
         existing.Place = seen.Place;
         existing.CharacterId = seen.CharacterId;
         existing.EstateId = seen.EstateId;
         existing.SeenAt = seen.SeenAt;
         existing.Items = items;
+        existing.Dyed = dyed;
         return changed;
+    }
+
+    /// <summary>Gets the key a dyed piece is kept under in <see cref="FurnishingStock.Dyed"/>.</summary>
+    /// <param name="itemId">The furnishing's item id.</param>
+    /// <param name="stain">The game's dye colour (Stain row).</param>
+    /// <returns>The key.</returns>
+    public static ulong DyedKey(uint itemId, uint stain) => ((ulong)itemId << 32) | stain;
+
+    /// <summary>
+    /// Gets how many of a layout's dyed pieces that take one dye item the player already owns in that colour, so they
+    /// need no dye. Each furnishing and colour counts at most as many pieces as the layout dyes.
+    /// </summary>
+    /// <param name="stocks">All remembered places.</param>
+    /// <param name="pieces">The layout's dyed pieces.</param>
+    /// <param name="dyeItemId">The dye item.</param>
+    /// <returns>Pieces already dyed.</returns>
+    public static int AlreadyDyed(IEnumerable<FurnishingStock> stocks, IEnumerable<DyedPiece>? pieces, uint dyeItemId)
+    {
+        ArgumentNullException.ThrowIfNull(stocks);
+        if (pieces is null)
+        {
+            return 0;
+        }
+
+        var owned = new Dictionary<ulong, int>();
+        foreach (var (key, n) in stocks.Where(s => s.Dyed is not null).SelectMany(s => s.Dyed!))
+        {
+            owned[key] = owned.GetValueOrDefault(key) + n;
+        }
+
+        return pieces.Where(p => p.DyeItemId == dyeItemId && p.ItemId != 0)
+            .GroupBy(p => DyedKey(p.ItemId, p.Stain))
+            .Sum(g => Math.Min(g.Sum(p => p.Count), owned.GetValueOrDefault(g.Key)));
     }
 
     /// <summary>Gets how many of an item the player owns across every remembered place.</summary>
