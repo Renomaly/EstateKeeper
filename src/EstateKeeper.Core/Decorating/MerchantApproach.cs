@@ -42,6 +42,48 @@ public static class MerchantApproach
         return Vector3.Distance(end, goal) <= MaxGap && MathF.Abs(end.Y - goal.Y) <= MaxHeightGap;
     }
 
+    /// <summary>Gets how long the walkable part of a path is.</summary>
+    /// <param name="path">The path's points, first to last.</param>
+    /// <returns>The length in yalms.</returns>
+    public static float Length(IReadOnlyList<Vector3> path)
+    {
+        var length = 0f;
+        for (var i = 1; i < path.Count; i++)
+        {
+            length += Vector3.Distance(path[i - 1], path[i]);
+        }
+
+        return length;
+    }
+
+    /// <summary>
+    /// Whether a way is so roundabout that a shard hop beats it: the Goblet's subdivision merchant is 125 yalms from
+    /// a house there and about 550 on foot, right round the ward (Renomaly, 2026-12-22).
+    /// </summary>
+    /// <param name="length">How long the way is.</param>
+    /// <param name="straight">How far the goal is in a straight line.</param>
+    /// <returns>True when it goes a long way round.</returns>
+    public static bool IsLongWayRound(float length, float straight) => length > (straight * 2f) + 60f;
+
+    /// <summary>
+    /// Picks the place that takes the shortest walk among those a path reaches, or null when none is reached.
+    /// </summary>
+    /// <param name="paths">Each place with the path to it.</param>
+    /// <returns>The place and how long the walk is.</returns>
+    public static (Vector3 Place, float Length)? ShortestWalk(IEnumerable<(Vector3 Place, IReadOnlyList<Vector3> Path)> paths)
+    {
+        (Vector3 Place, float Length)? best = null;
+        foreach (var (place, path) in paths)
+        {
+            if (Reaches(path, place) && Length(path) is var length && (best is null || length < best.Value.Length))
+            {
+                best = (place, length);
+            }
+        }
+
+        return best;
+    }
+
     /// <summary>
     /// Picks the shard to take: the one closest to any place the merchant stands in the district (each merchant stands
     /// once in the main division and once in the subdivision), leaving out shards already found not to lead there.

@@ -258,6 +258,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         walk = null;
         hop = null;
         blocked = false;
+        Mounted = false;
         floor = string.Empty;
         slow = null;
         purchaseIndex = 0;
@@ -483,7 +484,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     {
         Update();
         var shards = Scenario?.District is { } district && CurrentTerritory == district.Territory ? district.Shards : [];
-        if (hop is not null || shards.FirstOrDefault(s => s.Row == housingAethernetRow) is not { } to || !shards.Any(s => Vector3.Distance(s.At, Where()) <= 4.6f))
+        if (Mounted || hop is not null || shards.FirstOrDefault(s => s.Row == housingAethernetRow) is not { } to || !shards.Any(s => Vector3.Distance(s.At, Where()) <= 4.6f))
         {
             Act("housing shard", $"{housingAethernetRow}: refused");
             return false;
@@ -544,6 +545,25 @@ internal sealed class SimulatedShopping : IShoppingGame
         // Another floor: vnavmesh walks to right below or above it, then pushes against the wall.
         blocked = !SameFloor(target);
         walk = (Now, Standing, blocked ? new Vector3(target.X, Standing.Y, target.Z) : target, range);
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public bool Mounted { get; private set; }
+
+    /// <inheritdoc/>
+    public bool MountUp()
+    {
+        Act("mount", string.Empty);
+        Mounted = true;
+        return true;
+    }
+
+    /// <inheritdoc/>
+    public bool Dismount()
+    {
+        Act("dismount", string.Empty);
+        Mounted = false;
         return true;
     }
 
@@ -976,7 +996,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     // Only a housing district has floors: the one a place is on is the nearest shard's or merchant's.
     private bool SameFloor(Vector3 place) =>
         Scenario?.District is not { } district || CurrentTerritory != district.Territory
-        || district.Shards.Concat<SimulatedPlace>(Scenario.Merchants.SelectMany(m => m.Places)).MinBy(p => Vector3.Distance(p.At, place))?.Floor == floor;
+        || district.Shards.Concat<SimulatedPlace>(Scenario.Merchants.SelectMany(m => m.Places)).MinBy(p => Vector3.Distance(p.At, place))?.Floor is { } on && (on == floor || on.Length == 0);
 
     private Vector3 Where()
     {

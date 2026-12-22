@@ -288,6 +288,11 @@ internal sealed partial class ShoppingRun
         if (away <= InteractRange)
         {
             StopWalking();
+            if (GettingOffMount())
+            {
+                return;
+            }
+
             var now = game.Now;
             if (now - dropActedAt > 4_000)
             {

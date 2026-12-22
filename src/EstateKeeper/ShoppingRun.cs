@@ -70,6 +70,7 @@ internal sealed partial class ShoppingRun
     private float walkBest = float.MaxValue;
     private long walkBestAt;
     private int walkStuck;
+    private Vector3 walkedFrom;
     private List<MarketStop> market = [];
     private Dictionary<uint, IReadOnlyList<WorldPrice>> alternatives = [];
     private readonly Dictionary<uint, HashSet<string>> tried = [];
@@ -1217,6 +1218,7 @@ internal sealed partial class ShoppingRun
             walkBest = float.MaxValue;
             walkBestAt = game.Now;
             walkStuck = 0;
+            mountTried = false;
         }
 
         step = next;
@@ -1580,6 +1582,7 @@ internal sealed partial class ShoppingRun
                     shardHops++;
                     mustHop = true;
                     housingShardSent = false;
+                    loggedAetheryte = false;
                     stepStarted = game.Now;
                     return;
                 }
@@ -1618,20 +1621,26 @@ internal sealed partial class ShoppingRun
         var nearest = found.Shard;
 
         // Lifestream only hops from within 4.6 yalms of an aetheryte or shard in a housing district ("Destination could
-        // not be found (3)" otherwise, Renomaly's test 2026-12-14). Walk to the nearest one first when it's close.
-        var aetheryte = NearestAetheryteObject(me);
+        // not be found (3)" otherwise, Renomaly's test 2026-12-14). Walk to one first.
+        // The shortest walk counts, not the straight line, and there's no distance limit when there is a way: from a
+        // house 74 yalms from the nearest shard the run walked right round the ward instead (Renomaly, 2026-12-22).
         if (!loggedAetheryte)
         {
+            if (!PickShardToWalkTo(me))
+            {
+                return;
+            }
+
             loggedAetheryte = true;
-            Plugin.Log.Information($"{Tag} nearest aetheryte or shard: {(aetheryte is { } a ? $"{Vector3.Distance(me, a):0.0} yalms" : "none in sight")}");
+            stepStarted = game.Now;
         }
 
+        var aetheryte = shardToWalkTo;
         if (aetheryte is { } stone && Vector3.Distance(me, stone) > 4f)
         {
-            var away = Vector3.Distance(me, stone);
-            if (away > 60f || Elapsed > 45_000)
+            if (Elapsed > 90_000)
             {
-                Plugin.Log.Information($"{Tag} no shard hop: nearest aetheryte is {away:0.0} yalms away");
+                Plugin.Log.Information($"{Tag} no shard hop: still {Vector3.Distance(me, stone):0.0} yalms from the aetheryte");
                 Go(Step.Walk, $"Walking to {vendor.Name}");
                 return;
             }
@@ -1642,9 +1651,14 @@ internal sealed partial class ShoppingRun
         }
 
         StopWalking();
+        if (GettingOffMount())
+        {
+            return;
+        }
+
         if (aetheryte is null)
         {
-            Plugin.Log.Information($"{Tag} no aetheryte in sight; walking");
+            Plugin.Log.Information($"{Tag} no aetheryte to walk to; walking to the merchant");
             Go(Step.Walk, $"Walking to {vendor.Name}");
             return;
         }
@@ -1662,28 +1676,12 @@ internal sealed partial class ShoppingRun
         }
     }
 
-    private Vector3? NearestAetheryteObject(Vector3 from)
+    private IEnumerable<Vector3> AetheryteObjects()
     {
         var shards = game.ShardObjectIds();
-        Vector3? best = null;
-        var bestDistance = float.MaxValue;
-        foreach (var obj in game.TargetableObjects())
-        {
-            var isAetheryte = obj.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte || shards.Contains(obj.BaseId);
-            if (!isAetheryte)
-            {
-                continue;
-            }
-
-            var distance = Vector3.Distance(from, obj.Position);
-            if (distance < bestDistance)
-            {
-                bestDistance = distance;
-                best = obj.Position;
-            }
-        }
-
-        return best;
+        return game.TargetableObjects()
+            .Where(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte || shards.Contains(o.BaseId))
+            .Select(o => o.Position);
     }
 
     private NpcSpot? FindNpc(ShoppingStop<Merchant> stop)
@@ -1727,6 +1725,11 @@ internal sealed partial class ShoppingRun
         if (npc is not null && Vector3.Distance(me, target) <= InteractRange)
         {
             StopWalking();
+            if (GettingOffMount())
+            {
+                return;
+            }
+
             Go(Step.Talk, $"Talking to {stop.Vendor.Vendor.Name}");
             return;
         }
@@ -1814,10 +1817,14 @@ internal sealed partial class ShoppingRun
 
         var distance = game.Position is { } me ? Vector3.Distance(me, target) : float.MaxValue;
         var now = game.Now;
-        if (distance < walkBest - 1f)
+        // The way there can lead away from it first, round a terrace: covering ground counts as getting on too
+        // (Renomaly's run, 2026-12-22: "stuck" three times while walking along). Pushing at a fence doesn't.
+        var covered = game.Position is { } at && Vector3.Distance(at, walkedFrom) > 8f;
+        if (distance < walkBest - 1f || covered)
         {
-            walkBest = distance;
+            walkBest = Math.Min(walkBest, distance);
             walkBestAt = now;
+            walkedFrom = game.Position ?? walkedFrom;
         }
 
         if (game.NavMoving)
@@ -1831,7 +1838,7 @@ internal sealed partial class ShoppingRun
                 Plugin.Log.Information($"{Tag} stuck {distance:0.0} yalms from {what}, try {walkStuck + 1}");
                 if (++walkStuck >= 3)
                 {
-                    if (TryAnotherShard() || TryAnotherBell())
+                    if (TryAnotherShardToWalkTo() || TryAnotherShard() || TryAnotherBell())
                     {
                         return;
                     }
@@ -1840,6 +1847,11 @@ internal sealed partial class ShoppingRun
                 }
             }
 
+            return;
+        }
+
+        if (MountingUp(distance))
+        {
             return;
         }
 
@@ -2683,6 +2695,11 @@ internal sealed partial class ShoppingRun
             if (boardSideSince == 0)
             {
                 boardSideSince = now;
+            }
+
+            if (GettingOffMount())
+            {
+                return;
             }
 
             if (now - requestedAt > 4_000)

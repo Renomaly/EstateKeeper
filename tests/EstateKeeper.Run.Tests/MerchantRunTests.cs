@@ -205,6 +205,21 @@ public sealed class MerchantRunTests
         Assert.StartsWith("got stuck on the way to the merchant", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void From_a_house_the_run_rides_to_the_shard_it_can_get_to_even_when_it_is_over_60_yalms_away()
+    {
+        // Renomaly's run, 2026-12-22: 74 yalms from the nearest shard, it set off on foot round the whole ward. Here a
+        // closer shard is on a floor there's no way to.
+        var t = Run("merchant-goblet-from-house", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Equal(["Goblet Exchange"], Hops(t));
+        Assert.StartsWith("to -713.5,", t.Sim.Actions.First(a => a.What == "walk").Detail, StringComparison.Ordinal);
+        Assert.Contains(t.Sim.Actions, a => a.What == "mount");
+        Assert.False(t.Sim.Mounted);
+    }
+
     private static List<string> Hops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "housing shard").Select(a => a.Detail)];
 
     private static Trial Run(string scenario, params (uint Item, int Quantity)[] wants) => Run(scenario, wants, market: false);

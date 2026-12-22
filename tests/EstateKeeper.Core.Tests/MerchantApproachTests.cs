@@ -36,6 +36,30 @@ public class MerchantApproachTests
     }
 
     [Fact]
+    public void The_shard_with_the_shortest_walk_wins_over_a_nearer_one_with_no_way_or_a_longer_way()
+    {
+        Vector3 house = new(-724.6f, -24f, -635.3f), heart = new(-713.5f, -23f, -705.5f), southwest = new(-753f, -36f, -559.5f), below = new(-724.6f, -40f, -640f);
+
+        var best = MerchantApproach.ShortestWalk(
+        [
+            (below, [house, new(-724.6f, -24f, -640f), below]),
+            (southwest, [house, new(-840f, -30f, -600f), southwest, southwest]),
+            (heart, [house, heart, heart]),
+        ]);
+
+        Assert.Equal(heart, best!.Value.Place);
+        Assert.InRange(best.Value.Length, 70f, 75f);
+        Assert.Null(MerchantApproach.ShortestWalk([(below, [house, house, below])]));
+    }
+
+    [Theory]
+    [InlineData(54f, 43f, false)]
+    [InlineData(300f, 125f, false)]
+    [InlineData(553f, 98f, true)]
+    public void Only_a_way_right_round_the_ward_is_a_long_way_round(float length, float straight, bool expected) =>
+        Assert.Equal(expected, MerchantApproach.IsLongWayRound(length, straight));
+
+    [Fact]
     public void The_shard_nearest_any_of_the_merchants_spots_is_best_until_it_is_a_dead_end()
     {
         HousingShardSpot[] shards = [ExchangeSubdivision, Exchange];

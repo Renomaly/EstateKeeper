@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Threading.Tasks;
 using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 
 namespace EstateKeeper;
@@ -35,6 +36,9 @@ internal sealed partial class ShoppingRun
     private void ForgetReach()
     {
         reachAsked = null;
+        shardPaths = null;
+        shardToWalkTo = null;
+        blockedShards.Clear();
         deadEndShards.Clear();
         unreachableBells.Clear();
     }
@@ -80,7 +84,145 @@ internal sealed partial class ShoppingRun
             return WayThere.Unknown;
         }
 
-        return MerchantApproach.Reaches(asked.Path.Result, goal) ? WayThere.Yes : WayThere.No;
+        // A way right round the ward counts as none: another shard is quicker.
+        return MerchantApproach.Reaches(asked.Path.Result, goal)
+            && !(PaissaMapping.DistrictWithId((int)game.Territory) is not null
+                && MerchantApproach.IsLongWayRound(MerchantApproach.Length(asked.Path.Result), Vector3.Distance(me, goal)))
+            ? WayThere.Yes : WayThere.No;
+    }
+
+    // The shard to walk to before a hop, the paths asked for to choose it, and shards the walk got stuck on the way to.
+    private Vector3? shardToWalkTo;
+    private (long AskedAt, List<(Vector3 Place, Task<List<Vector3>> Path)> Paths)? shardPaths;
+    private readonly List<Vector3> blockedShards = [];
+    private bool mountTried;
+    private long mountAt;
+    private long dismountAt;
+
+    /// <summary>
+    /// Chooses the aetheryte or shard in sight with the shortest walk to it (<see cref="shardToWalkTo"/>, null for none).
+    /// Returns false while vnavmesh is still working out the paths.
+    /// </summary>
+    private bool PickShardToWalkTo(Vector3 me)
+    {
+        var places = AetheryteObjects()
+            .Where(p => !blockedShards.Any(b => Vector3.Distance(b, p) < 1f))
+            .OrderBy(p => Vector3.Distance(me, p))
+            .ToList();
+        var nearest = places.Count > 0 ? places[0] : (Vector3?)null;
+        if (nearest is null || Vector3.Distance(me, nearest.Value) <= 4f || !game.CanWalk)
+        {
+            shardPaths = null;
+            shardToWalkTo = nearest;
+            Plugin.Log.Information($"{Tag} nearest aetheryte or shard: {(nearest is { } n ? $"{Vector3.Distance(me, n):0.0} yalms" : "none in sight")}");
+            return true;
+        }
+
+        if (shardPaths is null)
+        {
+            if (game.Now - settledFrom < 4_000 || (!game.NavReady && Elapsed < 30_000))
+            {
+                return false;
+            }
+
+            List<(Vector3, Task<List<Vector3>>)> paths = [];
+            foreach (var place in places.Take(4))
+            {
+                if (game.FindPath(me, place) is { } path)
+                {
+                    paths.Add((place, path));
+                }
+            }
+
+            shardPaths = (game.Now, paths);
+        }
+
+        var asked = shardPaths.Value;
+        if (asked.Paths.Any(p => !p.Path.IsCompleted) && game.Now - asked.AskedAt < 10_000)
+        {
+            return false;
+        }
+
+        shardPaths = null;
+        var known = asked.Paths.Where(p => p.Path.IsCompletedSuccessfully).ToList();
+        if (MerchantApproach.ShortestWalk(known.Select(p => (p.Place, (IReadOnlyList<Vector3>)p.Path.Result))) is { } best)
+        {
+            shardToWalkTo = best.Place;
+            Plugin.Log.Information($"{Tag} shard to walk to: {best.Length:0.0} yalms on foot, {Vector3.Distance(me, best.Place):0.0} straight (nearest in a straight line: {Vector3.Distance(me, nearest.Value):0.0})");
+            return true;
+        }
+
+        // No answer, or no way to any: walk to one close by as before, else straight to the merchant.
+        shardToWalkTo = Vector3.Distance(me, nearest.Value) <= 60f ? nearest : null;
+        Plugin.Log.Information($"{Tag} no known way to a shard; nearest is {Vector3.Distance(me, nearest.Value):0.0} yalms away");
+        return true;
+    }
+
+    /// <summary>After getting stuck on the way to a shard: chooses another one. False when not walking to a shard.</summary>
+    private bool TryAnotherShardToWalkTo()
+    {
+        if (step != Step.HousingShard || shardToWalkTo is not { } stone)
+        {
+            return false;
+        }
+
+        Plugin.Log.Information($"{Tag} stuck on the way to the shard at {stone}; choosing another");
+        StopWalking();
+        blockedShards.Add(stone);
+        shardToWalkTo = null;
+        loggedAetheryte = false;
+        stepStarted = game.Now;
+        walkBest = float.MaxValue;
+        walkBestAt = game.Now;
+        walkStuck = 0;
+        return true;
+    }
+
+    /// <summary>
+    /// Calls a mount once before a longer walk in a housing district, as plot travel does (Renomaly, 2026-12-21).
+    /// Returns true while it's arriving.
+    /// </summary>
+    private bool MountingUp(float distance)
+    {
+        if (PaissaMapping.DistrictWithId((int)game.Territory) is null)
+        {
+            return false;
+        }
+
+        if (WardFerry.ShouldMount(distance, game.Mounted, mountTried))
+        {
+            mountTried = true;
+            mountAt = game.Now;
+            var called = game.MountUp();
+            Plugin.Log.Information($"{Tag} mount for {distance:0} yalms: {called}");
+            walkBestAt = game.Now;
+            return called;
+        }
+
+        if (mountTried && !game.Mounted && game.Now - mountAt < 2_500)
+        {
+            walkBestAt = game.Now;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>Gets off the mount before talking or using a shard. Returns true until the player is on foot.</summary>
+    private bool GettingOffMount()
+    {
+        if (!game.Mounted)
+        {
+            return false;
+        }
+
+        if (game.Now - dismountAt > 1_500)
+        {
+            dismountAt = game.Now;
+            game.Dismount();
+        }
+
+        return true;
     }
 
     private HashSet<uint> DeadEnds(ItemSources.Vendor vendor)
