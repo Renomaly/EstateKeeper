@@ -126,6 +126,14 @@ public sealed class LotteryObservation
     [JsonIgnore]
     public bool IsUsable => Issue == ObservationIssue.None;
 
+    /// <summary>Gets a copy filed under another period start (see <see cref="LotteryHistory.MovePeriod"/>).</summary>
+    internal LotteryObservation InPeriod(DateTimeOffset cycleStart)
+    {
+        var copy = (LotteryObservation)MemberwiseClone();
+        copy.CycleStart = cycleStart;
+        return copy;
+    }
+
     /// <summary>Gets the plot and period it belongs to.</summary>
     [JsonIgnore]
     public PlotCycleKey Key => new PlotCycleKey(World, District, Ward, Plot, CycleStart).Normalised;

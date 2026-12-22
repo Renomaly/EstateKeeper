@@ -59,6 +59,14 @@ public sealed class SupplyCensus
     /// <summary>Gets or sets the open lottery plots, encoded (see <see cref="SupplyPlot.Encode"/>).</summary>
     public List<string> Plots { get; set; } = [];
 
+    /// <summary>Gets a copy filed under another period start (see <see cref="LotteryHistory.MovePeriod"/>).</summary>
+    internal SupplyCensus InPeriod(DateTimeOffset cycleStart)
+    {
+        var copy = (SupplyCensus)MemberwiseClone();
+        copy.CycleStart = cycleStart;
+        return copy;
+    }
+
     /// <summary>Gets the decoded plots.</summary>
     public IEnumerable<SupplyPlot> Open => Plots.Select(SupplyPlot.Decode).OfType<SupplyPlot>();
 
