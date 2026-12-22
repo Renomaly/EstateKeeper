@@ -7,7 +7,7 @@ namespace EstateKeeper;
 /// <summary>
 /// Remembers which furnishings the player owns (Renomaly's approved Decorate concept, 2026-12-13): every few seconds it
 /// reads whatever the game has loaded of the character's bags, the active retainer, and, inside one of the player's
-/// houses, what's placed there and in its storeroom. A place is only replaced when the game has it loaded, so a
+/// houses or in its yard, what's placed there and in its storeroom. A place is only replaced when the game has it loaded, so a
 /// storeroom isn't forgotten because it wasn't opened. Kept on this computer only.
 /// </summary>
 internal sealed unsafe class FurnishingWatcher
@@ -43,14 +43,21 @@ internal sealed unsafe class FurnishingWatcher
     [
         InventoryType.HousingInteriorPlacedItems1, InventoryType.HousingInteriorPlacedItems2, InventoryType.HousingInteriorPlacedItems3, InventoryType.HousingInteriorPlacedItems4,
         InventoryType.HousingInteriorPlacedItems5, InventoryType.HousingInteriorPlacedItems6, InventoryType.HousingInteriorPlacedItems7, InventoryType.HousingInteriorPlacedItems8,
+
+        // Added with patch 7.5's higher furnishing limits.
+        InventoryType.HousingInteriorPlacedItems9, InventoryType.HousingInteriorPlacedItems10, InventoryType.HousingInteriorPlacedItems11, InventoryType.HousingInteriorPlacedItems12,
     ];
 
     private static readonly InventoryType[] Storeroom =
     [
         InventoryType.HousingInteriorStoreroom1, InventoryType.HousingInteriorStoreroom2, InventoryType.HousingInteriorStoreroom3, InventoryType.HousingInteriorStoreroom4,
         InventoryType.HousingInteriorStoreroom5, InventoryType.HousingInteriorStoreroom6, InventoryType.HousingInteriorStoreroom7, InventoryType.HousingInteriorStoreroom8,
-        InventoryType.HousingExteriorStoreroom,
+        InventoryType.HousingInteriorStoreroom9, InventoryType.HousingInteriorStoreroom10, InventoryType.HousingInteriorStoreroom11,
     ];
+
+    private static readonly InventoryType[] YardPlaced = [InventoryType.HousingExteriorPlacedItems, InventoryType.HousingExteriorPlacedItems2];
+
+    private static readonly InventoryType[] YardStoreroom = [InventoryType.HousingExteriorStoreroom, InventoryType.HousingExteriorStoreroom2];
 
     private readonly Plugin plugin;
     private readonly PlaceReadGate homeGate = new();
@@ -127,7 +134,24 @@ internal sealed unsafe class FurnishingWatcher
         // empty read doesn't wipe it straight away: just after entering or logging in, the game can say its
         // furniture is loaded before it has arrived.
         var home = EstateTracker.HomeInside() is { } inside ? plugin.Store.Estates.HomeAt(inside.World, inside.Address) : null;
-        homeGate.At(home?.Id, now);
+
+        // The yard is outside the house, and the game only has it while the player stands on the plot (Renomaly
+        // 2026-12-22: placed yard pieces still showed as "to retrieve", because the yard was only read from inside).
+        // Going between the yard and the house is a new place, so each settles on its own.
+        var yard = home is null && EstateTracker.PlotOutside() is { } outside ? plugin.Store.Estates.HomeAt(outside.World, outside.Address) : null;
+        homeGate.At(home is not null ? (home.Id, false) : yard is not null ? (yard.Id, true) : null, now);
+        if ((home ?? yard) is { CanBeDemolished: true } house)
+        {
+            changed |= YardStock.Separate(stocks, house.Id, $"estate:{house.Id}:storeroom", YardLabel(house), id => plugin.Furniture.Find(id)?.Outdoor == true);
+        }
+
+        if (yard is not null && homeGate.Settled(now))
+        {
+            var label = yard.Kind == EstateKind.FreeCompanyHouse ? "your FC house" : "your house";
+            changed |= RecordYard(inventory, stocks, YardPlaced, YardStock.PlacedKey(yard.Id), StockPlace.PlacedOutdoors, $"{label}'s yard", yard.Id, now);
+            changed |= RecordYard(inventory, stocks, YardStoreroom, YardStock.StoreroomKey(yard.Id), StockPlace.Storeroom, YardLabel(yard), yard.Id, now);
+        }
+
         if (home is not null && homeGate.Settled(now))
         {
             var label = home.Kind switch
@@ -139,10 +163,9 @@ internal sealed unsafe class FurnishingWatcher
             };
             changed |= RecordHome(inventory, stocks, IndoorPlaced, $"estate:{home.Id}:placed", StockPlace.PlacedIndoors, label, home.Id, now);
 
-            // Yards and storerooms belong to houses only; a chamber's storeroom is its company house's.
+            // Storerooms belong to houses only; a chamber's storeroom is its company house's.
             if (home.CanBeDemolished)
             {
-                changed |= RecordHome(inventory, stocks, [InventoryType.HousingExteriorPlacedItems], $"estate:{home.Id}:yard", StockPlace.PlacedOutdoors, $"{label}'s yard", home.Id, now);
                 changed |= RecordHome(inventory, stocks, Storeroom, $"estate:{home.Id}:storeroom", StockPlace.Storeroom, label, home.Id, now);
             }
         }
@@ -152,6 +175,13 @@ internal sealed unsafe class FurnishingWatcher
             plugin.Store.Save();
         }
     }
+
+    private static string YardLabel(Estate house) => house.Kind == EstateKind.FreeCompanyHouse ? "your FC yard" : "your yard";
+
+    /// <summary>Records a yard, unless the game still holds the player's other house's yard.</summary>
+    private bool RecordYard(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now) =>
+        Read(inventory, types) is { } items && !YardStock.IsAnotherYard(stocks, estateId, place, items)
+            && RecordHome(inventory, stocks, types, key, place, label, estateId, now);
 
     private bool RecordHome(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
     {
