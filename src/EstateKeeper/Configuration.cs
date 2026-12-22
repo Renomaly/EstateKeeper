@@ -291,6 +291,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets whether Import layout also brings in the layout's fixtures (walls, floors, lights, roof, windows, doors…).</summary>
     public bool DecorImportFixtures { get; set; }
 
+    /// <summary>Gets or sets what the last import of a layout with an interior and an exterior brought in; the import window starts on it.</summary>
+    public Core.Decorating.LayoutImportChoice DecorImportChoice { get; set; }
+
     /// <summary>Gets or sets whether pieces placed in another of the player's houses count (default no).</summary>
     public bool DecorCountPlacedElsewhere { get; set; }
 
