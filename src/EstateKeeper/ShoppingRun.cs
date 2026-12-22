@@ -87,6 +87,11 @@ internal sealed partial class ShoppingRun
     private bool wentHome;
     private string homeWorld = string.Empty;
     private long requestedAt;
+
+    // Searches sent again for one item when the board didn't answer, and when to send one.
+    private int searchRetries;
+    private const int SearchRetries = 2;
+    private const long SearchRetryMs = 3_500;
     private Vector3? boardSpot;
     private int boardSide;
     private int boardTries;
@@ -2839,6 +2844,7 @@ internal sealed partial class ShoppingRun
 
     private void MarketResult(MarketNeed need, string? problem)
     {
+        searchRetries = 0;
         nextWorldNote = null;
         var asked = false;
         if (problem is not null && TryNextWorld(need, need.Quantity - boughtOfItem, out asked) is { } nextWorld)
@@ -2932,19 +2938,25 @@ internal sealed partial class ShoppingRun
         var ready = count > 0 && listings[0].ItemId == need.ItemId;
         if (!ready)
         {
+            // A search sent too soon after a purchase can go unanswered while the board itself still lists plenty
+            // (Renomaly's run 2026-12-22: "no listings on Excalibur" beside 33 listings). Ask again before believing it.
+            if (count == 0 && game.Now - requestedAt > SearchRetryMs && searchRetries < SearchRetries)
+            {
+                searchRetries++;
+                Plugin.Log.Information($"{Tag} {need.Name}: no answer from the board on {stop.World}; searching again ({searchRetries} of {SearchRetries})");
+                RequestListings(need);
+                return;
+            }
+
             if (game.Now - requestedAt > 7_000)
             {
-                if (count == 0)
-                {
-                    NoteBoard(need.ItemId, stop.World, listings);
-                }
-
                 MarketResult(need, $"no listings on {stop.World}");
             }
 
             return;
         }
 
+        searchRetries = 0;
         NoteBoard(need.ItemId, stop.World, listings);
 
         var options = new List<(int Quantity, long Unit, long Paid)>();

@@ -105,11 +105,30 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
-    public void A_board_with_no_listings_is_remembered_as_empty()
+    public void A_search_the_board_ignores_after_a_purchase_is_sent_again()
     {
-        var t = Run("partial-fill");
+        var t = Run("search-ignored");
 
-        Assert.Contains(t.Host.Boards, b => b.World == "Adamantoise" && b.Listings.Count == 0);
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Camise));
+        Assert.Equal(3, t.Buys.Count);
+        Assert.Null(Assert.Single(t.Run.Report!).Problem);
+
+        // One search went unanswered and was sent again.
+        Assert.Equal(4, t.Sim.Actions.Count(a => a.What == "search"));
+    }
+
+    [Fact]
+    public void A_board_that_never_answers_says_no_listings_after_asking_again()
+    {
+        var t = Run("search-never-answered");
+
+        Assert.Empty(t.Buys);
+        Assert.Equal("no listings on Adamantoise", Assert.Single(t.Run.Report!).Problem);
+        Assert.Equal(3, t.Sim.Actions.Count(a => a.What == "search"));
+
+        // A board that didn't answer isn't remembered as empty.
+        Assert.Empty(t.Host.Boards);
     }
 
     [Fact]

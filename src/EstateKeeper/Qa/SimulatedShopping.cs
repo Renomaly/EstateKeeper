@@ -63,6 +63,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     private List<MarketListing> shown = [];
     private List<SimulatedListing> shownSource = [];
     private int purchaseIndex;
+    private int searches;
 
     // The merchant being talked to and how far through their menus the talk is (-1 the greeting).
     private SimulatedMerchant? talking;
@@ -252,6 +253,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         walk = null;
         slow = null;
         purchaseIndex = 0;
+        searches = 0;
         talking = null;
         menuAt = 0;
         currencies.Clear();
@@ -336,6 +338,15 @@ internal sealed class SimulatedShopping : IShoppingGame
     {
         Update();
         Act("search", $"{itemId} on {World}");
+        searches++;
+        if (Scenario?.IgnoredSearches.Contains(searches) == true)
+        {
+            // The game cleared its list and the answer never came.
+            shownSource = [];
+            shown = [];
+            return;
+        }
+
         shownSource = BoardHere()?.Where(l => l.ItemId == itemId).OrderBy(l => l.UnitPrice).ToList() ?? [];
         shown = [.. shownSource.Select(l => new MarketListing(l.ItemId, l.Quantity, l.UnitPrice, Tax(l), l.Hq))];
     }
