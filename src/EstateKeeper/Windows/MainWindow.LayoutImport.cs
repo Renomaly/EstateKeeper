@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Game.ClientState.Keys;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
@@ -18,21 +19,35 @@ internal sealed partial class MainWindow
     // The layout waiting for the player to say what to bring in.
     private (string Path, int Interior, int Exterior)? layoutImport;
 
+    // What's picked in the import window. It's only remembered for next time once the player imports.
+    private LayoutImportChoice layoutImportChoice;
+
+    // Escape, read once a frame from the game's keys.
+    private bool escapeDown;
+    private bool escapePressed;
+
     /// <summary>
     /// Escape in the import or update window closes that window only: EstateKeeper itself ignores the key while one is
-    /// open, and until the key is let go (in-game check of PR 86, 2026-12-22).
+    /// open, and until the key is let go (in-game check of PR 86, 2026-12-22). The key is read where Dalamud reads it for
+    /// its own windows, because ImGui is only told about keys while a text box is being typed in.
     /// </summary>
     private void GuardLayoutWindows()
     {
+        var down = Plugin.KeyState[VirtualKey.ESCAPE];
+        escapePressed = down && !escapeDown;
+        escapeDown = down;
         if (layoutImport is not null || layoutUpdate is not null)
         {
             RespectCloseHotkey = false;
         }
-        else if (!ImGui.IsKeyDown(ImGuiKey.Escape))
+        else if (!down)
         {
             RespectCloseHotkey = true;
         }
     }
+
+    /// <summary>Gets whether Escape was just pressed in the window being drawn. A press meant for the game doesn't count.</summary>
+    private bool EscapePressedHere() => escapePressed && ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
 
     private void StartImport(string path)
     {
@@ -44,6 +59,7 @@ internal sealed partial class MainWindow
             if (interior > 0 && exterior > 0)
             {
                 layoutImport = (path, interior, exterior);
+                layoutImportChoice = plugin.Configuration.DecorImportChoice;
                 return;
             }
         }
@@ -95,9 +111,9 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         void Option(LayoutImportChoice choice, string label, string count)
         {
-            if (ImGui.RadioButton(label, config.DecorImportChoice == choice))
+            if (ImGui.RadioButton(label, layoutImportChoice == choice))
             {
-                config.DecorImportChoice = choice;
+                layoutImportChoice = choice;
             }
 
             Widgets.SameLineRight(ImGui.CalcTextSize(count).X);
@@ -116,12 +132,13 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(4f);
         var style = ImGui.GetStyle();
         Widgets.SameLineRight(ImGui.CalcTextSize("Cancel").X + ImGui.CalcTextSize("Import").X + (style.FramePadding.X * 4) + style.ItemSpacing.X);
-        var close = ImGui.Button("Cancel") || ImGui.IsKeyPressed(ImGuiKey.Escape);
+        var close = ImGui.Button("Cancel") || EscapePressedHere();
         ImGui.SameLine();
         if (Widgets.PrimaryButton("Import"))
         {
+            config.DecorImportChoice = layoutImportChoice;
             plugin.SaveConfiguration();
-            ImportLayout(pending.Path, config.DecorImportChoice);
+            ImportLayout(pending.Path, layoutImportChoice);
             close = true;
         }
 
