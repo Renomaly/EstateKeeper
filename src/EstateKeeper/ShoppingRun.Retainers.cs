@@ -221,7 +221,7 @@ internal sealed partial class ShoppingRun
         var bestDistance = float.MaxValue;
         foreach (var obj in game.TargetableObjects())
         {
-            if (!IsSummoningBell(obj))
+            if (!IsSummoningBell(obj) || unreachableBells.Any(b => Vector3.Distance(b, obj.Position) < 1f))
             {
                 continue;
             }
@@ -314,6 +314,19 @@ internal sealed partial class ShoppingRun
             }
 
             return;
+        }
+
+        // The bell by the Goblet's subdivision shard is a floor below the merchant with no way down vnavmesh knows
+        // (Renomaly, 2026-12-22): leave such a bell out and use another, or Limsa's.
+        if (!game.NavMoving && game.Territory != LimsaLowerDecks)
+        {
+            switch (CanReach(me, bell.Position))
+            {
+                case WayThere.Waiting:
+                    return;
+                case WayThere.No when TryAnotherBell():
+                    return;
+            }
         }
 
         Status = "Walking to the summoning bell";
@@ -584,6 +597,9 @@ internal sealed partial class ShoppingRun
             walkStarted = false;
             menuTried = false;
             housingShardSent = false;
+            housingShardRow = 0;
+            shardHops = 0;
+            mustHop = false;
             loggedAetheryte = false;
             Go(Step.Travel, $"Going back to {stop.Vendor.Vendor.Label}");
             return;

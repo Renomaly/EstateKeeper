@@ -1,0 +1,79 @@
+{
+  "name": "merchant-goblet-dead-end-shard",
+  "description": "The shard nearest a merchant has no way up to them; the run takes the next shard and remembers for the next merchant.",
+  "district": {
+    "territory": 341,
+    "start": {
+      "x": -578.0,
+      "y": -8.0,
+      "z": -711.0,
+      "floor": "subdivision lower"
+    },
+    "shards": [
+      {
+        "row": 1966113,
+        "name": "Goblet Exchange",
+        "x": 7.0,
+        "y": -8.0,
+        "z": -128.0,
+        "floor": "main"
+      },
+      {
+        "row": 1966121,
+        "name": "Goblet Exchange Subdivision",
+        "x": -576.0,
+        "y": -8.0,
+        "z": -711.0,
+        "floor": "subdivision lower"
+      }
+    ]
+  },
+  "merchants": [
+    {
+      "name": "Housing merchant",
+      "npcId": 1005641,
+      "shopId": 262200,
+      "x": 30.0,
+      "y": 0.0,
+      "z": -87.25,
+      "floor": "main",
+      "alsoAt": [
+        {
+          "x": -616.75,
+          "y": 0.0,
+          "z": -692.94,
+          "floor": "subdivision upper"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        }
+      ]
+    },
+    {
+      "name": "Housing merchant",
+      "npcId": 1005741,
+      "shopId": 262201,
+      "x": 30.0,
+      "y": 0.0,
+      "z": -87.25,
+      "floor": "main",
+      "alsoAt": [
+        {
+          "x": -616.75,
+          "y": 0.0,
+          "z": -692.94,
+          "floor": "subdivision upper"
+        }
+      ],
+      "items": [
+        {
+          "itemId": 5594,
+          "price": 9
+        }
+      ]
+    }
+  ]
+}

@@ -825,6 +825,7 @@ internal sealed partial class ShoppingRun
         afterReplan = null;
         stopIndex = 0;
         marketIndex = 0;
+        ForgetReach();
         Report = null;
         Plugin.Log.Information($"{Tag} start: {route.Stops.Count(s => !s.Vendor.Exchange)} merchants, {route.Stops.Count(s => s.Vendor.Exchange)} exchanges, {market.Count} worlds, about {cheapest:N0} gil with tax, limit {spendLimit:N0}, keeping {keepGil:N0}, cap {cap}%");
         if (route.Stops.Count == 0 && market.Count == 0)
@@ -1235,6 +1236,9 @@ internal sealed partial class ShoppingRun
         menusPicked.Clear();
         menuPickedAt = 0;
         housingShardSent = false;
+        housingShardRow = 0;
+        shardHops = 0;
+        mustHop = false;
         cityHop = null;
         hoppedInTown = false;
         hopChecked = false;
@@ -1542,26 +1546,71 @@ internal sealed partial class ShoppingRun
             // a load was seen and the zone settled, or the player stands by the shard; give up after 30 s.
             var nearShard = Vector2.Distance(new Vector2(me.X, me.Z), housingShardAt) < 25f;
             var hopped = (housingShardBusySeen && game.Now - settledFrom > 1_500) || nearShard;
-            if (hopped || Elapsed > 30_000)
+            if (!hopped)
             {
-                Plugin.Log.Information($"{Tag} shard hop {(hopped ? "done" : "didn't happen in 30 s")}, walking");
-                Go(Step.Walk, $"Walking to {stop.Vendor.Vendor.Name}");
+                if (Elapsed > 30_000)
+                {
+                    Plugin.Log.Information($"{Tag} shard hop didn't happen in 30 s, walking");
+                    Go(Step.Walk, $"Walking to {stop.Vendor.Vendor.Name}");
+                }
+
+                return;
             }
 
+            // The nearest shard can be on a terrace with no way up to the merchant (the Goblet's subdivision,
+            // Renomaly's log, 2026-12-22): ask before walking, and take the next shard when there's none.
+            var here = stop.Vendor.Vendor;
+            var reach = CanReach(me, host.NearestSpot(here, me) ?? new Vector3(here.X, here.Y, here.Z));
+            if (reach == WayThere.Waiting)
+            {
+                return;
+            }
+
+            if (reach == WayThere.No && housingShardRow != 0)
+            {
+                DeadEnds(here).Add(housingShardRow);
+                if (shardHops < MostShardHops && BestShard(here) is not null)
+                {
+                    Plugin.Log.Information($"{Tag} no way to walk to the merchant from shard {housingShardRow}; trying another");
+                    shardHops++;
+                    mustHop = true;
+                    housingShardSent = false;
+                    stepStarted = game.Now;
+                    return;
+                }
+            }
+
+            Plugin.Log.Information($"{Tag} shard hop done, walking (way there: {reach})");
+            Go(Step.Walk, $"Walking to {here.Name}");
             return;
         }
 
         var vendor = stop.Vendor.Vendor;
         var target = host.NearestSpot(vendor, me) ?? new Vector3(vendor.X, vendor.Y, vendor.Z);
-        var shard = host.NearestHousingShard(vendor.Territory, target);
-        var flatTarget = new Vector2(target.X, target.Z);
-        var mine = Vector2.Distance(new Vector2(me.X, me.Z), flatTarget);
-        if (shard is not { } nearest || mine <= Vector2.Distance(nearest.Position, flatTarget) + 5f)
+        var shard = BestShard(vendor);
+        var mine = Vector2.Distance(new Vector2(me.X, me.Z), new Vector2(target.X, target.Z));
+        if (shard is not { } found || (!mustHop && mine <= found.Distance + 5f))
         {
-            Plugin.Log.Information($"{Tag} no shard hop: {mine:0.0} yalms from the merchant{(shard is { } s ? $", nearest shard {s.Name} is {Vector2.Distance(s.Position, flatTarget):0.0}" : ", no shard found")}");
-            Go(Step.Walk, $"Walking to {vendor.Name}");
+            var reach = shard is null || Vector3.Distance(me, target) <= InteractRange ? WayThere.Yes : CanReach(me, target);
+            if (reach == WayThere.Waiting)
+            {
+                return;
+            }
+
+            if (reach != WayThere.No)
+            {
+                Plugin.Log.Information($"{Tag} no shard hop: {mine:0.0} yalms from the merchant{(shard is { } s ? $", nearest shard {s.Shard.Name} is {s.Distance:0.0}" : ", no shard found")}");
+                Go(Step.Walk, $"Walking to {vendor.Name}");
+                return;
+            }
+
+            Plugin.Log.Information($"{Tag} {mine:0.0} yalms from the merchant, but no way to walk there from here");
+            mustHop = true;
+            stepStarted = game.Now;
             return;
         }
+
+        var nearest = found.Shard;
 
         // Lifestream only hops from within 4.6 yalms of an aetheryte or shard in a housing district ("Destination could
         // not be found (3)" otherwise, Renomaly's test 2026-12-14). Walk to the nearest one first when it's close.
@@ -1598,8 +1647,9 @@ internal sealed partial class ShoppingRun
         housingShardSent = true;
         housingShardBusySeen = false;
         housingShardAt = nearest.Position;
+        housingShardRow = nearest.Row;
         stepStarted = game.Now;
-        Plugin.Log.Information($"{Tag} housing shard {nearest.Row} {nearest.Name}, {Vector2.Distance(nearest.Position, flatTarget):0.0} yalms from the merchant (player {mine:0.0})");
+        Plugin.Log.Information($"{Tag} housing shard {nearest.Row} {nearest.Name}, {found.Distance:0.0} yalms from the merchant (player {mine:0.0})");
         if (!game.HousingShard(nearest.Row))
         {
             Plugin.Log.Information($"{Tag} Lifestream refused the shard hop; walking");
@@ -1776,6 +1826,11 @@ internal sealed partial class ShoppingRun
                 Plugin.Log.Information($"{Tag} stuck {distance:0.0} yalms from {what}, try {walkStuck + 1}");
                 if (++walkStuck >= 3)
                 {
+                    if (TryAnotherShard() || TryAnotherBell())
+                    {
+                        return;
+                    }
+
                     Stop($"got stuck on the way to {what}, {distance:0} yalms away. Walk there yourself, then start the run again.");
                 }
             }

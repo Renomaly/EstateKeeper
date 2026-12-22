@@ -138,6 +138,30 @@ public sealed class ShoppingRunTests
         Assert.DoesNotContain(game.Actions, a => a.StartsWith("teleport", StringComparison.Ordinal) || a.StartsWith("world", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_summoning_bell_with_no_way_to_it_is_left_for_the_one_in_Limsa(bool reachable)
+    {
+        // Renomaly, 2026-12-22: the bell by the Goblet's subdivision shard is a floor below the housing merchant, and
+        // the run walked into the railing above it until it gave up.
+        var bell = new System.Numerics.Vector3(-581.6f, -6.7f, -726.3f);
+        var (run, game, _) = Create();
+        game.Territory = 341;
+        game.Position = new System.Numerics.Vector3(-614.4f, 0f, -692.2f);
+        game.CanWalk = true;
+        game.NavReady = true;
+        game.PathEnds = goal => reachable ? goal : new System.Numerics.Vector3(-601f, 0f, -718.8f);
+        game.MoreObjects.Add(new Shopping.WorldObject(0x200, bell, 2000401, Dalamud.Game.ClientState.Objects.Enums.ObjectKind.EventObj, "Summoning Bell"));
+        var collect = new[] { new CollectNeed(Chair, "Chair", 2, 77, "A retainer", DateTimeOffset.UnixEpoch) };
+
+        run.Start(Plan(0, 0) with { Market = [] }, cap: 10, goHome: false, collect: collect);
+        RunToEnd(run, game, ticks: 60);
+
+        Assert.Equal(reachable, game.Actions.Contains("walk"));
+        Assert.Equal(!reachable, game.Actions.Any(a => a.StartsWith("teleport", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Both_city_and_housing_summoning_bells_count_as_bells()
     {

@@ -41,8 +41,11 @@ internal interface IShoppingHost
     /// <summary>Gets the spot nearest to a point where a merchant stands.</summary>
     Vector3? NearestSpot(ItemSources.Vendor vendor, Vector3 from);
 
-    /// <summary>Gets the housing district aethernet shard nearest to a point.</summary>
-    (uint Row, string Name, Vector2 Position)? NearestHousingShard(uint territory, Vector3 target);
+    /// <summary>Gets every spot where a merchant stands in their territory (a housing district has two of each).</summary>
+    IReadOnlyList<Vector3> MerchantSpots(ItemSources.Vendor vendor);
+
+    /// <summary>Gets a housing district's aethernet shards, or none for any other territory.</summary>
+    IReadOnlyList<HousingShardSpot> HousingShards(uint territory);
 
     /// <summary>Gets the menu lines that open a merchant's shop.</summary>
     IReadOnlyCollection<string> MenuLabels(uint shopId);
@@ -88,7 +91,10 @@ internal sealed class PluginShoppingHost(Plugin plugin) : IShoppingHost
     public Vector3? NearestSpot(ItemSources.Vendor vendor, Vector3 from) => plugin.Sources.NearestSpot(vendor, from);
 
     /// <inheritdoc/>
-    public (uint Row, string Name, Vector2 Position)? NearestHousingShard(uint territory, Vector3 target) => plugin.Sources.NearestHousingShard(territory, target);
+    public IReadOnlyList<Vector3> MerchantSpots(ItemSources.Vendor vendor) => plugin.Sources.MerchantSpots(vendor);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<HousingShardSpot> HousingShards(uint territory) => plugin.Sources.HousingShards(territory);
 
     /// <inheritdoc/>
     public IReadOnlyCollection<string> MenuLabels(uint shopId) => plugin.Sources.MenuLabels(shopId);
