@@ -1,6 +1,8 @@
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using FFXIVClientStructs.FFXIV.Client.Game;
+using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using Lumina.Excel.Sheets;
 
 namespace EstateKeeper;
 
@@ -13,6 +15,9 @@ namespace EstateKeeper;
 internal sealed unsafe class FurnishingWatcher
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
+
+    // Where a placed piece's SharedGroupStainInfo (0xE0 bytes) keeps the key of the design applied to it.
+    private const int DecorationKeyOffset = 0xCC;
 
     // Craft materials of wishlist items, remembered alongside furnishings (plan: material snapshots).
     private HashSet<uint> materials = [];
@@ -56,6 +61,12 @@ internal sealed unsafe class FurnishingWatcher
     private readonly PlaceReadGate homeGate = new();
     private DateTimeOffset next = DateTimeOffset.MinValue;
     private HashSet<uint>? furnishingIds;
+
+    // Designs applied to placed pieces (walls on partitions, paintings, fish prints), and the pieces that hold them:
+    // by HousingFurniture row for placed objects, by item for the placed items' containers.
+    private AppliedDecorations? decorations;
+    private readonly Dictionary<uint, uint> holders = [];
+    private readonly HashSet<uint> holderItems = [];
 
     public FurnishingWatcher(Plugin plugin)
     {
@@ -155,7 +166,17 @@ internal sealed unsafe class FurnishingWatcher
 
     private bool RecordHome(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)
     {
-        if (Read(inventory, types) is not { } items || !homeGate.Accept(stocks, key, items, now))
+        if (Read(inventory, types) is not { } items)
+        {
+            return false;
+        }
+
+        if (place == StockPlace.PlacedIndoors)
+        {
+            AddApplied(items, stocks.FirstOrDefault(s => s.Key == key)?.Items);
+        }
+
+        if (!homeGate.Accept(stocks, key, items, now))
         {
             return false;
         }
@@ -164,6 +185,63 @@ internal sealed unsafe class FurnishingWatcher
         {
             Key = key, Place = place, Label = label, EstateId = estateId, SeenAt = now, Items = items,
         });
+    }
+
+    /// <summary>
+    /// Adds the designs applied to placed pieces: a wall on a partition or a painting in a frame has left the bags and
+    /// isn't in the placed items either, only on the placed object itself.
+    /// </summary>
+    private void AddApplied(Dictionary<uint, int> placed, Dictionary<uint, int>? remembered)
+    {
+        LoadDecorations();
+        var applied = new Dictionary<uint, int>();
+        var read = 0;
+        var housing = HousingManager.Instance();
+        if (housing != null && housing->IndoorTerritory != null)
+        {
+            foreach (var pointer in housing->IndoorTerritory->FurnitureManager.ObjectManager.ObjectArray.Objects)
+            {
+                var piece = (HousingObject*)pointer.Value;
+                if (piece == null || piece->HousingObjectId.Type != HousingObjectType.Furniture
+                    || !holders.TryGetValue(piece->HousingObjectId.Id, out var holder)
+                    || piece->SharedGroupLayoutInstance == null || piece->SharedGroupLayoutInstance->StainInfo == null)
+                {
+                    continue;
+                }
+
+                read++;
+
+                // FFXIVClientStructs has no name for this field; Re:MakePlace reads the same one for its layouts.
+                var key = *(ushort*)((byte*)piece->SharedGroupLayoutInstance->StainInfo + DecorationKeyOffset);
+                if (decorations!.ItemFor(holder, key) is { } item && (furnishingIds!.Contains(item) || listed.Contains(item)))
+                {
+                    applied[item] = applied.GetValueOrDefault(item) + 1;
+                }
+            }
+        }
+
+        var expected = placed.Where(kv => holderItems.Contains(kv.Key)).Sum(kv => kv.Value);
+        decorations!.AddTo(placed, applied, read >= expected, remembered);
+    }
+
+    private void LoadDecorations()
+    {
+        if (decorations is not null)
+        {
+            return;
+        }
+
+        foreach (var row in Plugin.DataManager.GetExcelSheet<Lumina.Excel.Sheets.HousingFurniture>())
+        {
+            if (row.Item.RowId != 0 && AppliedDecorations.HolderOf(row.UsageType, row.UsageParameter) is { } holder)
+            {
+                holders[row.RowId] = holder;
+                holderItems.Add(row.Item.RowId);
+            }
+        }
+
+        decorations = new AppliedDecorations(Plugin.DataManager.GetExcelSheet<VaseFlower>()
+            .Select(r => new DecorationRow(r.RowId, r.Unknown0, r.Item.RowId)));
     }
 
     /// <summary>Counts the furnishings in the containers, or null when none of them is loaded.</summary>
