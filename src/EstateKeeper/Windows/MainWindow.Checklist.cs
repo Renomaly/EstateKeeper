@@ -895,6 +895,13 @@ internal sealed partial class MainWindow
     {
         var missing = line.Availability.Missing;
         Widgets.Eyebrow(missing > 0 ? $"Acquisition Options · {missing:N0} to get" : "Acquisition Options");
+        if (plugin.Plans.AlreadyDyed(item) is var dyed and > 0)
+        {
+            // Renomaly, 2026-12-21: owned pieces already the design's colour need no dye. Said even when
+            // nothing is left to get: that is when those pieces cover the whole line, or enough dye is held.
+            DetailLine($"{dyed} {(dyed == 1 ? "piece you own is" : "pieces you own are")} already dyed the right colour, so {(dyed == 1 ? "it needs" : "they need")} no dye.", null, Theme.Text, width);
+        }
+
         if (missing == 0)
         {
             DetailLine("Nothing left to get.", null, Theme.Faint, width);
@@ -908,12 +915,6 @@ internal sealed partial class MainWindow
         }
 
         var sources = plugin.Sources;
-        if (plugin.Plans.AlreadyDyed(item) is var dyed and > 0)
-        {
-            // Renomaly, 2026-12-21: owned pieces already the design's colour need no dye.
-            DetailLine($"{dyed} {(dyed == 1 ? "piece you own is" : "pieces you own are")} already dyed the right colour, so {(dyed == 1 ? "it needs" : "they need")} no dye.", null, Theme.Text, width);
-        }
-
         var any = false;
         if (plugin.Furniture.IsMarketable(item.ItemId))
         {
