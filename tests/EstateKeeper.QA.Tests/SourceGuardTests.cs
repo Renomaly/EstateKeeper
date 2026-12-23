@@ -203,6 +203,19 @@ public class SourceGuardTests
         }
     }
 
+    /// <summary>
+    /// A trip inside the ward asks Lifestream for a shard on its way. Every other call forgets where the player is
+    /// going, which left the rest of that trip without a Stop button (PR 116 QA, 2026-12-23).
+    /// </summary>
+    [Fact]
+    public void A_trip_inside_the_ward_keeps_its_destination()
+    {
+        var hop = StripComments(ReleaseSources()["WardHop.cs"]);
+        var calls = Regex.Matches(hop, @"LifestreamTravel\.(\w+)\(([^)]*)\)").Select(m => (Name: m.Groups[1].Value, With: m.Groups[2].Value)).ToList();
+        Assert.Contains(calls, c => c.Name == "HousingShard");
+        Assert.All(calls, c => Assert.True(c.Name is "PlotEntrance" or "Send" || c is ("HousingShard", "hopRow, onTheWay: true"), $"{c.Name}({c.With}) forgets the trip's destination"));
+    }
+
     [Fact]
     public void Qa_build_shopping_run_only_gets_the_simulated_game()
     {

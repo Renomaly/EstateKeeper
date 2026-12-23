@@ -154,8 +154,12 @@ internal static class LifestreamTravel
     }
 
     /// <summary>Hands an address straight to Lifestream's /li travel (the ward hop's way back to Lifestream).</summary>
-    internal static void Send(string address) =>
+    internal static void Send(string address)
+    {
+        // The hop is over and Lifestream needs a moment before it's busy: the trip still counts as under way until then.
+        destinationSince = Environment.TickCount64;
         Plugin.PluginInterface.GetIpcSubscriber<string, object>("Lifestream.ExecuteCommand").InvokeAction(address);
+    }
 
     /// <summary>
     /// Asks Lifestream to teleport to a ward without walking to a plot (the Directory's Teleport, Renomaly 2026-12-12).
@@ -300,9 +304,18 @@ internal static class LifestreamTravel
     /// Asks Lifestream to take a residential aethernet shard (HousingAethernet sheet row). Lifestream needs the player
     /// within range of a shard or the district's aetheryte. Returns false when it refused or isn't loaded.
     /// </summary>
-    public static bool HousingShard(uint housingAethernetRow)
+    /// <param name="housingAethernetRow">The shard.</param>
+    /// <param name="onTheWay">
+    /// Whether it's part of the player's trip to a plot. That trip goes on after the shard, so its button stays on Stop
+    /// (PR 116 QA, 2026-12-23: it turned back into a grey Travel and nothing could stop the rest of the way).
+    /// </param>
+    public static bool HousingShard(uint housingAethernetRow, bool onTheWay = false)
     {
-        destination = null;
+        if (!onTheWay)
+        {
+            destination = null;
+        }
+
         if (!IsAvailable)
         {
             return false;
