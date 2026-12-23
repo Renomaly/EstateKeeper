@@ -49,6 +49,8 @@ internal sealed class LivePlotService : IDisposable
     private DateTimeOffset? nextAttempt = DateTimeOffset.MinValue;
     private DateTimeOffset? disconnectedAt;
     private DateTimeOffset lastFlush = DateTimeOffset.MinValue;
+    private DateTimeOffset lastSkipLogged = DateTimeOffset.MinValue;
+    private int skippedMessages;
     private bool gaveUp;
 
     // PaissaDB sends {"type": "ping"} every minute or so; its README says a client that hears no ping for over 120 s
@@ -331,6 +333,7 @@ internal sealed class LivePlotService : IDisposable
 
             var buffer = new byte[16 * 1024];
             using var message = new MemoryStream();
+            var skipping = false;
             while (!token.IsCancellationRequested && socket.State == WebSocketState.Open)
             {
                 var result = await socket.ReceiveAsync(buffer, token).ConfigureAwait(false);
@@ -344,16 +347,24 @@ internal sealed class LivePlotService : IDisposable
                     break;
                 }
 
-                message.Write(buffer, 0, result.Count);
-                if (message.Length > MaxMessageBytes)
+                // A message too big to be a plot change is dropped whole: the rest of it isn't read as a message of its own.
+                if (!skipping)
                 {
-                    message.SetLength(0);
-                    continue;
+                    message.Write(buffer, 0, result.Count);
+                    if (message.Length > MaxMessageBytes)
+                    {
+                        message.SetLength(0);
+                        skipping = true;
+                    }
                 }
 
                 if (result.EndOfMessage)
                 {
-                    if (result.MessageType == WebSocketMessageType.Text)
+                    if (skipping)
+                    {
+                        skipping = false;
+                    }
+                    else if (result.MessageType == WebSocketMessageType.Text)
                     {
                         inbox.Enqueue(Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length));
                     }
@@ -404,6 +415,25 @@ internal sealed class LivePlotService : IDisposable
         HashSet<string>? neighbourCentres = null;
         while (inbox.TryDequeue(out var json))
         {
+            try
+            {
+                Drain(json);
+            }
+            catch (Exception ex)
+            {
+                // One message PaissaDB sent that can't be used never stops the ones after it, or the game's frame.
+                skippedMessages++;
+                if (now - lastSkipLogged >= TimeSpan.FromMinutes(1))
+                {
+                    Plugin.Log.Warning($"Skipped {skippedMessages} PaissaDB message(s) that couldn't be used ({ex.GetType().Name}).");
+                    lastSkipLogged = now;
+                    skippedMessages = 0;
+                }
+            }
+        }
+
+        void Drain(string json)
+        {
             if (PaissaFeed.Apply(stored, json, WatchedWorldName, now) is { } change)
             {
                 if (!change.Sold)
@@ -411,7 +441,7 @@ internal sealed class LivePlotService : IDisposable
                     pending.Add(change.Plot);
                 }
 
-                continue;
+                return;
             }
 
             // Every install already receives every world's changes. Counts from other worlds on the same data centres
