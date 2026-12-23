@@ -183,6 +183,7 @@ internal sealed partial class MainWindow : Window
         switch (tab)
         {
             case 0:
+                DrawNotices(now);
                 DrawHero(state, now);
                 ImGuiHelpers.ScaledDummy(4f);
                 DrawOverview(now, state);

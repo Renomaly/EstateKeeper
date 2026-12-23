@@ -47,11 +47,13 @@ internal sealed class LivePlotService : IDisposable
     private volatile bool closedCleanly;
     private int attempts;
     private DateTimeOffset? nextAttempt = DateTimeOffset.MinValue;
-    private DateTimeOffset? disconnectedAt;
     private DateTimeOffset lastFlush = DateTimeOffset.MinValue;
     private DateTimeOffset lastSkipLogged = DateTimeOffset.MinValue;
     private int skippedMessages;
     private bool gaveUp;
+
+    // When the Overview says live data is paused.
+    private readonly LivePause pause = new();
 
     // PaissaDB sends {"type": "ping"} every minute or so; its README says a client that hears no ping for over 120 s
     // should reconnect. A little slack is allowed, then the silent connection is dropped and reconnected like any other
@@ -124,6 +126,19 @@ internal sealed class LivePlotService : IDisposable
     /// <summary>Gets a value indicating whether the websocket is connected.</summary>
     public bool IsConnected => socketState == 2;
 
+    /// <summary>Gets when live data stopped, for the Overview's notice, or null when it is running or about to be.</summary>
+    public DateTimeOffset? PausedSince(DateTimeOffset now) =>
+        plugin.Configuration.LivePlotData && plugin.Configuration.WatchedWorlds.Count > 0 && !IsConnected ? pause.Since(now) : null;
+
+    /// <summary>
+    /// Gets a value indicating whether the Overview's Reconnect button would do anything: only once reconnecting by
+    /// itself has stopped. Until then a try is under way or due.
+    /// </summary>
+    public bool CanReconnect => gaveUp && socketState == 0;
+
+    /// <summary>Gets a value indicating whether PaissaDB asked for a pause, so the next try has to wait.</summary>
+    public bool MustWait(DateTimeOffset now) => RateLimited(now);
+
     /// <summary>Gets a short status for Settings.</summary>
     public string Status => socketState switch
     {
@@ -162,6 +177,7 @@ internal sealed class LivePlotService : IDisposable
     {
         if (gaveUp)
         {
+            pause.Opened(now);
             RefreshNow(now);
         }
     }
@@ -251,6 +267,7 @@ internal sealed class LivePlotService : IDisposable
         session.Dispose();
         session = null;
         socketState = 0;
+        pause.Connected();
 
         // Turning live data back on connects straight away.
         attempts = 0;
@@ -266,11 +283,12 @@ internal sealed class LivePlotService : IDisposable
             // The connection just ended.
             session.Dispose();
             session = null;
-            disconnectedAt ??= now;
+            pause.Lost(now);
             if (closedCleanly)
             {
                 // PaissaDB closed the connection on purpose (other than a restart): don't hammer it.
                 gaveUp = true;
+                pause.Stopped();
                 nextAttempt = null;
                 LastError = "PaissaDB closed the connection. Open EstateKeeper again or press Reconnect to reconnect.";
                 return;
@@ -280,6 +298,7 @@ internal sealed class LivePlotService : IDisposable
             if (attempts > MaxReconnects)
             {
                 gaveUp = true;
+                pause.Stopped();
                 nextAttempt = null;
                 LastError = "Couldn't stay connected to PaissaDB. Press Reconnect to try again.";
                 return;
@@ -475,7 +494,7 @@ internal sealed class LivePlotService : IDisposable
         // Like the PaissaDB website: each world is loaded once, then kept up to date by events. An automatic reconnect
         // never reloads; only a reconnect the player asks for does (opening EstateKeeper after a close, or
         // Reconnect), the way reloading the website page does.
-        disconnectedAt = null;
+        pause.Connected();
         var forced = reloadRequested;
         reloadRequested = false;
         attempts = 0;

@@ -390,6 +390,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the automatic shopping (beta) warning has opened by itself once, after the update or a fresh install.</summary>
     public bool AutomaticShoppingIntroduced { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the player closed the notice about what only works with the game in English.</summary>
+    public bool EnglishOnlyNoticeSeen { get; set; }
+
     /// <summary>Gets or sets when the player accepted the one-time automatic shopping warning, or null if they never have.</summary>
     public DateTimeOffset? AutomaticShoppingAcknowledgedAt { get; set; }
 

@@ -74,6 +74,23 @@ public class SourceGuardTests
         Assert.Empty(unpaired);
     }
 
+    /// <summary>
+    /// The game font draws the minus sign U+2212 as "=", so "8.5M - 0.8M" read as "8.5M = 0.8M" in the Shopping planner
+    /// (audit F-10, 2026-12-21). Text shown in the game uses a plain "-"; comments may use either.
+    /// </summary>
+    [Fact]
+    public void No_text_uses_the_minus_sign_the_game_font_draws_as_equals()
+    {
+        var hits = new[] { PluginDir, Path.Combine(RepoRoot(), "src", "EstateKeeper.Core") }
+            .SelectMany(dir => Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
+                        && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(f => Regex.IsMatch(StripComments(File.ReadAllText(f)), @"\u2212|\\u2212", RegexOptions.IgnoreCase))
+            .Select(f => Path.GetFileName(f));
+
+        Assert.Empty(hits);
+    }
+
     [Fact]
     public void Qa_build_creates_no_real_http_client()
     {
