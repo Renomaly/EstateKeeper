@@ -153,6 +153,12 @@ internal sealed unsafe class EstateTracker
             }
         }
 
+        // A won plot that is now one of these homes has been claimed, even if the claim message was missed.
+        foreach (var entry in plugin.Store.Entries.ClaimOwned(estates.All))
+        {
+            Plugin.Log.Information($"Marked the win for {entry.PlotLabel} claimed: the game lists it as your home.");
+        }
+
         // Refreshed every time: builds before 0.1.0.316 saved the region's first data centre instead of the world's own.
         foreach (var estate in estates.All)
         {
