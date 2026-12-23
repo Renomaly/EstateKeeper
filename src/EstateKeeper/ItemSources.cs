@@ -226,8 +226,7 @@ internal sealed class ItemSources
             return [.. simulated.Where(m => m.Currency != 0 && m.ShopId == shopId).Select(m => (Qa.ShoppingSimulation.VendorOf(m), m.ShopId))];
         }
 #endif
-        EnsureVendors();
-        return vendorsByShop.TryGetValue(shopId, out var vendors) ? [.. vendors.Where(v => v.Territory != 0).Select(v => (v, shopId))] : [];
+        return EnsureVendors().TryGetValue(shopId, out var vendors) ? [.. vendors.Where(v => v.Territory != 0).Select(v => (v, shopId))] : [];
     }
 
     /// <summary>Gets the cheapest exchange for the item in each currency a merchant on a map takes, cheapest first.</summary>
@@ -286,11 +285,11 @@ internal sealed class ItemSources
             return [];
         }
 
-        EnsureVendors();
+        var byShop = EnsureVendors();
         var result = new List<(Vendor, uint)>();
         foreach (var shop in shops.Order())
         {
-            if (vendorsByShop.TryGetValue(shop, out var vendors))
+            if (byShop.TryGetValue(shop, out var vendors))
             {
                 result.AddRange(vendors.Where(v => v.Territory != 0).Select(v => (v, shop)));
             }
@@ -410,11 +409,11 @@ internal sealed class ItemSources
             return [];
         }
 
-        EnsureVendors();
+        var byShop = EnsureVendors();
         var result = new List<Vendor>();
         foreach (var shop in shops)
         {
-            if (vendorsByShop.TryGetValue(shop, out var vendors))
+            if (byShop.TryGetValue(shop, out var vendors))
             {
                 foreach (var vendor in vendors)
                 {
@@ -555,16 +554,16 @@ internal sealed class ItemSources
     /// Builds the merchant lookup once. The plugin warms it on a background thread (reading town layouts takes a moment),
     /// and the lock keeps a Shopping tab opened meanwhile from building a second copy into the shared tables.
     /// </summary>
-    public void EnsureVendors()
+    public Dictionary<uint, List<Vendor>> EnsureVendors()
     {
-        if (vendorsByShop is not null)
+        if (vendorsByShop is { } built)
         {
-            return;
+            return built;
         }
 
         lock (VendorsLock)
         {
-            vendorsByShop ??= BuildVendors();
+            return vendorsByShop ??= BuildVendors();
         }
     }
 

@@ -151,4 +151,51 @@ public class PaissaFeedTests
         Assert.Null(PaissaFeed.ApplyPlacard(worlds, "Cactuar", noCount with { Participants = 4 }, Now));
         Assert.Equal(12, worlds[0].Plots[0].Entries);
     }
+
+    // Audit F-05: valid JSON that isn't a message object threw InvalidOperationException, which nothing caught.
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("42")]
+    [InlineData("null")]
+    [InlineData("\"plot_update\"")]
+    [InlineData("{\"type\": 5, \"data\": []}")]
+    [InlineData("not json")]
+    public void Messages_that_are_not_plot_changes_are_ignored_without_throwing(string json)
+    {
+        var worlds = Loaded();
+
+        Assert.Null(PaissaFeed.Apply(worlds, json, Watched, Now));
+        Assert.Null(PaissaFeed.Read(json, Watched));
+        Assert.Equal(12, worlds[0].Plots[0].Entries);
+    }
+
+    [Theory]
+    [InlineData("\"last_updated_time\": 1765100000", "\"last_updated_time\": 1e300")]
+    [InlineData("\"first_seen_time\": 1764000000", "\"first_seen_time\": -1e300")]
+    [InlineData("\"lotto_phase_until\": 1765400000", "\"lotto_phase_until\": 9223372036854775807")]
+    public void A_time_out_of_range_skips_the_plot_without_throwing(string field, string bad)
+    {
+        var worlds = Loaded();
+        var json = Event("plot_update", 32, 30).Replace(field, bad, StringComparison.Ordinal);
+        Assert.NotEqual(Event("plot_update", 32, 30), json);
+
+        Assert.Null(PaissaFeed.Apply(worlds, json, Watched, Now));
+        Assert.Null(PaissaFeed.Read(json, Watched));
+        Assert.Equal(12, worlds[0].Plots[0].Entries);
+
+        // The next good message still applies.
+        Assert.NotNull(PaissaFeed.Apply(worlds, Event("plot_update", 32, 31), Watched, Now));
+        Assert.Equal(31, worlds[0].Plots[0].Entries);
+    }
+
+    [Fact]
+    public void A_world_with_one_bad_plot_keeps_the_others()
+    {
+        var bad = World.Replace("\"open_plots\": [", "\"open_plots\": [{\"world_id\": 73, \"district_id\": 340, \"ward_number\": 1, \"plot_number\": 1, \"size\": 0, \"price\": 1, \"last_updated_time\": 1e300, \"first_seen_time\": 0, \"purchase_system\": 7},", StringComparison.Ordinal);
+        Assert.NotEqual(World, bad);
+
+        var world = PaissaMapping.ToLive(PaissaJson.ParseWorld(bad), Now);
+
+        Assert.Equal((9, 33), (Assert.Single(world.Plots).Ward, world.Plots[0].Plot));
+    }
 }

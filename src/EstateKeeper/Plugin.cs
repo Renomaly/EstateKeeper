@@ -100,7 +100,9 @@ public sealed class Plugin : IDisposable
         Store.StartPredictions();
         loadedAtTicks = Environment.TickCount64;
         codeWarmup = new CodeWarmup();
-        notifier = new DeadlineNotifier(this, target => mainWindow.Navigate(target), toast => toasts.Add(toast));
+
+        // Both are made a few lines below; these run only later, once they are.
+        notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast));
         Fonts = new Fonts();
         toasts = new AlertToasts(this);
         placards = new PlacardWatcher(this);
@@ -1192,94 +1194,238 @@ public sealed class Plugin : IDisposable
             startupFrame++;
         }
 
-        // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
-        if (frame >= 2)
+        // Each part runs on its own: one that throws is logged (see StepFailed) and the others still run this frame, so a
+        // fault in one service doesn't stop saving, alerts or the live feed.
+        try
         {
-            (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick();
-        }
+            // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
+            if (frame >= 2)
+            {
+                (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick();
+            }
 
 #if !QA_BUILD
-        WardHop.Tick();
+            WardHop.Tick();
 #endif
-        FrameStep("shopping");
-        if (Environment.TickCount64 >= liveTickAt)
-        {
-            liveTickAt = Environment.TickCount64 + 1_000;
-            prices.Live.Tick();
         }
-        FrameStep("prices");
-        // With one character, "Assuming you enter once" goes without saying.
-        Core.Planning.PlotOutlook.AssumptionIsObvious = Store.Characters.All.Count <= 1;
-        var now = DateTimeOffset.UtcNow;
-        RefreshTimeZone(now);
-        ObserveCurrentCharacter(now);
-        SeedWatchedWorlds();
-        FrameStep("character and worlds");
-        if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
+        catch (Exception ex)
         {
-            // First use: offer the setup wizard once per session until it's finished or closed.
-            setupOffered = true;
-            setup.Open();
+            StepFailed("shopping", ex);
         }
 
-        // Once after the update or a fresh install (after the setup wizard), so everyone knows the beta is there
-        // (Renomaly, 2026-12-16). It stays off unless they tick the box and turn it on.
-        if (!Configuration.AutomaticShoppingIntroduced && ClientState.IsLoggedIn && PlayerState.IsLoaded && !setup.IsOpen && !shoppingBeta.IsOpen)
+        FrameStep("shopping");
+        try
         {
-            Configuration.AutomaticShoppingIntroduced = true;
-            SaveConfiguration();
-            if (Configuration.AutomaticShoppingAcknowledgedAt is null)
+            if (Environment.TickCount64 >= liveTickAt)
             {
-                shoppingBeta.Show(fromSwitch: false);
+                liveTickAt = Environment.TickCount64 + 1_000;
+                prices.Live.Tick();
             }
+        }
+        catch (Exception ex)
+        {
+            StepFailed("prices", ex);
+        }
+
+        FrameStep("prices");
+        var now = DateTimeOffset.UtcNow;
+        try
+        {
+            // With one character, "Assuming you enter once" goes without saying.
+            Core.Planning.PlotOutlook.AssumptionIsObvious = Store.Characters.All.Count <= 1;
+            RefreshTimeZone(now);
+            ObserveCurrentCharacter(now);
+            SeedWatchedWorlds();
+        }
+        catch (Exception ex)
+        {
+            StepFailed("character and worlds", ex);
+        }
+
+        FrameStep("character and worlds");
+        try
+        {
+            if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
+            {
+                // First use: offer the setup wizard once per session until it's finished or closed.
+                setupOffered = true;
+                setup.Open();
+            }
+
+            // Once after the update or a fresh install (after the setup wizard), so everyone knows the beta is there
+            // (Renomaly, 2026-12-16). It stays off unless they tick the box and turn it on.
+            if (!Configuration.AutomaticShoppingIntroduced && ClientState.IsLoggedIn && PlayerState.IsLoaded && !setup.IsOpen && !shoppingBeta.IsOpen)
+            {
+                Configuration.AutomaticShoppingIntroduced = true;
+                SaveConfiguration();
+                if (Configuration.AutomaticShoppingAcknowledgedAt is null)
+                {
+                    shoppingBeta.Show(fromSwitch: false);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            StepFailed("setup", ex);
         }
 
         if (ClientState.IsLoggedIn && frame >= 3)
         {
-            notifier.Tick(now);
-            priceDrops.Tick(now, notifier.SummaryPending, notifier.Present);
-            quiet.Tick(now);
+            try
+            {
+                notifier.Tick(now);
+            }
+            catch (Exception ex)
+            {
+                StepFailed("notifier", ex);
+            }
+
+            try
+            {
+                priceDrops.Tick(now, notifier.SummaryPending, notifier.Present);
+            }
+            catch (Exception ex)
+            {
+                StepFailed("price drops", ex);
+            }
+
+            try
+            {
+                quiet.Tick(now);
+            }
+            catch (Exception ex)
+            {
+                StepFailed("quiet hours", ex);
+            }
         }
+
         FrameStep("setup, notifier, price drops, quiet hours");
-        if (frame >= 1)
+        try
         {
-            live.Tick(now, mainWindow.IsOpen);
+            if (frame >= 1)
+            {
+                live.Tick(now, mainWindow.IsOpen);
+            }
+        }
+        catch (Exception ex)
+        {
+            StepFailed("live plots", ex);
         }
 
         FrameStep("live plots");
-        if (frame >= 4)
+        try
         {
-            estates.Tick(now);
+            if (frame >= 4)
+            {
+                estates.Tick(now);
+            }
+        }
+        catch (Exception ex)
+        {
+            StepFailed("estates", ex);
         }
 
         FrameStep("estates");
-        if (ClientState.IsLoggedIn && Features.VisitorAlerts && frame >= 5)
+        try
         {
-            visitors.Tick(now);
+            if (ClientState.IsLoggedIn && Features.VisitorAlerts && frame >= 5)
+            {
+                visitors.Tick(now);
+            }
         }
-        FrameStep("visitors");
-
-        if (frame >= 5)
+        catch (Exception ex)
         {
-            gil.Tick(now);
+            StepFailed("visitors", ex);
+        }
+
+        FrameStep("visitors");
+        try
+        {
+            if (frame >= 5)
+            {
+                gil.Tick(now);
+            }
+        }
+        catch (Exception ex)
+        {
+            StepFailed("gil", ex);
         }
 
         FrameStep("gil");
-        if (frame >= 6)
+        try
         {
-            furnishings.Tick(now);
+            if (frame >= 6)
+            {
+                furnishings.Tick(now);
+            }
+        }
+        catch (Exception ex)
+        {
+            StepFailed("furnishings", ex);
         }
 
         FrameStep("furnishings");
-        MaybeMeasurePerformance(now);
+        try
+        {
+            MaybeMeasurePerformance(now);
+        }
+        catch (Exception ex)
+        {
+            StepFailed("performance check", ex);
+        }
+
         FrameStep("performance check");
-        Store.MaybeSaveHistory(now);
+        try
+        {
+            Store.MaybeSaveHistory(now);
+        }
+        catch (Exception ex)
+        {
+            StepFailed("history save", ex);
+        }
+
         FrameStep("history save");
-        WatchSaving(now);
+        try
+        {
+            WatchSaving(now);
+        }
+        catch (Exception ex)
+        {
+            StepFailed("saving", ex);
+        }
+
         FrameStep("saving");
     }
 
+    // When each part of the framework update last logged a failure, and how many failures since.
+    private readonly Dictionary<string, (long LoggedAt, int Since)> stepFailures = new(StringComparer.Ordinal);
+
+    // Logs a part of the framework update that threw: with its stack trace the first time, then at most once a minute with a count,
+    // so a part that fails every frame doesn't flood the log.
+    private void StepFailed(string step, Exception ex)
+    {
+        var at = Environment.TickCount64;
+        if (!stepFailures.TryGetValue(step, out var last))
+        {
+            stepFailures[step] = (at, 0);
+            // No exception message: a file error's message holds the full path, which holds the local user name.
+            Log.Error($"EstateKeeper's {step} update failed; the rest carries on. {ex.GetType().Name}\n{ex.StackTrace}");
+            return;
+        }
+
+        if (at - last.LoggedAt < 60_000)
+        {
+            stepFailures[step] = (last.LoggedAt, last.Since + 1);
+            return;
+        }
+
+        stepFailures[step] = (at, 0);
+        Log.Error($"EstateKeeper's {step} update failed again ({last.Since + 1} times in the last minute or more): {ex.GetType().Name}");
+    }
+
+#if DEV_BUILD || QA_BUILD
     private long frameMark;
+#endif
 
     // Frames since the shopping catalogs were ready, counted up to StartupFrames: services start one per frame then
     // (see OnFrameworkUpdate).
@@ -1311,7 +1457,6 @@ public sealed class Plugin : IDisposable
         frameMark = at;
 #else
         _ = what;
-        _ = frameMark;
         _ = loadedAtTicks;
 #endif
     }

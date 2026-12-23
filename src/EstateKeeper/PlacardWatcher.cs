@@ -612,7 +612,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             }
 
             var value = unit->AtkValues[0];
-            if (value.Type is not (AtkValueType.String or AtkValueType.ManagedString or AtkValueType.String8))
+            if (value.Type is not (AtkValueType.String or AtkValueType.ManagedString or AtkValueType.ConstString))
             {
                 return;
             }
@@ -645,7 +645,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             }
 
             var value = unit->AtkValues[0];
-            if (value.Type is not (AtkValueType.String or AtkValueType.ManagedString or AtkValueType.String8))
+            if (value.Type is not (AtkValueType.String or AtkValueType.ManagedString or AtkValueType.ConstString))
             {
                 return;
             }

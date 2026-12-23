@@ -154,6 +154,23 @@ public static class PaissaMapping
             return null;
         }
 
+        // A time no clock can show would throw while mapping; such a plot is skipped like any other out-of-range one.
+        DateTimeOffset? phaseUntil = null;
+        if (p.LottoPhaseUntil is { } until)
+        {
+            if (until is < MinUnixSeconds or > MaxUnixSeconds)
+            {
+                return null;
+            }
+
+            phaseUntil = DateTimeOffset.FromUnixTimeSeconds(until);
+        }
+
+        if (FromUnix(p.FirstSeenTime) is not { } firstSeen || FromUnix(p.LastUpdatedTime) is not { } lastUpdated)
+        {
+            return null;
+        }
+
         return new LivePlot
         {
             World = world,
@@ -167,12 +184,19 @@ public static class PaissaMapping
             AllowsPersonal = (p.PurchaseSystem & 4) != 0,
             Entries = p.LottoEntries,
             Phase = p.LottoPhase is >= 1 and <= 3 ? (LottoPhase)p.LottoPhase.Value : LottoPhase.Unknown,
-            PhaseUntil = p.LottoPhaseUntil is { } until ? DateTimeOffset.FromUnixTimeSeconds(until) : null,
-            FirstSeen = FromUnix(p.FirstSeenTime),
-            LastUpdated = FromUnix(p.LastUpdatedTime),
+            PhaseUntil = phaseUntil,
+            FirstSeen = firstSeen,
+            LastUpdated = lastUpdated,
         };
     }
 
-    private static DateTimeOffset FromUnix(double seconds) =>
-        DateTimeOffset.FromUnixTimeMilliseconds((long)(seconds * 1000));
+    // The range DateTimeOffset can hold (years 1 to 9999).
+    private const long MinUnixSeconds = -62_135_596_800;
+    private const long MaxUnixSeconds = 253_402_300_799;
+
+    /// <summary>Converts PaissaDB's unix seconds, or returns null when they are out of range or not a number.</summary>
+    public static DateTimeOffset? FromUnix(double seconds) =>
+        double.IsFinite(seconds) && seconds is >= MinUnixSeconds and <= MaxUnixSeconds
+            ? DateTimeOffset.FromUnixTimeMilliseconds((long)(seconds * 1000))
+            : null;
 }

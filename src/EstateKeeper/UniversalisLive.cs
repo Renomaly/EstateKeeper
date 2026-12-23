@@ -16,6 +16,9 @@ internal sealed class UniversalisLive : IDisposable
     private static readonly TimeSpan IdleAfter = TimeSpan.FromSeconds(30);
 
     private readonly Plugin plugin;
+
+    // Set once the plugin unloads: a retry already waiting must not reconnect after that.
+    private volatile bool disposed;
     private readonly PriceService prices;
     private readonly HashSet<uint> wanted = [];
     private readonly HashSet<uint> subscribed = [];
@@ -84,6 +87,11 @@ internal sealed class UniversalisLive : IDisposable
     /// <summary>Connects, subscribes or closes to match what is wanted. Framework thread only.</summary>
     public void Refresh()
     {
+        if (disposed)
+        {
+            return;
+        }
+
         if (!plugin.Configuration.UniversalisLiveFeed || DateTimeOffset.UtcNow - lastWanted > IdleAfter)
         {
             wanted.Clear();
@@ -136,6 +144,7 @@ internal sealed class UniversalisLive : IDisposable
 
     public void Dispose()
     {
+        disposed = true;
         Close();
         sendLock.Dispose();
     }
@@ -196,9 +205,17 @@ internal sealed class UniversalisLive : IDisposable
                     {
                         // Dropped, not closed by us: try again a few times with a growing pause, then stop.
                         failures++;
-                        if (failures < MaxRetries)
+                        if (failures < MaxRetries && !disposed)
                         {
-                            _ = Task.Delay(TimeSpan.FromSeconds(failures * 5)).ContinueWith(_ => Plugin.Framework.RunOnFrameworkThread(Refresh), TaskScheduler.Default);
+                            _ = Task.Delay(TimeSpan.FromSeconds(failures * 5)).ContinueWith(
+                                _ =>
+                                {
+                                    if (!disposed)
+                                    {
+                                        Plugin.Framework.RunOnFrameworkThread(Refresh);
+                                    }
+                                },
+                                TaskScheduler.Default);
                         }
                     }
                 }).ConfigureAwait(false);
