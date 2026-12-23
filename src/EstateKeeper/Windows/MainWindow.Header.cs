@@ -100,6 +100,11 @@ internal sealed partial class MainWindow
         var pen = new Lettering(draw, at);
         var words = LayOut(pen, header, shape, width, tall);
         var end = words.Count == 0 ? 0 : words.Max(r => r.X + pen.Width(r.Font, r.Text));
+        if (header.Backdrop is Backdrop.Home or Backdrop.Place && header.Kind != HeaderKind.Title)
+        {
+            end = Math.Max(end, PagesEnd(pen, shape));
+        }
+
         var night = NightOver(header, state, now);
         var flat = Theme.Display == DisplayOption.Minimal;
         DrawBackdrop(new Landscape(draw, at, width, tall), header, shape, state, width, tall, end, night);
@@ -137,9 +142,9 @@ internal sealed partial class MainWindow
                 return new PageHeader(HeaderKind.PagesAndTitle, new HeaderWords(project.Name, about, about), Backdrop.Home, home?.District, home is null ? Picture.Plot : Picture.Home(home.District, night: false));
             case MainTab.Decorate when decorSection != DecorSection.Project:
                 var have = CurrentStock();
-                return new PageHeader(HeaderKind.PagesAndTitle, decorSection == DecorSection.Everything ? have.Words : have.RetrieveWords, Backdrop.Place, null, Picture.Storeroom, 40);
+                return new PageHeader(HeaderKind.PagesAndTitle, decorSection == DecorSection.Everything ? have.Words : have.RetrieveWords, Backdrop.Place, null, Picture.Storeroom, 28);
             case MainTab.Decorate:
-                return new PageHeader(HeaderKind.PagesAndTitle, new HeaderWords("Decorate", "Projects for the homes you have and the ones you plan", "For homes you have or plan"), Backdrop.Place, null, Picture.Terrace, 44);
+                return new PageHeader(HeaderKind.PagesAndTitle, new HeaderWords("Decorate", "Projects for the homes you have and the ones you plan", "For homes you have or plan"), Backdrop.Place, null, Picture.Terrace, 37);
             case MainTab.AddressBook:
                 return new PageHeader(HeaderKind.PagesAndTitle, addressWords, Backdrop.Sea);
             case MainTab.Shopping:
@@ -330,11 +335,15 @@ internal sealed partial class MainWindow
             case Backdrop.Home or Backdrop.Place:
                 var home = header.Backdrop == Backdrop.Home;
                 land.Sky(home ? header.District is { } d ? Skies.For(d) : Skies.Project : Skies.Place, Skies.HomeNight, night);
-                var (size, lower) = roomy ? ((tall - (narrow ? 42 : 46)) / (header.Picture.Height - header.Sky), 0f)
+
+                // In a wide window the treetops stand beside the first row of words. In a smaller one that row reaches over
+                // them, so they stay below it, and the painting starts where the pages under it end.
+                var above = float.Lerp(header.Picture.Above ?? header.Sky, header.Sky, Math.Clamp((width - 980) / 220, 0, 1));
+                var (size, lower) = roomy ? ((tall - (narrow ? 42 : 46)) / (header.Picture.Height - above), 0f)
                     : home ? (narrow ? 0.29f : 0.43f, narrow ? 16f : 42f)
                     : narrow ? (0.42f, 40 - (tall - (header.Picture.Height * 0.42f)) - (header.Sky * 0.42f))
                     : (0.56f, 26f);
-                land.Place(header.Picture, home && header.District is { } at ? Picture.Home(at, night: true) : null, night, size, lower, end - 10, end + (narrow ? 70 : 190));
+                land.Place(header.Picture, home && header.District is { } at ? Picture.Home(at, night: true) : null, night, size, lower, end - 10, end + Math.Clamp((width - end) * 0.35f, 50, narrow ? 70 : 190));
                 return;
             case Backdrop.Dawn:
                 land.Sky(Skies.Dawn, Skies.Night, 0);

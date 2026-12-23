@@ -12,6 +12,9 @@ namespace EstateKeeper.Windows;
 /// <param name="Height">Its height there.</param>
 internal readonly record struct Picture(string Name, int Pixels, float Width, float Height)
 {
+    /// <summary>Gets how much of a home's painting is empty above its treetops and roofs, left of the window's buttons.</summary>
+    public float? Above { get; init; }
+
     /// <summary>Gets the market, for Shopping.</summary>
     public static Picture Market => Place("market");
 
@@ -22,11 +25,21 @@ internal readonly record struct Picture(string Name, int Pixels, float Width, fl
     public static Picture Terrace => Place("terrace");
 
     /// <summary>Gets the empty plot, for a project without a home.</summary>
-    public static Picture Plot => new("home-plot", 1600, 1200, 326);
+    public static Picture Plot => new("home-plot", 1600, 1200, 326) { Above = 39 };
 
     /// <summary>Gets a home in its district.</summary>
     public static Picture Home(ResidentialDistrict district, bool night) =>
-        new($"home-{NameOf(district)}{(night ? "-night" : string.Empty)}", 1600, 1200, 326);
+        new($"home-{NameOf(district)}{(night ? "-night" : string.Empty)}", 1600, 1200, 326)
+        {
+            Above = district switch
+            {
+                ResidentialDistrict.LavenderBeds => 28,
+                ResidentialDistrict.Goblet => 43,
+                ResidentialDistrict.Shirogane => 46,
+                ResidentialDistrict.Empyreum => 40,
+                _ => 35,
+            },
+        };
 
     /// <summary>Gets a district as an island.</summary>
     public static Picture Island(ResidentialDistrict district, bool night) =>

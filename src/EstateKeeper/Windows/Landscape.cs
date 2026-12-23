@@ -130,7 +130,7 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
         var (wide, tall) = (picture.Width * size, picture.Height * size);
         var left = width - wide - inset;
         var from = Math.Max(fadeFrom, left);
-        var start = (from, Math.Max(fadeTo, from + (inset > 0 ? 60 : 110)));
+        var start = (from, Math.Max(fadeTo, from + (inset > 0 ? 60 : Math.Clamp(width * 0.13f, 60, 110))));
         (float From, float To)? end = inset > 0 ? (width - inset - 40, width - inset - 8) : null;
         Draw(picture, left, height - tall + lower, wide, tall, 1, start, end);
         if (night is { } after)
