@@ -627,7 +627,13 @@ internal sealed partial class MainWindow
     private void DrawPlanListButton(int toBuy, float right, float y)
     {
         var label = $"Plan shopping for {toBuy.ToString("N0", CultureInfo.InvariantCulture)} piece{(toBuy == 1 ? string.Empty : "s")} ›";
-        var width = ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + (8 * ImGuiHelpers.GlobalScale);
+        var extra = (ImGui.GetStyle().FramePadding.X * 2) + (8 * ImGuiHelpers.GlobalScale);
+        if (ImGui.CalcTextSize(label).X + extra > right - ImGui.GetWindowPos().X - ImGui.GetWindowContentRegionMin().X)
+        {
+            label = "Plan ›";
+        }
+
+        var width = ImGui.CalcTextSize(label).X + extra;
         ImGui.SetCursorScreenPos(new Vector2(right - width, y));
         ImGui.PushStyleColor(ImGuiCol.Button, ShopGreen);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ShopGreen * new Vector4(1.12f, 1.12f, 1.12f, 1f));

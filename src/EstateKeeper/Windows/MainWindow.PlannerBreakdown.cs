@@ -192,9 +192,18 @@ internal sealed partial class MainWindow
             ImGui.Dummy(new Vector2(width, height));
             draw.AddRectFilled(min, min + new Vector2(width, height), ImGui.GetColorU32(Theme.Surface2), style.ChildRounding);
             draw.PushClipRect(min, min + new Vector2(width - (pad.X / 2), height), true);
-            using (plugin.Fonts.Stat.Push())
+            var inner = width - (pad.X * 2);
+            if (FitText(tile.Figure, inner, plugin.Fonts.Stat) == tile.Figure)
             {
-                draw.AddText(min + pad, ImGui.GetColorU32(tile.Colour), FitText(tile.Figure, width - (pad.X * 2)));
+                using (plugin.Fonts.Stat.Push())
+                {
+                    draw.AddText(min + pad, ImGui.GetColorU32(tile.Colour), tile.Figure);
+                }
+            }
+            else
+            {
+                // The plain font is smaller, so the narrowest tile still shows the whole figure.
+                draw.AddText(min + pad + new Vector2(0, (figureHeight - ImGui.GetTextLineHeight()) / 2), ImGui.GetColorU32(tile.Colour), FitText(tile.Figure, inner));
             }
 
             // A narrow tile drops "this run," then shortens with "…" rather than cutting a word (DalamudQA on PR 46);
@@ -374,7 +383,8 @@ internal sealed partial class MainWindow
         var stacked = ImGui.GetContentRegionAvail().X < font * 32f;
         void Section(string id, string heading, Action rows)
         {
-            Widgets.Eyebrow(heading);
+            ImGuiHelpers.ScaledDummy(2f);
+            Widgets.WrappedText(Theme.Faint, heading.ToUpperInvariant());
             if (stacked)
             {
                 using (ImRaii.PushId(id))

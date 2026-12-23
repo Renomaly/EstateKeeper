@@ -120,6 +120,15 @@ internal sealed partial class MainWindow
         }
 
         var actionRight = right - editWidth - (8 * scale);
+        if (inTrip > 0 && buttons > right - rowStart.X)
+        {
+            // Both don't fit beside each other, so the main action gets its own line (DalamudQA on PR 115: no usable
+            // Review button at 460 px).
+            actionRight = right;
+            buttonsY += ImGui.GetFrameHeight() + (4 * scale);
+            rowEnd.Y = Math.Max(rowEnd.Y, buttonsY + ImGui.GetFrameHeight());
+        }
+
         if (inTrip > 0)
         {
             if (planView)
