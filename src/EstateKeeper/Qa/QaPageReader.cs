@@ -8,8 +8,11 @@ using Dalamud.Interface;
 
 namespace EstateKeeper.Qa;
 
-/// <summary>One window as it was drawn. <paramref name="Name"/> is its ImGui ID, after any "###".</summary>
-internal sealed record QaPageWindow(string Name, string Kind, float X, float Y, float W, float H, float ScrollY, float ScrollMaxY);
+/// <summary>
+/// One window as it was drawn. <paramref name="Name"/> is its ImGui ID, after any "###". <paramref name="Over"/> is how
+/// far its content reaches past its right edge, so a button that is outside altogether shows up too.
+/// </summary>
+internal sealed record QaPageWindow(string Name, string Kind, float X, float Y, float W, float H, float ScrollY, float ScrollMaxY, float Over);
 
 /// <summary>One line of text as it was drawn.</summary>
 /// <param name="T">The text. An icon reads as its name in brackets, such as "[Cog]".</param>
@@ -67,11 +70,17 @@ internal static unsafe class QaPageReader
                 : (flags & ImGuiWindowFlags.ChildWindow) != 0 ? "child"
                 : "window";
             ReadList(window->DrawList, seen.Count, text);
-            seen.Add(new QaPageWindow(NameOf(window), kind, window->Pos.X, window->Pos.Y, window->Size.X, window->Size.Y, window->Scroll.Y, window->ScrollMax.Y));
+            seen.Add(new QaPageWindow(NameOf(window), kind, window->Pos.X, window->Pos.Y, window->Size.X, window->Size.Y, window->Scroll.Y, window->ScrollMax.Y, Over(window)));
         }
 
         return new QaPage(frame, ImGui.GetIO().FontGlobalScale, seen, text);
     }
+
+    // Zero for a window that scrolls sideways, where the rest can be reached.
+    private static float Over(ImGuiWindow* window) =>
+        (window->Flags & (ImGuiWindowFlags.HorizontalScrollbar | ImGuiWindowFlags.AlwaysAutoResize)) != 0
+            ? 0
+            : Math.Max(0, window->DC.CursorMaxPos.X - (window->Pos.X + window->Size.X - window->ScrollbarSizes.X));
 
     /// <summary>A window's ImGui ID: what follows "###", or its whole name.</summary>
     public static string NameOf(ImGuiWindow* window)

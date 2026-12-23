@@ -156,6 +156,27 @@ public sealed unsafe class QaStageTests : IDisposable
     }
 
     [DrawnFact]
+    public void Says_when_a_button_is_outside_altogether()
+    {
+        var wide = false;
+        draw = () => InWindow("Row", () =>
+        {
+            ImGui.TextUnformatted("First");
+            if (wide)
+            {
+                ImGui.SameLine(300);
+                ImGui.Button("Out of sight");
+            }
+        }, 200);
+
+        Assert.Equal(0, Read().Windows[0].Over);
+        wide = true;
+        var page = Read();
+        Assert.DoesNotContain(page.Text, t => t.T.StartsWith("Out", StringComparison.Ordinal));
+        Assert.True(page.Windows[0].Over > 100);
+    }
+
+    [DrawnFact]
     public void A_sliver_of_a_letters_blank_rim_is_not_cut_off()
     {
         // As a game typeface does at a window's left edge: its letters' rectangles start a little before the text.
