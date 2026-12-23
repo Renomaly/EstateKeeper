@@ -90,12 +90,9 @@ internal sealed partial class MainWindow
     /// <summary>Draws the header over the window's full width, and leaves the cursor below it.</summary>
     private void DrawHeader(LotteryState state, DateTimeOffset now)
     {
-        RefreshPlaceNotes(state, now);
-        RefreshHunt(state, now);
         var scale = ImGuiHelpers.GlobalScale;
         var at = ImGui.GetWindowPos();
-        var (width, height) = (ImGui.GetWindowWidth() / scale, ImGui.GetWindowHeight() / scale);
-        mainWindow = new Vector2(width, height);
+        var (width, height) = (mainWindow.X, mainWindow.Y);
         var header = HeaderOf(state, width, height);
         var shape = HeaderShape.For(header.Kind, Theme.Display, width, height);
         var tall = MathF.Round(shape.Height * scale) / scale;

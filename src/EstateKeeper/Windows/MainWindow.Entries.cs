@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
@@ -98,6 +99,11 @@ internal sealed partial class MainWindow
                 ledger.SetOutcome(entry.Id, outcome);
                 HuntChanged();
             }
+        }
+
+        if (hunt.Rows.Any(r => r.Step == HuntStep.Won && r.Entry?.Id == entry.Id) && ImGui.Selectable($"Show the win again##{entry.Id}-win"))
+        {
+            Celebrate(entry, DateTimeOffset.UtcNow);
         }
 
         if (ImGui.Selectable($"Open plot details##{entry.Id}-open"))

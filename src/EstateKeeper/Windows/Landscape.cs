@@ -16,7 +16,7 @@ namespace EstateKeeper.Windows;
 /// <param name="origin">The header's top left corner on the screen.</param>
 /// <param name="width">The header's width.</param>
 /// <param name="height">The header's height.</param>
-internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width, float height)
+internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, float width, float height)
 {
     // The clouds drift to and fro by this much in this many seconds.
     private const float Drift = 14;
@@ -27,6 +27,9 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
     /// <summary>Gets how round the two upper corners are: as round as the window's.</summary>
     public float Corner { get; init; } = 12;
 
+    /// <summary>Gets a value indicating whether the picture fills the window, so the two lower corners are round too.</summary>
+    public bool Whole { get; init; }
+
     /// <summary>Gets or sets the paintings, made by the plugin once.</summary>
     public static Paintings Paintings { get; set; } = null!;
 
@@ -36,8 +39,11 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
     /// <param name="day">The sky by day.</param>
     /// <param name="night">The sky by night.</param>
     /// <param name="dark">How far night has come, 0 to 1.</param>
-    public void Sky(IReadOnlyList<SkyStop> day, IReadOnlyList<SkyStop> night, float dark)
+    /// <param name="down">How far down the sky goes, or null for all of the header.</param>
+    public void Sky(IReadOnlyList<SkyStop> day, IReadOnlyList<SkyStop> night, float dark, float? down = null)
     {
+        var tall = down ?? height;
+        var end = End with { Y = origin.Y + (tall * scale) };
         Span<float> breaks = stackalloc float[day.Count + night.Count + 1];
         var count = 0;
         foreach (var stop in day)
@@ -53,25 +59,25 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
         breaks[count] = 1;
         breaks.Sort();
 
-        uint At(float y) => ImGui.GetColorU32(Theme.Of(Skies.At(day, y / height).Mix(Skies.At(night, y / height), dark)));
+        uint At(float y) => ImGui.GetColorU32(Theme.Of(Skies.At(day, y / tall).Mix(Skies.At(night, y / tall), dark)));
 
         // The top strip has the window's round corners. A gradient can't have them, so its colours are put in afterwards.
         var strip = origin + new Vector2(0, MathF.Round(Corner * scale));
         var first = draw.VtxBuffer.Size;
-        draw.AddRectFilled(origin, new Vector2(End.X, strip.Y), 0xFFFFFFFF, Corner * scale, ImDrawFlags.RoundCornersTop);
+        draw.AddRectFilled(origin, new Vector2(end.X, strip.Y), 0xFFFFFFFF, Corner * scale, ImDrawFlags.RoundCornersTop);
         Recolour(first, p => At(Math.Clamp((p.Y - origin.Y) / scale, 0, Corner)));
 
         var top = strip.Y;
         foreach (var share in breaks)
         {
-            var bottom = Math.Min(MathF.Round(origin.Y + (share * height * scale)), End.Y);
+            var bottom = Math.Min(MathF.Round(origin.Y + (share * tall * scale)), end.Y);
             if (bottom <= top)
             {
                 continue;
             }
 
             var (above, below) = (At((top - origin.Y) / scale), At((bottom - origin.Y) / scale));
-            draw.AddRectFilledMultiColor(new Vector2(origin.X, top), new Vector2(End.X, bottom), above, above, below, below);
+            draw.AddRectFilledMultiColor(new Vector2(origin.X, top), new Vector2(end.X, bottom), above, above, below, below);
             top = bottom;
         }
     }
@@ -102,7 +108,7 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
             Clouds("night", 0.5f * dark);
         }
 
-        Stars(sea, dark);
+        Stars(46, sea - 24, dark);
         if (arc is { } path)
         {
             Arc(path, dark);
@@ -287,10 +293,19 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
     /// <param name="radius">How far it reaches, in pixels on the screen.</param>
     /// <param name="colour">Its colour.</param>
     /// <param name="strength">How strong it is in the middle, 0 to 1.</param>
-    public void Glow(Vector2 middle, float radius, Vector4 colour, float strength)
-    {
+    public void Glow(Vector2 middle, float radius, Vector4 colour, float strength) =>
+
         // Half as strong at a fifth of the way, as in the approved pictures.
-        ReadOnlySpan<(float At, float Share)> rings = [(0.22f, 0.53f), (0.45f, 0.29f), (0.7f, 0.12f), (1, 0)];
+        Light(middle, new Vector2(radius), colour, strength, [(0.22f, 0.53f), (0.45f, 0.29f), (0.7f, 0.12f), (1, 0)]);
+
+    /// <summary>Draws light in a round or a long shape.</summary>
+    /// <param name="middle">Its middle on the screen.</param>
+    /// <param name="reach">How far it reaches to the side and up and down, in pixels on the screen.</param>
+    /// <param name="colour">Its colour.</param>
+    /// <param name="strength">How strong it is in the middle, 0 to 1.</param>
+    /// <param name="rings">How much of that is left on the way out, each as a share of the way and of the strength.</param>
+    private void Light(Vector2 middle, Vector2 reach, Vector4 colour, float strength, ReadOnlySpan<(float At, float Share)> rings)
+    {
         const int spokes = 40;
         var uv = ImGui.GetFontTexUvWhitePixel();
         draw.PrimReserve(spokes * 3 + (spokes * 6 * (rings.Length - 1)), 1 + (spokes * rings.Length));
@@ -302,7 +317,7 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
             for (var i = 0; i < spokes; i++)
             {
                 var (sin, cos) = MathF.SinCos(i * MathF.Tau / spokes);
-                draw.PrimWriteVtx(middle + (new Vector2(cos, sin) * radius * at), uv, ink);
+                draw.PrimWriteVtx(middle + (new Vector2(cos, sin) * reach * at), uv, ink);
             }
         }
 
@@ -334,7 +349,7 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
         Draw(Picture.Clouds(light), drift - Drift, 0, wide, wide * 0.3f, alpha);
     }
 
-    private void Stars(float sea, float dark)
+    private void Stars(int count, float low, float dark)
     {
         if (dark <= 0)
         {
@@ -344,9 +359,9 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
         ReadOnlySpan<float> sizes = [0.7f, 1.1f, 0.8f, 1.4f];
         ReadOnlySpan<float> lights = [0.9f, 0.55f, 0.75f, 0.65f];
         var colour = Theme.Of(Rgb.Parse("#EAF2FA"));
-        for (var i = 0; i < 46; i++)
+        for (var i = 0; i < count; i++)
         {
-            var at = new Vector2(((i * 197.3f) + 31) % width, ((i * i * 13.7f) + 17) % Math.Max(40, sea - 24));
+            var at = new Vector2(((i * 197.3f) + 31) % width, ((i * i * 13.7f) + 17) % Math.Max(40, low));
             draw.AddCircleFilled(origin + (at * scale), sizes[i % 4] * scale, ImGui.GetColorU32(Theme.WithAlpha(colour, lights[i % 4] * dark)));
         }
     }
@@ -411,6 +426,12 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
         {
             corners |= from.X <= origin.X ? ImDrawFlags.RoundCornersTopLeft : ImDrawFlags.None;
             corners |= to.X >= End.X ? ImDrawFlags.RoundCornersTopRight : ImDrawFlags.None;
+        }
+
+        if (Whole && to.Y >= End.Y)
+        {
+            corners |= from.X <= origin.X ? ImDrawFlags.RoundCornersBottomLeft : ImDrawFlags.None;
+            corners |= to.X >= End.X ? ImDrawFlags.RoundCornersBottomRight : ImDrawFlags.None;
         }
 
         var (uvFrom, uvTo) = ((from - min) / size, (to - min) / size);

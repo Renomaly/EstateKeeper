@@ -70,7 +70,7 @@ internal sealed partial class ConfigWindow
         new("Display options", Page.Appearance, 0, "immersive compact minimal landscape header pictures density rows size"),
         new("Light", Page.Appearance, 0, "day night eorzea time picture"),
         new("Colours follow the home", Page.Appearance, 0, "district colour palette theme blue"),
-        new("Moving sky and clouds", Page.Appearance, 0, "animation moving pictures still motion"),
+        new("Moving sky, clouds and fireworks", Page.Appearance, 0, "animation moving pictures still motion win"),
         new("Opens at", Page.Appearance, 0, "start page resume where i left off house hunt homes shopping open window"),
         new("Lock position and size", Page.Appearance, 0, "window lock move resize"),
         new("Click through", Page.Appearance, 0, "window clickthrough mouse"),

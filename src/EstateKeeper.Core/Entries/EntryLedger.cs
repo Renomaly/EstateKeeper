@@ -184,7 +184,7 @@ public sealed class EntryLedger
             return null;
         }
 
-        entry.Outcome = EntryOutcome.Claimed;
+        Set(entry, EntryOutcome.Claimed);
         return entry;
     }
 
@@ -217,7 +217,7 @@ public sealed class EntryLedger
                     continue;
                 }
 
-                entry.Outcome = EntryOutcome.Claimed;
+                Set(entry, EntryOutcome.Claimed);
                 entry.Buyer = home.Kind == EstateKind.FreeCompanyHouse ? BuyerType.FreeCompany : BuyerType.Personal;
                 claimed.Add(entry);
             }
@@ -236,7 +236,7 @@ public sealed class EntryLedger
             throw new InvalidOperationException($"An entry that is {entry.Outcome} cannot become {outcome}.");
         }
 
-        entry.Outcome = outcome;
+        Set(entry, outcome);
     }
 
     /// <summary>
@@ -246,8 +246,14 @@ public sealed class EntryLedger
     /// <exception cref="InvalidOperationException">The entry doesn't exist.</exception>
     public void Correct(Guid id, EntryOutcome outcome)
     {
-        var entry = Find(id) ?? throw new InvalidOperationException("Unknown entry.");
+        Set(Find(id) ?? throw new InvalidOperationException("Unknown entry."), outcome);
+    }
+
+    // A win put right to something else and back is a new one to celebrate.
+    private static void Set(LotteryEntry entry, EntryOutcome outcome)
+    {
         entry.Outcome = outcome;
+        entry.WinSeenAt = null;
     }
 
     /// <summary>Gets the outcomes an entry can move to next.</summary>

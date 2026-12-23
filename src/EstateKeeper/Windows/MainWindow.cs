@@ -121,6 +121,15 @@ internal sealed partial class MainWindow : Window
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
 
+        RefreshPlaceNotes(state, now);
+        RefreshHunt(state, now);
+        mainWindow = ImGui.GetWindowSize() / ImGuiHelpers.GlobalScale;
+        if (WinToShow(now) is { } win)
+        {
+            DrawWin(win, now);
+            return;
+        }
+
         // The page scrolls under the header, over the window's full width.
         DrawHeader(state, now);
         var side = SmallWindow ? 18 : 32;

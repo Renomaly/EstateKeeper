@@ -25,9 +25,9 @@ internal sealed class Fonts : IDisposable
     // Dalamud draws text at 1.7, made for the game's thin letters. Noto Sans needs less to read as in the mock-ups.
     internal const float Gamma = 1.25f;
 
-    // The largest face shows times and characters' names, which in this game have no other letters.
+    // The largest face shows times, characters' names, which in this game have no other letters, and "It’s yours".
     private const float Largest = 88;
-    private static readonly ushort[] PlainLetters = [0x20, 0x7E, 0];
+    private static readonly ushort[] PlainLetters = [0x20, 0x7E, 0x2019, 0x2019, 0];
 
     /// <summary>Every face, in the order they are made: the file and the size of the letters. The first is the text itself.</summary>
     internal static readonly (string File, float Size)[] Faces =

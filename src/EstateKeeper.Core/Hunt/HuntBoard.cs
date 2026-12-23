@@ -167,6 +167,9 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
     /// <summary>Gets every character on the board who enters in this lottery.</summary>
     public IEnumerable<HuntRow> Rows => Groups.SelectMany(g => g.Rows);
 
+    /// <summary>Gets a win that's still to celebrate, the one of the character being played first.</summary>
+    public HuntRow? NewWin => Rows.Where(r => r is { Step: HuntStep.Won, Entry.WinSeenAt: null }).OrderByDescending(r => r.Playing).FirstOrDefault();
+
     /// <summary>Works out the board.</summary>
     public static HuntBoard Build(HuntSources from)
     {

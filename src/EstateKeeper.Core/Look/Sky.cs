@@ -19,6 +19,9 @@ public static class Skies
     /// <summary>Gets the open sea by night, while results are out.</summary>
     public static IReadOnlyList<SkyStop> Night { get; } = Of(("#071A32", 0), ("#133C5C", 0.45f), ("#4E8598", 0.8f));
 
+    /// <summary>Gets the night sky over a win, behind the fireworks, from the window's top down to the sea.</summary>
+    public static IReadOnlyList<SkyStop> Win { get; } = Of(("#06152B", 0), ("#0E2F4D", 0.53f), ("#2B627E", 1));
+
     /// <summary>Gets the sky over a home after dark.</summary>
     public static IReadOnlyList<SkyStop> HomeNight { get; } = Of(("#0C1B33", 0), ("#1D3D5C", 0.59f), ("#4A7088", 1));
 

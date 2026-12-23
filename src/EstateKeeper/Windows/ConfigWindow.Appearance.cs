@@ -38,8 +38,8 @@ internal sealed partial class ConfigWindow
             v => Config.ColoursFollowHome = v,
             note: "or one blue everywhere");
         changed |= SwitchRow(
-            "Moving sky and clouds",
-            "Clouds drift, and day turns into night a little at a time. Off, every picture stands still.",
+            "Moving sky, clouds and fireworks",
+            "Clouds drift, day turns into night a little at a time, and a win gets fireworks. Off, every picture stands still.",
             Config.MovingPictures,
             v => Config.MovingPictures = v,
             note: "off keeps every picture still");
