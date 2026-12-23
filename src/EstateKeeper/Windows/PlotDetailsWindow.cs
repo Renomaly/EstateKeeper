@@ -9,10 +9,9 @@ namespace EstateKeeper.Windows;
 /// A plot's details in a window of their own, opened from the details in the main window. Shows one plot at a time: opening
 /// another swaps it.
 /// </summary>
-internal sealed class PlotDetailsWindow : Window
+internal sealed class PlotDetailsWindow : ThemedWindow
 {
     private readonly Action<PlotDetailsWindow> body;
-    private IDisposable? style;
 
     public PlotDetailsWindow(Action<PlotDetailsWindow> body)
         : base("Plot details###ek-plot-details", WindowHeader.Flags)
@@ -27,6 +26,8 @@ internal sealed class PlotDetailsWindow : Window
 
     /// <summary>Gets or sets the colours of the house hunt's pages, which turn to night while results are out.</summary>
     public Func<Core.Look.Palette>? Colours { get; set; }
+
+    protected override Core.Look.Palette? PageColours => Colours?.Invoke();
 
     /// <summary>Gets the world of the plot shown.</summary>
     public string World { get; private set; } = string.Empty;
@@ -63,14 +64,6 @@ internal sealed class PlotDetailsWindow : Window
         WindowName = $"{HousingInfo.Address(district, ward, plot)}###ek-plot-details";
         IsOpen = true;
         BringToFront();
-    }
-
-    public override void PreDraw() => style = Theme.Push(Colours?.Invoke(), ownHeader: true);
-
-    public override void PostDraw()
-    {
-        style?.Dispose();
-        style = null;
     }
 
     public override void Draw()

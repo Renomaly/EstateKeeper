@@ -12,7 +12,7 @@ namespace EstateKeeper.Windows;
 /// each with its tabs beside its title and one setting to a row. In the smallest window the title opens the list of pages
 /// instead. The search finds a row and lights it up.
 /// </summary>
-internal sealed partial class ConfigWindow : Window
+internal sealed partial class ConfigWindow : ThemedWindow
 {
     /// <summary>The Settings pages, in the side list's order.</summary>
     internal enum Page
@@ -57,7 +57,6 @@ internal sealed partial class ConfigWindow : Window
 
     private readonly Plugin plugin;
     private readonly int[] tabs = new int[Pages.Length];
-    private IDisposable? style;
     private Page page;
     private Room room;
     private bool resetScroll;
@@ -95,19 +94,12 @@ internal sealed partial class ConfigWindow : Window
 
     public override void PreDraw()
     {
-        RespectCloseHotkey = EscapeKey.ClosesWindows;
-        style = Theme.Push(ownHeader: true);
+        base.PreDraw();
         if (focus)
         {
             focus = false;
             ImGui.SetNextWindowFocus();
         }
-    }
-
-    public override void PostDraw()
-    {
-        style?.Dispose();
-        style = null;
     }
 
     /// <summary>Gets the last frame Settings had focus, to tell whether it sits above the main window.</summary>

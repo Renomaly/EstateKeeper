@@ -73,19 +73,22 @@ internal sealed partial class MainWindow
     private Palette HuntPalette() => HuntNight ? Palette.Night : Palette.Mist;
 
     /// <summary>Gets the colours of the open page: its district's for a home, and the night's while results are out.</summary>
-    private Palette PagePalette()
+    protected override Palette? PageColours
     {
-        if (Places.Of(page) == MainPlace.HouseHunt && page != MainTab.Planner)
+        get
         {
-            return HuntPalette();
-        }
+            if (Places.Of(page) == MainPlace.HouseHunt && page != MainTab.Planner)
+            {
+                return HuntPalette();
+            }
 
-        if (page != MainTab.Decorate || !plugin.Configuration.ColoursFollowHome || OpenProject is not { } project)
-        {
-            return Palette.Mist;
-        }
+            if (page != MainTab.Decorate || !plugin.Configuration.ColoursFollowHome || OpenProject is not { } project)
+            {
+                return Palette.Mist;
+            }
 
-        return plugin.Store.Estates.All.FirstOrDefault(e => e.Id == project.EstateId) is { } home ? Palette.For(home.District) : Palette.Project;
+            return plugin.Store.Estates.All.FirstOrDefault(e => e.Id == project.EstateId) is { } home ? Palette.For(home.District) : Palette.Project;
+        }
     }
 
     private Core.Decorating.DecorProject? OpenProject =>
@@ -528,7 +531,7 @@ internal sealed partial class MainWindow
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 if (placeNotes[i] is { } about)
                 {
-                    Widgets.Tooltip(about.Tip);
+                    Widgets.HeaderTooltip(about.Tip, pen.At(x, 0).X, pen.At(0, PagesTop(shape) + 26).Y);
                 }
             }
 

@@ -297,7 +297,7 @@ internal static class WindowHeader
             if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip(tip);
+                Widgets.HeaderTooltip(tip, pen.At(x, 0).X, pen.At(0, top + tall).Y);
             }
         }
 

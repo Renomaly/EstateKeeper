@@ -12,12 +12,11 @@ namespace EstateKeeper.Windows;
 /// The first-time setup wizard: asks what the player is doing with housing (looking, owns a house, runs an FC house,
 /// relocating), then sets up the alerts to match. Shown once on first use, and again from Settings.
 /// </summary>
-internal sealed class SetupWindow : Window
+internal sealed class SetupWindow : ThemedWindow
 {
     private static readonly Vector2 FirstSize = new(560, 600);
 
     private readonly Plugin plugin;
-    private IDisposable? style;
     private int page;
     private bool looking;
     private bool owns;
@@ -46,14 +45,6 @@ internal sealed class SetupWindow : Window
         looking = store.Data.Budgets.Count > 0 || store.Data.Entries.Count > 0 || (!owns && !fc);
         IsOpen = true;
         BringToFront();
-    }
-
-    public override void PreDraw() => style = Theme.Push(ownHeader: true);
-
-    public override void PostDraw()
-    {
-        style?.Dispose();
-        style = null;
     }
 
     public override void OnClose()
@@ -267,7 +258,7 @@ internal sealed class SetupWindow : Window
         if (applied?.SuggestGoal == true)
         {
             ImGuiHelpers.ScaledDummy(4f);
-            Widgets.WrappedText(Theme.Text, "Next, add a housing goal (size, districts, budget) so recommendations, odds and the entry planner fit what you're after.");
+            Widgets.WrappedText(Theme.Text, "Next, add a housing goal (size, districts, price) so that the plots, the chances and the plan fit what you're after.");
         }
     }
 }

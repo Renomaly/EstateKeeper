@@ -49,7 +49,7 @@ internal static class Question
         ImGui.SetCursorPos(new Vector2(ImGui.GetWindowWidth() - ImGui.GetStyle().WindowPadding.X - cross + (8 * scale), at.Y - (6 * scale)));
         var close = Widgets.IconButton("##question-close", FontAwesomeIcon.Times);
         ImGui.SetCursorPos(next);
-        if (close || EscapeKey.ClosesQuestion())
+        if (close || EscapeKey.ClosesThis())
         {
             open = false;
             ImGui.CloseCurrentPopup();

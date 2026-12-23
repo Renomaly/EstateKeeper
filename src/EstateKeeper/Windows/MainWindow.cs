@@ -10,12 +10,11 @@ namespace EstateKeeper.Windows;
 /// <summary>
 /// The main EstateKeeper window: three places (House hunt, Homes, Shopping) and their pages, pinned over scrolling content.
 /// </summary>
-internal sealed partial class MainWindow : Window
+internal sealed partial class MainWindow : ThemedWindow
 {
     private const string PredictionsLoadingText = "Working out predictions from your lottery history. Odds and expected entries appear in a moment.";
 
     private readonly Plugin plugin;
-    private IDisposable? style;
 #if TEST_COMMANDS
 
     /// <summary>Gets the open page's name, for DalamudQA's state snapshot.</summary>
@@ -66,7 +65,6 @@ internal sealed partial class MainWindow : Window
 
     public override void PreDraw()
     {
-        RespectCloseHotkey = EscapeKey.ClosesWindows;
         WindowOptions.Apply(this, plugin.Configuration, BaseFlags);
         if (page == MainTab.Decorate)
         {
@@ -74,13 +72,7 @@ internal sealed partial class MainWindow : Window
             RestoreDecorProject();
         }
 
-        style = Theme.Push(PagePalette(), ownHeader: true);
-    }
-
-    public override void PostDraw()
-    {
-        style?.Dispose();
-        style = null;
+        base.PreDraw();
     }
 
     // Whether a popup (a right-click or ••• menu) was open when this frame began. Choosing a menu item closes the popup

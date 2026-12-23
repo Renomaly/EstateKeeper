@@ -179,7 +179,7 @@ internal static class Widgets
         var glyph = icon is { } before ? IconSize(before).X + IconGap : 0;
         var words = Fit(Visible(preview), size.X - ComboRoom(icon));
         var line = ImGui.GetTextLineHeight();
-        var open = ImGui.BeginCombo(label, string.Empty, flags | ImGuiComboFlags.NoArrowButton);
+        var open = Closable(ImGui.BeginCombo(label, string.Empty, flags | ImGuiComboFlags.NoArrowButton));
 
         // On the window the field is in, not on the list that may have started.
         if (icon is { } shown)
@@ -221,10 +221,21 @@ internal static class Widgets
     }
 
     /// <summary>A menu or small panel over the page, opened with ImGui.OpenPopup; its buttons have the colours for a card.</summary>
-    public static OpenPanel Popup(string id, ImGuiWindowFlags flags = ImGuiWindowFlags.None) => new(ImGui.BeginPopup(id, flags));
+    public static OpenPanel Popup(string id, ImGuiWindowFlags flags = ImGuiWindowFlags.None) => new(Closable(ImGui.BeginPopup(id, flags)));
 
     /// <summary>The menu of the last item, opened with the right mouse button.</summary>
-    public static OpenPanel ContextMenu(string id) => new(ImGui.BeginPopupContextItem(id));
+    public static OpenPanel ContextMenu(string id) => new(Closable(ImGui.BeginPopupContextItem(id)));
+
+    // Escape closes the menu or list that has just started, not the window it belongs to. It's drawn once more.
+    private static bool Closable(bool open)
+    {
+        if (open && EscapeKey.ClosesThis())
+        {
+            ImGui.CloseCurrentPopup();
+        }
+
+        return open;
+    }
 
     /// <summary>A menu or question that has started, when it's open. Its rows have the usual space between them, also on a page that sets its own.</summary>
     public readonly struct OpenPanel(bool open) : IDisposable
@@ -258,7 +269,7 @@ internal static class Widgets
         bool open;
         using (ImRaii.PushColor(ImGuiCol.FrameBg, Vector4.Zero).Push(ImGuiCol.FrameBgHovered, Vector4.Zero).Push(ImGuiCol.FrameBgActive, Vector4.Zero))
         {
-            open = ImGui.BeginCombo(label, string.Empty, ImGuiComboFlags.NoArrowButton | ImGuiComboFlags.PopupAlignLeft | flags);
+            open = Closable(ImGui.BeginCombo(label, string.Empty, ImGuiComboFlags.NoArrowButton | ImGuiComboFlags.PopupAlignLeft | flags));
         }
 
         DrawPlain(draw, at, preview, open || ImGui.IsItemHovered());
@@ -1266,10 +1277,34 @@ internal static class Widgets
         // A tooltip opened while the icon font is pushed would draw its words as missing-glyph boxes.
         using var font = ImRaii.PushFont(UiBuilder.DefaultFont, ImGui.GetFont().Equals(UiBuilder.IconFont));
         using var tooltip = ImRaii.Tooltip();
-        var wide = ImGui.GetFontSize() * 22f;
+        var wide = TooltipWide;
         ImGui.PushTextWrapPos(wide);
         ImGui.TextUnformatted(WholeNumbers(text ?? string.Empty, wide - ImGui.GetCursorPosX()));
         ImGui.PopTextWrapPos();
+    }
+
+    // Where a tooltip's lines end, from its left edge.
+    private static float TooltipWide => ImGui.GetFontSize() * 22f;
+
+    /// <summary>
+    /// Shows the tooltip of a button in the window's header over the window's top edge, its words in line with the button.
+    /// One at the mouse covers the buttons beside it. Without room on the screen it goes under them.
+    /// </summary>
+    /// <param name="text">Its words.</param>
+    /// <param name="left">Where the button starts, on the screen.</param>
+    /// <param name="under">Where the rows of buttons end, on the screen.</param>
+    public static void HeaderTooltip(string text, float left, float under)
+    {
+        var pad = ImGui.GetStyle().WindowPadding;
+        var room = TooltipWide - pad.X;
+        var size = ImGui.CalcTextSize(WholeNumbers(text, room), false, room) + (pad * 2);
+        var screen = ImGui.GetWindowViewport();
+        var gap = 6 * Scale;
+        var over = ImGui.GetWindowPos().Y - gap;
+        var fits = over - size.Y >= screen.WorkPos.Y;
+        var x = Math.Max(screen.WorkPos.X, Math.Min(left - pad.X, screen.WorkPos.X + screen.WorkSize.X - size.X));
+        ImGui.SetNextWindowPos(new Vector2(x, fits ? over : under + gap), ImGuiCond.Always, new Vector2(0, fits ? 1 : 0));
+        Tooltip(text);
     }
 
     /// <summary>Shows a tooltip while the last thing that was drawn is pointed at.</summary>
