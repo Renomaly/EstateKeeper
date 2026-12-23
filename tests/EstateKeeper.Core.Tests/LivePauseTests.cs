@@ -7,36 +7,65 @@ public class LivePauseTests
 {
     private static readonly DateTimeOffset Lost = new(2026, 12, 23, 14, 14, 0, TimeSpan.FromHours(11));
 
-    // Reconnecting has stopped, live data is wanted and nothing is under way: the case the notice is for.
-    private static DateTimeOffset? Since(bool wanted = true, bool connected = false, bool lost = true, bool gaveUp = true, int quietSeconds = 0, int seconds = 0) =>
-        LivePause.Since(wanted, connected, lost ? Lost : null, gaveUp, Lost.AddSeconds(quietSeconds), Lost.AddSeconds(seconds));
-
-    [Fact]
-    public void Once_reconnecting_stops_it_is_paused_straight_away() => Assert.Equal(Lost, Since());
-
-    [Fact]
-    public void Says_nothing_when_live_data_is_not_paused()
+    private static LivePause Paused()
     {
-        Assert.Null(Since(connected: true, seconds: 600));
-        Assert.Null(Since(lost: false, seconds: 600));
-        Assert.Null(Since(lost: false, gaveUp: false, seconds: 600));
+        var pause = new LivePause();
+        pause.Lost(Lost);
+        pause.Stopped();
+        return pause;
     }
 
     [Fact]
-    public void Says_nothing_when_live_data_is_off_or_no_world_is_watched() => Assert.Null(Since(wanted: false, seconds: 600));
+    public void Never_lost_says_nothing() => Assert.Null(new LivePause().Since(Lost));
 
     [Theory]
     [InlineData(5, false)]
     [InlineData(59, false)]
     [InlineData(60, true)]
-    public void A_short_reconnect_says_nothing(int seconds, bool paused) =>
-        Assert.Equal(paused ? Lost : null, Since(gaveUp: false, seconds: seconds));
+    public void A_short_reconnect_says_nothing(int seconds, bool paused)
+    {
+        var pause = new LivePause();
+        pause.Lost(Lost);
+
+        Assert.Equal(paused ? Lost : null, pause.Since(Lost.AddSeconds(seconds)));
+    }
 
     [Fact]
-    public void Reconnecting_as_the_window_opens_says_nothing_unless_it_fails()
+    public void Once_reconnecting_stops_it_is_paused_straight_away() => Assert.Equal(Lost, Paused().Since(Lost));
+
+    // DalamudQA on PR 93: Reconnect within a minute of the loss hid the line while still disconnected.
+    [Fact]
+    public void Trying_again_keeps_saying_so_until_connected()
     {
-        Assert.Null(Since(gaveUp: false, quietSeconds: 610, seconds: 600));
-        Assert.Equal(Lost, Since(gaveUp: false, quietSeconds: 610, seconds: 610));
+        var pause = Paused();
+        pause.Lost(Lost.AddSeconds(20));
+
+        Assert.Equal(Lost, pause.Since(Lost.AddSeconds(20)));
+
+        pause.Connected();
+        Assert.Null(pause.Since(Lost.AddSeconds(25)));
+        Assert.Null(pause.Since(Lost.AddHours(1)));
+    }
+
+    [Fact]
+    public void A_later_loss_starts_afresh()
+    {
+        var pause = Paused();
+        pause.Connected();
+        pause.Lost(Lost.AddHours(1));
+
+        Assert.Null(pause.Since(Lost.AddHours(1).AddSeconds(30)));
+        Assert.Equal(Lost.AddHours(1), pause.Since(Lost.AddHours(1).AddMinutes(1)));
+    }
+
+    [Fact]
+    public void Reconnecting_as_the_window_opens_says_nothing_unless_it_takes_long()
+    {
+        var pause = Paused();
+        pause.Opened(Lost.AddMinutes(10));
+
+        Assert.Null(pause.Since(Lost.AddMinutes(10).AddSeconds(9)));
+        Assert.Equal(Lost, pause.Since(Lost.AddMinutes(10).AddSeconds(10)));
     }
 
     [Fact]

@@ -384,12 +384,14 @@ internal static class Widgets
     }
 
     /// <summary>Draws a small filled dot, vertically centred on the current text line.</summary>
-    public static void Dot(Vector4 color)
+    /// <param name="color">The dot's colour.</param>
+    /// <param name="besideButton">True on a line whose text is lowered to match a button (AlignTextToFramePadding).</param>
+    public static void Dot(Vector4 color, bool besideButton = false)
     {
-        var size = ImGui.GetTextLineHeight();
+        var size = new Vector2(ImGui.GetTextLineHeight(), besideButton ? ImGui.GetFrameHeight() : ImGui.GetTextLineHeight());
         var pos = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddCircleFilled(pos + new Vector2(size / 2, size / 2), 4 * Scale, U32(color));
-        ImGui.Dummy(new Vector2(size, size));
+        ImGui.GetWindowDrawList().AddCircleFilled(pos + (size / 2), 4 * Scale, U32(color));
+        ImGui.Dummy(size);
     }
 
     /// <summary>Draws a primary button filled with the accent colour.</summary>

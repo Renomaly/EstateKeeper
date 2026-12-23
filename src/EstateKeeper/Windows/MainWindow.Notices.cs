@@ -28,12 +28,12 @@ internal sealed partial class MainWindow
         const string Detail = "Entry counts may be out of date.";
         AutoCard("##live-paused", Theme.Surface, () =>
         {
-            var button = live.CanRefreshNow(now) ? "Reconnect" : "Connecting…";
+            var button = live.CanReconnect || live.MustWait(now) ? "Reconnect" : "Connecting…";
             var buttonWidth = ImGui.CalcTextSize(button).X + (ImGui.GetStyle().FramePadding.X * 2);
             using (ImRaii.Group())
             {
                 ImGui.AlignTextToFramePadding();
-                Widgets.Dot(Theme.Results);
+                Widgets.Dot(Theme.Results, besideButton: true);
                 ImGui.SameLine();
                 ImGui.TextColored(Theme.Results, LivePause.Text(TimeZoneInfo.ConvertTime(since, TimeZoneInfo.Local), TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local)));
 
@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
             }
 
             Widgets.SameLineRight(buttonWidth);
-            using (ImRaii.Disabled(!live.CanRefreshNow(now)))
+            using (ImRaii.Disabled(!live.CanReconnect))
             {
                 if (ImGui.Button($"{button}###live-reconnect"))
                 {
