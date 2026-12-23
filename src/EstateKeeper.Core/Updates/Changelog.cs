@@ -62,6 +62,7 @@ public static class Changelog
             "The Travel button keeps its place when it turns into Stop.",
             "One unreadable message from PaissaDB no longer interrupts live plot updates.",
             "Long release titles no longer cut off their date.",
+            "Values in Settings no longer break in the middle at larger text sizes.",
         ]),
         new(15, new DateOnly(2026, 12, 20), "Shopping for any item, saved search alerts and quiet hours",
         [
