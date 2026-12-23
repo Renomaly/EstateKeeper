@@ -11,7 +11,7 @@ public enum RouteStrategy
     /// <summary>An extra world or data centre only when it saves at least its threshold. The default.</summary>
     Balanced,
 
-    /// <summary>Fewest data centre transfers, then fewest worlds, then lowest cost.</summary>
+    /// <summary>Fewest data centre transfers, then fewest worlds to travel to, then lowest cost.</summary>
     Fastest,
 }
 
@@ -103,6 +103,9 @@ public sealed record RoutePlan(RouteStrategy Strategy, IReadOnlyList<RouteStop> 
     /// <summary>Gets how many worlds it visits.</summary>
     public int Worlds => Stops.Count;
 
+    /// <summary>Gets how many worlds it travels to: every stop except the world the player is already on.</summary>
+    public int Trips { get; init; }
+
     /// <summary>Gets an item's cost on this route, or null when the route doesn't buy all of it.</summary>
     public long? CostOf(uint itemId) =>
         Gaps.Any(g => g.ItemId == itemId) ? null
@@ -114,7 +117,8 @@ public sealed record RoutePlan(RouteStrategy Strategy, IReadOnlyList<RouteStop> 
 /// supply, and only then compares cost or travel, so no strategy looks cheaper by leaving items out. The method is a
 /// deterministic add-then-drop search: start from the current world, add the world with the best net saving until none
 /// qualifies, then try dropping each stop by moving its purchases onto the stops that remain. Consolidation only moves
-/// a purchase; it never drops one.
+/// a purchase; it never drops one. Each strategy then picks the best by its own rules from the routes found for all
+/// three, so none shows a route that another one beats on its terms.
 /// </summary>
 public static class RoutePlanner
 {
@@ -129,6 +133,20 @@ public static class RoutePlanner
         ArgumentNullException.ThrowIfNull(options);
         var search = new Search(needs, options);
         return search.Build(strategy, search.Solve(strategy));
+    }
+
+    /// <summary>Plans a route with each strategy, sharing the search between them.</summary>
+    /// <param name="needs">What to buy on the market board.</param>
+    /// <param name="strategies">The strategies.</param>
+    /// <param name="options">Scope, thresholds and where the player is.</param>
+    /// <returns>One route per strategy, in the same order.</returns>
+    public static IReadOnlyList<RoutePlan> PlanAll(IReadOnlyList<RouteNeed> needs, IReadOnlyList<RouteStrategy> strategies, RouteOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(needs);
+        ArgumentNullException.ThrowIfNull(strategies);
+        ArgumentNullException.ThrowIfNull(options);
+        var search = new Search(needs, options);
+        return strategies.Select(s => search.Build(s, search.Solve(s))).ToList();
     }
 
     /// <summary>Plans the route that buys everything it can on one world, for comparing savings.</summary>
@@ -206,6 +224,7 @@ public static class RoutePlanner
         private readonly Dictionary<(int Item, ulong Mask), ListingSelection> memo = [];
         private readonly string startCentre;
         private readonly Dictionary<string, int> worldIndex;
+        private List<ulong>? candidates;
 
         public Search(IReadOnlyList<RouteNeed> needs, RouteOptions options)
         {
@@ -270,30 +289,37 @@ public static class RoutePlanner
             return strategy switch
             {
                 RouteStrategy.MaximumSavings => (outcome.Cost, count, transfers),
-                RouteStrategy.Fastest => (transfers, count, outcome.Cost),
+                RouteStrategy.Fastest => (transfers, Trips(stops), outcome.Cost),
                 _ => (outcome.Cost + Penalty(stops), count, transfers),
             };
         }
 
-        public ulong Solve(RouteStrategy strategy)
-        {
-            var all = All;
-            var target = Evaluate(all).Covered;
-            switch (strategy)
-            {
-                case RouteStrategy.MaximumSavings:
-                    // Every world, then drop stops that cost nothing to lose: the tie-break for fewer stops.
-                    return Drop(Used(all), target, (_, _) => 0, strict: false);
-                case RouteStrategy.Fastest:
-                {
-                    var greedy = Drop(Cover(target), target, (_, _) => long.MaxValue, strict: true);
-                    var balanced = Drop(Solve(RouteStrategy.Balanced), target, (_, _) => long.MaxValue, strict: true);
-                    return Score(strategy, Evaluate(balanced), balanced).CompareTo(Score(strategy, Evaluate(greedy), greedy)) < 0 ? balanced : greedy;
-                }
+        /// <summary>The best candidate by the strategy's own rules. Every candidate buys as many pieces as the allowed worlds can supply.</summary>
+        public ulong Solve(RouteStrategy strategy) => Used(Candidates().MinBy(set => Score(strategy, Evaluate(set), set)));
 
-                default:
-                    return Used(Drop(Add(target), target, Threshold, strict: true));
+        /// <summary>
+        /// The routes every strategy chooses from: each strategy's starting set, consolidated each strategy's way. One
+        /// greedy path can miss a route another finds: Balanced once cost 70 gil beside a Fastest of 28 with the same
+        /// travel (DalamudQA, 2026-12-23).
+        /// </summary>
+        private List<ulong> Candidates()
+        {
+            if (candidates is not null)
+            {
+                return candidates;
             }
+
+            var target = Evaluate(All).Covered;
+            var found = new List<ulong>();
+            foreach (var start in new[] { Used(All), Add(target), Cover(target) }.Distinct())
+            {
+                // Drop stops that cost nothing to lose, those that save less than their threshold, and all it can.
+                found.Add(Drop(start, target, (_, _) => 0, strict: false));
+                found.Add(Drop(start, target, Threshold, strict: true));
+                found.Add(Drop(start, target, (_, _) => long.MaxValue, strict: true));
+            }
+
+            return candidates = found.Where(set => Evaluate(set).Covered >= target).Distinct().ToList();
         }
 
         public RoutePlan Build(RouteStrategy strategy, ulong set)
@@ -337,7 +363,10 @@ public static class RoutePlanner
                 .ThenBy(s => s.World, compare)
                 .ToList();
             var transfers = stops.Select(s => s.DataCentre).Distinct(compare).Count(dc => !compare.Equals(dc, startCentre));
-            return new RoutePlan(strategy, stops, gaps, transfers, options.ReturnHome && stops.Count > 0, covered);
+            return new RoutePlan(strategy, stops, gaps, transfers, options.ReturnHome && stops.Count > 0, covered)
+            {
+                Trips = stops.Count(s => !compare.Equals(s.World, options.CurrentWorld)),
+            };
         }
 
         private ListingSelection Pick(int item, ulong set)
@@ -395,6 +424,8 @@ public static class RoutePlanner
 
             return used;
         }
+
+        private int Trips(ulong stops) => Enumerable.Range(0, worlds.Count).Count(w => (stops & (1UL << w)) != 0 && !IsCurrent(w));
 
         private int Transfers(ulong set)
         {
@@ -652,9 +683,7 @@ public sealed record StrategyComparison(IReadOnlyList<StrategyResult> Results, R
         ArgumentNullException.ThrowIfNull(needs);
         ArgumentNullException.ThrowIfNull(options);
         var home = RoutePlanner.PlanOn(needs, options.HomeWorld, options);
-        var plans = new[] { RouteStrategy.MaximumSavings, RouteStrategy.Balanced, RouteStrategy.Fastest }
-            .Select(s => RoutePlanner.Plan(needs, s, options))
-            .ToList();
+        var plans = RoutePlanner.PlanAll(needs, [RouteStrategy.MaximumSavings, RouteStrategy.Balanced, RouteStrategy.Fastest], options);
         var most = plans.Max(p => p.Covered);
         var results = plans.Select(plan =>
         {
