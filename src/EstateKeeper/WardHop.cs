@@ -450,7 +450,7 @@ internal static class WardHop
             busySeen = false;
             hopAt = nearestShard?.Invoke(territory, me) is { } from ? from.Position : new Vector2(me.X, me.Z);
             Plugin.Log.Information($"{Tag} shard hop to {hopRow}");
-            return LifestreamTravel.HousingShard(hopRow);
+            return LifestreamTravel.HousingShard(hopRow, onTheWay: true);
         }
 
         // Lifestream may take a few seconds to start the hop; it is over once a load was seen and the zone settled.

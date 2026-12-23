@@ -58,6 +58,12 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public bool WorldsSeeded { get; set; }
 
+    /// <summary>Gets or sets where the main window opens: where it was left, or always in one place (Renomaly, 2026-12-23).</summary>
+    public Core.Dashboard.OpensAt OpensAt { get; set; }
+
+    /// <summary>Gets or sets the names of the main window's pages, the one open last first (see <see cref="Core.Dashboard.Places"/>).</summary>
+    public List<string> RecentPages { get; set; } = [];
+
     /// <summary>Gets or sets a value indicating whether deadline alerts print to chat.</summary>
     public bool AlertsInChat { get; set; } = true;
 

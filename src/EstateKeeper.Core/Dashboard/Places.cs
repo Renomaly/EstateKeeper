@@ -1,0 +1,129 @@
+namespace EstateKeeper.Core.Dashboard;
+
+/// <summary>
+/// The window's three places. All of them always show, in this order, whatever the player owns (Renomaly, 2026-12-23: "All
+/// three areas need to remain equally accessible, regardless of the player's housing ownership status.").
+/// </summary>
+public enum MainPlace
+{
+    /// <summary>Finding a plot, entering for it and what comes after.</summary>
+    HouseHunt,
+
+    /// <summary>The player's homes, decorating them, and other people's homes to visit.</summary>
+    Homes,
+
+    /// <summary>What's left to buy, the trip for it, and past trips.</summary>
+    Shopping,
+}
+
+/// <summary>Where the window opens (Settings › Appearance). Saved as a number, so new choices go at the end.</summary>
+public enum OpensAt
+{
+    /// <summary>The page that was open last.</summary>
+    WhereILeftOff,
+
+    /// <summary>The first page of House hunt.</summary>
+    HouseHunt,
+
+    /// <summary>The first page of Homes.</summary>
+    Homes,
+
+    /// <summary>Shopping.</summary>
+    Shopping,
+}
+
+/// <summary>Which pages belong to which place, what they are called, and which page a place or the window opens on.</summary>
+public static class Places
+{
+    private static readonly MainTab[] HouseHuntPages = [MainTab.Overview, MainTab.Lottery, MainTab.Plots, MainTab.Planner];
+    private static readonly MainTab[] HomesPages = [MainTab.Estates, MainTab.Decorate, MainTab.AddressBook];
+    private static readonly MainTab[] ShoppingPages = [MainTab.Shopping];
+
+    /// <summary>Gets the places in the order they're shown.</summary>
+    public static IReadOnlyList<MainPlace> All { get; } = [MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Shopping];
+
+    /// <summary>Gets a place's pages in the order they're shown. The Schedule isn't one of them: the calendar button opens it.</summary>
+    public static IReadOnlyList<MainTab> Pages(MainPlace place) => place switch
+    {
+        MainPlace.Homes => HomesPages,
+        MainPlace.Shopping => ShoppingPages,
+        _ => HouseHuntPages,
+    };
+
+    /// <summary>Gets the place a page belongs to. The Schedule counts as House hunt, whose dates it mostly shows.</summary>
+    public static MainPlace Of(MainTab page) => page switch
+    {
+        MainTab.Estates or MainTab.Decorate or MainTab.AddressBook => MainPlace.Homes,
+        MainTab.Shopping => MainPlace.Shopping,
+        _ => MainPlace.HouseHunt,
+    };
+
+    /// <summary>Gets a place's name.</summary>
+    public static string Name(MainPlace place) => place switch
+    {
+        MainPlace.HouseHunt => "House hunt",
+        MainPlace.Homes => "Homes",
+        _ => "Shopping",
+    };
+
+    /// <summary>Gets a page's name.</summary>
+    public static string Name(MainTab page) => page switch
+    {
+        MainTab.Estates => "Your homes",
+        MainTab.AddressBook => "Address Book",
+        _ => page.ToString(),
+    };
+
+    /// <summary>
+    /// Puts a page at the front of the pages last open. They are kept by name, so a page added, renamed or dropped by
+    /// another version never opens the wrong one.
+    /// </summary>
+    /// <param name="recent">The pages last open, most recent first.</param>
+    /// <param name="page">The page open now.</param>
+    /// <returns>Whether the list changed.</returns>
+    public static bool Remember(List<string> recent, MainTab page)
+    {
+        ArgumentNullException.ThrowIfNull(recent);
+        var name = page.ToString();
+        if (recent.Count > 0 && recent[0] == name)
+        {
+            return false;
+        }
+
+        recent.RemoveAll(n => n == name);
+        recent.Insert(0, name);
+        return true;
+    }
+
+    /// <summary>Gets the page a place opens on when its name is clicked: the one last open there, else its first.</summary>
+    public static MainTab LastOpenIn(MainPlace place, IReadOnlyList<string> recent)
+    {
+        ArgumentNullException.ThrowIfNull(recent);
+        var pages = Pages(place);
+        return Known(recent).Where(pages.Contains).Cast<MainTab?>().FirstOrDefault() ?? pages[0];
+    }
+
+    /// <summary>Gets the page the window opens on when the player opens it without asking for one.</summary>
+    public static MainTab OpensOn(OpensAt choice, IReadOnlyList<string> recent)
+    {
+        ArgumentNullException.ThrowIfNull(recent);
+        return choice switch
+        {
+            OpensAt.HouseHunt => HouseHuntPages[0],
+            OpensAt.Homes => HomesPages[0],
+            OpensAt.Shopping => ShoppingPages[0],
+            _ => Known(recent).Cast<MainTab?>().FirstOrDefault() ?? HouseHuntPages[0],
+        };
+    }
+
+    /// <summary>Gets the page that was open before this one, for a page that closes back to where the player was.</summary>
+    public static MainTab Before(MainTab page, IReadOnlyList<string> recent)
+    {
+        ArgumentNullException.ThrowIfNull(recent);
+        return Known(recent).Where(p => p != page).Cast<MainTab?>().FirstOrDefault() ?? HouseHuntPages[0];
+    }
+
+    private static IEnumerable<MainTab> Known(IEnumerable<string> names) => names
+        .Select(n => Enum.TryParse<MainTab>(n, out var page) && page.ToString() == n ? page : (MainTab?)null)
+        .OfType<MainTab>();
+}

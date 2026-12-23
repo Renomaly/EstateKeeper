@@ -10,6 +10,7 @@ using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
@@ -1123,21 +1124,9 @@ internal sealed partial class MainWindow
 
         if (LifestreamTravel.IsAvailable)
         {
-            var busy = LifestreamTravel.Travelling;
-            Next(FontAwesomeIcon.MapMarkerAlt, "Travel");
-            if (Widgets.TravelButton(busy, FontAwesomeIcon.MapMarkerAlt, $"##card-travel-{key}"))
-            {
-                if (busy)
-                {
-                    LifestreamTravel.Stop();
-                }
-                else if (LifestreamTravel.GoTo(plot.World, plot.District, plot.Ward, plot.Plot))
-                {
-                    Plugin.ChatGui.Print($"Travelling to {plot.Label}, {plot.World}{LifestreamTravel.How}.", "EstateKeeper");
-                }
-            }
-
-            hovered |= ImGui.IsItemHovered();
+            Next(TravelIcon, "Travel");
+            DrawTravel(new TravelPlace(plot.World, plot.District, plot.Ward, plot.Plot), $"##card-travel-{key}", TravelLook.Plain, PlotTip);
+            hovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
         }
 
         Widgets.SameLineRight(ImGui.GetFrameHeight());

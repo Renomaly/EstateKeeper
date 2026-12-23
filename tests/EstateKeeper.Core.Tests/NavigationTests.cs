@@ -9,10 +9,12 @@ namespace EstateKeeper.Core.Tests;
 public class NavigationTests
 {
     [Fact]
-    public void TabsMatchTheWindowOrder()
+    public void PagesKeepTheirNames()
     {
-        // The main window draws its tabs in this order and switches on the enum's value.
-        Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Schedule", "Shopping"], Enum.GetNames<MainTab>());
+        // The settings remember the pages last open by these names, and DalamudQA reads them from its state snapshot.
+        Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Schedule", "Shopping", "AddressBook"], Enum.GetNames<MainTab>());
+
+        // The Planner's sections are drawn in this order.
         Assert.Equal(["Summary", "Finances", "Furnishings", "Strategy"], Enum.GetNames<GoalSection>());
     }
 

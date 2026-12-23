@@ -1,0 +1,272 @@
+using System.Globalization;
+using EstateKeeper.Core.Entries;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Money;
+
+namespace EstateKeeper.Core.Dashboard;
+
+/// <summary>How a place's note is drawn.</summary>
+public enum NoteTone
+{
+    /// <summary>Plain text: there's no deadline, or it's more than three days away.</summary>
+    Plain,
+
+    /// <summary>Outlined: three days or less are left.</summary>
+    Soon,
+
+    /// <summary>Filled in: the last day, or already past.</summary>
+    LastDay,
+}
+
+/// <summary>The short line beside a place's name.</summary>
+/// <param name="Text">The line, such as "2d 4h to enter".</param>
+/// <param name="Short">The line for a narrow window, such as "2d 4h".</param>
+/// <param name="Tone">How it's drawn.</param>
+/// <param name="Tip">What it's about, in full sentences, one a line.</param>
+public sealed record PlaceNote(string Text, string Short, NoteTone Tone, string Tip);
+
+/// <summary>What is left to enter for in this lottery, for the note beside House hunt.</summary>
+/// <param name="Ready">The house goals whose gil is ready and that have no entry this cycle.</param>
+/// <param name="Watched">The watched plots, when the player has no house goal and hasn't entered; otherwise 0.</param>
+/// <param name="Waiting">The entries waiting for this cycle's draw.</param>
+public sealed record LeftToEnter(IReadOnlyList<Budget> Ready, int Watched, int Waiting)
+{
+    /// <summary>Gets a value indicating whether the player still has something to enter for.</summary>
+    public bool Any => Ready.Count > 0 || Watched > 0;
+
+    /// <summary>Works out what is left to enter for.</summary>
+    /// <param name="goals">Every goal, with what its Next step card says.</param>
+    /// <param name="watched">How many plots are watched.</param>
+    /// <param name="inCycle">The entries placed this cycle.</param>
+    public static LeftToEnter For(IReadOnlyCollection<(Budget Goal, NextStepKind Next)> goals, int watched, IReadOnlyCollection<LotteryEntry> inCycle)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        ArgumentNullException.ThrowIfNull(inCycle);
+        var houses = goals.Where(g => g.Goal.IsHouse && g.Goal.IsActive).ToList();
+        var ready = houses.Where(g => g.Next == NextStepKind.EnterNow && !inCycle.Any(e => EntersFor(e, g.Goal))).Select(g => g.Goal).ToList();
+        return new LeftToEnter(
+            ready,
+            houses.Count == 0 && inCycle.Count == 0 ? watched : 0,
+            inCycle.Count(e => e.Outcome == EntryOutcome.Entered));
+    }
+
+    // An entry counts for a goal with the same buyer. A personal house saved for on one character has to be entered for
+    // on that character; anyone in the company can enter for a Free Company house.
+    private static bool EntersFor(LotteryEntry entry, Budget goal) =>
+        entry.Buyer == goal.Buyer
+        && (goal.Buyer == BuyerType.FreeCompany || goal.Scope != BudgetScope.Character || entry.CharacterId == goal.CharacterId);
+}
+
+/// <summary>
+/// The short lines beside House hunt, Homes and Shopping. A deadline never moves the player to another place; it shows
+/// here instead: as plain text at first, outlined once three days or less are left, and filled in on the last day
+/// (Renomaly, 2026-12-23: "Urgent deadlines can be signalled through the navigation itself, without unexpectedly changing
+/// where the user lands.").
+/// </summary>
+public static class PlaceNotes
+{
+    /// <summary>A deadline is outlined once this much time or less is left.</summary>
+    public static readonly TimeSpan SoonWithin = TimeSpan.FromDays(3);
+
+    /// <summary>A deadline is filled in once this much time or less is left.</summary>
+    public static readonly TimeSpan LastDayWithin = TimeSpan.FromDays(1);
+
+    // The homes listed in the note's tip before "and 2 more".
+    private const int HomesListed = 4;
+
+    /// <summary>Gets how a deadline with this much time left is drawn.</summary>
+    public static NoteTone ToneOf(TimeSpan left) =>
+        left <= LastDayWithin ? NoteTone.LastDay : left <= SoonWithin ? NoteTone.Soon : NoteTone.Plain;
+
+    /// <summary>Formats the time left in as few characters as say enough: "12d", "2d 4h", "5h", "40m".</summary>
+    public static string Left(TimeSpan span) => span switch
+    {
+        { TotalDays: >= 10 } => $"{(int)span.TotalDays}d",
+        { TotalDays: >= 1 } => $"{(int)span.TotalDays}d {span.Hours}h",
+        { TotalHours: >= 1 } => $"{(int)span.TotalHours}h",
+        _ => $"{Math.Max(1, (int)Math.Ceiling(span.TotalMinutes))}m",
+    };
+
+    /// <summary>
+    /// The line beside House hunt: the nearest deadline among what the player still has to do, else what is waiting
+    /// without a deadline in sight, else when the next thing happens in the lottery.
+    /// </summary>
+    /// <param name="state">The lottery now.</param>
+    /// <param name="actions">What the entries need from the player (see <see cref="EntryLedger.ActionItems"/>).</param>
+    /// <param name="toEnter">What is left to enter for.</param>
+    /// <param name="zone">The player's time zone, for the dates in the tip.</param>
+    public static PlaceNote HouseHunt(LotteryState state, IReadOnlyList<ActionItem> actions, LeftToEnter toEnter, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(actions);
+        ArgumentNullException.ThrowIfNull(toEnter);
+        ArgumentNullException.ThrowIfNull(zone);
+        var now = state.At;
+        var claims = Of(ActionKind.ClaimPlot);
+        var checks = Of(ActionKind.CheckResult);
+        var refunds = Of(ActionKind.CollectRefund);
+        var records = Of(ActionKind.RecordResult);
+        var canEnter = state.Phase == LotteryPhase.Entry && toEnter.Any;
+
+        // One line each, most pressing first: a win can be lost, a result may be a win, and a refund has 90 days.
+        var lines = new List<string>();
+        var due = new List<(DateTimeOffset At, string What)>();
+        if (claims.Count > 0)
+        {
+            due.Add((claims[0].DueAt!.Value, "to claim"));
+            lines.Add(claims.Count == 1
+                ? $"Claim {claims[0].Entry.PlotLabel} by {When(claims[0].DueAt!.Value, zone)}, or half the deposit is lost."
+                : $"{claims.Count} plots to claim by {When(claims[0].DueAt!.Value, zone)}, or half of each deposit is lost.");
+        }
+
+        if (checks.Count > 0)
+        {
+            due.Add((checks[0].DueAt!.Value, "to check"));
+            lines.Add(checks.Count == 1
+                ? $"Check your result for {checks[0].Entry.PlotLabel} by {When(checks[0].DueAt!.Value, zone)}."
+                : $"{checks.Count} results to check by {When(checks[0].DueAt!.Value, zone)}.");
+        }
+
+        if (canEnter)
+        {
+            due.Add((state.PhaseEndsAt, "to enter"));
+            lines.Add($"Entries close {When(state.PhaseEndsAt, zone)}. " + (toEnter.Ready.Count switch
+            {
+                0 => $"You watch {Count(toEnter.Watched, "plot")} and haven't entered yet.",
+                1 => $"Nothing is entered for {toEnter.Ready[0].Name} yet.",
+                var n => $"Nothing is entered for {n} of your goals yet.",
+            }));
+        }
+
+        if (refunds.Count > 0)
+        {
+            // With weeks to go it's only something waiting; the date counts from when the reminders start.
+            var first = refunds[0].DueAt!.Value;
+            if (first - now <= EntryReminders.RefundWarning)
+            {
+                due.Add((first, "for a refund"));
+            }
+
+            lines.Add(refunds.Count == 1
+                ? $"Collect your refund for {refunds[0].Entry.PlotLabel} by {When(first, zone)}."
+                : $"{refunds.Count} refunds to collect, the first by {When(first, zone)}.");
+        }
+
+        if (records.Count > 0)
+        {
+            lines.Add(records.Count == 1
+                ? $"Record the result for {records[0].Entry.PlotLabel}: that lottery is over."
+                : $"{records.Count} results to record: those lotteries are over.");
+        }
+
+        if (state.Phase == LotteryPhase.Results)
+        {
+            lines.Add($"The results period ends {When(state.PhaseEndsAt, zone)}, and entries open again.");
+        }
+        else if (!canEnter)
+        {
+            lines.Add(toEnter.Waiting > 0
+                ? $"{Count(toEnter.Waiting, "entry", "entries")} waiting for the draw. Results come out {When(state.PhaseEndsAt, zone)}."
+                : $"Entries close {When(state.PhaseEndsAt, zone)}.");
+        }
+
+        var tip = string.Join("\n", lines);
+        if (due.Count > 0)
+        {
+            var (at, what) = due.OrderBy(d => d.At).First();
+            var left = at - now;
+            return new PlaceNote($"{Left(left)} {what}", Left(left), ToneOf(left), tip);
+        }
+
+        if (refunds.Count + records.Count is > 0 and var waiting)
+        {
+            var (text, brief) = records.Count == 0 ? ($"{Count(refunds.Count, "refund")} to collect", Count(refunds.Count, "refund"))
+                : refunds.Count == 0 ? ($"{Count(records.Count, "result")} to record", Count(records.Count, "result"))
+                : ($"{waiting} to do", $"{waiting}");
+            return new PlaceNote(text, brief, NoteTone.Plain, tip);
+        }
+
+        var remaining = Left(state.Remaining);
+        var next = state.Phase == LotteryPhase.Results ? $"entries in {remaining}"
+            : toEnter.Waiting > 0 ? $"results in {remaining}"
+            : $"{remaining} to enter";
+        return new PlaceNote(next, remaining, NoteTone.Plain, tip);
+
+        List<ActionItem> Of(ActionKind kind) => actions.Where(a => a.Kind == kind).OrderBy(a => a.DueAt).ToList();
+    }
+
+    /// <summary>
+    /// The line beside Homes: the nearest day a home has to be visited by, else how many homes and chores want a look, else
+    /// nothing.
+    /// </summary>
+    /// <param name="homes">Where each home stands on its demolition timer.</param>
+    /// <param name="choresDue">The chores with a reminder that are due.</param>
+    /// <param name="now">The time now.</param>
+    /// <param name="zone">The player's time zone, for the dates in the tip.</param>
+    /// <param name="ownerName">Gets the name of the character a home belongs to, if known.</param>
+    public static PlaceNote? Homes(IReadOnlyList<DemolitionStatus> homes, int choresDue, DateTimeOffset now, TimeZoneInfo zone, Func<Estate, string?> ownerName)
+    {
+        ArgumentNullException.ThrowIfNull(homes);
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(ownerName);
+
+        // While auto-demolition is suspended the timer stands still, so there's no day to visit by.
+        var look = homes.Where(h => h.NeedsAttention && h.State != DemolitionState.Suspended).OrderBy(h => h.Rank).ThenBy(h => h.Remaining).ToList();
+        var toDo = look.Count + choresDue;
+        if (toDo == 0)
+        {
+            return null;
+        }
+
+        var lines = look.Take(look.Count == HomesListed + 1 ? HomesListed + 1 : HomesListed)
+            .Select(h => $"{h.Estate.Label}: {DemolitionText.Summary(h, now, zone, ownerName(h.Estate))}")
+            .ToList();
+        if (look.Count > lines.Count)
+        {
+            lines.Add($"{look.Count - lines.Count} more homes want a look.");
+        }
+
+        if (choresDue > 0)
+        {
+            lines.Add(choresDue == 1 ? "1 chore is due." : $"{choresDue} chores are due.");
+        }
+
+        var tip = string.Join("\n", lines);
+        var visit = look.Where(h => h.State is DemolitionState.Warning or DemolitionState.Urgent or DemolitionState.PastDeadline).MinBy(h => h.Remaining);
+        if (visit is null)
+        {
+            return new PlaceNote($"{toDo} to do", $"{toDo}", NoteTone.Plain, tip);
+        }
+
+        // Whole days: visits other people make can only move the date back, so hours would promise too much.
+        var left = visit.Remaining;
+        if (left <= TimeSpan.Zero)
+        {
+            return new PlaceNote("visit now", "visit now", NoteTone.LastDay, tip);
+        }
+
+        var days = left.TotalDays >= 1 ? $"{(int)left.TotalDays}d" : Left(left);
+        return new PlaceNote($"{days} to visit", days, ToneOf(left), tip);
+    }
+
+    /// <summary>The line beside Shopping: how many pieces are still to buy, or nothing.</summary>
+    /// <param name="pieces">The pieces still to buy.</param>
+    /// <param name="sources">The projects and lists they're for.</param>
+    public static PlaceNote? Shopping(int pieces, int sources)
+    {
+        if (pieces <= 0)
+        {
+            return null;
+        }
+
+        var count = pieces.ToString("N0", CultureInfo.InvariantCulture);
+        return new PlaceNote($"{count} to buy", count, NoteTone.Plain, $"{count} {(pieces == 1 ? "piece" : "pieces")} still to buy, for {Count(sources, "project or list", "projects and lists")}.");
+    }
+
+    private static string Count(int number, string one, string? many = null) => number == 1 ? $"1 {one}" : $"{number} {many ?? one + "s"}";
+
+    private static string When(DateTimeOffset at, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTime(at, zone).ToString("ddd d MMM, h:mm tt", CultureInfo.InvariantCulture);
+}

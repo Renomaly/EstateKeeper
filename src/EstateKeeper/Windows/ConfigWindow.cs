@@ -30,7 +30,7 @@ internal sealed partial class ConfigWindow : Window
     private static readonly (string Name, FontAwesomeIcon Icon, string Description, string[] Tabs)[] Pages =
     [
         ("Housing", FontAwesomeIcon.Home, "Your worlds, characters and the lottery schedule.", ["Worlds", "Characters", "Schedule"]),
-        ("Notifications", FontAwesomeIcon.Bell, "What EstateKeeper tells you about, and how.", ["Lottery", "Estates", "Delivery"]),
+        ("Notifications", FontAwesomeIcon.Bell, "What EstateKeeper tells you about, and how.", ["Lottery", "Homes", "Delivery"]),
         ("Decorate", FontAwesomeIcon.Couch, "How projects count what you own. Buying and travel settings are under Shopping.", []),
         ("Shopping", FontAwesomeIcon.ShoppingCart, "Defaults for every shopping run. The Plan view can change some of them for one run.", ["Purchasing", "Travel", "Retainers", "Pricing"]),
         ("Appearance", FontAwesomeIcon.WindowRestore, "For the main EstateKeeper window and the shopping run window.", []),
@@ -118,6 +118,9 @@ internal sealed partial class ConfigWindow : Window
         flashScroll = flash is not null;
         Raise();
     }
+
+    /// <summary>Opens Settings where worlds are added, from the Overview's "Add a world".</summary>
+    internal void OpenWorlds() => Open(Page.Housing, 0, "Add a world");
 
     /// <summary>Opens Settings on the Shopping page, from "Turn it on in Settings".</summary>
     internal void OpenShopping() => Open(Page.Shopping);
@@ -421,6 +424,65 @@ internal sealed partial class ConfigWindow : Window
         if (changed)
         {
             set(current);
+        }
+
+        RowRule();
+        FlashEnd(flash);
+        return changed;
+    }
+
+    /// <summary>
+    /// A row with one choice out of a few, in a dropdown like the ones on Decorate and Shopping. Goes under its label when
+    /// the row is too narrow. Returns true when the player picks another.
+    /// </summary>
+    private bool PickSetting(string label, string help, string[] choices, int value, Action<int> set, string? note = null)
+    {
+        var flash = FlashBegin(label);
+        var scale = ImGuiHelpers.GlobalScale;
+        var width = 190 * scale;
+        var right = 18 * scale;
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Text, label);
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(help);
+        }
+
+        if (note is not null && Widgets.FreeAfterLastItem() - width - right - (20 * scale) >= ImGui.CalcTextSize(note).X)
+        {
+            ImGui.SameLine(0, 10 * scale);
+            ImGui.TextColored(Theme.Faint, note);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(help);
+            }
+        }
+
+        if (Widgets.FreeAfterLastItem() >= width + right + (8 * scale))
+        {
+            Widgets.SameLineRight(width + right);
+        }
+        else
+        {
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - width - right));
+        }
+
+        ImGui.SetNextItemWidth(width);
+        var picked = Math.Clamp(value, 0, choices.Length - 1);
+        var changed = false;
+        using (var combo = ImRaii.Combo($"##{label}", choices[picked]))
+        {
+            if (combo)
+            {
+                for (var i = 0; i < choices.Length; i++)
+                {
+                    if (ImGui.Selectable(choices[i], i == picked) && i != picked)
+                    {
+                        set(i);
+                        changed = true;
+                    }
+                }
+            }
         }
 
         RowRule();

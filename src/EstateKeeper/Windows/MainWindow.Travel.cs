@@ -7,8 +7,8 @@ using EstateKeeper.Core.Travel;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The Travel button that to-dos, homes and the Address Book share (the redesign's first step, 2026-12-23). A to-do that
-/// needs another character names them instead, because going there on this one would be a wasted trip.
+/// The Travel button that to-dos, homes, plots and the Address Book share (the redesign's first step, 2026-12-23). A to-do
+/// that needs another character names them instead, because going there on this one would be a wasted trip.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -87,6 +87,34 @@ internal sealed partial class MainWindow
         {
             Widgets.Tooltip(onTheWay ? "Stop travelling"
                 : blocked ?? (place.Plot is null ? "Travel to the ward. You walk to the apartment building yourself." : tip));
+        }
+    }
+
+    /// <summary>Draws <see cref="DrawTravel"/> as a line of a plot's menu.</summary>
+    private void TravelMenuItem(TravelPlace place)
+    {
+        if (LifestreamTravel.IsTravellingTo(place))
+        {
+            if (ImGui.MenuItem("Stop travelling"))
+            {
+                LifestreamTravel.Stop();
+            }
+
+            return;
+        }
+
+        var blocked = TravelBlocked();
+        using (ImRaii.Disabled(blocked is not null))
+        {
+            if (ImGui.MenuItem("Travel to this plot"))
+            {
+                LifestreamTravel.Start(place);
+            }
+        }
+
+        if (blocked is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            Widgets.Tooltip(blocked);
         }
     }
 

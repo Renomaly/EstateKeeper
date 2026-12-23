@@ -221,7 +221,7 @@ internal sealed partial class MainWindow
         DrawChevron(row);
         var opens = item.Target.Tab switch
         {
-            MainTab.Estates => "Open this estate in the Estates tab",
+            MainTab.Estates => "Open this home in Your homes",
             _ => "Open this entry in the Lottery tab",
         };
         if (RowClicked(row, why ?? opens))

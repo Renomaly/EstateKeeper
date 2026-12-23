@@ -34,12 +34,7 @@ internal sealed partial class MainWindow
     internal void Navigate(NavTarget target)
     {
         IsOpen = true;
-        if (target.Tab == MainTab.Schedule && tab != (int)MainTab.Schedule)
-        {
-            tabBeforeSchedule = tab;
-        }
-
-        tab = (int)target.Tab;
+        page = target.Tab;
         focus = target.Focus is null ? null : target;
         focusAt = DateTimeOffset.UtcNow;
 
