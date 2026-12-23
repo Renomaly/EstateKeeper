@@ -21,7 +21,15 @@ public enum RouteStrategy
 /// <param name="Quantity">Pieces to buy.</param>
 /// <param name="Listings">Usable listings on any world (fresh enough to act on; the caller filters).</param>
 /// <param name="HomeReliable">Whether the home world's data for this item is complete and fresh, so a saving against it can be shown.</param>
-public sealed record RouteNeed(uint ItemId, string Name, int Quantity, IReadOnlyList<MarketListing> Listings, bool HomeReliable = false);
+public sealed record RouteNeed(uint ItemId, string Name, int Quantity, IReadOnlyList<MarketListing> Listings, bool HomeReliable = false)
+{
+    /// <summary>
+    /// Gets what a gil merchant the run can reach charges for one, or null when none sells it. A merchant needs no
+    /// other world, so each strategy weighs the market's lower price against the travel it takes (DalamudQA on PR 95:
+    /// a data centre transfer was planned to save 3 gil).
+    /// </summary>
+    public long? MerchantUnit { get; init; }
+}
 
 /// <summary>What a route may do. Reachability (attunement, Lifestream's answers, excluded worlds) arrives as data.</summary>
 public sealed class RouteOptions
@@ -62,6 +70,17 @@ public sealed class RouteOptions
 /// <param name="Listings">The listings to buy.</param>
 public sealed record RouteLine(uint ItemId, string Name, int Quantity, long Cost, IReadOnlyList<MarketListing> Listings);
 
+/// <summary>Pieces the route buys from a gil merchant because the market's price isn't worth its travel.</summary>
+/// <param name="ItemId">The item.</param>
+/// <param name="Name">The item's name.</param>
+/// <param name="Quantity">Pieces bought there.</param>
+/// <param name="UnitPrice">The merchant's price for one.</param>
+public sealed record RouteMerchantLine(uint ItemId, string Name, int Quantity, long UnitPrice)
+{
+    /// <summary>Gets what the pieces cost.</summary>
+    public long Cost => UnitPrice * Quantity;
+}
+
 /// <summary>One world on the route.</summary>
 /// <param name="World">The world.</param>
 /// <param name="DataCentre">Its data centre.</param>
@@ -94,8 +113,17 @@ public sealed record RouteGap(uint ItemId, string Name, int Short, bool OnlyLarg
 /// <param name="Covered">Needed pieces the route buys (extra pieces from whole stacks aren't counted).</param>
 public sealed record RoutePlan(RouteStrategy Strategy, IReadOnlyList<RouteStop> Stops, IReadOnlyList<RouteGap> Gaps, int Transfers, bool ReturnsHome, int Covered)
 {
-    /// <summary>Gets the route's cost with tax.</summary>
-    public long Cost => Stops.Sum(s => s.Cost);
+    /// <summary>Gets the pieces it buys from merchants instead of travelling for them.</summary>
+    public IReadOnlyList<RouteMerchantLine> Merchant { get; init; } = [];
+
+    /// <summary>Gets what those merchant pieces cost.</summary>
+    public long MerchantCost => Merchant.Sum(m => m.Cost);
+
+    /// <summary>Gets what the market board purchases cost with tax.</summary>
+    public long MarketCost => Stops.Sum(s => s.Cost);
+
+    /// <summary>Gets the route's cost: market board purchases with tax, and the merchant pieces it chose.</summary>
+    public long Cost => MarketCost + MerchantCost;
 
     /// <summary>Gets the pieces it leaves out.</summary>
     public int Missing => Gaps.Sum(g => g.Short);
@@ -109,7 +137,9 @@ public sealed record RoutePlan(RouteStrategy Strategy, IReadOnlyList<RouteStop> 
     /// <summary>Gets an item's cost on this route, or null when the route doesn't buy all of it.</summary>
     public long? CostOf(uint itemId) =>
         Gaps.Any(g => g.ItemId == itemId) ? null
-        : Stops.SelectMany(s => s.Lines).Where(l => l.ItemId == itemId).Select(l => (long?)l.Cost).Aggregate((long?)null, (a, b) => (a ?? 0) + b);
+        : Stops.SelectMany(s => s.Lines).Where(l => l.ItemId == itemId).Select(l => (long?)l.Cost)
+            .Concat(Merchant.Where(m => m.ItemId == itemId).Select(m => (long?)m.Cost))
+            .Aggregate((long?)null, (a, b) => (a ?? 0) + b);
 }
 
 /// <summary>
@@ -273,8 +303,9 @@ public static class RoutePlanner
             for (var i = 0; i < needs.Count; i++)
             {
                 var pick = Pick(i, set);
-                covered += Math.Min(pick.Quantity, needs[i].Quantity);
-                cost += pick.Cost;
+                var merchant = FromMerchant(i, pick);
+                covered += Math.Min(pick.Quantity + merchant, needs[i].Quantity);
+                cost += pick.Cost + (merchant * (needs[i].MerchantUnit ?? 0));
             }
 
             return new Outcome(covered, cost);
@@ -327,6 +358,7 @@ public static class RoutePlanner
             var compare = StringComparer.OrdinalIgnoreCase;
             var lines = new Dictionary<string, List<RouteLine>>(compare);
             var gaps = new List<RouteGap>();
+            var merchant = new List<RouteMerchantLine>();
             var covered = 0;
             for (var i = 0; i < needs.Count; i++)
             {
@@ -337,7 +369,13 @@ public static class RoutePlanner
                 }
 
                 var pick = Pick(i, set);
-                covered += Math.Min(pick.Quantity, need.Quantity);
+                var fromMerchant = FromMerchant(i, pick);
+                covered += Math.Min(pick.Quantity + fromMerchant, need.Quantity);
+                if (fromMerchant > 0)
+                {
+                    merchant.Add(new RouteMerchantLine(need.ItemId, need.Name, fromMerchant, need.MerchantUnit ?? 0));
+                }
+
                 foreach (var group in pick.Picked.Select(p => usable[i][p]).GroupBy(l => l.World, compare))
                 {
                     if (!lines.TryGetValue(group.Key, out var list))
@@ -349,7 +387,7 @@ public static class RoutePlanner
                     list.Add(new RouteLine(need.ItemId, need.Name, bought.Sum(l => l.Quantity), bought.Sum(l => l.Cost), bought));
                 }
 
-                if (pick.Short > 0)
+                if (pick.Short > 0 && fromMerchant == 0)
                 {
                     gaps.Add(new RouteGap(need.ItemId, need.Name, pick.Short, pick.OnlyLargerStacks));
                 }
@@ -366,6 +404,7 @@ public static class RoutePlanner
             return new RoutePlan(strategy, stops, gaps, transfers, options.ReturnHome && stops.Count > 0, covered)
             {
                 Trips = stops.Count(s => !compare.Equals(s.World, options.CurrentWorld)),
+                Merchant = merchant,
             };
         }
 
@@ -404,9 +443,19 @@ public static class RoutePlanner
                 pick = chosen with { Picked = chosen.Picked.Select(p => map[p]).ToList() };
             }
 
+            // The merchant sells every piece when that costs no more than the market, or than the market's part and
+            // the merchant's rest, by the rules Acquisition uses for one item.
+            if (need.MerchantUnit is { } unit && pick.Picked.Count > 0 && unit * need.Quantity <= pick.Cost + (unit * pick.Short))
+            {
+                pick = ListingSelection.Nothing(need.Quantity);
+            }
+
             memo[(item, mask)] = pick;
             return pick;
         }
+
+        /// <summary>The pieces the merchant sells: whatever the market pick leaves, when a merchant sells the item.</summary>
+        private int FromMerchant(int item, ListingSelection pick) => needs[item].MerchantUnit is null ? 0 : pick.Short;
 
         private int WorldIndex(string world) => worldIndex[world];
 

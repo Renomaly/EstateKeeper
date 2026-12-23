@@ -676,6 +676,9 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(2f);
     }
 
+    // Whether the strategy cards need another line for their figures at the current width.
+    private bool strategyCardsTall;
+
     private void DrawStrategyCards(DecorProject? project, ShoppingPlanner.View view)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -688,10 +691,26 @@ internal sealed partial class MainWindow
         var pad = new Vector2(10, 6) * scale;
         var line = ImGui.GetTextLineHeight();
         var anyNote = view.Comparison?.Results.Any(r => r.LeftOut > 0) == true;
-        var rows = stacked ? 1 : anyNote ? 3 : 2;
+
+        // The merchants every strategy uses; what a route moved to a merchant is in that route's own cost.
+        var merchants = view.Run.Merchants.Total - (view.Route?.MerchantCost ?? 0);
+        string Places(RoutePlan route) => $"{route.Cost + merchants:N0} gil · {route.Worlds} world{(route.Worlds == 1 ? string.Empty : "s")}";
+        static string Moves(RoutePlan route) => $"{route.Transfers} transfer{(route.Transfers == 1 ? string.Empty : "s")}";
+        string Figures(StrategyResult result) => $"{Places(result.Plan)} · {Moves(result.Plan)}{(stacked && result.CoverageNote is not null ? $" · leaves out {result.LeftOut}" : string.Empty)}";
+        static string Heading(RouteStrategy strategy) => StrategyResult.Label(strategy) + (strategy == RouteStrategy.Balanced ? " · recommended" : string.Empty);
+
+        // When a card's figures don't fit on one line, every card gets another: stacked cards put the figures under the
+        // name, side by side cards put the transfers under the gil and worlds. The transfers used to be dropped
+        // (DalamudQA on PR 95). While a plan is worked out the cards keep their last height, so nothing jumps.
+        if (view.Comparison is { } sized)
+        {
+            strategyCardsTall = Strategies.Any(s => ImGui.CalcTextSize(Figures(sized.Of(s))).X > width - (pad.X * 2) - (stacked ? ImGui.CalcTextSize(Heading(s)).X + (12 * scale) : 0));
+        }
+
+        var tall = strategyCardsTall;
+        var rows = (stacked ? 1 : anyNote ? 3 : 2) + (tall ? 1 : 0);
         var height = (pad.Y * 2) + (line * rows) + (style.ItemSpacing.Y * (rows - 1));
         var draw = ImGui.GetWindowDrawList();
-        var merchants = view.Run.Merchants.Total;
         for (var i = 0; i < Strategies.Length; i++)
         {
             var strategy = Strategies[i];
@@ -731,9 +750,9 @@ internal sealed partial class MainWindow
                 draw.AddText(at + new Vector2(ImGui.CalcTextSize(label).X, 0), ImGui.GetColorU32(Theme.Entry), " · recommended");
             }
 
-            if (stacked)
+            if (stacked && !tall)
             {
-                at.X += ImGui.CalcTextSize(label + (strategy == RouteStrategy.Balanced ? " · recommended" : string.Empty)).X + (12 * scale);
+                at.X += ImGui.CalcTextSize(Heading(strategy)).X + (12 * scale);
             }
             else
             {
@@ -743,15 +762,15 @@ internal sealed partial class MainWindow
             string under;
             if (view.Comparison?.Of(strategy) is { } result)
             {
-                var route = result.Plan;
-                under = $"{route.Cost + merchants:N0} gil · {route.Worlds} world{(route.Worlds == 1 ? string.Empty : "s")} · {route.Transfers} transfer{(route.Transfers == 1 ? string.Empty : "s")}";
-                if (result.CoverageNote is not null && stacked)
+                under = tall && !stacked ? Places(result.Plan) : Figures(result);
+                if (tall && !stacked)
                 {
-                    under += $" · leaves out {result.LeftOut}";
+                    draw.AddText(at + new Vector2(0, line + style.ItemSpacing.Y), ImGui.GetColorU32(Theme.Muted), Moves(result.Plan));
                 }
-                else if (result.CoverageNote is not null)
+
+                if (result.CoverageNote is not null && !stacked)
                 {
-                    draw.AddText(at + new Vector2(0, line + style.ItemSpacing.Y), ImGui.GetColorU32(Theme.Results), $"leaves out {result.LeftOut} piece{(result.LeftOut == 1 ? string.Empty : "s")}");
+                    draw.AddText(at + new Vector2(0, (line + style.ItemSpacing.Y) * (tall ? 2 : 1)), ImGui.GetColorU32(Theme.Results), $"leaves out {result.LeftOut} piece{(result.LeftOut == 1 ? string.Empty : "s")}");
                 }
             }
             else
@@ -759,13 +778,8 @@ internal sealed partial class MainWindow
                 under = view.Planning ? "Working out the route" : "Nothing to buy on the market board";
             }
 
-            // A narrow card drops the transfers, then shortens with "…", rather than cutting a word (DalamudQA on PR 31).
-            var room = max.X - pad.X - at.X;
-            if (ImGui.CalcTextSize(under).X > room && view.Comparison?.Of(strategy) is { } fit)
-            {
-                var gil = $"{fit.Plan.Cost + merchants:N0} gil · {fit.Plan.Worlds} world{(fit.Plan.Worlds == 1 ? string.Empty : "s")}";
-                under = FitText(stacked && fit.CoverageNote is not null ? $"{gil} · leaves out {fit.LeftOut}" : gil, room);
-            }
+            // Shortens with "…" if even its own line is too narrow, rather than cutting a word (DalamudQA on PR 31).
+            under = FitText(under, max.X - pad.X - at.X);
 
             draw.PushClipRect(min, max - new Vector2(pad.X / 2, 0), true);
             draw.AddText(at, ImGui.GetColorU32(Theme.Muted), under);

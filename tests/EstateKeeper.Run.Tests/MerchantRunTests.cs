@@ -94,6 +94,28 @@ public sealed class MerchantRunTests
         Assert.Contains(t.Sim.Actions, a => a is { What: "buy", Detail: "3x 2997 at 99 on Adamantoise: Taken" });
     }
 
+    [Theory]
+    [InlineData(RouteStrategy.Balanced)]
+    [InlineData(RouteStrategy.Fastest)]
+    public void A_merchant_is_used_instead_of_a_transfer_that_saves_a_few_gil(RouteStrategy strategy)
+    {
+        // DalamudQA on PR 95: the plan transferred to another data centre to save 3 gil.
+        var need = new RouteNeed(Ingot, "Item 5530", 3, [new MarketListing("Famfrit", 3, 1, false, 0, DateTimeOffset.UnixEpoch)]) { MerchantUnit = 14 };
+        var route = RoutePlanner.Plan([need], strategy, new RouteOptions
+        {
+            CurrentWorld = "Adamantoise",
+            HomeWorld = "Adamantoise",
+            DataCentreOf = w => w == "Famfrit" ? "Primal" : "Aether",
+        });
+        Assert.Empty(route.Stops);
+
+        var bought = Assert.Single(route.Merchant);
+        var t = Run("merchant-over-transfer", (bought.ItemId, bought.Quantity));
+        Assert.False(t.Run.Running);
+        Assert.Equal(["3x 5530 at 14 from Material Supplier: Taken"], t.Buys);
+        Assert.DoesNotContain(t.Sim.Actions, a => a.Detail.Contains("Famfrit", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Full_bags_stop_the_run_before_it_buys_from_a_merchant()
     {

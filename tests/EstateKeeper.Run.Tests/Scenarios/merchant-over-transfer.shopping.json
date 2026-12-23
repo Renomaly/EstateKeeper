@@ -1,0 +1,38 @@
+{
+  "name": "merchant-over-transfer",
+  "description": "A merchant sells the item for 14 gil and another data centre lists it for 1: Balanced and Fastest buy from the merchant instead of transferring.",
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        }
+      ]
+    }
+  ],
+  "worlds": {
+    "Adamantoise": {
+      "listings": []
+    },
+    "Famfrit": {
+      "listings": [
+        {
+          "itemId": 5530,
+          "quantity": 3,
+          "unitPrice": 1,
+          "hq": false
+        }
+      ],
+      "dataCentre": "Primal"
+    }
+  }
+}

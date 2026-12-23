@@ -279,6 +279,11 @@ internal sealed class ProjectPlans
     private Guid? ListOf(WishlistItem item) =>
         item.ProjectId is { } pid && plugin.Store.Data.DecorProjects.Any(p => p.Id == pid) ? pid : null;
 
+    /// <summary>Gets whether the player chose the source or the world this item is bought from.</summary>
+    public bool ChoosesSource(WishlistItem item) =>
+        ListOf(item) is { } id
+        && plugin.Store.Data.DecorProjects.First(p => p.Id == id).Overrides.Any(o => o.ItemId == item.ItemId && (o.ForceSource is not null || o.ForceWorld is { Length: > 0 }));
+
     private AcquisitionLine Build(WishlistItem item)
     {
         var config = plugin.Configuration;
