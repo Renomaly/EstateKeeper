@@ -1284,7 +1284,10 @@ internal sealed class ShoppingWindow : Window
         var auth = plugin.Planner.Authorise(view);
         using (plugin.Fonts.Stat.Push())
         {
-            ImGui.TextColored(Theme.Text, "Review shopping run");
+            // Wraps like the rest of the review in a narrow window (DalamudQA on PR 98).
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Text);
+            ImGui.TextWrapped("Review shopping run");
+            ImGui.PopStyleColor();
         }
 
         var continuing = plugin.Planner.ContinuationFor(view);
@@ -1296,7 +1299,9 @@ internal sealed class ShoppingWindow : Window
         }
         else if (view.Retrying)
         {
-            ImGui.TextColored(Theme.Muted, "Only the pieces the last run missed, at fresh prices.");
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+            ImGui.TextWrapped("Only the pieces the last run missed, at fresh prices.");
+            ImGui.PopStyleColor();
         }
 
         // The review keeps its own list; say so while the main window shows another (PR 31 QA suggestion).
@@ -1307,7 +1312,9 @@ internal sealed class ShoppingWindow : Window
             ImGui.PopStyleColor();
         }
 
-        ImGui.TextColored(Theme.Muted, "Nothing is bought until you confirm.");
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+        ImGui.TextWrapped("Nothing is bought until you confirm.");
+        ImGui.PopStyleColor();
         ImGuiHelpers.ScaledDummy(2f);
 
         var gil = InventoryGil();
@@ -1557,8 +1564,15 @@ internal sealed class ShoppingWindow : Window
         }
 
         var startWidth = ImGui.CalcTextSize("Back to planner").X + ImGui.CalcTextSize("Start shopping run").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
-        ImGui.Dummy(System.Numerics.Vector2.Zero);
-        Widgets.SameLineRight(startWidth);
+
+        // Too narrow for both buttons: Start goes under Back to planner, so neither is cut off.
+        var stackButtons = startWidth + style.ItemSpacing.X > ImGui.GetContentRegionAvail().X;
+        if (!stackButtons)
+        {
+            ImGui.Dummy(System.Numerics.Vector2.Zero);
+            Widgets.SameLineRight(startWidth);
+        }
+
         if (ImGui.Button("Back to planner"))
         {
             // Back to the plan this review is for, in the Shopping tab, whichever tab was open (restructure phase 5).
@@ -1569,7 +1583,11 @@ internal sealed class ShoppingWindow : Window
             plugin.OpenReviewedPlan(pinned is { } pin ? pin.ProjectId : null, pinned is not null);
         }
 
-        ImGui.SameLine();
+        if (!stackButtons)
+        {
+            ImGui.SameLine();
+        }
+
         using (ImRaii.Disabled(!Features.AutomaticShopping || gil is null || !confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle || nothingLeft))
         {
             if (Widgets.PrimaryButton("Start shopping run"))
