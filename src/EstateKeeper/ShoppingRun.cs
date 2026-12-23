@@ -311,6 +311,42 @@ internal sealed partial class ShoppingRun
         return 2_000;
     }
 
+    /// <summary>Estimates the teleport fees of a plan from where the player is now: merchants, exchanges, then market boards.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>The teleports and their cost, which the run's spending limit doesn't include.</returns>
+    public TeleportFees FeesFor(RunPlan plan)
+    {
+        var here = game.Territory;
+        var legs = new List<RunLeg>();
+        foreach (var stop in plan.Merchants.Stops.Concat(plan.Exchanges.Stops))
+        {
+            var zone = stop.Vendor.Vendor.Territory;
+            if (PaissaMapping.DistrictWithId((int)zone) is not null)
+            {
+                // A ward is reached through the city beside it.
+                var city = DistrictCity.GetValueOrDefault(zone);
+                legs.Add(new RunLeg(zone, mainAetheryte.GetValueOrDefault(city), from => from == city));
+                continue;
+            }
+
+            var aetheryte = mainAetheryte.TryGetValue(zone, out var main) ? main
+                : shardAetheryte.TryGetValue(zone, out var shard) ? shard.Main : 0u;
+            legs.Add(new RunLeg(zone, aetheryte, from => aethernetGroupOf.TryGetValue(from, out var mine) && aethernetGroupOf.TryGetValue(zone, out var theirs) && mine == theirs));
+        }
+
+        // Worlds are changed from Limsa Lominsa, and the run goes there for a market board unless one is beside it.
+        if (plan.Market.Count > 0)
+        {
+            var beside = legs.Count == 0 && Arrived(plan.Market[0].World) && FindBoard() is not null;
+            if (!beside)
+            {
+                legs.Add(new RunLeg(LimsaLowerDecks, mainAetheryte.GetValueOrDefault(LimsaLowerDecks), _ => false));
+            }
+        }
+
+        return TeleportFees.Of(here, legs, id => id == 0 ? null : game.TeleportCost(id));
+    }
+
     /// <summary>Gets the last run's report: what it bought, and what it couldn't and why.</summary>
     public IReadOnlyList<ShoppingResult>? Report { get; private set; }
 
