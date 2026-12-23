@@ -51,6 +51,20 @@ internal sealed class PriceService : IDisposable
 
     public string? Status { get; private set; }
 
+    /// <summary>Gets why the last fetch failed, or null when it worked or one is running.</summary>
+    public string? Failure { get; private set; }
+
+    /// <summary>
+    /// Says why an item has no listings to show: prices are on their way, couldn't be fetched, or nobody lists it.
+    /// "No listings yet" after a failed fetch read as if nobody sold the item (DalamudQA on PR 101).
+    /// </summary>
+    /// <param name="itemId">The item.</param>
+    /// <returns>A few words for its row.</returns>
+    public string NoListings(uint itemId) =>
+        IsFetching ? "Fetching prices"
+        : Failure is not null && Book.Market(itemId, LastRegion) is null ? "Couldn't fetch prices"
+        : "No listings yet";
+
     /// <summary>Gets the region last asked for "Cheapest in" prices, or empty. Framework thread only.</summary>
     public string LastRegion { get; private set; } = string.Empty;
 
@@ -75,6 +89,7 @@ internal sealed class PriceService : IDisposable
         IsFetching = true;
         FetchingRegion = false;
         Status = null;
+        Failure = null;
         var names = WorldNames();
         _ = Task.Run(async () =>
         {
@@ -179,6 +194,7 @@ internal sealed class PriceService : IDisposable
         FetchingRegion = true;
         LastRegion = region;
         Status = null;
+        Failure = null;
         var names = WorldNames();
         _ = Task.Run(async () =>
         {
@@ -217,6 +233,7 @@ internal sealed class PriceService : IDisposable
                 IsFetching = false;
                 // Every region world is read; the plan still shops only where "Shop in" allows (DalamudQA on PR 45: "North America" read
                 // as if the plan ignored Shop in = Aether).
+                Failure = error;
                 Status = error ?? $"Read listings on every {place} world for {priced} of the items. The plan uses the worlds in Shop in. Items with no recent listings keep their old price.";
                 // The planner's figures (and its "Prices updated" stamp) are kept 2 s; drop them so the new prices show now.
                 plugin.Planner.Invalidate();
@@ -375,6 +392,7 @@ internal sealed class PriceService : IDisposable
         }
 
         IsFetching = false;
+        Failure = error;
         Status = error ?? $"Lowest {world} prices for {priced} of the items. Items nobody sells on {world} keep their old price.";
         plugin.Planner.Invalidate();
         plugin.Store.Save();
