@@ -1,10 +1,15 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.Chat;
 using Dalamud.Interface;
 using Dalamud.Interface.ImGuiNotification;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Windows;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 
 namespace EstateKeeper;
@@ -108,7 +113,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     }
 
     /// <summary>Raised when a placard's details have loaded. The vector is the screen point just right of the placard window.</summary>
-    public event Action<SeenPlacard, System.Numerics.Vector2>? PlacardRead;
+    public event Action<SeenPlacard, Vector2>? PlacardRead;
 
     /// <summary>Raised when the placard window closes.</summary>
     public event Action? PlacardClosed;
@@ -182,67 +187,76 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             return;
         }
 
-        var node = FindAddressNode(&unit->UldManager, 0);
+        // The game keeps the for-sale page and the owned one, hides one of them, and leaves the hidden one's text as it was.
+        var node = FindAddressNode(&unit->UldManager, 0, shown: true);
+        if (node == null)
+        {
+            node = FindAddressNode(&unit->UldManager, 0, shown: false);
+        }
+
         if (node == null)
         {
             return;
         }
 
-        // The line's text, not the whole text box, is the link.
+        // The line's text is the link, not its box: a box can be much wider, with the text at its right end.
         var text = (AtkTextNode*)node;
         ushort textWidth = 0, textHeight = 0;
         text->GetTextDrawSize(&textWidth, &textHeight);
+        var box = new Vector2(node->Width, node->Height);
+        var drawn = new Vector2(textWidth > 0 ? textWidth : box.X, textHeight > 0 ? textHeight : box.Y);
         var scale = node->ScaleX * unit->Scale;
-        var size = new System.Numerics.Vector2(
-            (textWidth > 0 ? textWidth : node->Width) * scale,
-            (textHeight > 0 ? textHeight : node->Height) * scale);
+        var size = drawn * scale;
         if (size.X < 1 || size.Y < 1)
         {
             return;
         }
 
-        var pos = new System.Numerics.Vector2(node->ScreenX, node->ScreenY);
+        // The game counts from the corner of its own window, and ImGui from the desktop's when windows may leave the game's.
+        var alignment = (int)text->AlignmentType;
+        var pos = ImGuiHelpers.MainViewport.Pos + new Vector2(node->ScreenX, node->ScreenY) + (TextInBox.Start(alignment, box, drawn) * scale);
         var house = placardHouse;
         var mark = size.Y;
         var gap = size.Y * 0.4f;
-        Dalamud.Bindings.ImGui.ImGui.SetNextWindowPos(pos);
-        Dalamud.Bindings.ImGui.ImGui.SetNextWindowSize(house is null ? size : size + new System.Numerics.Vector2(gap + mark, 0));
-        using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(Dalamud.Bindings.ImGui.ImGuiStyleVar.WindowPadding, System.Numerics.Vector2.Zero)
-            .Push(Dalamud.Bindings.ImGui.ImGuiStyleVar.WindowMinSize, System.Numerics.Vector2.One)
-            .Push(Dalamud.Bindings.ImGui.ImGuiStyleVar.WindowBorderSize, 0f);
-        const Dalamud.Bindings.ImGui.ImGuiWindowFlags flags = Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoDecoration
-            | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoBackground
-            | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoSavedSettings
-            | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoFocusOnAppearing
-            | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoNav
-            | Dalamud.Bindings.ImGui.ImGuiWindowFlags.NoMove;
-        if (Dalamud.Bindings.ImGui.ImGui.Begin("##estatekeeper-placard-address", flags))
+        using var look = Theme.Push();
+        ImGui.SetNextWindowPos(pos);
+        ImGui.SetNextWindowSize(house is null ? size : size + new Vector2(gap + mark, 0));
+        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, Vector2.Zero)
+            .Push(ImGuiStyleVar.WindowMinSize, Vector2.One)
+            .Push(ImGuiStyleVar.WindowRounding, 0f);
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration
+            | ImGuiWindowFlags.NoBackground
+            | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoFocusOnAppearing
+            | ImGuiWindowFlags.NoNav
+            | ImGuiWindowFlags.NoMove;
+        if (ImGui.Begin("##estatekeeper-placard-address", flags))
         {
-            if (Dalamud.Bindings.ImGui.ImGui.InvisibleButton("##copy-address", size))
+            // Its tooltips have the same space around their words as in EstateKeeper's windows.
+            using var content = Theme.PushContent();
+            if (ImGui.InvisibleButton("##copy-address", size))
             {
-                Dalamud.Bindings.ImGui.ImGui.SetClipboardText(address);
-                Plugin.NotificationManager.AddNotification(new Notification
-                {
-                    Title = "EstateKeeper",
-                    Content = $"Copied {address}",
-                    Type = NotificationType.Success,
-                });
+                ImGui.SetClipboardText(address);
+                Notify($"Copied {address}");
             }
 
-            if (Dalamud.Bindings.ImGui.ImGui.IsItemHovered())
+#if QA_BUILD
+            Qa.QaProbe.MarkItem("placard.address", $"alignment {alignment}, box {box.X:0} by {box.Y:0}");
+#endif
+            if (ImGui.IsItemHovered())
             {
-                Dalamud.Bindings.ImGui.ImGui.SetMouseCursor(Dalamud.Bindings.ImGui.ImGuiMouseCursor.Hand);
-                Dalamud.Bindings.ImGui.ImGui.SetTooltip("Click to copy the address");
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                Widgets.Tooltip("Click to copy the address");
             }
 
             if (house is { } h)
             {
-                Dalamud.Bindings.ImGui.ImGui.SameLine(0, gap);
+                ImGui.SameLine(0, gap);
                 DrawDirectoryMark(h, mark);
             }
         }
 
-        Dalamud.Bindings.ImGui.ImGui.End();
+        ImGui.End();
     }
 
     /// <summary>
@@ -253,21 +267,24 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     {
         var data = plugin.Store.Data;
         var saved = Core.Estates.DirectoryBook.Find(data, h.World, h.District, h.Ward, h.Plot);
-        var at = Dalamud.Bindings.ImGui.ImGui.GetCursorScreenPos();
-        var clicked = Dalamud.Bindings.ImGui.ImGui.InvisibleButton("##directory-mark", new System.Numerics.Vector2(size));
-        var hovered = Dalamud.Bindings.ImGui.ImGui.IsItemHovered();
-        var icon = Dalamud.Interface.FontAwesomeIcon.Bookmark.ToIconString();
-        var colour = saved is not null ? Windows.Theme.Accent : hovered ? Windows.Theme.Text : Windows.Theme.Faint;
+        var at = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton("##directory-mark", new Vector2(size));
+#if QA_BUILD
+        Qa.TestHook.Press("placard.bookmark", ref clicked, saved is not null);
+#endif
+        var hovered = ImGui.IsItemHovered();
+        var icon = FontAwesomeIcon.Bookmark.ToIconString();
+        var colour = saved is not null ? Theme.Accent : hovered ? Theme.Text : Theme.Faint;
         var iconSize = size * 0.78f;
-        var font = Dalamud.Interface.UiBuilder.IconFont;
-        var draw = Dalamud.Bindings.ImGui.ImGui.GetWindowDrawList();
+        var font = UiBuilder.IconFont;
+        var draw = ImGui.GetWindowDrawList();
         if (saved is null)
         {
             // An outline, drawn as a bookmark shape so it reads as "not saved yet" without the regular icon font.
             var w = iconSize * 0.62f;
             var left = at.X + ((size - w) / 2);
             var top = at.Y + ((size - iconSize) / 2);
-            var c = Dalamud.Bindings.ImGui.ImGui.GetColorU32(colour);
+            var c = ImGui.GetColorU32(colour);
             draw.AddLine(new(left, top), new(left + w, top), c, 1.4f);
             draw.AddLine(new(left, top), new(left, top + iconSize), c, 1.4f);
             draw.AddLine(new(left + w, top), new(left + w, top + iconSize), c, 1.4f);
@@ -276,13 +293,13 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
         else
         {
-            draw.AddText(font, iconSize, at + new System.Numerics.Vector2((size - (iconSize * 0.75f)) / 2, (size - iconSize) / 2), Dalamud.Bindings.ImGui.ImGui.GetColorU32(colour), icon);
+            draw.AddText(font, iconSize, at + new Vector2((size - (iconSize * 0.75f)) / 2, (size - iconSize) / 2), ImGui.GetColorU32(colour), icon);
         }
 
         if (hovered)
         {
-            Dalamud.Bindings.ImGui.ImGui.SetMouseCursor(Dalamud.Bindings.ImGui.ImGuiMouseCursor.Hand);
-            Dalamud.Bindings.ImGui.ImGui.SetTooltip(saved is null ? "Add to Address Book" : $"In your Address Book as {saved.Name}. Click to remove it.");
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip(saved is null ? "Add to Address Book" : $"In your Address Book as {saved.Name}. Click to remove it.");
         }
 
         if (!clicked)
@@ -339,7 +356,11 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         return HousingInfo.ShortAddress(h.District, h.Ward, h.Plot);
     }
 
-    private static AtkResNode* FindAddressNode(AtkUldManager* manager, int depth)
+    /// <summary>Finds the text with the placard's address.</summary>
+    /// <param name="manager">Where to look.</param>
+    /// <param name="depth">How many parts deep that is.</param>
+    /// <param name="shown">Whether nothing around the text may be hidden.</param>
+    private static AtkResNode* FindAddressNode(AtkUldManager* manager, int depth, bool shown)
     {
         if (manager == null || depth > 4)
         {
@@ -357,14 +378,14 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             if (node->Type == NodeType.Text)
             {
                 var text = ((AtkTextNode*)node)->NodeText.ToString();
-                if (text.Contains("Plot", StringComparison.Ordinal) && text.Contains("Ward", StringComparison.Ordinal))
+                if (text.Contains("Plot", StringComparison.Ordinal) && text.Contains("Ward", StringComparison.Ordinal) && (!shown || IsShown(node)))
                 {
                     return node;
                 }
             }
             else if ((ushort)node->Type >= 1000 && ((AtkComponentNode*)node)->Component != null)
             {
-                var found = FindAddressNode(&((AtkComponentNode*)node)->Component->UldManager, depth + 1);
+                var found = FindAddressNode(&((AtkComponentNode*)node)->Component->UldManager, depth + 1, shown);
                 if (found != null)
                 {
                     return found;
@@ -373,6 +394,22 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
 
         return null;
+    }
+
+    // Whether a node and everything it's part of are visible.
+    private static bool IsShown(AtkResNode* node)
+    {
+        for (var steps = 0; node != null && steps < 32; steps++)
+        {
+            if (!node->IsVisible())
+            {
+                return false;
+            }
+
+            node = node->ParentNode;
+        }
+
+        return true;
     }
 
     private void OnPlacardChanged(AddonEvent type, AddonArgs args)
@@ -409,7 +446,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             {
                 announced = true;
                 var w = unit->RootNode != null ? unit->RootNode->Width * unit->Scale : 0f;
-                PlacardRead?.Invoke(last, new System.Numerics.Vector2(unit->X + w + 8, unit->Y));
+                PlacardRead?.Invoke(last, new Vector2(unit->X + w + 8, unit->Y));
             }
 
             return;
@@ -424,7 +461,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
         var width = unit->RootNode != null ? unit->RootNode->Width * unit->Scale : 0f;
         announced = true;
-        PlacardRead?.Invoke(Last, new System.Numerics.Vector2(unit->X + width + 8, unit->Y));
+        PlacardRead?.Invoke(Last, new Vector2(unit->X + width + 8, unit->Y));
     }
 
     /// <summary>The world an owned placard's house is on: from the game's house id when it matches, else where you are.</summary>
