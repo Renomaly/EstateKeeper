@@ -369,13 +369,13 @@ public sealed class MerchantRunTests
     }
 
     [Fact]
-    public void A_merchant_who_needs_a_quest_first_is_left_for_one_who_sells_now()
+    public void A_merchant_who_needs_a_quest_or_an_achievement_is_left_for_one_who_sells_now()
     {
         var t = Run("merchant-quest-locked", (Ingot, 2));
 
         Assert.False(t.Run.Running);
         Assert.Equal(2, t.Sim.Held(Ingot));
-        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "interact" && a.Detail.StartsWith("Amalj'aa Vendor", StringComparison.Ordinal));
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "interact" && (a.Detail.StartsWith("Amalj'aa Vendor", StringComparison.Ordinal) || a.Detail.StartsWith("Achievement Merchant", StringComparison.Ordinal)));
     }
 
     private static List<string> CityHops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "aethernet").Select(a => a.Detail)];
@@ -391,7 +391,7 @@ public sealed class MerchantRunTests
         trial.Sim.Load(loaded);
         trial.Host.Shards.AddRange(trial.Sim.HousingShards(loaded.District?.Territory ?? 0));
         var stops = new List<ShoppingStop<ShoppingRun.Merchant>>();
-        foreach (var merchant in loaded.Merchants.Where(m => m.NeedsQuest is null)) // As ItemSources.GilOffers leaves them out.
+        foreach (var merchant in loaded.Merchants.Where(m => m.Lock is null)) // As ItemSources.GilOffers leaves them out.
         {
             trial.Host.Spots[merchant.NpcId] = merchant.AllSpots;
             trial.Host.Labels[merchant.ShopId] = merchant.Labels.Count > 0 ? merchant.Labels : [.. merchant.Menus.Select(m => m.Opens)];

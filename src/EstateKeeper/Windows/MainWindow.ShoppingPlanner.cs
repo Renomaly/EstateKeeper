@@ -1548,14 +1548,14 @@ internal sealed partial class MainWindow
             }
         }
 
-        // Items whose merchant needs a quest first name the quest (DalamudQA on PR 100).
-        foreach (var locked in plan.NotBuyable.Where(i => i.NeedsQuest is not null).GroupBy(i => i.NeedsQuest))
+        // Items whose merchant needs a quest or an achievement first name it (DalamudQA on PR 100 and PR 109).
+        foreach (var locked in plan.NotBuyable.Where(i => i.Lock is not null).GroupBy(i => i.Lock!))
         {
             var count = locked.Count();
-            Amber($"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} sold by a merchant only after the quest \"{locked.Key}\": {Names(locked.Select(i => i.Name), count)}");
+            Amber($"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} sold by a merchant only {locked.Key.When}: {Names(locked.Select(i => i.Name), count)}{(locked.Key.Unknown ? $". {Core.Shopping.MerchantLock.UnknownHint}" : string.Empty)}");
         }
 
-        var notSold = plan.NotBuyable.Where(i => !i.ShortOfCurrency && i.NeedsQuest is null).ToList();
+        var notSold = plan.NotBuyable.Where(i => !i.ShortOfCurrency && i.Lock is null).ToList();
         if (notSold.Count > 0)
         {
             var count = notSold.Count;

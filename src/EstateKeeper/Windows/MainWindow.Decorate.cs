@@ -1137,11 +1137,11 @@ internal sealed partial class MainWindow
             {
                 var vendors = sources.GilVendors(item.ItemId);
                 var shop = vendors.Count > 0 ? $"Gil shop · {gil:N0} · {vendors[0].Label}" : $"Gil shop · {gil:N0}";
-                var quest = sources.MerchantLockedBy(item.ItemId);
+                var needed = sources.MerchantLockedBy(item.ItemId);
 
-                // The quest comes first: the column cuts off the end (DalamudQA on PR 110).
-                Chip(quest is null ? shop : $"Quest: {quest} · {shop}", Theme.Shop);
-                VendorTooltip(vendors, $"item{item.ItemId}gil", quest);
+                // The quest or achievement comes first: the column cuts off the end (DalamudQA on PR 110).
+                Chip(needed is null ? shop : $"{needed.Short} · {shop}", Theme.Shop);
+                VendorTooltip(vendors, $"item{item.ItemId}gil", needed);
             }
 
             if (sources.SpecialCost(item.ItemId) is { } cost)
@@ -1176,7 +1176,7 @@ internal sealed partial class MainWindow
     /// Hover lists every merchant with map coordinates; a click flags the first one on the map,
     /// or opens a list to pick from when several sell it.
     /// </summary>
-    private static void VendorTooltip(IReadOnlyList<ItemSources.Vendor> vendors, string id, string? quest = null)
+    private static void VendorTooltip(IReadOnlyList<ItemSources.Vendor> vendors, string id, Core.Shopping.MerchantLock? needed = null)
     {
         if (vendors.Count == 0)
         {
@@ -1198,9 +1198,13 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Muted, $"and {vendors.Count - 8} more");
             }
 
-            if (quest is not null)
+            if (needed is not null)
             {
-                ImGui.TextColored(Theme.Results, $"Only after the quest \"{quest}\"");
+                ImGui.TextColored(Theme.Results, $"Only {needed.When}");
+                if (needed.Unknown)
+                {
+                    ImGui.TextColored(Theme.Muted, Core.Shopping.MerchantLock.UnknownHint);
+                }
             }
 
             ImGui.TextColored(Theme.Muted, "Click to flag on the map");
