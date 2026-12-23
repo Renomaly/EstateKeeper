@@ -15,16 +15,17 @@ internal static class Widgets
     /// Draws a plot's Travel button, or Stop while a trip is under way, always as wide as "Travel" so it doesn't jump
     /// to another row when the label changes (PR 72 QA: a second click in the same place missed it).
     /// </summary>
-    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id)
-    {
-        var width = Math.Max(
-            Dalamud.Interface.Components.ImGuiComponents.GetIconButtonWithTextWidth(travelIcon, "Travel"),
-            Dalamud.Interface.Components.ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Stop, "Stop"));
-        return Dalamud.Interface.Components.ImGuiComponents.IconButtonWithText(
+    /// <remarks>Dalamud multiplies the size by the UI scale itself, so it's passed unscaled; 0 is a button's usual height.</remarks>
+    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id) =>
+        Dalamud.Interface.Components.ImGuiComponents.IconButtonWithText(
             busy ? FontAwesomeIcon.Stop : travelIcon,
             (busy ? "Stop" : "Travel") + id,
-            new Vector2(width, ImGui.GetFrameHeight()));
-    }
+            new Vector2(TravelButtonWidth(travelIcon) / Scale, 0));
+
+    /// <summary>Gets the width of <see cref="TravelButton"/>, the same for Travel and Stop.</summary>
+    public static float TravelButtonWidth(FontAwesomeIcon travelIcon) => Math.Max(
+        Dalamud.Interface.Components.ImGuiComponents.GetIconButtonWithTextWidth(travelIcon, "Travel"),
+        Dalamud.Interface.Components.ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Stop, "Stop"));
 
     private static float Scale => ImGuiHelpers.GlobalScale;
 
@@ -158,6 +159,9 @@ internal static class Widgets
 
     /// <summary>Gets the width <see cref="Pill"/> will take for <paramref name="text"/>.</summary>
     public static float PillWidth(string text) => ImGui.CalcTextSize(text).X + (18 * Scale);
+
+    /// <summary>Gets the height of a <see cref="Pill"/>.</summary>
+    public static float PillHeight => ImGui.GetTextLineHeight() + (6 * Scale);
 
     /// <summary>Draws a thin rounded progress line across the available width.</summary>
     public static void ProgressLine(float fraction, Vector4 color)

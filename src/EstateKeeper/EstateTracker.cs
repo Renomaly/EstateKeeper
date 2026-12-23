@@ -1,6 +1,7 @@
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Travel;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Lumina.Excel.Sheets;
 
@@ -145,9 +146,10 @@ internal sealed unsafe class EstateTracker
             if (plugin.Configuration.AlertsAsToast)
             {
                 var target = Core.Dashboard.NavTarget.Estate(estate.Id);
+                var open = new Windows.AlertButton("Open Estates", () => plugin.OpenAt(target), Primary: true, Closes: false);
                 plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, estate.CanBeDemolished ? Dalamud.Interface.FontAwesomeIcon.Home : Dalamud.Interface.FontAwesomeIcon.Building, "Your home", found, $"{estate.Label}.{hint}", target)
                 {
-                    Buttons = [new Windows.AlertButton("Open Estates", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+                    Buttons = estate.CanBeDemolished ? DeadlineNotifier.WithTravel(plugin, open, Trip.For(estate)) : [open],
                     Duration = TimeSpan.FromSeconds(20),
                 });
             }

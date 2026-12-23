@@ -11,6 +11,7 @@ using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
@@ -192,7 +193,7 @@ internal sealed partial class MainWindow
 
     /// <summary>
     /// What needs doing (mock-up B2): claim a won plot, collect a refund, or check or record a result. Each row says
-    /// what, where, by when and for whom, with the matching action under •••.
+    /// what, where, by when and for whom, with Travel to the plot and the matching action under •••.
     /// </summary>
     private void DrawToDo(IReadOnlyList<ActionItem> items, LotteryState state, DateTimeOffset now)
     {
@@ -230,12 +231,14 @@ internal sealed partial class MainWindow
             _ => ("Record the result", $"The cycle ended without a result · {name}", Theme.Faint),
         };
 
-        // Right: Won / Not won buttons while a result is wanted, otherwise the result and •••.
+        // Right: Travel, or who has to log in for it, then Won / Not won while a result is wanted, otherwise the result and •••.
+        var trip = Trip.For(entry);
         var wantsResult = item.Kind is ActionKind.CheckResult or ActionKind.RecordResult;
         var (pill, pillColour) = StatusPill(entry, LotteryPhase.Results);
-        var actionsWidth = wantsResult
+        var resultWidth = wantsResult
             ? ImGui.CalcTextSize("Won").X + ImGui.CalcTextSize("Not won").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
             : Widgets.PillWidth(pill) + ImGui.GetFrameHeight() + style.ItemSpacing.X;
+        var others = trip is null ? resultWidth : resultWidth + style.ItemSpacing.X;
 
         var start = ImGui.GetCursorPosY();
         var twoLines = (ImGui.GetTextLineHeight() * 2) + style.ItemSpacing.Y;
@@ -249,12 +252,17 @@ internal sealed partial class MainWindow
         // and the address and the detail would sit below where they belong.
         ImGui.SetCursorPos(new Vector2(textX, start));
         var room = ImGui.GetContentRegionAvail().X;
-        var beside = room - actionsWidth - style.ItemSpacing.X;
+        var oneLine = ImGui.CalcTextSize(title + " · " + address).X;
         var detailWidth = ImGui.CalcTextSize(detail).X;
-        var addressBeside = Math.Max(ImGui.CalcTextSize(title + " · " + address).X, detailWidth) <= beside;
-        var actionsBeside = addressBeside
-            || Math.Max(Math.Max(ImGui.CalcTextSize(title).X, ImGui.CalcTextSize(address).X), detailWidth) <= beside;
+        var addressBeside = true;
+        var (beside, brief) = PlaceActions(trip, Math.Max(oneLine, detailWidth), others, room);
+        if (!beside)
+        {
+            (beside, brief) = PlaceActions(trip, Math.Max(Math.Max(ImGui.CalcTextSize(title).X, ImGui.CalcTextSize(address).X), detailWidth), others, room);
+            addressBeside = !beside && oneLine <= room;
+        }
 
+        var actionsWidth = others + (trip is null ? 0 : TripWidth(trip, brief));
         using (ImRaii.Group())
         {
             ImGui.TextColored(Theme.Text, title);
@@ -274,24 +282,21 @@ internal sealed partial class MainWindow
         }
 
         var textHeight = ImGui.GetItemRectSize().Y;
-        var mid = start + ((textHeight - ImGui.GetFrameHeight()) / 2);
-        void PlaceActions()
+        var mid = beside ? start + ((textHeight - ImGui.GetFrameHeight()) / 2) : start + textHeight + style.ItemSpacing.Y;
+        ImGui.SetCursorPos(new Vector2(beside ? textX + room - actionsWidth : textX, mid));
+        if (trip is not null)
         {
-            if (actionsBeside)
+            if (DrawTrip(trip, $"##todo-travel-{entry.Id}", brief, TravelLook.Filled, PlotTip) is { } why)
             {
-                Widgets.SameLineRight(actionsWidth);
+                Widgets.Tooltip(why);
             }
-            else
-            {
-                mid = start + textHeight + style.ItemSpacing.Y;
-                ImGui.SetCursorPosX(textX);
-            }
+
+            ImGui.SameLine();
+            ImGui.SetCursorPosY(mid);
         }
 
         if (wantsResult)
         {
-            PlaceActions();
-            ImGui.SetCursorPosY(mid);
             if (ImGui.Button($"Won##todo-{entry.Id}"))
             {
                 plugin.Store.Entries.SetOutcome(entry.Id, EntryOutcome.Won);
@@ -308,8 +313,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            PlaceActions();
-            ImGui.SetCursorPosY(mid + ((ImGui.GetFrameHeight() - ImGui.GetTextLineHeight()) / 2));
+            ImGui.SetCursorPosY(mid + ((ImGui.GetFrameHeight() - Widgets.PillHeight) / 2));
             Widgets.Pill(pill, pillColour);
             ImGui.SameLine();
             ImGui.SetCursorPosY(mid);

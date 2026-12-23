@@ -4,6 +4,7 @@ using Dalamud.Game.ClientState.Conditions;
 using System.Runtime.CompilerServices;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Control;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using FFXIVClientStructs.FFXIV.Client.UI;
 using FFXIVClientStructs.FFXIV.Client.UI.Info;
 using FFXIVClientStructs.FFXIV.Component.GUI;
@@ -528,6 +529,17 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
         block->ReceiveEvent(evt->State.EventType, (int)evt->Param, evt, data);
         return true;
     }
+
+    /// <summary>Gets how many milliseconds the player's cast still takes, or null when nothing is being cast.</summary>
+    public long? CastLeft => Plugin.ObjectTable.LocalPlayer is { IsCasting: true } me ? (long)Math.Max(0, (me.TotalCastTime - me.CurrentCastTime) * 1000) : null;
+
+    /// <summary>Calls off the player's cast, as moving does. A teleport that's called off costs nothing.</summary>
+    public void CancelCast() => UIState.Instance()->Hotbar.CancelCast();
+
+    /// <summary>Gets a value indicating whether a loading screen or a visit to another world has started.</summary>
+    public bool Leaving =>
+        Plugin.Condition[ConditionFlag.BetweenAreas] || Plugin.Condition[ConditionFlag.BetweenAreas51]
+        || Plugin.Condition[ConditionFlag.ReadyingVisitOtherWorld] || Plugin.Condition[ConditionFlag.WaitingToVisitOtherWorld];
 
     /// <summary>Gets a value indicating whether the player is on a mount.</summary>
     public bool Mounted => Plugin.Condition[ConditionFlag.Mounted];

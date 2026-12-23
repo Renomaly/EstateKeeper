@@ -6,10 +6,11 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Owned estates: demolition timers and upkeep chores.</summary>
+/// <summary>Owned estates: Travel, demolition timers and upkeep chores.</summary>
 internal sealed partial class MainWindow
 {
     private static readonly (string Title, TimeSpan Every)[] ChorePresets =
@@ -173,17 +174,36 @@ internal sealed partial class MainWindow
         var lines = 3.4f + NotesLines + (estate.Chores.Count * 1.25f) + (addingChoreTo == estate.Id ? 1.4f : 1.2f) + (estate.CanBeDemolished ? 1.1f : 0f) + CaveatLines(caveat);
         var height = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * lines);
 
-        Widgets.Card($"##estate-{estate.Id}", height, () =>
+        // As high as its content: in a narrow window the address and the caveat wrap.
+        AutoCard($"##estate-{estate.Id}", Theme.Surface, () =>
         {
             var color = DemolitionColor(status);
             Widgets.IconTile(estate.Kind is EstateKind.Apartment or EstateKind.PrivateChamber ? FontAwesomeIcon.Building : FontAwesomeIcon.Home, color);
             ImGui.SameLine();
+
+            // Travel and remove on the right. Travel is its icon alone, on every card, when the word would push one of the
+            // addresses onto a second line.
+            var trip = Trip.For(estate);
+            var spacing = ImGui.GetStyle().ItemSpacing.X;
+            var remove = ImGui.GetFrameHeight();
+            var room = ImGui.GetContentRegionAvail().X - remove - spacing;
+            var widest = plugin.Store.Estates.All.Max(e => ImGui.CalcTextSize(e.Label).X);
+            var look = widest <= room - TravelWidth(TravelLook.Filled) - spacing ? TravelLook.Filled : TravelLook.FilledIcon;
+            var travel = trip is null ? 0 : TravelWidth(look) + spacing;
             ImGui.BeginGroup();
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + room - travel);
             ImGui.TextColored(Theme.Text, estate.Label);
             ImGui.TextColored(Theme.Muted, $"{Estate.KindName(estate.Kind)} · {estate.World} · {(estate.Kind == EstateKind.FreeCompanyHouse ? MembersText(estate) : owner)}");
+            ImGui.PopTextWrapPos();
             ImGui.EndGroup();
 
-            Widgets.SameLineRight(ImGui.GetFrameHeight());
+            Widgets.SameLineRight(travel + remove);
+            if (trip is not null)
+            {
+                DrawTravel(trip.Place, $"##home-travel-{estate.Id}", look);
+                ImGui.SameLine();
+            }
+
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
             if (Widgets.IconButton($"##remove-estate-{estate.Id}", FontAwesomeIcon.TrashAlt))
             {
@@ -198,7 +218,7 @@ internal sealed partial class MainWindow
 
             if (estate.CanBeDemolished)
             {
-                ImGui.TextColored(color, DemolitionText.Summary(status, now, TimeZoneInfo.Local, owner));
+                Widgets.WrappedText(color, DemolitionText.Summary(status, now, TimeZoneInfo.Local, owner));
                 Widgets.ProgressLine((float)Math.Clamp(status.Days / Estate.DemolitionAfter.TotalDays, 0, 1), color);
             }
             else
@@ -216,7 +236,7 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(2f);
             DrawChores(estate, now);
             DrawHomeNotes(estate, now);
-        });
+        }, estimate: height);
 
         return removed;
     }
@@ -271,15 +291,31 @@ internal sealed partial class MainWindow
         {
             var due = chore.IsDue(now);
             ImGui.AlignTextToFramePadding();
-            Widgets.Dot(due ? Theme.Results : Theme.Entry);
+            Widgets.Dot(due ? Theme.Results : Theme.Entry, besideButton: true);
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Text, chore.Title);
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, due
-                ? chore.LastDoneAt is null ? "not done yet" : $"due since {AlertMessages.Ago(now - chore.DueAt(now))}"
-                : $"due in {AlertMessages.Duration(chore.DueAt(now) - now)}");
 
-            Widgets.SameLineRight(ImGui.CalcTextSize("Done").X + (ImGui.GetStyle().FramePadding.X * 2) + (ImGui.GetFrameHeight() * 2) + (ImGui.GetStyle().ItemSpacing.X * 2));
+            // In a narrow window the due time is shortened first, then the title, so the buttons stay in view.
+            var (when, whenShort) = !due ? ($"due in {AlertMessages.Duration(chore.DueAt(now) - now)}", $"in {AlertMessages.Duration(chore.DueAt(now) - now)}")
+                : chore.LastDoneAt is null ? ("not done yet", "not done yet")
+                : ($"due since {AlertMessages.Ago(now - chore.DueAt(now))}", "due now");
+            var buttons = ImGui.CalcTextSize("Done").X + (ImGui.GetStyle().FramePadding.X * 2) + (ImGui.GetFrameHeight() * 2) + (ImGui.GetStyle().ItemSpacing.X * 2);
+            var room = ImGui.GetContentRegionAvail().X - buttons - (ImGui.GetStyle().ItemSpacing.X * 2);
+            if (ImGui.CalcTextSize(chore.Title).X + ImGui.CalcTextSize(when).X > room)
+            {
+                when = whenShort;
+            }
+
+            var title = FitText(chore.Title, room - ImGui.CalcTextSize(when).X);
+            ImGui.TextColored(Theme.Text, title);
+            if (title != chore.Title && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(chore.Title);
+            }
+
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Faint, when);
+
+            Widgets.SameLineRight(buttons);
             if (ImGui.SmallButton($"Done##{chore.Id}"))
             {
                 chore.LastDoneAt = now;
@@ -325,7 +361,13 @@ internal sealed partial class MainWindow
 
             foreach (var (title, every) in ChorePresets.Where(p => estate.Chores.All(c => c.Title != p.Title)))
             {
+                // On to a new line when it doesn't fit on this one, instead of being cut off.
                 ImGui.SameLine();
+                if (ImGui.CalcTextSize(title).X + (ImGui.GetStyle().FramePadding.X * 2) > ImGui.GetContentRegionAvail().X)
+                {
+                    ImGui.NewLine();
+                }
+
                 ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
                 if (ImGui.SmallButton($"{title}##{estate.Id}"))
                 {
