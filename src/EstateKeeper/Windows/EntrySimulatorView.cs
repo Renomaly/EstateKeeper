@@ -3,7 +3,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Planning;
@@ -72,25 +71,17 @@ internal sealed class EntrySimulatorView
     {
         if (plot is { } p)
         {
-            using (plugin.Fonts.Title.Push())
-            {
-                ImGui.TextColored(Theme.Text, "Simulate lottery entries");
-            }
-
-            ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(p.District).Replace("The ", string.Empty, StringComparison.Ordinal)} · Ward {p.Ward} · Plot {p.Plot} · {p.World}");
+            Widgets.Heading("Simulate lottery entries");
+            ImGui.TextColored(Theme.Muted, $"{HousingInfo.Address(p.District, p.Ward, p.Plot)}, {p.World}");
         }
         else
         {
-            using (plugin.Fonts.Title.Push())
-            {
-                ImGui.TextColored(Theme.Text, "Simulate lottery entries");
-            }
-
-            ImGui.TextColored(Theme.Muted, "Any lottery: set other players' entries below, or open a plot's Simulate entries to start from its numbers.");
+            Widgets.Heading("Simulate lottery entries");
+            Widgets.WrappedText(Theme.Muted, "Any lottery: set other players' entries below, or open a plot's Simulate entries to start from its numbers.");
         }
 
         ImGuiHelpers.ScaledDummy(4f);
-        ImGui.Separator();
+        Widgets.Divider();
         ImGuiHelpers.ScaledDummy(4f);
 
         // One entry per character per plot: the steppers never go past the characters that could enter.
@@ -98,12 +89,12 @@ internal sealed class EntrySimulatorView
         Stepper("Additional planned entries", "Entries you're considering", "plan", ref planned, 0, Math.Max(0, eligible - submitted));
         if (!charactersKnown)
         {
-            ImGui.TextColored(Theme.Faint, $"No characters on this world are known yet, so up to {UnknownCharacterCap} entries are allowed here.");
+            Widgets.WrappedText(Theme.Faint, $"No characters on this world are known yet, so up to {UnknownCharacterCap} entries are allowed here.");
         }
         else if (submitted + planned >= eligible)
         {
             // Say why + stops: one entry per character per plot.
-            ImGui.TextColored(Theme.Faint, $"You have {eligible} {(eligible == 1 ? "character" : "characters")} on this world, so {eligible} {(eligible == 1 ? "entry" : "entries")} at most.");
+            Widgets.WrappedText(Theme.Faint, $"You have {eligible} {(eligible == 1 ? "character" : "characters")} on this world, so {eligible} {(eligible == 1 ? "entry" : "entries")} at most.");
         }
 
         if (plot is null)
@@ -116,7 +107,7 @@ internal sealed class EntrySimulatorView
         }
 
         ImGuiHelpers.ScaledDummy(4f);
-        ImGui.Separator();
+        Widgets.Divider();
         ImGuiHelpers.ScaledDummy(4f);
 
         var total = submitted + planned;
@@ -137,7 +128,7 @@ internal sealed class EntrySimulatorView
             "Estimated final chance",
             total == 0 ? "—" : othersLow == othersHigh ? OddsFormat.Percent(low) : OddsFormat.PercentRange(low, high),
             total == 0 ? null : (low + high) / 2,
-            Theme.Accent,
+            Theme.Prediction,
             half);
 
         // Budget: each planned entry is a deposit of the plot's price.
@@ -152,13 +143,9 @@ internal sealed class EntrySimulatorView
                 false => (FontAwesomeIcon.ExclamationTriangle, Theme.Bad, "Over your available budget"),
                 _ => (FontAwesomeIcon.InfoCircle, Theme.Faint, "Log in with your characters so EstateKeeper can check your gil"),
             };
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(colour, icon.ToIconString());
-            }
-
+            Widgets.Icon(icon, colour);
             ImGui.SameLine();
-            ImGui.TextColored(colour, text);
+            Widgets.WrappedText(colour, text);
         }
 
         // Stacking against spreading: the same entries one each over several plots.
@@ -190,14 +177,14 @@ internal sealed class EntrySimulatorView
         if (plot is { } strategyPlot && total >= 1)
         {
             ImGuiHelpers.ScaledDummy(2f);
-            if (Widgets.LinkText("Plan all your entries in the strategy planner ›"))
+            if (Widgets.LinkText("Plan all your entries in the strategy planner"))
             {
                 strategyNote = plugin.OpenStrategyFor(strategyPlot, total) ? null : "Set a house goal in the Planner first: the strategy planner works from a goal.";
             }
 
             if (strategyNote is not null)
             {
-                ImGui.TextColored(Theme.Muted, strategyNote);
+                Widgets.WrappedText(Theme.Muted, strategyNote);
             }
         }
 
@@ -221,12 +208,12 @@ internal sealed class EntrySimulatorView
 
             if (saved is not null)
             {
-                ImGui.TextColored(Theme.Entry, saved);
+                Widgets.WrappedText(Theme.Entry, saved);
             }
         }
 
         ImGuiHelpers.ScaledDummy(6f);
-        ImGui.Separator();
+        Widgets.Divider();
         ImGuiHelpers.ScaledDummy(2f);
         ImGui.PushTextWrapPos(0);
         ImGui.TextColored(Theme.Faint, "A what-if, not a prediction, and nothing here changes your recorded entries. Each entry needs a different eligible character (one entry per character per plot) and a deposit of the plot's price, refunded if it doesn't win. "
@@ -247,53 +234,21 @@ internal sealed class EntrySimulatorView
         planned = Math.Min(planned, Math.Max(0, eligible - submitted));
     }
 
-    /// <summary>A labelled − value + stepper.</summary>
+    /// <summary>A number with what it counts at its left.</summary>
     private static void Stepper(string label, string detail, string id, ref int value, int min, int max)
     {
-        var scale = ImGuiHelpers.GlobalScale;
-        var button = ImGui.GetFrameHeight();
-        var valueWidth = 28 * scale;
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var controls = (button * 2) + valueWidth + (spacing * 2);
-
         ImGui.BeginGroup();
         ImGui.TextColored(Theme.Text, label);
         ImGui.TextColored(Theme.Faint, detail);
         ImGui.EndGroup();
-        var groupHeight = ImGui.GetItemRectSize().Y;
-
+        var tall = ImGui.GetItemRectSize().Y;
         var end = ImGui.GetCursorPos();
-        ImGui.SameLine();
-
-        // −, the number and + share one line, centred on the label's two lines: each is placed at the same y,
-        // since SameLine would put later items back at the top of the row.
-        var y = ImGui.GetCursorPosY() + ((groupHeight - button) / 2);
-        var x = ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - controls);
-        ImGui.SetCursorPos(new Vector2(x, y));
-        using (ImRaii.Disabled(value <= min))
-        {
-            if (Widgets.IconButton($"##{id}-down", FontAwesomeIcon.Minus))
-            {
-                value--;
-            }
-        }
-
-        var text = value.ToString(CultureInfo.InvariantCulture);
-        var textSize = ImGui.CalcTextSize(text);
-        ImGui.SetCursorPos(new Vector2(x + button + spacing + ((valueWidth - textSize.X) / 2), y + ((button - textSize.Y) / 2)));
-        ImGui.TextColored(Theme.Text, text);
-
-        ImGui.SetCursorPos(new Vector2(x + button + spacing + valueWidth + spacing, y));
-        using (ImRaii.Disabled(value >= max))
-        {
-            if (Widgets.IconButton($"##{id}-up", FontAwesomeIcon.Plus))
-            {
-                value++;
-            }
-        }
-
+        max = Math.Max(min, max);
+        value = Math.Clamp(value, min, max);
+        Widgets.SameLineRight(Widgets.StepperWidth(value));
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((tall - ImGui.GetFrameHeight()) / 2));
+        Widgets.Stepper($"sim-{id}", ref value, min, max, inForm: true);
         ImGui.SetCursorPos(end);
-        value = Math.Clamp(value, min, Math.Max(min, max));
         ImGuiHelpers.ScaledDummy(2f);
     }
 
@@ -304,7 +259,7 @@ internal sealed class EntrySimulatorView
         Widgets.SameLineRight(ImGui.CalcTextSize(text).X);
         ImGui.TextColored(Theme.Text, text);
         ImGui.SetNextItemWidth(-1);
-        ImGui.SliderInt(id, ref value, min, max, string.Empty);
+        Widgets.Slider(id, ref value, min, max);
         value = Math.Clamp(value, min, MaxEntries);
     }
 

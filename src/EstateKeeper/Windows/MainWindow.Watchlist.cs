@@ -1,4 +1,3 @@
-using Dalamud.Interface.Components;
 using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
@@ -6,10 +5,8 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
-using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
-using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
 using EstateKeeper.Core.Travel;
@@ -38,25 +35,46 @@ internal sealed partial class MainWindow
         var plots = plugin.Store.Watchlist.All;
         var scale = ImGuiHelpers.GlobalScale;
 
-        // The page's tab already says "Watchlist (N)", so the header only holds sort and Add, with a short note.
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Faint, plots.Count == 1 ? "1 plot you're keeping an eye on" : $"{plots.Count} plots you're keeping an eye on");
+        // The page's tab already says "Watchlist (N)", so the header only holds sort and Add, with a short note. In a small
+        // window the note goes first, then the sort and Add move to a line of their own.
+        const string AddLabel = "Add a plot";
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var about = plots.Count == 1 ? "1 plot you're keeping an eye on" : $"{plots.Count} plots you're keeping an eye on";
+        var chips = plots.Count == 0 ? 0 : WatchVisitedNames.Sum(n => Widgets.ChipWidth(n, tick: false) + (6 * scale));
+        var room = ImGui.GetContentRegionAvail().X;
+        var sortWidth = WatchlistSortNames.Max(n => ImGui.CalcTextSize("Sort: " + n).X) + Widgets.ComboRoom();
+        var controls = sortWidth + spacing + Widgets.IconTextButtonWidth(FontAwesomeIcon.Plus, AddLabel);
+        var aboutWidth = ImGui.CalcTextSize(about).X + (12 * scale);
+        var says = plots.Count == 0 || aboutWidth + chips <= room;
+        if (says)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Muted, about);
+        }
+
         if (plots.Count > 0)
         {
+            var middle = says ? (ImGui.GetFrameHeight() - Widgets.ChipHeight) / 2 : 0;
             for (var i = 0; i < WatchVisitedNames.Length; i++)
             {
-                ImGui.SameLine(0, (i == 0 ? 10 : 4) * scale);
-                if (Chip($"{WatchVisitedNames[i]}##watch-visited-{i}", watchVisitedFilter == i))
+                if (i > 0 || says)
+                {
+                    ImGui.SameLine(0, (i == 0 ? 12 : 6) * scale);
+                }
+
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + middle);
+                if (Widgets.Chip($"{WatchVisitedNames[i]}##watch-visited-{i}", watchVisitedFilter == i, tick: false))
                 {
                     watchVisitedFilter = i;
                 }
             }
         }
 
-        var sortWidth = 150 * scale;
-        var addLabel = "Add a plot";
-        var addWidth = Dalamud.Interface.Components.ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Plus, addLabel);
-        Widgets.SameLineRight(sortWidth + addWidth + ImGui.GetStyle().ItemSpacing.X);
+        if ((says ? aboutWidth : 0) + chips + spacing + controls <= room)
+        {
+            Widgets.SameLineRight(controls);
+        }
+
         var sort = (int)config.WatchlistSort;
         ImGui.SetNextItemWidth(sortWidth);
         if (Choice("##watch-sort", ref sort, WatchlistSortNames.Select(n => "Sort: " + n).ToArray()))
@@ -71,13 +89,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine();
-        bool addClicked;
-        using (ImRaii.PushColor(ImGuiCol.Button, Theme.Accent).Push(ImGuiCol.ButtonHovered, Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent))
-        {
-            addClicked = Dalamud.Interface.Components.ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Plus, addLabel);
-        }
-
-        if (addClicked)
+        if (Widgets.PrimaryButton(AddLabel, icon: FontAwesomeIcon.Plus))
         {
             ImGui.OpenPopup("##watch-add");
         }
@@ -120,19 +132,23 @@ internal sealed partial class MainWindow
             var layout = WatchColumns.For(ImGui.GetContentRegionAvail().X, scale);
             var start = ImGui.GetCursorScreenPos();
             ImGui.SetCursorScreenPos(new Vector2(start.X + layout.TextX, start.Y));
-            ImGui.TextColored(Theme.Faint, "Plot");
+            ImGui.TextColored(Theme.Muted, "Plot");
             ImGui.SetCursorScreenPos(new Vector2(start.X + layout.EntriesX, start.Y));
-            ImGui.TextColored(Theme.Faint, "Entries");
+            ImGui.TextColored(Theme.Muted, "Entries");
             if (layout.ShowClose)
             {
                 ImGui.SetCursorScreenPos(new Vector2(start.X + layout.CloseX, start.Y));
-                ImGui.TextColored(Theme.Faint, "At close");
+                ImGui.TextColored(Theme.Muted, "At close");
             }
 
             ImGui.SetCursorScreenPos(new Vector2(start.X + layout.ChanceRight - ImGui.CalcTextSize("Chance").X, start.Y));
-            ImGui.TextColored(Theme.Faint, "Chance");
-            ImGui.SetCursorScreenPos(new Vector2(start.X + layout.RatingX + ((layout.RatingWidth - ImGui.CalcTextSize("Your rating").X) / 2), start.Y));
-            ImGui.TextColored(Theme.Faint, "Your rating");
+            ImGui.TextColored(Theme.Muted, "Chance");
+            if (!layout.Stacked)
+            {
+                ImGui.SetCursorScreenPos(new Vector2(start.X + layout.RatingX + ((layout.RatingWidth - ImGui.CalcTextSize("Your rating").X) / 2), start.Y));
+                ImGui.TextColored(Theme.Muted, "Your rating");
+            }
+
             ImGuiHelpers.ScaledDummy(2f);
             DetailRule();
 
@@ -159,13 +175,19 @@ internal sealed partial class MainWindow
             }
 
             DetailRule();
-            ImGui.TextColored(Theme.Faint, "Chances assume one entry until you enter" + (anyRough ? " ·" : " · click a row for details"));
+            const string Assume = "Chances assume one entry until you enter";
+            const string Rough = "rough estimate, click a row for details";
+            ImGui.TextColored(Theme.Muted, anyRough ? Assume : Assume + ", click a row for details");
             if (anyRough)
             {
-                ImGui.SameLine(0, 4 * scale);
-                Widgets.Tilde(Theme.Faint);
+                if (ImGui.CalcTextSize(Assume + Rough).X + (40 * scale) <= ImGui.GetContentRegionAvail().X)
+                {
+                    ImGui.SameLine(0, 14 * scale);
+                }
+
+                Widgets.Tilde(Theme.Muted);
                 ImGui.SameLine(0, 2 * scale);
-                ImGui.TextColored(Theme.Faint, "rough estimate · click a row for details");
+                ImGui.TextColored(Theme.Muted, Rough);
             }
         }, estimate: Widgets.CardHeightFor(line * (4 + sorted.Sum(p => 2.4f + (p.Note.Length > 0 ? 1.1f : 0)))));
 
@@ -177,15 +199,18 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Where each Watchlist column sits, from the row's left edge.</summary>
-    private sealed record WatchColumns(float TextX, float EntriesX, float CloseX, float ChanceRight, float RatingX, float RatingWidth, float MenuX, bool ShowClose, float TravelX = 0, float StarX = 0)
+    /// <summary>
+    /// Where each Watchlist column sits, from the row's left edge. In a small window the rating, Travel, the star and •••
+    /// go under the plot instead of beside it.
+    /// </summary>
+    private sealed record WatchColumns(float TextX, float EntriesX, float CloseX, float ChanceRight, float RatingX, float RatingWidth, float MenuX, bool ShowClose, float TravelX, float StarX, bool Stacked = false, bool ShowLikely = true)
     {
         // Narrow windows (Renomaly, 2026-12-12): columns first shrink to fixed widths, then "At close" drops out, so the
         // plot column keeps room; anything still too long is clipped at the Entries column.
         public static WatchColumns For(float width, float scale)
         {
             var menu = ImGui.GetFrameHeight();
-            var rating = 110 * scale;
+            var rating = new[] { PlotWant.Favourite, PlotWant.Normal, PlotWant.Backup }.Max(w => ImGui.CalcTextSize(WatchedPlot.NameOf(w)).X) + Widgets.ComboRoom();
             var gap = 12 * scale;
             var menuX = width - menu;
             // Travel and the star sit on the row before ••• (Renomaly approved estatekeeper/watchlist-actions-concept.png, 2026-12-17).
@@ -195,7 +220,7 @@ internal sealed partial class MainWindow
             var ratingX = travelX - gap - rating;
             var chanceRight = ratingX - gap;
             var textX = (6 * scale) + (ImGui.GetTextLineHeight() * 1.15f) + (10 * scale);
-            var plotNeeds = 250 * scale;
+            var plotNeeds = 225 * scale;
 
             var closeX = chanceRight - (width * 0.13f) - (width * 0.11f);
             var entriesX = closeX - (width * 0.15f);
@@ -213,7 +238,14 @@ internal sealed partial class MainWindow
             }
 
             entriesX = chanceLeft - (90 * scale);
-            return new WatchColumns(textX, entriesX, chanceLeft, chanceRight, ratingX, rating, menuX, false, travelX, starX);
+            if (entriesX - textX >= plotNeeds)
+            {
+                return new WatchColumns(textX, entriesX, chanceLeft, chanceRight, ratingX, rating, menuX, false, travelX, starX);
+            }
+
+            var likely = width >= 440 * scale;
+            chanceLeft = width - ((likely ? 112 : 62) * scale);
+            return new WatchColumns(textX, chanceLeft - ((likely ? 84 : 64) * scale), chanceLeft, width, textX, rating, menuX, false, textX + rating + spacing, starX, Stacked: true, likely);
         }
     }
 
@@ -247,7 +279,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// One watched plot as a row: icon, Ward · Plot (click to copy) and its tag over district · size · price; entries over
+    /// One watched plot as a row: icon, address (click to copy) and its tag over size and price; entries over
     /// the scan age; expected at close; chance over its likely range; your rating; •••. Clicking the row opens details.
     /// Returns whether to stop watching, and whether its chance is a rough estimate.
     /// </summary>
@@ -267,7 +299,8 @@ internal sealed partial class MainWindow
         var editingNote = watchNoteEditing == plot.Id;
         // The checklist sits on the second line as a score with dots (Renomaly's choice, 2026-12-12), so it adds no height.
         var noteHeight = editingNote ? ImGui.GetFrameHeight() + (4 * scale) : plot.Note.Length > 0 ? line + (4 * scale) : 0;
-        var height = twoLines + noteHeight;
+        var words = twoLines + noteHeight;
+        var height = words + (cols.Stacked ? ImGui.GetFrameHeight() + (8 * scale) : 0);
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
         var draw = ImGui.GetWindowDrawList();
@@ -275,12 +308,7 @@ internal sealed partial class MainWindow
         var hovered = ImGui.IsMouseHoveringRect(start, start + new Vector2(width, height)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
         if (hovered || shown)
         {
-            draw.AddRectFilled(start, start + new Vector2(width, height), ImGui.GetColorU32(Theme.Surface2), 8 * scale);
-        }
-
-        if (shown)
-        {
-            draw.AddRectFilled(start, new Vector2(start.X + (3 * scale), start.Y + height), ImGui.GetColorU32(Theme.Accent), 2 * scale);
+            draw.AddRectFilled(start, start + new Vector2(width, height), ImGui.GetColorU32(shown ? Theme.Surface3 : Theme.Surface2), 10 * scale);
         }
 
         var y1 = start.Y + (7 * scale);
@@ -292,16 +320,15 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(new Vector2(start.X + (6 * scale), midY));
         Widgets.DistrictIcon(plot.District);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TextX, y1));
-        ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
+        PlotTag? shownTag = opportunity is null ? null : TagOf(opportunity);
+        var marks = (shownTag is { } t ? (8 * scale) + Widgets.IconWidth(TagIcon(t.Kind)) : 0) + (plot.VisitedAt is null ? 0 : (6 * scale) + Widgets.IconWidth(FontAwesomeIcon.ShoePrints));
+        Widgets.Name(AddressIn(cols.EntriesX - cols.TextX - (8 * scale) - marks, plot.District, plot.Ward, plot.Plot));
         var addressHovered = ImGui.IsItemHovered();
         CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
-        if (opportunity is not null && TagOf(opportunity) is { } tag)
+        if (shownTag is { } tag)
         {
             ImGui.SameLine(0, 8 * scale);
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(TagColour(tag), TagIcon(tag.Kind).ToIconString());
-            }
+            Widgets.Icon(TagIcon(tag.Kind), TagColour(tag));
 
             // Icon only; the Key above the table names it (Renomaly approved estatekeeper/watchlist-key-concept.png, 2026-12-17).
             if (ImGui.IsItemHovered())
@@ -313,10 +340,7 @@ internal sealed partial class MainWindow
         if (plot.VisitedAt is { } visitedAt)
         {
             ImGui.SameLine(0, 6 * scale);
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(Theme.Good, FontAwesomeIcon.ShoePrints.ToIconString());
-            }
+            Widgets.Icon(FontAwesomeIcon.ShoePrints, Theme.Good);
 
             if (ImGui.IsItemHovered())
             {
@@ -324,23 +348,14 @@ internal sealed partial class MainWindow
             }
         }
 
-        var district = HousingInfo.Name(plot.District);
-        if (district.StartsWith("The ", StringComparison.Ordinal))
+        var pen = new Lettering(draw, start);
+        var end = DrawPlotAbout(pen, cols.TextX / scale, (y2 - start.Y) / scale, line / scale, (cols.EntriesX / scale) - 8, plot.Size, live?.Price ?? plot.LastPrice, live);
+        if (plugin.Configuration.WatchedWorlds.Count > 1)
         {
-            district = district[4..];
+            end = pen.Write(plugin.Fonts.Note, end, (y2 - start.Y) / scale, line / scale, Theme.Muted, pen.Fit(plugin.Fonts.Note, $", {plot.World}", (cols.EntriesX / scale) - 8 - end));
         }
 
-        var price = live?.Price ?? plot.LastPrice;
-        var sub = $"{district} · {plot.Size}" + (price > 0 ? $" · {Gil.Short(price)}" : string.Empty) + (plugin.Configuration.WatchedWorlds.Count > 1 ? $" · {plot.World}" : string.Empty);
-        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TextX, y2));
-        ImGui.TextColored(Theme.Muted, sub);
-        var subEnd = ImGui.GetItemRectMax().X;
-        if (live is not null)
-        {
-            Widgets.DrawBuyerIcons(new Vector2(subEnd + (7 * ImGuiHelpers.GlobalScale), y2), live.AllowsPersonal, live.AllowsFreeCompany, Theme.Muted);
-            subEnd += (7 * scale) + (line * 2.2f);
-        }
-
+        var subEnd = pen.At(end, 0).X;
         ImGui.PopClipRect();
 
         // The first photo, small, with how many there are, at the right of the plot column.
@@ -376,7 +391,7 @@ internal sealed partial class MainWindow
         }
 
         // The checklist score beside the sub line, then the note (click to edit). With no note, "+ Add a note" shows on hover.
-        var notesRight = start.X + cols.RatingX - (12 * scale);
+        var notesRight = start.X + (cols.Stacked ? width : cols.RatingX - (12 * scale));
         var y3 = start.Y + twoLines - (2 * scale);
         if (hasMarks)
         {
@@ -394,7 +409,7 @@ internal sealed partial class MainWindow
         }
 
         // The number columns and the controls sit centred in the row, however tall the pills and note make it (Renomaly, 2026-12-12).
-        var cy1 = start.Y + ((height - (line * 2)) / 2);
+        var cy1 = start.Y + (((cols.Stacked ? twoLines : height) - (line * 2)) / 2);
         var cy2 = cy1 + line;
         var rough = false;
         if (live is null)
@@ -417,8 +432,11 @@ internal sealed partial class MainWindow
             if (outlook?.Count.Reported is { } n)
             {
                 ImGui.TextColored(Theme.Text, n.ToString(CultureInfo.InvariantCulture));
-                ImGui.SameLine(0, 4 * scale);
-                ImGui.TextColored(Theme.Muted, n == 1 ? "entry" : "entries");
+                if (!cols.Stacked || cols.ShowLikely)
+                {
+                    ImGui.SameLine(0, 4 * scale);
+                    ImGui.TextColored(Theme.Muted, n == 1 ? "entry" : "entries");
+                }
             }
             else if (outlook is null)
             {
@@ -437,11 +455,11 @@ internal sealed partial class MainWindow
             ImGui.SetCursorScreenPos(new Vector2(start.X + cols.EntriesX, cy2));
             if (outlook?.Count.Reported is not null && outlook.CountAge is { } age)
             {
-                ClockAge(ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted);
+                Widgets.Note(ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted);
             }
             else if (outlook is null && liveStatus.ObservedAt is { } seen)
             {
-                ClockAge(LastSeenAge(live) ?? "last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
+                Widgets.Note(LastSeenAge(live) ?? "last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
             }
             else
             {
@@ -462,38 +480,40 @@ internal sealed partial class MainWindow
             var open = outlook is { Count.EntriesOpen: true };
             var chance = outlook is null ? null : (open ? outlook.ProjectedChance : null) ?? outlook.CurrentChance;
             rough = open && chance is not null && outlook!.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
-            var text = chance is { } c ? OddsFormat.Percent(c) : "—";
-            var textWidth = ImGui.CalcTextSize(text).X + (rough ? Widgets.TildeWidth() : 0);
+            var text = chance is { } c ? OddsFormat.Percent(c) : "–";
+            var likely = open && outlook!.ProjectedChanceLow is { } l && outlook.ProjectedChanceHigh is { } h ? $"Likely {OddsFormat.Percent(l).TrimEnd('%')} to {OddsFormat.Percent(h)}" : null;
+            var textWidth = Widgets.NameWidth(text) + (rough ? Widgets.TildeWidth() : 0);
             ImGui.SetCursorScreenPos(new Vector2(start.X + cols.ChanceRight - textWidth, cy1));
             if (rough)
             {
-                Widgets.Tilde(Theme.Faint);
+                Widgets.Tilde(Theme.Muted);
                 ImGui.SameLine(0, 0);
             }
 
-            ImGui.TextColored(chance is null ? Theme.Faint : Theme.Prediction, text);
-            if (open && outlook!.ProjectedChanceLow is { } l && outlook.ProjectedChanceHigh is { } h)
+            Widgets.Name(text);
+            if (likely is not null && !cols.ShowLikely && ImGui.IsItemHovered())
             {
-                var likely = $"Likely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}";
+                Widgets.Tooltip(likely);
+            }
+            else if (likely is not null && cols.ShowLikely)
+            {
+                using var note = plugin.Fonts.Note.Push();
                 ImGui.SetCursorScreenPos(new Vector2(start.X + cols.ChanceRight - ImGui.CalcTextSize(likely).X, cy2));
-                ImGui.TextColored(Theme.Faint, likely);
+                ImGui.TextColored(Theme.Muted, likely);
             }
         }
 
         // Your rating and the ••• menu.
         var controlsBlock = ImGui.GetFrameHeight();
-        var controlsY = start.Y + ((height - controlsBlock) / 2);
-        // The rating, Travel, star and ••• as in the mock-up: filled, with small rounded corners.
-        using var controlStyle = ImRaii.PushStyle(ImGuiStyleVar.FrameRounding, 4 * scale);
+        var controlsY = start.Y + (cols.Stacked ? words : (height - controlsBlock) / 2);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.RatingX, controlsY));
         DrawWantCombo(plot, cols.RatingWidth);
         var controlsHovered = ImGui.IsItemHovered();
-        var buttonY = start.Y + ((height - ImGui.GetFrameHeight()) / 2);
-        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TravelX, buttonY));
+        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TravelX, controlsY));
         DrawTravel(new TravelPlace(plot.World, plot.District, plot.Ward, plot.Plot), $"##watch-travel-{plot.Id}", TravelLook.Plain, PlotTip);
         controlsHovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
 
-        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.StarX, buttonY));
+        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.StarX, controlsY));
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Accent);
         if (Widgets.IconButton($"##watch-star-{plot.Id}", FontAwesomeIcon.Star))
         {
@@ -507,20 +527,19 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("Stop watching this plot.");
         }
 
-        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.MenuX, buttonY));
+        ImGui.SetCursorScreenPos(new Vector2(start.X + cols.MenuX, controlsY));
         if (Widgets.IconButton($"##watchmore-{plot.Id}", FontAwesomeIcon.EllipsisH))
         {
             ImGui.OpenPopup($"##watchmenu-{plot.Id}");
         }
 
-        controlStyle.Dispose();
         controlsHovered |= ImGui.IsItemHovered();
-        using (var menu = ImRaii.Popup($"##watchmenu-{plot.Id}"))
+        using (var menu = Widgets.Popup($"##watchmenu-{plot.Id}"))
         {
             if (menu)
             {
                 ImGui.TextColored(Theme.Muted, $"{plot.Label}, {plot.World}");
-                ImGui.Separator();
+                Widgets.Divider();
                 if (live is { IsLottery: true } && ImGui.MenuItem(Details.Shows(live) ? "Close details" : "Open details"))
                 {
                     Details.Toggle(live);
@@ -571,7 +590,7 @@ internal sealed partial class MainWindow
     {
         var changed = false;
         index = Math.Clamp(index, 0, names.Length - 1);
-        using var combo = ImRaii.Combo(label, names[index]);
+        using var combo = Widgets.Combo(label, names[index]);
         if (combo)
         {
             for (var i = 0; i < names.Length; i++)
@@ -590,7 +609,7 @@ internal sealed partial class MainWindow
     /// <summary>The "Add a plot" popup: world, district, ward, plot and size, for a plot that isn't open right now.</summary>
     private void DrawAddWatchPopup(DateTimeOffset now)
     {
-        using var popup = ImRaii.Popup("##watch-add");
+        using var popup = Widgets.Popup("##watch-add");
         if (!popup)
         {
             return;
@@ -604,7 +623,7 @@ internal sealed partial class MainWindow
         }
 
         var width = 180 * ImGuiHelpers.GlobalScale;
-        ImGui.TextColored(Theme.Text, "Watch a plot");
+        Widgets.Heading("Watch a plot");
         ImGui.TextColored(Theme.Faint, "Even if it isn't for sale right now.");
         ImGuiHelpers.ScaledDummy(2f);
 
@@ -618,17 +637,8 @@ internal sealed partial class MainWindow
         ImGui.SetNextItemWidth(width);
         Choice("District##add-district", ref addDistrict, districtNames);
 
-        ImGui.SetNextItemWidth(width);
-        if (ImGui.InputInt("Ward##add-ward", ref addWard, 1))
-        {
-            addWard = Math.Clamp(addWard, 1, 30);
-        }
-
-        ImGui.SetNextItemWidth(width);
-        if (ImGui.InputInt("Plot##add-plot", ref addPlot, 1))
-        {
-            addPlot = Math.Clamp(addPlot, 1, 60);
-        }
+        Number("Ward", ref addWard, HousingInfo.Wards);
+        Number("Plot", ref addPlot, HousingInfo.PlotsPerWard);
 
         var sizes = Enum.GetValues<PlotSize>();
         var sizeNames = sizes.Select(s => s.ToString()).ToArray();
@@ -647,6 +657,16 @@ internal sealed partial class MainWindow
                 plugin.Store.Save();
                 ImGui.CloseCurrentPopup();
             }
+        }
+
+        // Its name stands where the names of the drop-downs are.
+        void Number(string name, ref int value, int max)
+        {
+            var left = ImGui.GetCursorPosX();
+            Widgets.Stepper($"add-{name}", ref value, 1, max, inForm: true);
+            ImGui.SameLine(left + width + ImGui.GetStyle().ItemInnerSpacing.X);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextUnformatted(name);
         }
     }
 }

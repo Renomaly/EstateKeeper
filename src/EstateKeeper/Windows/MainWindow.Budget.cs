@@ -1,11 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Textures;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
-using EstateKeeper.Core.Estates;
-using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
@@ -18,26 +14,22 @@ internal sealed partial class MainWindow
     private Guid? editingBudget;
     private string lineTitle = string.Empty;
     private long lineAmount;
-    private string worldSearch = string.Empty;
-
     private void DrawGil(DateTimeOffset now)
     {
         var characters = plugin.Store.Characters.All;
         var gil = plugin.Store.Data.Gil;
-        var total = gil.Sum(g => g.Total);
-        Widgets.Eyebrow($"Gil · {Gil.Short(total)} across your characters");
         foreach (var character in characters)
         {
             var snapshot = gil.FirstOrDefault(g => g.CharacterId == character.ContentId);
             Widgets.Avatar(character.Name, Theme.Accent);
             ImGui.SameLine();
             ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, character.Name);
+            Widgets.Name(character.Name);
             ImGui.TextColored(Theme.Faint, snapshot is null
                 ? "Log in on this character to read its gil"
                 : snapshot.RetainerGil is null
-                    ? $"Retainers not read yet: open a summoning bell · seen {AlertMessages.Ago(now - snapshot.GilAt)}"
-                    : $"{Gil.Short(snapshot.Gil)} carried · {Gil.Short(snapshot.RetainerGil.Value)} on retainers · seen {AlertMessages.Ago(now - snapshot.GilAt)}");
+                    ? $"Seen {AlertMessages.Ago(now - snapshot.GilAt)}. Open a summoning bell to read its retainers."
+                    : $"{Gil.Short(snapshot.Gil)} carried, {Gil.Short(snapshot.RetainerGil.Value)} on retainers, seen {AlertMessages.Ago(now - snapshot.GilAt)}");
             ImGui.EndGroup();
             var amount = snapshot is null ? "—" : Gil.Full(snapshot.Total);
             Widgets.SameLineRight(ImGui.CalcTextSize(amount).X);
@@ -91,7 +83,7 @@ internal sealed partial class MainWindow
         FormLabel("Buying", labelWidth);
         ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
         var kindLabel = budget.Size is { } currentSize ? $"{currentSize} plot" : budget.GoalGil == HousingCosts.Apartment ? "Apartment" : "Something else";
-        if (ImGui.BeginCombo($"##bsize-{budget.Id}", kindLabel))
+        if (Widgets.BeginCombo($"##bsize-{budget.Id}", kindLabel))
         {
             foreach (var size in Enum.GetValues<PlotSize>())
             {
@@ -120,7 +112,7 @@ internal sealed partial class MainWindow
         {
             // Plots are only ever listed at one of five prices, so pick one rather than type it.
             ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
-            if (ImGui.BeginCombo($"##bgoal-{budget.Id}", Gil.Full(budget.GoalGil)))
+            if (Widgets.BeginCombo($"##bgoal-{budget.Id}", Gil.Full(budget.GoalGil)))
             {
                 foreach (var tier in HousingCosts.PlotTiers(plotSize))
                 {
@@ -134,8 +126,17 @@ internal sealed partial class MainWindow
                 ImGui.EndCombo();
             }
 
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, "plots drop 5% at a time from the top price");
+            // Under the price in a small window, in line with it.
+            const string Tiers = "plots drop 5% at a time from the top price";
+            var left = ImGui.GetItemRectMin().X - ImGui.GetWindowPos().X;
+            var above = ImGui.GetCursorPosY();
+            Widgets.Beside(ImGui.CalcTextSize(Tiers).X);
+            if (ImGui.GetCursorPosY() >= above)
+            {
+                ImGui.SetCursorPosX(left);
+            }
+
+            Widgets.WrappedText(Theme.Faint, Tiers);
         }
         else
         {
@@ -160,19 +161,34 @@ internal sealed partial class MainWindow
             }
 
             FormLabel("Districts", labelWidth);
+            var column = ImGui.GetCursorPosX();
             foreach (var district in Enum.GetValues<ResidentialDistrict>())
             {
-                changed |= ToggleChip($"{HousingInfo.Name(district).Replace("The ", string.Empty)}##gd{district}-{budget.Id}", budget.Districts, district);
-                ImGui.SameLine();
+                var chip = $"{HousingInfo.ShortName(district)}##gd{district}-{budget.Id}";
+                if (district != default)
+                {
+                    ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
+                    if (ImGui.GetContentRegionAvail().X < Widgets.ChipWidth(chip))
+                    {
+                        ImGui.NewLine();
+                        ImGui.SetCursorPosX(column);
+                    }
+                }
+
+                changed |= ToggleChip(chip, budget.Districts, district);
             }
 
-            ImGui.TextColored(Theme.Faint, budget.Districts.Count == 0 ? "any" : string.Empty);
+            if (budget.Districts.Count == 0)
+            {
+                ImGui.SameLine();
+                ImGui.TextColored(Theme.Muted, "Any");
+            }
 
             FormLabel("World", labelWidth);
             ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
             var worlds = plugin.Store.Characters.All.Select(c => c.HomeWorldName).Concat(plugin.Configuration.WatchedWorlds)
                 .Where(w => !string.IsNullOrWhiteSpace(w)).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToList();
-            if (ImGui.BeginCombo($"##bworld-{budget.Id}", budget.World.Length == 0 ? "Characters' home worlds" : budget.World))
+            if (Widgets.BeginCombo($"##bworld-{budget.Id}", budget.World.Length == 0 ? "Characters' home worlds" : budget.World))
             {
                 if (ImGui.Selectable("Characters' home worlds", budget.World.Length == 0))
                 {
@@ -195,7 +211,7 @@ internal sealed partial class MainWindow
 
         FormLabel("Whose gil", labelWidth);
         ImGui.SetNextItemWidth(-1);
-        if (ImGui.BeginCombo($"##bscope-{budget.Id}", ScopeLabel(budget)))
+        if (Widgets.BeginCombo($"##bscope-{budget.Id}", ScopeLabel(budget)))
         {
             if (ImGui.Selectable("All characters", budget.Scope == BudgetScope.Everyone))
             {
@@ -227,7 +243,7 @@ internal sealed partial class MainWindow
         }
 
         var retainers = budget.IncludeRetainers;
-        if (ImGui.Checkbox($"Count retainer gil##br-{budget.Id}", ref retainers))
+        if (Widgets.Checkbox($"Count retainer gil##br-{budget.Id}", ref retainers))
         {
             budget.IncludeRetainers = retainers;
             changed = true;
@@ -235,7 +251,7 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine();
         var wishlist = budget.IncludeWishlist;
-        if (ImGui.Checkbox($"Include the furnishing wishlist##bw-{budget.Id}", ref wishlist))
+        if (Widgets.Checkbox($"Include the furnishing wishlist##bw-{budget.Id}", ref wishlist))
         {
             budget.IncludeWishlist = wishlist;
             changed = true;
@@ -264,12 +280,20 @@ internal sealed partial class MainWindow
             changed = true;
         }
 
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X * 0.45f);
+        // In a small window the words get a line of their own.
+        var free = ImGui.GetContentRegionAvail().X;
+        var rest = (120 * ImGuiHelpers.GlobalScale) + ImGui.GetStyle().ItemInnerSpacing.X + ImGui.CalcTextSize("gil").X + Widgets.SmallButtonWidth("Add cost") + (2 * ImGui.GetStyle().ItemSpacing.X);
+        var beside = free - rest >= 220 * ImGuiHelpers.GlobalScale;
+        ImGui.SetNextItemWidth(beside ? Math.Min(free * 0.45f, free - rest) : -1);
         ImGui.InputTextWithHint($"##lt-{budget.Id}", "Other cost, e.g. exterior walls", ref lineTitle, 50);
-        ImGui.SameLine();
+        if (beside)
+        {
+            ImGui.SameLine();
+        }
+
         Widgets.GilInput($"gil##la-{budget.Id}", ref lineAmount, 120 * ImGuiHelpers.GlobalScale);
         ImGui.SameLine();
-        if (ImGui.SmallButton($"Add cost##ladd-{budget.Id}") && lineTitle.Trim().Length > 0 && lineAmount > 0)
+        if (Widgets.SmallButton($"Add cost##ladd-{budget.Id}") && lineTitle.Trim().Length > 0 && lineAmount > 0)
         {
             budget.Lines.Add(new BudgetLine { Title = lineTitle.Trim(), Amount = lineAmount });
             lineTitle = string.Empty;
@@ -281,157 +305,6 @@ internal sealed partial class MainWindow
         {
             plugin.Store.Save();
         }
-    }
-
-    /// <summary>Draws a wishlist row. Returns true when its remove button was clicked.</summary>
-    private bool DrawWishlistItem(WishlistItem item, IReadOnlyList<Estate> estates)
-    {
-        var changed = false;
-        var icon = plugin.Furniture.Find(item.ItemId)?.Icon ?? 0;
-        DrawItemIcon(icon);
-        ImGui.SameLine();
-        ImGui.BeginGroup();
-        ImGui.TextColored(item.Remaining == 0 ? Theme.Faint : Theme.Text, item.Name);
-        ImGui.TextColored(Theme.Faint, item.Remaining == 0 ? "All bought" : $"{item.Remaining} to buy");
-        var url = $"https://universalis.app/market/{item.ItemId}";
-        var elsewhere = item.Elsewhere ?? [];
-        var marketable = plugin.Furniture.IsMarketable(item.ItemId);
-        var hasHome = item.PriceWorld is not null && item.EstimatedPrice > 0;
-        var homeDataCenter = plugin.Worlds.DataCenterOf(item.PriceWorld ?? item.CheckedWorld ?? string.Empty);
-        if (!marketable)
-        {
-            PriceText("can't be bought on the market board", Theme.Faint);
-        }
-        else if (hasHome)
-        {
-            PriceText($"{item.PriceWorld} {Gil.Full(MarketRun.WithTax(item.EstimatedPrice))}", Theme.Text);
-        }
-        else if (item.CheckedWorld is { } checkedWorld)
-        {
-            PriceText($"none on {checkedWorld}", Theme.Faint);
-            if (elsewhere.Count == 0)
-            {
-                var region = plugin.Worlds.RegionOf(checkedWorld)?.Replace('-', ' ') ?? "the region";
-                PriceText($"none in {region} either", Theme.Faint);
-            }
-        }
-
-        // With a home price, show the one best alternative; without one, the two cheapest in the region.
-        foreach (var other in marketable ? elsewhere.Take(hasHome ? 1 : 2) : [])
-        {
-            var dataCenter = plugin.Worlds.DataCenterOf(other.World);
-            var name = dataCenter.Length > 0 && !dataCenter.Equals(homeDataCenter, StringComparison.OrdinalIgnoreCase) ? $"{other.World} ({dataCenter})" : other.World;
-            PriceText($"{name} {Gil.Full(MarketRun.WithTax(other.Price))}", !hasHome || other.Price < item.EstimatedPrice ? Theme.Entry : Theme.Faint);
-        }
-
-        if (marketable && item.ItemId != 0 && (item.PriceWorld is not null || item.CheckedWorld is not null || elsewhere.Count > 0))
-        {
-            ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(Theme.Accent, FontAwesomeIcon.ExternalLinkAlt.ToIconString());
-            }
-
-            LinkBehaviour(url);
-        }
-
-        ImGui.EndGroup();
-
-        var (small, priceWidth, forWidth) = WishlistColumns(estates);
-        Widgets.SameLineRight(WishlistControlsWidth(estates));
-
-        ImGui.SetNextItemWidth(small);
-        var acquired = item.Acquired;
-        if (ImGui.InputInt($"##have-{item.Id}", ref acquired, 0))
-        {
-            item.Acquired = Math.Clamp(acquired, 0, item.Quantity);
-            changed = true;
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("How many you have");
-        }
-
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(small);
-        var quantity = item.Quantity;
-        if (ImGui.InputInt($"##want-{item.Id}", ref quantity, 0))
-        {
-            item.Quantity = Math.Clamp(quantity, 1, 400);
-            item.Acquired = Math.Min(item.Acquired, item.Quantity);
-            changed = true;
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("How many you want");
-        }
-
-        ImGui.SameLine();
-        var price = item.EstimatedPrice;
-        if (Widgets.GilInput($"##price-{item.Id}", ref price, priceWidth))
-        {
-            item.EstimatedPrice = price;
-            item.PriceFetchedAt = null;
-            item.PriceWorld = null;
-            item.CheckedWorld = null;
-            changed = true;
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Price each, in gil");
-        }
-
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(forWidth);
-        var label = EstateChoice(item.EstateId, estates);
-        if (ImGui.BeginCombo($"##for-{item.Id}", label))
-        {
-            if (ImGui.Selectable("My next house", item.EstateId is null))
-            {
-                item.EstateId = null;
-                changed = true;
-            }
-
-            foreach (var estate in estates)
-            {
-                if (ImGui.Selectable($"{estate.Label}##for-{item.Id}-{estate.Id}", item.EstateId == estate.Id))
-                {
-                    item.EstateId = estate.Id;
-                    changed = true;
-                }
-            }
-
-            ImGui.EndCombo();
-        }
-
-        ImGui.SameLine();
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-        var priorityIcon = item.Priority switch { WishPriority.High => FontAwesomeIcon.Star, WishPriority.Medium => FontAwesomeIcon.StarHalfAlt, _ => FontAwesomeIcon.Circle };
-        if (Widgets.IconButton($"##prio-{item.Id}", priorityIcon))
-        {
-            item.Priority = (WishPriority)(((int)item.Priority + 1) % 3);
-            changed = true;
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip($"Priority: {item.Priority} (click to change)");
-        }
-
-        ImGui.SameLine();
-        var removed = Widgets.IconButton($"##rm-wish-{item.Id}", FontAwesomeIcon.TrashAlt);
-        ImGui.PopStyleColor();
-
-        if (changed)
-        {
-            plugin.Store.Save();
-        }
-
-        ImGuiHelpers.ScaledDummy(2f);
-        return removed;
     }
 
     /// <summary>The chosen price world, or the logged-in character's home world, or the first watched world.</summary>
@@ -446,156 +319,10 @@ internal sealed partial class MainWindow
         return current?.HomeWorldName is { Length: > 0 } home ? home : plugin.Configuration.WatchedWorlds.FirstOrDefault() ?? string.Empty;
     }
 
-    private void DrawPriceWorldPicker(string selected)
-    {
-        ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
-        using var combo = ImRaii.Combo("##price-world", selected.Length > 0 ? selected : "Pick a world", ImGuiComboFlags.HeightLarge);
-        if (!combo)
-        {
-            return;
-        }
-
-        // Type to filter by world, data center or region; Enter picks the first match.
-        if (ImGui.IsWindowAppearing())
-        {
-            worldSearch = string.Empty;
-            ImGui.SetKeyboardFocusHere();
-        }
-
-        ImGui.SetNextItemWidth(-1);
-        var enter = ImGui.InputTextWithHint("##world-search", "Search worlds", ref worldSearch, 30, ImGuiInputTextFlags.EnterReturnsTrue);
-        var search = worldSearch.Trim();
-
-        var current = Plugin.PlayerState.IsLoaded ? plugin.Store.Characters.Find(Plugin.PlayerState.ContentId)?.HomeWorldName : null;
-        if (search.Length == 0 && current is { Length: > 0 } && ImGui.Selectable($"Home world ({current})", plugin.Configuration.PriceWorld is null))
-        {
-            plugin.Configuration.PriceWorld = null;
-            plugin.SaveConfiguration();
-        }
-
-        // Grouped like the game's world list: region, then data center.
-        var groups = plugin.Worlds.Worlds
-            .Select(w => (World: w, Region: plugin.Worlds.RegionOf(w.Name)?.Replace('-', ' ') ?? string.Empty))
-            .Where(w => search.Length == 0
-                || w.World.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
-                || w.World.DataCenter.Contains(search, StringComparison.OrdinalIgnoreCase)
-                || w.Region.Contains(search, StringComparison.OrdinalIgnoreCase))
-            .GroupBy(w => w.World.DataCenter)
-            .OrderBy(g => RegionOrder(plugin.Worlds.RegionOf(g.First().World.Name)))
-            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (groups.Count == 0)
-        {
-            ImGui.TextColored(Theme.Faint, "No worlds match.");
-            return;
-        }
-
-        if (enter)
-        {
-            Pick(groups[0].First().World.Name);
-            ImGui.CloseCurrentPopup();
-            return;
-        }
-
-        foreach (var dataCenter in groups)
-        {
-            var region = dataCenter.First().Region;
-            ImGui.TextColored(Theme.Faint, region.Length == 0 ? dataCenter.Key : $"{dataCenter.Key} ({region})");
-            foreach (var (world, _) in dataCenter)
-            {
-                if (ImGui.Selectable($"   {world.Name}", world.Name == selected && plugin.Configuration.PriceWorld is not null))
-                {
-                    Pick(world.Name);
-                }
-            }
-        }
-
-        void Pick(string world)
-        {
-            plugin.Configuration.PriceWorld = world;
-            plugin.SaveConfiguration();
-        }
-    }
-
-    /// <summary>Draws " · text" on the current line.</summary>
-    private static void PriceText(string text, Vector4 color)
-    {
-        ImGui.SameLine(0, 0);
-        ImGui.TextColored(Theme.Faint, " · ");
-        ImGui.SameLine(0, 0);
-        ImGui.TextColored(color, text);
-    }
-
-    /// <summary>Makes the last item act like a link: hand cursor, underline, tooltip, opens the page on click.</summary>
-    private static void LinkBehaviour(string url)
-    {
-        if (!ImGui.IsItemHovered())
-        {
-            return;
-        }
-
-        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        var min = ImGui.GetItemRectMin();
-        var max = ImGui.GetItemRectMax();
-        ImGui.GetWindowDrawList().AddLine(new Vector2(min.X, max.Y), max, ImGui.GetColorU32(ImGuiCol.Text));
-        Widgets.Tooltip("Open on Universalis");
-        if (ImGui.IsItemClicked())
-        {
-            Dalamud.Utility.Util.OpenLink(url);
-        }
-    }
-
-    private static int RegionOrder(string? region) => region switch
-    {
-        "North-America" => 0,
-        "Europe" => 1,
-        "Oceania" => 2,
-        "Japan" => 3,
-        _ => 4,
-    };
-
-    private static string EstateChoice(Guid? id, IReadOnlyList<Estate> estates) =>
-        id is { } value ? estates.FirstOrDefault(e => e.Id == value)?.Label ?? "Removed" : "Next house";
-
-    /// <summary>Widths of the have, want, price and "for" columns; the last fits its longest choice.</summary>
-    private static (float Small, float Price, float For) WishlistColumns(IReadOnlyList<Estate> estates)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var longest = estates.Select(e => e.Label).Append("Next house").Max(l => ImGui.CalcTextSize(l).X);
-        var forWidth = Math.Min(longest, 220 * scale) + ImGui.GetFrameHeight() + (ImGui.GetStyle().FramePadding.X * 2) + (4 * scale);
-        return (60 * scale, 110 * scale, forWidth);
-    }
-
-    private static float WishlistControlsWidth(IReadOnlyList<Estate> estates)
-    {
-        var (small, price, forWidth) = WishlistColumns(estates);
-        return (small * 2) + price + forWidth + (ImGui.GetFrameHeight() * 2) + (ImGui.GetStyle().ItemSpacing.X * 5);
-    }
-
-    private static void DrawWishlistColumnTitles(IReadOnlyList<Estate> estates)
-    {
-        var (small, price, forWidth) = WishlistColumns(estates);
-        var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var x = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - WishlistControlsWidth(estates);
-        foreach (var (title, width) in new[] { ("Have", small), ("Want", small), ("Price each", price), ("For", forWidth) })
-        {
-            ImGui.SameLine(x);
-            ImGui.TextColored(Theme.Faint, title);
-            x += width + spacing;
-        }
-    }
-
     private static void DrawItemIcon(uint icon)
     {
-        var size = new Vector2(ImGui.GetFrameHeight());
-        if (icon == 0)
-        {
-            ImGui.Dummy(size);
-            return;
-        }
-
-        var wrap = Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(icon)).GetWrapOrEmpty();
-        ImGui.Image(wrap.Handle, size);
+        var side = ImGui.GetFrameHeight();
+        Widgets.PiecePicture(icon, ImGui.GetCursorScreenPos(), side);
+        ImGui.Dummy(new Vector2(side));
     }
 }

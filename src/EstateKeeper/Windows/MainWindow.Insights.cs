@@ -1,10 +1,6 @@
-using System.Globalization;
-using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
-using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Planning;
@@ -36,7 +32,7 @@ internal sealed partial class MainWindow
     private void DrawWantCombo(WatchedPlot watched, float width)
     {
         ImGui.SetNextItemWidth(width);
-        using (var combo = ImRaii.Combo($"##want-{watched.Id}", WatchedPlot.NameOf(watched.Want)))
+        using (var combo = Widgets.Combo($"##want-{watched.Id}", WatchedPlot.NameOf(watched.Want)))
         {
             if (combo)
             {
@@ -73,11 +69,11 @@ internal sealed partial class MainWindow
         {
             var plot = other.Plot;
             var row = RowStart();
-            ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal)} · Ward {plot.Ward} · Plot {plot.Plot}");
+            Widgets.Name(HousingInfo.Address(plot.District, plot.Ward, plot.Plot));
             var chance = other.Outlook?.ProjectedOddsText ?? other.Odds;
-            Widgets.SameLineRight(ImGui.CalcTextSize(chance).X);
-            ImGui.TextColored(Theme.Prediction, chance);
-            if (RowClicked(row, $"{Gil.Full(plot.Price)} · {other.Reason}\nClick to show this plot."))
+            Widgets.SameLineRight(Widgets.NameWidth(chance));
+            Widgets.Name(chance);
+            if (RowClicked(row, $"{Gil.Full(plot.Price)}, {other.Reason}\nClick to show this plot."))
             {
                 Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
             }
@@ -101,16 +97,16 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(2f);
-        ImGui.TextColored(Theme.Text, "Similar plots with a better chance");
+        Widgets.GroupName("Similar plots with a better chance");
         foreach (var alternative in better)
         {
             var plot = alternative.Plot;
             var row = RowStart();
-            ImGui.TextColored(Theme.Text, $"{HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal)} · Ward {plot.Ward} · Plot {plot.Plot}");
+            Widgets.Name(HousingInfo.Address(plot.District, plot.Ward, plot.Plot));
             var chance = alternative.Outlook?.ProjectedOddsText ?? alternative.Odds;
-            Widgets.SameLineRight(ImGui.CalcTextSize(chance).X);
-            ImGui.TextColored(Theme.Prediction, chance);
-            if (RowClicked(row, $"{Gil.Full(plot.Price)} · {alternative.Reason}\nClick to show this plot."))
+            Widgets.SameLineRight(Widgets.NameWidth(chance));
+            Widgets.Name(chance);
+            if (RowClicked(row, $"{Gil.Full(plot.Price)}, {alternative.Reason}\nClick to show this plot."))
             {
                 Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
             }

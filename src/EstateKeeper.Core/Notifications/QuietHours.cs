@@ -160,7 +160,7 @@ public static class QuietHours
     public static (string Title, string Body) CatchUp(IReadOnlyList<(string Kind, string Title)> held, int max = 6)
     {
         var title = held.Count == 1 ? "1 alert while it was quiet" : $"{held.Count} alerts while it was quiet";
-        var lines = held.Take(max).Select(h => $"• {h.Title} · {h.Kind}").ToList();
+        var lines = held.Take(max).Select(h => $"• {h.Title} ({h.Kind})").ToList();
         if (held.Count > max)
         {
             lines.Add($"and {held.Count - max} more");

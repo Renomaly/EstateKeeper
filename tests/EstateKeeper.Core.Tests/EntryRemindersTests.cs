@@ -99,7 +99,7 @@ public class EntryRemindersTests
 
         var body = EntryReminders.Body(reminder, "Alex", TimeZoneInfo.Utc);
 
-        Assert.Contains("Alex won The Lavender Beds, Ward 14, Plot 27", body);
+        Assert.Contains("Alex won Lavender Beds, Ward 14, Plot 27", body);
         Assert.Contains("Wed 16 Dec, 2:59 PM", body);
     }
 }

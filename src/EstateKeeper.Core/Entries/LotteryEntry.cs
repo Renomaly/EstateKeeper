@@ -70,5 +70,5 @@ public sealed class LotteryEntry
     public bool Detected { get; set; }
 
     /// <summary>Gets a short label such as "Mist, Ward 12, Plot 19".</summary>
-    public string PlotLabel => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}";
+    public string PlotLabel => HousingInfo.Address(District, Ward, Plot);
 }

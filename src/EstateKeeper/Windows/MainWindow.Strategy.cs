@@ -4,9 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
-using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Estates;
-using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
@@ -59,7 +57,7 @@ internal sealed partial class MainWindow
 
     private static string StrategyKey(LivePlot p) => $"{p.World}|{(int)p.District}|{p.Ward}|{p.Plot}";
 
-    private static string ShortPlot(LivePlot p) => $"{HousingInfo.Name(p.District)} · W{p.Ward} P{p.Plot}";
+    private static string ShortPlot(LivePlot p) => HousingInfo.ShortAddress(p.District, p.Ward, p.Plot);
 
     private static string KindName(StrategyKind kind) => kind switch
     {
@@ -81,7 +79,7 @@ internal sealed partial class MainWindow
 
         var entryPeriod = state.Phase == LotteryPhase.Entry;
         var fc = goal.Buyer == BuyerType.FreeCompany;
-        Widgets.WrappedText(Theme.Faint, $"Looking for: {goal.Size?.ToString() ?? "Any size"} · {HousingGoals.Describe(goal)} · up to {Gil.Short(goal.GoalGil)}");
+        Widgets.WrappedText(Theme.Faint, $"Looking for: {goal.Size?.ToString() ?? "Any size"}, {HousingGoals.Describe(goal)}, up to {Gil.Short(goal.GoalGil)}");
         if (entryPeriod)
         {
             ImGui.TextColored(Theme.Faint, "Entries close in");
@@ -109,7 +107,7 @@ internal sealed partial class MainWindow
         Widgets.GilInput("gil##plan-limit", ref planLimit, 150 * ImGuiHelpers.GlobalScale);
         ImGui.SameLine();
         var onHand = BudgetMath.Status(goal, plugin.Store.Characters.All, plugin.Store.Data.Gil, [], []).OnHand;
-        if (onHand > 0 && ImGui.SmallButton("Gil on hand"))
+        if (onHand > 0 && Widgets.SmallButton("Gil on hand"))
         {
             planLimit = onHand;
         }
@@ -122,7 +120,7 @@ internal sealed partial class MainWindow
         else
         {
             ImGui.SameLine();
-            if (ImGui.SmallButton("No limit##plan-no-limit"))
+            if (Widgets.SmallButton("No limit##plan-no-limit"))
             {
                 planLimit = 0;
             }
@@ -132,7 +130,7 @@ internal sealed partial class MainWindow
         if (entrants.Count > 0)
         {
             var price = candidates.Count > 0 ? candidates.Min(c => c.Plot.Price) : goal.GoalGil;
-            Widgets.WrappedText(Theme.Muted, $"{entrants.Count} {(entrants.Count == 1 ? "entry" : "entries")} · each locks a deposit of the plot's price{(price > 0 ? $" (from {Gil.Short(price)})" : string.Empty)}, refunded in full if it loses{(planLimit > 0 ? ". The deposit limit may leave some unplaced" : string.Empty)}");
+            Widgets.WrappedText(Theme.Muted, $"{entrants.Count} {(entrants.Count == 1 ? "entry" : "entries")}. Each locks a deposit of the plot's price{(price > 0 ? $" (from {Gil.Short(price)})" : string.Empty)}, refunded in full if it loses.{(planLimit > 0 ? " The deposit limit may leave some unplaced." : string.Empty)}");
         }
 
         if (entrants.Count == 0)
@@ -170,24 +168,28 @@ internal sealed partial class MainWindow
         var owners = plugin.Store.Estates.All.Where(e => e.Kind == ownedKind && e.Id != goal.ReplacesEstateId).Select(e => e.OwnerCharacterId).ToHashSet();
         var entrants = new List<StrategyEntrant>();
         var first = true;
+        var gap = 16 * ImGuiHelpers.GlobalScale;
         foreach (var character in BudgetMath.CharactersIn(goal, plugin.Store.Characters.All))
         {
+            // As many beside each other as fit.
+            var known = entered.Contains(character.ContentId);
+            var words = known ? $"{character.Name} (entered)" : character.Name;
             if (!first)
             {
-                ImGui.SameLine();
+                Widgets.Beside(ImGui.CalcTextSize(words).X + (known ? 0 : ImGui.GetFrameHeight()), gap);
             }
 
             first = false;
-            if (entered.Contains(character.ContentId))
+            if (known)
             {
                 ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Theme.Faint, $"{character.Name} (entered)");
+                ImGui.TextColored(Theme.Faint, words);
                 continue;
             }
 
             // Characters who already own a house start unticked: entering would mean relocating.
             var include = planIncluded.TryGetValue(character.ContentId, out var chosen) ? chosen : !owners.Contains(character.ContentId);
-            if (ImGui.Checkbox($"{character.Name}##plan-{character.ContentId}", ref include))
+            if (Widgets.Checkbox($"{character.Name}##plan-{character.ContentId}", ref include))
             {
                 planIncluded[character.ContentId] = include;
             }
@@ -207,21 +209,22 @@ internal sealed partial class MainWindow
 
         if (fc)
         {
+            const string Others = "Other FC members entering";
             if (!first)
             {
-                ImGui.SameLine(0, 18 * ImGuiHelpers.GlobalScale);
+                Widgets.Beside(ImGui.CalcTextSize(Others).X + (ImGui.GetFrameHeight() * 2) + (22 * ImGuiHelpers.GlobalScale) + (ImGui.GetStyle().ItemSpacing.X * 3), gap);
             }
 
             var members = strategyMembers.GetValueOrDefault(goal.Id);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "Other FC members entering");
+            ImGui.TextColored(Theme.Muted, Others);
             if (ImGui.IsItemHovered())
             {
                 Widgets.Tooltip("Members EstateKeeper can't see who will also enter for the company. Each needs to have been in the FC for 30 days and to have permission to buy land.");
             }
 
             ImGui.SameLine();
-            if (InlineStepper($"members-{goal.Id}", ref members, 0, MaxMembers))
+            if (Widgets.Stepper($"members-{goal.Id}", ref members, 0, MaxMembers, inForm: true))
             {
                 strategyMembers[goal.Id] = members;
             }
@@ -327,8 +330,8 @@ internal sealed partial class MainWindow
             Widgets.WrappedText(Theme.Muted, $"{KindName(best.Kind)} is only {points.ToString("0.0", CultureInfo.InvariantCulture)} points ahead of one plot, and one plot can never win twice. Either is a good pick.");
         }
 
-        Widgets.Eyebrow($"The plan you're using · {KindName(selected.Kind).ToLowerInvariant()}");
-        DrawPlanTable(goal, entrants, plots, selected, fc, entryPeriod);
+        Widgets.Eyebrow($"The plan you're using: {KindName(selected.Kind).ToLowerInvariant()}");
+        DrawPlanTable(goal, entrants, plots, selected, entryPeriod);
 
         if (selected.TwoOrMore > 1e-9)
         {
@@ -393,11 +396,11 @@ internal sealed partial class MainWindow
 
                 using (plugin.Fonts.Stat.Push())
                 {
-                    ImGui.TextColored(Theme.Accent, (entryPeriod ? string.Empty : "~") + LotteryStrategy.Percent(outcome.Win));
+                    ImGui.TextColored(Theme.Text, (entryPeriod ? string.Empty : "~") + LotteryStrategy.Percent(outcome.Win));
                 }
 
                 ImGui.TextColored(Theme.Faint, Describe(outcome));
-                Widgets.ProgressLine((float)outcome.Win, Theme.Accent);
+                Widgets.ProgressLine((float)outcome.Win, Theme.Plain);
                 ImGui.TextColored(Theme.Text, "All lose");
                 ImGui.SameLine();
                 ImGui.TextColored(Theme.Muted, LotteryStrategy.Percent(outcome.LoseAll));
@@ -424,7 +427,7 @@ internal sealed partial class MainWindow
                 {
                     Widgets.PrimaryButton($"Using this##use-{outcome.Kind}");
                 }
-                else if (outcome.Assignments.Count > 0 && ImGui.Button($"Use this##use-{outcome.Kind}"))
+                else if (outcome.Assignments.Count > 0 && Widgets.Button($"Use this##use-{outcome.Kind}"))
                 {
                     strategyPick[goal.Id] = outcome.Kind;
                 }
@@ -435,8 +438,7 @@ internal sealed partial class MainWindow
                 var min = ImGui.GetItemRectMin();
                 var max = ImGui.GetItemRectMax();
                 var draw = ImGui.GetWindowDrawList();
-                draw.AddRect(min, max, ImGui.GetColorU32(Theme.Accent), 6 * scale, ImDrawFlags.None, 1.5f * scale);
-                draw.AddRectFilled(min, new Vector2(min.X + (3 * scale), max.Y), ImGui.GetColorU32(Theme.Accent));
+                draw.AddRect(min, max, ImGui.GetColorU32(Theme.Accent), ImGui.GetStyle().ChildRounding, ImDrawFlags.None, 2 * scale);
             }
         }
     }
@@ -452,17 +454,17 @@ internal sealed partial class MainWindow
 
         if (plots.Count == 1)
         {
-            return $"{ShortPlot(plots[0].Plot)} · {(entries == 1 ? "1 entry" : $"all {entries} entries")}";
+            return $"{ShortPlot(plots[0].Plot)}, {(entries == 1 ? "1 entry" : $"all {entries} entries")}";
         }
 
         var counts = plots.Select(outcome.EntriesOn).ToList();
         var each = counts.Distinct().Count() == 1
             ? $"{counts[0]} {(counts[0] == 1 ? "entry" : "entries")} each"
             : string.Join("+", counts) + " entries";
-        return $"{plots.Count} plots · {each}";
+        return $"{plots.Count} plots, {each}";
     }
 
-    private void DrawPlanTable(Budget goal, List<StrategyEntrant> entrants, List<StrategyPlot> plots, StrategyOutcome selected, bool fc, bool entryPeriod)
+    private void DrawPlanTable(Budget goal, List<StrategyEntrant> entrants, List<StrategyPlot> plots, StrategyOutcome selected, bool entryPeriod)
     {
         // The plan's plots and the next best ones, in a fixed order (quietest for you first), so a row never moves
         // under the cursor when + or − changes the plan.
@@ -477,24 +479,29 @@ internal sealed partial class MainWindow
             .ThenBy(p => StrategyKey(p.Plot), StringComparer.Ordinal)
             .ToList();
 
-        var narrow = ImGui.GetContentRegionAvail().X < 600 * ImGuiHelpers.GlobalScale;
+        // Without room for every column, a plot's entries stand under its address and who enters moves to its tooltip.
+        var gap = ImGui.GetStyle().ItemSpacing.X;
+        var plotWidth = rows.Max(r => ImGui.CalcTextSize(ShortPlot(r.Plot)).X + ImGui.CalcTextSize(Gil.Short(r.Plot.Price)).X + gap + (r.Weight > 1 ? ImGui.CalcTextSize("★").X + gap : 0));
+        var yoursWidth = Widgets.StepperWidth(10) + (10 * ImGuiHelpers.GlobalScale);
+        var others = ((90 + 70 + 60 + 130) * ImGuiHelpers.GlobalScale) + yoursWidth + (12 * ImGui.GetStyle().CellPadding.X);
+        var narrow = ImGui.GetContentRegionAvail().X < plotWidth + others;
         var nowMode = entryPeriod && strategyCountMode == 1;
         using (var table = ImRaii.Table($"##plan-{goal.Id}", 6, ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.Hideable))
         {
             if (table)
             {
                 var scale = ImGuiHelpers.GlobalScale;
-                ImGui.TableSetupColumn("Plot", ImGuiTableColumnFlags.WidthStretch, 2.2f);
+                ImGui.TableSetupColumn("Plot", narrow ? ImGuiTableColumnFlags.WidthStretch : ImGuiTableColumnFlags.WidthFixed, narrow ? 1 : plotWidth + (12 * scale));
                 ImGui.TableSetupColumn(entryPeriod ? "Entries now" : "Now", ImGuiTableColumnFlags.WidthFixed, 90 * scale);
                 ImGui.TableSetupColumn(entryPeriod ? "At close" : "Expected", ImGuiTableColumnFlags.WidthFixed, 70 * scale);
-                ImGui.TableSetupColumn("Yours", ImGuiTableColumnFlags.WidthFixed, (ImGui.GetFrameHeight() * 2) + (40 * scale));
-                ImGui.TableSetupColumn("Who enters", ImGuiTableColumnFlags.WidthStretch, 1.8f);
+                ImGui.TableSetupColumn("Yours", ImGuiTableColumnFlags.WidthFixed, yoursWidth);
+                ImGui.TableSetupColumn("Who enters", ImGuiTableColumnFlags.WidthStretch, 1);
                 ImGui.TableSetupColumn("Chance", ImGuiTableColumnFlags.WidthFixed, 60 * scale);
 
-                // A narrow window keeps the plot, the steppers and the chance; who enters moves to the plot's tooltip.
+                ImGui.TableSetColumnEnabled(1, !narrow);
                 ImGui.TableSetColumnEnabled(2, !narrow);
                 ImGui.TableSetColumnEnabled(4, !narrow);
-                ImGui.TableHeadersRow();
+                Widgets.TableHeadings();
 
                 foreach (var row in rows)
                 {
@@ -502,19 +509,47 @@ internal sealed partial class MainWindow
                     var dim = mine == 0;
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
-                    ImGui.AlignTextToFramePadding();
+                    ImGui.BeginGroup();
+                    if (!narrow)
+                    {
+                        ImGui.AlignTextToFramePadding();
+                    }
+
                     ImGui.TextColored(dim ? Theme.Muted : Theme.Text, ShortPlot(row.Plot));
-                    ImGui.SameLine();
-                    ImGui.TextColored(Theme.Faint, $"· {Gil.Short(row.Plot.Price)}");
                     if (row.Weight > 1)
                     {
                         ImGui.SameLine();
                         ImGui.TextColored(Theme.Accent, "★");
                     }
 
+                    var price = Gil.Short(row.Plot.Price);
+                    if (narrow)
+                    {
+                        var count = row.Plot.Entries ?? 0;
+                        var counted = entryPeriod ? $", {count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? "entry" : "entries")}" : string.Empty;
+                        ImGui.SetCursorPosY(ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y);
+                        Widgets.Note(nowMode ? price + counted : $"{price}{counted}, ~{Math.Round(row.Others).ToString(CultureInfo.InvariantCulture)} at close", Theme.Faint);
+                    }
+                    else
+                    {
+                        ImGui.SameLine();
+                        ImGui.TextColored(Theme.Faint, price);
+                    }
+
+                    ImGui.EndGroup();
+                    var tall = ImGui.GetItemRectSize().Y;
                     if (ImGui.IsItemHovered())
                     {
-                        Widgets.Tooltip(narrow && !dim ? $"{row.Plot.World} · {selected.WhoEnters(row)}" : row.Plot.World);
+                        Widgets.Tooltip(narrow && !dim ? $"{row.Plot.World}, {selected.WhoEnters(row)}" : row.Plot.World);
+                    }
+
+                    // The number and the chance stand in the middle of the two lines.
+                    void Middle()
+                    {
+                        if (narrow)
+                        {
+                            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((tall - ImGui.GetFrameHeight()) / 2));
+                        }
                     }
 
                     ImGui.TableNextColumn();
@@ -522,9 +557,9 @@ internal sealed partial class MainWindow
                     {
                         // The count only; its scan age is in the hover, so it can't run into the next column.
                         ImGui.TextColored(dim ? Theme.Faint : Theme.Text, (row.Plot.Entries ?? 0).ToString(CultureInfo.InvariantCulture));
-                        if (CountAge(row.Plot).TrimStart(' ', '·') is { Length: > 0 } age && ImGui.IsItemHovered())
+                        if (CountAge(row.Plot) is { } age && ImGui.IsItemHovered())
                         {
-                            Widgets.Tooltip(char.ToUpperInvariant(age[0]) + age[1..] + ".");
+                            Widgets.Tooltip(age);
                         }
                     }
                     else
@@ -537,9 +572,10 @@ internal sealed partial class MainWindow
                     ImGui.TextColored(dim ? Theme.Faint : Theme.Muted, nowMode ? "—" : "~" + Math.Round(row.Others).ToString(CultureInfo.InvariantCulture));
 
                     ImGui.TableNextColumn();
+                    Middle();
                     var value = mine;
                     var room = LotteryStrategy.Room(entrants, selected, row);
-                    if (InlineStepper($"yours-{goal.Id}-{StrategyKey(row.Plot)}", ref value, 0, mine + room))
+                    if (Widgets.Stepper($"yours-{goal.Id}-{StrategyKey(row.Plot)}", ref value, 0, mine + room, inForm: true))
                     {
                         // Any change turns the plan into the player's own mix, starting from what was shown.
                         var counts = plots.ToDictionary(p => StrategyKey(p.Plot), selected.EntriesOn);
@@ -553,8 +589,16 @@ internal sealed partial class MainWindow
                     ImGui.TextColored(dim ? Theme.Faint : Theme.Text, dim ? "—" : selected.WhoEnters(row));
 
                     ImGui.TableNextColumn();
+                    Middle();
                     ImGui.AlignTextToFramePadding();
-                    ImGui.TextColored(dim ? Theme.Faint : Theme.Accent, dim ? "—" : LotteryStrategy.Percent(selected.ChanceOn(row)));
+                    if (dim)
+                    {
+                        ImGui.TextColored(Theme.Faint, "—");
+                    }
+                    else
+                    {
+                        Widgets.Name(LotteryStrategy.Percent(selected.ChanceOn(row)));
+                    }
                 }
             }
         }
@@ -577,9 +621,6 @@ internal sealed partial class MainWindow
 
         if (entryPeriod)
         {
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "Other players' entries:");
-            ImGui.SameLine();
             DrawCountModeSwitch("plan");
         }
     }
@@ -591,6 +632,9 @@ internal sealed partial class MainWindow
             new("Expected at close", null, "Other players' entries expected when entries close, from how counts grew in past lotteries."),
             new("Entries now", null, "Only the entries placed so far: assumes no more entries before the lottery closes."),
         };
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextColored(Theme.Muted, "Other players' entries:");
+        Widgets.Beside(Widgets.SegmentSwitchWidth(segments));
         Widgets.SegmentSwitch($"count-mode-{id}", segments, ref strategyCountMode);
         Widgets.WrappedText(Theme.Faint, (strategyCountMode == 1
             ? "Using only the entries placed so far: assumes no more entries before the lottery closes."
@@ -603,7 +647,7 @@ internal sealed partial class MainWindow
         var draw = ImGui.GetWindowDrawList();
         var start = ImGui.GetCursorScreenPos();
         ImGui.Indent(10 * scale);
-        Widgets.WrappedText(new Vector4(0.91f, 0.82f, 0.69f, 1f), text);
+        Widgets.WrappedText(Theme.Text, text);
         ImGui.Unindent(10 * scale);
         var end = new Vector2(start.X + (3 * scale), ImGui.GetItemRectMax().Y);
         draw.AddRectFilled(start, end, ImGui.GetColorU32(Theme.Results));
@@ -637,7 +681,7 @@ internal sealed partial class MainWindow
                 ImGui.TableSetupColumn("Best plan", ImGuiTableColumnFlags.WidthStretch, 1f);
                 ImGui.TableSetupColumn("Deposits", ImGuiTableColumnFlags.WidthStretch, 1f);
                 ImGui.TableSetupColumn("Move up later", ImGuiTableColumnFlags.WidthStretch, 1.6f);
-                ImGui.TableHeadersRow();
+                Widgets.TableHeadings();
 
                 var better = straight.Assignments.Count == 0 || first.Win >= straight.Win ? first : straight;
                 var refund = (long)Math.Round(AveragePrice(first) * RelocationMath.RefundShare);
@@ -645,7 +689,7 @@ internal sealed partial class MainWindow
 
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
-                ImGui.TextColored(Theme.Text, $"{goal.Name} first");
+                Widgets.Name($"{goal.Name} first");
                 if (better == first)
                 {
                     ImGui.SameLine();
@@ -653,7 +697,7 @@ internal sealed partial class MainWindow
                 }
 
                 ImGui.TableNextColumn();
-                ImGui.TextColored(Theme.Accent, LotteryStrategy.Percent(first.Win));
+                Widgets.Name(LotteryStrategy.Percent(first.Win));
                 ImGui.TableNextColumn();
                 ImGui.TextColored(Theme.Muted, DepositText(first));
                 ImGui.TableNextColumn();
@@ -661,7 +705,7 @@ internal sealed partial class MainWindow
 
                 ImGui.TableNextRow();
                 ImGui.TableNextColumn();
-                ImGui.TextColored(Theme.Text, $"{next.Name} now");
+                Widgets.Name($"{next.Name} now");
                 if (better == straight && straight != first)
                 {
                     ImGui.SameLine();
@@ -669,7 +713,7 @@ internal sealed partial class MainWindow
                 }
 
                 ImGui.TableNextColumn();
-                ImGui.TextColored(Theme.Accent, straight.Assignments.Count == 0 ? "—" : LotteryStrategy.Percent(straight.Win));
+                Widgets.Name(straight.Assignments.Count == 0 ? "—" : LotteryStrategy.Percent(straight.Win));
                 ImGui.TableNextColumn();
                 ImGui.TextColored(Theme.Muted, straight.Assignments.Count == 0 ? "No plots now" : DepositText(straight));
                 ImGui.TableNextColumn();
@@ -709,7 +753,7 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Muted, "Plot");
         ImGui.SameLine(110 * scale);
         ImGui.SetNextItemWidth(Math.Min(ImGui.GetContentRegionAvail().X, 420 * scale));
-        using (var combo = ImRaii.Combo("##calc-plot", picked is null ? "Any plot: set the numbers yourself" : PlotChoice(picked)))
+        using (var combo = Widgets.Combo("##calc-plot", picked is null ? "Any plot: set the numbers yourself" : PlotChoice(picked)))
         {
             if (combo)
             {
@@ -730,7 +774,7 @@ internal sealed partial class MainWindow
                         continue;
                     }
 
-                    ImGui.TextColored(Theme.Faint, heading.ToUpperInvariant());
+                    Widgets.GroupName(heading);
                     foreach (var p in list.Take(80))
                     {
                         if (ImGui.Selectable($"{PlotChoice(p)}##calc-{StrategyKey(p)}", picked == p))
@@ -775,34 +819,47 @@ internal sealed partial class MainWindow
         if (picked is not null)
         {
             var now0 = picked.Entries is { } n ? $"{n} {(n == 1 ? "entry" : "entries")} now" : "no count yet";
-            Widgets.WrappedText(Theme.Faint, $"{ShortPlot(picked)} · {picked.World} · {now0} · deposits {calcYours} × {Gil.Short(picked.Price)} = {Gil.Short(calcYours * picked.Price)}");
+            Widgets.WrappedText(Theme.Faint, $"{ShortPlot(picked)}, {picked.World}, {now0}, deposits {calcYours} × {Gil.Short(picked.Price)} = {Gil.Short(calcYours * picked.Price)}");
             if (goal.IsHouse && !HousingGoals.Wants(goal, picked))
             {
                 Widgets.WrappedText(Theme.Muted, $"This plot doesn't match {goal.Name} (size, buyers, districts, world or price), so the plan above leaves it out.");
             }
             if (entryPeriod)
             {
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Theme.Muted, "Other players' entries:");
-                ImGui.SameLine();
                 DrawCountModeSwitch("calc", " It's the same setting as the plan's switch: changing one changes both.");
             }
         }
 
         var result = LotteryStrategy.Calculate(calcOthers, calcYours);
-        using (var table = ImRaii.Table("##calc-results", 4, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX))
+        var one = picked is null ? "All on one plot" : "All on this plot";
+        var spread = $"One each on {calcYours} plots like it";
+        const string Both = "Two or more win";
+        var figures = ImGui.CalcTextSize("100.0%").X + (ImGui.GetStyle().CellPadding.X * 2) + (12 * scale);
+        var words = Math.Max(ImGui.CalcTextSize(one).X, calcYours > 1 ? ImGui.CalcTextSize(spread).X : 0) + (ImGui.GetStyle().CellPadding.X * 2) + (12 * scale);
+        var last = Widgets.NoteWidth(Both) + (ImGui.GetStyle().CellPadding.X * 2);
+        if (words + (figures * 2) + last > ImGui.GetContentRegionAvail().X)
         {
+            // Too narrow for columns: what each way gives stands under its name.
+            CalcLines(one, result.OneWin, 0);
+            if (calcYours > 1)
+            {
+                CalcLines(spread, result.SpreadWin, result.SpreadTwoOrMore);
+            }
+        }
+        else
+        {
+            using var table = ImRaii.Table("##calc-results", 4, ImGuiTableFlags.SizingStretchProp);
             if (table)
             {
-                ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthStretch, 2f);
-                ImGui.TableSetupColumn("Win", ImGuiTableColumnFlags.WidthStretch, 1f);
-                ImGui.TableSetupColumn("Lose", ImGuiTableColumnFlags.WidthStretch, 1f);
-                ImGui.TableSetupColumn("Two or more win", ImGuiTableColumnFlags.WidthStretch, 1.3f);
-                ImGui.TableHeadersRow();
-                CalcRow(picked is null ? "All on one plot" : "All on this plot", result.OneWin, 0);
+                ImGui.TableSetupColumn(string.Empty, ImGuiTableColumnFlags.WidthFixed, words);
+                ImGui.TableSetupColumn("Win", ImGuiTableColumnFlags.WidthStretch, figures);
+                ImGui.TableSetupColumn("Lose", ImGuiTableColumnFlags.WidthStretch, figures);
+                ImGui.TableSetupColumn(Both, ImGuiTableColumnFlags.WidthStretch, last);
+                Widgets.TableHeadings();
+                CalcRow(one, result.OneWin, 0);
                 if (calcYours > 1)
                 {
-                    CalcRow($"One each on {calcYours} plots like it", result.SpreadWin, result.SpreadTwoOrMore);
+                    CalcRow(spread, result.SpreadWin, result.SpreadTwoOrMore);
                 }
             }
         }
@@ -812,17 +869,19 @@ internal sealed partial class MainWindow
     }
 
     private static string PlotChoice(LivePlot p) =>
-        $"{ShortPlot(p)} · {p.World} · {p.Size} · {Gil.Short(p.Price)}{(p.Entries is { } n ? $" · {n} {(n == 1 ? "entry" : "entries")}" : string.Empty)}";
+        $"{ShortPlot(p)}, {p.World}, {p.Size}, {Gil.Short(p.Price)}{(p.Entries is { } n ? $", {n} {(n == 1 ? "entry" : "entries")}" : string.Empty)}";
 
     private static void CalcSlider(string label, string id, ref int value, int min, int max)
     {
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, label);
-        ImGui.SameLine(170 * scale);
-        ImGui.SetNextItemWidth(-1);
-        ImGui.SliderInt(id, ref value, min, max);
-        value = Math.Clamp(value, min, max);
+        ImGui.SameLine(ImGui.GetCursorPosX() + (176 * scale));
+        var number = ImGui.CalcTextSize("000").X;
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - number - ImGui.GetStyle().ItemSpacing.X);
+        Widgets.Slider(id, ref value, min, max);
+        ImGui.SameLine();
+        ImGui.TextColored(Theme.Text, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private static void CalcRow(string label, double win, double twoOrMore)
@@ -831,57 +890,27 @@ internal sealed partial class MainWindow
         ImGui.TableNextColumn();
         ImGui.TextColored(Theme.Text, label);
         ImGui.TableNextColumn();
-        ImGui.TextColored(Theme.Accent, LotteryStrategy.Percent(win));
+        Widgets.Name(LotteryStrategy.Percent(win));
         ImGui.TableNextColumn();
         ImGui.TextColored(Theme.Muted, LotteryStrategy.Percent(1 - win));
         ImGui.TableNextColumn();
-        if (twoOrMore <= 1e-9)
-        {
-            ImGui.TextColored(Theme.Entry, "never");
-        }
-        else
-        {
-            ImGui.TextColored(Theme.Results, LotteryStrategy.Percent(twoOrMore));
-        }
+        ImGui.TextColored(BothColour(twoOrMore), BothText(twoOrMore));
     }
 
-    /// <summary>A compact − value + stepper on one line. Returns true when the value changes.</summary>
-    private static bool InlineStepper(string id, ref int value, int min, int max)
+    private static void CalcLines(string label, double win, double twoOrMore)
     {
-        var changed = false;
-        using (ImRaii.Disabled(value <= min))
-        {
-            if (Widgets.IconButton($"##{id}-down", FontAwesomeIcon.Minus))
-            {
-                value--;
-                changed = true;
-            }
-        }
-
-        // The number sits in a fixed-width slot. Everything is placed relative to the item before it: SameLine with an
-        // absolute offset counts from the window, not the table column, and pushed + out of a plan row.
-        ImGui.SameLine();
-        var text = value.ToString(CultureInfo.InvariantCulture);
-        var width = 22 * ImGuiHelpers.GlobalScale;
-        var textWidth = ImGui.CalcTextSize(text).X;
-        var lead = Math.Max(0, (width - textWidth) / 2);
-        ImGui.Dummy(new Vector2(lead, 1));
+        ImGui.TextColored(Theme.Text, label);
+        var lose = $"{LotteryStrategy.Percent(1 - win)} lose";
+        Widgets.Name(LotteryStrategy.Percent(win));
         ImGui.SameLine(0, 0);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, text);
-        ImGui.SameLine(0, 0);
-        ImGui.Dummy(new Vector2(Math.Max(0, width - lead - textWidth), 1));
-        ImGui.SameLine();
-        using (ImRaii.Disabled(value >= max))
-        {
-            if (Widgets.IconButton($"##{id}-up", FontAwesomeIcon.Plus))
-            {
-                value++;
-                changed = true;
-            }
-        }
-
-        value = Math.Clamp(value, min, Math.Max(min, max));
-        return changed;
+        ImGui.TextColored(Theme.Muted, $" win, {lose}");
+        var both = twoOrMore <= 1e-9 ? "two never win" : $"{BothText(twoOrMore)} two or more win";
+        Widgets.Beside(ImGui.CalcTextSize(both).X);
+        ImGui.TextColored(BothColour(twoOrMore), both);
+        ImGuiHelpers.ScaledDummy(2f);
     }
+
+    private static Vector4 BothColour(double chance) => chance <= 1e-9 ? Theme.Good : Theme.Caution;
+
+    private static string BothText(double chance) => chance <= 1e-9 ? "never" : LotteryStrategy.Percent(chance);
 }

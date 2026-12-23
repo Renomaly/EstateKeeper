@@ -43,6 +43,24 @@ public class RetrievalTests
         Assert.Equal([(Cm05, 3), (Cottage, 1)], veilborne.Pieces.Select(p => (p.ProjectId!.Value, p.Pieces)));
         Assert.Equal([(Cottage, 2)], places.Single(p => p.Stock == Nightweaver).Pieces.Select(p => (p.ProjectId!.Value, p.Pieces)));
         Assert.Equal(6, places.Sum(p => p.Total));
+        Assert.All(places.SelectMany(p => p.Pieces), p => Assert.Empty(p.Also));
+    }
+
+    [Fact]
+    public void Projects_that_count_on_the_same_pieces_are_named()
+    {
+        // Veilborne holds 4: the first project counts all of them and the second one 3 of the same.
+        var places = Retrieval.ByPlace(
+        [
+            Line(Cm05, Armoire, 4, 0, (Veilborne, 4, OwnershipState.NeedsRetrieval)),
+            Line(Cottage, Armoire, 3, 0, (Veilborne, 4, OwnershipState.NeedsRetrieval)),
+            Line(Cottage, Cabinet, 1, 0, (Veilborne, 4, OwnershipState.NeedsRetrieval)),
+        ]);
+
+        var pieces = Assert.Single(places).Pieces;
+        Assert.Equal([(Armoire, 4), (Cabinet, 1)], pieces.Select(p => (p.ItemId, p.Pieces)));
+        Assert.Equal([Cottage], pieces[0].Also);
+        Assert.Empty(pieces[1].Also);
     }
 
     [Fact]

@@ -448,7 +448,7 @@ public partial class OutlookTests
         var model = new Builder().Neighbourhood().Periods(plot, 40, Normal).Now(plot, (40, 14)).Model(36);
         var outlook = Outlook(model, plot, 14, 36, ageHours: 8.0 / 60);
         var line = outlook.CompactLine;
-        Assert.Equal($"{outlook.ProjectedOddsText} winning chance · 14 entries · {outlook.CompetingText} expected · scanned 8 minutes ago", line);
+        Assert.Equal($"{outlook.ProjectedOddsText} winning chance, 14 entries, {outlook.CompetingText} expected, scanned 8 minutes ago", line);
         Assert.Equal(SummaryTone.Prediction, outlook.Summary[0].Tone);
         Assert.Equal("6.7% at last count if you enter once", outlook.CurrentLine);
         Assert.Equal("Scanned 8 minutes ago", outlook.UpdatedText);

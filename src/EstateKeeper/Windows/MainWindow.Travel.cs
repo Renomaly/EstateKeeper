@@ -61,18 +61,15 @@ internal sealed partial class MainWindow
     {
         var onTheWay = LifestreamTravel.IsTravellingTo(place);
         var blocked = onTheWay ? null : TravelBlocked();
-        var fill = onTheWay ? Theme.Danger : Theme.Accent;
         var filled = onTheWay || look is TravelLook.Filled or TravelLook.FilledIcon;
         using (ImRaii.Disabled(blocked is not null))
         using (look == TravelLook.QuietIcon
-            ? ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, fill)
-            : ImRaii.PushColor(ImGuiCol.Button, fill, filled)
-                .Push(ImGuiCol.ButtonHovered, onTheWay ? Theme.WithAlpha(Theme.Danger, 0.85f) : Theme.AccentHover, filled)
-                .Push(ImGuiCol.Text, Theme.OnAccent, filled))
+            ? ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, onTheWay ? Theme.Danger : Theme.Accent)
+            : onTheWay ? Theme.StopButton() : Theme.MainButton(filled))
         {
             var clicked = look is TravelLook.Filled or TravelLook.Plain
                 ? Widgets.TravelButton(onTheWay, TravelIcon, id)
-                : Widgets.IconButton(id, onTheWay ? FontAwesomeIcon.Stop : TravelIcon);
+                : Widgets.IconButton(id, onTheWay ? FontAwesomeIcon.Stop : TravelIcon, filled: look != TravelLook.QuietIcon);
             if (clicked && onTheWay)
             {
                 LifestreamTravel.Stop();

@@ -46,7 +46,8 @@ Ask in #help, report bugs in #bug-reports and share ideas in #suggestions on the
 
 - Live plot availability and lottery entry counts come from [PaissaDB](https://zhu.codes/paissa), run by zhu.exe.
 - The game Timers window offsets are based on [LlamaLibrary](https://github.com/nt153133/__LlamaLibrary)'s AgentContentsInfo (MIT licence, Copyright (c) 2022 nt153133).
+- Titles are set in [Jost](https://github.com/indestructible-type/Jost) and everything else in [Noto Sans](https://github.com/notofonts/latin-greek-cyrillic), both under the [SIL Open Font License](src/EstateKeeper/fonts/OFL.txt).
 
 ## Licence
 
-Copyright (C) 2026 Renomaly. Licensed under the [GNU AGPL v3](LICENSE) (AGPL-3.0-only), including the original district icons. Code based on LlamaLibrary keeps its MIT notice.
+Copyright (C) 2026 Renomaly. Licensed under the [GNU AGPL v3](LICENSE) (AGPL-3.0-only), including the original district icons and paintings. Code based on LlamaLibrary keeps its MIT notice.

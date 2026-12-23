@@ -82,7 +82,7 @@ public class TripTests
             var trip = Trip.For(apartment)!;
             Assert.Null(trip.Place.Plot);
             Assert.Equal("Gilgamesh, Lavender Beds, W16", trip.Place.Address);
-            Assert.Equal("The Lavender Beds, Ward 16, Gilgamesh", trip.Place.Label);
+            Assert.Equal("Lavender Beds, Ward 16, Gilgamesh", trip.Place.Label);
         }
     }
 

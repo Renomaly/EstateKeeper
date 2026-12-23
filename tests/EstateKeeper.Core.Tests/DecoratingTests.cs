@@ -37,6 +37,26 @@ public class DecoratingTests
     }
 
     [Fact]
+    public void A_short_note_says_where_a_piece_is_most_first()
+    {
+        List<StockLocation> locations =
+        [
+            At(StockPlace.PlacedIndoors, "your FC house", 4),
+            At(StockPlace.PlacedIndoors, "Kai's room", 3),
+            At(StockPlace.PlacedOutdoors, "your FC house", 1),
+            At(StockPlace.Retainer, "Ivy", 6),
+            At(StockPlace.Bags, "Kai", 2, 11),
+        ];
+        Assert.Equal("Placed 7, Ivy 6, bags 2, yard 1", FurnishingInventory.Brief(locations, 11));
+        Assert.Equal("Kai's bags 2", FurnishingInventory.Brief([locations[4]], 12));
+        Assert.Equal("Storeroom 5", FurnishingInventory.Brief([At(StockPlace.Storeroom, "your FC house", 5)], 11));
+        Assert.Equal(string.Empty, FurnishingInventory.Brief([], 11));
+
+        static StockLocation At(StockPlace place, string label, int count, ulong character = 0) =>
+            new(new FurnishingStock { Place = place, Label = label, CharacterId = character }, count);
+    }
+
+    [Fact]
     public void ProgressUsesOwnedAndTypedCountsAndFlagsSurplus()
     {
         var owned = new Dictionary<uint, int> { [1] = 10, [2] = 1 };

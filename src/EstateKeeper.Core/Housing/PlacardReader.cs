@@ -20,8 +20,8 @@ public sealed record PlacardInfo(
     bool AllowsFreeCompany,
     bool AllowsPersonal)
 {
-    /// <summary>Gets a short label such as "The Lavender Beds, Ward 14, Plot 27".</summary>
-    public string Label => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}";
+    /// <summary>Gets a short label such as "Lavender Beds, Ward 14, Plot 27".</summary>
+    public string Label => HousingInfo.Address(District, Ward, Plot);
 
     /// <summary>Gets the entry count the placard shows ("Current participants: 2"), or null when it shows none.</summary>
     public int? Participants { get; init; }

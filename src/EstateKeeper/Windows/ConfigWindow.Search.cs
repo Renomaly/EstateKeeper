@@ -1,6 +1,5 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 
@@ -8,8 +7,8 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// Settings search (Renomaly approved it with the seven-page mock-ups, 2026-12-16): one list of every row's label, its
-/// page and tab and a few extra words. Picking a result opens the page and tab, scrolls to the row and flashes it.
-/// The row helpers (CompactSetting, ChipLine, the Decorate rows, Fold) flash by label, so rows need no code of their own.
+/// page and tab and a few extra words. Picking a result opens the page and tab, scrolls to the row and lights it up.
+/// Every kind of row does that by its name, so rows need no code of their own.
 /// </summary>
 internal sealed partial class ConfigWindow
 {
@@ -28,18 +27,18 @@ internal sealed partial class ConfigWindow
         new("Entries", Page.Notifications, 0, "reminder entry period open close lottery"),
         new("Results", Page.Notifications, 0, "reminder results period"),
         new("Don't miss", Page.Notifications, 0, "unclaimed win uncollected refund forfeit"),
-        new("Alert me when", Page.Notifications, 0, "watchlist plot opens competition favourable better match"),
-        new("New plots matching a search", Page.Notifications, 0, "saved search preset bell alert new plot matches"),
-        new("Only when it's relevant to me", Page.Notifications, 0, "relevant skip reminders"),
+        new("Watched plots", Page.Notifications, 0, "watchlist alert plot opens busier quieter competition favourable good odds better match"),
+        new("New plots that match a search", Page.Notifications, 0, "saved search preset bell alert matching"),
+        new("Only what concerns me", Page.Notifications, 0, "relevant skip reminders quiet"),
         new("No visit for", Page.Notifications, 1, "demolition demolish 45 days visit house estate"),
         new("Play a sound", Page.Notifications, 1, "visitor arrives leaves doorbell"),
         new("Name visitors", Page.Notifications, 1, "visitor names chat"),
         new("Wishlist price drops", Page.Notifications, 1, "price drop cheaper market board wishlist furnishings decorate shopping list alert universalis"),
         new("Cheaper by at least", Page.Notifications, 1, "price drop percent cheaper"),
         new("Look on", Page.Notifications, 1, "price drop world data centre region"),
-        new("Chat message", Page.Notifications, 2, "delivery chat log"),
-        new("Pop-up notification", Page.Notifications, 2, "toast popup corner delivery"),
-        new("Sound notification", Page.Notifications, 2, "sound muted delivery"),
+        new("Pop-up", Page.Notifications, 2, "toast popup notification card corner delivery"),
+        new("Chat message", Page.Notifications, 2, "delivery chat log notification"),
+        new("Sound", Page.Notifications, 2, "hear notification muted delivery"),
         new("Quiet hours", Page.Notifications, 2, "quiet hours night sleep do not disturb mute silence"),
         new("Days", Page.Notifications, 2, "quiet hours days weekdays weekends"),
         new("Let through", Page.Notifications, 2, "quiet hours home at risk last hour visitors"),
@@ -68,10 +67,14 @@ internal sealed partial class ConfigWindow
         new("Warn when a price is older than", Page.Shopping, 3, "price age warn freshness pricing"),
         new("Treat as stale after", Page.Shopping, 3, "price stale freshness pricing"),
         new("Live price updates", Page.Shopping, 3, "universalis live feed price refresh pricing"),
+        new("Display options", Page.Appearance, 0, "immersive compact minimal landscape header pictures density rows size"),
+        new("Light", Page.Appearance, 0, "day night eorzea time picture"),
+        new("Colours follow the home", Page.Appearance, 0, "district colour palette theme blue"),
+        new("Moving sky and clouds", Page.Appearance, 0, "animation moving pictures still motion"),
         new("Opens at", Page.Appearance, 0, "start page resume where i left off house hunt homes shopping open window"),
         new("Lock position and size", Page.Appearance, 0, "window lock move resize"),
         new("Click through", Page.Appearance, 0, "window clickthrough mouse"),
-        new("Background opacity", Page.Appearance, 0, "window transparency opacity alpha display"),
+        new("Background", Page.Appearance, 0, "window transparency opacity alpha see through"),
         new("PaissaDB", Page.Integrations, 0, "live data connection reconnect plots entry counts paissa"),
         new("Universalis", Page.Integrations, 0, "prices market board live feed"),
         new("PaissaHouse", Page.Integrations, 1, "plugin companion install paissa"),
@@ -80,7 +83,7 @@ internal sealed partial class ConfigWindow
         new("Artisan", Page.Integrations, 1, "plugin craft crafting install"),
         new("What EstateKeeper stores", Page.DataPrivacy, 0, "privacy data stored", "privacy-stores"),
         new("What it reads from the game", Page.DataPrivacy, 0, "privacy game", "privacy-game"),
-        new("What it fetches from the internet", Page.DataPrivacy, 0, "privacy internet paissadb universalis", "privacy-fetch"),
+        new("What it fetches online", Page.DataPrivacy, 0, "privacy internet paissadb universalis", "privacy-fetch"),
         new("How long data is kept", Page.DataPrivacy, 0, "privacy retention days", "privacy-retention"),
         new("Data folder", Page.DataPrivacy, 1, "storage open folder files location"),
         new("Backups", Page.DataPrivacy, 1, "safety copy backup restore storage"),
@@ -132,63 +135,37 @@ internal sealed partial class ConfigWindow
         search = string.Empty;
     }
 
-    /// <summary>Draws the search box (wide) or its magnifier (rail). Returns true when results replaced the page list.</summary>
-    private bool DrawSearchBox(bool rail, float width)
+    private const string SearchMenu = "##settings-search";
+
+    /// <summary>The search under the header's button, for a window without a wide side list.</summary>
+    private void DrawSearchMenu()
     {
         var scale = ImGuiHelpers.GlobalScale;
-        if (rail)
+        ImGui.SetNextWindowPos(ImGui.GetWindowPos() + new Vector2(ImGui.GetWindowWidth() - (12 * scale), ImGui.GetCursorPosY() - (4 * scale)), ImGuiCond.Always, new Vector2(1, 0));
+        ImGui.SetNextWindowSize(new Vector2(300 * scale, 0));
+        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(12) * scale);
+        using var popup = Widgets.Popup(SearchMenu);
+        if (!popup)
         {
-            using (ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero))
-            {
-                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ((width - ImGui.GetFrameHeight()) / 2));
-                if (Widgets.IconButton("##search-open", FontAwesomeIcon.Search))
-                {
-                    ImGui.OpenPopup("##settings-search");
-                }
-            }
-
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip("Search settings");
-            }
-
-            ImGui.SetNextWindowSize(new Vector2(280 * scale, 0));
-            using (var popup = ImRaii.Popup("##settings-search"))
-            {
-                if (popup)
-                {
-                    if (ImGui.IsWindowAppearing())
-                    {
-                        ImGui.SetKeyboardFocusHere();
-                    }
-
-                    if (SearchInput(-1) || DrawResults())
-                    {
-                        ImGui.CloseCurrentPopup();
-                    }
-                }
-            }
-
-            ImGuiHelpers.ScaledDummy(4f);
-            return false;
+            return;
         }
 
-        SearchInput(width);
-        if (search.Trim().Length == 0)
+        if (ImGui.IsWindowAppearing())
         {
-            return false;
+            ImGui.SetKeyboardFocusHere();
         }
 
-        ImGuiHelpers.ScaledDummy(2f);
-        DrawResults();
-        return true;
+        if (SearchInput(ImGui.GetContentRegionAvail().X) || DrawResults())
+        {
+            ImGui.CloseCurrentPopup();
+        }
     }
 
     // The input; Enter opens the first result. Returns true when a result was opened.
     private bool SearchInput(float width)
     {
         ImGui.SetNextItemWidth(width);
-        var enter = ImGui.InputTextWithHint("##settings-search-input", "Search settings", ref search, 48, ImGuiInputTextFlags.EnterReturnsTrue);
+        var enter = Widgets.SearchField("##settings-search-input", "Search settings", ref search, 48, ImGuiInputTextFlags.EnterReturnsTrue);
         if (enter && SearchResults() is { Count: > 0 } results)
         {
             Go(results[0]);
@@ -198,45 +175,49 @@ internal sealed partial class ConfigWindow
         return false;
     }
 
-    // The matches under the box: the row's name, then where it lives. Returns true when one was opened.
+    // The matches under the box: the row's name, then where it is. Returns true when one was opened.
     private bool DrawResults()
     {
-        var results = SearchResults();
         if (search.Trim().Length == 0)
         {
             return false;
         }
 
+        var results = SearchResults();
         if (results.Count == 0)
         {
             Note("Nothing matches.");
             return false;
         }
 
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var draw = ImGui.GetWindowDrawList();
+        var width = ImGui.GetContentRegionAvail().X;
+        var size = new Vector2(width, 44 * scale);
         var opened = false;
         for (var i = 0; i < results.Count; i++)
         {
-            var e = results[i];
-            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X);
-            ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, e.Label);
-            ImGui.TextColored(Theme.Faint, PathOf(e));
-            ImGui.EndGroup();
-            ImGui.PopTextWrapPos();
-            var min = ImGui.GetItemRectMin();
-            var max = new Vector2(min.X + ImGui.GetContentRegionAvail().X, ImGui.GetItemRectMax().Y);
-            if (ImGui.IsMouseHoveringRect(min, max))
+            var entry = results[i];
+            var at = ImGui.GetCursorScreenPos();
+            if (ImGui.InvisibleButton($"##found-{i}", size))
             {
-                ImGui.GetWindowDrawList().AddRectFilled(min - new Vector2(2, 1), max + new Vector2(0, 1), ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.12f)), 4 * ImGuiHelpers.GlobalScale);
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
-                {
-                    Go(e);
-                    opened = true;
-                }
+                Go(entry);
+                opened = true;
             }
 
-            ImGuiHelpers.ScaledDummy(3f);
+            if (ImGui.IsItemHovered())
+            {
+                draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Theme.Surface2), 8 * scale);
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            Widgets.Outline(at, at + size, 8 * scale);
+            var pen = new Lettering(draw, at);
+            var space = (width / scale) - 16;
+            pen.Write(fonts.Medium, 8, 3, 21, Theme.Text, pen.Fit(fonts.Medium, entry.Label, space));
+            pen.Write(fonts.Note, 8, 23, 17, Theme.Muted, pen.Fit(fonts.Note, PathOf(entry), space));
+            ImGui.SetCursorScreenPos(at + new Vector2(0, size.Y + (2 * scale)));
         }
 
         return opened;
@@ -265,7 +246,7 @@ internal sealed partial class ConfigWindow
         return ImGui.GetCursorScreenPos();
     }
 
-    /// <summary>Ends a row started with <see cref="FlashBegin"/>: a fading accent wash and bar behind it.</summary>
+    /// <summary>Ends a row started with <see cref="FlashBegin"/>: a fading yellow wash over it, down to the cursor.</summary>
     private void FlashEnd(Vector2? start)
     {
         if (start is not { } from)
@@ -275,9 +256,8 @@ internal sealed partial class ConfigWindow
 
         var scale = ImGuiHelpers.GlobalScale;
         var fade = (float)Math.Clamp(1 - ((ImGui.GetTime() - flashAt) / 1.8), 0, 1);
-        var to = new Vector2(from.X + ImGui.GetContentRegionAvail().X - (18 * scale), ImGui.GetCursorScreenPos().Y - (2 * scale));
-        var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(from - new Vector2(6 * scale, 1 * scale), to, ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.16f * fade)), 3 * scale);
-        draw.AddRectFilled(from - new Vector2(6 * scale, 1 * scale), new Vector2(from.X - (3 * scale), to.Y), ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, fade)));
+        var reach = new Vector2(8 * scale, 0);
+        var to = new Vector2(from.X + ImGui.GetContentRegionAvail().X, ImGui.GetCursorScreenPos().Y);
+        ImGui.GetWindowDrawList().AddRectFilled(from - reach, to + reach, ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.24f * fade)), 8 * scale);
     }
 }

@@ -29,6 +29,7 @@ $allowed = @(
     "^$InternalName\.Core\.dll$",
     '^history/[a-z0-9-]+\.csv\.gz$',
     '^images/([a-z0-9-]+/)*[a-z0-9-]+\.png$',
+    '^fonts/OFL\.txt$',
     '^sounds/[a-z0-9-]+\.wav$'
 )
 

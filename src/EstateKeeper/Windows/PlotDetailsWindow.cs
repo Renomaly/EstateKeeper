@@ -7,8 +7,8 @@ using EstateKeeper.Core.Live;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The plot details card in its own window. Opened and closed from a plot's winning chance line in the main window,
-/// and closed with its own Close button or the title bar's X. Shows one plot at a time: opening another plot swaps it.
+/// A plot's details in their own window. Opened and closed from a plot's winning chance line in the main window, and
+/// closed with its own Close button or the X in its header. Shows one plot at a time: opening another plot swaps it.
 /// </summary>
 internal sealed class PlotDetailsWindow : Window
 {
@@ -16,14 +16,18 @@ internal sealed class PlotDetailsWindow : Window
     private IDisposable? style;
 
     public PlotDetailsWindow(Action<PlotDetailsWindow> body)
-        : base("Plot details###ek-plot-details", ImGuiWindowFlags.NoCollapse)
+        : base("Plot details###ek-plot-details", WindowHeader.Flags)
     {
         this.body = body;
         Size = new Vector2(700, 640);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(380, 300) };
-        BgAlpha = 0.98f;
+        BgAlpha = 1f;
+        WindowOptions.NoMenu(this);
     }
+
+    /// <summary>Gets or sets the colours of the house hunt's pages, which turn to night while results are out.</summary>
+    public Func<Core.Look.Palette>? Colours { get; set; }
 
     /// <summary>Gets or sets what to do when the window closes (by any means).</summary>
     public Action? Closed { get; set; }
@@ -62,14 +66,14 @@ internal sealed class PlotDetailsWindow : Window
         District = live.District;
         Ward = live.Ward;
         Plot = live.Plot;
-        WindowName = $"{HousingInfo.Name(live.District)}, Ward {live.Ward}, Plot {live.Plot}###ek-plot-details";
+        WindowName = $"{live.Label}###ek-plot-details";
         IsOpen = true;
         BringToFront();
     }
 
     public override void OnClose() => Closed?.Invoke();
 
-    public override void PreDraw() => style = Theme.Push();
+    public override void PreDraw() => style = Theme.Push(Colours?.Invoke(), ownHeader: true);
 
     public override void PostDraw()
     {

@@ -19,6 +19,9 @@ internal sealed partial class MainWindow
     // The preview waiting to be shown or applied.
     private (Guid ProjectId, string Path, LayoutUpdate Update, List<string> LeftOut, List<DyedPiece> Dyed)? layoutUpdate;
 
+    // How tall the preview's list was when it was last drawn.
+    private float layoutUpdateTall;
+
     private void DrawUpdateFromFileItems(DecorProject project)
     {
         var path = project.FilePath;
@@ -32,7 +35,7 @@ internal sealed partial class MainWindow
         if (known)
         {
             var changed = DateTimeOffset.UtcNow - new DateTimeOffset(File.GetLastWriteTimeUtc(path!), TimeSpan.Zero);
-            var note = $"{Path.GetFileName(path)} · changed {Core.Lottery.AlertMessages.Ago(changed)}";
+            var note = $"{Path.GetFileName(path)}, changed {Core.Lottery.AlertMessages.Ago(changed)}";
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (10 * ImGuiHelpers.GlobalScale));
             ImGui.TextColored(Theme.Faint, note);
         }
@@ -86,11 +89,11 @@ internal sealed partial class MainWindow
         }
 
         var scale = ImGuiHelpers.GlobalScale;
-        var width = 560 * scale;
+        var update = pending.Update;
+        var file = Path.GetFileName(pending.Path);
         var open = true;
-        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, 640 * scale));
-        using var modal = ImRaii.PopupModal(LayoutUpdatePopup, ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoTitleBar);
-        if (!modal)
+        using var question = Question.Ask(LayoutUpdatePopup, update.NoChanges ? "Nothing to update" : $"Update {project.Name}?", 560, ref open);
+        if (!question)
         {
             if (!open)
             {
@@ -100,117 +103,86 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var update = pending.Update;
-        var file = Path.GetFileName(pending.Path);
-        using (plugin.Fonts.Stat.Push())
-        {
-            ImGui.TextColored(Theme.Text, update.NoChanges ? project.Name : $"Update {project.Name}?");
-        }
-
-        ImGui.TextColored(Theme.Muted, update.NoChanges
-            ? $"This file matches the project · {file}"
-            : $"From {file} · {Furnishings(update.FileItems, update.FilePieces)} (was {update.ProjectItems:N0}, {update.ProjectPieces:N0})");
-
-        var close = EscapePressedHere();
+        Question.Tell(update.NoChanges
+            ? $"{project.Name} already matches {file}."
+            : $"From {file}, with {Furnishings(update.FileItems, update.FilePieces)} (was {update.ProjectItems:N0}, {update.ProjectPieces:N0}).");
         if (!update.NoChanges)
         {
             // Long lists scroll; the buttons stay in view.
-            var rows = update.Added.Count + update.Changed.Count + update.Removed.Count;
-            var listHeight = Math.Min(rows * ImGui.GetTextLineHeightWithSpacing() * 1.1f + (110 * scale), 420 * scale);
-            using (var list = ImRaii.Child("##layout-update-list", new Vector2(width - (ImGui.GetStyle().WindowPadding.X * 2), listHeight), false))
+            using (var list = ImRaii.Child("##layout-update-list", new Vector2(ImGui.GetContentRegionAvail().X, Math.Clamp(layoutUpdateTall, 40 * scale, 420 * scale)), false))
             {
                 if (list)
                 {
-                    DrawUpdateGroup($"New · {Items(update.Added.Count)}", Theme.Entry, update.Added.Select(a => (a.Name, $"+{a.Count:N0}")));
-                    DrawUpdateGroup($"Different amount · {Items(update.Changed.Count)}", Theme.Accent, update.Changed.Select(c => (c.Name, $"{c.From:N0} → {c.To:N0}")));
+                    DrawUpdateGroup("New", update.Added.Select(a => (a.Name, $"+{a.Count:N0}")));
+                    DrawUpdateGroup("Different amount", update.Changed.Select(c => (c.Name, $"{c.From:N0} → {c.To:N0}")));
                     if (update.Removed.Count > 0)
                     {
-                        DrawUpdateGroup($"No longer in the design · {Items(update.Removed.Count)}", Theme.Danger, update.Removed.Select(r => (r.Name, $"{r.From:N0} → removed")));
+                        DrawUpdateGroup("No longer in the design", update.Removed.Select(r => (r.Name, $"{r.From:N0} → removed")), Theme.Bad);
                         DrawRemovedOwned(update.Removed);
                     }
+
+                    layoutUpdateTall = ImGui.GetCursorPosY();
                 }
             }
 
-            ImGui.Separator();
-            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width - (ImGui.GetStyle().WindowPadding.X * 2));
-            ImGui.TextColored(Theme.Faint, "Kept as they are: the name, home, goal, shopping settings, and your choices on items still in the design.");
+            Widgets.Divider();
+            Question.Explain("Kept as they are: the name, home, goal, shopping settings, and your choices on items still in the design.");
             if (pending.LeftOut.Count > 0)
             {
-                ImGui.TextColored(Theme.Faint, LeftOutNote(pending.LeftOut).Trim());
+                Question.Explain(LeftOutNote(pending.LeftOut).Trim());
             }
-
-            ImGui.PopTextWrapPos();
         }
 
-        ImGuiHelpers.ScaledDummy(4f);
-        var style = ImGui.GetStyle();
-        var primary = update.NoChanges ? "Close" : "Update project";
-        var buttons = ImGui.CalcTextSize(primary).X + (style.FramePadding.X * 2)
-            + (update.NoChanges ? 0 : ImGui.CalcTextSize("Cancel").X + (style.FramePadding.X * 2) + style.ItemSpacing.X);
-        Widgets.SameLineRight(buttons);
-        if (!update.NoChanges)
+        if ((update.NoChanges
+            ? Question.Answers(("Close", Answer.Next))
+            : Question.Answers(("Cancel", Answer.Plain), ("Update project", Answer.Next))) is not { } answer)
         {
-            if (ImGui.Button("Cancel"))
-            {
-                close = true;
-            }
-
-            ImGui.SameLine();
+            return;
         }
 
-        if (Widgets.PrimaryButton(primary))
+        if (update.NoChanges)
         {
-            if (!update.NoChanges)
-            {
-                update.Apply(data.Wishlist, project, data.DecorReservations);
-                project.FileName = file;
-                project.FilePath = pending.Path;
-                project.DyedPieces = pending.Dyed.Count > 0 ? pending.Dyed : null;
-                plugin.Store.Save();
-                plugin.Planner.Invalidate();
-                var parts = new List<string>();
-                if (update.Added.Count > 0)
-                {
-                    parts.Add($"{update.Added.Count} new {(update.Added.Count == 1 ? "item" : "items")}");
-                }
-
-                if (update.Changed.Count > 0)
-                {
-                    parts.Add($"{update.Changed.Count} {(update.Changed.Count == 1 ? "amount" : "amounts")} changed");
-                }
-
-                if (update.Removed.Count > 0)
-                {
-                    parts.Add($"{update.Removed.Count} removed");
-                }
-
-                importMessage = $"Updated {project.Name} from {file}: {string.Join(", ", parts)}.";
-            }
-            else
-            {
-                // Remember where the file is even when nothing changed, so the quick Update finds it next time. Which
-                // pieces are dyed is kept too: a project imported before that was remembered gets it here.
-                project.FilePath = pending.Path;
-                project.DyedPieces = pending.Dyed.Count > 0 ? pending.Dyed : null;
-                plugin.Store.Save();
-            }
-
-            close = true;
+            // Remember where the file is even when nothing changed, so the quick Update finds it next time. Which
+            // pieces are dyed is kept too: a project imported before that was remembered gets it here.
+            project.FilePath = pending.Path;
+            project.DyedPieces = pending.Dyed.Count > 0 ? pending.Dyed : null;
+            plugin.Store.Save();
         }
-
-        if (close)
+        else if (answer == 1)
         {
-            layoutUpdate = null;
-            ImGui.CloseCurrentPopup();
+            update.Apply(data.Wishlist, project, data.DecorReservations);
+            project.FileName = file;
+            project.FilePath = pending.Path;
+            project.DyedPieces = pending.Dyed.Count > 0 ? pending.Dyed : null;
+            plugin.Store.Save();
+            plugin.Planner.Invalidate();
+            var parts = new List<string>();
+            if (update.Added.Count > 0)
+            {
+                parts.Add($"{update.Added.Count} new {(update.Added.Count == 1 ? "item" : "items")}");
+            }
+
+            if (update.Changed.Count > 0)
+            {
+                parts.Add($"{update.Changed.Count} {(update.Changed.Count == 1 ? "amount" : "amounts")} changed");
+            }
+
+            if (update.Removed.Count > 0)
+            {
+                parts.Add($"{update.Removed.Count} removed");
+            }
+
+            importMessage = $"Updated {project.Name} from {file}: {string.Join(", ", parts)}.";
         }
+
+        layoutUpdate = null;
+        ImGui.CloseCurrentPopup();
     }
-
-    private static string Items(int n) => n == 1 ? "1 item" : $"{n:N0} items";
 
     private static string Furnishings(int items, int pieces) =>
         $"{items:N0} {(items == 1 ? "furnishing" : "furnishings")}, {pieces:N0} {(pieces == 1 ? "piece" : "pieces")}";
 
-    private static void DrawUpdateGroup(string title, Vector4 colour, IEnumerable<(string Name, string Amount)> rows)
+    private static void DrawUpdateGroup(string title, IEnumerable<(string Name, string Amount)> rows, Vector4? colour = null)
     {
         var list = rows.ToList();
         if (list.Count == 0)
@@ -219,7 +191,9 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(4f);
-        ImGui.TextColored(colour, title.ToUpperInvariant());
+        Widgets.GroupName(title, colour);
+        ImGui.SameLine();
+        Widgets.Note(list.Count == 1 ? "1 item" : $"{list.Count:N0} items");
         foreach (var (name, amount) in list)
         {
             ImGui.TextColored(Theme.Text, name);
