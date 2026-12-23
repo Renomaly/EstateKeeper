@@ -471,8 +471,15 @@ internal sealed partial class MainWindow
             }
 
             var quality = line.Hq ? ItemQuality.HqOnly : ItemQuality.Any;
-            AddToList(into, item, line.Quantity, ItemQualities.For(quality, item.CanBeHq));
+            AddLine(into, item, line.Quantity, ItemQualities.For(quality, item.CanBeHq));
             added++;
+        }
+
+        // One save for the whole paste: a save writes the data file and its safety copy, so one per line froze the game
+        // for about 120 ms on a list of 17 (DalamudQA on PRs 95 and 97).
+        if (added > 0)
+        {
+            SaveListChange();
         }
 
         pastedList = string.Empty;
@@ -482,13 +489,23 @@ internal sealed partial class MainWindow
 
     private void AddToList(DecorProject list, MarketCatalog.MarketItem item, int quantity, ItemQuality quality)
     {
+        AddLine(list, item, quantity, quality);
+        SaveListChange();
+    }
+
+    // Adds without saving, for adding several at once; SaveListChange follows.
+    private void AddLine(DecorProject list, MarketCatalog.MarketItem item, int quantity, ItemQuality quality)
+    {
         var line = ShoppingLists.Add(plugin.Store.Data.Wishlist, list.Id, item.ItemId, item.Name, quantity, quality);
         if (item.Unique)
         {
             // A character can only hold one.
             line.Quantity = 1;
         }
+    }
 
+    private void SaveListChange()
+    {
         plugin.Store.Save();
         plugin.Plans.Invalidate();
         plugin.Planner.Invalidate();

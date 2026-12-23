@@ -1246,6 +1246,28 @@ internal sealed class ShoppingWindow : Window
             terms);
     }
 
+    // A checkbox whose label wraps instead of being cut off at the window's edge; clicking the label ticks it too.
+    private static bool WrappedCheckbox(string id, string label, ref bool value)
+    {
+        var room = ImGui.GetContentRegionAvail().X - ImGui.GetFrameHeight() - ImGui.GetStyle().ItemInnerSpacing.X;
+        if (ImGui.CalcTextSize(label).X <= room)
+        {
+            return ImGui.Checkbox($"{label}##{id}", ref value);
+        }
+
+        var changed = ImGui.Checkbox($"##{id}", ref value);
+        ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextWrapped(label);
+        if (ImGui.IsItemClicked())
+        {
+            value = !value;
+            changed = true;
+        }
+
+        return changed;
+    }
+
     private bool PlanShown(ShoppingRun run) => ShowPlan || run.Report is null;
 
     /// <summary>
@@ -1330,7 +1352,10 @@ internal sealed class ShoppingWindow : Window
                 {
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
-                    ImGui.TextColored(strong ? Theme.Text : Theme.Muted, label);
+                    // Wraps in a narrow window, so a long label doesn't run into its value (DalamudQA on PR 97).
+                    ImGui.PushStyleColor(ImGuiCol.Text, strong ? Theme.Text : Theme.Muted);
+                    ImGui.TextWrapped(label);
+                    ImGui.PopStyleColor();
                     ImGui.TableNextColumn();
                     ImGui.PushStyleColor(ImGuiCol.Text, colour ?? Theme.Text);
                     ImGui.TextWrapped(value);
@@ -1446,7 +1471,7 @@ internal sealed class ShoppingWindow : Window
             {
                 var raised = plugin.Planner.LimitAccepted(view);
                 Box($"The first run left {continuing.Left:N0} gil of its limit. These pieces are now estimated at {auth.Estimate:N0} gil. Without the tick below this run can't start.", raised ? Theme.Results : Theme.Danger);
-                if (ImGui.Checkbox($"Raise this run's limit to {auth.Fresh:N0} gil", ref raised))
+                if (WrappedCheckbox("raise-limit", $"Raise this run's limit to {auth.Fresh:N0} gil", ref raised))
                 {
                     plugin.Planner.AcceptLimit(view, raised);
                     confirmedStamp = string.Empty;
@@ -1462,7 +1487,7 @@ internal sealed class ShoppingWindow : Window
                 foreach (var item in over)
                 {
                     var allowed = plugin.Planner.PriceAccepted(item.ItemId, item.Now);
-                    if (ImGui.Checkbox($"{names.GetValueOrDefault(item.ItemId, "Item")} · now {item.Now:N0} · ceiling {item.Ceiling:N0}##over-{item.ItemId}", ref allowed))
+                    if (WrappedCheckbox($"over-{item.ItemId}", $"{names.GetValueOrDefault(item.ItemId, "Item")} · now {item.Now:N0} · ceiling {item.Ceiling:N0}", ref allowed))
                     {
                         plugin.Planner.AcceptPrice(item.ItemId, item.Now, allowed);
                         confirmedStamp = string.Empty;
@@ -1526,7 +1551,7 @@ internal sealed class ShoppingWindow : Window
             ImGui.Dummy(new System.Numerics.Vector2(0, ImGui.CalcTextSize(PlanChanged, false, ImGui.GetContentRegionAvail().X).Y));
         }
 
-        if (ImGui.Checkbox("I've checked the route and the spending limit", ref confirmed))
+        if (WrappedCheckbox("review-checked", "I've checked the route and the spending limit", ref confirmed))
         {
             confirmedStamp = confirmed ? stamp : string.Empty;
         }
