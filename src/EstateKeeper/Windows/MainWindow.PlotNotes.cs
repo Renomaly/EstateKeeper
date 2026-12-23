@@ -306,7 +306,7 @@ internal sealed partial class MainWindow
 
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip("The entry planner weighs this against the chance: favourites count double, backups half.");
+                Widgets.Tooltip("When EstateKeeper looks for plots for your goals, favourites count double and backups half.");
             }
 
             ImGui.SameLine(0, 6 * scale);
@@ -913,7 +913,7 @@ internal sealed partial class MainWindow
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             Widgets.Tooltip(on
-                ? "A must-have. Plots you've checked and crossed on it are ranked lower, left out of the entry planner and skip favourable alerts, unless you rated them Favourite: your rating always wins."
+                ? "A must-have. Plots you've checked and crossed on it are ranked lower, aren't suggested for your goals and skip favourable alerts, unless you rated them Favourite: your rating always wins."
                 : "Make this a must-have. Only plots you've actually checked are affected.");
         }
 

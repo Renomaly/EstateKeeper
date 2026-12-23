@@ -184,7 +184,7 @@ internal sealed partial class ConfigWindow
         var flash = FlashBegin("Characters");
         Note("Give characters on the same service account the same label, such as \"Main\", so EstateKeeper can spot housing eligibility conflicts.");
         FlashEnd(flash);
-        Widgets.LinkText("Why a label?", "The game doesn't share which characters are on one account. EstateKeeper uses the label to warn when one account would try for more than one private house on the same world. Free Company houses are counted separately, and moving a house you already own is planned as a relocation in Planner › Relocation.");
+        Widgets.LinkText("Why a label?", "The game doesn't share which characters are on one account. EstateKeeper uses the label to warn when one account would try for more than one private house on the same world. Free Company houses are counted separately. To move a house you already own, name it as the old house in a goal, on House hunt's Plan page.");
         ImGuiHelpers.ScaledDummy(3f);
 
         var characters = registry.All;

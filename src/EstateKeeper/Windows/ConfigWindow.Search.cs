@@ -98,7 +98,7 @@ internal sealed partial class ConfigWindow
         new("Run setup again", Page.Help, 1, "setup wizard getting started"),
         new("Reading the numbers", Page.Help, 2, "predictions odds chance confidence competing entries", "help-reading"),
         new("Early vs late in the lottery", Page.Help, 2, "predictions early late", "help-early"),
-        new("Housing opportunities", Page.Help, 2, "predictions opportunities ranking", "help-opportunities"),
+        new("Choosing a plot", Page.Help, 2, "predictions opportunities ranking sort icons rating favourite backup odds calculator plan", "help-opportunities"),
         new("Changelog", Page.Help, 3, "release notes what's new changes"),
         new("Discord", Page.Help, 4, "support help bug report suggestion"),
     ];
