@@ -215,7 +215,6 @@ What's coming, roughly in order. Plans can change, and nothing here has a date y
 
 **Planned**
 - Plant, water and harvest for you (optional, off by default)
-- Private chamber warning: hear when your Free Company's house, and so your chamber, is at risk of demolition
 - Your own recurring upkeep tasks for each home
 - Full backup and restore, for moving to a new PC
 - A backup of your furniture layout
