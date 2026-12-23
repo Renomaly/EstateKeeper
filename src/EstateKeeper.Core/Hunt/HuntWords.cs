@@ -51,6 +51,56 @@ public static class HuntWords
         };
     }
 
+    /// <summary>Gets the tags beside a plot's address, such as "Kai and Rho entered" or "Best for Ari", the firmest first.</summary>
+    /// <param name="on">The characters tied to the plot.</param>
+    public static IReadOnlyList<(string Text, HuntTone Tone)> Tags(IReadOnlyList<PlotEntrant> on)
+    {
+        ArgumentNullException.ThrowIfNull(on);
+        return [.. on.GroupBy(e => e.Tie).OrderBy(g => g.Key).Select(g => (g.Key, g.Count()) switch
+        {
+            (PlotTie.Won, _) => ($"{Names(on, g.Key)} won", HuntTone.Next),
+            (PlotTie.Entered, _) => ($"{Names(on, g.Key)} entered", HuntTone.Done),
+            (PlotTie.Chosen, > 2 and var many) => ($"{Figure(many)} enter here", HuntTone.Next),
+            (PlotTie.Chosen, _) => ($"{Names(on, g.Key)}'s choice", HuntTone.Next),
+            (_, > 2 and var many) => ($"Best for {Figure(many)} of you", HuntTone.Ask),
+            _ => ($"Best for {Names(on, g.Key)}", HuntTone.Ask),
+        })];
+    }
+
+    /// <summary>Gets the words beside a plot's Travel button, such as "Kai enters here" or "Rho entered", or null when nobody does.</summary>
+    /// <param name="on">The characters tied to the plot.</param>
+    public static (string Text, HuntTone Tone)? Enters(IReadOnlyList<PlotEntrant> on)
+    {
+        ArgumentNullException.ThrowIfNull(on);
+        int Count(PlotTie tie) => on.Count(e => e.Tie == tie);
+        var chosen = Count(PlotTie.Chosen);
+        return (Count(PlotTie.Won), Count(PlotTie.Entered)) switch
+        {
+            (> 0, _) => ($"{Names(on, PlotTie.Won)} won", HuntTone.Next),
+            (_, > 0) when chosen > 0 => ($"{Names(on, PlotTie.Entered)} entered, {Names(on, PlotTie.Chosen)} {(chosen == 1 ? "enters" : "enter")} too", HuntTone.Next),
+            (_, > 0) => ($"{Names(on, PlotTie.Entered)} entered", HuntTone.Done),
+            _ when chosen > 0 => ($"{Names(on, PlotTie.Chosen)} {(chosen == 1 ? "enters" : "enter")} here", HuntTone.Next),
+            _ => null,
+        };
+    }
+
+    /// <summary>Gets the few words beside a character in the list of who enters for a plot, such as "enters here" or "entered at Mist, W14 P7".</summary>
+    /// <param name="who">The character.</param>
+    public static (string Text, HuntTone Tone) Stand(EntrantOption who)
+    {
+        ArgumentNullException.ThrowIfNull(who);
+        var there = who.Elsewhere is { } plot ? HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Number) : string.Empty;
+        return who.Stand switch
+        {
+            EntrantStand.Entered => (who.Number is { } number ? $"entered, number {Figure(number)}" : "entered", HuntTone.Done),
+            EntrantStand.EnteredElsewhere => ($"entered at {there}", HuntTone.Plain),
+            _ when who.Short > 0 => ($"needs {Gil.Short(who.Short)} more", HuntTone.Ask),
+            EntrantStand.Chosen => ("enters here", HuntTone.Next),
+            EntrantStand.ChosenElsewhere => ($"enters at {there}", HuntTone.Plain),
+            _ => (who.Playing ? "playing now" : "no plot yet", HuntTone.Plain),
+        };
+    }
+
     /// <summary>Gets what is left to do about an entry once results are out, in a sentence or two.</summary>
     public static string ToDo(HuntRow row, TimeZoneInfo zone)
     {
@@ -143,6 +193,15 @@ public static class HuntWords
         var plots = sure.Select(r => r.Plot!).DistinctBy(p => p.Key).Select(chance).ToList();
         return plots.Any(p => p is null) ? null : LotteryOdds.AtLeastOne(plots.Select(p => p!.Value));
     }
+
+    // One or two first names, or how many there are.
+    private static string Names(IReadOnlyList<PlotEntrant> on, PlotTie tie)
+    {
+        var names = on.Where(e => e.Tie == tie).Select(e => e.First).ToList();
+        return names.Count switch { 1 => names[0], 2 => $"{names[0]} and {names[1]}", var many => Figure(many) };
+    }
+
+    private static string Figure(int number) => number.ToString(CultureInfo.InvariantCulture);
 
     private static string Result(IReadOnlyList<HuntRow> rows, bool brief)
     {

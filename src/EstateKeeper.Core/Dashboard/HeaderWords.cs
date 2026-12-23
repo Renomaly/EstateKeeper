@@ -51,6 +51,38 @@ public sealed record HeaderWords(string Title, string Line, string Short)
         return new HeaderWords(title, $"{brief}, by {date}", brief);
     }
 
+    /// <summary>Gets the words for the plots for sale, such as "63 plots taking entries, until Thu 31 Dec at 1:59 AM".</summary>
+    /// <param name="world">The world they're on, or null before the player has picked one.</param>
+    /// <param name="open">The plots taking entries, or null while nothing is known about that world.</param>
+    /// <param name="next">The plots expected in the next lottery.</param>
+    /// <param name="state">The lottery now.</param>
+    /// <param name="zone">The player's time zone.</param>
+    public static HeaderWords Plots(string? world, int? open, int next, LotteryState state, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (world is null)
+        {
+            return new HeaderWords("Choose", "a world to see its plots", "a world to see its plots");
+        }
+
+        if (open is not { } taking)
+        {
+            return new HeaderWords("Looking", $"for plots on {world}", $"for plots on {world}");
+        }
+
+        var date = TimeZoneInfo.ConvertTime(state.PhaseEndsAt, zone).ToString("ddd d MMM 'at' h:mm tt", CultureInfo.InvariantCulture);
+        var entries = state.Phase == LotteryPhase.Entry;
+        var count = entries ? taking : next;
+        var plots = count == 1 ? "plot" : "plots";
+        var title = count == 0 ? "No" : count.ToString("N0", CultureInfo.InvariantCulture);
+        return (entries, count) switch
+        {
+            (true, 0) => new HeaderWords(title, "plots taking entries right now", "plots taking entries"),
+            (true, _) => new HeaderWords(title, $"{plots} taking entries, until {date}", $"{plots} taking entries"),
+            _ => new HeaderWords(title, $"{plots} expected when entries open again, {date}", $"{plots} expected next"),
+        };
+    }
+
     /// <summary>Gets the words for the player's homes, such as "Four you own, one shared with you, and two still on paper".</summary>
     /// <param name="owned">The homes the player's characters own.</param>
     /// <param name="shared">The homes someone shares with them.</param>

@@ -40,6 +40,9 @@ public enum HeaderKind
 
     /// <summary>The time left in the largest numbers under the sun's path, over an island for each character.</summary>
     Islands,
+
+    /// <summary>A plot's address on two lines, over its district.</summary>
+    Plot,
 }
 
 /// <summary>How wide the window is, which decides how much fits on a line.</summary>
@@ -134,6 +137,7 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         (HeaderKind.Countdown, DisplayOption.Immersive) => (300, 246, 128),
         (HeaderKind.LowCountdown, DisplayOption.Immersive) => (246, 246, 128),
         (HeaderKind.PagesAndTitle, DisplayOption.Immersive) => (212, 150, 128),
+        (HeaderKind.Plot, DisplayOption.Immersive) => (212, 206, 190),
         (HeaderKind.PagesAndLine, DisplayOption.Immersive) => (148, 118, 110),
         (_, DisplayOption.Compact) => (128, 108, 102),
         _ => (100, 84, 84),
@@ -144,6 +148,7 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
     {
         HeaderKind.Countdown or HeaderKind.LowCountdown => 0.38f,
         HeaderKind.PagesAndTitle => 0.28f,
+        HeaderKind.Plot => 0.31f,
         HeaderKind.Settings => 0.17f,
         _ => 0.25f,
     };
@@ -155,6 +160,8 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         (HeaderKind.Title, _) => 108,
         (HeaderKind.PagesAndTitle, WindowWidth.Wide) => 178,
         (HeaderKind.PagesAndTitle, _) => 118,
+        (HeaderKind.Plot, WindowWidth.Wide) => 192,
+        (HeaderKind.Plot, _) => 170,
         (HeaderKind.PagesAndLine, WindowWidth.Wide) => 144,
         (HeaderKind.PagesAndLine, _) => 117,
         (HeaderKind.Countdown or HeaderKind.LowCountdown, WindowWidth.Wide) => 222,
