@@ -18,7 +18,10 @@ A game patch can change this wording, so check these again after every major pat
 ## 2. Never confirmed in game
 | # | Check | Expected | Notes |
 |---|---|---|---|
-| 2.1 | Demolition timer | `/estate timers` prints the same days as the game's Timers window | Needs a character who owns a house. The notice may only appear from about 30 days. |
+| 2.1 | Demolition timer | `/estate timers` prints the same days as the game's Timers window | Needs a house with a demolition date, which may only appear from about 30 days. 2026-12-23: with nothing scheduled, both show none. |
+| 2.2 | "Live data paused" after a real connection loss | The line appears on the Overview, and goes away by itself once PaissaDB is connected again | Passed 2026-12-23 on a build that really drops the connection (PR 100). |
+| 2.3 | "Some features only work with the game in English" | Shows on the Overview of a French, German or Japanese client until Got it is pressed, and never on an English one | Passed 2026-12-23 in French, and never shown in English (PR 100). |
+| 2.4 | An exterior already installed on the house | Stand on the plot for 15 seconds. The exterior counts as owned, and the log has a "Furnishings: installed outside:" line | Passed 2026-12-23 on a Dev build of the release code (PR 100). Needs a house with a bought exterior. |
 
 Say so in the release notes if a check in this section is still open.
 
