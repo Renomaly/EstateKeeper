@@ -755,7 +755,9 @@ internal sealed class ShoppingPlanner
         var ready = signature == slot.PlannedFor;
         var comparison = slot.Comparison;
         var route = ready ? comparison?.Of(prefs.Strategy).Plan : null;
-        var runPlan = basePlan;
+
+        // Set with or without a route: when nothing on the list has a price there is none (DalamudQA on PR 105).
+        var runPlan = basePlan with { NeverPriced = noListings };
         if (route is not null)
         {
             var stops = route.Stops
@@ -763,7 +765,7 @@ internal sealed class ShoppingPlanner
                 .ToList();
             // A world the run falls back to has to be one the preferences allow, too.
             var skip = options.ExcludedWorlds;
-            runPlan = basePlan with
+            runPlan = runPlan with
             {
                 Alternatives = basePlan.Alternatives.Where(p => !split.ContainsKey(p.Key)).Concat(splitAlternatives).ToDictionary(
                     p => p.Key,

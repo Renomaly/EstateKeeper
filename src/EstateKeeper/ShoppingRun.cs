@@ -3365,6 +3365,9 @@ internal sealed partial class ShoppingRun
         /// </summary>
         public ShoppingRoute<Merchant> Exchanges { get; init; } = new([], []);
 
+        /// <summary>Gets the names in <see cref="Unpriced"/> that Universalis has no answer for yet, not even an empty one.</summary>
+        public IReadOnlyList<string> NeverPriced { get; init; } = [];
+
         /// <summary>Gets what the exchanges cost in each currency, by its short name.</summary>
         public IReadOnlyDictionary<string, long> CurrencyCosts => Exchanges.Stops
             .GroupBy(s => s.Vendor.CurrencyName ?? string.Empty)
