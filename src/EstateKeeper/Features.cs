@@ -19,7 +19,7 @@ internal static class Features
     public static bool TestingBuild => false;
 #endif
 
-    /// <summary>Gets the channel this build belongs to, as Settings › Help &amp; About shows it.</summary>
+    /// <summary>Gets the channel this build belongs to, as Settings › Help and about shows it.</summary>
 #if QA_BUILD
     public static string Channel => "QA";
 #elif DEV_BUILD

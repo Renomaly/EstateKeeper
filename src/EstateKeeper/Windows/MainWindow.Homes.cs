@@ -6,10 +6,11 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Owned estates: demolition timers and upkeep chores.</summary>
+/// <summary>Owned estates: Travel, demolition timers and upkeep chores.</summary>
 internal sealed partial class MainWindow
 {
     private static readonly (string Title, TimeSpan Every)[] ChorePresets =
@@ -30,7 +31,7 @@ internal sealed partial class MainWindow
     private void DrawYourEstates(DateTimeOffset now)
     {
         var estates = plugin.Store.Estates.All;
-        Widgets.Eyebrow($"Your estates · {estates.Count}");
+        Widgets.Eyebrow("Your properties");
         if (estates.Count == 0)
         {
             Widgets.Hint("Log in on a character that owns a house, apartment or private chamber and EstateKeeper finds it by itself. Each character is checked when you log in.");
@@ -80,14 +81,14 @@ internal sealed partial class MainWindow
             ImGui.SameLine();
             var where = pause.DataCentre.Length == 0 ? "All data centres" : pause.DataCentre;
             var until = pause.Until is { } u ? $"until {LocalDay(u)}" : "until further notice";
-            ImGui.TextColored(Theme.Text, $"{where} · from {LocalDay(pause.From)} {until}");
+            ImGui.TextColored(Theme.Text, $"{where}, from {LocalDay(pause.From)} {until}");
             if (pause.Until is null)
             {
                 ImGui.SameLine();
                 ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
                 ImGui.InputTextWithHint($"##pause-until-{pause.Id}", "YYYY-MM-DD", ref pauseResumeText, 10);
                 ImGui.SameLine();
-                if (ImGui.SmallButton($"Set resume date##{pause.Id}") && ParseLocalDay(pauseResumeText) is { } resume && resume > pause.From)
+                if (Widgets.SmallButton($"Set resume date##{pause.Id}") && ParseLocalDay(pauseResumeText) is { } resume && resume > pause.From)
                 {
                     pause.Until = resume;
                     pauseResumeText = string.Empty;
@@ -118,8 +119,15 @@ internal sealed partial class MainWindow
             pauseCentre = centres.Count > 1 ? centres[1] : string.Empty;
         }
 
-        ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
-        using (var combo = ImRaii.Combo("##pause-centre", pauseCentre.Length == 0 ? "All data centres" : pauseCentre))
+        // Each box is as wide as the words in it need, and goes on the next line when it doesn't fit beside the last one.
+        var chosen = pauseCentre.Length == 0 ? "All data centres" : pauseCentre;
+        const string FromHint = "From YYYY-MM-DD";
+        const string ToHint = "Resumes (optional)";
+        const string Record = "Record suspension";
+        var padding = ImGui.GetStyle().FramePadding.X * 2;
+        var toWidth = ImGui.CalcTextSize(ToHint).X + padding;
+        ImGui.SetNextItemWidth(ImGui.CalcTextSize(chosen).X + padding + ImGui.GetFrameHeight());
+        using (var combo = Widgets.Combo("##pause-centre", chosen))
         {
             if (combo)
             {
@@ -133,19 +141,19 @@ internal sealed partial class MainWindow
             }
         }
 
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
-        ImGui.InputTextWithHint("##pause-from", "From YYYY-MM-DD", ref pauseFromText, 10);
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
-        ImGui.InputTextWithHint("##pause-to", "Resumes (optional)", ref pauseToText, 10);
-        ImGui.SameLine();
+        Widgets.Beside(toWidth);
+        ImGui.SetNextItemWidth(toWidth);
+        ImGui.InputTextWithHint("##pause-from", FromHint, ref pauseFromText, 10);
+        Widgets.Beside(toWidth);
+        ImGui.SetNextItemWidth(toWidth);
+        ImGui.InputTextWithHint("##pause-to", ToHint, ref pauseToText, 10);
+        Widgets.Beside(Widgets.ButtonWidth(Record));
         var from = ParseLocalDay(pauseFromText);
         var to = pauseToText.Trim().Length == 0 ? null : ParseLocalDay(pauseToText);
         var valid = from is not null && (pauseToText.Trim().Length == 0 || (to is not null && to > from));
         using (ImRaii.Disabled(!valid))
         {
-            if (ImGui.SmallButton("Record suspension") && valid)
+            if (Widgets.Button(Record) && valid)
             {
                 book.AddPause(new DemolitionPause { DataCentre = pauseCentre, From = from!.Value, Until = to });
                 pauseFromText = string.Empty;
@@ -173,17 +181,36 @@ internal sealed partial class MainWindow
         var lines = 3.4f + NotesLines + (estate.Chores.Count * 1.25f) + (addingChoreTo == estate.Id ? 1.4f : 1.2f) + (estate.CanBeDemolished ? 1.1f : 0f) + CaveatLines(caveat);
         var height = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * lines);
 
-        Widgets.Card($"##estate-{estate.Id}", height, () =>
+        // As high as its content: in a narrow window the address and the caveat wrap.
+        AutoCard($"##estate-{estate.Id}", Theme.Surface, () =>
         {
             var color = DemolitionColor(status);
             Widgets.IconTile(estate.Kind is EstateKind.Apartment or EstateKind.PrivateChamber ? FontAwesomeIcon.Building : FontAwesomeIcon.Home, color);
             ImGui.SameLine();
+
+            // Travel and remove on the right. Travel is its icon alone, on every card, when the word would push one of the
+            // addresses onto a second line.
+            var trip = Trip.For(estate);
+            var spacing = ImGui.GetStyle().ItemSpacing.X;
+            var remove = ImGui.GetFrameHeight();
+            var room = ImGui.GetContentRegionAvail().X - remove - spacing;
+            var widest = plugin.Store.Estates.All.Max(e => Widgets.NameWidth(e.Label));
+            var look = widest <= room - TravelWidth(TravelLook.Filled) - spacing ? TravelLook.Filled : TravelLook.FilledIcon;
+            var travel = trip is null ? 0 : TravelWidth(look) + spacing;
             ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, estate.Label);
-            ImGui.TextColored(Theme.Muted, $"{Estate.KindName(estate.Kind)} · {estate.World} · {(estate.Kind == EstateKind.FreeCompanyHouse ? MembersText(estate) : owner)}");
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + room - travel);
+            Widgets.Name(estate.Label);
+            ImGui.TextColored(Theme.Muted, $"{Estate.KindName(estate.Kind)} on {estate.World}, {(estate.Kind == EstateKind.FreeCompanyHouse ? MembersText(estate) : owner)}");
+            ImGui.PopTextWrapPos();
             ImGui.EndGroup();
 
-            Widgets.SameLineRight(ImGui.GetFrameHeight());
+            Widgets.SameLineRight(travel + remove);
+            if (trip is not null)
+            {
+                DrawTravel(trip.Place, $"##home-travel-{estate.Id}", look);
+                ImGui.SameLine();
+            }
+
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
             if (Widgets.IconButton($"##remove-estate-{estate.Id}", FontAwesomeIcon.TrashAlt))
             {
@@ -198,7 +225,7 @@ internal sealed partial class MainWindow
 
             if (estate.CanBeDemolished)
             {
-                ImGui.TextColored(color, DemolitionText.Summary(status, now, TimeZoneInfo.Local, owner));
+                Widgets.WrappedText(color, DemolitionText.Summary(status, now, TimeZoneInfo.Local, owner));
                 Widgets.ProgressLine((float)Math.Clamp(status.Days / Estate.DemolitionAfter.TotalDays, 0, 1), color);
             }
             else
@@ -216,7 +243,7 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(2f);
             DrawChores(estate, now);
             DrawHomeNotes(estate, now);
-        });
+        }, estimate: height);
 
         return removed;
     }
@@ -232,10 +259,10 @@ internal sealed partial class MainWindow
     private void DrawHomeNotes(Estate estate, DateTimeOffset now)
     {
         ImGuiHelpers.ScaledDummy(4f);
-        ImGui.TextColored(Theme.Faint, "NOTES");
+        Widgets.GroupName("Notes");
         if (estate.NotesEditedAt is { } edited)
         {
-            var when = $"Saved · edited {LocalDay(edited)}";
+            var when = $"Saved, edited {LocalDay(edited)}";
             Widgets.SameLineRight(ImGui.CalcTextSize(when).X);
             ImGui.TextColored(Theme.Faint, when);
         }
@@ -271,16 +298,32 @@ internal sealed partial class MainWindow
         {
             var due = chore.IsDue(now);
             ImGui.AlignTextToFramePadding();
-            Widgets.Dot(due ? Theme.Results : Theme.Entry);
+            Widgets.Dot(due ? Theme.Results : Theme.Entry, besideButton: true);
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Text, chore.Title);
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Faint, due
-                ? chore.LastDoneAt is null ? "not done yet" : $"due since {AlertMessages.Ago(now - chore.DueAt(now))}"
-                : $"due in {AlertMessages.Duration(chore.DueAt(now) - now)}");
 
-            Widgets.SameLineRight(ImGui.CalcTextSize("Done").X + (ImGui.GetStyle().FramePadding.X * 2) + (ImGui.GetFrameHeight() * 2) + (ImGui.GetStyle().ItemSpacing.X * 2));
-            if (ImGui.SmallButton($"Done##{chore.Id}"))
+            // In a narrow window the due time is shortened first, then the title, so the buttons stay in view.
+            var (when, whenShort) = !due ? ($"due in {AlertMessages.Duration(chore.DueAt(now) - now)}", $"in {AlertMessages.Duration(chore.DueAt(now) - now)}")
+                : chore.LastDoneAt is null ? ("not done yet", "not done yet")
+                : ($"due since {AlertMessages.Ago(now - chore.DueAt(now))}", "due now");
+            var buttons = Widgets.SmallButtonWidth("Done") + (ImGui.GetFrameHeight() * 2) + (ImGui.GetStyle().ItemSpacing.X * 2);
+            var room = ImGui.GetContentRegionAvail().X - buttons - (ImGui.GetStyle().ItemSpacing.X * 2);
+            if (ImGui.CalcTextSize(chore.Title).X + ImGui.CalcTextSize(when).X > room)
+            {
+                when = whenShort;
+            }
+
+            var title = FitText(chore.Title, room - ImGui.CalcTextSize(when).X);
+            ImGui.TextColored(Theme.Text, title);
+            if (title != chore.Title && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(chore.Title);
+            }
+
+            ImGui.SameLine();
+            ImGui.TextColored(Theme.Faint, when);
+
+            Widgets.SameLineRight(buttons);
+            if (Widgets.SmallButton($"Done##{chore.Id}"))
             {
                 chore.LastDoneAt = now;
                 plugin.Store.Save();
@@ -316,7 +359,8 @@ internal sealed partial class MainWindow
 
         if (addingChoreTo != estate.Id)
         {
-            if (ImGui.SmallButton($"+ Add a chore##{estate.Id}"))
+            Widgets.SmallButtonLine();
+            if (Widgets.SmallButton($"+ Add a chore##{estate.Id}"))
             {
                 addingChoreTo = estate.Id;
                 choreTitle = string.Empty;
@@ -325,9 +369,9 @@ internal sealed partial class MainWindow
 
             foreach (var (title, every) in ChorePresets.Where(p => estate.Chores.All(c => c.Title != p.Title)))
             {
-                ImGui.SameLine();
+                Widgets.BesideSmallButton(title);
                 ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
-                if (ImGui.SmallButton($"{title}##{estate.Id}"))
+                if (Widgets.SmallButton($"{title}##{estate.Id}"))
                 {
                     estate.Chores.Add(new Chore { Title = title, Every = every });
                     plugin.Store.Save();
@@ -339,12 +383,22 @@ internal sealed partial class MainWindow
             return;
         }
 
-        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X * 0.45f);
+        // In a small window the words get a line of their own.
+        var scale = ImGuiHelpers.GlobalScale;
+        var free = ImGui.GetContentRegionAvail().X;
+        var rest = (100 * scale) + ImGui.CalcTextSize("hours").X + Widgets.ButtonWidth("Add") + Widgets.ButtonWidth("Cancel") + (4 * ImGui.GetStyle().ItemSpacing.X);
+        var beside = free - rest >= 180 * scale;
+        ImGui.SetNextItemWidth(beside ? Math.Min(free * 0.45f, free - rest) : -1);
         ImGui.InputTextWithHint($"##chore-title-{estate.Id}", "What needs doing", ref choreTitle, 60);
+        if (beside)
+        {
+            ImGui.SameLine();
+        }
+
+        Widgets.Stepper($"chore-hours-{estate.Id}", ref choreHours, 1, 24 * 90, inForm: true);
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100 * ImGuiHelpers.GlobalScale);
-        ImGui.InputInt($"hours##chore-hours-{estate.Id}", ref choreHours, 1, 24);
-        choreHours = Math.Clamp(choreHours, 1, 24 * 90);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("hours");
         ImGui.SameLine();
         if (Widgets.PrimaryButton($"Add##chore-add-{estate.Id}") && choreTitle.Trim().Length > 0)
         {
@@ -354,7 +408,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine();
-        if (ImGui.Button($"Cancel##chore-cancel-{estate.Id}"))
+        if (Widgets.Button($"Cancel##chore-cancel-{estate.Id}"))
         {
             addingChoreTo = null;
         }
@@ -362,7 +416,7 @@ internal sealed partial class MainWindow
 
     private static System.Numerics.Vector4 DemolitionColor(DemolitionStatus status) => status.State switch
     {
-        DemolitionState.Exempt => Theme.Accent,
+        DemolitionState.Exempt => Theme.Plain,
         _ when status.IsUrgent => Theme.Danger,
         DemolitionState.Counting => Theme.Entry,
         DemolitionState.Suspended when !status.NeedsAttention => Theme.Muted,

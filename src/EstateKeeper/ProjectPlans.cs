@@ -55,6 +55,9 @@ internal sealed class ProjectPlans
         }
     }
 
+    /// <summary>Gets a number that changes whenever <see cref="Invalidate"/> drops the lines, to tell figures made from older ones.</summary>
+    public long Generation => Interlocked.Read(ref generation);
+
     /// <summary>Drops the cached lines, after prices or owned pieces change. The next ask rebuilds each one.</summary>
     public void Invalidate() => Interlocked.Increment(ref generation);
 
@@ -172,13 +175,6 @@ internal sealed class ProjectPlans
 
     /// <summary>Gets the gil the item still costs: the plan's merchant and market lines.</summary>
     public long Cost(WishlistItem item) => Line(item).Cost;
-
-    /// <summary>Gets the Cost to finish figure, or null when nothing still to buy has a gil price.</summary>
-    public long? CostToFinish(WishlistItem item)
-    {
-        var line = Line(item);
-        return line.Lines.Any(l => l.Kind is SourceKind.Merchant or SourceKind.Market) ? line.Cost : null;
-    }
 
     /// <summary>
     /// Gets how many pieces of an item would come from retainers or the storeroom if the list weren't buying it

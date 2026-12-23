@@ -1,37 +1,21 @@
-using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
-using EstateKeeper.Core.Dashboard;
-using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
-using EstateKeeper.Core.Lottery;
-using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
-using EstateKeeper.Core.Prediction;
-using EstateKeeper.Core.Watchlist;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Plots tab (watchlist, browser and odds) and the Estates tab (homes you own).</summary>
+/// <summary>The Plots page (watchlist, browser and odds), and what happens as the window opens and closes.</summary>
 internal sealed partial class MainWindow
 {
-    // "New" flags compare against when each world was last viewed before this window opened.
-    private readonly Dictionary<string, DateTimeOffset?> viewedBaseline = new(StringComparer.OrdinalIgnoreCase);
-
     public override void OnOpen()
     {
         plugin.ShowWhatsNewIfUnseen();
 
         // Opening EstateKeeper is like reopening the PaissaDB website: reconnect if the live connection was closed.
         plugin.Live.Resume(DateTimeOffset.UtcNow);
-        viewedBaseline.Clear();
-        foreach (var world in plugin.Store.Data.LiveWorlds)
-        {
-            viewedBaseline[world.World] = world.LastViewedAt;
-        }
     }
 
     public override void OnClose()
@@ -47,8 +31,6 @@ internal sealed partial class MainWindow
 
         plugin.Store.Save();
     }
-
-    private void DrawEstates() => DrawEstatesPages(DateTimeOffset.UtcNow);
 
     private bool plotsShown;
 
@@ -85,69 +67,18 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Entry count and odds, such as "11 entries · 1 in 12 (8%)", or the plot's sale type.</summary>
     /// <summary>
-    /// " · scanned 3 hours ago" when PaissaDB's count is more than half an hour old. Counts only change when
+    /// "Scanned 3 hours ago" when PaissaDB's count is more than half an hour old, or null. Counts only change when
     /// someone running PaissaHouse opens the placard, so an old count can be lower than the real one.
     /// </summary>
-    private static string CountAge(LivePlot live)
+    private static string? CountAge(LivePlot live)
     {
         var age = DateTimeOffset.UtcNow - live.LastUpdated;
         return live.LastUpdated == default || age < TimeSpan.FromMinutes(30) || age > TimeSpan.FromDays(30)
-            ? string.Empty
+            ? null
             : age > TimeSpan.FromDays(1)
-                ? $" · scanned {OddsFormat.Ago(age)} (may be out of date)"
-                : $" · scanned {OddsFormat.Ago(age)}";
-    }
-
-    /// <summary>
-    /// The status line for a plot without an outlook: what EstateKeeper believes (see <see cref="PlotAvailability"/>) and,
-    /// for an inferred status, how old PaissaDB's last sighting is. Counts from an earlier lottery are never shown here.
-    /// </summary>
-    private string LiveSummary(LivePlot live)
-    {
-        var now = DateTimeOffset.UtcNow;
-        var status = plugin.Store.Status(live, now);
-        return live.IsLottery && !status.InCurrentLottery && status.ObservedAt is { } seen
-            ? $"{status.Label} · last seen {OddsFormat.Ago(now - seen)}"
-            : status.Label;
-    }
-
-    /// <summary>
-    /// A pill when the plot's history clearly stands out (High demand, Popular, Quiet, Very quiet). Average and
-    /// Unknown show nothing, to keep rows uncluttered; the details panel always shows it.
-    /// </summary>
-    private static void DemandPill(PlotOutlook? outlook)
-    {
-        if (outlook is null || outlook.Popularity is Popularity.Unknown or Popularity.Average)
-        {
-            return;
-        }
-
-        var busy = outlook.Popularity is Popularity.HighlySought or Popularity.Popular;
-        ImGui.SameLine();
-        Widgets.Pill(PlotOutlook.Label(outlook.Popularity), busy ? Theme.Results : Theme.Entry);
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Historical popularity: how busy this plot has been in past lotteries compared with plots of the same size and buyers."
-                + "\nThis is its history, not how busy the current lottery is.");
-        }
-    }
-
-    /// <summary>A pill when this lottery's bidding is clearly off its usual pace, or a late surge is expected. Steady shows nothing.</summary>
-    private static void TrendPill(PlotOutlook? outlook)
-    {
-        if (outlook is null || !outlook.Count.EntriesOpen || outlook.Trend is not (BiddingTrend.Accelerating or BiddingTrend.SlowerThanExpected or BiddingTrend.LateSurgeExpected))
-        {
-            return;
-        }
-
-        ImGui.SameLine();
-        Widgets.Pill(PlotOutlook.Label(outlook.Trend), outlook.Trend == BiddingTrend.SlowerThanExpected ? Theme.Entry : Theme.Results);
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Bidding trend this lottery: " + TrendMeaning(outlook.Trend));
-        }
+                ? $"Scanned {OddsFormat.Ago(age)}, may be out of date."
+                : $"Scanned {OddsFormat.Ago(age)}.";
     }
 
     /// <summary>Right-click menu on a plot row: show it on the map, travel there with Lifestream, or see its lottery history.</summary>
@@ -158,7 +89,7 @@ internal sealed partial class MainWindow
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
-        using var menu = ImRaii.ContextPopupItem($"##plotmenu-{id}");
+        using var menu = Widgets.ContextMenu($"##plotmenu-{id}");
         if (!menu)
         {
             return;
@@ -175,44 +106,16 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Muted, $"{label}, {world}");
         }
 
-        ImGui.Separator();
+        Widgets.Divider();
         if (ImGui.MenuItem("Show on map"))
         {
             PlotMap.Open(district, plot);
         }
 
-        if (!travel)
+        // Otherwise the row has its own Travel button.
+        if (travel)
         {
-            // The row has its own Travel button.
-        }
-        else if (LifestreamTravel.IsAvailable)
-        {
-            if (LifestreamTravel.Travelling)
-            {
-                if (ImGui.MenuItem("Stop travelling"))
-                {
-                    LifestreamTravel.Abort();
-                }
-            }
-            else if (ImGui.MenuItem("Travel to this plot"))
-            {
-                if (LifestreamTravel.GoTo(world, district, ward, plot))
-                {
-                    Plugin.ChatGui.Print($"Travelling to {label}, {world}{LifestreamTravel.How}.", "EstateKeeper");
-                }
-            }
-        }
-        else
-        {
-            using (ImRaii.Disabled())
-            {
-                ImGui.MenuItem("Travel to this plot");
-            }
-
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            {
-                Widgets.Tooltip("Install Lifestream to travel to plots in one click.");
-            }
+            TravelMenuItem(new TravelPlace(world, district, ward, plot));
         }
 
         if (ImGui.MenuItem("Lottery history"))
@@ -258,7 +161,7 @@ internal sealed partial class MainWindow
 
     private static bool ToggleChip<T>(string label, List<T> selected, T value)
     {
-        if (!Chip(label, selected.Contains(value)))
+        if (!Widgets.Chip(label, selected.Contains(value)))
         {
             return false;
         }
@@ -269,15 +172,5 @@ internal sealed partial class MainWindow
         }
 
         return true;
-    }
-
-    private static bool Chip(string label, bool active)
-    {
-        ImGui.PushStyleColor(ImGuiCol.Button, active ? Theme.Accent : Theme.Surface2);
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, active ? Theme.AccentHover : Theme.Surface3);
-        ImGui.PushStyleColor(ImGuiCol.Text, active ? Theme.OnAccent : Theme.Muted);
-        var clicked = ImGui.SmallButton(label);
-        ImGui.PopStyleColor(3);
-        return clicked;
     }
 }

@@ -140,37 +140,6 @@ internal sealed class ShoppingPlanner
     /// <returns>The picked lists.</returns>
     public IReadOnlyList<Guid> ExtrasOf(Guid? open) => Extras.TryGetValue(open ?? Guid.Empty, out var list) ? list : [];
 
-    /// <summary>Adds a list to the open list's run, or takes it out.</summary>
-    /// <param name="open">The open list; null for the unsorted wishlist.</param>
-    /// <param name="other">The other list; Guid.Empty for the unsorted wishlist.</param>
-    public void ToggleExtra(Guid? open, Guid other)
-    {
-        var key = open ?? Guid.Empty;
-        if (other == key)
-        {
-            return;
-        }
-
-        if (!Extras.TryGetValue(key, out var list))
-        {
-            Extras[key] = list = [];
-        }
-
-        if (!list.Remove(other))
-        {
-            list.Add(other);
-        }
-
-        if (list.Count == 0)
-        {
-            Extras.Remove(key);
-        }
-
-        plugin.Store.Save();
-        Repin(open);
-        Invalidate();
-    }
-
     /// <summary>Sets the other lists of the open list's run, as "Retry remaining" does for a run of several lists.</summary>
     /// <param name="open">The open list; null for the unsorted wishlist.</param>
     /// <param name="others">The other lists; Guid.Empty for the unsorted wishlist.</param>
@@ -823,10 +792,7 @@ internal sealed class ShoppingPlanner
             SkippedOld = skippedOld,
             OldPrices = oldPrices,
             Key = selection,
-            Retrying = only is not null,
-            NotRetried = only is null ? 0 : items.Concat((others ?? []).SelectMany(o => o.Items))
-                .Where(i => i.ItemId != 0 && !only.Contains(i.ItemId) && !skipped.Contains(i.ItemId))
-                .Sum(i => plugin.Plans.Left(i)),
+            Retried = only,
             Split = split,
             SplitShort = splitShort,
         };
@@ -970,10 +936,10 @@ internal sealed class ShoppingPlanner
         public string Key { get; init; } = string.Empty;
 
         /// <summary>Gets a value indicating whether the plan covers only what a past run missed (a retry or continued run).</summary>
-        public bool Retrying { get; init; }
+        public bool Retrying => Retried is not null;
 
-        /// <summary>Gets the missing pieces a retry leaves out because the run it retries didn't miss them.</summary>
-        public int NotRetried { get; init; }
+        /// <summary>Gets the items a retry or continued run is for, or null when the plan is for everything on its lists.</summary>
+        public IReadOnlySet<uint>? Retried { get; init; }
     }
 
     // One selection's worked-out plan: the view, how long it's good for, and the strategies planned for it.

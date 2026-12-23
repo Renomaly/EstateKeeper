@@ -1,4 +1,5 @@
 using Dalamud.Configuration;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper;
 
@@ -57,6 +58,12 @@ public sealed class Configuration : IPluginConfiguration
     /// home world (Renomaly, 2026-12-12), not a fixed world.
     /// </summary>
     public bool WorldsSeeded { get; set; }
+
+    /// <summary>Gets or sets where the main window opens: where it was left, or always in one place (Renomaly, 2026-12-23).</summary>
+    public Core.Dashboard.OpensAt OpensAt { get; set; }
+
+    /// <summary>Gets or sets the names of the main window's pages, the one open last first (see <see cref="Core.Dashboard.Places"/>).</summary>
+    public List<string> RecentPages { get; set; } = [];
 
     /// <summary>Gets or sets a value indicating whether deadline alerts print to chat.</summary>
     public bool AlertsInChat { get; set; } = true;
@@ -398,6 +405,18 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Gets or sets a value indicating whether the shopping run returns to the home world when done.</summary>
     public bool ShoppingReturnHome { get; set; } = true;
+
+    /// <summary>Gets or sets how much of each window goes to the picture, and with it how tall rows are (Settings › Appearance).</summary>
+    public DisplayOption Display { get; set; }
+
+    /// <summary>Gets or sets the light on the homes' pictures.</summary>
+    public PictureLight HomeLight { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a home's pages take the colours of its district, or one blue everywhere.</summary>
+    public bool ColoursFollowHome { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the pictures move: the clouds, and day turning into night.</summary>
+    public bool MovingPictures { get; set; } = true;
 
     /// <summary>Gets or sets a value indicating whether the main and shopping run windows stay where they are (Settings › Appearance).</summary>
     public bool WindowsLocked { get; set; }

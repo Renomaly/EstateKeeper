@@ -9,9 +9,6 @@ namespace EstateKeeper.Windows;
 /// <summary>The Schedule (opened from the calendar button): lottery cycles as entry and results blocks side by side.</summary>
 internal sealed partial class MainWindow
 {
-    private static readonly Vector4 EntryBlock = new(0.13f, 0.48f, 0.37f, 1f);
-    private static readonly Vector4 ResultsBlock = new(0.50f, 0.34f, 0.18f, 1f);
-
     private void DrawSchedule(DateTimeOffset now)
     {
         var count = Math.Clamp(plugin.Configuration.ScheduleCycles, 2, 8);
@@ -26,13 +23,20 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(2f);
         }
 
-        Widgets.Hint($"All dates are in your local time zone ({LongLocal(now).Split(' ')[^1]}).");
+        Widgets.Hint($"All dates are in your computer's time zone, {ZoneName(TimeZoneInfo.Local.GetUtcOffset(now))}.");
+    }
+
+    // "UTC+11" or "UTC+9:30": Windows' own names for the zones are long, and different in every language.
+    private static string ZoneName(TimeSpan offset)
+    {
+        var size = offset.Duration();
+        return offset == TimeSpan.Zero ? "UTC" : $"UTC{(offset < TimeSpan.Zero ? "-" : "+")}{size.Hours}{(size.Minutes == 0 ? string.Empty : $":{size.Minutes:00}")}";
     }
 
     private void DrawCycle(LotteryCycle cycle, string title, bool isCurrent, DateTimeOffset now)
     {
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, title);
+        Widgets.Name(title);
 
         var deadline = isCurrent ? cycle.PhaseEndsAt(now) : cycle.ResultsStartAt;
         var copyLabel = isCurrent ? "Copy the current deadline" : "Copy when entries close";
@@ -62,9 +66,9 @@ internal sealed partial class MainWindow
         var entryWidth = width * (float)(cycle.ResultsStartAt - cycle.EntryStartsAt).TotalHours / total;
         var height = BlockHeight;
 
-        Widgets.Block(new Vector2(entryWidth, height), EntryBlock, "Entry period", Range(cycle.EntryStartsAt, cycle.ResultsStartAt));
+        Widgets.Block(new Vector2(entryWidth, height), Theme.Entry, "Entry period", Range(cycle.EntryStartsAt, cycle.ResultsStartAt));
         ImGui.SameLine(0, spacing);
-        Widgets.Block(new Vector2(width - entryWidth, height), ResultsBlock, "Results period", Range(cycle.ResultsStartAt, cycle.EndsAt));
+        Widgets.Block(new Vector2(width - entryWidth, height), Theme.Results, "Results period", Range(cycle.ResultsStartAt, cycle.EndsAt));
 
         if (isCurrent)
         {

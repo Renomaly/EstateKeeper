@@ -34,12 +34,7 @@ internal sealed partial class MainWindow
     internal void Navigate(NavTarget target)
     {
         IsOpen = true;
-        if (target.Tab == MainTab.Schedule && tab != (int)MainTab.Schedule)
-        {
-            tabBeforeSchedule = tab;
-        }
-
-        tab = (int)target.Tab;
+        page = target.Tab;
         focus = target.Focus is null ? null : target;
         focusAt = DateTimeOffset.UtcNow;
 
@@ -146,9 +141,6 @@ internal sealed partial class MainWindow
         Widgets.Tooltip(tooltip);
         return RowClick();
     }
-
-    /// <summary>Makes the last item (such as a card or tile) clickable. Returns true when it was clicked.</summary>
-    private static bool ClickLastItem(string tooltip) => ClickArea(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), tooltip);
 
     /// <summary>Starts a clickable row: remembers where it begins and how wide it is.</summary>
     private static (Vector2 Start, float Width) RowStart() => (ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);

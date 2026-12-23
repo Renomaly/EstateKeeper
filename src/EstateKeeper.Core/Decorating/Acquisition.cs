@@ -113,6 +113,16 @@ public sealed record AcquisitionLine(uint ItemId, string Name, ItemAvailability 
     /// <summary>Gets the gil the bought lines cost, ignoring ones with no gil price.</summary>
     public long Cost => Lines.Where(l => l.Kind is SourceKind.Merchant or SourceKind.Market).Sum(l => l.Cost ?? 0);
 
+    /// <summary>Gets what one bought piece costs on average, or null when none has a gil price.</summary>
+    public long? Each
+    {
+        get
+        {
+            var pieces = Lines.Where(l => l is { Kind: SourceKind.Merchant or SourceKind.Market, Cost: not null }).Sum(l => l.Quantity);
+            return pieces > 0 ? (long)Math.Round((double)Cost / pieces) : null;
+        }
+    }
+
     /// <summary>Gets whether some of what must be bought has no price (so totals must say so, never count 0).</summary>
     public bool HasUnpriced => Unresolved is { Reason: UnresolvedReason.Unpriced or UnresolvedReason.NoSource or UnresolvedReason.SourceOff };
 }

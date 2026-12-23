@@ -31,6 +31,9 @@ internal static unsafe class PlotMap
     /// <summary>Says whether the game data has a map position for this plot.</summary>
     public static bool Has(ResidentialDistrict district, int plot) => Find(district, plot) is not null;
 
+    /// <summary>Gets where the game's map shows a plot, on the ground plane (x, z), or null when that isn't known.</summary>
+    public static System.Numerics.Vector2? PlaceOf(ResidentialDistrict district, int plot) => Find(district, plot) is { } spot ? new(spot.X, spot.Z) : null;
+
     /// <summary>Says whether the game's map is open showing this plot's flag (as far as EstateKeeper put it there).</summary>
     public static bool IsShowing(ResidentialDistrict district, int plot) => shownPlot == (district, plot) && MapOpen();
 

@@ -1,15 +1,14 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
-using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
@@ -86,12 +85,7 @@ internal sealed partial class MainWindow
 
         var data = plugin.Store.LiveWorld(world);
 
-        // The Title font (Trump Gothic) has no middle dot, so headings use plain words.
-        using (plugin.Fonts.Title.Push())
-        {
-            ImGui.TextColored(Theme.Text, $"Housing opportunities on {world}");
-        }
-
+        Widgets.Heading($"Plots on {world}");
         DrawConnectionStatus();
         ImGuiHelpers.ScaledDummy(2f);
 
@@ -143,7 +137,6 @@ internal sealed partial class MainWindow
             return;
         }
 
-        viewedBaseline.TryGetValue(world, out var baseline);
         var cantBuy = matching.Count(o => o.Eligibility.Status == EligibilityStatus.Ineligible);
         var overBudget = filter.Sort == PlotSort.BestOddsInBudget ? matching.Count(o => o.Budget.Fits == false && o.Eligibility.Status != EligibilityStatus.Ineligible) : 0;
 
@@ -158,7 +151,7 @@ internal sealed partial class MainWindow
             {
                 ImGui.TextColored(Theme.Faint, $"{cantBuy} {(cantBuy == 1 ? "plot" : "plots")} {(showUnbuyable ? "shown that" : "hidden:")} your characters can't buy.");
                 ImGui.SameLine();
-                if (ImGui.SmallButton((showUnbuyable ? "Hide" : "Show") + "##unbuyable-" + world))
+                if (Widgets.SmallButton((showUnbuyable ? "Hide" : "Show") + "##unbuyable-" + world))
                 {
                     showUnbuyable = !showUnbuyable;
                 }
@@ -187,7 +180,7 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(2f);
             Widgets.DistrictIcon(only);
             ImGui.SameLine();
-            ImGui.TextColored(Theme.Text, HousingInfo.Name(only));
+            Widgets.Name(HousingInfo.Name(only));
             ImGui.SameLine();
             ImGui.TextColored(Theme.Faint, $"{shown.Count} {(shown.Count == 1 ? "plot" : "plots")}");
             ImGuiHelpers.ScaledDummy(2f);
@@ -196,32 +189,32 @@ internal sealed partial class MainWindow
         if (mode == PlotsView.Comfortable)
         {
             // Said once above the cards rather than on each: the one-entry default, and what "~" means.
-            ImGui.TextColored(Theme.Faint, "Chances assume one entry until you enter or plan entries");
-            if (shown.Any(o => o.Outlook is { Count.EntriesOpen: true } ol && ol.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData))
+            Widgets.WrappedText(Theme.Faint, "Chances assume one entry until you enter or plan entries.");
+            if (shown.Any(IsRough))
             {
                 // The same drawn "~" as on the cards.
-                ImGui.SameLine(0, 0);
-                ImGui.TextColored(Theme.Faint, " · ");
-                ImGui.SameLine(0, 0);
+                const string Rough = "is a rough estimate, little data so far";
+                var scale = ImGuiHelpers.GlobalScale;
+                Widgets.Beside(Widgets.TildeWidth() + ImGui.CalcTextSize(Rough).X + (4 * scale), 8 * scale);
                 Widgets.Tilde(Theme.Faint);
-                ImGui.SameLine(0, 0);
-                ImGui.TextColored(Theme.Faint, "rough estimate, little data so far");
+                ImGui.SameLine(0, 4 * scale);
+                ImGui.TextColored(Theme.Faint, Rough);
             }
 
             ImGuiHelpers.ScaledDummy(2f);
 
-            DrawOpportunityCards(world, shown, baseline, filter.Sort, now);
+            DrawOpportunityCards(shown, filter.Sort, now);
         }
         else if (mode == PlotsView.Split && ImGui.GetContentRegionAvail().X >= SplitMinWidth * ImGuiHelpers.GlobalScale)
         {
             // Split view with room to spare: the list on the left, the selected plot's details beside it.
             // A narrow window falls back to the table.
-            DrawPlotSplit(world, shown, baseline, now, Footer);
+            DrawPlotSplit(world, shown, now, Footer);
             return;
         }
         else
         {
-            DrawOpportunityTable(world, shown, baseline, filter.Sort, now);
+            DrawPlotList(shown, filter.Sort, now);
         }
 
         Footer();
@@ -235,20 +228,13 @@ internal sealed partial class MainWindow
         var (text, colour) = live.IsConnected ? ("Connected", Theme.Entry)
             : live.IsFetching ? ("Connecting…", Theme.Muted)
             : ("Not connected", Theme.Caution);
-        var icon = (live.IsConnected ? FontAwesomeIcon.CheckCircle : FontAwesomeIcon.Circle).ToIconString();
-        float iconWidth;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            iconWidth = ImGui.CalcTextSize(icon).X;
-        }
-
-        Widgets.SameLineRight(iconWidth + ImGui.GetStyle().ItemSpacing.X + ImGui.CalcTextSize(text).X);
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            ImGui.TextColored(colour, icon);
-        }
-
-        ImGui.SameLine();
+        var line = ImGui.GetTextLineHeight();
+        var lower = (ImGui.GetItemRectSize().Y - line) / 2;
+        Widgets.SameLineRight(line + ImGui.CalcTextSize(text).X);
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + lower);
+        Widgets.Dot(colour);
+        ImGui.SameLine(0, 0);
+        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + lower);
         ImGui.TextColored(colour, text);
         if (ImGui.IsItemHovered())
         {
@@ -279,309 +265,6 @@ internal sealed partial class MainWindow
         _ => Theme.Muted,
     };
 
-    /// <summary>One opportunity row. Clicking it opens the property details below it.</summary>
-    /// <summary>
-    /// The plot list as a compact table, one short row per plot: plot, size, price, entries, chance, scan age, star.
-    /// Everything else is in the tooltip and the details window, opened by clicking the row.
-    /// </summary>
-    private void DrawOpportunityTable(string world, List<Opportunity> shown, DateTimeOffset? baseline, PlotSort sort, DateTimeOffset now)
-    {
-        // Renomaly's approved concept (2026-12-11): one line per plot; entries and scan age side by side, then the chance
-        // and its likely range. Click a header to sort by it; the sorted column is highlighted.
-        var font = ImGui.GetFontSize();
-        var flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.SizingFixedFit
-            | ImGuiTableFlags.Hideable | ImGuiTableFlags.NoSavedSettings;
-        using var table = ImRaii.Table($"##plots-table-{world}", 8, flags);
-        if (!table)
-        {
-            return;
-        }
-
-        ImGui.TableSetupColumn("Plot", ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn("Size", ImGuiTableColumnFlags.WidthFixed, font * 2.4f);
-        ImGui.TableSetupColumn("Price", ImGuiTableColumnFlags.WidthFixed, font * 4.2f);
-        ImGui.TableSetupColumn("Entries", ImGuiTableColumnFlags.WidthFixed, font * 4f);
-        ImGui.TableSetupColumn("Scanned", ImGuiTableColumnFlags.WidthFixed, font * 6.2f);
-        ImGui.TableSetupColumn("Chance", ImGuiTableColumnFlags.WidthFixed, font * 4.8f);
-        ImGui.TableSetupColumn("Likely", ImGuiTableColumnFlags.WidthFixed, font * 5.6f);
-        ImGui.TableSetupColumn("##star", ImGuiTableColumnFlags.WidthFixed, ImGui.GetFrameHeight());
-
-        // Narrow windows (Renomaly, 2026-12-12): the plot name keeps room; Likely, then Size, then Price drop out.
-        // ImGui only hides columns of a Hideable table, and the choice is set every frame so they come back when wider.
-        var avail = ImGui.GetContentRegionAvail().X;
-        var plotNeeds = font * 11f;
-        var fixedWidth = (font * (2.4f + 4.2f + 4f + 6.2f + 4.8f + 5.6f)) + ImGui.GetFrameHeight() + (ImGui.GetStyle().CellPadding.X * 16);
-        var drop = new[] { (Column: 6, Width: font * 5.6f), (Column: 1, Width: font * 2.4f), (Column: 2, Width: font * 4.2f) };
-        foreach (var (column, width) in drop)
-        {
-            var show = avail - fixedWidth >= plotNeeds;
-            ImGui.TableSetColumnEnabled(column, show);
-            if (!show)
-            {
-                fixedWidth -= width + (ImGui.GetStyle().CellPadding.X * 2);
-            }
-        }
-
-        // Header: muted labels, numbers right-aligned like their columns; sortable ones click.
-        var headers = new (string Label, bool Right, PlotSort? Sort)[]
-        {
-            ("Plot", false, PlotSort.Location),
-            ("Size", false, null),
-            ("Price", true, PlotSort.Cheapest),
-            ("Entries", true, PlotSort.LowestCurrent),
-            ("Scanned", true, null),
-            ("Chance", true, PlotSort.BestOdds),
-            ("Likely", true, null),
-        };
-        var sortedColumn = sort switch
-        {
-            PlotSort.Location => 0,
-            PlotSort.Cheapest => 2,
-            PlotSort.LowestCurrent => 3,
-            PlotSort.BestOdds or PlotSort.BestOddsInBudget => 5,
-            _ => -1,
-        };
-        ImGui.TableNextRow();
-        for (var i = 0; i < headers.Length; i++)
-        {
-            ImGui.TableNextColumn();
-            var (label, right, columnSort) = headers[i];
-            var sorted = i == sortedColumn;
-            var caret = FontAwesomeIcon.CaretDown.ToIconString();
-            float caretWidth = 0;
-            if (sorted)
-            {
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    caretWidth = ImGui.CalcTextSize(caret).X + (3 * ImGuiHelpers.GlobalScale);
-                }
-            }
-
-            if (right)
-            {
-                var offset = ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(label).X - caretWidth;
-                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, offset));
-            }
-
-            ImGui.TextColored(sorted ? Theme.Accent : Theme.Faint, label);
-            var clicked = columnSort is not null && ImGui.IsItemClicked();
-            var hovered = columnSort is not null && ImGui.IsItemHovered();
-            if (sorted)
-            {
-                ImGui.SameLine(0, 3 * ImGuiHelpers.GlobalScale);
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    ImGui.TextColored(Theme.Accent, caret);
-                }
-            }
-
-            if (hovered)
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip("Sort by " + Opportunities.SortName(columnSort!.Value).ToLowerInvariant() + ".");
-            }
-
-            if (clicked && columnSort is { } newSort && newSort != sort)
-            {
-                plugin.Store.Data.PlotFilter.Sort = newSort;
-                plugin.Store.Save();
-            }
-        }
-
-        ImGui.TableNextColumn();
-
-        foreach (var o in shown)
-        {
-            DrawOpportunityTableRow(o, baseline is { } seen && o.Plot.FirstSeen > seen, sort, now);
-        }
-    }
-
-    private void DrawOpportunityTableRow(Opportunity o, bool isNew, PlotSort sort, DateTimeOffset now)
-    {
-        var plot = o.Plot;
-        var key = PlotKey(plot);
-        var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
-        var rowHeight = ImGui.GetFrameHeight() + (4 * ImGuiHelpers.GlobalScale);
-        ImGui.TableNextRow(ImGuiTableRowFlags.None, rowHeight);
-        ImGui.TableNextColumn();
-
-        // Scroll to a plot that was navigated to, and keep it selected while it's highlighted.
-        var focused = BeginFocus(key) is not null;
-        using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, dim ? 0.55f : 1f);
-
-        // The whole row is one clickable selectable; the star on the right still takes its own clicks.
-        var selected = focused || (o.Outlook is not null && Details.Shows(plot));
-        var clicked = ImGui.Selectable($"##plot-row-{key}", selected, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowItemOverlap, new Vector2(0, rowHeight));
-        var hovered = ImGui.IsItemHovered();
-        if (selected)
-        {
-            // The accent bar on the selected row's left edge.
-            var min = ImGui.GetItemRectMin();
-            ImGui.GetWindowDrawList().AddRectFilled(min, new Vector2(min.X + (3 * ImGuiHelpers.GlobalScale), ImGui.GetItemRectMax().Y), ImGui.GetColorU32(Theme.Accent));
-        }
-
-        PlotMenu($"opp-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-        ImGui.SameLine(0, 0);
-        var middle = (rowHeight - ImGui.GetTextLineHeight()) / 2;
-
-        // Plot: district icon, "Ward 11 · Plot 26" bright, the district name when the list mixes them, the one tag.
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (6 * ImGuiHelpers.GlobalScale));
-        // Every piece sits on one text line: ImGui.SameLine returns to the line's first Y, so each item resets it.
-        var textY = ImGui.GetCursorPosY() + middle - 2;
-        ImGui.SetCursorPosY(textY);
-        Widgets.DistrictIcon(plot.District);
-        ImGui.SameLine();
-        ImGui.SetCursorPosY(textY);
-        ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
-
-        // "Ward 6 · Plot 1" only copies the address (Renomaly, 2026-12-11); the rest of the row selects it. The row's
-        // selectable owns the hover, so test the text's rectangle directly.
-        var addressHovered = ImGui.IsMouseHoveringRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax()) && ImGui.IsWindowHovered();
-        if (addressHovered)
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip("Click to copy the address.");
-            if (RowClick())
-            {
-                CopyAddress(plot.District, plot.Ward, plot.Plot);
-            }
-        }
-
-        // Who can buy it, as icons (Renomaly, 2026-12-12).
-        ImGui.SameLine(0, 7 * ImGuiHelpers.GlobalScale);
-        ImGui.SetCursorPosY(textY);
-        Widgets.BuyerIcons(plot.AllowsPersonal, plot.AllowsFreeCompany, Theme.Muted);
-
-        if (listDistrict is null)
-        {
-            ImGui.SameLine();
-            ImGui.SetCursorPosY(textY);
-            ImGui.TextColored(Theme.Muted, HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal));
-        }
-
-        if (TagOf(o) is { } rowTag)
-        {
-            ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
-            ImGui.SetCursorPosY(textY);
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(TagColour(rowTag), TagIcon(rowTag.Kind).ToIconString());
-            }
-
-            ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
-            ImGui.SetCursorPosY(textY);
-            ImGui.TextColored(TagColour(rowTag), rowTag.Text);
-        }
-
-        void Cell()
-        {
-            ImGui.TableNextColumn();
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + middle - 2);
-        }
-
-        // Size and price, muted.
-        Cell();
-        ImGui.TextColored(Theme.Muted, plot.Size switch { PlotSize.Small => "S", PlotSize.Medium => "M", _ => "L" });
-        Cell();
-        RightText(Gil.Short(plot.Price), Theme.Muted);
-
-        // Entries: a bright number, or a dash when nobody has scanned it.
-        var outlook = o.Outlook;
-        Cell();
-        if (!plot.IsLottery)
-        {
-            RightText("FCFS", Theme.Faint);
-        }
-        else
-        {
-            RightText(outlook?.Count.Reported is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—", outlook?.Count.Reported is null ? Theme.Faint : Theme.Text);
-        }
-
-        // Scanned: the back-arrow clock and age, grey when fresh, amber when stale, red after a day.
-        Cell();
-        if (plot.IsLottery && outlook?.CountAge is { } age && outlook.Count.Reported is not null)
-        {
-            var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
-            ClockAge(ShortAge(age), colour, rightAlign: true);
-        }
-        else if (LastSeenAge(plot) is { } lastSeen)
-        {
-            ClockAge(lastSeen, Theme.Caution, rightAlign: true);
-        }
-        else
-        {
-            RightText(plot.IsLottery ? "Not scanned" : string.Empty, Theme.Faint);
-        }
-
-        // Chance in accent, a faint "~" first when it's a rough estimate; then its likely range.
-        Cell();
-        var shaky = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
-        var projected = outlook is { Count.EntriesOpen: true } ? outlook.ProjectedChance : null;
-        var chanceValue = !plot.IsLottery ? null : projected ?? outlook?.CurrentChance;
-        var chance = chanceValue is { } c ? OddsFormat.Percent(c) : "—";
-        var chanceColour = chanceValue is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction;
-        if (shaky && chanceValue is not null)
-        {
-            var offset = ImGui.GetContentRegionAvail().X - Widgets.TildeWidth() - ImGui.CalcTextSize(chance).X;
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, offset));
-            Widgets.Tilde(Theme.Faint);
-            ImGui.SameLine(0, 0);
-            ImGui.TextColored(chanceColour, chance);
-        }
-        else
-        {
-            RightText(chance, chanceColour);
-        }
-
-        Cell();
-        if (projected is not null && outlook!.ProjectedChanceLow is { } low && outlook.ProjectedChanceHigh is { } high)
-        {
-            RightText($"{OddsFormat.Percent(low).TrimEnd('%')}–{OddsFormat.Percent(high)}", Theme.Faint);
-        }
-
-        // Star.
-        ImGui.TableNextColumn();
-        var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot));
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-        ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Accent);
-        if (Widgets.IconButton($"##opp-star-{key}", FontAwesomeIcon.Star))
-        {
-            if (watched is null)
-            {
-                plugin.Store.Watchlist.Add(plot.World, ToPlacard(plot), now);
-            }
-            else
-            {
-                plugin.Store.Watchlist.Remove(watched.Id);
-            }
-
-            plugin.Store.Save();
-        }
-
-        ImGui.PopStyleColor(2);
-        var starHovered = ImGui.IsItemHovered();
-        if (starHovered)
-        {
-            Widgets.Tooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
-        }
-
-        if (hovered && !starHovered && !addressHovered && !ImGui.IsAnyItemActive())
-        {
-            // No hover summary on plot rows (Renomaly, 2026-12-12): the row already shows it; the details hold the rest.
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        }
-
-        if (clicked && !addressHovered)
-        {
-            Details.Toggle(plot);
-        }
-        else if (pendingDetails is not null && string.Equals(pendingDetails, key, StringComparison.OrdinalIgnoreCase))
-        {
-            pendingDetails = null;
-            Details.Open(plot);
-        }
-    }
-
     /// <summary>The plot list as cards, two to a row, each a little more than a table row: where, what, chance, count, reason.</summary>
     /// <summary>
     /// The card grid. Columns follow the space: as many as fit at a minimum usable card width (set in font sizes,
@@ -606,14 +289,7 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Faint, title);
         foreach (var tag in tags)
         {
-            var icon = tag.Icon.ToIconString();
-            float iconWidth;
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                iconWidth = ImGui.CalcTextSize(icon).X;
-            }
-
-            var needed = iconWidth + (5 * scale) + ImGui.CalcTextSize(tag.Text).X;
+            var needed = Widgets.IconWidth(tag.Icon) + (5 * scale) + ImGui.CalcTextSize(tag.Text).X;
             ImGui.SameLine(0, 16 * scale);
             if (ImGui.GetContentRegionAvail().X < needed)
             {
@@ -621,11 +297,7 @@ internal sealed partial class MainWindow
             }
 
             ImGui.BeginGroup();
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(tag.Colour, icon);
-            }
-
+            Widgets.Icon(tag.Icon, tag.Colour);
             ImGui.SameLine(0, 5 * scale);
             ImGui.TextColored(Theme.Muted, tag.Text);
             ImGui.EndGroup();
@@ -638,7 +310,7 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(2f);
     }
 
-    private void DrawOpportunityCards(string world, List<Opportunity> shown, DateTimeOffset? baseline, PlotSort sort, DateTimeOffset now)
+    private void DrawOpportunityCards(List<Opportunity> shown, PlotSort sort, DateTimeOffset now)
     {
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var available = ImGui.GetContentRegionAvail().X;
@@ -662,7 +334,7 @@ internal sealed partial class MainWindow
                 }
 
                 var o = row[j];
-                DrawOpportunityCard(o, baseline is { } seen && o.Plot.FirstSeen > seen, sort, now, width, height);
+                DrawOpportunityCard(o, sort, now, width, height);
             }
 
             ImGui.Dummy(new Vector2(0, spacing * 0.25f));
@@ -695,7 +367,7 @@ internal sealed partial class MainWindow
     /// age, one line against the usual count) and actions (Details, Simulate, Travel, star). Every card has the same
     /// rows, so they are all the same height.
     /// </summary>
-    private void DrawOpportunityCard(Opportunity o, bool isNew, PlotSort sort, DateTimeOffset now, float width, float height)
+    private void DrawOpportunityCard(Opportunity o, PlotSort sort, DateTimeOffset now, float width, float height)
     {
         var plot = o.Plot;
         var key = PlotKey(plot);
@@ -719,10 +391,10 @@ internal sealed partial class MainWindow
                 {
                     using (plugin.Fonts.Stat.Push())
                     {
-                        ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
+                        ImGui.TextColored(Theme.Text, $"Ward {plot.Ward}, Plot {plot.Plot}");
                     }
 
-                    ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(plot.District)} · {plot.Size} · {Gil.Short(plot.Price)}");
+                    ImGui.TextColored(Theme.Muted, $"{HousingInfo.ShortName(plot.District)}, {plot.Size}, {Gil.Short(plot.Price)}");
                     ImGui.SameLine(0, 7 * ImGuiHelpers.GlobalScale);
                     Widgets.BuyerIcons(plot.AllowsPersonal, plot.AllowsFreeCompany, Theme.Muted);
                 }
@@ -733,25 +405,14 @@ internal sealed partial class MainWindow
 
                 if (TagOf(o) is { } tag)
                 {
-                    var icon = TagIcon(tag.Kind).ToIconString();
-                    float iconWidth;
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        iconWidth = ImGui.CalcTextSize(icon).X;
-                    }
-
                     // Only the icon, so it never runs off the card; the legend above names it (Renomaly approved
                     // estatekeeper/plot-tag-legend-concept.png, 2026-12-17).
                     // Centred in a button-wide box at the right edge, so it lines up with the watch star below
                     // (Renomaly, 2026-12-17).
                     var box = ImGui.GetFrameHeight();
                     Widgets.SameLineRight(box);
-                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ((box - iconWidth) / 2));
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        ImGui.TextColored(TagColour(tag), icon);
-                    }
-
+                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ((box - Widgets.IconWidth(TagIcon(tag.Kind))) / 2));
+                    Widgets.Icon(TagIcon(tag.Kind), TagColour(tag));
                     if (ImGui.IsItemHovered())
                     {
                         Widgets.Tooltip($"{tag.Text}\n{tag.Description}");
@@ -787,8 +448,7 @@ internal sealed partial class MainWindow
                 var extra = actionsHeight > 0 ? Math.Max(0, ImGui.GetWindowHeight() - (2 * ImGuiHelpers.GlobalScale) - (actionsStart + actionsHeight)) : 0;
                 ImGui.SetCursorPosY(actionsStart + extra);
                 ImGuiHelpers.ScaledDummy(3f);
-                var line = ImGui.GetCursorScreenPos();
-                ImGui.GetWindowDrawList().AddLine(line, line + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
+                Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
                 ImGuiHelpers.ScaledDummy(16f);
                 buttonHovered = DrawCardActions(o, key, shown, now);
                 var actionsEnd = ImGui.GetCursorPosY();
@@ -838,7 +498,7 @@ internal sealed partial class MainWindow
                 ImGui.SameLine(0, 0);
             }
 
-            ImGui.TextColored(chance is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, chance is { } c ? OddsFormat.Percent(c) : "—");
+            ImGui.TextColored(chance is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Text, chance is { } c ? OddsFormat.Percent(c) : "—");
         }
 
         // What the chance assumes about the player's own entries, on every card: one hypothetical entry until they
@@ -874,17 +534,14 @@ internal sealed partial class MainWindow
         var yours = outlook.Yours;
         if (yours.Submitted > 0)
         {
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(Theme.Good, FontAwesomeIcon.CheckCircle.ToIconString());
-            }
+            Widgets.Icon(FontAwesomeIcon.CheckCircle, Theme.Good);
 
             ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
             ImGui.TextColored(Theme.Good, Of(yours.Submitted, "submitted"));
             if (yours.Planned > 0)
             {
                 ImGui.SameLine(0, 0);
-                ImGui.TextColored(Theme.Muted, $" · {yours.Planned} planned");
+                ImGui.TextColored(Theme.Muted, $", {yours.Planned} planned");
             }
 
             return;
@@ -914,13 +571,13 @@ internal sealed partial class MainWindow
         {
             var from = X(l);
             var to = Math.Max(X(h), from + height);
-            draw.AddRectFilled(new Vector2(from, pos.Y), new Vector2(to, pos.Y + height), ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.45f)), height / 2);
+            draw.AddRectFilled(new Vector2(from, pos.Y), new Vector2(to, pos.Y + height), ImGui.GetColorU32(Theme.WithAlpha(Theme.Prediction, 0.45f)), height / 2);
         }
 
         if (chance is { } c)
         {
             var x = Math.Clamp(X(c), pos.X + (height / 2), pos.X + width - (height / 2));
-            draw.AddCircleFilled(new Vector2(x, pos.Y + (height / 2)), height * 0.85f, ImGui.GetColorU32(Theme.Accent));
+            draw.AddCircleFilled(new Vector2(x, pos.Y + (height / 2)), height * 0.85f, ImGui.GetColorU32(Theme.Plain));
         }
 
         ImGui.Dummy(new Vector2(width, height + (4 * scale)));
@@ -946,12 +603,12 @@ internal sealed partial class MainWindow
         if (reported is not null && outlook?.CountAge is { } age)
         {
             var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
-            ClockAge(ShortAge(age), colour);
+            Widgets.Note(ShortAge(age), colour);
         }
         else if (plot.IsLottery && o.Status is { InCurrentLottery: false, ObservedAt: { } seen })
         {
             // Inferred status: when PaissaDB last saw the plot, so the player can judge how old the evidence is.
-            ClockAge(LastSeenAge(plot) ?? "last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
+            Widgets.Note(LastSeenAge(plot) ?? "last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
             if (ImGui.IsItemHovered())
             {
                 Widgets.Tooltip($"PaissaDB last saw this plot {OddsFormat.Ago(DateTimeOffset.UtcNow - seen)}.");
@@ -1012,7 +669,7 @@ internal sealed partial class MainWindow
     {
         if (sort == PlotSort.Relocation && o.Relocation is { } move)
         {
-            return ($"{move.Describe(o.Plot.Size)} · about {Gil.Short(o.Budget.Cost)}", Theme.Muted);
+            return ($"{move.Describe(o.Plot.Size)}, about {Gil.Short(o.Budget.Cost)}", Theme.Muted);
         }
 
         var outlook = o.Outlook;
@@ -1053,7 +710,7 @@ internal sealed partial class MainWindow
         void Next(FontAwesomeIcon icon, string text)
         {
             ImGui.SameLine();
-            var needed = ImGuiComponents.GetIconButtonWithTextWidth(icon, text) + ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight();
+            var needed = Widgets.IconTextButtonWidth(icon, text) + ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight();
             if (ImGui.GetCursorPosX() + needed > ImGui.GetWindowContentRegionMax().X)
             {
                 ImGui.NewLine();
@@ -1061,21 +718,12 @@ internal sealed partial class MainWindow
         }
 
         // Every plot has details: plots without an outlook show their status, explanation and last sighting there.
-        if (shown)
+        using (Theme.OnButton(shown))
         {
-            ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
-        }
-
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ListAlt, $"Details##card-details-{key}"))
-        {
-            Details.Toggle(plot);
-        }
-
-        if (shown)
-        {
-            ImGui.PopStyleColor(3);
+            if (Widgets.IconTextButton(FontAwesomeIcon.ListAlt, $"Details##card-details-{key}"))
+            {
+                Details.Toggle(plot);
+            }
         }
 
         hovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
@@ -1083,7 +731,7 @@ internal sealed partial class MainWindow
         if (outlook is { Count.EntriesOpen: true })
         {
             Next(FontAwesomeIcon.ChartLine, "Simulate");
-            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ChartLine, $"Simulate##card-sim-{key}"))
+            if (Widgets.IconTextButton(FontAwesomeIcon.ChartLine, $"Simulate##card-sim-{key}"))
             {
                 OpenSimulator(plot, outlook, o, OpportunitiesOf(plot.World, now));
             }
@@ -1095,24 +743,15 @@ internal sealed partial class MainWindow
             }
         }
 
-        // Map toggles (Renomaly, 2026-12-11): accent while the map shows this plot, and a second click closes it.
+        // Map toggles (Renomaly, 2026-12-11): filled while the map shows this plot, and a second click closes it.
         Next(FontAwesomeIcon.MapMarkedAlt, "Map");
         var mapShown = PlotMap.IsShowing(plot.District, plot.Plot);
-        if (mapShown)
+        using (Theme.OnButton(mapShown))
         {
-            ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
-        }
-
-        if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.MapMarkedAlt, $"Map##card-map-{key}"))
-        {
-            PlotMap.Toggle(plot.District, plot.Plot);
-        }
-
-        if (mapShown)
-        {
-            ImGui.PopStyleColor(3);
+            if (Widgets.IconTextButton(FontAwesomeIcon.MapMarkedAlt, $"Map##card-map-{key}"))
+            {
+                PlotMap.Toggle(plot.District, plot.Plot);
+            }
         }
 
         hovered |= ImGui.IsItemHovered();
@@ -1123,21 +762,9 @@ internal sealed partial class MainWindow
 
         if (LifestreamTravel.IsAvailable)
         {
-            var busy = LifestreamTravel.Travelling;
-            Next(FontAwesomeIcon.MapMarkerAlt, "Travel");
-            if (Widgets.TravelButton(busy, FontAwesomeIcon.MapMarkerAlt, $"##card-travel-{key}"))
-            {
-                if (busy)
-                {
-                    LifestreamTravel.Abort();
-                }
-                else if (LifestreamTravel.GoTo(plot.World, plot.District, plot.Ward, plot.Plot))
-                {
-                    Plugin.ChatGui.Print($"Travelling to {plot.Label}, {plot.World}{LifestreamTravel.How}.", "EstateKeeper");
-                }
-            }
-
-            hovered |= ImGui.IsItemHovered();
+            Next(TravelIcon, "Travel");
+            DrawTravel(new TravelPlace(plot.World, plot.District, plot.Ward, plot.Plot), $"##card-travel-{key}", TravelLook.Plain, PlotTip);
+            hovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
         }
 
         Widgets.SameLineRight(ImGui.GetFrameHeight());
@@ -1169,7 +796,10 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Below this width, Split view keeps the table and opens details in their own window.</summary>
-    private const float SplitMinWidth = 760f;
+    private const float SplitMinWidth = 800f;
+
+    /// <summary>What the list needs beside the details: the longest address with its entries, chance and star.</summary>
+    private const float SplitListMinWidth = 430f;
 
     // The plot selected in Split view, by its key.
     private string? selectedPlot;
@@ -1178,7 +808,7 @@ internal sealed partial class MainWindow
     /// Split view: compact plot rows on the left, and the selected plot's details on the right, so
     /// choosing a plot never pushes the others down the page.
     /// </summary>
-    private void DrawPlotSplit(string world, List<Opportunity> shown, DateTimeOffset? baseline, DateTimeOffset now, Action footer)
+    private void DrawPlotSplit(string world, List<Opportunity> shown, DateTimeOffset now, Action footer)
     {
         var scale = ImGuiHelpers.GlobalScale;
 
@@ -1198,16 +828,18 @@ internal sealed partial class MainWindow
         }
 
         var height = Math.Max(ImGui.GetContentRegionAvail().Y, 360 * scale);
-        var listWidth = Math.Clamp(ImGui.GetContentRegionAvail().X * 0.45f, ImGui.GetFontSize() * 26, ImGui.GetContentRegionAvail().X * 0.6f);
+        var listWidth = Math.Max(ImGui.GetContentRegionAvail().X * 0.45f, SplitListMinWidth * scale);
         using (var list = ImRaii.Child($"##plots-split-list-{world}", new Vector2(listWidth, height), false))
         {
             if (list)
             {
-                foreach (var o in shown)
+                var shape = ShapeFor(shown);
+                DrawPlotHeadings(shape, plugin.Store.Data.PlotFilter.Sort);
+                for (var i = 0; i < shown.Count; i++)
                 {
-                    if (DrawSplitRow(o, ReferenceEquals(o, selected), baseline is { } seen && o.Plot.FirstSeen > seen, now))
+                    if (DrawPlotRow(shown[i], shape, i > 0, ReferenceEquals(shown[i], selected), copies: false, now))
                     {
-                        selectedPlot = PlotKey(o.Plot);
+                        selectedPlot = PlotKey(shown[i].Plot);
                         panelSimulating = false;
                     }
                 }
@@ -1224,6 +856,7 @@ internal sealed partial class MainWindow
             ImGui.PopStyleColor();
             if (panel)
             {
+                using var colours = Theme.OnPanel();
                 var current = shown.FirstOrDefault(o => PlotKey(o.Plot) == selectedPlot) ?? selected;
                 DrawSidePanel(current, now);
             }
@@ -1249,7 +882,7 @@ internal sealed partial class MainWindow
 
         if (panelSimulating && plugin.Simulator.Shows(o.Plot))
         {
-            if (BackLink("##panel-back"))
+            if (Widgets.BackLink("Back to the plot"))
             {
                 panelSimulating = false;
             }
@@ -1261,224 +894,6 @@ internal sealed partial class MainWindow
 
         panelSimulating = false;
         DrawPlotDetails(o.Plot, outlook, now, o, scope: "side:");
-    }
-
-    /// <summary>"← Back to plot", in the accent colour. Returns true when clicked.</summary>
-    private static bool BackLink(string id)
-    {
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            ImGui.TextColored(Theme.Accent, FontAwesomeIcon.ArrowLeft.ToIconString());
-        }
-
-        var clicked = ImGui.IsItemClicked();
-        var hovered = ImGui.IsItemHovered();
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Accent, "Back to plot");
-        clicked |= ImGui.IsItemClicked();
-        if (hovered || ImGui.IsItemHovered())
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        }
-
-        return clicked;
-    }
-
-    /// <summary>
-    /// One plot in the split layout's list, two lines: where it is (district only when the list mixes districts), tag
-    /// and chance; then size, price and entry count with the scan age on the right. The selected one is highlighted. Returns true when clicked.
-    /// </summary>
-    /// <param name="showDistrict">Overrides whether line 2 starts with the district (default: when the list mixes them).</param>
-    /// <param name="copyName">Clicking "Ward · Plot" copies the address instead of counting as a row click.</param>
-    private bool DrawSplitRow(Opportunity o, bool selected, bool isNew, DateTimeOffset now, bool? showDistrict = null, bool copyName = false)
-    {
-        // Renomaly's approved concept (2026-12-11): two lines in three fixed columns, so a glance down the list reads
-        // entries and scan age in one column and the chance in the next.
-        var plot = o.Plot;
-        var key = PlotKey(plot);
-        var scale = ImGuiHelpers.GlobalScale;
-        var font = ImGui.GetFontSize();
-        var pad = new Vector2(10, 7) * scale;
-        var line = ImGui.GetTextLineHeight() + (3 * scale);
-        var width = ImGui.GetContentRegionAvail().X;
-        var size = new Vector2(width, (line * 2) + (pad.Y * 2));
-        var start = ImGui.GetCursorScreenPos();
-        var focused = BeginFocus(key);
-
-        // The selectable takes the clicks; the row behind it and the text over it are drawn by hand.
-        ImGui.PushStyleColor(ImGuiCol.Header, new Vector4(0, 0, 0, 0));
-        ImGui.PushStyleColor(ImGuiCol.HeaderHovered, new Vector4(0, 0, 0, 0));
-        ImGui.PushStyleColor(ImGuiCol.HeaderActive, new Vector4(0, 0, 0, 0));
-        var clicked = ImGui.Selectable($"##split-row-{key}", selected, ImGuiSelectableFlags.AllowItemOverlap, size);
-        ImGui.PopStyleColor(3);
-        var hovered = ImGui.IsItemHovered();
-        PlotMenu($"split-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
-        var after = ImGui.GetCursorPos();
-
-        var draw = ImGui.GetWindowDrawList();
-        var background = selected ? Theme.Surface2 : hovered ? Theme.Surface2 : Theme.Surface;
-        draw.AddRectFilled(start, start + size, ImGui.GetColorU32(background), 6 * scale);
-        if (selected)
-        {
-            draw.AddRectFilled(start, start + new Vector2(3 * scale, size.Y), ImGui.GetColorU32(Theme.Accent), 2 * scale);
-        }
-
-        var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
-        using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, dim ? 0.55f : 1f);
-        var outlook = o.Outlook;
-
-        // Fixed columns, in font sizes: chance on the right, entries and scan age before it, the plot on the left.
-        var right = start.X + width - pad.X;
-        var chanceRight = right;
-        var entriesRight = right - (font * 6.6f);
-        var y1 = start.Y + pad.Y;
-        var y2 = y1 + line;
-        void TextAt(float x, float y, Vector4 colour, string text) => draw.AddText(new Vector2(x, y), ImGui.GetColorU32(colour), text);
-        void RightAt(float x, float y, Vector4 colour, string text) => TextAt(x - ImGui.CalcTextSize(text).X, y, colour, text);
-
-        // Left: district icon, "Ward 11 · Plot 26" and the tag; then district (when the list mixes them), size, price.
-        var iconSize = 24 * scale;
-        ImGui.SetCursorScreenPos(new Vector2(start.X + pad.X, start.Y + ((size.Y - iconSize) / 2)));
-        Widgets.DistrictIcon(plot.District);
-        var x = start.X + pad.X + iconSize + (8 * scale);
-        var leftLimit = entriesRight - (font * 6.2f);
-        var name = $"Ward {plot.Ward} · Plot {plot.Plot}";
-        TextAt(x, y1, Theme.Text, name);
-        var nameHovered = false;
-        if (copyName)
-        {
-            var nameMin = new Vector2(x, y1);
-            nameHovered = ImGui.IsMouseHoveringRect(nameMin, nameMin + ImGui.CalcTextSize(name)) && ImGui.IsWindowHovered();
-            if (nameHovered)
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip("Click to copy the address.");
-                if (RowClick())
-                {
-                    CopyAddress(plot.District, plot.Ward, plot.Plot);
-                }
-            }
-        }
-
-        if (TagOf(o) is { } tag)
-        {
-            var tagX = x + ImGui.CalcTextSize(name).X + (8 * scale);
-            var icon = TagIcon(tag.Kind).ToIconString();
-            float iconWidth;
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                iconWidth = ImGui.CalcTextSize(icon).X;
-            }
-
-            // Only when it fits before the entries column; the hover names it otherwise.
-            if (tagX + iconWidth + (4 * scale) + ImGui.CalcTextSize(tag.Text).X < leftLimit)
-            {
-                ImGui.SetCursorScreenPos(new Vector2(tagX, y1));
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    ImGui.TextColored(TagColour(tag), icon);
-                }
-
-                TextAt(tagX + iconWidth + (4 * scale), y1, TagColour(tag), tag.Text);
-            }
-        }
-
-        var where = (showDistrict ?? listDistrict is null ? HousingInfo.Name(plot.District).Replace("The ", string.Empty, StringComparison.Ordinal) + " · " : string.Empty)
-            + $"{plot.Size} · {Gil.Short(plot.Price)}";
-        TextAt(x, y2, Theme.Muted, where);
-        Widgets.DrawBuyerIcons(new Vector2(x + ImGui.CalcTextSize(where).X + (7 * ImGuiHelpers.GlobalScale), y2), plot.AllowsPersonal, plot.AllowsFreeCompany, Theme.Muted);
-
-        // Middle: "8 entries" (the number bright), then the scan age with the back-arrow clock.
-        if (!plot.IsLottery)
-        {
-            RightAt(entriesRight, y1, Theme.Muted, "First come");
-            RightAt(entriesRight, y2, Theme.Faint, "No lottery");
-        }
-        else if (outlook?.Count.Reported is { } n)
-        {
-            var word = n == 1 ? " entry" : " entries";
-            var number = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var wordX = entriesRight - ImGui.CalcTextSize(word).X;
-            TextAt(wordX, y1, Theme.Muted, word);
-            RightAt(wordX, y1, Theme.Text, number);
-            if (outlook.CountAge is { } a)
-            {
-                var age = ShortAge(a);
-                var colour = a > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
-                ImGui.SetCursorScreenPos(new Vector2(entriesRight - ClockAgeWidth(age), y2));
-                ClockAge(age, colour);
-            }
-        }
-        else if (plugin.Store.Status(plot, DateTimeOffset.UtcNow) is { InCurrentLottery: false } status)
-        {
-            // Not in this lottery (unconfirmed, expected or next cycle): the same status words as the card and details,
-            // and when PaissaDB last saw it.
-            RightAt(entriesRight, y1, status.Status == PlotAvailabilityStatus.AwaitingConfirmation ? Theme.Caution : Theme.Muted, status.Label);
-            if (LastSeenAge(plot) is { } lastSeen)
-            {
-                ImGui.SetCursorScreenPos(new Vector2(entriesRight - ClockAgeWidth(lastSeen), y2));
-                ClockAge(lastSeen, Theme.Caution);
-            }
-        }
-        else
-        {
-            RightAt(entriesRight, y1, Theme.Faint, "No count yet");
-            RightAt(entriesRight, y2, Theme.Faint, "Not scanned");
-        }
-
-        // Right: the estimated chance (a faint ~ when rough), then its likely range.
-        var projected = outlook is { Count.EntriesOpen: true } ? outlook.ProjectedChance : null;
-        var chance = !plot.IsLottery ? null : projected ?? outlook?.CurrentChance;
-        var chanceText = chance is { } c ? OddsFormat.Percent(c) : "—";
-        var rough = chance is not null && outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
-        var chanceX = chanceRight - ImGui.CalcTextSize(chanceText).X;
-        TextAt(chanceX, y1, chance is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Prediction, chanceText);
-        if (rough)
-        {
-            Widgets.DrawTilde(new Vector2(chanceX - Widgets.TildeWidth(), y1), Theme.Faint);
-        }
-
-        if (projected is not null && outlook!.ProjectedChanceLow is { } low && outlook.ProjectedChanceHigh is { } high)
-        {
-            RightAt(chanceRight, y2, Theme.Faint, $"Likely {OddsFormat.Percent(low).TrimEnd('%')}–{OddsFormat.Percent(high)}");
-        }
-
-        ImGui.SetCursorPos(after);
-        ImGuiHelpers.ScaledDummy(1f);
-        EndFocus(focused);
-        return clicked && !nameHovered;
-    }
-
-    /// <summary>A small "history" clock (with a backwards arrow, so it reads as past, not a countdown) and a scan age, such as "25m" or "scanned 2 hours ago", in one colour.</summary>
-    private static void ClockAge(string text, Vector4 colour, bool rightAlign = false)
-    {
-        if (rightAlign)
-        {
-            var offset = ImGui.GetContentRegionAvail().X - ClockAgeWidth(text);
-            if (offset > 0)
-            {
-                ImGui.SetCursorPosX(ImGui.GetCursorPosX() + offset);
-            }
-        }
-
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            ImGui.TextColored(colour, FontAwesomeIcon.History.ToIconString());
-        }
-
-        ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
-        ImGui.TextColored(colour, text);
-    }
-
-    private static float ClockAgeWidth(string text)
-    {
-        float icon;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            icon = ImGui.CalcTextSize(FontAwesomeIcon.History.ToIconString()).X;
-        }
-
-        return icon + (4 * ImGuiHelpers.GlobalScale) + ImGui.CalcTextSize(text).X;
     }
 
     /// <summary>Text pushed to the right edge of the current column.</summary>
@@ -1517,13 +932,10 @@ internal sealed partial class MainWindow
             plugin.Store.Watchlist.Find(o.Plot.World, ToPlacard(o.Plot))?.Want == Core.Watchlist.PlotWant.Favourite,
             MustHavesOf(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot).Missing.FirstOrDefault()?.Name);
 
-    private static readonly Vector4 DreamPink = new(0xF0 / 255f, 0x8F / 255f, 0xB0 / 255f, 1f);
-
     private static Vector4 TagColour(PlotTag tag) => tag.Kind switch
     {
         PlotTagKind.EntrySubmitted or PlotTagKind.LowCompetition => Theme.Good,
-        PlotTagKind.DreamPlot => DreamPink,
-        PlotTagKind.MatchesGoal => Theme.Accent,
+        PlotTagKind.DreamPlot or PlotTagKind.MatchesGoal => Theme.Accent,
         PlotTagKind.CantBuy or PlotTagKind.MissingMustHave => Theme.Bad,
         _ => Theme.Caution,
     };
@@ -1546,13 +958,6 @@ internal sealed partial class MainWindow
         EligibilityStatus.Eligible => ("Eligible to enter", Theme.Entry),
         EligibilityStatus.Ineligible => ("Not for your characters", Theme.Danger),
         _ => ("Eligibility unknown", Theme.Results),
-    };
-
-    private static (string Text, Vector4 Colour) BudgetText(BudgetFit fit) => fit switch
-    {
-        { Fits: true } b => ($"Within budget ({Gil.Short(b.Available ?? 0)} available)", Theme.Entry),
-        { Fits: false } b => ($"Over budget ({Gil.Short(b.Available ?? 0)} available)", Theme.Bad),
-        _ => ("Gil not known yet", Theme.Muted),
     };
 
     private static string BudgetTip(BudgetFit fit) => fit.Fits is null

@@ -13,29 +13,6 @@ public sealed record RunShare(Guid? ProjectId, uint ItemId, int Quantity);
 /// </summary>
 public static class RunShares
 {
-    /// <summary>Gets each list's pieces of an item, in the order the lists were picked, for the tags on a stop's row.</summary>
-    /// <param name="shares">What every list wants, lists in picked order.</param>
-    /// <param name="itemId">The item.</param>
-    /// <returns>The lists that want it, with their pieces.</returns>
-    public static IReadOnlyList<(Guid? ProjectId, int Quantity)> Of(IEnumerable<RunShare> shares, uint itemId)
-    {
-        var list = new List<(Guid? ProjectId, int Quantity)>();
-        foreach (var share in shares.Where(s => s.ItemId == itemId && s.Quantity > 0))
-        {
-            var at = list.FindIndex(l => l.ProjectId == share.ProjectId);
-            if (at < 0)
-            {
-                list.Add((share.ProjectId, share.Quantity));
-            }
-            else
-            {
-                list[at] = (share.ProjectId, list[at].Quantity + share.Quantity);
-            }
-        }
-
-        return list;
-    }
-
     /// <summary>Gets how many pieces each list set out to get.</summary>
     /// <param name="shares">What every list wants.</param>
     /// <returns>Pieces per list, in picked order.</returns>
@@ -63,6 +40,40 @@ public static class RunShares
         }
 
         return Sum(given);
+    }
+
+    /// <summary>
+    /// Says which lists each purchase of a trip is for: the first list picked is filled first, purchase by purchase.
+    /// Pieces beyond what the lists wanted (a bigger stack) are for none.
+    /// </summary>
+    /// <param name="shares">What every list wants, lists in picked order.</param>
+    /// <param name="purchases">The item and the pieces of each purchase, in the trip's order.</param>
+    /// <returns>The lists with their pieces, for each purchase in the same order.</returns>
+    public static IReadOnlyList<IReadOnlyList<(Guid? ProjectId, int Quantity)>> Along(IEnumerable<RunShare> shares, IEnumerable<(uint ItemId, int Quantity)> purchases)
+    {
+        ArgumentNullException.ThrowIfNull(shares);
+        ArgumentNullException.ThrowIfNull(purchases);
+        var waiting = shares.Where(s => s.Quantity > 0).GroupBy(s => s.ItemId).ToDictionary(g => g.Key, g => Sum(g.Select(s => (s.ProjectId, s.Quantity))));
+        return [.. purchases.Select(p => waiting.TryGetValue(p.ItemId, out var wants) ? Take(wants, p.Quantity) : [])];
+    }
+
+    // Takes pieces from what the lists still want, the first list first.
+    private static List<(Guid? ProjectId, int Quantity)> Take(List<(Guid? ProjectId, int Quantity)> wants, int quantity)
+    {
+        var taken = new List<(Guid? ProjectId, int Quantity)>();
+        for (var i = 0; i < wants.Count && quantity > 0; i++)
+        {
+            var (project, wanted) = wants[i];
+            var take = Math.Min(quantity, wanted);
+            if (take > 0)
+            {
+                wants[i] = (project, wanted - take);
+                taken.Add((project, take));
+                quantity -= take;
+            }
+        }
+
+        return taken;
     }
 
     private static List<(Guid? ProjectId, int Quantity)> Sum(IEnumerable<(Guid? ProjectId, int Quantity)> rows)

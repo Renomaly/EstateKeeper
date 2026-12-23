@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Dalamud's own assemblies, copied next to the tests so the plugin assembly loads. Same lookup as Dalamud.NET.Sdk. -->
     <DalamudDir Condition="'$(DALAMUD_HOME)' != ''">$(DALAMUD_HOME)</DalamudDir>
     <DalamudDir Condition="'$(DalamudDir)' == '' And '$(OS)' == 'Windows_NT'">$(APPDATA)\XIVLauncher\addon\Hooks\dev\</DalamudDir>
@@ -43,7 +44,10 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\EstateKeeper\EstateKeeper.csproj" />
     <Reference Include="$(DalamudDir)Dalamud.dll" />
+    <Reference Include="$(DalamudDir)Dalamud.Bindings.ImGui.dll" />
     <Reference Include="$(DalamudDir)FFXIVClientStructs.dll" />
     <None Include="$(DalamudDir)*.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <!-- Only on Linux, and only if someone built Dalamud's cimgui there: the tests that draw real windows need it. -->
+    <None Include="$(DalamudDir)cimgui.so" Condition="Exists('$(DalamudDir)cimgui.so')" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 </Project>

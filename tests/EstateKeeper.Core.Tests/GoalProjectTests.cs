@@ -98,12 +98,12 @@ public class GoalProjectTests
     {
         var goal = HousingGoals.Create(PlotSize.Large, BuyerType.FreeCompany);
         goal.World = "Adamantoise";
-        Assert.Equal("Large · Adamantoise · Free Company", HousingGoals.Summary(goal));
+        Assert.Equal("Large, Adamantoise, Free Company", HousingGoals.Summary(goal));
         Assert.Equal("New purchase", HousingGoals.PurchaseType(goal));
 
         goal.ReplacesEstateId = Guid.NewGuid();
-        Assert.Equal("Large · Adamantoise · Relocation", HousingGoals.Summary(goal));
+        Assert.Equal("Large, Adamantoise, Relocation", HousingGoals.Summary(goal));
         Assert.Equal("Relocation", HousingGoals.PurchaseType(goal));
-        Assert.Equal("Apartment · Home world · Personal", HousingGoals.Summary(HousingGoals.Create(null, BuyerType.Personal)));
+        Assert.Equal("Apartment, Home world, Personal", HousingGoals.Summary(HousingGoals.Create(null, BuyerType.Personal)));
     }
 }

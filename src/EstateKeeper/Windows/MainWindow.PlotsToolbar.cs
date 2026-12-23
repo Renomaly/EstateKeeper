@@ -96,8 +96,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var pos = ImGui.GetCursorScreenPos();
         ImGui.Dummy(new Vector2(width, 7 * scale));
-        var y = pos.Y + (3 * scale);
-        ImGui.GetWindowDrawList().AddLine(new Vector2(pos.X, y), new Vector2(pos.X + width, y), ImGui.GetColorU32(Theme.Border));
+        Widgets.Rule(pos + new Vector2(0, 3 * scale), width);
     }
 
     /// <summary>Row 1: the cycle switch on the left, the view icons on the right.</summary>
@@ -168,7 +167,7 @@ internal sealed partial class MainWindow
         var changed = false;
         var scale = ImGuiHelpers.GlobalScale;
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var sortNeeds = ImGui.CalcTextSize(Opportunities.SortName(filter.Sort)).X + ImGui.GetFrameHeight() + (ImGui.GetStyle().FramePadding.X * 4) + SortIconWidth();
+        var sortNeeds = ImGui.CalcTextSize(Opportunities.SortName(filter.Sort)).X + Widgets.ComboRoom(FontAwesomeIcon.Sort);
         const float SortShare = 1.4f;
         var unit = (width - (spacing * 3)) / (3 + SortShare);
         var four = unit >= 105 * scale && unit * SortShare >= sortNeeds;
@@ -196,40 +195,20 @@ internal sealed partial class MainWindow
         return changed;
     }
 
-    private static float SortIconWidth()
-    {
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            return ImGui.CalcTextSize(FontAwesomeIcon.Sort.ToIconString()).X;
-        }
-    }
-
     /// <summary>
-    /// Opens a toolbar dropdown: purple outline while it narrows the list, an optional icon inside on the left, and the
+    /// Opens a toolbar dropdown: yellow outline while it narrows the list, an optional icon inside on the left, and the
     /// control's name in the hover (the labels above the dropdowns are gone). Call ImGui.EndCombo when it returns true.
     /// </summary>
     private static bool BeginFilterCombo(string id, string preview, float width, bool narrowed, string tip, FontAwesomeIcon? icon = null, bool fixedWidth = false)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var padding = ImGui.GetStyle().FramePadding;
-        var draw = ImGui.GetWindowDrawList();
-        var pos = ImGui.GetCursorScreenPos();
-        var iconWidth = icon is null ? 0 : SortIconWidth();
-        var vars = 0;
-        if (icon is not null)
-        {
-            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2((padding.X * 2) + iconWidth, padding.Y));
-            vars++;
-        }
-
         if (narrowed)
         {
             ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, Math.Max(1f, scale));
             ImGui.PushStyleColor(ImGuiCol.Border, Theme.WithAlpha(Theme.Accent, 0.7f));
-            vars++;
         }
 
-        // Tick lists get a fixed width: their header right-aligns All · Clear, and an auto-sizing popup would grow from
+        // Tick lists get a fixed width: their header right-aligns All and Clear, and an auto-sizing popup would grow from
         // that every frame until it reached the screen edge (Renomaly's report on 0.1.0.528).
         if (fixedWidth)
         {
@@ -238,37 +217,28 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetNextItemWidth(width);
-        var open = ImGui.BeginCombo(id, preview, ImGuiComboFlags.HeightLarge);
+        var open = Widgets.BeginCombo(id, preview, ImGuiComboFlags.HeightLarge, icon);
         if (narrowed)
         {
             ImGui.PopStyleColor();
+            ImGui.PopStyleVar();
         }
 
-        ImGui.PopStyleVar(vars);
         if (!open && ImGui.IsItemHovered())
         {
             Widgets.Tooltip(tip);
         }
 
-        if (icon is { } glyph)
-        {
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                var text = glyph.ToIconString();
-                var height = ImGui.CalcTextSize(text).Y;
-                draw.AddText(new Vector2(pos.X + padding.X, pos.Y + ((ImGui.GetFrameHeight() - height) / 2)), ImGui.GetColorU32(Theme.Muted), text);
-            }
-        }
-
         return open;
     }
 
-    /// <summary>"3 of 5 ticked" on the left and All · Clear on the right, at the top of a multi-select list.</summary>
+    /// <summary>"3 of 5 ticked" on the left, All and Clear on the right, at the top of a multi-select list.</summary>
     private static int MultiSelectHeader(string id, int ticked, int total, string every)
     {
         var action = 0;
         ImGui.TextColored(Theme.Faint, ticked == 0 || ticked == total ? every : $"{ticked} of {total} ticked");
-        var linkWidth = ImGui.CalcTextSize("All · Clear").X;
+        var gap = 12 * ImGuiHelpers.GlobalScale;
+        var linkWidth = Widgets.LinkWidth("All") + gap + Widgets.LinkWidth("Clear");
         ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), ImGui.GetWindowContentRegionMax().X - linkWidth));
         using (ImRaii.PushId(id))
         {
@@ -282,9 +252,7 @@ internal sealed partial class MainWindow
                 Widgets.Tooltip("Tick every one. Same as ticking none: nothing is hidden.");
             }
 
-            ImGui.SameLine(0, 0);
-            ImGui.TextColored(Theme.Faint, " · ");
-            ImGui.SameLine(0, 0);
+            ImGui.SameLine(0, gap);
             if (Widgets.LinkText("Clear"))
             {
                 action = 2;
@@ -296,7 +264,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        ImGui.Separator();
+        Widgets.Divider();
         return action;
     }
 
@@ -305,7 +273,7 @@ internal sealed partial class MainWindow
     {
         using (ImRaii.PushColor(ImGuiCol.Text, Theme.Muted, !on))
         {
-            return ImGui.Checkbox(label, ref on);
+            return Widgets.Checkbox(label, ref on);
         }
     }
 
@@ -313,7 +281,7 @@ internal sealed partial class MainWindow
     {
         // Two names only when they fit; otherwise "2 districts".
         var preview = PlotFilterText.Districts(filter);
-        var room = width - ImGui.GetFrameHeight() - (ImGui.GetStyle().FramePadding.X * 2);
+        var room = width - Widgets.ComboRoom();
         if (ImGui.CalcTextSize(preview).X > room)
         {
             preview = PlotFilterText.Districts(filter, names: false);
@@ -494,7 +462,7 @@ internal sealed partial class MainWindow
             presetLabel += "…";
         }
 
-        var editedSuffix = edited ? "· edited" : null;
+        var editedSuffix = edited ? "edited" : null;
         FontAwesomeIcon? bell = active is { Kind: PresetKind.Saved, Alert: true } && plugin.Configuration.SavedSearchAlerts ? FontAwesomeIcon.Bell : null;
 
         // Text buttons, or icons only when they'd squeeze the search below a useful width.
@@ -507,34 +475,14 @@ internal sealed partial class MainWindow
             buttonsWidth = Widgets.ToolbarButtonWidth(FontAwesomeIcon.SlidersH, null, extras) + Widgets.ToolbarButtonWidth(FontAwesomeIcon.Bookmark, null);
         }
 
-        // A magnifier inside the box, on the left: pad the text past it and draw it over the frame.
-        var icon = FontAwesomeIcon.Search.ToIconString();
-        float iconWidth;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            iconWidth = ImGui.CalcTextSize(icon).X;
-        }
-
-        var padding = ImGui.GetStyle().FramePadding;
-        var boxPos = ImGui.GetCursorScreenPos();
         ImGui.SetNextItemWidth(Math.Max(80 * scale, width - buttonsWidth - countWidth - (spacing * 2)));
-        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2((padding.X * 2) + iconWidth, padding.Y)))
-        {
-            ImGui.InputTextWithHint("##plot-search", "Search ward or plot", ref plotSearchText, 40);
-        }
-
+        Widgets.SearchField("##plot-search", "Search ward or plot", ref plotSearchText, 40);
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip("A ward or plot number, like 11, \"11 26\" or W11 P26. Add a district name to narrow it, like Goblet 11.");
         }
 
         var boxHeight = ImGui.GetFrameHeight();
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            var iconHeight = ImGui.CalcTextSize(icon).Y;
-            ImGui.GetWindowDrawList().AddText(new Vector2(boxPos.X + padding.X, boxPos.Y + ((boxHeight - iconHeight) / 2)), ImGui.GetColorU32(Theme.Faint), icon);
-        }
-
         if (count is not null)
         {
             ImGui.SameLine();
@@ -586,14 +534,14 @@ internal sealed partial class MainWindow
 
     private static bool DrawMoreFiltersPopup(PlotFilter filter)
     {
-        using var popup = ImRaii.Popup(MoreFiltersPopup);
+        using var popup = Widgets.Popup(MoreFiltersPopup);
         if (!popup)
         {
             return false;
         }
 
         var changed = false;
-        ImGui.TextColored(Theme.Faint, "MORE FILTERS");
+        Widgets.GroupName("More filters");
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, "Max price");
         ImGui.SameLine();
@@ -609,7 +557,7 @@ internal sealed partial class MainWindow
         // Plots last seen in an earlier lottery may have been won, but may be taking entries, so they show unless hidden.
         // They always show under All.
         var hide = filter.HideUnconfirmed;
-        if (ImGui.Checkbox("Hide unconfirmed plots##plot-unconfirmed", ref hide))
+        if (Widgets.Checkbox("Hide unconfirmed plots##plot-unconfirmed", ref hide))
         {
             filter.HideUnconfirmed = hide;
             changed = true;
@@ -626,16 +574,7 @@ internal sealed partial class MainWindow
         var clicked = ImGui.InvisibleButton(id, size);
         var min = ImGui.GetItemRectMin();
         var hovered = ImGui.IsItemHovered();
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            var glyph = (on ? FontAwesomeIcon.Bell : FontAwesomeIcon.BellSlash).ToIconString();
-            var font = ImGui.GetFont();
-            var fontSize = ImGui.GetFontSize() * 0.85f;
-            var glyphSize = ImGui.CalcTextSize(glyph) * 0.85f;
-            var colour = on ? Theme.Accent : hovered ? Theme.Muted : Theme.Faint;
-            ImGui.GetWindowDrawList().AddText(font, fontSize, min + ((size - glyphSize) / 2), ImGui.GetColorU32(colour), glyph);
-        }
-
+        Widgets.DrawIcon(on ? FontAwesomeIcon.Bell : FontAwesomeIcon.BellSlash, min + (size / 2), 14 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(on ? Theme.Accent : hovered ? Theme.Muted : Theme.Faint));
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -647,7 +586,7 @@ internal sealed partial class MainWindow
     /// <summary>The Presets menu: built-in, from housing goals, saved; then save or revert the picked one, or save as new.</summary>
     private bool DrawPresetsPopup(PlotFilter filter, IReadOnlyList<PlotPreset> all, PlotPreset? active, bool edited)
     {
-        using var popup = ImRaii.Popup(PresetsPopup);
+        using var popup = Widgets.Popup(PresetsPopup);
         if (!popup)
         {
             return false;
@@ -665,15 +604,15 @@ internal sealed partial class MainWindow
             {
                 if (section is not null)
                 {
-                    ImGui.Separator();
+                    Widgets.Divider();
                 }
 
                 section = preset.Kind;
-                ImGui.TextColored(Theme.Faint, preset.Kind switch
+                Widgets.GroupName(preset.Kind switch
                 {
-                    PresetKind.Goal => "FROM YOUR HOUSING GOALS",
-                    PresetKind.Saved => "SAVED",
-                    _ => "SUGGESTED",
+                    PresetKind.Goal => "From your housing goals",
+                    PresetKind.Saved => "Saved",
+                    _ => "Suggested",
                 });
             }
 
@@ -731,7 +670,7 @@ internal sealed partial class MainWindow
                 }
 
                 ImGui.SameLine();
-                if (ImGui.SmallButton($"×##preset-del-{preset.Name}"))
+                if (Widgets.SmallButton($"×##preset-del-{preset.Name}"))
                 {
                     remove = preset;
                 }
@@ -749,7 +688,7 @@ internal sealed partial class MainWindow
             plugin.Store.Save();
         }
 
-        ImGui.Separator();
+        Widgets.Divider();
         if (active is not null && edited)
         {
             if (active.Kind == PresetKind.Saved && ImGui.Selectable($"Save changes to \"{active.Name}\"##preset-update", false, ImGuiSelectableFlags.None, new Vector2(rowWidth, 0)))
@@ -766,19 +705,19 @@ internal sealed partial class MainWindow
                 changed = true;
             }
 
-            ImGui.Separator();
+            Widgets.Divider();
         }
 
-        ImGui.TextColored(Theme.Faint, "SAVE AS A NEW PRESET");
+        Widgets.GroupName("Save as a new preset");
         ImGui.SetNextItemWidth(170 * scale);
         var enter = ImGui.InputTextWithHint("##preset-name", "Preset name", ref presetName, 40, ImGuiInputTextFlags.EnterReturnsTrue);
         ImGui.SameLine();
         using (ImRaii.Disabled(presetName.Trim().Length == 0))
         {
-            enter |= ImGui.Button("Save##preset-save");
+            enter |= Widgets.Button("Save##preset-save");
         }
 
-        ImGui.Checkbox("Alert me when a new plot matches##preset-alert", ref presetAlert);
+        Widgets.Checkbox("Alert me when a new plot matches##preset-alert", ref presetAlert);
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip("Turns on this search's bell: you get an alert when a plot that matches it comes up for sale on one of your worlds.");

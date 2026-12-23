@@ -546,7 +546,10 @@ internal sealed class ItemSources
         return AllSpots.GetValueOrDefault((vendor.NpcId, vendor.Territory)) ?? [];
     }
 
-    /// <summary>Gets a housing district's aethernet shards, or none for any other territory.</summary>
+    /// <summary>
+    /// Gets a housing district's aethernet shards, or none for any other territory. Positions come from the map markers,
+    /// as Lifestream reads them; subdivision shards are moved by the district's subdivision offset.
+    /// </summary>
     public IReadOnlyList<Core.Decorating.HousingShardSpot> HousingShards(uint territory)
     {
 #if QA_BUILD
@@ -556,18 +559,6 @@ internal sealed class ItemSources
         }
 #endif
         return [.. ShardsOf(territory).Select(s => new Core.Decorating.HousingShardSpot(s.Row, s.Name, s.Position))];
-    }
-
-    /// <summary>
-    /// Gets the residential aethernet shard nearest to <paramref name="target"/> in a housing district: its
-    /// HousingAethernet row, name and position on the ground plane (x, z). Positions come from the map markers, as
-    /// Lifestream reads them; subdivision shards are moved by the district's subdivision offset.
-    /// </summary>
-    public (uint Row, string Name, System.Numerics.Vector2 Position)? NearestHousingShard(uint territory, System.Numerics.Vector3 target)
-    {
-        var shards = ShardsOf(territory);
-        var flat = new System.Numerics.Vector2(target.X, target.Z);
-        return shards.Count == 0 ? null : shards.MinBy(s => System.Numerics.Vector2.DistanceSquared(s.Position, flat));
     }
 
     private List<(uint Row, string Name, System.Numerics.Vector2 Position)> ShardsOf(uint territory)

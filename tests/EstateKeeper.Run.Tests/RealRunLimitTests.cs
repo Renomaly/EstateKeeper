@@ -222,6 +222,25 @@ public sealed class RealRunLimitTests
         Assert.True(run.Running);
     }
 
+    [Theory]
+    [InlineData("places.Shopping", true)]
+    [InlineData("buy.want", true)]
+    [InlineData("shopping-run.start", true)]
+    [InlineData("question.Delete", true)]
+    [InlineData("question.Delete permanently", false)]
+    [InlineData("question.Clear history", false)]
+    [InlineData("shopping-beta.turn-on", false)]
+    [InlineData("tabs.Planner", false)]
+    [InlineData("setup.goal", false)]
+    [InlineData(null, false)]
+    public void Only_takes_the_names_a_small_run_needs(string? id, bool may)
+    {
+        Assert.Equal(may, DevIpc.MayUse(id));
+        var (run, _, limit) = Create();
+        var json = System.Text.Json.JsonSerializer.Serialize(new { op = "press", id });
+        Assert.Equal(may ? null : "the Dev build doesn't take that name", Ask(json, limit, run));
+    }
+
     private static string? Ask(string json, RealRunLimit limit, ShoppingRun run) =>
         DevIpc.Refuse(QaCommandRequest.Parse(json), limit, () => File, run.Running, why => run.Stop(why));
 

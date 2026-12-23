@@ -97,7 +97,7 @@ public sealed class QuietHoursTests
     {
         var (title, body) = QuietHours.CatchUp([("Lottery", "Entries close in 24 hours")]);
         Assert.Equal("1 alert while it was quiet", title);
-        Assert.Equal("• Entries close in 24 hours · Lottery", body);
+        Assert.Equal("• Entries close in 24 hours (Lottery)", body);
 
         var many = Enumerable.Range(1, 8).Select(i => ("Saved search", $"Match {i}")).ToList();
         (title, body) = QuietHours.CatchUp(many);

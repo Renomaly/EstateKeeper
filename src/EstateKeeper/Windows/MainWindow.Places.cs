@@ -1,0 +1,254 @@
+using System.Diagnostics;
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.ManagedFontAtlas;
+using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Money;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// The window's navigation (Renomaly approved the redesign's mock-ups, 2026-12-23): House hunt, Homes and Shopping, each
+/// with a short line on what's next there, and the pages of the open place. The header draws them.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    /// <summary>How much of a place's note there's room for.</summary>
+    private enum NoteRoom
+    {
+        Full,
+        Brief,
+        DeadlinesOnly,
+        None,
+    }
+
+    private readonly record struct PlacesLook(int Size, NoteRoom Notes, bool ShortNames, float Gap, float NoteGap);
+
+    // From roomy to tight; the first that fits is drawn, and the first two are only for a wide window. The names always
+    // stay, and a deadline is the last note to go.
+    private static readonly PlacesLook[] PlacesLooks =
+    [
+        new(22, NoteRoom.Full, false, 34, 10),
+        new(22, NoteRoom.Brief, false, 28, 8),
+        new(18, NoteRoom.Brief, false, 18, 7),
+        new(17, NoteRoom.Brief, true, 14, 7),
+        new(17, NoteRoom.DeadlinesOnly, true, 14, 7),
+        new(17, NoteRoom.None, true, 14, 7),
+    ];
+
+    // The page open now. Alerts, buttons and links set it through Navigate or OpenPage.
+    private MainTab page;
+
+    private readonly PlaceNote?[] placeNotes = new PlaceNote?[Places.All.Count];
+
+    // What the header says and shows, worked out with the notes.
+    private bool waitingForResults;
+    private HeaderWords homesWords = HeaderWords.Homes(0, 0, 0);
+    private HeaderWords addressWords = HeaderWords.AddressBook(0);
+    private IReadOnlyList<ResidentialDistrict> cycleDistricts = AllDistricts;
+    private IReadOnlyList<ResidentialDistrict> savedDistricts = AllDistricts;
+    private long placeNotesAt = long.MinValue;
+
+    // What the plans say, counted a few items a frame because a big wishlist takes too long for one: the pieces left to
+    // buy, and what each house goal's Next step card would say with entries open.
+    private const double CountingMs = 1;
+    private const long CountAgainMs = 15_000;
+    private readonly HashSet<Guid> countingSources = [];
+    private List<WishlistItem>? counting;
+    private int countingAt;
+    private int countingPieces;
+    private long countingGil;
+    private long countedAt;
+    private long countedPlans = -1;
+    private (int Pieces, int Projects, int Lists, long Gil) leftToBuy;
+    private Dictionary<Guid, NextStepKind> goalSteps = [];
+
+    /// <summary>
+    /// Goes to the page the player chose in Settings › Appearance, for when they open EstateKeeper themselves. Alerts and
+    /// buttons that open it for something go straight there.
+    /// </summary>
+    internal void GoToOpeningPage()
+    {
+        page = Places.OpensOn(plugin.Configuration.OpensAt, plugin.Configuration.RecentPages);
+        focus = null;
+    }
+
+    /// <summary>Opens a page as it was left, without bringing anything on it into view.</summary>
+    private void OpenPage(MainTab next) => page = next;
+
+    private IFontHandle PlaceFont(PlacesLook look) => look.Size switch
+    {
+        22 => plugin.Fonts.Heading,
+        18 => plugin.Fonts.Stat,
+        _ => plugin.Fonts.Lead,
+    };
+
+    private static string PlaceLabel(MainPlace place, PlacesLook look) =>
+        look.ShortNames && place == MainPlace.HouseHunt ? "Hunt" : Places.Name(place);
+
+    private string? NoteText(int index, PlacesLook look) => placeNotes[index] is not { } note ? null : look.Notes switch
+    {
+        NoteRoom.Full => note.Text,
+        NoteRoom.Brief => note.Short,
+        NoteRoom.DeadlinesOnly when note.Tone != NoteTone.Plain => note.Short,
+        _ => null,
+    };
+
+    private float PlacesWidth(Lettering pen, PlacesLook look)
+    {
+        var width = look.Gap * (Places.All.Count - 1);
+        for (var i = 0; i < Places.All.Count; i++)
+        {
+            width += pen.Width(PlaceFont(look), PlaceLabel(Places.All[i], look));
+            if (NoteText(i, look) is { } note)
+            {
+                width += look.NoteGap + NoteWidth(pen, note, placeNotes[i]!.Tone);
+            }
+        }
+
+        return width;
+    }
+
+    private const float NotePad = 10;
+    private const float NoteClock = 5.5f;
+
+    private float NoteWidth(Lettering pen, string text, NoteTone tone) => tone switch
+    {
+        NoteTone.Plain => pen.Width(plugin.Fonts.NoteMedium, text),
+        NoteTone.Soon => pen.Width(plugin.Fonts.NoteMedium, text) + (NotePad * 2),
+        _ => pen.Width(plugin.Fonts.NoteStrong, text) + (NotePad * 2) + (NoteClock * 2) + 4,
+    };
+
+    /// <summary>A note around a height: plain, outlined, or filled in with a small clock on the last day.</summary>
+    private void DrawNote(Lettering pen, float x, float middle, string text, NoteTone tone, Vector4 ink)
+    {
+        const float line = 13.5f;
+        var scale = ImGuiHelpers.GlobalScale;
+        var draw = ImGui.GetWindowDrawList();
+        var end = x + NoteWidth(pen, text, tone);
+        if (tone == NoteTone.Plain)
+        {
+            pen.Write(plugin.Fonts.NoteMedium, x, middle - (line / 2), line, ink, text);
+            return;
+        }
+
+        if (tone == NoteTone.Soon)
+        {
+            draw.AddRect(pen.At(x, middle - 11.5f), pen.At(end, middle + 12.5f), ImGui.GetColorU32(ink), 12 * scale, ImDrawFlags.None, 1.5f * scale);
+            pen.Write(plugin.Fonts.NoteMedium, x + NotePad, middle - (line / 2), line, ink, text);
+            return;
+        }
+
+        var white = ImGui.GetColorU32(Theme.Text);
+        draw.AddRectFilled(pen.At(x, middle - 12), pen.At(end, middle + 13), ImGui.GetColorU32(Theme.StopFill), 12.5f * scale);
+        var clock = pen.At(x + NotePad + NoteClock - 1, middle + 0.5f);
+        draw.AddCircle(clock, (NoteClock - 0.7f) * scale, white, 0, 1.4f * scale);
+        draw.AddLine(clock, clock - (new Vector2(0, NoteClock * 0.55f) * scale), white, 1.4f * scale);
+        draw.AddLine(clock, clock + (new Vector2(NoteClock * 0.45f, 0) * scale), white, 1.4f * scale);
+        pen.Write(plugin.Fonts.NoteStrong, x + NotePad + (NoteClock * 2) + 3, middle - (line / 2), line, Theme.Text, text);
+    }
+
+    /// <summary>Works the notes out again, once a second.</summary>
+    private void RefreshPlaceNotes(LotteryState state, DateTimeOffset now)
+    {
+        CountPlans();
+        var ticks = Environment.TickCount64;
+        if (ticks < placeNotesAt + 1_000)
+        {
+            return;
+        }
+
+        placeNotesAt = ticks;
+        var data = plugin.Store.Data;
+        var entries = plugin.Store.Entries;
+        var estates = plugin.Store.Estates;
+        var inCycle = entries.InCycle(now).ToList();
+        var toEnter = LeftToEnter.For([.. data.Budgets.Select(g => (g, goalSteps.GetValueOrDefault(g.Id)))], data.Watchlist.Count, inCycle);
+        waitingForResults = HeroCountdown.Choose(state.Phase, [.. inCycle.Select(e => e.Outcome)], hunting: true).Kind == HeroCountdownKind.ResultsClose;
+        homesWords = HeaderWords.Homes(estates.All.Count, 0, data.DecorProjects.Count(p => !p.IsShoppingList && p.EstateId is null));
+        addressWords = HeaderWords.AddressBook(SavedHouses.Count);
+
+        // The islands of the plots the player is after: what they entered for, else what they watch.
+        cycleDistricts = DistrictsOf(inCycle.Select(e => e.District)) ?? DistrictsOf(data.Watchlist.Select(w => w.District)) ?? AllDistricts;
+        savedDistricts = DistrictsOf(SavedHouses.Select(h => h.District)) ?? AllDistricts;
+        foreach (var place in Places.All)
+        {
+            placeNotes[(int)place] = place switch
+            {
+                MainPlace.HouseHunt => PlaceNotes.HouseHunt(state, entries.ActionItems(now), toEnter, TimeZoneInfo.Local),
+                MainPlace.Homes => PlaceNotes.Homes(
+                    estates.Statuses(now),
+                    estates.All.Sum(e => e.Chores.Count(c => c.Remind && c.IsDue(now))),
+                    now,
+                    TimeZoneInfo.Local,
+                    e => plugin.Store.Characters.Find(e.OwnerCharacterId)?.Name),
+                _ => PlaceNotes.Shopping(leftToBuy.Pieces, leftToBuy.Projects + leftToBuy.Lists),
+            };
+        }
+    }
+
+    private static IReadOnlyList<ResidentialDistrict>? DistrictsOf(IEnumerable<ResidentialDistrict> districts) =>
+        districts.Distinct().ToList() is { Count: > 0 } some ? some : null;
+
+    // Goes over every wishlist item's plan line, for about a millisecond a frame until done: after an edit to a plan, and
+    // every 15 seconds for prices and owned pieces. The last figures stay up meanwhile.
+    private void CountPlans()
+    {
+        if (!plugin.CatalogsReady)
+        {
+            return;
+        }
+
+        var data = plugin.Store.Data;
+        if (counting is null)
+        {
+            if (plugin.Plans.Generation == countedPlans && Environment.TickCount64 - countedAt < CountAgainMs)
+            {
+                return;
+            }
+
+            countedPlans = plugin.Plans.Generation;
+            counting = [.. data.Wishlist];
+            countingAt = 0;
+            countingPieces = 0;
+            countingGil = 0;
+            countingSources.Clear();
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        while (countingAt < counting.Count)
+        {
+            if (Stopwatch.GetElapsedTime(started).TotalMilliseconds >= CountingMs)
+            {
+                return;
+            }
+
+            // The same figure as beside To buy on the Shopping page.
+            var item = counting[countingAt++];
+            var project = DecorProjectOf(item);
+            var pieces = LeftOutOf(project, item.ItemId) ? 0 : PiecesToBuy(project, item, plugin.Plans.Line(item));
+            if (pieces > 0)
+            {
+                countingPieces += pieces;
+                countingSources.Add(project?.Id ?? Guid.Empty);
+            }
+
+            // Also what the goals below cost, so their lines are ready when they're added up.
+            var gil = plugin.WishCost(item);
+            countingGil += pieces > 0 ? gil : 0;
+        }
+
+        counting = null;
+        countedAt = Environment.TickCount64;
+        var lists = data.DecorProjects.Count(p => p.IsShoppingList && countingSources.Contains(p.Id));
+        leftToBuy = (countingPieces, countingSources.Count - lists, lists, countingGil);
+        goalSteps = data.Budgets.Where(g => g.IsHouse && g.IsActive).ToDictionary(g => g.Id, g =>
+        {
+            var path = PathPlanOf(data.Budgets, g);
+            return GoalNextStep.For(g, GoalPathMath.StatusOnPath(OwnStatus(g), path.StepOf(g)), path, LotteryPhase.Entry).Kind;
+        });
+    }
+}

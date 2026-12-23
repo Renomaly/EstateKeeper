@@ -28,7 +28,7 @@ internal sealed class QaIpc : IDisposable
     private readonly ICallGateProvider<string, string> simulate;
     private readonly ICallGateProvider<string, string> command;
 
-    public QaIpc(IDalamudPluginInterface pi, Func<object> state, Func<string, string> simulateShopping, Func<string, Window?> window)
+    public QaIpc(IDalamudPluginInterface pi, Func<object> state, Func<string, string> simulateShopping, Func<string, Window?> window, Func<string, bool> open)
     {
         snapshot = pi.GetIpcProvider<string>(pi.InternalName + QaCommandDesk.SnapshotSuffix);
         snapshot.RegisterFunc(() => QaProbe.Snapshot(state()));
@@ -37,7 +37,7 @@ internal sealed class QaIpc : IDisposable
         simulate = pi.GetIpcProvider<string, string>(pi.InternalName + SimulateShoppingSuffix);
         simulate.RegisterFunc(name => JsonSerializer.Serialize(new { message = simulateShopping(name ?? string.Empty), active = ShoppingSimulation.Game.Scenario?.Name }));
         command = pi.GetIpcProvider<string, string>(pi.InternalName + QaCommandDesk.CommandSuffix);
-        command.RegisterFunc(json => QaCommandDesk.Run(json, window, _ => QaMode.Halted));
+        command.RegisterFunc(json => QaCommandDesk.Run(json, window, _ => QaMode.Halted, open));
     }
 
     public void Dispose()

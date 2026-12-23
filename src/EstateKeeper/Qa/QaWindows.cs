@@ -52,7 +52,12 @@ internal static class QaWindows
         if (width is { } w && height is { } h)
         {
             // Dalamud multiplies Size by the interface scale; divide so the window is exactly this many pixels.
-            window.Size = new Vector2(w, h) / ImGuiHelpers.GlobalScale;
+#if QA_BUILD
+            var scale = QaStage.Scale ?? ImGuiHelpers.GlobalScale;
+#else
+            var scale = ImGuiHelpers.GlobalScale;
+#endif
+            window.Size = new Vector2(w, h) / scale;
             window.SizeCondition = ImGuiCond.Always;
         }
     }

@@ -27,11 +27,11 @@ public sealed class LoginSummaryTests
         var claimRow = rows.Single(r => r.Kind == SummaryRowKind.Claim);
         Assert.Equal(DigestTone.Urgent, claimRow.Tone);
         Assert.Equal("23h 0m left", claimRow.Value);
-        Assert.Equal("Ward 21 · Plot 20 · Aria", claimRow.CardDetail);
+        Assert.Equal("Shirogane, W21 P20, Aria", claimRow.CardDetail);
         Assert.Equal("• Claim your winning plot: Shirogane, Ward 21, Plot 20 (Aria), 23h 0m left.", claimRow.ChatLine);
 
         var refundRow = rows.Single(r => r.Kind == SummaryRowKind.Refund);
-        Assert.Equal("Ward 4 · Plot 12 · 3.5M · Aria", refundRow.CardDetail);
+        Assert.Equal("Mist, W4 P12, 3.5M, Aria", refundRow.CardDetail);
         Assert.Equal("• Collect refund: Mist, Ward 4, Plot 12 (Aria), 3.5M to collect, 6d 0h left.", refundRow.ChatLine);
 
         Assert.Equal(SummaryRowKind.Claim, LoginSummaries.Order(rows)[0].Kind);
@@ -69,7 +69,7 @@ public sealed class LoginSummaryTests
         var rows = LoginSummaries.Watchlist(watched, before, Current).ToList();
         Assert.Equal([SummaryRowKind.WatchOpened, SummaryRowKind.WatchBusier, SummaryRowKind.WatchSold], rows.Select(r => r.Kind));
         Assert.Equal("11 entries", rows[1].Value);
-        Assert.Equal("• Watched plot busier: The Goblet, Ward 5, Plot 12, 11 entries (was 4).", rows[1].ChatLine);
+        Assert.Equal("• Watched plot busier: Goblet, Ward 5, Plot 12, 11 entries (was 4).", rows[1].ChatLine);
 
         var next = LoginSummaries.Snapshot(watched, before, Current);
         Assert.Equal(6, next.Count);
@@ -112,7 +112,7 @@ public sealed class LoginSummaryTests
     public void TitleMoreLineAndChat()
     {
         var phase = new SummaryPhase(LotteryPhase.Entry, TimeSpan.FromHours(52), 2, 3);
-        Assert.Equal("Close in 2d 4h", phase.Countdown);
+        Assert.Equal("Entries close in 2d 4h", phase.Countdown);
         Assert.Equal("2 of 3 characters entered", phase.Progress);
         Assert.Equal("Login summary: entries open, close in 2d 4h. 2 of 3 characters entered.", phase.ChatLine);
 
@@ -120,7 +120,7 @@ public sealed class LoginSummaryTests
         var summary = new LoginSummary(phase, rows, []);
         Assert.Equal("7 things need you", summary.Title);
         Assert.Equal(5, summary.Shown.Count);
-        Assert.Equal("+2 more on the Overview · Chore 6", summary.MoreLine);
+        Assert.Equal("+2 more on the Overview: Chore 6", summary.MoreLine);
         Assert.Equal(7, summary.ChatLines().Count);
         Assert.Equal("Since you last played, 2d ago.", summary.Subtitle(TimeSpan.FromDays(2)));
 

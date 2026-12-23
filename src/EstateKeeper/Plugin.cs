@@ -42,6 +42,7 @@ public sealed class Plugin : IDisposable
     private readonly PlacardPrompt placardPrompt;
     private readonly DeadlineNotifier notifier;
     private readonly AlertToasts toasts;
+    private readonly Paintings paintings;
     private readonly HousingCapture capture = new();
     private readonly PlacardWatcher placards;
     private readonly CodeWarmup codeWarmup;
@@ -110,6 +111,10 @@ public sealed class Plugin : IDisposable
         // Both are made a few lines below; these run only later, once they are.
         notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast));
         Fonts = new Fonts();
+        paintings = new Paintings();
+        Theme.Settings = Configuration;
+        Theme.Fonts = Fonts;
+        Landscape.Paintings = paintings;
         toasts = new AlertToasts(this);
         placards = new PlacardWatcher(this);
         live = new LivePlotService(this);
@@ -165,7 +170,8 @@ public sealed class Plugin : IDisposable
 
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += DrawQaMode;
-        qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, id => id switch { "main" => mainWindow, "run" => shoppingWindow, _ => null });
+        Qa.QaStage.Fonts = QaFonts;
+        qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, QaWindow, mainWindow.QaOpenPage);
 #endif
 #if DEV_BUILD
         PluginInterface.UiBuilder.Draw += DrawDevMode;
@@ -175,11 +181,17 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawDirectoryButton;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawPhotoViewer;
+        PluginInterface.UiBuilder.Draw += paintings.Tidy;
+#if QA_BUILD
+        PluginInterface.UiBuilder.Draw += EndQaDraw; // last, after every window
+#endif
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
 #if !QA_BUILD
         // Plot travel's ward hop inside a district (ferry skipper, shards); the QA build never travels.
-        WardHop.Init(new Shopping.GameShopping(), (territory, at) => Sources.NearestHousingShard(territory, at));
+        var travelGame = new Shopping.GameShopping();
+        WardHop.Init(travelGame, territory => Sources.HousingShards(territory));
+        TripStopper.Init(travelGame);
 #endif
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
@@ -274,8 +286,8 @@ public sealed class Plugin : IDisposable
         Dalamud.Interface.FontAwesomeIcon.AddressBook,
         "Address Book",
         $"Added {house.Name}",
-        $"{Core.Housing.HousingInfo.Name(house.District)}, Ward {house.Ward}, Plot {house.Plot}. It's in your Address Book, ready to travel to.",
-        Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Estates))
+        $"{Core.Housing.HousingInfo.Address(house.District, house.Ward, house.Plot)}. It's in your Address Book, ready to travel to.",
+        Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.AddressBook))
     {
         Buttons = [new AlertButton("Open Address Book", OpenAddressBook, Primary: true)],
         Duration = TimeSpan.FromSeconds(8),
@@ -488,7 +500,7 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets a value indicating whether the main window is open.</summary>
     internal bool MainWindowOpen => mainWindow.IsOpen;
 
-    /// <summary>Shows or hides the main window, from the run window's title bar button.</summary>
+    /// <summary>Shows or hides the main window, from the button in the run window's header.</summary>
     internal void ToggleMainWindow()
     {
         if (mainWindow.IsOpen)
@@ -505,7 +517,7 @@ public sealed class Plugin : IDisposable
     // Whether the shopping run hid the main window, so it comes back when the run ends (Renomaly, 2026-12-14).
     private bool mainHiddenByRun;
 
-    /// <summary>Gets or sets the plan of the project shown in the Decorate tab, for the run window's "Plan · not started".</summary>
+    /// <summary>Gets or sets the plan of the project shown in the Decorate tab, for the run window before it starts.</summary>
     internal ShoppingWindow.Preview? ShoppingPreview { get; set; }
 
     /// <summary>Opens the shopping run window on a past run's report.</summary>
@@ -539,6 +551,25 @@ public sealed class Plugin : IDisposable
         return open;
     }
 
+    /// <summary>
+    /// Says whether an interrupted run can be picked up again: it left something to buy for a list that still exists,
+    /// no purchase is in doubt, and it wasn't continued already (Renomaly approved estatekeeper/continue-run-concept.png,
+    /// 2026-12-15).
+    /// </summary>
+    internal bool CanContinue(Core.Decorating.ShoppingRunRecord record) =>
+        Features.AutomaticShopping && record.CutOff && record.ContinuedAt is null
+        && Store.Data.ActiveRun is not { Blocked: true }
+        && record.Unresolved().Any(m => m.ItemId != 0)
+        && Core.Decorating.ShoppingSources.Reopen(record, Store.Data.DecorProjects) is not null;
+
+    /// <summary>Opens the review for what an interrupted run didn't buy, with fresh prices.</summary>
+    internal void ContinueRun(Core.Decorating.ShoppingRunRecord record)
+    {
+        var open = ReopenRun(record);
+        Planner.Continue(record, open?.ProjectId);
+        ShowShoppingPlan();
+    }
+
     /// <summary>Opens the main window on the Shopping tab's plan for the review's own selection, else the one open.</summary>
     internal void OpenReviewedPlan(Guid? projectId, bool pinned)
     {
@@ -551,6 +582,16 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Gets a value indicating whether a shopping run is under way (its data centre trips log out and in).</summary>
     internal bool ShoppingBusy => shopping is { Running: true } || shopping is { TravelLogout: true };
+
+    /// <summary>
+    /// Gets why Travel can't start a trip now, or null when it can. One trip at a time, and none during a shopping run,
+    /// which is on its own way somewhere.
+    /// </summary>
+    internal string? TravelBlocked => !LifestreamTravel.IsAvailable ? "Install Lifestream to travel in one click."
+        : !PlayerState.IsLoaded ? "Log in to travel."
+        : ShoppingBusy && shopping is not { Paused: true } ? "A shopping run is under way. Pause or stop it to travel."
+        : LifestreamTravel.Travelling ? "You're already travelling. Stop that trip first, or wait until it's over."
+        : LifestreamTravel.InTheWay;
 
     /// <summary>Opens the shopping run window.</summary>
     internal void ShowShoppingWindow()
@@ -624,6 +665,7 @@ public sealed class Plugin : IDisposable
         {
 #if QA_BUILD
             PluginInterface.UiBuilder.Draw -= DrawQaMode;
+            PluginInterface.UiBuilder.Draw -= EndQaDraw;
             qaIpc?.Dispose();
 #endif
 #if DEV_BUILD
@@ -634,6 +676,7 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawPhotoViewer;
+            PluginInterface.UiBuilder.Draw -= paintings.Tidy;
             PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
             PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         });
@@ -642,6 +685,7 @@ public sealed class Plugin : IDisposable
         Safely(() => CommandManager.RemoveHandler(CommandName));
         Safely(windowSystem.RemoveAllWindows);
         Safely(Fonts.Dispose);
+        Safely(paintings.Dispose);
         Safely(Store.Dispose);
         Features.Settings = null;
     }
@@ -759,7 +803,16 @@ public sealed class Plugin : IDisposable
         }
     }
 
-    internal void ToggleMainUi() => mainWindow.Toggle();
+    /// <summary>Opens or closes the main window, for /estate and Dalamud's Open button. It opens where the player chose.</summary>
+    internal void ToggleMainUi()
+    {
+        if (!mainWindow.IsOpen)
+        {
+            mainWindow.GoToOpeningPage();
+        }
+
+        mainWindow.Toggle();
+    }
 
     /// <summary>Gets the first-time setup wizard.</summary>
     internal SetupWindow Setup => setup;
@@ -773,6 +826,13 @@ public sealed class Plugin : IDisposable
     /// <summary>Opens the "what's new" window if there's an update the player hasn't seen.</summary>
     internal void ShowWhatsNewIfUnseen()
     {
+#if QA_BUILD
+        if (Qa.QaProbe.Commands.Background)
+        {
+            return; // It would cover the page a test is about to check.
+        }
+
+#endif
         if (whatsNew.HasUnseen)
         {
             whatsNew.IsOpen = true;
@@ -790,10 +850,13 @@ public sealed class Plugin : IDisposable
     /// <summary>Opens the automatic shopping (beta) warning.</summary>
     internal void ShowShoppingBeta(bool fromSwitch) => shoppingBeta.Show(fromSwitch);
 
-    /// <summary>Opens Settings on the Decorate page, where automatic shopping (beta) is turned on.</summary>
+    /// <summary>Opens Settings › Housing › Worlds, to add a world to watch.</summary>
+    internal void OpenWorldSettings() => configWindow.OpenWorlds();
+
+    /// <summary>Opens Settings on the Shopping page, where automatic shopping (beta) is turned on.</summary>
     internal void OpenShoppingSettings() => configWindow.OpenShopping();
 
-    /// <summary>Opens Settings › Help &amp; About › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
+    /// <summary>Opens Settings › Help and about › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
     internal void OpenPredictionsHelp() => configWindow.OpenPredictionsHelp();
 
     internal void ToggleConfigUi(bool onTop)
@@ -1180,8 +1243,10 @@ public sealed class Plugin : IDisposable
                 recent = requests.TakeLast(20).Select(r => new { method = r.Method, url = r.Url, answered = r.Answered }),
             },
             shopping = QaShopping(),
-            mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName },
+            mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
+            pointer = Qa.QaStage.Pointer.Where,
+            scale = new { shown = Qa.QaStage.DrawnScale, forced = Qa.QaStage.Scale },
         };
     }
 
@@ -1223,7 +1288,38 @@ public sealed class Plugin : IDisposable
         Qa.QaMode.MarkWindows(windowSystem);
         Qa.QaWindows.BeginFrame(windowSystem, Qa.QaProbe.Commands.Background);
         Qa.QaMode.DrawBanner();
+        Qa.QaStage.Begin(Qa.QaProbe.Commands);
     }
+
+    // The game typefaces the windows use, so their text can be read too.
+    private IEnumerable<Dalamud.Bindings.ImGui.ImFontPtr> QaFonts()
+    {
+        foreach (var handle in new[] { Fonts.Body, Fonts.Medium, Fonts.Strong, Fonts.Note, Fonts.NoteMedium, Fonts.NoteStrong, Fonts.Display, Fonts.Title, Fonts.Hero, Fonts.Heading, Fonts.Stat, Fonts.Lead })
+        {
+            if (handle.Available)
+            {
+                using (handle.Push())
+                {
+                    yield return Dalamud.Bindings.ImGui.ImGui.GetFont();
+                }
+            }
+        }
+
+        yield return Dalamud.Interface.UiBuilder.IconFont;
+    }
+
+    private void EndQaDraw() => Qa.QaStage.End(Qa.QaProbe.Commands);
+
+    // The windows a test may place, by the names DalamudQA's suites use.
+    private Window? QaWindow(string id) => id switch
+    {
+        "main" => mainWindow,
+        "run" => shoppingWindow,
+        "settings" => configWindow,
+        "details" => mainWindow.Details,
+        "whats-new" => whatsNew,
+        _ => null,
+    };
 
 #endif
     private void OnFrameworkUpdate(IFramework framework)
@@ -1260,6 +1356,7 @@ public sealed class Plugin : IDisposable
 
 #if !QA_BUILD
             WardHop.Tick();
+            TripStopper.Tick();
 #endif
         }
         catch (Exception ex)
@@ -1488,6 +1585,9 @@ public sealed class Plugin : IDisposable
 
     // Set by WarmCatalogs once the shopping catalogs are built (or building them failed).
     private volatile bool catalogsReady;
+
+    /// <summary>Gets a value indicating whether the shopping catalogs are built, so asking for prices and sources is quick.</summary>
+    internal bool CatalogsReady => catalogsReady;
 
     // Dev and QA builds only (empty elsewhere): for the first minute after loading, names each part of a framework update
     // that takes 10 ms or more, to find the ~150 ms update DalamudQA sees at every load (PR 55).

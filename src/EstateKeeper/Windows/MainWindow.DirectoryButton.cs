@@ -150,28 +150,20 @@ internal sealed partial class MainWindow
         }
 
         var draw = ImGui.GetWindowDrawList();
-        var rounding = 9 * scale;
+        var rounding = 12 * scale;
         var active = quickOpen || hovered;
         draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(active ? Theme.Surface2 : Theme.Surface), rounding);
         draw.AddRect(pos, pos + size, ImGui.GetColorU32(active ? Theme.Accent : Theme.Border), rounding, ImDrawFlags.None, 1.5f * scale);
-        var icon = FontAwesomeIcon.AddressBook.ToIconString();
-        var iconSize = size.Y * 0.45f;
-        Vector2 glyph;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            glyph = ImGui.CalcTextSize(icon) * (iconSize / ImGui.GetFontSize());
-        }
-
-        draw.AddText(UiBuilder.IconFont, iconSize, pos + ((size - glyph) / 2), ImGui.GetColorU32(Theme.Accent), icon);
+        Widgets.DrawIcon(FontAwesomeIcon.AddressBook, pos + (size / 2), size.Y * 0.45f, ImGui.GetColorU32(Theme.Accent));
 
         if (hovered && !buttonDragged && !quickOpen)
         {
             Widgets.Tooltip(config.DirectoryButtonLocked
-                ? "Address Book\nRight-click: Unlock position · Hide"
-                : "Address Book\nDrag to move it anywhere.\nRight-click: Lock position · Hide");
+                ? "Address Book\nRight-click to unlock or hide it."
+                : "Address Book\nDrag to move it anywhere.\nRight-click to lock or hide it.");
         }
 
-        using (var menu = ImRaii.Popup("##directory-button-menu"))
+        using (var menu = Widgets.Popup("##directory-button-menu"))
         {
             if (menu)
             {
@@ -187,7 +179,7 @@ internal sealed partial class MainWindow
                     OpenDirectory();
                 }
 
-                ImGui.Separator();
+                Widgets.Divider();
                 if (ImGui.MenuItem("Hide the button"))
                 {
                     config.DirectoryButton = false;
@@ -247,8 +239,9 @@ internal sealed partial class MainWindow
         var hovered = false;
         ImGui.SetNextWindowPos(at, ImGuiCond.Always);
         ImGui.SetNextWindowSize(new Vector2(width, height), ImGuiCond.Always);
-        using (ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, 10 * scale).Push(ImGuiStyleVar.WindowBorderSize, 1f).Push(ImGuiStyleVar.WindowPadding, new Vector2(12 * scale, 10 * scale)))
-        using (ImRaii.PushColor(ImGuiCol.WindowBg, Theme.Surface).Push(ImGuiCol.Border, Theme.Border))
+        using (ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, 14 * scale).Push(ImGuiStyleVar.WindowBorderSize, scale).Push(ImGuiStyleVar.WindowPadding, new Vector2(14, 11) * scale))
+        using (ImRaii.PushColor(ImGuiCol.WindowBg, Theme.Surface))
+        using (Theme.OnPanel())
         {
             if (ImGui.Begin("##estatekeeper-quick-directory", FloatingFlags))
             {
@@ -267,61 +260,53 @@ internal sealed partial class MainWindow
 
     private void DrawQuickDirectoryBody(List<Core.Estates.DirectoryHouse> shown, float scale)
     {
-        // Title row: icon + Directory, close on the right.
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Accent, FontAwesomeIcon.AddressBook.ToIconString());
-        }
-
-        ImGui.SameLine();
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, "Address Book");
+        // Its name, with its buttons at the right.
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        var tall = ImGui.GetFrameHeight();
+        pen.Write(plugin.Fonts.Stat, 0, 0, tall / scale, Theme.Pale, "Address Book");
+        ImGui.Dummy(new Vector2(pen.Width(plugin.Fonts.Stat, "Address Book") * scale, tall));
         // Lock and Reset position live here, beside close (Renomaly, 2026-12-12), not only in Settings.
         var config = plugin.Configuration;
         var frame = ImGui.GetFrameHeight();
         Widgets.SameLineRight((frame * 3) + (ImGui.GetStyle().ItemSpacing.X * 2));
-        using (ImRaii.PushColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0)))
+        using (ImRaii.PushColor(ImGuiCol.Text, config.DirectoryButtonLocked ? Theme.Accent : Theme.Muted))
         {
-            using (ImRaii.PushColor(ImGuiCol.Text, config.DirectoryButtonLocked ? Theme.Accent : Theme.Muted))
+            if (Widgets.IconButton("##quick-directory-lock", config.DirectoryButtonLocked ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen))
             {
-                if (Widgets.IconButton("##quick-directory-lock", config.DirectoryButtonLocked ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen))
-                {
-                    config.DirectoryButtonLocked = !config.DirectoryButtonLocked;
-                    plugin.SaveConfiguration();
-                }
-            }
-
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(config.DirectoryButtonLocked ? "Position locked. Click to unlock." : "Lock the button's position");
-            }
-
-            ImGui.SameLine();
-            using (ImRaii.PushColor(ImGuiCol.Text, Theme.Muted))
-            using (ImRaii.Disabled(config.DirectoryButtonPosition is null))
-            {
-                if (Widgets.IconButton("##quick-directory-reset", FontAwesomeIcon.Undo))
-                {
-                    config.DirectoryButtonPosition = null;
-                    plugin.SaveConfiguration();
-                }
-            }
-
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            {
-                Widgets.Tooltip("Reset the button's position");
-            }
-
-            ImGui.SameLine();
-            if (Widgets.IconButton("##quick-directory-close", FontAwesomeIcon.Times))
-            {
-                quickOpen = false;
+                config.DirectoryButtonLocked = !config.DirectoryButtonLocked;
+                plugin.SaveConfiguration();
             }
         }
 
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(config.DirectoryButtonLocked ? "Position locked. Click to unlock." : "Lock the button's position");
+        }
+
+        ImGui.SameLine();
+        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Muted))
+        using (ImRaii.Disabled(config.DirectoryButtonPosition is null))
+        {
+            if (Widgets.IconButton("##quick-directory-reset", FontAwesomeIcon.Undo))
+            {
+                config.DirectoryButtonPosition = null;
+                plugin.SaveConfiguration();
+            }
+        }
+
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+        {
+            Widgets.Tooltip("Reset the button's position");
+        }
+
+        ImGui.SameLine();
+        if (Widgets.IconButton("##quick-directory-close", FontAwesomeIcon.Times))
+        {
+            quickOpen = false;
+        }
+
         ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint("##quick-directory-search", "Search", ref quickSearch, 80);
+        Widgets.SearchField("##quick-directory-search", "Search", ref quickSearch, 80);
         ImGuiHelpers.ScaledDummy(2f);
 
         var footer = ImGui.GetTextLineHeight() + ImGui.GetStyle().ItemSpacing.Y + (16 * scale);
@@ -347,23 +332,14 @@ internal sealed partial class MainWindow
         }
 
         DrawDirectoryEditor(compact: true);
-        var rule = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddLine(rule, rule + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
+        Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
 
         // Centred vertically between the divider and the popup's bottom edge (Renomaly, 2026-12-12).
         var footerSpace = ImGui.GetContentRegionAvail().Y + ImGui.GetStyle().WindowPadding.Y;
         ImGui.SetCursorPosY(ImGui.GetCursorPosY() + System.Math.Max(0f, (footerSpace - ImGui.GetTextLineHeight()) / 2f));
-        const string open = "Open full Address Book ›";
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + System.Math.Max(0f, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(open).X));
-        ImGui.TextColored(Theme.Accent, open);
-        var openHovered = ImGui.IsItemHovered();
-        var openClicked = ImGui.IsItemClicked();
-        if (openHovered)
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        }
-
-        if (openClicked)
+        const string open = "Open the full Address Book";
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + System.Math.Max(0f, ImGui.GetContentRegionAvail().X - Widgets.LinkWidth(open)));
+        if (Widgets.LinkText(open))
         {
             quickOpen = false;
             OpenDirectory();

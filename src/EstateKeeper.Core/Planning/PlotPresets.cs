@@ -54,21 +54,21 @@ public static class PlotPresets
         {
             Name = "Affordable small houses",
             Kind = PresetKind.BuiltIn,
-            Description = "Small plots individuals can buy, best odds first among the ones your gil covers.",
+            Description = "Small plots individuals can buy, best chance first among the ones your gil covers.",
             Filter = new PlotFilter { Sizes = [PlotSize.Small], Buyer = BuyerFilter.Personal, Sort = PlotSort.BestOddsInBudget },
         },
         new()
         {
             Name = "Large FC houses",
             Kind = PresetKind.BuiltIn,
-            Description = "Large plots free companies can buy, best odds first.",
+            Description = "Large plots free companies can buy, best chance first.",
             Filter = new PlotFilter { Sizes = [PlotSize.Large], Buyer = BuyerFilter.FreeCompany, Sort = PlotSort.BestOdds },
         },
         new()
         {
             Name = "Best winning odds",
             Kind = PresetKind.BuiltIn,
-            Description = "Every plot accepting entries, best odds first.",
+            Description = "Every plot accepting entries, best chance first.",
             Filter = new PlotFilter { Sort = PlotSort.BestOdds },
         },
     ];
@@ -87,7 +87,7 @@ public static class PlotPresets
                 {
                     Name = g.Name.Length > 0 ? g.Name : "Housing goal",
                     Kind = PresetKind.Goal,
-                    Description = $"From your housing goal: {g.Size} · {HousingGoals.Describe(g)} · up to {Gil.Short(g.GoalGil)}.",
+                    Description = $"From your housing goal: {g.Size}, {HousingGoals.Describe(g)}, up to {Gil.Short(g.GoalGil)}.",
                     Filter = filter,
                 };
             })

@@ -29,10 +29,13 @@ internal static class NavmeshWalker
         false);
 
     /// <summary>Asks vnavmesh to go in a straight line to a point, without looking for a path. Returns false if it can't.</summary>
-    public static bool MoveStraight(Vector3 target) => Call(
+    public static bool MoveStraight(Vector3 target) => MoveAlong([target]);
+
+    /// <summary>Asks vnavmesh to go from point to point in straight lines. Returns false if it can't.</summary>
+    public static bool MoveAlong(List<Vector3> points) => Call(
         () =>
         {
-            Plugin.PluginInterface.GetIpcSubscriber<List<Vector3>, bool, object>("vnavmesh.Path.MoveTo").InvokeAction([target], false);
+            Plugin.PluginInterface.GetIpcSubscriber<List<Vector3>, bool, object>("vnavmesh.Path.MoveTo").InvokeAction(points, false);
             return true;
         },
         false);
@@ -40,6 +43,27 @@ internal static class NavmeshWalker
     /// <summary>Asks vnavmesh for the path between two points in this zone without walking it, or null when it can't be asked.</summary>
     public static Task<List<Vector3>>? FindPath(Vector3 from, Vector3 to) => Call<Task<List<Vector3>>?>(
         () => Plugin.PluginInterface.GetIpcSubscriber<Vector3, Vector3, bool, Task<List<Vector3>>>("vnavmesh.Nav.Pathfind").InvokeFunc(from, to, false),
+        null);
+
+    /// <summary>
+    /// Gets the floors vnavmesh knows at a place on the ground plane (x, z), at most three from the top down. None when it
+    /// can't say.
+    /// </summary>
+    public static List<Vector3> FloorsAt(Vector2 place)
+    {
+        List<Vector3> floors = [];
+        var under = 1_000f;
+        while (floors.Count < 3 && FloorBelow(new Vector3(place.X, under, place.Y)) is { } floor)
+        {
+            floors.Add(floor);
+            under = floor.Y - 2.5f;
+        }
+
+        return floors;
+    }
+
+    private static Vector3? FloorBelow(Vector3 point) => Call<Vector3?>(
+        () => Plugin.PluginInterface.GetIpcSubscriber<Vector3, bool, float, Vector3?>("vnavmesh.Query.Mesh.PointOnFloor").InvokeFunc(point, false, 5f),
         null);
 
     /// <summary>Stops any walk in progress.</summary>

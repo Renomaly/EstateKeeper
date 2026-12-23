@@ -39,6 +39,16 @@ internal sealed class DevIpc : IDisposable
         limit.TurnOff();
     }
 
+    // What a small shopping run needs, and nothing else: the QA build names every page's controls, and here they act on
+    // the player's own Dev data. Turning automatic shopping on stays the player's.
+    private static readonly string[] Areas = ["places.", "list-views.", "side-list.", "new-list-popup.", "buy-search.", "buy.", "plan.", "shopping.", "shopping-run."];
+    private static readonly string[] Names = ["list-menu.delete", "question.Delete"];
+
+    /// <summary>Whether a real run may use a control.</summary>
+    /// <param name="id">Its stable name.</param>
+    internal static bool MayUse(string? id) => id is not null
+        && (Names.Contains(id) || Areas.Any(a => id.StartsWith(a, StringComparison.Ordinal)));
+
     private string? Refuse(Qa.QaCommandRequest request) => Refuse(request, limit, () => RealRunLimit.Load(folder), running(), stopRun);
 
     /// <summary>Why the Dev build won't take a command, or null. Turning commands off also stops the run they started.</summary>
@@ -61,7 +71,12 @@ internal sealed class DevIpc : IDisposable
             return limit.TurnOn(load(), running);
         }
 
-        return limit.On ? limit.WrongCharacter() : "background mode is off";
+        if (!limit.On)
+        {
+            return "background mode is off";
+        }
+
+        return limit.WrongCharacter() ?? (request.Op is "press" or "text" or "show" && !MayUse(request.Id) ? "the Dev build doesn't take that name" : null);
     }
 }
 #endif

@@ -14,17 +14,32 @@ internal static class QaCommandDesk
     /// <summary>IPC name suffix for test commands to this build's own controls and windows.</summary>
     public const string CommandSuffix = ".Qa.Command";
 
+#if QA_BUILD
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+#endif
     /// <summary>Carries out a command, or passes it to the control it names.</summary>
     /// <param name="json">The command.</param>
     /// <param name="window">Finds a window by its test name.</param>
     /// <param name="refuse">The build's own reason not to take it, or null.</param>
+    /// <param name="open">Opens a page by name. Only the QA build has it.</param>
     /// <returns>JSON: accepted, seq and reason.</returns>
-    public static string Run(string? json, Func<string, Window?> window, Func<QaCommandRequest, string?> refuse)
+    public static string Run(string? json, Func<string, Window?> window, Func<QaCommandRequest, string?> refuse, Func<string, bool>? open = null)
     {
         try
         {
             var request = QaCommandRequest.Parse(json ?? string.Empty);
-            var (seq, refused) = refuse(request) is { } reason ? (0, reason) : Do(request, window);
+            var no = refuse(request);
+#if QA_BUILD
+            if (request.Op == "read" && no is null)
+            {
+                // Read only, so it needs no background mode. The page asked for now is in a later answer.
+                var asked = QaStage.Ask();
+                return JsonSerializer.Serialize(new { accepted = true, seq = 0L, reason = (string?)null, asked, page = QaStage.Page }, Json);
+            }
+
+#endif
+            var (seq, refused) = no is null ? Do(request, window, open) : (0, no);
             if (refused is null)
             {
                 Plugin.Log.Information($"Test command {request.Op} {request.Id}");
@@ -38,7 +53,7 @@ internal static class QaCommandDesk
         }
     }
 
-    private static (long Seq, string? Refused) Do(QaCommandRequest request, Func<string, Window?> window)
+    private static (long Seq, string? Refused) Do(QaCommandRequest request, Func<string, Window?> window, Func<string, bool>? open)
     {
         var commands = QaProbe.Commands;
         switch (request.Op)
@@ -50,6 +65,11 @@ internal static class QaCommandDesk
                 }
 
                 commands.SetBackground(on);
+                if (on && window("whats-new") is { } news)
+                {
+                    news.IsOpen = false; // It opened when the build loaded, over the page a test is about to check.
+                }
+
                 return (0, null);
 
             case "window":
@@ -72,6 +92,26 @@ internal static class QaCommandDesk
                 QaWindows.Place(target, request.Open, request.Width, request.Height);
                 return (0, null);
 
+#if QA_BUILD
+            // The Dev build has none of these: there, a test only uses the controls it names (Dev/DevIpc.cs).
+            case "page":
+                if (!commands.Background)
+                {
+                    return (0, "background mode is off");
+                }
+
+                return (0, open?.Invoke(request.Page ?? string.Empty) == true ? null : "no such page");
+
+            case "scale":
+                return commands.Background ? (0, QaStage.SetScale(request.Scale)) : (0, "background mode is off");
+
+            case "click" or "hover" or "drag" or "scroll" or "leave":
+                return commands.QueuePointer(new QaCommand(0, request.Op, request.Id ?? string.Empty, request.Text, false, 0)
+                {
+                    Window = request.Window, Nth = request.Nth, X = request.X, Y = request.Y, Dx = request.Dx, Dy = request.Dy,
+                });
+
+#endif
             default:
                 return commands.Queue(request.Op ?? string.Empty, request.Id ?? string.Empty, request.Text, request.Submit);
         }

@@ -1,6 +1,4 @@
-using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Game.ClientState.Keys;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
@@ -21,33 +19,6 @@ internal sealed partial class MainWindow
 
     // What's picked in the import window. It's only remembered for next time once the player imports.
     private LayoutImportChoice layoutImportChoice;
-
-    // Escape, read once a frame from the game's keys.
-    private bool escapeDown;
-    private bool escapePressed;
-
-    /// <summary>
-    /// Escape in the import or update window closes that window only: EstateKeeper itself ignores the key while one is
-    /// open, and until the key is let go (in-game check of PR 86, 2026-12-22). The key is read where Dalamud reads it for
-    /// its own windows, because ImGui is only told about keys while a text box is being typed in.
-    /// </summary>
-    private void GuardLayoutWindows()
-    {
-        var down = Plugin.KeyState[VirtualKey.ESCAPE];
-        escapePressed = down && !escapeDown;
-        escapeDown = down;
-        if (layoutImport is not null || layoutUpdate is not null)
-        {
-            RespectCloseHotkey = false;
-        }
-        else if (!down)
-        {
-            RespectCloseHotkey = true;
-        }
-    }
-
-    /// <summary>Gets whether Escape was just pressed in the window being drawn. A press meant for the game doesn't count.</summary>
-    private bool EscapePressedHere() => escapePressed && ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
 
     private void StartImport(string path)
     {
@@ -84,11 +55,9 @@ internal sealed partial class MainWindow
             ImGui.OpenPopup(LayoutImportPopup);
         }
 
-        var width = 460 * ImGuiHelpers.GlobalScale;
         var open = true;
-        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, float.MaxValue));
-        using var modal = ImRaii.PopupModal(LayoutImportPopup, ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoTitleBar);
-        if (!modal)
+        using var question = Question.Ask(LayoutImportPopup, $"Import {Path.GetFileNameWithoutExtension(pending.Path)}", 460, ref open);
+        if (!question)
         {
             if (!open)
             {
@@ -98,20 +67,13 @@ internal sealed partial class MainWindow
             return;
         }
 
-        ImGui.PushTextWrapPos();
-        using (plugin.Fonts.Stat.Push())
-        {
-            ImGui.TextColored(Theme.Text, $"Import {Path.GetFileNameWithoutExtension(pending.Path)}");
-        }
-
-        ImGui.TextColored(Theme.Muted, "This layout has furnishings for inside and for the yard.");
-        ImGui.PopTextWrapPos();
+        Question.Tell("This layout has furnishings for inside and for the yard.");
         ImGuiHelpers.ScaledDummy(4f);
 
         var config = plugin.Configuration;
         void Option(LayoutImportChoice choice, string label, string count)
         {
-            if (ImGui.RadioButton(label, layoutImportChoice == choice))
+            if (Widgets.Radio(label, layoutImportChoice == choice))
             {
                 layoutImportChoice = choice;
             }
@@ -127,26 +89,21 @@ internal sealed partial class MainWindow
         Option(LayoutImportChoice.Exterior, "Exterior only", $"{pending.Exterior:N0} furnishings");
 
         // The projects count these too, so their totals are higher than the figures above (in-game check, 2026-12-22).
-        ImGui.TextColored(Theme.Faint, config.DecorImportFixtures ? "Plus the dyes and exterior fixtures they use." : "Plus the dyes they use.");
+        Question.Explain(config.DecorImportFixtures ? "Plus the dyes and exterior fixtures they use." : "Plus the dyes they use.");
+        if (Question.Answers(("Cancel", Answer.Plain), ("Import", Answer.Next)) is not { } answer)
+        {
+            return;
+        }
 
-        ImGuiHelpers.ScaledDummy(4f);
-        var style = ImGui.GetStyle();
-        Widgets.SameLineRight(ImGui.CalcTextSize("Cancel").X + ImGui.CalcTextSize("Import").X + (style.FramePadding.X * 4) + style.ItemSpacing.X);
-        var close = ImGui.Button("Cancel") || EscapePressedHere();
-        ImGui.SameLine();
-        if (Widgets.PrimaryButton("Import"))
+        if (answer == 1)
         {
             config.DecorImportChoice = layoutImportChoice;
             plugin.SaveConfiguration();
             ImportLayout(pending.Path, layoutImportChoice);
-            close = true;
         }
 
-        if (close)
-        {
-            layoutImport = null;
-            ImGui.CloseCurrentPopup();
-        }
+        layoutImport = null;
+        ImGui.CloseCurrentPopup();
     }
 
     private void ImportLayout(string path, LayoutImportChoice choice)
@@ -203,7 +160,7 @@ internal sealed partial class MainWindow
             }
 
             data.DecorProjects.InsertRange(0, made);
-            decorProject = made[0].Id;
+            OpenProjectPage(made[0].Id);
             plugin.Configuration.DecorProjectView = 0;
             plugin.Store.Save();
             var dyes = parts.Sum(p => p.Layout.DyeCount);

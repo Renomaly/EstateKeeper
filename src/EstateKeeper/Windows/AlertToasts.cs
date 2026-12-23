@@ -9,7 +9,7 @@ using EstateKeeper.Core.Housing;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>What an alert is about, which sets its colour bar.</summary>
+/// <summary>What an alert is about, which sets its icon's colour.</summary>
 internal enum AlertTone
 {
     /// <summary>Good news about a plot (green).</summary>
@@ -21,39 +21,60 @@ internal enum AlertTone
     /// <summary>A risk to the player's home (red).</summary>
     Risk,
 
-    /// <summary>Everything else (accent).</summary>
+    /// <summary>Everything else (yellow).</summary>
     Info,
 }
 
-/// <summary>The plot strip inside an alert: district icon, Ward · Plot, a line under it, and one value on the right.</summary>
+/// <summary>The plot an alert is about: its address over what it is, and one figure at the right.</summary>
+/// <param name="District">Its district.</param>
+/// <param name="Ward">Its ward.</param>
+/// <param name="Plot">Its number.</param>
+/// <param name="Detail">The words under its address, such as its size.</param>
 internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plot, string Detail)
 {
-    /// <summary>Gets the big value on the right (a chance, a time left), or null for none.</summary>
-    public string? Value { get; init; }
+    /// <summary>Gets its price, said after <see cref="Detail"/> when there's room.</summary>
+    public string? Price { get; init; }
 
-    public Vector4 ValueColour { get; init; } = Theme.Prediction;
+    /// <summary>Gets who can buy it, said after its price when there's room.</summary>
+    public string? Buyers { get; init; }
 
-    /// <summary>Gets a value indicating whether the value is a rough estimate (a faint ~ before it).</summary>
-    public bool Rough { get; init; }
-
-    /// <summary>Gets the small line under the value, such as "4 entries" or "left to enter".</summary>
-    public string? Note { get; init; }
-
-    /// <summary>Gets the plot's entry count, shown in its own column (number bright) with the scan age under it.</summary>
+    /// <summary>Gets its entries.</summary>
     public int? Entries { get; init; }
 
-    /// <summary>Gets the scan age under the entry count ("2h ago"), shown with the History icon, or null.</summary>
+    /// <summary>Gets how long ago its entries were read ("2h ago"), or null.</summary>
     public string? Age { get; init; }
 
-    public Vector4 AgeColour { get; init; } = Theme.Muted;
+    /// <summary>Gets the colour of <see cref="Age"/> when that's too long ago, or null.</summary>
+    public Vector4? AgeColour { get; init; }
 
-    /// <summary>Gets who can buy the plot (personal, free company), shown as icons after the detail line, or null.</summary>
-    public (bool Personal, bool FreeCompany)? Buyers { get; init; }
+    /// <summary>Gets the figure at the right (a chance, a time left), or null for none.</summary>
+    public string? Value { get; init; }
+
+    /// <summary>Gets the figure's colour, or null for white.</summary>
+    public Vector4? ValueColour { get; init; }
+
+    /// <summary>Gets a value indicating whether the figure is a rough estimate (a quiet ~ before it).</summary>
+    public bool Rough { get; init; }
+
+    /// <summary>Gets the small line under the figure, such as "likely 8–14%".</summary>
+    public string? Note { get; init; }
+
+    /// <summary>Gets a plot that's for sale, with its size, its price and who can buy it.</summary>
+    public static AlertPlot ForSale(PlacardInfo plot) => new(plot.District, plot.Ward, plot.Plot, plot.Size.ToString())
+    {
+        Price = $"{Gil.Short(plot.Price)}{Lettering.Coin}",
+        Buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
+        {
+            (true, false) => "Personal",
+            (false, true) => "Free Company",
+            _ => "Anyone",
+        },
+    };
 }
 
 /// <summary>
-/// An item strip inside an alert (price drop alerts, 2026-12-18): optional item icon, a bright line over a grey one,
-/// and a green value over a grey note on the right.
+/// A piece an alert is about (price drop alerts, 2026-12-18): its picture when it has one, a line over a quieter one, and
+/// a green figure over a note at the right.
 /// </summary>
 internal sealed record AlertItemRow(uint Icon, string Title, string Detail)
 {
@@ -111,15 +132,19 @@ internal sealed record AlertToast(AlertTone Tone, FontAwesomeIcon Icon, string K
 internal sealed record SummaryCard(LoginSummary Summary, Action<SummaryRow> Open);
 
 /// <summary>
-/// EstateKeeper's own alert pop-ups (Renomaly's concept, 2026-12-11): solid cards in the plot-card style, stacked in a
-/// corner of the screen, three at most with the rest waiting. Each has a colour bar for its kind, a plot strip when it is
-/// about a plot, buttons, and a countdown line that pauses while hovered. Clicking the card opens EstateKeeper at what
-/// it is about. Quick confirmations such as "Copied" stay as Dalamud notifications. Dalamud already hides plugin UI in
-/// cutscenes and group pose, and these go with it.
+/// EstateKeeper's own alert pop-ups (Renomaly's concept, 2026-12-11): cards stacked in a corner of the screen, three at
+/// most with the rest waiting. Each has an icon in its kind's colour, the plot it's about, buttons, and a line that gets
+/// shorter until it closes and waits while it's pointed at. Clicking the card opens EstateKeeper at what it is about.
+/// Quick confirmations such as "Copied" stay as Dalamud notifications. Dalamud already hides plugin UI in cutscenes and
+/// group pose, and these go with it. Every size here is at 100% UI scale.
 /// </summary>
 internal sealed class AlertToasts
 {
     private const int MaxShown = 3;
+
+    // The card's corners, and the room between what's on it and its edge.
+    private const float Corner = 14;
+    private static readonly Vector2 Pad = new(18, 14);
     private static readonly TimeSpan[] SnoozeLengths = [TimeSpan.FromHours(1), TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(15)];
 
     /// <summary>
@@ -186,6 +211,8 @@ internal sealed class AlertToasts
             return;
         }
 
+        using var look = Theme.Push();
+        using var panel = Theme.OnPanel();
         var scale = ImGuiHelpers.GlobalScale;
         var viewport = ImGui.GetMainViewport();
         var margin = 18 * scale;
@@ -202,12 +229,12 @@ internal sealed class AlertToasts
             ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(right ? 1 : 0, bottom ? 1 : 0));
             var width = live.Toast.Width * scale;
             ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, viewport.WorkSize.Y));
-            var height = DrawOne(live, width, delta);
+            var height = DrawOne(live, delta);
             y += (bottom ? -1 : 1) * (height + gap);
         }
     }
 
-    private float DrawOne(Live live, float width, float delta)
+    private float DrawOne(Live live, float delta)
     {
         var toast = live.Toast;
         var scale = ImGuiHelpers.GlobalScale;
@@ -215,68 +242,40 @@ internal sealed class AlertToasts
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing
             | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.AlwaysAutoResize;
 
-        using var bg = ImRaii.PushColor(ImGuiCol.WindowBg, Theme.WithAlpha(Theme.Surface, 0.97f))
-            .Push(ImGuiCol.Border, Theme.Border);
-        using var style = ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, 10 * scale)
-            .Push(ImGuiStyleVar.WindowBorderSize, 1f)
-            .Push(ImGuiStyleVar.WindowPadding, new Vector2(18, 12) * scale)
-            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(6, 4) * scale);
+        using var bg = ImRaii.PushColor(ImGuiCol.WindowBg, Theme.Surface);
+        using var style = ImRaii.PushStyle(ImGuiStyleVar.WindowRounding, Corner * scale)
+            .Push(ImGuiStyleVar.WindowBorderSize, scale)
+            .Push(ImGuiStyleVar.WindowPadding, Pad * scale)
+            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(8, 5) * scale)
+            .Push(ImGuiStyleVar.FramePadding, new Vector2(13, 4.75f) * scale);
 
         var height = 0f;
         if (ImGui.Begin($"##estatekeeper-alert-{live.Id}", flags))
         {
-            var pos = ImGui.GetWindowPos();
-            var size = ImGui.GetWindowSize();
-            height = size.Y;
+            height = ImGui.GetWindowHeight();
             var hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
-            var draw = ImGui.GetWindowDrawList();
-
-            // Colour bar on the left and the countdown line along the bottom.
-            draw.AddRectFilled(pos, new Vector2(pos.X + (4 * scale), pos.Y + size.Y), ImGui.GetColorU32(colour), 10 * scale, ImDrawFlags.RoundCornersLeft);
             if (toast.Duration is { } duration)
             {
-                if (!hovered)
-                {
-                    live.Elapsed += delta;
-                }
-
+                live.Elapsed += hovered ? 0 : delta;
                 var left = Math.Clamp(1f - (live.Elapsed / (float)duration.TotalSeconds), 0f, 1f);
-                var line = new Vector2(pos.X + (4 * scale), pos.Y + size.Y - (2 * scale));
-                draw.AddRectFilled(line, new Vector2(line.X + ((size.X - (4 * scale)) * left), pos.Y + size.Y - (1 * scale)), ImGui.GetColorU32(Theme.WithAlpha(colour, 0.6f)));
+                DrawTimeLeft(left, colour);
                 if (left <= 0)
                 {
                     Close(live);
                 }
             }
 
-            // Top line: kind icon, "ESTATEKEEPER · KIND", close.
-            Badge(toast.Icon, colour);
-            ImGui.SameLine();
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (3 * scale));
-            ImGui.TextColored(Theme.Faint, $"ESTATEKEEPER · {toast.Kind.ToUpperInvariant()}");
-            ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - ImGui.GetFrameHeight());
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - (3 * scale));
-            using (ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, Theme.Faint))
-            {
-                if (Widgets.IconButton($"##alert-close-{live.Id}", FontAwesomeIcon.Times))
-                {
-                    Close(live);
-                }
-            }
-
+            DrawKind(live, colour);
             ImGuiHelpers.ScaledDummy(1f);
             using (plugin.Fonts.Stat.Push())
             {
-                ImGui.PushTextWrapPos(0);
-                ImGui.TextColored(Theme.Text, toast.Title);
-                ImGui.PopTextWrapPos();
+                Widgets.WrappedText(Theme.Text, toast.Title);
             }
 
             if (toast.Body.Length > 0)
             {
-                ImGui.PushTextWrapPos(0);
-                ImGui.TextColored(Theme.Muted, toast.Body);
-                ImGui.PopTextWrapPos();
+                using var note = plugin.Fonts.Note.Push();
+                Widgets.WrappedText(Theme.Muted, toast.Body);
             }
 
             if (toast.Summary is { } summary)
@@ -287,61 +286,31 @@ internal sealed class AlertToasts
             if (toast.Image is { } image && PlotPhotos.Texture(image) is { } texture && texture.Width > 0)
             {
                 ImGuiHelpers.ScaledDummy(2f);
-                var imageWidth = 320 * scale;
                 var at = ImGui.GetCursorScreenPos();
-                var imageSize = new Vector2(imageWidth, imageWidth * texture.Height / texture.Width);
-                ImGui.GetWindowDrawList().AddImageRounded(texture.Handle, at, at + imageSize, Vector2.Zero, Vector2.One, 0xFFFFFFFF, 6 * scale);
+                var wide = ImGui.GetContentRegionAvail().X;
+                var imageSize = new Vector2(wide, wide * texture.Height / texture.Width);
+                ImGui.GetWindowDrawList().AddImageRounded(texture.Handle, at, at + imageSize, Vector2.Zero, Vector2.One, 0xFFFFFFFF, 10 * scale);
                 ImGui.Dummy(imageSize);
             }
 
             if (toast.Plot is { } plot)
             {
                 ImGuiHelpers.ScaledDummy(2f);
-                DrawPlot(plot, live.Id);
+                DrawPlot(plot);
             }
 
             for (var i = 0; i < toast.Items.Count; i++)
             {
                 ImGuiHelpers.ScaledDummy(i == 0 ? 2f : 1f);
-                DrawItem(toast.Items[i], live.Id, i);
+                DrawItem(toast.Items[i]);
             }
 
             if (toast.ItemsMore is { } more)
             {
-                ImGui.TextColored(Theme.Muted, more);
+                Widgets.Note(more);
             }
 
-            // Buttons: the first is primary (accent).
-            ImGuiHelpers.ScaledDummy(2f);
-            var buttons = toast.Buttons.ToList();
-            if (toast.Snooze && SnoozeLength(toast.Due, DateTimeOffset.UtcNow) is { } length)
-            {
-                var label = length >= TimeSpan.FromHours(1) ? "Remind me in 1h" : $"Remind me in {(int)length.TotalMinutes}m";
-                buttons.Add(new AlertButton(label, () => snoozed.Add((toast, DateTimeOffset.UtcNow + length))));
-            }
-
-            for (var i = 0; i < buttons.Count; i++)
-            {
-                if (i > 0)
-                {
-                    ImGui.SameLine();
-                }
-
-                var button = buttons[i];
-                using var accent = button.Primary
-                    ? ImRaii.PushColor(ImGuiCol.Button, Theme.Accent).Push(ImGuiCol.ButtonHovered, Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent)
-                    : ImRaii.PushColor(ImGuiCol.Button, Theme.Surface3);
-                if (ImGui.Button($"{button.Label}##alert-{live.Id}-{i}"))
-                {
-                    button.Run();
-                    if (button.Closes)
-                    {
-                        Close(live);
-                    }
-                }
-            }
-
-            ImGuiHelpers.ScaledDummy(3f);
+            DrawButtons(live);
 
             // Only a card's buttons open things (Renomaly, 2026-12-12). A card with no buttons still opens what it's about.
             if (toast.Buttons is not { Count: > 0 } && hovered && !ImGui.IsAnyItemHovered())
@@ -359,301 +328,264 @@ internal sealed class AlertToasts
         return height;
     }
 
-    /// <summary>
-    /// The plot strip: district icon, Ward · Plot over its detail line (no district name: the icon says it), then the
-    /// entry count with its scan age in its own column, then the value with its note on the right. Each column has its
-    /// own space, so nothing runs together.
-    /// </summary>
-    private void DrawPlot(AlertPlot plot, long id)
+    /// <summary>The line along the card's foot that gets shorter until the card closes by itself.</summary>
+    private static void DrawTimeLeft(float left, Vector4 colour)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var line = ImGui.GetTextLineHeight();
-        var pad = new Vector2(10, 8) * scale;
-        var rowGap = 3 * scale;
-        var height = (line * 2) + rowGap + (pad.Y * 2) + (2 * scale);
-        using var child = ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface2);
-        using var rounding = ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 8 * scale)
-            .Push(ImGuiStyleVar.WindowPadding, pad)
-            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(6, 0) * scale);
-        using var strip = ImRaii.Child($"##alert-plot-{id}", new Vector2(-1, height), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoInputs);
-        if (!strip)
+        var at = ImGui.GetWindowPos();
+        var size = ImGui.GetWindowSize();
+        var draw = ImGui.GetWindowDrawList();
+        var from = at + new Vector2(Corner * scale, size.Y - (3 * scale));
+        draw.PushClipRect(at, at + size, false);
+        draw.AddRectFilled(from, from + new Vector2((size.X - (2 * Corner * scale)) * left, 2 * scale), ImGui.GetColorU32(Theme.WithAlpha(colour, 0.7f)), scale);
+        draw.PopClipRect();
+    }
+
+    /// <summary>The card's first line: its icon, whose card it is, what kind it is, and the cross that closes it.</summary>
+    private void DrawKind(Live live, Vector4 colour)
+    {
+        const float tall = 26;
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var at = ImGui.GetCursorScreenPos();
+        var pen = new Lettering(ImGui.GetWindowDrawList(), at);
+        ImGui.GetWindowDrawList().AddCircleFilled(pen.At(tall / 2, tall / 2), tall / 2 * scale, ImGui.GetColorU32(Theme.WithAlpha(colour, 0.16f)));
+        pen.Icon(live.Toast.Icon, tall / 2, tall / 2, 12, colour);
+        var foot = pen.Foot(fonts.NoteStrong, tall);
+        pen.Stand(tall + 9, foot, new(fonts.NoteStrong, Theme.Pale, "EstateKeeper"), new(fonts.Note, Theme.Muted, $"  {live.Toast.Kind}"));
+
+        // The cross ends where everything else on the card does.
+        ImGui.SetCursorScreenPos(at + new Vector2(ImGui.GetContentRegionAvail().X - ImGui.GetFrameHeight() + (6 * scale), 0));
+        if (Widgets.IconButton($"##alert-close-{live.Id}", FontAwesomeIcon.Times))
         {
-            return;
+            Close(live);
         }
 
-        var origin = ImGui.GetCursorScreenPos();
-        var y1 = origin.Y;
-        var y2 = origin.Y + line + rowGap;
-        var right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
-        var gap = 14 * scale;
+        ImGui.SetCursorScreenPos(at);
+        ImGui.Dummy(new Vector2(ImGui.GetContentRegionAvail().X, tall * scale));
+    }
 
-        // Right column: the value over its note.
-        float valueWidth = 0;
+    /// <summary>The card's buttons, the main one first, on as many rows as they need.</summary>
+    private void DrawButtons(Live live)
+    {
+        var toast = live.Toast;
+        var buttons = toast.Buttons.ToList();
+        if (toast.Snooze && SnoozeLength(toast.Due, DateTimeOffset.UtcNow) is { } length)
+        {
+            var label = length >= TimeSpan.FromHours(1) ? "Remind me in 1h" : $"Remind me in {(int)length.TotalMinutes}m";
+            buttons.Add(new AlertButton(label, () => snoozed.Add((toast, DateTimeOffset.UtcNow + length))));
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+        var end = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+        for (var i = 0; i < buttons.Count; i++)
+        {
+            var button = buttons[i];
+            if (i > 0)
+            {
+                ImGui.SameLine();
+                if (ImGui.GetCursorScreenPos().X + Widgets.ButtonWidth(button.Label) > end)
+                {
+                    ImGui.NewLine();
+                }
+            }
+
+            var label = $"{button.Label}##alert-{live.Id}-{i}";
+            if (button.Primary ? Widgets.PrimaryButton(label) : Widgets.Button(label))
+            {
+                button.Run();
+                if (button.Closes)
+                {
+                    Close(live);
+                }
+            }
+        }
+    }
+
+    /// <summary>Draws the box that a plot or a piece stands in, and gets what writes on it and how wide it is.</summary>
+    private static (Lettering Pen, float Width) Strip(float tall)
+    {
+        var at = ImGui.GetCursorScreenPos();
+        var size = new Vector2(ImGui.GetContentRegionAvail().X, tall * ImGuiHelpers.GlobalScale);
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Theme.Background), 10 * ImGuiHelpers.GlobalScale);
+        ImGui.Dummy(size);
+        return (new Lettering(draw, at), size.X / ImGuiHelpers.GlobalScale);
+    }
+
+    // A strip's two lines: how tall it is, where its columns end, and where the letters of each line stand.
+    private const float StripTall = 58;
+    private const float StripPad = 12;
+
+    private (float First, float Second) StripFeet(Lettering pen) => (8.5f + pen.Foot(plugin.Fonts.Strong, 21), 30 + pen.Foot(plugin.Fonts.Note, 18.9f));
+
+    /// <summary>
+    /// The plot: its district's painting, its address over what it is and its entries, and the figure over its note at the
+    /// right.
+    /// </summary>
+    private void DrawPlot(AlertPlot plot)
+    {
+        const float words = 54;
+        var (pen, width) = Strip(StripTall);
+        var fonts = plugin.Fonts;
+        var (first, second) = StripFeet(pen);
+        var (above, under) = (width - StripPad, width - StripPad);
         if (plot.Value is { } value)
         {
-            using (plugin.Fonts.Stat.Push())
-            {
-                valueWidth = ImGui.CalcTextSize(value).X;
-            }
-
-            valueWidth += plot.Rough ? Widgets.TildeWidth() : 0;
-        }
-
-        var noteWidth = plot.Note is { } n ? ImGui.CalcTextSize(n).X : 0;
-        var rightWidth = Math.Max(valueWidth, noteWidth);
-        if (plot.Value is { } shown)
-        {
-            float statHeight;
-            using (plugin.Fonts.Stat.Push())
-            {
-                statHeight = ImGui.GetTextLineHeight();
-            }
-
-            ImGui.SetCursorScreenPos(new Vector2(right - valueWidth, y1 - Math.Max(0, statHeight - line) + (1 * scale)));
+            var start = above - pen.Width(fonts.Stat, value);
+            pen.Stand(fonts.Stat, start, first, plot.ValueColour ?? Theme.Text, value);
             if (plot.Rough)
             {
-                Widgets.Tilde(Theme.Faint);
-                ImGui.SameLine(0, 0);
+                using var figure = fonts.Stat.Push();
+                start -= Widgets.TildeWidth() / ImGuiHelpers.GlobalScale;
+                Widgets.DrawTilde(pen.At(start, 7), Theme.Muted);
             }
 
-            using (plugin.Fonts.Stat.Push())
-            {
-                ImGui.TextColored(plot.ValueColour, shown);
-            }
+            above = start - 14;
         }
 
         if (plot.Note is { } note)
         {
-            ImGui.SetCursorScreenPos(new Vector2(right - noteWidth, y2));
-            ImGui.TextColored(Theme.Muted, note);
+            var start = under - pen.Width(fonts.Note, note);
+            pen.Stand(fonts.Note, start, second, Theme.Muted, note);
+            under = start - 14;
         }
 
-        // Middle column: the entry count (number bright) over the scan age.
-        var limit = right - rightWidth - (rightWidth > 0 ? gap : 0);
-        if (plot.Entries is { } entries)
-        {
-            var number = entries.ToString(CultureInfo.InvariantCulture);
-            var word = entries == 1 ? " entry" : " entries";
-            var entriesWidth = ImGui.CalcTextSize(number + word).X;
-            float iconWidth;
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                iconWidth = ImGui.CalcTextSize(FontAwesomeIcon.History.ToIconString()).X + (4 * scale);
-            }
-
-            var ageWidth = plot.Age is { } a ? iconWidth + ImGui.CalcTextSize(a).X : 0;
-            var midWidth = Math.Max(entriesWidth, ageWidth);
-            var x = limit - midWidth;
-            ImGui.SetCursorScreenPos(new Vector2(x, y1));
-            ImGui.TextColored(Theme.Text, number);
-            ImGui.SameLine(0, 0);
-            ImGui.TextColored(Theme.Muted, word);
-            if (plot.Age is { } age)
-            {
-                ImGui.SetCursorScreenPos(new Vector2(x, y2));
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    ImGui.TextColored(plot.AgeColour, FontAwesomeIcon.History.ToIconString());
-                }
-
-                ImGui.SameLine(0, 4 * scale);
-                ImGui.TextColored(plot.AgeColour, age);
-            }
-
-            limit = x - gap;
-        }
-
-        // Left: icon, then Ward · Plot over the detail line, clipped before the next column.
-        ImGui.SetCursorScreenPos(new Vector2(origin.X, origin.Y + ((line + rowGap) / 2)));
-        Widgets.DistrictIcon(plot.District);
-        var textX = ImGui.GetItemRectMax().X + (8 * scale);
-        ImGui.PushClipRect(new Vector2(textX, origin.Y - pad.Y), new Vector2(limit, origin.Y + height), true);
-        ImGui.SetCursorScreenPos(new Vector2(textX, y1));
-        ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
-        ImGui.SetCursorScreenPos(new Vector2(textX, y2));
-        ImGui.TextColored(Theme.Muted, plot.Detail);
-        if (plot.Buyers is { } buyers)
-        {
-            Widgets.DrawBuyerIcons(new Vector2(ImGui.GetItemRectMax().X + (6 * scale), y2), buyers.Personal, buyers.FreeCompany, Theme.Muted);
-        }
-
-        ImGui.PopClipRect();
+        Widgets.Disc(plot.District, pen.At(StripPad, (StripTall - 32) / 2), 32 * ImGuiHelpers.GlobalScale);
+        var address = HousingInfo.Address(plot.District, plot.Ward, plot.Plot);
+        address = pen.Width(fonts.Strong, address) <= above - words ? address : HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot);
+        pen.Stand(fonts.Strong, words, first, Theme.Text, pen.Fit(fonts.Strong, address, above - words));
+        pen.Stand(words, second, DetailOf(pen, plot, under - words));
     }
 
-    /// <summary>An item strip: icon, title over detail on the left, value over note on the right.</summary>
-    private void DrawItem(AlertItemRow row, long id, int index)
+    /// <summary>Gets what a plot is and its entries. Who can buy it and its price are left out first when they don't fit.</summary>
+    private Lettering.Words[] DetailOf(Lettering pen, AlertPlot plot, float room)
     {
-        var scale = ImGuiHelpers.GlobalScale;
-        var line = ImGui.GetTextLineHeight();
-        var pad = new Vector2(10, 7) * scale;
-        var rowGap = 2 * scale;
-        var height = (line * 2) + rowGap + (pad.Y * 2) + (2 * scale);
-        using var child = ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface2);
-        using var rounding = ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 8 * scale)
-            .Push(ImGuiStyleVar.WindowPadding, pad)
-            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(6, 0) * scale);
-        using var strip = ImRaii.Child($"##alert-item-{id}-{index}", new Vector2(-1, height), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoInputs);
-        if (!strip)
+        var font = plugin.Fonts.Note;
+        foreach (var kept in new[] { new[] { plot.Price, plot.Buyers }, [plot.Price], [] })
         {
-            return;
+            List<Lettering.Words> line = [new(font, Theme.Muted, string.Join(", ", kept.Prepend(plot.Detail).Where(w => w is not null)))];
+            if (plot.Entries is { } entries)
+            {
+                line.Add(new(font, Theme.Muted, ", "));
+                line.Add(new(plugin.Fonts.NoteStrong, Theme.Text, entries == 1 ? "1 entry" : $"{entries.ToString(CultureInfo.InvariantCulture)} entries"));
+            }
+
+            if (plot.Age is { } age)
+            {
+                line.Add(new(font, plot.AgeColour ?? Theme.Muted, $", {age}"));
+            }
+
+            if (pen.Width([.. line]) <= room)
+            {
+                return [.. line];
+            }
         }
 
-        var origin = ImGui.GetCursorScreenPos();
-        var y1 = origin.Y;
-        var y2 = origin.Y + line + rowGap;
-        var right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
-        var valueWidth = row.Value is { } v ? ImGui.CalcTextSize(v).X : 0;
-        var noteWidth = row.Note is { } n ? ImGui.CalcTextSize(n).X : 0;
-        var rightWidth = Math.Max(valueWidth, noteWidth);
+        return [new(font, Theme.Muted, pen.Fit(font, plot.Detail, room))];
+    }
+
+    /// <summary>A piece: its picture, its title over its details, and the figure over its note at the right.</summary>
+    private void DrawItem(AlertItemRow row)
+    {
+        var (pen, width) = Strip(StripTall);
+        var fonts = plugin.Fonts;
+        var (first, second) = StripFeet(pen);
+        var (above, under) = (width - StripPad, width - StripPad);
         if (row.Value is { } value)
         {
-            ImGui.SetCursorScreenPos(new Vector2(right - valueWidth, y1));
-            ImGui.TextColored(Theme.Good, value);
+            above -= pen.Width(fonts.Strong, value);
+            pen.Stand(fonts.Strong, above, first, Theme.Good, value);
+            above -= 14;
         }
 
         if (row.Note is { } note)
         {
-            ImGui.SetCursorScreenPos(new Vector2(right - noteWidth, y2));
-            ImGui.TextColored(Theme.Muted, note);
+            under -= pen.Width(fonts.Note, note);
+            pen.Stand(fonts.Note, under, second, Theme.Muted, note);
+            under -= 14;
         }
 
-        var textX = origin.X;
+        var x = StripPad;
         if (row.Icon != 0)
         {
-            var size = (line * 2) + rowGap;
-            var wrap = Plugin.TextureProvider.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(row.Icon)).GetWrapOrEmpty();
-            ImGui.GetWindowDrawList().AddImageRounded(wrap.Handle, origin, origin + new Vector2(size, size), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 4 * scale);
-            textX += size + (8 * scale);
+            Widgets.PiecePicture(row.Icon, pen.At(9, 9), 40 * ImGuiHelpers.GlobalScale);
+            x = 60;
         }
 
-        var limit = right - rightWidth - (rightWidth > 0 ? 14 * scale : 0);
-        ImGui.PushClipRect(new Vector2(textX, origin.Y - pad.Y), new Vector2(limit, origin.Y + height), true);
-        ImGui.SetCursorScreenPos(new Vector2(textX, y1));
-        ImGui.TextColored(Theme.Text, row.Title);
-        ImGui.SetCursorScreenPos(new Vector2(textX, y2));
-        ImGui.TextColored(Theme.Muted, row.Detail);
-        ImGui.PopClipRect();
+        pen.Stand(fonts.Strong, x, first, Theme.Text, pen.Fit(fonts.Strong, row.Title, above - x));
+        pen.Stand(fonts.Note, x, second, Theme.Muted, pen.Fit(fonts.Note, row.Detail, under - x));
     }
 
     /// <summary>
-    /// The login summary's body (Renomaly approved estatekeeper/login-summary-concept.png, 2026-12-16): the lottery
-    /// line in a strip, then one clickable line per row (tone tile, district icon, title and grey detail, value on the
-    /// right), then "+N more on the Overview".
+    /// The login summary's body (Renomaly approved estatekeeper/login-summary-concept.png, 2026-12-16): the lottery in a
+    /// box of its own, then a row for each thing to do, which opens it when it's clicked, and what is left to the Overview.
     /// </summary>
     private void DrawSummary(SummaryCard card, long id)
     {
+        const float tall = 45;
+        const float words = 36;
         var summary = card.Summary;
         var scale = ImGuiHelpers.GlobalScale;
-        var line = ImGui.GetTextLineHeight();
+        var fonts = plugin.Fonts;
         ImGuiHelpers.ScaledDummy(2f);
 
-        // The lottery line.
         var phase = summary.Phase;
-        var pad = new Vector2(10, 6) * scale;
-        using (ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface2))
-        using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 7 * scale).Push(ImGuiStyleVar.WindowPadding, pad))
+        var (line, room) = Strip(36);
+        ImGui.GetWindowDrawList().AddCircleFilled(line.At(StripPad + 4, 18), 4 * scale, ImGui.GetColorU32(Theme.PhaseColor(phase.Phase)));
+        var next = line.Write(fonts.Strong, StripPad + 17, 0, 36, Theme.Text, phase.Countdown) + 10;
+        if (phase.Progress is { } progress)
         {
-            using var strip = ImRaii.Child($"##summary-phase-{id}", new Vector2(-1, line + (6 * scale) + (pad.Y * 2)), false,
-                ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoInputs);
-            if (strip)
-            {
-                Widgets.Pill(phase.Pill, Theme.PhaseColor(phase.Phase));
-                ImGui.SameLine(0, 8 * scale);
-                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + (3 * scale));
-                ImGui.TextColored(Theme.Text, phase.Countdown);
-                if (phase.Progress is { } progress)
-                {
-                    ImGui.SameLine(0, 0);
-                    ImGui.TextColored(Theme.Muted, $" · {progress}");
-                }
-            }
+            line.Stand(fonts.Note, next, line.Foot(fonts.Strong, 36), Theme.Muted, line.Fit(fonts.Note, progress, room - StripPad - next));
         }
 
-        // The rows.
-        var rows = summary.Shown;
-        var rowHeight = Math.Max(line, 22 * scale) + (8 * scale);
+        // The rows stand right under each other, with a thin line between them.
         var draw = ImGui.GetWindowDrawList();
-        var left = ImGui.GetCursorScreenPos().X;
-        var right = ImGui.GetWindowPos().X + ImGui.GetWindowContentRegionMax().X;
-        for (var i = 0; i < rows.Count; i++)
+        var width = ImGui.GetContentRegionAvail().X;
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero))
         {
-            var row = rows[i];
-            var top = ImGui.GetCursorScreenPos().Y;
-            var colour = SummaryColour(row.Tone);
-            ImGui.InvisibleButton($"##summary-row-{id}-{i}", new Vector2(right - left, rowHeight));
-            var hovered = ImGui.IsItemHovered();
-            if (hovered)
+            for (var i = 0; i < summary.Shown.Count; i++)
             {
-                draw.AddRectFilled(new Vector2(left - (4 * scale), top), new Vector2(right + (4 * scale), top + rowHeight), ImGui.GetColorU32(Theme.WithAlpha(Theme.Surface3, 0.6f)), 5 * scale);
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                ImGui.SetTooltip(row.Target is null ? "Open the shopping run window" : "Open it in EstateKeeper");
+                var row = summary.Shown[i];
+                var colour = SummaryColour(row.Tone);
+                var at = ImGui.GetCursorScreenPos();
+                var pen = new Lettering(draw, at);
+                if (ImGui.InvisibleButton($"##summary-row-{id}-{i}", new Vector2(width, tall * scale)))
+                {
+                    card.Open(row);
+                }
+
+                if (ImGui.IsItemHovered())
+                {
+                    draw.AddRectFilled(at - new Vector2(8 * scale, 0), at + new Vector2(width + (8 * scale), tall * scale), ImGui.GetColorU32(Theme.Surface2), 9 * scale);
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    Widgets.Tooltip(row.Target is null ? "Open the shopping run window" : "Open it in EstateKeeper");
+                }
+                else if (i > 0)
+                {
+                    Widgets.Rule(at, width);
+                }
+
+                draw.AddCircleFilled(pen.At(13, tall / 2), 13 * scale, ImGui.GetColorU32(Theme.WithAlpha(colour, 0.16f)));
+                pen.Icon(SummaryIcon(row.Kind), 13, tall / 2, 12, colour);
+                var end = (width / scale) - 14;
+                pen.Icon(FontAwesomeIcon.ChevronRight, end + 9, tall / 2, 10, Theme.Middle);
+                if (row.Value is { } value)
+                {
+                    end = pen.Right(fonts.Strong, end, 0, tall, row.Tone is DigestTone.Watch or DigestTone.Chore ? Theme.Text : colour, value) - 12;
+                }
+
+                var detail = row.CardDetail;
+                pen.Write(fonts.Strong, words, detail.Length > 0 ? 3 : 0, detail.Length > 0 ? 21 : tall, Theme.Text, pen.Fit(fonts.Strong, row.Title, end - words));
+                pen.Write(fonts.Note, words, 22.5f, 18.9f, Theme.Muted, pen.Fit(fonts.Note, detail, end - words));
             }
-
-            if (ImGui.IsItemClicked())
-            {
-                card.Open(row);
-            }
-
-            var after = ImGui.GetCursorScreenPos();
-            var mid = top + (rowHeight / 2);
-
-            // Tone tile.
-            var tile = 20 * scale;
-            var tileAt = new Vector2(left, mid - (tile / 2));
-            draw.AddRectFilled(tileAt, tileAt + new Vector2(tile, tile), ImGui.GetColorU32(Theme.WithAlpha(colour, 0.15f)), 5 * scale);
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                var glyph = SummaryIcon(row.Kind).ToIconString();
-                var glyphSize = ImGui.CalcTextSize(glyph) * 0.8f;
-                draw.AddText(UiBuilder.IconFont, ImGui.GetFontSize() * 0.8f, tileAt + ((new Vector2(tile, tile) - glyphSize) / 2), ImGui.GetColorU32(colour), glyph);
-            }
-
-            var x = left + tile + (8 * scale);
-            if (row.Place is { } place)
-            {
-                ImGui.SetCursorScreenPos(new Vector2(x, mid - (line / 2)));
-                Widgets.DistrictIcon(place.District);
-                x = ImGui.GetItemRectMax().X + (8 * scale);
-            }
-
-            // Value and chevron on the right.
-            var chevron = FontAwesomeIcon.ChevronRight.ToIconString();
-            float chevronWidth;
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                chevronWidth = ImGui.CalcTextSize(chevron).X * 0.7f;
-                draw.AddText(UiBuilder.IconFont, ImGui.GetFontSize() * 0.7f, new Vector2(right - chevronWidth, mid - (line * 0.35f)), ImGui.GetColorU32(Theme.Faint), chevron);
-            }
-
-            var limit = right - chevronWidth - (8 * scale);
-            if (row.Value is { } value)
-            {
-                var valueWidth = ImGui.CalcTextSize(value).X;
-                draw.AddText(new Vector2(limit - valueWidth, mid - (line / 2)), ImGui.GetColorU32(row.Tone == DigestTone.Watch || row.Tone == DigestTone.Chore ? Theme.Text : colour), value);
-                limit -= valueWidth + (12 * scale);
-            }
-
-            // Title, then the grey detail, clipped before the value.
-            draw.PushClipRect(new Vector2(x, top), new Vector2(limit, top + rowHeight), true);
-            draw.AddText(new Vector2(x, mid - (line / 2)), ImGui.GetColorU32(Theme.Text), row.Title);
-            var detail = row.CardDetail;
-            if (detail.Length > 0)
-            {
-                draw.AddText(new Vector2(x + ImGui.CalcTextSize(row.Title).X, mid - (line / 2)), ImGui.GetColorU32(Theme.Muted), $" · {detail}");
-            }
-
-            draw.PopClipRect();
-            if (i < rows.Count - 1)
-            {
-                draw.AddLine(new Vector2(left, top + rowHeight), new Vector2(right, top + rowHeight), ImGui.GetColorU32(Theme.WithAlpha(Theme.Border, 0.8f)));
-            }
-
-            ImGui.SetCursorScreenPos(after);
         }
 
         if (summary.MoreLine is { } more)
         {
-            ImGui.TextColored(Theme.Faint, more);
+            ImGuiHelpers.ScaledDummy(1f);
+            using var note = fonts.Note.Push();
+            Widgets.WrappedText(Theme.Muted, more);
         }
     }
 
@@ -682,24 +614,6 @@ internal sealed class AlertToasts
         SummaryRowKind.PriceDrop => FontAwesomeIcon.ArrowTrendDown,
         _ => FontAwesomeIcon.ShoppingCart,
     };
-
-    private static void Badge(FontAwesomeIcon icon, Vector4 colour)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var size = 22 * scale;
-        var pos = ImGui.GetCursorScreenPos();
-        var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(pos, pos + new Vector2(size, size), ImGui.GetColorU32(Theme.WithAlpha(colour, 0.14f)), 6 * scale);
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            var text = icon.ToIconString();
-            ImGui.SetCursorScreenPos(pos + ((new Vector2(size, size) - ImGui.CalcTextSize(text)) / 2));
-            ImGui.TextColored(colour, text);
-        }
-
-        ImGui.SetCursorScreenPos(pos);
-        ImGui.Dummy(new Vector2(size, size));
-    }
 
     private void Close(Live live) => shown.Remove(live);
 

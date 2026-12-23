@@ -449,8 +449,8 @@ public sealed record PlotOutlook
         }
     }
 
-    /// <summary>Gets the one-line summary as plain text, such as "2.2–3.3% winning chance · 14 entries · 29–44 expected · 8m ago".</summary>
-    public string CompactLine => string.Join(" · ", Summary.Select(p => p.Text));
+    /// <summary>Gets the one-line summary as plain text, such as "2.2–3.3% winning chance, 14 entries, 29–44 expected, 8m ago".</summary>
+    public string CompactLine => string.Join(", ", Summary.Select(p => p.Text));
 }
 
 /// <summary>How a piece of a plot's summary line reads.</summary>

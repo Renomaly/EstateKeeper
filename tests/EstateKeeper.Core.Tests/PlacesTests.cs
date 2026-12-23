@@ -1,0 +1,315 @@
+using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Entries;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Money;
+using Xunit;
+
+namespace EstateKeeper.Core.Tests;
+
+public class PlacesTests
+{
+    private const ulong Kai = 1;
+    private const ulong Rho = 2;
+
+    // Entries open 1 Dec 14:59 UTC and close 6 Dec 14:59; results close 10 Dec 14:59.
+    private static readonly DateTimeOffset Opens = new(2026, 12, 1, 14, 59, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Closes = Opens.AddDays(5);
+    private static readonly DateTimeOffset Ends = Opens.AddDays(9);
+
+    [Fact]
+    public void AllThreePlacesShowInOrder()
+    {
+        Assert.Equal([MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Shopping], Places.All);
+        Assert.Equal(["House hunt", "Homes", "Shopping"], Places.All.Select(Places.Name));
+    }
+
+    [Fact]
+    public void EveryPageBelongsToOnePlace()
+    {
+        foreach (var place in Places.All)
+        {
+            Assert.All(Places.Pages(place), page => Assert.Equal(place, Places.Of(page)));
+        }
+
+        // Every page is in a place's row except the Schedule, which the calendar button opens.
+        var shown = Places.All.SelectMany(Places.Pages).ToList();
+        Assert.Equal(shown.Count, shown.Distinct().Count());
+        Assert.Equal([MainTab.Schedule], Enum.GetValues<MainTab>().Except(shown));
+        Assert.Equal(MainPlace.HouseHunt, Places.Of(MainTab.Schedule));
+
+        Assert.Equal(["Overview", "Lottery", "Plots", "Planner"], Places.Pages(MainPlace.HouseHunt).Select(Places.Name));
+        Assert.Equal(["Your homes", "Decorate", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
+        Assert.Equal(["Shopping"], Places.Pages(MainPlace.Shopping).Select(Places.Name));
+    }
+
+    [Fact]
+    public void APlaceReopensOnItsLastPage()
+    {
+        var recent = new List<string>();
+        Assert.Equal(MainTab.Overview, Places.LastOpenIn(MainPlace.HouseHunt, recent));
+        Assert.Equal(MainTab.Estates, Places.LastOpenIn(MainPlace.Homes, recent));
+
+        Assert.True(Places.Remember(recent, MainTab.Decorate));
+        Assert.True(Places.Remember(recent, MainTab.Plots));
+        Assert.False(Places.Remember(recent, MainTab.Plots));
+        Assert.True(Places.Remember(recent, MainTab.Schedule));
+        Assert.Equal(["Schedule", "Plots", "Decorate"], recent);
+
+        // The Schedule has no place in the row, so House hunt goes back to the page under it.
+        Assert.Equal(MainTab.Plots, Places.LastOpenIn(MainPlace.HouseHunt, recent));
+        Assert.Equal(MainTab.Decorate, Places.LastOpenIn(MainPlace.Homes, recent));
+        Assert.Equal(MainTab.Shopping, Places.LastOpenIn(MainPlace.Shopping, recent));
+
+        Assert.True(Places.Remember(recent, MainTab.Decorate));
+        Assert.Equal(["Decorate", "Schedule", "Plots"], recent);
+    }
+
+    [Fact]
+    public void TheWindowOpensWhereThePlayerChose()
+    {
+        List<string> recent = ["Decorate", "Lottery"];
+        Assert.Equal(MainTab.Decorate, Places.OpensOn(OpensAt.WhereILeftOff, recent));
+        Assert.Equal(MainTab.Overview, Places.OpensOn(OpensAt.HouseHunt, recent));
+        Assert.Equal(MainTab.Estates, Places.OpensOn(OpensAt.Homes, recent));
+        Assert.Equal(MainTab.Shopping, Places.OpensOn(OpensAt.Shopping, recent));
+
+        // Nothing remembered yet, or only pages this version doesn't have.
+        Assert.Equal(MainTab.Overview, Places.OpensOn(OpensAt.WhereILeftOff, []));
+        Assert.Equal(MainTab.Lottery, Places.OpensOn(OpensAt.WhereILeftOff, ["ThisCycle", "3", "lottery", "Lottery"]));
+
+        // Resuming is the default, and the saved numbers stay what they are.
+        Assert.Equal(OpensAt.WhereILeftOff, default);
+        Assert.Equal([0, 1, 2, 3], Enum.GetValues<OpensAt>().Select(o => (int)o));
+    }
+
+    [Theory]
+    [InlineData(100, "4d 4h", NoteTone.Plain)]
+    [InlineData(72.5, "3d 0h", NoteTone.Plain)]
+    [InlineData(72, "3d 0h", NoteTone.Soon)]
+    [InlineData(52, "2d 4h", NoteTone.Soon)]
+    [InlineData(24.5, "1d 0h", NoteTone.Soon)]
+    [InlineData(24, "1d 0h", NoteTone.LastDay)]
+    [InlineData(5.9, "5h", NoteTone.LastDay)]
+    [InlineData(0.4, "24m", NoteTone.LastDay)]
+    [InlineData(300, "12d", NoteTone.Plain)]
+    public void ADeadlineGetsLouder(double hours, string text, NoteTone tone)
+    {
+        var left = TimeSpan.FromHours(hours);
+        Assert.Equal(text, PlaceNotes.Left(left));
+        Assert.Equal(tone, PlaceNotes.ToneOf(left));
+    }
+
+    [Fact]
+    public void SomethingLeftToEnterCountsDownToTheDraw()
+    {
+        var goal = House("Medium FC house", BuyerType.FreeCompany);
+        var note = Hunt(Closes.AddHours(-52), [], goals: [(goal, NextStepKind.EnterNow)]);
+        Assert.Equal(("2d 4h to enter", "2d 4h", NoteTone.Soon), (note.Text, note.Short, note.Tone));
+        Assert.Equal("Entries close Sun 6 Dec, 2:59 PM. Nothing is entered for Medium FC house yet.", note.Tip);
+
+        Assert.Equal(("5h to enter", NoteTone.LastDay), Brief(Hunt(Closes.AddHours(-5), [], goals: [(goal, NextStepKind.EnterNow)])));
+        Assert.Equal(("4d 4h to enter", NoteTone.Plain), Brief(Hunt(Closes.AddHours(-100), [], goals: [(goal, NextStepKind.EnterNow)])));
+    }
+
+    [Fact]
+    public void WithNothingToEnterTheDrawIsOnlyInformation()
+    {
+        // The gil isn't there, the goal is paused, or it's an apartment: the date shows, but it isn't theirs to meet.
+        var goal = House("Small house", BuyerType.Personal);
+        Assert.Equal(("5h to enter", NoteTone.Plain), Brief(Hunt(Closes.AddHours(-5), [], goals: [(goal, NextStepKind.SaveGil)])));
+        Assert.Equal(("5h to enter", NoteTone.Plain), Brief(Hunt(Closes.AddHours(-5), [])));
+
+        var paused = House("Later", BuyerType.Personal);
+        paused.Status = GoalStatus.Paused;
+        Assert.Equal(("5h to enter", NoteTone.Plain), Brief(Hunt(Closes.AddHours(-5), [], goals: [(paused, NextStepKind.None)])));
+
+        // Out of the entry period there's nothing to enter, whatever the gil.
+        var results = Hunt(Closes.AddHours(2), [], goals: [(goal, NextStepKind.WaitForEntries)]);
+        Assert.Equal(("entries in 3d 22h", NoteTone.Plain), Brief(results));
+        Assert.Equal("The results period ends Thu 10 Dec, 2:59 PM, and entries open again.", results.Tip);
+    }
+
+    [Fact]
+    public void WatchedPlotsCountWithoutAGoal()
+    {
+        var note = Hunt(Closes.AddHours(-30), [], watched: 3);
+        Assert.Equal(("1d 6h to enter", NoteTone.Soon), Brief(note));
+        Assert.Equal("Entries close Sun 6 Dec, 2:59 PM. You watch 3 plots and haven't entered yet.", note.Tip);
+
+        // With a goal, its gil decides; once something is entered, watching is only watching.
+        Assert.Equal(NoteTone.Plain, Hunt(Closes.AddHours(-30), [], goals: [(House("Small house", BuyerType.Personal), NextStepKind.SaveGil)], watched: 3).Tone);
+        Assert.Equal(("results in 1d 6h", NoteTone.Plain), Brief(Hunt(Closes.AddHours(-30), [Entry(Kai)], watched: 3)));
+    }
+
+    [Fact]
+    public void AnEntryCoversTheGoalItWasFor()
+    {
+        var at = Closes.AddHours(-30);
+        var company = House("FC house", BuyerType.FreeCompany);
+        var forRho = House("A house for Rho", BuyerType.Personal);
+        forRho.Scope = BudgetScope.Character;
+        forRho.CharacterId = Rho;
+        (Budget, NextStepKind)[] goals = [(company, NextStepKind.EnterNow), (forRho, NextStepKind.EnterNow)];
+
+        Assert.Contains("Nothing is entered for 2 of your goals yet.", Hunt(at, [], goals: goals).Tip, StringComparison.Ordinal);
+
+        // Anyone's entry counts for the company, but the personal house needs Rho's own.
+        var companyEntry = Entry(Kai, buyer: BuyerType.FreeCompany);
+        Assert.Contains("Nothing is entered for A house for Rho yet.", Hunt(at, [companyEntry], goals: goals).Tip, StringComparison.Ordinal);
+        Assert.Contains("Nothing is entered for A house for Rho yet.", Hunt(at, [companyEntry, Entry(Kai)], goals: goals).Tip, StringComparison.Ordinal);
+
+        var done = Hunt(at, [companyEntry, Entry(Rho)], goals: goals);
+        Assert.Equal(("results in 1d 6h", NoteTone.Plain), Brief(done));
+        Assert.Equal("2 entries waiting for the draw. Results come out Sun 6 Dec, 2:59 PM.", done.Tip);
+    }
+
+    [Fact]
+    public void AWinComesBeforeAResultToCheck()
+    {
+        var at = Ends.AddHours(-54);
+        var note = Hunt(at, [Entry(Kai, EntryOutcome.Entered), Entry(Rho, EntryOutcome.Won, plot: 7)]);
+        Assert.Equal(("2d 6h to claim", NoteTone.Soon), Brief(note));
+        Assert.Equal(
+            "Claim Mist, Ward 12, Plot 7 by Thu 10 Dec, 2:59 PM, or half the deposit is lost.\n"
+            + "Check your result for Mist, Ward 12, Plot 19 by Thu 10 Dec, 2:59 PM.\n"
+            + "The results period ends Thu 10 Dec, 2:59 PM, and entries open again.",
+            note.Tip);
+
+        Assert.Equal(("2d 6h to check", NoteTone.Soon), Brief(Hunt(at, [Entry(Kai), Entry(Rho)])));
+        Assert.StartsWith("2 results to check by Thu 10 Dec, 2:59 PM.", Hunt(at, [Entry(Kai), Entry(Rho)]).Tip, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARefundWaitsQuietlyUntilItsLastWeek()
+    {
+        var lost = Entry(Kai, EntryOutcome.Lost);
+        var expires = Ends + EntryLedger.RefundWindow;
+        var fresh = Hunt(Ends.AddHours(-20), [lost]);
+        Assert.Equal(("1 refund to collect", "1 refund", NoteTone.Plain), (fresh.Text, fresh.Short, fresh.Tone));
+
+        Assert.Equal(("6d 23h for a refund", NoteTone.Plain), Brief(Hunt(expires.AddHours(-167), [lost])));
+        Assert.Equal(("3h for a refund", NoteTone.LastDay), Brief(Hunt(expires.AddHours(-3), [lost])));
+
+        // Something nearer goes first.
+        var goal = House("Small house", BuyerType.Personal);
+        var next = Hunt(Ends.AddHours(80), [lost], goals: [(goal, NextStepKind.EnterNow)]);
+        Assert.Equal(("1d 16h to enter", NoteTone.Soon), Brief(next));
+        Assert.Contains("Collect your refund for Mist, Ward 12, Plot 19 by Wed 10 Mar, 2:59 PM.", next.Tip, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ResultsNeverRecordedAreStillToDo()
+    {
+        var at = Ends.AddHours(10);
+        Assert.Equal(("1 result to record", "1 result"), Texts(Hunt(at, [Entry(Kai)])));
+        Assert.Equal(("2 results to record", "2 results"), Texts(Hunt(at, [Entry(Kai), Entry(Rho)])));
+        Assert.Equal(("2 to do", "2"), Texts(Hunt(at, [Entry(Kai), Entry(Rho, EntryOutcome.Lost)])));
+
+        // Settled entries leave nothing behind.
+        Assert.Equal(("4d 14h to enter", "4d 14h"), Texts(Hunt(at, [Entry(Kai, EntryOutcome.Refunded), Entry(Rho, EntryOutcome.Claimed)])));
+    }
+
+    [Fact]
+    public void HomesCountDownToTheNearestVisit()
+    {
+        var now = Opens;
+        var fine = Home(9, now.AddDays(-3));
+        Assert.Null(Note([fine], now));
+
+        var soon = Note([fine, Home(34, now.AddDays(-32)), Home(12, now.AddDays(-35.5))], now)!;
+        Assert.Equal(("9d to visit", "9d", NoteTone.Plain), (soon.Text, soon.Short, soon.Tone));
+        var lines = soon.Tip.Split('\n');
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("Mist, Ward 3, Plot 12: Last visit seen", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("Mist, Ward 3, Plot 34: Last visit seen", lines[1], StringComparison.Ordinal);
+
+        Assert.Equal(("2d to visit", NoteTone.Soon), Brief(Note([Home(12, now.AddDays(-42.5))], now)!));
+        Assert.Equal(("12h to visit", NoteTone.LastDay), Brief(Note([Home(12, now.AddDays(-44.5))], now)!));
+        Assert.Equal(("visit now", NoteTone.LastDay), Brief(Note([Home(12, now.AddDays(-46))], now)!));
+    }
+
+    [Fact]
+    public void HomesWithoutADayToVisitAreCounted()
+    {
+        var now = Opens;
+        var unseen = Home(34, now.AddDays(-2), VisitSource.Assumed);
+        var note = Note([unseen], now, chores: 2)!;
+        Assert.Equal(("3 to do", "3", NoteTone.Plain), (note.Text, note.Short, note.Tone));
+        Assert.StartsWith("Mist, Ward 3, Plot 34: Timer not confirmed", note.Tip, StringComparison.Ordinal);
+        Assert.EndsWith("\n2 chores are due.", note.Tip, StringComparison.Ordinal);
+        Assert.Equal("1 chore is due.", Note([], now, chores: 1)!.Tip);
+
+        // A chore never hides a day to visit by.
+        Assert.Equal("9d to visit", Note([Home(12, now.AddDays(-35.5))], now, chores: 5)!.Text);
+
+        // While Square Enix holds the timers, no day is counting down.
+        var pause = new DemolitionPause { From = now.AddDays(-1) };
+        Assert.Null(PlaceNotes.Homes([DemolitionClock.StatusOf(Home(12, now.AddDays(-40)), [pause], now)], 0, now, TimeZoneInfo.Utc, _ => null));
+    }
+
+    [Theory]
+    [InlineData(4, 4, false)]
+    [InlineData(5, 5, false)]
+    [InlineData(6, 4, true)]
+    public void ALongListOfHomesIsCutShort(int homes, int listed, bool cut)
+    {
+        var now = Opens;
+        var note = Note([.. Enumerable.Range(1, homes).Select(i => Home(i, now.AddDays(-35)))], now)!;
+        var lines = note.Tip.Split('\n');
+        Assert.Equal(listed, lines.Count(l => l.StartsWith("Mist, Ward 3, Plot ", StringComparison.Ordinal)));
+        Assert.Equal(cut, lines[^1] == "2 more homes want a look.");
+    }
+
+    [Fact]
+    public void ShoppingSaysWhatIsLeft()
+    {
+        Assert.Null(PlaceNotes.Shopping(0, 3));
+        var note = PlaceNotes.Shopping(1184, 3)!;
+        Assert.Equal(("1,184 to buy", "1,184", NoteTone.Plain), (note.Text, note.Short, note.Tone));
+        Assert.Equal("1,184 pieces still to buy, for 3 projects and lists.", note.Tip);
+        Assert.Equal("1 piece still to buy, for 1 project or list.", PlaceNotes.Shopping(1, 1)!.Tip);
+    }
+
+    private static PlaceNote Hunt(DateTimeOffset now, List<LotteryEntry> entries, (Budget Goal, NextStepKind Next)[]? goals = null, int watched = 0)
+    {
+        var clock = new LotteryClock(Opens);
+        var ledger = new EntryLedger(entries, clock);
+        return PlaceNotes.HouseHunt(clock.StateAt(now), ledger.ActionItems(now), LeftToEnter.For(goals ?? [], watched, ledger.InCycle(now)), TimeZoneInfo.Utc);
+    }
+
+    private static LotteryEntry Entry(ulong character, EntryOutcome outcome = EntryOutcome.Entered, int plot = 19, BuyerType buyer = BuyerType.Personal) => new()
+    {
+        CharacterId = character,
+        World = "Gilgamesh",
+        District = ResidentialDistrict.Mist,
+        Ward = 12,
+        Plot = plot,
+        Buyer = buyer,
+        Deposit = 3_000_000,
+        CycleStart = Opens,
+        Outcome = outcome,
+    };
+
+    private static Budget House(string name, BuyerType buyer) => new() { Name = name, Size = PlotSize.Small, Buyer = buyer };
+
+    private static Estate Home(int plot, DateTimeOffset lastVisit, VisitSource source = VisitSource.Seen) => new()
+    {
+        Kind = EstateKind.PersonalHouse,
+        World = "Gilgamesh",
+        District = ResidentialDistrict.Mist,
+        Ward = 3,
+        Plot = plot,
+        AddedAt = lastVisit,
+        LastVisitAt = lastVisit,
+        LastVisitSource = source,
+    };
+
+    private static PlaceNote? Note(IReadOnlyList<Estate> homes, DateTimeOffset now, int chores = 0) =>
+        PlaceNotes.Homes([.. homes.Select(h => DemolitionClock.StatusOf(h, [], now))], chores, now, TimeZoneInfo.Utc, _ => "Kai Vento");
+
+    private static (string Text, NoteTone Tone) Brief(PlaceNote note) => (note.Text, note.Tone);
+
+    private static (string Text, string Short) Texts(PlaceNote note) => (note.Text, note.Short);
+}

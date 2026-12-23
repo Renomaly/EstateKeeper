@@ -6,13 +6,12 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
-using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
-using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
+using EstateKeeper.Core.Travel;
 using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
@@ -134,13 +133,13 @@ internal sealed partial class MainWindow
         var customize = "Customize";
         if (rightAligned)
         {
-            var width = ImGui.CalcTextSize(customize).X + (ImGui.GetStyle().FramePadding.X * 2);
+            var width = Widgets.SmallButtonWidth(customize);
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - width));
         }
 
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
-        if (ImGui.SmallButton($"{customize}##dash-customize"))
+        if (Widgets.SmallButton($"{customize}##dash-customize"))
         {
             ImGui.OpenPopup("##dashboard-customize");
         }
@@ -176,7 +175,7 @@ internal sealed partial class MainWindow
 
     private void DrawDashboardCustomize(DashboardSituation situation)
     {
-        using var popup = ImRaii.Popup("##dashboard-customize");
+        using var popup = Widgets.Popup("##dashboard-customize");
         if (!popup)
         {
             return;
@@ -185,8 +184,8 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         var choices = DashboardChoices();
         var auto = config.DashboardOrder is null;
-        ImGui.TextColored(Theme.Text, "Overview sections");
-        if (ImGui.Checkbox("Arrange for my situation", ref auto))
+        Widgets.Heading("Overview sections");
+        if (Widgets.Checkbox("Arrange for my situation", ref auto))
         {
             config.DashboardOrder = auto ? null : DashboardLayout.Full(situation, null);
             plugin.SaveConfiguration();
@@ -197,12 +196,12 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("Puts your houses first if you own one and aren't house hunting, and entries, plots and odds first if you are.");
         }
 
-        ImGui.Separator();
+        Widgets.Divider();
         var order = DashboardLayout.Full(situation, config.DashboardOrder);
         foreach (var section in order)
         {
             var shown = DashboardLayout.IsShown(situation, section, choices);
-            if (ImGui.Checkbox($"{SectionName(section)}##show-{section}", ref shown))
+            if (Widgets.Checkbox($"{SectionName(section)}##show-{section}", ref shown))
             {
                 choices = config.DashboardChoices ??= [];
                 choices[section] = shown;
@@ -215,22 +214,22 @@ internal sealed partial class MainWindow
             }
 
             ImGui.SameLine(170 * ImGuiHelpers.GlobalScale);
-            if (ImGui.ArrowButton($"##up-{section}", ImGuiDir.Up))
+            if (Widgets.IconButton($"##up-{section}", FontAwesomeIcon.ChevronUp))
             {
                 config.DashboardOrder = DashboardLayout.Move(order, section, -1);
                 plugin.SaveConfiguration();
             }
 
             ImGui.SameLine();
-            if (ImGui.ArrowButton($"##down-{section}", ImGuiDir.Down))
+            if (Widgets.IconButton($"##down-{section}", FontAwesomeIcon.ChevronDown))
             {
                 config.DashboardOrder = DashboardLayout.Move(order, section, 1);
                 plugin.SaveConfiguration();
             }
         }
 
-        ImGui.Separator();
-        if (ImGui.SmallButton("Reset"))
+        Widgets.Divider();
+        if (Widgets.SmallButton("Reset"))
         {
             config.DashboardOrder = null;
             config.DashboardChoices = null;
@@ -243,7 +242,7 @@ internal sealed partial class MainWindow
         DashboardSection.Attention => "Needs your attention",
         DashboardSection.Opportunity => "Best opportunity for you",
         DashboardSection.Entries => "Lottery entries",
-        DashboardSection.Estates => "Your estates",
+        DashboardSection.Estates => "Your homes",
         DashboardSection.Plots => "Best plots for you",
         DashboardSection.Watchlist => "Watchlist",
         DashboardSection.Goals => "Housing goals",
@@ -289,35 +288,6 @@ internal sealed partial class MainWindow
         _ => PlotsCard(now, state),
     };
 
-    /// <summary>A section title with an optional link to the tab that has everything.</summary>
-    private void SectionTitle(FontAwesomeIcon icon, string title, string? count = null, int? tabIndex = null)
-    {
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            ImGui.TextColored(Theme.Accent, icon.ToIconString());
-        }
-
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Text, title);
-        if (tabIndex is { } index)
-        {
-            Widgets.SameLineRight(ImGui.CalcTextSize("View all").X + (ImGui.GetStyle().FramePadding.X * 2));
-            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Accent);
-            if (ImGui.SmallButton($"View all##view-{title}"))
-            {
-                tab = index;
-            }
-
-            ImGui.PopStyleColor(2);
-        }
-        else if (count is not null)
-        {
-            Widgets.SameLineRight(ImGui.CalcTextSize(count).X);
-            ImGui.TextColored(Theme.Muted, count);
-        }
-    }
-
     /// <summary>
     /// The Overview's lottery entries (mock-up A, audit 2026-12-20): a summary only. One row per entry still waiting on
     /// the draw or a result, with its count, the count's age, the chance and how much to trust it. Deposits, past entries
@@ -338,7 +308,7 @@ internal sealed partial class MainWindow
             var results = TimeZoneInfo.ConvertTime(state.Phase == LotteryPhase.Entry ? state.Cycle.ResultsStartAt : state.PhaseEndsAt, TimeZoneInfo.Local);
             string? note = rows.Count == 0 ? null
                 : state.Phase == LotteryPhase.Entry ? $"results from {results:ddd d MMM}" : $"results close {results:ddd d MMM}";
-            if (DashCardTitle("Lottery entries", note, info, "Manage in Lottery ›"))
+            if (DashCardTitle("Lottery entries", note, info, "Manage in Lottery"))
             {
                 Navigate(NavTarget.Open(MainTab.Lottery));
             }
@@ -363,27 +333,15 @@ internal sealed partial class MainWindow
         }, estimate: Widgets.CardHeightFor(line * (2 + (Math.Max(1, rows.Count) * 2.4f))));
     }
 
-
-    /// <summary>A district's name without a leading "The".</summary>
-    private static string ShortDistrict(ResidentialDistrict district)
-    {
-        var name = HousingInfo.Name(district);
-        return name.StartsWith("The ", StringComparison.Ordinal) ? name[4..] : name;
-    }
-
     /// <summary>
-    /// An Overview card's title (round 2): the title, an optional faint note ("· 4 plots"), an optional ⓘ hover, and an
+    /// An Overview card's title (round 2): the title, an optional quiet note ("4 plots"), an optional ⓘ hover, and an
     /// optional accent link on the right. Returns true when the link is clicked.
     /// </summary>
     private bool DashCardTitle(string title, string? note, string? info, string? link)
     {
         var customize = customizePending;
         customizePending = false;
-        using (plugin.Fonts.Stat.Push())
-        {
-            ImGui.TextColored(Theme.Text, title);
-        }
-
+        Widgets.Heading(title);
         var middle = ImGui.GetItemRectMin().Y + (ImGui.GetItemRectSize().Y / 2);
         var textY = middle - (ImGui.GetTextLineHeight() / 2);
 
@@ -391,8 +349,8 @@ internal sealed partial class MainWindow
         var gap = 8 * ImGuiHelpers.GlobalScale;
         var free = Widgets.FreeAfterLastItem();
         var infoWidth = info is null ? 0 : gap + 16 * ImGuiHelpers.GlobalScale;
-        var linkWidth = link is null ? 0 : gap + ImGui.CalcTextSize(link).X;
-        if (note is not null && gap + ImGui.CalcTextSize("· " + note).X + infoWidth + linkWidth > free)
+        var linkWidth = link is null ? 0 : gap + Widgets.LinkWidth(link);
+        if (note is not null && gap + ImGui.CalcTextSize(note).X + infoWidth + linkWidth > free)
         {
             info = info is null ? char.ToUpperInvariant(note[0]) + note[1..] : $"{char.ToUpperInvariant(note[0])}{note[1..]}.\n{info}";
             note = null;
@@ -402,17 +360,14 @@ internal sealed partial class MainWindow
         {
             ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
             ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, textY));
-            ImGui.TextColored(Theme.Faint, "· " + note);
+            ImGui.TextColored(Theme.Muted, note);
         }
 
         if (info is not null)
         {
             ImGui.SameLine(0, 8 * ImGuiHelpers.GlobalScale);
             ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, textY));
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(Theme.Faint, FontAwesomeIcon.InfoCircle.ToIconString());
-            }
+            Widgets.Icon(FontAwesomeIcon.InfoCircle, Theme.Faint);
 
             if (ImGui.IsItemHovered())
             {
@@ -423,14 +378,13 @@ internal sealed partial class MainWindow
         var clicked = false;
         if (link is not null)
         {
-            Widgets.SameLineRight(ImGui.CalcTextSize(link).X);
+            Widgets.SameLineRight(Widgets.LinkWidth(link));
             ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, textY));
-            ImGui.TextColored(Theme.Accent, link);
-            clicked = ClickLastItem(link);
+            clicked = Widgets.LinkText($"{link}##{title}");
         }
         else if (customize)
         {
-            Widgets.SameLineRight(ImGui.CalcTextSize("Customize").X + (ImGui.GetStyle().FramePadding.X * 2));
+            Widgets.SameLineRight(Widgets.SmallButtonWidth("Customize"));
             DrawCustomizeLink(rightAligned: false);
         }
 
@@ -441,8 +395,7 @@ internal sealed partial class MainWindow
     /// <summary>A thin full-width rule.</summary>
     private static void Rule()
     {
-        var at = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddLine(at, at + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
+        Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
         ImGuiHelpers.ScaledDummy(4f);
     }
 
@@ -474,7 +427,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// One entry row (mock-up A): icon, "District · Ward · Plot" with size and ownership, over the entry count and its
+    /// One entry row (mock-up A): icon, the address with size and ownership, over the entry count and its
     /// age; on the right, the chance over how much to trust it. Who entered and the deposit are in the hover. Clicking
     /// the row opens the entry on the Lottery tab.
     /// </summary>
@@ -511,7 +464,7 @@ internal sealed partial class MainWindow
         else if (row.Chance is { } c)
         {
             top = OddsFormat.Percent(c);
-            topColour = Theme.Prediction;
+            topColour = Theme.Text;
             (bottom, dot) = ConfidenceWords(row.Level, state.Phase);
         }
         else
@@ -546,13 +499,13 @@ internal sealed partial class MainWindow
         Widgets.DistrictIcon(entry.District);
         var textX = ImGui.GetItemRectMax().X + (8 * scale);
         ImGui.SetCursorScreenPos(new Vector2(textX, y1));
-        ImGui.TextColored(Theme.Text, $"{ShortDistrict(entry.District)} · Ward {entry.Ward} · Plot {entry.Plot}");
+        Widgets.Name(HousingInfo.Address(entry.District, entry.Ward, entry.Plot));
         var addressHovered = ImGui.IsItemHovered();
         CopyAddressOnClick(entry.District, entry.Ward, entry.Plot);
-        var kind = $" · {entry.Size} · {(entry.Buyer == BuyerType.FreeCompany ? "FC" : "Personal")}";
-        if (ImGui.GetItemRectMax().X + ImGui.CalcTextSize(kind).X < right - rightWidth - (12 * scale))
+        var kind = $"{entry.Size}, {(entry.Buyer == BuyerType.FreeCompany ? "FC" : "Personal")}";
+        if (ImGui.GetItemRectMax().X + (8 * scale) + ImGui.CalcTextSize(kind).X < right - rightWidth - (12 * scale))
         {
-            ImGui.SameLine(0, 0);
+            ImGui.SameLine(0, 8 * scale);
             ImGui.TextColored(Theme.Faint, kind);
         }
 
@@ -564,9 +517,9 @@ internal sealed partial class MainWindow
             if (row.Age is { } age)
             {
                 ImGui.SameLine(0, 0);
-                ImGui.TextColored(Theme.Faint, " · ");
+                ImGui.TextColored(Theme.Muted, ", ");
                 ImGui.SameLine(0, 0);
-                ClockAge("counted " + ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : row.Stale ? Theme.Caution : Theme.Faint);
+                Widgets.Note("counted " + ShortAge(age), age > TimeSpan.FromDays(1) ? Theme.Bad : row.Stale ? Theme.Caution : Theme.Faint);
             }
         }
         else if (entry.Outcome == EntryOutcome.Entered)
@@ -579,7 +532,7 @@ internal sealed partial class MainWindow
         if (hovered && !addressHovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip($"Entered by {row.Character ?? "an unknown character"} · {Gil.Short(entry.Deposit)} deposit"
+            Widgets.Tooltip($"Entered by {row.Character ?? "an unknown character"}, {Gil.Short(entry.Deposit)} deposit"
                 + (row.Low is { } l && row.High is { } h ? $"\nLikely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}" : string.Empty)
                 + (row.Count is null && entry.Outcome == EntryOutcome.Entered ? "\nNo entry count has been seen for this plot yet. Counts come from players running PaissaHouse who pass the plot." : string.Empty)
                 + "\n\nClick to open it on the Lottery tab.");
@@ -592,7 +545,7 @@ internal sealed partial class MainWindow
 
     /// <summary>
     /// The Overview's watchlist (round 2, Renomaly approved overview-round2-concept.png, 2026-12-14): one line per plot
-    /// (district icon, "District · Ward · Plot", size). A status every plot shares, such as not for sale, is said once in
+    /// (district icon, address, size). A status every plot shares, such as not for sale, is said once in
     /// the title; only plots for sale get a note on their line.
     /// </summary>
     private (float Rows, Action Body) WatchlistCard(DateTimeOffset now)
@@ -610,8 +563,8 @@ internal sealed partial class MainWindow
             var changed = statuses.Count(s => s.Changed);
             string? note = watched.Count == 0 ? null
                 : $"{watched.Count} {(watched.Count == 1 ? "plot" : "plots")}"
-                    + (changed > 0 ? $" · {changed} changed today" : forSale == 0 ? " · none for sale right now" : $" · {forSale} for sale");
-            if (DashCardTitle("Watchlist", note, "Plots you're watching, most worth a look first: for sale and fitting a goal, then what changed today (newly for sale, or 3 or more new entries), then the rest. Click one to open it in the Plots tab.", "Open watchlist ›"))
+                    + (changed > 0 ? $", {changed} changed today" : forSale == 0 ? ", none for sale right now" : $", {forSale} for sale");
+            if (DashCardTitle("Watchlist", note, "Plots you're watching, most worth a look first: for sale and fitting a goal, then what changed today (newly for sale, or 3 or more new entries), then the rest. Click one to open it in the Plots tab.", "Open watchlist"))
             {
                 Navigate(NavTarget.Open(MainTab.Plots));
                 pendingPlotsSection = 1;
@@ -632,23 +585,23 @@ internal sealed partial class MainWindow
                 var row = RowStart();
                 Widgets.DistrictIcon(plot.District);
                 ImGui.SameLine(0, 8 * scale);
-                ImGui.TextColored(Theme.Text, $"{ShortDistrict(plot.District)} · Ward {plot.Ward} · Plot {plot.Plot}");
+                Widgets.Name(HousingInfo.Address(plot.District, plot.Ward, plot.Plot));
                 CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
-                ImGui.SameLine(0, 6 * scale);
-                ImGui.TextColored(Theme.Faint, $"· {plot.Size}");
+                ImGui.SameLine(0, 8 * scale);
+                ImGui.TextColored(Theme.Faint, $"{plot.Size}");
 
                 var (sale, colour) = status switch
                 {
-                    { NewlyForSale: true } => ($"Now for sale · {EntriesText(status.Entries)}", Theme.Good),
-                    { Changed: true, EntriesAdded: { } added } => ($"+{added} entries today · {status.Entries} now", Theme.Caution),
-                    { ForSale: true } => ($"For sale · {EntriesText(status.Entries)}", Theme.Good),
+                    { NewlyForSale: true } => ($"Now for sale, {EntriesText(status.Entries)}", Theme.Good),
+                    { Changed: true, EntriesAdded: { } added } => ($"{added} more entries today, {status.Entries} now", Theme.Caution),
+                    { ForSale: true } => ($"For sale, {EntriesText(status.Entries)}", Theme.Good),
                     _ => ("Not for sale", Theme.Faint),
                 };
                 // Shorten rather than clip in narrow cards: the short text, then without the pill.
                 var shortSale = status switch
                 {
                     { NewlyForSale: true } => "Now for sale",
-                    { Changed: true, EntriesAdded: { } gained } => $"+{gained} today",
+                    { Changed: true, EntriesAdded: { } gained } => $"{gained} more today",
                     _ => sale,
                 };
                 // Shorten rather than clip in narrow cards, the same way for every row: the short text first, then
@@ -750,8 +703,8 @@ internal sealed partial class MainWindow
         var rows = 1.6f + Math.Max(1, estates.Count) * 2.1f;
         return (rows, () =>
         {
-            SectionTitle(FontAwesomeIcon.Home, "Your estates", plugin.Store.Estates.All.Count.ToString());
-            ImGui.Separator();
+            var homes = plugin.Store.Estates.All.Count;
+            DashCardTitle("Your homes", homes == 0 ? null : $"{homes} {(homes == 1 ? "home" : "homes")}", null, null);
             if (estates.Count == 0)
             {
                 Widgets.WrappedText(Theme.Faint, "Houses and apartments you own appear here once you visit them with EstateKeeper running.");
@@ -762,12 +715,26 @@ internal sealed partial class MainWindow
             {
                 var estate = status.Estate;
                 var row = RowStart();
-                ImGui.TextColored(Theme.Text, estate.Label);
-                ImGui.TextColored(
-                    estate.CanBeDemolished ? DemolitionColor(status) : Theme.Faint,
-                    estate.CanBeDemolished ? DemolitionText.Summary(status, now, TimeZoneInfo.Local, plugin.Store.Characters.Find(estate.OwnerCharacterId)?.Name) : $"{Estate.KindName(estate.Kind)} · no demolition timer");
+                var at = ImGui.GetCursorPos();
+                var trip = Trip.For(estate);
+                var frame = ImGui.GetFrameHeight();
+                var room = row.Width - (trip is null ? 0 : frame + ImGui.GetStyle().ItemSpacing.X);
+                var state = estate.CanBeDemolished
+                    ? DemolitionText.Summary(status, now, TimeZoneInfo.Local, plugin.Store.Characters.Find(estate.OwnerCharacterId)?.Name)
+                    : $"{Estate.KindName(estate.Kind)}, no demolition timer";
+                ImGui.PushTextWrapPos(at.X + room);
+                Widgets.Name(estate.Label);
+                ImGui.TextColored(estate.CanBeDemolished ? DemolitionColor(status) : Theme.Faint, state);
+                ImGui.PopTextWrapPos();
+                if (trip is not null)
+                {
+                    var next = ImGui.GetCursorPosY();
+                    ImGui.SetCursorPos(new Vector2(at.X + row.Width - frame, at.Y + ((next - ImGui.GetStyle().ItemSpacing.Y - at.Y - frame) / 2)));
+                    DrawTravel(trip.Place, $"##dash-travel-{estate.Id}", TravelLook.QuietIcon);
+                    ImGui.SetCursorPosY(next);
+                }
 
-                if (RowClicked(row, "Open this estate in the Estates tab"))
+                if (RowClicked(row, "Open this home in Your homes"))
                 {
                     Navigate(NavTarget.Estate(estate.Id));
                 }
@@ -788,8 +755,11 @@ internal sealed partial class MainWindow
         var rows = 1.6f + Math.Max(1, best.Count) * 2.1f;
         return (rows, () =>
         {
-            SectionTitle(FontAwesomeIcon.MapMarkedAlt, hasGoal ? "Best plots for your goals" : "Best plots right now", tabIndex: 2);
-            ImGui.Separator();
+            if (DashCardTitle(hasGoal ? "Best plots for your goals" : "Best plots right now", null, null, "View all"))
+            {
+                OpenPage(MainTab.Plots);
+            }
+
             if (best.Count == 0)
             {
                 ImGui.TextColored(Theme.Faint, state.Phase == LotteryPhase.Entry ? "No open lottery plots stand out right now." : "Plots open for entries in the next entry period.");
@@ -801,11 +771,11 @@ internal sealed partial class MainWindow
                 var plot = o.Plot;
                 var outlook = o.Outlook;
                 var row = RowStart();
-                ImGui.TextColored(Theme.Text, $"{ShortDistrict(plot.District)} · W{plot.Ward} P{plot.Plot}");
+                Widgets.Name(HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot));
                 var odds = outlook is null ? o.Odds
                     : outlook.ProjectedChanceLow is not null ? $"{outlook.ProjectedOddsText} winning chance" : $"{outlook.CurrentOddsText} at last count";
-                var entries = outlook?.Count.Reported is { } n ? $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")} · " : string.Empty;
-                ImGui.TextColored(Theme.Prediction, $"{plot.Size} · {Gil.Short(plot.Price)} · {entries}{odds}");
+                var entries = outlook?.Count.Reported is { } n ? $"{n.ToString(System.Globalization.CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")}, " : string.Empty;
+                ImGui.TextColored(Theme.Muted, $"{plot.Size}, {Gil.Short(plot.Price)}, {entries}{odds}");
                 if (RowClicked(row, "Open this plot's details in the Plots tab"))
                 {
                     Navigate(NavTarget.Plot(plot.World, plot.District, plot.Ward, plot.Plot));
@@ -817,24 +787,21 @@ internal sealed partial class MainWindow
     private void DrawCharacterFooter(DateTimeOffset now)
     {
         var characters = plugin.Store.Characters.All;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            ImGui.TextColored(Theme.Muted, FontAwesomeIcon.Users.ToIconString());
-        }
+        Widgets.Icon(FontAwesomeIcon.Users, Theme.Muted);
 
         ImGui.SameLine();
         ImGui.TextColored(Theme.Muted, characters.Count == 1 ? "1 tracked character" : $"{characters.Count} tracked characters");
         if (ImGui.IsItemHovered() && characters.Count > 0)
         {
             var current = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0UL;
-            Widgets.Tooltip(string.Join("\n", characters.Select(c => $"{c.Name} · {c.HomeWorldName} · {(c.ContentId == current ? "online" : $"seen {AlertMessages.Ago(now - c.LastSeen)}")}")));
+            Widgets.Tooltip(string.Join("\n", characters.Select(c => $"{c.Name}, {c.HomeWorldName}, {(c.ContentId == current ? "online" : $"seen {AlertMessages.Ago(now - c.LastSeen)}")}")));
         }
 
         var manage = "Manage characters";
-        Widgets.SameLineRight(ImGui.CalcTextSize(manage).X + (ImGui.GetStyle().FramePadding.X * 2));
+        Widgets.SameLineRight(Widgets.SmallButtonWidth(manage));
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Accent);
-        if (ImGui.SmallButton($"{manage}##dash-characters"))
+        if (Widgets.SmallButton($"{manage}##dash-characters"))
         {
             plugin.ToggleConfigUi();
         }

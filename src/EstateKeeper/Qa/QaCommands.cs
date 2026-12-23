@@ -26,12 +26,31 @@ internal enum CommandAnswer
 
 /// <summary>One accepted command.</summary>
 /// <param name="Seq">Its number, for telling its outcome from an earlier one's.</param>
-/// <param name="Op">"press", "text" or "show".</param>
+/// <param name="Op">"press", "text" or "show", or for the test pointer "click", "hover", "drag", "scroll" or "leave".</param>
 /// <param name="Id">The widget's stable ID.</param>
-/// <param name="Text">The text to put in a field.</param>
+/// <param name="Text">The text to put in a field, or the words the pointer goes to.</param>
 /// <param name="Submit">Whether Enter follows the text.</param>
 /// <param name="QueuedAt">When it was accepted (milliseconds).</param>
-internal sealed record QaCommand(long Seq, string Op, string Id, string? Text, bool Submit, long QueuedAt);
+internal sealed record QaCommand(long Seq, string Op, string Id, string? Text, bool Submit, long QueuedAt)
+{
+    /// <summary>Gets the window a pointer command means: part of its ImGui ID.</summary>
+    public string? Window { get; init; }
+
+    /// <summary>Gets which one, counted from 1, when several places show the same words.</summary>
+    public int? Nth { get; init; }
+
+    /// <summary>Gets a place in the window, from its left edge, or from the right edge when below zero.</summary>
+    public float? X { get; init; }
+
+    /// <summary>Gets a place in the window, from its top edge, or from the bottom edge when below zero.</summary>
+    public float? Y { get; init; }
+
+    /// <summary>Gets how far to drag sideways.</summary>
+    public float? Dx { get; init; }
+
+    /// <summary>Gets how far to drag or scroll down.</summary>
+    public float? Dy { get; init; }
+}
 
 /// <summary>
 /// DalamudQA's commands to the QA build's own controls, so a test can press a button, type in a field or scroll without
@@ -49,7 +68,9 @@ internal sealed class QaCommands(Func<long> clock)
     public const long MaxAgeMs = 3_000;
 
     private readonly object gate = new();
+    private static readonly string[] PointerOps = ["click", "hover", "drag", "scroll", "leave"];
     private QaCommand? waiting;
+    private QaCommand? pointing;
     private int frames;
     private long lastSeq;
     private object outcome = new { seq = 0L, op = (string?)null, id = (string?)null, status = "none", reason = (string?)null };
@@ -78,6 +99,11 @@ internal sealed class QaCommands(Func<long> clock)
             if (!on)
             {
                 Finish("dropped", "background mode was turned off");
+                if (pointing is { } stopped)
+                {
+                    pointing = null;
+                    Record(stopped, "dropped", "background mode was turned off");
+                }
             }
         }
     }
@@ -108,17 +134,106 @@ internal sealed class QaCommands(Func<long> clock)
                 return (0, op == "text" ? "no text given" : $"{op} takes no text");
             }
 
-            Expire();
-            if (waiting is not null)
+            return Wait(new QaCommand(0, op, id, text, submit, clock()));
+        }
+    }
+
+    /// <summary>Gets the waiting command for the test pointer, or null.</summary>
+    public QaCommand? Pointing
+    {
+        get
+        {
+            lock (gate)
             {
-                return (0, "another command is waiting");
+                Expire();
+                return waiting is { } next && PointerOps.Contains(next.Op) ? next : null;
+            }
+        }
+    }
+
+    /// <summary>Gets a value indicating whether the waiting command names words on the page, so the page has to be read.</summary>
+    public bool WantsText => Pointing is { Text: not null };
+
+    /// <summary>Accepts a command for the test pointer, or says why not.</summary>
+    /// <param name="command">What to do; its number and time are filled in here.</param>
+    /// <returns>The command's number, or 0 and the reason.</returns>
+    public (long Seq, string? Refused) QueuePointer(QaCommand command)
+    {
+        lock (gate)
+        {
+            if (!Background)
+            {
+                return (0, "background mode is off");
             }
 
-            waiting = new QaCommand(++lastSeq, op, id, text, submit, clock());
-            frames = 0;
-            Record(waiting, "waiting", null);
-            return (waiting.Seq, null);
+            if (!PointerOps.Contains(command.Op))
+            {
+                return (0, $"unknown command \"{command.Op}\"");
+            }
+
+            var ways = (command.Text is null ? 0 : 1) + (command.Id.Length == 0 ? 0 : 1) + (command.X is null && command.Y is null ? 0 : 1);
+            if (command.Op == "leave" ? ways != 0 : ways != 1)
+            {
+                return (0, command.Op == "leave" ? "leave takes nothing else" : "say where: the words, a marker, or a place in a window");
+            }
+
+            if (command.X is not null != command.Y is not null || (command.X is not null && command.Window is null))
+            {
+                return (0, "a place needs x, y and the window");
+            }
+
+            if (command.Text is { Length: 0 } || command.Nth < 1)
+            {
+                return (0, "say the words, and count from 1");
+            }
+
+            if ((command.Op == "drag" && command.Dx is null && command.Dy is null) || (command.Op == "scroll" && command.Dy is null))
+            {
+                return (0, "say how far");
+            }
+
+            return Wait(command);
         }
+    }
+
+    /// <summary>Called when the pointer starts on a command, which then can't be dropped any more.</summary>
+    public void TakePointer(QaCommand command)
+    {
+        lock (gate)
+        {
+            if (waiting?.Seq == command.Seq)
+            {
+                waiting = null;
+                pointing = command;
+            }
+        }
+    }
+
+    /// <summary>Called when the pointer is done with the command it took.</summary>
+    public void FinishPointer(QaCommand command, string status, string? reason)
+    {
+        lock (gate)
+        {
+            if (pointing?.Seq == command.Seq)
+            {
+                pointing = null;
+                Record(command, status, reason);
+            }
+        }
+    }
+
+    private (long Seq, string? Refused) Wait(QaCommand command)
+    {
+        Expire();
+        if (waiting is not null || pointing is not null)
+        {
+            return (0, "another command is waiting");
+        }
+
+        waiting = command with { Seq = ++lastSeq, QueuedAt = clock() };
+        frames = 0;
+        Record(waiting, "waiting", null);
+        return (waiting.Seq, null);
     }
 
     /// <summary>Called at the start of each frame. Drops a command whose widget hasn't been drawn.</summary>
@@ -228,7 +343,8 @@ internal sealed class QaCommands(Func<long> clock)
 }
 
 /// <summary>A command as DalamudQA sends it over IPC.</summary>
-internal sealed record QaCommandRequest(string? Op, string? Id, string? Text, bool Submit, bool? On, bool? Open, int? Width, int? Height)
+internal sealed record QaCommandRequest(string? Op, string? Id, string? Text, bool Submit, bool? On, bool? Open, int? Width, int? Height,
+    string? Window = null, string? Page = null, float? Scale = null, int? Nth = null, float? X = null, float? Y = null, float? Dx = null, float? Dy = null)
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 

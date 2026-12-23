@@ -1,25 +1,20 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The Estates tab's pages: your homes, and the Directory of friends', Free Company and favourite houses with one-click
-/// Travel to the door through Lifestream (Renomaly's approved concept, 2026-12-12; the ward Teleport button was dropped).
+/// The Address Book: friends', Free Company and favourite houses with one-click Travel to the door through Lifestream
+/// (Renomaly's approved concept, 2026-12-12; the ward Teleport button was dropped).
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private static readonly Vector4 FriendColour = new(0.71f, 0.66f, 1f, 1f);
-    private static readonly Vector4 CompanyColour = new(0.42f, 0.77f, 0.94f, 1f);
-
-    private int estatesSection;
-    private int? pendingEstatesSection;
     private string directorySearch = string.Empty;
     private int directoryGroup;
 
@@ -29,7 +24,7 @@ internal sealed partial class MainWindow
     private bool editorCompact;
 
     // The note being written in place on a row.
-    private static readonly Vector4 NoteColour = new(0.79f, 0.73f, 0.54f, 1f);
+    private static Vector4 NoteColour => Theme.Pale;
     private Guid? noteEditing;
     private string noteDraft = string.Empty;
     private bool noteFocus;
@@ -43,33 +38,11 @@ internal sealed partial class MainWindow
 
     private List<DirectoryHouse> SavedHouses => plugin.Store.Data.Directory;
 
-    private void DrawEstatesPages(DateTimeOffset now)
-    {
-        if (pendingEstatesSection is { } pending)
-        {
-            estatesSection = pending;
-            pendingEstatesSection = null;
-        }
-
-        Widgets.UnderlineTabs("estates-sections", ["Your homes", "Address Book"], ref estatesSection, [null, SavedHouses.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-        var section = estatesSection;
-        ImGuiHelpers.ScaledDummy(4f);
-        if (section == 1)
-        {
-            DrawDirectory(now);
-        }
-        else
-        {
-            DrawYourEstates(now);
-        }
-    }
-
-    /// <summary>Opens EstateKeeper on the Directory page.</summary>
+    /// <summary>Opens EstateKeeper on the Address Book.</summary>
     internal void OpenDirectory()
     {
         IsOpen = true;
-        tab = (int)Core.Dashboard.MainTab.Estates;
-        pendingEstatesSection = 1;
+        OpenPage(Core.Dashboard.MainTab.AddressBook);
     }
 
     private void DrawDirectory(DateTimeOffset now)
@@ -90,12 +63,20 @@ internal sealed partial class MainWindow
         const string dutyLabel = "Hide in duties";
         var buttonWidth = ImGui.CalcTextSize(buttonLabel).X + spacing + toggleWidth
             + (plugin.Configuration.DirectoryButton ? (spacing * 2) + ImGui.CalcTextSize(dutyLabel).X + spacing + toggleWidth : 0);
-        ImGui.SetNextItemWidth(Math.Max(120 * scale, ImGui.GetContentRegionAvail().X - groupWidth - buttonWidth - (spacing * 3)));
-        ImGui.InputTextWithHint("##directory-search", "Search names, notes or addresses", ref directorySearch, 80);
+
+        // In a narrow window the button's switches go under the search, instead of off the right edge.
+        var searchBeside = ImGui.GetContentRegionAvail().X - groupWidth - buttonWidth - (spacing * 3);
+        var oneLine = searchBeside >= 120 * scale;
+        ImGui.SetNextItemWidth(oneLine ? searchBeside : ImGui.GetContentRegionAvail().X - groupWidth - spacing);
+        Widgets.SearchField("##directory-search", "Search names, notes or addresses", ref directorySearch, 80);
         ImGui.SameLine();
         ImGui.SetNextItemWidth(groupWidth);
         Choice("##directory-group", ref directoryGroup, ["All groups", "Friends", "Free Companies", "Places"]);
-        ImGui.SameLine(0, spacing * 2);
+        if (oneLine)
+        {
+            ImGui.SameLine(0, spacing * 2);
+        }
+
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, buttonLabel);
         var hint = "A small button you can drag anywhere on screen. Click it for the Address Book without opening EstateKeeper.";
@@ -162,8 +143,8 @@ internal sealed partial class MainWindow
             }
 
             ImGuiHelpers.ScaledDummy(2f);
-            ImGui.TextColored(Theme.Faint, "Travel takes you all the way to the door, using the Lifestream plugin.");
-            ImGui.TextColored(Theme.Faint, DirectoryHowTo);
+            Widgets.WrappedText(Theme.Faint, "Travel takes you all the way to the door, using the Lifestream plugin.");
+            Widgets.WrappedText(Theme.Faint, DirectoryHowTo);
         }
 
         DrawHiddenCompanyHouses(now);
@@ -179,10 +160,10 @@ internal sealed partial class MainWindow
         foreach (var estate in Core.Estates.DirectoryBook.Hidden(plugin.Store.Data))
         {
             ImGuiHelpers.ScaledDummy(2f);
-            ImGui.TextColored(Theme.Faint, $"Your Free Company house ({HousingInfo.Name(estate.District)}, W{estate.Ward} P{estate.Plot}) is hidden.");
-            ImGui.SameLine();
-            ImGui.TextColored(Theme.Accent, "Add it back");
-            if (ClickLastItem("List it in the Address Book again"))
+            const string Add = "Add it back";
+            Widgets.WrappedText(Theme.Faint, $"Your Free Company house ({HousingInfo.ShortAddress(estate.District, estate.Ward, estate.Plot)}) is hidden.");
+            Widgets.Beside(Widgets.LinkWidth(Add));
+            if (Widgets.LinkText($"{Add}##{estate.Id}", "List it in the Address Book again"))
             {
                 Core.Estates.DirectoryBook.Restore(plugin.Store.Data, estate.Id, now);
                 plugin.Store.Save();
@@ -208,7 +189,7 @@ internal sealed partial class MainWindow
             {
                 ImGuiHelpers.ScaledDummy(heading is null ? 0f : 4f);
                 heading = title;
-                ImGui.TextColored(Theme.Faint, title.ToUpperInvariant());
+                Widgets.GroupName(title);
             }
 
             if (DrawDirectoryRow(house, compact))
@@ -241,41 +222,12 @@ internal sealed partial class MainWindow
 
         // Actions on the right: Travel to the door (accent, the one main button; Renomaly, 2026-12-12), then •••.
         var frame = ImGui.GetFrameHeight();
-        var travelWidth = compact ? frame : ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.MapMarkerAlt, "Travel");
+        var look = compact ? TravelLook.FilledIcon : TravelLook.Filled;
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var actionsWidth = travelWidth + frame + spacing;
+        var actionsWidth = TravelWidth(look) + frame + spacing;
         var buttonsY = start.Y + ((twoLines - frame) / 2);
         ImGui.SetCursorScreenPos(new Vector2(start.X + width - actionsWidth, buttonsY));
-        var lifestream = LifestreamTravel.IsAvailable;
-        // While EstateKeeper's trip to this house is going, the same button stops it (Renomaly, 2026-12-14).
-        var travelling = lifestream && LifestreamTravel.IsTravellingTo(house.World, house.District, house.Ward, house.Plot);
-        using (ImRaii.Disabled(!lifestream))
-        {
-            bool clicked;
-            var icon = travelling ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt;
-            var fill = travelling ? Theme.Danger : Theme.Accent;
-            using (ImRaii.PushColor(ImGuiCol.Button, fill).Push(ImGuiCol.ButtonHovered, travelling ? Theme.WithAlpha(Theme.Danger, 0.85f) : Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent))
-            {
-                clicked = compact
-                    ? Widgets.IconButton($"##dir-travel-{house.Id}", icon)
-                    : Widgets.TravelButton(travelling, FontAwesomeIcon.MapMarkerAlt, $"##dir-travel-{house.Id}");
-            }
-
-            if (clicked && travelling)
-            {
-                LifestreamTravel.Abort();
-                Plugin.ChatGui.Print("Travel stopped.", "EstateKeeper");
-            }
-            else if (clicked && LifestreamTravel.GoTo(house.World, house.District, house.Ward, house.Plot))
-            {
-                Plugin.ChatGui.Print($"Travelling to {house.Name}{LifestreamTravel.How}.", "EstateKeeper");
-            }
-        }
-
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            Widgets.Tooltip(!lifestream ? "Install Lifestream to travel in one click." : travelling ? "Stop travelling" : "Travel to the door");
-        }
+        DrawTravel(new TravelPlace(house.World, house.District, house.Ward, house.Plot), $"##dir-travel-{house.Id}", look, name: house.Name);
 
         ImGui.SameLine();
         using (ImRaii.PushColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0)))
@@ -286,7 +238,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        using (var menu = ImRaii.Popup($"##dir-menu-{house.Id}"))
+        using (var menu = Widgets.Popup($"##dir-menu-{house.Id}"))
         {
             if (menu)
             {
@@ -306,7 +258,7 @@ internal sealed partial class MainWindow
                     PlotMap.Open(house.District, house.Plot);
                 }
 
-                ImGui.Separator();
+                Widgets.Divider();
                 if (ImGui.MenuItem("Remove"))
                 {
                     removed = true;
@@ -314,37 +266,39 @@ internal sealed partial class MainWindow
             }
         }
 
-        // Left: district icon, name + tag over the address.
-        var textX = start.X + (24 * scale) + (8 * scale);
-        var right = start.X + width - actionsWidth - (12 * scale);
-        var noteX = right;
-        ImGui.SetCursorScreenPos(new Vector2(start.X, start.Y + ((twoLines - (24 * scale)) / 2)));
-        Widgets.DistrictIcon(house.District);
+        // Its district's painting, then its name over its address. What doesn't fit ends in dots.
+        const float words = 40;
+        const float picture = 30;
+        var fonts = plugin.Fonts;
         var draw = ImGui.GetWindowDrawList();
-        draw.PushClipRect(new Vector2(textX, start.Y), new Vector2(noteX - (8 * scale), start.Y + height), true);
+        var pen = new Lettering(draw, start);
+        var textX = start.X + (words * scale);
+        var right = start.X + width - actionsWidth - (12 * scale);
+        var room = (right - textX) / scale;
+        Widgets.Disc(house.District, start + new Vector2(0, (twoLines - (picture * scale)) / 2), picture * scale);
         var y1 = start.Y + (2 * scale);
         var y2 = y1 + line + (2 * scale);
-        draw.AddText(new Vector2(textX, y1), ImGui.GetColorU32(Theme.Text), house.Name);
-        if (!compact)
+        var name = pen.Fit(fonts.Strong, house.Name, room);
+        var nameFoot = 2 + pen.Foot(fonts.Strong, line / scale);
+        var nameEnd = pen.Stand(fonts.Strong, words, nameFoot, Theme.Text, name);
+        if (!ReferenceEquals(name, house.Name) && ImGui.IsMouseHoveringRect(new Vector2(textX, y1), new Vector2(right, y1 + line)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows))
         {
-            var tag = DirectoryHouse.TagName(house.Group);
-            var tagColour = house.Group switch
-            {
-                DirectoryGroup.Friend => FriendColour,
-                DirectoryGroup.FreeCompany => CompanyColour,
-                _ => Theme.Results,
-            };
-            draw.AddText(new Vector2(textX + ImGui.CalcTextSize(house.Name).X + (8 * scale), y1), ImGui.GetColorU32(tagColour), tag);
+            Widgets.Tooltip(house.Name);
+        }
+
+        // The other rows stand under their group's name.
+        if (!compact && house.Pinned && nameEnd + 8 + pen.Width(fonts.Body, DirectoryHouse.TagName(house.Group)) <= words + room)
+        {
+            pen.Stand(fonts.Body, nameEnd + 8, nameFoot, Theme.Muted, DirectoryHouse.TagName(house.Group));
         }
 
         var home = Plugin.ObjectTable.LocalPlayer is { } player && player.HomeWorld.IsValid ? player.HomeWorld.Value.Name.ToString() : string.Empty;
-        var world = string.Equals(home, house.World, StringComparison.OrdinalIgnoreCase) ? string.Empty : $" · {house.World}";
-        var address = $"{HousingInfo.Name(house.District).Replace("The ", string.Empty, StringComparison.Ordinal)} · W{house.Ward} P{house.Plot}{world}";
+        var world = string.Equals(home, house.World, StringComparison.OrdinalIgnoreCase) ? string.Empty : $", {house.World}";
+        var address = pen.Fit(fonts.Body, HousingInfo.ShortAddress(house.District, house.Ward, house.Plot) + world, room);
         draw.AddText(new Vector2(textX, y2), ImGui.GetColorU32(Theme.Muted), address);
-        draw.PopClipRect();
 
         // Clicking the address copies it, as on plot cards (Renomaly, 2026-12-12).
-        var addressWidth = Math.Min(ImGui.CalcTextSize(address).X, Math.Max(1, noteX - (8 * scale) - textX));
+        var addressWidth = Math.Max(1, ImGui.CalcTextSize(address).X);
         ImGui.SetCursorScreenPos(new Vector2(textX, y2));
         ImGui.InvisibleButton($"##dir-copy-{house.Id}", new Vector2(addressWidth, line));
         CopyAddressOnClick(house.District, house.Ward, house.Plot);
@@ -376,15 +330,14 @@ internal sealed partial class MainWindow
         }
         else if (house.Note.Length > 0)
         {
-            draw.PushClipRect(new Vector2(textX, y3), new Vector2(right, y3 + line), true);
-            draw.AddText(new Vector2(textX, y3), ImGui.GetColorU32(NoteColour), house.Note);
-            draw.PopClipRect();
+            var note = pen.Fit(fonts.Body, house.Note, room);
+            draw.AddText(new Vector2(textX, y3), ImGui.GetColorU32(NoteColour), note);
             ImGui.SetCursorScreenPos(new Vector2(textX, y3));
-            ImGui.InvisibleButton($"##dir-note-edit-{house.Id}", new Vector2(Math.Max(1, Math.Min(ImGui.CalcTextSize(house.Note).X, right - textX)), line));
+            ImGui.InvisibleButton($"##dir-note-edit-{house.Id}", new Vector2(Math.Max(1, ImGui.CalcTextSize(note).X), line));
             if (ImGui.IsItemHovered())
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.TextInput);
-                Widgets.Tooltip("Click to edit the note");
+                Widgets.Tooltip(ReferenceEquals(note, house.Note) ? "Click to edit the note" : $"{house.Note}\n\nClick to edit the note");
             }
 
             if (ImGui.IsItemClicked())
@@ -450,7 +403,7 @@ internal sealed partial class MainWindow
             ImGui.OpenPopup("##directory-editor");
         }
 
-        using var popup = ImRaii.Popup("##directory-editor");
+        using var popup = Widgets.Popup("##directory-editor");
         if (!popup || editing is not { } draft)
         {
             return;
@@ -458,8 +411,8 @@ internal sealed partial class MainWindow
 
         var scale = ImGuiHelpers.GlobalScale;
         var field = 220 * scale;
-        ImGui.TextColored(Theme.Text, "Rename");
-        ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(draft.District)}, Ward {draft.Ward}, Plot {draft.Plot} · {draft.World}");
+        Widgets.Heading("Rename");
+        ImGui.TextColored(Theme.Muted, $"{HousingInfo.Address(draft.District, draft.Ward, draft.Plot)}, {draft.World}");
         ImGuiHelpers.ScaledDummy(2f);
 
         var name = draft.Name;
@@ -473,26 +426,23 @@ internal sealed partial class MainWindow
         var valid = draft.Name.Trim().Length > 0;
         using (ImRaii.Disabled(!valid))
         {
-            using (ImRaii.PushColor(ImGuiCol.Button, Theme.Accent).Push(ImGuiCol.ButtonHovered, Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent))
+            if (Widgets.PrimaryButton("Save") && valid)
             {
-                if (ImGui.Button("Save") && valid)
+                draft.Name = draft.Name.Trim();
+                var index = SavedHouses.FindIndex(h => h.Id == draft.Id);
+                if (index >= 0)
                 {
-                    draft.Name = draft.Name.Trim();
-                    var index = SavedHouses.FindIndex(h => h.Id == draft.Id);
-                    if (index >= 0)
-                    {
-                        SavedHouses[index] = draft;
-                    }
-
-                    plugin.Store.Save();
-                    editing = null;
-                    ImGui.CloseCurrentPopup();
+                    SavedHouses[index] = draft;
                 }
+
+                plugin.Store.Save();
+                editing = null;
+                ImGui.CloseCurrentPopup();
             }
         }
 
         ImGui.SameLine();
-        if (ImGui.Button("Cancel"))
+        if (Widgets.Button("Cancel"))
         {
             editing = null;
             ImGui.CloseCurrentPopup();

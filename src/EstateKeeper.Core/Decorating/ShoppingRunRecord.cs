@@ -245,6 +245,68 @@ public sealed class ShoppingRunRecord
 /// <summary>The saved runs (plan Phase 6): the last 20 per project, newest first.</summary>
 public static class ShoppingHistory
 {
+    /// <summary>Says how long a run took: "10 seconds" under a minute, else whole minutes.</summary>
+    /// <param name="elapsed">The time from start to end.</param>
+    /// <returns>The words.</returns>
+    public static string Took(TimeSpan elapsed)
+    {
+        var minutes = (int)Math.Round(elapsed.TotalMinutes);
+        var seconds = Math.Max(1, (int)elapsed.TotalSeconds);
+        return elapsed.TotalSeconds < 60 ? $"{seconds} second{(seconds == 1 ? string.Empty : "s")}" : $"{minutes} minute{(minutes == 1 ? string.Empty : "s")}";
+    }
+
+    /// <summary>
+    /// Says how a run ended, in a few words that can follow a comma: "finished in 24 minutes", "interrupted: the
+    /// connection dropped", "2 pieces missed: over your price limit".
+    /// </summary>
+    /// <param name="record">The run.</param>
+    /// <returns>The words, without a full stop.</returns>
+    public static string Ending(ShoppingRunRecord record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var why = WhyItEnded(record);
+        if (record.CutOff)
+        {
+            return why is null ? "interrupted, for a reason that wasn't recorded" : $"interrupted: {why}";
+        }
+
+        if (record.StoppedBecause is { Length: > 0 })
+        {
+            return why ?? "stopped early";
+        }
+
+        // What it missed, and why. A run that only went to the retainers missed what they no longer had.
+        var collected = record.Lines.Count == 0;
+        List<(int Quantity, string Reason)> missing = collected
+            ? [.. record.Collected.Where(c => c.Bought < c.Wanted).Select(c => (c.Wanted - c.Bought, c.Reason ?? string.Empty))]
+            : [.. record.Unresolved().Select(m => (m.Quantity, record.Lines.LastOrDefault(l => l.Bought < l.Wanted && l.ItemId == m.ItemId && l.Name == m.Name)?.Reason ?? string.Empty))];
+        if (missing.Count == 0)
+        {
+            return $"finished in {Took(record.Elapsed)}";
+        }
+
+        // The reason that most of the missing pieces share.
+        var reason = missing.GroupBy(m => m.Reason)
+            .OrderByDescending(g => g.Key.Length > 0)
+            .ThenByDescending(g => g.Sum(m => m.Quantity))
+            .First().Key;
+        var missed = missing.Sum(m => m.Quantity);
+        var pieces = $"{missed} piece{(missed == 1 ? string.Empty : "s")} {(collected ? "not collected" : "missed")}";
+        return reason.Length > 0 ? $"{pieces}: {FirstSentence(reason)}" : pieces;
+    }
+
+    // Why a run stopped or was interrupted, without what to do about it, or null when nobody knows.
+    private static string? WhyItEnded(ShoppingRunRecord record) =>
+        record.StoppedBecause is { Length: > 0 } reason && reason != UnknownInterruption && !reason.Contains("cut off", StringComparison.OrdinalIgnoreCase)
+            ? FirstSentence(reason)
+            : null;
+
+    private static string FirstSentence(string text)
+    {
+        var end = text.IndexOf(". ", StringComparison.Ordinal);
+        return (end > 0 ? text[..end] : text).TrimEnd('.');
+    }
+
     /// <summary>How many runs are kept per project.</summary>
     public const int PerProject = 20;
 

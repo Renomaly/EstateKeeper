@@ -351,7 +351,7 @@ internal sealed class PriceDropWatcher
         {
             Items =
             [
-                new AlertItemRow(plugin.Furniture.Find(itemId)?.Icon ?? ItemSources.Icon(itemId), $"{N(each)} gil each", a.World ?? "Market board")
+                new AlertItemRow(plugin.Furniture.Find(itemId)?.Icon ?? ItemSources.Icon(itemId), $"{N(each)}{Lettering.Coin} each", a.World ?? "Market board")
                 {
                     Value = was > each ? $"-{N(was - each)}" : null,
                     Note = was > 0 ? $"was {N(was)} in your list" : null,
@@ -376,7 +376,7 @@ internal sealed class PriceDropWatcher
         var body = saving > 0 ? $"About {N(MarketRun.WithTax(saving))} gil less to finish, if you buy them now." : "Prices from Universalis, with tax.";
         var rows = lines.Take(MaxRowsOnCard).Select(l => new AlertItemRow(0, $"{l.Alert.Name} ×{N(l.Alert.Missing)}", ListName(l.Line))
         {
-            Value = l.Alert.PercentOff > 0 ? $"{N(MarketRun.WithTax(l.Alert.Price))} · -{l.Alert.PercentOff}%" : N(MarketRun.WithTax(l.Alert.Price)),
+            Value = l.Alert.PercentOff > 0 ? $"{N(MarketRun.WithTax(l.Alert.Price))}, {l.Alert.PercentOff}% less" : N(MarketRun.WithTax(l.Alert.Price)),
             Note = l.Alert.World,
         }).ToList();
         var more = lines.Count - rows.Count;

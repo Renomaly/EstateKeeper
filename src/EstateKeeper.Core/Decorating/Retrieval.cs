@@ -15,7 +15,14 @@ public sealed record RetrievalLine(Guid? ProjectId, uint ItemId, string Name, in
 /// <param name="Name">Its name.</param>
 /// <param name="Pieces">How many to fetch from there.</param>
 /// <param name="StillNeeded">The pieces the project still has to get on top of these.</param>
-public sealed record RetrievalPiece(Guid? ProjectId, uint ItemId, string Name, int Pieces, int StillNeeded);
+public sealed record RetrievalPiece(Guid? ProjectId, uint ItemId, string Name, int Pieces, int StillNeeded)
+{
+    /// <summary>
+    /// Gets the other projects that count on the same pieces. Projects share what the player owns unless some is kept for
+    /// one of them, so there can be fewer pieces than they count together.
+    /// </summary>
+    public IReadOnlyList<Guid?> Also { get; init; } = [];
+}
 
 /// <summary>One retainer or storeroom and what to fetch from it.</summary>
 /// <param name="Stock">The place, as last seen.</param>
@@ -46,6 +53,7 @@ public static class Retrieval
         var used = new Dictionary<(string Key, uint Item), int>();
         var stocks = new Dictionary<string, FurnishingStock>(StringComparer.Ordinal);
         var pieces = new Dictionary<string, List<RetrievalPiece>>(StringComparer.Ordinal);
+        var sharing = new Dictionary<uint, List<Guid?>>();
         foreach (var line in lines)
         {
             var left = line.ToRetrieve;
@@ -91,12 +99,22 @@ public static class Retrieval
                     list.Add(new RetrievalPiece(line.ProjectId, line.ItemId, line.Name, take, line.StillNeeded));
                 }
             }
+
+            // An earlier project has the rest of what this one counts.
+            if (left > 0)
+            {
+                sharing.TryAdd(line.ItemId, []);
+                sharing[line.ItemId].Add(line.ProjectId);
+            }
         }
 
         return [.. pieces
-            .Select(p => new RetrievalPlace(stocks[p.Key], [.. p.Value.OrderByDescending(x => x.Pieces).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)]))
+            .Select(p => new RetrievalPlace(stocks[p.Key], [.. p.Value.Select(Shared).OrderByDescending(x => x.Pieces).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)]))
             .OrderByDescending(p => p.Total)
             .ThenBy(p => p.Stock.Label, StringComparer.OrdinalIgnoreCase)];
+
+        RetrievalPiece Shared(RetrievalPiece piece) =>
+            sharing.TryGetValue(piece.ItemId, out var others) ? piece with { Also = [.. others.Where(o => o != piece.ProjectId).Distinct()] } : piece;
     }
 
     /// <summary>The same pieces with one row per item: where each item's pieces are.</summary>

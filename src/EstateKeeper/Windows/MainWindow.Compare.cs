@@ -2,15 +2,13 @@ using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
-using EstateKeeper.Core.Lottery;
-using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Prediction;
 using EstateKeeper.Core.Planning;
+using EstateKeeper.Core.Travel;
 using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
@@ -41,11 +39,12 @@ internal sealed partial class MainWindow
             .Take(CompareSlots)
             .ToList();
 
-        ImGui.TextColored(Theme.Faint, $"Up to {CompareSlots} plots from your Watchlist · chances assume one entry until you enter ·");
-        ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
+        Widgets.WrappedText(Theme.Faint, $"Up to {CompareSlots} plots from your Watchlist. Chances assume one entry until you enter.");
+        const string Rough = "is a rough estimate";
+        Widgets.Beside(Widgets.TildeWidth() + ImGui.CalcTextSize(Rough).X + (4 * ImGuiHelpers.GlobalScale), 8 * ImGuiHelpers.GlobalScale);
         Widgets.Tilde(Theme.Faint);
-        ImGui.SameLine(0, 2 * ImGuiHelpers.GlobalScale);
-        ImGui.TextColored(Theme.Faint, "rough estimate");
+        ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
+        ImGui.TextColored(Theme.Faint, Rough);
         ImGuiHelpers.ScaledDummy(2f);
 
         var rows = chosen.Select(p => CompareColumn.Of(this, p, now)).ToList();
@@ -92,7 +91,7 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(2f);
-        ImGui.TextColored(Theme.Faint, "Best marks the highest chance, the fewest entries, the lowest price and the best checklist. Click Ward · Plot to copy the address.");
+        Widgets.WrappedText(Theme.Faint, "Best marks the highest chance, the fewest entries, the lowest price and the best checklist. Click an address to copy it.");
 
         if (changed is not null)
         {
@@ -130,48 +129,32 @@ internal sealed partial class MainWindow
                 ImGuiHelpers.ScaledDummy(2f);
             }
 
-            // Identity: Ward · Plot copies the address; the ▾ at the top right swaps or removes the plot. The ▾ is
+            // Identity: the ward and plot copy the address; the ▾ at the top right swaps or removes the plot. The ▾ is
             // placed first at a fixed spot, so a long line or the Best badge can't push it off the card.
             var top = ImGui.GetCursorPos();
             ImGui.SetCursorPos(new Vector2(ImGui.GetWindowContentRegionMax().X - ImGui.GetFrameHeight(), top.Y));
             ComparePicker(slot, plot, chosen, watched, ref picked, wide: false);
             ImGui.SetCursorPos(top);
-            ImGui.PushClipRect(ImGui.GetWindowPos() + ImGui.GetWindowContentRegionMin(), ImGui.GetWindowPos() + new Vector2(ImGui.GetWindowContentRegionMax().X - ImGui.GetFrameHeight() - (4 * scale), ImGui.GetWindowContentRegionMax().Y), true);
             Widgets.DistrictTile(plot.District);
             ImGui.SameLine();
             using (ImRaii.Group())
             {
                 using (plugin.Fonts.Stat.Push())
                 {
-                    ImGui.TextColored(Theme.Text, $"Ward {plot.Ward} · Plot {plot.Plot}");
+                    ImGui.TextColored(Theme.Text, $"Ward {plot.Ward}, Plot {plot.Plot}");
                 }
 
-                var world = plugin.Configuration.WatchedWorlds.Count > 1 ? $" · {plot.World}" : string.Empty;
-                ImGui.TextColored(Theme.Muted, $"{HousingInfo.Name(plot.District)} · {row.Size}{(row.Price > 0 ? $" · {Gil.Short(row.Price)}" : string.Empty)}{world}");
-                if (live is not null)
-                {
-                    ImGui.SameLine(0, 7 * scale);
-                    Widgets.BuyerIcons(live.AllowsPersonal, live.AllowsFreeCompany, Theme.Muted);
-                }
+                var world = plugin.Configuration.WatchedWorlds.Count > 1 ? $", {plot.World}" : string.Empty;
+                var room = ImGui.GetContentRegionAvail().X - ImGui.GetFrameHeight() - (4 * scale);
+                ImGui.TextColored(Theme.Muted, Widgets.Fit($"{HousingInfo.ShortName(plot.District)}, {row.Size}{world}", room));
             }
 
             CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
-            if (best.Price == slot)
-            {
-                ImGui.SameLine();
-                ImGui.SetCursorPosY(ImGui.GetItemRectMax().Y - ImGui.GetWindowPos().Y - ImGui.GetTextLineHeight() - (1 * scale));
-                BestPill();
-            }
-
-            ImGui.PopClipRect();
 
             // One tag line, kept even when empty so the sections line up across cards.
             if (row.Opportunity is { } o && TagOf(o) is { } tag)
             {
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    ImGui.TextColored(TagColour(tag), TagIcon(tag.Kind).ToIconString());
-                }
+                Widgets.Icon(TagIcon(tag.Kind), TagColour(tag));
 
                 ImGui.SameLine(0, 5 * scale);
                 ImGui.TextColored(TagColour(tag), tag.Text);
@@ -214,7 +197,7 @@ internal sealed partial class MainWindow
                         ImGui.SameLine(0, 0);
                     }
 
-                    ImGui.TextColored(chance is null ? Theme.Neutral : Theme.Prediction, chance is { } c ? OddsFormat.Percent(c) : "—");
+                    ImGui.TextColored(chance is null ? Theme.Neutral : Theme.Text, chance is { } c ? OddsFormat.Percent(c) : "—");
                 }
 
                 if (best.Chance == slot)
@@ -252,12 +235,12 @@ internal sealed partial class MainWindow
             if (reported is not null && outlook?.CountAge is { } age)
             {
                 var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
-                ClockAge(ShortAge(age), colour);
+                Widgets.Note(ShortAge(age), colour);
             }
             else if (live is not null && LastSeenAge(live) is { } lastSeen)
             {
                 ImGui.TextColored(Theme.Caution, plugin.Store.Status(live, DateTimeOffset.UtcNow).Label);
-                ClockAge(lastSeen, Theme.Caution);
+                Widgets.Note(lastSeen, Theme.Caution);
             }
             else
             {
@@ -268,6 +251,7 @@ internal sealed partial class MainWindow
 
             // Fit for you.
             CompareSection("Fit for you");
+            ComparePrice(row.Price, best.Price == slot);
             CompareValue("Open to", (Buyers(row), Theme.Text));
             CompareValue("Can you enter", row.Opportunity is { } e ? EligibilityShort(e.Eligibility.Status) : ("—", Theme.Faint), row.Opportunity?.Eligibility.Reason);
             CompareValue("Budget", row.Opportunity is { } b ? BudgetShort(b.Budget) : ("—", Theme.Faint), row.Opportunity is { } bt ? BudgetTip(bt.Budget) : null);
@@ -291,15 +275,41 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>A section label in small caps with a thin rule above it.</summary>
+    /// <summary>A section's name with a thin rule above it.</summary>
     private static void CompareSection(string label)
     {
         var scale = ImGuiHelpers.GlobalScale;
         ImGuiHelpers.ScaledDummy(5f);
-        var line = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddLine(line, line + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
+        Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
         ImGui.Dummy(new Vector2(0, 5 * scale));
-        ImGui.TextColored(Theme.Faint, label.ToUpperInvariant());
+        Widgets.GroupName(label);
+    }
+
+    /// <summary>What the plot costs, with "Best" before it on the cheapest card.</summary>
+    private static void ComparePrice(long price, bool best)
+    {
+        if (price <= 0)
+        {
+            CompareValue("Price", ("—", Theme.Faint));
+            return;
+        }
+
+        ImGui.TextColored(Theme.Muted, "Price");
+        var line = ImGui.GetTextLineHeight();
+        var coin = line * 0.72f;
+        var gap = 5 * ImGuiHelpers.GlobalScale;
+        var text = Gil.Short(price);
+        var mark = best ? BestWidth + ImGui.GetStyle().ItemSpacing.X : 0;
+        Widgets.SameLineRight(mark + ImGui.CalcTextSize(text).X + gap + coin);
+        if (best)
+        {
+            BestPill();
+            ImGui.SameLine();
+        }
+
+        ImGui.TextColored(Theme.Text, text);
+        var end = new Vector2(ImGui.GetItemRectMax().X + gap, ImGui.GetItemRectMin().Y + ((line - coin) / 2));
+        Widgets.Coin(ImGui.GetWindowDrawList(), end, coin);
     }
 
     /// <summary>A label on the left and its value right-aligned, with an optional hover explanation.</summary>
@@ -311,20 +321,9 @@ internal sealed partial class MainWindow
         {
             // The game font has no tick, so it comes from the icon font.
             var text = value.Text[tick.Length..];
-            var icon = FontAwesomeIcon.Check.ToIconString();
-            float iconWidth;
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                iconWidth = ImGui.CalcTextSize(icon).X;
-            }
-
             var gap = 4 * ImGuiHelpers.GlobalScale;
-            Widgets.SameLineRight(iconWidth + gap + ImGui.CalcTextSize(text).X);
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.TextColored(value.Colour, icon);
-            }
-
+            Widgets.SameLineRight(Widgets.IconWidth(FontAwesomeIcon.Check) + gap + ImGui.CalcTextSize(text).X);
+            Widgets.Icon(FontAwesomeIcon.Check, value.Colour);
             ImGui.SameLine(0, gap);
             ImGui.TextColored(value.Colour, text);
         }
@@ -340,18 +339,25 @@ internal sealed partial class MainWindow
         }
     }
 
+    private const string Best = "Best";
+
+    private static float BestWidth => ImGui.CalcTextSize(Best).X + (14 * ImGuiHelpers.GlobalScale);
+
     /// <summary>A small solid green "Best" badge.</summary>
     private static void BestPill()
     {
-        const string text = "Best";
+        const string text = Best;
         var scale = ImGuiHelpers.GlobalScale;
         var pad = new Vector2(7, 1) * scale;
-        var size = ImGui.CalcTextSize(text) + (pad * 2);
-        var pos = ImGui.GetCursorScreenPos();
+        var words = ImGui.CalcTextSize(text);
+        var size = words + (pad * 2);
+
+        // It reaches a little over its line, so the lines under it stay level with the other cards'.
+        var pos = ImGui.GetCursorScreenPos() - new Vector2(0, pad.Y);
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(Theme.Good), size.Y / 2);
         draw.AddText(pos + pad, ImGui.GetColorU32(Theme.OnAccent), text);
-        ImGui.Dummy(size);
+        ImGui.Dummy(new Vector2(size.X, words.Y));
     }
 
     /// <summary>The ▾ (or "Add a plot") button with the list of watched plots to swap in, and Remove.</summary>
@@ -359,7 +365,7 @@ internal sealed partial class MainWindow
     {
         var popup = $"##compare-pick-{slot}";
         var open = wide
-            ? ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Plus, $"Add a plot##compare-add-{slot}")
+            ? Widgets.IconTextButton(FontAwesomeIcon.Plus, $"Add a plot##compare-add-{slot}")
             : Widgets.IconButton($"##compare-swap-{slot}", FontAwesomeIcon.ChevronDown);
         if (!wide && ImGui.IsItemHovered())
         {
@@ -371,7 +377,7 @@ internal sealed partial class MainWindow
             ImGui.OpenPopup(popup);
         }
 
-        using var menu = ImRaii.Popup(popup);
+        using var menu = Widgets.Popup(popup);
         if (!menu)
         {
             return;
@@ -397,7 +403,7 @@ internal sealed partial class MainWindow
 
         if (current is not null)
         {
-            ImGui.Separator();
+            Widgets.Divider();
             if (ImGui.Selectable($"Remove from comparison##compare-remove-{slot}"))
             {
                 changed = [.. chosen];
@@ -406,48 +412,30 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Details (accent while open), Map (accent while shown) and Travel when Lifestream is loaded.</summary>
+    /// <summary>Details and Map, each off-white while it's open, and Travel when Lifestream is loaded.</summary>
     private void DrawCompareActions(CompareColumn row)
     {
         var plot = row.Plot;
         var key = plot.Id.ToString();
-        void Accent(bool on, Action draw)
-        {
-            if (on)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
-                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
-                ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
-            }
-
-            draw();
-            if (on)
-            {
-                ImGui.PopStyleColor(3);
-            }
-        }
-
         var live = row.Live;
         using (ImRaii.Disabled(live is null))
+        using (Theme.OnButton(live is not null && Details.Shows(live)))
         {
-            Accent(live is not null && Details.Shows(live), () =>
+            if (Widgets.IconTextButton(FontAwesomeIcon.ListAlt, $"Details##compare-details-{key}") && live is not null)
             {
-                if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ListAlt, $"Details##compare-details-{key}") && live is not null)
-                {
-                    Details.Toggle(live);
-                }
-            });
+                Details.Toggle(live);
+            }
         }
 
         ImGui.SameLine();
         var mapShown = PlotMap.IsShowing(plot.District, plot.Plot);
-        Accent(mapShown, () =>
+        using (Theme.OnButton(mapShown))
         {
-            if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.MapMarkedAlt, $"Map##compare-map-{key}"))
+            if (Widgets.IconTextButton(FontAwesomeIcon.MapMarkedAlt, $"Map##compare-map-{key}"))
             {
                 PlotMap.Toggle(plot.District, plot.Plot);
             }
-        });
+        }
 
         if (ImGui.IsItemHovered())
         {
@@ -456,24 +444,13 @@ internal sealed partial class MainWindow
 
         if (LifestreamTravel.IsAvailable)
         {
-            var busy = LifestreamTravel.Travelling;
             ImGui.SameLine();
-            if (ImGui.GetCursorPosX() + ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.MapMarkerAlt, "Travel") > ImGui.GetWindowContentRegionMax().X)
+            if (ImGui.GetCursorPosX() + TravelWidth(TravelLook.Plain) > ImGui.GetWindowContentRegionMax().X)
             {
                 ImGui.NewLine();
             }
 
-            if (Widgets.TravelButton(busy, FontAwesomeIcon.MapMarkerAlt, $"##compare-travel-{key}"))
-            {
-                if (busy)
-                {
-                    LifestreamTravel.Abort();
-                }
-                else if (LifestreamTravel.GoTo(plot.World, plot.District, plot.Ward, plot.Plot))
-                {
-                    Plugin.ChatGui.Print($"Travelling to {HousingInfo.Name(plot.District)}, Ward {plot.Ward}, Plot {plot.Plot}, {plot.World}{LifestreamTravel.How}.", "EstateKeeper");
-                }
-            }
+            DrawTravel(new TravelPlace(plot.World, plot.District, plot.Ward, plot.Plot), $"##compare-travel-{key}", TravelLook.Plain, PlotTip);
         }
     }
 
@@ -531,9 +508,9 @@ internal sealed partial class MainWindow
         var personal = row.Live?.AllowsPersonal ?? row.Plot.AllowsPersonal;
         return (fc, personal) switch
         {
-            (true, true) => "FC and private",
-            (true, false) => "FC only",
-            (false, true) => "Private only",
+            (true, true) => "Anyone",
+            (true, false) => "Free Company",
+            (false, true) => "Personal",
             _ => "—",
         };
     }
