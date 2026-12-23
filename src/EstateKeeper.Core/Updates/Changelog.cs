@@ -244,6 +244,9 @@ public static class Changelog
         ]),
     ];
 
+    /// <summary>The key of Release 15's single "Fixes:" line, before it was split into one line per fix.</summary>
+    private const string Release15FixesKey = "5521BA4113E8";
+
     /// <summary>Gets the newest release number.</summary>
     public static int Latest => Entries.Max(e => e.Release);
 
@@ -271,6 +274,12 @@ public static class Changelog
     {
         var seen = seenRelease ?? 0;
         var keys = seenKeys ?? [];
+        if (keys.Contains(Release15FixesKey))
+        {
+            // They read these fixes as one line, so the split lines aren't new to them.
+            keys = [.. keys, .. Entries.First(e => e.Release == 15).Fixes.Select(Key)];
+        }
+
         return Entries
             .Where(e => e.Release >= seen)
             .Select(e => e.Release > seen ? e : e with { Features = Unread(e, e.Features), Fixes = Unread(e, e.Fixes) })

@@ -61,4 +61,14 @@ public class ChangelogTests
         Assert.Equal(latest.Changes, update.Changes);
         Assert.All(Changelog.Unseen(Changelog.Latest - 1, []), e => Assert.True(e.Release > Changelog.Latest - 1));
     }
+
+    [Fact]
+    public void SplittingRelease15FixesDoesNotShowThemAgain()
+    {
+        // The line exactly as Release 15 shipped it, so this also checks the stored key.
+        const string shipped = "Fixes: Save on the \"Edit how many\" popup, a planner stuck on \"working out the route\", purchases that land after a run ends, gear in the Armoury Chest now counts as owned, placard entry counts show on plots still listed as unavailable, and cut-off text on plot cards.";
+        var release = Changelog.Entries.First(e => e.Release == 15);
+        var seen = release.Features.Append(shipped).Select(Changelog.Key).ToList();
+        Assert.DoesNotContain(Changelog.Unseen(15, seen), e => e.Release == 15);
+    }
 }
