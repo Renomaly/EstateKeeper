@@ -407,6 +407,27 @@ public sealed class MerchantRunTests
         Assert.DoesNotContain(t.Sim.Actions, a => a.What == "interact" && (a.Detail.StartsWith("Amalj'aa Vendor", StringComparison.Ordinal) || a.Detail.StartsWith("Achievement Merchant", StringComparison.Ordinal)));
     }
 
+    [Theory]
+    [InlineData("merchant-direct")]
+    [InlineData("merchant-start-away")]
+    [InlineData("merchant-visiting-world")]
+    [InlineData("merchant-uldah-same-city")]
+    [InlineData("merchant-uldah-beside-aetheryte")]
+    [InlineData("merchant-same-zone-hop-ignored")]
+    [InlineData("merchant-goblet-from-house")]
+    [InlineData("merchant-goblet-from-yard")]
+    [InlineData("merchant-goblet-other-floor")]
+    [InlineData("merchant-and-market", true)]
+    [InlineData("merchant-visiting-world", true)]
+    public void The_review_announces_the_teleports_the_run_takes(string scenario, bool market = false)
+    {
+        // DalamudQA on PR 120: a run within Ul'dah teleported once and the review didn't say so.
+        var t = Run(scenario, [(Ingot, 1)], market);
+
+        Assert.Equal(1, t.Sim.Held(Ingot));
+        Assert.Equal(t.Sim.Actions.Count(a => a.What is "teleport"), t.Teleports);
+    }
+
     private static List<string> CityHops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "aethernet").Select(a => a.Detail)];
 
     private static List<string> Hops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "housing shard").Select(a => a.Detail)];
@@ -449,6 +470,7 @@ public sealed class MerchantRunTests
             [],
             market ? MarketListing.TaxOn(300) + 300 : 0);
         trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
+        trial.Teleports = trial.Run.FeesFor(plan).Trips;
         trial.Run.Start(plan, cap: 10, goHome: true, keepAtLeast: 100_000);
         trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused || (stopWhen?.Invoke(trial) ?? false), 600_000);
         return trial;
@@ -459,6 +481,9 @@ public sealed class MerchantRunTests
         private long now = Start;
 
         public long Elapsed => now - Start;
+
+        /// <summary>Gets or sets how many teleports the run's review announced.</summary>
+        public int Teleports { get; set; }
 
         public Trial()
         {

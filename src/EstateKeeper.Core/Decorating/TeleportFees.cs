@@ -3,8 +3,8 @@ namespace EstateKeeper.Core.Decorating;
 /// <summary>One place a run goes to.</summary>
 /// <param name="Zone">The zone it ends in.</param>
 /// <param name="Aetheryte">The aetheryte it teleports to on the way.</param>
-/// <param name="FreeFrom">Whether it needs no teleport from a zone, such as another part of the same city.</param>
-public sealed record RunLeg(uint Zone, uint Aetheryte, Func<uint, bool> FreeFrom);
+/// <param name="Free">Whether the run gets there without a teleport: by the aethernet, from beside the city's aetheryte.</param>
+public sealed record RunLeg(uint Zone, uint Aetheryte, bool Free = false);
 
 /// <summary>
 /// What a run's teleports cost, for its review: they come on top of the spending limit, and a run of 9 gil of purchases
@@ -27,7 +27,7 @@ public readonly record struct TeleportFees(int Trips, long? Gil)
         long? gil = 0;
         foreach (var leg in legs)
         {
-            if (leg.Zone != here && !leg.FreeFrom(here))
+            if (leg.Zone != here && !leg.Free)
             {
                 trips++;
                 gil += fee(leg.Aetheryte);

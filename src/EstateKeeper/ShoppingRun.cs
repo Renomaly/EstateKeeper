@@ -318,6 +318,10 @@ internal sealed partial class ShoppingRun
     {
         var here = game.Territory;
         var legs = new List<RunLeg>();
+
+        // The aethernet is free, but the run only takes it from beside the city's aetheryte, and teleports there first
+        // from anywhere else (Travel). Later stops start at a merchant, so only the first can be free (DalamudQA on PR 120).
+        bool Beside() => legs.Count == 0 && game.CanChangeWorld && NearAetheryte();
         foreach (var stop in plan.Merchants.Stops.Concat(plan.Exchanges.Stops))
         {
             var zone = stop.Vendor.Vendor.Territory;
@@ -325,13 +329,13 @@ internal sealed partial class ShoppingRun
             {
                 // A ward is reached through the city beside it.
                 var city = DistrictCity.GetValueOrDefault(zone);
-                legs.Add(new RunLeg(zone, mainAetheryte.GetValueOrDefault(city), from => from == city));
+                legs.Add(new RunLeg(zone, mainAetheryte.GetValueOrDefault(city), here == city && Beside()));
                 continue;
             }
 
             var aetheryte = mainAetheryte.TryGetValue(zone, out var main) ? main
                 : shardAetheryte.TryGetValue(zone, out var shard) ? shard.Main : 0u;
-            legs.Add(new RunLeg(zone, aetheryte, from => aethernetGroupOf.TryGetValue(from, out var mine) && aethernetGroupOf.TryGetValue(zone, out var theirs) && mine == theirs));
+            legs.Add(new RunLeg(zone, aetheryte, InShardsCity(stop.Vendor.Vendor, here) && Beside()));
         }
 
         // Worlds are changed from Limsa Lominsa, and the run goes there for a market board unless one is beside it.
@@ -340,7 +344,7 @@ internal sealed partial class ShoppingRun
             var beside = legs.Count == 0 && Arrived(plan.Market[0].World) && FindBoard() is not null;
             if (!beside)
             {
-                legs.Add(new RunLeg(LimsaLowerDecks, mainAetheryte.GetValueOrDefault(LimsaLowerDecks), _ => false));
+                legs.Add(new RunLeg(LimsaLowerDecks, mainAetheryte.GetValueOrDefault(LimsaLowerDecks)));
             }
         }
 
