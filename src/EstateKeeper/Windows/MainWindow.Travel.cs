@@ -36,20 +36,13 @@ internal sealed partial class MainWindow
 
     private static ulong LoggedInCharacter => Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
 
-    /// <summary>
-    /// Gets why no trip can start now, or null when one can. One trip at a time, and none during a shopping run, which
-    /// is on its own way somewhere. Worked out once a frame however many buttons are drawn.
-    /// </summary>
+    /// <summary>Gets <see cref="Plugin.TravelBlocked"/>, worked out once a frame however many buttons are drawn.</summary>
     private string? TravelBlocked()
     {
         var frame = ImGui.GetFrameCount();
         if (travelBlocked.Frame != frame)
         {
-            travelBlocked = (frame, !LifestreamTravel.IsAvailable ? "Install Lifestream to travel in one click."
-                : LoggedInCharacter == 0 ? "Log in to travel."
-                : plugin.ShoppingBusy && !plugin.Shopping.Paused ? "A shopping run is under way. Pause or stop it to travel."
-                : LifestreamTravel.Travelling ? "You're already travelling. Stop that trip first, or wait until it's over."
-                : null);
+            travelBlocked = (frame, plugin.TravelBlocked);
         }
 
         return travelBlocked.Why;

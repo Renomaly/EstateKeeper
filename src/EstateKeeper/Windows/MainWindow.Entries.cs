@@ -313,7 +313,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            ImGui.SetCursorPosY(mid + ((ImGui.GetFrameHeight() - ImGui.GetTextLineHeight()) / 2));
+            ImGui.SetCursorPosY(mid + ((ImGui.GetFrameHeight() - Widgets.PillHeight) / 2));
             Widgets.Pill(pill, pillColour);
             ImGui.SameLine();
             ImGui.SetCursorPosY(mid);

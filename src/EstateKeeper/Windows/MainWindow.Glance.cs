@@ -165,6 +165,7 @@ internal sealed partial class MainWindow
         const string Done = "Done";
         var style = ImGui.GetStyle();
         var row = RowStart();
+        var top = ImGui.GetCursorPosY();
         ImGuiHelpers.ScaledDummy(1f);
         Widgets.IconTile(item.Icon, item.Color);
         ImGui.SameLine();
@@ -174,8 +175,14 @@ internal sealed partial class MainWindow
         // Travel, or who has to log in for it, and a chore's Done. The place may take a second line to keep them beside it.
         var done = item.Chore is null ? 0 : ImGui.CalcTextSize(Done).X + (style.FramePadding.X * 2);
         var others = done > 0 && item.Trip is not null ? done + style.ItemSpacing.X : done;
-        var words = Math.Max(Math.Max(ImGui.CalcTextSize(item.Title).X, ImGui.CalcTextSize(item.When).X), ImGui.CalcTextSize(item.Where).X * 0.6f);
-        var (beside, brief) = PlaceActions(item.Trip, words, others, room);
+        var words = Math.Max(ImGui.CalcTextSize(item.Title).X, ImGui.CalcTextSize(item.When).X);
+        var place = ImGui.CalcTextSize(item.Where).X;
+        var (beside, brief) = PlaceActions(item.Trip, Math.Max(words, place), others, room);
+        if (!beside)
+        {
+            (beside, brief) = PlaceActions(item.Trip, Math.Max(words, place * 0.6f), others, room);
+        }
+
         var actions = others + (item.Trip is null ? 0 : TripWidth(item.Trip, brief));
 
         ImGui.BeginGroup();
@@ -191,7 +198,7 @@ internal sealed partial class MainWindow
         if (actions > 0)
         {
             ImGui.SetCursorPos(beside
-                ? new Vector2(at.X + room - actions, at.Y + ((height - ImGui.GetFrameHeight()) / 2))
+                ? new Vector2(at.X + room - actions, (top + at.Y + height - ImGui.GetFrameHeight()) / 2)
                 : new Vector2(at.X, at.Y + height + style.ItemSpacing.Y));
             if (item.Trip is { } trip)
             {
@@ -240,7 +247,7 @@ internal sealed partial class MainWindow
             HeadlineTitle("Housing goals", all.Count > goals.Count ? $"{goals.Count} of {all.Count}" : null);
             if (goals.Count == 0)
             {
-                ImGui.TextColored(Theme.Muted, "Set a goal, such as a medium house of your own, and see how close you are.");
+                Widgets.WrappedText(Theme.Muted, "Set a goal, such as a medium house of your own, and see how close you are.");
                 if (ImGui.SmallButton("Set a housing goal"))
                 {
                     Navigate(NavTarget.Open(MainTab.Planner));

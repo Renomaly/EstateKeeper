@@ -545,6 +545,16 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets a value indicating whether a shopping run is under way (its data centre trips log out and in).</summary>
     internal bool ShoppingBusy => shopping is { Running: true } || shopping is { TravelLogout: true };
 
+    /// <summary>
+    /// Gets why Travel can't start a trip now, or null when it can. One trip at a time, and none during a shopping run,
+    /// which is on its own way somewhere.
+    /// </summary>
+    internal string? TravelBlocked => !LifestreamTravel.IsAvailable ? "Install Lifestream to travel in one click."
+        : !PlayerState.IsLoaded ? "Log in to travel."
+        : ShoppingBusy && shopping is not { Paused: true } ? "A shopping run is under way. Pause or stop it to travel."
+        : LifestreamTravel.Travelling ? "You're already travelling. Stop that trip first, or wait until it's over."
+        : null;
+
     /// <summary>Opens the shopping run window.</summary>
     internal void ShowShoppingWindow()
     {

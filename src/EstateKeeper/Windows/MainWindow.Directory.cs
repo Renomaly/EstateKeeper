@@ -90,12 +90,20 @@ internal sealed partial class MainWindow
         const string dutyLabel = "Hide in duties";
         var buttonWidth = ImGui.CalcTextSize(buttonLabel).X + spacing + toggleWidth
             + (plugin.Configuration.DirectoryButton ? (spacing * 2) + ImGui.CalcTextSize(dutyLabel).X + spacing + toggleWidth : 0);
-        ImGui.SetNextItemWidth(Math.Max(120 * scale, ImGui.GetContentRegionAvail().X - groupWidth - buttonWidth - (spacing * 3)));
+
+        // In a narrow window the button's switches go under the search, instead of off the right edge.
+        var searchBeside = ImGui.GetContentRegionAvail().X - groupWidth - buttonWidth - (spacing * 3);
+        var oneLine = searchBeside >= 120 * scale;
+        ImGui.SetNextItemWidth(oneLine ? searchBeside : ImGui.GetContentRegionAvail().X - groupWidth - spacing);
         ImGui.InputTextWithHint("##directory-search", "Search names, notes or addresses", ref directorySearch, 80);
         ImGui.SameLine();
         ImGui.SetNextItemWidth(groupWidth);
         Choice("##directory-group", ref directoryGroup, ["All groups", "Friends", "Free Companies", "Places"]);
-        ImGui.SameLine(0, spacing * 2);
+        if (oneLine)
+        {
+            ImGui.SameLine(0, spacing * 2);
+        }
+
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, buttonLabel);
         var hint = "A small button you can drag anywhere on screen. Click it for the Address Book without opening EstateKeeper.";

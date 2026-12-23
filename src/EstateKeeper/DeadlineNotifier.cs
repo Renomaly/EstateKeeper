@@ -157,7 +157,7 @@ internal sealed class DeadlineNotifier
             Show(new AlertToast(urgent ? AlertTone.Deadline : AlertTone.Info, urgent ? FontAwesomeIcon.Stopwatch : FontAwesomeIcon.Ticket, "Lottery", EntryReminders.Title(reminder), Missed(reminder.FireAt, now) + EntryReminders.Body(reminder, name, TimeZoneInfo.Local), target)
             {
                 Plot = new AlertPlot(entry.District, entry.Ward, entry.Plot, $"{entry.Size} · {name}"),
-                Buttons = WithTravel(new AlertButton("Open entry", () => open(target), Primary: true, Closes: false), Trip.For(entry)),
+                Buttons = WithTravel(plugin, new AlertButton("Open entry", () => open(target), Primary: true, Closes: false), Trip.For(entry)),
                 Duration = reminder.Kind == EntryReminderKind.ClaimDeadline ? null : TimeSpan.FromSeconds(15),
             });
         }
@@ -177,7 +177,7 @@ internal sealed class DeadlineNotifier
                     ValueColour = Theme.Bad,
                     Note = left is null ? null : "earliest demolition",
                 },
-                Buttons = WithTravel(new AlertButton("Open Estates", () => open(target), Primary: true, Closes: false), Trip.For(status)),
+                Buttons = WithTravel(plugin, new AlertButton("Open Estates", () => open(target), Primary: true, Closes: false), Trip.For(status)),
                 Duration = null,
             }, QuietPass.HomeAtRisk);
         }
@@ -187,7 +187,7 @@ internal sealed class DeadlineNotifier
             var target = NavTarget.Estate(estate.Id);
             Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Your home", chore.Title, $"Due now at {estate.Label}.", target)
             {
-                Buttons = WithTravel(new AlertButton("Open Estates", () => open(target), Primary: true, Closes: false), Trip.For(estate)),
+                Buttons = WithTravel(plugin, new AlertButton("Open Estates", () => open(target), Primary: true, Closes: false), Trip.For(estate)),
             });
         }
 
@@ -600,12 +600,29 @@ internal sealed class DeadlineNotifier
 
     /// <summary>
     /// Adds Travel (through Lifestream) to a pop-up's button, when it's loaded and the logged-in character is one who can
-    /// do what the pop-up is about. Its words already name the character otherwise.
+    /// do what the pop-up is about. Its words already name the character otherwise. A pop-up can come up during a
+    /// shopping run or a trip, so whether one can start is asked when it's clicked.
     /// </summary>
-    internal static IReadOnlyList<AlertButton> WithTravel(AlertButton main, Trip? trip) =>
-        trip is not null && LifestreamTravel.IsAvailable && Plugin.PlayerState.IsLoaded && trip.Suits(Plugin.PlayerState.ContentId)
-            ? [main, new AlertButton("Travel", () => LifestreamTravel.Start(trip.Place), Closes: false)]
-            : [main];
+    internal static IReadOnlyList<AlertButton> WithTravel(Plugin plugin, AlertButton main, Trip? trip)
+    {
+        if (trip is null || !LifestreamTravel.IsAvailable || !Plugin.PlayerState.IsLoaded || !trip.Suits(Plugin.PlayerState.ContentId))
+        {
+            return [main];
+        }
+
+        void Travel()
+        {
+            if (plugin.TravelBlocked is { } why)
+            {
+                Plugin.ChatGui.PrintError(why, "EstateKeeper");
+                return;
+            }
+
+            LifestreamTravel.Start(trip.Place);
+        }
+
+        return [main, new AlertButton("Travel", Travel, Closes: false)];
+    }
 
     private static PlacardInfo ToPlacard(Core.Live.LivePlot plot) =>
         new(plot.District, plot.Ward, plot.Plot, plot.Size, plot.Price, plot.AllowsFreeCompany, plot.AllowsPersonal);

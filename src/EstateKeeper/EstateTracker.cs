@@ -149,7 +149,7 @@ internal sealed unsafe class EstateTracker
                 var open = new Windows.AlertButton("Open Estates", () => plugin.OpenAt(target), Primary: true, Closes: false);
                 plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, estate.CanBeDemolished ? Dalamud.Interface.FontAwesomeIcon.Home : Dalamud.Interface.FontAwesomeIcon.Building, "Your home", found, $"{estate.Label}.{hint}", target)
                 {
-                    Buttons = estate.CanBeDemolished ? DeadlineNotifier.WithTravel(open, Trip.For(estate)) : [open],
+                    Buttons = estate.CanBeDemolished ? DeadlineNotifier.WithTravel(plugin, open, Trip.For(estate)) : [open],
                     Duration = TimeSpan.FromSeconds(20),
                 });
             }
