@@ -951,7 +951,7 @@ internal sealed partial class MainWindow
         if (sources.Recipe(item.ItemId) is { } recipe)
         {
             any = true;
-            DetailLine($"Crafted · {recipe.Job} {recipe.Level} · {recipe.Ingredients.Count} materials", null, Theme.Text, width);
+            DetailLine($"Crafted · {recipe.Job} {recipe.Level} · {recipe.Ingredients.Count} {(recipe.Ingredients.Count == 1 ? "material" : "materials")}", null, Theme.Text, width);
             using (ImRaii.PushId($"craft-{item.Id}"))
             {
                 if (Widgets.LinkText("Crafting details ›"))
