@@ -5,7 +5,7 @@ namespace EstateKeeper.Core.Money;
 
 /// <summary>Where a budget stands.</summary>
 /// <param name="OnHand">Gil the characters in scope carry (plus retainers if included).</param>
-/// <param name="InLottery">Deposits held in lottery entries that are not yet settled; they come back if the entry loses.</param>
+/// <param name="InLottery">Deposits that can still come back: entries waiting on the draw, or not won with the refund due. A won plot's deposit pays for the plot, so it isn't counted.</param>
 /// <param name="Goal">The purchase goal.</param>
 /// <param name="Planned">Other planned costs: lines plus the wishlist if included.</param>
 /// <param name="StaleCharacters">Characters in scope whose gil has never been read.</param>
@@ -94,7 +94,7 @@ public static class BudgetMath
         var onHand = snapshots.Sum(g => g.Gil + (budget.IncludeRetainers ? g.RetainerGil ?? 0 : 0));
         var stale = inScope.Count(id => snapshots.All(g => g.CharacterId != id));
         var inLottery = entries
-            .Where(e => inScope.Contains(e.CharacterId) && e.Outcome is EntryOutcome.Entered or EntryOutcome.Won or EntryOutcome.Lost)
+            .Where(e => inScope.Contains(e.CharacterId) && e.Outcome is EntryOutcome.Entered or EntryOutcome.Lost)
             .Sum(e => e.Deposit);
         var planned = budget.Lines.Sum(l => Math.Max(0, l.Amount)) + (budget.IncludeWishlist ? wishlist.Sum(remainingCost) : 0);
         return new BudgetStatus(onHand, inLottery, Math.Max(0, budget.GoalGil), planned, stale);

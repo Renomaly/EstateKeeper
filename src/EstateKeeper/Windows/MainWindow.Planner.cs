@@ -274,12 +274,7 @@ internal sealed partial class MainWindow
             var titleHeight = ImGui.GetItemRectSize().Y;
 
             // Same words as the Overview: "Ready to buy", "Ready if refunded", "N to go". Paused goals show only "Paused".
-            var (state, stateColor) = status.Funding switch
-            {
-                Funding.FullyFunded => ("Ready to buy", Theme.Entry),
-                Funding.FundedIfRefunded => ("Ready if refunded", Theme.Results),
-                _ => ($"{Gil.Short(status.Shortfall)} to go", Theme.Results),
-            };
+            var (state, stateColor) = FundingLabel(status);
             var stateWidth = goal.IsActive ? Widgets.PillWidth(state) + style.ItemSpacing.X : 0;
             var showState = goal.IsActive && Widgets.FreeAfterLastItem() >= stateWidth + ImGui.GetFrameHeight();
             Widgets.SameLineRight((showState ? stateWidth : 0) + ImGui.GetFrameHeight());
@@ -292,7 +287,7 @@ internal sealed partial class MainWindow
                     Widgets.Tooltip(status.Funding switch
                     {
                         Funding.FullyFunded => "Your spendable gil covers this goal.",
-                        Funding.FundedIfRefunded => "Covered once your lottery deposits come back as refunds, which they won't for an entry that wins.",
+                        Funding.FundedIfRefunded => "Covered once your lottery deposits come back as refunds, which they won't for an entry that wins. A plot you've already won isn't counted.",
                         _ => $"{Gil.Full(status.Shortfall)} more needed.",
                     });
                 }
@@ -1207,8 +1202,8 @@ internal sealed partial class MainWindow
     /// <summary>A calm status: amber "N gil to go" rather than red "Insufficient funds" (Renomaly, 2026-12-14).</summary>
     private static (string Label, Vector4 Color) FundingLabel(BudgetStatus status) => status.Funding switch
     {
-        Funding.FullyFunded => ("Fully funded", Theme.Entry),
-        Funding.FundedIfRefunded => ("Funded if lottery refunded", Theme.Results),
+        Funding.FullyFunded => ("Ready to buy", Theme.Entry),
+        Funding.FundedIfRefunded => ("Ready if refunded", Theme.Results),
         _ => ($"{Gil.Short(status.Shortfall)} gil to go", Theme.Results),
     };
 

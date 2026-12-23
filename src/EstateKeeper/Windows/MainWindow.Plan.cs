@@ -104,16 +104,31 @@ internal sealed partial class MainWindow
         var rows = 3.6f + warnings.Count + (editing ? 7.5f : 0);
         var removed = false;
 
-        Widgets.Card($"##reloc-{plan.Id}", Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * rows), () =>
+        AutoCard($"##reloc-{plan.Id}", Theme.Surface, () =>
         {
             Widgets.IconTile(FontAwesomeIcon.TruckMoving, Theme.Accent);
             ImGui.SameLine();
+
+            // The words give way to the edit and remove icons, which must never be pushed off the card (QA on PR 90).
+            var iconsWidth = (ImGui.GetFrameHeight() * 2) + ImGui.GetStyle().ItemSpacing.X;
+            var room = ImGui.GetContentRegionAvail().X - iconsWidth - ImGui.GetStyle().ItemSpacing.X;
+            void Fit(Vector4 colour, string text, string? shorter = null)
+            {
+                var shown = ImGui.CalcTextSize(text).X <= room ? text : FitText(shorter ?? text, room);
+                ImGui.TextColored(colour, shown);
+                if (shown != text && ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip(text);
+                }
+            }
+
             ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, $"{estate?.Label ?? "A house you no longer own"} → {(plan.TargetLabel.Length > 0 ? plan.TargetLabel : $"a {plan.TargetSize.ToString().ToLowerInvariant()} plot")}");
-            ImGui.TextColored(Theme.Muted, $"{plan.FromSize} to {plan.TargetSize} · costs {Gil.Full(Math.Max(0, cost.NetCost))} after a {Gil.Full(cost.Refund)} refund");
+            Fit(Theme.Text, $"{estate?.Label ?? "A house you no longer own"} → {(plan.TargetLabel.Length > 0 ? plan.TargetLabel : $"a {plan.TargetSize.ToString().ToLowerInvariant()} plot")}");
+            var costs = $"{plan.FromSize} to {plan.TargetSize} · costs {Gil.Full(Math.Max(0, cost.NetCost))}";
+            Fit(Theme.Muted, $"{costs} after a {Gil.Full(cost.Refund)} refund", costs);
             ImGui.EndGroup();
 
-            Widgets.SameLineRight((ImGui.GetFrameHeight() * 2) + ImGui.GetStyle().ItemSpacing.X);
+            Widgets.SameLineRight(iconsWidth);
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
             if (Widgets.IconButton($"##edit-reloc-{plan.Id}", editing ? FontAwesomeIcon.Check : FontAwesomeIcon.Pen))
             {
@@ -121,21 +136,31 @@ internal sealed partial class MainWindow
                 plugin.Store.Save();
             }
 
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(editing ? "Done editing" : "Edit this move");
+            }
+
             ImGui.SameLine();
             removed = Widgets.IconButton($"##rm-reloc-{plan.Id}", FontAwesomeIcon.TrashAlt);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Remove this move");
+            }
+
             ImGui.PopStyleColor();
 
-            ImGui.TextColored(Theme.Faint, $"New plot {Gil.Full(plan.TargetPrice)} - refund {Gil.Full(cost.Refund)} ({RelocationMath.RefundShare:P0} of {Gil.Full(plan.FromPrice)})");
+            Widgets.WrappedText(Theme.Faint, $"New plot {Gil.Full(plan.TargetPrice)} - refund {Gil.Full(cost.Refund)} ({RelocationMath.RefundShare:P0} of {Gil.Full(plan.FromPrice)})");
             foreach (var warning in warnings)
             {
-                ImGui.TextColored(Theme.Results, warning);
+                Widgets.WrappedText(Theme.Results, warning);
             }
 
             if (editing)
             {
                 DrawRelocationEditor(plan);
             }
-        });
+        }, estimate: Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * rows));
 
         return removed;
     }
@@ -211,7 +236,9 @@ internal sealed partial class MainWindow
         changed |= SizeAndPrice($"to-{plan.Id}", plan.TargetSize, plan.TargetPrice, (size, price) => { plan.TargetSize = size; plan.TargetPrice = price; });
 
         FormLabel("Furnishings", labelWidth);
-        ImGui.SetNextItemWidth(80 * ImGuiHelpers.GlobalScale);
+        var inputX = ImGui.GetCursorPosX();
+        var inputWidth = 80 * ImGuiHelpers.GlobalScale;
+        ImGui.SetNextItemWidth(inputWidth);
         var indoor = plan.IndoorItems;
         if (ImGui.InputInt($"indoor##in-{plan.Id}", ref indoor, 0))
         {
@@ -219,8 +246,17 @@ internal sealed partial class MainWindow
             changed = true;
         }
 
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(80 * ImGuiHelpers.GlobalScale);
+        // Under the indoor count when there's no room beside it for the box and its label.
+        if (Widgets.FreeAfterLastItem() >= inputWidth + ImGui.GetStyle().ItemInnerSpacing.X + ImGui.CalcTextSize("outdoor").X)
+        {
+            ImGui.SameLine();
+        }
+        else
+        {
+            ImGui.SetCursorPosX(inputX);
+        }
+
+        ImGui.SetNextItemWidth(inputWidth);
         var outdoor = plan.OutdoorItems;
         if (ImGui.InputInt($"outdoor##out-{plan.Id}", ref outdoor, 0))
         {

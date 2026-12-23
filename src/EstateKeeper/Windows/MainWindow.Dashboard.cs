@@ -512,13 +512,7 @@ internal sealed partial class MainWindow
         {
             top = OddsFormat.Percent(c);
             topColour = Theme.Prediction;
-            (bottom, dot) = row.Level switch
-            {
-                ConfidenceLevel.High => ("High confidence", Theme.Good),
-                ConfidenceLevel.Moderate => ("Moderate confidence", Theme.Accent),
-                ConfidenceLevel.Low or ConfidenceLevel.InsufficientData => ("Rough estimate", Theme.Caution),
-                _ => (state.Phase == LotteryPhase.Entry ? "Estimate" : "At the final count", Theme.Faint),
-            };
+            (bottom, dot) = ConfidenceWords(row.Level, state.Phase);
         }
         else
         {

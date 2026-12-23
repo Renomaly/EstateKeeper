@@ -215,7 +215,7 @@ internal sealed partial class MainWindow
         var parts = new List<(string Text, bool Figure)> { ("Project estimate ", false), (Gil.Short(estimate), true) };
         if (excludedCost > 0)
         {
-            parts.Add((" − ", false));
+            parts.Add((" - ", false));
             parts.Add((Gil.Short(excludedCost), true));
             parts.Add(($" for {excludedPieces:N0} excluded piece{(excludedPieces == 1 ? string.Empty : "s")}", false));
         }
@@ -228,7 +228,7 @@ internal sealed partial class MainWindow
                     ? " from the route and live listings"
                     : $" because {StrategyResult.Label(strategy)} visits fewer worlds than the cheapest listings"
                 : " where live listings are cheaper than the estimate";
-            parts.Add((route > 0 ? " + " : " − ", false));
+            parts.Add((route > 0 ? " + " : " - ", false));
             parts.Add((Gil.Short(Math.Abs(route)), true));
             parts.Add((why, false));
         }

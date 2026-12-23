@@ -50,6 +50,27 @@ public class MoneyTests
     }
 
     [Fact]
+    public void AWonPlotsDepositIsNotExpectedBack()
+    {
+        // 8M on hand and 10M needed: a 3M refund would cover it, but a won plot's deposit never comes back.
+        var budget = new Budget { GoalGil = 10_000_000 };
+        BudgetStatus With(params EntryOutcome[] outcomes) => BudgetMath.Status(
+            budget, Characters(), Gil(), outcomes.Select((o, i) => new LotteryEntry { CharacterId = (ulong)(i + 1), Deposit = 3_000_000, Outcome = o }).ToList(), []);
+
+        var won = With(EntryOutcome.Won);
+        Assert.Equal(0, won.InLottery);
+        Assert.Equal(2_000_000, won.ShortfallIfRefunded);
+        Assert.Equal(Funding.Insufficient, won.Funding);
+
+        Assert.Equal(Funding.FundedIfRefunded, With(EntryOutcome.Entered).Funding);
+        Assert.Equal(Funding.FundedIfRefunded, With(EntryOutcome.Lost).Funding);
+
+        var mixed = With(EntryOutcome.Won, EntryOutcome.Lost);
+        Assert.Equal(3_000_000, mixed.InLottery);
+        Assert.Equal(11_000_000, mixed.IfRefunded);
+    }
+
+    [Fact]
     public void ScopesToAnAccountOrCharacter()
     {
         var account = new Budget { Scope = BudgetScope.Account, AccountTag = "main", IncludeRetainers = false };
