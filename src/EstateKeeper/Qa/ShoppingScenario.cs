@@ -281,6 +281,13 @@ internal sealed class SimulatedMerchant
     /// <summary>Gets or sets the quest the merchant needs before selling anything, not done yet; null for none.</summary>
     public string? NeedsQuest { get; set; }
 
+    /// <summary>Gets or sets the achievement the merchant needs before selling anything, not earned yet; null for none.</summary>
+    public string? NeedsAchievement { get; set; }
+
+    /// <summary>Gets what stops the merchant from selling to the character, or null.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Core.Shopping.MerchantLock? Lock => Core.Shopping.MerchantLock.Of(NeedsQuest, NeedsAchievement, earned: false);
+
     /// <summary>Gets or sets where the merchant stands in Limsa Lominsa Lower Decks.</summary>
     public float X { get; set; }
 

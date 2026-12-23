@@ -466,7 +466,7 @@ internal sealed partial class MainWindow
                         .Sum(l => l.Line.Unresolved!.Quantity));
                     if (locked > 0)
                     {
-                        why.Add($"{locked:N0} whose merchant needs a quest first");
+                        why.Add($"{locked:N0} whose merchant won't sell to you yet");
                     }
 
                     if (unresolved - oldLines - locked > 0)
@@ -554,19 +554,19 @@ internal sealed partial class MainWindow
                 UnresolvedReason.OnlyLargerStacks => "only larger stacks listed",
                 UnresolvedReason.NotEnoughListings => "not enough listings",
                 UnresolvedReason.SourceOff => "only crafted or bought with special currency, which is turned off",
-                _ => plugin.Sources.MerchantLockedBy(l.Item.ItemId) is { } quest ? $"its merchant needs the quest \"{quest}\"" : "not sold anywhere",
+                _ => plugin.Sources.MerchantLockedBy(l.Item.ItemId) is { } needed ? $"its merchant needs {needed.Needs}" : "not sold anywhere",
             }))
             .ToList();
         var listed = unresolvedRows.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
         unresolvedRows.AddRange((view.Route?.Gaps ?? [])
             .Where(g => g.Short > 0 && !listed.Contains(g.Name))
             .Select(g => (g.Name, g.Short, g.OnlyLargerStacks ? "only larger stacks listed" : view.SkippedOld.ContainsKey(g.ItemId) ? "only prices too old to use" : "no usable listings")));
-        // Neither prices nor worlds help when every one of them waits on a quest (DalamudQA on PR 110).
-        var onlyQuests = unresolvedRows.Count > 0 && unresolvedRows.All(r => r.Note.StartsWith("its merchant needs the quest", StringComparison.Ordinal));
+        // Neither prices nor worlds help when every one of them waits on a quest or an achievement (DalamudQA on PR 110).
+        var onlyLocked = unresolvedRows.Count > 0 && unresolvedRows.All(r => r.Note.StartsWith("its merchant needs ", StringComparison.Ordinal));
         List(
             BreakdownUnresolved,
-            onlyQuests
-                ? "Why these pieces aren't in the plan. Do the quest first, or get them another way."
+            onlyLocked
+                ? "Why these pieces aren't in the plan. Do what the merchant needs first, or get them another way."
                 : "Why these pieces aren't in the plan. Refresh prices, widen Shop in, or allow larger stacks in More preferences.",
             unresolvedRows);
 
