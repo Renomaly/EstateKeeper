@@ -94,6 +94,11 @@ internal sealed class QaIpc : IDisposable
                 }
 
                 commands.SetBackground(on);
+                if (on && window("whats-new") is { } news)
+                {
+                    news.IsOpen = false; // It opened when the build loaded, over the page a test is about to check.
+                }
+
                 return (0, null);
 
             case "window":
