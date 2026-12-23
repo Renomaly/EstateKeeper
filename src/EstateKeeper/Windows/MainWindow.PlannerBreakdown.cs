@@ -306,7 +306,9 @@ internal sealed partial class MainWindow
 
         // The route can buy pieces the item lines left unpriced (it looks at live listings) or leave some out. Those
         // come off Unresolved, or show as their own row, so the rows still add up to what's missing.
-        var difference = view.Pieces - b.Buyable - (b.SpecialCurrency.Pieces - specialLeft);
+        // Pieces whose merchant the run can't travel to are counted apart, so they're named (DalamudQA on PR 112).
+        var cantReach = plan.Merchants.Unreachable.Sum(i => i.Quantity);
+        var difference = view.Pieces + cantReach - b.Buyable - (b.SpecialCurrency.Pieces - specialLeft);
         var unresolved = b.Unresolved.Pieces;
         var notPlaced = 0;
         var extra = 0;
@@ -321,7 +323,7 @@ internal sealed partial class MainWindow
             notPlaced = -difference;
         }
 
-        var notIncluded = b.Craft.Pieces + specialLeft + b.Manual.Pieces + b.LeftOut.Pieces + unresolved + notPlaced;
+        var notIncluded = b.Craft.Pieces + specialLeft + b.Manual.Pieces + b.LeftOut.Pieces + unresolved + notPlaced + cantReach;
         var open = config.ShoppingBreakdownExpanded;
         var title = $"Where the {b.Missing:N0} missing pieces come from";
         if (FoldLabel("acquisition-breakdown", title, open))
@@ -371,7 +373,9 @@ internal sealed partial class MainWindow
             ImGui.TableNextColumn();
             RightAlign($"{pieces:N0}", strong ? Theme.Text : colour == Theme.Caution ? Theme.Caution : Theme.Text);
             ImGui.TableNextColumn();
+            ImGui.PushTextWrapPos(0);
             ImGui.TextColored(Theme.Faint, detail);
+            ImGui.PopTextWrapPos();
             if (action is not null && popup is not null)
             {
                 var width = ImGui.CalcTextSize(action).X;
@@ -380,6 +384,11 @@ internal sealed partial class MainWindow
                 if (room > width)
                 {
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room - width);
+                }
+                else
+                {
+                    // Under a long detail, rather than cut off at the edge.
+                    ImGui.NewLine();
                 }
 
                 if (Widgets.LinkText(action))
@@ -453,8 +462,8 @@ internal sealed partial class MainWindow
                     unresolved -= notRetried - fromPlaced;
                 }
 
-                // One Unresolved row: items with no usable price or source, plus pieces this route couldn't place.
-                if (unresolved + notPlaced > 0)
+                // One Unresolved row: items with no usable price or source, plus pieces this route couldn't place or reach.
+                if (unresolved + notPlaced + cantReach > 0)
                 {
                     // Pieces whose only prices are too old say so, in the same words as the popup and the stops
                     // (open live checks recheck: one item had three wordings).
@@ -477,6 +486,11 @@ internal sealed partial class MainWindow
                         why.Add($"{locked:N0} whose merchant won't sell to you yet");
                     }
 
+                    if (cantReach > 0)
+                    {
+                        why.Add($"{cantReach:N0} at a merchant out of reach");
+                    }
+
                     if (unresolved - oldLines - locked > 0)
                     {
                         why.Add($"{unresolved - oldLines - locked:N0} with no usable price or source");
@@ -487,7 +501,7 @@ internal sealed partial class MainWindow
                         why.Add($"{notPlaced - oldGaps:N0} with no usable listings");
                     }
 
-                    Row("Unresolved", unresolved + notPlaced, string.Join(" · ", why), Theme.Caution, "Review items", BreakdownUnresolved);
+                    Row("Unresolved", unresolved + notPlaced + cantReach, string.Join(" · ", why), Theme.Caution, "Review items", BreakdownUnresolved);
                 }
             });
         }
@@ -569,14 +583,31 @@ internal sealed partial class MainWindow
         unresolvedRows.AddRange((view.Route?.Gaps ?? [])
             .Where(g => g.Short > 0 && !listed.Contains(g.Name))
             .Select(g => (g.Name, g.Short, g.OnlyLargerStacks ? "only larger stacks listed" : view.SkippedOld.ContainsKey(g.ItemId) ? "only prices too old to use" : "no usable listings")));
-        // Neither prices nor worlds help when every one of them waits on a quest or an achievement (DalamudQA on PR 110).
-        var onlyLocked = unresolvedRows.Count > 0 && unresolvedRows.All(r => r.Note.StartsWith("its merchant needs ", StringComparison.Ordinal));
-        List(
-            BreakdownUnresolved,
-            onlyLocked
-                ? "Why these pieces aren't in the plan. Do what the merchant needs first, or get them another way."
-                : "Why these pieces aren't in the plan. Refresh prices, widen Shop in, or allow larger stacks in More preferences.",
-            unresolvedRows);
+        var unreachable = view.Run.Merchants.Unreachable;
+        var waiting = unresolvedRows.Count(r => r.Note.StartsWith("its merchant needs ", StringComparison.Ordinal));
+
+        // Only advice that helps something in the list: neither prices nor worlds help a piece that waits on a quest or
+        // an achievement (DalamudQA on PR 110 and PR 112).
+        var advice = new List<string> { "Why these pieces aren't in the plan." };
+        if (unresolvedRows.Count > waiting)
+        {
+            advice.Add(waiting + unreachable.Count == 0
+                ? "Refresh prices, widen Shop in, or allow larger stacks in More preferences."
+                : "If a price or listing is the problem, refresh prices, widen Shop in, or allow larger stacks in More preferences.");
+        }
+
+        if (waiting > 0)
+        {
+            advice.Add("If a merchant needs something, do that first, or get the piece another way.");
+        }
+
+        if (unreachable.Count > 0)
+        {
+            advice.Add("If EstateKeeper can't travel to a merchant, go there yourself.");
+        }
+
+        unresolvedRows.AddRange(unreachable.Select(i => (i.Name, i.Quantity, "EstateKeeper can't travel to its merchant")));
+        List(BreakdownUnresolved, string.Join(" ", advice), unresolvedRows);
 
         // Exclusions: untick to shop for it again, as the tick boxes in the stops do.
         ImGui.SetNextWindowSizeConstraints(new Vector2(320, 0) * ImGuiHelpers.GlobalScale, new Vector2(620, 420) * ImGuiHelpers.GlobalScale);

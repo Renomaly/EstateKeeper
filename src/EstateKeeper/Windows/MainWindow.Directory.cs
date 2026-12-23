@@ -1,11 +1,11 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
@@ -90,12 +90,20 @@ internal sealed partial class MainWindow
         const string dutyLabel = "Hide in duties";
         var buttonWidth = ImGui.CalcTextSize(buttonLabel).X + spacing + toggleWidth
             + (plugin.Configuration.DirectoryButton ? (spacing * 2) + ImGui.CalcTextSize(dutyLabel).X + spacing + toggleWidth : 0);
-        ImGui.SetNextItemWidth(Math.Max(120 * scale, ImGui.GetContentRegionAvail().X - groupWidth - buttonWidth - (spacing * 3)));
+
+        // In a narrow window the button's switches go under the search, instead of off the right edge.
+        var searchBeside = ImGui.GetContentRegionAvail().X - groupWidth - buttonWidth - (spacing * 3);
+        var oneLine = searchBeside >= 120 * scale;
+        ImGui.SetNextItemWidth(oneLine ? searchBeside : ImGui.GetContentRegionAvail().X - groupWidth - spacing);
         ImGui.InputTextWithHint("##directory-search", "Search names, notes or addresses", ref directorySearch, 80);
         ImGui.SameLine();
         ImGui.SetNextItemWidth(groupWidth);
         Choice("##directory-group", ref directoryGroup, ["All groups", "Friends", "Free Companies", "Places"]);
-        ImGui.SameLine(0, spacing * 2);
+        if (oneLine)
+        {
+            ImGui.SameLine(0, spacing * 2);
+        }
+
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, buttonLabel);
         var hint = "A small button you can drag anywhere on screen. Click it for the Address Book without opening EstateKeeper.";
@@ -241,41 +249,12 @@ internal sealed partial class MainWindow
 
         // Actions on the right: Travel to the door (accent, the one main button; Renomaly, 2026-12-12), then •••.
         var frame = ImGui.GetFrameHeight();
-        var travelWidth = compact ? frame : ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.MapMarkerAlt, "Travel");
+        var look = compact ? TravelLook.FilledIcon : TravelLook.Filled;
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var actionsWidth = travelWidth + frame + spacing;
+        var actionsWidth = TravelWidth(look) + frame + spacing;
         var buttonsY = start.Y + ((twoLines - frame) / 2);
         ImGui.SetCursorScreenPos(new Vector2(start.X + width - actionsWidth, buttonsY));
-        var lifestream = LifestreamTravel.IsAvailable;
-        // While EstateKeeper's trip to this house is going, the same button stops it (Renomaly, 2026-12-14).
-        var travelling = lifestream && LifestreamTravel.IsTravellingTo(house.World, house.District, house.Ward, house.Plot);
-        using (ImRaii.Disabled(!lifestream))
-        {
-            bool clicked;
-            var icon = travelling ? FontAwesomeIcon.Stop : FontAwesomeIcon.MapMarkerAlt;
-            var fill = travelling ? Theme.Danger : Theme.Accent;
-            using (ImRaii.PushColor(ImGuiCol.Button, fill).Push(ImGuiCol.ButtonHovered, travelling ? Theme.WithAlpha(Theme.Danger, 0.85f) : Theme.AccentHover).Push(ImGuiCol.Text, Theme.OnAccent))
-            {
-                clicked = compact
-                    ? Widgets.IconButton($"##dir-travel-{house.Id}", icon)
-                    : Widgets.TravelButton(travelling, FontAwesomeIcon.MapMarkerAlt, $"##dir-travel-{house.Id}");
-            }
-
-            if (clicked && travelling)
-            {
-                LifestreamTravel.Abort();
-                Plugin.ChatGui.Print("Travel stopped.", "EstateKeeper");
-            }
-            else if (clicked && LifestreamTravel.GoTo(house.World, house.District, house.Ward, house.Plot))
-            {
-                Plugin.ChatGui.Print($"Travelling to {house.Name}{LifestreamTravel.How}.", "EstateKeeper");
-            }
-        }
-
-        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            Widgets.Tooltip(!lifestream ? "Install Lifestream to travel in one click." : travelling ? "Stop travelling" : "Travel to the door");
-        }
+        DrawTravel(new TravelPlace(house.World, house.District, house.Ward, house.Plot), $"##dir-travel-{house.Id}", look, name: house.Name);
 
         ImGui.SameLine();
         using (ImRaii.PushColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0)))

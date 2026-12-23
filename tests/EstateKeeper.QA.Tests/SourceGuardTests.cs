@@ -181,7 +181,7 @@ public class SourceGuardTests
         // shopping run's seam to the game, DalamudQA Phase 3c), which only the shopping run drives, and every run file
         // that asks it to act checks Features.Shopping first. LifestreamTravel.cs names Lifestream's own
         // "ExecuteCommand" IPC; it is covered by the integration tests above.
-        const string raw = @"->\s*FireCallback|->\s*InteractWithObject|Telepo\.Instance|ExecuteCommand\b|UseAction|ProcessChatBox|SendChat|RaptureShellModule|SendPurchaseRequestPacket|MoveItemSlot";
+        const string raw = @"->\s*FireCallback|->\s*InteractWithObject|Telepo\.Instance|ExecuteCommand\b|UseAction|ProcessChatBox|SendChat|RaptureShellModule|SendPurchaseRequestPacket|MoveItemSlot|Hotbar\.CancelCast";
         var release = ReleaseSources();
         Assert.Equal(new[] { "Shopping/GameShopping.cs" }, FilesMatching(release, raw).Where(f => f != "LifestreamTravel.cs"));
 
