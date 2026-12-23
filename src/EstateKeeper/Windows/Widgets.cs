@@ -282,12 +282,26 @@ internal static class Widgets
     private static void DrawPlain(ImDrawListPtr draw, Vector2 at, string words, bool lit, bool up = false)
     {
         var tall = ImGui.GetFrameHeight();
-        draw.AddText(new Vector2(at.X, at.Y + ((tall - ImGui.GetTextLineHeight()) / 2)), ImGui.GetColorU32(ImGuiCol.Text), Visible(words));
+        var shown = Visible(words);
+        if (shown.Contains(Lettering.Coin))
+        {
+            new Lettering(draw, at).Write(Theme.Fonts.Body, 0, 0, tall / Scale, Theme.Text, shown);
+        }
+        else
+        {
+            draw.AddText(new Vector2(at.X, at.Y + ((tall - ImGui.GetTextLineHeight()) / 2)), ImGui.GetColorU32(ImGuiCol.Text), shown);
+        }
+
         DrawArrow(draw, new Vector2(at.X + PlainComboWidth(words) - (ArrowSize / 2) - Scale, at.Y + (tall / 2)), lit ? Theme.Text : Theme.Muted, up);
     }
 
-    /// <summary>Gets how wide <see cref="PlainCombo"/> draws.</summary>
-    public static float PlainComboWidth(string preview) => ImGui.CalcTextSize(Visible(preview)).X + (8 * Scale) + ArrowSize;
+    /// <summary>Gets how wide <see cref="PlainCombo"/> draws. An amount in the words can end in a coin.</summary>
+    public static float PlainComboWidth(string preview)
+    {
+        var shown = Visible(preview);
+        var words = shown.Contains(Lettering.Coin) ? new Lettering(ImGui.GetWindowDrawList(), default).Width(Theme.Fonts.Body, shown) * Scale : ImGui.CalcTextSize(shown).X;
+        return words + (8 * Scale) + ArrowSize;
+    }
 
     // The small arrow that says there's a list, around a point. It points up over a part of the page that's open.
     private static void DrawArrow(ImDrawListPtr draw, Vector2 middle, Vector4 colour, bool up = false)
@@ -740,33 +754,6 @@ internal static class Widgets
         if (fill > height)
         {
             draw.AddRectFilled(pos, pos + new Vector2(fill, height), U32(color), height / 2);
-        }
-
-        ImGui.Dummy(new Vector2(width, height));
-    }
-
-    /// <summary>Draws a bar split into two coloured parts in proportion to <paramref name="first"/> and <paramref name="second"/>.</summary>
-    public static void SplitBar(double first, double second, Vector4 firstColor, Vector4 secondColor)
-    {
-        var height = 8 * Scale;
-        var width = ImGui.GetContentRegionAvail().X;
-        var pos = ImGui.GetCursorScreenPos();
-        var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(pos, pos + new Vector2(width, height), U32(Theme.Surface3), height / 2);
-        var total = Math.Max(0, first) + Math.Max(0, second);
-        if (total > 0)
-        {
-            var split = (float)(Math.Max(0, first) / total) * width;
-            var gap = first > 0 && second > 0 ? 2 * Scale : 0;
-            if (split > 0)
-            {
-                draw.AddRectFilled(pos, pos + new Vector2(Math.Max(split - (gap / 2), height), height), U32(firstColor), height / 2);
-            }
-
-            if (split < width)
-            {
-                draw.AddRectFilled(pos + new Vector2(Math.Min(split + (gap / 2), width - height), 0), pos + new Vector2(width, height), U32(secondColor), height / 2);
-            }
         }
 
         ImGui.Dummy(new Vector2(width, height));

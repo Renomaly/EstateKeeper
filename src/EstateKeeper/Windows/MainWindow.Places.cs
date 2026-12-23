@@ -266,18 +266,14 @@ internal sealed partial class MainWindow
         var lists = data.DecorProjects.Count(p => p.IsShoppingList && countingSources.Contains(p.Id));
         leftToBuy = (countingPieces, countingSources.Count - lists, lists, countingGil);
         var now = DateTimeOffset.UtcNow;
+        var board = HuntBoard.Build(HuntSourcesFor(plugin.Store.Clock.StateAt(now), now));
+        goalSteps = SavingFor(board, now).Goals.Where(g => g.Goal.IsHouse).ToDictionary(g => g.Goal.Id, g => GoalNextStep.For(g, LotteryPhase.Entry));
+
+        // One reading of each goal's gil a day, for the pace it gets there at.
         var paced = false;
-        goalSteps = [];
         foreach (var goal in data.Budgets.Where(g => g.IsActive))
         {
-            // One reading of the goal's gil a day, for the pace it gets there at.
-            var own = OwnStatus(goal);
-            paced |= own.Available > 0 && GoalPace.Record(goal.Progress, own.Available, now);
-            if (goal.IsHouse)
-            {
-                var path = PathPlanOf(data.Budgets, goal);
-                goalSteps[goal.Id] = GoalNextStep.For(goal, GoalPathMath.StatusOnPath(own, path.StepOf(goal)), path, LotteryPhase.Entry).Kind;
-            }
+            paced |= BudgetMath.GilFor(goal, plugin.Store.Characters.All, data.Gil) is > 0 and var gil && GoalPace.Record(goal.Progress, gil, now);
         }
 
         if (paced)

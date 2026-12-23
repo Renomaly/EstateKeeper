@@ -84,6 +84,14 @@ public sealed record HeaderWords(string Title, string Line, string Short)
         };
     }
 
+    /// <summary>Gets the words for what the player is saving for and the entries to come.</summary>
+    /// <param name="state">The lottery now.</param>
+    public static HeaderWords Plan(LotteryState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return new HeaderWords("Before the next sunrise", $"What you're saving for, and how to use {(state.Phase == LotteryPhase.Entry ? "this" : "the next")} cycle's entries", string.Empty);
+    }
+
     /// <summary>Gets the words for the player's homes, such as "Four you own, one shared with you, and two still on paper".</summary>
     /// <param name="owned">The homes the player's characters own.</param>
     /// <param name="shared">The homes someone shares with them.</param>

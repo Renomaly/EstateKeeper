@@ -1,4 +1,3 @@
-using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 
@@ -10,23 +9,59 @@ namespace EstateKeeper.Core.Money;
 /// </summary>
 public static class HousingGoals
 {
-    /// <summary>Makes a goal for a house of <paramref name="size"/>, priced at the top tier with its permit added, or an apartment when size is null.</summary>
+    /// <summary>Makes a goal for a house of <paramref name="size"/>, at the most one costs and with its permit added, or for an apartment when size is null.</summary>
     public static Budget Create(PlotSize? size, BuyerType buyer)
     {
-        if (size is not { } s)
+        var goal = new Budget { Name = string.Empty, IncludeWishlist = size is not null };
+        Price(goal, size);
+        Change(goal, size, size is null ? BuyerType.Personal : buyer);
+        return goal;
+    }
+
+    /// <summary>Gets what a goal is called until the player names it, such as "A small house for the Free Company".</summary>
+    public static string NameFor(PlotSize? size, BuyerType buyer) =>
+        size is not { } s ? "An apartment" : $"A {s.ToString().ToLowerInvariant()} house{(buyer == BuyerType.FreeCompany ? " for the Free Company" : string.Empty)}";
+
+    /// <summary>
+    /// Changes what a goal is for. Its price and its permit go with the size, and so does its name as long as the player hasn't
+    /// given it one.
+    /// </summary>
+    /// <param name="goal">The goal.</param>
+    /// <param name="size">The size of the house, or null for an apartment.</param>
+    /// <param name="buyer">Who buys it.</param>
+    public static void Change(Budget goal, PlotSize? size, BuyerType buyer)
+    {
+        ArgumentNullException.ThrowIfNull(goal);
+        var unnamed = goal.Name.Length == 0 || goal.Name == NameFor(goal.Size, goal.Buyer);
+        if (goal.Size != size)
         {
-            return new Budget { Name = "Apartment", GoalGil = HousingCosts.Apartment, IncludeWishlist = false };
+            Price(goal, size);
         }
 
-        var (_, high) = HousingCosts.PlotPrice(s);
-        return new Budget
+        goal.Buyer = buyer;
+        if (unnamed)
         {
-            Name = $"{s} {(buyer == BuyerType.FreeCompany ? "FC house" : "house")}",
-            GoalGil = high,
-            Size = s,
-            Buyer = buyer,
-            Lines = [new BudgetLine { Title = $"{s} construction permit", Amount = HousingCosts.Permit(s) }],
-        };
+            goal.Name = NameFor(size, buyer);
+        }
+    }
+
+    /// <summary>Counts the construction permit in what a goal costs, or leaves it out.</summary>
+    public static void CountPermit(Budget goal, bool counted)
+    {
+        ArgumentNullException.ThrowIfNull(goal);
+        var at = goal.Lines.FindIndex(GoalPathMath.IsPermit);
+        goal.Lines.RemoveAll(GoalPathMath.IsPermit);
+        if (counted && goal.Size is { } size)
+        {
+            goal.Lines.Insert(Math.Max(0, at), new BudgetLine { Title = $"{size} construction permit", Amount = HousingCosts.Permit(size) });
+        }
+    }
+
+    private static void Price(Budget goal, PlotSize? size)
+    {
+        goal.Size = size;
+        goal.GoalGil = size is { } s ? HousingCosts.PlotTiers(s)[0] : HousingCosts.Apartment;
+        CountPermit(goal, true);
     }
 
     /// <summary>Gets the wishlist items budgeted under <paramref name="goal"/>.</summary>
@@ -343,40 +378,4 @@ public static class HousingGoals
         return path;
     }
 
-    /// <summary>
-    /// Gets the other active goals that count some of the same characters' gil, so saving for one is saving for both.
-    /// Goals on the same path count too: until the first step is bought, its gil is the next step's gil.
-    /// </summary>
-    public static IReadOnlyList<Budget> Competing(IEnumerable<Budget> goals, Budget goal, IEnumerable<TrackedCharacter> characters)
-    {
-        ArgumentNullException.ThrowIfNull(goals);
-        ArgumentNullException.ThrowIfNull(goal);
-        var chars = characters.ToList();
-        var mine = BudgetMath.CharactersIn(goal, chars).Select(c => c.ContentId).ToHashSet();
-        return goals
-            .Where(g => g.IsActive && g.Id != goal.Id)
-            .Where(g => (goal.Scope == BudgetScope.Everyone && g.Scope == BudgetScope.Everyone)
-                || BudgetMath.CharactersIn(g, chars).Any(c => mine.Contains(c.ContentId)))
-            .OrderByDescending(g => g.Primary)
-            .ToList();
-    }
-
-    /// <summary>Gets "New purchase" or "Relocation", for a goal that replaces a house the player owns.</summary>
-    public static string PurchaseType(Budget goal)
-    {
-        ArgumentNullException.ThrowIfNull(goal);
-        return goal.ReplacesEstateId is null ? "New purchase" : "Relocation";
-    }
-
-    /// <summary>Gets a goal's one-line summary, such as "Large, Adamantoise, Free Company" or "Large, Home world, Relocation".</summary>
-    public static string Summary(Budget goal)
-    {
-        ArgumentNullException.ThrowIfNull(goal);
-        var size = goal.Size is { } s ? s.ToString() : "Apartment";
-        var world = goal.World.Length > 0 ? goal.World : "Home world";
-        var kind = goal.ReplacesEstateId is not null ? "Relocation"
-            : !goal.IsHouse ? "Personal"
-            : goal.Buyer == BuyerType.FreeCompany ? "Free Company" : "Personal";
-        return $"{size}, {world}, {kind}";
-    }
 }

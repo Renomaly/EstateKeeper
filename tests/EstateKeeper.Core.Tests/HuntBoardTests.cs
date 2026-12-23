@@ -239,6 +239,32 @@ public partial class OutlookTests
         Assert.Equal(("needs 1.5M more", HuntTone.Ask), HuntWords.Status(row));
     }
 
+    [Theory]
+    [InlineData(2_000_000, 16_000_000, 0, 16_000_000, "collect 16M first")]
+    [InlineData(2_000_000, 40_000_000, 22_000_000, 0, "needs 22M more")]
+    [InlineData(17_000_000, 16_000_000, 0, 0, "not entered yet")]
+    public void SomeoneWhoseDepositWaitsIsToldToCollectItFirst(long carries, long price, long missing, long collect, string words)
+    {
+        // Ari didn't win the lottery before this one, and 16M is still at that placard.
+        var (goal, plot) = (ForFc(), FcPlot(12, price: price));
+        var choices = new PlotChoices([]);
+        choices.Choose(Ari, plot, goal.Id, Current.EntryStartsAt, Moment);
+        var from = Sources([goal], [Entered(Ari, FcPlot(13), outcome: EntryOutcome.Lost, cyclesAgo: 1)], [(plot, 8)], choices, [new() { CharacterId = Ari, Gil = carries }]);
+
+        var board = HuntBoard.Build(from);
+        var row = board.Rows.Single(r => r.CharacterId == Ari);
+        Assert.Equal((missing, collect), (row.Short, row.Collect));
+        Assert.Equal((words, HuntTone.Ask), HuntWords.Status(row));
+
+        // The same on the plot's own list, and the plan counts it as gil they have.
+        var here = PlotEntrants.For(from, plot, Current.EntryStartsAt).Single(w => w.CharacterId == Ari);
+        Assert.Equal((missing, collect), (here.Short, here.Collect));
+        Assert.Equal(missing + collect > 0 ? words : "enters here", HuntWords.Stand(here).Text);
+        var (_, table) = TableOf(from, goal);
+        var ari = table.Entrants.Single(e => e.Character?.ContentId == Ari);
+        Assert.Equal((carries + 16_000_000, missing), (ari.Gil, ari.ShortFor(ari.Chosen!)));
+    }
+
     [Fact]
     public void AnotherWorldIsSaidUntilTheEntryIsMade()
     {

@@ -19,6 +19,9 @@ public sealed record EntryTable(IReadOnlyList<StrategyEntrant> Entrants, IReadOn
     /// <summary>Gets a value indicating whether several enter, so that there's more than one way to do it.</summary>
     public bool Several => Entrants.Count > 1;
 
+    /// <summary>Gets whether anything is known about how many others enter for a plot.</summary>
+    public static bool Knows(StrategyPlot plot) => plot is { Others: < Unknown };
+
     /// <summary>Works out the table for a goal.</summary>
     /// <param name="from">What the board was made from.</param>
     /// <param name="board">The board.</param>
@@ -56,7 +59,7 @@ public sealed record EntryTable(IReadOnlyList<StrategyEntrant> Entrants, IReadOn
                 ?? new TrackedCharacter { ContentId = row.CharacterId, Name = row.Name, HomeWorldName = row.Plot?.World ?? string.Empty };
             entrants.Add(new StrategyEntrant(character.Name, character.HomeWorldName, character)
             {
-                Gil = from.Gil.FirstOrDefault(g => g.CharacterId == row.CharacterId)?.Total,
+                Gil = from.Gil.FirstOrDefault(g => g.CharacterId == row.CharacterId) is { } seen ? seen.Total + from.WaitingFor(row.CharacterId) : null,
                 Entered = row.Entry is null || row.Plot is null ? null : At(row.Plot),
                 Chosen = row is { Step: HuntStep.ToEnter, Plot: { } chosen } ? At(chosen) : null,
             });

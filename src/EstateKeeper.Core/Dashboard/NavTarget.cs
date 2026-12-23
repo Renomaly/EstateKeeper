@@ -35,31 +35,14 @@ public enum MainTab
     AddressBook,
 }
 
-/// <summary>The sections of a housing goal, in display order.</summary>
-public enum GoalSection
-{
-    /// <summary>The goal's preferences, path and goals sharing its gil.</summary>
-    Summary,
-
-    /// <summary>Gil needed and available.</summary>
-    Finances,
-
-    /// <summary>The goal's furnishing wishlist.</summary>
-    Furnishings,
-
-    /// <summary>Which plots to enter.</summary>
-    Strategy,
-}
-
 /// <summary>
 /// Where clicking something takes the player: a page, and optionally the one item on it to scroll to and highlight.
 /// Keeps the interface task-oriented: an entry opens that entry, a goal opens its budget, a warning opens its estate.
 /// </summary>
 /// <param name="Tab">The page to open.</param>
 /// <param name="Focus">The item to bring into view, as a key from <see cref="EntryKey"/>, <see cref="EstateKey"/>, <see cref="PlotKey"/> or <see cref="GoalKey"/>.</param>
-/// <param name="GoalId">For the Planner, the goal to select.</param>
-/// <param name="Section">For the Planner, the goal section to open.</param>
-public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null, GoalSection Section = GoalSection.Finances)
+/// <param name="GoalId">For the Plan page, the goal to open.</param>
+public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null)
 {
     /// <summary>Gets a target that only opens a page.</summary>
     public static NavTarget Open(MainTab tab) => new(tab);
@@ -74,9 +57,8 @@ public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId =
     public static NavTarget Plot(string world, ResidentialDistrict district, int ward, int plot) =>
         new(MainTab.Plots, PlotKey(world, district, ward, plot));
 
-    /// <summary>Gets the target for a housing goal, on the Plan page, at the given section (its finances by default).</summary>
-    public static NavTarget Goal(Guid goalId, GoalSection section = GoalSection.Finances) =>
-        new(MainTab.Planner, GoalKey(goalId), goalId, section);
+    /// <summary>Gets the target for a housing goal, on the Plan page, with the goal open.</summary>
+    public static NavTarget Goal(Guid goalId) => new(MainTab.Planner, GoalKey(goalId), goalId);
 
     /// <summary>Gets where something left to do (check a result, claim a plot, collect a refund) leads: that entry.</summary>
     public static NavTarget For(ActionItem action) => Entry(action.Entry.Id);

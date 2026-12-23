@@ -320,6 +320,18 @@ public class SavingPlanTests
     public void PutsTheRightArticleBeforeAPrice(long price, string words) =>
         Assert.Equal(words, GoalWords.Note(Plan([House("One", PlotSize.Medium, BuyerType.Personal, price)], [Has(Kai, 500_000_000)]).Goals[0]));
 
+    [Theory]
+    [InlineData(7, 2, LotteryPhase.Entry, "7 open plots fit this goal, and 2 more are expected next time.")]
+    [InlineData(1, 1, LotteryPhase.Entry, "1 open plot fits this goal, and 1 more is expected next time.")]
+    [InlineData(1, 0, LotteryPhase.Entry, "1 open plot fits this goal.")]
+    [InlineData(0, 3, LotteryPhase.Entry, "No open plot fits this goal right now, and 3 are expected next time.")]
+    [InlineData(0, 0, LotteryPhase.Entry, "No open plot fits this goal right now.")]
+    [InlineData(0, 1, LotteryPhase.Results, "1 plot for this goal is expected in the next lottery.")]
+    [InlineData(0, 12, LotteryPhase.Results, "12 plots for this goal are expected in the next lottery.")]
+    [InlineData(0, 0, LotteryPhase.Results, "No plot that fits this goal is expected in the next lottery yet.")]
+    public void CountsThePlotsForAGoal(int open, int expected, LotteryPhase phase, string words) =>
+        Assert.Equal(words, GoalWords.Plots(open, expected, phase));
+
     [Fact]
     public void NamesTheCostsThePlayerAdded()
     {

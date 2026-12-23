@@ -68,6 +68,15 @@ public class EntryWaysTests
     }
 
     [Fact]
+    public void SaysHowManyPlotsTheyAreSpreadOverWhenThereIsNotOneForEach()
+    {
+        var ways = EntryWays.Compare(FourEntrants(), MockPlots()[..3], freeCompany: true);
+        var spread = Way(ways, EntryWayKind.OneEach);
+        Assert.Equal((4, 3), (spread.Plan!.Assignments.Count, spread.Plan.Plots.Count));
+        Assert.Equal("Spread over three plots", WayWords.Title(spread, FourEntrants()));
+    }
+
+    [Fact]
     public void ShowsWhatTheCharactersAreDownFor()
     {
         List<StrategyEntrant> two = [Character("Kai Vento") with { Chosen = Goblet }, Character("Rho Amari") with { Entered = Mist }];

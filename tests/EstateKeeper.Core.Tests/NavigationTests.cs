@@ -13,9 +13,6 @@ public class NavigationTests
     {
         // The settings remember the pages last open by these names, and DalamudQA reads them from its state snapshot.
         Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Schedule", "Shopping", "AddressBook"], Enum.GetNames<MainTab>());
-
-        // The Planner's sections are drawn in this order.
-        Assert.Equal(["Summary", "Finances", "Furnishings", "Strategy"], Enum.GetNames<GoalSection>());
     }
 
     [Fact]
@@ -39,14 +36,13 @@ public class NavigationTests
     }
 
     [Fact]
-    public void GoalsOpenTheirFinancesByDefault()
+    public void GoalsOpenOnPlan()
     {
         var id = Guid.NewGuid();
         var target = NavTarget.Goal(id);
         Assert.Equal(MainTab.Planner, target.Tab);
         Assert.Equal(id, target.GoalId);
-        Assert.Equal(GoalSection.Finances, target.Section);
-        Assert.Equal(GoalSection.Furnishings, NavTarget.Goal(id, GoalSection.Furnishings).Section);
+        Assert.True(target.Matches(NavTarget.GoalKey(id)));
     }
 
     [Fact]

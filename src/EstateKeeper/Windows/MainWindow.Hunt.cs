@@ -85,33 +85,22 @@ internal sealed partial class MainWindow
     private void RefreshHunt(LotteryState state, DateTimeOffset now)
     {
         var ticks = Environment.TickCount64;
-        if ((page is not (MainTab.Overview or MainTab.Plots) && !Details.IsOpen) || ticks < huntAt + HuntRefreshMs)
+        if ((page is not (MainTab.Overview or MainTab.Plots or MainTab.Planner) && !Details.IsOpen) || ticks < huntAt + HuntRefreshMs)
         {
             return;
         }
 
         huntAt = ticks;
         var store = plugin.Store;
-        var characters = store.Characters.All;
         var entering = state.Phase == LotteryPhase.Entry;
-        huntFrom = new HuntSources
+        huntFrom = HuntSourcesFor(state, now) with
         {
-            Now = state,
-            Goals = store.Data.Budgets,
-            Characters = characters,
-            Entries = store.Entries,
-            Choices = store.Choices,
-            Homes = store.Estates.All,
             Plots = !entering ? [] :
             [
-                .. characters.Select(c => c.HomeWorldName).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+                .. store.Characters.All.Select(c => c.HomeWorldName).Where(w => w.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
                     .SelectMany(w => OpportunitiesOf(w, now))
                     .Where(o => !RuledOut(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot)),
             ],
-            Gil = store.Data.Gil,
-            Weight = p => WatchedPlot.WeightOf(store.Watchlist.Find(p.World, ToPlacard(p))?.Want ?? PlotWant.Normal),
-            Find = store.FindLive,
-            Playing = LoggedInCharacter,
         };
         hunt = HuntBoard.Build(huntFrom);
         plotTies = PlotEntrants.ByPlot(huntFrom, hunt);
@@ -142,6 +131,27 @@ internal sealed partial class MainWindow
         huntDistricts = DistrictsOf(hunt.Rows.Select(r => r.Plot).OfType<HuntPlot>().Select(p => p.District))
             ?? DistrictsOf(store.Watchlist.All.Select(w => w.District))
             ?? AllDistricts;
+    }
+
+    /// <summary>Gets what the board is made from, without any plots to suggest.</summary>
+    private HuntSources HuntSourcesFor(LotteryState state, DateTimeOffset now)
+    {
+        var store = plugin.Store;
+        var characters = store.Characters.All;
+        return new HuntSources
+        {
+            Now = state,
+            Goals = store.Data.Budgets,
+            Characters = characters,
+            Entries = store.Entries,
+            Choices = store.Choices,
+            Homes = store.Estates.All,
+            Gil = store.Data.Gil,
+            Weight = p => WatchedPlot.WeightOf(store.Watchlist.Find(p.World, ToPlacard(p))?.Want ?? PlotWant.Normal),
+            Find = store.FindLive,
+            Playing = LoggedInCharacter,
+            Reached = GoalWins.Before(state.Cycle.EntryStartsAt, store.Data.Budgets, store.Entries, characters, now),
+        };
     }
 
     /// <summary>Has the page worked out again, because the player changed something on it.</summary>
@@ -237,7 +247,7 @@ internal sealed partial class MainWindow
             return watchCache;
         }
 
-        var goals = plugin.Store.Data.Budgets.Where(g => g.IsHouse && g.IsActive).ToList();
+        var goals = plugin.Store.Profile().Goals;
         var observations = plugin.Store.History.Data.Observations;
         var statuses = new List<WatchStatus>(watched.Count);
         foreach (var plot in watched)

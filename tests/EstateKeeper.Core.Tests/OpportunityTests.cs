@@ -77,7 +77,7 @@ public partial class OutlookTests
         IEnumerable<Budget>? goals = null,
         IEnumerable<GilSnapshot>? gil = null,
         IEnumerable<RelocationPlan>? relocations = null) =>
-        HousingProfile.Build(characters ?? [Character(1, account: "A")], estates ?? [], goals ?? [], relocations ?? [], gil ?? [], [], []);
+        HousingProfile.Build(characters ?? [Character(1, account: "A")], estates ?? [], goals ?? [], relocations ?? [], gil ?? []);
 
     private static Budget Goal(string name, PlotSize size = PlotSize.Medium, BuyerType buyer = BuyerType.Personal, long gil = 20_000_000, string world = "", params ResidentialDistrict[] districts) => new()
     {

@@ -76,6 +76,9 @@ public sealed record EntrantOption
     /// <summary>Gets how much gil is missing for the deposit, going by what was last seen on the character and their retainers.</summary>
     public long Short { get; init; }
 
+    /// <summary>Gets how much the character has to collect at a placard before there's enough for the deposit, or 0.</summary>
+    public long Collect { get; init; }
+
     /// <summary>Gets the house of their own that a win would move here.</summary>
     public Estate? Moves { get; init; }
 
@@ -158,7 +161,7 @@ public static class PlotEntrants
             var entry = entered.FirstOrDefault(e => e.CharacterId == id);
             var choice = entry is null ? from.Choices.Of(id, period) : null;
             var goal = GoalFor(from, plot, character);
-            var gil = from.Gil.FirstOrDefault(g => g.CharacterId == id);
+            var (missing, collect) = entry is null ? from.MissingFor(id, plot.Price) : (0, 0);
             var (stand, elsewhere) = (entry, choice) switch
             {
                 ({ } e, _) when plot.IsAt(e.World, e.District, e.Ward, e.Plot) => (EntrantStand.Entered, (HuntPlot?)null),
@@ -175,7 +178,8 @@ public static class PlotEntrants
                 Goal = goal,
                 Elsewhere = elsewhere,
                 Number = stand == EntrantStand.Entered ? entry!.LotteryNumber : null,
-                Short = gil is null || entry is not null ? 0 : Math.Max(0, plot.Price - gil.Total),
+                Short = missing,
+                Collect = collect,
                 Moves = !plot.AllowsPersonal || goal is { Buyer: BuyerType.FreeCompany } ? null
                     : from.Homes.FirstOrDefault(h => h.Kind == EstateKind.PersonalHouse && h.OwnerCharacterId == id && string.Equals(h.World, plot.World, StringComparison.OrdinalIgnoreCase)),
                 Playing = id == from.Playing,

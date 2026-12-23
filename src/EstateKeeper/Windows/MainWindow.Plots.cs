@@ -509,19 +509,4 @@ internal sealed partial class MainWindow
 
     private static PlacardInfo ToPlacard(LivePlot plot) =>
         new(plot.District, plot.Ward, plot.Plot, plot.Size, plot.Price, plot.AllowsFreeCompany, plot.AllowsPersonal);
-
-    private static bool ToggleChip<T>(string label, List<T> selected, T value)
-    {
-        if (!Widgets.Chip(label, selected.Contains(value)))
-        {
-            return false;
-        }
-
-        if (!selected.Remove(value))
-        {
-            selected.Add(value);
-        }
-
-        return true;
-    }
 }

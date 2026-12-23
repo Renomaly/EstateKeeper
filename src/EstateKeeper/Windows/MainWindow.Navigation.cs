@@ -43,8 +43,7 @@ internal sealed partial class MainWindow
 
         if (target.GoalId is { } goal)
         {
-            selectedGoal = goal;
-            goalSection = (int)target.Section;
+            openGoal = goal;
         }
 
         if (target.Tab == MainTab.Plots)
@@ -144,46 +143,4 @@ internal sealed partial class MainWindow
             focus = null;
         }
     }
-
-    /// <summary>
-    /// Makes an area clickable without covering the buttons inside it: shows a hand cursor, a light hover tint and a
-    /// tooltip, and returns true when it was clicked.
-    /// </summary>
-    private static bool ClickArea(Vector2 min, Vector2 max, string tooltip)
-    {
-        if (!ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows)
-            || !ImGui.IsMouseHoveringRect(min, max)
-            || ImGui.IsAnyItemHovered()
-            || ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId))
-        {
-            return false;
-        }
-
-        ImGui.GetWindowDrawList().AddRectFilled(min, max, ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.06f)), 6 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale);
-        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        Widgets.Tooltip(tooltip);
-        return RowClick();
-    }
-
-    /// <summary>Starts a clickable row: remembers where it begins and how wide it is.</summary>
-    private static (Vector2 Start, float Width) RowStart() => (ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
-
-    /// <summary>Ends a clickable row started with <see cref="RowStart"/>. Returns true when it was clicked.</summary>
-    /// <remarks>
-    /// The area runs from the row's first line to the bottom of its last item (whichever is lower: the cursor or the
-    /// last item drawn), with even padding all round, so every line of a multi-line row is covered.
-    /// </remarks>
-    private static bool RowClicked((Vector2 Start, float Width) row, string tooltip)
-    {
-        // Half the gap between rows above and below, so neighbouring rows never overlap; a little more at the sides.
-        var spacing = ImGui.GetStyle().ItemSpacing.Y;
-        var vertical = Math.Min(RowPadding, spacing / 2);
-        var bottom = Math.Max(ImGui.GetCursorScreenPos().Y - spacing, ImGui.GetItemRectMax().Y);
-        var min = new Vector2(row.Start.X - RowPadding, row.Start.Y - vertical);
-        var max = new Vector2(row.Start.X + row.Width + RowPadding, bottom + vertical);
-        return ClickArea(min, max, tooltip);
-    }
-
-    /// <summary>The padding at the sides of a clickable row's highlight (and at most this above and below).</summary>
-    private static float RowPadding => 5 * Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
 }

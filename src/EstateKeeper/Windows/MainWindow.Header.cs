@@ -144,7 +144,7 @@ internal sealed partial class MainWindow
             case MainTab.Plots:
                 return new PageHeader(HeaderKind.PagesAndLine, HeaderWords.Plots(PlotsWorld, openPlots, nextPlots.Plots, state, TimeZoneInfo.Local), Backdrop.Lottery);
             case MainTab.Planner:
-                return new PageHeader(HeaderKind.PagesAndTitle, new HeaderWords("Before the next sunrise", "What you're saving for, and how to use this cycle's entries", string.Empty), Backdrop.Dawn);
+                return new PageHeader(HeaderKind.PagesAndTitle, HeaderWords.Plan(state), Backdrop.Dawn);
             case MainTab.Estates:
                 return new PageHeader(HeaderKind.PagesAndTitle, homesWords, Backdrop.Home, ResidentialDistrict.Mist, Picture.Home(ResidentialDistrict.Mist, night: false));
             case MainTab.Decorate when OpenProject is { } project:

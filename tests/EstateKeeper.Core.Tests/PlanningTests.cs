@@ -2,6 +2,7 @@ using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
@@ -179,6 +180,30 @@ public class PlanningTests
         Assert.Equal(50, cost.IndoorOver);
         Assert.Equal(0, cost.OutdoorOver);
         Assert.True(cost.SizeChanges);
+    }
+
+    [Fact]
+    public void SaysWhatGetsInTheWayOfAMove()
+    {
+        // The same size with little in it: nothing to say, except who may move a Free Company's house.
+        var move = new RelocationPlan { FromSize = PlotSize.Medium, IndoorItems = 400, OutdoorItems = 40 };
+        Assert.Empty(MoveWords.Before(move, PlotSize.Medium, freeCompany: false));
+        Assert.Equal(
+            ("It can only move to a plot open to Free Companies, and by a member who may buy and give up land.", HuntTone.Plain),
+            Assert.Single(MoveWords.Before(move, PlotSize.Medium, freeCompany: true)));
+
+        // Too much inside and outside, into a smaller house.
+        (move.IndoorItems, move.OutdoorItems) = (450, 52);
+        var words = MoveWords.Before(move, PlotSize.Small, freeCompany: false);
+        Assert.Equal([HuntTone.Ask, HuntTone.Ask, HuntTone.Plain], words.Select(w => w.Tone));
+        Assert.StartsWith("Take out 50 inside and 12 outside first.", words[0].Text, StringComparison.Ordinal);
+        Assert.StartsWith("The storeroom of a small house holds 200 pieces inside and 20 outside.", words[1].Text, StringComparison.Ordinal);
+        Assert.StartsWith("From medium to small,", words[2].Text, StringComparison.Ordinal);
+        Assert.EndsWith("Walls and floors of storeys the new house doesn't have are gone.", words[2].Text, StringComparison.Ordinal);
+
+        // Into a larger one, only the outside changes.
+        (move.IndoorItems, move.OutdoorItems) = (0, 0);
+        Assert.Equal("From medium to large, the outside walls and roof change to fit the new plot, except for unique ones.", Assert.Single(MoveWords.Before(move, PlotSize.Large, freeCompany: false)).Text);
     }
 
     [Fact]

@@ -104,7 +104,7 @@ internal sealed partial class MainWindow
 
         if (list.Select(e => e.Who.Goal).FirstOrDefault(g => g is not null) is { } asked && ImGui.Selectable("Open the goal in Plan"))
         {
-            Navigate(NavTarget.Goal(asked.Id, GoalSection.Summary));
+            Navigate(NavTarget.Goal(asked.Id));
         }
     }
 

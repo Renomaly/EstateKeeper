@@ -10,7 +10,9 @@ namespace EstateKeeper.Core.Planning;
 /// <param name="Character">The tracked character, or null for a member EstateKeeper can't see.</param>
 public sealed record StrategyEntrant(string Name, string World, TrackedCharacter? Character = null)
 {
-    /// <summary>Gets the gil last seen on them and their retainers, if it was ever read.</summary>
+    /// <summary>
+    /// Gets the gil last seen on them and their retainers, if it was ever read, with their deposits that wait at a placard.
+    /// </summary>
     public long? Gil { get; init; }
 
     /// <summary>Gets the plot they have entered for. Nobody enters twice in a lottery, so that is settled.</summary>
@@ -49,9 +51,6 @@ public sealed record StrategyAssignment(StrategyEntrant Entrant, StrategyPlot Pl
 /// <param name="FeeAtRisk">The fee a second win would cost: half the dearest plot's deposit used, or 0.</param>
 public sealed record StrategyOutcome(IReadOnlyList<StrategyAssignment> Assignments, double Win, double TwoOrMore, long Deposits, long FeeAtRisk)
 {
-    /// <summary>Gets the chance every entry loses.</summary>
-    public double LoseAll => 1 - Win;
-
     /// <summary>Gets the plots used, in the order of who enters there.</summary>
     public IReadOnlyList<StrategyPlot> Plots => Assignments.Select(a => a.Plot).Distinct().ToList();
 

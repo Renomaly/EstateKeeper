@@ -187,9 +187,13 @@ internal sealed partial class MainWindow
 #endif
             if (entered)
             {
+                // Smaller letters that stand on the same line as the name.
+                const string Words = "has entered";
+                var (line, scale) = (ImGui.GetItemRectSize().Y, ImGuiHelpers.GlobalScale);
                 ImGui.SameLine();
-                ImGui.AlignTextToFramePadding();
-                Widgets.Note("has entered");
+                var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+                pen.Stand(plugin.Fonts.Note, 0, pen.Foot(plugin.Fonts.Body, line / scale), Theme.Muted, Words);
+                ImGui.Dummy(new Vector2(pen.Width(plugin.Fonts.Note, Words) * scale, line));
             }
         }
 
@@ -201,9 +205,9 @@ internal sealed partial class MainWindow
             FindPlotsFor(goal);
         }
 
-        if (ImGui.Selectable("Open this goal in Plan"))
+        if (page != MainTab.Planner && ImGui.Selectable("Open this goal in Plan"))
         {
-            Navigate(NavTarget.Goal(goal.Id, GoalSection.Summary));
+            Navigate(NavTarget.Goal(goal.Id));
         }
     }
 }

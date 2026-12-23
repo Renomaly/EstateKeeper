@@ -566,8 +566,13 @@ internal sealed class EstateStore : IDisposable
     }
 
     /// <summary>Gets what EstateKeeper knows about the player for recommendations: characters, houses, goals, gil and relocation plans.</summary>
-    public HousingProfile Profile() =>
-        HousingProfile.Build(Data.Characters, Data.Estates, HousingGoals.Active(Data.Budgets), Data.Relocations, Data.Gil, Data.Entries, Data.Wishlist);
+    public HousingProfile Profile()
+    {
+        // A goal whose house is won isn't looking for a plot any more.
+        var goals = HousingGoals.Active(Data.Budgets);
+        var won = GoalWins.Of(goals, Entries, Data.Characters, DateTimeOffset.UtcNow);
+        return HousingProfile.Build(Data.Characters, Data.Estates, goals.Where(g => !won.ContainsKey(g.Id)), Data.Relocations, Data.Gil);
+    }
 
     /// <summary>Builds the housing opportunities for every open plot on a world, with comparisons across the whole world.</summary>
     public IReadOnlyList<Opportunity> Opportunities(string world, DateTimeOffset now, HousingProfile? profile = null, Func<LivePlot, PlotOutlook?>? outlook = null)

@@ -184,6 +184,13 @@ internal sealed partial class MainWindow
         ImGui.CloseCurrentPopup();
     }
 
+    private static void DrawItemIcon(uint icon)
+    {
+        var side = ImGui.GetFrameHeight();
+        Widgets.PiecePicture(icon, ImGui.GetCursorScreenPos(), side);
+        ImGui.Dummy(new Vector2(side));
+    }
+
     /// <summary>
     /// One row in an item search's results: the icon, the name, a short grey tag, and a note on the right. Returns
     /// whether it was clicked.

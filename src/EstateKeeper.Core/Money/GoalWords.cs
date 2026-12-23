@@ -105,6 +105,34 @@ public static class GoalWords
         };
     }
 
+    /// <summary>Gets how many plots there are for a goal, such as "7 open plots fit this goal, and 2 more are expected.".</summary>
+    /// <param name="open">Those taking entries now.</param>
+    /// <param name="expected">Those expected in the next lottery.</param>
+    /// <param name="phase">The lottery period.</param>
+    public static string Plots(int open, int expected, LotteryPhase phase)
+    {
+        static string Count(int plots, string kind) => $"{plots.ToString("N0", CultureInfo.InvariantCulture)} {kind}{(plots == 1 ? "plot" : "plots")}";
+        if (phase != LotteryPhase.Entry)
+        {
+            return expected == 0 ? "No plot that fits this goal is expected in the next lottery yet." : $"{Count(expected, string.Empty)} for this goal {(expected == 1 ? "is" : "are")} expected in the next lottery.";
+        }
+
+        var now = open == 0 ? "No open plot fits this goal right now" : $"{Count(open, "open ")} {(open == 1 ? "fits" : "fit")} this goal";
+        return expected == 0 ? $"{now}." : $"{now}, and {expected.ToString("N0", CultureInfo.InvariantCulture)} {(open == 0 ? string.Empty : "more ")}{(expected == 1 ? "is" : "are")} expected next time.";
+    }
+
+    /// <summary>Gets whose gil isn't counted for a goal because it was never read, or nothing when it's all known.</summary>
+    public static string Unread(GoalStand stand)
+    {
+        ArgumentNullException.ThrowIfNull(stand);
+        return stand.Unread.Count switch
+        {
+            0 => string.Empty,
+            <= 3 => $"{Listed([.. stand.Unread.Select(c => $"{First(c)}'s")])} gil isn't counted, because it hasn't been read yet. Log in there once.",
+            var many => $"The gil of {many.ToString(CultureInfo.InvariantCulture)} characters isn't counted, because it hasn't been read yet. Log in there once.",
+        };
+    }
+
     /// <summary>Gets whose gil it is, such as "Kai, Rho and Ari" or "Your 8 characters".</summary>
     /// <param name="purses">The gil of each character. Those it was never read of aren't named.</param>
     public static string Holders(IReadOnlyList<Purse> purses)

@@ -135,8 +135,8 @@ internal sealed partial class MainWindow : Window
         var side = SmallWindow ? 18 : 32;
         using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(side, 12) * ImGuiHelpers.GlobalScale);
 
-        // This cycle, Plots and a page with a list beside it fill the window, and scroll their parts by themselves.
-        var still = page is MainTab.Overview or MainTab.Plots or MainTab.Shopping or MainTab.Decorate ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
+        // House hunt's pages and a page with a list beside it fill the window, and scroll their parts by themselves.
+        var still = page is MainTab.Overview or MainTab.Plots or MainTab.Planner or MainTab.Shopping or MainTab.Decorate ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
         using var content = Dalamud.Interface.Utility.Raii.ImRaii.Child("##tab-content", ImGui.GetWindowSize() - ImGui.GetCursorPos(), false, ImGuiWindowFlags.AlwaysUseWindowPadding | still);
         padding.Pop();
         if (!content)
@@ -166,7 +166,7 @@ internal sealed partial class MainWindow : Window
             case MainTab.Overview: DrawHunt(now, state); break;
             case MainTab.Lottery: DrawPastLotteries(now, state); break;
             case MainTab.Plots: DrawPlots(); break;
-            case MainTab.Planner: DrawPlanner(now, state); break;
+            case MainTab.Planner: DrawPlan(now, state); break;
             case MainTab.Estates: DrawYourEstates(now); break;
             case MainTab.Decorate: DrawDecorate(); break;
             case MainTab.AddressBook: DrawDirectory(now); break;

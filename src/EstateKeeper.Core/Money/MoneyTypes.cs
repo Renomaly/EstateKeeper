@@ -233,7 +233,7 @@ public sealed class WishlistItem
     /// <summary>Gets how many are still needed.</summary>
     public int Remaining => Math.Max(0, Quantity - Acquired);
 
-    /// <summary>Gets the estimated cost of what is still needed.</summary>
+    /// <summary>Gets the estimated cost of what is still needed. It's in the saved file, so it stays.</summary>
     public long RemainingCost => Remaining * Math.Max(0, EstimatedPrice);
 }
 

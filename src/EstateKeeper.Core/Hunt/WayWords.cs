@@ -11,7 +11,7 @@ public static class WayWords
     // The plots a card names before it only counts the rest.
     private const int Named = 3;
 
-    /// <summary>Gets what a way is called, such as "One plot each" or "Both on one plot".</summary>
+    /// <summary>Gets what a way is called, such as "One plot each", "Spread over three plots" or "Both on one plot".</summary>
     /// <param name="way">The way.</param>
     /// <param name="entrants">Everyone who enters.</param>
     public static string Title(EntryWay way, IReadOnlyList<StrategyEntrant> entrants)
@@ -20,6 +20,7 @@ public static class WayWords
         ArgumentNullException.ThrowIfNull(entrants);
         return way.Kind switch
         {
+            EntryWayKind.OneEach when way.Plan is { } plan && plan.Plots.Count < plan.Assignments.Count => $"Spread over {Dashboard.HeaderWords.Spelled(plan.Plots.Count)} plots",
             EntryWayKind.OneEach => "One plot each",
             EntryWayKind.Together when entrants.DistinctBy(e => e.World, StringComparer.OrdinalIgnoreCase).Count() > 1 => "One plot a world",
             EntryWayKind.Together => entrants.Count == 2 ? "Both on one plot" : "All on one plot",

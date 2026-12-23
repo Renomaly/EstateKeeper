@@ -103,6 +103,9 @@ public sealed record HuntRow
     /// <summary>Gets how much gil is missing for the plot's deposit, going by what was last seen on the character and their retainers.</summary>
     public long Short { get; init; }
 
+    /// <summary>Gets how much the character has to collect at a placard before there's enough for the deposit, or 0.</summary>
+    public long Collect { get; init; }
+
     /// <summary>Gets when what is left to do has to be done by, if there's a day for it.</summary>
     public DateTimeOffset? DueAt { get; init; }
 
@@ -157,6 +160,25 @@ public sealed record HuntSources
 
     /// <summary>Gets the goals somebody can enter for, in the player's order.</summary>
     internal IEnumerable<Budget> OpenGoals => HousingGoals.Active(Goals).Where(g => g.IsHouse && !Reached.Contains(g.Id));
+
+    /// <summary>Gets a character's own deposits that wait at a placard since a lottery that wasn't won.</summary>
+    internal long WaitingFor(ulong character) =>
+        Entries.Holding(Now.At).Where(e => e.CharacterId == character && e.Outcome == EntryOutcome.Lost).Sum(e => e.Deposit);
+
+    /// <summary>
+    /// Gets what a character is missing for a deposit, going by the gil last seen on them and their retainers: how much, or
+    /// how much they have to collect first when their own deposits that wait at a placard are enough for it.
+    /// </summary>
+    internal (long Short, long Collect) MissingFor(ulong character, long price)
+    {
+        if (Gil.FirstOrDefault(g => g.CharacterId == character) is not { } seen || seen.Total >= price)
+        {
+            return (0, 0);
+        }
+
+        var waiting = WaitingFor(character);
+        return seen.Total + waiting >= price ? (0, waiting) : (price - seen.Total - waiting, 0);
+    }
 }
 
 /// <summary>
@@ -414,7 +436,7 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
 
         private HuntRow NewRow(TrackedCharacter character, HuntStep step, HuntPlot? plot)
         {
-            var gil = from.Gil.FirstOrDefault(g => g.CharacterId == character.ContentId);
+            var (missing, collect) = plot is null ? (0, 0) : from.MissingFor(character.ContentId, plot.Price);
             return new HuntRow
             {
                 CharacterId = character.ContentId,
@@ -423,7 +445,8 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
                 Plot = plot,
                 Playing = character.ContentId == from.Playing,
                 Elsewhere = world is not null && !SameWorld(world, character.HomeWorldName),
-                Short = gil is null || plot is null ? 0 : Math.Max(0, plot.Price - gil.Total),
+                Short = missing,
+                Collect = collect,
                 DueAt = from.Now.PhaseEndsAt,
             };
         }

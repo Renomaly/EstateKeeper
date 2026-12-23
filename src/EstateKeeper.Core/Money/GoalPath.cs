@@ -1,4 +1,3 @@
-using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Core.Money;
