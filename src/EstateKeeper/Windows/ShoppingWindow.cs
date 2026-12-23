@@ -28,11 +28,11 @@ internal sealed class ShoppingWindow : Window
         Size = new Vector2(520, 560);
         SizeCondition = ImGuiCond.FirstUseEver;
 
-        // Narrow enough to sit beside the game, wide enough that words and buttons stay whole. Dalamud scales it
-        // (DalamudQA on PR 101).
+        // Narrow enough to sit beside the game, wide enough that words, tiles and buttons stay whole. Dalamud scales it
+        // (DalamudQA on PR 101 and PR 103: the tiles and the finished report needed 400).
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(320, 240),
+            MinimumSize = new Vector2(400, 240),
             MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
         };
         BgAlpha = 1f;
@@ -342,7 +342,6 @@ internal sealed class ShoppingWindow : Window
                 statHeight = ImGui.GetTextLineHeight();
             }
 
-            var high = (pad.Y * 2) + statHeight + (ImGui.GetTextLineHeight() * 2) + (2 * scale);
             var tight = run.Running && free is { } slotsFree && slotsFree < left;
             var limit = run.SpendLimit is > 0 and < long.MaxValue ? $" · limit {run.SpendLimit:N0}" : string.Empty;
             // A run that pays only in Poetics or scrips shows that currency in the money tile, not "0 of 0 gil"; a run
@@ -359,6 +358,8 @@ internal sealed class ShoppingWindow : Window
                 money,
                 (free is { } f ? $"{f} free" : "?", tight ? Theme.Danger : Theme.Text, "bag slots", run.Running && left > 0 ? $"{left} piece{(left == 1 ? string.Empty : "s")} to go" : string.Empty, "Furnishings take one slot each."),
             };
+            var captionWide = tile - (pad.X * 1.5f);
+            var high = (pad.Y * 2) + statHeight + (2 * scale) + tiles.Max(t => CaptionHeight(t.Line1, t.Line2, captionWide));
             for (var i = 0; i < tiles.Length; i++)
             {
                 var corner = new Vector2(at.X + ((tile + gap) * i), at.Y);
@@ -368,8 +369,7 @@ internal sealed class ShoppingWindow : Window
                     draw.AddText(corner + pad, ImGui.GetColorU32(tiles[i].Colour), tiles[i].Figure);
                 }
 
-                draw.AddText(corner + pad + new Vector2(0, statHeight + (2 * scale)), ImGui.GetColorU32(Theme.Muted), tiles[i].Line1);
-                draw.AddText(corner + pad + new Vector2(0, statHeight + (2 * scale) + ImGui.GetTextLineHeight()), ImGui.GetColorU32(Theme.Muted), tiles[i].Line2);
+                DrawCaption(draw, corner + pad + new Vector2(0, statHeight + (2 * scale)), tiles[i].Line1, tiles[i].Line2, captionWide);
                 ImGui.SetCursorScreenPos(corner);
                 ImGui.Dummy(new Vector2(tile, high));
                 if (tiles[i].Hover.Length > 0 && ImGui.IsItemHovered())
@@ -419,21 +419,25 @@ internal sealed class ShoppingWindow : Window
             var at = ImGui.GetCursorScreenPos();
             var wide = ImGui.GetContentRegionAvail().X;
             var pad = new Vector2(12 * scale, 8 * scale);
-            var line = ImGui.GetTextLineHeight();
-            var high = (pad.Y * 2) + (line * 2) + (2 * scale);
+            var linked = onMarket && plugin.Furniture.IsMarketable(itemId);
+
+            // Long names and prices wrap before the link instead of running under it.
+            var room = wide - (pad.X * 2) - (linked ? ImGui.CalcTextSize("Universalis").X + (12 * scale) : 0);
+            var titleHigh = ImGui.CalcTextSize(title, false, room).Y;
+            var high = (pad.Y * 2) + titleHigh + (2 * scale) + Math.Max(ImGui.GetTextLineHeight(), ImGui.CalcTextSize(under, false, room).Y);
             draw.AddRectFilled(at, at + new Vector2(wide, high), ImGui.GetColorU32(isCurrent ? Theme.WithAlpha(Theme.Accent, 0.14f) : Theme.Surface2), 8 * scale);
             if (isCurrent)
             {
                 draw.AddRect(at, at + new Vector2(wide, high), ImGui.GetColorU32(Theme.Accent), 8 * scale);
-                draw.AddText(at + pad + new Vector2(0.7f * scale, 0), ImGui.GetColorU32(Theme.Text), title);
+                DrawWrapped(draw, at + pad + new Vector2(0.7f * scale, 0), Theme.Text, title, room);
             }
 
-            draw.AddText(at + pad, ImGui.GetColorU32(Theme.Text), title);
-            draw.AddText(at + pad + new Vector2(0, line + (2 * scale)), ImGui.GetColorU32(Theme.Muted), under);
+            DrawWrapped(draw, at + pad, Theme.Text, title, room);
+            DrawWrapped(draw, at + pad + new Vector2(0, titleHigh + (2 * scale)), Theme.Muted, under, room);
             // The Universalis link opens the item's market board page, so an item only merchants sell gets none
             // (DalamudQA check of the merchant run, 2026-12-18: it read like a price source on merchant lines).
             // Nor does a line bought at a merchant or exchange (PR 36 QA: the Red Maggots exchange line had one).
-            if (onMarket && plugin.Furniture.IsMarketable(itemId))
+            if (linked)
             {
                 var link = ImGui.CalcTextSize("Universalis");
                 ImGui.SetCursorScreenPos(new Vector2(at.X + wide - pad.X - link.X, at.Y + ((high - link.Y) / 2)));
@@ -501,7 +505,7 @@ internal sealed class ShoppingWindow : Window
                     }
 
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + em + (2 * scale));
-                    ImGui.TextUnformatted($"{line.Name} ×{line.Wanted}");
+                    ImGui.TextWrapped($"{line.Name} ×{line.Wanted}");
                     if (!ok)
                     {
                         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
@@ -510,7 +514,7 @@ internal sealed class ShoppingWindow : Window
                     }
 
                     ImGui.TableNextColumn();
-                    ImGui.TextColored(Theme.Muted, line.Where);
+                    MutedWrapped(line.Where);
                     ImGui.TableNextColumn();
                     var figure = line.Spent > 0 ? $"{line.Spent:N0}{(line.Currency is { } paidIn ? $" {paidIn}" : string.Empty)}" : "-";
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(figure).X));
@@ -559,7 +563,7 @@ internal sealed class ShoppingWindow : Window
 
         var minutes = Math.Max(1, (int)Math.Round(record.Elapsed.TotalMinutes));
         var about = new[] { record.Strategy, record.Scope, $"{minutes} minute{(minutes == 1 ? string.Empty : "s")}", When(record.Ended, capital: false) };
-        ImGui.TextColored(Theme.Muted, string.Join(" · ", about.Where(a => a.Length > 0)));
+        MutedWrapped(string.Join(" · ", about.Where(a => a.Length > 0)));
 
         // A continued run keeps what was first agreed to and what the runs before it spent (Renomaly, 2026-12-15).
         if (record.OriginalLimit > 0)
@@ -646,8 +650,6 @@ internal sealed class ShoppingWindow : Window
                 statHeight = ImGui.GetTextLineHeight();
             }
 
-            var high = (pad.Y * 2) + statHeight + (line * 2) + (2 * scale);
-
             // A currency name too long for the tile is shortened ("Orange G. Scrips"): DalamudQA saw "Orange Gatherers"
             // with "Scrips" cut off at the default window width (2026-12-19).
             string TileName(string name) => ImGui.CalcTextSize(name).X <= tile - (pad.X * 1.5f)
@@ -691,6 +693,9 @@ internal sealed class ShoppingWindow : Window
                     ($"{holders}", Theme.Text, holders == 1 ? "retainer" : "retainers", string.Empty),
                 ];
             }
+
+            var captionWide = tile - (pad.X * 1.5f);
+            var high = (pad.Y * 2) + statHeight + (2 * scale) + tiles.Max(t => CaptionHeight(t.Line1, t.Line2, captionWide));
             for (var i = 0; i < tiles.Length; i++)
             {
                 var corner = new Vector2(at.X + ((tile + gap) * i), at.Y);
@@ -701,8 +706,7 @@ internal sealed class ShoppingWindow : Window
                     draw.AddText(corner + pad, ImGui.GetColorU32(tiles[i].Colour), tiles[i].Figure);
                 }
 
-                draw.AddText(corner + pad + new Vector2(0, statHeight + (2 * scale)), ImGui.GetColorU32(Theme.Muted), tiles[i].Line1);
-                draw.AddText(corner + pad + new Vector2(0, statHeight + (2 * scale) + line), ImGui.GetColorU32(Theme.Muted), tiles[i].Line2);
+                DrawCaption(draw, corner + pad + new Vector2(0, statHeight + (2 * scale)), tiles[i].Line1, tiles[i].Line2, captionWide);
                 draw.PopClipRect();
             }
 
@@ -784,18 +788,27 @@ internal sealed class ShoppingWindow : Window
         if (!collectOnly && (record.Projects.Count > 1 ? record.Projects.Any(p => p.Needed > 0) : record.Needed > 0))
         {
             var at = ImGui.GetCursorScreenPos();
+            var wide = ImGui.GetContentRegionAvail().X;
             var box = line * 0.55f;
             var x = at.X + (2 * scale);
+            var y = at.Y;
             foreach (var (colour, text) in new[] { (Theme.Accent, "owned before"), (Theme.Entry, "added by this run"), (Theme.Surface3, "still needed") })
             {
-                var top = at.Y + ((line - box) / 2);
+                // Wraps like the chips below when the window is too narrow for one row.
+                if (x > at.X + (2 * scale) && x + box + (5 * scale) + ImGui.CalcTextSize(text).X > at.X + wide)
+                {
+                    x = at.X + (2 * scale);
+                    y += line + (2 * scale);
+                }
+
+                var top = y + ((line - box) / 2);
                 draw.AddRectFilled(new Vector2(x, top), new Vector2(x + box, top + box), ImGui.GetColorU32(colour), 2 * scale);
                 x += box + (5 * scale);
-                draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(Theme.Faint), text);
+                draw.AddText(new Vector2(x, y), ImGui.GetColorU32(Theme.Faint), text);
                 x += ImGui.CalcTextSize(text).X + (12 * scale);
             }
 
-            ImGui.Dummy(new Vector2(x - at.X, line));
+            ImGui.Dummy(new Vector2(wide, y + line - at.Y));
         }
 
         // Visited: the stops in the order the run reached them, as chips that wrap.
@@ -847,12 +860,17 @@ internal sealed class ShoppingWindow : Window
             var got = record.Collected.Sum(c => c.Bought);
             var planned = record.Collected.Sum(c => c.Wanted);
             Widgets.Eyebrow($"Collected · {got} of {planned} piece{(planned == 1 ? string.Empty : "s")}");
-            using var table = ImRaii.Table("##report-collected", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
+            var whereWide = record.Collected.Select(c => ImGui.CalcTextSize(c.Where).X).DefaultIfEmpty(0).Max();
+            var beside = PlaceFitsBeside(whereWide, record.Collected.Select(c => $"{c.Name} {c.Bought} of {c.Wanted}"));
+            using var table = ImRaii.Table("##report-collected", beside ? 2 : 1, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
             if (table)
             {
-                var whereWide = record.Collected.Select(c => ImGui.CalcTextSize(c.Where).X).DefaultIfEmpty(0).Max();
                 ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
-                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, whereWide);
+                if (beside)
+                {
+                    ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, whereWide);
+                }
+
                 foreach (var piece in record.Collected)
                 {
                     ImGui.TableNextRow();
@@ -864,13 +882,21 @@ internal sealed class ShoppingWindow : Window
                         draw.AddLine(mark + new Vector2(line * 0.10f, line * 0.55f), mark + new Vector2(line * 0.35f, line * 0.80f), colour, 1.6f * scale);
                         draw.AddLine(mark + new Vector2(line * 0.35f, line * 0.80f), mark + new Vector2(line * 0.80f, line * 0.25f), colour, 1.6f * scale);
                         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + line + (2 * scale));
-                        ImGui.TextUnformatted($"{piece.Name} ×{piece.Bought}");
+                        ImGui.TextWrapped($"{piece.Name} ×{piece.Bought}");
+                        if (!beside)
+                        {
+                            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + line + (2 * scale));
+                            MutedWrapped(piece.Where);
+                        }
                     }
                     else
                     {
-                        ImGui.TextUnformatted(piece.Name);
-                        ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
-                        ImGui.TextColored(Theme.Muted, $"{piece.Bought} of {piece.Wanted}");
+                        NameAndCount(piece.Name, $"{piece.Bought} of {piece.Wanted}");
+                        if (!beside)
+                        {
+                            MutedWrapped(piece.Where);
+                        }
+
                         if (piece.Reason is { Length: > 0 } reason)
                         {
                             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
@@ -879,9 +905,12 @@ internal sealed class ShoppingWindow : Window
                         }
                     }
 
-                    ImGui.TableNextColumn();
-                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(piece.Where).X));
-                    ImGui.TextColored(Theme.Muted, piece.Where);
+                    if (beside)
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(piece.Where).X));
+                        ImGui.TextColored(Theme.Muted, piece.Where);
+                    }
                 }
             }
         }
@@ -928,13 +957,19 @@ internal sealed class ShoppingWindow : Window
                 : l.Where.Split(", ").All(w => plugin.Worlds.DataCenterOf(w) is { Length: > 0 }) ? $"was planned on {l.Where}"
                 : $"was planned at {l.Where}";
 
-            using var table = ImRaii.Table("##report-missed", 2, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
+            // The reason under a name can be long, so the world takes only the room it needs, and goes on a line of its
+            // own when that would squeeze the names or reasons (DalamudQA on PR 103).
+            var whereWide = record.Lines.Where(l => l.Bought < l.Wanted).Select(l => ImGui.CalcTextSize(WhereOf(l)).X).DefaultIfEmpty(0).Max();
+            var beside = PlaceFitsBeside(whereWide, missing.Select(m => $"{m.Name} {(record.CutOff ? "bought " : string.Empty)}{m.Quantity} of {m.Quantity}"));
+            using var table = ImRaii.Table("##report-missed", beside ? 2 : 1, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
             if (table)
             {
-                // The reason under a name can be long, so the world takes only the room it needs.
-                var whereWide = record.Lines.Where(l => l.Bought < l.Wanted).Select(l => ImGui.CalcTextSize(WhereOf(l)).X).DefaultIfEmpty(0).Max();
                 ImGui.TableSetupColumn("Item", ImGuiTableColumnFlags.WidthStretch);
-                ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, whereWide);
+                if (beside)
+                {
+                    ImGui.TableSetupColumn("Where", ImGuiTableColumnFlags.WidthFixed, whereWide);
+                }
+
                 foreach (var item in missing)
                 {
                     var lines = record.Lines.Where(l => item.ItemId != 0 ? l.ItemId == item.ItemId : l.ItemId == 0 && l.Name == item.Name).ToList();
@@ -942,11 +977,12 @@ internal sealed class ShoppingWindow : Window
                     var last = lines.LastOrDefault(l => l.Bought < l.Wanted) ?? lines[^1];
                     ImGui.TableNextRow();
                     ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(record.CutOff ? $"{item.Name} ×{item.Quantity}" : item.Name);
-                    if (!record.CutOff || wanted > item.Quantity)
+                    NameAndCount(
+                        record.CutOff ? $"{item.Name} ×{item.Quantity}" : item.Name,
+                        !record.CutOff ? $"{wanted - item.Quantity} of {wanted}" : wanted > item.Quantity ? $"bought {wanted - item.Quantity} of {wanted}" : string.Empty);
+                    if (!beside && WhereOf(last).Length > 0)
                     {
-                        ImGui.SameLine(0, ImGui.CalcTextSize(" ").X);
-                        ImGui.TextColored(Theme.Muted, record.CutOff ? $"bought {wanted - item.Quantity} of {wanted}" : $"{wanted - item.Quantity} of {wanted}");
+                        MutedWrapped(WhereOf(last));
                     }
 
                     if (last.Reason is { Length: > 0 } reason)
@@ -956,9 +992,12 @@ internal sealed class ShoppingWindow : Window
                         ImGui.PopStyleColor();
                     }
 
-                    ImGui.TableNextColumn();
-                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(WhereOf(last)).X));
-                    ImGui.TextColored(Theme.Muted, WhereOf(last));
+                    if (beside)
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(WhereOf(last)).X));
+                        ImGui.TextColored(Theme.Muted, WhereOf(last));
+                    }
                 }
             }
         }
@@ -1024,6 +1063,56 @@ internal sealed class ShoppingWindow : Window
 
     private long copiedAt;
 
+    // A tile's two captions, each wrapped to the tile; never shorter than two lines, so tiles keep their usual height.
+    private static float CaptionHeight(string line1, string line2, float wide) =>
+        Math.Max(
+            ImGui.GetTextLineHeight() * 2,
+            ImGui.CalcTextSize(line1, false, wide).Y + (line2.Length > 0 ? ImGui.CalcTextSize(line2, false, wide).Y : 0));
+
+    private static void DrawCaption(ImDrawListPtr draw, Vector2 at, string line1, string line2, float wide)
+    {
+        DrawWrapped(draw, at, Theme.Muted, line1, wide);
+        DrawWrapped(draw, at + new Vector2(0, ImGui.CalcTextSize(line1, false, wide).Y), Theme.Muted, line2, wide);
+    }
+
+    private static void DrawWrapped(ImDrawListPtr draw, Vector2 at, Vector4 colour, string text, float wide)
+    {
+        if (text.Length > 0)
+        {
+            draw.AddText(ImGui.GetFont(), ImGui.GetFontSize(), at, ImGui.GetColorU32(colour), text, wide);
+        }
+    }
+
+    private static void MutedWrapped(string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+        ImGui.TextWrapped(text);
+        ImGui.PopStyleColor();
+    }
+
+    // Whether a report row has room for its place on the right: the widest name fits whole, and a reason under it isn't
+    // wrapped into a thin column.
+    private static bool PlaceFitsBeside(float placeWide, IEnumerable<string> names) =>
+        ImGui.GetContentRegionAvail().X - placeWide - (ImGui.GetStyle().CellPadding.X * 4)
+            >= names.Select(n => ImGui.CalcTextSize(n).X).Append(240 * ImGuiHelpers.GlobalScale).Max();
+
+    // A name with its muted count after it, or under it when the row is too narrow for both.
+    private static void NameAndCount(string name, string count)
+    {
+        var gap = ImGui.CalcTextSize(" ").X;
+        var fits = ImGui.CalcTextSize(name).X + gap + ImGui.CalcTextSize(count).X <= ImGui.GetContentRegionAvail().X;
+        ImGui.TextWrapped(name);
+        if (count.Length > 0)
+        {
+            if (fits)
+            {
+                ImGui.SameLine(0, gap);
+            }
+
+            ImGui.TextColored(Theme.Muted, count);
+        }
+    }
+
     private string BugReport(Core.Decorating.ShoppingRunRecord record)
     {
         var config = plugin.Configuration;
@@ -1077,7 +1166,7 @@ internal sealed class ShoppingWindow : Window
             ImGui.TextColored(Theme.Text, "Your last run was interrupted");
         }
 
-        ImGui.TextColored(Theme.Muted, $"{pieces} piece{(pieces == 1 ? string.Empty : "s")} bought · {spent:N0} gil spent");
+        MutedWrapped($"{pieces} piece{(pieces == 1 ? string.Empty : "s")} bought · {spent:N0} gil spent");
         ImGuiHelpers.ScaledDummy(4f);
         DrawUnresolved(run, "The run was interrupted while it was being made. Check your bags. A new run can't start until you answer.");
         if (done.Count == 0)
@@ -1106,9 +1195,9 @@ internal sealed class ShoppingWindow : Window
             draw.AddLine(mark + new Vector2(em * 0.10f, em * 0.55f), mark + new Vector2(em * 0.35f, em * 0.80f), colour, 1.6f * scale);
             draw.AddLine(mark + new Vector2(em * 0.35f, em * 0.80f), mark + new Vector2(em * 0.80f, em * 0.25f), colour, 1.6f * scale);
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + em + (2 * scale));
-            ImGui.TextUnformatted($"{line.Name} ×{line.Got}");
+            ImGui.TextWrapped($"{line.Name} ×{line.Got}");
             ImGui.TableNextColumn();
-            ImGui.TextColored(Theme.Muted, line.Where);
+            MutedWrapped(line.Where);
             ImGui.TableNextColumn();
             var figure = $"{line.Paid:N0}{(line.CurrencyName is { } paidIn ? $" {paidIn}" : string.Empty)}";
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(figure).X));

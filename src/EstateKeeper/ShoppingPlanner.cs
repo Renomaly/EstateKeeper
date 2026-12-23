@@ -773,6 +773,7 @@ internal sealed class ShoppingPlanner
                 MarketCost = route.MarketCost,
                 Unreachable = [],
                 Unpriced = [.. noListings, .. route.Gaps.Select(g => g.Name)],
+                NeverPriced = noListings,
             };
         }
 

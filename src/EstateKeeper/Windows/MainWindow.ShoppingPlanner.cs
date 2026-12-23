@@ -1576,15 +1576,29 @@ internal sealed partial class MainWindow
         }
         else if (plan.Unpriced.Count > 0)
         {
-            var count = plan.Unpriced.Count;
+            // After a failed fetch nothing is known about these, so they aren't "with no usable listings" (DalamudQA on PR 103).
+            List<string> notFetched = plugin.Prices.Failure is null ? [] : [.. plan.NeverPriced];
+            if (notFetched.Count > 0)
+            {
+                Amber(
+                    $"Not in this plan · couldn't fetch prices for {notFetched.Count} item{(notFetched.Count == 1 ? string.Empty : "s")}: {Names(notFetched, notFetched.Count)}",
+                    string.Join("\n", notFetched));
+            }
+
+            var checkedItems = plan.Unpriced.Where(n => !notFetched.Contains(n)).ToList();
+            var count = checkedItems.Count;
 
             // Renomaly, 2026-12-15: an item whose prices are all too old says so, with the cheapest of them.
-            var unpriced = plan.Unpriced.ToHashSet(StringComparer.Ordinal);
+            var unpriced = checkedItems.ToHashSet(StringComparer.Ordinal);
             var onlyOld = plannerSkippedOld.Where(o => unpriced.Contains(ItemSources.Name(o.Key))).OrderBy(o => ItemSources.Name(o.Key), StringComparer.Ordinal).ToList();
             var why = onlyOld.Count >= count ? "with only prices too old to use" : "with no usable listings";
-            Amber(
-                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} {why}: {Names(plan.Unpriced, count)}",
-                string.Join("\n", plan.Unpriced));
+            if (count > 0)
+            {
+                Amber(
+                    $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} {why}: {Names(checkedItems, count)}",
+                    string.Join("\n", checkedItems));
+            }
+
             var nowUtc = DateTimeOffset.UtcNow;
             ImGui.PushTextWrapPos(0);
             foreach (var (itemId, old) in onlyOld.Take(8))
