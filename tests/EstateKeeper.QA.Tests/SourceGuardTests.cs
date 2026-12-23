@@ -263,6 +263,15 @@ public class SourceGuardTests
     }
 
     [Fact]
+    public void A_window_that_sets_its_title_while_drawing_keeps_the_qa_label()
+    {
+        // The label is put on before the windows draw, so a title set in PreDraw would lose it (first live background run).
+        var setters = FilesMatching(QaSources(), @"(?s)void PreDraw\(\)\s*\{(?:(?!\n    \}).)*WindowName = ").ToList();
+        Assert.Contains("Windows/ShoppingWindow.cs", setters);
+        Assert.Equal(setters, FilesMatching(QaSources(), @"WindowName = [^;]*;\s*Qa\.QaMode\.Mark\(this\);"));
+    }
+
+    [Fact]
     public void Test_commands_never_reach_links_or_the_clipboard()
     {
         // These act outside the plugin: a browser would open in front of whatever the player is doing, and the

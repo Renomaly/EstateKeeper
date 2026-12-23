@@ -122,17 +122,24 @@ internal static class QaMode
         return Halted is not null;
     }
 
+    /// <summary>Marks one window. A window that sets its own title while drawing calls this straight after.</summary>
+    /// <param name="window">The window.</param>
+    public static void Mark(IWindow window)
+    {
+        // Own title prefix and own ImGui ID, so the QA windows never share state with another EstateKeeper's.
+        var marked = Core.Instances.WindowIdentity.Mark(window.WindowName, QaIdentity.TitlePrefix, "-qa");
+        if (!string.Equals(marked, window.WindowName, StringComparison.Ordinal))
+        {
+            window.WindowName = marked;
+        }
+    }
+
     /// <summary>Puts the QA prefix on every window title (run each frame so windows added later are marked too).</summary>
     public static void MarkWindows(WindowSystem windows)
     {
         foreach (var window in windows.Windows)
         {
-            // Own title prefix and own ImGui ID, so the QA windows never share state with another EstateKeeper's.
-            var marked = Core.Instances.WindowIdentity.Mark(window.WindowName, QaIdentity.TitlePrefix, "-qa");
-            if (!string.Equals(marked, window.WindowName, StringComparison.Ordinal))
-            {
-                window.WindowName = marked;
-            }
+            Mark(window);
 
             if (Halted is not null)
             {
