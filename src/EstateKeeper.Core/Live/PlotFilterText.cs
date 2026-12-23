@@ -24,16 +24,16 @@ public enum FilterChipKind
     Unconfirmed,
 }
 
-/// <summary>A removable chip on the Browse toolbar: an optional grey label, then the value.</summary>
+/// <summary>A removable chip on the Plots toolbar: an optional grey label, then the value.</summary>
 /// <param name="Kind">What removing it clears.</param>
 /// <param name="Label">The grey part before the value, or empty.</param>
 /// <param name="Value">The value the player sees.</param>
 public sealed record FilterChip(FilterChipKind Kind, string Label, string Value);
 
 /// <summary>
-/// The words the Browse toolbar shows for a filter (Renomaly's approved plots-toolbar-concept.png, 2026-12-17):
-/// "All districts", "Mist &amp; Shirogane", "3 districts", "Medium &amp; Large", "Any buyer", and the active-filter chips.
-/// Ticking every option means the same as ticking none, so both read "All …".
+/// The words the Plots toolbar shows for a filter (Renomaly's approved plots-toolbar-concept.png, 2026-12-17):
+/// "All districts", "Mist &amp; Shirogane", "3 districts", "Any size", "Medium &amp; Large", "Any buyer", and the active-filter chips.
+/// Ticking every option means the same as ticking none, so both read "All districts" or "Any size".
 /// </summary>
 public static class PlotFilterText
 {
@@ -81,13 +81,13 @@ public static class PlotFilterText
         };
     }
 
-    /// <summary>Describes the ticked sizes: "All sizes", "Small", "Medium &amp; Large".</summary>
+    /// <summary>Describes the ticked sizes: "Any size", "Small", "Medium &amp; Large".</summary>
     public static string Sizes(PlotFilter filter)
     {
         ArgumentNullException.ThrowIfNull(filter);
         if (!NarrowsSizes(filter))
         {
-            return "All sizes";
+            return "Any size";
         }
 
         return string.Join(" & ", Enum.GetValues<PlotSize>().Where(filter.Sizes.Contains));

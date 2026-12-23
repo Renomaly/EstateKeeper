@@ -1,5 +1,4 @@
 using EstateKeeper.Core.Characters;
-using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;

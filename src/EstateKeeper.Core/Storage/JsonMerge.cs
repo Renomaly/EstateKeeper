@@ -5,7 +5,7 @@ namespace EstateKeeper.Core.Storage;
 /// <summary>
 /// Copies JSON properties that one build of EstateKeeper doesn't know from one copy of a saved document into another,
 /// walking the saved types so a property is only ever filled in where it is missing. List items are matched by their
-/// "id" (or "key", else "name" for items such as saved Browse presets that have neither), so an item deleted in the meantime is never brought back and items are never matched by position.
+/// "id" (or "key", else "name" for items such as saved Plots presets that have neither), so an item deleted in the meantime is never brought back and items are never matched by position.
 /// </summary>
 public static class JsonMerge
 {

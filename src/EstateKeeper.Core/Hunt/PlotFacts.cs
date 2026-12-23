@@ -61,7 +61,7 @@ public static class PlotFacts
 
         if (o.Relocation is { } move)
         {
-            facts.Add(new PlotFact(FactKind.Move, HuntTone.Plain, $"Moving from {homeName(move.Estate)}", move.Refund is { } back ? $"about {Gil.Short(back)} back" : "some gil back for the old plot"));
+            facts.Add(new PlotFact(FactKind.Move, HuntTone.Plain, $"Moving from {homeName(move.Estate)}", move.Refund is { } back ? $"about {Gil.Short(back)} back" : "some gil back"));
         }
 
         return facts;

@@ -59,7 +59,9 @@ public class NavigationTests
 
         var plot = NavTarget.Plot("Adamantoise", ResidentialDistrict.LavenderBeds, 9, 33);
         Assert.Equal(MainTab.Plots, plot.Tab);
-        Assert.True(plot.FocusesPlot);
+        Assert.Equal(("Adamantoise", ResidentialDistrict.LavenderBeds, 9, 33), plot.PlotAt);
+        Assert.Null(NavTarget.Open(MainTab.Plots).PlotAt);
+        Assert.Null(NavTarget.Estate(estate).PlotAt);
 
         // World names can differ in case between PaissaDB and the game.
         Assert.True(plot.Matches(NavTarget.PlotKey("adamantoise", ResidentialDistrict.LavenderBeds, 9, 33)));

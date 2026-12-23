@@ -53,8 +53,8 @@ internal sealed partial class MainWindow
     private IReadOnlyList<ResidentialDistrict> savedDistricts = AllDistricts;
     private long placeNotesAt = long.MinValue;
 
-    // How many plots take entries on the Plots page's world, and how many the next lottery brings.
-    private int openPlots;
+    // How many plots take entries on the Plots page's world, once that's known, and how many the next lottery brings.
+    private int? openPlots;
     private (int Plots, int Watched) nextPlots;
 
     // What the plans say, counted a few items a frame because a big wishlist takes too long for one: the pieces left to
@@ -203,11 +203,9 @@ internal sealed partial class MainWindow
 
     private void CountPlots(DateTimeOffset now)
     {
-        var worlds = plugin.Configuration.WatchedWorlds;
-        var world = worlds.FirstOrDefault(w => w.Equals(plugin.Configuration.PlotsWorld, StringComparison.OrdinalIgnoreCase)) ?? worlds.FirstOrDefault();
-        var plots = world is null || plugin.Store.LiveWorld(world) is not { } data ? [] : data.Plots;
-        var cycles = plots.Select(p => (Plot: p, Cycle: plugin.Store.Status(p, now).Cycle(includeUnconfirmed: true))).ToList();
-        openPlots = cycles.Count(p => p.Cycle == PlotCycle.This);
+        var data = PlotsWorld is { } world ? plugin.Store.LiveWorld(world) : null;
+        var cycles = (data?.Plots ?? []).Select(p => (Plot: p, Cycle: plugin.Store.Status(p, now).Cycle(includeUnconfirmed: true))).ToList();
+        openPlots = data is null ? null : cycles.Count(p => p.Cycle == PlotCycle.This);
         var next = cycles.Where(p => p.Cycle == PlotCycle.Next).Select(p => p.Plot).ToList();
         nextPlots = (next.Count, next.Count(p => plugin.Store.Watchlist.Contains(p.World, ToPlacard(p))));
     }

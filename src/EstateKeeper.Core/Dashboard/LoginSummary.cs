@@ -503,7 +503,7 @@ public static class LoginSummaries
 
     /// <summary>
     /// Saved search matches found while the summary was due: one row per search. One plot gets its address and entry
-    /// count; several read "3 new plots match "Big homes"" and open Browse.
+    /// count; several read "3 new plots match "Big homes"" and open Plots.
     /// </summary>
     public static IEnumerable<SummaryRow> SavedSearches(IEnumerable<EstateKeeper.Core.Planning.SavedSearchAlert> found)
     {

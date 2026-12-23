@@ -118,7 +118,7 @@ public sealed class EstateData
     /// <summary>Gets or sets the open plots filter.</summary>
     public PlotFilter PlotFilter { get; set; } = new();
 
-    /// <summary>Gets or sets the Browse filter presets the player saved.</summary>
+    /// <summary>Gets or sets the Plots filter presets the player saved.</summary>
     public List<EstateKeeper.Core.Planning.PlotPreset> PlotPresets { get; set; } = [];
 
     /// <summary>Gets or sets the plots saved search alerts already named, by address and first-seen time.</summary>

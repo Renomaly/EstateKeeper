@@ -82,10 +82,6 @@ public sealed record PlotOutlook
     /// <summary>Gets unusual conditions this period, in plain sentences (high or low availability, scarce category, quieter than usual).</summary>
     public IReadOnlyList<string> Conditions { get; init; } = [];
 
-    /// <summary>Gets the comparable-supply line, such as "3 open (usually 5)", or "Not fully known".</summary>
-    public string SupplyText => Supply is not { Known: true } p ? "Not fully known"
-        : string.Create(CultureInfo.InvariantCulture, $"{p.Comparable} other{(p.UsualComparable is { } u ? $" (usually {u:0.#})" : string.Empty)}");
-
     /// <summary>Gets short caveats, such as "Limited history for this plot."</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 
@@ -221,7 +217,7 @@ public sealed record PlotOutlook
         }
         else if (freshness == CountFreshness.Stale && age is { } a)
         {
-            notes.Add($"Recent observations are unavailable: the latest count was scanned {OddsFormat.Ago(a)}.");
+            notes.Add($"Recent observations are unavailable: the latest count was read {OddsFormat.Ago(a)}.");
         }
 
         if (p is null)
@@ -286,17 +282,6 @@ public sealed record PlotOutlook
         _ => "Insufficient data",
     };
 
-    /// <summary>Gets "14", "14 (stale)" or "Unavailable".</summary>
-    public string ReportedText => Count.Reported is not { } r ? "Unavailable"
-        : Freshness == CountFreshness.Stale ? string.Create(CultureInfo.InvariantCulture, $"{r} (may be out of date)")
-        : r.ToString(CultureInfo.InvariantCulture);
-
-    /// <summary>Gets "Scanned 8 minutes ago" or "Entry count unavailable".</summary>
-    public string UpdatedText => CountAge is { } a ? OddsFormat.Updated(a) : "Entry count unavailable";
-
-    /// <summary>Gets "8 minutes ago", or "Unavailable" when there is no count.</summary>
-    public string AgoText => CountAge is { } a ? OddsFormat.Ago(a) : "Unavailable";
-
     /// <summary>
     /// Gets the one thing most worth knowing about this plot's prediction, in a sentence, such as a late surge,
     /// unusual pace, a stale count or thin data. Falls back to what the prediction is based on.
@@ -317,7 +302,7 @@ public sealed record PlotOutlook
 
             if (Freshness == CountFreshness.Stale && CountAge is { } age)
             {
-                return $"The last count was scanned {OddsFormat.Ago(age)}. The real count is probably higher, so the current chance is likely a best case.";
+                return $"The last count was read {OddsFormat.Ago(age)}. The real count is probably higher, so the current chance is likely a best case.";
             }
 
             return Trend switch
@@ -355,122 +340,15 @@ public sealed record PlotOutlook
         }
     }
 
-    /// <summary>Gets other players' projected final entries as a range, such as "29–44", or "Not enough data". Never includes the player's own.</summary>
-    public string CompetingText => OthersAtClose is { } p ? OddsFormat.CountRange(p.Low, p.High) : "Not enough data";
-
     /// <summary>
     /// Gets or sets whether "Assuming you enter once" goes without saying: with only one character, one entry is all
-    /// they can make (a Free Company's entry is for the simulator). Set by the plugin from the tracked characters.
+    /// they can make for themselves. Set by the plugin from the tracked characters.
     /// </summary>
     public static bool AssumptionIsObvious { get; set; }
-
-    /// <summary>
-    /// Gets what the chances assume about the player's own entries: "Assuming you enter once" with none, otherwise
-    /// their submitted and planned entries, such as "With your 2 submitted entries and 1 planned".
-    /// </summary>
-    public string EntriesBasis
-    {
-        get
-        {
-            if (Hypothetical)
-            {
-                return AssumptionIsObvious ? string.Empty : "Assuming you enter once";
-            }
-
-            static string Of(int n) => n == 1 ? "1 entry" : string.Create(CultureInfo.InvariantCulture, $"{n} entries");
-            return (Yours.Submitted, Yours.Planned) switch
-            {
-                (> 0, > 0) => string.Create(CultureInfo.InvariantCulture, $"With your {Of(Yours.Submitted).Replace("entr", "submitted entr", StringComparison.Ordinal)} and {Yours.Planned} planned"),
-                (> 0, _) => $"With your {Of(Yours.Submitted).Replace("entr", "submitted entr", StringComparison.Ordinal)}",
-                _ => $"With your {Of(Yours.Planned).Replace("entr", "planned entr", StringComparison.Ordinal)}",
-            };
-        }
-    }
 
     /// <summary>Gets the current odds, such as "6.7%", or "—".</summary>
     public string CurrentOddsText => CurrentChance is { } c ? OddsFormat.Current(c, Count.EntriesOpen) : "—";
 
     /// <summary>Gets the projected odds range, such as "2.2–3.3%", or "—".</summary>
     public string ProjectedOddsText => ProjectedChanceLow is { } lo && ProjectedChanceHigh is { } hi ? OddsFormat.PercentRange(lo, hi) : "—";
-
-    /// <summary>
-    /// Gets the chance at the last reported count in words, such as "25% at last count if you enter once",
-    /// "uncontested if you enter now" or "8.3% in the draw"; empty when there's no count.
-    /// </summary>
-    public string CurrentLine => CurrentChance switch
-    {
-        { } c when Count.EntriesOpen && c >= 1 => Hypothetical ? "uncontested if you enter now" : "currently uncontested",
-        { } c when Count.EntriesOpen => Hypothetical ? $"{OddsFormat.Percent(c)} at last count{(AssumptionIsObvious ? string.Empty : " if you enter once")}" : $"{OddsFormat.Percent(c)} at last count",
-        { } d => $"{OddsFormat.Current(d, entriesOpen: false)} in the draw",
-        _ => string.Empty,
-    };
-
-    /// <summary>
-    /// Gets the short pieces of the one-line summary used in lists, most important first: the estimated winning
-    /// chance, the reported entries, the expected competing entries, then how old the count is (a caution when
-    /// stale). The chance at last count is left to the tooltip (<see cref="CurrentLine"/>) unless there's no
-    /// projection to lead with.
-    /// </summary>
-    public IReadOnlyList<SummaryPiece> Summary
-    {
-        get
-        {
-            var parts = new List<SummaryPiece>();
-            if (Count.EntriesOpen && OthersAtClose is not null && ProjectedChanceLow is not null)
-            {
-                parts.Add(new($"{ProjectedOddsText} winning chance", SummaryTone.Prediction));
-            }
-            else if (CurrentLine.Length > 0)
-            {
-                parts.Add(new(CurrentLine, SummaryTone.Neutral));
-            }
-
-            if (Count.Reported is { } r)
-            {
-                var entries = string.Create(CultureInfo.InvariantCulture, $"{r} {(r == 1 ? "entry" : "entries")}");
-                parts.Add(new(Count.EntriesOpen ? entries : $"{entries} (final)", SummaryTone.Neutral));
-            }
-            else
-            {
-                parts.Add(new("Entry count unavailable", SummaryTone.Faint));
-            }
-
-            if (Count.EntriesOpen && OthersAtClose is not null)
-            {
-                parts.Add(new($"{ProjectedText} expected", SummaryTone.Neutral));
-            }
-
-            if (Count.EntriesOpen && CountAge is { } age)
-            {
-                parts.Add(new($"scanned {OddsFormat.Ago(age)}", Freshness == CountFreshness.Stale ? SummaryTone.Caution : SummaryTone.Faint, Scan: true));
-            }
-
-            return parts;
-        }
-    }
-
-    /// <summary>Gets the one-line summary as plain text, such as "2.2–3.3% winning chance, 14 entries, 29–44 expected, 8m ago".</summary>
-    public string CompactLine => string.Join(", ", Summary.Select(p => p.Text));
 }
-
-/// <summary>How a piece of a plot's summary line reads.</summary>
-public enum SummaryTone
-{
-    /// <summary>A prediction: shown in the prediction colour, emphasised.</summary>
-    Prediction,
-
-    /// <summary>Plain information.</summary>
-    Neutral,
-
-    /// <summary>Quiet detail.</summary>
-    Faint,
-
-    /// <summary>A reason for caution, such as a stale count.</summary>
-    Caution,
-}
-
-/// <summary>One piece of a plot's summary line.</summary>
-/// <param name="Text">The text.</param>
-/// <param name="Tone">How it reads.</param>
-/// <param name="Scan">Whether this piece is the count's age ("scanned 2 hours ago"), drawn with a clock.</param>
-public sealed record SummaryPiece(string Text, SummaryTone Tone, bool Scan = false);

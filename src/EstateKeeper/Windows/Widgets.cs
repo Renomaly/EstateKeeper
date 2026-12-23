@@ -1285,6 +1285,15 @@ internal static class Widgets
         ImGui.PopTextWrapPos();
     }
 
+    /// <summary>Shows a tooltip while the last thing that was drawn is pointed at.</summary>
+    public static void HoverTip(string text)
+    {
+        if (text.Length > 0 && ImGui.IsItemHovered())
+        {
+            Tooltip(text);
+        }
+    }
+
     /// <summary>Space between a card's edge and its content.</summary>
     public static Vector2 CardPadding => new Vector2(16, 14) * Scale;
 
@@ -1319,15 +1328,6 @@ internal static class Widgets
         {
             Tooltip(HousingInfo.Name(district));
         }
-    }
-
-    /// <summary>The district's round painting, sized to a line of text, for tables and other tight rows.</summary>
-    public static void DistrictIcon(ResidentialDistrict district)
-    {
-        var line = ImGui.GetTextLineHeight();
-        var size = line * 1.2f;
-        Disc(district, ImGui.GetCursorScreenPos() + new Vector2(0, (line - size) / 2), size);
-        ImGui.Dummy(new Vector2(size, line));
     }
 
     /// <summary>Draws a district's round painting at a place on the screen.</summary>
@@ -1649,7 +1649,7 @@ internal static class Widgets
 
     /// <summary>
     /// A compact joined switch: one rounded track with the chosen part filled in off-white (Renomaly approved
-    /// plots-toolbar-concept.png, 2026-12-17, for the Browse cycle and view pickers; tabs keep <see cref="UnderlineTabs"/>).
+    /// plots-toolbar-concept.png, 2026-12-17, for the Plots cycle and view pickers; tabs keep <see cref="UnderlineTabs"/>).
     /// Frame height, so it lines up with buttons. Returns true when the player picks another part.
     /// </summary>
     public static bool SegmentSwitch(string id, IReadOnlyList<Segment> segments, ref int selected)
@@ -1723,119 +1723,6 @@ internal static class Widgets
         ImGui.SetCursorScreenPos(start);
         ImGui.Dummy(new Vector2(total, height));
         return changed;
-    }
-
-    /// <summary>Gets how wide <see cref="ToolbarButton"/> draws.</summary>
-    public static float ToolbarButtonWidth(FontAwesomeIcon icon, string? text, int badge = 0, string? suffix = null, FontAwesomeIcon? trailIcon = null)
-    {
-        float width;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            width = ImGui.CalcTextSize(icon.ToIconString()).X;
-        }
-
-        var gap = 7 * Scale;
-        if (!string.IsNullOrEmpty(text))
-        {
-            width += gap + ImGui.CalcTextSize(text).X;
-        }
-
-        if (trailIcon is { } trail)
-        {
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                width += (5 * Scale) + (ImGui.CalcTextSize(trail.ToIconString()).X * 0.8f);
-            }
-        }
-
-        if (badge > 0)
-        {
-            width += gap + BadgeWidth(badge);
-        }
-
-        if (!string.IsNullOrEmpty(suffix))
-        {
-            width += (5 * Scale) + ImGui.CalcTextSize(suffix).X;
-        }
-
-        return width + (10 * Scale * 2);
-    }
-
-    private static float BadgeWidth(int badge) =>
-        Math.Max(ImGui.GetTextLineHeight(), ImGui.CalcTextSize(badge.ToString(System.Globalization.CultureInfo.InvariantCulture)).X + (10 * Scale));
-
-    /// <summary>
-    /// A frame-height button with an icon, optional text, an optional count badge and an optional coloured suffix
-    /// (like "· edited"). Filled with the accent colour while <paramref name="active"/>. Text null for icon only.
-    /// Returns true when clicked.
-    /// </summary>
-    public static bool ToolbarButton(string id, FontAwesomeIcon icon, string? text, bool active, Vector4? iconColor = null, int badge = 0, string? suffix = null, Vector4? suffixColor = null, FontAwesomeIcon? trailIcon = null)
-    {
-        var draw = ImGui.GetWindowDrawList();
-        var start = ImGui.GetCursorScreenPos();
-        var height = ImGui.GetFrameHeight();
-        var width = ToolbarButtonWidth(icon, text, badge, suffix, trailIcon);
-        var clicked = ImGui.InvisibleButton(id, new Vector2(width, height));
-        var hovered = ImGui.IsItemHovered();
-        var fill = active ? U32(hovered ? Theme.AccentHover : Theme.Accent) : ImGui.GetColorU32(hovered ? ImGuiCol.ButtonHovered : ImGuiCol.Button);
-        draw.AddRectFilled(start, start + new Vector2(width, height), fill, ImGui.GetStyle().FrameRounding);
-
-        var gap = 7 * Scale;
-        var x = start.X + (10 * Scale);
-        var textColor = active ? Theme.OnAccent : Theme.Text;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            var glyph = icon.ToIconString();
-            var size = ImGui.CalcTextSize(glyph);
-            draw.AddText(new Vector2(x, start.Y + ((height - size.Y) / 2)), U32(active ? Theme.OnAccent : iconColor ?? Theme.Text), glyph);
-            x += size.X;
-        }
-
-        var textY = start.Y + ((height - ImGui.GetTextLineHeight()) / 2);
-        if (!string.IsNullOrEmpty(text))
-        {
-            x += gap;
-            draw.AddText(new Vector2(x, textY), U32(textColor), text);
-            x += ImGui.CalcTextSize(text).X;
-        }
-
-        // A small trailing icon, such as the bell of a saved search that alerts (Renomaly, 2026-12-17).
-        if (trailIcon is { } trail)
-        {
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                var glyph = trail.ToIconString();
-                var font = ImGui.GetFont();
-                var fontSize = ImGui.GetFontSize() * 0.8f;
-                var size = ImGui.CalcTextSize(glyph) * 0.8f;
-                x += 5 * Scale;
-                draw.AddText(font, fontSize, new Vector2(x, start.Y + ((height - size.Y) / 2)), U32(active ? Theme.OnAccent : iconColor ?? Theme.Accent), glyph);
-                x += size.X;
-            }
-        }
-
-        if (badge > 0)
-        {
-            x += gap;
-            var number = badge.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var badgeWidth = BadgeWidth(badge);
-            var badgeHeight = ImGui.GetTextLineHeight();
-            draw.AddRectFilled(new Vector2(x, textY), new Vector2(x + badgeWidth, textY + badgeHeight), U32(active ? Theme.OnAccent : Theme.Accent), badgeHeight / 2);
-            draw.AddText(new Vector2(x + ((badgeWidth - ImGui.CalcTextSize(number).X) / 2), textY), U32(active ? Theme.Accent : Theme.OnAccent), number);
-            x += badgeWidth;
-        }
-
-        if (!string.IsNullOrEmpty(suffix))
-        {
-            draw.AddText(new Vector2(x + (5 * Scale), textY), U32(suffixColor ?? Theme.Muted), suffix);
-        }
-
-        if (hovered)
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        }
-
-        return clicked;
     }
 
     /// <summary>Gets how wide <see cref="RemovableChip"/> draws.</summary>

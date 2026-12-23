@@ -1,0 +1,203 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Planning;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// "Who enters here" in a plot's details, which took the entry simulator's place (Renomaly approved the Daylight mock-ups,
+/// 2026-12-23): a tick for every character on the plot's world, with the chance each of them has, and the entries of other
+/// Free Company members.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    // How wide the list's rows are, at 100% UI scale.
+    private const float EntrantsWide = 370;
+
+    // The characters in the open list, worked out again with the page.
+    private (string Plot, long At, IReadOnlyList<(EntrantOption Who, HuntRead Read)> List) plotEntrants = (string.Empty, long.MinValue, []);
+
+    /// <summary>The list itself. Its button opens it.</summary>
+    /// <param name="live">The plot, while it's for sale.</param>
+    /// <param name="period">The start of the entry period it can be entered in, or null when it can't.</param>
+    /// <param name="now">The time.</param>
+    private void DrawPlotEntrants(LivePlot? live, DateTimeOffset? period, DateTimeOffset now)
+    {
+        using var popup = Widgets.Popup("##enters");
+        if (!popup)
+        {
+            return;
+        }
+
+        if (live is null || period is not { } start || huntFrom is not { } from)
+        {
+            // Entries closed while it was open.
+            ImGui.CloseCurrentPopup();
+            return;
+        }
+
+        const float wide = EntrantsWide;
+        var scale = ImGuiHelpers.GlobalScale;
+        var store = plugin.Store;
+        var thisLottery = start == from.Now.Cycle.EntryStartsAt;
+        var plot = HuntPlot.Of(live);
+        if (plotEntrants.Plot != plot.Key || plotEntrants.At != huntAt)
+        {
+            plotEntrants = (plot.Key, huntAt, [.. PlotEntrants.For(from, live, start).Select(who => (who, ReadHunt(plot, who.CharacterId, !who.Here, now)))]);
+        }
+
+        Widgets.Heading("Who enters here");
+        Widgets.Note(thisLottery ? $"Entries close {LongLocal(from.Now.Cycle.ResultsStartAt)}." : $"This is for the next lottery, from {LongLocal(start)}.");
+        ImGui.Dummy(new Vector2(wide * scale, 2 * scale));
+        var list = plotEntrants.List;
+        if (list.Count == 0)
+        {
+            Widgets.WrappedText(Theme.Muted, store.Characters.All.Count == 0
+                ? "EstateKeeper meets your characters as you log in with them."
+                : $"None of your characters lives on {live.World}, so none of them can enter.");
+        }
+
+        foreach (var (who, read) in list)
+        {
+            if (!DrawEntrant(who, read, wide))
+            {
+                continue;
+            }
+
+            if (who.Here)
+            {
+                store.Choices.Clear(who.CharacterId, start);
+            }
+            else
+            {
+                store.Choices.Choose(who.CharacterId, live, who.Goal?.Id, start, now);
+                if (who.Goal is { } goal)
+                {
+                    HuntBoard.SetEntering(store.Data.Budgets, goal, who.CharacterId, true);
+                }
+            }
+
+            HuntChanged();
+        }
+
+        if (thisLottery)
+        {
+            DrawOtherEntrants(live, list, wide, now);
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
+        Widgets.Divider();
+        ImGuiHelpers.ScaledDummy(2f);
+        if (thisLottery && ImGui.Selectable("Record an entry"))
+        {
+            // EstateKeeper records the ones made at the placard by itself, so this is for one that it missed.
+            draft = EntryDraft.For(plugin, LoggedInCharacter);
+            (draft.World, draft.District, draft.Ward, draft.Plot) = (live.World, live.District, live.Ward, live.Plot);
+            (draft.Size, draft.Buyer, draft.Deposit) = (live.Size, ToPlacard(live).DefaultBuyer, live.Price);
+            entryError = null;
+            Navigate(NavTarget.Open(MainTab.Overview));
+        }
+
+        if (list.Select(e => e.Who.Goal).FirstOrDefault(g => g is not null) is { } asked && ImGui.Selectable("Open the goal in Plan"))
+        {
+            Navigate(NavTarget.Goal(asked.Id, GoalSection.Summary));
+        }
+    }
+
+    /// <summary>A character in the list: a tick, the name with how they stand under it, and their own chance. Returns true when it's clicked.</summary>
+    private bool DrawEntrant(EntrantOption who, HuntRead read, float wide)
+    {
+        const float tall = 46;
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var start = ImGui.GetCursorScreenPos();
+        var draw = ImGui.GetWindowDrawList();
+        var pen = new Lettering(draw, start);
+        var clicked = ImGui.InvisibleButton($"##entrant-{who.CharacterId}", new Vector2(wide, tall) * scale) && !who.Settled;
+#if QA_BUILD
+        Qa.QaProbe.MarkItem($"plots.entrant.{who.First}", who.Stand.ToString());
+#endif
+        var hovered = ImGui.IsItemHovered();
+        if (hovered && !who.Settled)
+        {
+            draw.AddRectFilled(pen.At(-8, 0), pen.At(wide + 8, tall), ImGui.GetColorU32(Theme.WithAlpha(Theme.Surface2, 0.6f)), 10 * scale);
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        Widgets.Outline(pen.At(-8, 0), pen.At(wide + 8, tall), 10 * scale);
+        using (Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * 0.5f, who.Settled))
+        {
+            Widgets.Tick(pen.At(0, (tall - 18) / 2), 18 * scale, who.Here, hovered && !who.Settled);
+        }
+
+        var (words, tone) = HuntWords.Stand(who);
+        var end = who.Stand == EntrantStand.EnteredElsewhere || read.Chance is null ? wide : DrawHuntChance(pen, fonts.Stat, wide, 0, tall, read, HuntAlign.Right) - 10;
+        pen.Write(fonts.Strong, 30, 3, 21, Theme.Text, pen.Fit(fonts.Strong, who.Name, end - 30));
+        pen.Write(fonts.Note, 30, 23.5f, 18.9f, HuntInk(tone), pen.Fit(fonts.Note, words, end - 30));
+        if (hovered && !(read.About is not null && ImGui.GetMousePos().X > pen.At(end, 0).X))
+        {
+            List<string> about = [];
+            if (who.Stand == EntrantStand.EnteredElsewhere)
+            {
+                about.Add("Nobody can enter twice in a lottery.");
+            }
+            else if (who.Stand == EntrantStand.ChosenElsewhere)
+            {
+                about.Add($"Pick this plot and {who.First} enters here instead.");
+            }
+
+            if (who.Goal is { } goal)
+            {
+                about.Add($"For your goal: {goal.Name}");
+            }
+
+            if (who.Moves is { } home)
+            {
+                about.Add($"A win moves {who.First}'s house here from {HomeName(home)}.");
+            }
+
+            if (about.Count > 0)
+            {
+                Widgets.Tooltip(string.Join('\n', about));
+            }
+        }
+
+        return clicked;
+    }
+
+    /// <summary>How many other members of the Free Company enter here, and the chance that one of all these entries wins.</summary>
+    private void DrawOtherEntrants(LivePlot live, IReadOnlyList<(EntrantOption Who, HuntRead Read)> list, float wide, DateTimeOffset now)
+    {
+        var store = plugin.Store;
+        var others = store.AssumptionFor(live.World, live.District, live.Ward, live.Plot, now)?.Planned ?? 0;
+        var scale = ImGuiHelpers.GlobalScale;
+        if (live.AllowsFreeCompany || others > 0)
+        {
+            var right = ImGui.GetCursorPosX() + (wide * scale);
+            ImGuiHelpers.ScaledDummy(2f);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Text, "Other members entering");
+            Widgets.HoverTip("Free Company members who enter here too, besides your own characters. Whoever of them wins, the plot is the Free Company's.");
+            ImGui.SameLine(right - Widgets.StepperWidth(others));
+            if (Widgets.Stepper("others", ref others, 0, 60, inForm: true))
+            {
+                store.EditAssumption(live.World, live.District, live.Ward, live.Plot, now).Planned = others;
+                store.Data.OddsAssumptions.RemoveAll(a => a.IsDefault);
+                HuntChanged();
+            }
+        }
+
+        // One character's own chance is beside their name.
+        if (OutlookOf(live, now) is { Yours.Total: > 1 } outlook && outlook.ProjectedChance is { } together)
+        {
+            var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+            pen.Write(plugin.Fonts.Body, 0, 0, 30, Theme.Text, $"One of these {Figure(outlook.Yours.Total)} entries wins");
+            pen.Right(plugin.Fonts.Stat, wide, 0, 30, Theme.Text, OddsFormat.Percent(together));
+            ImGui.Dummy(new Vector2(wide, 30) * scale);
+        }
+    }
+}

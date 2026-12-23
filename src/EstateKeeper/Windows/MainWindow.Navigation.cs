@@ -16,11 +16,11 @@ internal sealed partial class MainWindow
     private DateTimeOffset focusAt;
     private int focusScrollFrames;
 
-    /// <summary>Opens the Plots tab's Compare page with this watched plot first in it.</summary>
+    /// <summary>Puts this watched plot beside others, as the first of them.</summary>
     internal void OpenCompare(Guid watchId)
     {
         Navigate(NavTarget.Open(MainTab.Plots));
-        pendingPlotsSection = 2;
+        (plotsWatching, plotsComparing) = (true, true);
         var config = plugin.Configuration;
         var chosen = config.ComparePlots ?? plugin.Store.Watchlist.All.Take(CompareSlots).Select(p => p.Id).ToList();
         if (!chosen.Contains(watchId))
@@ -49,26 +49,49 @@ internal sealed partial class MainWindow
 
         if (target.Tab == MainTab.Plots)
         {
-            pendingPlotsSection = 0;
-        }
-
-        if (target.FocusesPlot)
-        {
-            // A watched plot is found on the Watchlist page; any other plot on Browse.
-            var watched = plugin.Store.Watchlist.All.FirstOrDefault(p => target.Matches(NavTarget.PlotKey(p.World, p.District, p.Ward, p.Plot)));
-            pendingPlotsSection = watched is null ? 0 : 1;
-
-            // A watched plot's card opens straight away. Waiting for its row let Browse, still drawn for the frame
-            // before the Watchlist page shows, take the request (and put it in its hidden Split panel).
-            if (watched is not null && plugin.Store.FindLive(watched.World, watched.District, watched.Ward, watched.Plot) is { IsLottery: true } live)
+            plotsComparing = false;
+            if (target.PlotAt is { } plot)
             {
-                pendingDetails = null;
-                Details.Open(live);
+                // On the tab that's open when the plot is on it, else on one that has it.
+                openPlot = new PlotSpot(plot.World, plot.District, plot.Ward, plot.Plot);
+                bringUpPlot = true;
             }
             else
             {
-                pendingDetails = target.Focus;
+                (plotsWatching, openPlot) = (false, null);
             }
+        }
+    }
+
+    // Whether the tab still has to be found that lists the plot the player asked for.
+    private bool bringUpPlot;
+
+    /// <summary>Opens the tab that lists the open plot: the one that's open if it can, else the watched plots or the plot's lottery.</summary>
+    private void BringUpPlot(PlotSpot plot, DateTimeOffset now)
+    {
+        bringUpPlot = false;
+        if (ListPlots(now).Rows.Any(r => r.At.Is(plot)))
+        {
+            return;
+        }
+
+        plotsWatching = WatchedAt(plot) is not null;
+        if (plotsWatching || plugin.Store.FindLive(plot.World, plot.District, plot.Ward, plot.Plot) is not { } live)
+        {
+            return;
+        }
+
+        if (plugin.Configuration.WatchedWorlds.FirstOrDefault(w => w.Equals(live.World, StringComparison.OrdinalIgnoreCase)) is { } world)
+        {
+            plugin.Configuration.PlotsWorld = world;
+            plugin.SaveConfiguration();
+        }
+
+        // The other filters stay as the player set them: the plot's details open whether they hide it or not.
+        if (plugin.Store.Status(live, now).Cycle(includeUnconfirmed: true) is { } cycle)
+        {
+            plugin.Store.Data.PlotFilter.Cycle = cycle;
+            plugin.Store.Save();
         }
     }
 

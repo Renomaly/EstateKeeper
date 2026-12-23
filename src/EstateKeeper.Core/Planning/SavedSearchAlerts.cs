@@ -13,7 +13,7 @@ public sealed record SavedSearchAlert(string Search, PlotFilter Filter, IReadOnl
 /// <summary>
 /// Saved search alerts (Renomaly approved building them 2026-12-17; mock-up estatekeeper/saved-search-alerts-concept.png).
 /// A saved preset with its bell on alerts when a plot that matches it comes up for sale after the bell was turned on,
-/// judged by when PaissaDB first saw the plot. The Browse cycle switch is ignored, so plots taking entries now and plots
+/// judged by when PaissaDB first saw the plot. The Plots cycle switch is ignored, so plots taking entries now and plots
 /// that open next cycle both count; plots being drawn (results phase) don't. Each plot alerts once (across all
 /// searches: a plot matching two searches gives one alert, under the first), several new plots for one search are
 /// grouped, and one check returns at most <see cref="MaxPerCheck"/> alerts; the rest wait for the next check.

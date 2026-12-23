@@ -103,8 +103,6 @@ public partial class OutlookTests
         Assert.True(cheap.Budget.Fits);
         Assert.False(dear.Budget.Fits);
         Assert.Equal(10_000_000, dear.Budget.Available);
-        Assert.Contains(dear.Explanations, e => e.Contains("costs more than", StringComparison.Ordinal));
-        Assert.Contains("fits your budget and housing preferences", string.Join(" ", cheap.Explanations), StringComparison.Ordinal);
 
         // Within budget: the affordable plot leads even though the other one has better odds.
         var ordered = Opportunities.Order([dear, cheap], PlotSort.BestOddsInBudget);
@@ -117,7 +115,6 @@ public partial class OutlookTests
     {
         var o = Opportunities.Describe(Open(1), Synth(10), null, 0, Profile(goals: [Goal("Medium house")]));
         Assert.Null(o.Budget.Fits);
-        Assert.DoesNotContain(o.Explanations, e => e.Contains("fits your budget", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -153,7 +150,7 @@ public partial class OutlookTests
         Assert.True(move!.Automatic);
         Assert.Equal("Winning would relocate your house in Goblet here", move.Describe(PlotSize.Medium));
         var o = Opportunities.Describe(Open(1), Synth(20), null, 0, sameAccount);
-        Assert.Contains("Winning would relocate your house in Goblet here.", o.Explanations);
+        Assert.Same(house, o.Relocation!.Estate);
 
         // A character on another account would get a new house, so it's not a relocation.
         var otherAccount = Profile(characters: [owner, Character(2, account: "B")], estates: [house]);
@@ -233,8 +230,6 @@ public partial class OutlookTests
         // 16M less a 15% refund on 4M = 15.4M, which 15.5M covers.
         Assert.Equal(15_400_000, target.Budget.Cost);
         Assert.True(target.Budget.Fits);
-        Assert.Contains(target.Explanations, e => e.StartsWith("Upgrade from your Small house in Mist", StringComparison.Ordinal));
-
         Assert.False(target.Relocation.Automatic);
 
         // A plot the goal doesn't want could still be won, but only as an automatic relocation of the same house.
@@ -276,7 +271,6 @@ public partial class OutlookTests
         Assert.True(unsure.Indicators.HasFlag(OpportunityIndicators.Favourable));
         Assert.False(unsure.StrongOpportunity);
         Assert.Equal(("Possible opportunity", OpportunityTone.Neutral), unsure.Badge);
-        Assert.Contains("Limited recent observations make this recommendation uncertain.", unsure.Explanations);
 
         // Its projected chance is higher, but ranking uses its cautious end, so the reliable plot leads.
         Assert.True(unsure.Outlook!.ProjectedChance > sure.Outlook!.ProjectedChance);
@@ -293,7 +287,6 @@ public partial class OutlookTests
         Assert.Equal(OpportunityTone.Caution, o.Tone);
         Assert.Equal(Evidence.Limited, o.Evidence);
         Assert.False(o.StrongOpportunity);
-        Assert.Contains("The last entry count is out of date, so this recommendation is uncertain.", o.Explanations);
 
         // Lowest current competition puts stale counts after fresh ones, even when lower.
         var fresh = Opportunities.Describe(Open(2), Synth(10, reported: 8), null, 0, Profile());
@@ -347,7 +340,6 @@ public partial class OutlookTests
         Assert.Equal(4, quiet.ComparedWith);
         Assert.True(quiet.Relative <= Opportunities.ClearlyLower);
         Assert.Equal(("Lower competition than comparable plots", OpportunityTone.Good), (quiet.Reason, quiet.Tone));
-        Assert.Contains("Projected competition is lower than other available medium personal plots.", quiet.Explanations);
 
         var busy = list.Single(o => o.Plot.Plot == 5);
         Assert.Equal("Higher competition than comparable plots", busy.Reason);
@@ -372,7 +364,7 @@ public partial class OutlookTests
 
         var slow = Of(Synth(20, trend: BiddingTrend.SlowerThanExpected, typical: 20));
         Assert.True(slow.Indicators.HasFlag(OpportunityIndicators.LowerThanUsual));
-        Assert.Contains("Current competition is unusually low for this location.", slow.Explanations);
+        Assert.Equal("Slower bidding than usual", slow.Reason);
 
         var lowerThanUsual = Of(Synth(10, typical: 30));
         Assert.True(lowerThanUsual.Indicators.HasFlag(OpportunityIndicators.LowerThanUsual));
@@ -380,21 +372,16 @@ public partial class OutlookTests
         var sought = Of(Synth(40, popularity: Popularity.HighlySought, typical: 40));
         Assert.True(sought.Indicators.HasFlag(OpportunityIndicators.SoughtAfter));
         Assert.Equal("Historically sought-after location", sought.Reason);
-        Assert.Contains("This plot has historically attracted more entries than comparable properties.", sought.Explanations);
 
         var quiet = Of(Synth(30, popularity: Popularity.Quiet, typical: 30));
         Assert.Equal(("Below-average historical demand", OpportunityTone.Good), (quiet.Reason, quiet.Tone));
-        Assert.Contains("This plot historically attracts fewer entries than comparable properties.", quiet.Explanations);
 
         var scarce = Of(Synth(30, typical: 30) with { Supply = new SupplyPicture(true, 10, 0, 1, 3, 12, 4, 5, Moment) });
         Assert.True(scarce.Indicators.HasFlag(OpportunityIndicators.LimitedAvailability));
         Assert.Equal("Few comparable plots open this lottery", scarce.Reason);
 
         var plenty = Of(Synth(30, typical: 30) with { Supply = new SupplyPicture(true, 30, 7, 6, 3, 12, 3, 5, Moment) });
-        Assert.Contains("Several comparable properties are available during this lottery.", plenty.Explanations);
-
-        // At most one badge, and never more than five explanation lines.
-        Assert.All(new[] { surge, slow, lowerThanUsual, sought, quiet, scarce, plenty }, o => Assert.InRange(o.Explanations.Count, 0, 5));
+        Assert.False(plenty.Indicators.HasFlag(OpportunityIndicators.LimitedAvailability));
     }
 
     [Fact]

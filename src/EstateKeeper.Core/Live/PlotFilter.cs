@@ -52,7 +52,7 @@ public enum PlotSort
     Relocation,
 }
 
-/// <summary>Which lottery cycle the Browse list shows (Renomaly's approved concept, 2026-12-12).</summary>
+/// <summary>Which lottery cycle the Plots list shows (Renomaly's approved concept, 2026-12-12).</summary>
 public enum PlotCycle
 {
     /// <summary>Every plot.</summary>
@@ -86,7 +86,7 @@ public sealed class PlotFilter
     /// <summary>Gets or sets a value indicating whether to show only lottery plots that open at the next entry period.</summary>
     public bool NextCycleOnly { get; set; }
 
-    /// <summary>Gets or sets the Browse cycle chips: All, This cycle (accepting entries) or Next cycle (opens when entries reopen).</summary>
+    /// <summary>Gets or sets the Plots cycle chips: All, This cycle (accepting entries) or Next cycle (opens when entries reopen).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public PlotCycle Cycle
     {
@@ -184,7 +184,7 @@ public sealed class PlotFilter
     }
 
     /// <summary>
-    /// Gets a value indicating whether a plot shows in the Plots tab's Browse list. The cycle chips follow
+    /// Gets a value indicating whether a plot shows in the Plots list. The cycle chips follow
     /// <see cref="PlotAvailability"/>: This cycle holds confirmed and expected plots for the current lottery (in the
     /// results period, the draw), Next cycle the plots that join the next one. Unconfirmed plots show in This cycle (Next
     /// cycle in the results period) unless <see cref="HideUnconfirmed"/> is on. Goals and recommendations keep using <see cref="Matches"/>.
@@ -192,7 +192,7 @@ public sealed class PlotFilter
     public bool MatchesBrowse(LivePlot plot, Lottery.LotteryClock clock, DateTimeOffset now) =>
         MatchesBrowse(plot, PlotAvailability.Resolve(plot, clock, now));
 
-    /// <summary>Gets a value indicating whether a plot with an already resolved status shows in the Browse list.</summary>
+    /// <summary>Gets a value indicating whether a plot with an already resolved status shows in the Plots list.</summary>
     public bool MatchesBrowse(LivePlot plot, PlotStatus status)
     {
         ArgumentNullException.ThrowIfNull(plot);

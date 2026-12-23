@@ -27,6 +27,7 @@ public sealed class HeaderWordsTests
     [InlineData("2026-08-24T10:59:00Z", 0, 10, "No", "plots taking entries right now", "plots taking entries")]
     [InlineData("2026-08-24T10:59:00Z", null, 0, "Looking", "for plots on Gilgamesh", "for plots on Gilgamesh")]
     [InlineData("2026-08-30T09:59:00Z", 40, 10, "10", "plots expected when entries open again, Mon 31 Aug at 12:59 AM", "plots expected next")]
+    [InlineData("2026-08-30T09:59:00Z", 40, 0, "No", "plots known yet for the next lottery", "plots known yet")]
     [InlineData("2026-08-30T09:59:00Z", 40, 1, "1", "plot expected when entries open again, Mon 31 Aug at 12:59 AM", "plot expected next")]
     public void The_plots_say_how_many_there_are_to_enter(string at, int? open, int next, string title, string line, string brief)
     {

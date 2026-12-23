@@ -66,6 +66,9 @@ internal sealed partial class MainWindow
 
     private HuntBoard hunt = HuntBoard.Empty;
     private HuntSources? huntFrom;
+
+    // Who won, entered for or picked each plot, for the list of plots and a plot's own details.
+    private IReadOnlyDictionary<string, IReadOnlyList<PlotEntrant>> plotTies = new Dictionary<string, IReadOnlyList<PlotEntrant>>();
     private IReadOnlyList<HuntCell> huntCells = [];
     private IReadOnlyList<HuntCell> huntEarlier = [];
     private IReadOnlyList<HuntWatch> huntWatching = [];
@@ -78,11 +81,11 @@ internal sealed partial class MainWindow
     // Whether a yellow Travel has been drawn: a page has one main button.
     private bool huntLed;
 
-    /// <summary>Works the page out again, once a second while it's open.</summary>
+    /// <summary>Works out who enters for what again, once a second while a page shows it.</summary>
     private void RefreshHunt(LotteryState state, DateTimeOffset now)
     {
         var ticks = Environment.TickCount64;
-        if (page != MainTab.Overview || ticks < huntAt + HuntRefreshMs)
+        if ((page is not (MainTab.Overview or MainTab.Plots) && !Details.IsOpen) || ticks < huntAt + HuntRefreshMs)
         {
             return;
         }
@@ -111,6 +114,7 @@ internal sealed partial class MainWindow
             Playing = LoggedInCharacter,
         };
         hunt = HuntBoard.Build(huntFrom);
+        plotTies = PlotEntrants.ByPlot(huntFrom, hunt);
 
         huntReads.Clear();
         foreach (var row in entering ? hunt.Rows : [])
@@ -198,7 +202,7 @@ internal sealed partial class MainWindow
         {
             if (Own(outlook!.ProjectedChanceLow) is { } low && Own(outlook.ProjectedChanceHigh) is { } high)
             {
-                about.Add($"Likely {OddsFormat.Percent(low).TrimEnd('%')} to {OddsFormat.Percent(high)}");
+                about.Add($"Likely {OddsFormat.Between(low, high)}");
             }
 
             if (outlook.Projected is { } final)
@@ -498,7 +502,7 @@ internal sealed partial class MainWindow
         return left;
     }
 
-    private string AllPlotsWords => openPlots > 0 ? $"All {Figure(openPlots)} plots" : "All plots";
+    private string AllPlotsWords => openPlots is > 0 and var open ? $"All {Figure(open)} plots" : "All plots";
 
     private void DrawWatchingRows(Lettering pen, float width, float side, int rows, float line)
     {

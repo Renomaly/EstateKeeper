@@ -35,7 +35,6 @@ public sealed class Plugin : IDisposable
     private readonly ConfigWindow configWindow;
     private readonly WhatsNewWindow whatsNew;
     private readonly ShoppingWindow shoppingWindow;
-    private readonly EntrySimulatorView simulator;
     private readonly SetupWindow setup;
     private readonly ShoppingBetaWindow shoppingBeta;
     private bool setupOffered;
@@ -144,7 +143,6 @@ public sealed class Plugin : IDisposable
         windowSystem.AddWindow(whatsNew);
         shoppingWindow = new ShoppingWindow(this);
         windowSystem.AddWindow(shoppingWindow);
-        simulator = new EntrySimulatorView(this);
         setup = new SetupWindow(this);
         windowSystem.AddWindow(setup);
         shoppingBeta = new ShoppingBetaWindow(this);
@@ -271,10 +269,10 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets notification quiet hours: background alerts ask it before playing a sound or popping up.</summary>
     internal QuietGate Quiet => quiet;
 
-    /// <summary>Opens the Plots tab's Compare page with this watched plot in it.</summary>
+    /// <summary>Opens Compare with this watched plot in it.</summary>
     internal void OpenCompare(Guid watchId) => mainWindow.OpenCompare(watchId);
 
-    /// <summary>Opens Browse with a saved search picked, on the world and cycle of the new plots it found.</summary>
+    /// <summary>Opens Plots with a saved search picked, on the world and cycle of the new plots it found.</summary>
     internal void ShowSavedSearch(string name, IReadOnlyList<Core.Live.LivePlot> plots) => mainWindow.ShowSavedSearch(name, plots);
 
     /// <summary>Opens EstateKeeper on the Address Book.</summary>
@@ -479,9 +477,6 @@ public sealed class Plugin : IDisposable
         mainHiddenByRun |= mainWindow.IsOpen;
         mainWindow.IsOpen = false;
     }
-
-    /// <summary>Opens Planner › Strategy with this plot in the odds calculator (from Simulate entries).</summary>
-    internal bool OpenStrategyFor(EstateKeeper.Core.Live.LivePlot plot, int entries) => mainWindow.OpenStrategyFor(plot, entries);
 
     /// <summary>Opens the main window again, from the run window's "Open EstateKeeper".</summary>
     internal void ShowMainWindow()
@@ -819,9 +814,6 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Opens the main window at a target.</summary>
     internal void OpenMain(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
-
-    /// <summary>Gets the lottery entry simulator.</summary>
-    internal EntrySimulatorView Simulator => simulator;
 
     /// <summary>Opens the "what's new" window if there's an update the player hasn't seen.</summary>
     internal void ShowWhatsNewIfUnseen()

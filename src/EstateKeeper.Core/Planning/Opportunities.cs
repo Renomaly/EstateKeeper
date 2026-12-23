@@ -123,9 +123,6 @@ public sealed record Opportunity
     /// <summary>Gets the names of housing goals whose preferences include this plot.</summary>
     public IReadOnlyList<string> Goals { get; init; } = [];
 
-    /// <summary>Gets plain-language explanations, most important first.</summary>
-    public IReadOnlyList<string> Explanations { get; init; } = [];
-
     /// <summary>Gets a value indicating whether the plot is a lottery plot taking entries.</summary>
     public bool Open => Outlook is { Count.EntriesOpen: true };
 
@@ -228,7 +225,7 @@ public static class Opportunities
             : outlook?.CurrentChance is not null ? (outlook.CurrentOddsText, "Chance if entries closed now")
             : ("—", "Not enough data");
 
-        var opportunity = new Opportunity
+        return new Opportunity
         {
             Plot = plot,
             Outlook = outlook,
@@ -247,7 +244,6 @@ public static class Opportunities
             Goals = goals,
             Status = status,
         };
-        return opportunity with { Explanations = Explain(opportunity) };
     }
 
     /// <summary>How much evidence a projection has: reliable needs moderate or high confidence on a recent count.</summary>
@@ -374,100 +370,6 @@ public static class Opportunities
         };
     }
 
-    /// <summary>Plain-language explanations for the details panel, most important first (at most five).</summary>
-    public static IReadOnlyList<string> Explain(Opportunity o)
-    {
-        ArgumentNullException.ThrowIfNull(o);
-        var lines = new List<string>();
-        var outlook = o.Outlook;
-        var kind = $"{o.Plot.Size.ToString().ToLowerInvariant()} {BuyersName(o.Plot)}";
-        if (o.Status is { Status: PlotAvailabilityStatus.ExpectedRelist or PlotAvailabilityStatus.AwaitingConfirmation or PlotAvailabilityStatus.Upcoming } status)
-        {
-            lines.Add(status.Explanation);
-        }
-
-        if (o.Eligibility.Status != EligibilityStatus.Eligible && o.Eligibility.Reason.Length > 0)
-        {
-            lines.Add(o.Eligibility.Status == EligibilityStatus.Ineligible
-                ? o.Eligibility.Reason + ", so this plot isn't recommended."
-                : "Eligibility unknown. " + o.Eligibility.Reason + ".");
-        }
-
-        if (o.Open && o.Evidence != Evidence.Reliable)
-        {
-            lines.Add(outlook?.Freshness == CountFreshness.Stale
-                ? "The last entry count is out of date, so this recommendation is uncertain."
-                : outlook?.Count.Reported is null
-                    ? "There's no current entry count, so this is based on history alone and is uncertain."
-                    : "Limited recent observations make this recommendation uncertain.");
-        }
-
-        if (o.Relative is { } r && r <= ClearlyLower)
-        {
-            lines.Add($"Projected competition is lower than other available {kind} plots.");
-        }
-        else if (o.Relative is { } r2 && r2 >= ClearlyHigher)
-        {
-            lines.Add($"Projected competition is higher than other available {kind} plots.");
-        }
-
-        if (o.Open && outlook?.Trend == BiddingTrend.SlowerThanExpected)
-        {
-            lines.Add("Current competition is unusually low for this location.");
-        }
-        else if (o.Open && outlook?.Trend is BiddingTrend.Accelerating or BiddingTrend.LateSurgeExpected)
-        {
-            lines.Add("Entries are arriving faster than this plot usually sees, so its odds may fall.");
-        }
-        else if (o.Indicators.HasFlag(OpportunityIndicators.LowerThanUsual))
-        {
-            lines.Add("This lottery is projected to draw fewer entries than this plot usually does.");
-        }
-        else if (o.Indicators.HasFlag(OpportunityIndicators.UnusuallyHigh))
-        {
-            lines.Add("This lottery is projected to draw more entries than this plot usually does.");
-        }
-
-        switch (outlook?.Popularity)
-        {
-            case Popularity.VeryQuiet or Popularity.Quiet:
-                lines.Add("This plot historically attracts fewer entries than comparable properties.");
-                break;
-            case Popularity.HighlySought or Popularity.Popular:
-                lines.Add("This plot has historically attracted more entries than comparable properties.");
-                break;
-        }
-
-        if (outlook?.Supply is { Known: true } supply && o.Open)
-        {
-            if (o.Indicators.HasFlag(OpportunityIndicators.LimitedAvailability))
-            {
-                lines.Add("Few comparable properties are open this lottery, which can concentrate competition.");
-            }
-            else if (supply.Comparable >= 3 && supply.UsualComparable is { } usual && supply.Comparable >= usual + 2)
-            {
-                lines.Add("Several comparable properties are available during this lottery.");
-            }
-        }
-
-        if (o.Relocation is { } move)
-        {
-            var cost = move.Refund is not null && !move.Automatic ? $" After the {(int)Math.Round(RelocationMath.RefundShare * 100)}% refund it costs about {Gil.Short(o.Budget.Cost)}." : string.Empty;
-            lines.Add($"{move.Describe(o.Plot.Size)}.{cost}");
-        }
-
-        if (o.Goals.Count > 0 && o.Budget.Fits == true && o.Eligibility.Status == EligibilityStatus.Eligible)
-        {
-            lines.Add("This property fits your budget and housing preferences.");
-        }
-        else if (o.Budget.Fits == false && o.Budget.Available is { } gil)
-        {
-            lines.Add($"It costs more than the {Gil.Short(gil)} available for {o.Budget.Source}.");
-        }
-
-        return lines.Distinct(StringComparer.Ordinal).Take(5).ToList();
-    }
-
     /// <summary>Orders opportunities for a sort option. Plots the player can't buy always come last.</summary>
     public static IReadOnlyList<Opportunity> Order(IEnumerable<Opportunity> opportunities, PlotSort sort)
     {
@@ -505,6 +407,19 @@ public static class Opportunities
         PlotSort.RelativeCompetition => "Least competition vs comparable plots",
         PlotSort.Relocation => "Relocation opportunities",
         _ => "Best chance",
+    };
+
+    /// <summary>Gets a sort's name in a word or two, for the bar over the plots.</summary>
+    public static string SortBrief(PlotSort sort) => sort switch
+    {
+        PlotSort.LowestProjected => "Fewest at close",
+        PlotSort.LowestCurrent => "Fewest entries",
+        PlotSort.LowestHistorical => "Lowest demand",
+        PlotSort.HighestConfidence => "Most certain",
+        PlotSort.BestOddsInBudget => "Best in budget",
+        PlotSort.RelativeCompetition => "Least contested",
+        PlotSort.Relocation => "Relocation",
+        _ => SortName(sort),
     };
 
     /// <summary>Gets a sort option's tooltip.</summary>
@@ -566,13 +481,6 @@ public static class Opportunities
     }
 
     private static double? Usual(Opportunity o) => o.Outlook?.OthersAtClose?.History is { Confidence: >= 0.3 } h ? h.Typical : null;
-
-    private static string BuyersName(LivePlot plot) => (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
-    {
-        (true, false) => "personal",
-        (false, true) => "FC",
-        _ => "personal or FC",
-    };
 
     private static double Median(List<double> values)
     {

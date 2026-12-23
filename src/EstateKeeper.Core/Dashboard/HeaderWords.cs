@@ -79,6 +79,7 @@ public sealed record HeaderWords(string Title, string Line, string Short)
         {
             (true, 0) => new HeaderWords(title, "plots taking entries right now", "plots taking entries"),
             (true, _) => new HeaderWords(title, $"{plots} taking entries, until {date}", $"{plots} taking entries"),
+            (false, 0) => new HeaderWords(title, "plots known yet for the next lottery", "plots known yet"),
             _ => new HeaderWords(title, $"{plots} expected when entries open again, {date}", $"{plots} expected next"),
         };
     }

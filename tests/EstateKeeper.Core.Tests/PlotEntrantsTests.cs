@@ -6,6 +6,7 @@ using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
+using EstateKeeper.Core.Prediction;
 using Xunit;
 
 namespace EstateKeeper.Core.Tests;
@@ -158,7 +159,7 @@ public partial class OutlookTests
 
         // Nothing is said about gil nobody has seen.
         Assert.DoesNotContain(PlotFacts.Of(o, "Kai", null, false, _ => "Amberdome"), f => f.Kind == FactKind.Gil);
-        Assert.Equal("some gil back for the old plot", PlotFacts.Of(o with { Relocation = o.Relocation! with { Refund = null } }, null, null, false, _ => "Amberdome")[^1].Note);
+        Assert.Equal("some gil back", PlotFacts.Of(o with { Relocation = o.Relocation! with { Refund = null } }, null, null, false, _ => "Amberdome")[^1].Note);
         Assert.Equal(["fits this goal", "and 2 more goals"], PlotFacts.Of(o with { Goals = ["One", "Two", "Three", "Four"], Relocation = null }, null, null, false, _ => string.Empty).Select(f => f.Note));
     }
 
@@ -194,5 +195,51 @@ public partial class OutlookTests
 
         var west = TimeZoneInfo.CreateCustomTimeZone("five behind", TimeSpan.FromHours(-5), "five behind", "five behind");
         Assert.Equal(["Fri", "Sat", "Sun", "Mon", "Tue", "Wed"], EntryScale.Days(start, start.AddDays(5), west).Select(d => d.Name));
+    }
+
+    [Fact]
+    public void ThePlotsPageStartsWithWhoseChanceItIs()
+    {
+        static PlotEntrant Who(string name, PlotTie tie = PlotTie.Chosen) => new(1, name + " Vento", tie);
+        static YourEntries Mine(int planned) => new(0, planned, 0);
+        var o = Synth(8) with { Yours = Mine(1), ProjectedChance = 0.11, ProjectedChanceLow = 0.08, ProjectedChanceHigh = 0.14, Count = new CountReport(5, Moment, true), CountAge = TimeSpan.FromMinutes(18) };
+
+        var one = PlotHeadline.Of(o, [Who("Kai")]);
+        Assert.Equal(("11%", "Kai's chance", "likely 8 to 14%", "5 entries, read 18 minutes ago", "5 entries, 18m ago", HuntTone.Plain), (one.Figure, one.Whose, one.Likely, one.Count, one.Brief, one.Tone));
+
+        // The chance is for all of them, so nobody is left out.
+        Assert.Equal("Kai and Rho together", PlotHeadline.Of(o with { Yours = Mine(2) }, [Who("Kai"), Who("Rho", PlotTie.Entered)]).Whose);
+        Assert.Equal("Your 3 entries together", PlotHeadline.Of(o with { Yours = Mine(3) }, [Who("Kai"), Who("Rho")]).Whose);
+        Assert.Equal("Your chance", PlotHeadline.Of(o, []).Whose);
+
+        // An idea isn't an entry.
+        Assert.Equal("With one entry", PlotHeadline.Of(o with { Yours = YourEntries.None }, [Who("Ari", PlotTie.Suggested)]).Whose);
+        
+        // A range that is all one number says nothing.
+        Assert.Empty(PlotHeadline.Of(o with { ProjectedChanceLow = 0.11, ProjectedChanceHigh = 0.112 }, [Who("Kai")]).Likely);
+    }
+
+    [Fact]
+    public void AnOldCountStandsOut()
+    {
+        var o = Synth(8) with { Count = new CountReport(1, Moment, true), CountAge = TimeSpan.FromHours(20), Freshness = CountFreshness.Stale };
+        Assert.Equal(("1 entry, read 20 hours ago", HuntTone.Ask), (PlotHeadline.Of(o, []).Count, PlotHeadline.Of(o, []).Tone));
+        Assert.Equal(("1 entry, read 3 days ago", HuntTone.Stop), (PlotHeadline.Of(o with { CountAge = TimeSpan.FromDays(3) }, []).Count, PlotHeadline.Of(o with { CountAge = TimeSpan.FromDays(3) }, []).Tone));
+        Assert.Equal("No count yet in this lottery", PlotHeadline.Of(o with { Count = new CountReport(null, null, true) }, []).Count);
+    }
+
+    [Fact]
+    public void TheDrawIsToldByWhatCameOfIt()
+    {
+        var kai = new PlotEntrant(Kai, "Kai Vento", PlotTie.Entered);
+        var o = Synth(8) with { Yours = new YourEntries(1, 0, 1), CurrentChance = 0.125, Count = new CountReport(8, Moment, false) };
+        var his = PlotHeadline.Of(o, [kai]);
+        Assert.Equal(("12%", "Kai's chance in the draw", string.Empty, "8 entries in the end"), (his.Figure, his.Whose, his.Likely, his.Count));
+        Assert.False(his.Rough);
+
+        // Without an entry there's no chance to tell, only how many entered.
+        var none = PlotHeadline.Of(o with { Yours = YourEntries.None }, []);
+        Assert.Equal(("8", true, "entries in the end", "none of them yours"), (none.Figure, none.Known, none.Whose, none.Count));
+        Assert.False(PlotHeadline.Of(o with { Yours = YourEntries.None, Count = new CountReport(null, null, false) }, []).Known);
     }
 }

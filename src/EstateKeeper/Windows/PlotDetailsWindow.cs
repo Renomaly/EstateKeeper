@@ -2,13 +2,12 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 using EstateKeeper.Core.Housing;
-using EstateKeeper.Core.Live;
 
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// A plot's details in their own window. Opened and closed from a plot's winning chance line in the main window, and
-/// closed with its own Close button or the X in its header. Shows one plot at a time: opening another plot swaps it.
+/// A plot's details in a window of their own, opened from the details in the main window. Shows one plot at a time: opening
+/// another swaps it.
 /// </summary>
 internal sealed class PlotDetailsWindow : Window
 {
@@ -29,9 +28,6 @@ internal sealed class PlotDetailsWindow : Window
     /// <summary>Gets or sets the colours of the house hunt's pages, which turn to night while results are out.</summary>
     public Func<Core.Look.Palette>? Colours { get; set; }
 
-    /// <summary>Gets or sets what to do when the window closes (by any means).</summary>
-    public Action? Closed { get; set; }
-
     /// <summary>Gets the world of the plot shown.</summary>
     public string World { get; private set; } = string.Empty;
 
@@ -45,33 +41,29 @@ internal sealed class PlotDetailsWindow : Window
     public int Plot { get; private set; }
 
     /// <summary>Gets whether the window is open on this plot.</summary>
-    public bool Shows(LivePlot live) => IsOpen && live.IsAt(World, District, Ward, Plot);
+    public bool Shows(string world, ResidentialDistrict district, int ward, int plot) =>
+        IsOpen && District == district && Ward == ward && Plot == plot && World.Equals(world, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Opens the window on a plot, or closes it when it already shows that plot.</summary>
-    public void Toggle(LivePlot live)
+    public void Toggle(string world, ResidentialDistrict district, int ward, int plot)
     {
-        if (Shows(live))
+        if (Shows(world, district, ward, plot))
         {
             IsOpen = false;
             return;
         }
 
-        Open(live);
+        Open(world, district, ward, plot);
     }
 
     /// <summary>Opens the window on a plot and brings it to the front.</summary>
-    public void Open(LivePlot live)
+    public void Open(string world, ResidentialDistrict district, int ward, int plot)
     {
-        World = live.World;
-        District = live.District;
-        Ward = live.Ward;
-        Plot = live.Plot;
-        WindowName = $"{live.Label}###ek-plot-details";
+        (World, District, Ward, Plot) = (world, district, ward, plot);
+        WindowName = $"{HousingInfo.Address(district, ward, plot)}###ek-plot-details";
         IsOpen = true;
         BringToFront();
     }
-
-    public override void OnClose() => Closed?.Invoke();
 
     public override void PreDraw() => style = Theme.Push(Colours?.Invoke(), ownHeader: true);
 

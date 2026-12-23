@@ -277,7 +277,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the Watchlist on the Plots tab is folded away (no longer used: the Watchlist has its own page).</summary>
     public bool WatchlistCollapsed { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether Browse shows cards (two columns) instead of the compact list.</summary>
+    /// <summary>Gets or sets a value indicating whether Plots shows cards (two columns) instead of the compact list.</summary>
     public bool PlotsAsCards { get; set; }
 
     /// <summary>Gets or sets how far above the price shown the shopping run pays on the market board, in percent.</summary>
@@ -448,7 +448,10 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets how a Decorate project's items are sorted: 0 name, 1 price, 2 cost to finish.</summary>
     public int DecorSortBy { get; set; } = 2;
 
-    /// <summary>Gets or sets how Browse is laid out, as last picked (null: from <see cref="PlotsAsCards"/> for older settings, else the compact table).</summary>
+    /// <summary>
+    /// Gets or sets how Plots is laid out, as last picked (null: from <see cref="PlotsAsCards"/> for older settings, else
+    /// the list with a plot's details beside it).
+    /// </summary>
     public PlotsView? PlotsView { get; set; }
 
     /// <summary>Gets or sets the watched plots on the Compare page, up to three (null: the first three watched).</summary>
@@ -457,11 +460,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets how the Watchlist is sorted.</summary>
     public Core.Watchlist.WatchlistSort WatchlistSort { get; set; }
 
-    /// <summary>Gets or sets which watched world the Plots tab shows, when more than one is watched (null: the first).</summary>
+    /// <summary>Gets or sets which watched world the Plots page shows, when more than one is watched (null: the first).</summary>
     public string? PlotsWorld { get; set; }
 
     /// <summary>
-    /// Gets or sets the Browse preset the player last picked or saved (null: none, or Clear all), so the Presets button
+    /// Gets or sets the Plots preset the player last picked or saved (null: none, or Clear all), so the Presets button
     /// still names it, and says when it's been edited, after a reload (QA on PR 54).
     /// </summary>
     public string? PlotsPresetName { get; set; }
@@ -503,7 +506,7 @@ public sealed class Configuration : IPluginConfiguration
     }
 }
 
-/// <summary>The Browse layouts.</summary>
+/// <summary>The layouts of the Plots page.</summary>
 public enum PlotsView
 {
     /// <summary>Compact table: one short row per plot, maximum density.</summary>

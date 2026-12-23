@@ -47,7 +47,7 @@ internal sealed partial class MainWindow : Window
 
         // No Dalamud ≡ window menu: its options live in Settings › Appearance (Renomaly, 2026-12-14).
         WindowOptions.NoMenu(this);
-        Details = new PlotDetailsWindow(DrawDetailsWindow) { Closed = () => simulating = false, Colours = HuntPalette };
+        Details = new PlotDetailsWindow(DrawDetailsWindow) { Colours = HuntPalette };
         GoToOpeningPage();
 
         // Only the page scrolls; the places and pages stay put.
@@ -135,8 +135,8 @@ internal sealed partial class MainWindow : Window
         var side = SmallWindow ? 18 : 32;
         using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(side, 12) * ImGuiHelpers.GlobalScale);
 
-        // This cycle and a page with a list beside it fill the window, and scroll their parts by themselves.
-        var still = page is MainTab.Overview or MainTab.Shopping or MainTab.Decorate ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
+        // This cycle, Plots and a page with a list beside it fill the window, and scroll their parts by themselves.
+        var still = page is MainTab.Overview or MainTab.Plots or MainTab.Shopping or MainTab.Decorate ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
         using var content = Dalamud.Interface.Utility.Raii.ImRaii.Child("##tab-content", ImGui.GetWindowSize() - ImGui.GetCursorPos(), false, ImGuiWindowFlags.AlwaysUseWindowPadding | still);
         padding.Pop();
         if (!content)

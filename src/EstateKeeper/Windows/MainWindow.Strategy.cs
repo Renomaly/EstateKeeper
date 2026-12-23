@@ -35,26 +35,6 @@ internal sealed partial class MainWindow
     private string? calcPlotKey;
     private int calcPlotOthers = -1;
 
-    /// <summary>Opens the Planner's strategy section with a plot picked in the odds calculator (from Simulate entries).</summary>
-    internal bool OpenStrategyFor(LivePlot plot, int entries)
-    {
-        var goals = plugin.Store.Data.Budgets;
-        var goal = HousingGoals.Active(goals).FirstOrDefault(g => HousingGoals.Wants(g, plot))
-            ?? HousingGoals.PrimaryOf(goals)
-            ?? HousingGoals.Active(goals).FirstOrDefault(g => g.IsHouse);
-        if (goal is null)
-        {
-            return false;
-        }
-
-        Navigate(Core.Dashboard.NavTarget.Goal(goal.Id, Core.Dashboard.GoalSection.Strategy));
-        BringToFront();
-        calcPlotKey = StrategyKey(plot);
-        calcPlotOthers = -1;
-        calcYours = Math.Clamp(entries, 1, 30);
-        return true;
-    }
-
     private static string StrategyKey(LivePlot p) => $"{p.World}|{(int)p.District}|{p.Ward}|{p.Plot}";
 
     private static string ShortPlot(LivePlot p) => HousingInfo.ShortAddress(p.District, p.Ward, p.Plot);

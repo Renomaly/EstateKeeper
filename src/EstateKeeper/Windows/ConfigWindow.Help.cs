@@ -113,7 +113,7 @@ internal sealed partial class ConfigWindow
 
         if (Fold("help-reading", "Reading the numbers", "entries, chances, confidence"))
         {
-            Bullet("Entries is the count PaissaDB last had, everyone's entries including any of yours it already counts, with when it was scanned. Older counts are marked as possibly out of date, because the real count only goes up.");
+            Bullet("Entries is the count PaissaDB last had, everyone's entries including any of yours it already counts, with when it was read. Older counts are marked as possibly out of date, because the real count only goes up.");
             Bullet("Expected competing entries, such as 30–45, is how many entries other players will probably have made when entries close. It never includes yours. About half of lotteries finish inside the range; it is wider when less is known.");
             Bullet("Chance if entries closed now is your chance if entries closed right now. Estimated winning chance is your chance at the real close, worked out over every likely final count. Neither is a guarantee. With no entries recorded, both assume you enter once; once you have entries (or plan more under Your entries) they use those instead, and the card says which.");
             Bullet("Prediction confidence (High, Moderate, Low or Insufficient data) says how far to trust the range. It looks at how much relevant history there is, how recent and consistent it is, how fresh the count is, the time left and, once there are enough finished lotteries, how close past projections were. High is only shown when that evidence is there.");

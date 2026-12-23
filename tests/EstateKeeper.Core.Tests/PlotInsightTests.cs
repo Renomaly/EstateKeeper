@@ -5,7 +5,7 @@ using Xunit;
 
 namespace EstateKeeper.Core.Tests;
 
-/// <summary>Competition percentile, better alternatives, the entry simulator and the accuracy summary.</summary>
+/// <summary>Competition percentile, better alternatives and the accuracy summary.</summary>
 public partial class OutlookTests
 {
     [Fact]
@@ -31,6 +31,8 @@ public partial class OutlookTests
         Assert.Equal(4, rank!.Compared);
         Assert.Equal(25, rank.Percentile);
         Assert.Equal("Quieter than 75% of similar plots", rank.Text);
+        Assert.Equal("Busier than all 4 similar plots", PlotInsights.Competition(market[3], market)!.Text);
+        Assert.Equal("Quieter than all 4 similar plots", PlotInsights.Competition(market[4], market)!.Text);
 
         // Too few similar plots: no rank rather than a misleading one.
         Assert.Null(PlotInsights.Competition(target, market.Take(3)));
@@ -46,25 +48,6 @@ public partial class OutlookTests
         var otherSize = Opportunities.Describe(Open(4, size: PlotSize.Small), Synth(1), null, 0, profile);
 
         Assert.Equal([better], PlotInsights.BetterAlternatives(target, [target, better, barely, otherSize]));
-    }
-
-    [Fact]
-    public void TheSimulatorComparesStackingAndSpreading()
-    {
-        Assert.Equal(2.0 / 16, EntrySimulator.Chance(14, 2), 6);
-        Assert.Equal(2.0 / 26, EntrySimulator.Chance(24, 2), 6);
-        Assert.Equal(0, EntrySimulator.Chance(10, 0));
-        var (low, high) = EntrySimulator.FinalRange(1, 4, 1);
-        Assert.Equal(0.2, low, 6);
-        Assert.Equal(0.5, high, 6);
-        Assert.Equal(6_375_000, EntrySimulator.DepositFor(2, 3_187_500));
-
-        // Two entries on one plot with 24 others, or one each on two such plots.
-        var stacked = EntrySimulator.Chance(24, 2);
-        var spread = EntrySimulator.SpreadChance([24, 24]);
-        Assert.True(spread > stacked);
-        Assert.Equal(1 - ((24.0 / 25) * (24.0 / 25)), spread, 6);
-        Assert.Equal(1, EntrySimulator.SpreadChance([0]));
     }
 
     [Fact]

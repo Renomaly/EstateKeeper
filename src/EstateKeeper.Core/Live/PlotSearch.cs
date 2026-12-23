@@ -5,7 +5,7 @@ using EstateKeeper.Core.Housing;
 namespace EstateKeeper.Core.Live;
 
 /// <summary>
-/// The Browse search box: "11" finds ward 11 or plot 11, "11 26" or "W11 P26" ward 11 plot 26, and district
+/// The Plots search box: "11" finds ward 11 or plot 11, "11 26" or "W11 P26" ward 11 plot 26, and district
 /// names ("goblet 5", "lavender") narrow it further. Words it doesn't know match nothing, so a typo shows an empty
 /// list instead of every plot.
 /// </summary>
@@ -111,12 +111,16 @@ public sealed partial class PlotSearch
     public bool Matches(LivePlot live)
     {
         ArgumentNullException.ThrowIfNull(live);
-        return !nothing
-            && (ward is not { } w || live.Ward == w)
-            && (plot is not { } p || live.Plot == p)
-            && (either is not { } e || live.Ward == e || live.Plot == e)
-            && (districts.Count == 0 || districts.Contains(live.District));
+        return Matches(live.District, live.Ward, live.Plot);
     }
+
+    /// <summary>Says whether an address matches, for a watched plot that isn't for sale.</summary>
+    public bool Matches(ResidentialDistrict inDistrict, int inWard, int number) =>
+        !nothing
+        && (ward is not { } w || inWard == w)
+        && (plot is not { } p || number == p)
+        && (either is not { } e || inWard == e || number == e)
+        && (districts.Count == 0 || districts.Contains(inDistrict));
 
     private static IEnumerable<string> Words(ResidentialDistrict district) =>
         HousingInfo.Name(district).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => w != "the");

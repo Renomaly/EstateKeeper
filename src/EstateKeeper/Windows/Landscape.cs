@@ -98,13 +98,14 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
     /// <param name="islands">The islands, each with its middle.</param>
     /// <param name="clouds">Whether there are clouds; a very low header has no room for them.</param>
     /// <param name="arc">The sun's path, when it goes over the islands and not along a line under them.</param>
-    public void Isles(string light, float dark, float size, float low, float? horizon, IReadOnlyList<(ResidentialDistrict District, float Middle)> islands, bool clouds = true, SunArc? arc = null)
+    /// <param name="near">Whether it's one plot's own district, under the thin clouds that also go over a home.</param>
+    public void Isles(string light, float dark, float size, float low, float? horizon, IReadOnlyList<(ResidentialDistrict District, float Middle)> islands, bool clouds = true, SunArc? arc = null, bool near = false)
     {
         var top = height + low - (300 * size);
         var sea = horizon ?? (top + (196 * size));
         if (clouds)
         {
-            Clouds(light, 0.9f * (1 - dark));
+            Clouds(near ? "soft" : light, 0.9f * (1 - dark));
             Clouds("night", 0.5f * dark);
         }
 

@@ -10,10 +10,14 @@ namespace EstateKeeper.Core.Planning;
 /// <param name="Compared">How many similar plots it was compared with.</param>
 public sealed record CompetitionRank(int Percentile, int Compared)
 {
-    /// <summary>Gets a plain sentence, such as "Busier than 72% of similar plots" or "Quieter than 80% of similar plots".</summary>
-    public string Text => Percentile >= 50
-        ? string.Create(CultureInfo.InvariantCulture, $"Busier than {Percentile}% of similar plots")
-        : string.Create(CultureInfo.InvariantCulture, $"Quieter than {100 - Percentile}% of similar plots");
+    /// <summary>Gets a plain sentence, such as "Busier than 72% of similar plots" or "Quieter than all 12 similar plots".</summary>
+    public string Text => Percentile switch
+    {
+        0 => string.Create(CultureInfo.InvariantCulture, $"Quieter than all {Compared} similar plots"),
+        100 => string.Create(CultureInfo.InvariantCulture, $"Busier than all {Compared} similar plots"),
+        >= 50 => string.Create(CultureInfo.InvariantCulture, $"Busier than {Percentile}% of similar plots"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"Quieter than {100 - Percentile}% of similar plots"),
+    };
 }
 
 /// <summary>One point on a plot's bidding curve.</summary>
@@ -52,7 +56,10 @@ public static class PlotInsights
         }
 
         var fewer = others.Count(n => n < mine.Likely) + (0.5 * others.Count(n => n == mine.Likely));
-        return new CompetitionRank((int)Math.Round(100 * fewer / others.Count), others.Count);
+
+        // 0 and 100 are only for a plot that is quieter or busier than every other one.
+        var share = Math.Clamp((int)Math.Round(100 * fewer / others.Count), fewer > 0 ? 1 : 0, fewer < others.Count ? 99 : 100);
+        return new CompetitionRank(share, others.Count);
     }
 
     /// <summary>
@@ -162,34 +169,4 @@ public static class PlotInsights
             .Where(o => (o.Plot.AllowsPersonal && mine.Personal) || (o.Plot.AllowsFreeCompany && mine.Company))
             .Where(o => o.Open && o.Outlook?.OthersAtClose is not null);
     }
-}
-
-/// <summary>
-/// The lottery entry simulator: an illustrative calculator for "what if" questions, such as how much a late rush
-/// would cost, or whether to stack entries on one plot or spread them over several.
-/// </summary>
-public static class EntrySimulator
-{
-    /// <summary>Gets the chance that one of <paramref name="yours"/> entries wins among <paramref name="others"/> other entries.</summary>
-    public static double Chance(int others, int yours) => yours <= 0 ? 0 : yours / (double)(Math.Max(0, others) + yours);
-
-    /// <summary>
-    /// Gets the chance that at least one entry wins when one entry goes on each plot, given each plot's other entries.
-    /// </summary>
-    public static double SpreadChance(IEnumerable<int> othersPerPlot)
-    {
-        ArgumentNullException.ThrowIfNull(othersPerPlot);
-        var miss = othersPerPlot.Aggregate(1.0, (m, others) => m * (Math.Max(0, others) / (Math.Max(0, others) + 1.0)));
-        return 1 - miss;
-    }
-
-    /// <summary>
-    /// Gets the chance range at the close for <paramref name="yours"/> entries when other players end with between
-    /// <paramref name="othersLow"/> and <paramref name="othersHigh"/> entries: the low chance comes from the busy end.
-    /// </summary>
-    public static (double Low, double High) FinalRange(int othersLow, int othersHigh, int yours) =>
-        (Chance(Math.Max(othersLow, othersHigh), yours), Chance(Math.Min(othersLow, othersHigh), yours));
-
-    /// <summary>Gets the gil the extra entries need: each entry is a deposit of the plot's price (refunded if it doesn't win).</summary>
-    public static long DepositFor(int entries, long price) => Math.Max(0, entries) * Math.Max(0, price);
 }

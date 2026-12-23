@@ -89,7 +89,7 @@ public sealed record PlotStatus(
     public bool Enterable => Status is PlotAvailabilityStatus.TakingEntries or PlotAvailabilityStatus.ExpectedRelist;
 
     /// <summary>
-    /// Gets the Browse cycle this plot belongs to, or null when it shows only under All. This cycle holds confirmed and
+    /// Gets the Plots cycle this plot belongs to, or null when it shows only under All. This cycle holds confirmed and
     /// expected plots for the current lottery; Next cycle holds plots that join the next one.
     /// </summary>
     public PlotCycle? Cycle(bool includeUnconfirmed = false) => Status switch

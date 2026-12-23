@@ -100,11 +100,14 @@ public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId =
     /// <summary>Gets the focus key for a housing goal.</summary>
     public static string GoalKey(Guid goalId) => $"goal:{goalId:N}";
 
-    /// <summary>Gets the focus key for a plot. It matches the key the Plots tab uses to remember open details.</summary>
+    /// <summary>Gets the focus key for a plot. It matches the key the Plots page uses to remember open details.</summary>
     public static string PlotKey(string world, ResidentialDistrict district, int ward, int plot) => $"{world}|{district}|{ward}|{plot}";
 
-    /// <summary>Gets whether a focus key names a plot.</summary>
-    public bool FocusesPlot => Tab == MainTab.Plots && Focus is not null;
+    /// <summary>Gets the plot this leads to, or null when it leads to something else.</summary>
+    public (string World, ResidentialDistrict District, int Ward, int Plot)? PlotAt =>
+        Tab == MainTab.Plots && Focus?.Split('|') is [var world, var district, var ward, var plot]
+        && Enum.TryParse<ResidentialDistrict>(district, out var inDistrict) && int.TryParse(ward, out var inWard) && int.TryParse(plot, out var number)
+            ? (world, inDistrict, inWard, number) : null;
 
     /// <summary>Gets whether this target matches an item's focus key (case-insensitive, since world names vary in case).</summary>
     public bool Matches(string key) => Focus is not null && string.Equals(Focus, key, StringComparison.OrdinalIgnoreCase);
