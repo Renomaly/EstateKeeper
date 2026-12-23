@@ -1,0 +1,38 @@
+{
+  "name": "merchant-same-zone-hop-ignored",
+  "description": "The merchant is across the zone the run starts in, and Lifestream takes the aethernet request but does nothing (\"Destination could not be found\"): the run walks after a few seconds.",
+  "city": {
+    "start": {
+      "x": 20.0,
+      "z": 0.0
+    },
+    "merchantTerritory": 130,
+    "ignoresHops": true,
+    "shards": [
+      {
+        "row": 125,
+        "name": "Sapphire Avenue Exchange",
+        "x": 131.0,
+        "z": -30.0
+      }
+    ]
+  },
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": 150.0,
+      "y": 0.0,
+      "z": -20.0,
+      "greets": true,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        }
+      ]
+    }
+  ]
+}

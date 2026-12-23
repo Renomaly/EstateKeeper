@@ -98,6 +98,12 @@ public sealed class AethernetTests
         game.Position = new Vector3(-60f, 0f, -60f);
         Assert.Null(run.CityShardHop(Vendor(LowerDecks, 160f, 150f)));
 
+        // Beside a small shard Lifestream hops, but it won't walk up to one as it does to the aetheryte (DalamudQA on PR 103).
+        game.MoreObjects.Add(new WorldObject(0x201, new Vector3(-60f, 0f, -52f), 43, ObjectKind.Aetheryte, "Aethernet shard"));
+        Assert.Equal(42u, run.CityShardHop(Vendor(LowerDecks, 160f, 150f)));
+        game.Position = new Vector3(-60f, 0f, -72f);
+        Assert.Null(run.CityShardHop(Vendor(LowerDecks, 160f, 150f)));
+
         // Without Lifestream: walk.
         game.Position = Vector3.Zero;
         game.CanChangeWorld = false;

@@ -191,6 +191,9 @@ internal sealed class SimulatedCity
     /// <summary>Gets or sets how many aethernet hops Lifestream gives up on before one works.</summary>
     public int FailedHops { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether Lifestream takes every aethernet request and does nothing with it.</summary>
+    public bool IgnoresHops { get; set; }
+
     /// <summary>Gets or sets the shards in the merchants' zone; the row is the shard's Aetheryte row.</summary>
     public List<SimulatedShard> Shards { get; set; } = [];
 }

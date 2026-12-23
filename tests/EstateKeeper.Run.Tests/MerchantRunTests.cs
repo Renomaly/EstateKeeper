@@ -353,6 +353,21 @@ public sealed class MerchantRunTests
         Assert.True(t.Elapsed < 180_000, $"took {t.Elapsed} ms");
     }
 
+    [Fact]
+    public void A_hop_across_the_same_zone_that_Lifestream_ignores_is_walked_after_a_few_seconds()
+    {
+        // DalamudQA on PR 103 and PR 105: the run stood still for 20 seconds before it walked.
+        var t = Run("merchant-same-zone-hop-ignored", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Equal(["Sapphire Avenue Exchange: not found"], CityHops(t));
+        var actions = t.Sim.Actions.ToList();
+        var asked = actions.Find(a => a.What == "aethernet")!;
+        var walked = actions.Find(a => a.What == "walk" && a.AtMs > asked.AtMs)!;
+        Assert.InRange(walked.AtMs - asked.AtMs, 1, 6_000);
+    }
+
     private static List<string> CityHops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "aethernet").Select(a => a.Detail)];
 
     private static List<string> Hops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "housing shard").Select(a => a.Detail)];
