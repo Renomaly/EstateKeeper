@@ -566,7 +566,7 @@ internal sealed partial class MainWindow
         List(
             BreakdownUnresolved,
             onlyLocked
-                ? "Why these pieces aren't in the plan. Get the quest or achievement first, or get them another way."
+                ? "Why these pieces aren't in the plan. Do what the merchant needs first, or get them another way."
                 : "Why these pieces aren't in the plan. Refresh prices, widen Shop in, or allow larger stacks in More preferences.",
             unresolvedRows);
 

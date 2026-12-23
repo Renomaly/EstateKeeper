@@ -1549,10 +1549,34 @@ internal sealed partial class MainWindow
         }
 
         // Items whose merchant needs a quest or an achievement first name it (DalamudQA on PR 100 and PR 109).
+        var hints = new List<string>();
         foreach (var locked in plan.NotBuyable.Where(i => i.Lock is not null).GroupBy(i => i.Lock!))
         {
             var count = locked.Count();
-            Amber($"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} sold by a merchant only {locked.Key.When}: {Names(locked.Select(i => i.Name), count)}{(locked.Key.Unknown ? $". {Core.Shopping.MerchantLock.UnknownHint}" : string.Empty)}");
+            Amber($"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} sold by a merchant only {locked.Key.When}: {Names(locked.Select(i => i.Name), count)}");
+            if (locked.Key.Hint is { } hint)
+            {
+                hints.Add(hint);
+            }
+        }
+
+        // Planned on the market board while a merchant may sell it for less: worth a look before overpaying (DalamudQA
+        // on PR 112: 96,600 gil on the board, 1,000 at a merchant).
+        foreach (var item in plan.Market.SelectMany(m => m.Items).Where(i => i.Quality != Core.Shopping.ItemQuality.HqOnly).DistinctBy(i => i.ItemId))
+        {
+            if (plugin.Sources.MerchantLockedBy(item.ItemId) is { Hint: { } hint } needed && plugin.Sources.GilPrice(item.ItemId) is { } atMerchant && atMerchant < item.Price)
+            {
+                Amber($"{item.Name} might be {atMerchant:N0} gil each from a merchant, {needed.When}.");
+                hints.Add(hint);
+            }
+        }
+
+        // Each hint once, under the lines it's about.
+        foreach (var hint in hints.Distinct())
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+            ImGui.TextWrapped(hint);
+            ImGui.PopStyleColor();
         }
 
         var notSold = plan.NotBuyable.Where(i => !i.ShortOfCurrency && i.Lock is null).ToList();

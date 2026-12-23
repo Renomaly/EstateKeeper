@@ -334,7 +334,8 @@ internal sealed class ItemSources
         return MerchantLock.Of(
             missing is { } row ? quests.GetRow(row).Name.ToString() : null,
             achievement?.Name.ToString(),
-            achievement is { } reward && Plugin.UnlockState.IsAchievementListLoaded ? Plugin.UnlockState.IsAchievementComplete(reward) : null);
+            achievement is { } reward && Plugin.UnlockState.IsAchievementListLoaded ? Plugin.UnlockState.IsAchievementComplete(reward) : null,
+            achievement?.Item.RowId == itemId);
     }
 
     /// <summary>Gets the merchants who trade the item for scrips or tokens.</summary>

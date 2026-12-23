@@ -720,6 +720,8 @@ internal sealed partial class MainWindow
         return plugin.Sources.GilPrice(item.ItemId) is not null && item.Quality == ItemQuality.HqOnly
             ? "Merchants sell normal quality"
             : plugin.Sources.MerchantLockedBy(item.ItemId) is { } needed ? needed.Short
+            : plugin.Sources.GilOffers(item.ItemId).Count > 0 && plugin.Sources.GilPrice(item.ItemId) is { } price
+                ? $"{price.ToString("N0", CultureInfo.InvariantCulture)} · merchant"
             : "Can't be bought · get it by hand";
     }
 

@@ -1201,9 +1201,9 @@ internal sealed partial class MainWindow
             if (needed is not null)
             {
                 ImGui.TextColored(Theme.Results, $"Only {needed.When}");
-                if (needed.Unknown)
+                if (needed.Hint is { } hint)
                 {
-                    ImGui.TextColored(Theme.Muted, Core.Shopping.MerchantLock.UnknownHint);
+                    ImGui.TextColored(Theme.Muted, hint);
                 }
             }
 

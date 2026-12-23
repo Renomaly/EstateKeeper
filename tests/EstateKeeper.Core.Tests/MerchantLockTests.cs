@@ -26,6 +26,19 @@ public sealed class MerchantLockTests
         Assert.True(MerchantLock.Of(null, "Tank You, Paladin I", null) is { Unknown: true });
 
     [Fact]
+    public void An_achievements_own_reward_stays_out_even_once_it_is_earned()
+    {
+        // DalamudQA on PR 112: the Chocobo Suit was planned for a character with "Bosom Buddies III", but the shop was
+        // empty while the reward was unclaimed.
+        var found = MerchantLock.Of(null, "Bosom Buddies III", true, isReward: true);
+
+        Assert.Equal("once the reward for \"Bosom Buddies III\" is claimed", found!.When);
+        Assert.Equal(MerchantLock.RewardHint, found.Hint);
+        Assert.Equal("with the achievement \"Bosom Buddies III\"", MerchantLock.Of(null, "Bosom Buddies III", false, isReward: true)!.When);
+        Assert.Equal(MerchantLock.UnknownHint, MerchantLock.Of(null, "Bosom Buddies III", null, isReward: true)!.Hint);
+    }
+
+    [Fact]
     public void A_quest_is_named_before_an_achievement()
     {
         var found = MerchantLock.Of("Brotherhood of Ash", "Tank You, Paladin I", null);
