@@ -18,6 +18,7 @@ dotnet build src/EstateKeeper/EstateKeeper.csproj -c QA     # -> src/EstateKeepe
 | QA MODE indicator | Every window title starts with `[QA MODE]`; a banner sits at the top of the game window (it takes no input). |
 | No live network, no fallback | Every HTTP client uses `SimulatedHttpHandler`, which has no inner handler: unscripted requests get a simulated 503. Live feeds (PaissaDB, Universalis websockets) throw before connecting. Scripted answers come from `pluginConfigs/EstateKeeperQA/simulation/*.http.json`. |
 | No game actions | Automatic shopping is compiled to `false` (every purchase, shopping teleport, walk, NPC talk and retainer step asks it first); other-plugin integrations (Lifestream travel, vnavmesh walking, Artisan) report "not loaded"; the estate teleport list is refused. |
+| Test commands stay inside | DalamudQA can press and fill in this build's named controls over in-process IPC (`Qa/QaCommands.cs`), only after switching background mode on. A command does nothing a click in this build can't, acts once, and is refused for a greyed-out, hidden or covered control. The names (`Windows/TestHook.cs`) are compiled out of every other build. |
 | Proven by tests | `tests/EstateKeeper.QA.Tests` checks the guards, proves an unscripted request opens no connection, and reads the plugin's source as the QA build compiles it to fail on any new live call site. |
 | Never released | CI's QA safeguard tests block publishing; the package check fails a release containing any QA marker; the QA build job uploads nothing. |
 

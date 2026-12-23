@@ -127,7 +127,9 @@ internal sealed partial class MainWindow
         using (ImRaii.PushColor(ImGuiCol.Button, Theme.Danger))
         {
             var label = project.IsShoppingList ? "Delete" : count == 0 ? "Delete project" : "Delete project and its list";
-            if (ImGui.Button(label))
+            var delete = ImGui.Button(label);
+            TestHook.Press($"delete-{kind}.confirm", ref delete);
+            if (delete)
             {
                 FinishDelete(project, keepItems: false);
             }
