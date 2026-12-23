@@ -32,17 +32,16 @@ internal sealed partial class MainWindow
 
         var info = seen.Info;
         var character = plugin.Store.Characters.Find(seen.CharacterId);
-        var lines = placardError is null ? 3.4f : 4.4f;
-        Widgets.Card("##placard-offer", Widgets.CardHeightFor((ImGui.GetTextLineHeightWithSpacing() * lines) + ImGui.GetFrameHeight()), () =>
+        AutoCard("##placard-offer", Theme.Surface, () =>
         {
             Widgets.IconTile(FontAwesomeIcon.Sign, Theme.Accent);
             ImGui.SameLine();
             ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Muted, seen.AlreadyEntered
+            Widgets.WrappedText(Theme.Muted, seen.AlreadyEntered
                 ? "The game says you've already entered this cycle. Was it this plot?"
                 : "You opened this placard. Did you enter the lottery?");
-            ImGui.TextColored(Theme.Text, info.Label);
-            ImGui.TextColored(Theme.Faint, $"{character?.Name ?? "This character"} · {seen.World} · {info.Size} · {Gil.Full(info.Price)}");
+            Widgets.Name(info.Label);
+            Widgets.WrappedText(Theme.Faint, $"{character?.Name ?? "This character"}, {seen.World}, {info.Size}, {Gil.Full(info.Price)}");
             ImGui.EndGroup();
 
             if (placardError is not null)
@@ -56,12 +55,12 @@ internal sealed partial class MainWindow
             }
 
             ImGui.SameLine();
-            if (ImGui.Button("Not this one"))
+            if (Widgets.Button("Not this one"))
             {
                 plugin.Placards.Clear();
                 placardError = null;
             }
-        });
+        }, estimate: Widgets.CardHeightFor((ImGui.GetTextLineHeightWithSpacing() * 3) + ImGui.GetFrameHeight()));
         ImGuiHelpers.ScaledDummy(4f);
     }
 

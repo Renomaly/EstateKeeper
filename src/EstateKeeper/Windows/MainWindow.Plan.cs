@@ -2,13 +2,8 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
-using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Estates;
-using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
-using EstateKeeper.Core.Live;
-using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 
@@ -64,7 +59,8 @@ internal sealed partial class MainWindow
 
         if (goal.ReplacesEstateId is { } replaced && plans.Any(p => p.EstateId == replaced))
         {
-            if (ImGui.SmallButton("This goal doesn't replace a house"))
+            Widgets.SmallButtonLine();
+            if (Widgets.SmallButton("This goal doesn't replace a house"))
             {
                 goal.ReplacesEstateId = null;
                 plugin.Store.Save();
@@ -76,8 +72,8 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Muted, "Moving from:");
         foreach (var house in houses)
         {
-            ImGui.SameLine();
-            if (ImGui.SmallButton($"{house.Label}##reloc-{house.Id}"))
+            Widgets.BesideSmallButton(house.Label);
+            if (Widgets.SmallButton($"{house.Label}##reloc-{house.Id}"))
             {
                 goal.ReplacesEstateId = house.Id;
                 var plan = new RelocationPlan
@@ -95,72 +91,56 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Draws a relocation card. Returns true when its remove button was clicked.</summary>
+    /// <summary>Draws one move: from where to where, what it costs and its form. Returns true when its remove button was clicked.</summary>
     private bool DrawRelocation(RelocationPlan plan, Estate? estate)
     {
         var cost = RelocationMath.Cost(plan);
         var editing = editingRelocation == plan.Id;
-        var warnings = RelocationWarnings(plan, cost, estate);
-        var rows = 3.6f + warnings.Count + (editing ? 7.5f : 0);
-        var removed = false;
+        Widgets.IconTile(FontAwesomeIcon.TruckMoving, Theme.Accent);
+        ImGui.SameLine();
 
-        AutoCard($"##reloc-{plan.Id}", Theme.Surface, () =>
+        // The words wrap before the edit and remove icons, which must never be pushed off the card (QA on PR 90).
+        var iconsWidth = (ImGui.GetFrameHeight() * 2) + ImGui.GetStyle().ItemSpacing.X;
+        var room = ImGui.GetContentRegionAvail().X - iconsWidth - ImGui.GetStyle().ItemSpacing.X;
+        ImGui.BeginGroup();
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + room);
+        Widgets.Name($"{estate?.Label ?? "A house you no longer own"} → {(plan.TargetLabel.Length > 0 ? plan.TargetLabel : $"a {plan.TargetSize.ToString().ToLowerInvariant()} plot")}");
+        ImGui.TextColored(Theme.Muted, Widgets.WholeNumbers($"{plan.FromSize} to {plan.TargetSize}, costs {Gil.Full(Math.Max(0, cost.NetCost))} after a {Gil.Full(cost.Refund)} refund", room));
+        ImGui.PopTextWrapPos();
+        ImGui.EndGroup();
+
+        Widgets.SameLineRight(iconsWidth);
+        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
+        if (Widgets.IconButton($"##edit-reloc-{plan.Id}", editing ? FontAwesomeIcon.Check : FontAwesomeIcon.Pen))
         {
-            Widgets.IconTile(FontAwesomeIcon.TruckMoving, Theme.Accent);
-            ImGui.SameLine();
+            editingRelocation = editing ? null : plan.Id;
+            plugin.Store.Save();
+        }
 
-            // The words give way to the edit and remove icons, which must never be pushed off the card (QA on PR 90).
-            var iconsWidth = (ImGui.GetFrameHeight() * 2) + ImGui.GetStyle().ItemSpacing.X;
-            var room = ImGui.GetContentRegionAvail().X - iconsWidth - ImGui.GetStyle().ItemSpacing.X;
-            void Fit(Vector4 colour, string text, string? shorter = null)
-            {
-                var shown = ImGui.CalcTextSize(text).X <= room ? text : FitText(shorter ?? text, room);
-                ImGui.TextColored(colour, shown);
-                if (shown != text && ImGui.IsItemHovered())
-                {
-                    Widgets.Tooltip(text);
-                }
-            }
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip(editing ? "Done editing" : "Edit this move");
+        }
 
-            ImGui.BeginGroup();
-            Fit(Theme.Text, $"{estate?.Label ?? "A house you no longer own"} → {(plan.TargetLabel.Length > 0 ? plan.TargetLabel : $"a {plan.TargetSize.ToString().ToLowerInvariant()} plot")}");
-            var costs = $"{plan.FromSize} to {plan.TargetSize} · costs {Gil.Full(Math.Max(0, cost.NetCost))}";
-            Fit(Theme.Muted, $"{costs} after a {Gil.Full(cost.Refund)} refund", costs);
-            ImGui.EndGroup();
+        ImGui.SameLine();
+        var removed = Widgets.IconButton($"##rm-reloc-{plan.Id}", FontAwesomeIcon.TrashAlt);
+        if (ImGui.IsItemHovered())
+        {
+            Widgets.Tooltip("Remove this move");
+        }
 
-            Widgets.SameLineRight(iconsWidth);
-            ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-            if (Widgets.IconButton($"##edit-reloc-{plan.Id}", editing ? FontAwesomeIcon.Check : FontAwesomeIcon.Pen))
-            {
-                editingRelocation = editing ? null : plan.Id;
-                plugin.Store.Save();
-            }
+        ImGui.PopStyleColor();
 
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip(editing ? "Done editing" : "Edit this move");
-            }
+        Widgets.WrappedText(Theme.Faint, $"{Gil.Full(plan.TargetPrice)} for the new plot, less a refund of {Gil.Full(cost.Refund)} ({RelocationMath.RefundShare * 100:0}% of {Gil.Full(plan.FromPrice)})");
+        foreach (var warning in RelocationWarnings(plan, cost, estate))
+        {
+            Widgets.WrappedText(Theme.Results, warning);
+        }
 
-            ImGui.SameLine();
-            removed = Widgets.IconButton($"##rm-reloc-{plan.Id}", FontAwesomeIcon.TrashAlt);
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip("Remove this move");
-            }
-
-            ImGui.PopStyleColor();
-
-            Widgets.WrappedText(Theme.Faint, $"New plot {Gil.Full(plan.TargetPrice)} - refund {Gil.Full(cost.Refund)} ({RelocationMath.RefundShare:P0} of {Gil.Full(plan.FromPrice)})");
-            foreach (var warning in warnings)
-            {
-                Widgets.WrappedText(Theme.Results, warning);
-            }
-
-            if (editing)
-            {
-                DrawRelocationEditor(plan);
-            }
-        }, estimate: Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * rows));
+        if (editing)
+        {
+            DrawRelocationEditor(plan);
+        }
 
         return removed;
     }
@@ -204,7 +184,7 @@ internal sealed partial class MainWindow
 
         FormLabel("Move to", labelWidth);
         ImGui.SetNextItemWidth(-1);
-        using (var combo = ImRaii.Combo($"##target-{plan.Id}", plan.TargetLabel.Length > 0 ? plan.TargetLabel : "Pick a watched or open plot, or set size and price below"))
+        using (var combo = Widgets.Combo($"##target-{plan.Id}", plan.TargetLabel.Length > 0 ? plan.TargetLabel : "Pick a watched or open plot, or set size and price below"))
         {
             if (combo)
             {
@@ -221,7 +201,7 @@ internal sealed partial class MainWindow
 
                 foreach (var open in plugin.Store.Data.LiveWorlds.SelectMany(w => w.Plots).OrderBy(p => p.Price).Take(60))
                 {
-                    if (ImGui.Selectable($"{open.Label} ({open.World}, open) · {open.Size} · {Gil.Full(open.Price)}##o-{open.World}-{open.Label}"))
+                    if (ImGui.Selectable($"{open.Label} ({open.World}, open), {open.Size}, {Gil.Full(open.Price)}##o-{open.World}-{open.Label}"))
                     {
                         plan.TargetLabel = $"{open.Label} ({open.World})";
                         plan.TargetSize = open.Size;
@@ -240,9 +220,9 @@ internal sealed partial class MainWindow
         var inputWidth = 80 * ImGuiHelpers.GlobalScale;
         ImGui.SetNextItemWidth(inputWidth);
         var indoor = plan.IndoorItems;
-        if (ImGui.InputInt($"indoor##in-{plan.Id}", ref indoor, 0))
+        if (Widgets.NumberBox($"indoor##in-{plan.Id}", ref indoor, 0, 10_000))
         {
-            plan.IndoorItems = Math.Clamp(indoor, 0, 10_000);
+            plan.IndoorItems = indoor;
             changed = true;
         }
 
@@ -258,9 +238,9 @@ internal sealed partial class MainWindow
 
         ImGui.SetNextItemWidth(inputWidth);
         var outdoor = plan.OutdoorItems;
-        if (ImGui.InputInt($"outdoor##out-{plan.Id}", ref outdoor, 0))
+        if (Widgets.NumberBox($"outdoor##out-{plan.Id}", ref outdoor, 0, 1_000))
         {
-            plan.OutdoorItems = Math.Clamp(outdoor, 0, 1_000);
+            plan.OutdoorItems = outdoor;
             changed = true;
         }
 
@@ -275,7 +255,7 @@ internal sealed partial class MainWindow
     {
         var changed = false;
         ImGui.SetNextItemWidth(110 * ImGuiHelpers.GlobalScale);
-        using (var combo = ImRaii.Combo($"##size-{id}", size.ToString()))
+        using (var combo = Widgets.Combo($"##size-{id}", size.ToString()))
         {
             if (combo)
             {
@@ -290,9 +270,10 @@ internal sealed partial class MainWindow
             }
         }
 
+        // Narrower where the card is.
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(160 * ImGuiHelpers.GlobalScale);
-        using (var combo = ImRaii.Combo($"##price-{id}", Gil.Full(price)))
+        ImGui.SetNextItemWidth(Math.Min(160 * ImGuiHelpers.GlobalScale, ImGui.GetContentRegionAvail().X));
+        using (var combo = Widgets.Combo($"##price-{id}", Gil.Full(price)))
         {
             if (combo)
             {

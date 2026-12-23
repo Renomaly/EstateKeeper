@@ -28,10 +28,10 @@ internal sealed partial class MainWindow
         AutoCard("##no-worlds", Theme.Surface, () =>
         {
             const string Add = "Add a world";
-            var buttonWidth = ImGui.CalcTextSize(Add).X + (ImGui.GetStyle().FramePadding.X * 2);
+            var buttonWidth = Widgets.ButtonWidth(Add);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Text, "No worlds watched");
-            const string Why = "· add one to see its plots, entries and odds";
+            Widgets.Name("No worlds watched");
+            const string Why = "Add one to see its plots, entries and odds";
             if (Widgets.FreeAfterLastItem() >= ImGui.CalcTextSize(Why).X + buttonWidth + (ImGui.GetStyle().ItemSpacing.X * 2))
             {
                 ImGui.SameLine();
@@ -39,7 +39,7 @@ internal sealed partial class MainWindow
             }
 
             Widgets.SameLineRight(buttonWidth);
-            if (ImGui.Button(Add))
+            if (Widgets.Button(Add))
             {
                 plugin.OpenWorldSettings();
             }
@@ -60,7 +60,7 @@ internal sealed partial class MainWindow
         AutoCard("##live-paused", Theme.Surface, () =>
         {
             var button = live.CanReconnect || live.MustWait(now) ? "Reconnect" : "Connecting…";
-            var buttonWidth = ImGui.CalcTextSize(button).X + (ImGui.GetStyle().FramePadding.X * 2);
+            var buttonWidth = Widgets.ButtonWidth(button);
             using (ImRaii.Group())
             {
                 ImGui.AlignTextToFramePadding();
@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
                 ImGui.TextColored(Theme.Results, LivePause.Text(TimeZoneInfo.ConvertTime(since, TimeZoneInfo.Local), TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local)));
 
                 // The grey part gives way first in a narrow window; the hover always has it.
-                const string Short = "· entry counts may be out of date";
+                const string Short = "Entry counts may be out of date";
                 if (Widgets.FreeAfterLastItem() >= ImGui.CalcTextSize(Short).X + buttonWidth + (ImGui.GetStyle().ItemSpacing.X * 2))
                 {
                     ImGui.SameLine();
@@ -85,7 +85,7 @@ internal sealed partial class MainWindow
             Widgets.SameLineRight(buttonWidth);
             using (ImRaii.Disabled(!live.CanReconnect))
             {
-                if (ImGui.Button($"{button}###live-reconnect"))
+                if (Widgets.Button($"{button}###live-reconnect"))
                 {
                     live.RefreshNow(now);
                 }
@@ -107,16 +107,16 @@ internal sealed partial class MainWindow
 
         AutoCard("##english-only", Theme.Surface, () =>
         {
-            ImGui.TextColored(Theme.Text, "Some features only work with the game in English");
+            Widgets.Name("Some features only work with the game in English");
             Widgets.WrappedText(Theme.Muted, "EstateKeeper can't read placards, or record your lottery entries, results and refunds by itself, in other languages yet. You can still add them in the Lottery tab. Automatic shopping can't find market boards or summoning bells either.");
             ImGuiHelpers.ScaledDummy(2f);
-            if (ImGui.Button("Open Lottery"))
+            if (Widgets.Button("Open Lottery"))
             {
                 Navigate(NavTarget.Open(MainTab.Lottery));
             }
 
             ImGui.SameLine();
-            if (ImGui.Button("Got it##english-only"))
+            if (Widgets.Button("Got it##english-only"))
             {
                 plugin.Configuration.EnglishOnlyNoticeSeen = true;
                 plugin.SaveConfiguration();

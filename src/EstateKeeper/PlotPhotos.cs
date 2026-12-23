@@ -231,17 +231,14 @@ internal sealed class PlotPhotos : IDisposable
             AlertTone.Info,
             FontAwesomeIcon.Camera,
             "Plot photo",
-            $"Attach to Ward {info.Ward} · Plot {info.Plot}?",
+            $"Attach to Ward {info.Ward}, Plot {info.Plot}?",
             "You took a screenshot near a plot on your watchlist.",
             Core.Dashboard.NavTarget.Plot(placard.World, info.District, info.Ward, info.Plot))
         {
             Key = "plot-photo",
             Image = path,
             Duration = TimeSpan.FromSeconds(30),
-            Plot = new AlertPlot(info.District, info.Ward, info.Plot, $"{info.Size} · {Gil.Short(info.Price)}")
-            {
-                Buyers = (info.AllowsPersonal, info.AllowsFreeCompany),
-            },
+            Plot = AlertPlot.ForSale(info),
             Buttons =
             [
                 new AlertButton("Attach", () =>
@@ -251,7 +248,7 @@ internal sealed class PlotPhotos : IDisposable
                         Plugin.NotificationManager.AddNotification(new Dalamud.Interface.ImGuiNotification.Notification
                         {
                             Title = "EstateKeeper",
-                            Content = $"Photo attached to Ward {info.Ward} · Plot {info.Plot}",
+                            Content = $"Photo attached to Ward {info.Ward}, Plot {info.Plot}",
                             Type = Dalamud.Interface.ImGuiNotification.NotificationType.Success,
                         });
                     }

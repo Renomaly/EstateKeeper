@@ -1,0 +1,158 @@
+using Dalamud.Interface.Textures;
+using Dalamud.Interface.Textures.TextureWraps;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>One of the shipped paintings (Renomaly approved all of them, 2026-12-23).</summary>
+/// <param name="Name">The file's name.</param>
+/// <param name="Pixels">The file's width.</param>
+/// <param name="Width">Its width where it's drawn at size 1, at 100% UI scale.</param>
+/// <param name="Height">Its height there.</param>
+internal readonly record struct Picture(string Name, int Pixels, float Width, float Height)
+{
+    /// <summary>Gets the market, for Shopping.</summary>
+    public static Picture Market => Place("market");
+
+    /// <summary>Gets the storeroom, for everything the player owns.</summary>
+    public static Picture Storeroom => Place("store");
+
+    /// <summary>Gets the terrace, for browsing furnishings.</summary>
+    public static Picture Terrace => Place("terrace");
+
+    /// <summary>Gets the empty plot, for a project without a home.</summary>
+    public static Picture Plot => new("home-plot", 1600, 1200, 326);
+
+    /// <summary>Gets a home in its district.</summary>
+    public static Picture Home(ResidentialDistrict district, bool night) =>
+        new($"home-{NameOf(district)}{(night ? "-night" : string.Empty)}", 1600, 1200, 326);
+
+    /// <summary>Gets a district as an island.</summary>
+    public static Picture Island(ResidentialDistrict district, bool night) =>
+        new($"isle-{NameOf(district)}-{(night ? "night" : "day")}", 700, 460, 330);
+
+    /// <summary>Gets the small round painting of a district.</summary>
+    public static Picture Disc(ResidentialDistrict district) => new($"disc-{NameOf(district)}", 96, 48, 48);
+
+    /// <summary>Gets the sea, by "day", at "dawn" or by "night".</summary>
+    public static Picture Sea(string light) => new($"sea-{light}", 1600, 1500, 104);
+
+    /// <summary>Gets the clouds, by "day", at "dawn" or by "night", or "soft" ones over a home.</summary>
+    public static Picture Clouds(string light) => new($"cloud-{light}", 1200, 1200, 360);
+
+    private static Picture Place(string name) => new($"place-{name}", 1600, 1200, 240);
+
+    private static string NameOf(ResidentialDistrict district) => district switch
+    {
+        ResidentialDistrict.LavenderBeds => "lavender",
+        ResidentialDistrict.Goblet => "goblet",
+        ResidentialDistrict.Shirogane => "shirogane",
+        ResidentialDistrict.Empyreum => "empyreum",
+        _ => "mist",
+    };
+}
+
+/// <summary>
+/// The paintings in memory: read when they are first drawn, away from the game's own work, and let go again once they
+/// haven't been drawn for a while. A picture drawn small is kept small, which also keeps it from flickering as it moves.
+/// </summary>
+internal sealed class Paintings : IDisposable
+{
+    private const long KeepMs = 10_000;
+
+    private readonly string folder = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "images", "paintings");
+    private readonly Dictionary<(string Name, int Halvings), Held> all = [];
+    private long tidiedAt;
+
+    /// <summary>Gets a painting for where it's drawn, or null until it has been read.</summary>
+    /// <param name="picture">The painting.</param>
+    /// <param name="width">How wide it's drawn, in pixels.</param>
+    public IDalamudTextureWrap? Get(Picture picture, float width)
+    {
+        var now = Environment.TickCount64;
+        var halvings = Painting.HalvingsFor(picture.Pixels, width);
+        if (!all.TryGetValue((picture.Name, halvings), out var held))
+        {
+            var file = Path.Combine(folder, picture.Name + ".png");
+            held = new Held(Task.Run(() => LoadAsync(file, halvings)));
+            all[(picture.Name, halvings)] = held;
+        }
+
+        held.DrawnAt = now;
+        if (held.Ready is { } ready)
+        {
+            return ready;
+        }
+
+        // The size it had a moment ago, so it doesn't blink while the window is dragged larger or smaller.
+        foreach (var ((name, _), other) in all)
+        {
+            if (name == picture.Name && other.Ready is { } instead)
+            {
+                other.DrawnAt = now;
+                return instead;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Lets go of the paintings that aren't drawn any more. Called every frame; looks once a second.</summary>
+    public void Tidy()
+    {
+        var now = Environment.TickCount64;
+        if (now - tidiedAt < 1_000)
+        {
+            return;
+        }
+
+        tidiedAt = now;
+        foreach (var (key, held) in all.Where(p => p.Value.Loading.IsCompleted && now - p.Value.DrawnAt > KeepMs).ToList())
+        {
+            all.Remove(key);
+            held.Ready?.Dispose();
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var held in all.Values)
+        {
+            held.Loading.ContinueWith(t => t.Result?.Dispose(), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+        }
+
+        all.Clear();
+    }
+
+    private static async Task<IDalamudTextureWrap?> LoadAsync(string file, int halvings)
+    {
+        try
+        {
+            var painting = Painting.Read(await File.ReadAllBytesAsync(file).ConfigureAwait(false));
+            for (var i = 0; i < halvings; i++)
+            {
+                painting = painting.Half();
+            }
+
+            return await Plugin.TextureProvider
+                .CreateFromRawAsync(RawImageSpecification.Rgba32(painting.Width, painting.Height), painting.Pixels, Path.GetFileName(file))
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // The header still has its sky.
+            Plugin.Log.Warning(ex, $"The painting {Path.GetFileName(file)} couldn't be loaded");
+            return null;
+        }
+    }
+
+    private sealed class Held(Task<IDalamudTextureWrap?> loading)
+    {
+        public Task<IDalamudTextureWrap?> Loading { get; } = loading;
+
+        public long DrawnAt { get; set; }
+
+        public IDalamudTextureWrap? Ready => Loading.IsCompletedSuccessfully ? Loading.Result : null;
+    }
+}

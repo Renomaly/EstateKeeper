@@ -56,11 +56,7 @@ internal sealed class PlacardPrompt
         {
             Key = Key,
             Duration = null,
-            Plot = new AlertPlot(info.District, info.Ward, info.Plot, $"{info.Size} · {Gil.Short(info.Price)}")
-            {
-                Buyers = (info.AllowsPersonal, info.AllowsFreeCompany),
-                Entries = entries,
-            },
+            Plot = AlertPlot.ForSale(info) with { Entries = entries },
             Buttons =
             [
                 new AlertButton("Add to watchlist", () =>
