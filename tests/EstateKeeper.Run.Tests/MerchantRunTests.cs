@@ -259,6 +259,56 @@ public sealed class MerchantRunTests
         Assert.Contains("Go to an aethernet shard", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Across_the_city_from_its_aetheryte_the_aethernet_is_asked_only_once_the_teleport_has_loaded()
+    {
+        // DalamudQA's two runs, 2026-12-23: started in the zone the teleport lands in, the run asked Lifestream for the
+        // aethernet between the cast and the loading screen, and Lifestream timed out.
+        var t = Run("merchant-uldah-same-city", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Single(t.Sim.Actions, a => a.What == "teleport");
+        Assert.Equal(["Sapphire Avenue Exchange"], CityHops(t));
+        Assert.True(t.Elapsed < 60_000, $"took {t.Elapsed} ms");
+    }
+
+    [Fact]
+    public void Beside_the_citys_aetheryte_the_run_takes_the_aethernet_without_paying_for_a_teleport()
+    {
+        var t = Run("merchant-uldah-beside-aetheryte", (Ingot, 3));
+
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "teleport");
+        Assert.Equal(["Sapphire Avenue Exchange"], CityHops(t));
+    }
+
+    [Fact]
+    public void A_hop_Lifestream_gives_up_on_is_asked_for_again_from_beside_the_aetheryte()
+    {
+        var t = Run("merchant-uldah-hop-fails-once", (Ingot, 3));
+
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Equal(["Sapphire Avenue Exchange: times out", "Sapphire Avenue Exchange"], CityHops(t));
+        var actions = t.Sim.Actions.ToList();
+        var walk = actions.FindIndex(a => a is { What: "walk" } && a.Detail.StartsWith("to 0.0,0.0,0.0", StringComparison.Ordinal));
+        Assert.InRange(walk, actions.FindIndex(a => a.What == "aethernet"), actions.FindLastIndex(a => a.What == "aethernet"));
+    }
+
+    [Fact]
+    public void An_aethernet_that_never_works_stops_the_run_after_three_tries_and_says_what_to_do()
+    {
+        var t = Run("merchant-uldah-hop-never-works", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Empty(t.Buys);
+        Assert.Equal(3, CityHops(t).Count);
+        Assert.EndsWith("didn't work. Take it yourself, then start the run again.", Assert.Single(t.Run.Report!).Problem, StringComparison.Ordinal);
+        Assert.True(t.Elapsed < 180_000, $"took {t.Elapsed} ms");
+    }
+
+    private static List<string> CityHops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "aethernet").Select(a => a.Detail)];
+
     private static List<string> Hops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "housing shard").Select(a => a.Detail)];
 
     private static Trial Run(string scenario, params (uint Item, int Quantity)[] wants) => Run(scenario, wants, market: false);
@@ -281,7 +331,7 @@ public sealed class MerchantRunTests
                 .ToList();
             if (needs.Count > 0)
             {
-                var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", loaded.District?.Territory ?? SimulatedShopping.Limsa, 0, merchant.X, merchant.Z, string.Empty, npcId ?? merchant.NpcId, merchant.Y);
+                var vendor = new ItemSources.Vendor(merchant.Name, "Limsa Lominsa Lower Decks", trial.Sim.MerchantTerritory, 0, merchant.X, merchant.Z, string.Empty, npcId ?? merchant.NpcId, merchant.Y);
                 stops.Add(new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, merchant.ShopId), needs));
             }
         }

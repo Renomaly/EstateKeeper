@@ -1,0 +1,42 @@
+{
+  "name": "merchant-uldah-beside-aetheryte",
+  "description": "Starting a few steps from the city's aetheryte: the run takes the aethernet straight away, with no teleport.",
+  "city": {
+    "start": {
+      "x": 12.0,
+      "z": 9.0
+    },
+    "shards": [
+      {
+        "row": 35,
+        "name": "Gladiators' Guild",
+        "x": -84.0,
+        "z": 28.0
+      },
+      {
+        "row": 125,
+        "name": "Sapphire Avenue Exchange",
+        "x": 131.0,
+        "z": -30.0
+      }
+    ]
+  },
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": 150.0,
+      "y": 0.0,
+      "z": -20.0,
+      "greets": true,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        }
+      ]
+    }
+  ]
+}

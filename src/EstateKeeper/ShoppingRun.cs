@@ -41,6 +41,7 @@ internal sealed partial class ShoppingRun
     private long stepStarted;
     private long nextTick;
     private bool travelStarted;
+    private bool travelBusySeen;
     private bool walkStarted;
     private long purchaseSent;
     private long spentOfItem;
@@ -516,6 +517,7 @@ internal sealed partial class ShoppingRun
         Paused = false;
         PausePending = false;
         walkStarted = false;
+        shardAsked = false;
         stepStarted = game.Now;
         if (Status is { } status && status.StartsWith("Paused · ", StringComparison.Ordinal))
         {
@@ -1237,7 +1239,10 @@ internal sealed partial class ShoppingRun
         itemIndex = 0;
         boughtOfItem = 0;
         travelStarted = false;
+        travelBusySeen = false;
         walkStarted = false;
+        shardAsked = false;
+        shardAsks = 0;
         menuTried = false;
         pageStep = 0;
         menusPicked.Clear();
@@ -1341,6 +1346,7 @@ internal sealed partial class ShoppingRun
 
         if (Busy)
         {
+            travelBusySeen |= travelStarted;
             if (Elapsed > 120_000)
             {
                 Stop($"the trip to {stop.Vendor.Vendor.Place} took too long.");
@@ -1352,10 +1358,12 @@ internal sealed partial class ShoppingRun
         if (travelStarted)
         {
             // Arrived at the shard's city: take the aethernet the rest of the way.
-            if (shardAetheryte.TryGetValue(stop.Vendor.Vendor.Territory, out var shard)
-                && aetherytes.FirstOrDefault(a => a.RowId == shard.Main) is { } main && main.Territory == territory)
+            // A teleport inside that city starts and ends in the same zone, so the zone alone doesn't say it's over: wait
+            // for the cast and the load to be seen and settled, or for the cast to never have started.
+            if (InShardsCity(stop.Vendor.Vendor, territory)
+                && (travelBusySeen ? game.Now - settledFrom >= AethernetSettleMs : Elapsed > 10_000))
             {
-                Go(Step.Shard);
+                Go(Step.Shard, $"Taking the aethernet to {stop.Vendor.Vendor.Name}");
                 return;
             }
 
@@ -1364,6 +1372,13 @@ internal sealed partial class ShoppingRun
                 Stop($"couldn't get to {stop.Vendor.Vendor.Place}. Is its aetheryte attuned?");
             }
 
+            return;
+        }
+
+        // Already by the aetheryte the teleport would land at: take the aethernet from here and save the fee.
+        if (InShardsCity(stop.Vendor.Vendor, territory) && game.CanChangeWorld && NearAetheryte())
+        {
+            Go(Step.Shard, $"Taking the aethernet to {stop.Vendor.Vendor.Name}");
             return;
         }
 
@@ -1395,6 +1410,17 @@ internal sealed partial class ShoppingRun
             Stop($"the teleport to {stop.Vendor.Vendor.Place} didn't start.");
         }
     }
+
+    // Whether a zone holds the main aetheryte of the city whose shards lead to the merchant.
+    private bool InShardsCity(ItemSources.Vendor vendor, uint territory) =>
+        shardAetheryte.TryGetValue(vendor.Territory, out var shard)
+        && aetherytes.FirstOrDefault(a => a.RowId == shard.Main) is { } main && main.Territory == territory;
+
+    // Lifestream takes the aethernet from near an aetheryte or shard, walking the last bit itself (30 yalms, as
+    // WalkingToWorldAetheryte uses); a teleport lands further out than 12 (Renomaly, 2026-12-19).
+    private bool NearAetheryte() =>
+        game.Position is { } me
+        && game.TargetableObjects().Any(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && Vector3.Distance(o.Position, me) < 30f);
 
     /// <summary>
     /// Gets the aethernet shard in the merchant's zone nearest to them, so the run doesn't take the zone's first shard and
@@ -1431,9 +1457,7 @@ internal sealed partial class ShoppingRun
             return null;
         }
 
-        // Lifestream takes the aethernet from near an aetheryte or shard, walking the last bit itself (30 yalms, as
-        // WalkingToWorldAetheryte uses); a teleport lands further out than 12 (Renomaly, 2026-12-19).
-        if (!game.TargetableObjects().Any(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && Vector3.Distance(o.Position, me) <= 30f))
+        if (!NearAetheryte())
         {
             return null;
         }
@@ -1442,6 +1466,18 @@ internal sealed partial class ShoppingRun
         var walk = Vector2.Distance(new Vector2(me.X, me.Z), at);
         return Vector2.Distance(shardAt, at) + 40f < walk ? shard : null;
     }
+
+    // How long nothing must have been casting or loading before the aethernet is asked for. A teleport has a gap between
+    // its cast and its loading screen: Lifestream, asked in it, set off for the aetheryte, lost its way in the load and
+    // timed out 30 s later (DalamudQA's two runs at Ul'dah, 2026-12-23).
+    private const long AethernetSettleMs = 1_500;
+
+    // How long Lifestream must have been idle, with the player still in the old zone, before a hop counts as failed.
+    private const long AethernetFailedMs = 4_000;
+
+    private const int MostShardAsks = 3;
+    private bool shardAsked;
+    private int shardAsks;
 
     private void TakeShard(ShoppingStop<Merchant> stop)
     {
@@ -1468,21 +1504,77 @@ internal sealed partial class ShoppingRun
             return;
         }
 
-        if (Elapsed > 45_000)
+        var idle = game.Now - settledFrom;
+        if (idle < AethernetSettleMs)
         {
-            Stop($"the aethernet to {stop.Vendor.Vendor.Place} didn't work.");
             return;
         }
 
-        if (!walkStarted && NearestShard(stop.Vendor.Vendor) is { } shard)
+        if (shardAsked)
         {
-            walkStarted = true;
-            Plugin.Log.Information($"{Tag} aethernet shard {shard}");
-            if (!game.AethernetTeleport(shard))
+            if (idle < AethernetFailedMs || Elapsed < AethernetFailedMs)
             {
-                Stop($"Lifestream couldn't take the aethernet to {stop.Vendor.Vendor.Place}. It needs you next to an aetheryte.");
+                return;
             }
+
+            // Lifestream gave up. Ask again, from right beside the aetheryte.
+            Plugin.Log.Information($"{Tag} the aethernet hop didn't happen (try {shardAsks} of {MostShardAsks})");
+            if (shardAsks >= MostShardAsks)
+            {
+                Stop($"the aethernet to {stop.Vendor.Vendor.Place} didn't work. Take it yourself, then start the run again.");
+                return;
+            }
+
+            shardAsked = false;
+            stepStarted = game.Now;
         }
+
+        if (shardAsks > 0 && WalkingUpToAetheryte())
+        {
+            return;
+        }
+
+        if (GettingOffMount())
+        {
+            return;
+        }
+
+        if (NearestShard(stop.Vendor.Vendor) is not { } shard)
+        {
+            Stop($"EstateKeeper can't travel to {stop.Vendor.Vendor.Place} by itself.");
+            return;
+        }
+
+        shardAsked = true;
+        shardAsks++;
+        stepStarted = game.Now;
+        Status = $"Taking the aethernet to {stop.Vendor.Vendor.Name}";
+        Plugin.Log.Information($"{Tag} aethernet shard {shard}");
+        if (!game.AethernetTeleport(shard))
+        {
+            Stop($"Lifestream couldn't take the aethernet to {stop.Vendor.Vendor.Place}. It needs you next to an aetheryte.");
+        }
+    }
+
+    // Walks right up to this zone's main aetheryte, near enough that Lifestream needn't walk at all (it uses one from
+    // within 11 yalms). Returns true while walking; gives up after 20 s and lets Lifestream try from where the player is.
+    private bool WalkingUpToAetheryte()
+    {
+        if (!game.CanWalk || game.Position is not { } me || !mainAetheryte.TryGetValue(game.Territory, out var row)
+            || game.TargetableObjects().FirstOrDefault(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && o.BaseId == row) is not { } stone)
+        {
+            return false;
+        }
+
+        if (Vector3.Distance(me, stone.Position) <= 9f || Elapsed > 20_000)
+        {
+            StopWalking();
+            return false;
+        }
+
+        Status = "Walking to the aetheryte";
+        WalkWithNavmesh(stone.Position, "the aetheryte", 6f);
+        return true;
     }
 
     // Hops to a shard in the zone you're in, then walks; if the hop doesn't happen, the run walks instead.

@@ -43,6 +43,9 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <summary>The congestion message the run listens for.</summary>
     public const string CongestionMessage = "This World is experiencing congestion. Character movement is limited at this time.";
 
+    /// <summary>How long Lifestream looks busy before it gives up on an aethernet hop, as its log showed (2026-12-23).</summary>
+    public const long HopTimeoutMs = 30_000;
+
     private const nint AetheryteHandle = 0x5110;
     private const nint BoardHandle = 0x5120;
     private const float WalkSpeed = 6f; // yalms a second
@@ -86,6 +89,8 @@ internal sealed class SimulatedShopping : IShoppingGame
     private (long Start, Vector3 From, Vector3 To, float Range)? walk;
     private (long At, uint ItemId, int Quantity, uint Paid)? slow;
     private (long Until, SimulatedShard Shard)? hop;
+    private (long Until, SimulatedShard? Shard)? cityHop;
+    private int cityHopsToFail;
     private string floor = string.Empty;
     private bool blocked;
 
@@ -203,7 +208,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         get
         {
             Update();
-            return worldChange is not null;
+            return worldChange is not null || cityHop is not null;
         }
     }
 
@@ -239,7 +244,13 @@ internal sealed class SimulatedShopping : IShoppingGame
 
     private uint FreeSlots { get; set; }
 
-    private bool BetweenAreasNow => teleport is { } cast && Now >= cast.CastFrom || hop is not null || worldChange is { } w && w.Until - Now < 2_000;
+    /// <summary>Gets the zone the scenario's merchants stand in.</summary>
+    public uint MerchantTerritory => Scenario?.District?.Territory ?? Scenario?.City?.MerchantTerritory ?? Limsa;
+
+    // A teleport casts for its first 5 seconds; in a city it then has a gap before the loading screen.
+    private bool InLoadGap => teleport is { } t && Scenario?.City is not null && Now >= t.CastFrom + TeleportMs && Now < t.CastFrom + TeleportMs + Scenario.City.LoadGapMs;
+
+    private bool BetweenAreasNow => teleport is { } cast && Now >= cast.CastFrom && !InLoadGap || hop is not null || worldChange is { } w && w.Until - Now < 2_000;
 
     /// <summary>Starts a scenario afresh: the character, bags, boards and the record of actions.</summary>
     /// <param name="scenario">The scenario, or null to unload.</param>
@@ -257,6 +268,8 @@ internal sealed class SimulatedShopping : IShoppingGame
         worldChange = null;
         walk = null;
         hop = null;
+        cityHop = null;
+        cityHopsToFail = scenario?.City?.FailedHops ?? 0;
         blocked = false;
         Mounted = false;
         floor = string.Empty;
@@ -290,6 +303,12 @@ internal sealed class SimulatedShopping : IShoppingGame
             CurrentTerritory = district.Territory;
             Standing = district.Start.At;
             floor = district.Start.Floor;
+        }
+
+        if (scenario.City is { } city)
+        {
+            CurrentTerritory = city.Start is null ? Elsewhere : city.Territory;
+            Standing = city.Start?.At ?? ElsewherePosition;
         }
 
         GilLeft = scenario.Gil;
@@ -518,25 +537,52 @@ internal sealed class SimulatedShopping : IShoppingGame
     /// <inheritdoc/>
     public bool AethernetTeleport(uint aetheryteRow)
     {
-        Act("aethernet", $"{aetheryteRow} (not simulated)");
-        return false;
+        Update();
+        if (Scenario?.City is not { } city || city.Shards.FirstOrDefault(s => s.Row == aetheryteRow) is not { } shard || cityHop is not null)
+        {
+            Act("aethernet", $"{aetheryteRow}: refused");
+            return false;
+        }
+
+        // Asked before the loading screen, Lifestream loses its way in it and is busy until it times out.
+        if (teleport is not null || cityHopsToFail > 0)
+        {
+            cityHopsToFail = teleport is null ? cityHopsToFail - 1 : cityHopsToFail;
+            Act("aethernet", $"{shard.Name}: times out");
+            cityHop = (Now + HopTimeoutMs, null);
+            return true;
+        }
+
+        // Too far from the aetheryte ("Destination could not be found"): it takes the request and does nothing.
+        if (CurrentTerritory != city.Territory || Where().Length() >= 30f)
+        {
+            Act("aethernet", $"{shard.Name}: too far");
+            return true;
+        }
+
+        Act("aethernet", shard.Name);
+        cityHop = (Now + 3_000, shard);
+        return true;
     }
 
     /// <inheritdoc/>
     public bool Teleport(uint aetheryte)
     {
         Update();
-        if (Scenario is null || aetheryte != LimsaAetheryte || teleport is not null || worldChange is not null)
+        var city = Scenario?.City is { } c && c.Aetheryte == aetheryte ? c : null;
+        if (Scenario is null || (aetheryte != LimsaAetheryte && city is null) || teleport is not null || worldChange is not null)
         {
             Act("teleport", $"{aetheryte}: refused");
             return false;
         }
 
-        Act("teleport", $"{aetheryte} (Limsa Lominsa Lower Decks)");
+        Act("teleport", $"{aetheryte} ({(city is null ? "Limsa Lominsa Lower Decks" : "City")})");
         walk = null;
         // A laggy server starts the cast late: until then nothing is casting (open live checks, 2026-12-19).
         var lag = Scenario.TeleportLagMs;
-        teleport = (Now + lag + TeleportMs, Limsa, Now + lag);
+        teleport = city is null
+            ? (Now + lag + TeleportMs, Limsa, Now + lag)
+            : (Now + lag + TeleportMs + city.LoadGapMs + 2_000, city.Territory, Now + lag);
         return true;
     }
 
@@ -642,6 +688,16 @@ internal sealed class SimulatedShopping : IShoppingGame
             return [.. all.Where(o => Vector3.Distance(o.Position, me) <= 100f)];
         }
 
+        if (Scenario.City is { } city && CurrentTerritory == city.Territory)
+        {
+            return [new WorldObject(AetheryteHandle, Vector3.Zero, city.Aetheryte, ObjectKind.Aetheryte, "Aetheryte")];
+        }
+
+        if (Scenario.City is { } town && CurrentTerritory == town.MerchantTerritory)
+        {
+            return [.. Scenario.Merchants.Select((m, i) => new WorldObject(MerchantHandleBase + i, MerchantPosition(m), m.NpcId, ObjectKind.EventNpc, m.Name))];
+        }
+
         if (CurrentTerritory != Limsa)
         {
             return [];
@@ -651,7 +707,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         [
             new WorldObject(AetheryteHandle, AetherytePosition, LimsaAetheryte, ObjectKind.Aetheryte, "Aetheryte"),
             new WorldObject(BoardHandle, BoardPosition, 0, ObjectKind.EventObj, "Market Board"),
-            .. (Scenario.District is null ? Scenario.Merchants : []).Select((m, i) => new WorldObject(MerchantHandleBase + i, MerchantPosition(m), m.NpcId, ObjectKind.EventNpc, m.Name)),
+            .. (Scenario.District is null && Scenario.City is null ? Scenario.Merchants : []).Select((m, i) => new WorldObject(MerchantHandleBase + i, MerchantPosition(m), m.NpcId, ObjectKind.EventNpc, m.Name)),
         ];
     }
 
@@ -663,7 +719,7 @@ internal sealed class SimulatedShopping : IShoppingGame
         {
             var close = merchant.AllSpots.Any(p => Vector3.Distance(Where(), p) <= 4f);
             Act("interact", $"{merchant.Name}{(close ? string.Empty : " (too far)")}");
-            if (!close || CurrentTerritory != (Scenario?.District?.Territory ?? Limsa) || talking is not null || (merchant.OutOfSight && checkLineOfSight))
+            if (!close || CurrentTerritory != MerchantTerritory || talking is not null || (merchant.OutOfSight && checkLineOfSight))
             {
                 return "0";
             }
@@ -911,7 +967,14 @@ internal sealed class SimulatedShopping : IShoppingGame
     public IReadOnlyList<RetainerInfo?> Retainers() => [];
 
     /// <inheritdoc/>
-    public IReadOnlyList<AetheryteRow> Aetherytes() => [new AetheryteRow(LimsaAetheryte, Limsa, true, 0)];
+    public IReadOnlyList<AetheryteRow> Aetherytes() =>
+    [
+        new AetheryteRow(LimsaAetheryte, Limsa, true, 0),
+        .. Scenario?.City is { } city
+            ? city.Shards.Select(s => new AetheryteRow(s.Row, city.MerchantTerritory, false, 3) { Position = new Vector2(s.X, s.Z) })
+                .Prepend(new AetheryteRow(city.Aetheryte, city.Territory, true, 3))
+            : [],
+    ];
 
     /// <inheritdoc/>
     public IReadOnlySet<uint> ShardObjectIds() => new HashSet<uint>();
@@ -1056,10 +1119,23 @@ internal sealed class SimulatedShopping : IShoppingGame
         {
             teleport = null;
             CurrentTerritory = t.Territory;
-            Standing = ArrivalPosition;
+            Standing = t.Territory == Limsa ? ArrivalPosition : new Vector3(12f, 0f, 9f);
             open.Clear();
             talking = null;
-            Act("arrived", "Limsa Lominsa Lower Decks");
+            Act("arrived", t.Territory == Limsa ? "Limsa Lominsa Lower Decks" : "City");
+        }
+
+        if (cityHop is { } ch && now >= ch.Until)
+        {
+            cityHop = null;
+            if (ch.Shard is { } shard)
+            {
+                CurrentTerritory = Scenario!.City!.MerchantTerritory;
+                Standing = shard.At + new Vector3(2f, 0f, 0f);
+                walk = null;
+            }
+
+            Act(ch.Shard is null ? "aethernet timed out" : "arrived", ch.Shard?.Name ?? string.Empty);
         }
 
         if (worldChange is { } c && now >= c.Until)
