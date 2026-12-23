@@ -126,6 +126,16 @@ public sealed class Budget
     /// <summary>Gets or sets the goal this one leads to, such as a small FC house now and a large one later.</summary>
     public Guid? NextGoalId { get; set; }
 
+    /// <summary>
+    /// Gets or sets who the player said does or doesn't enter for this goal, by content id; null until they said anything.
+    /// The others are worked out (see <see cref="Hunt.HuntBoard.EntersByDefault"/>).
+    /// </summary>
+    public Dictionary<ulong, bool>? Entering { get; set; }
+
+    /// <summary>Gets or sets how many Free Company members enter for it besides the player's own characters.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int OtherMembers { get; set; }
+
     /// <summary>Gets a value indicating whether the goal is being worked towards.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsActive => Status == GoalStatus.Active;

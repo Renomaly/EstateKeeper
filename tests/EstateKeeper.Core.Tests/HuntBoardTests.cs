@@ -1,0 +1,340 @@
+using EstateKeeper.Core.Characters;
+using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Entries;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Money;
+using EstateKeeper.Core.Planning;
+using Xunit;
+
+namespace EstateKeeper.Core.Tests;
+
+/// <summary>House hunt's first page: who enters for which goal, where, and what is left to do once results are out.</summary>
+public partial class OutlookTests
+{
+    private const ulong Kai = 1;
+    private const ulong Rho = 2;
+    private const ulong Ari = 3;
+
+    private static DateTimeOffset Night => Current.ResultsStartAt.AddHours(20);
+
+    private static List<TrackedCharacter> Three() =>
+    [
+        new() { ContentId = Kai, Name = "Kai Vento", HomeWorldName = "Alpha" },
+        new() { ContentId = Rho, Name = "Rho Tane", HomeWorldName = "Alpha" },
+        new() { ContentId = Ari, Name = "Ari Solm", HomeWorldName = "Alpha" },
+    ];
+
+    private static Budget ForFc(PlotSize size = PlotSize.Medium) => Goal("A larger plot", size, BuyerType.FreeCompany, gil: 20_000_000);
+
+    private static Budget ForOne(ulong who, PlotSize size = PlotSize.Small, long gil = 4_000_000)
+    {
+        var goal = Goal("A first house", size, gil: gil);
+        goal.Scope = BudgetScope.Character;
+        goal.CharacterId = who;
+        return goal;
+    }
+
+    private static LotteryEntry Entered(ulong who, LivePlot plot, BuyerType buyer = BuyerType.FreeCompany, EntryOutcome outcome = EntryOutcome.Entered, int cyclesAgo = 0, int? number = null) => new()
+    {
+        CharacterId = who,
+        World = plot.World,
+        District = plot.District,
+        Ward = plot.Ward,
+        Plot = plot.Plot,
+        Size = plot.Size,
+        Buyer = buyer,
+        Deposit = plot.Price,
+        CycleStart = Past(cyclesAgo).EntryStartsAt,
+        Outcome = outcome,
+        LotteryNumber = number,
+    };
+
+    private static LivePlot FcPlot(int plot, PlotSize size = PlotSize.Medium, long price = 16_000_000) => Open(plot, size, price, personal: false, fc: true);
+
+    private static HuntSources Sources(
+        IEnumerable<Budget> goals,
+        IEnumerable<LotteryEntry>? entries = null,
+        IEnumerable<(LivePlot Plot, int Likely)>? plots = null,
+        PlotChoices? choices = null,
+        IEnumerable<GilSnapshot>? gil = null,
+        IEnumerable<Estate>? homes = null,
+        IReadOnlyList<TrackedCharacter>? characters = null,
+        DateTimeOffset? now = null,
+        ulong playing = Kai)
+    {
+        var profile = Profile();
+        var market = (plots ?? []).ToList();
+        return new HuntSources
+        {
+            Now = Clock.StateAt(now ?? Moment),
+            Goals = [.. goals],
+            Characters = characters ?? Three(),
+            Entries = new EntryLedger([.. entries ?? []], Clock),
+            Choices = choices ?? new PlotChoices([]),
+            Homes = [.. homes ?? []],
+            Plots = [.. market.Select(p => Opportunities.Describe(p.Plot, Synth(p.Likely), null, 0, profile))],
+            Gil = [.. gil ?? []],
+            Find = (world, district, ward, plot) => market.Select(p => p.Plot).FirstOrDefault(p => p.World == world && p.District == district && p.Ward == ward && p.Plot == plot),
+            Playing = playing,
+        };
+    }
+
+    [Fact]
+    public void EveryGoalStandsBesideTheOthersWithItsOwnCharacters()
+    {
+        var fc = ForFc();
+        var small = ForOne(Ari);
+        var board = HuntBoard.Build(Sources(
+            [fc, small],
+            [Entered(Rho, FcPlot(12), number: 4)],
+            [(FcPlot(12), 8), (FcPlot(13), 20), (Open(30, PlotSize.Small, 3_200_000), 5)]));
+
+        Assert.Equal([fc.Id, small.Id], board.Groups.Select(g => g.Goal!.Id));
+        Assert.Equal([Kai, Rho], board.Groups[0].Rows.Select(r => r.CharacterId));
+        Assert.Equal([HuntStep.NoPlot, HuntStep.Entered], board.Groups[0].Rows.Select(r => r.Step));
+        var ari = Assert.Single(board.Groups[1].Rows);
+        Assert.Equal((Ari, 30, true), (ari.CharacterId, ari.Plot!.Number, ari.Suggested));
+        Assert.Empty(board.Earlier);
+    }
+
+    [Fact]
+    public void ACharacterStandsOnTheBoardOnlyOnce()
+    {
+        // Kai fits both goals, and the game lets a character enter once in a lottery.
+        var board = HuntBoard.Build(Sources([ForFc(), Goal("A house for anyone")], plots: [(FcPlot(12), 8), (Open(20), 8)]));
+        Assert.Equal([Kai], board.Rows.Select(r => r.CharacterId));
+        Assert.Empty(board.Groups[1].Rows);
+        Assert.Contains(board.Groups[1].Others, c => c.ContentId == Rho);
+    }
+
+    [Fact]
+    public void TheNextCharacterIsSentWhereItHelpsMost()
+    {
+        // Two plots are as good as each other. Once Rho has entered on one, another entry there adds less than a first on the other.
+        var goal = ForFc();
+        var plots = new[] { (FcPlot(12), 4), (FcPlot(13), 4), (FcPlot(14), 60) };
+        var alone = HuntBoard.Build(Sources([goal], plots: plots));
+        Assert.Equal(12, alone.Groups[0].Rows[0].Plot!.Number);
+
+        var after = HuntBoard.Build(Sources([goal], [Entered(Rho, FcPlot(12))], plots));
+        Assert.Equal(13, after.Groups[0].Rows.Single(r => r.CharacterId == Kai).Plot!.Number);
+    }
+
+    [Fact]
+    public void AChosenPlotStaysWithItsGoalAndIsNoLongerAnIdea()
+    {
+        var goal = ForFc();
+        var choices = new PlotChoices([]);
+        choices.Choose(Kai, FcPlot(14), goal.Id, Current.EntryStartsAt, Moment);
+        var row = HuntBoard.Build(Sources([goal], plots: [(FcPlot(12), 4), (FcPlot(14), 9)], choices: choices)).Rows.Single();
+
+        Assert.Equal((HuntStep.ToEnter, 14, false), (row.Step, row.Plot!.Number, row.Suggested));
+        Assert.Equal(("playing now", HuntTone.Next), HuntWords.Status(row));
+
+        // A second pick replaces the first, and a pick for the next lottery stands beside it.
+        choices.Choose(Kai, FcPlot(12), goal.Id, Current.EntryStartsAt, Moment);
+        choices.Choose(Kai, FcPlot(13), goal.Id, Current.EndsAt, Moment);
+        Assert.Equal(12, Assert.Single(choices.In(Current.EntryStartsAt)).Plot);
+        Assert.True(choices.DropBefore(Current.EndsAt));
+        Assert.Equal(13, choices.Of(Kai, Current.EndsAt)!.Plot);
+    }
+
+    [Fact]
+    public void AChosenPlotThatIsGoneKeepsItsAddress()
+    {
+        var goal = ForFc();
+        var choices = new PlotChoices([]);
+        choices.Choose(Kai, FcPlot(14), goal.Id, Current.EntryStartsAt, Moment);
+        var row = HuntBoard.Build(Sources([goal], choices: choices)).Rows.Single();
+        Assert.Equal("Mist, Ward 1, Plot 14", row.Plot!.Address);
+        Assert.Null(row.Plot.Live);
+    }
+
+    [Fact]
+    public void WhoEntersIsThePlayersToSay()
+    {
+        var goal = ForFc();
+        HuntBoard.SetEntering([goal], goal, Kai, enters: false);
+        HuntBoard.SetEntering([goal], goal, Ari, enters: true);
+        var group = HuntBoard.Build(Sources([goal], plots: [(FcPlot(12), 4)])).Groups.Single();
+        Assert.Equal([Ari], group.Rows.Select(r => r.CharacterId));
+        Assert.Equal([Kai, Rho], group.Others.Select(c => c.ContentId));
+
+        // Entering for another goal takes them out of this one.
+        var other = Goal("A house for anyone");
+        HuntBoard.SetEntering([goal, other], other, Ari, enters: true);
+        var board = HuntBoard.Build(Sources([goal, other], plots: [(FcPlot(12), 4), (Open(20), 5)]));
+        Assert.DoesNotContain(board.Groups[0].Rows, r => r.CharacterId == Ari);
+        Assert.Contains(board.Groups[1].Rows, r => r.CharacterId == Ari);
+    }
+
+    [Fact]
+    public void OwnersOfAHouseStayOutOfAGoalForAnotherOne()
+    {
+        var goal = Goal("A house for anyone");
+        var home = new Estate { Kind = EstateKind.PersonalHouse, OwnerCharacterId = Kai };
+        Assert.Empty(HuntBoard.Build(Sources([goal], homes: [home])).Groups.Single().Rows);
+
+        // A goal to move that very house is for its owner.
+        goal.ReplacesEstateId = home.Id;
+        Assert.Equal([Kai], HuntBoard.Build(Sources([goal], homes: [home])).Rows.Select(r => r.CharacterId));
+
+        // A Free Company house is nobody's own.
+        var fc = ForFc();
+        Assert.Equal([Kai], HuntBoard.Build(Sources([fc], homes: [home])).Rows.Select(r => r.CharacterId));
+    }
+
+    [Fact]
+    public void EntriesWithoutAGoalAreShownToo()
+    {
+        var board = HuntBoard.Build(Sources([ForFc(PlotSize.Large)], [Entered(Rho, Open(20), BuyerType.Personal)]));
+        Assert.Equal(2, board.Groups.Count);
+        Assert.Null(board.Groups[1].Goal);
+        Assert.Equal([Rho], board.Groups[1].Rows.Select(r => r.CharacterId));
+
+        // Without any goal, the character being played gets the best plot for a house of their own.
+        var free = HuntBoard.Build(Sources([], plots: [(FcPlot(12), 2), (Open(20), 9)]));
+        Assert.Equal((Kai, 20), (free.Rows.Single().CharacterId, free.Rows.Single().Plot!.Number));
+    }
+
+    [Fact]
+    public void SomeoneWhoHasNotEnoughGilIsToldHowMuchIsMissing()
+    {
+        var goal = ForOne(Ari, PlotSize.Medium, 20_000_000);
+        var gil = new[] { new GilSnapshot { CharacterId = Ari, Gil = 14_500_000 } };
+        var cheap = Open(21, price: 14_000_000);
+        var dear = Open(22, price: 16_000_000);
+
+        // A plot Ari can pay for goes first, even when another has better odds.
+        var board = HuntBoard.Build(Sources([goal], plots: [(dear, 4), (cheap, 12)], gil: gil));
+        Assert.Equal((21, 0L), (board.Rows.Single().Plot!.Number, board.Rows.Single().Short));
+
+        var choices = new PlotChoices([]);
+        choices.Choose(Ari, dear, goal.Id, Current.EntryStartsAt, Moment);
+        var row = HuntBoard.Build(Sources([goal], plots: [(dear, 4), (cheap, 12)], gil: gil, choices: choices)).Rows.Single();
+        Assert.Equal(1_500_000, row.Short);
+        Assert.Equal(("needs 1.5M more", HuntTone.Ask), HuntWords.Status(row));
+    }
+
+    [Fact]
+    public void AnotherWorldIsSaidUntilTheEntryIsMade()
+    {
+        var characters = Three();
+        characters[2].HomeWorldName = "Beta";
+        var goal = ForOne(Ari);
+        var plot = Open(30, PlotSize.Small, 3_200_000, world: "Beta");
+        var choices = new PlotChoices([]);
+        choices.Choose(Ari, plot, goal.Id, Current.EntryStartsAt, Moment);
+        var row = HuntBoard.Build(Sources([goal], plots: [(plot, 5)], choices: choices, characters: characters)).Rows.Single();
+        Assert.Equal(("on another world", HuntTone.Ask), HuntWords.Status(row));
+        var entered = HuntBoard.Build(Sources([goal], [Entered(Ari, plot, BuyerType.Personal, number: 7)], characters: characters)).Rows.Single();
+        Assert.Equal(("entered, number 7", HuntTone.Done), HuntWords.Status(entered));
+    }
+
+    [Fact]
+    public void TheHeadingSaysHowManyEnteredAndTheChanceTogether()
+    {
+        var goal = ForFc();
+        var choices = new PlotChoices([]);
+        choices.Choose(Kai, FcPlot(13), goal.Id, Current.EntryStartsAt, Moment);
+        var plots = new[] { (FcPlot(12), 9), (FcPlot(13), 9) };
+        var one = HuntBoard.Build(Sources([goal], [Entered(Rho, FcPlot(12))], plots, choices)).Groups.Single();
+        var together = HuntWords.Together(one, _ => 0.1);
+        Assert.Equal(0.19, together!.Value, 3);
+        Assert.Equal("1 of 2 entered, 19% that one of you wins", HuntWords.Note(one, together, brief: false));
+        Assert.Equal("19% together", HuntWords.Note(one, together, brief: true));
+
+        // Both on one plot is one chance, not two.
+        choices.Choose(Kai, FcPlot(12), goal.Id, Current.EntryStartsAt, Moment);
+        var same = HuntBoard.Build(Sources([goal], [Entered(Rho, FcPlot(12))], plots, choices)).Groups.Single();
+        Assert.Equal(0.2, HuntWords.Together(same, _ => 0.2)!.Value, 9);
+
+        // Someone who hasn't chosen yet doesn't count, and neither does a chance nobody knows.
+        var idea = HuntBoard.Build(Sources([goal], [Entered(Rho, FcPlot(12))], plots)).Groups.Single();
+        Assert.Null(HuntWords.Together(idea, _ => 0.1));
+        Assert.Equal("1 of 2 entered", HuntWords.Note(idea, null, brief: false));
+        Assert.Null(HuntWords.Together(one, _ => null));
+    }
+
+    [Fact]
+    public void ResultsAreAToDoListByCharacter()
+    {
+        var fc = ForFc();
+        var small = ForOne(Ari);
+        var entries = new[]
+        {
+            Entered(Kai, FcPlot(12), outcome: EntryOutcome.Won, number: 3),
+            Entered(Rho, FcPlot(13), outcome: EntryOutcome.Lost),
+            Entered(Ari, Open(30, PlotSize.Small, 3_200_000), BuyerType.Personal),
+        };
+        var board = HuntBoard.Build(Sources([fc, small], entries, now: Night));
+        var rows = board.Rows.ToList();
+        var utc = TimeZoneInfo.Utc;
+
+        Assert.Equal([HuntStep.Won, HuntStep.NotWon, HuntStep.ToCheck], rows.Select(r => r.Step));
+        Assert.Equal(["won", "not this time", "result not checked"], rows.Select(r => HuntWords.Status(r).Text));
+        Assert.Equal("Claim it at the placard. Miss it and you lose the plot and 8M.", HuntWords.ToDo(rows[0], utc));
+        Assert.StartsWith("Collect 16M back at the placard, any time before ", HuntWords.ToDo(rows[1], utc), StringComparison.Ordinal);
+        Assert.StartsWith("Collect 16M by ", HuntWords.ToDoShort(rows[1], utc), StringComparison.Ordinal);
+        Assert.Equal(Current.EndsAt, rows[0].DueAt);
+        Assert.Equal(Current.EndsAt.AddDays(90), rows[1].DueAt);
+        Assert.Equal("Kai won it", HuntWords.Note(board.Groups[0], null, brief: false));
+        Assert.Equal("result not checked", HuntWords.Note(board.Groups[1], null, brief: false));
+        Assert.Equal("not checked", HuntWords.Note(board.Groups[1], null, brief: true));
+    }
+
+    [Fact]
+    public void AGoalNobodyEnteredForIsNoToDoAtNight()
+    {
+        var board = HuntBoard.Build(Sources([ForFc(), ForOne(Ari)], [Entered(Kai, FcPlot(12))], [(Open(30, PlotSize.Small, 3_200_000), 5)], now: Night));
+        Assert.Single(board.Groups);
+        Assert.Equal([Kai], board.Rows.Select(r => r.CharacterId));
+    }
+
+    [Fact]
+    public void EarlierLotteriesStayUntilTheGilIsBack()
+    {
+        var entries = new[]
+        {
+            Entered(Kai, FcPlot(12), outcome: EntryOutcome.Lost, cyclesAgo: 1),
+            Entered(Rho, FcPlot(13), outcome: EntryOutcome.Lost, cyclesAgo: 3),
+            Entered(Ari, FcPlot(14), outcome: EntryOutcome.Refunded, cyclesAgo: 1),
+            Entered(Kai, FcPlot(15), cyclesAgo: 2),
+            Entered(Rho, FcPlot(16), outcome: EntryOutcome.Won, cyclesAgo: 2),
+            Entered(Ari, FcPlot(17), outcome: EntryOutcome.Claimed, cyclesAgo: 4),
+        };
+        var board = HuntBoard.Build(Sources([ForFc()], entries));
+
+        // Refunds by their deadline, then what the player has to say; nothing about gil that is back or a house that's theirs.
+        Assert.Equal([13, 12, 15, 16], board.Earlier.Select(r => r.Plot!.Number));
+        Assert.Equal([HuntStep.NotWon, HuntStep.NotWon, HuntStep.ToRecord, HuntStep.ClaimOver], board.Earlier.Select(r => r.Step));
+    }
+
+    [Fact]
+    public void AnEntryOfACharacterNobodyKnowsStillShows()
+    {
+        var board = HuntBoard.Build(Sources([ForFc()], [Entered(99, FcPlot(12))]));
+        Assert.Contains(board.Groups[0].Rows, r => r.CharacterId == 99 && r.Name == "Unknown character");
+    }
+
+    [Fact]
+    public void AWinTakesTheHeading()
+    {
+        var words = HeaderWords.Won(["Kai"], Clock.StateAt(Night), TimeZoneInfo.Utc);
+        Assert.Equal("Kai won", words.Title);
+        Assert.EndsWith(" left to claim it", words.Short, StringComparison.Ordinal);
+        Assert.StartsWith(words.Short + ", by ", words.Line, StringComparison.Ordinal);
+        Assert.Equal("Kai and Rho won", HeaderWords.Won(["Kai", "Rho"], Clock.StateAt(Night), TimeZoneInfo.Utc).Title);
+        Assert.Equal("Three wins", HeaderWords.Won(["Kai", "Rho", "Ari"], Clock.StateAt(Night), TimeZoneInfo.Utc).Title);
+    }
+
+    [Fact]
+    public void APickIsForTheNextLotteryWhileResultsAreOut()
+    {
+        Assert.Equal(Current.EntryStartsAt, PlotChoices.PeriodFor(Clock.StateAt(Moment)));
+        Assert.Equal(Current.EndsAt, PlotChoices.PeriodFor(Clock.StateAt(Night)));
+    }
+}

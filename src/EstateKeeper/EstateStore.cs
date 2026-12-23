@@ -5,6 +5,7 @@ using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
@@ -162,6 +163,8 @@ internal sealed class EstateStore : IDisposable
         Data.OpportunityAlerts ??= [];
         var cycleStart = Clock.CycleAt(DateTimeOffset.UtcNow).EntryStartsAt;
         Data.OddsAssumptions.RemoveAll(a => a.CycleStart != cycleStart || a.IsDefault);
+        Choices = new PlotChoices(Data.PlotChoices ??= []);
+        Choices.DropBefore(cycleStart);
         Data.PlanFilter ??= new PlotFilter { Buyer = BuyerFilter.Personal };
 
         // Save what was restored now, and mark the file with this version, so neither happens again at the next start.
@@ -185,6 +188,9 @@ internal sealed class EstateStore : IDisposable
     public LotteryClock Clock { get; }
 
     public EntryLedger Entries { get; }
+
+    /// <summary>Gets the plots picked for the player's characters.</summary>
+    public PlotChoices Choices { get; }
 
     public PlotWatchlist Watchlist { get; }
 
@@ -496,8 +502,8 @@ internal sealed class EstateStore : IDisposable
     }
 
     /// <summary>
-    /// Gets the player's entries on a plot this period: the Lottery tab's entries (or the number they typed), more
-    /// planned, and how many the reported count already includes.
+    /// Gets the player's entries on a plot this period: the recorded ones (or the number they typed), more planned, with the
+    /// characters this plot was picked for among them, and how many the reported count already includes.
     /// </summary>
     public YourEntries YoursOn(string world, ResidentialDistrict district, int ward, int plot, DateTimeOffset? countReportedAt, DateTimeOffset now)
     {
@@ -506,14 +512,28 @@ internal sealed class EstateStore : IDisposable
             .Select(e => e.RecordedAt)
             .ToList();
         var assumption = AssumptionFor(world, district, ward, plot, now);
+        var planned = (assumption?.Planned ?? 0) + PickedFor(world, district, ward, plot, now);
         if (assumption?.Submitted is { } typed)
         {
             // Typed by the player: without recording times, Auto treats them as counted only if the count is newer than all recorded ones.
             var times = Enumerable.Range(0, Math.Max(0, typed)).Select(i => i < recorded.Count ? recorded[i] : now).ToList();
-            return YourEntries.From(times, assumption.Planned, assumption.Counted, countReportedAt);
+            return YourEntries.From(times, planned, assumption.Counted, countReportedAt);
         }
 
-        return YourEntries.From(recorded, assumption?.Planned ?? 0, assumption?.Counted ?? CountedChoice.Auto, countReportedAt);
+        return YourEntries.From(recorded, planned, assumption?.Counted ?? CountedChoice.Auto, countReportedAt);
+    }
+
+    /// <summary>Gets how many characters are going to enter for a plot and haven't yet.</summary>
+    public int PickedFor(string world, ResidentialDistrict district, int ward, int plot, DateTimeOffset now)
+    {
+        var state = Clock.StateAt(now);
+        if (state.Phase != LotteryPhase.Entry || Data.PlotChoices is not { Count: > 0 })
+        {
+            return 0;
+        }
+
+        var entered = Entries.InCycle(now);
+        return Choices.On(world, district, ward, plot, state.Cycle.EntryStartsAt).Count(c => entered.All(e => e.CharacterId != c.CharacterId));
     }
 
     /// <summary>Resolves whether a live plot is taking entries, in the draw, coming up or awaiting confirmation.</summary>

@@ -2,6 +2,7 @@ using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.History;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
@@ -23,6 +24,9 @@ public sealed class EstateData
 
     /// <summary>Gets or sets the recorded lottery entries.</summary>
     public List<LotteryEntry> Entries { get; set; } = [];
+
+    /// <summary>Gets or sets the plots the player picked for their characters to enter for, in the lottery that's on or the next; null until there are any.</summary>
+    public List<PlotChoice>? PlotChoices { get; set; }
 
     /// <summary>Gets or sets the player's estates.</summary>
     public List<Estate> Estates { get; set; } = [];

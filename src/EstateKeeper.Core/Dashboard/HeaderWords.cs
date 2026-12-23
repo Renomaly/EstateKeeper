@@ -31,6 +31,25 @@ public sealed record HeaderWords(string Title, string Line, string Short)
         return new HeaderWords(PlaceNotes.Left(state.Remaining), line, brief);
     }
 
+    /// <summary>Gets the words for wins that are still to claim, such as "Kai won" and "2d 6h left to claim it, by Mon 4 Jan at 1:59 AM".</summary>
+    /// <param name="winners">The first names of the characters who won.</param>
+    /// <param name="state">The lottery now.</param>
+    /// <param name="zone">The player's time zone.</param>
+    public static HeaderWords Won(IReadOnlyList<string> winners, LotteryState state, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(winners);
+        ArgumentNullException.ThrowIfNull(state);
+        var title = winners.Count switch
+        {
+            1 => $"{winners[0]} won",
+            2 => $"{winners[0]} and {winners[1]} won",
+            _ => $"{Capital(Spelled(winners.Count))} wins",
+        };
+        var brief = $"{PlaceNotes.Left(state.Remaining)} left to claim {(winners.Count == 1 ? "it" : "them")}";
+        var date = TimeZoneInfo.ConvertTime(state.PhaseEndsAt, zone).ToString("ddd d MMM 'at' h:mm tt", CultureInfo.InvariantCulture);
+        return new HeaderWords(title, $"{brief}, by {date}", brief);
+    }
+
     /// <summary>Gets the words for the player's homes, such as "Four you own, one shared with you, and two still on paper".</summary>
     /// <param name="owned">The homes the player's characters own.</param>
     /// <param name="shared">The homes someone shares with them.</param>
