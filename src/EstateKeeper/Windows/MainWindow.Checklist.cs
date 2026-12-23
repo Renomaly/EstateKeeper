@@ -936,7 +936,18 @@ internal sealed partial class MainWindow
         {
             any = true;
             var vendors = sources.GilVendors(item.ItemId);
-            DetailLine(vendors.Count > 0 ? $"Merchant · {vendors[0].Label}" : "Merchant", $"{gil:N0} each", Theme.Text, width);
+            var seller = vendors.Count > 0 ? $"Merchant · {vendors[0].Label}" : "Merchant";
+
+            // A merchant who won't sell to this character yet says what they need (DalamudQA on PR 109).
+            if (sources.MerchantLockedBy(item.ItemId) is { } quest)
+            {
+                DetailLine($"{seller} · only after the quest \"{quest}\"", $"{gil:N0} each", Theme.Muted, width);
+            }
+            else
+            {
+                DetailLine(seller, $"{gil:N0} each", Theme.Text, width);
+            }
+
             VendorTooltip(vendors, $"detail{item.ItemId}gil");
         }
 

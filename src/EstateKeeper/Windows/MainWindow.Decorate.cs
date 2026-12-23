@@ -1136,7 +1136,8 @@ internal sealed partial class MainWindow
             if (sources.GilPrice(item.ItemId) is { } gil)
             {
                 var vendors = sources.GilVendors(item.ItemId);
-                Chip(vendors.Count > 0 ? $"Gil shop · {gil:N0} · {vendors[0].Label}" : $"Gil shop · {gil:N0}", Theme.Shop);
+                var shop = vendors.Count > 0 ? $"Gil shop · {gil:N0} · {vendors[0].Label}" : $"Gil shop · {gil:N0}";
+                Chip(sources.MerchantLockedBy(item.ItemId) is { } quest ? $"{shop} · after \"{quest}\"" : shop, Theme.Shop);
                 VendorTooltip(vendors, $"item{item.ItemId}gil");
             }
 
