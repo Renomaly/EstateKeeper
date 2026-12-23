@@ -116,6 +116,14 @@ internal static class LifestreamTravel
     /// <param name="name">What to call it in chat, or null for its address.</param>
     public static void Start(TravelPlace place, string? name = null)
     {
+        // Lifestream picks a ward at a city's aetheryte, so it would pay to teleport out and come straight back (PR 114
+        // QA, 2026-12-23).
+        if (place.Plot is null && EstateTracker.InWardOf(place))
+        {
+            Plugin.ChatGui.Print("You're already in the ward. Walk to the apartment building from here.", "EstateKeeper");
+            return;
+        }
+
         var started = place.Plot is { } plot
             ? GoTo(place.World, place.District, place.Ward, plot)
             : CanLeave() && GoToWard(place.World, place.District, place.Ward);

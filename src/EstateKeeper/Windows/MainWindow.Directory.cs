@@ -146,8 +146,8 @@ internal sealed partial class MainWindow
             }
 
             ImGuiHelpers.ScaledDummy(2f);
-            ImGui.TextColored(Theme.Faint, "Travel takes you all the way to the door, using the Lifestream plugin.");
-            ImGui.TextColored(Theme.Faint, DirectoryHowTo);
+            Widgets.WrappedText(Theme.Faint, "Travel takes you all the way to the door, using the Lifestream plugin.");
+            Widgets.WrappedText(Theme.Faint, DirectoryHowTo);
         }
 
         DrawHiddenCompanyHouses(now);
