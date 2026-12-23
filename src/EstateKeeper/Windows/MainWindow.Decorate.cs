@@ -1602,7 +1602,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine();
-        ImGui.TextColored(Theme.Faint, $"· {plan.Final.Count} recipes · raw materials, minus what's in this character's inventory");
+        ImGui.TextColored(Theme.Faint, $"· {plan.Final.Count} {(plan.Final.Count == 1 ? "recipe" : "recipes")} · raw materials, minus what's in this character's inventory");
         if (!open)
         {
             return;
@@ -1731,7 +1731,7 @@ internal sealed partial class MainWindow
 
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##owned-search", "Search what you own", ref ownedSearch, 60);
-        var places = stocks.OrderByDescending(s => s.SeenAt).Select(s => $"{PlaceName(s)} {Core.Planning.OddsFormat.Short(DateTimeOffset.UtcNow - s.SeenAt)} ago");
+        var places = stocks.OrderByDescending(s => s.SeenAt).Select(s => $"{PlaceName(s)} {Core.Planning.OddsFormat.Short(DateTimeOffset.UtcNow - s.SeenAt)}");
         ImGui.PushTextWrapPos();
         ImGui.TextColored(Theme.Faint, "Last seen: " + string.Join(" · ", places));
         ImGui.PopTextWrapPos();
