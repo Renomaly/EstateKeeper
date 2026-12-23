@@ -52,6 +52,8 @@ public static class Changelog
             "A run that only visits merchants stays on the world you're visiting, as its review says.",
             "Balanced never costs more than Fastest for the same travel.",
             "Pasting a long list into Shopping no longer causes a short freeze.",
+            "The Shopping tab is smoother with a long list open.",
+            "The shopping run review no longer cuts off its text or buttons in a narrow window.",
             "Furnishings placed in an apartment or private chambers are remembered after you close the game.",
             "Collecting a refund marks the entry refunded even if EstateKeeper missed the result.",
             "Expired refunds no longer count as gil held in lottery deposits.",
