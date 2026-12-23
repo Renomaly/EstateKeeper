@@ -554,9 +554,9 @@ internal sealed class SimulatedShopping : IShoppingGame
         }
 
         // Too far from the aetheryte ("Destination could not be found"): it takes the request and does nothing.
-        if (CurrentTerritory != city.Territory || Where().Length() >= 30f)
+        if (city.IgnoresHops || CurrentTerritory != city.Territory || Where().Length() >= 30f)
         {
-            Act("aethernet", $"{shard.Name}: too far");
+            Act("aethernet", $"{shard.Name}: not found");
             return true;
         }
 
@@ -690,7 +690,12 @@ internal sealed class SimulatedShopping : IShoppingGame
 
         if (Scenario.City is { } city && CurrentTerritory == city.Territory)
         {
-            return [new WorldObject(AetheryteHandle, Vector3.Zero, city.Aetheryte, ObjectKind.Aetheryte, "Aetheryte")];
+            // The merchants too, in a city that is all one zone.
+            return
+            [
+                new WorldObject(AetheryteHandle, Vector3.Zero, city.Aetheryte, ObjectKind.Aetheryte, "Aetheryte"),
+                .. (city.MerchantTerritory == city.Territory ? Scenario.Merchants : []).Select((m, i) => new WorldObject(MerchantHandleBase + i, MerchantPosition(m), m.NpcId, ObjectKind.EventNpc, m.Name)),
+            ];
         }
 
         if (Scenario.City is { } town && CurrentTerritory == town.MerchantTerritory)

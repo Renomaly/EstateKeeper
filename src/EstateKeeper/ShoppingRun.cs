@@ -1455,11 +1455,13 @@ internal sealed partial class ShoppingRun
         shardAetheryte.TryGetValue(vendor.Territory, out var shard)
         && aetherytes.FirstOrDefault(a => a.RowId == shard.Main) is { } main && main.Territory == territory;
 
-    // Lifestream takes the aethernet from near an aetheryte or shard, walking the last bit itself (30 yalms, as
-    // WalkingToWorldAetheryte uses); a teleport lands further out than 12 (Renomaly, 2026-12-19).
+    // Near enough for Lifestream to take the aethernet from here. It walks up to a main aetheryte from 30 yalms (as
+    // WalkingToWorldAetheryte uses; a teleport lands further out than 12, Renomaly, 2026-12-19), but uses a shard only
+    // from within 11. From further it answers "Destination could not be found" (DalamudQA on PR 103).
     private bool NearAetheryte() =>
         game.Position is { } me
-        && game.TargetableObjects().Any(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && Vector3.Distance(o.Position, me) < 30f);
+        && game.TargetableObjects().Any(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte
+            && Vector3.Distance(o.Position, me) < (mainAetheryte.TryGetValue(game.Territory, out var main) && o.BaseId == main ? 30f : 11f));
 
     /// <summary>
     /// Gets the aethernet shard in the merchant's zone nearest to them, so the run doesn't take the zone's first shard and
@@ -1626,7 +1628,9 @@ internal sealed partial class ShoppingRun
 
         var shardAt = shardsIn.GetValueOrDefault(stop.Vendor.Vendor.Territory)?.FirstOrDefault(a => a.RowId == hop)?.Position;
         var arrived = walkStarted && shardAt is { } p && game.Position is { } me && Vector2.Distance(new Vector2(me.X, me.Z), p) <= 25f;
-        if (arrived || (walkStarted && Elapsed > 20_000))
+        // Lifestream says yes to a hop it then can't make, so once it has sat idle for a few seconds the run walks
+        // (DalamudQA on PR 103 and PR 105: it stood there for 20).
+        if (arrived || (walkStarted && Elapsed > AethernetFailedMs && game.Now - settledFrom > AethernetFailedMs))
         {
             Plugin.Log.Information($"{Tag} aethernet in town: {(arrived ? "arrived" : "no hop, walking")}");
             hoppedInTown = arrived;
