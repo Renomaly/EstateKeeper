@@ -168,18 +168,45 @@ internal sealed unsafe class GameShopping : IShoppingGame, IDisposable
     /// <inheritdoc/>
     public bool Teleport(uint aetheryte) => FFXIVClientStructs.FFXIV.Client.Game.UI.Telepo.Instance()->Teleport(aetheryte, 0);
 
+    // The teleport fees last read, where and when. They depend on where the player stands, so they're read again in
+    // another zone and every few seconds.
+    private readonly Dictionary<uint, uint> teleportFees = [];
+    private uint teleportFeesIn;
+    private long teleportFeesUntil;
+
     /// <inheritdoc/>
     public uint? TeleportCost(uint aetheryte)
     {
-        foreach (var entry in Plugin.AetheryteList)
+        if (Now >= teleportFeesUntil || teleportFeesIn != Territory)
         {
-            if (entry.AetheryteId == aetheryte)
-            {
-                return entry.GilCost;
-            }
+            ReadTeleportFees();
         }
 
-        return null;
+        return teleportFees.TryGetValue(aetheryte, out var fee) ? fee : null;
+    }
+
+    // Reads the game's teleport list once. Dalamud's AetheryteList makes the game work out every fee again twice for
+    // each entry it steps over, and the planner looks up many merchants' fees each time it refreshes: a stutter every
+    // two seconds that grew with the list (DalamudQA on PR 98).
+    private void ReadTeleportFees()
+    {
+        teleportFees.Clear();
+        teleportFeesUntil = 0;
+        var telepo = FFXIVClientStructs.FFXIV.Client.Game.UI.Telepo.Instance();
+        if (telepo == null || Plugin.ObjectTable.LocalPlayer is null)
+        {
+            return;
+        }
+
+        telepo->UpdateAetheryteList();
+        foreach (ref readonly var entry in telepo->TeleportList.AsSpan())
+        {
+            // An aetheryte can be listed more than once (housing); the first entry counts, as before.
+            teleportFees.TryAdd(entry.AetheryteId, entry.GilCost);
+        }
+
+        teleportFeesIn = Territory;
+        teleportFeesUntil = Now + 5_000;
     }
 
     /// <inheritdoc/>
