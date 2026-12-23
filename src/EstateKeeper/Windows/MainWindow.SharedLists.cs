@@ -38,10 +38,12 @@ internal sealed partial class MainWindow
 
         ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
         var enter = ImGui.InputTextWithHint($"{popupId}-name", hint, ref name, 60, ImGuiInputTextFlags.EnterReturnsTrue);
+        TestHook.Text($"{popupId.Trim('#')}.name", ref name, ref enter, 60);
         ImGui.SameLine();
         using (ImRaii.Disabled(name.Trim().Length == 0))
         {
             enter |= Widgets.PrimaryButton("Create");
+            TestHook.Press($"{popupId.Trim('#')}.create", ref enter);
         }
 
         if (!enter || name.Trim().Length == 0)
@@ -280,6 +282,7 @@ internal sealed partial class MainWindow
     {
         var start = ImGui.GetCursorScreenPos();
         var clicked = ImGui.Selectable($"##{key}", false, ImGuiSelectableFlags.None, new Vector2(width, ImGui.GetFrameHeight()));
+        TestHook.Press(key, ref clicked);
         var end = ImGui.GetCursorScreenPos();
         ImGui.SetCursorScreenPos(start);
         DrawItemIcon(icon);

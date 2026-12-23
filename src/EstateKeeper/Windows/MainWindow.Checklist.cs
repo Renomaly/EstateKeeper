@@ -230,6 +230,7 @@ internal sealed partial class MainWindow
 
         var at = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton(id, new Vector2(wide, high));
+        TestHook.Press(id.TrimStart('#'), ref clicked, on);
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
         var tint = colour ?? Theme.Accent;

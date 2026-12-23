@@ -249,7 +249,9 @@ internal sealed partial class MainWindow
 
         ImGuiHelpers.ScaledDummy(4f);
         var half = (ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ItemSpacing.X) / 2;
-        if (Widgets.PrimaryButton("+ New list", new Vector2(half, 0)))
+        var newList = Widgets.PrimaryButton("+ New list", new Vector2(half, 0));
+        TestHook.Press("shopping.new-list", ref newList);
+        if (newList)
         {
             newListName = string.Empty;
             ImGui.OpenPopup("##new-list-popup");
@@ -261,7 +263,9 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine();
-        if (ImGui.Button("Paste a list", new Vector2(half, 0)))
+        var paste = ImGui.Button("Paste a list", new Vector2(half, 0));
+        TestHook.Press("shopping.paste", ref paste);
+        if (paste)
         {
             pastedList = string.Empty;
             ImGui.OpenPopup("##paste-list-popup");
@@ -279,9 +283,13 @@ internal sealed partial class MainWindow
                 }
 
                 ImGui.InputTextMultiline("##paste-list", ref pastedList, 20_000, new Vector2(360, 180) * ImGuiHelpers.GlobalScale);
+                var add = false;
+                TestHook.Text("shopping.paste.text", ref pastedList, ref add, 20_000);
                 using (ImRaii.Disabled(pastedList.Trim().Length == 0))
                 {
-                    if (Widgets.PrimaryButton("Add to list"))
+                    add |= Widgets.PrimaryButton("Add to list");
+                    TestHook.Press("shopping.paste.add", ref add);
+                    if (add)
                     {
                         PasteIntoList(into);
                         ImGui.CloseCurrentPopup();
@@ -343,6 +351,7 @@ internal sealed partial class MainWindow
         if (ticked is not null)
         {
             toggled = ImGui.InvisibleButton($"##shopping-tick-{key}", new Vector2(tickWidth, height));
+            TestHook.Press($"shopping.tick.{name}", ref toggled, ticked.Value);
             tickHovered = ImGui.IsItemHovered();
             if (tickHovered)
             {
@@ -353,6 +362,7 @@ internal sealed partial class MainWindow
         }
 
         var clicked = ImGui.InvisibleButton($"##shopping-{key}", new Vector2(width - tickWidth, height));
+        TestHook.Press($"shopping.open.{name}", ref clicked, selected);
         if (menu is not null)
         {
             ImGui.OpenPopupOnItemClick($"##shopping-context-{key}", ImGuiPopupFlags.MouseButtonRight);
@@ -425,7 +435,9 @@ internal sealed partial class MainWindow
         DrawRenameField(list, "Rename", ref renameListName);
 
         ImGui.Separator();
-        if (ImGui.Selectable("Delete list"))
+        var delete = ImGui.Selectable("Delete list");
+        TestHook.MenuLine("shopping.list-menu.delete", ref delete);
+        if (delete)
         {
             deletePending = list.Id;
         }
@@ -533,7 +545,9 @@ internal sealed partial class MainWindow
         var (buttonsY, rowEnd) = DrawSourceTitle(list.Name, lastRun is { } at ? $"Your list · last run {Ago(DateTimeOffset.UtcNow - at)}" : "Your list", buttons);
 
         ImGui.SetCursorScreenPos(new Vector2(right - menuWidth, buttonsY));
-        if (ImGui.Button("•••##list-menu", new Vector2(menuWidth, 0)))
+        var menu = ImGui.Button("•••##list-menu", new Vector2(menuWidth, 0));
+        TestHook.Press("shopping.list-menu", ref menu);
+        if (menu)
         {
             ImGui.OpenPopup("##list-menu-popup");
         }
@@ -619,7 +633,9 @@ internal sealed partial class MainWindow
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ShopGreen * new Vector4(1.12f, 1.12f, 1.12f, 1f));
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, ShopGreen * new Vector4(0.92f, 0.92f, 0.92f, 1f));
         ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 1f, 1f, 1f));
-        if (ImGui.Button($"{label}##plan-list", new Vector2(width, 0)))
+        var clicked = ImGui.Button($"{label}##plan-list", new Vector2(width, 0));
+        TestHook.Press("shopping.plan", ref clicked);
+        if (clicked)
         {
             plugin.Configuration.ShoppingListView = 1;
             plugin.SaveConfiguration();
@@ -891,6 +907,7 @@ internal sealed partial class MainWindow
         ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - addWidth - ImGui.GetStyle().ItemSpacing.X);
         var enter = ImGui.InputTextWithHint("##list-search", "Add any item from the market board, a merchant or an exchange…", ref shoppingSearch, 80, ImGuiInputTextFlags.EnterReturnsTrue);
         var active = ImGui.IsItemActive();
+        TestHook.Text("shopping.search", ref shoppingSearch, ref enter, 80, ref active);
         var below = new Vector2(ImGui.GetItemRectMin().X, ImGui.GetItemRectMax().Y + (4 * scale));
         var boxWidth = ImGui.GetItemRectSize().X;
         ImGui.SameLine();
@@ -898,6 +915,7 @@ internal sealed partial class MainWindow
         using (ImRaii.Disabled(results.Count == 0))
         {
             enter |= ImGui.Button("Add", new Vector2(addWidth, 0));
+            TestHook.Press("shopping.search.add", ref enter);
         }
 
         if (enter && results.Count > 0)
@@ -1135,7 +1153,9 @@ internal sealed partial class MainWindow
         ImGui.TableSetColumnIndex(0);
         var rowTop = ImGui.GetCursorPosY();
         ImGui.SetCursorPosY(rowTop + (4 * scale));
-        if (ImGui.Selectable($"##list-row-{item.Id}", shoppingOpenRow == item.Id, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowItemOverlap, new Vector2(0, ImGui.GetFrameHeight())))
+        var open = ImGui.Selectable($"##list-row-{item.Id}", shoppingOpenRow == item.Id, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowItemOverlap, new Vector2(0, ImGui.GetFrameHeight()));
+        TestHook.Press($"shopping.row.{item.ItemId}", ref open, shoppingOpenRow == item.Id);
+        if (open)
         {
             shoppingOpenRow = shoppingOpenRow == item.Id ? null : item.Id;
         }
@@ -1341,7 +1361,9 @@ internal sealed partial class MainWindow
         ImGui.TableSetColumnIndex(7);
         ImGui.SetCursorPosY(rowTop + (4 * scale));
         ImGui.PushStyleColor(ImGuiCol.Button, Vector4.Zero);
-        if (ImGui.Button($"•••##row-menu-{item.Id}"))
+        var menu = ImGui.Button($"•••##row-menu-{item.Id}");
+        TestHook.Press($"shopping.row-menu.{item.ItemId}", ref menu);
+        if (menu)
         {
             ImGui.OpenPopup($"##row-menu-popup-{item.Id}");
         }
@@ -1351,13 +1373,17 @@ internal sealed partial class MainWindow
         {
             if (popup)
             {
-                if (ImGui.Selectable("Edit how many"))
+                var edit = ImGui.Selectable("Edit how many");
+                TestHook.MenuLine("shopping.row-menu.edit", ref edit);
+                if (edit)
                 {
                     editRow = item.Id;
                     editQuantity = item.Quantity;
                 }
 
-                if (ImGui.Selectable("Remove"))
+                var remove = ImGui.Selectable("Remove");
+                TestHook.MenuLine("shopping.row-menu.remove", ref remove);
+                if (remove)
                 {
                     removed = item;
                 }
@@ -1532,14 +1558,18 @@ internal sealed partial class MainWindow
         ImGui.SetCursorPos(new Vector2(x0 + (column * 2), top));
         ImGui.BeginGroup();
         Widgets.Eyebrow("Change");
-        if (ImGui.Button($"Edit how many##details-edit-{item.Id}"))
+        var edit = ImGui.Button($"Edit how many##details-edit-{item.Id}");
+        TestHook.Press("shopping.details.edit", ref edit);
+        if (edit)
         {
             editRow = item.Id;
             editQuantity = item.Quantity;
         }
 
         ImGui.SameLine(0, 40 * scale);
-        if (ImGui.Button($"Remove##details-remove-{item.Id}"))
+        var remove = ImGui.Button($"Remove##details-remove-{item.Id}");
+        TestHook.Press("shopping.details.remove", ref remove);
+        if (remove)
         {
             plugin.Store.Data.Wishlist.Remove(item);
             shoppingOpenRow = null;
@@ -1607,9 +1637,11 @@ internal sealed partial class MainWindow
         // No EnterReturnsTrue here: on InputInt it keeps the typed number out of editQuantity until Enter is pressed, so a
         // click on Save saved the old number (DalamudQA finding F9, seen live after the popup was moved inside the window).
         ImGui.InputInt("##edit-quantity-value", ref editQuantity, 0, 0);
+        TestHook.Number("shopping.quantity", ref editQuantity);
         var enter = ImGui.IsItemDeactivated() && (ImGui.IsKeyPressed(ImGuiKey.Enter) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter));
         ImGui.SameLine();
         enter |= Widgets.PrimaryButton("Save");
+        TestHook.Press("shopping.quantity.save", ref enter);
         if (enter)
         {
             var max = plugin.Market.Find(item.ItemId)?.Unique == true ? 1 : ShoppingLists.MaxQuantity;

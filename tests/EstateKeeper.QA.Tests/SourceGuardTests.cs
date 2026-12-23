@@ -132,13 +132,15 @@ public class SourceGuardTests
 
         // The QA build offers only: the answer other EstateKeeper copies read to know it is running, and DalamudQA's
         // test hooks, which exist in no other build: the read-only snapshot and fixture reload (Phase 3b), and loading
-        // a simulated shopping scenario (Phase 3c), which only changes the simulated game.
+        // a simulated shopping scenario (Phase 3c), which only changes the simulated game, and using this build's own
+        // controls without the mouse, which can do nothing a click in this build can't.
         Assert.Equal(new[] { "EntryPoint.cs", "Qa/QaIpc.cs" }, FilesMatching(QaSources(), @"GetIpcProvider"));
         var hooks = StripComments(QaSources()["Qa/QaIpc.cs"]);
-        Assert.Equal(3, Regex.Matches(hooks, @"GetIpcProvider").Count);
+        Assert.Equal(4, Regex.Matches(hooks, @"GetIpcProvider").Count);
         Assert.Contains("pi.InternalName + SnapshotSuffix", hooks, StringComparison.Ordinal);
         Assert.Contains("pi.InternalName + ReloadFixturesSuffix", hooks, StringComparison.Ordinal);
         Assert.Contains("pi.InternalName + SimulateShoppingSuffix", hooks, StringComparison.Ordinal);
+        Assert.Contains("pi.InternalName + CommandSuffix", hooks, StringComparison.Ordinal);
         var lifestream = StripComments(QaSources()["LifestreamTravel.cs"]);
         var abort = lifestream[lifestream.IndexOf("public static void Abort()", StringComparison.Ordinal)..];
         Assert.Matches(@"^\s*\{\s*destination = null;\s*return;", abort[abort.IndexOf('{')..]);
@@ -251,6 +253,38 @@ public class SourceGuardTests
     }
 
     [Fact]
+    public void Control_names_for_tests_are_left_out_of_every_build_but_qa()
+    {
+        // [Conditional("QA_BUILD")] makes the compiler drop the call and its arguments, so every method needs it, and
+        // outside the QA build the bodies must be empty.
+        var hook = File.ReadAllText(Path.Combine(PluginDir, "Windows", "TestHook.cs"));
+        var methods = Regex.Matches(hook, @"public static \w+ \w+\(").Count;
+        Assert.True(methods > 0);
+        Assert.Equal(methods, Regex.Matches(hook, @"\[Conditional\(""QA_BUILD""\)\]\s*public static void ").Count);
+        var production = StripComments(QaPreprocessor.Resolve(hook, qaBuild: false));
+        Assert.Equal(methods, Regex.Matches(production, @"public static void \w+\([^)]*\)\s*\{\s*\}").Count);
+        Assert.DoesNotContain("QaProbe", production, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Test_commands_never_reach_links_or_the_clipboard()
+    {
+        // These act outside the plugin: a browser would open in front of whatever the player is doing, and the
+        // clipboard is theirs. No control named for tests may lead to one.
+        var checkedHooks = 0;
+        foreach (var code in QaSources().Values)
+        {
+            foreach (Match hook in Regex.Matches(StripComments(code), @"TestHook\.(?:Press|MenuLine|Tick)\([^;]*ref (\w+)[^;]*;\s*if \(\1[^)]*\)\s*\{([^}]*)\}"))
+            {
+                Assert.DoesNotMatch(@"OpenLink|SetClipboardText", hook.Groups[2].Value);
+                checkedHooks++;
+            }
+        }
+
+        Assert.True(checkedHooks >= 20, $"only {checkedHooks} named controls were checked");
+    }
+
+    [Fact]
     public void Release_build_contains_no_qa_code()
     {
         var release = Directory.GetFiles(PluginDir, "*.cs", SearchOption.AllDirectories)
@@ -260,7 +294,7 @@ public class SourceGuardTests
             .Select(f => (f, QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false)));
         foreach (var (file, code) in release)
         {
-            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaState|QaTabName|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|SimulateShopping|\bDev\.DevMode|DevDataCopy", StripComments(code));
+            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|SimulateShopping|\bDev\.DevMode|DevDataCopy", StripComments(code));
         }
 
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));

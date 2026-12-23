@@ -159,7 +159,7 @@ public sealed class Plugin : IDisposable
 
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += DrawQaMode;
-        qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping);
+        qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, id => id switch { "main" => mainWindow, "run" => shoppingWindow, _ => null });
 #endif
 #if DEV_BUILD
         PluginInterface.UiBuilder.Draw += DrawDevMode;
@@ -1170,6 +1170,7 @@ public sealed class Plugin : IDisposable
     {
         Qa.QaProbe.BeginFrame();
         Qa.QaMode.MarkWindows(windowSystem);
+        Qa.QaWindows.BeginFrame(windowSystem, Qa.QaProbe.Commands.Background);
         Qa.QaMode.DrawBanner();
     }
 

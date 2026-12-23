@@ -297,15 +297,14 @@ internal static class Widgets
             }
 
             ImGui.SetCursorScreenPos(new Vector2(x, y));
-            if (ImGui.InvisibleButton($"##{id}-tab-{i}", new Vector2(Math.Max(1, width), height)) && selected != i)
+            var clicked = ImGui.InvisibleButton($"##{id}-tab-{i}", new Vector2(Math.Max(1, width), height));
+            TestHook.Press($"{id}.{label}", ref clicked, i == selected);
+            if (clicked && selected != i)
             {
                 selected = i;
                 changed = true;
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"{id}.{label}", i == selected ? "selected" : null);
-#endif
             var hovered = ImGui.IsItemHovered();
             if (hovered)
             {

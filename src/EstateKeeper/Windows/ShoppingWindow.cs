@@ -158,7 +158,9 @@ internal sealed class ShoppingWindow : Window
             ImGui.SetCursorScreenPos(new Vector2(headAt.X + headWidth - width, headAt.Y));
             using (ImRaii.Disabled(run.PausePending || inDoubt))
             {
-                if (run.Paused && !inDoubt ? Widgets.PrimaryButton(pauseLabel) : ImGui.Button(pauseLabel))
+                var pause = run.Paused && !inDoubt ? Widgets.PrimaryButton(pauseLabel) : ImGui.Button(pauseLabel);
+                TestHook.Press("run.pause", ref pause);
+                if (pause)
                 {
                     if (run.Paused)
                     {
@@ -179,7 +181,9 @@ internal sealed class ShoppingWindow : Window
             ImGui.SameLine();
             using (ImRaii.PushColor(ImGuiCol.Text, Theme.Danger))
             {
-                if (ImGui.Button("Stop"))
+                var stop = ImGui.Button("Stop");
+                TestHook.Press("run.stop", ref stop);
+                if (stop)
                 {
                     run.Stop();
                 }
@@ -594,7 +598,9 @@ internal sealed class ShoppingWindow : Window
 
         if (canContinue)
         {
-            if (Widgets.PrimaryButton("Continue run"))
+            var carryOn = Widgets.PrimaryButton("Continue run");
+            TestHook.Press("run.continue", ref carryOn);
+            if (carryOn)
             {
                 var open = plugin.ReopenRun(record);
                 plugin.Planner.Continue(record, open?.ProjectId);
@@ -605,7 +611,9 @@ internal sealed class ShoppingWindow : Window
             ImGui.SameLine();
         }
 
-        if (ImGui.Button("Back to planner"))
+        var back = ImGui.Button("Back to planner");
+        TestHook.Press("run.back", ref back);
+        if (back)
         {
             IsOpen = false;
             Viewing = null;
@@ -896,7 +904,9 @@ internal sealed class ShoppingWindow : Window
             {
                 using (ImRaii.Disabled(!canRetry))
                 {
-                    if (Widgets.PrimaryButton("Retry remaining"))
+                    var retry = Widgets.PrimaryButton("Retry remaining");
+                    TestHook.Press("run.retry", ref retry);
+                    if (retry)
                     {
                         var open = plugin.ReopenRun(record);
                         plugin.Planner.Retry(open?.ProjectId, missing.Select(m => m.ItemId));
@@ -1150,7 +1160,9 @@ internal sealed class ShoppingWindow : Window
             draw.AddText(new Vector2(text.X + (0.7f * scale), y), ImGui.GetColorU32(Theme.Text), name);
             draw.AddText(new Vector2(text.X, y + line + (2 * scale)), ImGui.GetColorU32(Theme.Muted), $"{entry.Where} · {entry.Price:N0} gil · you had {entry.CountBefore} before");
             ImGui.SetCursorScreenPos(new Vector2(at.X + wide - pad - buttons, y + ((rowHigh - ImGui.GetFrameHeight()) / 2)));
-            if (Widgets.PrimaryButton($"Bought##{entry.Id}"))
+            var bought = Widgets.PrimaryButton($"Bought##{entry.Id}");
+            TestHook.Press("run.bought", ref bought);
+            if (bought)
             {
                 run.Resolve(entry, true);
             }
@@ -1161,7 +1173,9 @@ internal sealed class ShoppingWindow : Window
             }
 
             ImGui.SameLine();
-            if (ImGui.Button($"Not bought##{entry.Id}"))
+            var notBought = ImGui.Button($"Not bought##{entry.Id}");
+            TestHook.Press("run.not-bought", ref notBought);
+            if (notBought)
             {
                 run.Resolve(entry, false);
             }
@@ -1252,10 +1266,13 @@ internal sealed class ShoppingWindow : Window
         var room = ImGui.GetContentRegionAvail().X - ImGui.GetFrameHeight() - ImGui.GetStyle().ItemInnerSpacing.X;
         if (ImGui.CalcTextSize(label).X <= room)
         {
-            return ImGui.Checkbox($"{label}##{id}", ref value);
+            var ticked = ImGui.Checkbox($"{label}##{id}", ref value);
+            TestHook.Tick($"run.{id}", ref value, ref ticked);
+            return ticked;
         }
 
         var changed = ImGui.Checkbox($"##{id}", ref value);
+        TestHook.Tick($"run.{id}", ref value, ref changed);
         ImGui.SameLine(0, ImGui.GetStyle().ItemInnerSpacing.X);
         ImGui.AlignTextToFramePadding();
         ImGui.TextWrapped(label);
@@ -1573,7 +1590,9 @@ internal sealed class ShoppingWindow : Window
             Widgets.SameLineRight(startWidth);
         }
 
-        if (ImGui.Button("Back to planner"))
+        var back = ImGui.Button("Back to planner");
+        TestHook.Press("run.back", ref back);
+        if (back)
         {
             // Back to the plan this review is for, in the Shopping tab, whichever tab was open (restructure phase 5).
             IsOpen = false;
@@ -1590,7 +1609,9 @@ internal sealed class ShoppingWindow : Window
 
         using (ImRaii.Disabled(!Features.AutomaticShopping || gil is null || !confirmed || !preview.CanStart || refused is not null || auth.CarriedTooLittle || nothingLeft))
         {
-            if (Widgets.PrimaryButton("Start shopping run"))
+            var start = Widgets.PrimaryButton("Start shopping run");
+            TestHook.Press("run.start", ref start);
+            if (start)
             {
                 confirmedStamp = string.Empty;
                 keepPlanChangedLine = false;

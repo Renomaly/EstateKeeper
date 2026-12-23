@@ -33,7 +33,9 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(new Vector2(right - width, y));
         if (run.Running)
         {
-            if (ImGui.Button($"{label}##header-stop", new Vector2(width, 0)))
+            var stop = ImGui.Button($"{label}##header-stop", new Vector2(width, 0));
+            TestHook.Press("planner.stop", ref stop);
+            if (stop)
             {
                 run.Stop();
             }
@@ -47,7 +49,9 @@ internal sealed partial class MainWindow
         var automatic = Features.AutomaticShopping;
         using (ImRaii.Disabled(!buys || view.Planning))
         {
-            if (Widgets.PrimaryButton($"{label}##header-review", new Vector2(width, 0)))
+            var review = Widgets.PrimaryButton($"{label}##header-review", new Vector2(width, 0));
+            TestHook.Press("planner.review", ref review);
+            if (review)
             {
                 // The review stays on this selection while it's open, whatever list is opened next.
                 plugin.Planner.Pin(view.ProjectId);
