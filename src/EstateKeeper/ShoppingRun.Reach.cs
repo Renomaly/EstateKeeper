@@ -222,7 +222,7 @@ internal sealed partial class ShoppingRun
         {
             wardTripTried = true;
             var world = game.CurrentWorld;
-            if (world.Length > 0 && game.GoToWard(world, district, 1))
+            if (world.Length > 0 && StartWardTrip(world, district, vendor.Territory))
             {
                 Plugin.Log.Information($"{Tag} no way out on foot: Lifestream to {district} ward 1, {world}");
                 Status = $"Going to {vendor.Place}";

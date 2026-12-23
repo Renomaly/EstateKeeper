@@ -230,7 +230,7 @@ internal sealed partial class MainWindow
 
         var at = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton(id, new Vector2(wide, high));
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press(id.TrimStart('#'), ref clicked, on);
 #endif
         var hovered = ImGui.IsItemHovered();

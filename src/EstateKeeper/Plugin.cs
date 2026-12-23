@@ -26,6 +26,12 @@ public sealed class Plugin : IDisposable
 #if QA_BUILD
     private readonly Qa.QaIpc? qaIpc;
 #endif
+#if DEV_BUILD
+    private readonly Dev.DevIpc? devIpc;
+    private readonly Dev.RealRunLimit realRunLimit = new(() => PlayerState.IsLoaded
+        ? new Dev.RealRunLimit.Character(PlayerState.CharacterName, PlayerState.HomeWorld.ValueNullable?.Name.ToString() ?? string.Empty)
+        : null);
+#endif
     private readonly ConfigWindow configWindow;
     private readonly WhatsNewWindow whatsNew;
     private readonly ShoppingWindow shoppingWindow;
@@ -163,6 +169,7 @@ public sealed class Plugin : IDisposable
 #endif
 #if DEV_BUILD
         PluginInterface.UiBuilder.Draw += DrawDevMode;
+        devIpc = new Dev.DevIpc(PluginInterface, realRunLimit, DevState, id => id switch { "main" => mainWindow, "run" => shoppingWindow, _ => null }, () => shopping?.Running == true, why => shopping?.Stop(why));
 #endif
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
@@ -568,6 +575,9 @@ public sealed class Plugin : IDisposable
 #else
         var run = new ShoppingRun(this, new Shopping.GameShopping(), new Shopping.PluginShoppingHost(this), Features.Shopping);
 #endif
+#if DEV_BUILD
+        run.TestLimit = realRunLimit;
+#endif
         run.Started += () =>
         {
             shoppingWindow.ShowPlan = false;
@@ -616,6 +626,7 @@ public sealed class Plugin : IDisposable
 #endif
 #if DEV_BUILD
             PluginInterface.UiBuilder.Draw -= DrawDevMode;
+            devIpc?.Dispose();
 #endif
             PluginInterface.UiBuilder.Draw -= windowSystem.Draw;
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
@@ -1103,7 +1114,45 @@ public sealed class Plugin : IDisposable
     }
 
 #if DEV_BUILD
-    private void DrawDevMode() => Dev.DevMode.MarkWindows(windowSystem);
+    private void DrawDevMode()
+    {
+        Qa.QaProbe.BeginFrame();
+        Dev.DevMode.MarkWindows(windowSystem);
+        Qa.QaWindows.BeginFrame(windowSystem, Qa.QaProbe.Commands.Background);
+    }
+
+    /// <summary>What DalamudQA's real shopping runs check. Values only, and only the lists such a run makes itself.</summary>
+    private object DevState()
+    {
+        var run = shopping;
+        return new
+        {
+            plugin = PluginInterface.InternalName,
+            build = "Dev",
+            automaticShopping = Features.AutomaticShopping,
+            shopping = new
+            {
+                commands = realRunLimit.On,
+                limit = realRunLimit.Limit,
+                counted = realRunLimit.Counted,
+                gil = PlayerState.IsLoaded ? Shopping.TestGil : (uint?)null,
+                running = run?.Running ?? false,
+                paused = run?.Paused ?? false,
+                status = run?.Status,
+                report = run?.Report?.Select(r => new { item = r.Name, wanted = r.Wanted, bought = r.Bought, spent = r.Spent, where = r.Where, problem = r.Problem }),
+                unresolved = run?.Unresolved.Count ?? 0,
+                lists = Store.Data.DecorProjects
+                    .Where(p => p.IsShoppingList && p.Name.StartsWith("QA real run", StringComparison.Ordinal))
+                    .Select(p => new
+                    {
+                        name = p.Name,
+                        items = Store.Data.Wishlist.Where(i => i.ProjectId == p.Id).Select(i => new { itemId = i.ItemId, wanted = i.Quantity, missing = Plans.Left(i) }),
+                    }),
+            },
+            mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName },
+            windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
+        };
+    }
 
 #endif
 #if QA_BUILD

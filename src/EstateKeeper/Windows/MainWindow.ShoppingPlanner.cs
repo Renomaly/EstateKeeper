@@ -97,7 +97,7 @@ internal sealed partial class MainWindow
         using (ImRaii.Disabled(prices.IsFetching || view.Region.Length == 0))
         {
             var refresh = ImGui.Button("Refresh prices");
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press("planner.refresh", ref refresh);
 #endif
             if (refresh)
@@ -727,7 +727,7 @@ internal sealed partial class MainWindow
             var min = ImGui.GetCursorScreenPos();
             var max = min + new Vector2(width, height);
             var pick = ImGui.InvisibleButton($"##strategy-{i}", new Vector2(width, height));
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press($"planner.strategy.{strategy}", ref pick, chosen);
 #endif
             if (pick && !chosen)

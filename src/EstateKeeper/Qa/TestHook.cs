@@ -2,8 +2,8 @@ namespace EstateKeeper.Qa;
 
 /// <summary>
 /// Names a control for DalamudQA's tests, right after it is drawn, so a test can find it and use it without the mouse.
-/// Every call sits in <c>#if QA_BUILD</c> and this folder is compiled only into the QA build, which is never published,
-/// so no other build holds the calls or the names.
+/// Every call sits in <c>#if TEST_COMMANDS</c>, which only the QA and Dev builds define. Neither is ever published, so no
+/// published build holds the calls or the names.
 /// </summary>
 internal static class TestHook
 {

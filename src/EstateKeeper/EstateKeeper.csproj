@@ -26,7 +26,7 @@
     Configuration=Release and checks the release DLL for QA code.
   -->
   <PropertyGroup Condition="'$(Configuration)' == 'QA'">
-    <DefineConstants>$(DefineConstants);QA_BUILD</DefineConstants>
+    <DefineConstants>$(DefineConstants);QA_BUILD;TEST_COMMANDS</DefineConstants>
     <Optimize>true</Optimize>
     <AssemblyName>EstateKeeperQA</AssemblyName>
     <RootNamespace>EstateKeeper</RootNamespace>
@@ -46,6 +46,14 @@
   </ItemGroup>
 
   <!--
+    The Dev build also takes DalamudQA's commands, for small real shopping runs on the test character (Renomaly,
+    2026-12-23). It gets only the command code, nothing simulated. Dev/RealRunLimit.cs holds the limits.
+  -->
+  <ItemGroup Condition="'$(Configuration)' == 'Dev'">
+    <Compile Include="Qa\QaCommands.cs;Qa\QaCommandDesk.cs;Qa\QaProbe.cs;Qa\QaWindows.cs;Qa\TestHook.cs" />
+  </ItemGroup>
+
+  <!--
     The QA build never has the code that acts in the game for the shopping run: its run gets SimulatedShopping
     (Qa/), and GameShopping isn't compiled in at all (DalamudQA Phase 3c).
   -->
@@ -60,7 +68,7 @@
     only packages Configuration=Release and refuses any package that isn't the production EstateKeeper.
   -->
   <PropertyGroup Condition="'$(Configuration)' == 'Dev'">
-    <DefineConstants>$(DefineConstants);DEV_BUILD;TESTING_FEATURES</DefineConstants>
+    <DefineConstants>$(DefineConstants);DEV_BUILD;TESTING_FEATURES;TEST_COMMANDS</DefineConstants>
     <Optimize>true</Optimize>
     <AssemblyName>EstateKeeperDev</AssemblyName>
     <RootNamespace>EstateKeeper</RootNamespace>

@@ -26,7 +26,7 @@ internal sealed partial class MainWindow : Window
     private readonly Plugin plugin;
     private IDisposable? style;
     private int tab;
-#if QA_BUILD
+#if TEST_COMMANDS
 
     /// <summary>Gets the open tab's name, for DalamudQA's state snapshot.</summary>
     internal string QaTabName => ((MainTab)tab).ToString();

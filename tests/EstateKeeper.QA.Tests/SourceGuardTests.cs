@@ -131,16 +131,16 @@ public class SourceGuardTests
         Assert.Equal(allowed, FilesMatching(QaSources(), @"GetIpcSubscriber"));
 
         // The QA build offers only: the answer other EstateKeeper copies read to know it is running, and DalamudQA's
-        // test hooks, which exist in no other build: the read-only snapshot and fixture reload (Phase 3b), and loading
+        // test hooks, which no published build has: the read-only snapshot and fixture reload (Phase 3b), and loading
         // a simulated shopping scenario (Phase 3c), which only changes the simulated game, and using this build's own
         // controls without the mouse, which can do nothing a click in this build can't.
         Assert.Equal(new[] { "EntryPoint.cs", "Qa/QaIpc.cs" }, FilesMatching(QaSources(), @"GetIpcProvider"));
         var hooks = StripComments(QaSources()["Qa/QaIpc.cs"]);
         Assert.Equal(4, Regex.Matches(hooks, @"GetIpcProvider").Count);
-        Assert.Contains("pi.InternalName + SnapshotSuffix", hooks, StringComparison.Ordinal);
+        Assert.Contains("pi.InternalName + QaCommandDesk.SnapshotSuffix", hooks, StringComparison.Ordinal);
         Assert.Contains("pi.InternalName + ReloadFixturesSuffix", hooks, StringComparison.Ordinal);
         Assert.Contains("pi.InternalName + SimulateShoppingSuffix", hooks, StringComparison.Ordinal);
-        Assert.Contains("pi.InternalName + CommandSuffix", hooks, StringComparison.Ordinal);
+        Assert.Contains("pi.InternalName + QaCommandDesk.CommandSuffix", hooks, StringComparison.Ordinal);
         var lifestream = StripComments(QaSources()["LifestreamTravel.cs"]);
         var abort = lifestream[lifestream.IndexOf("public static void Abort()", StringComparison.Ordinal)..];
         Assert.Matches(@"^\s*\{\s*destination = null;\s*return;", abort[abort.IndexOf('{')..]);
@@ -253,9 +253,9 @@ public class SourceGuardTests
     }
 
     [Fact]
-    public void Control_names_for_tests_are_left_out_of_every_build_but_qa()
+    public void Control_names_for_tests_are_left_out_of_published_builds()
     {
-        // The calls sit in #if QA_BUILD and TestHook.cs is in the Qa folder. A [Conditional] attribute isn't enough: it
+        // The calls sit in #if TEST_COMMANDS and TestHook.cs is in the Qa folder. A [Conditional] attribute isn't enough: it
         // leaves an empty class and the text "QA_BUILD" in the published DLL.
         Assert.True(File.Exists(Path.Combine(PluginDir, "Qa", "TestHook.cs")));
         Assert.NotEmpty(FilesMatching(QaSources(), @"TestHook\.\w+\("));
@@ -299,12 +299,49 @@ public class SourceGuardTests
             .Select(f => (f, QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false)));
         foreach (var (file, code) in release)
         {
-            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|SimulateShopping|\bDev\.DevMode|DevDataCopy", StripComments(code));
+            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|SimulateShopping|\bDev\.|DevDataCopy|DevIpc|DevState|RealRunLimit|TestLimit|TestGil|TEST_COMMANDS", StripComments(code));
         }
 
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));
         Assert.Contains("<ItemGroup Condition=\"'$(Configuration)' == 'QA'\">", project, StringComparison.Ordinal);
         Assert.Contains("<Compile Remove=\"Qa\\**\" />", project, StringComparison.Ordinal);
+
+        // Only the QA and Dev groups switch the test commands on, and only Dev takes command files back in.
+        var groups = Regex.Matches(project, @"<(PropertyGroup|ItemGroup)( Condition=""([^""]*)"")?>.*?</\1>", RegexOptions.Singleline);
+        Assert.Equal(
+            ["'$(Configuration)' == 'QA'", "'$(Configuration)' == 'Dev'"],
+            groups.Where(g => g.Value.Contains("TEST_COMMANDS", StringComparison.Ordinal)).Select(g => g.Groups[3].Value));
+        Assert.Equal("'$(Configuration)' == 'Dev'", Assert.Single(groups, g => g.Value.Contains("Include=\"Qa\\", StringComparison.Ordinal)).Groups[3].Value);
+    }
+
+    [Fact]
+    public void Dev_build_takes_only_the_command_code_from_the_qa_folder()
+    {
+        var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));
+        var taken = Regex.Match(project, @"<Compile Include=""(Qa\\[^""]*)"" />").Groups[1].Value.Split(';');
+        Assert.Equal(["Qa\\QaCommands.cs", "Qa\\QaCommandDesk.cs", "Qa\\QaProbe.cs", "Qa\\QaWindows.cs", "Qa\\TestHook.cs"], taken);
+        foreach (var file in taken)
+        {
+            Assert.DoesNotMatch(@"Simulat|QaMode\b|HttpClient", StripComments(File.ReadAllText(Path.Combine(PluginDir, file.Replace('\\', '/')))));
+        }
+    }
+
+    [Fact]
+    public void Everything_a_run_pays_for_passes_the_dev_builds_test_limit()
+    {
+        // The Dev build really buys. A trip or purchase added somewhere else would spend outside the 3,000 gil limit.
+        var files = Directory.GetFiles(PluginDir, "ShoppingRun*.cs").ToDictionary(f => Path.GetFileName(f)!, f => StripComments(QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false, devBuild: true)));
+        Assert.Equal(["ShoppingRun.Trips.cs"], files.Where(f => Regex.IsMatch(f.Value, @"game\.(Teleport|GoToWard|ChangeWorldViaLimsa)\(")).Select(f => f.Key));
+        Assert.Equal(3, Regex.Matches(files["ShoppingRun.Trips.cs"], @"if \(TripRefused\([^\n]*\n\s*\{\s*return false;\s*\}\s*return game\.(Teleport|GoToWard|ChangeWorldViaLimsa)\(").Count);
+        foreach (var (name, code) in files)
+        {
+            foreach (Match buy in Regex.Matches(code, @"game\.(BuyListing|BuyFromShop|BuyFromExchange)\("))
+            {
+                Assert.True(code[Math.Max(0, buy.Index - 900)..buy.Index].Contains("if (Authorise(", StringComparison.Ordinal), $"{name}: {buy.Value} without Authorise");
+            }
+        }
+
+        Assert.Matches(@"TestLimit\?\.Buy\(price, currency, game\.Gil\)[\s\S]*ledger\.Send\(", files["ShoppingRun.Ledger.cs"]);
     }
 
     [Fact]
@@ -322,6 +359,10 @@ public class SourceGuardTests
         Assert.Equal("qa\n", QaPreprocessor.Resolve(code, qaBuild: true));
         Assert.Equal("dev\nnotqa\n", QaPreprocessor.Resolve(code, qaBuild: false, devBuild: true));
         Assert.Equal("prod\nnotqa\n", QaPreprocessor.Resolve(code, qaBuild: false));
+        const string shared = "#if TEST_COMMANDS\ntest\n#endif\n";
+        Assert.Equal("test\n", QaPreprocessor.Resolve(shared, qaBuild: true));
+        Assert.Equal("test\n", QaPreprocessor.Resolve(shared, qaBuild: false, devBuild: true));
+        Assert.Empty(QaPreprocessor.Resolve(shared, qaBuild: false).Trim());
     }
 
     [Fact]
@@ -332,13 +373,13 @@ public class SourceGuardTests
         Assert.Contains("<Compile Remove=\"Dev\\**\" />", project, StringComparison.Ordinal);
         foreach (var (file, code) in QaSources())
         {
-            Assert.DoesNotMatch(@"\bDev\.DevMode|DevDataCopy|DEV_BUILD", StripComments(code));
+            Assert.DoesNotMatch(@"\bDev\.|DevDataCopy|DevIpc|RealRunLimit|TestLimit|DEV_BUILD", StripComments(code));
         }
     }
 }
 
 /// <summary>
-/// Resolves #if / #elif / #else / #endif for QA_BUILD and DEV_BUILD (each optionally negated). Any other condition keeps
+/// Resolves #if / #elif / #else / #endif for QA_BUILD, DEV_BUILD and TEST_COMMANDS, which both define (each optionally negated). Any other condition keeps
 /// its code (the conservative choice).
 /// </summary>
 internal static class QaPreprocessor
@@ -349,7 +390,7 @@ internal static class QaPreprocessor
         {
             var negate = cond.StartsWith('!');
             var symbol = cond.TrimStart('!').Trim();
-            bool? value = symbol switch { "QA_BUILD" => qaBuild, "DEV_BUILD" => devBuild, _ => null };
+            bool? value = symbol switch { "QA_BUILD" => qaBuild, "DEV_BUILD" => devBuild, "TEST_COMMANDS" => qaBuild || devBuild, _ => null };
             return value is null ? null : value.Value != negate;
         }
 

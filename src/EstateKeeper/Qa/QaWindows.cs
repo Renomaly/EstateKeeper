@@ -1,5 +1,5 @@
-// Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
-#if QA_BUILD
+// Compiled only into QA and Dev builds, which are never published. See EstateKeeper.csproj.
+#if TEST_COMMANDS
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;

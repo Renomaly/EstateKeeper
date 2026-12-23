@@ -36,7 +36,7 @@ $allowed = @(
 $markers = @(
     'EstateKeeper.QA', 'EstateKeeperQA', 'QaMode', 'QaIdentity', 'QaShared', 'QA MODE', 'QA_BUILD',
     'SimulatedHttpHandler', 'SimulatedNetwork', 'IsolationGuard', 'ActionGate', 'X-EstateKeeper-QA', 'QaProbe', 'QaIpc', 'QaCommand', 'QaWindows', 'TestHook', '.Qa.Command', '.Qa.Snapshot', '.Qa.ReloadFixtures',
-    'EstateKeeperDev', 'DevMode', 'DevDataCopy', 'DEV_BUILD',
+    'EstateKeeperDev', 'DevMode', 'DevDataCopy', 'DevIpc', 'RealRunLimit', 'real-runs.json', 'TEST_COMMANDS', 'DEV_BUILD',
     'DalamudQA', 'xunit', 'Microsoft.NET.Test.Sdk', 'Microsoft.TestPlatform', 'coverlet', 'NSubstitute'
 )
 

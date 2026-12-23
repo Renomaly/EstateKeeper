@@ -125,7 +125,10 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool Teleport(uint aetheryte) => Act($"teleport {aetheryte}") == 0;
 
-    public uint? TeleportCost(uint aetheryte) => null;
+    /// <summary>Gets the teleport fees; an aetheryte that isn't here has no known fee.</summary>
+    public Dictionary<uint, uint> Fees { get; } = [];
+
+    public uint? TeleportCost(uint aetheryte) => Fees.TryGetValue(aetheryte, out var fee) ? fee : null;
 
     public bool WalkTo(Vector3 target, float range) => Act("walk") == 0;
 

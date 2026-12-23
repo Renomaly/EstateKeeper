@@ -34,7 +34,7 @@ internal sealed partial class MainWindow
         if (run.Running)
         {
             var stop = ImGui.Button($"{label}##header-stop", new Vector2(width, 0));
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press("planner.stop", ref stop);
 #endif
             if (stop)
@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
         using (ImRaii.Disabled(!buys || view.Planning))
         {
             var review = Widgets.PrimaryButton($"{label}##header-review", new Vector2(width, 0));
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press("planner.review", ref review);
 #endif
             if (review)
