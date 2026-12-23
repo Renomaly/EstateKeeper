@@ -1,3 +1,6 @@
+using System.Numerics;
+using EstateKeeper.Core.Decorating;
+
 namespace EstateKeeper.Core.Housing;
 
 /// <summary>
@@ -15,6 +18,15 @@ public static class WardFerry
     public const float MaxWalkToShard = 80f;
 
     /// <summary>
+    /// The longest walk to another shard when there's no way to the nearest. It still beats a teleport, which costs gil and
+    /// loads twice.
+    /// </summary>
+    public const float MaxWayToShard = 160f;
+
+    /// <summary>How near a shard a walk has to begin to tell whether there's a way from it.</summary>
+    public const float BesideShard = 25f;
+
+    /// <summary>
     /// The farthest walk to a plot when its shard can't be used. The subdivision is a separate part of the map, about
     /// 1,000 yalms away, so a plot there is never walked to (PR 72 recheck).
     /// </summary>
@@ -22,6 +34,47 @@ public static class WardFerry
 
     /// <summary>Walks longer than this call a mount first (Renomaly, 2026-12-21: mount up when a shard is some way off).</summary>
     public const float MountFrom = 35f;
+
+    /// <summary>
+    /// How far short of where a walk goes, and how far above or below it, vnavmesh's path may stop and still be worth
+    /// walking: the character goes the last few yalms straight at it.
+    /// </summary>
+    public const float MaxShort = 10f;
+
+    /// <summary>The height that goes with <see cref="MaxShort"/>.</summary>
+    public const float MaxShortHeight = 6f;
+
+    /// <summary>
+    /// Gets whether vnavmesh's path leads to where a walk goes. Its mesh has gaps: from the Lavender Southeast shard it
+    /// knows no way to plot 14, so it walked the character to the nearest place it could reach, below a bank and 53 yalms
+    /// short (DalamudQA, 2026-12-23).
+    /// </summary>
+    /// <param name="path">The path, with the goal itself as its last point.</param>
+    /// <param name="goal">Where the walk goes.</param>
+    public static bool LeadsTo(IReadOnlyList<Vector3> path, Vector3 goal) =>
+        MerchantApproach.End(path, goal) is { } end
+        && Vector2.Distance(new Vector2(end.X, end.Z), new Vector2(goal.X, goal.Z)) <= MaxShort
+        && MathF.Abs(end.Y - goal.Y) <= MaxShortHeight;
+
+    /// <summary>Picks the shortest walk between shards and where a trip goes or starts, among those that get there.</summary>
+    /// <param name="ways">The walks vnavmesh was asked for.</param>
+    /// <param name="longest">The longest walk worth taking.</param>
+    /// <returns>The walk and its length, or null when none gets there.</returns>
+    public static (ShardWay Way, float Length)? ShortestWay(IEnumerable<ShardWay> ways, float longest = float.MaxValue)
+    {
+        var lead = ways.Where(w => LeadsTo(w.Path, w.To)).Select(w => (Way: w, Length: MerchantApproach.Length(w.Path))).Where(w => w.Length <= longest).ToList();
+        return lead.Count == 0 ? null : lead.MinBy(w => w.Length);
+    }
+
+    /// <summary>
+    /// Picks the shard to walk to a plot from: the one nearest its entrance, in the plot's own part of the ward.
+    /// </summary>
+    /// <param name="entrance">The plot's entrance.</param>
+    /// <param name="shards">The district's shards.</param>
+    /// <param name="deadEnds">Rows of the shards that turned out to have no way there.</param>
+    /// <returns>The shard, or null when none is left.</returns>
+    public static HousingShardSpot? ShardFor(Vector3 entrance, IEnumerable<HousingShardSpot> shards, IReadOnlySet<uint> deadEnds) =>
+        MerchantApproach.Best(shards, [entrance], deadEnds) is { } best && best.Distance <= MaxWalkToPlot ? best.Shard : null;
 
     /// <summary>Gets whether to call a mount before walking this far: once per walk, and not when already riding.</summary>
     public static bool ShouldMount(float distance, bool mounted, bool alreadyTried) =>
@@ -89,6 +142,12 @@ public static class WardFerry
     public static bool HopToPlotShard(float toPlot, float shardToPlot, bool atThatShard) =>
         !atThatShard && toPlot > shardToPlot + ShardHopWorth;
 }
+
+/// <summary>A walk from a shard to a plot, or from the character to a shard.</summary>
+/// <param name="Shard">The shard.</param>
+/// <param name="To">Where the walk should end.</param>
+/// <param name="Path">vnavmesh's path.</param>
+public readonly record struct ShardWay(HousingShardSpot Shard, Vector3 To, IReadOnlyList<Vector3> Path);
 
 /// <summary>How a plot trip starts.</summary>
 public enum FerryRoute
