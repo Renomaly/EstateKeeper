@@ -4,12 +4,24 @@ namespace EstateKeeper.Core.Updates;
 /// <param name="Release">Increases by one with every stable update; what the "what's new" window compares.</param>
 /// <param name="Date">When it was published.</param>
 /// <param name="Title">A short name for the update.</param>
-/// <param name="Changes">What changed, in plain words for players.</param>
-public sealed record ChangelogEntry(int Release, DateOnly Date, string Title, IReadOnlyList<string> Changes);
+/// <param name="Features">New features and improvements, in plain words for players. Shown with a New label.</param>
+/// <param name="Fixes">Bug fixes, one per line and without a "Fixes:" prefix. Shown with a Fixed label.</param>
+public sealed record ChangelogEntry(int Release, DateOnly Date, string Title, IReadOnlyList<string> Features, IReadOnlyList<string> Fixes)
+{
+    public ChangelogEntry(int release, DateOnly date, string title, IReadOnlyList<string> features)
+        : this(release, date, title, features, [])
+    {
+    }
+
+    /// <summary>Gets every change: features first, then fixes.</summary>
+    public IEnumerable<string> Changes => Features.Concat(Fixes);
+}
 
 /// <summary>
 /// The history of stable updates, newest first. Add an entry (with the next <see cref="ChangelogEntry.Release"/>)
 /// whenever a stable update is published, so players see it when they next open EstateKeeper.
+/// The first list is new features and improvements, the optional second list is bug fixes.
+/// docs-src/build.py reads this file as text for the website, so keep every entry in the same shape.
 /// </summary>
 public static class Changelog
 {
@@ -27,8 +39,15 @@ public static class Changelog
             "Plots: This cycle and every count and alert now agree on which plots take entries, plots waiting for confirmation show in This cycle with one clear name, every plot has Details, plots won in an earlier draw stay out, and the preset you picked stays active after a reload.",
             "Lottery entries record the buyer you pick in the deposit prompt, personal or Free Company.",
             "Settings has separate Decorate and Shopping pages.",
+        ],
+        [
             "Smoother: less stutter when opening Plots, Decorate and Shopping for the first time, and no more once-a-second hitch while a shopping plan is open.",
-            "Fixes: Save on the \"Edit how many\" popup, a planner stuck on \"working out the route\", purchases that land after a run ends, gear in the Armoury Chest now counts as owned, placard entry counts show on plots still listed as unavailable, and cut-off text on plot cards.",
+            "The Save button on the \"Edit how many\" popup works.",
+            "The shopping planner no longer gets stuck on \"working out the route\".",
+            "Purchases that land just after a run ends are counted.",
+            "Gear in the Armoury Chest now counts as owned.",
+            "Placard entry counts show on plots still listed as unavailable.",
+            "Text on plot cards is no longer cut off.",
         ]),
         new(14, new DateOnly(2026, 12, 17), "Login summary and a tidier Plots tab",
         [
@@ -37,7 +56,12 @@ public static class Changelog
             "Plot tags (Dream plot, Matches your goal and the rest) are now icons on Browse cards and Watchlist rows, with a short key above that names them, so nothing gets cut off.",
             "Watchlist rows have their own Travel button and a star to stop watching, beside your rating. Visited plots show footprints by the name, and every row is the same height.",
             "Settings opens in front of every other window, and its sidebar icons line up in one column.",
-            "Fixes: the help tooltip beside \"Expected at close\" showed boxes instead of words, the typical competition line was cut off, empty Overview cards cut their text off, and the personal and FC buyer icons sat too close together.",
+        ],
+        [
+            "The help tooltip beside \"Expected at close\" shows its words instead of boxes.",
+            "The typical competition line is no longer cut off.",
+            "Empty Overview cards no longer cut their text off.",
+            "The personal and FC buyer icons no longer sit too close together.",
         ]),
         new(13, new DateOnly(2026, 12, 16), "Decorate and automatic shopping (beta)",
         [
@@ -71,13 +95,17 @@ public static class Changelog
             "Settings > Worlds has region tabs and a card for each data centre, and each world now shows its own data centre.",
             "Notification settings use simple chips: choose when lottery alerts arrive and at 30, 40 or 44 days without a visit.",
             "Remind me on an alert never offers a time after entries close, better-match alerts come once per pair of plots each lottery, and they stop once you've entered.",
-            "Narrow windows: the Browse table and the Watchlist drop less important columns instead of overlapping.",
             "The Settings button brings Settings to the front, and closes it if it's already there.",
+        ],
+        [
+            "Narrow windows: the Browse table and the Watchlist drop less important columns instead of overlapping.",
             "A world whose plot data fails to download is tried again instead of waiting forever.",
         ]),
         new(11, new DateOnly(2026, 12, 12), "Your home world first",
         [
             "A new install starts by showing open plots on your character's home world, instead of always starting on Adamantoise.",
+        ],
+        [
             "If you removed Adamantoise from your watched worlds, it no longer comes back after a restart.",
         ]),
         new(10, new DateOnly(2026, 12, 12), "Who can buy, at a glance",
@@ -85,11 +113,15 @@ public static class Changelog
             "Every plot shows who can buy it with small icons after its size and price: one person for personal buyers, two for free companies. Hover them for the words.",
             "Copy a placard's address by clicking its address line. Copy address has left the right-click menus, since clicking a plot's address copies it everywhere.",
             "In the Cards view only the Details button opens a plot's details, and on alert cards only the buttons act, so a stray click does nothing.",
+        ],
+        [
             "Open plot on an alert now opens the plot's card every time.",
         ]),
         new(9, new DateOnly(2026, 12, 12), "Map and Travel within reach",
         [
             "Plot details show Simulate entries, Map, Travel and Record my entry right under the plot's name, so they're there without scrolling. The plot's tag sits beside its address.",
+        ],
+        [
             "Show on map from a right-click menu opens the map again, without also opening the plot card.",
             "Open plot on an alert opens the plot card for plots on your watchlist too.",
         ]),
@@ -212,6 +244,9 @@ public static class Changelog
         ]),
     ];
 
+    /// <summary>The key of Release 15's single "Fixes:" line, before it was split into one line per fix.</summary>
+    private const string Release15FixesKey = "5521BA4113E8";
+
     /// <summary>Gets the newest release number.</summary>
     public static int Latest => Entries.Max(e => e.Release);
 
@@ -239,11 +274,20 @@ public static class Changelog
     {
         var seen = seenRelease ?? 0;
         var keys = seenKeys ?? [];
+        if (keys.Contains(Release15FixesKey))
+        {
+            // They read these fixes as one line, so the split lines aren't new to them.
+            keys = [.. keys, .. Entries.First(e => e.Release == 15).Fixes.Select(Key)];
+        }
+
         return Entries
             .Where(e => e.Release >= seen)
-            .Select(e => e.Release > seen ? e : e with { Changes = e.Release == Latest ? e.Changes.Where(c => !keys.Contains(Key(c))).ToList() : [] })
-            .Where(e => e.Changes.Count > 0)
+            .Select(e => e.Release > seen ? e : e with { Features = Unread(e, e.Features), Fixes = Unread(e, e.Fixes) })
+            .Where(e => e.Changes.Any())
             .OrderByDescending(e => e.Release)
             .ToList();
+
+        List<string> Unread(ChangelogEntry entry, IReadOnlyList<string> lines) =>
+            entry.Release == Latest ? lines.Where(c => !keys.Contains(Key(c))).ToList() : [];
     }
 }
