@@ -3146,6 +3146,22 @@ internal sealed partial class ShoppingRun
             .Select(l => new Core.Money.MarketListing(world, (int)l.Quantity, l.UnitPrice, l.IsHqItem, l.TotalTax, at))]);
     }
 
+    // The board without the listing the run just bought. The last purchase of an item isn't followed by another look at
+    // the board, so its listing stayed in the price book and the next plan counted on it (DalamudQA, 2026-12-23: 3 pieces
+    // to buy at "about 210 gil", the price of the 2 the run before had bought).
+    private void NoteBoardBought(uint itemId)
+    {
+        if (buying is { } sent && sent.ItemId == itemId)
+        {
+            NoteBoard(itemId, sent.World, [.. sent.Listings.Where((_, i) => i != sent.Index)]);
+        }
+
+        buying = null;
+    }
+
+    // The board as it was when the run asked to buy one of its listings.
+    private (uint ItemId, string World, IReadOnlyList<Shopping.MarketListing> Listings, int Index)? buying;
+
     private static readonly InventoryType[] BagTypes = [InventoryType.Inventory1, InventoryType.Inventory2, InventoryType.Inventory3, InventoryType.Inventory4];
 
     private void Search()
@@ -3236,6 +3252,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        buying = (need.ItemId, stop.World, [.. listings], pick);
         Plugin.Log.Information($"{Tag} buy {options[pick].Quantity}x {need.Name} at {options[pick].Unit:N0} each ({price:N0} with tax) on {stop.World}");
         if (!game.BuyListing(pick))
         {
@@ -3270,6 +3287,7 @@ internal sealed partial class ShoppingRun
             boughtOfItem += done.Got;
             NoteBought(need.ItemId, done.Got);
             spentOfItem += done.Paid;
+            NoteBoardBought(need.ItemId);
             Plugin.Log.Information($"{Tag} bought {done.Got}x {need.Name} for {done.Paid:N0}");
             if (boughtOfItem >= need.Quantity)
             {
