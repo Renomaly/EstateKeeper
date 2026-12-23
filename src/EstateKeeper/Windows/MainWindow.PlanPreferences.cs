@@ -88,14 +88,15 @@ internal sealed partial class MainWindow
         }
 
         Next(words.More);
-        if (Widgets.PlainMenu("##plan-more", words.More))
+        var opens = Widgets.PlainMenu("##plan-more", words.More);
+#if QA_BUILD
+        Qa.TestHook.Press("plan.more", ref opens);
+#endif
+        if (opens)
         {
             ImGui.OpenPopup(MorePreferences);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("plan.more");
-#endif
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip("When an extra world is worth it, extra pieces, what counts as owned and worlds to skip, for these trips only.");
@@ -312,14 +313,15 @@ internal sealed partial class MainWindow
     /// <summary>The words that fetch every item's prices again.</summary>
     private void DrawRefreshLink(ShoppingPlanner.View view, string words, string? about = null)
     {
-        if (Widgets.LinkText(words))
+        var refresh = Widgets.LinkText(words);
+#if QA_BUILD
+        Qa.TestHook.Press("plan.refresh", ref refresh);
+#endif
+        if (refresh)
         {
             plugin.Prices.RefreshDataCentre(view.Region);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("plan.refresh");
-#endif
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip($"{(about is null ? string.Empty : $"{about}.\n")}Looks up every item's listings on all {view.Region.Replace('-', ' ')} worlds now.");

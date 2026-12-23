@@ -85,14 +85,15 @@ internal sealed partial class MainWindow
             var result = shown?.Comparison?.Of(way);
             var min = at + new Vector2(i * (wide + gap) * scale, 0);
             ImGui.SetCursorScreenPos(min);
-            if (ImGui.InvisibleButton($"##way-{way}", size) && !chosen)
+            var clicked = ImGui.InvisibleButton($"##way-{way}", size);
+#if QA_BUILD
+            Qa.TestHook.Press($"plan.way.{way}", ref clicked, chosen ? "on" : null);
+#endif
+            if (clicked && !chosen)
             {
                 ChangeRun(project, (o, d) => o.Strategy = way == d.Strategy ? null : way);
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"plan.way.{way}", chosen ? "on" : null);
-#endif
             var hovered = ImGui.IsItemHovered();
             if (hovered)
             {

@@ -416,14 +416,15 @@ internal sealed partial class ShoppingWindow
                 ImGui.PopTextWrapPos();
                 Gap(low ? 7 : 13);
                 using var shape = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, frame.ButtonPad);
-                if (Widgets.PrimaryButton($"Yes, it's in my bags##yes-{entry.Id}", default, FontAwesomeIcon.Check))
+                var bought = Widgets.PrimaryButton($"Yes, it's in my bags##yes-{entry.Id}", default, FontAwesomeIcon.Check);
+#if QA_BUILD
+                Qa.TestHook.Press("shopping-run.yes", ref bought);
+#endif
+                if (bought)
                 {
                     run.Resolve(entry, true);
                 }
 
-#if QA_BUILD
-                Qa.QaProbe.MarkItem("shopping-run.yes");
-#endif
                 if (ImGui.IsItemHovered())
                 {
                     Widgets.Tooltip("Counts the pieces and their price as bought.");
@@ -437,17 +438,20 @@ internal sealed partial class ShoppingWindow
                     Gap(6);
                 }
 
+                bool missing;
                 using (ImRaii.PushColor(ImGuiCol.Button, Theme.Background).Push(ImGuiCol.ButtonHovered, Theme.Surface2).Push(ImGuiCol.ButtonActive, Theme.Surface2))
                 {
-                    if (Widgets.Button($"{no}##no-{entry.Id}"))
-                    {
-                        run.Resolve(entry, false);
-                    }
+                    missing = Widgets.Button($"{no}##no-{entry.Id}");
                 }
 
 #if QA_BUILD
-                Qa.QaProbe.MarkItem("shopping-run.no");
+                Qa.TestHook.Press("shopping-run.no", ref missing);
 #endif
+                if (missing)
+                {
+                    run.Resolve(entry, false);
+                }
+
                 if (ImGui.IsItemHovered())
                 {
                     Widgets.Tooltip(run.Running ? "It isn't in your bags. The run buys it again." : "It isn't in your bags. Nothing was paid for it.");

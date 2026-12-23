@@ -407,7 +407,11 @@ internal sealed partial class MainWindow
             return (open, start, null);
         }
 
-        if (ImGui.InvisibleButton($"##stop-{key}", new Vector2(shape.Width - kept, shape.Height) * scale))
+        var clicked = ImGui.InvisibleButton($"##stop-{key}", new Vector2(shape.Width - kept, shape.Height) * scale);
+#if QA_BUILD
+        Qa.TestHook.Press(mark, ref clicked, open ? "open" : null);
+#endif
+        if (clicked)
         {
             open = !open;
             if (!openStops.Remove(key))
@@ -416,9 +420,6 @@ internal sealed partial class MainWindow
             }
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem(mark, open ? "open" : null);
-#endif
         var draw = ImGui.GetWindowDrawList();
         var reach = new Vector2(8 * scale, 0);
         if (ImGui.IsItemHovered())
@@ -517,7 +518,7 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(pen.At(tick - 6, 0));
         var toggled = ImGui.InvisibleButton($"##piece-tick-{stop.Key}-{piece.Need}", new Vector2(30, row) * scale);
 #if QA_BUILD
-        Qa.QaProbe.MarkItem($"plan.piece.tick.{piece.Name}", leftOut ? null : "ticked");
+        Qa.TestHook.Press($"plan.piece.tick.{piece.Name}", ref toggled, leftOut ? null : "ticked");
 #endif
         var onTick = ImGui.IsItemHovered();
         Widgets.Outline(pen.At(tick, (row - 18) / 2), pen.At(tick + 18, (row + 18) / 2), 5 * scale);
@@ -673,17 +674,20 @@ internal sealed partial class MainWindow
     {
         var run = plugin.Shopping;
         var pieces = view.Collect.Sum(c => c.Quantity);
+        bool collect;
         using (ImRaii.Disabled(!Features.AutomaticShopping || run.Running || pieces == 0 || plugin.ShoppingPreview?.CollectNow is null))
         {
-            if (Widgets.LinkText(words))
-            {
-                plugin.ShoppingPreview?.CollectNow?.Invoke();
-            }
+            collect = Widgets.LinkText(words);
         }
 
 #if QA_BUILD
-        Qa.QaProbe.MarkItem("plan.collect-now");
+        Qa.TestHook.Press("plan.collect-now", ref collect);
 #endif
+        if (collect)
+        {
+            plugin.ShoppingPreview?.CollectNow?.Invoke();
+        }
+
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
             Widgets.Tooltip(!Features.AutomaticShopping ? "Automatic shopping (beta) is off. Turn it on in Settings, Shopping, or take these pieces at a summoning bell."
@@ -791,7 +795,7 @@ internal sealed partial class MainWindow
         }
 
 #if QA_BUILD
-        Qa.QaProbe.MarkItem($"plan.collect.tick.{need.Name}", taken ? "ticked" : null);
+        Qa.TestHook.Press($"plan.collect.tick.{need.Name}", ref toggled, taken ? "ticked" : null);
 #endif
         var onTick = ImGui.IsItemHovered();
         Widgets.Outline(pen.At(tick, (row - 18) / 2), pen.At(tick + 18, (row + 18) / 2), 5 * scale);

@@ -163,7 +163,11 @@ internal sealed partial class MainWindow
     private void DrawDeleteItem(DecorProject list)
     {
         using var red = ImRaii.PushColor(ImGuiCol.Text, Theme.Bad);
-        if (ImGui.Selectable("Delete list"))
+        var delete = ImGui.Selectable("Delete list");
+#if QA_BUILD
+        Qa.TestHook.MenuLine("list-menu.delete", ref delete);
+#endif
+        if (delete)
         {
             deletePending = list.Id;
             sidePicked = true;
@@ -177,25 +181,27 @@ internal sealed partial class MainWindow
     private void DrawListLinks()
     {
         ImGui.BeginGroup();
-        if (Widgets.LinkText("New list"))
+        var add = Widgets.LinkText("New list");
+#if QA_BUILD
+        Qa.TestHook.Press("side-list.new-list", ref add);
+#endif
+        if (add)
         {
             newListName = string.Empty;
             ImGui.OpenPopup("##new-list-popup");
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("side-list.new-list");
-#endif
         ImGui.SameLine(0, 18 * ImGuiHelpers.GlobalScale);
-        if (Widgets.LinkText("Paste a list"))
+        var paste = Widgets.LinkText("Paste a list");
+#if QA_BUILD
+        Qa.TestHook.Press("side-list.paste-list", ref paste);
+#endif
+        if (paste)
         {
             pastedList = string.Empty;
             ImGui.OpenPopup("##paste-list-popup");
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("side-list.paste-list");
-#endif
         ImGui.EndGroup();
 
         // The list itself draws its rows without gaps; these pop-ups keep the usual ones.

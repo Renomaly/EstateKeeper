@@ -45,6 +45,9 @@ internal sealed partial class MainWindow
         using (ImRaii.Disabled(name.Trim().Length == 0))
         {
             enter |= Widgets.PrimaryButton("Create");
+#if QA_BUILD
+            Qa.TestHook.Press($"{popupId.TrimStart('#')}.create", ref enter);
+#endif
         }
 
         if (!enter || name.Trim().Length == 0)

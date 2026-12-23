@@ -186,7 +186,7 @@ internal sealed partial class MainWindow
             ImGui.SetCursorScreenPos(pen.At(tick - 6, 0));
             toggled = ImGui.InvisibleButton($"##rest-tick-{piece.Row.ItemId}", new Vector2(30, row) * scale);
 #if QA_BUILD
-            Qa.QaProbe.MarkItem($"plan.rest.tick.{piece.Row.Name}");
+            Qa.TestHook.Press($"plan.rest.tick.{piece.Row.Name}", ref toggled);
 #endif
             var onTick = ImGui.IsItemHovered();
             Widgets.Outline(pen.At(tick, (row - 18) / 2), pen.At(tick + 18, (row + 18) / 2), 5 * scale);

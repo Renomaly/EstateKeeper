@@ -274,14 +274,15 @@ internal static class WindowHeader
             var (id, icon, tip, size, on) = buttons[i];
             var x = start + pad + (i * cell);
             ImGui.SetCursorScreenPos(pen.At(x, top));
-            if (ImGui.InvisibleButton($"##{id}", new Vector2(cell, tall) * scale))
+            var pressed = ImGui.InvisibleButton($"##{id}", new Vector2(cell, tall) * scale);
+#if QA_BUILD
+            Qa.TestHook.Press($"{window}.{id}", ref pressed, on);
+#endif
+            if (pressed)
             {
                 clicked = id;
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"{window}.{id}", on ? "selected" : null);
-#endif
             var hovered = ImGui.IsItemHovered();
             var middle = pen.At(x + (cell / 2), top + (tall / 2));
             if (hovered || on)

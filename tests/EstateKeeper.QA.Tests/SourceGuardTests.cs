@@ -45,6 +45,23 @@ public class SourceGuardTests
     private static IEnumerable<string> FilesMatching(Dictionary<string, string> sources, string pattern) =>
         sources.Where(kv => Regex.IsMatch(StripComments(kv.Value), pattern)).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal);
 
+    // The text from an opening bracket to the one that closes it.
+    private static string Balanced(string code, int start)
+    {
+        var (opens, closes) = code[start] == '{' ? ('{', '}') : ('(', ')');
+        var depth = 0;
+        for (var i = start; i < code.Length; i++)
+        {
+            depth += code[i] == opens ? 1 : code[i] == closes ? -1 : 0;
+            if (depth == 0)
+            {
+                return code[start..(i + 1)];
+            }
+        }
+
+        return code[start..];
+    }
+
     private static string StripComments(string code) =>
         Regex.Replace(code, @"//[^\n]*|/\*.*?\*/", string.Empty, RegexOptions.Singleline);
 
@@ -289,17 +306,38 @@ public class SourceGuardTests
     {
         // These act outside the plugin: a browser would open in front of whatever the player is doing, and the
         // clipboard is theirs. No control named for tests may lead to one.
+        // What a control does is the first "if" after the hook that asks about the hook's own value.
+        const string outside = "OpenLink|SetClipboardText";
         var checkedHooks = 0;
-        foreach (var code in QaSources().Values)
+        var buttons = 0;
+        foreach (var (file, source) in QaSources())
         {
-            foreach (Match hook in Regex.Matches(StripComments(code), @"TestHook\.(?:Press|MenuLine|Tick)\([^;]*ref (\w+)[^;]*;\s*if \(\1[^)]*\)\s*\{([^}]*)\}"))
+            var code = StripComments(source);
+            foreach (Match hook in Regex.Matches(code, @"TestHook\.(?:Press|MenuLine|Tick)\((?:[^;]*,\s*)?ref (\w+)[^;]*;"))
             {
-                Assert.DoesNotMatch(@"OpenLink|SetClipboardText", hook.Groups[2].Value);
-                checkedHooks++;
+                var rest = code[(hook.Index + hook.Length)..];
+                rest = rest[..Math.Max(0, rest.IndexOf("\n    }", StringComparison.Ordinal))];
+                var asks = Regex.Match(rest, $@"\bif \([^\n]*\b{hook.Groups[1].Value}\b[^\n]*\)\s*\{{");
+                if (asks.Success)
+                {
+                    Assert.False(Regex.IsMatch(Balanced(rest, asks.Index + asks.Length - 1), outside), $"{file}: a control named for tests opens a link or uses the clipboard");
+                    checkedHooks++;
+                }
+            }
+
+            // A window's buttons share one hook (WindowFrame.Draw), so what each one does is checked where it is made.
+            foreach (Match button in Regex.Matches(code, @"new WindowFrame\.Button\("))
+            {
+                Assert.False(Regex.IsMatch(Balanced(code, button.Index + button.Length - 1), outside), $"{file}: a window's button opens a link or uses the clipboard");
+                buttons++;
             }
         }
 
         Assert.True(checkedHooks >= 20, $"only {checkedHooks} named controls were checked");
+        Assert.True(buttons >= 15, $"only {buttons} window buttons were checked");
+
+        // The words that do something with an item share one hook place too, and one of them opens Universalis.
+        Assert.DoesNotContain("TestHook", QaSources()["Windows/MainWindow.ListParts.cs"], StringComparison.Ordinal);
     }
 
     [Fact]

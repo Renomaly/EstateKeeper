@@ -24,6 +24,15 @@ internal static class TestHook
         clicked |= QaProbe.Pressed(id, selected ? "selected" : null);
     }
 
+    /// <summary>A control that is clicked, and says more than whether it is chosen, such as "open" or "ticked".</summary>
+    /// <param name="id">Its stable name.</param>
+    /// <param name="clicked">Set to true when a test presses it.</param>
+    /// <param name="value">What it says now, or null.</param>
+    public static void Press(string id, ref bool clicked, string? value)
+    {
+        clicked |= QaProbe.Pressed(id, value);
+    }
+
     /// <summary>A line in a menu, which closes the menu like a click on it does.</summary>
     /// <param name="id">Its stable name.</param>
     /// <param name="clicked">Set to true when a test presses it.</param>
