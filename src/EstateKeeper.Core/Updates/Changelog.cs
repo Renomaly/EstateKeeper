@@ -36,7 +36,7 @@ public static class Changelog
             "Decorate: update a Re:MakePlace project from its file, with a preview of what changes first. Your choices, home and goal are kept.",
             "Decorate: import a layout's interior and exterior together, as two projects, or just one of them, and split an existing project the same way. Exterior fixtures are optional, and room walls, floors and ceiling lights are left out.",
             "Decorate: choose which home a project is for, so pieces already placed there count as owned. A note warns you when a design has more pieces than that home can hold.",
-            "More of what you own is counted: pieces in your yard, apartment or private chambers, walls on partitions, and pieces already dyed the right colour, which no longer ask for dye. An exterior installed on your house should count too, but that hasn't been checked in game yet.",
+            "More of what you own is counted: pieces in your yard, apartment or private chambers, walls on partitions, and pieces already dyed the right colour, which no longer ask for dye. An exterior installed on your house counts too.",
             "Items that nothing in the game sells now say \"Not sold\", and Grand Company seal and company credit shops show their cost.",
             "Shopping Planner: Balanced and Fastest weigh merchants against travel, so they no longer change data centre to save a few gil.",
             "Automatic shopping (beta) remembers what each market board really had, so trying again skips worlds that were too dear. In housing districts it rides to the nearest shard, and it uses the summoning bell in your own house or apartment.",
