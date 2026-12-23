@@ -62,8 +62,14 @@ internal sealed class PriceService : IDisposable
     /// <returns>A few words for its row.</returns>
     public string NoListings(uint itemId) =>
         IsFetching ? "Fetching prices"
-        : Failure is not null && Book.Market(itemId, LastRegion) is null ? "Couldn't fetch prices"
+        : CouldntFetch(itemId) ? "Couldn't fetch prices"
         : "No listings yet";
+
+    /// <summary>Gets whether an item has no market data because the last fetch failed, not because nobody lists it.</summary>
+    /// <param name="itemId">The item.</param>
+    /// <returns>True after a failed fetch, while nothing is known about the item.</returns>
+    public bool CouldntFetch(uint itemId) =>
+        !IsFetching && Failure is not null && Book.Market(itemId, LastRegion) is null;
 
     /// <summary>Gets the region last asked for "Cheapest in" prices, or empty. Framework thread only.</summary>
     public string LastRegion { get; private set; } = string.Empty;

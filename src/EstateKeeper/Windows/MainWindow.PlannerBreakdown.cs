@@ -541,7 +541,7 @@ internal sealed partial class MainWindow
             .Where(l => !l.LeftOut && l.Line.Unresolved is { Reason: not UnresolvedReason.Excluded })
             .Select(l => (Name: l.Item.Name, Pieces: l.Line.Unresolved!.Quantity, Note: l.Line.Unresolved.Reason switch
             {
-                UnresolvedReason.Unpriced => view.SkippedOld.ContainsKey(l.Item.ItemId) ? "only prices too old to use" : "no price yet",
+                UnresolvedReason.Unpriced => view.SkippedOld.ContainsKey(l.Item.ItemId) ? "only prices too old to use" : plugin.Prices.CouldntFetch(l.Item.ItemId) ? "couldn't fetch prices" : "no price yet",
                 UnresolvedReason.OnlyLargerStacks => "only larger stacks listed",
                 UnresolvedReason.NotEnoughListings => "not enough listings",
                 UnresolvedReason.SourceOff => "only crafted or bought with special currency, which is turned off",
