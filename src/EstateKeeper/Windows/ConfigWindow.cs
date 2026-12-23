@@ -449,16 +449,20 @@ internal sealed partial class ConfigWindow : Window
         }
 
         var width = ImGui.CalcTextSize(value).X;
+        var wrap = -1f;
         if (ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(label).X - right - (10 * scale) >= width)
         {
+            // It fits, so it never wraps: the space left is exactly its width, and at some scales
+            // rounding made that a hair too narrow and broke the value in the middle.
             Widgets.SameLineRight(width + right);
         }
         else
         {
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (12 * scale));
+            wrap = ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - right;
         }
 
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - right);
+        ImGui.PushTextWrapPos(wrap);
         ImGui.TextColored(colour ?? Theme.Text, value);
         ImGui.PopTextWrapPos();
         if (tip is not null && ImGui.IsItemHovered())
