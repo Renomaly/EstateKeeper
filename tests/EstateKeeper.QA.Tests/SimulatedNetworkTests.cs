@@ -46,6 +46,19 @@ public class SimulatedNetworkTests
     }
 
     [Fact]
+    public async Task Fallback_only_answers_get_requests_no_script_matches()
+    {
+        var handler = new SimulatedHttpHandler { Fallback = url => url.EndsWith("/known", StringComparison.Ordinal) ? new SimulatedResponse(200, "fallback") : null };
+        handler.Script("GET", "https://example.invalid/a/known", new SimulatedResponse(200, "script"));
+        using var client = new HttpClient(handler);
+
+        Assert.Equal("script", await client.GetStringAsync(new Uri("https://example.invalid/a/known")));
+        Assert.Equal("fallback", await client.GetStringAsync(new Uri("https://example.invalid/b/known")));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync(new Uri("https://example.invalid/b/other"))).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync(new Uri("https://example.invalid/b/known"), null)).StatusCode);
+    }
+
+    [Fact]
     public void Fixtures_load_from_file()
     {
         var path = Path.GetTempFileName();

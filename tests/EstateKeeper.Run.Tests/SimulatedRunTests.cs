@@ -483,12 +483,22 @@ public sealed class SimulatedRunTests
             Assert.Equal("Midgardsormr", listing.World);
             Assert.Equal(3, listing.Quantity);
             Assert.Equal(99, listing.Unit);
+
+            // The planner asks for every list's items at once; the ones the scenario doesn't name have no listings.
+            var together = "https://universalis.app/api/v2/" + UniversalisMarket.ListingsPath("North-America", [5057, Camise], PriceService.RegionListings);
+            var many = EstateKeeper.QA.SimulatedNetwork.Handler.Fallback?.Invoke(together);
+            Assert.NotNull(many);
+            var markets = UniversalisMarket.ParseListings(many.Body, "North-America", DateTimeOffset.UtcNow, _ => null);
+            Assert.Equal(99, Assert.Single(markets[Camise].Listings).Unit);
+            Assert.Empty(markets[5057].Listings);
+            Assert.Null(EstateKeeper.QA.SimulatedNetwork.Handler.Fallback?.Invoke(together.Replace("North-America", "Europe", StringComparison.Ordinal)));
         }
         finally
         {
             ShoppingSimulation.Use("off", running: false);
         }
 
+        Assert.Null(EstateKeeper.QA.SimulatedNetwork.Handler.Fallback);
         Assert.Same(fixture, EstateKeeper.QA.SimulatedNetwork.Handler.Scripted("GET", url));
         Assert.False(ShoppingRun.CanChangeWorld);
         Assert.False(ShoppingRun.CanWalk);

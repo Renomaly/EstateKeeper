@@ -1,5 +1,6 @@
 // Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
 #if QA_BUILD
+using System.Globalization;
 using System.Text.Json;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Money;
@@ -147,7 +148,8 @@ internal static class ShoppingSimulation
     /// <summary>
     /// Makes the simulated Universalis answer the planner's region lookup for each item the scenario lists with the
     /// scenario's own listings, so the plan is built from the scenario rather than a fixture or the real market. The
-    /// answers replaced are put back when the scenario unloads. Prices refresh on the planner's Refresh prices.
+    /// answers replaced are put back when the scenario unloads. Prices refresh on the planner's Refresh prices, which asks
+    /// for every list's items at once, so any such request is answered; items the scenario doesn't name have no listings.
     /// </summary>
     /// <param name="scenario">The scenario, or null to put the previous answers back.</param>
     public static void ScriptPrices(ShoppingScenario? scenario)
@@ -165,6 +167,7 @@ internal static class ShoppingSimulation
         }
 
         ReplacedPrices.Clear();
+        SimulatedNetwork.Handler.Fallback = null;
         if (scenario is null)
         {
             return;
@@ -173,14 +176,11 @@ internal static class ShoppingSimulation
         var now = DateTimeOffset.UtcNow;
         var items = scenario.Worlds
             .SelectMany(w => w.Value.Listings.Select(l => (World: w.Key, Listing: l)))
-            .GroupBy(x => x.Listing.ItemId)
-            .ToList();
-        var ids = scenario.Worlds.Values.SelectMany(w => w.Listings).Select(l => l.ItemId).Distinct();
-        foreach (var itemId in ids)
+            .ToLookup(x => x.Listing.ItemId);
+        object Market(uint itemId)
         {
-            var listings = items.FirstOrDefault(g => g.Key == itemId)?.ToList() ?? [];
-            var url = "https://universalis.app/api/v2/" + UniversalisMarket.ListingsPath(scenario.Region, [itemId], PriceService.RegionListings);
-            var body = JsonSerializer.Serialize(new
+            var listings = items[itemId].ToList();
+            return new
             {
                 itemID = itemId,
                 lastUploadTime = now.ToUnixTimeMilliseconds(),
@@ -197,10 +197,24 @@ internal static class ShoppingSimulation
                     worldName = x.World,
                     listingID = $"qa-sim-{i}",
                 }),
-            });
-            ReplacedPrices[url] = SimulatedNetwork.Handler.Scripted("GET", url);
-            SimulatedNetwork.Handler.Script("GET", url, new SimulatedResponse(200, body));
+            };
         }
+
+        string Url(IReadOnlyCollection<uint> ids) => "https://universalis.app/api/v2/" + UniversalisMarket.ListingsPath(scenario.Region, ids, PriceService.RegionListings);
+        foreach (var itemId in items.Select(g => g.Key))
+        {
+            var url = Url([itemId]);
+            ReplacedPrices[url] = SimulatedNetwork.Handler.Scripted("GET", url);
+            SimulatedNetwork.Handler.Script("GET", url, new SimulatedResponse(200, JsonSerializer.Serialize(Market(itemId))));
+        }
+
+        SimulatedNetwork.Handler.Fallback = url =>
+        {
+            var ids = url.Split('?')[0].Split('/')[^1].Split(',').Select(t => uint.TryParse(t, out var id) ? id : 0).ToList();
+            return ids.Count > 1 && url == Url(ids)
+                ? new SimulatedResponse(200, JsonSerializer.Serialize(new { items = ids.ToDictionary(id => id.ToString(CultureInfo.InvariantCulture), Market) }))
+                : null;
+        };
     }
 
     private static void Print(string text, bool error)
