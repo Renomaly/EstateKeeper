@@ -126,6 +126,30 @@ public sealed class MerchantRunTests
     }
 
     [Fact]
+    public void A_merchant_only_run_started_on_another_world_stays_there()
+    {
+        // The review says "Stays where the run ends", but the run went home (DalamudQA check of PR 91, 2026-12-23).
+        var t = Run("merchant-visiting-world", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Equal("Jenova", t.Sim.CurrentWorld);
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "world");
+        Assert.DoesNotContain("Home", t.Run.StopNames);
+        Assert.False(t.Run.LastRecord!.ReturnedHome);
+    }
+
+    [Fact]
+    public void A_run_started_on_another_world_still_goes_home_for_the_market_board_there()
+    {
+        var t = Run("merchant-visiting-world", [(Ingot, 3)], market: true);
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Equal("Adamantoise", t.Sim.CurrentWorld);
+    }
+
+    [Fact]
     public void A_merchant_who_isnt_at_their_spot_stops_the_run_within_seconds()
     {
         // The planner's merchant stands where the simulation has nobody (DalamudQA live check, 2026-12-18: the run

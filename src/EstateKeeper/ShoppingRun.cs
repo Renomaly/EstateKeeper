@@ -554,8 +554,9 @@ internal sealed partial class ShoppingRun
     }
 
     // The trip home is a stop only when the run means to leave the home world: a run of merchants and exchanges on it
-    // stays where it ends, as the review says (DalamudQA recheck of PR 25, 2026-12-18).
-    private bool GoesHome => returnHome && (wentHome || market.Any(m => !m.World.Equals(homeWorld, StringComparison.OrdinalIgnoreCase)));
+    // stays where it ends, as the review says (DalamudQA recheck of PR 25, 2026-12-18). So does one started while
+    // visiting another world: the run didn't take the player there (DalamudQA check of PR 91, 2026-12-23).
+    private bool GoesHome => returnHome && homeWorld.Length > 0 && (wentHome || market.Any(m => !m.World.Equals(homeWorld, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Gets every stop of the run in order: merchants, market worlds, then "Home" when the run returns.</summary>
     public IReadOnlyList<string> StopNames
@@ -702,7 +703,7 @@ internal sealed partial class ShoppingRun
     }
 
     /// <summary>Gets the home world the run returns to at the end, or null when it won't.</summary>
-    public string? ReturnsTo => Running && returnHome && homeWorld.Length > 0 && step != Step.Home ? homeWorld : null;
+    public string? ReturnsTo => Running && GoesHome && step != Step.Home ? homeWorld : null;
 
     /// <summary>Raised when a run starts, so the run window can open.</summary>
     public event Action? Started;
@@ -2335,7 +2336,7 @@ internal sealed partial class ShoppingRun
         if (marketIndex >= market.Count)
         {
             var here = CurrentWorld();
-            if (returnHome && homeWorld.Length > 0 && !here.Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && game.CanChangeWorld)
+            if (GoesHome && !here.Equals(homeWorld, StringComparison.OrdinalIgnoreCase) && game.CanChangeWorld)
             {
                 worldStarted = false;
                 travel.Reset();
