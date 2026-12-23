@@ -142,9 +142,6 @@ internal sealed partial class MainWindow
         return RowClick();
     }
 
-    /// <summary>Makes the last item (such as a card or tile) clickable. Returns true when it was clicked.</summary>
-    private static bool ClickLastItem(string tooltip) => ClickArea(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), tooltip);
-
     /// <summary>Starts a clickable row: remembers where it begins and how wide it is.</summary>
     private static (Vector2 Start, float Width) RowStart() => (ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
 

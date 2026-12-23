@@ -171,11 +171,11 @@ public class AcquisitionTests
         var shop = new ItemSourceInfo(110, "Housing Merchant", true, null, null);
         var cheaper = Acquisition.PlanItem(Bed, "Bed", Need(2), shop, Book(L(1, 200), L(1, 200)), Options(), Now);
         Assert.Equal(SourceKind.Merchant, Assert.Single(cheaper.Lines).Kind);
-        Assert.Equal(220, cheaper.Cost);
+        Assert.Equal((220, 110), (cheaper.Cost, cheaper.Each));
 
         var mix = Acquisition.PlanItem(Bed, "Bed", Need(3), shop, Book(L(1, 50)), Options(), Now);
         Assert.Equal([SourceKind.Market, SourceKind.Merchant], mix.Lines.Select(l => l.Kind));
-        Assert.Equal(52 + 220, mix.Cost);
+        Assert.Equal((52 + 220, 91), (mix.Cost, mix.Each));
     }
 
     [Fact]
@@ -207,6 +207,7 @@ public class AcquisitionTests
         var unpriced = Acquisition.PlanItem(Bed, "Bed", Need(2), Market, new PriceBook(), Options(), Now);
         Assert.Equal(UnresolvedReason.Unpriced, unpriced.Unresolved!.Reason);
         Assert.True(unpriced.HasUnpriced);
+        Assert.Null(unpriced.Each);
         var plan = new AcquisitionPlan([unpriced]);
         Assert.Equal(1, plan.UnpricedItems);
         Assert.Equal(0, plan.Cost);
@@ -379,5 +380,19 @@ public class DecorProjectOrderTests
         Assert.False(DecorProjects.Move(list, a.Id, -1));
         Assert.True(DecorProjects.Move(list, a.Id, 1));
         Assert.Equal([b, a], list);
+    }
+
+    [Fact]
+    public void Two_projects_change_places_and_the_rest_stay()
+    {
+        var a = new DecorProject { Name = "A" };
+        var b = new DecorProject { Name = "B" };
+        var c = new DecorProject { Name = "C" };
+        var list = new List<DecorProject> { a, b, c };
+        Assert.True(DecorProjects.Swap(list, a.Id, c.Id));
+        Assert.Equal([c, b, a], list);
+        Assert.False(DecorProjects.Swap(list, a.Id, a.Id));
+        Assert.False(DecorProjects.Swap(list, a.Id, Guid.NewGuid()));
+        Assert.Equal([c, b, a], list);
     }
 }

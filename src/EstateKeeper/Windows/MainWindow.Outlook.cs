@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using Dalamud.Interface.Components;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.History;
@@ -162,44 +161,6 @@ internal sealed partial class MainWindow
     private int warmed;
 
     /// <summary>
-    /// Draws a plot's compact status line. For lottery plots it is clickable and opens or closes the details window.
-    /// </summary>
-    private void DrawPlotStatus(LivePlot live, PlotOutlook? outlook)
-    {
-        if (outlook is null)
-        {
-            ImGui.TextColored(Theme.Faint, LiveSummary(live));
-            if (ImGui.IsItemHovered() && live.IsLottery)
-            {
-                Widgets.Tooltip(plugin.Store.Status(live, DateTimeOffset.UtcNow).Explanation);
-            }
-
-            return;
-        }
-
-        var open = Details.Shows(live);
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            ImGui.TextColored(open ? Theme.Accent : Theme.Faint, FontAwesomeIcon.ExternalLinkAlt.ToIconString());
-        }
-
-        var clicked = ImGui.IsItemClicked();
-        ImGui.SameLine();
-        DrawSummary(outlook.Summary);
-        clicked |= ImGui.IsItemClicked();
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip(SummaryTooltip(outlook) + (open ? "\n\nClick to close the details window." : "\n\nClick to open details in their own window."));
-        }
-
-        if (clicked)
-        {
-            Details.Toggle(live);
-        }
-    }
-
-    /// <summary>
     /// For a plot with no outlook (not confirmed in this lottery, or first come): its status, why EstateKeeper thinks so,
     /// and when PaissaDB last saw it. Nothing here is a count or a chance, because none belongs to this lottery.
     /// </summary>
@@ -228,71 +189,90 @@ internal sealed partial class MainWindow
     // True while the Plots tab's side panel shows the entry simulator instead of the selected plot's details.
     private bool panelSimulating;
 
-    /// <summary>Draws the details window's content: the plot's card (or its entry simulator), then a Close button.</summary>
+    /// <summary>Draws the details window: the plot's address by its district, its details or its entry simulator, and Close.</summary>
     private void DrawDetailsWindow(PlotDetailsWindow window)
     {
         var now = DateTimeOffset.UtcNow;
         var live = plugin.Store.FindLive(window.World, window.District, window.Ward, window.Plot);
         var outlook = live is null ? null : OutlookOf(live, now);
-        var closeHeight = ImGui.GetFrameHeightWithSpacing() + (8 * ImGuiHelpers.GlobalScale);
-        using (var body = ImRaii.Child("##details-body", new Vector2(-1, -closeHeight)))
+        DrawDetailsHeader(window, live, now);
+        var frame = WindowFrame.Of("plot-details");
+        frame.Body(() =>
         {
-            if (body)
+            if (live is null)
             {
-                if (live is null)
-                {
-                    ImGui.TextColored(Theme.Muted, "This plot isn't listed as open any more, so there are no details to show.");
-                }
-                else if (outlook is null && plugin.Store.PredictionsReady)
-                {
-                    DrawPlotDetails(live, null, now, scope: "pop:");
-                }
-                else if (outlook is null)
-                {
-                    ImGui.TextColored(Theme.Faint, PredictionsLoadingText);
-                }
-                else if (simulating && plugin.Simulator.Shows(live))
-                {
-                    // The simulator takes over the window; Back returns to the plot's card.
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        ImGui.TextColored(Theme.Accent, FontAwesomeIcon.ArrowLeft.ToIconString());
-                    }
-
-                    var backClicked = ImGui.IsItemClicked();
-                    ImGui.SameLine();
-                    ImGui.TextColored(Theme.Accent, "Back to plot");
-                    backClicked |= ImGui.IsItemClicked();
-                    if (ImGui.IsItemHovered())
-                    {
-                        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                    }
-
-                    if (backClicked)
-                    {
-                        simulating = false;
-                    }
-
-                    ImGuiHelpers.ScaledDummy(4f);
-                    plugin.Simulator.Draw();
-                }
-                else
+                Widgets.WrappedText(Theme.Muted, "This plot isn't listed as open any more, so there are no details to show.");
+            }
+            else if (outlook is null && plugin.Store.PredictionsReady)
+            {
+                DrawPlotDetails(live, null, now, scope: "pop:");
+            }
+            else if (outlook is null)
+            {
+                ImGui.TextColored(Theme.Faint, PredictionsLoadingText);
+            }
+            else if (simulating && plugin.Simulator.Shows(live))
+            {
+                // The simulator takes over the window; Back returns to the plot's details.
+                if (Widgets.BackLink("Back to the plot"))
                 {
                     simulating = false;
-                    DrawPlotDetails(live, outlook, now, scope: "pop:");
                 }
+
+                ImGuiHelpers.ScaledDummy(4f);
+                plugin.Simulator.Draw();
             }
+            else
+            {
+                simulating = false;
+                DrawPlotDetails(live, outlook, now, scope: "pop:");
+            }
+        });
+
+        // Its own Close button, as well as the one in the header.
+        frame.Foot([], [new WindowFrame.Button("done", "Close", () => window.IsOpen = false)]);
+    }
+
+    private void DrawDetailsHeader(PlotDetailsWindow window, LivePlot? live, DateTimeOffset now)
+    {
+        var line = string.Empty;
+        List<WindowHeader.Button> buttons = [];
+        if (live is not null)
+        {
+            var world = plugin.Configuration.WatchedWorlds.Count > 1 ? $", {live.World}" : string.Empty;
+            line = $"{live.Size}, {Gil.Short(live.Price)}{Lettering.Coin}, {OpenToText(live, "Free Company")}{world}";
+            var watched = plugin.Store.Watchlist.Find(live.World, ToPlacard(live)) is not null;
+            buttons.Add(new("watch", FontAwesomeIcon.Star, watched ? "On your watchlist. Click to stop watching." : "Add to watchlist", On: watched));
+            buttons.Add(new("copy", FontAwesomeIcon.Copy, "Copy the address", 14));
         }
 
-        // Its own Close button, as well as the title bar's X.
-        ImGuiHelpers.ScaledDummy(4f);
-        var width = 90 * ImGuiHelpers.GlobalScale;
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - width));
-        if (ImGui.Button("Close##details-close", new Vector2(width, 0)))
+        buttons.Add(WindowHeader.Close);
+        switch (WindowHeader.DrawPlot("plot-details", (window.District, window.Ward, window.Plot), line, HuntNight, [.. buttons]))
         {
-            window.IsOpen = false;
-            simulating = false;
+            case "watch":
+                ToggleWatch(live!, now);
+                break;
+            case "copy":
+                CopyAddress(window.District, window.Ward, window.Plot);
+                break;
+            case "close":
+                window.IsOpen = false;
+                break;
         }
+    }
+
+    private void ToggleWatch(LivePlot live, DateTimeOffset now)
+    {
+        if (plugin.Store.Watchlist.Find(live.World, ToPlacard(live)) is { } watched)
+        {
+            plugin.Store.Watchlist.Remove(watched.Id);
+        }
+        else
+        {
+            plugin.Store.Watchlist.Add(live.World, ToPlacard(live), now);
+        }
+
+        plugin.Store.Save();
     }
 
     /// <summary>
@@ -304,7 +284,7 @@ internal sealed partial class MainWindow
     {
         ImGui.BeginGroup();
         var spacing = ImGui.GetStyle().ItemSpacing.X;
-        var separator = " · ";
+        var separator = ", ";
         var lineStart = ImGui.GetCursorPosX();
         for (var i = 0; i < pieces.Count; i++)
         {
@@ -315,10 +295,7 @@ internal sealed partial class MainWindow
             float iconWidth = 0;
             if (icon is { } measure)
             {
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    iconWidth = ImGui.CalcTextSize(measure.ToIconString()).X + (spacing / 2);
-                }
+                iconWidth = Widgets.IconWidth(measure) + (spacing / 2);
             }
 
             var width = ImGui.CalcTextSize((i > 0 ? separator : string.Empty) + piece.Text).X + iconWidth;
@@ -339,10 +316,7 @@ internal sealed partial class MainWindow
 
             if (icon is { } shownIcon)
             {
-                using (ImRaii.PushFont(UiBuilder.IconFont))
-                {
-                    ImGui.TextColored(caution ? Theme.Caution : Theme.Faint, shownIcon.ToIconString());
-                }
+                Widgets.Icon(shownIcon, caution ? Theme.Caution : Theme.Faint);
 
                 ImGui.SameLine(0, spacing / 2);
             }
@@ -367,29 +341,6 @@ internal sealed partial class MainWindow
         ImGui.EndGroup();
     }
 
-    private static string SummaryTooltip(PlotOutlook o)
-    {
-        var lines = new List<string>
-        {
-            $"Entries: {o.ReportedText} ({o.UpdatedText.ToLowerInvariant()})",
-        };
-        if (!o.Count.EntriesOpen)
-        {
-            lines.Add("Entries have closed: this is the final count.");
-            return string.Join("\n", lines);
-        }
-
-        lines.Add($"Expected competing entries: {o.CompetingText}");
-        lines.Add($"Chance if entries closed now: {o.CurrentOddsText}");
-        lines.Add($"Estimated winning chance: {o.ProjectedOddsText}");
-        if (o.EntriesBasis.Length > 0)
-        {
-            lines.Add(o.EntriesBasis + ".");
-        }
-        lines.Add($"Prediction confidence: {PlotOutlook.Label(o.Confidence.Level)}");
-        return string.Join("\n", lines);
-    }
-
     // Card heights measured on the previous frame, so cards fit their content without fixed sizes.
     private readonly Dictionary<string, float> cardHeights = new(StringComparer.Ordinal);
 
@@ -406,7 +357,8 @@ internal sealed partial class MainWindow
         Widgets.Card(id, drawn, () =>
         {
             body();
-            var needed = ImGui.GetCursorPosY() + (pad.Y * 2) + (2 * ImGuiHelpers.GlobalScale);
+            // Without the room that would follow the last line, so that the card's foot is as wide as its top.
+            var needed = MathF.Ceiling(ImGui.GetCursorPosY() - ImGui.GetStyle().ItemSpacing.Y + (pad.Y * 2));
             if (Math.Abs(needed - measured) > 0.5f)
             {
                 cardHeights[id] = needed;
@@ -420,8 +372,7 @@ internal sealed partial class MainWindow
     /// <summary>A thin full-width rule with a little space under it.</summary>
     private static void DetailRule()
     {
-        var at = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddLine(at, at + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
+        Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
         ImGuiHelpers.ScaledDummy(2f);
     }
 
@@ -465,7 +416,6 @@ internal sealed partial class MainWindow
     private float MeasuredHeight(string id, float? estimate = null) =>
         cardHeights.TryGetValue(id, out var known) ? known : estimate ?? (200 * ImGuiHelpers.GlobalScale);
 
-
     /// <summary>
     /// Draws the property details card for a plot whose status line is open: header with the watch star, the four
     /// key numbers, the supporting rows, the key insight, then the optional sections.
@@ -491,13 +441,28 @@ internal sealed partial class MainWindow
             Core.Housing.BuyerType.FreeCompany when live.AllowsFreeCompany => "open to Free Companies like yours",
             _ => "open to the same buyers",
         };
-        ImGuiHelpers.ScaledDummy(2f);
+
+        // In a window of its own the plot stands in the header and the rest on the page. In the main window it's all on a card.
+        var ownWindow = scope == "pop:";
+        if (ownWindow)
+        {
+            Details();
+            return;
+        }
+
         // One width for the whole card: numbers, rows, callout, button and sections all share the same edges.
+        ImGuiHelpers.ScaledDummy(2f);
         var cardWidth = Math.Min(ImGui.GetContentRegionAvail().X, (DetailsWidth * ImGuiHelpers.GlobalScale) + (Widgets.CardPadding.X * 2));
         AutoCard($"##details-{key}", Theme.Surface, () =>
         {
-            // Plot details card (Renomaly's approved concept, 2026-12-11). Header like the plot cards: Ward · Plot (click
-            // to copy) over size, price and buyers, one tag, the watch star.
+            Title();
+            Details();
+        }, width: cardWidth);
+
+        // Plot details card (Renomaly's approved concept, 2026-12-11). Header like the plot cards: ward and plot (click to
+        // copy) over size, price and buyers, one tag, the watch star.
+        void Title()
+        {
             var scale = ImGuiHelpers.GlobalScale;
             Widgets.DistrictTile(live.District);
             ImGui.SameLine();
@@ -505,7 +470,7 @@ internal sealed partial class MainWindow
             {
                 using (plugin.Fonts.Stat.Push())
                 {
-                    ImGui.TextColored(Theme.Text, $"Ward {live.Ward} · Plot {live.Plot}");
+                    ImGui.TextColored(Theme.Text, $"Ward {live.Ward}, Plot {live.Plot}");
                 }
 
                 // The tag sits beside the address (Renomaly, 2026-12-11), centred on it.
@@ -516,14 +481,8 @@ internal sealed partial class MainWindow
                     TagPill(tag, new Vector2(nameMax.X + (10 * scale), nameMin.Y + ((nameMax.Y - nameMin.Y - TagPillHeight()) / 2)));
                 }
 
-                var world = plugin.Configuration.WatchedWorlds.Count > 1 ? $" · {live.World}" : string.Empty;
-                var district = Core.Housing.HousingInfo.Name(live.District);
-                if (district.StartsWith("The ", StringComparison.Ordinal))
-                {
-                    district = district[4..];
-                }
-
-                ImGui.TextColored(Theme.Muted, $"{district} · {live.Size} · {Gil.Short(live.Price)}{world}");
+                var world = plugin.Configuration.WatchedWorlds.Count > 1 ? $", {live.World}" : string.Empty;
+                ImGui.TextColored(Theme.Muted, $"{HousingInfo.ShortName(live.District)}, {live.Size}, {Gil.Short(live.Price)}{world}");
                 ImGui.SameLine(0, 7 * scale);
                 Widgets.BuyerIcons(live.AllowsPersonal, live.AllowsFreeCompany, Theme.Muted);
             }
@@ -536,16 +495,7 @@ internal sealed partial class MainWindow
             ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Accent);
             if (Widgets.IconButton($"##star-{key}", FontAwesomeIcon.Star))
             {
-                if (watched is null)
-                {
-                    plugin.Store.Watchlist.Add(live.World, ToPlacard(live), now);
-                }
-                else
-                {
-                    plugin.Store.Watchlist.Remove(watched.Id);
-                }
-
-                plugin.Store.Save();
+                ToggleWatch(live, now);
             }
 
             ImGui.PopStyleColor(2);
@@ -554,44 +504,30 @@ internal sealed partial class MainWindow
                 Widgets.Tooltip(watched is null ? "Add to watchlist" : "On your watchlist. Click to stop watching.");
             }
 
+            ImGuiHelpers.ScaledDummy(4f);
+        }
+
+        void Details()
+        {
             // Actions in one row under the header (Renomaly, 2026-12-11: Map and Travel are used most, so they must show
             // without scrolling): Simulate (primary), Map (accent while shown), Travel, Record my entry.
-            ImGuiHelpers.ScaledDummy(4f);
+            var scale = ImGuiHelpers.GlobalScale;
             void Next(FontAwesomeIcon icon, string text)
             {
                 ImGui.SameLine();
-                if (ImGui.GetCursorPosX() + ImGuiComponents.GetIconButtonWithTextWidth(icon, text) > ImGui.GetWindowContentRegionMax().X)
+                if (ImGui.GetCursorPosX() + Widgets.IconTextButtonWidth(icon, text) > ImGui.GetWindowContentRegionMax().X)
                 {
                     ImGui.NewLine();
-                }
-            }
-
-            void Accent(bool on, Action draw)
-            {
-                if (on)
-                {
-                    ImGui.PushStyleColor(ImGuiCol.Button, Theme.Accent);
-                    ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.AccentHover);
-                    ImGui.PushStyleColor(ImGuiCol.Text, Theme.OnAccent);
-                }
-
-                draw();
-                if (on)
-                {
-                    ImGui.PopStyleColor(3);
                 }
             }
 
             var first = true;
             if (o is { Count.EntriesOpen: true })
             {
-                Accent(true, () =>
+                if (Widgets.PrimaryButton($"Simulate entries##sim-{key}", icon: FontAwesomeIcon.ChartLine))
                 {
-                    if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.ChartLine, $"Simulate entries##sim-{key}"))
-                    {
-                        OpenSimulator(live, o, opportunity, market, inPanel: scope == "side:");
-                    }
-                });
+                    OpenSimulator(live, o, opportunity, market, inPanel: scope == "side:");
+                }
 
                 if (ImGui.IsItemHovered())
                 {
@@ -607,13 +543,13 @@ internal sealed partial class MainWindow
             }
 
             var mapShown = PlotMap.IsShowing(live.District, live.Plot);
-            Accent(mapShown, () =>
+            using (Theme.OnButton(mapShown))
             {
-                if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.MapMarkedAlt, $"Map##map-{key}"))
+                if (Widgets.IconTextButton(FontAwesomeIcon.MapMarkedAlt, $"Map##map-{key}"))
                 {
                     PlotMap.Toggle(live.District, live.Plot);
                 }
-            });
+            }
 
             if (ImGui.IsItemHovered())
             {
@@ -629,7 +565,7 @@ internal sealed partial class MainWindow
             if (o is { Count.EntriesOpen: true })
             {
                 Next(FontAwesomeIcon.Ticket, "Record my entry");
-                if (ImGuiComponents.IconButtonWithText(FontAwesomeIcon.Ticket, $"Record my entry##record-{key}"))
+                if (Widgets.IconTextButton(FontAwesomeIcon.Ticket, $"Record my entry##record-{key}"))
                 {
                     detailTabs[key] = "yours";
                 }
@@ -638,6 +574,15 @@ internal sealed partial class MainWindow
                 {
                     Widgets.Tooltip("Count the entries you've made on this plot, so the chances use them.");
                 }
+            }
+
+            if (ownWindow && opportunity is not null && TagOf(opportunity) is { } tag)
+            {
+                Next(TagIcon(tag.Kind), tag.Text);
+                ImGui.AlignTextToFramePadding();
+                Widgets.Icon(TagIcon(tag.Kind), TagColour(tag));
+                ImGui.SameLine(0, 6 * scale);
+                ImGui.TextColored(TagColour(tag), tag.Text);
             }
 
             ImGuiHelpers.ScaledDummy(4f);
@@ -682,7 +627,7 @@ internal sealed partial class MainWindow
                                 ImGui.SameLine(0, 0);
                             }
 
-                            ImGui.TextColored(chance is null ? Theme.Neutral : Theme.Prediction, chance is { } c ? OddsFormat.Percent(c) : "—");
+                            ImGui.TextColored(chance is null ? Theme.Neutral : Theme.Text, chance is { } c ? OddsFormat.Percent(c) : "—");
                         }
 
                         if (ImGui.IsItemHovered())
@@ -744,15 +689,12 @@ internal sealed partial class MainWindow
                             {
                                 if (stale)
                                 {
-                                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                                    {
-                                        ImGui.TextColored(ageColour, FontAwesomeIcon.ExclamationTriangle.ToIconString());
-                                    }
+                                    Widgets.Icon(FontAwesomeIcon.ExclamationTriangle, ageColour);
 
                                     ImGui.SameLine(0, 4 * scale);
                                 }
 
-                                ClockAge(ShortAge(age), ageColour);
+                                Widgets.Note(ShortAge(age), ageColour);
                             }
                         }
                         else
@@ -774,9 +716,14 @@ internal sealed partial class MainWindow
                         if (o.Count.EntriesOpen)
                         {
                             var expectedRow = ImGui.GetCursorScreenPos();
-                            CompareValue("Expected at close", o.ExpectedTotal is not null ? (o.ProjectedText, Theme.Text) : ("—", Theme.Faint),
+                            var expected = o.ExpectedTotal is not null ? o.ProjectedText : "—";
+                            var helps = ImGui.CalcTextSize("Expected at close" + expected).X + (28 * scale) <= ImGui.GetContentRegionAvail().X;
+                            CompareValue("Expected at close", (expected, o.ExpectedTotal is not null ? Theme.Text : Theme.Faint),
                                 "Everyone's entries when entries close. About half of lotteries finish inside this range.");
-                            PredictionHelpIcon(expectedRow);
+                            if (helps)
+                            {
+                                PredictionHelpIcon(expectedRow);
+                            }
                         }
 
                         // "Limited history" says nothing useful on its own; the card stays shorter without it.
@@ -795,8 +742,6 @@ internal sealed partial class MainWindow
                 }
             }
 
-            DetailRule();
-
             // The bid graph (its own label names it, so no heading above it).
             DrawBidGraph(live, o, now);
 
@@ -807,10 +752,7 @@ internal sealed partial class MainWindow
                 ImGuiHelpers.ScaledDummy(4f);
                 AutoCard($"##insight-{key}", Theme.WithAlpha(Theme.Results, 0.10f), () =>
                 {
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        ImGui.TextColored(Theme.Results, FontAwesomeIcon.ExclamationTriangle.ToIconString());
-                    }
+                    Widgets.Icon(FontAwesomeIcon.ExclamationTriangle, Theme.Results);
 
                     ImGui.SameLine();
                     using (ImRaii.Group())
@@ -897,8 +839,7 @@ internal sealed partial class MainWindow
             }
 
             DrawYourNotes(plugin.Store.Watchlist.Find(live.World, ToPlacard(live)), key, now, plugin.Store.Watchlist.FindKept(live.World, ToPlacard(live)));
-            var close = ImGui.GetCursorScreenPos();
-            ImGui.GetWindowDrawList().AddLine(close, close + new Vector2(ImGui.GetContentRegionAvail().X, 0), ImGui.GetColorU32(Theme.Border), 1f);
+            Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
 
             // Supporting rows in the detail sections: label on the left, value on the right.
             void Row(string label, string value, Vector4 colour, string? tip = null, FontAwesomeIcon? icon = null)
@@ -907,19 +848,13 @@ internal sealed partial class MainWindow
                 var iconWidth = 0f;
                 if (icon is { } i)
                 {
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        iconWidth = ImGui.CalcTextSize(i.ToIconString()).X + spacing;
-                    }
+                    iconWidth = Widgets.IconWidth(i) + spacing;
                 }
 
                 ImGui.SameLine(Math.Max(ImGui.GetCursorPosX(), startX + readable - ImGui.CalcTextSize(value).X - iconWidth));
                 if (icon is { } shown)
                 {
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        ImGui.TextColored(colour, shown.ToIconString());
-                    }
+                    Widgets.Icon(shown, colour);
 
                     ImGui.SameLine();
                 }
@@ -935,19 +870,19 @@ internal sealed partial class MainWindow
             // None is open until asked for; clicking the open tab closes it again.
             ImGuiHelpers.ScaledDummy(6f);
             var reports = ReportsThisLottery(live, now);
-            var tabs = new List<(string Id, string Label, string Tip)>();
+            var tabs = new List<(string Id, string Label, int? Count, string Tip)>();
             if (o.Count.EntriesOpen)
             {
-                tabs.Add(("yours", o.Yours.Total > 0 ? $"Your entries ({o.Yours.Total})" : "Your entries",
+                tabs.Add(("yours", "Your entries", o.Yours.Total > 0 ? o.Yours.Total : null,
                     o.Yours.Total == 0 ? "No entries recorded yet."
                         : o.Yours.Planned > 0 ? $"{o.Yours.Submitted} submitted, {o.Yours.Planned} planned."
                         : $"{o.Yours.Submitted} submitted."));
             }
 
-            tabs.Add(("why", "Why this plot?", "What matters when deciding to enter."));
-            tabs.Add(("bidding", "Bidding", reports == 1 ? "1 report this lottery." : $"{reports} reports this lottery."));
-            tabs.Add(("reliability", "Reliability", $"{PlotOutlook.Label(o.Confidence.Level)} confidence. How far to trust these numbers."));
-            tabs.Add(("advanced", "Advanced", "The model's workings."));
+            tabs.Add(("why", "Why this plot?", null, "What matters when deciding to enter."));
+            tabs.Add(("bidding", "Bidding", null, reports == 1 ? "1 report this lottery." : $"{reports} reports this lottery."));
+            tabs.Add(("reliability", "Reliability", null, $"{PlotOutlook.Label(o.Confidence.Level)} confidence. How far to trust these numbers."));
+            tabs.Add(("advanced", "Advanced", null, "The model's workings."));
             var tab = DetailTabs(key, tabs);
 
             // Your entries: they change the numbers above.
@@ -968,10 +903,7 @@ internal sealed partial class MainWindow
                         false => (FontAwesomeIcon.ExclamationTriangle, critical ? Theme.Bad : Theme.Caution),
                         _ => (FontAwesomeIcon.InfoCircle, Theme.Faint),
                     };
-                    using (ImRaii.PushFont(UiBuilder.IconFont))
-                    {
-                        ImGui.TextColored(colour, icon.ToIconString());
-                    }
+                    Widgets.Icon(icon, colour);
 
                     ImGui.SameLine();
                     ImGui.TextColored(Theme.Text, text);
@@ -1093,7 +1025,7 @@ internal sealed partial class MainWindow
                 }
 
                 ImGuiHelpers.ScaledDummy(2f);
-                ImGui.Separator();
+                Widgets.Divider();
                 ImGui.PushTextWrapPos(0);
                 ImGui.TextColored(Theme.Faint, PredictionReliability.Footnote);
                 ImGui.PopTextWrapPos();
@@ -1104,7 +1036,7 @@ internal sealed partial class MainWindow
             {
                 DrawAdvanced(o);
             }
-        }, width: cardWidth);
+        }
     }
 
     private static Vector4 PopularityColour(Popularity popularity) => popularity switch
@@ -1147,17 +1079,16 @@ internal sealed partial class MainWindow
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, "Submitted");
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(width);
-        if (ImGui.InputInt($"##submitted-{id}", ref submitted, 1))
+        if (Widgets.Stepper($"submitted-{id}", ref submitted, 0, 40, inForm: true))
         {
-            store.EditAssumption(live.World, live.District, live.Ward, live.Plot, now).Submitted = Math.Clamp(submitted, 0, 40);
+            store.EditAssumption(live.World, live.District, live.Ward, live.Plot, now).Submitted = submitted;
             changed = true;
         }
 
         ImGui.SameLine();
         if (assumption?.Submitted is not null)
         {
-            if (ImGui.SmallButton($"Use Lottery tab ({recorded})##use-ledger-{id}"))
+            if (Widgets.SmallButton($"Use Lottery tab ({recorded})##use-ledger-{id}"))
             {
                 store.EditAssumption(live.World, live.District, live.Ward, live.Plot, now).Submitted = null;
                 changed = true;
@@ -1173,7 +1104,7 @@ internal sealed partial class MainWindow
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Theme.Muted, $"Planned: {plan.Planned}");
             ImGui.SameLine();
-            if (ImGui.SmallButton($"Clear##clear-planned-{id}"))
+            if (Widgets.SmallButton($"Clear##clear-planned-{id}"))
             {
                 store.EditAssumption(live.World, live.District, live.Ward, live.Plot, now).Planned = 0;
                 changed = true;
@@ -1194,7 +1125,7 @@ internal sealed partial class MainWindow
             CountedChoice.No => "No, not yet",
             _ => $"Work it out ({o.Yours.SubmittedCounted} of {o.Yours.Submitted})",
         };
-        using (var combo = ImRaii.Combo($"##counted-{id}", Name(counted)))
+        using (var combo = Widgets.Combo($"##counted-{id}", Name(counted)))
         {
             if (combo)
             {
@@ -1276,80 +1207,27 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Draws a row of tabs over a thin line and returns the open tab's id, or null when none is open. Nothing is open
-    /// at first; clicking the open tab closes it. Wraps onto a second row when the card is narrow.
+    /// Draws a row of tabs and returns the open tab's id, or null when none is open. Nothing is open at first; clicking the
+    /// open tab closes it.
     /// </summary>
-    private string? DetailTabs(string key, IReadOnlyList<(string Id, string Label, string Tip)> tabs)
+    private string? DetailTabs(string key, IReadOnlyList<(string Id, string Label, int? Count, string Tip)> tabs)
     {
         detailTabs.TryGetValue(key, out var open);
-        if (open is not null && tabs.All(t => t.Id != open))
-        {
-            open = null;
-        }
-
-        var scale = ImGuiHelpers.GlobalScale;
-        var padX = 10 * scale;
-        var height = ImGui.GetTextLineHeight() + (10 * scale);
-        var draw = ImGui.GetWindowDrawList();
-        var left = ImGui.GetCursorScreenPos().X;
-        var right = left + ImGui.GetContentRegionAvail().X;
-        var line = ImGui.GetColorU32(Theme.WithAlpha(Theme.Muted, 0.35f));
-        var startX = ImGui.GetCursorPosX();
+        var at = -1;
         for (var i = 0; i < tabs.Count; i++)
         {
-            var (id, label, tip) = tabs[i];
-            var width = ImGui.CalcTextSize(label).X + (padX * 2);
-            if (i > 0)
-            {
-                ImGui.SameLine(0, 0);
-                if (ImGui.GetCursorScreenPos().X + width > right)
-                {
-                    ImGui.NewLine();
-                    ImGui.SetCursorPosX(startX);
-                }
-            }
-
-            var at = ImGui.GetCursorScreenPos();
-            if (ImGui.InvisibleButton($"##tab-{id}-{key}", new Vector2(width, height)))
-            {
-                open = open == id ? null : id;
-            }
-
-            var hovered = ImGui.IsItemHovered();
-            var selected = open == id;
-            if (hovered)
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip(selected ? tip + "\nClick to close." : tip);
-            }
-
-            var colour = selected ? Theme.Accent : hovered ? Theme.Text : Theme.Muted;
-            draw.AddText(at + new Vector2(padX, 5 * scale), ImGui.GetColorU32(colour), label);
-            draw.AddLine(new Vector2(at.X, at.Y + height - scale), new Vector2(at.X + width, at.Y + height - scale), line, scale);
-            if (selected)
-            {
-                draw.AddRectFilled(new Vector2(at.X, at.Y + height - (2.5f * scale)), new Vector2(at.X + width, at.Y + height), ImGui.GetColorU32(Theme.Accent));
-            }
+            at = tabs[i].Id == open ? i : at;
         }
 
-        // The thin line runs on to the card's right edge, so the row reads as one bar.
-        var end = ImGui.GetItemRectMax();
-        if (end.X < right)
-        {
-            draw.AddLine(new Vector2(end.X, end.Y - scale), new Vector2(right, end.Y - scale), line, scale);
-        }
-
-        if (open is null)
+        Widgets.UnderlineTabs($"details-{key}", [.. tabs.Select(t => t.Label)], ref at,
+            [.. tabs.Select(t => t.Count?.ToString(CultureInfo.InvariantCulture))], tips: [.. tabs.Select(t => t.Tip)], closes: true);
+        if (at < 0)
         {
             detailTabs.Remove(key);
-        }
-        else
-        {
-            detailTabs[key] = open;
-            ImGuiHelpers.ScaledDummy(4f);
+            return null;
         }
 
-        return open;
+        return detailTabs[key] = tabs[at].Id;
     }
 
     /// <summary>How many entry counts have been reported for this plot so far this lottery.</summary>
@@ -1361,14 +1239,6 @@ internal sealed partial class MainWindow
         return Math.Max(seen, live.Entries is null ? 0 : 1);
     }
 
-    private static Vector4 ConfidenceColour(ConfidenceLevel level) => level switch
-    {
-        ConfidenceLevel.High => Theme.Good,
-        ConfidenceLevel.Moderate => Theme.Text,
-        ConfidenceLevel.Low => Theme.Muted,
-        _ => Theme.Faint,
-    };
-
     private static string TrendMeaning(BiddingTrend trend) => trend switch
     {
         BiddingTrend.Accelerating => "Entries are coming in faster than this plot's history expects at this point in the lottery.",
@@ -1379,27 +1249,17 @@ internal sealed partial class MainWindow
     };
 
     /// <summary>
-    /// A small ? after the projected range that opens Settings › Help &amp; About › Predictions at "Reading the numbers"
+    /// A small ? after the projected range that opens Settings › Help and about › Predictions at "Reading the numbers"
     /// (Renomaly approved, 2026-12-16). The explanation lives there only.
     /// </summary>
     private void PredictionHelpIcon(Vector2 min)
     {
         var label = ImGui.CalcTextSize("Expected at close");
-        var hovered = false;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            var glyph = FontAwesomeIcon.QuestionCircle.ToIconString();
-            ImGui.SetWindowFontScale(0.8f);
-            var size = ImGui.CalcTextSize(glyph);
-            var after = ImGui.GetCursorScreenPos();
-            ImGui.SetCursorScreenPos(new Vector2(min.X + label.X + (5 * ImGuiHelpers.GlobalScale), min.Y + ((label.Y - size.Y) / 2)));
-            ImGui.TextColored(Theme.Faint, glyph);
-            ImGui.SetWindowFontScale(1f);
-            hovered = ImGui.IsItemHovered();
-            ImGui.SetCursorScreenPos(after);
-        }
-
-        // The tooltip is drawn after the icon font is popped: inside it, its text came out as missing-glyph boxes.
+        var size = new Vector2(16 * ImGuiHelpers.GlobalScale, label.Y);
+        var at = min + new Vector2(label.X + (4 * ImGuiHelpers.GlobalScale), 0);
+        var middle = at + new Vector2(size.X / 2, size.Y * 0.52f);
+        var hovered = ImGui.IsMouseHoveringRect(at, at + size) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
+        Widgets.DrawIcon(FontAwesomeIcon.QuestionCircle, middle, 12 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(hovered ? Theme.Text : Theme.Faint));
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);

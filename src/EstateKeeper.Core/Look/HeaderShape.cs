@@ -1,0 +1,137 @@
+namespace EstateKeeper.Core.Look;
+
+/// <summary>
+/// How much of the window goes to the picture (Renomaly, 2026-12-23: "Immersive: Full landscape, as shown. Compact:
+/// Shallower landscape with estate details. Minimal: Estate details and district icon only."). It also sets how tall rows
+/// are. Saved as a number, so new choices go at the end.
+/// </summary>
+public enum DisplayOption
+{
+    /// <summary>The full landscape.</summary>
+    Immersive,
+
+    /// <summary>A shallow landscape, with more rows.</summary>
+    Compact,
+
+    /// <summary>The details only, with the most rows.</summary>
+    Minimal,
+}
+
+/// <summary>What a page's header holds, which decides how tall it is.</summary>
+public enum HeaderKind
+{
+    /// <summary>A page's title and a line about it.</summary>
+    Title,
+
+    /// <summary>The place's pages, then a title and a line about it.</summary>
+    PagesAndTitle,
+
+    /// <summary>The place's pages and a single line, over the lottery's five days.</summary>
+    PagesAndLine,
+
+    /// <summary>The place's pages and the time left in large numbers, over the lottery's five days.</summary>
+    Countdown,
+
+    /// <summary>The Settings window's title.</summary>
+    Settings,
+}
+
+/// <summary>How wide the window is, which decides how much fits on a line.</summary>
+public enum WindowWidth
+{
+    /// <summary>Under 520 px, with the shortest names.</summary>
+    Smallest,
+
+    /// <summary>Under 700 px, the size the window first opens at among them.</summary>
+    Small,
+
+    /// <summary>700 px and more.</summary>
+    Wide,
+}
+
+/// <summary>
+/// How tall a page's header is and how its words are laid out. The picture folds away as the window gets smaller: its
+/// height follows the window's width while the player drags the edge, and in a short window it leaves most of the height
+/// to the page. All sizes are at 100% UI scale.
+/// </summary>
+/// <param name="Height">The header's height.</param>
+/// <param name="Roomy">Whether the words are laid out in full, as in Immersive, or on fewer lines.</param>
+/// <param name="Width">How wide the window is.</param>
+public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth Width)
+{
+    private const float SmallestWidth = 460;
+    private const float FirstWidth = 560;
+    private const float WideWidth = 700;
+
+    /// <summary>Gets how wide a window is.</summary>
+    public static WindowWidth WidthOf(float width) =>
+        width < 520 ? WindowWidth.Smallest : width < WideWidth ? WindowWidth.Small : WindowWidth.Wide;
+
+    /// <summary>Works out a page's header for a window.</summary>
+    /// <param name="kind">What the header holds.</param>
+    /// <param name="option">How much picture the player wants.</param>
+    /// <param name="width">The window's width.</param>
+    /// <param name="height">The window's height.</param>
+    public static HeaderShape For(HeaderKind kind, DisplayOption option, float width, float height)
+    {
+        var size = WidthOf(width);
+        var tall = At(Heights(kind, option), width);
+        if (option != DisplayOption.Immersive)
+        {
+            return new HeaderShape(tall, false, size);
+        }
+
+        // Never lower than Compact, which has room for the words on fewer lines.
+        var least = At(Heights(kind, DisplayOption.Compact), width);
+        tall = MathF.Min(tall, MathF.Max(least, height * LargestShare(kind)));
+        return new HeaderShape(tall, tall >= Needed(kind, size), size);
+    }
+
+    // The approved heights in a wide, a first-size and the smallest window.
+    private static (float Wide, float First, float Smallest) Heights(HeaderKind kind, DisplayOption option) => (kind, option) switch
+    {
+        (HeaderKind.Title, DisplayOption.Immersive) => (190, 124, 112),
+        (HeaderKind.Title, DisplayOption.Compact) => (104, 90, 84),
+        (HeaderKind.Title, _) => (94, 78, 74),
+        (HeaderKind.Settings, DisplayOption.Immersive) => (112, 60, 46),
+        (HeaderKind.Settings, DisplayOption.Compact) => (60, 60, 46),
+        (HeaderKind.Settings, _) => (52, 48, 44),
+        (HeaderKind.Countdown, DisplayOption.Immersive) => (300, 246, 128),
+        (HeaderKind.PagesAndTitle, DisplayOption.Immersive) => (212, 150, 128),
+        (HeaderKind.PagesAndLine, DisplayOption.Immersive) => (148, 118, 110),
+        (_, DisplayOption.Compact) => (128, 108, 102),
+        _ => (100, 84, 84),
+    };
+
+    // The most of a window's height the picture may take.
+    private static float LargestShare(HeaderKind kind) => kind switch
+    {
+        HeaderKind.Countdown => 0.38f,
+        HeaderKind.PagesAndTitle => 0.28f,
+        HeaderKind.Settings => 0.17f,
+        _ => 0.25f,
+    };
+
+    // The least height that holds the words laid out in full.
+    private static float Needed(HeaderKind kind, WindowWidth width) => (kind, width) switch
+    {
+        (HeaderKind.Title, WindowWidth.Wide) => 152,
+        (HeaderKind.Title, _) => 108,
+        (HeaderKind.PagesAndTitle, WindowWidth.Wide) => 178,
+        (HeaderKind.PagesAndTitle, _) => 118,
+        (HeaderKind.PagesAndLine, WindowWidth.Wide) => 144,
+        (HeaderKind.PagesAndLine, _) => 117,
+        (HeaderKind.Countdown, WindowWidth.Wide) => 236,
+        (HeaderKind.Countdown, WindowWidth.Small) => 160,
+        (HeaderKind.Countdown, _) => 124,
+        _ => 90,
+    };
+
+    private static float At((float Wide, float First, float Smallest) heights, float width) => width switch
+    {
+        <= SmallestWidth => heights.Smallest,
+        <= FirstWidth => float.Lerp(heights.Smallest, heights.First, (width - SmallestWidth) / (FirstWidth - SmallestWidth)),
+        <= WideWidth => float.Lerp(heights.First, heights.Wide, (width - FirstWidth) / (WideWidth - FirstWidth)),
+        _ => heights.Wide,
+    };
+}

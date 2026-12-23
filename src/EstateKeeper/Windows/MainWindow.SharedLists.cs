@@ -24,7 +24,7 @@ internal sealed partial class MainWindow
     /// <returns>The trimmed name when Create (or Enter) was pressed, else null.</returns>
     private static string? DrawNamePopup(string popupId, string prompt, string hint, ref string name)
     {
-        using var popup = ImRaii.Popup(popupId);
+        using var popup = Widgets.Popup(popupId);
         if (!popup)
         {
             return null;
@@ -39,15 +39,12 @@ internal sealed partial class MainWindow
         ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
         var enter = ImGui.InputTextWithHint($"{popupId}-name", hint, ref name, 60, ImGuiInputTextFlags.EnterReturnsTrue);
 #if QA_BUILD
-        Qa.TestHook.Text($"{popupId.Trim('#')}.name", ref name, ref enter, 60);
+        Qa.TestHook.Text($"{popupId.TrimStart('#')}.name", ref name, ref enter, 60);
 #endif
         ImGui.SameLine();
         using (ImRaii.Disabled(name.Trim().Length == 0))
         {
             enter |= Widgets.PrimaryButton("Create");
-#if QA_BUILD
-            Qa.TestHook.Press($"{popupId.Trim('#')}.create", ref enter);
-#endif
         }
 
         if (!enter || name.Trim().Length == 0)
@@ -98,8 +95,8 @@ internal sealed partial class MainWindow
         }
 
         var open = true;
-        using var modal = ImRaii.PopupModal($"Delete {kind}?{popupId}", ref open, ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings);
-        if (!modal)
+        using var question = Question.Ask($"Delete {kind}?{popupId}", $"Delete this {kind}?", 420, ref open);
+        if (!question)
         {
             if (!open)
             {
@@ -116,45 +113,31 @@ internal sealed partial class MainWindow
         }
 
         var count = data.Wishlist.Count(w => w.ProjectId == project.Id);
-        if (project.IsShoppingList)
+        var things = project.IsShoppingList ? count == 1 ? "item" : "items" : count == 1 ? "furnishing" : "furnishings";
+        Question.Tell(count == 0 ? $"{project.Name} is empty." : $"{project.Name} has {Figure(count)} {things} on its list.");
+        if (count > 0)
         {
-            ImGui.TextColored(Theme.Text, count == 0 ? $"Delete \"{project.Name}\"?" : $"Delete \"{project.Name}\" and its {(count == 1 ? "1 item" : $"{count} items")}?");
-            ImGui.TextColored(Theme.Muted, count == 0 ? "It's empty." : "This can't be undone.");
-        }
-        else
-        {
-            ImGui.TextColored(Theme.Text, $"Delete \"{project.Name}\"?");
-            ImGui.TextColored(Theme.Muted, count == 0 ? "It has no furnishings." : $"It has {count} furnishing{(count == 1 ? string.Empty : "s")} on its list.");
+            Question.Explain("This can't be undone.");
         }
 
-        ImGuiHelpers.ScaledDummy(4f);
-        using (ImRaii.PushColor(ImGuiCol.Button, Theme.Danger))
+        // Keeping a project's furnishings is a choice of its own: they move to the unsorted wishlist.
+        var keeps = !project.IsShoppingList && count > 0;
+        var delete = project.IsShoppingList ? "Delete" : count == 0 ? "Delete project" : "Delete project and its list";
+        var answer = keeps
+            ? Question.Answers(("Delete, keep items in the unsorted wishlist", Answer.Plain), ("Cancel", Answer.Plain), (delete, Answer.Stop))
+            : Question.Answers(("Cancel", Answer.Plain), (delete, Answer.Stop)) + 1;
+        switch (answer)
         {
-            var label = project.IsShoppingList ? "Delete" : count == 0 ? "Delete project" : "Delete project and its list";
-            var delete = ImGui.Button(label);
-#if QA_BUILD
-            Qa.TestHook.Press($"delete-{kind}.confirm", ref delete);
-#endif
-            if (delete)
-            {
-                FinishDelete(project, keepItems: false);
-            }
-        }
-
-        if (!project.IsShoppingList && count > 0)
-        {
-            ImGui.SameLine();
-            if (ImGui.Button("Delete, keep items in the unsorted wishlist"))
-            {
+            case 0:
                 FinishDelete(project, keepItems: true);
-            }
-        }
-
-        ImGui.SameLine();
-        if (ImGui.Button("Cancel"))
-        {
-            deletePending = null;
-            ImGui.CloseCurrentPopup();
+                break;
+            case 1:
+                deletePending = null;
+                ImGui.CloseCurrentPopup();
+                break;
+            case 2:
+                FinishDelete(project, keepItems: false);
+                break;
         }
     }
 
@@ -199,83 +182,6 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// A Shopping source's title row: the name in the stat font and a grey subtitle, in the space the header buttons
-    /// leave. The subtitle shortens first; when the name still doesn't fit, the buttons move to a second line
-    /// (DalamudQA recheck of PR 35: "QA rec" under "Plan shopping for 3 pieces ›").
-    /// </summary>
-    /// <param name="name">The source's name.</param>
-    /// <param name="subtitle">The grey line beside it.</param>
-    /// <param name="buttons">The width of the buttons on the right, with their gaps.</param>
-    /// <returns>Where the buttons go (their top) and where the row ends.</returns>
-    private (float ButtonsY, Vector2 RowEnd) DrawSourceTitle(string name, string subtitle, float buttons)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var rowStart = ImGui.GetCursorScreenPos();
-        var room = ImGui.GetContentRegionAvail().X - buttons - (12 * scale);
-        float nameWidth;
-        using (plugin.Fonts.Stat.Push())
-        {
-            nameWidth = ImGui.CalcTextSize(name).X;
-        }
-
-        var twoLines = nameWidth > room;
-        if (twoLines)
-        {
-            room = ImGui.GetContentRegionAvail().X;
-        }
-
-        var shown = FitText(name, room, plugin.Fonts.Stat);
-        using (plugin.Fonts.Stat.Push())
-        {
-            ImGui.TextColored(Theme.Text, shown);
-        }
-
-        if (ImGui.IsItemHovered() && shown != name)
-        {
-            Widgets.Tooltip(name);
-        }
-
-        var subRoom = room - ImGui.GetItemRectSize().X - (12 * scale);
-        if (subRoom > 40 * scale)
-        {
-            ImGui.SameLine(0, 12 * scale);
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
-            var sub = FitText(subtitle, subRoom);
-            ImGui.TextColored(Theme.Muted, sub);
-            if (ImGui.IsItemHovered() && sub != subtitle)
-            {
-                Widgets.Tooltip(subtitle);
-            }
-        }
-
-        var end = Math.Max(ImGui.GetItemRectMax().Y, rowStart.Y + ImGui.GetFrameHeight());
-        if (!twoLines)
-        {
-            return (rowStart.Y, new Vector2(rowStart.X, end));
-        }
-
-        var buttonsY = end + (4 * scale);
-        return (buttonsY, new Vector2(rowStart.X, buttonsY + ImGui.GetFrameHeight()));
-    }
-
-    // Shortens text with "…" to fit, measured in the given font.
-    private static string FitText(string text, float width, Dalamud.Interface.ManagedFontAtlas.IFontHandle font)
-    {
-        using (font.Push())
-        {
-            return FitText(text, width);
-        }
-    }
-
-    // The header's main button: Plan shopping for N pieces, or Review (or Stop) on the Plan view.
-    private static float HeaderActionWidth(int toBuy, bool plan, bool running)
-    {
-        var label = !plan ? $"Plan shopping for {toBuy.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} piece{(toBuy == 1 ? string.Empty : "s")} ›"
-            : running ? "Stop run" : Features.AutomaticShopping ? "Review Shopping Run" : "Review plan";
-        return ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + (8 * ImGuiHelpers.GlobalScale);
-    }
-
-    /// <summary>
     /// One row in an item search's results: the icon, the name, a short grey tag, and a note on the right. Returns
     /// whether it was clicked.
     /// </summary>
@@ -290,15 +196,12 @@ internal sealed partial class MainWindow
     {
         var start = ImGui.GetCursorScreenPos();
         var clicked = ImGui.Selectable($"##{key}", false, ImGuiSelectableFlags.None, new Vector2(width, ImGui.GetFrameHeight()));
-#if QA_BUILD
-        Qa.TestHook.Press(key, ref clicked);
-#endif
         var end = ImGui.GetCursorScreenPos();
         ImGui.SetCursorScreenPos(start);
         DrawItemIcon(icon);
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, name);
+        Widgets.Name(name);
         if (tag is not null)
         {
             ImGui.SameLine();

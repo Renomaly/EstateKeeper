@@ -10,15 +10,18 @@ using EstateKeeper.Core.Money;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// Which of the player's homes a Decorate project is for (Renomaly approved
-/// estatekeeper/project-home/project-home-concept.png, 2026-12-21). Pieces placed in that home count as owned; pieces
-/// placed in the player's other homes follow Settings › Decorate. Before this, a project's home couldn't be set, so
-/// pieces collected from retainers and placed stopped counting once they left the bags.
+/// Which of the player's homes a project is for. Pieces placed in that home count as owned; pieces placed in the player's
+/// other homes follow Settings, Decorate.
 /// </summary>
 internal sealed partial class MainWindow
 {
-    // The project the one-time hint is showing on, for as long as that project stays open.
+    private const string HomeMenu = "##project-home-menu";
+
+    // The project the one-time question shows on, for as long as that project stays open.
     private Guid? homeHintProject;
+
+    // Whether the page should open the list of homes: the project's menu and the question ask for it.
+    private bool homeAsked;
 
     /// <summary>"Your apartment", "Your house", ... for an estate.</summary>
     private static string HomeKind(Estate estate) => estate.Kind switch
@@ -29,24 +32,11 @@ internal sealed partial class MainWindow
         _ => "your house",
     };
 
-    /// <summary>A short address, such as "Goblet W3 · Apt 42" or "Mist W12 · Plot 19".</summary>
-    private static string HomeShortAddress(Estate estate)
-    {
-        var district = HousingInfo.Name(estate.District);
-        if (district.StartsWith("The ", StringComparison.Ordinal))
-        {
-            district = district[4..];
-        }
+    /// <summary>Where a home is, such as "Mist, W12 P19" or "Goblet, Ward 3, Apartment 42".</summary>
+    private static string HomeAddress(Estate estate) =>
+        estate.Kind is EstateKind.Apartment or EstateKind.PrivateChamber ? estate.Label : HousingInfo.ShortAddress(estate.District, estate.Ward, estate.Plot);
 
-        return estate.Kind switch
-        {
-            EstateKind.Apartment => $"{district} W{estate.Ward} · Apt {estate.Room}",
-            EstateKind.PrivateChamber => $"{district} W{estate.Ward} · Room {estate.Room}",
-            _ => $"{district} W{estate.Ward} · Plot {estate.Plot}",
-        };
-    }
-
-    private static string Capitalised(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+    internal static string Capitalised(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     /// <summary>The project's home, or null when unset or the home was removed from Estates.</summary>
     private Estate? HomeOf(DecorProject project) => project.EstateId is { } id ? plugin.Store.Estates.Find(id) : null;
@@ -70,80 +60,88 @@ internal sealed partial class MainWindow
         plugin.Planner.Invalidate();
     }
 
-    /// <summary>The "for [home ▾]" dropdown in the project header, as tall as a line of text.</summary>
+    private static string HomeWords(Estate? home) => home is null ? "Not for a home yet" : $"For {HomeKind(home)}";
+
+    /// <summary>Gets how wide <see cref="DrawProjectHome"/> is, in pixels.</summary>
+    private float ProjectHomeWidth(DecorProject project) => Widgets.PlainComboWidth(HomeWords(HomeOf(project)));
+
+    /// <summary>Which home a project is for, beside its name, with a menu to choose another.</summary>
     private void DrawProjectHome(DecorProject project)
     {
         var home = HomeOf(project);
-        var label = home is null ? "Not decided yet" : $"{Capitalised(HomeKind(home))} · {home.Label}";
-        var popupId = $"##project-home-{project.Id}";
-        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(6 * ImGuiHelpers.GlobalScale, 0)))
-        using (ImRaii.PushColor(ImGuiCol.Text, home is null ? Theme.Muted : Theme.Text))
-        using (ImRaii.PushColor(ImGuiCol.Button, Theme.Surface2))
-        using (ImRaii.PushColor(ImGuiCol.ButtonHovered, Theme.Surface3))
+        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Muted))
         {
-            if (CaretButton(label, $"home-{project.Id}", primary: false))
+            if (Widgets.PlainMenu("##project-home", HomeWords(home)))
             {
-                ImGui.OpenPopup(popupId);
+                ImGui.OpenPopup(HomeMenu);
             }
         }
 
+#if QA_BUILD
+        Qa.QaProbe.MarkItem("project.home");
+#endif
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip("Which home this design is for. Pieces placed there count as owned.");
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.Tooltip($"{(home is null ? string.Empty : $"{home.Label}\n")}Pieces placed in the home a project is for count as yours.");
         }
-
-        DrawHomePopup(project, popupId);
     }
 
-    private void DrawHomePopup(DecorProject project, string popupId)
+    /// <summary>The homes a project can be for. It's opened by the project's page, its menu or the question about it.</summary>
+    private void DrawHomePopup(DecorProject project)
     {
-        using var popup = ImRaii.Popup(popupId);
+        if (homeAsked)
+        {
+            homeAsked = false;
+            ImGui.OpenPopup(HomeMenu);
+        }
+
+        using var popup = Widgets.Popup(HomeMenu);
         if (!popup)
         {
             return;
         }
 
+        const float Side = 28, Tall = 40;
         var scale = ImGuiHelpers.GlobalScale;
-        var width = 330 * scale;
-        Widgets.Eyebrow("Which home is this design for?");
+        var width = 300 * scale;
         var homes = plugin.Store.Estates.All;
-        if (homes.Count == 0)
+        Widgets.GroupName("Which home is it for?");
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero))
         {
-            ImGui.TextColored(Theme.Faint, "EstateKeeper hasn't seen any of your homes yet.");
-        }
-
-        foreach (var estate in homes)
-        {
-            var picked = project.EstateId == estate.Id;
-            var start = ImGui.GetCursorPos();
-            if (ImGui.Selectable($"##home-pick-{estate.Id}", picked, ImGuiSelectableFlags.None, new Vector2(width, 0)))
+            foreach (var estate in homes)
             {
-                LinkHome(project, estate);
+                var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+                if (ImGui.Selectable($"##home-{estate.Id}", project.EstateId == estate.Id, ImGuiSelectableFlags.None, new Vector2(width, Tall * scale)))
+                {
+                    LinkHome(project, estate);
+                }
+
+                Widgets.Disc(estate.District, pen.At(4, (Tall - Side) / 2), Side * scale);
+                pen.Write(plugin.Fonts.Strong, Side + 14, 1, 20, Theme.Text, Capitalised(HomeKind(estate)));
+                pen.Write(plugin.Fonts.Note, Side + 14, 20, 17.6f, Theme.Muted, pen.Fit(plugin.Fonts.Note, estate.Label, 300 - Side - 20));
             }
 
-            ImGui.SetCursorPos(start);
-            Widgets.DistrictIcon(estate.District);
-            ImGui.SameLine(0, 6 * scale);
-            ImGui.TextColored(Theme.Text, Capitalised(HomeKind(estate)));
-            var address = HomeShortAddress(estate) + (picked ? "  ✓" : string.Empty);
-            ImGui.SameLine(start.X + width - ImGui.CalcTextSize(address).X);
-            ImGui.TextColored(Theme.Faint, address);
+            if (ImGui.Selectable("##home-none", HomeOf(project) is null, ImGuiSelectableFlags.None, new Vector2(width, 32 * scale)))
+            {
+                LinkHome(project, null);
+            }
+
+            var min = ImGui.GetItemRectMin();
+            new Lettering(ImGui.GetWindowDrawList(), min).Write(plugin.Fonts.Body, homes.Count > 0 ? Side + 14 : 6, 0, 32, Theme.Text, "Not for a home yet");
         }
 
-        ImGui.Separator();
-        if (ImGui.Selectable("Not decided yet", project.EstateId is null || HomeOf(project) is null, ImGuiSelectableFlags.None, new Vector2(width, 0)))
-        {
-            LinkHome(project, null);
-        }
-
+        ImGuiHelpers.ScaledDummy(2f);
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
-        ImGui.TextColored(Theme.Faint, "Pieces placed in the chosen home count as owned. Pieces placed in your other homes follow Settings › Decorate.");
+        Widgets.Note(homes.Count == 0
+            ? "EstateKeeper hasn't seen any of your homes yet. Go to one, and it shows here."
+            : "Pieces placed in that home count as yours. Settings, Decorate says if those in your other homes do.");
         ImGui.PopTextWrapPos();
     }
 
     /// <summary>
-    /// "Which home is this design for?" above the summary. It shows once ever, on the first project opened without a
-    /// home, and stays while that project is open (Renomaly 2026-12-21: "Hint should only popup once").
+    /// Asks once ever which home a project is for: on the first one opened without a home, for as long as it stays open
+    /// (Renomaly 2026-12-21: "Hint should only popup once").
     /// </summary>
     private void DrawHomeHint(DecorProject? project)
     {
@@ -164,80 +162,71 @@ internal sealed partial class MainWindow
             plugin.SaveConfiguration();
         }
 
-        if (homeHintProject != project.Id || HomeOf(project) is not null)
+        if (homeHintProject != project.Id || HomeOf(project) is not null || SuggestedHome() is not { } suggested)
         {
-            // Once its project is left or linked, the hint is done for good.
+            // Once its project is left or has a home, the question is gone for good.
             homeHintProject = Guid.Empty;
             return;
         }
 
+        const float Pad = 14;
         var scale = ImGuiHelpers.GlobalScale;
-        var suggested = SuggestedHome();
-        var button = suggested is null ? null : $"{Capitalised(HomeKind(suggested))} · {HomeShortAddress(suggested)}";
-        const string text = "Which home is this design for? Pieces already placed there will count as owned once you pick it.";
-        const string later = "Not now";
-        var style = ImGui.GetStyle();
-        var buttonWidth = button is null ? 0 : CaretButtonWidth(button);
-        var tail = buttonWidth + style.ItemSpacing.X + ImGui.CalcTextSize(later).X;
-        var inner = ImGui.GetContentRegionAvail().X - (Widgets.CardPadding.X * 2);
-        var oneLine = ImGui.CalcTextSize(text).X + style.ItemSpacing.X + tail <= inner;
-        var height = oneLine
-            ? ImGui.GetFrameHeight()
-            : ImGui.CalcTextSize(text, false, inner).Y + style.ItemSpacing.Y + ImGui.GetFrameHeight();
-        var popupId = $"##home-hint-{project.Id}";
-        Widgets.Card("##home-hint", Widgets.CardHeightFor(height), () =>
+        var fonts = plugin.Fonts;
+        var several = plugin.Store.Estates.All.Count > 1;
+        var question = $"Is this for {HomeKind(suggested)}, {HomeAddress(suggested)}?";
+        const string why = "Pieces placed there then count as yours.";
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X / scale;
+        var draw = ImGui.GetWindowDrawList();
+        var pen = new Lettering(draw, start);
+        using var panel = Theme.OnPanel();
+
+        // The answers stand at the right where there's room for the question beside them.
+        string[] answers = several ? ["Yes", "Another home", "Not now"] : ["Yes", "Not now"];
+        var gap = ImGui.GetStyle().ItemSpacing.X > 0 ? ImGui.GetStyle().ItemSpacing.X / scale : 10;
+        var buttons = answers.Sum(a => Widgets.ButtonWidth(a) / scale) + (gap * (answers.Length - 1));
+        var words = Math.Max(pen.Width(fonts.Strong, question), pen.Width(fonts.Note, why));
+        var beside = Pad + words + 24 + buttons + Pad <= width;
+        var lines = pen.Wrap(fonts.Strong, question, width - (Pad * 2)).ToList();
+        var tall = 10 + (lines.Count * 21) + 19 + (beside ? 10 : 8 + (ImGui.GetFrameHeight() / scale) + 12);
+        draw.AddRectFilled(start, pen.At(width, tall), ImGui.GetColorU32(Theme.Surface), 12 * scale);
+        var y = 10f;
+        foreach (var line in lines)
         {
-            if (oneLine)
+            pen.Write(fonts.Strong, Pad, y, 21, Theme.Text, line);
+            y += 21;
+        }
+
+        pen.Write(fonts.Note, Pad, y, 18.9f, Theme.Muted, pen.Fit(fonts.Note, why, width - (Pad * 2)));
+        var x = beside ? width - Pad - buttons : Pad;
+        y = beside ? (tall - (ImGui.GetFrameHeight() / scale)) / 2 : y + 27;
+        foreach (var answer in answers)
+        {
+            ImGui.SetCursorScreenPos(pen.At(x, y));
+            if (answer == "Yes" ? Widgets.PrimaryButton(answer) : Widgets.Button(answer))
             {
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Theme.Text, text);
-                Widgets.SameLineRight(tail);
-            }
-            else
-            {
-                ImGui.PushTextWrapPos();
-                ImGui.TextColored(Theme.Text, text);
-                ImGui.PopTextWrapPos();
+                switch (answer)
+                {
+                    case "Yes":
+                        LinkHome(project, suggested);
+                        break;
+                    case "Another home":
+                        homeAsked = true;
+                        break;
+                    default:
+                        homeHintProject = Guid.Empty;
+                        break;
+                }
             }
 
-            if (button is not null && CaretButton(button, $"home-hint-{project.Id}", primary: true))
-            {
-                ImGui.OpenPopup(popupId);
-            }
+#if QA_BUILD
+            Qa.QaProbe.MarkItem($"home-hint.{answer}");
+#endif
+            x += (Widgets.ButtonWidth(answer) / scale) + gap;
+        }
 
-            DrawHomePopup(project, popupId);
-            ImGui.SameLine();
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ImGui.GetStyle().FramePadding.Y);
-            if (Widgets.LinkText(later))
-            {
-                homeHintProject = Guid.Empty;
-            }
-        }, background: Theme.Accent with { W = 0.10f }, scroll: false);
-        ImGuiHelpers.ScaledDummy(2f);
-    }
-
-    // The game font has no ▾ (DalamudQA on PR 55), so the caret is drawn.
-    private static float CaretButtonWidth(string label) =>
-        ImGui.CalcTextSize(label).X + (ImGui.GetStyle().FramePadding.X * 2) + (ImGui.GetTextLineHeight() * 0.9f);
-
-    private static bool CaretButton(string label, string id, bool primary)
-    {
-        var caret = ImGui.GetTextLineHeight() * 0.9f;
-        using var align = ImRaii.PushStyle(ImGuiStyleVar.ButtonTextAlign, new Vector2(0, 0.5f));
-        var clicked = primary
-            ? Widgets.PrimaryButton($"{label}##{id}", new Vector2(CaretButtonWidth(label), 0))
-            : ImGui.Button($"{label}##{id}", new Vector2(CaretButtonWidth(label), 0));
-        var min = ImGui.GetItemRectMin();
-        var max = ImGui.GetItemRectMax();
-        var colour = primary ? ImGui.GetColorU32(Theme.OnAccent) : ImGui.GetColorU32(ImGuiCol.Text);
-        var size = caret * 0.32f;
-        var centre = new Vector2(max.X - ImGui.GetStyle().FramePadding.X - (caret * 0.4f), (min.Y + max.Y) / 2);
-        ImGui.GetWindowDrawList().AddTriangleFilled(
-            centre + new Vector2(-size, -size * 0.5f),
-            centre + new Vector2(size, -size * 0.5f),
-            centre + new Vector2(0, size * 0.6f),
-            colour);
-        return clicked;
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(width, tall + 10) * scale);
     }
 
     /// <summary>
@@ -273,8 +262,8 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// "This design places 412 indoor furnishings, but an apartment holds 100." under the summary, only when the
-    /// project's home can't hold it (approved mock-up estatekeeper/remakeplace-followups, 2026-12-21).
+    /// "This design places 412 indoor furnishings, but an apartment holds 100." over the rows, only when the project's home
+    /// can't hold it (Renomaly approved it, 2026-12-21).
     /// </summary>
     private void DrawPlacementWarning(DecorProject? project, List<WishlistItem> items)
     {
@@ -292,15 +281,11 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var text = $"{string.Join(" ", warnings)} You'll only be able to place part of it here.";
-        var inner = ImGui.GetContentRegionAvail().X - (Widgets.CardPadding.X * 2);
-        var height = ImGui.CalcTextSize(text, false, inner).Y;
-        ImGuiHelpers.ScaledDummy(2f);
-        Widgets.Card("##placement-warning", Widgets.CardHeightFor(height), () =>
+        using (plugin.Fonts.Note.Push())
         {
-            ImGui.PushTextWrapPos();
-            ImGui.TextColored(Theme.Caution, text);
-            ImGui.PopTextWrapPos();
-        }, background: Theme.Caution with { W = 0.10f }, scroll: false);
+            Widgets.WrappedText(Theme.Caution, $"{string.Join(" ", warnings)} You'll only be able to place part of it here.");
+        }
+
+        ImGuiHelpers.ScaledDummy(8f);
     }
 }

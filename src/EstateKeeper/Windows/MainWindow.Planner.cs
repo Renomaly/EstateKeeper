@@ -20,6 +20,9 @@ internal sealed partial class MainWindow
 {
     private static readonly string[] GoalSections = ["Summary", "Finances", "Furnishings", "Strategy"];
     private int goalSection;
+
+    // Whether "Gil by character" is open.
+    private bool gilOpen;
     private Guid? selectedGoal;
     private Guid? deletingGoal;
     private bool showFinishedGoals;
@@ -28,25 +31,31 @@ internal sealed partial class MainWindow
     {
         var goals = plugin.Store.Data.Budgets;
 
-        ImGui.AlignTextToFramePadding();
-        using (plugin.Fonts.Stat.Push())
+        const string NewGoal = "New goal";
+        bool create;
+        if (goals.Count == 0)
         {
-            ImGui.TextColored(Theme.Text, "Housing Planner");
+            Widgets.Hint("Set a housing goal, such as a personal medium house or a small house for your Free Company. EstateKeeper then tracks the gil it needs, the furnishings you want for it, which plots to enter and, if it replaces a house you own, what the move costs.");
+            ImGuiHelpers.ScaledDummy(4f);
+            create = Widgets.PrimaryButton(NewGoal);
+        }
+        else
+        {
+            Widgets.Heading("What you're saving for");
+            var middle = ImGui.GetItemRectMin().Y + (ImGui.GetItemRectSize().Y / 2);
+            Widgets.SameLineRight(Widgets.LinkWidth(NewGoal));
+            ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, middle - (ImGui.GetTextLineHeight() / 2)));
+            create = Widgets.LinkText(NewGoal);
         }
 
-        var newLabel = "+ New goal";
-        Widgets.SameLineRight(ImGui.CalcTextSize(newLabel).X + (ImGui.GetStyle().FramePadding.X * 2));
-        if (Widgets.PrimaryButton(newLabel))
+        if (create)
         {
             ImGui.OpenPopup("##new-goal");
         }
 
         DrawNewGoalMenu(goals);
-
         if (goals.Count == 0)
         {
-            ImGuiHelpers.ScaledDummy(4f);
-            Widgets.Hint("Set a housing goal, such as a personal medium house or a small house for your Free Company. EstateKeeper then tracks the gil it needs, the furnishings you want for it, which plots to enter and, if it replaces a house you own, what the move costs.");
             return;
         }
 
@@ -67,7 +76,7 @@ internal sealed partial class MainWindow
         if (finished.Count > 0)
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
-            if (ImGui.Checkbox($"Show completed and archived goals ({finished.Count})##finished-goals", ref showFinishedGoals))
+            if (Widgets.Checkbox($"Show completed and archived goals ({finished.Count})##finished-goals", ref showFinishedGoals))
             {
                 selectedGoal = goal.Id;
             }
@@ -93,7 +102,7 @@ internal sealed partial class MainWindow
         {
             ImGuiHelpers.ScaledDummy(2f);
             DrawBudgetEditor(goal);
-            if (ImGui.Button("Done##goal-done"))
+            if (Widgets.Button("Done##goal-done"))
             {
                 editingBudget = null;
                 plugin.Store.Save();
@@ -158,7 +167,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetNextItemWidth(-1);
-        using var combo = ImRaii.Combo("##goal-picker", GoalLabel(goal));
+        using var combo = Widgets.Combo("##goal-picker", GoalLabel(goal));
         if (!combo)
         {
             return;
@@ -184,7 +193,7 @@ internal sealed partial class MainWindow
 
     private void DrawNewGoalMenu(List<Budget> goals)
     {
-        using var popup = ImRaii.Popup("##new-goal");
+        using var popup = Widgets.Popup("##new-goal");
         if (!popup)
         {
             return;
@@ -202,7 +211,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            ImGui.Separator();
+            Widgets.Divider();
         }
 
         if (ImGui.Selectable("Apartment##new-apartment"))
@@ -232,7 +241,7 @@ internal sealed partial class MainWindow
     /// </summary>
     /// <summary>
     /// The goal card (Renomaly approved planner-tight-concept.png, 2026-12-14): name and summary with spendable gil and
-    /// lottery deposits beside them, then "49.2M of 53M gil · 93%" and the bar, with a calm status pill.
+    /// lottery deposits beside them, then "49.2M of 53M gil, 93%" and the bar, with a calm status pill.
     /// </summary>
     private void DrawGoalCard(List<Budget> goals, Budget goal, BudgetStatus status, BudgetStatus own, GoalPathPlan path, DateTimeOffset now)
     {
@@ -241,7 +250,7 @@ internal sealed partial class MainWindow
         var number = path.NumberOf(goal);
         var funded = status.Funding == Funding.FullyFunded;
         var finished = goal.Status is GoalStatus.Completed or GoalStatus.Archived;
-        var color = goal.IsActive ? funded ? Theme.Entry : Theme.Accent : Theme.Faint;
+        var color = goal.IsActive ? funded ? Theme.Good : Theme.Plain : Theme.Faint;
 
         AutoCard($"##goal-{goal.Id}", Theme.Surface, () =>
         {
@@ -252,7 +261,8 @@ internal sealed partial class MainWindow
             Widgets.IconTile(goal.IsHouse ? FontAwesomeIcon.Home : FontAwesomeIcon.Building, color);
             ImGui.SameLine();
             ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, goal.Name);
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - ImGui.GetFrameHeight() - style.ItemSpacing.X);
+            Widgets.Name(goal.Name);
             var pill = goal.Status switch
             {
                 GoalStatus.Paused => ("Paused", Theme.Muted),
@@ -260,15 +270,17 @@ internal sealed partial class MainWindow
                 GoalStatus.Archived => ("Archived", Theme.Faint),
                 _ => goal.Primary || HousingGoals.PrimaryOf(goals) == goal ? ("Primary", Theme.Accent) : ("Secondary", Theme.Muted),
             };
-            ImGui.SameLine();
+            Widgets.Beside(Widgets.PillWidth(pill.Item1) + ImGui.GetFrameHeight());
             Widgets.Pill(pill.Item1, pill.Item2);
             if (path.IsSequential && number > 0)
             {
-                ImGui.SameLine(0, 6 * scale);
-                ImGui.TextColored(Theme.Faint, $"step {number} of {path.Steps.Count}");
+                var step = $"step {number} of {path.Steps.Count}";
+                Widgets.Beside(ImGui.CalcTextSize(step).X + ImGui.GetFrameHeight(), 6 * scale);
+                ImGui.TextColored(Theme.Faint, step);
             }
 
             ImGui.TextColored(Theme.Muted, TitleDetails(goal, path));
+            ImGui.PopTextWrapPos();
             ImGui.EndGroup();
             var top = ImGui.GetItemRectMin().Y - ImGui.GetWindowPos().Y + ImGui.GetScrollY();
             var titleHeight = ImGui.GetItemRectSize().Y;
@@ -328,7 +340,7 @@ internal sealed partial class MainWindow
             };
             const string FindLabel = "Find matching plots";
             var showFind = goal.IsHouse && goal.IsActive;
-            var findWidth = showFind ? ImGui.CalcTextSize(FindLabel).X + (style.FramePadding.X * 2) : 0;
+            var findWidth = showFind ? Widgets.ButtonWidth(FindLabel) : 0;
             var gap = 26 * scale;
             var big = ImGui.GetContentRegionAvail().X >= 700 * scale;
             var statTop = ImGui.GetCursorPosY();
@@ -337,7 +349,7 @@ internal sealed partial class MainWindow
             {
                 var (label, value, colour, tip) = stats[i];
                 float valueWidth;
-                using (big ? plugin.Fonts.Display.Push() : plugin.Fonts.Stat.Push())
+                using (big ? plugin.Fonts.Hero.Push() : plugin.Fonts.Stat.Push())
                 {
                     valueWidth = ImGui.CalcTextSize(value).X;
                 }
@@ -354,7 +366,7 @@ internal sealed partial class MainWindow
                 using (ImRaii.Group())
                 {
                     ImGui.TextColored(Theme.Muted, label);
-                    using (big ? plugin.Fonts.Display.Push() : plugin.Fonts.Stat.Push())
+                    using (big ? plugin.Fonts.Hero.Push() : plugin.Fonts.Stat.Push())
                     {
                         ImGui.TextColored(colour, value);
                     }
@@ -392,18 +404,20 @@ internal sealed partial class MainWindow
 
             if (status.StaleCharacters > 0)
             {
-                ImGui.TextColored(Theme.Faint, $"{status.StaleCharacters} character(s) in this goal haven't been seen yet, so their gil isn't counted.");
+                Widgets.WrappedText(Theme.Muted, status.StaleCharacters == 1
+                    ? "One of this goal's characters hasn't logged in with EstateKeeper yet, so their gil isn't counted."
+                    : $"{status.StaleCharacters} of this goal's characters haven't logged in with EstateKeeper yet, so their gil isn't counted.");
             }
         }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 6.5f));
     }
 
-    /// <summary>"Medium · Home world · Personal · Relocation": size, world, ownership, then how it's bought (QA on PR 69).</summary>
+    /// <summary>"Medium, home world, Personal, relocation": size, world, ownership, then how it's bought (QA on PR 69).</summary>
     private static string TitleDetails(Budget goal, GoalPathPlan path)
     {
         var size = goal.Size?.ToString() ?? "Apartment";
         var world = goal.World.Length > 0 ? goal.World : "Home world";
         var owner = goal.IsHouse && goal.Buyer == BuyerType.FreeCompany ? "Free Company" : "Personal";
-        return $"{size} · {world} · {owner} · {PurchaseLabel(goal, path)}";
+        return $"{size}, {world}, {owner}, {PurchaseLabel(goal, path)}";
     }
 
     /// <summary>"New purchase" or "Relocation", the latter for a path step that moves the earlier step's house too.</summary>
@@ -424,7 +438,8 @@ internal sealed partial class MainWindow
         var number = path.NumberOf(goal);
         string? text = null;
         string? tip = null;
-        string link = "See path ›";
+        const string Path = "See path";
+        var link = Path;
         if (path.IsSequential && number > 0)
         {
             var step = path.Steps[number - 1];
@@ -450,7 +465,7 @@ internal sealed partial class MainWindow
             var left = Math.Max(0, status.Available - status.Needed);
             text = $"{names} also {verb} these characters' gil. Buying this leaves {Gil.Short(left)} for {(competing.Count == 1 ? "it" : "them")}.";
             tip = "The same gil can't pay for both. Summary shows whether it covers them together.";
-            link = "See Summary ›";
+            link = "See Summary";
         }
 
         if (text is null)
@@ -462,7 +477,7 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Caution, Label);
         var hovered = ImGui.IsItemHovered();
         ImGui.SameLine();
-        var linkWidth = ImGui.CalcTextSize(link).X;
+        var linkWidth = Widgets.LinkWidth(link);
         var room = ImGui.GetContentRegionAvail().X - linkWidth - (12 * ImGuiHelpers.GlobalScale);
         if (ImGui.CalcTextSize(text).X > room)
         {
@@ -484,37 +499,16 @@ internal sealed partial class MainWindow
         var lineY = ImGui.GetItemRectMin().Y;
         Widgets.SameLineRight(linkWidth);
         ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, lineY));
-        ImGui.TextColored(Theme.Accent, link);
-        if (ClickLastItem(link == "See path ›" ? "Show the goal path in Summary" : "Show the goals sharing this gil in Summary"))
+        if (Widgets.LinkText($"{link}##{goal.Id}", link == Path ? "Show the goal path in Summary" : "Show the goals sharing this gil in Summary"))
         {
             goalSection = 0;
-        }
-    }
-
-    /// <summary>A small right-aligned stat: a faint label over a value, in a column <paramref name="width"/> wide.</summary>
-    private void RightStat(string label, string value, Vector4 color, float width, string? tooltip)
-    {
-        ImGui.BeginGroup();
-        var x = ImGui.GetCursorPosX();
-        ImGui.SetCursorPosX(x + width - ImGui.CalcTextSize(label).X);
-        ImGui.TextColored(Theme.Faint, label);
-        using (plugin.Fonts.Stat.Push())
-        {
-            ImGui.SetCursorPosX(x + width - ImGui.CalcTextSize(value).X);
-            ImGui.TextColored(color, value);
-        }
-
-        ImGui.EndGroup();
-        if (tooltip is not null && ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip(tooltip);
         }
     }
 
     /// <summary>The ••• menu: edit, primary, pause, complete, archive, what it leads to, matching plots and delete.</summary>
     private void DrawGoalMenu(List<Budget> goals, Budget goal, DateTimeOffset now)
     {
-        using var popup = ImRaii.Popup($"##goal-actions-{goal.Id}");
+        using var popup = Widgets.Popup($"##goal-actions-{goal.Id}");
         if (!popup)
         {
             return;
@@ -530,7 +524,7 @@ internal sealed partial class MainWindow
             FindPlotsFor(goal);
         }
 
-        ImGui.Separator();
+        Widgets.Divider();
         if (goal.IsActive && HousingGoals.PrimaryOf(goals) != goal && ImGui.Selectable("Make primary goal"))
         {
             HousingGoals.SetPrimary(goals, goal);
@@ -574,10 +568,10 @@ internal sealed partial class MainWindow
                 break;
         }
 
-        ImGui.Separator();
+        Widgets.Divider();
         DrawLeadsToMenu(goals, goal);
 
-        ImGui.Separator();
+        Widgets.Divider();
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Danger);
         if (ImGui.Selectable("Delete goal…"))
         {
@@ -642,8 +636,8 @@ internal sealed partial class MainWindow
         }
 
         var open = true;
-        using var modal = ImRaii.PopupModal(popupId, ref open, ImGuiWindowFlags.AlwaysAutoResize);
-        if (!modal)
+        using var question = Question.Ask(popupId, "Delete this goal?", 440, ref open);
+        if (!question)
         {
             if (!open)
             {
@@ -662,57 +656,41 @@ internal sealed partial class MainWindow
         }
 
         var items = HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist).Count();
-        ImGui.TextColored(Theme.Text, $"Delete \"{goal.Name}\"?");
-        ImGui.PushTextWrapPos(ImGui.GetFontSize() * 26);
-        ImGui.TextColored(Theme.Muted, "This can't be undone. Its budget lines and preferences are removed"
-            + (items > 0 ? $", and its {items} furnishing wishlist item(s) move to another goal." : ".")
-            + " Archiving keeps it for reference: it stops counting towards recommendations and can be made active again later.");
-        ImGui.PopTextWrapPos();
-        ImGuiHelpers.ScaledDummy(4f);
+        Question.Tell($"{goal.Name} goes for good, with its budget lines and preferences"
+            + (items == 1 ? ". Its wishlisted furnishing moves to another goal." : items > 1 ? $". Its {items} wishlisted furnishings move to another goal." : "."));
 
-        // Archive is the gentler choice, so it comes first: the goal is kept for reference but stops counting.
-        var deleted = false;
-        if (goal.Status != GoalStatus.Archived)
+        // Archive is the gentler choice, so it's the one in yellow: the goal is kept for reference but stops counting.
+        var archives = goal.Status != GoalStatus.Archived;
+        if (archives)
         {
-            if (Widgets.PrimaryButton("Archive instead"))
-            {
+            Question.Explain("Archiving keeps it for reference: it stops counting towards recommendations, and can be made active again later.");
+        }
+
+        var answer = archives
+            ? Question.Answers(("Cancel", Answer.Plain), ("Delete permanently", Answer.Stop), ("Archive instead", Answer.Next))
+            : Question.Answers(("Cancel", Answer.Plain), ("Delete permanently", Answer.Stop));
+        switch (answer)
+        {
+            case null:
+                return false;
+            case 1:
+                HousingGoals.Remove(goals, goal, now);
+                DecorProjects.SyncGoals(plugin.Store.Data.DecorProjects, plugin.Store.Data.Wishlist, goals.Select(g => g.Id));
+                HousingGoals.AdoptLooseItems(goals, plugin.Store.Data.Wishlist);
+                selectedGoal = null;
+                editingBudget = null;
+                plugin.Store.Save();
+                break;
+            case 2:
                 HousingGoals.SetStatus(goals, goal, GoalStatus.Archived, now);
                 showFinishedGoals = true;
-                deletingGoal = null;
                 plugin.Store.Save();
-                ImGui.CloseCurrentPopup();
-            }
-
-            ImGui.SameLine();
+                break;
         }
 
-        ImGui.PushStyleColor(ImGuiCol.Button, Theme.WithAlpha(Theme.Danger, 0.8f));
-        if (ImGui.Button("Delete permanently"))
-        {
-            HousingGoals.Remove(goals, goal, now);
-            DecorProjects.SyncGoals(plugin.Store.Data.DecorProjects, plugin.Store.Data.Wishlist, goals.Select(g => g.Id));
-            HousingGoals.AdoptLooseItems(goals, plugin.Store.Data.Wishlist);
-            selectedGoal = null;
-            editingBudget = null;
-            deleted = true;
-        }
-
-        ImGui.PopStyleColor();
-        ImGui.SameLine();
-        if (ImGui.Button("Cancel"))
-        {
-            deletingGoal = null;
-            ImGui.CloseCurrentPopup();
-        }
-
-        if (deleted)
-        {
-            deletingGoal = null;
-            plugin.Store.Save();
-            ImGui.CloseCurrentPopup();
-        }
-
-        return deleted;
+        deletingGoal = null;
+        ImGui.CloseCurrentPopup();
+        return answer == 1;
     }
 
     /// <summary>Opens the Plots tab filtered to what the goal is after.</summary>
@@ -780,14 +758,13 @@ internal sealed partial class MainWindow
         Widgets.Dot(Theme.Accent);
         ImGui.SameLine();
         ImGui.TextColored(Theme.Muted, $"Replaces {estate?.Label ?? "a house you no longer own"}: {Gil.Short(Math.Max(0, cost.NetCost))} after a {Gil.Short(cost.Refund)} relocation credit, no new permit.");
-        const string Link = "Edit in Finances ›";
-        if (Widgets.FreeAfterLastItem() >= ImGui.CalcTextSize(Link).X)
+        const string Link = "Edit in Finances";
+        if (Widgets.FreeAfterLastItem() >= Widgets.LinkWidth(Link))
         {
-            Widgets.SameLineRight(ImGui.CalcTextSize(Link).X);
+            Widgets.SameLineRight(Widgets.LinkWidth(Link));
         }
 
-        ImGui.TextColored(Theme.Accent, Link);
-        if (ClickLastItem("Open the Relocation editor in Finances"))
+        if (Widgets.LinkText(Link, "Open the Relocation editor in Finances"))
         {
             goalSection = 1;
         }
@@ -828,11 +805,11 @@ internal sealed partial class MainWindow
             var scale = ImGuiHelpers.GlobalScale;
             CardTitle("Goals sharing this gil", "These goals count some of the same characters' gil, and gil can only be spent once. Click a goal to open it.");
             ImGui.SameLine(0, 8 * scale);
-            ImGui.TextColored(Theme.Faint, "· independent");
+            ImGui.TextColored(Theme.Faint, "independent");
 
             void Row(string name, string? note, long needed)
             {
-                ImGui.TextColored(Theme.Text, name);
+                Widgets.Name(name);
                 if (note is not null)
                 {
                     ImGui.SameLine(0, 6 * scale);
@@ -906,7 +883,7 @@ internal sealed partial class MainWindow
             {
                 case NextStepKind.FinishEarlierStep:
                     Widgets.WrappedText(Theme.Text, $"Buy {next.EarlierStep!.Name} first. This step is measured on the gil it leaves.");
-                    links.Add(($"Open {next.EarlierStep.Name} ›", "Open the earlier step", () => selectedGoal = next.EarlierStep.Id));
+                    links.Add(($"Open {next.EarlierStep.Name}", "Open the earlier step", () => selectedGoal = next.EarlierStep.Id));
                     break;
                 case NextStepKind.EnterNow:
                 {
@@ -923,19 +900,19 @@ internal sealed partial class MainWindow
                         1 => ". 1 open plot fits this goal.",
                         _ => $". {open} open plots fit this goal.",
                     } + (counts is { Expected: > 0 } c ? $" {c.Expected} more {(c.Expected == 1 ? "is" : "are")} expected to take entries." : string.Empty));
-                    links.Add(("Find matching plots ›", "Open the Plots tab filtered to this goal", () => FindPlotsFor(goal)));
-                    links.Add(("Plan entries in Strategy ›", "Open this goal's Strategy", () => goalSection = 3));
+                    links.Add(("Find matching plots", "Open the Plots tab filtered to this goal", () => FindPlotsFor(goal)));
+                    links.Add(("Plan entries in Strategy", "Open this goal's Strategy", () => goalSection = 3));
                     break;
                 }
 
                 case NextStepKind.WaitForEntries:
                     Widgets.WrappedText(Theme.Text, $"The gil is ready. The next entry period opens {opens:ddd d MMM} at {opens:h:mm tt}, in {countdown}.");
-                    links.Add(("Preview in Strategy ›", "See which plots to enter next time", () => goalSection = 3));
-                    links.Add(("Find matching plots ›", "Open the Plots tab filtered to this goal", () => FindPlotsFor(goal)));
+                    links.Add(("Preview in Strategy", "See which plots to enter next time", () => goalSection = 3));
+                    links.Add(("Find matching plots", "Open the Plots tab filtered to this goal", () => FindPlotsFor(goal)));
                     break;
                 case NextStepKind.CollectRefunds:
                     Widgets.WrappedText(Theme.Text, $"Covered if your lottery deposits come back. Entries that don't win are refunded at the placard once results are out; until then it's {Gil.Short(next.Shortfall)} short.");
-                    links.Add(("Open the Lottery tab ›", "Your entries and refunds", () => Navigate(Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery))));
+                    links.Add(("Open the Lottery tab", "Your entries and refunds", () => Navigate(Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery))));
                     break;
                 case NextStepKind.BuyApartment:
                     Widgets.WrappedText(Theme.Text, "The gil is ready. Apartments are bought directly at the apartment building in your chosen district.");
@@ -945,7 +922,7 @@ internal sealed partial class MainWindow
                     var pace = GoalPace.DaysToGo(goal.Progress, next.Shortfall, now);
                     Widgets.WrappedText(Theme.Text, $"Save {Gil.Short(next.Shortfall)} more."
                         + (pace is { } days ? $" At your last 30 days' pace, about {days} {(days == 1 ? "day" : "days")}." : string.Empty));
-                    links.Add(("See Finances ›", "What the goal costs and where the gil is", () => goalSection = 1));
+                    links.Add(("See Finances", "What the goal costs and where the gil is", () => goalSection = 1));
                     break;
                 }
             }
@@ -953,13 +930,12 @@ internal sealed partial class MainWindow
             for (var i = 0; i < links.Count; i++)
             {
                 var (text, tip, go) = links[i];
-                if (i > 0 && Widgets.FreeAfterLastItem() >= ImGui.CalcTextSize(text).X + (14 * ImGuiHelpers.GlobalScale))
+                if (i > 0)
                 {
-                    ImGui.SameLine(0, 14 * ImGuiHelpers.GlobalScale);
+                    Widgets.Beside(Widgets.LinkWidth(text), 18 * ImGuiHelpers.GlobalScale);
                 }
 
-                ImGui.TextColored(Theme.Accent, text);
-                if (ClickLastItem(tip))
+                if (Widgets.LinkText(text, tip))
                 {
                     go();
                 }
@@ -1000,30 +976,18 @@ internal sealed partial class MainWindow
         return (open, expected);
     }
 
-    /// <summary>A small card's title: faint capitals, with an optional ⓘ on the right that explains the card.</summary>
+    /// <summary>A small card's title, with an optional ⓘ on the right that explains the card.</summary>
     private static void CardTitle(string title, string? info, float rightReserve = 0)
     {
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, title.ToUpperInvariant());
+        Widgets.GroupName(title);
         if (info is null)
         {
             return;
         }
 
-        string glyph;
-        float width;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            glyph = FontAwesomeIcon.InfoCircle.ToIconString();
-            width = ImGui.CalcTextSize(glyph).X;
-        }
-
-        Widgets.SameLineRight(width + rightReserve);
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            ImGui.TextColored(Theme.Faint, glyph);
-        }
-
+        Widgets.SameLineRight(Widgets.IconWidth(FontAwesomeIcon.InfoCircle) + rightReserve);
+        Widgets.Icon(FontAwesomeIcon.InfoCircle, Theme.Muted);
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip(info);
@@ -1038,9 +1002,9 @@ internal sealed partial class MainWindow
             var style = ImGui.GetStyle();
             var editLabel = editingBudget == goal.Id ? "Done editing" : "Edit";
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, "PREFERENCES");
-            Widgets.SameLineRight(ImGui.CalcTextSize(editLabel).X + (style.FramePadding.X * 2));
-            if (ImGui.Button($"{editLabel}##sum-edit"))
+            Widgets.GroupName("Preferences");
+            Widgets.SameLineRight(Widgets.ButtonWidth(editLabel));
+            if (Widgets.Button($"{editLabel}##sum-edit"))
             {
                 editingBudget = editingBudget == goal.Id ? null : goal.Id;
                 plugin.Store.Save();
@@ -1052,19 +1016,21 @@ internal sealed partial class MainWindow
                 ("Ownership", !goal.IsHouse ? "Personal" : goal.Buyer == BuyerType.FreeCompany ? "Free Company" : "Personal"),
                 ("Size", goal.Size?.ToString() ?? "Apartment"),
                 ("World", goal.World.Length > 0 ? goal.World : "Home world"),
-                ("Districts", goal.Districts.Count == 0 ? "Any" : string.Join(", ", goal.Districts.Select(d => HousingInfo.Name(d).Replace("The ", string.Empty, StringComparison.Ordinal)))),
+                ("Districts", goal.Districts.Count == 0 ? "Any" : string.Join(", ", goal.Districts.Select(d => HousingInfo.ShortName(d)))),
             };
 
             // Label and value pairs, two pairs a row when there's room; "Gil from" is long, so it gets its own line.
-            var pairs = ImGui.GetContentRegionAvail().X >= 380 * ImGuiHelpers.GlobalScale ? 2 : 1;
+            var labels = cells.Max(c => ImGui.CalcTextSize(c.Label).X) + (12 * ImGuiHelpers.GlobalScale);
+            var values = Math.Min(cells.Max(c => ImGui.CalcTextSize(c.Value).X), 140 * ImGuiHelpers.GlobalScale);
+            var pairs = ImGui.GetContentRegionAvail().X >= 2 * (labels + values + (4 * style.CellPadding.X)) ? 2 : 1;
             using (var grid = ImRaii.Table($"##prefs-grid-{goal.Id}", pairs * 2, ImGuiTableFlags.SizingStretchProp))
             {
                 if (grid)
                 {
                     for (var i = 0; i < pairs; i++)
                     {
-                        ImGui.TableSetupColumn($"##label{i}", ImGuiTableColumnFlags.WidthStretch, 0.8f);
-                        ImGui.TableSetupColumn($"##value{i}", ImGuiTableColumnFlags.WidthStretch, 1.2f);
+                        ImGui.TableSetupColumn($"##label{i}", ImGuiTableColumnFlags.WidthFixed, labels);
+                        ImGui.TableSetupColumn($"##value{i}", ImGuiTableColumnFlags.WidthStretch);
                     }
 
                     foreach (var (label, value) in cells)
@@ -1101,7 +1067,7 @@ internal sealed partial class MainWindow
         {
             CardTitle("Goal path", "Link goals into a path with \"Leads to\", such as a small FC house now and a large one later. Steps are bought in order, so each is measured on the gil left after the ones before it. A Free Company owns one house, so a later FC step is a relocation: about 15% of the earlier plot's price comes off, and no new construction permit is needed.");
             const string LeadsLabel = "Leads to…";
-            var leadsWidth = ImGui.CalcTextSize(LeadsLabel).X + (ImGui.GetStyle().FramePadding.X * 2);
+            var leadsWidth = Widgets.ButtonWidth(LeadsLabel);
             if (path.Count == 1)
             {
                 ImGui.AlignTextToFramePadding();
@@ -1119,7 +1085,7 @@ internal sealed partial class MainWindow
                     var row = RowStart();
                     Widgets.Dot(step.Goal.Status == GoalStatus.Completed ? Theme.Entry : step.Goal.Id == goal.Id ? Theme.Accent : Theme.Faint);
                     ImGui.SameLine();
-                    ImGui.TextColored(step.Goal.Id == goal.Id ? Theme.Text : Theme.Muted, $"{i + 1} · {step.Goal.Name}");
+                    ImGui.TextColored(step.Goal.Id == goal.Id ? Theme.Text : Theme.Muted, $"{i + 1}. {step.Goal.Name}");
                     if (step.Kind == PathStepKind.Relocation)
                     {
                         ImGui.SameLine(0, 6 * scale);
@@ -1146,7 +1112,7 @@ internal sealed partial class MainWindow
                         }
 
                         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (14 * scale));
-                        ImGui.TextColored(Theme.Faint, string.Join(' ', parts) + (step.PermitSkipped > 0 ? " · no new permit" : string.Empty));
+                        ImGui.TextColored(Theme.Faint, string.Join(' ', parts) + (step.PermitSkipped > 0 ? ", no new permit" : string.Empty));
                     }
 
                     if (step.Goal.Id != goal.Id && RowClicked(row, "Open this goal"))
@@ -1165,7 +1131,7 @@ internal sealed partial class MainWindow
                 {
                     ImGui.TextColored(Theme.Muted, "Whole path");
                     var verdict = plan.Shortfall == 0 ? "covered" : $"{Gil.Short(plan.Shortfall)} to go";
-                    var figures = $"{Gil.Short(plan.Total)} · have {Gil.Short(plan.Have)} · ";
+                    var figures = $"{Gil.Short(plan.Total)}, have {Gil.Short(plan.Have)}, ";
                     Widgets.SameLineRight(ImGui.CalcTextSize(figures + verdict).X);
                     ImGui.TextColored(Theme.Muted, figures);
                     ImGui.SameLine(0, 0);
@@ -1181,7 +1147,7 @@ internal sealed partial class MainWindow
                 ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - leadsWidth));
             }
 
-            if (ImGui.Button($"{LeadsLabel}##leads-button-{goal.Id}"))
+            if (Widgets.Button($"{LeadsLabel}##leads-button-{goal.Id}"))
             {
                 ImGui.OpenPopup($"##leads-popup-{goal.Id}");
             }
@@ -1191,7 +1157,7 @@ internal sealed partial class MainWindow
                 Widgets.Tooltip("Link this goal to the one that follows it.");
             }
 
-            using var popup = ImRaii.Popup($"##leads-popup-{goal.Id}");
+            using var popup = Widgets.Popup($"##leads-popup-{goal.Id}");
             if (popup)
             {
                 DrawLeadsToItems(goals, goal);
@@ -1214,7 +1180,7 @@ internal sealed partial class MainWindow
         var line = ImGui.GetTextLineHeightWithSpacing();
 
         // Spendable gil and gil tied up in lotteries, kept apart.
-        Widgets.Card($"##goal-gil-{goal.Id}", Widgets.CardHeightFor(line * 4.4f), () =>
+        AutoCard($"##goal-gil-{goal.Id}", Theme.Surface, () =>
         {
             void Row(Vector4 dot, string label, long amount)
             {
@@ -1229,20 +1195,30 @@ internal sealed partial class MainWindow
             Row(Theme.Entry, "Spendable gil", own.Available);
             Row(Theme.Results, "Lottery deposits", own.InLottery);
             Widgets.SplitBar(own.Available, own.InLottery, Theme.Entry, Theme.Results);
-            ImGui.Separator();
+            Widgets.Divider();
             ImGui.TextColored(Theme.Muted, "Total including lottery deposits");
             var total = Gil.Full(own.IfRefunded);
             Widgets.SameLineRight(ImGui.CalcTextSize(total).X);
             ImGui.TextColored(Theme.Text, total);
-        });
+        }, Widgets.CardHeightFor(line * 4f));
 
         ImGuiHelpers.ScaledDummy(6f);
 
-        void Cost(string label, long amount, Vector4? color = null)
+        // What it is and its amount. A note stands behind the name when there's room, or shows when it's pointed at.
+        void Cost(string label, long amount, Vector4? color = null, string? note = null)
         {
-            ImGui.TextColored(color ?? Theme.Text, label);
             var text = Gil.Full(amount);
-            Widgets.SameLineRight(ImGui.CalcTextSize(text).X);
+            var wide = ImGui.CalcTextSize(text).X;
+            var room = ImGui.GetContentRegionAvail().X - wide - ImGui.GetStyle().ItemSpacing.X;
+            var full = note is null ? label : $"{label} ({note})";
+            var name = ImGui.CalcTextSize(full).X <= room ? full : Widgets.Fit(label, room);
+            ImGui.TextColored(color ?? Theme.Text, name);
+            if (name != full && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(full);
+            }
+
+            Widgets.SameLineRight(wide);
             ImGui.TextColored(color ?? Theme.Text, text);
         }
 
@@ -1251,14 +1227,14 @@ internal sealed partial class MainWindow
         Cost(goal.IsHouse ? "Plot purchase" : "Purchase", own.Goal);
         if (relocating && step!.Credit > 0)
         {
-            Cost("Relocation credit (about 15% of the old plot's price)", -step.Credit, Theme.Entry);
+            Cost("Relocation credit", -step.Credit, Theme.Entry, "about 15% of the old plot's price");
         }
 
         foreach (var cost in goal.Lines)
         {
             if (relocating && GoalPathMath.IsPermit(cost))
             {
-                ImGui.TextColored(Theme.Faint, $"{cost.Title} · not needed when relocating");
+                Widgets.WrappedText(Theme.Faint, $"{cost.Title}, not needed when relocating");
                 if (ImGui.IsItemHovered())
                 {
                     Widgets.Tooltip("Relocating moves your house to the new plot, so no new construction permit is bought. This line stays in the goal but isn't counted.");
@@ -1275,12 +1251,12 @@ internal sealed partial class MainWindow
             Cost("Furnishing wishlist", HousingGoals.ItemsFor(goal, plugin.Store.Data.Wishlist).Sum(plugin.WishCost));
         }
 
-        ImGui.Separator();
+        Widgets.Divider();
         Cost("Estimated total", status.Needed);
 
         if (relocating && step!.Credit == 0 && goal.ReplacesEstateId is not null)
         {
-            ImGui.TextColored(Theme.Faint, "Add what your current plot cost under Relocation below to count the relocation credit.");
+            Widgets.WrappedText(Theme.Faint, "Add what your current plot cost under Relocation below to count the relocation credit.");
         }
 
         if (step is { Done: false } && own.Available > step.Before)
@@ -1296,7 +1272,7 @@ internal sealed partial class MainWindow
         if (status.HasCommittedGil)
         {
             ImGuiHelpers.ScaledDummy(6f);
-            Widgets.Card($"##goal-refund-{goal.Id}", Widgets.CardHeightFor(line * 2.4f), () =>
+            AutoCard($"##goal-refund-{goal.Id}", Theme.Surface, () =>
             {
                 ImGui.TextColored(Theme.Muted, "If your lottery entries are unsuccessful and refunded");
                 using (plugin.Fonts.Stat.Push())
@@ -1308,7 +1284,7 @@ internal sealed partial class MainWindow
                 ImGui.SameLine();
                 Widgets.SameLineRight(ImGui.CalcTextSize(verdict).X);
                 ImGui.TextColored(status.ShortfallIfRefunded == 0 ? Theme.Entry : Theme.Results, verdict);
-            });
+            }, Widgets.CardHeightFor(line * 2f));
         }
 
         // The Relocation editor moved here from Summary (mock-up C): Summary keeps a one-line note.
@@ -1319,7 +1295,14 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(8f);
-        if (ImGui.CollapsingHeader("Gil by character"))
+        var characters = plugin.Store.Characters.All.Count;
+        var held = Gil.Short(plugin.Store.Data.Gil.Sum(g => g.Total));
+        if (Widgets.FoldRow("gil", "Gil by character", characters == 1 ? $"{held}{Lettering.Coin}" : $"{held}{Lettering.Coin} across {characters} characters", gilOpen, ImGui.GetFrameHeight() + (8 * ImGuiHelpers.GlobalScale)))
+        {
+            gilOpen = !gilOpen;
+        }
+
+        if (gilOpen)
         {
             DrawGil(now);
         }

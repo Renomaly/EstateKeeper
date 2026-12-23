@@ -1,10 +1,10 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
@@ -43,14 +43,14 @@ internal sealed partial class MainWindow : Window
 #endif
 
     public MainWindow(Plugin plugin)
-        : base("       EstateKeeper###EstateKeeperMain")
+        : base("EstateKeeper###EstateKeeperMain")
     {
         this.plugin = plugin;
         BgAlpha = 0.98f;
 
         // No Dalamud ≡ window menu: its options live in Settings › Appearance (Renomaly, 2026-12-14).
         WindowOptions.NoMenu(this);
-        Details = new PlotDetailsWindow(DrawDetailsWindow) { Closed = () => simulating = false };
+        Details = new PlotDetailsWindow(DrawDetailsWindow) { Closed = () => simulating = false, Colours = HuntPalette };
         GoToOpeningPage();
 
         // Only the page scrolls; the places and pages stay put.
@@ -64,63 +64,26 @@ internal sealed partial class MainWindow : Window
         };
     }
 
-    // Only the page scrolls; the places and pages stay put.
-    private const ImGuiWindowFlags BaseFlags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+    // The header stands where the title bar was. Only the page under it scrolls.
+    private const ImGuiWindowFlags BaseFlags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
 
     public override void PreDraw()
     {
-        GuardLayoutWindows();
+        RespectCloseHotkey = EscapeKey.ClosesWindows;
         WindowOptions.Apply(this, plugin.Configuration, BaseFlags);
-        style = Theme.Push();
+        if (page == MainTab.Decorate)
+        {
+            // Before the page takes its project's colours.
+            RestoreDecorProject();
+        }
+
+        style = Theme.Push(PagePalette(), ownHeader: true);
     }
 
     public override void PostDraw()
     {
-        DrawTitleLogo();
         style?.Dispose();
         style = null;
-    }
-
-    /// <summary>
-    /// The small EstateKeeper logo left of the title (Renomaly, 2026-12-14, titlebar-logo-concept.png), open or folded
-    /// up. Drawn after the window ends, onto its own draw list, because Draw doesn't run while the window is collapsed.
-    /// The title starts with spaces that leave room for it, so logo and name stay centred together.
-    /// </summary>
-    private void DrawTitleLogo()
-    {
-        var wrap = Widgets.Logo();
-        if (wrap is null)
-        {
-            return;
-        }
-
-        var window = ImGuiP.FindWindowByName(WindowName);
-        if (window.IsNull)
-        {
-            return;
-        }
-
-        var height = window.TitleBarHeight();
-        var size = MathF.Round(height * 0.95f);
-        var name = WindowName.Split("###")[0];
-        var lead = name.Length - name.TrimStart().Length;
-        var textWidth = ImGui.CalcTextSize(name).X;
-        var leadWidth = ImGui.CalcTextSize(name[..lead]).X;
-        var pos = window.Pos;
-        var width = window.Size.X;
-        // Placed relative to the window's own position, the same way ImGui places the title, so the logo moves with the
-        // title when the window is dragged instead of snapping a pixel either way (Renomaly saw it bounce, 2026-12-14).
-        var offset = new Vector2(((width - textWidth) / 2) + leadWidth - size - (4 * ImGuiHelpers.GlobalScale), (height - size) / 2);
-        var min = pos + offset;
-        if (min.X < pos.X + height)
-        {
-            return;
-        }
-
-        var draw = window.DrawList;
-        draw.PushClipRect(pos, pos + new Vector2(width, height), false);
-        draw.AddImage(wrap.Handle, min, min + new Vector2(size, size));
-        draw.PopClipRect();
     }
 
     // Whether a popup (a right-click or ••• menu) was open when this frame began. Choosing a menu item closes the popup
@@ -133,13 +96,15 @@ internal sealed partial class MainWindow : Window
     private int mainFocusedFrame = -1;
     private bool settingsOnTop;
 
+    // Whether the window being drawn is narrow enough for the small windows' header and margins.
+    private static bool SmallWindow => HeaderShape.WidthOf(ImGui.GetWindowWidth() / ImGuiHelpers.GlobalScale) != WindowWidth.Wide;
+
     public override void Draw()
     {
 #if DEV_BUILD || QA_BUILD
         // With the tab line below, splits a first-open hitch into the header and tabs, then the tab itself.
         var headerStarted = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
-        SaveTypedCounts();
 
         // Was Settings in front of this window before the click? The gear then closes it, otherwise brings it forward
         // (Renomaly, 2026-12-12). Latched while the mouse is down, because the click itself focuses this window.
@@ -159,11 +124,15 @@ internal sealed partial class MainWindow : Window
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
 
-        // Pinned: the places and the open one's pages. The big countdown and stats only appear on the Overview.
-        DrawNavigation(state, now);
-        ImGuiHelpers.ScaledDummy(4f);
+        // The page scrolls under the header, over the window's full width.
+        DrawHeader(state, now);
+        var side = SmallWindow ? 18 : 32;
+        using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(side, 12) * ImGuiHelpers.GlobalScale);
 
-        using var content = Dalamud.Interface.Utility.Raii.ImRaii.Child("##tab-content", new Vector2(-1, -1), false);
+        // A page with a list beside it fills the window, and scrolls its parts by itself.
+        var still = page is MainTab.Shopping or MainTab.Decorate ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
+        using var content = Dalamud.Interface.Utility.Raii.ImRaii.Child("##tab-content", ImGui.GetWindowSize() - ImGui.GetCursorPos(), false, ImGuiWindowFlags.AlwaysUseWindowPadding | still);
+        padding.Pop();
         if (!content)
         {
             return;
@@ -190,8 +159,7 @@ internal sealed partial class MainWindow : Window
         {
             case MainTab.Overview:
                 DrawNotices(now);
-                DrawHero(state, now);
-                ImGuiHelpers.ScaledDummy(4f);
+                DrawCycleRow(state, now);
                 DrawOverview(now, state);
                 break;
             case MainTab.Lottery: DrawEntries(now, state); break;
@@ -202,11 +170,7 @@ internal sealed partial class MainWindow : Window
             case MainTab.AddressBook: DrawDirectory(now); break;
             case MainTab.Shopping: DrawShopping(); break;
             default:
-                using (plugin.Fonts.Stat.Push())
-                {
-                    ImGui.TextColored(Theme.Text, "Schedule");
-                }
-
+                Widgets.Heading("Schedule");
                 ImGuiHelpers.ScaledDummy(2f);
                 DrawSchedule(now);
                 break;
@@ -227,19 +191,16 @@ internal sealed partial class MainWindow : Window
     private static string LongLocal(DateTimeOffset instant)
     {
         var local = TimeZoneInfo.ConvertTime(instant, TimeZoneInfo.Local);
-        return $"{local:dddd, d MMMM} · {local:h:mm tt}";
+        return $"{local:dddd, d MMMM}, {local:h:mm tt}";
     }
 
     /// <summary>
-    /// The countdown as a strip (Renomaly approved overview-tight-concept.png, 2026-12-13): the big time with the date
-    /// beside it, entries and gil deposited as chips on the right, then one thin bar. The old stat tiles are gone; the
-    /// attention count only shows here when the attention card itself is hidden.
+    /// What this cycle means for the player, in a row under the header's countdown (Renomaly approved
+    /// overview-round2-concept.png, 2026-12-14, and the Daylight mock-ups, 2026-12-23): their entries and deposits, and
+    /// whether anything is left to do. It holds Customize too, and shows only while the countdown concerns the player.
     /// </summary>
-    private void DrawHero(LotteryState state, DateTimeOffset now)
+    private void DrawCycleRow(LotteryState state, DateTimeOffset now)
     {
-        // Round 2 (Renomaly approved overview-round2-concept.png, 2026-12-14): the countdown follows the player. Results
-        // close in only while an entry waits on the draw or a result; house hunters with nothing left see when entries
-        // open again; everyone else sees no countdown. Customize sits on the strip's eyebrow row.
         heroCustomize = false;
         heroCaughtUp = false;
         var ledger = plugin.Store.Entries;
@@ -279,111 +240,38 @@ internal sealed partial class MainWindow : Window
         }
         else if (AttentionRows(now).Count == 0)
         {
-            // Nothing to do: a chip on the strip instead of a card of its own (audit 2026-12-20, mock-up A).
+            // Nothing to do: a chip here instead of a card of its own (audit 2026-12-20, mock-up A).
             chips.Add(("✓ All caught up", Theme.Good, 3));
             heroCaughtUp = true;
         }
 
-        AutoCard("##hero", Theme.Surface, () =>
+        if (chips.Count == 0)
         {
-            var color = Theme.PhaseColor(state.Phase);
-            var style = ImGui.GetStyle();
-            var scale = ImGuiHelpers.GlobalScale;
-
-            // Compact strip (mock-up A): the big countdown on the left, with the eyebrow over the date beside it, so the
-            // eyebrow no longer takes a row of its own. Customize sits top right, the chips bottom right.
-            var top = ImGui.GetCursorPosY();
-            var left = ImGui.GetCursorPosX();
-            using (plugin.Fonts.Display.Push())
-            {
-                ImGui.TextColored(Theme.Text, AlertMessages.Countdown(state.Remaining));
-            }
-
-            var big = ImGui.GetItemRectSize().Y;
-            var textX = ImGui.GetItemRectMax().X - ImGui.GetWindowPos().X + (12 * scale);
-            var line = ImGui.GetTextLineHeight();
-            var dateY = top + big - line - (4 * scale);
-            var eyebrowY = Math.Max(top, dateY - line - (2 * scale));
-            ImGui.SetCursorPos(new Vector2(textX, eyebrowY));
-            ImGui.TextColored(Theme.Muted, kind switch
-            {
-                HeroCountdownKind.EntriesClose => "ENTRIES CLOSE IN",
-                HeroCountdownKind.NextEntryOpens => "NEXT ENTRY PERIOD OPENS IN",
-                _ => "RESULTS CLOSE IN",
-            });
-            var eyebrowEnd = ImGui.GetItemRectMax().X;
-
-            var local = TimeZoneInfo.ConvertTime(state.PhaseEndsAt, TimeZoneInfo.Local);
-            ImGui.SetCursorPos(new Vector2(textX, dateY));
-            ImGui.TextColored(Theme.Muted, $"{local:ddd d MMM} · {local:h:mm tt}");
-            var dateEnd = ImGui.GetItemRectMax().X;
-
-            customizeSituation = situation;
-            heroCustomize = true;
-            var customizeWidth = ImGui.CalcTextSize("Customize").X + (style.FramePadding.X * 2);
-            if (ImGui.GetWindowPos().X + left + ImGui.GetContentRegionAvail().X - customizeWidth > eyebrowEnd + style.ItemSpacing.X)
-            {
-                ImGui.SetCursorPos(new Vector2(left, top));
-                ImGui.SetCursorPosY(top);
-                DrawCustomizeLink(rightAligned: true);
-            }
-
-            // Chips on the date's line, their words on its baseline (Renomaly, 2026-12-17). When they don't all fit,
-            // the least important go first (deposited, then entries, then refund collected), so "All caught up" or
-            // "N need attention" stays. If even that doesn't fit, the chips get a row of their own (QA on PR 67).
-            var shown = chips.ToList();
-            float Width(List<(string Text, Vector4 Color, int Keep)> list) =>
-                list.Sum(c => Widgets.PillWidth(c.Text)) + (style.ItemSpacing.X * Math.Max(0, list.Count - 1));
-            var right = ImGui.GetWindowPos().X + left + ImGui.GetContentRegionAvail().X;
-            while (shown.Count > 1 && right - Width(shown) <= dateEnd + style.ItemSpacing.X)
-            {
-                shown.Remove(shown.MinBy(c => c.Keep));
-            }
-
-            var below = top + big + style.ItemSpacing.Y;
-            if (shown.Count > 0)
-            {
-                var onDateLine = right - Width(shown) > dateEnd + style.ItemSpacing.X;
-                var x = onDateLine ? right - Width(shown) - ImGui.GetWindowPos().X : left;
-                var y = onDateLine ? dateY - (3 * scale) : below;
-                if (!onDateLine)
-                {
-                    // Their own row: every chip that fits the width, most important first.
-                    shown = [.. chips.OrderByDescending(c => c.Keep)];
-                    while (shown.Count > 1 && Width(shown) > right - ImGui.GetWindowPos().X - left)
-                    {
-                        shown.RemoveAt(shown.Count - 1);
-                    }
-                }
-
-                foreach (var chip in shown)
-                {
-                    ImGui.SetCursorPos(new Vector2(x, y));
-                    Widgets.Pill(chip.Text, chip.Color);
-                    x += Widgets.PillWidth(chip.Text) + style.ItemSpacing.X;
-                }
-
-                if (!onDateLine)
-                {
-                    below = ImGui.GetCursorPosY();
-                }
-            }
-
-            ImGui.SetCursorPos(new Vector2(left, below));
-            Widgets.ProgressLine(state.Progress, color);
-        }, Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * 3f));
-
-
-        var when = kind switch
-        {
-            HeroCountdownKind.EntriesClose => "Entries close",
-            HeroCountdownKind.NextEntryOpens => "Entries open",
-            _ => "Results close",
-        };
-        if (ClickLastItem($"{when} {LongLocal(state.PhaseEndsAt)}\n\nClick to open the schedule."))
-        {
-            Navigate(NavTarget.Open(MainTab.Schedule));
+            return;
         }
+
+        // When they don't all fit beside Customize, the least important go first (deposited, then entries, then refund
+        // collected), so "All caught up" or "N need attention" stays.
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var room = ImGui.GetContentRegionAvail().X - Widgets.SmallButtonWidth("Customize") - spacing;
+        while (chips.Count > 1 && chips.Sum(c => Widgets.PillWidth(c.Text)) + (spacing * (chips.Count - 1)) > room)
+        {
+            chips.Remove(chips.MinBy(c => c.Keep));
+        }
+
+        var at = ImGui.GetCursorPos();
+        foreach (var chip in chips)
+        {
+            Widgets.Pill(chip.Text, chip.Color);
+            ImGui.SameLine();
+        }
+
+        customizeSituation = situation;
+        heroCustomize = true;
+        ImGui.SetCursorPos(new Vector2(at.X, at.Y + ((Widgets.PillHeight - ImGui.GetTextLineHeight()) / 2)));
+        DrawCustomizeLink(rightAligned: true);
+        ImGui.SetCursorPos(new Vector2(at.X, at.Y + Widgets.PillHeight + ImGui.GetStyle().ItemSpacing.Y));
+        ImGuiHelpers.ScaledDummy(2f);
     }
 
     /// <summary>A red banner on every tab while saving fails, with what's at risk and a Try again button.</summary>
@@ -409,7 +297,7 @@ internal sealed partial class MainWindow : Window
             }
 
             ImGui.PopTextWrapPos();
-            if (ImGui.SmallButton("Try again"))
+            if (Widgets.SmallButton("Try again"))
             {
                 plugin.Store.Save();
                 plugin.Store.SaveHistoryNow();

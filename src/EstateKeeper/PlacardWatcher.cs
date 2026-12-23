@@ -336,7 +336,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             }
         }
 
-        return $"{HousingInfo.Name(h.District)}, W{h.Ward} P{h.Plot}";
+        return HousingInfo.ShortAddress(h.District, h.Ward, h.Plot);
     }
 
     private static AtkResNode* FindAddressNode(AtkUldManager* manager, int depth)
@@ -527,7 +527,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         lastLoss = null;
         lastRefund = (entry.Id, now);
         plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, FontAwesomeIcon.CheckCircle, "Lottery", "Deposit refunded",
-            $"Your deposit for Ward {entry.Ward} · Plot {entry.Plot} is back.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery)));
+            $"Your deposit for Ward {entry.Ward}, Plot {entry.Plot} is back.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery)));
     }
 
     private void RecordSubmitted(ResidentialDistrict district, int ward, int plotNumber, int? number)
@@ -578,7 +578,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             FontAwesomeIcon.CheckCircle,
             "Lottery",
             "Entry recorded",
-            $"Ward {ward} · Plot {plotNumber}, {buyer}{(number is { } n ? $", lottery number {n}" : string.Empty)}. EstateKeeper will track the deposit, results and refund.",
+            $"Ward {ward}, Plot {plotNumber}, {buyer}{(number is { } n ? $", lottery number {n}" : string.Empty)}. EstateKeeper will track the deposit, results and refund.",
             target)
         {
             Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
@@ -711,7 +711,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             isWin ? "You won the lottery!" : "Not this time",
             isWin
                 ? ClaimText(entry, claimBy)
-                : $"Ward {entry.Ward} · Plot {entry.Plot}: the winning number was {winning}.{yours} Your deposit can be collected at the placard.",
+                : $"Ward {entry.Ward}, Plot {entry.Plot}: the winning number was {winning}.{yours} Your deposit can be collected at the placard.",
             target)
         {
             Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
@@ -748,7 +748,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             FontAwesomeIcon.Home,
             "Lottery",
             "Plot claimed",
-            $"Ward {ward} · Plot {plotNumber} is yours. EstateKeeper marked the win claimed, so there are no more claim reminders.",
+            $"Ward {ward}, Plot {plotNumber} is yours. EstateKeeper marked the win claimed, so there are no more claim reminders.",
             target)
         {
             Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
@@ -756,8 +756,8 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     }
 
     private static string ClaimText(Core.Entries.LotteryEntry entry, string? claimBy) => claimBy is { Length: > 0 }
-        ? $"Ward {entry.Ward} · Plot {entry.Plot} is yours. Claim it at the placard by {claimBy}, or half the deposit is lost."
-        : $"Ward {entry.Ward} · Plot {entry.Plot} is yours. Claim it at the placard before the results period ends.";
+        ? $"Ward {entry.Ward}, Plot {entry.Plot} is yours. Claim it at the placard by {claimBy}, or half the deposit is lost."
+        : $"Ward {entry.Ward}, Plot {entry.Plot} is yours. Claim it at the placard before the results period ends.";
 
     private void RecordUnseenWin(SeenPlacard last, int winning, string? claimBy, DateTimeOffset now)
     {
@@ -829,7 +829,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
                 Dalamud.Interface.FontAwesomeIcon.ExclamationTriangle,
                 "Placard",
                 "Already entered this lottery",
-                $"This character has already entered this cycle. Was it Ward {last.Info.Ward} · Plot {last.Info.Plot}? Record it in one click.",
+                $"This character has already entered this cycle. Was it Ward {last.Info.Ward}, Plot {last.Info.Plot}? Record it in one click.",
                 target)
             {
                 Buttons = [new Windows.AlertButton("Record it", () => plugin.OpenAt(target), Primary: true, Closes: false), new Windows.AlertButton("Not now", () => { })],

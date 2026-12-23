@@ -64,6 +64,7 @@ internal sealed partial class MainWindow
         var top = values.Max();
         top = (int)Math.Ceiling(top * 1.1 / 5.0) * 5;
 
+        DetailRule();
         ImGui.TextColored(Theme.Muted, "Entries over the entry period");
         if (ImGui.IsItemHovered())
         {

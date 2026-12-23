@@ -707,15 +707,30 @@ internal sealed partial class ShoppingRun
     /// <summary>Gets whether the run is at a merchant or exchange now, not the market board.</summary>
     public bool AtMerchant => Running && IsMerchantStep(step);
 
+    /// <summary>Gets whether the run is at the counter, talking to a merchant or going through listings, not on its way there.</summary>
+    public bool AtCounter => step is Step.Talk or Step.Menu or Step.Buy or Step.Confirm or Step.Search or Step.Purchase;
+
+    /// <summary>Gets whether the run is with the player's retainers, collecting pieces or handing them over.</summary>
+    public bool AtRetainers => step == Step.Deposit;
+
+    /// <summary>Gets whether the run is on its way back to the home world.</summary>
+    public bool GoingHome => step == Step.Home;
+
+    /// <summary>Gets the home world of the character the run shops with.</summary>
+    public string HomeWorld => homeWorld;
+
+    /// <summary>Gets the item a line of the results is about, or 0 when it isn't known.</summary>
+    public uint ItemOf(ShoppingResult line) => Core.Shopping.MixedQuality.ItemOf(itemIds.GetValueOrDefault(line.Name));
+
     /// <summary>Gets the items the run buys on the market board.</summary>
     public IReadOnlySet<uint> MarketItemIds => market.SelectMany(s => s.Items).Select(i => i.ItemId).ToHashSet();
 
-    /// <summary>Gets what comes after the item being bought: name, id, how many, where, the most it pays and its currency (null for gil).</summary>
-    public IReadOnlyList<(string Name, uint ItemId, int Quantity, string Where, long Cap, string? Currency)> Upcoming
+    /// <summary>Gets what comes after the item being bought: name, id, how many, where, the most it pays for one, what they should cost together and the currency (null for gil).</summary>
+    public IReadOnlyList<(string Name, uint ItemId, int Quantity, string Where, long Cap, long Cost, string? Currency)> Upcoming
     {
         get
         {
-            var list = new List<(string, uint, int, string, long, string?)>();
+            var list = new List<(string, uint, int, string, long, long, string?)>();
             if (!Running)
             {
                 return list;
@@ -729,7 +744,8 @@ internal sealed partial class ShoppingRun
                     var stop = route.Stops[s];
                     for (var i = s == stopIndex ? itemIndex + 1 : 0; i < stop.Items.Count; i++)
                     {
-                        list.Add((stop.Items[i].Name, stop.Items[i].ItemId, stop.Items[i].Quantity, stop.Vendor.Vendor.Name, stop.Items[i].UnitPrice, stop.Vendor.CurrencyName));
+                        var item = stop.Items[i];
+                        list.Add((item.Name, item.ItemId, item.Quantity, stop.Vendor.Vendor.Name, item.UnitPrice, item.UnitPrice * item.Quantity, stop.Vendor.CurrencyName));
                     }
                 }
             }
@@ -739,7 +755,8 @@ internal sealed partial class ShoppingRun
                 var stop = market[w];
                 for (var i = !merchantPhase && w == marketIndex ? itemIndex + 1 : 0; i < stop.Items.Count; i++)
                 {
-                    list.Add((stop.Items[i].Name, stop.Items[i].ItemId, stop.Items[i].Quantity, stop.World, MarketRun.WithTax(stop.Items[i].CapFor(capPercent)), null));
+                    var item = stop.Items[i];
+                    list.Add((item.Name, item.ItemId, item.Quantity, stop.World, MarketRun.WithTax(item.CapFor(capPercent)), item.TotalWithTax, null));
                 }
             }
 
@@ -789,7 +806,7 @@ internal sealed partial class ShoppingRun
         if (cheapest > 0 && SpendGuard.RefuseStart(cheapest, gil, keep) is { } refused)
         {
             Plugin.Log.Information($"{Tag} not started: {refused}");
-            game.PrintError(keep > 0 ? $"{refused} You can lower \"Keep\" in the Shopping Planner." : refused, "EstateKeeper");
+            game.PrintError(keep > 0 ? $"{refused} You can lower \"Keep\" in Shopping, under Plan." : refused, "EstateKeeper");
             return;
         }
 

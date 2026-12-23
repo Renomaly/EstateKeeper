@@ -1,10 +1,4 @@
-using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
-using Dalamud.Interface.Utility;
-using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
-using EstateKeeper.Core.Housing;
-using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
@@ -28,8 +22,7 @@ internal sealed partial class MainWindow
 
     private static System.Numerics.Vector4 OutcomeColor(EntryOutcome outcome) => outcome switch
     {
-        EntryOutcome.Entered => Theme.Accent,
-        EntryOutcome.Won or EntryOutcome.Claimed => Theme.Entry,
+        EntryOutcome.Entered or EntryOutcome.Won or EntryOutcome.Claimed => Theme.Good,
         EntryOutcome.Lost => Theme.Muted,
         EntryOutcome.Forfeited => Theme.Danger,
         _ => Theme.Faint,
@@ -39,7 +32,7 @@ internal sealed partial class MainWindow
     private static (string Label, System.Numerics.Vector4 Dot) ConfidenceWords(Core.Prediction.ConfidenceLevel? level, LotteryPhase phase) => level switch
     {
         Core.Prediction.ConfidenceLevel.High => ("High confidence", Theme.Good),
-        Core.Prediction.ConfidenceLevel.Moderate => ("Moderate confidence", Theme.Accent),
+        Core.Prediction.ConfidenceLevel.Moderate => ("Moderate confidence", Theme.Prediction),
         Core.Prediction.ConfidenceLevel.Low or Core.Prediction.ConfidenceLevel.InsufficientData => ("Rough estimate", Theme.Caution),
         _ => (phase == LotteryPhase.Entry ? "Estimate" : "At the final count", Theme.Faint),
     };

@@ -36,6 +36,7 @@ public sealed class Plugin : IDisposable
     private readonly PlacardPrompt placardPrompt;
     private readonly DeadlineNotifier notifier;
     private readonly AlertToasts toasts;
+    private readonly Paintings paintings;
     private readonly HousingCapture capture = new();
     private readonly PlacardWatcher placards;
     private readonly CodeWarmup codeWarmup;
@@ -104,6 +105,10 @@ public sealed class Plugin : IDisposable
         // Both are made a few lines below; these run only later, once they are.
         notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast));
         Fonts = new Fonts();
+        paintings = new Paintings();
+        Theme.Settings = Configuration;
+        Theme.Fonts = Fonts;
+        Landscape.Paintings = paintings;
         toasts = new AlertToasts(this);
         placards = new PlacardWatcher(this);
         live = new LivePlotService(this);
@@ -169,6 +174,7 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawDirectoryButton;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawPhotoViewer;
+        PluginInterface.UiBuilder.Draw += paintings.Tidy;
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += EndQaDraw; // last, after every window
 #endif
@@ -273,7 +279,7 @@ public sealed class Plugin : IDisposable
         Dalamud.Interface.FontAwesomeIcon.AddressBook,
         "Address Book",
         $"Added {house.Name}",
-        $"{Core.Housing.HousingInfo.Name(house.District)}, Ward {house.Ward}, Plot {house.Plot}. It's in your Address Book, ready to travel to.",
+        $"{Core.Housing.HousingInfo.Address(house.District, house.Ward, house.Plot)}. It's in your Address Book, ready to travel to.",
         Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.AddressBook))
     {
         Buttons = [new AlertButton("Open Address Book", OpenAddressBook, Primary: true)],
@@ -487,7 +493,7 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets a value indicating whether the main window is open.</summary>
     internal bool MainWindowOpen => mainWindow.IsOpen;
 
-    /// <summary>Shows or hides the main window, from the run window's title bar button.</summary>
+    /// <summary>Shows or hides the main window, from the button in the run window's header.</summary>
     internal void ToggleMainWindow()
     {
         if (mainWindow.IsOpen)
@@ -504,7 +510,7 @@ public sealed class Plugin : IDisposable
     // Whether the shopping run hid the main window, so it comes back when the run ends (Renomaly, 2026-12-14).
     private bool mainHiddenByRun;
 
-    /// <summary>Gets or sets the plan of the project shown in the Decorate tab, for the run window's "Plan · not started".</summary>
+    /// <summary>Gets or sets the plan of the project shown in the Decorate tab, for the run window before it starts.</summary>
     internal ShoppingWindow.Preview? ShoppingPreview { get; set; }
 
     /// <summary>Opens the shopping run window on a past run's report.</summary>
@@ -536,6 +542,25 @@ public sealed class Plugin : IDisposable
         }
 
         return open;
+    }
+
+    /// <summary>
+    /// Says whether an interrupted run can be picked up again: it left something to buy for a list that still exists,
+    /// no purchase is in doubt, and it wasn't continued already (Renomaly approved estatekeeper/continue-run-concept.png,
+    /// 2026-12-15).
+    /// </summary>
+    internal bool CanContinue(Core.Decorating.ShoppingRunRecord record) =>
+        Features.AutomaticShopping && record.CutOff && record.ContinuedAt is null
+        && Store.Data.ActiveRun is not { Blocked: true }
+        && record.Unresolved().Any(m => m.ItemId != 0)
+        && Core.Decorating.ShoppingSources.Reopen(record, Store.Data.DecorProjects) is not null;
+
+    /// <summary>Opens the review for what an interrupted run didn't buy, with fresh prices.</summary>
+    internal void ContinueRun(Core.Decorating.ShoppingRunRecord record)
+    {
+        var open = ReopenRun(record);
+        Planner.Continue(record, open?.ProjectId);
+        ShowShoppingPlan();
     }
 
     /// <summary>Opens the main window on the Shopping tab's plan for the review's own selection, else the one open.</summary>
@@ -640,6 +665,7 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= toasts.Draw;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawDirectoryButton;
             PluginInterface.UiBuilder.Draw -= mainWindow.DrawPhotoViewer;
+            PluginInterface.UiBuilder.Draw -= paintings.Tidy;
             PluginInterface.UiBuilder.OpenMainUi -= ToggleMainUi;
             PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         });
@@ -648,6 +674,7 @@ public sealed class Plugin : IDisposable
         Safely(() => CommandManager.RemoveHandler(CommandName));
         Safely(windowSystem.RemoveAllWindows);
         Safely(Fonts.Dispose);
+        Safely(paintings.Dispose);
         Safely(Store.Dispose);
         Features.Settings = null;
     }
@@ -815,10 +842,10 @@ public sealed class Plugin : IDisposable
     /// <summary>Opens Settings › Housing › Worlds, to add a world to watch.</summary>
     internal void OpenWorldSettings() => configWindow.OpenWorlds();
 
-    /// <summary>Opens Settings on the Decorate page, where automatic shopping (beta) is turned on.</summary>
+    /// <summary>Opens Settings on the Shopping page, where automatic shopping (beta) is turned on.</summary>
     internal void OpenShoppingSettings() => configWindow.OpenShopping();
 
-    /// <summary>Opens Settings › Help &amp; About › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
+    /// <summary>Opens Settings › Help and about › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
     internal void OpenPredictionsHelp() => configWindow.OpenPredictionsHelp();
 
     internal void ToggleConfigUi(bool onTop)
@@ -1218,7 +1245,7 @@ public sealed class Plugin : IDisposable
     // The game typefaces the windows use, so their text can be read too.
     private IEnumerable<Dalamud.Bindings.ImGui.ImFontPtr> QaFonts()
     {
-        foreach (var handle in new[] { Fonts.Display, Fonts.Title, Fonts.Stat, Fonts.Hero, Fonts.Lead })
+        foreach (var handle in new[] { Fonts.Body, Fonts.Medium, Fonts.Strong, Fonts.Note, Fonts.NoteMedium, Fonts.NoteStrong, Fonts.Display, Fonts.Title, Fonts.Hero, Fonts.Heading, Fonts.Stat, Fonts.Lead })
         {
             if (handle.Available)
             {

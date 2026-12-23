@@ -98,7 +98,7 @@ public static class HousingGoals
         filter.EnterableOnly = true;
     }
 
-    /// <summary>Describes the goal in a few words, such as "Personal · Mist, Goblet · Adamantoise".</summary>
+    /// <summary>Describes the goal in a few words, such as "Personal, Mist or Goblet, Adamantoise".</summary>
     public static string Describe(Budget goal)
     {
         ArgumentNullException.ThrowIfNull(goal);
@@ -110,11 +110,11 @@ public static class HousingGoals
         var parts = new List<string> { goal.Buyer == BuyerType.FreeCompany ? "Free Company" : "Personal" };
         if (goal.Districts.Count > 0)
         {
-            parts.Add(string.Join(", ", goal.Districts.Select(d => HousingInfo.Name(d).Replace("The ", string.Empty, StringComparison.Ordinal))));
+            parts.Add(string.Join(" or ", goal.Districts.Select(d => HousingInfo.ShortName(d))));
         }
 
         parts.Add(goal.World.Length > 0 ? goal.World : "home world");
-        return string.Join(" · ", parts);
+        return string.Join(", ", parts);
     }
 
     /// <summary>Gets the goals being worked towards, primary first, in the player's order.</summary>
@@ -287,7 +287,7 @@ public static class HousingGoals
         return goal.ReplacesEstateId is null ? "New purchase" : "Relocation";
     }
 
-    /// <summary>Gets a goal's one-line summary, such as "Large · Adamantoise · Free Company" or "Large · Home world · Relocation".</summary>
+    /// <summary>Gets a goal's one-line summary, such as "Large, Adamantoise, Free Company" or "Large, Home world, Relocation".</summary>
     public static string Summary(Budget goal)
     {
         ArgumentNullException.ThrowIfNull(goal);
@@ -296,6 +296,6 @@ public static class HousingGoals
         var kind = goal.ReplacesEstateId is not null ? "Relocation"
             : !goal.IsHouse ? "Personal"
             : goal.Buyer == BuyerType.FreeCompany ? "Free Company" : "Personal";
-        return $"{size} · {world} · {kind}";
+        return $"{size}, {world}, {kind}";
     }
 }

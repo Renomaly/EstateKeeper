@@ -1,0 +1,436 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Look;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// A page with a list beside it, such as Shopping's lists or Decorate's projects (Renomaly approved the Daylight mock-ups,
+/// 2026-12-23). A wide window has the list in a panel at its left. A smaller one gives the page the whole width, and the
+/// open one's name has a small arrow that opens the same list under it. Every size here is at 100% UI scale.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    private const string SideMenu = "##side-list";
+
+    // A window this wide has the list beside the page.
+    private const float BesideFrom = 980;
+
+    // Whether the list stands beside the page that is being drawn, and what the menu under the name draws otherwise.
+    private bool listBeside;
+    private Action? sideList;
+    private IReadOnlyList<SideLink> sideLinks = [];
+
+    // Set when a click in the list opens something else, so the menu it was in closes.
+    private bool sidePicked;
+
+    /// <summary>A row of the list beside a page.</summary>
+    /// <param name="Key">Its id.</param>
+    /// <param name="Name">What it's called.</param>
+    /// <param name="About">A few words under its name.</param>
+    /// <param name="Brief">Fewer words, for when those don't fit.</param>
+    /// <param name="Figure">The number at its right.</param>
+    /// <param name="Gil">The gil under that number.</param>
+    /// <param name="Chosen">Whether it's the open one.</param>
+    /// <param name="Ticked">Whether it's ticked, or null for a row without a tick box.</param>
+    /// <param name="Moves">Whether it can be dragged up and down.</param>
+    private readonly record struct SideRow(string Key, string Name, string About, string? Brief, string Figure, string? Gil, bool Chosen, bool? Ticked = null, bool Moves = false);
+
+    /// <summary>A page that stands at the end of the list, such as everything the player owns.</summary>
+    /// <param name="Name">What it's called.</param>
+    /// <param name="Figure">The number at its right.</param>
+    /// <param name="Chosen">Whether it's the open one.</param>
+    /// <param name="Open">Opens it.</param>
+    private readonly record struct SideLink(string Name, string? Figure, bool Chosen, Action Open);
+
+    /// <summary>What the player did with a row: opened it, ticked it, or dragged it past a neighbour.</summary>
+    private readonly record struct SideClick(bool Opened, bool Toggled, int Step);
+
+    /// <summary>Draws a page and its list, over the window's full width.</summary>
+    /// <param name="id">The page's id.</param>
+    /// <param name="list">Draws the list's rows.</param>
+    /// <param name="foot">A few words under the list.</param>
+    /// <param name="page">Draws the page.</param>
+    /// <param name="links">The pages at the list's end.</param>
+    private void DrawBeside(string id, Action list, string? foot, Action page, IReadOnlyList<SideLink>? links = null)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var window = ImGui.GetWindowSize();
+        var wide = window.X / scale;
+        var full = Theme.Display == DisplayOption.Immersive;
+        listBeside = wide >= BesideFrom;
+        sideList = list;
+        sideLinks = links ?? [];
+
+        // Both reach the header, unless a notice stands above them.
+        var top = ImGui.GetCursorPosY() <= ImGui.GetCursorStartPos().Y + 1 ? 0 : ImGui.GetCursorPosY();
+        var at = ImGui.GetWindowPos() + new Vector2(0, top);
+        var room = new Vector2(window.X, window.Y - top);
+        ImGui.PushClipRect(at, at + room, false);
+        var side = listBeside ? (full ? 298 : 272) * scale : 0;
+        if (listBeside)
+        {
+            DrawSidePanel(id, at, new Vector2(side, room.Y), foot);
+        }
+
+        // Beside the panel the page starts 6 px closer to it than it ends at the window's edge.
+        var (x, y) = listBeside ? (32, full ? 14 : 10) : wide < 700 ? (18, 10) : (32, 12);
+        var left = listBeside ? side - (6 * scale) : 0;
+        ImGui.SetCursorScreenPos(at + new Vector2(left, 0));
+        using (var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(x, y) * scale))
+        {
+            using var main = ImRaii.Child($"##{id}-page", new Vector2(room.X - left, room.Y), false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+            padding.Pop();
+            if (main)
+            {
+                page();
+            }
+        }
+
+        ImGui.PopClipRect();
+    }
+
+    private void DrawSidePanel(string id, Vector2 at, Vector2 size, string? foot)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + size, ImGui.GetColorU32(Theme.Surface), 12 * scale, ImDrawFlags.RoundCornersBottomLeft);
+        var low = (foot is not null ? 40 : sideLinks.Count > 0 ? (sideLinks.Count * SideLinkTall) + 15 : 0) * scale;
+        ImGui.SetCursorScreenPos(at + new Vector2(8 * scale, 0));
+        using (var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(12, 11) * scale))
+        {
+            // The rows keep their width when there are more than fit, with the scrollbar beside them.
+            ImGui.SetNextWindowContentSize(new Vector2(size.X - (32 * scale), 0));
+            using var list = ImRaii.Child($"##{id}-list", new Vector2(size.X - (8 * scale), size.Y - low), false, ImGuiWindowFlags.AlwaysUseWindowPadding);
+            padding.Pop();
+            if (list)
+            {
+                ImGui.SetScrollX(0);
+                using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
+                sideList?.Invoke();
+            }
+        }
+
+        var line = at + new Vector2(20 * scale, size.Y - low);
+        if (low > 0)
+        {
+            Widgets.Rule(line, size.X - (32 * scale));
+        }
+
+        if (foot is not null)
+        {
+            var pen = new Lettering(draw, line);
+            pen.Write(plugin.Fonts.Note, 10, 9, 18.9f, Theme.Muted, pen.Fit(plugin.Fonts.Note, foot, (size.X / scale) - 52));
+        }
+        else
+        {
+            ImGui.SetCursorScreenPos(line + new Vector2(0, 7 * scale));
+            DrawSideLinks(size.X - (32 * scale));
+        }
+    }
+
+    private const float SideLinkTall = 26;
+
+    /// <summary>The pages at the list's end, one under the other.</summary>
+    private void DrawSideLinks(float width)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var at = ImGui.GetCursorScreenPos();
+        var size = new Vector2(width, SideLinkTall * scale);
+        foreach (var link in sideLinks)
+        {
+            ImGui.SetCursorScreenPos(at);
+            if (ImGui.InvisibleButton($"##side-link-{link.Name}", size))
+            {
+                link.Open();
+                sidePicked = true;
+            }
+
+#if QA_BUILD
+            Qa.QaProbe.MarkItem($"side-list.{link.Name}", link.Chosen ? "selected" : null);
+#endif
+            var hovered = ImGui.IsItemHovered();
+            var pen = new Lettering(ImGui.GetWindowDrawList(), at);
+            if (link.Chosen || hovered)
+            {
+                ImGui.GetWindowDrawList().AddRectFilled(at, at + size, ImGui.GetColorU32(link.Chosen ? Theme.Surface2 : Theme.WithAlpha(Theme.Surface2, 0.45f)), 9 * scale);
+            }
+
+            Widgets.Outline(at, at + size, 9 * scale);
+            if (hovered)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            var end = (width / scale) - 10;
+            end = link.Figure is { } figure ? pen.Right(fonts.Body, end, 0, SideLinkTall, Theme.Muted, figure) - 8 : end;
+            var font = link.Chosen ? fonts.Strong : fonts.Body;
+            pen.Write(font, 10, 0, SideLinkTall, Theme.Text, pen.Fit(font, link.Name, end - 10));
+            at.Y += size.Y;
+        }
+
+        ImGui.SetCursorScreenPos(at);
+    }
+
+    /// <summary>
+    /// The name of what's open, at the page's top left. Without the list beside it, it has a small arrow and opens the list.
+    /// Leaves the cursor where the next thing on that line goes.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="width">The room for it, at 100% UI scale.</param>
+    /// <returns>How high the line is, at 100% UI scale.</returns>
+    private float DrawOpenName(string name, float width, string? all = null)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var (font, tall) = listBeside || ImGui.GetWindowWidth() >= 700 * scale ? (plugin.Fonts.Heading, 26.4f) : (plugin.Fonts.Stat, 22.5f);
+        var at = ImGui.GetCursorScreenPos();
+        var pen = new Lettering(ImGui.GetWindowDrawList(), at);
+        var arrow = listBeside ? 0 : 20;
+        var shown = pen.Fit(font, name, Math.Max(40, width - arrow));
+        var end = pen.Write(font, 0, 0, tall, Theme.Pale, shown);
+        var size = new Vector2(end + arrow, tall) * scale;
+        var open = ImGui.InvisibleButton("##open-name", size) && !listBeside;
+#if QA_BUILD
+        Qa.QaProbe.MarkItem("side-list.name");
+#endif
+        if (ImGui.IsItemHovered())
+        {
+            if (!listBeside)
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            }
+
+            if (all is not null || shown != name)
+            {
+                Widgets.Tooltip(all ?? name);
+            }
+        }
+
+        if (!listBeside)
+        {
+            pen.Icon(FontAwesomeIcon.ChevronDown, end + 13, (tall / 2) + 1, 11, Theme.Pale);
+            Widgets.Outline(at, at + size, 4 * scale);
+            if (open)
+            {
+                ImGui.OpenPopup(SideMenu);
+            }
+
+            DrawSideMenu(at + new Vector2(0, size.Y + (4 * scale)));
+        }
+
+        ImGui.SetCursorScreenPos(at + new Vector2(size.X + (8 * scale), 0));
+        return tall;
+    }
+
+    private void DrawSideMenu(Vector2 at)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var width = 292 * scale;
+        var low = ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - at.Y;
+        ImGui.SetNextWindowPos(at, ImGuiCond.Appearing);
+        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, Math.Max(220 * scale, low - (10 * scale))));
+        using var padding = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(10, 10) * scale);
+        using var popup = Widgets.Popup(SideMenu);
+        padding.Pop();
+        if (!popup)
+        {
+            return;
+        }
+
+        sidePicked = false;
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero))
+        {
+            sideList?.Invoke();
+            if (sideLinks.Count > 0)
+            {
+                var room = ImGui.GetContentRegionAvail().X;
+                Widgets.Rule(ImGui.GetCursorScreenPos() + (new Vector2(10, 9) * scale), room - (20 * scale));
+                ImGui.Dummy(new Vector2(0, 14 * scale));
+                DrawSideLinks(room);
+            }
+        }
+
+        if (sidePicked)
+        {
+            ImGui.CloseCurrentPopup();
+        }
+    }
+
+    /// <summary>The name of a group of rows in the side list, after a thin line when asked.</summary>
+    private void DrawSideGroup(string name, bool ruled = false)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var at = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        var above = 0f;
+        if (ruled)
+        {
+            var gap = Theme.Display == DisplayOption.Immersive ? 7 : 5;
+            Widgets.Rule(at + (new Vector2(10, gap) * scale), width - (20 * scale));
+            above = gap + 7;
+        }
+
+        new Lettering(ImGui.GetWindowDrawList(), at).Write(plugin.Fonts.NoteStrong, 10, above, 18.9f, Theme.Pale, name);
+        ImGui.Dummy(new Vector2(width, (above + 22) * scale));
+    }
+
+    /// <summary>Words in the side list where rows would be.</summary>
+    private void DrawSideNote(string text, Vector4? colour = null)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        using var font = plugin.Fonts.Note.Push();
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (10 * scale));
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - (10 * scale));
+        ImGui.TextColored(colour ?? Theme.Muted, text);
+        ImGui.PopTextWrapPos();
+        ImGui.Dummy(new Vector2(0, 4 * scale));
+    }
+
+    /// <summary>
+    /// A row of the side list: a tick box when it has one, its picture, its name with a few words, and its figures. Shorter
+    /// and on one line when the player wants more rows than pictures.
+    /// </summary>
+    /// <param name="row">What it says.</param>
+    /// <param name="picture">Draws its picture, from a corner and with a size in pixels.</param>
+    /// <param name="menu">Draws what a right click opens.</param>
+    private SideClick DrawSideRow(in SideRow row, Action<Vector2, float> picture, Action? menu = null)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var (tall, side, two) = Theme.Display switch
+        {
+            DisplayOption.Immersive => (43f, 32f, true),
+            DisplayOption.Compact => (36f, 28f, false),
+            _ => (28f, 22f, false),
+        };
+        var at = ImGui.GetCursorScreenPos();
+        var size = new Vector2(ImGui.GetContentRegionAvail().X, tall * scale);
+        var pen = new Lettering(ImGui.GetWindowDrawList(), at);
+        var width = size.X / scale;
+        var toggled = false;
+        var onTick = false;
+        var x = 8f;
+        if (row.Ticked is { } ticked)
+        {
+            // The row's left end belongs to the tick box, the rest of it opens the row.
+            toggled = ImGui.InvisibleButton($"##side-tick-{row.Key}", new Vector2(31, tall) * scale);
+#if QA_BUILD
+            Qa.QaProbe.MarkItem($"side-list.tick.{row.Name}", ticked ? "ticked" : null);
+#endif
+            onTick = ImGui.IsItemHovered();
+            Widgets.Outline(at, at + (new Vector2(31, tall) * scale), 8 * scale);
+            ImGui.SameLine(0, 0);
+            x += 28;
+        }
+
+        var opened = ImGui.InvisibleButton($"##side-{row.Key}", new Vector2(ImGui.GetContentRegionAvail().X, size.Y));
+#if QA_BUILD
+        Qa.QaProbe.MarkItem($"side-list.{row.Name}", row.Chosen ? "selected" : null);
+#endif
+        var hovered = ImGui.IsItemHovered();
+        var step = 0;
+        if (row.Moves && ImGui.IsItemActive() && !hovered && ImGui.GetMouseDragDelta(ImGuiMouseButton.Left).Y is var dragged && dragged != 0)
+        {
+            step = dragged < 0 ? -1 : 1;
+        }
+
+        var draw = ImGui.GetWindowDrawList();
+        if (row.Chosen || hovered || onTick)
+        {
+            draw.AddRectFilled(at, at + size, ImGui.GetColorU32(row.Chosen ? Theme.Surface2 : Theme.WithAlpha(Theme.Surface2, 0.45f)), 10 * scale);
+        }
+
+        Widgets.Outline(at, at + size, 10 * scale);
+        if (menu is not null)
+        {
+            ImGui.OpenPopupOnItemClick($"##side-menu-{row.Key}", ImGuiPopupFlags.MouseButtonRight);
+        }
+
+        if (row.Ticked is { } on)
+        {
+            Widgets.Tick(pen.At(8, (tall - 18) / 2), 18 * scale, on, onTick);
+        }
+
+        picture(pen.At(x, (tall - side) / 2), side * scale);
+        x += side + 10;
+        var name = row.Chosen ? fonts.Strong : fonts.Medium;
+        var end = width - 10;
+        string shown;
+        var about = row.About;
+        if (two)
+        {
+            const float First = 19.2f, Second = 17.6f;
+            var top = (tall - First - Second) / 2;
+            var figure = pen.Right(fonts.Strong, end, top, First, Theme.Text, row.Figure);
+            var gil = row.Gil is { } amount ? pen.Right(fonts.Note, end, top + First, Second, Theme.Muted, amount) : end;
+            shown = pen.Fit(name, row.Name, figure - x - 8);
+            pen.Write(name, x, top, First, Theme.Text, shown);
+            var room = gil - x - 8;
+            about = pen.Fit(fonts.Note, row.Brief is { } brief && pen.Width(fonts.Note, about) > room ? brief : about, room);
+            pen.Write(fonts.Note, x, top + First, Second, Theme.Muted, about);
+        }
+        else
+        {
+            var figure = pen.Right(fonts.Strong, end, 0, tall, Theme.Text, row.Figure);
+            shown = pen.Fit(name, row.Name, figure - x - 8);
+            pen.Write(name, x, 0, tall, Theme.Text, shown);
+        }
+
+        if (hovered || onTick)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        if (onTick)
+        {
+            Widgets.Tooltip(row.Ticked == true ? "Take this out of the trip." : "Shop for this on the same trip.");
+        }
+        else if (hovered && !two)
+        {
+            Widgets.Tooltip(string.Join('\n', new[] { shown == row.Name ? null : row.Name, row.About, row.Gil?.Replace(Lettering.Coin.ToString(), " gil", StringComparison.Ordinal) }.Where(t => !string.IsNullOrEmpty(t))));
+        }
+        else if (hovered && (shown != row.Name || about != row.About))
+        {
+            Widgets.Tooltip(string.Join('\n', new[] { shown == row.Name ? null : row.Name, about == row.About ? null : row.About }.OfType<string>()));
+        }
+
+        if (menu is not null)
+        {
+            using var popup = Widgets.Popup($"##side-menu-{row.Key}");
+            if (popup)
+            {
+                using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(10, 7) * scale);
+                menu();
+            }
+        }
+
+        sidePicked |= opened;
+        ImGui.Dummy(new Vector2(0, scale));
+        return new SideClick(opened, toggled, step);
+    }
+
+    /// <summary>The picture of a project in a list: its home's district, or a drawing when it isn't for one yet.</summary>
+    private void DrawProjectPicture(DecorProject? project, Vector2 at, float side)
+    {
+        if (project is not null && HomeOf(project) is { } home)
+        {
+            Widgets.Disc(home.District, at, side);
+            return;
+        }
+
+        DrawPaperPicture(project is null ? FontAwesomeIcon.Heart : FontAwesomeIcon.DraftingCompass, at, side);
+    }
+
+    /// <summary>A sheet of paper with an icon on it, for what has no picture of its own.</summary>
+    private static void DrawPaperPicture(FontAwesomeIcon icon, Vector2 at, float side)
+    {
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(at, at + new Vector2(side), ImGui.GetColorU32(Theme.Of(Palette.Project.Pale)), side / 5);
+        Widgets.DrawIcon(icon, at + new Vector2(side / 2), side * 0.52f, ImGui.GetColorU32(Theme.Of(Palette.Project.Panel)));
+    }
+}

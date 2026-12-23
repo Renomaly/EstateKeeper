@@ -350,4 +350,35 @@ public class ShoppingRunRecordTests
     [InlineData(150, "2 minutes")]
     public void A_short_run_says_how_many_seconds_it_took(int seconds, string words) =>
         Assert.Equal(words, ShoppingHistory.Took(TimeSpan.FromSeconds(seconds)));
+
+    [Fact]
+    public void A_run_says_how_it_ended()
+    {
+        static ShoppingRunRecord Ended(string? stopped, bool cutOff, params RunRecordLine[] lines) =>
+            new() { Started = At, Ended = At.AddMinutes(24), StoppedBecause = stopped, CutOff = cutOff, Lines = [.. lines] };
+        static RunRecordLine Bought(uint id) => new() { ItemId = id, Name = $"Item {id}", Wanted = 2, Bought = 2 };
+        static RunRecordLine Missed(uint id, int pieces, string? reason) => new() { ItemId = id, Name = $"Item {id}", Wanted = pieces, Reason = reason };
+
+        Assert.Equal("finished in 24 minutes", ShoppingHistory.Ending(Ended(null, false, Bought(1))));
+        Assert.Equal("interrupted: the connection dropped", ShoppingHistory.Ending(Ended("the connection dropped", true, Bought(1), Missed(2, 3, null))));
+        Assert.Equal("interrupted, for a reason that wasn't recorded", ShoppingHistory.Ending(Ended(ShoppingHistory.UnknownInterruption, true, Bought(1))));
+        Assert.Equal("interrupted, for a reason that wasn't recorded", ShoppingHistory.Ending(Ended("the run was cut off", true, Bought(1))));
+
+        // What to do about it is for the report.
+        Assert.Equal("your inventory is full, and the retainer list closed", ShoppingHistory.Ending(Ended("your inventory is full, and the retainer list closed. Hand the purchases to a retainer yourself.", false, Bought(1))));
+        Assert.Equal("you stopped the run", ShoppingHistory.Ending(Ended("you stopped the run", false, Bought(1), Missed(2, 3, null))));
+
+        // The reason most of the missed pieces share, and none when nobody knows.
+        Assert.Equal("6 pieces missed: over your price limit", ShoppingHistory.Ending(Ended(null, false, Bought(1), Missed(2, 1, "sold out"), Missed(3, 5, "over your price limit"))));
+        Assert.Equal("1 piece missed", ShoppingHistory.Ending(Ended(null, false, Bought(1), Missed(2, 1, null))));
+
+        // One that only collected from retainers says what it couldn't collect.
+        var collecting = new ShoppingRunRecord { Started = At, Ended = At.AddSeconds(40), Collected = [new() { ItemId = 1, Wanted = 4, Bought = 4 }, new() { ItemId = 2, Wanted = 2, Bought = 1, Reason = "not there any more" }] };
+        Assert.Equal("1 piece not collected: not there any more", ShoppingHistory.Ending(collecting));
+        collecting.Collected.RemoveAt(1);
+        Assert.Equal("finished in 40 seconds", ShoppingHistory.Ending(collecting));
+
+        // A world that didn't have it, before another did, isn't why anything is missing.
+        Assert.Equal("1 piece missed: sold out", ShoppingHistory.Ending(Ended(null, false, Missed(1, 1, "trying Siren next"), new RunRecordLine { ItemId = 1, Name = "Item 1", Wanted = 1, Bought = 1 }, Missed(2, 1, "sold out"))));
+    }
 }

@@ -27,10 +27,9 @@ internal sealed partial class MainWindow
             return;
         }
 
-        ImGui.SetNextWindowSize(new Vector2(380, 360) * ImGuiHelpers.GlobalScale, ImGuiCond.Appearing);
         var open = true;
-        using var popup = ImRaii.PopupModal("Lottery history##plot-history", ref open);
-        if (!popup)
+        using var question = Question.Ask("Lottery history##plot-history", "Lottery history", 400, ref open);
+        if (!question)
         {
             if (!open)
             {
@@ -40,45 +39,52 @@ internal sealed partial class MainWindow
             return;
         }
 
-        ImGui.TextColored(Theme.Text, $"{target.Label}, {target.World}");
+        const float Row = 34;
+        var scale = ImGuiHelpers.GlobalScale;
         var periods = PlotHistory.For(target.World, target.District, target.Ward, target.Plot, plugin.Store.History.Data, plugin.Store.SharedOutcomes);
         var finals = periods.Where(p => p.Final && p.Entries is not null).Select(p => p.Entries!.Value).ToList();
-        ImGui.TextColored(Theme.Muted, finals.Count == 0
+        Question.Tell($"{target.Label}, {target.World}");
+        Question.Explain(finals.Count == 0
             ? "No finished lotteries recorded for this plot yet."
-            : $"{finals.Count} finished {(finals.Count == 1 ? "lottery" : "lotteries")} · usually {Median(finals)} entries · from {finals.Min()} to {finals.Max()}");
+            : $"{finals.Count} finished {(finals.Count == 1 ? "lottery" : "lotteries")}, usually {Entries(Median(finals))}, from {finals.Min()} to {finals.Max()}");
         if (plugin.Store.Projection(now)?.HistoryOf(new PlotTraits(target.World, target.District, target.Ward, target.Plot, null, true, false)) is { History: { } record } && (record.Unsuccessful > 0 || record.Unclaimed > 0))
         {
-            ImGui.TextColored(Theme.Faint, $"{record.Unsuccessful} with no entries · {record.Unclaimed} likely unclaimed by the winner");
+            Question.Explain($"{record.Unsuccessful} with no entries, {record.Unclaimed} likely unclaimed by the winner");
         }
 
-        ImGui.Separator();
-        using (var list = ImRaii.Child("##history-list", new Vector2(-1, -ImGui.GetFrameHeightWithSpacing())))
+        ImGuiHelpers.ScaledDummy(4f);
+        if (periods.Count == 0)
         {
+            Question.Explain("EstateKeeper keeps the final count of every lottery it sees for this plot. Check back after a results period.");
+        }
+        else
+        {
+            using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
+            using var list = ImRaii.Child("##history-list", new Vector2(ImGui.GetContentRegionAvail().X, Math.Min(periods.Count, 8) * Row * scale));
             if (list)
             {
-                if (periods.Count == 0)
-                {
-                    Widgets.Hint("EstateKeeper keeps the final count of every lottery it sees for this plot. Check back after a results period.");
-                }
-
                 foreach (var period in periods)
                 {
-                    var local = TimeZoneInfo.ConvertTime(period.CycleStart, TimeZoneInfo.Local);
-                    ImGui.TextColored(Theme.Text, $"{local:d MMM yyyy}");
-                    ImGui.SameLine(110 * ImGuiHelpers.GlobalScale);
-                    var text = period.Entries is not { } n ? "count not seen"
-                        : period.Final ? $"{n} {(n == 1 ? "entry" : "entries")}"
-                        : $"at least {n} (final count not seen)";
-                    ImGui.TextColored(period.Final ? Theme.Text : Theme.Muted, text);
+                    var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+                    var right = (ImGui.GetContentRegionAvail().X / scale) - (periods.Count > 8 ? 6 : 0);
+                    Widgets.Rule(pen.At(0, 0), right * scale);
+                    pen.Write(plugin.Fonts.Body, 0, (Row - 21) / 2, 21, Theme.Text, $"{TimeZoneInfo.ConvertTime(period.CycleStart, TimeZoneInfo.Local):d MMM yyyy}");
+                    var (words, font, colour) = period.Entries is not { } n ? ("Count not seen", plugin.Fonts.Note, Theme.Muted)
+                        : period.Final ? (Entries(n), plugin.Fonts.Strong, Theme.Text)
+                        : ($"At least {n}, final count not seen", plugin.Fonts.Note, Theme.Muted);
+                    pen.Right(font, right, (Row - 21) / 2, 21, colour, words);
+                    ImGui.Dummy(new Vector2(right, Row) * scale);
                 }
             }
         }
 
-        if (ImGui.Button("Close##plot-history"))
+        if (Question.Answers(("Close", Answer.Plain)) is not null)
         {
             historyPlot = null;
             ImGui.CloseCurrentPopup();
         }
+
+        static string Entries(int n) => n == 1 ? "1 entry" : $"{n:N0} entries";
     }
 
     private static int Median(List<int> values)

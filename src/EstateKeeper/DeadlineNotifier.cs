@@ -156,7 +156,7 @@ internal sealed class DeadlineNotifier
             var urgent = reminder.Kind is EntryReminderKind.ClaimDeadline or EntryReminderKind.RefundExpiring;
             Show(new AlertToast(urgent ? AlertTone.Deadline : AlertTone.Info, urgent ? FontAwesomeIcon.Stopwatch : FontAwesomeIcon.Ticket, "Lottery", EntryReminders.Title(reminder), Missed(reminder.FireAt, now) + EntryReminders.Body(reminder, name, TimeZoneInfo.Local), target)
             {
-                Plot = new AlertPlot(entry.District, entry.Ward, entry.Plot, $"{entry.Size} · {name}"),
+                Plot = new AlertPlot(entry.District, entry.Ward, entry.Plot, $"{entry.Size}, {name}"),
                 Buttons = WithTravel(plugin, new AlertButton("Open entry", () => open(target), Primary: true, Closes: false), Trip.For(entry)),
                 Duration = reminder.Kind == EntryReminderKind.ClaimDeadline ? null : TimeSpan.FromSeconds(15),
             });
@@ -359,9 +359,7 @@ internal sealed class DeadlineNotifier
                 var body = manyWorlds ? $"On {plot.World}. {sentence}" : sentence;
                 Show(new AlertToast(AlertTone.Opportunity, FontAwesomeIcon.Bell, "Saved search", $"New plot matches \"{alert.Search}\"", body, target)
                 {
-                    Plot = opportunity is null
-                        ? new AlertPlot(plot.District, plot.Ward, plot.Plot, $"{plot.Size} · {Gil.Short(plot.Price)}") { Buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) }
-                        : OpportunityStrip(opportunity),
+                    Plot = opportunity is null ? AlertPlot.ForSale(ToPlacard(plot)) : OpportunityStrip(opportunity),
                     Buttons = buttons,
                     Duration = TimeSpan.FromSeconds(15),
                     ChatText = $"{SavedSearchAlerts.Short(plot, manyWorlds)} ({plot.Size}, {Gil.Short(plot.Price)}), {when}{entries}.",
@@ -527,8 +525,7 @@ internal sealed class DeadlineNotifier
         }
 
         var overview = NavTarget.Open(MainTab.Overview);
-        var urgent = summary.Rows.Any(r => r.Tone == DigestTone.Urgent);
-        var tone = !summary.HasNews ? AlertTone.Opportunity : urgent ? AlertTone.Risk : summary.Pressing ? AlertTone.Deadline : AlertTone.Info;
+        var tone = summary.HasNews ? AlertTone.Info : AlertTone.Opportunity;
         post(new AlertToast(tone, summary.HasNews ? FontAwesomeIcon.Sun : FontAwesomeIcon.Check, "Login summary", summary.Title, summary.Subtitle(summaryAway) ?? string.Empty, overview)
         {
             Summary = new SummaryCard(summary, row =>
@@ -636,17 +633,16 @@ internal sealed class DeadlineNotifier
         var rough = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
         var entries = outlook?.Count.Reported;
         var age = outlook?.CountAge;
-        return new AlertPlot(plot.District, plot.Ward, plot.Plot, $"{plot.Size} · {Gil.Short(plot.Price)}")
+        return AlertPlot.ForSale(ToPlacard(plot)) with
         {
-            Buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany),
             Value = chance is { } c ? OddsFormat.Percent(c) : null,
             Rough = rough && chance is not null,
             Note = outlook is { Count.EntriesOpen: true, ProjectedChanceLow: { } l, ProjectedChanceHigh: { } h } && chance is not null
-                ? $"Likely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}"
+                ? $"likely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}"
                 : null,
             Entries = entries,
             Age = entries is not null && age is { } a ? AlertToasts.Ago(a) : null,
-            AgeColour = age is { } g && g > TimeSpan.FromDays(1) ? Theme.Bad : outlook?.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted,
+            AgeColour = age is { } g && g > TimeSpan.FromDays(1) ? Theme.Bad : outlook?.Freshness == CountFreshness.Stale ? Theme.Caution : null,
         };
     }
 

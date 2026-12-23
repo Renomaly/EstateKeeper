@@ -42,7 +42,7 @@ public static class PlotFilterText
 
     /// <summary>Gets a district's name without a leading "The".</summary>
     public static string ShortName(ResidentialDistrict district) =>
-        HousingInfo.Name(district).Replace("The ", string.Empty, StringComparison.Ordinal);
+        HousingInfo.ShortName(district);
 
     /// <summary>Gets a value indicating whether the ticked districts actually narrow the list.</summary>
     public static bool NarrowsDistricts(PlotFilter filter)

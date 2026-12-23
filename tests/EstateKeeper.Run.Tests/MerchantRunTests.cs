@@ -219,6 +219,35 @@ public sealed class MerchantRunTests
     }
 
     [Fact]
+    public void The_run_window_is_told_where_the_run_is_what_comes_next_and_for_how_much()
+    {
+        var t = Run(
+            "merchant-and-market",
+            [(Ingot, 2), (Nails, 1)],
+            market: true,
+            stopWhen: t => t.Run.AtCounter);
+
+        Assert.Equal(["Material Supplier", "Ironworks Vendor", "Adamantoise"], t.Run.StopNames);
+        Assert.Equal((1, 3), t.Run.Steps);
+        Assert.Equal((Ingot, "Material Supplier"), (t.Run.Now!.Value.ItemId, t.Run.Now.Value.Where));
+        Assert.True(t.Run.AtMerchant);
+        Assert.False(t.Run.AtRetainers || t.Run.GoingHome);
+
+        // What they should cost together, with the market board's tax, beside the most the run pays for one.
+        Assert.Equal(
+            [("Item 5057", Nails, 1, "Ironworks Vendor", 120L, 120L, null), ("Hempen Camise", Camise, 3, "Adamantoise", MarketRun.WithTax(110), MarketRun.WithTax(300), (string?)null)],
+            t.Run.Upcoming);
+
+        t.AdvanceUntil(() => t.Run.Results.Count > 0, 60_000);
+        Assert.Equal(Ingot, t.Run.ItemOf(t.Run.Results[0]));
+        Assert.Equal((2, 28L, "Material Supplier"), (t.Run.Results[0].Bought, t.Run.Results[0].Spent, t.Run.Results[0].Where.Split(',')[0]));
+
+        t.AdvanceUntil(() => !t.Run.Running, 600_000);
+        Assert.False(t.Run.AtCounter);
+        Assert.Empty(t.Run.Upcoming);
+    }
+
+    [Fact]
     public void A_housing_merchant_above_the_nearest_shard_is_reached_from_the_other_division()
     {
         // Renomaly's run, 2026-12-22: starting beside the Goblet's subdivision shard, 8 yalms below the merchant.

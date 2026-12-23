@@ -31,7 +31,7 @@ public class PlacardReaderTests
         Assert.True(info.AllowsFreeCompany);
         Assert.True(info.AllowsPersonal);
         Assert.Equal(BuyerType.Personal, info.DefaultBuyer);
-        Assert.Equal("The Lavender Beds, Ward 14, Plot 27", info.Label);
+        Assert.Equal("Lavender Beds, Ward 14, Plot 27", info.Label);
     }
 
     [Fact]

@@ -7,8 +7,8 @@ using Dalamud.Interface.Utility;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// Settings › Help &amp; About (settings-help-about-concept.png, 2026-12-16): about, getting started, how predictions
-/// work, the changelog and where to get help. Prediction figures live in Data &amp; Privacy › Diagnostics.
+/// Settings › Help and about: about, getting started, how predictions work, the changelog and where to get help.
+/// Prediction figures are in Data and privacy › Diagnostics.
 /// </summary>
 internal sealed partial class ConfigWindow
 {
@@ -43,7 +43,7 @@ internal sealed partial class ConfigWindow
             ImGui.TextColored(Theme.Text, "EstateKeeper");
         }
 
-        ImGui.TextColored(Theme.Faint, "Your FFXIV housing companion");
+        Widgets.Note("Your FFXIV housing companion");
         ImGui.EndGroup();
         ImGuiHelpers.ScaledDummy(4f);
 
@@ -52,10 +52,10 @@ internal sealed partial class ConfigWindow
         ValueRow("Version", Plugin.PluginInterface.Manifest.AssemblyVersion.ToString());
         FlashEnd(flash);
         ValueRow("Channel", Features.Channel, Features.ChannelNote, Features.Channel == "Stable" ? Theme.Entry : Theme.Results);
-        ValueRow("Release notes in this build", $"Release {latest.Release} · {latest.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}");
+        ValueRow("Release notes in this build", $"Release {latest.Release}, {latest.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}");
         ValueRow("Developer", "Renomaly");
         ValueRow("Licence", "AGPL-3.0");
-        ImGuiHelpers.ScaledDummy(4f);
+        ImGuiHelpers.ScaledDummy(3f);
         LinkButton("Website", WebsiteUrl);
         ImGui.SameLine();
         LinkButton("GitHub", GitHubUrl);
@@ -65,7 +65,7 @@ internal sealed partial class ConfigWindow
 
     private static void LinkButton(string label, string url)
     {
-        if (ImGui.Button(label))
+        if (Widgets.Button(label))
         {
             Dalamud.Utility.Util.OpenLink(url);
         }
@@ -78,34 +78,12 @@ internal sealed partial class ConfigWindow
 
     private void DrawGettingStarted()
     {
-        var scale = ImGuiHelpers.GlobalScale;
-        var flash = FlashBegin("Run setup again");
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, "Setup wizard");
-        const string run = "Run setup again";
-        var width = ImGui.CalcTextSize(run).X + (ImGui.GetStyle().FramePadding.X * 2);
-        const string note = "a few questions set up the Overview and alerts";
-        if (ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize("Setup wizard").X - width - (40 * scale) >= ImGui.CalcTextSize(note).X)
-        {
-            ImGui.SameLine(0, 10 * scale);
-            ImGui.TextColored(Theme.Faint, note);
-        }
-
-        Widgets.SameLineRight(width + (18 * scale));
-        if (Widgets.PrimaryButton(run))
+        if (ButtonRow("Run setup again", "Answer a few questions and EstateKeeper sets up the Overview and alerts to match.", "a few questions set up the Overview and alerts", "Open setup", main: true))
         {
             plugin.Setup.Open();
         }
 
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Answer a few questions and EstateKeeper sets up the Overview and alerts to match.");
-        }
-
-        RowRule();
-        FlashEnd(flash);
-
-        Widgets.Eyebrow("The basics");
+        Section("The basics");
         Bullet("Log in with each of your characters once, so EstateKeeper knows them.");
         Bullet("Pick the worlds whose plots you want to follow in Housing › Worlds.");
         Bullet("Open For Sale placards in game to add a plot to your watchlist or record your entry in one click.");
@@ -114,7 +92,7 @@ internal sealed partial class ConfigWindow
 
     private void DrawPredictions()
     {
-        Note("Projected entries and odds are EstateKeeper's best guess at how many people will have entered a plot's lottery when entries close. They are estimates, not guarantees.", Theme.Muted);
+        Note("Projected entries and odds are EstateKeeper's best guess at how many people will have entered a plot's lottery when entries close. They are estimates, not guarantees.");
         ImGuiHelpers.ScaledDummy(2f);
 
         if (Fold("help-uses", "What it uses"))
@@ -147,8 +125,8 @@ internal sealed partial class ConfigWindow
 
         if (Fold("help-opportunities", "Housing opportunities"))
         {
-            Bullet("The Plots tab ranks open plots by your best projected odds at the close, not by the current entry count alone. Click the filter line to sort by other things: lowest projected or current competition, lowest historical demand, highest confidence, best odds within budget, competition compared with similar plots, or plots that could replace a house you own.");
-            Bullet("Each plot shows one reason, such as \"Lower competition than comparable plots\" (green), \"Accelerating bidding activity\" (amber) or \"Historically sought-after location\" (grey). \"Favourable opportunity\" means good odds backed by a recent count and a moderate or high confidence prediction; \"Possible opportunity\" means it looks good but the evidence is thin. Uncertain predictions are ranked by their cautious end.");
+            Bullet("The Plots page ranks open plots by your best chance at the close, not by the current entry count alone. Click the filter line to sort by other things: lowest projected or current competition, lowest historical demand, highest confidence, best chance within budget, competition compared with similar plots, or plots that could replace a house you own.");
+            Bullet("Each plot shows one reason, such as \"Lower competition than comparable plots\" (green), \"Accelerating bidding activity\" (orange) or \"Historically sought-after location\" (grey). \"Favourable opportunity\" means good odds backed by a recent count and a moderate or high confidence prediction; \"Possible opportunity\" means it looks good but the evidence is thin. Uncertain predictions are ranked by their cautious end.");
             Bullet("EstateKeeper uses what you've already set up: your characters' home worlds and account labels, your houses, and your housing goals (size, buyers, districts, world, budget, and a house to replace). If an account already owns a private house on that world, a win moves that house (the game relocates it), so those plots are shown as relocations. When it can't tell (for example Free Company membership), it says eligibility is unknown rather than guessing.");
             Bullet("Watchlist alerts for opportunities are optional and off until you turn them on in Notifications › Lottery.");
             Bullet("Plot details also show how a plot's expected competition compares with similar open plots, similar plots with a better chance, a warning when a count is early and most entries usually come later, and an entry graph: this lottery's entries over the entry period, the expected range at the close and the plot's last few lotteries.");
@@ -165,13 +143,7 @@ internal sealed partial class ConfigWindow
             EndFold();
         }
 
-        ImGuiHelpers.ScaledDummy(2f);
-        ImGui.TextColored(Theme.Faint, "How accurate it has been:");
-        ImGui.SameLine();
-        if (LinkText("Data & Privacy › Diagnostics"))
-        {
-            Open(Page.DataPrivacy, 2, "Prediction diagnostics", "diag-predictions");
-        }
+        LeadRow("How accurate it has been", null, null, "Diagnostics", () => Open(Page.DataPrivacy, 2, "Prediction diagnostics", "diag-predictions"));
     }
 
     private void DrawChangelog()
@@ -188,9 +160,9 @@ internal sealed partial class ConfigWindow
             }
 
             var summary = update.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)
-                + (update.Features.Count > 0 ? $" · {update.Features.Count} new" : string.Empty)
-                + (update.Fixes.Count > 0 ? $" · {update.Fixes.Count} fixed" : string.Empty);
-            if (Fold(id, $"Release {update.Release} · {update.Title}", summary))
+                + (update.Features.Count > 0 ? $", {update.Features.Count} new" : string.Empty)
+                + (update.Fixes.Count > 0 ? $", {update.Fixes.Count} fixed" : string.Empty);
+            if (Fold(id, $"Release {update.Release}: {update.Title}", summary))
             {
                 WhatsNewWindow.DrawChanges(update);
                 EndFold();
@@ -202,39 +174,18 @@ internal sealed partial class ConfigWindow
 
     private void DrawSupport()
     {
-        var scale = ImGuiHelpers.GlobalScale;
-        Note("Questions, bug reports and ideas go to the Renomaly Plugins Discord.", Theme.Muted);
+        Note("Questions, bug reports and ideas go to the Renomaly Plugins Discord.");
         ImGuiHelpers.ScaledDummy(2f);
 
         void Line(string label, FontAwesomeIcon icon, string note, string button, Action click)
         {
-            var flash = FlashBegin(label);
-            using (Dalamud.Interface.Utility.Raii.ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                ImGui.AlignTextToFramePadding();
-                ImGui.TextColored(Theme.Accent, icon.ToIconString());
-            }
-
-            ImGui.SameLine(0, 8 * scale);
-            ImGui.TextColored(Theme.Text, label);
-            var width = ImGui.CalcTextSize(button).X + (ImGui.GetStyle().FramePadding.X * 2);
-            if (ImGui.GetContentRegionAvail().X - width - (40 * scale) >= ImGui.CalcTextSize(note).X)
-            {
-                ImGui.SameLine(0, 10 * scale);
-                ImGui.TextColored(Theme.Faint, note);
-            }
-
-            Widgets.SameLineRight(width + (18 * scale));
-            if (ImGui.Button($"{button}##support-{label}"))
+            if (ButtonRow(label, null, note, button, icon))
             {
                 click();
             }
-
-            RowRule();
-            FlashEnd(flash);
         }
 
-        Line("Discord", FontAwesomeIcon.Comments, "#help · #bug-reports · #suggestions", "Open invite", () => Dalamud.Utility.Util.OpenLink(DiscordUrl));
+        Line("Discord", FontAwesomeIcon.Comments, "#help, #bug-reports and #suggestions", "Open invite", () => Dalamud.Utility.Util.OpenLink(DiscordUrl));
         Line("Source code", FontAwesomeIcon.Code, "github.com/Renomaly/EstateKeeper", "Open", () => Dalamud.Utility.Util.OpenLink(GitHubUrl));
         Line("Website", FontAwesomeIcon.Globe, "features and FAQ", "Open", () => Dalamud.Utility.Util.OpenLink(WebsiteUrl));
         Line("Diagnostics", FontAwesomeIcon.Stethoscope, "export a report to attach to a bug report", "Go to Diagnostics", () => Open(Page.DataPrivacy, 2, "Troubleshooting and exports", "diag-tools"));

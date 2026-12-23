@@ -78,11 +78,13 @@
   <ItemGroup>
     <!-- Dalamud shows images/icon.png from the plugin folder in the installer. -->
     <Content Include="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The small logo in the window's title bar. The packager leaves icon.png out of the zip, so it has its own copy. -->
+    <!-- The small logo in Settings › Help and about. The packager leaves icon.png out of the zip, so it has its own copy. -->
     <Content Include="images\title-logo.png" CopyToOutputDirectory="PreserveNewest" />
-    <!-- District pictures for plot rows. -->
-    <Content Include="images\districts\*.png" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="images\districts\compact\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The painted landscapes behind the headers and the small round ones in lists (Renomaly approved them, 2026-12-23). -->
+    <Content Include="images\paintings\*.png" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The typefaces are inside the DLL (see Fonts.cs), and their licence lies beside it. -->
+    <EmbeddedResource Include="fonts\*.ttf" LogicalName="%(Filename)%(Extension)" />
+    <Content Include="fonts\OFL.txt" CopyToOutputDirectory="PreserveNewest" />
     <!-- Past lottery results shipped with the plugin, when there are any (see HistoryBundle). -->
     <Content Include="history\*.csv.gz" CopyToOutputDirectory="PreserveNewest" />
     <!-- EstateKeeper's own alert sounds, made for it (Renomaly approved them, 2026-12-12). -->

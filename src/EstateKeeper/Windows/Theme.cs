@@ -1,108 +1,152 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// EstateKeeper's own look: a dark slate palette, rounded surfaces and generous spacing,
-/// pushed around each of our windows only, so other plugins keep their style.
+/// EstateKeeper's look, Daylight (Renomaly approved the mock-ups, 2026-12-23): dark, quiet surfaces in the district's own
+/// colour under a painted header. Pushed around each of our windows only, so other plugins keep their style. What a
+/// colour means is the same in every district, see <see cref="Meanings"/>.
 /// </summary>
 internal static class Theme
 {
-    public static readonly Vector4 Background = Rgb(0x11, 0x13, 0x18, 0.98f);
-    public static readonly Vector4 Surface = Rgb(0x19, 0x1C, 0x23);
-    public static readonly Vector4 Surface2 = Rgb(0x22, 0x26, 0x32);
-    public static readonly Vector4 Surface3 = Rgb(0x2B, 0x30, 0x40);
-    public static readonly Vector4 Border = Rgb(0x2A, 0x2E, 0x3A);
-    public static readonly Vector4 Text = Rgb(0xE9, 0xEB, 0xF1);
-    public static readonly Vector4 Muted = Rgb(0x9A, 0xA1, 0xB2);
-    public static readonly Vector4 Faint = Rgb(0x6B, 0x72, 0x84);
-    public static readonly Vector4 Accent = Rgb(0x8B, 0x9C, 0xFF);
-    public static readonly Vector4 AccentHover = Rgb(0xA3, 0xB1, 0xFF);
-    public static readonly Vector4 OnAccent = Rgb(0x10, 0x12, 0x1A);
-    public static readonly Vector4 Entry = Rgb(0x3D, 0xDC, 0x97);
-    public static readonly Vector4 Results = Rgb(0xFF, 0xB4, 0x54);
-    public static readonly Vector4 Danger = Rgb(0xFF, 0x6B, 0x7A);
+    private static readonly Vector4 Clear = Vector4.Zero;
 
-    /// <summary>Shops: where a furnishing can be bought for gil, scrips or tokens.</summary>
-    public static readonly Vector4 Shop = Rgb(0xE3, 0xA6, 0xF0);
+    private static Palette palette = Palette.Mist;
+    private static (ImGuiCol Col, Vector4 Value)[] colors = Colors();
 
-    // What colours mean, everywhere in EstateKeeper (demolition urgency keeps its own scale):
-    // green = favourable, eligible, affordable; amber = uncertainty, stale data, low confidence;
-    // red = ineligible, unaffordable, critical; purple = predictions, projections and things to click;
-    // grey = neutral or unavailable.
+    /// <summary>Gets or sets the typefaces, made by the plugin once.</summary>
+    public static Fonts Fonts { get; set; } = null!;
 
-    /// <summary>Favourable conditions, eligible, affordable.</summary>
-    public static readonly Vector4 Good = Entry;
+    /// <summary>Gets or sets the player's settings, whose look is used everywhere.</summary>
+    public static Configuration Settings { get; set; } = null!;
 
-    /// <summary>Uncertainty, stale data, low confidence.</summary>
-    public static readonly Vector4 Caution = Results;
+    /// <summary>Gets how much picture the player wants, which also sets how tall rows are.</summary>
+    public static DisplayOption Display => Settings.Display;
 
-    /// <summary>Ineligible, unaffordable, critical problems.</summary>
-    public static readonly Vector4 Bad = Danger;
+    /// <summary>Gets a value indicating whether pictures move.</summary>
+    public static bool Moving => Settings.MovingPictures;
 
-    /// <summary>Predictions, projections and interactive elements.</summary>
-    public static readonly Vector4 Prediction = Accent;
+    /// <summary>Gets the colours of the window being drawn.</summary>
+    public static Palette Palette => palette;
 
-    /// <summary>Neutral or unavailable information.</summary>
-    public static readonly Vector4 Neutral = Muted;
+    /// <summary>Gets the colour behind everything.</summary>
+    public static Vector4 Background => Of(palette.Page);
 
-    private static readonly (ImGuiCol Col, Vector4 Value)[] Colors =
-    [
-        (ImGuiCol.WindowBg, Background),
-        (ImGuiCol.ChildBg, new Vector4(0, 0, 0, 0)),
-        (ImGuiCol.PopupBg, Surface),
-        (ImGuiCol.Border, Border),
-        (ImGuiCol.Text, Text),
-        (ImGuiCol.TextDisabled, Faint),
-        (ImGuiCol.TitleBg, Background),
-        (ImGuiCol.TitleBgActive, Background),
-        (ImGuiCol.TitleBgCollapsed, Background),
-        (ImGuiCol.FrameBg, Surface2),
-        (ImGuiCol.FrameBgHovered, Surface3),
-        (ImGuiCol.FrameBgActive, Surface3),
-        (ImGuiCol.Button, Surface2),
-        (ImGuiCol.ButtonHovered, Surface3),
-        (ImGuiCol.ButtonActive, Surface3),
-        (ImGuiCol.Header, Surface2),
-        (ImGuiCol.HeaderHovered, Surface3),
-        (ImGuiCol.HeaderActive, Surface3),
-        (ImGuiCol.Separator, Border),
-        (ImGuiCol.CheckMark, Accent),
-        (ImGuiCol.ScrollbarBg, new Vector4(0, 0, 0, 0)),
-        (ImGuiCol.ScrollbarGrab, Surface3),
-        (ImGuiCol.ScrollbarGrabHovered, Faint),
-        (ImGuiCol.ScrollbarGrabActive, Muted),
-        (ImGuiCol.ResizeGrip, new Vector4(0, 0, 0, 0)),
-        (ImGuiCol.ResizeGripHovered, Surface3),
-        (ImGuiCol.ResizeGripActive, Accent),
-        (ImGuiCol.TableRowBg, new Vector4(0, 0, 0, 0)),
-        (ImGuiCol.TableRowBgAlt, new Vector4(0, 0, 0, 0)),
-        (ImGuiCol.TableBorderLight, Border),
-        (ImGuiCol.TableHeaderBg, new Vector4(0, 0, 0, 0)),
+    /// <summary>Gets the colour of side lists, cards and quiet buttons.</summary>
+    public static Vector4 Surface => Of(palette.Panel);
 
-        // Tabs in the plugin's own colours, not Dalamud's red (Renomaly's screenshots of Settings › Decorate, 2026-12-15).
-        (ImGuiCol.Tab, Surface2),
-        (ImGuiCol.TabHovered, Surface3),
-        (ImGuiCol.TabActive, new Vector4(0.17f, 0.20f, 0.34f, 1f)),
-        (ImGuiCol.TabUnfocused, Surface2),
-        (ImGuiCol.TabUnfocusedActive, new Vector4(0.17f, 0.20f, 0.34f, 1f)),
-    ];
+    /// <summary>Gets the colour of the chosen row, and of controls that stand on a panel.</summary>
+    public static Vector4 Surface2 => Of(palette.Raised);
+
+    /// <summary>Gets the colour of a raised control under the mouse.</summary>
+    public static Vector4 Surface3 => Of(palette.Pressed);
+
+    /// <summary>Gets the colour of the thin lines between rows.</summary>
+    public static Vector4 Border => Of(palette.Line);
+
+    /// <summary>Gets the district's middle colour, for outlines and marks that carry no meaning.</summary>
+    public static Vector4 Middle => Of(palette.Middle);
+
+    /// <summary>Gets the district's light colour, for the names of sections.</summary>
+    public static Vector4 Pale => Of(palette.Pale);
+
+    /// <summary>Gets the colour of words on the picture by day.</summary>
+    public static Vector4 Ink => Of(palette.Ink);
+
+    public static Vector4 Text => Vector4.One;
+
+    /// <summary>Gets the colour of notes, labels and column headings.</summary>
+    public static Vector4 Muted => Of(palette.Quiet);
+
+    /// <summary>Gets the colour of the least important details.</summary>
+    public static Vector4 Faint => Of(palette.Faint);
+
+    /// <summary>Gets the yellow of the next thing to do: the page's main button, links and what is chosen.</summary>
+    public static Vector4 Accent => Of(Meanings.Next);
+
+    /// <summary>Gets the yellow under the mouse.</summary>
+    public static Vector4 AccentHover => Of(Meanings.Next.Mix(new Rgb(255, 255, 255), 0.35));
+
+    /// <summary>Gets the colour of words on the yellow and white controls.</summary>
+    public static Vector4 OnAccent => Of(palette.OnBright);
+
+    /// <summary>Gets the off-white of a chosen part of a switch and of plain amounts.</summary>
+    public static Vector4 Plain => Of(Meanings.Plain);
+
+    /// <summary>Gets the deep red behind white words: the last day in the navigation, and buttons that delete.</summary>
+    public static Vector4 StopFill => Of(Meanings.StopFill);
+
+    /// <summary>Gets the colour of the entry period.</summary>
+    public static Vector4 Entry => Good;
+
+    /// <summary>Gets the colour of the results period.</summary>
+    public static Vector4 Results => Caution;
+
+    /// <summary>Gets the colour of critical problems.</summary>
+    public static Vector4 Danger => Bad;
+
+    /// <summary>Gets the colour of what is somewhere else, such as a shop or another world.</summary>
+    public static Vector4 Shop => Of(Meanings.Away);
+
+    // What colours mean, everywhere in EstateKeeper: green = done, favourable, eligible, affordable; orange = asks for the
+    // player, uncertain, old; red = went wrong, ineligible, unaffordable; lilac = a guess; light blue = somewhere else;
+    // yellow = the next thing to do and what is chosen; grey = neutral or unavailable. Always with a word or a mark.
+
+    /// <summary>Gets the colour of favourable conditions, eligible, affordable.</summary>
+    public static Vector4 Good => Of(Meanings.Done);
+
+    /// <summary>Gets the colour of uncertainty, stale data, low confidence.</summary>
+    public static Vector4 Caution => Of(Meanings.Ask);
+
+    /// <summary>Gets the colour of ineligible, unaffordable, critical problems.</summary>
+    public static Vector4 Bad => Of(Meanings.Stop);
+
+    /// <summary>Gets the colour of predictions and projections.</summary>
+    public static Vector4 Prediction => Of(Meanings.Guess);
+
+    /// <summary>Gets the colour of neutral or unavailable information.</summary>
+    public static Vector4 Neutral => Muted;
 
     public static Vector4 PhaseColor(LotteryPhase phase) => phase == LotteryPhase.Entry ? Entry : Results;
 
     public static Vector4 WithAlpha(Vector4 color, float alpha) => new(color.X, color.Y, color.Z, alpha);
 
+    /// <summary>Gets a colour as ImGui takes it.</summary>
+    public static Vector4 Of(Rgb colour, float alpha = 1) => new(colour.R / 255f, colour.G / 255f, colour.B / 255f, alpha);
+
     public static string LocalDate(DateTimeOffset instant) =>
         TimeZoneInfo.ConvertTime(instant, TimeZoneInfo.Local).ToString("ddd d MMM, h:mm tt");
 
-    /// <summary>Pushes the palette and shape. Call in a window's PreDraw and dispose in PostDraw.</summary>
-    public static IDisposable Push()
+    /// <summary>Takes another palette for what's drawn from here on.</summary>
+    public static void Use(Palette next)
     {
+        if (ReferenceEquals(next, palette))
+        {
+            return;
+        }
+
+        palette = next;
+        colors = Colors();
+    }
+
+    /// <summary>
+    /// Pushes the palette, the shapes and the text's typeface. Call in a window's PreDraw and dispose in PostDraw.
+    /// </summary>
+    /// <param name="look">The window's colours, or null for the ones of the open sea.</param>
+    /// <param name="ownHeader">
+    /// Whether the window has a painted header in place of the title bar. ImGui cuts off what a window draws within half
+    /// its padding of the edge, so such a window has none: its header and scrollbar reach the edge.
+    /// </param>
+    public static IDisposable Push(Palette? look = null, bool ownHeader = false)
+    {
+        Use(look ?? Palette.Mist);
         var s = ImGuiHelpers.GlobalScale;
-        foreach (var (col, value) in Colors)
+        foreach (var (col, value) in colors)
         {
             ImGui.PushStyleColor(col, value);
         }
@@ -110,13 +154,15 @@ internal static class Theme
         var floats = new (ImGuiStyleVar Var, float Value)[]
         {
             (ImGuiStyleVar.WindowRounding, 12 * s),
-            (ImGuiStyleVar.ChildRounding, 10 * s),
-            (ImGuiStyleVar.FrameRounding, 8 * s),
-            (ImGuiStyleVar.PopupRounding, 8 * s),
-            (ImGuiStyleVar.ScrollbarRounding, 8 * s),
-            (ImGuiStyleVar.GrabRounding, 8 * s),
-            (ImGuiStyleVar.WindowBorderSize, 1 * s),
+            (ImGuiStyleVar.ChildRounding, 14 * s),
+            (ImGuiStyleVar.FrameRounding, 18 * s),
+            (ImGuiStyleVar.PopupRounding, 12 * s),
+            (ImGuiStyleVar.ScrollbarRounding, 5 * s),
+            (ImGuiStyleVar.GrabRounding, 9 * s),
+            (ImGuiStyleVar.GrabMinSize, 18 * s),
+            (ImGuiStyleVar.WindowBorderSize, 0),
             (ImGuiStyleVar.ChildBorderSize, 0),
+            (ImGuiStyleVar.PopupBorderSize, 1 * s),
             (ImGuiStyleVar.FrameBorderSize, 0),
             (ImGuiStyleVar.ScrollbarSize, 10 * s),
         };
@@ -127,8 +173,8 @@ internal static class Theme
 
         var vectors = new (ImGuiStyleVar Var, Vector2 Value)[]
         {
-            (ImGuiStyleVar.WindowPadding, new Vector2(18, 16) * s),
-            (ImGuiStyleVar.ItemSpacing, new Vector2(10, 8) * s),
+            (ImGuiStyleVar.WindowPadding, ownHeader ? Vector2.Zero : Padding * s),
+            (ImGuiStyleVar.ItemSpacing, Spacing * s),
             (ImGuiStyleVar.WindowTitleAlign, new Vector2(0.5f, 0.5f)),
         };
         foreach (var (v, value) in vectors)
@@ -136,23 +182,110 @@ internal static class Theme
             ImGui.PushStyleVar(v, value);
         }
 
-        return new Pop(Colors.Length, floats.Length + vectors.Length);
+        return new Pop(colors.Length, floats.Length + vectors.Length, Fonts.Body.Push());
     }
 
     /// <summary>
-    /// Pushes the roomier button padding for a window's contents. Call at the top of Draw, not in PreDraw:
-    /// Dalamud places its title bar buttons (window options and collapse) assuming the normal padding,
-    /// and a larger one makes them overlap.
+    /// Pushes the roomier button padding for a window's contents, and the padding of the menus and lists it opens. Call at
+    /// the top of Draw, not in PreDraw, where the padding would become the window's own.
     /// </summary>
     public static IDisposable PushContent()
     {
-        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 6) * ImGuiHelpers.GlobalScale);
-        return new Pop(0, 1);
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(13, FramePad) * ImGuiHelpers.GlobalScale);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Padding * ImGuiHelpers.GlobalScale);
+        return new Pop(0, 2, null);
     }
 
-    private static Vector4 Rgb(int r, int g, int b, float a = 1f) => new(r / 255f, g / 255f, b / 255f, a);
+    /// <summary>
+    /// Gives buttons and boxes the page's colour, for what stands on a card, in a menu or in a pop-up. On the page itself
+    /// they have the card's colour, so in both places they stand out from what's behind them.
+    /// </summary>
+    public static ImRaii.ColorDisposable OnPanel(bool when = true) =>
+        ImRaii.PushColor(ImGuiCol.Button, Background, when)
+            .Push(ImGuiCol.ButtonHovered, Surface2, when).Push(ImGuiCol.ButtonActive, Surface2, when)
+            .Push(ImGuiCol.FrameBg, Background, when).Push(ImGuiCol.FrameBgHovered, Surface2, when).Push(ImGuiCol.FrameBgActive, Background, when);
 
-    private sealed class Pop(int colors, int vars) : IDisposable
+    /// <summary>Colours the page's main button: yellow, with dark words.</summary>
+    public static ImRaii.ColorDisposable MainButton(bool when = true) => Filled(Accent, AccentHover, OnAccent, when);
+
+    /// <summary>Colours a button that's on, such as Map while the map shows the plot: off-white, like a chip that's on.</summary>
+    public static ImRaii.ColorDisposable OnButton(bool when = true) => Filled(Plain, Text, OnAccent, when);
+
+    /// <summary>Colours a button that stops or deletes something: the deep red that says so.</summary>
+    public static ImRaii.ColorDisposable StopButton(bool when = true) => Filled(StopFill, Vector4.Lerp(StopFill, Text, 0.15f), Text, when);
+
+    private static ImRaii.ColorDisposable Filled(Vector4 fill, Vector4 over, Vector4 words, bool when) =>
+        ImRaii.PushColor(ImGuiCol.Button, fill, when)
+            .Push(ImGuiCol.ButtonHovered, over, when).Push(ImGuiCol.ButtonActive, over, when)
+            .Push(ImGuiCol.Text, words, when);
+
+    private static Vector2 Padding => new(18, 14);
+
+    // Rows get closer together with less picture: 42, 36 and 28 px in the mock-ups.
+    private static Vector2 Spacing => Display switch
+    {
+        DisplayOption.Immersive => new Vector2(10, 7),
+        DisplayOption.Compact => new Vector2(10, 5),
+        _ => new Vector2(8, 3),
+    };
+
+    private static float FramePad => Display switch
+    {
+        DisplayOption.Immersive => 5.75f,
+        DisplayOption.Compact => 4.75f,
+        _ => 3.75f,
+    };
+
+    private static (ImGuiCol Col, Vector4 Value)[] Colors() =>
+    [
+        (ImGuiCol.WindowBg, Background),
+        (ImGuiCol.ChildBg, Clear),
+        (ImGuiCol.PopupBg, Surface),
+        (ImGuiCol.Border, Border),
+        (ImGuiCol.Text, Text),
+        (ImGuiCol.TextDisabled, Faint),
+        (ImGuiCol.TextSelectedBg, WithAlpha(Accent, 0.35f)),
+        (ImGuiCol.TitleBg, Background),
+        (ImGuiCol.TitleBgActive, Background),
+        (ImGuiCol.TitleBgCollapsed, Background),
+        (ImGuiCol.FrameBg, Surface),
+        (ImGuiCol.FrameBgHovered, Surface2),
+        (ImGuiCol.FrameBgActive, Surface2),
+        (ImGuiCol.Button, Surface),
+        (ImGuiCol.ButtonHovered, Surface2),
+        (ImGuiCol.ButtonActive, Surface2),
+        (ImGuiCol.Header, Surface2),
+        (ImGuiCol.HeaderHovered, Surface3),
+        (ImGuiCol.HeaderActive, Surface3),
+        (ImGuiCol.Separator, Border),
+        (ImGuiCol.CheckMark, Accent),
+        (ImGuiCol.SliderGrab, Plain),
+        (ImGuiCol.SliderGrabActive, Text),
+        (ImGuiCol.ScrollbarBg, Clear),
+        (ImGuiCol.ScrollbarGrab, Surface3),
+        (ImGuiCol.ScrollbarGrabHovered, Middle),
+        (ImGuiCol.ScrollbarGrabActive, Middle),
+        (ImGuiCol.ResizeGrip, Clear),
+        (ImGuiCol.ResizeGripHovered, Middle),
+        (ImGuiCol.ResizeGripActive, Accent),
+        (ImGuiCol.TableRowBg, Clear),
+        (ImGuiCol.TableRowBgAlt, Clear),
+        (ImGuiCol.TableBorderLight, Border),
+        (ImGuiCol.TableBorderStrong, Border),
+        (ImGuiCol.TableHeaderBg, Clear),
+        (ImGuiCol.NavHighlight, Accent),
+        (ImGuiCol.DragDropTarget, Accent),
+        (ImGuiCol.ModalWindowDimBg, new Vector4(0, 0, 0, 0.5f)),
+
+        // Tabs in the plugin's own colours, not Dalamud's red (Renomaly's screenshots of Settings › Decorate, 2026-12-15).
+        (ImGuiCol.Tab, Surface),
+        (ImGuiCol.TabHovered, Surface3),
+        (ImGuiCol.TabActive, Surface2),
+        (ImGuiCol.TabUnfocused, Surface),
+        (ImGuiCol.TabUnfocusedActive, Surface2),
+    ];
+
+    private sealed class Pop(int colors, int vars, IDisposable? font) : IDisposable
     {
         private bool done;
 
@@ -164,6 +297,7 @@ internal static class Theme
             }
 
             done = true;
+            font?.Dispose();
             ImGui.PopStyleVar(vars);
             ImGui.PopStyleColor(colors);
         }

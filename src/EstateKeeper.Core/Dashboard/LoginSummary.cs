@@ -93,14 +93,14 @@ public enum SummaryRowKind
     PriceDrop,
 }
 
-/// <summary>A plot a summary row is about, for its district icon and its address.</summary>
+/// <summary>A plot a summary row is about.</summary>
 public sealed record SummaryPlace(ResidentialDistrict District, int Ward, int Plot)
 {
-    /// <summary>Gets "Ward 21 · Plot 20" for the card (the district icon says the district).</summary>
-    public string Short => $"Ward {Ward} · Plot {Plot}";
+    /// <summary>Gets "Shirogane, W21 P20" for the card.</summary>
+    public string Short => HousingInfo.ShortAddress(District, Ward, Plot);
 
     /// <summary>Gets "Shirogane, Ward 21, Plot 20" for chat.</summary>
-    public string Long => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}";
+    public string Long => HousingInfo.Address(District, Ward, Plot);
 }
 
 /// <summary>One line of the login summary: title, a grey detail, a value on the right, and where clicking it leads.</summary>
@@ -118,9 +118,9 @@ public sealed record SummaryRow(SummaryRowKind Kind, DigestTone Tone, string Tit
     /// <summary>Gets the value for chat ("23h left"), where it differs from the card's.</summary>
     public string? ChatValue { get; init; }
 
-    /// <summary>Gets the card's grey line: the place (when there's no icon to say it) and the detail.</summary>
+    /// <summary>Gets the card's second line: the plot's address and the detail.</summary>
     public string CardDetail => Place is { } place
-        ? (Detail.Length > 0 ? $"{place.Short} · {Detail}" : place.Short)
+        ? (Detail.Length > 0 ? $"{place.Short}, {Detail}" : place.Short)
         : Detail;
 
     /// <summary>Gets the row as one chat line: "• Claim your winning plot: Shirogane, Ward 21, Plot 20 (Aria), 23h left."</summary>
@@ -176,13 +176,10 @@ public sealed class WatchSnapshot
 /// <param name="Characters">Characters EstateKeeper knows.</param>
 public sealed record SummaryPhase(LotteryPhase Phase, TimeSpan Left, int Entered, int Characters)
 {
-    /// <summary>Gets the pill text.</summary>
-    public string Pill => Phase == LotteryPhase.Entry ? "ENTRIES OPEN" : "RESULTS";
-
-    /// <summary>Gets the countdown text after the pill ("Close in 2d 4h").</summary>
+    /// <summary>Gets what happens next: "Entries close in 2d 4h" or "Entries open again in 2d 4h".</summary>
     public string Countdown => Phase == LotteryPhase.Entry
-        ? $"Close in {AlertMessages.Duration(Left)}"
-        : $"Next entries open in {AlertMessages.Duration(Left)}";
+        ? $"Entries close in {AlertMessages.Duration(Left)}"
+        : $"Entries open again in {AlertMessages.Duration(Left)}";
 
     /// <summary>Gets "2 of 3 characters entered" during entries, when characters are known; otherwise null.</summary>
     public string? Progress => Phase == LotteryPhase.Entry && Characters > 0
@@ -259,7 +256,7 @@ public sealed record LoginSummary(SummaryPhase Phase, IReadOnlyList<SummaryRow> 
     public string? MoreLine => More switch
     {
         0 => null,
-        _ => $"+{More} more on the Overview · {Rows[MaxRows].Title}{(Rows[MaxRows].Place is { } p ? $" · {p.Short}" : string.Empty)}",
+        _ => $"+{More} more on the Overview: {Rows[MaxRows].Title}{(Rows[MaxRows].Place is { } p ? $", {p.Short}" : string.Empty)}",
     };
 
     /// <summary>Gets the chat lines: the lottery line, one per shown row, and "+N more" when some didn't fit.</summary>
@@ -325,7 +322,7 @@ public static class LoginSummaries
                     Place = place, Target = target, ChatDetail = name is null ? null : $"({name})",
                 },
                 ActionKind.CollectRefund => new SummaryRow(SummaryRowKind.Refund, DigestTone.Soon, "Collect refund",
-                    string.Join(" · ", new[] { Gil.Short(entry.Deposit), name }.Where(s => !string.IsNullOrEmpty(s))),
+                    string.Join(", ", new[] { Gil.Short(entry.Deposit), name }.Where(s => !string.IsNullOrEmpty(s))),
                     left ?? "Window closed", due)
                 {
                     Place = place, Target = target, ChatDetail = name is null ? null : $"({name})",

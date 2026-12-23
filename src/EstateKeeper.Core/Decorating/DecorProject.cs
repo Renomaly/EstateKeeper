@@ -139,6 +139,20 @@ public static class DecorProjects
         return true;
     }
 
+    /// <summary>Lets two projects change places; returns whether they did.</summary>
+    public static bool Swap(List<DecorProject> projects, Guid one, Guid other)
+    {
+        ArgumentNullException.ThrowIfNull(projects);
+        var (first, second) = (projects.FindIndex(p => p.Id == one), projects.FindIndex(p => p.Id == other));
+        if (first < 0 || second < 0 || first == second)
+        {
+            return false;
+        }
+
+        (projects[first], projects[second]) = (projects[second], projects[first]);
+        return true;
+    }
+
     /// <summary>Gets the items of a project, or of the unsorted wishlist when <paramref name="projectId"/> is null.</summary>
     /// <param name="wishlist">The whole wishlist.</param>
     /// <param name="projectId">The project, or null for unsorted.</param>

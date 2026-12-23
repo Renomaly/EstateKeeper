@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Numerics;
 using System.Reflection;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -10,7 +9,7 @@ using EstateKeeper.Core.Storage;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// Settings › Data &amp; Privacy (settings-data-privacy-concept.png, 2026-12-16): the privacy disclosures in folds, where
+/// Settings › Data and privacy (Renomaly approved it 2026-12-16): the privacy disclosures in folds, where
 /// the data lives with its backups and history tools, and the diagnostics that used to be Advanced and Live data.
 /// Counting runs in the background on a snapshot, so a large history never stalls the game, and it's only redone when
 /// the history or the measured performance changes.
@@ -37,16 +36,16 @@ internal sealed partial class ConfigWindow
     private void DrawPrivacy()
     {
         // The summary only repeats what the disclosures below say; every disclosure stays, word for word, in a fold.
-        ImGui.TextColored(Theme.Entry, "No account, no analytics, no tracking.");
-        Note("EstateKeeper never uploads your characters, entries, gil or anything else you record, and never updates PaissaDB.", Theme.Muted);
-        ImGuiHelpers.ScaledDummy(4f);
+        ImGui.TextColored(Theme.Good, "No account, no analytics, no tracking.");
+        Note("EstateKeeper never uploads your characters, entries, gil or anything else you record, and never updates PaissaDB.");
+        ImGuiHelpers.ScaledDummy(3f);
 
         if (Fold("privacy-stores", "What EstateKeeper stores", "on your computer"))
         {
             Bullet("Your characters (name, home world, an account label if you set one), lottery entries, homes, watchlist, budgets, gil and furnishing wishlist.");
             Bullet("Everything is saved in EstateKeeper's own folder inside Dalamud's plugin config folder, and nowhere else. The lottery history has its own file there (lottery-history.json), next to your main data file.");
-            Bullet("Diagnostics and history exports (Data & Privacy › Diagnostics) are only written when you click Export, into an exports folder there. Diagnostics contain no character names, gil, entries or houses.");
-            if (LinkText("Open the folder from Storage"))
+            Bullet("Diagnostics and history exports (Data and privacy › Diagnostics) are only written when you click Export, into an exports folder there. Diagnostics contain no character names, gil, entries or houses.");
+            if (Widgets.LinkText("Open the folder from Storage"))
             {
                 Open(Page.DataPrivacy, 1, "Data folder");
             }
@@ -62,7 +61,7 @@ internal sealed partial class ConfigWindow
             EndFold();
         }
 
-        if (Fold("privacy-fetch", "What it fetches from the internet", "PaissaDB, Universalis"))
+        if (Fold("privacy-fetch", "What it fetches online", "PaissaDB, Universalis"))
         {
             Bullet("PaissaDB (the service behind PaissaHouse): open plots and entry counts for your watched worlds: each world is loaded once, then changes arrive over a live connection. Requests only name the world, and the live connection sends nothing.");
             Bullet("Universalis, only when you check furnishing prices: the item numbers and the world or region you picked.");
@@ -101,48 +100,30 @@ internal sealed partial class ConfigWindow
     {
         var store = plugin.Store;
         var now = DateTimeOffset.UtcNow;
-        var scale = ImGuiHelpers.GlobalScale;
         RefreshAnalytics(now);
 
-        Widgets.Eyebrow("Where it is");
-        var flash = FlashBegin("Data folder");
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Text, "Data folder");
-        const string open = "Open the data folder";
-        var buttonWidth = ImGui.CalcTextSize(open).X + (ImGui.GetStyle().FramePadding.X * 2);
-        var note = "EstateKeeper's folder in Dalamud's plugin config folder";
-        if (ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize("Data folder").X - buttonWidth - (40 * scale) >= ImGui.CalcTextSize(note).X)
-        {
-            ImGui.SameLine(0, 10 * scale);
-            ImGui.TextColored(Theme.Faint, note);
-        }
-
-        Widgets.SameLineRight(buttonWidth + (18 * scale));
-        if (ImGui.Button(open))
+        if (ButtonRow("Data folder", null, "EstateKeeper's folder in Dalamud's plugin config folder", "Open"))
         {
             Dalamud.Utility.Util.OpenLink(Plugin.PluginInterface.GetPluginConfigDirectory());
         }
 
-        RowRule();
-        FlashEnd(flash);
         ValueRow("Your entries, houses, watchlist and plans", "estate-data.json");
-        ValueRow("Lottery history", HistoryStorage.FileName + (historyStats?.FileBytes is { } bytes ? $" · {PredictionAnalytics.Size(bytes)}" : string.Empty),
+        ValueRow("Lottery history", HistoryStorage.FileName + (historyStats?.FileBytes is { } bytes ? $", {PredictionAnalytics.Size(bytes)}" : string.Empty),
             "Saved in the background every few minutes. Your entries, houses and settings are in a separate, small file.");
         ValueRow("Recorded projections", Number(historyStats?.Predictions ?? 0), "Projections kept so they can be checked once each lottery finishes.");
         ValueRow("Storage schema", analytics?.SchemaVersion.ToString(CultureInfo.InvariantCulture) ?? "…", "The layout of your saved data. Separate from the prediction model version.");
 
-        ImGuiHelpers.ScaledDummy(4f);
-        flash = FlashBegin("Backups");
-        Widgets.Eyebrow("Backups");
-        FlashEnd(flash);
+        Section("Backups");
         ValueRow("Safety copies", "made on every save", "estate-data.safety-copy.json and settings.safety-copy.json sit next to the files they copy, so an unreadable file can be recovered.");
         ValueRow("Version backups", "backups folder, newest 10", "When a different EstateKeeper version saves, the data and settings files are copied into the backups folder first.");
         ValueRow("Exports", "exports folder", "Written only when you click Export under Diagnostics.");
 
-        ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Eyebrow("Manage");
-        flash = FlashBegin("Rebuild learning data");
-        if (ImGui.Button("Rebuild learning data"))
+        Section("Manage");
+        if (ButtonRow(
+            "Rebuild learning data",
+            "Works out results, the model and its measured performance again from the counts you have. Nothing is deleted. Useful after a schedule change, or if something looks wrong.",
+            "nothing is deleted",
+            "Rebuild"))
         {
             var report = store.RebuildLearning(now);
             plugin.MeasureSoon();
@@ -152,19 +133,16 @@ internal sealed partial class ConfigWindow
                 + " Projection performance is measured again shortly.";
         }
 
-        Tip("Works out results, the model and its measured performance again from the counts you have. Nothing is deleted. Useful after a schedule change, or if something looks wrong.");
-        FlashEnd(flash);
-        ImGui.SameLine();
-        flash = FlashBegin("Clear history");
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Danger);
-        if (ImGui.Button("Clear history…"))
+        if (ButtonRow(
+            "Clear history",
+            "Deletes every entry count, result and recorded projection, so predictions start again from scratch. Asks first.",
+            "deletes every count, result and projection",
+            "Clear…",
+            colour: Theme.Danger))
         {
             ImGui.OpenPopup("Clear lottery history?##clear-history");
         }
 
-        ImGui.PopStyleColor();
-        Tip("Deletes every entry count, result and recorded projection, so predictions start again from scratch. Asks first.");
-        FlashEnd(flash);
         DrawClearHistory(now);
         Note("Clear history asks first and keeps a copy of the file. To delete everything, close the game and delete the data folder.");
         DrawAdvancedMessage();
@@ -175,7 +153,7 @@ internal sealed partial class ConfigWindow
         if (advancedMessage is { } message)
         {
             ImGuiHelpers.ScaledDummy(2f);
-            Note(message, Theme.Muted);
+            Note(message, Theme.Text);
         }
     }
 
@@ -190,7 +168,7 @@ internal sealed partial class ConfigWindow
         var a = analytics;
 
         // Housing data: what has been seen. Collecting is not the same as learning from it or being right.
-        if (Fold("diag-housing", "Housing data", a is null ? "counting…" : $"{Number(a.Observations)} counts · {Number(a.CompletedLotteries)} lotteries"))
+        if (Fold("diag-housing", "Housing data", a is null ? "counting…" : $"{Number(a.Observations)} counts, {Number(a.CompletedLotteries)} lotteries"))
         {
             if (a is null)
             {
@@ -223,7 +201,7 @@ internal sealed partial class ConfigWindow
 
                 if (a.Warnings.Count > 0)
                 {
-                    Widgets.Eyebrow("Data quality");
+                    Section("Data quality");
                     foreach (var warning in a.Warnings)
                     {
                         Bullet(warning);
@@ -291,22 +269,22 @@ internal sealed partial class ConfigWindow
             }
 
             ValueRow("Watched worlds loaded", $"{Config.WatchedWorlds.Count(w => store.LiveWorld(w) is not null)} of {Config.WatchedWorlds.Count}");
-            ValueRow("Universalis", plugin.Prices.Live.Describe());
-            ValueRow("Lifestream", LifestreamTravel.IsAvailable ? "available" : "not available");
-            ValueRow("vnavmesh", Integrations.IsLoaded(Integrations.Vnavmesh) ? "loaded" : "not loaded");
+            ValueRow("Universalis", MainWindow.Capitalised(plugin.Prices.Live.Describe()));
+            ValueRow("Lifestream", LifestreamTravel.IsAvailable ? "Available" : "Not available");
+            ValueRow("vnavmesh", Integrations.IsLoaded(Integrations.Vnavmesh) ? "Loaded" : "Not loaded");
             EndFold();
         }
 
         if (Fold("diag-tools", "Troubleshooting and exports"))
         {
-            if (ImGui.Button("Export diagnostics") && a is not null)
+            if (Widgets.Button("Export diagnostics") && a is not null)
             {
                 advancedMessage = Export("diagnostics", ".md", writer => writer.Write(a.Diagnostics(DiagnosticSettings(), historyStats ?? HistoryStorage.Stats(new(), null), now)));
             }
 
             Tip("Writes a report you can share when asking for help: versions, prediction settings, data counts, measured results and warnings. No character names, gil, entries or houses.");
             ImGui.SameLine();
-            if (ImGui.Button("Export history (CSV)"))
+            if (Widgets.Button("Export history (CSV)"))
             {
                 var snapshot = store.History.Data.Snapshot();
                 var counts = Export("entry-counts", ".csv", writer => HistoryStorage.WriteObservations(snapshot, writer));
@@ -320,7 +298,7 @@ internal sealed partial class ConfigWindow
                 ImGui.SameLine();
             }
 
-            if (ImGui.Button("Open exports folder"))
+            if (Widgets.Button("Open exports folder"))
             {
                 Dalamud.Utility.Util.OpenLink(ExportFolder());
             }
@@ -340,34 +318,28 @@ internal sealed partial class ConfigWindow
     private void DrawClearHistory(DateTimeOffset now)
     {
         var open = true;
-        ImGui.SetNextWindowSize(new Vector2(420, 0) * ImGuiHelpers.GlobalScale, ImGuiCond.Appearing);
-        using var popup = ImRaii.PopupModal("Clear lottery history?##clear-history", ref open, ImGuiWindowFlags.NoResize);
-        if (!popup)
+        using var question = Question.Ask("Clear lottery history?##clear-history", "Clear lottery history?", 420, ref open);
+        if (!question)
         {
             return;
         }
 
-        ImGui.PushTextWrapPos(0);
-        ImGui.TextColored(Theme.Text, $"This deletes {Number(plugin.Store.History.Data.Observations.Count)} entry counts and {Number(plugin.Store.History.Data.Outcomes.Count)} lottery results.");
-        ImGui.TextColored(Theme.Muted, "Projections fall back to built-in guesses until new counts come in. Your entries, houses, goals, watchlist and settings are not touched. A copy of the history file is kept in the data folder.");
-        ImGui.PopTextWrapPos();
-        ImGuiHelpers.ScaledDummy(6f);
-        ImGui.PushStyleColor(ImGuiCol.Button, Theme.WithAlpha(Theme.Danger, 0.35f));
-        if (ImGui.Button("Clear history"))
+        Question.Tell($"This deletes {Number(plugin.Store.History.Data.Observations.Count)} entry counts and {Number(plugin.Store.History.Data.Outcomes.Count)} lottery results.");
+        Question.Explain("Projections fall back to built-in guesses until new counts come in. Your entries, houses, goals, watchlist and settings are not touched. A copy of the history file is kept in the data folder.");
+        if (Question.Answers(("Cancel", Answer.Plain), ("Clear history", Answer.Stop)) is not { } answer)
+        {
+            return;
+        }
+
+        if (answer == 1)
         {
             var backup = plugin.Store.ClearHistory(now);
             plugin.MeasureSoon();
             analytics = null;
             advancedMessage = "Lottery history cleared." + (backup is null ? string.Empty : $" The old file was kept as {backup}.");
-            ImGui.CloseCurrentPopup();
         }
 
-        ImGui.PopStyleColor();
-        ImGui.SameLine();
-        if (ImGui.Button("Cancel"))
-        {
-            ImGui.CloseCurrentPopup();
-        }
+        ImGui.CloseCurrentPopup();
     }
 
     /// <summary>Recounts in the background when the history or measured performance changed.</summary>
@@ -499,7 +471,7 @@ internal sealed partial class ConfigWindow
             ImGui.TableSetupColumn(header);
         }
 
-        ImGui.TableHeadersRow();
+        Widgets.TableHeadings();
         foreach (var row in rows)
         {
             ImGui.TableNextRow();
