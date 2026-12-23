@@ -715,7 +715,7 @@ internal sealed partial class MainWindow
                 Widgets.Tooltip(strategy switch
                 {
                     RouteStrategy.MaximumSavings => "The lowest total, however many worlds it takes.",
-                    RouteStrategy.Fastest => "The fewest data centre transfers, then the fewest worlds, without leaving pieces out.",
+                    RouteStrategy.Fastest => "The fewest data centre transfers, then the fewest worlds to travel to, without leaving pieces out.",
                     _ => $"Adds a world only when it saves at least {view.Preferences.WorldThreshold:N0} gil, and a data centre transfer only for {view.Preferences.TransferThreshold:N0} gil.",
                 });
             }

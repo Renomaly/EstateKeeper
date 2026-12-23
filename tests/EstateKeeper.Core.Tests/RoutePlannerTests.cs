@@ -145,6 +145,48 @@ public class RoutePlannerTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void BalancedIsNeverDearerThanFastestForTheSameTravel()
+    {
+        // DalamudQA, 2026-12-23: Balanced was recommended at 70 gil beside a Fastest of 28, both 2 worlds and 1 transfer.
+        // Here Balanced's own search stopped at B1 and B3 (192 gil) and missed A2 and B2 (185 gil).
+        var needs = new[]
+        {
+            Need(1, 2, L("C1", 2, 35), L("C1", 3, 56), L("B3", 1, 53), L("B3", 2, 26), L("C1", 1, 37), L("A2", 2, 18)),
+            Need(2, 3, L("B3", 1, 24), L("B1", 2, 54), L("A3", 1, 45), L("B2", 3, 47)),
+        };
+        var options = Options();
+        options.MaxExcess = 1;
+        var balanced = RoutePlanner.Plan(needs, RouteStrategy.Balanced, options);
+        Assert.Equal(["A2", "B2"], balanced.Stops.Select(s => s.World));
+        Assert.Equal(185, balanced.Cost);
+        Assert.Equal(balanced.Cost, RoutePlanner.Plan(needs, RouteStrategy.Fastest, options).Cost);
+    }
+
+    [Fact]
+    public void FastestDoesntLeaveTheCurrentWorldToSaveALittle()
+    {
+        // A3 and B1 cost 95 gil, A1 and B1 115. Both are 2 stops, but the player is already on A1: one trip instead of two.
+        var needs = new[]
+        {
+            Need(1, 2, L("B3", 3, 28), L("B1", 1, 25)),
+            Need(2, 3, L("B2", 1, 53), L("B1", 1, 38), L("A3", 3, 22), L("A2", 3, 30), L("A1", 2, 24), L("A1", 2, 26)),
+        };
+        var comparison = StrategyComparison.Compare(needs, Options());
+        foreach (var strategy in new[] { RouteStrategy.Balanced, RouteStrategy.Fastest })
+        {
+            var plan = comparison.Of(strategy).Plan;
+            Assert.Equal(["A1", "B1"], plan.Stops.Select(s => s.World));
+            Assert.Equal((2, 1, 115), (plan.Worlds, plan.Trips, plan.Cost));
+        }
+
+        // Maximum Savings still goes for the lowest total, and the comparison says what the difference is.
+        Assert.Equal(2, comparison.Of(RouteStrategy.MaximumSavings).Plan.Trips);
+        Assert.Equal(
+            "Balanced travels to 1 fewer world than Maximum Savings for 20 gil more, because Balanced also buys on the world you're on.",
+            StrategyTradeoff.Describe(comparison.Of(RouteStrategy.Balanced), comparison.Of(RouteStrategy.MaximumSavings)));
+    }
+
+    [Fact]
     public void SavingsOnlyCountItemsWithReliableHomeData()
     {
         var needs = new[]
@@ -208,6 +250,11 @@ public class RoutePlannerTests(ITestOutputHelper output)
             Assert.True(
                 (fastest.Transfers, fastest.Worlds).CompareTo((balanced.Transfers, balanced.Worlds)) <= 0,
                 $"round {round}: fastest {fastest.Transfers}/{fastest.Worlds} vs balanced {balanced.Transfers}/{balanced.Worlds}");
+
+            // The recommended route is never dearer than Fastest for the same worlds and transfers.
+            Assert.False(
+                (fastest.Transfers, fastest.Worlds) == (balanced.Transfers, balanced.Worlds) && fastest.Cost < balanced.Cost,
+                $"round {round}: balanced {balanced.Cost} > fastest {fastest.Cost} for the same travel");
 
             // Balanced keeps no stop that saves less than its threshold: dropping any stop loses pieces or costs at least that much.
             foreach (var stop in balanced.Stops.Where(s => s.World != options.CurrentWorld))
