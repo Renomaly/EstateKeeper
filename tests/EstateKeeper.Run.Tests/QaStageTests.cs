@@ -156,6 +156,25 @@ public sealed unsafe class QaStageTests : IDisposable
     }
 
     [DrawnFact]
+    public void A_sliver_of_a_letters_blank_rim_is_not_cut_off()
+    {
+        // As a game typeface does at a window's left edge: its letters' rectangles start a little before the text.
+        void Shifted(float by)
+        {
+            var at = ImGui.GetCursorScreenPos();
+            ImGui.PushClipRect(at, at + new Vector2(300, 40), true);
+            ImGui.GetWindowDrawList().AddText(ImGui.GetFont(), 26, at - new Vector2(by, 0), 0xFFFFFFFF, "Housing");
+            ImGui.PopClipRect();
+        }
+
+        var by = 4f;
+        draw = () => InWindow("Rims", () => Shifted(by));
+        Assert.Null(Assert.Single(Read().Text, t => t.T == "Housing").Cut);
+        by = 9;
+        Assert.Equal("left", Assert.Single(Read().Text, t => t.T == "Housing").Cut);
+    }
+
+    [DrawnFact]
     public void Clicks_the_words_named_while_the_real_mouse_is_elsewhere()
     {
         draw = () => InWindow("Buttons", () =>

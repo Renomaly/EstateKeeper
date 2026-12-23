@@ -279,8 +279,11 @@ internal static unsafe class QaPageReader
             room = clip.Z - pen - space;
             min = Vector2.Min(min, shownMin);
             max = Vector2.Max(max, shownMax);
-            left |= shownMin.X - from.Pos.X > 1 || cutLeft > 1;
-            right |= to.Pos.X - shownMax.X > 1 || (letter.U1 - to.Uv.X) / (letter.U1 - letter.U0) * (letter.X1 - letter.X0) * scale > 1;
+            // A letter's rectangle has a blank rim that grows with the text, so a sliver missing cuts nothing off.
+            var width = (letter.X1 - letter.X0) * scale;
+            var sliver = Math.Max(Math.Max(1.5f, 1.5f * scale), width * 0.25f);
+            left |= shownMin.X - from.Pos.X + cutLeft > sliver;
+            right |= to.Pos.X - shownMax.X + ((letter.U1 - to.Uv.X) / (letter.U1 - letter.U0) * width) > sliver;
             partly |= shownMin.Y - from.Pos.Y > 1 || to.Pos.Y - shownMax.Y > 1;
         }
 
