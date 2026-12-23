@@ -113,11 +113,11 @@ public class SavingPlanTests
         Assert.Equal(
             [
                 "Needs 15.5M: a 16M plot, less 495,000 back for the old one",
-                "Needs 4M: a 3.1M plot, 450,000 permit, 450,000 to furnish",
+                "Needs 4.1M: a 3.2M plot, 450,000 permit, 450,000 to furnish",
                 "Needs 3.9M, and 2.4M is left after the two goals above",
             ],
             plan.Goals.Select(GoalWords.Note));
-        Assert.Equal(["Ready", "Ready", "1.4M to go"], plan.Goals.Select(g => GoalWords.State(g).Text));
+        Assert.Equal(["Ready", "Ready", "1.5M to go"], plan.Goals.Select(g => GoalWords.State(g).Text));
         Assert.Equal("Kai, Rho and Ari", GoalWords.Holders(plan.Purses));
         Assert.Equal("Rho's deposit, back if Rho loses", GoalWords.InDraw(plan.InDraw, Three, drawn: false));
     }
@@ -338,9 +338,9 @@ public class SavingPlanTests
         var goal = House("One", PlotSize.Small, BuyerType.Personal, 3_000_000, permit: 450_000);
         goal.Lines.Add(new BudgetLine { Title = "exterior walls", Amount = 300_000 });
         var gil = new[] { Has(Kai, 9_000_000) };
-        Assert.Equal("Needs 3.7M: a 3M plot, 450,000 permit, 300,000 for exterior walls", GoalWords.Note(Plan([goal], gil).Goals[0]));
+        Assert.Equal("Needs 3.8M: a 3M plot, 450,000 permit, 300,000 for exterior walls", GoalWords.Note(Plan([goal], gil).Goals[0]));
         goal.Lines.Add(new BudgetLine { Title = "a wedding", Amount = 1_000_000 });
-        Assert.Equal("Needs 4.7M: a 3M plot, 450,000 permit, 1.3M in other costs", GoalWords.Note(Plan([goal], gil).Goals[0]));
+        Assert.Equal("Needs 4.8M: a 3M plot, 450,000 permit, 1.3M in other costs", GoalWords.Note(Plan([goal], gil).Goals[0]));
     }
 
     [Fact]

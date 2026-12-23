@@ -197,7 +197,13 @@ public class EntryLedgerTests
     [InlineData(450_000, "450,000")]
     [InlineData(3_000_000, "3M")]
     [InlineData(16_500_000, "16.5M")]
-    [InlineData(3_750_000, "3.7M")]
+    [InlineData(999_999, "999,999")]
+    [InlineData(3_187_500, "3.2M")]
+    [InlineData(3_149_999, "3.1M")]
+    [InlineData(3_750_000, "3.8M")]
+    [InlineData(-3_187_500, "-3.2M")]
+    [InlineData(999_949_999, "999.9M")]
+    [InlineData(999_950_000, "1B")]
     [InlineData(1_200_000_000, "1.2B")]
     public void Gil_short_format(long gil, string expected)
     {
