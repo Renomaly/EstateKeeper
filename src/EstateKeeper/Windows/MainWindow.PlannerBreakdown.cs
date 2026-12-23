@@ -29,7 +29,14 @@ internal sealed partial class MainWindow
         var style = ImGui.GetStyle();
         // With the beta off the review still shows the plan; only its Start waits for the beta (restructure, 2026-12-18).
         var label = run.Running ? "Stop run" : Features.AutomaticShopping ? "Review Shopping Run" : "Review plan";
-        var width = ImGui.CalcTextSize(label).X + (style.FramePadding.X * 2) + (8 * ImGuiHelpers.GlobalScale);
+        var extra = (style.FramePadding.X * 2) + (8 * ImGuiHelpers.GlobalScale);
+        if (!run.Running && ImGui.CalcTextSize(label).X + extra > right - ImGui.GetWindowPos().X - ImGui.GetWindowContentRegionMin().X)
+        {
+            // The narrowest window has no room for the whole label (DalamudQA on PR 113).
+            label = "Review";
+        }
+
+        var width = ImGui.CalcTextSize(label).X + extra;
         ImGui.SetCursorScreenPos(new Vector2(right - width, y));
         if (run.Running)
         {
@@ -93,8 +100,6 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var spacing = 8 * scale;
         var available = ImGui.GetContentRegionAvail().X;
-        var perRow = available < 620 * scale ? 2 : 4;
-        var width = (available - (spacing * (perRow - 1))) / perRow;
         float figureHeight;
         using (plugin.Fonts.Stat.Push())
         {
@@ -149,6 +154,22 @@ internal sealed partial class MainWindow
                     : ("No saving yet", view.Home.Length > 0 ? $"not enough {view.Home} prices" : "not enough home world prices", Theme.Faint,
                         "Savings only count items your home world has fresh, complete prices for."),
         ];
+        // As many tiles beside each other as show their whole figure: "No market board" was cut off in a row of four
+        // (DalamudQA on PR 113).
+        float widest;
+        using (plugin.Fonts.Stat.Push())
+        {
+            widest = tiles.Max(t => ImGui.CalcTextSize(t.Figure).X);
+        }
+
+        float Width(int n) => (available - (spacing * (n - 1))) / n;
+        var perRow = available < 620 * scale ? 2 : 4;
+        while (perRow > 1 && Width(perRow) - (pad.X * 2) < widest)
+        {
+            perRow /= 2;
+        }
+
+        var width = Width(perRow);
         var draw = ImGui.GetWindowDrawList();
         var style = ImGui.GetStyle();
         for (var i = 0; i < tiles.Length; i++)
@@ -165,7 +186,7 @@ internal sealed partial class MainWindow
             draw.PushClipRect(min, min + new Vector2(width - (pad.X / 2), height), true);
             using (plugin.Fonts.Stat.Push())
             {
-                draw.AddText(min + pad, ImGui.GetColorU32(tile.Colour), tile.Figure);
+                draw.AddText(min + pad, ImGui.GetColorU32(tile.Colour), FitText(tile.Figure, width - (pad.X * 2)));
             }
 
             // A narrow tile drops "this run," then shortens with "…" rather than cutting a word (DalamudQA on PR 46);
@@ -341,9 +362,21 @@ internal sealed partial class MainWindow
 
         var font = ImGui.GetFontSize();
         const ImGuiTableFlags Flags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoSavedSettings;
+        // Too narrow for a details column: the details and the link go under each row (DalamudQA on PR 113).
+        var stacked = ImGui.GetContentRegionAvail().X < font * 32f;
         void Section(string id, string heading, Action rows)
         {
             Widgets.Eyebrow(heading);
+            if (stacked)
+            {
+                using (ImRaii.PushId(id))
+                {
+                    rows();
+                }
+
+                return;
+            }
+
             using var table = ImRaii.Table(id, 3, Flags);
             if (!table)
             {
@@ -359,28 +392,51 @@ internal sealed partial class MainWindow
         string? toOpen = null;
         void Row(string what, int pieces, string detail, Vector4 colour, string? action = null, string? popup = null, bool strong = false)
         {
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
+            if (stacked)
+            {
+                ImGui.Separator();
+            }
+            else
+            {
+                ImGui.TableNextRow();
+                ImGui.TableNextColumn();
+            }
+
             ImGui.TextColored(strong ? Theme.Text : colour, what);
-            ImGui.TableNextColumn();
+            if (stacked)
+            {
+                ImGui.SameLine();
+            }
+            else
+            {
+                ImGui.TableNextColumn();
+            }
+
             RightAlign($"{pieces:N0}", strong ? Theme.Text : colour == Theme.Caution ? Theme.Caution : Theme.Text);
-            ImGui.TableNextColumn();
+            if (!stacked)
+            {
+                ImGui.TableNextColumn();
+            }
+
             ImGui.PushTextWrapPos(0);
             ImGui.TextColored(Theme.Faint, detail);
             ImGui.PopTextWrapPos();
             if (action is not null && popup is not null)
             {
-                var width = ImGui.CalcTextSize(action).X;
-                ImGui.SameLine();
-                var room = ImGui.GetContentRegionAvail().X;
-                if (room > width)
+                if (!stacked)
                 {
-                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room - width);
-                }
-                else
-                {
-                    // Under a long detail, rather than cut off at the edge.
-                    ImGui.NewLine();
+                    var width = ImGui.CalcTextSize(action).X;
+                    ImGui.SameLine();
+                    var room = ImGui.GetContentRegionAvail().X;
+                    if (room > width)
+                    {
+                        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + room - width);
+                    }
+                    else
+                    {
+                        // Under a long detail, rather than cut off at the edge.
+                        ImGui.NewLine();
+                    }
                 }
 
                 if (Widgets.LinkText(action))
