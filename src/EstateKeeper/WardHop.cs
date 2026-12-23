@@ -36,10 +36,15 @@ internal static class WardHop
     private static int stuck;
     private static float walkBest;
     private static long walkBestAt;
+    private static Vector3 walkedFrom;
     private static bool mountTried;
     private static long mountAt;
     private static long closeMenusUntil;
     private static bool walkStarted;
+    private static readonly WayRoundSearch round = new();
+
+    // Whether the trip has begun on foot, so the player has been told it goes without Lifestream.
+    private static bool underWay;
 
     private static string world = string.Empty;
     private static ResidentialDistrict district;
@@ -131,6 +136,7 @@ internal static class WardHop
         plot = toPlot;
         territory = game.Territory;
         settledFrom = 0;
+        underWay = false;
         switch (route)
         {
             case FerryRoute.SameWard:
@@ -192,6 +198,7 @@ internal static class WardHop
             return;
         }
 
+        underWay = true;
         var now = game.Now;
         if (game.BetweenAreasOrCasting)
         {
@@ -234,7 +241,7 @@ internal static class WardHop
                     return;
                 }
 
-                HandBack("Lifestream couldn't take the shard to the ferry");
+                HandBack("the shard to the ferry didn't work");
                 return;
 
             case Step.WalkToSkipper:
@@ -248,7 +255,7 @@ internal static class WardHop
                 {
                     if (now - stepAt > 6_000)
                     {
-                        HandBack("couldn't see the ferry skipper");
+                        HandBack("the ferry skipper isn't in sight");
                     }
 
                     return;
@@ -282,7 +289,7 @@ internal static class WardHop
                         if (index < 0)
                         {
                             CloseMenus();
-                            HandBack("the ferry skipper didn't offer \"Go to specified ward\"");
+                            HandBack("the ferry skipper didn't offer to change wards");
                             return;
                         }
 
@@ -327,7 +334,7 @@ internal static class WardHop
                 if (now - stepAt > 20_000)
                 {
                     CloseMenus();
-                    HandBack("the ward list didn't open");
+                    HandBack("the list of wards didn't open");
                     return;
                 }
 
@@ -385,7 +392,7 @@ internal static class WardHop
                 if (!Hop(me, () => Go(Step.WalkToPlot)))
                 {
                     // No hop: walk the whole way instead, if it's a walk at all.
-                    WalkOrHandBack(me, "Lifestream refused the shard");
+                    WalkOrHandBack(me, "the shard didn't work, and the plot is too far to walk");
                 }
 
                 return;
@@ -412,8 +419,7 @@ internal static class WardHop
         entrance = LifestreamTravel.PlotEntrance(territory, plot);
         if (entrance is not { } door)
         {
-            // Lifestream knows its own way from here (it has no path data for this plot).
-            HandBack(null);
+            HandBack("the way to this plot isn't known");
             return true;
         }
 
@@ -434,7 +440,7 @@ internal static class WardHop
         }
 
         Plugin.Log.Information($"{Tag} plot leg: walk {Vector2.Distance(flatMe, flatDoor):0} yalms");
-        WalkOrHandBack(me, "no shard in reach and the plot is too far to walk");
+        WalkOrHandBack(me, "no shard is close, and the plot is too far to walk");
         return true;
     }
 
@@ -482,10 +488,25 @@ internal static class WardHop
             return left;
         }
 
-        if (left < walkBest - 1f)
+        // The way there can lead away from it first, round a terrace: covering ground counts as getting on too. Pushing
+        // at a fence doesn't.
+        if (left < walkBest - 1f || Vector3.Distance(me, walkedFrom) > 5f)
         {
-            walkBest = left;
+            walkBest = Math.Min(walkBest, left);
             walkBestAt = now;
+            walkedFrom = me;
+        }
+
+        if (round.Looking)
+        {
+            walkBestAt = now;
+            if (round.Tick(now) == false && (round.GaveUp || ++stuck >= 2))
+            {
+                GiveUpWalking(me, what);
+                return null;
+            }
+
+            return left;
         }
 
         // A longer walk rides: call a mount once, then give it a moment to arrive before walking off.
@@ -503,35 +524,29 @@ internal static class WardHop
             return left;
         }
 
-        if (game.NavMoving)
+        // vnavmesh pushes on against what's in the way, or ends its path at once and is asked again every half second
+        // without the player moving (PR 72 QA: a fence corner beside a shard). Its own path would lead there again.
+        if (walkStarted && now - walkBestAt > 3_000)
         {
-            if (now - walkBestAt > 6_000)
+            game.StopWalking();
+            walkBestAt = now;
+            Plugin.Log.Information($"{Tag} stuck at {me} on the way to {what}, {left:0.0} yalms from it ({step})");
+            if (!round.Look(me, target, now))
             {
-                game.StopWalking();
-                walkBestAt = now;
-                if (++stuck >= 2)
-                {
-                    GiveUpWalking(me, what);
-                    return null;
-                }
+                GiveUpWalking(me, what);
+                return null;
             }
 
             return left;
         }
 
-        // vnavmesh can end its path at once and be asked again every half second without the player moving (PR 72 QA:
-        // a fence corner beside a shard). No progress for 4 seconds counts as stuck too; twice gives up.
-        if (walkStarted && now - walkBestAt > 4_000)
+        if (game.NavMoving)
         {
-            walkBestAt = now;
-            if (++stuck >= 2)
-            {
-                GiveUpWalking(me, what);
-                return null;
-            }
+            return left;
         }
 
         walkStarted = true;
+        round.Rejoin();
         if (!game.WalkTo(target, range) && ++stuck >= 3)
         {
             GiveUpWalking(me, what);
@@ -547,18 +562,18 @@ internal static class WardHop
     /// </summary>
     private static void GiveUpWalking(Vector3 me, string what)
     {
-        Plugin.Log.Information($"{Tag} stuck at {me} on the way to {what} ({step})");
+        Plugin.Log.Information($"{Tag} gave up at {me} on the way to {what} ({step})");
         switch (step)
         {
             case Step.WalkToShard:
             case Step.WalkToSkipper:
-                HandBack($"stuck on the way to {what}");
+                HandBack($"something is in the way to {what}");
                 return;
             case Step.WalkToPlotShard:
-                WalkOrHandBack(me, "stuck on the way to the shard");
+                WalkOrHandBack(me, "something is in the way to the aethernet shard, and the plot is too far to walk");
                 return;
             default:
-                Stop($"EstateKeeper got stuck on the way to {what}. Walk there yourself, then press Travel again.");
+                Stop($"Something is in the way to {what}{(entrance is { } door ? $", {Vector3.Distance(me, door):0} yalms from it" : string.Empty)}. Walk past it, then press Travel again.");
                 return;
         }
     }
@@ -585,15 +600,24 @@ internal static class WardHop
             return false;
         }
 
-        Stop($"Plot travel took too long ({step}). Press Travel to try again.");
+        Plugin.Log.Information($"{Tag} {step} took too long");
+        Stop("The trip took too long. Press Travel to try again.");
         return true;
     }
 
-    /// <summary>Before the ward changed: give the whole trip back to Lifestream, as without the hop.</summary>
-    private static void HandBack(string? why)
+    /// <summary>
+    /// Gives the trip to Lifestream, as without the hop. Once the trip has begun it says so in chat: until then it cost
+    /// nothing, and Lifestream may teleport (DalamudQA, 2026-12-23: 70 gil without a word).
+    /// </summary>
+    private static void HandBack(string why)
     {
         var address = TravelAddress.For(world, district, ward, plot);
-        Plugin.Log.Information($"{Tag} handing back to Lifestream{(why is null ? string.Empty : $": {why}")}");
+        Plugin.Log.Information($"{Tag} handing back to Lifestream: {why}");
+        if (underWay)
+        {
+            Plugin.ChatGui.Print($"Lifestream takes over: {why}. If it teleports, that costs gil.", "EstateKeeper");
+        }
+
         step = Step.None;
         game?.StopWalking();
         try
@@ -622,6 +646,7 @@ internal static class WardHop
         stuck = 0;
         walkBest = float.MaxValue;
         walkBestAt = stepAt;
+        round.Forget();
         lastPoke = 0;
         mountTried = false;
         walkStarted = false;

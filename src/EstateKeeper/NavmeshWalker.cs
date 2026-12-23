@@ -29,10 +29,13 @@ internal static class NavmeshWalker
         false);
 
     /// <summary>Asks vnavmesh to go in a straight line to a point, without looking for a path. Returns false if it can't.</summary>
-    public static bool MoveStraight(Vector3 target) => Call(
+    public static bool MoveStraight(Vector3 target) => MoveAlong([target]);
+
+    /// <summary>Asks vnavmesh to go from point to point in straight lines. Returns false if it can't.</summary>
+    public static bool MoveAlong(List<Vector3> points) => Call(
         () =>
         {
-            Plugin.PluginInterface.GetIpcSubscriber<List<Vector3>, bool, object>("vnavmesh.Path.MoveTo").InvokeAction([target], false);
+            Plugin.PluginInterface.GetIpcSubscriber<List<Vector3>, bool, object>("vnavmesh.Path.MoveTo").InvokeAction(points, false);
             return true;
         },
         false);
