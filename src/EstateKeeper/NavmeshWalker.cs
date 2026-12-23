@@ -45,6 +45,27 @@ internal static class NavmeshWalker
         () => Plugin.PluginInterface.GetIpcSubscriber<Vector3, Vector3, bool, Task<List<Vector3>>>("vnavmesh.Nav.Pathfind").InvokeFunc(from, to, false),
         null);
 
+    /// <summary>
+    /// Gets the floors vnavmesh knows at a place on the ground plane (x, z), at most three from the top down. None when it
+    /// can't say.
+    /// </summary>
+    public static List<Vector3> FloorsAt(Vector2 place)
+    {
+        List<Vector3> floors = [];
+        var under = 1_000f;
+        while (floors.Count < 3 && FloorBelow(new Vector3(place.X, under, place.Y)) is { } floor)
+        {
+            floors.Add(floor);
+            under = floor.Y - 2.5f;
+        }
+
+        return floors;
+    }
+
+    private static Vector3? FloorBelow(Vector3 point) => Call<Vector3?>(
+        () => Plugin.PluginInterface.GetIpcSubscriber<Vector3, bool, float, Vector3?>("vnavmesh.Query.Mesh.PointOnFloor").InvokeFunc(point, false, 5f),
+        null);
+
     /// <summary>Stops any walk in progress.</summary>
     public static void Stop()
     {

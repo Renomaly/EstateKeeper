@@ -1,3 +1,5 @@
+using System.Numerics;
+using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
 using Xunit;
 
@@ -5,6 +7,9 @@ namespace EstateKeeper.Core.Tests;
 
 public class WardFerryTests
 {
+    // Plot 14 of the Lavender Beds (DalamudQA's log, 2026-12-23).
+    private static readonly Vector3 Plot14 = new(50.254536f, 17.81252f, 43.38225f);
+
     private static FerryStart Start(
         ResidentialDistrict? here = ResidentialDistrict.LavenderBeds,
         int ward = 3,
@@ -80,6 +85,50 @@ public class WardFerryTests
         Assert.False(WardFerry.HopToPlotShard(60f, 30f, false));
         Assert.True(WardFerry.HopToPlotShard(200f, 30f, false));
         Assert.False(WardFerry.HopToPlotShard(200f, 30f, true));
+    }
+
+    [Fact]
+    public void APathThatStopsBelowThePlotDoesNotLeadThere()
+    {
+        Assert.False(WardFerry.LeadsTo([new(92.14821f, 7.25f, 77.11051f), new(92f, 7.25f, 77.25f), Plot14], Plot14));
+        Assert.False(WardFerry.LeadsTo([Plot14 with { Y = 7.25f }, Plot14], Plot14));
+        Assert.False(WardFerry.LeadsTo([], Plot14));
+    }
+
+    [Fact]
+    public void APathThatGetsThereOrStopsAFewYalmsShortDoes()
+    {
+        Assert.True(WardFerry.LeadsTo([new(80f, 17f, 60f), Plot14, Plot14], Plot14));
+        Assert.True(WardFerry.LeadsTo([new(80f, 17f, 60f), Plot14 + new Vector3(5f, -2f, 5f), Plot14], Plot14));
+    }
+
+    [Fact]
+    public void AShardWithNoWayToThePlotMakesRoomForTheNextNearest()
+    {
+        HousingShardSpot nearest = new(1, "Nearest", new(90, 70)), next = new(2, "Next", new(0, 110)), subdivision = new(3, "Subdivision", new(-750, -650));
+        HousingShardSpot[] shards = [subdivision, next, nearest];
+        Assert.Equal(nearest, WardFerry.ShardFor(Plot14, shards, new HashSet<uint>()));
+        Assert.Equal(next, WardFerry.ShardFor(Plot14, shards, new HashSet<uint> { 1 }));
+
+        // The other part of the ward is no place to walk from.
+        Assert.Null(WardFerry.ShardFor(Plot14, shards, new HashSet<uint> { 1, 2 }));
+    }
+
+    [Fact]
+    public void AmongTheOthersTheShortestWalkWins()
+    {
+        HousingShardSpot below = new(1, "Below the bank", new(92, 77)), round = new(2, "Right round", new(40, 60)), east = new(3, "East", new(0, 110));
+        (HousingShardSpot, IReadOnlyList<Vector3>)[] ways =
+        [
+            (below, [new(92f, 7.25f, 77.25f), Plot14]),
+            (round, [new(40f, 17f, 60f), new(-150f, 17f, 60f), Plot14, Plot14]),
+            (east, [new(0f, 30f, 110f), new(0f, 17f, 110f)]),
+            (east, [new(0f, 17f, 110f), Plot14, Plot14]),
+        ];
+        var best = WardFerry.ShortestWay(ways, Plot14)!.Value;
+        Assert.Equal(east, best.Shard);
+        Assert.InRange(best.Length, 80, 90);
+        Assert.Null(WardFerry.ShortestWay(ways[..1], Plot14));
     }
 
     [Fact]

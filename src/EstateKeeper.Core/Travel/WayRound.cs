@@ -38,10 +38,24 @@ public static class WayRound
     /// <returns>The spot, or null when the path leads nowhere.</returns>
     public static Vector3? Blocked(Vector3 me, IReadOnlyList<Vector3> path) => Heading(me, path, 1.5f) is { } way ? me + (way * Ahead) : null;
 
+    /// <summary>Gets the next try that looks farther off, for when there was no way at all through the points this near.</summary>
+    /// <param name="tries">The try that found none.</param>
+    /// <returns>The try to go on with, <see cref="MostTries"/> when there is none.</returns>
+    public static int Wider(int tries)
+    {
+        var next = tries + 1;
+        while (next < MostTries && Reaches[next] <= Reaches[Math.Clamp(tries, 0, MostTries - 1)])
+        {
+            next++;
+        }
+
+        return Math.Min(next, MostTries);
+    }
+
     /// <summary>Gets the points to look for a way through, all about the character.</summary>
     /// <param name="me">Where the character is.</param>
     /// <param name="path">vnavmesh's path from there to where the walk goes.</param>
-    /// <param name="tries">How many ways it has tried here before.</param>
+    /// <param name="tries">How many ways it has tried here before: the more, the farther off they are.</param>
     /// <returns>The points and how far to the side they are, none when the path leads nowhere.</returns>
     public static IReadOnlyList<(float Turn, Vector3 Through)> Points(Vector3 me, IReadOnlyList<Vector3> path, int tries)
     {

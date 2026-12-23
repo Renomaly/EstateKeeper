@@ -1,3 +1,6 @@
+using System.Numerics;
+using EstateKeeper.Core.Decorating;
+
 namespace EstateKeeper.Core.Housing;
 
 /// <summary>
@@ -22,6 +25,47 @@ public static class WardFerry
 
     /// <summary>Walks longer than this call a mount first (Renomaly, 2026-12-21: mount up when a shard is some way off).</summary>
     public const float MountFrom = 35f;
+
+    /// <summary>
+    /// How far short of where a walk goes, and how far above or below it, vnavmesh's path may stop and still be worth
+    /// walking: the character goes the last few yalms straight at it.
+    /// </summary>
+    public const float MaxShort = 10f;
+
+    /// <summary>The height that goes with <see cref="MaxShort"/>.</summary>
+    public const float MaxShortHeight = 6f;
+
+    /// <summary>
+    /// Gets whether vnavmesh's path leads to where a walk goes. Its mesh has gaps: from the Lavender Southeast shard it
+    /// knows no way to plot 14, so it walked the character to the nearest place it could reach, below a bank and 53 yalms
+    /// short (DalamudQA, 2026-12-23).
+    /// </summary>
+    /// <param name="path">The path, with the goal itself as its last point.</param>
+    /// <param name="goal">Where the walk goes.</param>
+    public static bool LeadsTo(IReadOnlyList<Vector3> path, Vector3 goal) =>
+        MerchantApproach.End(path, goal) is { } end
+        && Vector2.Distance(new Vector2(end.X, end.Z), new Vector2(goal.X, goal.Z)) <= MaxShort
+        && MathF.Abs(end.Y - goal.Y) <= MaxShortHeight;
+
+    /// <summary>Picks the shard with the shortest walk to a plot, among those with a way there.</summary>
+    /// <param name="ways">Shards with the paths from them to the plot's entrance.</param>
+    /// <param name="entrance">The plot's entrance.</param>
+    /// <returns>The shard and how long the walk is, or null when none has a way.</returns>
+    public static (HousingShardSpot Shard, float Length)? ShortestWay(IEnumerable<(HousingShardSpot Shard, IReadOnlyList<Vector3> Path)> ways, Vector3 entrance)
+    {
+        var lead = ways.Where(w => LeadsTo(w.Path, entrance)).Select(w => (w.Shard, Length: MerchantApproach.Length(w.Path))).ToList();
+        return lead.Count == 0 ? null : lead.MinBy(w => w.Length);
+    }
+
+    /// <summary>
+    /// Picks the shard to walk to a plot from: the one nearest its entrance, in the plot's own part of the ward.
+    /// </summary>
+    /// <param name="entrance">The plot's entrance.</param>
+    /// <param name="shards">The district's shards.</param>
+    /// <param name="deadEnds">Rows of the shards that turned out to have no way there.</param>
+    /// <returns>The shard, or null when none is left.</returns>
+    public static HousingShardSpot? ShardFor(Vector3 entrance, IEnumerable<HousingShardSpot> shards, IReadOnlySet<uint> deadEnds) =>
+        MerchantApproach.Best(shards, [entrance], deadEnds) is { } best && best.Distance <= MaxWalkToPlot ? best.Shard : null;
 
     /// <summary>Gets whether to call a mount before walking this far: once per walk, and not when already riding.</summary>
     public static bool ShouldMount(float distance, bool mounted, bool alreadyTried) =>

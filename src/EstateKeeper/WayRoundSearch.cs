@@ -1,5 +1,6 @@
 #if !QA_BUILD
 using System.Numerics;
+using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper;
@@ -74,6 +75,13 @@ internal sealed class WayRoundSearch
 
         if (ways is null)
         {
+            // Off the ground it set out on, such as down a bank: no detour leads back up.
+            if (!WardFerry.LeadsTo(plain, goal))
+            {
+                GaveUp = true;
+                return End("vnavmesh knows no way there from here");
+            }
+
             // Something else than before is in the way once the character has got on for a while.
             var length = WayRound.Length(plain);
             if (length < left - 8)
@@ -93,16 +101,7 @@ internal sealed class WayRoundSearch
                 return End($"{tries} ways tried");
             }
 
-            ways = [];
-            foreach (var (turn, through) in WayRound.Points(from, plain, tries))
-            {
-                if (NavmeshWalker.FindPath(from, through) is { } there && NavmeshWalker.FindPath(through, goal) is { } onward)
-                {
-                    ways.Add((turn, through, there, onward));
-                }
-            }
-
-            tries++;
+            Ask(plain, now);
             return null;
         }
 
@@ -114,14 +113,38 @@ internal sealed class WayRoundSearch
         var best = WayRound.Best(goal, plain, blocked, side, ways.Select(w => new WayThrough(w.Turn, w.Through, Answer(w.There), Answer(w.Onward))));
         if (best is not { } way)
         {
-            return End("no way round");
+            // What's in the way is wider than that.
+            tries = WayRound.Wider(tries);
+            if (tries == WayRound.MostTries)
+            {
+                GaveUp = true;
+                return End("no way round");
+            }
+
+            Ask(plain, now);
+            return null;
         }
 
+        tries++;
         side = way.Turn;
         walking = [.. way.There, .. way.Onward];
         Plugin.Log.Information($"[way round] try {tries}: {way.Turn:0} degrees off, through {way.Through}, {WayRound.Length(walking):0} yalms (vnavmesh's own path: {left:0} yalms, {string.Join(" ", plain.Take(5))})");
         (path, ways) = (null, null);
         return NavmeshWalker.MoveAlong([.. walking]);
+    }
+
+    // Asks for the ways through the points about the character.
+    private void Ask(List<Vector3> plain, long now)
+    {
+        askedAt = now;
+        ways = [];
+        foreach (var (turn, through) in WayRound.Points(from, plain, tries))
+        {
+            if (NavmeshWalker.FindPath(from, through) is { } there && NavmeshWalker.FindPath(through, goal) is { } onward)
+            {
+                ways.Add((turn, through, there, onward));
+            }
+        }
     }
 
     private bool End(string why)

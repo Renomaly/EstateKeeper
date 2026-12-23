@@ -91,6 +91,15 @@ public class WayRoundTests
     }
 
     [Fact]
+    public void With_no_way_through_the_points_nearby_it_looks_farther_off_at_once()
+    {
+        static float Reach(int tries) => WayRound.Points(Vector3.Zero, [Vector3.Zero, new Vector3(3, 0, 0)], tries)[0].Through.Length();
+        Assert.True(Reach(WayRound.Wider(0)) > Reach(0) + 1);
+        Assert.Equal(WayRound.Wider(0), WayRound.Wider(1));
+        Assert.Equal(WayRound.MostTries, WayRound.Wider(WayRound.MostTries - 1));
+    }
+
+    [Fact]
     public void Without_a_path_there_is_nothing_to_go_round()
     {
         Assert.Empty(WayRound.Points(Vector3.Zero, [], 0));
@@ -164,11 +173,17 @@ public class WayRoundTests
                     return (false, tries);
                 }
 
-                tries++;
                 blocked.Add(WayRound.Blocked(me, path)!.Value);
                 var plain = Path(me, goal);
-                var ways = WayRound.Points(me, plain, tries - 1).Select(p => new WayThrough(p.Turn, p.Through, Path(me, p.Through), Path(p.Through, goal)));
-                if (WayRound.Best(goal, plain, blocked, side, ways) is not { } way)
+                WayThrough? found = null;
+                while (found is null && tries < WayRound.MostTries)
+                {
+                    var ways = WayRound.Points(me, plain, tries).Select(p => new WayThrough(p.Turn, p.Through, Path(me, p.Through), Path(p.Through, goal)));
+                    found = WayRound.Best(goal, plain, blocked, side, ways);
+                    tries = found is null ? WayRound.Wider(tries) : tries + 1;
+                }
+
+                if (found is not { } way)
                 {
                     return (false, tries);
                 }

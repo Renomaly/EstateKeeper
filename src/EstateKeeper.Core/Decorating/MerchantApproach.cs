@@ -25,22 +25,24 @@ public static class MerchantApproach
     public const float MaxHeightGap = 3f;
 
     /// <summary>
-    /// Whether a path gets to its goal. vnavmesh answers with a path to the nearest point it can reach and then adds
-    /// the goal itself as the last point, so a path that stops short shows in the point before the last.
+    /// Gets where the walkable part of a path ends, or null for no path. vnavmesh answers with a path to the nearest point
+    /// it can reach and then adds the goal itself as the last point, so a path that stops short shows in the point before
+    /// the last.
     /// </summary>
     /// <param name="path">The path's points, first to last.</param>
     /// <param name="goal">Where it should go.</param>
-    /// <returns>True when the walkable part ends at the goal.</returns>
-    public static bool Reaches(IReadOnlyList<Vector3> path, Vector3 goal)
-    {
-        if (path.Count == 0)
-        {
-            return false;
-        }
+    /// <returns>The place.</returns>
+    public static Vector3? End(IReadOnlyList<Vector3> path, Vector3 goal) =>
+        path.Count == 0 ? null
+        : path.Count > 1 && Vector3.Distance(path[^1], goal) < 0.01f ? path[^2]
+        : path[^1];
 
-        var end = path.Count > 1 && Vector3.Distance(path[^1], goal) < 0.01f ? path[^2] : path[^1];
-        return Vector3.Distance(end, goal) <= MaxGap && MathF.Abs(end.Y - goal.Y) <= MaxHeightGap;
-    }
+    /// <summary>Whether a path gets to its goal.</summary>
+    /// <param name="path">The path's points, first to last.</param>
+    /// <param name="goal">Where it should go.</param>
+    /// <returns>True when the walkable part ends at the goal.</returns>
+    public static bool Reaches(IReadOnlyList<Vector3> path, Vector3 goal) =>
+        End(path, goal) is { } end && Vector3.Distance(end, goal) <= MaxGap && MathF.Abs(end.Y - goal.Y) <= MaxHeightGap;
 
     /// <summary>Gets how long the walkable part of a path is.</summary>
     /// <param name="path">The path's points, first to last.</param>
