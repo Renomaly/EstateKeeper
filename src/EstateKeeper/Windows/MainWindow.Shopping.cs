@@ -719,6 +719,7 @@ internal sealed partial class MainWindow
 
         return plugin.Sources.GilPrice(item.ItemId) is not null && item.Quality == ItemQuality.HqOnly
             ? "Merchants sell normal quality"
+            : plugin.Sources.MerchantLockedBy(item.ItemId) is { } quest ? $"Merchant needs the quest \"{quest}\""
             : "Can't be bought · get it by hand";
     }
 
@@ -1505,7 +1506,7 @@ internal sealed partial class MainWindow
             var vendors = plugin.Sources.GilOffers(item.ItemId).Select(o => o.Vendor.Name).Distinct(StringComparer.Ordinal).ToList();
             var who = vendors.Count switch
             {
-                0 => "Merchant",
+                0 => plugin.Sources.MerchantLockedBy(item.ItemId) is { } quest ? $"Merchant, after the quest \"{quest}\"" : "Merchant",
                 1 => vendors[0],
                 _ => $"{vendors.Count} merchants",
             };

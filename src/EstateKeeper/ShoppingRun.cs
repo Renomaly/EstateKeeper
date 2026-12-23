@@ -392,7 +392,7 @@ internal sealed partial class ShoppingRun
                 case null or { Reason: UnresolvedReason.Excluded }:
                     break;
                 case { Reason: UnresolvedReason.NoSource } u:
-                    notBuyable.Add(new NotBuyable(name, u.Quantity, HowToGet(item.ItemId)));
+                    notBuyable.Add(new NotBuyable(name, u.Quantity, HowToGet(item.ItemId), NeedsQuest: sources.MerchantLockedBy(item.ItemId)));
                     break;
                 case { } when plugin.Furniture.IsMarketable(item.ItemId):
                     unpriced.Add(name);
@@ -496,6 +496,11 @@ internal sealed partial class ShoppingRun
         if (plugin.Sources.Recipe(itemId) is { } recipe)
         {
             return $"craft it ({recipe.Job} lv {recipe.Level})";
+        }
+
+        if (plugin.Sources.MerchantLockedBy(itemId) is { } quest)
+        {
+            return $"a merchant sells it after the quest \"{quest}\"";
         }
 
         return "no shop or market board sells it";
@@ -3395,7 +3400,9 @@ internal sealed partial class ShoppingRun
     /// <param name="Name">The item's name.</param>
     /// <param name="Quantity">How many are still needed.</param>
     /// <param name="How">How to get it instead, in plain words.</param>
-    internal sealed record NotBuyable(string Name, int Quantity, string How, string? ShortOf = null)
+    /// <param name="ShortOf">The currency the balance is short of, when that is why.</param>
+    /// <param name="NeedsQuest">The quest its merchant needs first, when that is why.</param>
+    internal sealed record NotBuyable(string Name, int Quantity, string How, string? ShortOf = null, string? NeedsQuest = null)
     {
         /// <summary>Gets whether it's left out because the balance can't pay for one piece at its exchange.</summary>
         public bool ShortOfCurrency => ShortOf is not null;

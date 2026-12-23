@@ -325,7 +325,7 @@ internal sealed class ProjectPlans
             var vendor = sources.GilVendors(item.ItemId).FirstOrDefault();
             var recipe = sources.Recipe(item.ItemId);
             source = new ItemSourceInfo(
-                sources.GilPrice(item.ItemId),
+                sources.MerchantLockedBy(item.ItemId) is null ? sources.GilPrice(item.ItemId) : null,
                 vendor?.Label ?? "Merchant",
                 plugin.Furniture.IsMarketable(item.ItemId),
                 recipe is null ? null : $"{recipe.Job} {recipe.Level}",

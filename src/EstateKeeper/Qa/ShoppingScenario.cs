@@ -278,6 +278,9 @@ internal sealed class SimulatedMerchant
     [System.Text.Json.Serialization.JsonIgnore]
     public string Window => Currency == 0 ? "Shop" : Inclusion is { Length: 2 } ? "InclusionShop" : "ShopExchangeCurrency";
 
+    /// <summary>Gets or sets the quest the merchant needs before selling anything, not done yet; null for none.</summary>
+    public string? NeedsQuest { get; set; }
+
     /// <summary>Gets or sets where the merchant stands in Limsa Lominsa Lower Decks.</summary>
     public float X { get; set; }
 
