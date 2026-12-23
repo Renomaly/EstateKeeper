@@ -71,6 +71,9 @@ public static class HousingInfo
     /// <summary>Gets a plot's address where there's little room: "Goblet, W9 P12".</summary>
     public static string ShortAddress(ResidentialDistrict district, int ward, int plot) => $"{ShortName(district)}, W{ward} P{plot}";
 
+    /// <summary>Gets a short address without a comma, for the middle of a sentence, such as "Goblet W9 P12".</summary>
+    public static string PlainAddress(ResidentialDistrict district, int ward, int plot) => $"{ShortName(district)} W{ward} P{plot}";
+
     /// <summary>Gets the buyer type's display name.</summary>
     public static string Name(BuyerType buyer) => buyer == BuyerType.FreeCompany ? "Free Company" : "Personal";
 

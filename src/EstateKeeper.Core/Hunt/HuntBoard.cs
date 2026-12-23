@@ -151,6 +151,12 @@ public sealed record HuntSources
 
     /// <summary>Gets the content id of the character being played, or 0.</summary>
     public ulong Playing { get; init; }
+
+    /// <summary>Gets the goals an earlier lottery has already won a house for (see <see cref="GoalWins.Before"/>).</summary>
+    public IReadOnlySet<Guid> Reached { get; init; } = new HashSet<Guid>();
+
+    /// <summary>Gets the goals somebody can enter for, in the player's order.</summary>
+    internal IEnumerable<Budget> OpenGoals => HousingGoals.Active(Goals).Where(g => g.IsHouse && !Reached.Contains(g.Id));
 }
 
 /// <summary>
@@ -262,7 +268,7 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
 
     private sealed class Builder(HuntSources from)
     {
-        private readonly List<Budget> goals = HousingGoals.Active(from.Goals).Where(g => g.IsHouse).ToList();
+        private readonly List<Budget> goals = [.. from.OpenGoals];
         private readonly Dictionary<Guid, List<HuntRow>> byGoal = [];
         private readonly List<HuntRow> loose = [];
 
@@ -454,7 +460,7 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
         }
 
         // First the plot where one more entry adds the most to the chance of a win, the same way the plan shares entries out
-        // (LotteryStrategy.BestMix). A plot the character can pay for goes before one they can't.
+        // (EntryWays). A plot the character can pay for goes before one they can't.
         public IEnumerable<HuntPlot> Ranked(Budget? goal, TrackedCharacter character)
         {
             var gil = from.Gil.FirstOrDefault(g => g.CharacterId == character.ContentId)?.Total;
@@ -472,15 +478,8 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
         {
             // The chance is for the entries already counted on for that plot, or for one when there are none.
             var chance = o.RankingChance ?? o.Outlook?.CurrentChance ?? 0;
-            if (chance <= 0)
-            {
-                return 0;
-            }
-
-            var counted = o.Outlook?.OddsEntries ?? 1;
-            var others = Math.Max(0.5, counted * (1 - chance) / chance);
-            var have = mine.GetValueOrDefault(HuntPlot.Of(o.Plot).Key);
-            return Math.Log((others + have + 1) / (others + have)) * Math.Max(0.01, from.Weight(o.Plot));
+            return chance <= 0 ? 0
+                : LotteryStrategy.Gain((o.Outlook?.OddsEntries ?? 1) * (1 - chance) / chance, mine.GetValueOrDefault(HuntPlot.Of(o.Plot).Key), 1, from.Weight(o.Plot));
         }
 
         private IReadOnlyList<HuntRow> InOrder(List<HuntRow> rows, List<TrackedCharacter> order) =>

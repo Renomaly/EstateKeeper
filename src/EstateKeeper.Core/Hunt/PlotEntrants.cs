@@ -185,8 +185,8 @@ public static class PlotEntrants
 
     // The goal that asks for such a plot and that the character can enter for, the one they're down for first.
     private static Budget? GoalFor(HuntSources from, LivePlot plot, TrackedCharacter character) =>
-        HousingGoals.Active(from.Goals)
-            .Where(g => g.IsHouse && HousingGoals.Wants(g, plot) && HuntBoard.CanEnterFor(g, character, from.Characters))
+        from.OpenGoals
+            .Where(g => HousingGoals.Wants(g, plot) && HuntBoard.CanEnterFor(g, character, from.Characters))
             .OrderByDescending(g => g.Entering is { } said && said.TryGetValue(character.ContentId, out var enters) && enters)
             .FirstOrDefault();
 

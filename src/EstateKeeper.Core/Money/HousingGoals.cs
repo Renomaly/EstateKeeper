@@ -117,12 +117,93 @@ public static class HousingGoals
         return string.Join(", ", parts);
     }
 
-    /// <summary>Gets the goals being worked towards, primary first, in the player's order.</summary>
+    /// <summary>
+    /// Gets the goals being worked towards in the order they get their gil: the primary one first, then the player's order,
+    /// with every step of a path after the steps before it.
+    /// </summary>
     public static IReadOnlyList<Budget> Active(IEnumerable<Budget> goals)
     {
         ArgumentNullException.ThrowIfNull(goals);
-        return goals.Where(g => g.IsActive).OrderByDescending(g => g.Primary).ToList();
+        var all = goals.ToList();
+        var order = new List<Budget>();
+        var placed = new HashSet<Guid>();
+        foreach (var goal in all.Where(g => g.IsActive).OrderByDescending(g => g.Primary))
+        {
+            Place(goal);
+        }
+
+        return order;
+
+        void Place(Budget goal)
+        {
+            if (!placed.Add(goal.Id))
+            {
+                return;
+            }
+
+            if (LeadingTo(all, goal) is { } before)
+            {
+                Place(before);
+            }
+
+            if (goal.IsActive)
+            {
+                order.Add(goal);
+            }
+        }
     }
+
+    /// <summary>
+    /// Gets whether a goal can change places with the one above or below it. A step of a path stays after the steps before it.
+    /// </summary>
+    /// <param name="goals">Every goal.</param>
+    /// <param name="goal">The goal.</param>
+    /// <param name="up">Whether to move it up, to get its gil sooner.</param>
+    public static bool CanMove(IReadOnlyList<Budget> goals, Budget goal, bool up)
+    {
+        ArgumentNullException.ThrowIfNull(goals);
+        ArgumentNullException.ThrowIfNull(goal);
+        return Neighbour(goals, goal, up) is { } other && !(up ? IsStepBefore(goals, other, goal) : IsStepBefore(goals, goal, other));
+    }
+
+    /// <summary>Moves a goal one place up or down in the order the goals get their gil, if it can (see <see cref="CanMove"/>).</summary>
+    /// <param name="goals">Every goal, in the player's order.</param>
+    /// <param name="goal">The goal.</param>
+    /// <param name="up">Whether to move it up.</param>
+    public static void Move(List<Budget> goals, Budget goal, bool up)
+    {
+        if (!CanMove(goals, goal, up))
+        {
+            return;
+        }
+
+        var order = Active(goals).ToList();
+        var at = order.IndexOf(goal);
+        order.RemoveAt(at);
+        order.Insert(up ? at - 1 : at + 1, goal);
+
+        // The others keep their places in the list.
+        var next = 0;
+        for (var i = 0; i < goals.Count; i++)
+        {
+            if (goals[i].IsActive)
+            {
+                goals[i] = order[next++];
+            }
+        }
+
+        SetPrimary(goals, order[0]);
+    }
+
+    private static Budget? Neighbour(IReadOnlyList<Budget> goals, Budget goal, bool up)
+    {
+        var order = Active(goals).ToList();
+        var at = order.IndexOf(goal);
+        return at < 0 || (up && at == 0) || (!up && at == order.Count - 1) ? null : order[up ? at - 1 : at + 1];
+    }
+
+    private static bool IsStepBefore(IEnumerable<Budget> goals, Budget goal, Budget later) =>
+        Path(goals, later).TakeWhile(g => g.Id != later.Id).Any(g => g.Id == goal.Id);
 
     /// <summary>Gets the primary goal: the active goal marked primary, otherwise the first active goal, or null.</summary>
     public static Budget? PrimaryOf(IEnumerable<Budget> goals)
