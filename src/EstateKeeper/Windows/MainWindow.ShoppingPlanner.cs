@@ -1548,7 +1548,14 @@ internal sealed partial class MainWindow
             }
         }
 
-        var notSold = plan.NotBuyable.Where(i => !i.ShortOfCurrency).ToList();
+        // Items whose merchant needs a quest first name the quest (DalamudQA on PR 100).
+        foreach (var locked in plan.NotBuyable.Where(i => i.NeedsQuest is not null).GroupBy(i => i.NeedsQuest))
+        {
+            var count = locked.Count();
+            Amber($"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} sold by a merchant only after the quest \"{locked.Key}\": {Names(locked.Select(i => i.Name), count)}");
+        }
+
+        var notSold = plan.NotBuyable.Where(i => !i.ShortOfCurrency && i.NeedsQuest is null).ToList();
         if (notSold.Count > 0)
         {
             var count = notSold.Count;
