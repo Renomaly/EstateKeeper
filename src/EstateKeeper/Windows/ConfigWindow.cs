@@ -138,7 +138,7 @@ internal sealed partial class ConfigWindow : Window
         Raise();
     }
 
-    /// <summary>Opens Settings where worlds are added, from the Overview's "Add a world".</summary>
+    /// <summary>Opens Settings where worlds are added, from "Add a world" on This cycle.</summary>
     internal void OpenWorlds() => Open(Page.Housing, 0, "Add a world");
 
     /// <summary>Opens Settings on the Shopping page, from "Turn it on in Settings".</summary>

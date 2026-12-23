@@ -175,6 +175,20 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
     }
 
     /// <summary>
+    /// Gets the plots a character can pick from for a goal, the one that helps most first, going by where the others on the
+    /// board enter.
+    /// </summary>
+    /// <param name="from">What the board was made from.</param>
+    /// <param name="goal">The goal, or null for any house of their own.</param>
+    /// <param name="characterId">The content id of the character.</param>
+    public IReadOnlyList<HuntPlot> PlotsFor(HuntSources from, Budget? goal, ulong characterId)
+    {
+        ArgumentNullException.ThrowIfNull(from);
+        return from.Characters.FirstOrDefault(c => c.ContentId == characterId) is not { } character ? []
+            : [.. new Builder(from).Beside(Rows.Where(r => r.CharacterId != characterId)).Ranked(goal, character)];
+    }
+
+    /// <summary>
     /// Gets whether a character enters for a goal unless the player says otherwise: the one the goal is for, and otherwise the
     /// one being played and those who have entered before. EstateKeeper can't see who is in a Free Company, so it doesn't
     /// put every character up for it.
@@ -253,6 +267,17 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
         private readonly Dictionary<string, int> mine = [];
         private readonly List<LotteryEntry> everyEntry = [.. from.Entries.All];
         private readonly string? world = from.Characters.FirstOrDefault(c => c.ContentId == from.Playing)?.HomeWorldName;
+
+        // Counts on the entries of characters whose place is known.
+        public Builder Beside(IEnumerable<HuntRow> rows)
+        {
+            foreach (var plot in rows.Select(r => r.Plot).OfType<HuntPlot>())
+            {
+                mine[plot.Key] = mine.GetValueOrDefault(plot.Key) + 1;
+            }
+
+            return this;
+        }
 
         public HuntBoard Build()
         {
@@ -339,7 +364,7 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
 
             foreach (var (goal, character) in open.OrderBy(o => o.Goal is null ? int.MaxValue : goals.IndexOf(o.Goal)))
             {
-                var plot = BestFor(goal, character);
+                var plot = Ranked(goal, character).FirstOrDefault();
                 Put(goal, NewRow(character, HuntStep.NoPlot, plot) with { Suggested = plot is not null });
             }
         }
@@ -359,10 +384,7 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
         private void Put(Budget? goal, HuntRow row)
         {
             (goal is null ? loose : byGoal[goal.Id]).Add(row);
-            if (row.Plot is { } plot)
-            {
-                mine[plot.Key] = mine.GetValueOrDefault(plot.Key) + 1;
-            }
+            Beside([row]);
         }
 
         // The goal an entry or a choice belongs to: the one it was made for, or else the one that fits it best.
@@ -428,9 +450,9 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
             };
         }
 
-        // The plot where one more entry adds the most to the chance of a win, the same way the plan shares entries out
+        // First the plot where one more entry adds the most to the chance of a win, the same way the plan shares entries out
         // (LotteryStrategy.BestMix). A plot the character can pay for goes before one they can't.
-        private HuntPlot? BestFor(Budget? goal, TrackedCharacter character)
+        public IEnumerable<HuntPlot> Ranked(Budget? goal, TrackedCharacter character)
         {
             var gil = from.Gil.FirstOrDefault(g => g.CharacterId == character.ContentId)?.Total;
             return from.Plots
@@ -440,8 +462,7 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
                 .OrderByDescending(p => gil is not { } have || p.Plot.Price <= have)
                 .ThenByDescending(p => p.Gain)
                 .ThenBy(p => p.Plot.Price)
-                .Select(p => p.Plot)
-                .FirstOrDefault();
+                .Select(p => p.Plot);
         }
 
         private double Gain(Opportunity o)

@@ -25,12 +25,17 @@ internal sealed class Fonts : IDisposable
     // Dalamud draws text at 1.7, made for the game's thin letters. Noto Sans needs less to read as in the mock-ups.
     internal const float Gamma = 1.25f;
 
+    // The largest face shows times and characters' names, which in this game have no other letters.
+    private const float Largest = 88;
+    private static readonly ushort[] PlainLetters = [0x20, 0x7E, 0];
+
     /// <summary>Every face, in the order they are made: the file and the size of the letters. The first is the text itself.</summary>
     internal static readonly (string File, float Size)[] Faces =
     [
         (Regular, 15), (HalfBold, 15), (Bold, 15),
         (Regular, 13.5f), (HalfBold, 13.5f), (Bold, 13.5f),
         (Jost, 56), (Jost, 40), (Jost, 28), (Jost, 22), (Jost, 18), (Jost, 17),
+        (Jost, Largest),
     ];
 
     private readonly IFontHandle[] handles = new IFontHandle[Faces.Length];
@@ -85,6 +90,9 @@ internal sealed class Fonts : IDisposable
     /// <summary>Gets the places in the smallest window: 17 px.</summary>
     public IFontHandle Lead => handles[11];
 
+    /// <summary>Gets the time left over the islands, and the words when somebody won: 88 px.</summary>
+    public IFontHandle Banner => handles[12];
+
     public void Dispose()
     {
         foreach (var handle in handles)
@@ -111,9 +119,10 @@ internal sealed class Fonts : IDisposable
             var config = new SafeFontConfig
             {
                 SizePx = LineOf(file, size, tk.Scale),
-                OversampleH = 2,
+                OversampleH = size < Largest ? 2 : 1,
                 PixelSnapH = false,
                 RasterizerGamma = Gamma,
+                GlyphRanges = size < Largest ? null : PlainLetters,
             };
             tk.Font = tk.AddFontFromStream(Open(file), config, leaveOpen: false, file);
             if (text is null)

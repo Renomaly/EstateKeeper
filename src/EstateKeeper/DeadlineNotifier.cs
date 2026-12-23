@@ -142,7 +142,7 @@ internal sealed class DeadlineNotifier
             var target = NavTarget.For(alert);
             Show(new AlertToast(AlertTone.Deadline, FontAwesomeIcon.Stopwatch, "Lottery", AlertMessages.Title(alert), Missed(alert.FireAt, now) + AlertMessages.Body(alert, TimeZoneInfo.Local), target)
             {
-                Buttons = [new AlertButton("Open Lottery", () => open(target), Primary: true, Closes: false)],
+                Buttons = [new AlertButton("Open House hunt", () => open(target), Primary: true, Closes: false)],
                 Snooze = alert.Kind == DeadlineKind.EntryCloses,
                 Due = alert.DueAt,
             }, QuietHours.For(alert));
@@ -524,9 +524,10 @@ internal sealed class DeadlineNotifier
             return;
         }
 
-        var overview = NavTarget.Open(MainTab.Overview);
+        // The window opens where the first thing to do is. The rows open their own.
+        var first = summary.Shown.Select(r => r.Target).FirstOrDefault(t => t is not null) ?? NavTarget.Open(MainTab.Overview);
         var tone = summary.HasNews ? AlertTone.Info : AlertTone.Opportunity;
-        post(new AlertToast(tone, summary.HasNews ? FontAwesomeIcon.Sun : FontAwesomeIcon.Check, "Login summary", summary.Title, summary.Subtitle(summaryAway) ?? string.Empty, overview)
+        post(new AlertToast(tone, summary.HasNews ? FontAwesomeIcon.Sun : FontAwesomeIcon.Check, "Login summary", summary.Title, summary.Subtitle(summaryAway) ?? string.Empty, first)
         {
             Summary = new SummaryCard(summary, row =>
             {
@@ -540,7 +541,7 @@ internal sealed class DeadlineNotifier
                 }
             }),
             Buttons = summary.HasNews
-                ? [new AlertButton("Open Overview", () => open(overview), Primary: true), new AlertButton("Not now", () => { })]
+                ? [new AlertButton("Open EstateKeeper", () => open(first), Primary: true), new AlertButton("Not now", () => { })]
                 : [],
             Duration = summary.HasNews ? null : TimeSpan.FromSeconds(8),
             Width = 440,

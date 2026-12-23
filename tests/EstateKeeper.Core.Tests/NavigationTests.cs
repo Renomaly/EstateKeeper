@@ -27,7 +27,7 @@ public class NavigationTests
         foreach (var kind in Enum.GetValues<ActionKind>())
         {
             var target = NavTarget.For(new ActionItem(kind, entry, now));
-            Assert.Equal(MainTab.Lottery, target.Tab);
+            Assert.Equal(MainTab.Overview, target.Tab);
             Assert.True(target.Matches(NavTarget.EntryKey(entry.Id)));
         }
 
@@ -71,9 +71,9 @@ public class NavigationTests
     {
         var now = DateTimeOffset.UtcNow;
         Assert.Equal(MainTab.Plots, NavTarget.For(new DeadlineAlert(DeadlineKind.EntryOpens, now, TimeSpan.Zero)).Tab);
-        Assert.Equal(MainTab.Lottery, NavTarget.For(new DeadlineAlert(DeadlineKind.EntryCloses, now, TimeSpan.Zero)).Tab);
-        Assert.Equal(MainTab.Lottery, NavTarget.For(new DeadlineAlert(DeadlineKind.ResultsOpen, now, TimeSpan.Zero)).Tab);
-        Assert.Equal(MainTab.Lottery, NavTarget.For(new DeadlineAlert(DeadlineKind.ResultsClose, now, TimeSpan.Zero)).Tab);
+        Assert.Equal(MainTab.Overview, NavTarget.For(new DeadlineAlert(DeadlineKind.EntryCloses, now, TimeSpan.Zero)).Tab);
+        Assert.Equal(MainTab.Overview, NavTarget.For(new DeadlineAlert(DeadlineKind.ResultsOpen, now, TimeSpan.Zero)).Tab);
+        Assert.Equal(MainTab.Overview, NavTarget.For(new DeadlineAlert(DeadlineKind.ResultsClose, now, TimeSpan.Zero)).Tab);
         Assert.Null(NavTarget.Open(MainTab.Schedule).Focus);
     }
 }

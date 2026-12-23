@@ -81,7 +81,7 @@ internal sealed partial class MainWindow
 
         if (comparable.Count > 12)
         {
-            ImGui.TextColored(Theme.Faint, $"And {comparable.Count - 12} more in the Plots tab.");
+            ImGui.TextColored(Theme.Faint, $"And {comparable.Count - 12} more under Plots.");
         }
 
         ImGuiHelpers.ScaledDummy(2f);

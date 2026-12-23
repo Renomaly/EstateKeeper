@@ -12,7 +12,7 @@ public sealed record CountReport(int? Reported, DateTimeOffset? ReportedAt, bool
 
 /// <summary>
 /// Everything EstateKeeper shows about a lottery plot's competition and odds, worked out in one place so the plot
-/// browser, watchlist, Lottery tab, Overview and property details always agree.
+/// browser, watchlist, This cycle and property details always agree.
 /// <list type="bullet">
 /// <item>Last reported total entries: the count PaissaDB last had (everyone's, the player's included), with its age.</item>
 /// <item>Expected competing entries: other players' projected final count, never including the player's own.</item>

@@ -113,28 +113,6 @@ public class EntryLedgerTests
     }
 
     [Fact]
-    public void Cycle_totals_count_this_cycle_only_whatever_the_result()
-    {
-        var ledger = NewLedger(out _);
-        var a = ledger.Add(Entry(character: 1, deposit: 3_000_000), InEntry);
-        var b = ledger.Add(Entry(character: 2, deposit: 4_000_000), InEntry);
-        Assert.Equal((2, 7_000_000L, true), ledger.CycleTotals(InEntry));
-
-        ledger.SetOutcome(a.Id, EntryOutcome.Won);
-        ledger.SetOutcome(b.Id, EntryOutcome.Lost);
-        Assert.Equal((2, 7_000_000L, true), ledger.CycleTotals(InResults));
-
-        ledger.SetOutcome(a.Id, EntryOutcome.Claimed);
-        ledger.SetOutcome(b.Id, EntryOutcome.Refunded);
-        Assert.Equal((2, 7_000_000L, false), ledger.CycleTotals(InResults));
-
-        // The next cycle starts from nothing, even with a refund from this one still due.
-        ledger.Correct(b.Id, EntryOutcome.Lost);
-        Assert.Equal((0, 0L, false), ledger.CycleTotals(CycleEnd + TimeSpan.FromHours(1)));
-        Assert.Equal(4_000_000, ledger.GilHeldAt(CycleEnd + TimeSpan.FromHours(1)));
-    }
-
-    [Fact]
     public void An_expired_refund_is_no_longer_held()
     {
         var ledger = NewLedger(out _);

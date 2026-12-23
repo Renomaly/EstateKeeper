@@ -222,7 +222,7 @@ internal static class Theme
     private static Vector2 Padding => new(18, 14);
 
     // Rows get closer together with less picture: 42, 36 and 28 px in the mock-ups.
-    private static Vector2 Spacing => Display switch
+    internal static Vector2 Spacing => Display switch
     {
         DisplayOption.Immersive => new Vector2(10, 7),
         DisplayOption.Compact => new Vector2(10, 5),

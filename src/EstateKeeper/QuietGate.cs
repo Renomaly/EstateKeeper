@@ -83,15 +83,15 @@ internal sealed class QuietGate(Plugin plugin)
         }
 
         var (title, body) = QuietHours.CatchUp([.. cards.Select(t => (t.Kind, t.Title))]);
-        var overview = NavTarget.Open(MainTab.Overview);
+        var target = cards.Count == 1 ? cards[0].Target : NavTarget.Open(MainTab.Overview);
         if (Config.AlertsWithSound)
         {
             AlertSounds.Play(AlertSound.Other);
         }
 
-        plugin.Toasts.Add(new AlertToast(AlertTone.Info, FontAwesomeIcon.Moon, "Quiet hours", title, body, cards.Count == 1 ? cards[0].Target : overview)
+        plugin.Toasts.Add(new AlertToast(AlertTone.Info, FontAwesomeIcon.Moon, "Quiet hours", title, body, target)
         {
-            Buttons = [new AlertButton("Open Overview", () => plugin.OpenAt(overview), Primary: true), new AlertButton("Not now", () => { })],
+            Buttons = [new AlertButton("Open EstateKeeper", () => plugin.OpenAt(target), Primary: true), new AlertButton("Not now", () => { })],
             Duration = null,
             Key = "quiet-catch-up",
         });

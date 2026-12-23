@@ -2,12 +2,11 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Game;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
-using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Live;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Notices at the top of the Overview, shown only when something isn't working for the player (mock-up approved 2026-12-23).</summary>
+/// <summary>Notices at the top of This cycle, shown only when something isn't working for the player (mock-up approved 2026-12-23).</summary>
 internal sealed partial class MainWindow
 {
     private void DrawNotices(DateTimeOffset now)
@@ -108,14 +107,8 @@ internal sealed partial class MainWindow
         AutoCard("##english-only", Theme.Surface, () =>
         {
             Widgets.Name("Some features only work with the game in English");
-            Widgets.WrappedText(Theme.Muted, "EstateKeeper can't read placards, or record your lottery entries, results and refunds by itself, in other languages yet. You can still add them in the Lottery tab. Automatic shopping can't find market boards or summoning bells either.");
+            Widgets.WrappedText(Theme.Muted, "EstateKeeper can't read placards, or record your lottery entries, results and refunds by itself, in other languages yet. You can still record them yourself on this page. Automatic shopping can't find market boards or summoning bells either.");
             ImGuiHelpers.ScaledDummy(2f);
-            if (Widgets.Button("Open Lottery"))
-            {
-                Navigate(NavTarget.Open(MainTab.Lottery));
-            }
-
-            ImGui.SameLine();
             if (Widgets.Button("Got it##english-only"))
             {
                 plugin.Configuration.EnglishOnlyNoticeSeen = true;

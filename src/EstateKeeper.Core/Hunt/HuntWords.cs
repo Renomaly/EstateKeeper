@@ -1,6 +1,5 @@
 using System.Globalization;
 using EstateKeeper.Core.Housing;
-using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Core.Hunt;
@@ -35,6 +34,7 @@ public static class HuntWords
         {
             HuntStep.NoPlot when row.Plot is null => ("nothing fits right now", HuntTone.Ask),
             HuntStep.NoPlot => ("no plot chosen", HuntTone.Ask),
+            HuntStep.ToEnter when row.Plot is { Live: null } => ("needs another plot", HuntTone.Ask),
             HuntStep.ToEnter when row.Short > 0 => ($"needs {Gil.Short(row.Short)} more", HuntTone.Ask),
             HuntStep.ToEnter when row.Playing => ("playing now", HuntTone.Next),
             HuntStep.ToEnter => (row.Elsewhere ? "on another world" : "not entered yet", HuntTone.Ask),

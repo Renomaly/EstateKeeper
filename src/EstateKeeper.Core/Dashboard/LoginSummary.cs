@@ -211,7 +211,7 @@ public sealed record SummaryPhase(LotteryPhase Phase, TimeSpan Left, int Entered
 /// <summary>The whole login summary, ready to show.</summary>
 public sealed record LoginSummary(SummaryPhase Phase, IReadOnlyList<SummaryRow> Rows, IReadOnlyList<string> Missed)
 {
-    /// <summary>The most rows the card shows; the rest are left to the Overview.</summary>
+    /// <summary>The most rows the card shows; the rest are left to the main window.</summary>
     public const int MaxRows = 5;
 
     /// <summary>Gets the rows the card shows.</summary>
@@ -252,11 +252,11 @@ public sealed record LoginSummary(SummaryPhase Phase, IReadOnlyList<SummaryRow> 
         return $"Since you last played, {AlertMessages.Ago(span)}.";
     }
 
-    /// <summary>Gets the "+2 more on the Overview" line, naming the first one that didn't fit; null when all fit.</summary>
+    /// <summary>Gets the "+2 more in EstateKeeper" line, naming the first one that didn't fit; null when all fit.</summary>
     public string? MoreLine => More switch
     {
         0 => null,
-        _ => $"+{More} more on the Overview: {Rows[MaxRows].Title}{(Rows[MaxRows].Place is { } p ? $", {p.Short}" : string.Empty)}",
+        _ => $"+{More} more in EstateKeeper: {Rows[MaxRows].Title}{(Rows[MaxRows].Place is { } p ? $", {p.Short}" : string.Empty)}",
     };
 
     /// <summary>Gets the chat lines: the lottery line, one per shown row, and "+N more" when some didn't fit.</summary>
@@ -271,7 +271,7 @@ public sealed record LoginSummary(SummaryPhase Phase, IReadOnlyList<SummaryRow> 
         lines.AddRange(Shown.Select(r => r.ChatLine));
         if (More > 0)
         {
-            lines.Add($"+{More} more on the Overview.");
+            lines.Add($"+{More} more in EstateKeeper.");
         }
 
         return lines;
@@ -297,7 +297,7 @@ public static class LoginSummaries
         return new SummaryPhase(state.Phase, state.Remaining, entered, characters);
     }
 
-    /// <summary>Rows for claims, refunds and results, from the Overview's action items.</summary>
+    /// <summary>Rows for claims, refunds and results, from the entries' action items.</summary>
     /// <param name="actions">The entry ledger's action items now.</param>
     /// <param name="nameOf">A character's name, or null.</param>
     /// <param name="showNames">Whether to name the character (more than one is known).</param>

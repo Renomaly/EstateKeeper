@@ -15,7 +15,7 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The shared prediction display: one compact line per plot (count, age, odds now, projected range and odds at the
-/// close) that opens a property details panel. The plot browser, watchlist and Lottery tab all draw it from the same
+/// close) that opens a property details panel. The plot browser and the watchlist both draw it from the same
 /// <see cref="PlotOutlook"/>, so the numbers always agree.
 /// </summary>
 internal sealed partial class MainWindow
@@ -1088,7 +1088,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         if (assumption?.Submitted is not null)
         {
-            if (Widgets.SmallButton($"Use Lottery tab ({recorded})##use-ledger-{id}"))
+            if (Widgets.SmallButton($"Use your records ({recorded})##use-ledger-{id}"))
             {
                 store.EditAssumption(live.World, live.District, live.Ward, live.Plot, now).Submitted = null;
                 changed = true;
@@ -1096,7 +1096,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            ImGui.TextColored(Theme.Faint, "from your Lottery tab");
+            ImGui.TextColored(Theme.Faint, "from your recorded entries");
         }
 
         if (assumption is { Planned: > 0 } plan)

@@ -7,10 +7,10 @@ namespace EstateKeeper.Core.Dashboard;
 /// <summary>The main window's pages. Which place each belongs to, and their order there, is in <see cref="Places"/>.</summary>
 public enum MainTab
 {
-    /// <summary>What do I need to know or do today.</summary>
+    /// <summary>This cycle: who enters for which goal, and what is left to do.</summary>
     Overview,
 
-    /// <summary>Entries, claims and refunds.</summary>
+    /// <summary>Past lotteries: earlier entries, their results and refunds.</summary>
     Lottery,
 
     /// <summary>Find and compare available houses.</summary>
@@ -19,13 +19,13 @@ public enum MainTab
     /// <summary>Properties the player already owns.</summary>
     Estates,
 
-    /// <summary>Work towards housing goals.</summary>
+    /// <summary>Plan: what the player is saving for, and how to use a cycle's entries.</summary>
     Planner,
 
     /// <summary>Decorating projects, owned furnishings and crafting materials.</summary>
     Decorate,
 
-    /// <summary>Upcoming deadlines and events.</summary>
+    /// <summary>All dates: this lottery's and the next ones'.</summary>
     Schedule,
 
     /// <summary>What's left to buy for projects and lists, the trip for it, and past trips.</summary>
@@ -35,7 +35,7 @@ public enum MainTab
     AddressBook,
 }
 
-/// <summary>The sections of a housing goal in the Planner tab, in display order.</summary>
+/// <summary>The sections of a housing goal, in display order.</summary>
 public enum GoalSection
 {
     /// <summary>The goal's preferences, path and goals sharing its gil.</summary>
@@ -64,32 +64,32 @@ public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId =
     /// <summary>Gets a target that only opens a page.</summary>
     public static NavTarget Open(MainTab tab) => new(tab);
 
-    /// <summary>Gets the target for a lottery entry, on the Lottery tab.</summary>
-    public static NavTarget Entry(Guid entryId) => new(MainTab.Lottery, EntryKey(entryId));
+    /// <summary>Gets the target for a lottery entry that is still open or has something left to do, on This cycle.</summary>
+    public static NavTarget Entry(Guid entryId) => new(MainTab.Overview, EntryKey(entryId));
 
     /// <summary>Gets the target for an owned estate, on the Your homes page.</summary>
     public static NavTarget Estate(Guid estateId) => new(MainTab.Estates, EstateKey(estateId));
 
-    /// <summary>Gets the target for a plot, on the Plots tab, with its details open.</summary>
+    /// <summary>Gets the target for a plot, on the Plots page, with its details open.</summary>
     public static NavTarget Plot(string world, ResidentialDistrict district, int ward, int plot) =>
         new(MainTab.Plots, PlotKey(world, district, ward, plot));
 
-    /// <summary>Gets the target for a housing goal, on the Planner tab, at the given section (its finances by default).</summary>
+    /// <summary>Gets the target for a housing goal, on the Plan page, at the given section (its finances by default).</summary>
     public static NavTarget Goal(Guid goalId, GoalSection section = GoalSection.Finances) =>
         new(MainTab.Planner, GoalKey(goalId), goalId, section);
 
-    /// <summary>Gets where an Overview action (check a result, claim a plot, collect a refund) leads: that entry.</summary>
+    /// <summary>Gets where something left to do (check a result, claim a plot, collect a refund) leads: that entry.</summary>
     public static NavTarget For(ActionItem action) => Entry(action.Entry.Id);
 
     /// <summary>Gets where an entry reminder leads: that entry.</summary>
     public static NavTarget For(EntryReminder reminder) => Entry(reminder.Entry.Id);
 
     /// <summary>
-    /// Gets where a general lottery alert leads: a new entry period opens the Plots tab to find plots to enter;
-    /// the others open the Lottery tab, where entries are recorded and results marked.
+    /// Gets where a general lottery alert leads: a new entry period opens the Plots page to find plots to enter; the
+    /// others open This cycle, with every character's entry and what is left to do.
     /// </summary>
     public static NavTarget For(DeadlineAlert alert) =>
-        Open(alert.Kind == DeadlineKind.EntryOpens ? MainTab.Plots : MainTab.Lottery);
+        Open(alert.Kind == DeadlineKind.EntryOpens ? MainTab.Plots : MainTab.Overview);
 
     /// <summary>Gets the focus key for a lottery entry.</summary>
     public static string EntryKey(Guid entryId) => $"entry:{entryId:N}";

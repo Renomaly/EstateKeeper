@@ -1,7 +1,9 @@
 using System.Globalization;
+using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 
@@ -31,25 +33,35 @@ public sealed record PlaceNote(string Text, string Short, NoteTone Tone, string 
 /// <param name="Ready">The house goals whose gil is ready and that have no entry this cycle.</param>
 /// <param name="Watched">The watched plots, when the player has no house goal and hasn't entered; otherwise 0.</param>
 /// <param name="Waiting">The entries waiting for this cycle's draw.</param>
-public sealed record LeftToEnter(IReadOnlyList<Budget> Ready, int Watched, int Waiting)
+/// <param name="Chosen">The characters with a plot chosen who haven't entered for it, with its address.</param>
+public sealed record LeftToEnter(IReadOnlyList<Budget> Ready, int Watched, int Waiting, IReadOnlyList<(string Who, string Plot)> Chosen)
 {
     /// <summary>Gets a value indicating whether the player still has something to enter for.</summary>
-    public bool Any => Ready.Count > 0 || Watched > 0;
+    public bool Any => Ready.Count > 0 || Watched > 0 || Chosen.Count > 0;
 
     /// <summary>Works out what is left to enter for.</summary>
     /// <param name="goals">Every goal, with what its Next step card says.</param>
     /// <param name="watched">How many plots are watched.</param>
     /// <param name="inCycle">The entries placed this cycle.</param>
-    public static LeftToEnter For(IReadOnlyCollection<(Budget Goal, NextStepKind Next)> goals, int watched, IReadOnlyCollection<LotteryEntry> inCycle)
+    /// <param name="choices">The plots chosen for this cycle, with the characters they are for.</param>
+    public static LeftToEnter For(
+        IReadOnlyCollection<(Budget Goal, NextStepKind Next)> goals,
+        int watched,
+        IReadOnlyCollection<LotteryEntry> inCycle,
+        IEnumerable<(TrackedCharacter Character, PlotChoice Plot)>? choices = null)
     {
         ArgumentNullException.ThrowIfNull(goals);
         ArgumentNullException.ThrowIfNull(inCycle);
+        var chosen = (choices ?? []).Where(c => inCycle.All(e => e.CharacterId != c.Character.ContentId))
+            .Select(c => (c.Character.Name.Split(' ')[0], HousingInfo.Address(c.Plot.District, c.Plot.Ward, c.Plot.Plot)))
+            .ToList();
         var houses = goals.Where(g => g.Goal.IsHouse && g.Goal.IsActive).ToList();
         var ready = houses.Where(g => g.Next == NextStepKind.EnterNow && !inCycle.Any(e => EntersFor(e, g.Goal))).Select(g => g.Goal).ToList();
         return new LeftToEnter(
             ready,
-            houses.Count == 0 && inCycle.Count == 0 ? watched : 0,
-            inCycle.Count(e => e.Outcome == EntryOutcome.Entered));
+            houses.Count == 0 && inCycle.Count == 0 && chosen.Count == 0 ? watched : 0,
+            inCycle.Count(e => e.Outcome == EntryOutcome.Entered),
+            chosen);
     }
 
     // An entry counts for a goal with the same buyer. A personal house saved for on one character has to be entered for
@@ -132,11 +144,13 @@ public static class PlaceNotes
         if (canEnter)
         {
             due.Add((state.PhaseEndsAt, "to enter"));
-            lines.Add($"Entries close {When(state.PhaseEndsAt, zone)}. " + (toEnter.Ready.Count switch
+            lines.Add($"Entries close {When(state.PhaseEndsAt, zone)}. " + (toEnter switch
             {
-                0 => $"You watch {Count(toEnter.Watched, "plot")} and haven't entered yet.",
-                1 => $"Nothing is entered for {toEnter.Ready[0].Name} yet.",
-                var n => $"Nothing is entered for {n} of your goals yet.",
+                { Chosen: [var (who, plot)] } => $"{who} hasn't entered for {plot} yet.",
+                { Chosen.Count: > 1 and var n } => $"{n} of your characters haven't entered yet.",
+                { Ready: [var goal] } => $"Nothing is entered for {goal.Name} yet.",
+                { Ready.Count: > 1 and var n } => $"Nothing is entered for {n} of your goals yet.",
+                _ => $"You watch {Count(toEnter.Watched, "plot")} and haven't entered yet.",
             }));
         }
 

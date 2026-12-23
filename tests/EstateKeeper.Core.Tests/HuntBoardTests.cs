@@ -151,6 +151,26 @@ public partial class OutlookTests
         var row = HuntBoard.Build(Sources([goal], choices: choices)).Rows.Single();
         Assert.Equal("Mist, Ward 1, Plot 14", row.Plot!.Address);
         Assert.Null(row.Plot.Live);
+        Assert.Equal(("needs another plot", HuntTone.Ask), HuntWords.Status(row));
+    }
+
+    [Fact]
+    public void ThePlotsToPickFromLeaveOutTheCharactersOwnChoice()
+    {
+        // Kai's own choice doesn't make its plot look busier to Kai, and an entry of someone else's does.
+        var goal = ForFc();
+        var choices = new PlotChoices([]);
+        choices.Choose(Kai, FcPlot(12), goal.Id, Current.EntryStartsAt, Moment);
+        var plots = new[] { (FcPlot(12), 4), (FcPlot(13), 4), (FcPlot(14), 60), (Open(20), 1) };
+        var alone = Sources([goal], plots: plots, choices: choices);
+        Assert.Equal([12, 13, 14], HuntBoard.Build(alone).PlotsFor(alone, goal, Kai).Select(p => p.Number));
+
+        var shared = Sources([goal], [Entered(Rho, FcPlot(12))], plots, choices);
+        Assert.Equal([13, 12, 14], HuntBoard.Build(shared).PlotsFor(shared, goal, Kai).Select(p => p.Number));
+
+        // Without a goal it's any house of their own. Nobody has plots to pick from when they aren't known.
+        Assert.Equal([20], HuntBoard.Build(alone).PlotsFor(alone, null, Kai).Select(p => p.Number));
+        Assert.Empty(HuntBoard.Build(alone).PlotsFor(alone, goal, 99));
     }
 
     [Fact]
@@ -327,6 +347,7 @@ public partial class OutlookTests
         Assert.Equal("Kai won", words.Title);
         Assert.EndsWith(" left to claim it", words.Short, StringComparison.Ordinal);
         Assert.StartsWith(words.Short + ", by ", words.Line, StringComparison.Ordinal);
+        Assert.EndsWith($", by {Current.EndsAt.ToString("ddd d MMM 'at' h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}", words.Line, StringComparison.Ordinal);
         Assert.Equal("Kai and Rho won", HeaderWords.Won(["Kai", "Rho"], Clock.StateAt(Night), TimeZoneInfo.Utc).Title);
         Assert.Equal("Three wins", HeaderWords.Won(["Kai", "Rho", "Ari"], Clock.StateAt(Night), TimeZoneInfo.Utc).Title);
     }

@@ -295,11 +295,11 @@ internal sealed partial class ConfigWindow
         EndRow();
         Note("The switch time can move by an hour when your clocks change for daylight saving.");
 
-        Section("Schedule window");
+        Section("All dates");
         var scale = ImGuiHelpers.GlobalScale;
         var slider = 160 * scale;
         var cycles = Config.ScheduleCycles;
-        BeginRow("Cycles shown", "How many lottery cycles the schedule lists.", "in the schedule window", new Vector2(slider + (30 * scale), ImGui.GetFrameHeight()));
+        BeginRow("Cycles shown", "How many lottery cycles All dates lists.", "under House hunt, This cycle", new Vector2(slider + (30 * scale), ImGui.GetFrameHeight()));
         ImGui.SetNextItemWidth(slider);
         if (Widgets.Slider("##schedule-cycles", ref cycles, 2, 8))
         {

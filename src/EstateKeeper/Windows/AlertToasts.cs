@@ -519,7 +519,7 @@ internal sealed class AlertToasts
 
     /// <summary>
     /// The login summary's body (Renomaly approved estatekeeper/login-summary-concept.png, 2026-12-16): the lottery in a
-    /// box of its own, then a row for each thing to do, which opens it when it's clicked, and what is left to the Overview.
+    /// box of its own, then a row for each thing to do, which opens it when it's clicked, and what is left to the main window.
     /// </summary>
     private void DrawSummary(SummaryCard card, long id)
     {

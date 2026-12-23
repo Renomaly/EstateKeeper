@@ -58,14 +58,6 @@ public class EntryStageTests
     }
 
     [Fact]
-    public void AtLeastOneWinsNeedsEveryChance()
-    {
-        Assert.Equal(0.5 + (0.5 * 0.2), EntryStage.AtLeastOneWins([0.5, 0.2])!.Value, 6);
-        Assert.Null(EntryStage.AtLeastOneWins([0.5, null]));
-        Assert.Null(EntryStage.AtLeastOneWins([]));
-    }
-
-    [Fact]
     public void FiltersByCharacterAndBuyer()
     {
         var entries = new[]

@@ -3,7 +3,7 @@ using EstateKeeper.Core.Housing;
 
 namespace EstateKeeper.Core.Watchlist;
 
-/// <summary>What the Overview knows about one watched plot right now.</summary>
+/// <summary>What This cycle knows about one watched plot right now.</summary>
 /// <param name="Plot">The watched plot.</param>
 /// <param name="ForSale">Whether it is for sale (taking entries or first come, first served).</param>
 /// <param name="FitsGoal">Whether an active housing goal wants it.</param>
@@ -14,13 +14,10 @@ public sealed record WatchStatus(WatchedPlot Plot, bool ForSale, bool FitsGoal, 
 {
     /// <summary>Gets whether something worth saying happened: it went up for sale, or its entries jumped.</summary>
     public bool Changed => NewlyForSale || EntriesAdded >= WatchlistPriority.SignificantJump;
-
-    /// <summary>Gets whether the plot is worth a line of its own on the Overview: it's for sale or something changed.</summary>
-    public bool Notable => ForSale || Changed;
 }
 
 /// <summary>
-/// Orders the watchlist for the Overview (audit 2026-12-20): plots for sale that fit a goal first, then plots that
+/// Orders the watchlist for This cycle (audit 2026-12-20): plots for sale that fit a goal first, then plots that
 /// changed in the last day, then other plots for sale, then favourites, then the rest in the player's own order.
 /// </summary>
 public static class WatchlistPriority

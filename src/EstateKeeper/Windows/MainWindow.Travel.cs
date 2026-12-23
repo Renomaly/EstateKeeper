@@ -57,7 +57,8 @@ internal sealed partial class MainWindow
     /// <param name="look">How it looks.</param>
     /// <param name="tip">What it does, for its tooltip.</param>
     /// <param name="name">What to call the place in chat, or null for its address.</param>
-    private void DrawTravel(TravelPlace place, string id, TravelLook look, string tip = DoorTip, string? name = null)
+    /// <param name="words">The button's word, when it says why to go.</param>
+    private void DrawTravel(TravelPlace place, string id, TravelLook look, string tip = DoorTip, string? name = null, string words = "Travel")
     {
         var onTheWay = LifestreamTravel.IsTravellingTo(place);
         var blocked = onTheWay ? null : TravelBlocked();
@@ -68,7 +69,7 @@ internal sealed partial class MainWindow
             : onTheWay ? Theme.StopButton() : Theme.MainButton(filled))
         {
             var clicked = look is TravelLook.Filled or TravelLook.Plain
-                ? Widgets.TravelButton(onTheWay, TravelIcon, id)
+                ? Widgets.TravelButton(onTheWay, TravelIcon, id, words)
                 : Widgets.IconButton(id, onTheWay ? FontAwesomeIcon.Stop : TravelIcon, filled: look != TravelLook.QuietIcon);
             if (clicked && onTheWay)
             {
@@ -120,43 +121,5 @@ internal sealed partial class MainWindow
     {
         var who = trip.Who(plugin.Store.Characters.All);
         return brief || !LifestreamTravel.IsAvailable ? $"Log in as {who}" : $"Log in as {who} to travel there";
-    }
-
-    /// <summary>Gets the width <see cref="DrawTrip"/> takes.</summary>
-    private float TripWidth(Trip trip, bool brief) =>
-        trip.Suits(LoggedInCharacter) ? TravelWidth(TravelLook.Filled) : ImGui.CalcTextSize(LogInNote(trip, brief)).X;
-
-    /// <summary>
-    /// Draws a row's trip at the cursor, as high as a button: Travel, or who has to log in for it. Returns why it has to
-    /// be them while the pointer is over that note, so a row with a tooltip of its own can show one instead of two.
-    /// </summary>
-    private string? DrawTrip(Trip trip, string id, bool brief, TravelLook look, string tip)
-    {
-        if (trip.Suits(LoggedInCharacter))
-        {
-            DrawTravel(trip.Place, id, look, tip);
-            return null;
-        }
-
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, LogInNote(trip, brief));
-        return ImGui.IsItemHovered() ? $"{LogInNote(trip, brief: false)}. {trip.Why}" : null;
-    }
-
-    /// <summary>
-    /// Decides where a row's actions go: beside its words when both fit, otherwise under them. The short form of the
-    /// log-in note is used when it's what makes them fit.
-    /// </summary>
-    /// <param name="trip">The row's trip, if it has one.</param>
-    /// <param name="words">The width the words need.</param>
-    /// <param name="others">The width of the row's other actions, with the space before them.</param>
-    /// <param name="room">The width there is for everything.</param>
-    private (bool Beside, bool Brief) PlaceActions(Trip? trip, float words, float others, float room)
-    {
-        float Width(bool brief) => others + (trip is null ? 0 : TripWidth(trip, brief));
-        var left = room - words - ImGui.GetStyle().ItemSpacing.X;
-        return Width(brief: false) <= left ? (true, false)
-            : Width(brief: true) <= left ? (true, true)
-            : (false, Width(brief: false) > room);
     }
 }

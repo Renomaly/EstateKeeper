@@ -45,8 +45,9 @@ public sealed record HeaderWords(string Title, string Line, string Short)
             2 => $"{winners[0]} and {winners[1]} won",
             _ => $"{Capital(Spelled(winners.Count))} wins",
         };
-        var brief = $"{PlaceNotes.Left(state.Remaining)} left to claim {(winners.Count == 1 ? "it" : "them")}";
-        var date = TimeZoneInfo.ConvertTime(state.PhaseEndsAt, zone).ToString("ddd d MMM 'at' h:mm tt", CultureInfo.InvariantCulture);
+        var until = state.Cycle.EndsAt;
+        var brief = $"{PlaceNotes.Left(until - state.At)} left to claim {(winners.Count == 1 ? "it" : "them")}";
+        var date = TimeZoneInfo.ConvertTime(until, zone).ToString("ddd d MMM 'at' h:mm tt", CultureInfo.InvariantCulture);
         return new HeaderWords(title, $"{brief}, by {date}", brief);
     }
 

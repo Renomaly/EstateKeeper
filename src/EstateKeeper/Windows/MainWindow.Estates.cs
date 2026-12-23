@@ -125,6 +125,10 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>Gets an address as a name, the shorter way when there isn't room for all of it.</summary>
+    private static string AddressIn(float room, ResidentialDistrict district, int ward, int plot) =>
+        HousingInfo.Address(district, ward, plot) is { } address && Widgets.NameWidth(address) <= room ? address : HousingInfo.ShortAddress(district, ward, plot);
+
     /// <summary>
     /// Makes the text just drawn a copy-the-address link (Renomaly, 2026-12-11): a hand cursor on hover, and a click copies
     /// "District · W11 P26" with a small "Copied" notice, the same as clicking the address on a placard.

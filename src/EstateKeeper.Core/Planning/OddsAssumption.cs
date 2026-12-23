@@ -20,7 +20,7 @@ public sealed class OddsAssumption
     /// <summary>Gets or sets the start of the entry period these apply to; they are dropped when it ends.</summary>
     public DateTimeOffset CycleStart { get; set; }
 
-    /// <summary>Gets or sets entries already submitted, or null to use the entries recorded in the Lottery tab.</summary>
+    /// <summary>Gets or sets entries already submitted, or null to use the recorded entries.</summary>
     public int? Submitted { get; set; }
 
     /// <summary>Gets or sets more entries planned (other characters, or a Free Company).</summary>

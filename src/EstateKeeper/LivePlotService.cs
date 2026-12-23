@@ -1,7 +1,6 @@
 using EstateKeeper.Core.Evaluation;
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Http;
 using System.Net.WebSockets;
 using System.Reflection;
 using System.Text;
@@ -52,7 +51,7 @@ internal sealed class LivePlotService : IDisposable
     private int skippedMessages;
     private bool gaveUp;
 
-    // When the Overview says live data is paused.
+    // When This cycle says live data is paused.
     private readonly LivePause pause = new();
 
     // PaissaDB sends {"type": "ping"} every minute or so; its README says a client that hears no ping for over 120 s
@@ -126,12 +125,12 @@ internal sealed class LivePlotService : IDisposable
     /// <summary>Gets a value indicating whether the websocket is connected.</summary>
     public bool IsConnected => socketState == 2;
 
-    /// <summary>Gets when live data stopped, for the Overview's notice, or null when it is running or about to be.</summary>
+    /// <summary>Gets when live data stopped, for the notice on This cycle, or null when it is running or about to be.</summary>
     public DateTimeOffset? PausedSince(DateTimeOffset now) =>
         plugin.Configuration.LivePlotData && plugin.Configuration.WatchedWorlds.Count > 0 && !IsConnected ? pause.Since(now) : null;
 
     /// <summary>
-    /// Gets a value indicating whether the Overview's Reconnect button would do anything: only once reconnecting by
+    /// Gets a value indicating whether the notice's Reconnect button would do anything: only once reconnecting by
     /// itself has stopped. Until then a try is under way or due.
     /// </summary>
     public bool CanReconnect => gaveUp && socketState == 0;

@@ -230,16 +230,16 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public int? SeenRelease { get; set; }
 
-    /// <summary>Gets or sets the keys of the newest update's changes already shown, so lines added to it later show up as new.</summary>
-    /// <summary>Gets or sets the player's own order of Overview sections, or null to arrange them for the player's situation.</summary>
+    /// <summary>Gets or sets the player's own order of the sections of Release 16's Overview (no longer used, kept for going back to it).</summary>
     public List<Core.Dashboard.DashboardSection>? DashboardOrder { get; set; }
 
-    /// <summary>Gets or sets Overview sections hidden with an older version; turned into <see cref="DashboardChoices"/> on first use.</summary>
+    /// <summary>Gets or sets Overview sections hidden with an older version (no longer used, kept for going back to it).</summary>
     public List<Core.Dashboard.DashboardSection>? HiddenDashboard { get; set; }
 
-    /// <summary>Gets or sets the Overview sections the player chose to show or hide, or null for the defaults.</summary>
+    /// <summary>Gets or sets the sections of Release 16's Overview the player chose to show or hide (no longer used, kept for going back to it).</summary>
     public Dictionary<Core.Dashboard.DashboardSection, bool>? DashboardChoices { get; set; }
 
+    /// <summary>Gets or sets the keys of the newest update's changes already shown, so lines added to it later show up as new.</summary>
     public List<string>? SeenChanges { get; set; }
 
     /// <summary>Gets or sets the world wishlist prices come from, or null for the current character's home world.</summary>
@@ -268,7 +268,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the first-time setup wizard was finished or dismissed.</summary>
     public bool SetupDone { get; set; }
 
-    /// <summary>Gets or sets how many lottery cycles the Schedule shows (2 to 8).</summary>
+    /// <summary>Gets or sets how many lottery cycles All dates shows (2 to 8).</summary>
     public int ScheduleCycles { get; set; } = 3;
 
     /// <summary>Gets or sets a value indicating whether opening a For Sale placard asks to add the plot to the watchlist.</summary>

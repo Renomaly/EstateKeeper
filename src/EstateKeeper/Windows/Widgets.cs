@@ -15,12 +15,12 @@ internal static class Widgets
     /// Draws a plot's Travel button, or Stop while a trip is under way, always as wide as "Travel" so it doesn't jump
     /// to another row when the label changes (PR 72 QA: a second click in the same place missed it).
     /// </summary>
-    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id) =>
-        IconTextButton(busy ? FontAwesomeIcon.Stop : travelIcon, (busy ? "Stop" : "Travel") + id, new Vector2(TravelButtonWidth(travelIcon), 0));
+    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id, string words = "Travel") =>
+        IconTextButton(busy ? FontAwesomeIcon.Stop : travelIcon, (busy ? "Stop" : words) + id, new Vector2(TravelButtonWidth(travelIcon, words), 0));
 
     /// <summary>Gets the width of <see cref="TravelButton"/>, the same for Travel and Stop.</summary>
-    public static float TravelButtonWidth(FontAwesomeIcon travelIcon) =>
-        Math.Max(IconTextButtonWidth(travelIcon, "Travel"), IconTextButtonWidth(FontAwesomeIcon.Stop, "Stop"));
+    public static float TravelButtonWidth(FontAwesomeIcon travelIcon, string words = "Travel") =>
+        Math.Max(IconTextButtonWidth(travelIcon, words), IconTextButtonWidth(FontAwesomeIcon.Stop, "Stop"));
 
     private static float Scale => ImGuiHelpers.GlobalScale;
 
@@ -39,23 +39,53 @@ internal static class Widgets
         ImGui.Dummy(size);
     }
 
+    // Whether the buttons being drawn are the small ones, for tight rows.
+    private static bool smallButtons;
+
+    private static IFontHandle ButtonFont => smallButtons ? Theme.Fonts.NoteStrong : Theme.Fonts.Strong;
+
+    /// <summary>
+    /// Sets how tall buttons are until it's disposed: 36 px where there's room, or 28 px with smaller letters in a tight row.
+    /// </summary>
+    public readonly ref struct Buttons
+    {
+        private readonly bool before;
+
+        /// <summary>Initializes a new instance of the <see cref="Buttons"/> struct.</summary>
+        /// <param name="tall">The height at 100% UI scale.</param>
+        public Buttons(float tall)
+        {
+            before = smallButtons;
+            smallButtons = tall < 32;
+            using var font = ButtonFont.Push();
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2((smallButtons ? 12 : 17) * Scale, ((tall * Scale) - ImGui.GetTextLineHeight()) / 2));
+        }
+
+        /// <summary>Goes back to the height before.</summary>
+        public void Dispose()
+        {
+            ImGui.PopStyleVar();
+            smallButtons = before;
+        }
+    }
+
     /// <summary>
     /// Draws a button. Every button is one: a pill with its words in bold, on the panel's colour unless another is pushed.
     /// </summary>
     public static bool Button(string label, Vector2 size = default)
     {
-        using var font = Theme.Fonts.Strong.Push();
+        using var font = ButtonFont.Push();
         return ImGui.Button(label, size);
     }
 
     /// <summary>Gets how wide <see cref="Button"/> draws, for the words before any "##".</summary>
     public static float ButtonWidth(string label)
     {
-        using var font = Theme.Fonts.Strong.Push();
+        using var font = ButtonFont.Push();
         return ImGui.CalcTextSize(Visible(label)).X + (ImGui.GetStyle().FramePadding.X * 2);
     }
 
-    private static float IconGap => 7 * Scale;
+    private static float IconGap => (smallButtons ? 6 : 7) * Scale;
 
     /// <summary>Draws a button with an icon before its words.</summary>
     /// <param name="icon">The icon.</param>
@@ -63,7 +93,7 @@ internal static class Widgets
     /// <param name="size">The button's size in pixels; 0 fits the words.</param>
     public static bool IconTextButton(FontAwesomeIcon icon, string label, Vector2 size = default)
     {
-        using var font = Theme.Fonts.Strong.Push();
+        using var font = ButtonFont.Push();
         var words = Visible(label);
         var glyph = IconSize(icon);
         var text = ImGui.CalcTextSize(words);
@@ -82,12 +112,12 @@ internal static class Widgets
     /// <summary>Gets how wide <see cref="IconTextButton"/> draws.</summary>
     public static float IconTextButtonWidth(FontAwesomeIcon icon, string label)
     {
-        using var font = Theme.Fonts.Strong.Push();
+        using var font = ButtonFont.Push();
         return IconSize(icon).X + IconGap + ImGui.CalcTextSize(Visible(label)).X + (ImGui.GetStyle().FramePadding.X * 2);
     }
 
     // The size of an icon beside words in a button.
-    private static float IconHeight => 14 * Scale;
+    private static float IconHeight => (smallButtons ? 12 : 14) * Scale;
 
     private static Vector2 IconSize(FontAwesomeIcon icon)
     {
@@ -196,11 +226,12 @@ internal static class Widgets
     /// <summary>The menu of the last item, opened with the right mouse button.</summary>
     public static OpenPanel ContextMenu(string id) => new(ImGui.BeginPopupContextItem(id));
 
-    /// <summary>A menu or question that has started, when it's open.</summary>
+    /// <summary>A menu or question that has started, when it's open. Its rows have the usual space between them, also on a page that sets its own.</summary>
     public readonly struct OpenPanel(bool open) : IDisposable
     {
         private readonly bool open = open;
         private readonly IDisposable? colours = open ? Theme.OnPanel() : null;
+        private readonly IDisposable? spacing = open ? ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Theme.Spacing * Scale) : null;
 
         public static implicit operator bool(OpenPanel panel) => panel.open;
 
@@ -208,6 +239,7 @@ internal static class Widgets
         {
             if (open)
             {
+                spacing?.Dispose();
                 colours?.Dispose();
                 ImGui.EndPopup();
             }
@@ -693,16 +725,6 @@ internal static class Widgets
     {
         using var font = Theme.Fonts.NoteMedium.Push();
         return ImGui.CalcTextSize(text).X + (18 * Scale);
-    }
-
-    /// <summary>Gets the height of a <see cref="Pill"/>.</summary>
-    public static float PillHeight
-    {
-        get
-        {
-            using var font = Theme.Fonts.NoteMedium.Push();
-            return ImGui.GetTextLineHeight() + (6 * Scale);
-        }
     }
 
     /// <summary>Draws a thin rounded progress line across the available width.</summary>

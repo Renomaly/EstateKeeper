@@ -142,7 +142,7 @@ internal sealed partial class MainWindow
 
         if (filter.Sort == PlotSort.Relocation && !shown.Any(o => o.Relocation is not null))
         {
-            Widgets.Hint("No relocation targets. Set a housing goal to replace one of your houses (Planner > Goals & budgets), or add a relocation plan.");
+            Widgets.Hint("No relocation targets. Set a housing goal to replace one of your houses (under Plan), or add a relocation plan.");
         }
 
         void Footer()

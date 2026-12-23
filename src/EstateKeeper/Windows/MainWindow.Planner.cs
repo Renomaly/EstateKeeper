@@ -231,7 +231,7 @@ internal sealed partial class MainWindow
             }
 
             HousingGoals.AdoptLooseItems(goals, plugin.Store.Data.Wishlist);
-            plugin.Store.Save();
+            HuntChanged();
         }
     }
 
@@ -1306,5 +1306,12 @@ internal sealed partial class MainWindow
         {
             DrawGil(now);
         }
+    }
+
+    /// <summary>A thin full-width rule.</summary>
+    private static void Rule()
+    {
+        Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
+        ImGuiHelpers.ScaledDummy(4f);
     }
 }

@@ -78,7 +78,7 @@ public static class DemolitionText
         return $"{why}{suspended} The game shows its own notice in {GameTimers} from 30 days.";
     }
 
-    /// <summary>Gets the title for the Overview's "Needs your attention" row.</summary>
+    /// <summary>Gets what there is to do about a house, for the login summary.</summary>
     public static string Action(DemolitionStatus status)
     {
         ArgumentNullException.ThrowIfNull(status);
@@ -89,22 +89,6 @@ public static class DemolitionText
             DemolitionState.Unconfirmed => "Confirm your house's demolition timer",
             DemolitionState.Suspended => "Visit your house before demolition resumes",
             _ => "Visit your house",
-        };
-    }
-
-    /// <summary>Gets the short status for the right of an attention row.</summary>
-    public static string Due(DemolitionStatus status, TimeZoneInfo zone)
-    {
-        ArgumentNullException.ThrowIfNull(status);
-        return status.State switch
-        {
-            DemolitionState.NotListed => "May be gone",
-            DemolitionState.NoMembers => "Can't track visits",
-            DemolitionState.PastDeadline => "Past 45 days",
-            DemolitionState.Suspended => status.Pause?.Until is { } until ? $"Resumes {Day(until, zone)}" : "Suspended for now",
-            DemolitionState.Unconfirmed => $"{AlertMessages.Duration(status.Remaining)} or sooner",
-            _ when status.Official => $"Game notice: {AlertMessages.Duration(status.Remaining)} left",
-            _ => $"Within {AlertMessages.Duration(status.Remaining)}",
         };
     }
 

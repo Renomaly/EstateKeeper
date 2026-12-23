@@ -512,7 +512,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
         if (entry is not { Outcome: Core.Entries.EntryOutcome.Lost or Core.Entries.EntryOutcome.Entered })
         {
-            Plugin.Log.Information("A lottery deposit came back, but EstateKeeper couldn't tell which entry; mark it in the Lottery tab.");
+            Plugin.Log.Information("A lottery deposit came back, but EstateKeeper couldn't tell which entry; mark it refunded on This cycle or under Past lotteries.");
             return;
         }
 
@@ -527,7 +527,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         lastLoss = null;
         lastRefund = (entry.Id, now);
         plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, FontAwesomeIcon.CheckCircle, "Lottery", "Deposit refunded",
-            $"Your deposit for Ward {entry.Ward}, Plot {entry.Plot} is back.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery)));
+            $"Your deposit for Ward {entry.Ward}, Plot {entry.Plot} is back.", Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview)));
     }
 
     private void RecordSubmitted(ResidentialDistrict district, int ward, int plotNumber, int? number)
@@ -551,7 +551,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             || last.Info.District != district || last.Info.Ward != ward || last.Info.Plot != plotNumber
             || now - last.SeenAt > TimeSpan.FromMinutes(30))
         {
-            Plugin.Log.Information("Lottery entry confirmed, but the placard for it wasn't read; record it in the Lottery tab.");
+            Plugin.Log.Information("Lottery entry confirmed, but the placard for it wasn't read; record it on This cycle.");
             return;
         }
 
@@ -571,7 +571,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         depositBuyer = null;
         plugin.Store.Save();
 
-        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
+        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview);
         var buyer = entry.Buyer == BuyerType.FreeCompany ? "Free Company" : "Personal";
         plugin.Toasts.Add(new Windows.AlertToast(
             Windows.AlertTone.Info,
@@ -581,7 +581,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             $"Ward {ward}, Plot {plotNumber}, {buyer}{(number is { } n ? $", lottery number {n}" : string.Empty)}. EstateKeeper will track the deposit, results and refund.",
             target)
         {
-            Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Buttons = [new Windows.AlertButton("Open House hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
         });
     }
 
@@ -702,7 +702,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         plugin.Store.Save();
         lastLoss = isWin ? null : (entry.Id, now);
 
-        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
+        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview);
         var yours = entry.LotteryNumber is { } n ? $" Yours was {n}." : string.Empty;
         plugin.Toasts.Add(new Windows.AlertToast(
             isWin ? Windows.AlertTone.Opportunity : Windows.AlertTone.Info,
@@ -714,7 +714,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
                 : $"Ward {entry.Ward}, Plot {entry.Plot}: the winning number was {winning}.{yours} Your deposit can be collected at the placard.",
             target)
         {
-            Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Buttons = [new Windows.AlertButton("Open House hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
         });
     }
 
@@ -742,7 +742,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
         purchaseBuyer = null;
         plugin.Store.Save();
-        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
+        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview);
         plugin.Toasts.Add(new Windows.AlertToast(
             Windows.AlertTone.Opportunity,
             FontAwesomeIcon.Home,
@@ -751,7 +751,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             $"Ward {ward}, Plot {plotNumber} is yours. EstateKeeper marked the win claimed, so there are no more claim reminders.",
             target)
         {
-            Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Buttons = [new Windows.AlertButton("Open House hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
         });
     }
 
@@ -780,23 +780,23 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         }
         catch (InvalidOperationException ex)
         {
-            // Usually another entry is recorded for this character this cycle; the player can correct it in the Lottery tab.
+            // Usually another entry is recorded for this character this cycle; the player can correct it on This cycle.
             Plugin.Log.Information($"Lottery win seen at the placard but not recorded: {ex.Message}");
             return;
         }
 
         plugin.Store.Save();
         lastLoss = null;
-        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
+        var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview);
         plugin.Toasts.Add(new Windows.AlertToast(
             Windows.AlertTone.Opportunity,
             FontAwesomeIcon.Trophy,
             "Lottery",
             "You won the lottery!",
-            $"{ClaimText(entry, claimBy)} EstateKeeper hadn't recorded this entry, so it's added to the Lottery tab now.",
+            $"{ClaimText(entry, claimBy)} EstateKeeper hadn't recorded this entry, so it has added it now.",
             target)
         {
-            Buttons = [new Windows.AlertButton("Open Lottery", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Buttons = [new Windows.AlertButton("Open House hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
         });
     }
 
@@ -823,7 +823,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         if (!last.AlreadyEntered)
         {
             last.AlreadyEntered = true;
-            var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Lottery);
+            var target = Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Overview);
             plugin.Toasts.Add(new Windows.AlertToast(
                 Windows.AlertTone.Deadline,
                 Dalamud.Interface.FontAwesomeIcon.ExclamationTriangle,

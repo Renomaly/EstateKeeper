@@ -78,7 +78,7 @@ internal sealed partial class ConfigWindow
 
     private void DrawGettingStarted()
     {
-        if (ButtonRow("Run setup again", "Answer a few questions and EstateKeeper sets up the Overview and alerts to match.", "a few questions set up the Overview and alerts", "Open setup", main: true))
+        if (ButtonRow("Run setup again", "Answer a few questions and EstateKeeper sets up its alerts to match.", "a few questions set up the alerts", "Open setup", main: true))
         {
             plugin.Setup.Open();
         }

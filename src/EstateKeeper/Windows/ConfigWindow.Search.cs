@@ -23,7 +23,7 @@ internal sealed partial class ConfigWindow
         new("Add a world", Page.Housing, 0, "data centre datacenter region europe north america japan oceania search world"),
         new("Characters", Page.Housing, 1, "account label service account alt forget remove eligibility"),
         new("Phases switch at", Page.Housing, 2, "schedule lottery cycle time daylight saving timezone"),
-        new("Cycles shown", Page.Housing, 2, "schedule window cycles"),
+        new("Cycles shown", Page.Housing, 2, "schedule all dates cycles"),
         new("Entries", Page.Notifications, 0, "reminder entry period open close lottery"),
         new("Results", Page.Notifications, 0, "reminder results period"),
         new("Don't miss", Page.Notifications, 0, "unclaimed win uncollected refund forfeit"),

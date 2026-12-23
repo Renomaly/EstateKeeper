@@ -445,9 +445,4 @@ internal sealed partial class MainWindow
         var width = Math.Max(100f, ImGui.GetContentRegionAvail().X * 0.9f);
         return (float)Math.Ceiling(ImGui.CalcTextSize(caveat).X / width) * 1.0f;
     }
-
-    /// <summary>Gets how many estate items need attention.</summary>
-    private int EstateAttentionCount(DateTimeOffset now) =>
-        plugin.Store.Estates.Statuses(now).Count(s => s.NeedsAttention)
-        + plugin.Store.Estates.All.Sum(e => e.Chores.Count(c => c.Remind && c.IsDue(now)));
 }
