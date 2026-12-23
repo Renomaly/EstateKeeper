@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
 
@@ -185,6 +186,44 @@ public sealed class EntryLedger
 
         entry.Outcome = EntryOutcome.Claimed;
         return entry;
+    }
+
+    /// <summary>
+    /// Marks wins claimed when the plot is already one of the player's homes (Renomaly, 2026-12-23): the claim message can
+    /// be missed, for example when the plot was claimed on another PC or before EstateKeeper read that message, but
+    /// the game listing the house for the winner proves it. Only a listing from after the results came out counts. An
+    /// entry still waiting on its result counts for a personal house; a Free Company house could have been won by
+    /// another member's entry, so there the win itself must be recorded.
+    /// </summary>
+    /// <returns>The entries that were marked claimed.</returns>
+    public IReadOnlyList<LotteryEntry> ClaimOwned(IEnumerable<Estate> homes)
+    {
+        ArgumentNullException.ThrowIfNull(homes);
+        var claimed = new List<LotteryEntry>();
+        foreach (var home in homes.Where(h => h.CanBeDemolished && h.NotListedSince is null && h.LastListedAt is not null))
+        {
+            // Each character's newest entry for the plot: an older win there was not the one that got the house.
+            var newest = All
+                .Where(e => home.VisitCounts(e.CharacterId)
+                    && string.Equals(e.World, home.World, StringComparison.OrdinalIgnoreCase)
+                    && e.District == home.District && e.Ward == home.Ward && e.Plot == home.Plot)
+                .DistinctBy(e => e.CharacterId);
+            foreach (var entry in newest)
+            {
+                var open = entry.Outcome == EntryOutcome.Won
+                    || (entry.Outcome == EntryOutcome.Entered && home.Kind == EstateKind.PersonalHouse);
+                if (!open || home.LastListedAt < CycleOf(entry).ResultsStartAt)
+                {
+                    continue;
+                }
+
+                entry.Outcome = EntryOutcome.Claimed;
+                entry.Buyer = home.Kind == EstateKind.FreeCompanyHouse ? BuyerType.FreeCompany : BuyerType.Personal;
+                claimed.Add(entry);
+            }
+        }
+
+        return claimed;
     }
 
     /// <summary>Sets an entry's outcome.</summary>

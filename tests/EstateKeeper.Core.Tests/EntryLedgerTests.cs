@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Entries;
+using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
 
@@ -303,6 +304,73 @@ public class EntryLedgerTests
         Assert.Null(ledger.MarkClaimed(1, ResidentialDistrict.Mist, 12, 19, InResults));
         Assert.Null(ledger.MarkClaimed(1, ResidentialDistrict.Mist, 12, 20, InResults));
         Assert.Equal(EntryOutcome.Lost, entry.Outcome);
+    }
+
+    private static Estate Home(EstateKind kind = EstateKind.FreeCompanyHouse, int plot = 19, ulong character = 1, DateTimeOffset? listed = null) => new()
+    {
+        Kind = kind,
+        OwnerCharacterId = character,
+        Members = kind == EstateKind.FreeCompanyHouse ? [character] : [],
+        World = "Adamantoise",
+        District = ResidentialDistrict.Mist,
+        Ward = 12,
+        Plot = plot,
+        LastListedAt = listed ?? InResults,
+    };
+
+    [Fact]
+    public void A_win_is_claimed_once_the_plot_is_one_of_your_homes()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.AddWon(Entry(), InResults);
+
+        Assert.Same(entry, Assert.Single(ledger.ClaimOwned([Home()])));
+        Assert.Equal(EntryOutcome.Claimed, entry.Outcome);
+        Assert.DoesNotContain(ledger.ActionItems(InResults), i => i.Kind == ActionKind.ClaimPlot);
+        Assert.Empty(ledger.ClaimOwned([Home()]));
+    }
+
+    [Fact]
+    public void A_win_stays_unclaimed_without_proof_that_the_winner_owns_the_plot()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.AddWon(Entry(), InResults);
+        var gone = Home();
+        gone.NotListedSince = InResults;
+        var elsewhere = Home();
+        elsewhere.World = "Faerie";
+
+        Assert.Empty(ledger.ClaimOwned([Home(plot: 20), Home(character: 2), Home(listed: InEntry), Home(EstateKind.PrivateChamber), gone, elsewhere]));
+        Assert.Equal(EntryOutcome.Won, entry.Outcome);
+    }
+
+    [Fact]
+    public void A_waiting_entry_is_claimed_by_a_personal_house_but_not_a_company_one()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.Add(Entry(), InEntry);
+
+        // Another member's entry may have won the company's house.
+        Assert.Empty(ledger.ClaimOwned([Home()]));
+        Assert.Equal(EntryOutcome.Entered, entry.Outcome);
+
+        Assert.Single(ledger.ClaimOwned([Home(EstateKind.PersonalHouse)]));
+        Assert.Equal(EntryOutcome.Claimed, entry.Outcome);
+        Assert.Equal(BuyerType.Personal, entry.Buyer);
+    }
+
+    [Theory]
+    [InlineData(EntryOutcome.Lost)]
+    [InlineData(EntryOutcome.Refunded)]
+    [InlineData(EntryOutcome.Forfeited)]
+    public void Owning_the_plot_leaves_settled_entries_alone(EntryOutcome outcome)
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.AddWon(Entry(), InResults);
+        ledger.Correct(entry.Id, outcome);
+
+        Assert.Empty(ledger.ClaimOwned([Home()]));
+        Assert.Equal(outcome, entry.Outcome);
     }
 
     [Fact]
