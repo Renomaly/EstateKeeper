@@ -104,7 +104,7 @@ internal sealed partial class MainWindow
         var rows = 3.6f + warnings.Count + (editing ? 7.5f : 0);
         var removed = false;
 
-        Widgets.Card($"##reloc-{plan.Id}", Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * rows), () =>
+        AutoCard($"##reloc-{plan.Id}", Theme.Surface, () =>
         {
             Widgets.IconTile(FontAwesomeIcon.TruckMoving, Theme.Accent);
             ImGui.SameLine();
@@ -150,17 +150,17 @@ internal sealed partial class MainWindow
 
             ImGui.PopStyleColor();
 
-            ImGui.TextColored(Theme.Faint, $"New plot {Gil.Full(plan.TargetPrice)} - refund {Gil.Full(cost.Refund)} ({RelocationMath.RefundShare:P0} of {Gil.Full(plan.FromPrice)})");
+            Widgets.WrappedText(Theme.Faint, $"New plot {Gil.Full(plan.TargetPrice)} - refund {Gil.Full(cost.Refund)} ({RelocationMath.RefundShare:P0} of {Gil.Full(plan.FromPrice)})");
             foreach (var warning in warnings)
             {
-                ImGui.TextColored(Theme.Results, warning);
+                Widgets.WrappedText(Theme.Results, warning);
             }
 
             if (editing)
             {
                 DrawRelocationEditor(plan);
             }
-        });
+        }, estimate: Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * rows));
 
         return removed;
     }
@@ -236,7 +236,9 @@ internal sealed partial class MainWindow
         changed |= SizeAndPrice($"to-{plan.Id}", plan.TargetSize, plan.TargetPrice, (size, price) => { plan.TargetSize = size; plan.TargetPrice = price; });
 
         FormLabel("Furnishings", labelWidth);
-        ImGui.SetNextItemWidth(80 * ImGuiHelpers.GlobalScale);
+        var inputX = ImGui.GetCursorPosX();
+        var inputWidth = 80 * ImGuiHelpers.GlobalScale;
+        ImGui.SetNextItemWidth(inputWidth);
         var indoor = plan.IndoorItems;
         if (ImGui.InputInt($"indoor##in-{plan.Id}", ref indoor, 0))
         {
@@ -244,8 +246,17 @@ internal sealed partial class MainWindow
             changed = true;
         }
 
-        ImGui.SameLine();
-        ImGui.SetNextItemWidth(80 * ImGuiHelpers.GlobalScale);
+        // Under the indoor count when there's no room beside it for the box and its label.
+        if (Widgets.FreeAfterLastItem() >= inputWidth + ImGui.GetStyle().ItemInnerSpacing.X + ImGui.CalcTextSize("outdoor").X)
+        {
+            ImGui.SameLine();
+        }
+        else
+        {
+            ImGui.SetCursorPosX(inputX);
+        }
+
+        ImGui.SetNextItemWidth(inputWidth);
         var outdoor = plan.OutdoorItems;
         if (ImGui.InputInt($"outdoor##out-{plan.Id}", ref outdoor, 0))
         {

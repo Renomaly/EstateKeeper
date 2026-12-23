@@ -240,12 +240,14 @@ internal sealed partial class MainWindow
         var start = ImGui.GetCursorPosY();
         var twoLines = (ImGui.GetTextLineHeight() * 2) + style.ItemSpacing.Y;
         ImGui.SetCursorPosY(start + ((twoLines - ImGui.GetTextLineHeight()) / 2));
+        var textX = ImGui.GetCursorPosX() + (ImGui.GetTextLineHeight() * 1.15f) + (10 * scale);
         Widgets.DistrictIcon(entry.District);
-        ImGui.SameLine(0, 10 * scale);
-        var textX = ImGui.GetCursorPosX();
 
         // At a large UI scale or in a narrow window the words and the buttons don't fit side by side: the address takes a
         // line of its own, and if that isn't enough the buttons go under the words, so they are never cut off (QA on PR 90).
+        // The words start their own line instead of following the icon with SameLine: that would keep the icon's lower line,
+        // and the address and the detail would sit below where they belong.
+        ImGui.SetCursorPos(new Vector2(textX, start));
         var room = ImGui.GetContentRegionAvail().X;
         var beside = room - actionsWidth - style.ItemSpacing.X;
         var detailWidth = ImGui.CalcTextSize(detail).X;
@@ -253,8 +255,6 @@ internal sealed partial class MainWindow
         var actionsBeside = addressBeside
             || Math.Max(Math.Max(ImGui.CalcTextSize(title).X, ImGui.CalcTextSize(address).X), detailWidth) <= beside;
 
-        // An absolute position, not only a new Y: SameLine would keep the icon's baseline and drop the address below the title.
-        ImGui.SetCursorPos(new Vector2(textX, start));
         using (ImRaii.Group())
         {
             ImGui.TextColored(Theme.Text, title);
