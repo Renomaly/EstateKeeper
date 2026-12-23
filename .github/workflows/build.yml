@@ -99,7 +99,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Bundling the collected counts failed" }
           Get-ChildItem src/EstateKeeper/history | ForEach-Object { Write-Host "$($_.Name): $([math]::Round($_.Length / 1KB)) KB" }
       - name: Build
-        # Features still waiting for an in-game test only go into testing builds, never stable.
+        # TestingFeatures only marks the build as Testing or Stable (Features.cs). It holds nothing back: both channels ship
+        # the same features, so go through tests/Regression/before-stable.md before a stable release.
         run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Release -p:Version=${{ env.PLUGIN_VERSION }} -p:TestingFeatures=${{ inputs.release == 'stable' && 'false' || 'true' }}
       - name: Collect plugin files
         shell: pwsh
