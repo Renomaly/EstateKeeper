@@ -53,6 +53,10 @@ internal sealed class LivePlotService : IDisposable
     private int skippedMessages;
     private bool gaveUp;
 
+    // Opening EstateKeeper reconnects by itself; the Overview waits this long before saying live data is paused.
+    private static readonly TimeSpan ResumeQuiet = TimeSpan.FromSeconds(10);
+    private DateTimeOffset quietUntil = DateTimeOffset.MinValue;
+
     // PaissaDB sends {"type": "ping"} every minute or so; its README says a client that hears no ping for over 120 s
     // should reconnect. A little slack is allowed, then the silent connection is dropped and reconnected like any other
     // unexpected disconnect (sleep, network change).
@@ -124,6 +128,10 @@ internal sealed class LivePlotService : IDisposable
     /// <summary>Gets a value indicating whether the websocket is connected.</summary>
     public bool IsConnected => socketState == 2;
 
+    /// <summary>Gets when live data stopped, for the Overview's notice, or null when it is running or about to be.</summary>
+    public DateTimeOffset? PausedSince(DateTimeOffset now) =>
+        LivePause.Since(plugin.Configuration.LivePlotData && plugin.Configuration.WatchedWorlds.Count > 0, IsConnected, disconnectedAt, gaveUp, quietUntil, now);
+
     /// <summary>Gets a short status for Settings.</summary>
     public string Status => socketState switch
     {
@@ -162,6 +170,7 @@ internal sealed class LivePlotService : IDisposable
     {
         if (gaveUp)
         {
+            quietUntil = now + ResumeQuiet;
             RefreshNow(now);
         }
     }
@@ -251,6 +260,7 @@ internal sealed class LivePlotService : IDisposable
         session.Dispose();
         session = null;
         socketState = 0;
+        disconnectedAt = null;
 
         // Turning live data back on connects straight away.
         attempts = 0;
