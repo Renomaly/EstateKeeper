@@ -467,7 +467,7 @@ internal sealed partial class MainWindow
             {
                 if (busy)
                 {
-                    LifestreamTravel.Abort();
+                    LifestreamTravel.Stop();
                 }
                 else if (LifestreamTravel.GoTo(plot.World, plot.District, plot.Ward, plot.Plot))
                 {

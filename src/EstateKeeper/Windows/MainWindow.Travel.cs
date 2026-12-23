@@ -75,8 +75,7 @@ internal sealed partial class MainWindow
                 : Widgets.IconButton(id, onTheWay ? FontAwesomeIcon.Stop : TravelIcon);
             if (clicked && onTheWay)
             {
-                LifestreamTravel.Abort();
-                Plugin.ChatGui.Print("Travel stopped.", "EstateKeeper");
+                LifestreamTravel.Stop();
             }
             else if (clicked)
             {

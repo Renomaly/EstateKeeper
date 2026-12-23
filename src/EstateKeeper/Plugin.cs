@@ -172,7 +172,9 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
 #if !QA_BUILD
         // Plot travel's ward hop inside a district (ferry skipper, shards); the QA build never travels.
-        WardHop.Init(new Shopping.GameShopping(), (territory, at) => Sources.NearestHousingShard(territory, at));
+        var travelGame = new Shopping.GameShopping();
+        WardHop.Init(travelGame, (territory, at) => Sources.NearestHousingShard(territory, at));
+        TripStopper.Init(travelGame);
 #endif
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
@@ -553,7 +555,7 @@ public sealed class Plugin : IDisposable
         : !PlayerState.IsLoaded ? "Log in to travel."
         : ShoppingBusy && shopping is not { Paused: true } ? "A shopping run is under way. Pause or stop it to travel."
         : LifestreamTravel.Travelling ? "You're already travelling. Stop that trip first, or wait until it's over."
-        : null;
+        : LifestreamTravel.InTheWay;
 
     /// <summary>Opens the shopping run window.</summary>
     internal void ShowShoppingWindow()
@@ -1220,6 +1222,7 @@ public sealed class Plugin : IDisposable
 
 #if !QA_BUILD
             WardHop.Tick();
+            TripStopper.Tick();
 #endif
         }
         catch (Exception ex)

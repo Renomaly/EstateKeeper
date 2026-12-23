@@ -191,7 +191,7 @@ internal sealed partial class MainWindow
             {
                 if (ImGui.MenuItem("Stop travelling"))
                 {
-                    LifestreamTravel.Abort();
+                    LifestreamTravel.Stop();
                 }
             }
             else if (ImGui.MenuItem("Travel to this plot"))

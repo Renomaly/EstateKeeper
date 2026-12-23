@@ -1,3 +1,4 @@
+using Dalamud.Game.ClientState.Conditions;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Travel;
 
@@ -36,6 +37,19 @@ internal static class LifestreamTravel
     /// </summary>
     public static string How => HopActive ? string.Empty : " with Lifestream";
 
+    /// <summary>Gets a value indicating whether the player is at a menu or in a conversation, where they can't teleport.</summary>
+    public static bool Occupied =>
+        Plugin.Condition[ConditionFlag.Occupied] || Plugin.Condition[ConditionFlag.Occupied30] || Plugin.Condition[ConditionFlag.OccupiedInEvent]
+        || Plugin.Condition[ConditionFlag.OccupiedInQuestEvent] || Plugin.Condition[ConditionFlag.Occupied33] || Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent]
+        || Plugin.Condition[ConditionFlag.TradeOpen] || Plugin.Condition[ConditionFlag.Occupied38] || Plugin.Condition[ConditionFlag.Occupied39]
+        || Plugin.Condition[ConditionFlag.OccupiedSummoningBell];
+
+    /// <summary>
+    /// Gets why a trip can't start from where the player is, or null when it can. Lifestream waits behind an open menu
+    /// until it gives up, without a word (PR 114 QA, 2026-12-23).
+    /// </summary>
+    public static string? InTheWay => Occupied ? "You're at a menu or window in the game. Close it to travel." : null;
+
     /// <summary>Gets a value indicating whether Lifestream is already travelling somewhere.</summary>
     public static bool IsBusy
     {
@@ -59,6 +73,11 @@ internal static class LifestreamTravel
         if (!IsAvailable)
         {
             Plugin.ChatGui.PrintError("Travelling to a plot needs the Lifestream plugin.", "EstateKeeper");
+            return false;
+        }
+
+        if (!CanLeave())
+        {
             return false;
         }
 
@@ -99,7 +118,7 @@ internal static class LifestreamTravel
     {
         var started = place.Plot is { } plot
             ? GoTo(place.World, place.District, place.Ward, plot)
-            : GoToWard(place.World, place.District, place.Ward);
+            : CanLeave() && GoToWard(place.World, place.District, place.Ward);
         if (!started)
         {
             return;
@@ -109,6 +128,21 @@ internal static class LifestreamTravel
         destination = place.Address;
         destinationSince = Environment.TickCount64;
         Plugin.ChatGui.Print($"Travelling to {name ?? place.Label}{How}.", "EstateKeeper");
+    }
+
+    /// <summary>Gets ready for the player's next trip. Returns false (and says why in chat) if it can't start from here.</summary>
+    private static bool CanLeave()
+    {
+        if (InTheWay is { } why)
+        {
+            Plugin.ChatGui.PrintError(why, "EstateKeeper");
+            return false;
+        }
+
+#if !QA_BUILD
+        TripStopper.Forget();
+#endif
+        return true;
     }
 
     /// <summary>Hands an address straight to Lifestream's /li travel (the ward hop's way back to Lifestream).</summary>
@@ -342,7 +376,22 @@ internal static class LifestreamTravel
         return destination == place.Address;
     }
 
-    /// <summary>Stops a trip in progress, EstateKeeper's own ward hop included.</summary>
+    /// <summary>
+    /// Stops the player's trip: <see cref="Abort"/>, then <see cref="TripStopper"/> calls off a teleport that's still being
+    /// cast, closes the trip's menus and says in chat what became of it.
+    /// </summary>
+    public static void Stop()
+    {
+        Abort();
+#if !QA_BUILD
+        TripStopper.Begin();
+#endif
+    }
+
+    /// <summary>
+    /// Stops a trip in progress, EstateKeeper's own ward hop included. On its own for a shopping run, which goes straight
+    /// on to its next step.
+    /// </summary>
     public static void Abort()
     {
         destination = null;
