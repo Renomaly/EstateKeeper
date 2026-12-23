@@ -24,11 +24,6 @@ internal sealed class WhatsNewWindow : Window
     /// <summary>Gets a value indicating whether there are updates the player hasn't seen.</summary>
     public bool HasUnseen => Changelog.Unseen(plugin.Configuration.SeenRelease, plugin.Configuration.SeenChanges).Count > 0;
 
-    /// <summary>Gets a value indicating whether a change line hasn't been shown to the player yet.</summary>
-    internal static bool IsNew(Configuration config, ChangelogEntry update, string change) =>
-        update.Release > (config.SeenRelease ?? 0)
-        || (update.Release == Changelog.Latest && !(config.SeenChanges ?? []).Contains(Changelog.Key(change)));
-
     public override void PreDraw() => style = Theme.Push();
 
     public override void PostDraw()
@@ -79,8 +74,8 @@ internal sealed class WhatsNewWindow : Window
         ImGui.TextColored(Theme.Faint, "Every update is listed in Settings › Help & About › Changelog.");
     }
 
-    /// <summary>Draws one update: its title, date and changes as a bulleted list.</summary>
-    internal static void DrawEntry(ChangelogEntry update, Func<string, bool>? isNew = null)
+    /// <summary>Draws one update: its title, date and changes, each labelled New or Fixed.</summary>
+    internal static void DrawEntry(ChangelogEntry update)
     {
         // A long title pushes the date past the window's edge, so the date drops to its own line when both don't fit.
         var date = update.Date.ToString("d MMMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
@@ -92,30 +87,39 @@ internal sealed class WhatsNewWindow : Window
             ImGui.SameLine();
         ImGui.TextColored(Theme.Faint, date);
         ImGuiHelpers.ScaledDummy(2f);
-        DrawChanges(update, isNew);
+        DrawChanges(update);
     }
 
-    /// <summary>Draws a release's changes, unseen ones first with an Unread pill (Settings › Help &amp; About › Changelog).</summary>
-    internal static void DrawChanges(ChangelogEntry update, Func<string, bool>? isNew = null)
+    /// <summary>Draws a release's changes: features with a New label, then bug fixes with a Fixed label.</summary>
+    internal static void DrawChanges(ChangelogEntry update)
     {
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - (18 * ImGuiHelpers.GlobalScale));
-        // Lines not seen yet come first.
-        foreach (var change in update.Changes.OrderBy(c => isNew?.Invoke(c) == true ? 0 : 1))
+        var scale = ImGuiHelpers.GlobalScale;
+        // Both labels take the wider one's width, so every line's text starts in the same place.
+        var column = Math.Max(Widgets.PillWidth("New"), Widgets.PillWidth("Fixed")) + (8 * scale);
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - (18 * scale));
+        foreach (var change in update.Features)
         {
-            ImGui.TextColored(Theme.Accent, "•");
-            ImGui.SameLine();
-            if (isNew?.Invoke(change) == true)
-            {
-                Widgets.Pill("Unread", Theme.Accent);
-                ImGui.SameLine();
-            }
+            Line("New", Theme.Accent, change);
+        }
 
+        foreach (var change in update.Fixes)
+        {
+            Line("Fixed", Theme.Good, change);
+        }
+
+        ImGui.PopTextWrapPos();
+
+        void Line(string label, Vector4 color, string change)
+        {
+            var start = ImGui.GetCursorPos();
+            Widgets.Pill(label, color);
+            ImGui.SameLine();
+            // The label's text sits a little below its top edge; start the change on the same line.
+            ImGui.SetCursorPos(start + new Vector2(column, 3 * scale));
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
             ImGui.TextWrapped(change);
             ImGui.PopStyleColor();
         }
-
-        ImGui.PopTextWrapPos();
     }
 
     private void MarkSeen()

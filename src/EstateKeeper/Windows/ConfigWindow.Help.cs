@@ -187,11 +187,12 @@ internal sealed partial class ConfigWindow
                 openedNewest = newest;
             }
 
-            var newCount = update.Changes.Count(change => WhatsNewWindow.IsNew(Config, update, change));
-            var summary = update.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture) + (newCount > 0 ? $" · {newCount} unread" : string.Empty);
+            var summary = update.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)
+                + (update.Features.Count > 0 ? $" · {update.Features.Count} new" : string.Empty)
+                + (update.Fixes.Count > 0 ? $" · {update.Fixes.Count} fixed" : string.Empty);
             if (Fold(id, $"Release {update.Release} · {update.Title}", summary))
             {
-                WhatsNewWindow.DrawChanges(update, change => WhatsNewWindow.IsNew(Config, update, change));
+                WhatsNewWindow.DrawChanges(update);
                 EndFold();
             }
         }
