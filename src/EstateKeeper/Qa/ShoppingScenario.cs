@@ -77,6 +77,11 @@ internal sealed class ShoppingScenario
     /// </summary>
     public SimulatedDistrict? District { get; set; }
 
+    /// <summary>
+    /// Gets or sets the city the merchants stand in instead of Limsa, in a zone only its aethernet leads to, or null.
+    /// </summary>
+    public SimulatedCity? City { get; set; }
+
     /// <summary>Gets or sets the currencies held (Poetics, scrips), by currency item id.</summary>
     public Dictionary<uint, long> Currencies { get; set; } = [];
 
@@ -160,6 +165,33 @@ internal sealed class SimulatedDistrict
     public bool WardTripRefused { get; set; }
 
     /// <summary>Gets or sets the district's aethernet shards.</summary>
+    public List<SimulatedShard> Shards { get; set; } = [];
+}
+
+/// <summary>
+/// A city in two zones: the aetheryte in one, the merchants and shards in the other (Ul'dah's Steps of Nald and Thal).
+/// </summary>
+internal sealed class SimulatedCity
+{
+    /// <summary>Gets or sets the main aetheryte's row.</summary>
+    public uint Aetheryte { get; set; } = 9;
+
+    /// <summary>Gets or sets the zone the aetheryte stands in, at 0, 0, 0.</summary>
+    public uint Territory { get; set; } = 130;
+
+    /// <summary>Gets or sets the zone the merchants stand in.</summary>
+    public uint MerchantTerritory { get; set; } = 131;
+
+    /// <summary>Gets or sets where in the aetheryte's zone the character starts; null to start in another zone.</summary>
+    public SimulatedPlace? Start { get; set; }
+
+    /// <summary>Gets or sets how long nothing is casting or loading between a teleport's cast and its loading screen.</summary>
+    public long LoadGapMs { get; set; } = 500;
+
+    /// <summary>Gets or sets how many aethernet hops Lifestream gives up on before one works.</summary>
+    public int FailedHops { get; set; }
+
+    /// <summary>Gets or sets the shards in the merchants' zone; the row is the shard's Aetheryte row.</summary>
     public List<SimulatedShard> Shards { get; set; } = [];
 }
 
