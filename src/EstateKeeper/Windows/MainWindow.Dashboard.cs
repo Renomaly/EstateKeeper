@@ -13,6 +13,7 @@ using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
+using EstateKeeper.Core.Travel;
 using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
@@ -762,12 +763,26 @@ internal sealed partial class MainWindow
             {
                 var estate = status.Estate;
                 var row = RowStart();
-                ImGui.TextColored(Theme.Text, estate.Label);
-                ImGui.TextColored(
-                    estate.CanBeDemolished ? DemolitionColor(status) : Theme.Faint,
-                    estate.CanBeDemolished ? DemolitionText.Summary(status, now, TimeZoneInfo.Local, plugin.Store.Characters.Find(estate.OwnerCharacterId)?.Name) : $"{Estate.KindName(estate.Kind)} · no demolition timer");
+                var at = ImGui.GetCursorPos();
+                var trip = Trip.For(estate);
+                var frame = ImGui.GetFrameHeight();
+                var room = row.Width - (trip is null ? 0 : frame + ImGui.GetStyle().ItemSpacing.X);
+                var state = estate.CanBeDemolished
+                    ? DemolitionText.Summary(status, now, TimeZoneInfo.Local, plugin.Store.Characters.Find(estate.OwnerCharacterId)?.Name)
+                    : $"{Estate.KindName(estate.Kind)} · no demolition timer";
+                var shown = FitText(state, room);
+                ImGui.TextColored(Theme.Text, FitText(estate.Label, room));
+                ImGui.TextColored(estate.CanBeDemolished ? DemolitionColor(status) : Theme.Faint, shown);
+                if (trip is not null)
+                {
+                    var next = ImGui.GetCursorPosY();
+                    ImGui.SetCursorPos(new Vector2(at.X + row.Width - frame, at.Y + ((next - ImGui.GetStyle().ItemSpacing.Y - at.Y - frame) / 2)));
+                    DrawTravel(trip.Place, $"##dash-travel-{estate.Id}", TravelLook.QuietIcon);
+                    ImGui.SetCursorPosY(next);
+                }
 
-                if (RowClicked(row, "Open this estate in the Estates tab"))
+                const string Open = "Open this estate in the Estates tab";
+                if (RowClicked(row, shown == state ? Open : $"{estate.Label}\n{state}\n{Open}"))
                 {
                     Navigate(NavTarget.Estate(estate.Id));
                 }

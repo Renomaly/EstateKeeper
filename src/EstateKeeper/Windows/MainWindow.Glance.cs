@@ -11,6 +11,7 @@ using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
@@ -23,7 +24,7 @@ internal sealed partial class MainWindow
     /// <summary>The focus key of the Overview's "Needs your attention" section.</summary>
     private const string AttentionKey = "section:attention";
 
-    /// <summary>One thing the player needs to do: what, where, by when, and where clicking it leads.</summary>
+    /// <summary>One thing the player needs to do: what, where, by when, where clicking it leads, and the trip there.</summary>
     private sealed record AttentionRow(
         FontAwesomeIcon Icon,
         Vector4 Color,
@@ -34,6 +35,7 @@ internal sealed partial class MainWindow
         NavTarget Target,
         int Rank,
         DateTimeOffset Due,
+        Trip? Trip,
         Chore? Chore = null);
 
     private static string Place(ResidentialDistrict district, int ward, int plot) =>
@@ -56,16 +58,17 @@ internal sealed partial class MainWindow
             var color = DeadlineColor(action.DueAt, now);
             var target = NavTarget.For(action);
             var due = action.DueAt ?? now;
+            var trip = Trip.For(entry);
             rows.Add(action.Kind switch
             {
                 ActionKind.ClaimPlot => new(FontAwesomeIcon.ExclamationCircle, Theme.Danger, "Claim your winning plot", place,
-                    left is null ? "Claim deadline passed" : $"Deadline in {left}", Theme.Danger, target, 0, due),
+                    left is null ? "Claim deadline passed" : $"Deadline in {left}", Theme.Danger, target, 0, due, trip),
                 ActionKind.CollectRefund => new(FontAwesomeIcon.Coins, Theme.Results, "Collect lottery refund", $"{Gil.Full(entry.Deposit)} available · {place}",
-                    left is null ? "Refund window closed" : $"Refund expires in {left}", color, target, 2, due),
+                    left is null ? "Refund window closed" : $"Refund expires in {left}", color, target, 2, due, trip),
                 ActionKind.CheckResult => new(FontAwesomeIcon.Search, Theme.Accent, "Check your lottery result", place,
-                    left is null ? "Results period ended" : $"Results close in {left}", color, target, 1, due),
+                    left is null ? "Results period ended" : $"Results close in {left}", color, target, 1, due, trip),
                 _ => new(FontAwesomeIcon.PenSquare, Theme.Accent, "Record your lottery result", place,
-                    "The lottery has ended", Theme.Muted, target, 3, due),
+                    "The lottery has ended", Theme.Muted, target, 3, due, trip),
             });
         }
 
@@ -85,7 +88,8 @@ internal sealed partial class MainWindow
                 color,
                 NavTarget.Estate(estate.Id),
                 status.IsUrgent ? 0 : 1,
-                status.EarliestAt ?? DateTimeOffset.MaxValue));
+                status.EarliestAt ?? DateTimeOffset.MaxValue,
+                Trip.For(status)));
         }
 
         foreach (var estate in plugin.Store.Estates.All)
@@ -103,6 +107,7 @@ internal sealed partial class MainWindow
                     NavTarget.Estate(estate.Id),
                     4,
                     dueAt,
+                    Trip.For(estate),
                     chore));
             }
         }
@@ -157,35 +162,62 @@ internal sealed partial class MainWindow
 
     private void DrawAttentionRow(AttentionRow item, DateTimeOffset now)
     {
+        const string Done = "Done";
+        var style = ImGui.GetStyle();
         var row = RowStart();
         ImGuiHelpers.ScaledDummy(1f);
         Widgets.IconTile(item.Icon, item.Color);
         ImGui.SameLine();
+        var at = ImGui.GetCursorPos();
+        var room = ImGui.GetContentRegionAvail().X - ChevronWidth() - style.ItemSpacing.X;
+
+        // Travel, or who has to log in for it, and a chore's Done. The place may take a second line to keep them beside it.
+        var done = item.Chore is null ? 0 : ImGui.CalcTextSize(Done).X + (style.FramePadding.X * 2);
+        var others = done > 0 && item.Trip is not null ? done + style.ItemSpacing.X : done;
+        var words = Math.Max(Math.Max(ImGui.CalcTextSize(item.Title).X, ImGui.CalcTextSize(item.When).X), ImGui.CalcTextSize(item.Where).X * 0.6f);
+        var (beside, brief) = PlaceActions(item.Trip, words, others, room);
+        var actions = others + (item.Trip is null ? 0 : TripWidth(item.Trip, brief));
+
         ImGui.BeginGroup();
+        ImGui.PushTextWrapPos(at.X + (beside && actions > 0 ? room - actions - style.ItemSpacing.X : room));
         ImGui.TextColored(Theme.Text, item.Title);
         ImGui.TextColored(Theme.Muted, item.Where);
         ImGui.TextColored(item.WhenColor, item.When);
+        ImGui.PopTextWrapPos();
         ImGui.EndGroup();
+        var height = ImGui.GetItemRectSize().Y;
 
-        var chevron = ChevronWidth();
-        if (item.Chore is { } chore)
+        string? why = null;
+        if (actions > 0)
         {
-            var done = "Done";
-            ImGui.SameLine();
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - (ImGui.CalcTextSize(done).X + (ImGui.GetStyle().FramePadding.X * 2) + chevron + ImGui.GetStyle().ItemSpacing.X)));
-            if (ImGui.SmallButton($"{done}##ov-{chore.Id}"))
+            ImGui.SetCursorPos(beside
+                ? new Vector2(at.X + room - actions, at.Y + ((height - ImGui.GetFrameHeight()) / 2))
+                : new Vector2(at.X, at.Y + height + style.ItemSpacing.Y));
+            if (item.Trip is { } trip)
+            {
+                why = DrawTrip(trip, $"##ov-travel-{item.Target.Focus}-{item.Chore?.Id}", brief, item.Chore is null ? TravelLook.Filled : TravelLook.Plain, item.Target.Tab == MainTab.Lottery ? PlotTip : DoorTip);
+                if (item.Chore is not null)
+                {
+                    ImGui.SameLine();
+                }
+            }
+
+            if (item.Chore is { } chore && ImGui.Button($"{Done}##ov-{chore.Id}"))
             {
                 chore.LastDoneAt = now;
                 plugin.Store.Save();
             }
+
+            ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), at.Y + height + style.ItemSpacing.Y));
         }
 
         DrawChevron(row);
-        if (RowClicked(row, item.Target.Tab switch
+        var opens = item.Target.Tab switch
         {
             MainTab.Estates => "Open this estate in the Estates tab",
             _ => "Open this entry in the Lottery tab",
-        }))
+        };
+        if (RowClicked(row, why ?? opens))
         {
             Navigate(item.Target);
         }

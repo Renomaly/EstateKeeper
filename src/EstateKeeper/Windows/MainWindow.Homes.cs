@@ -6,10 +6,11 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Lottery;
+using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Owned estates: demolition timers and upkeep chores.</summary>
+/// <summary>Owned estates: Travel, demolition timers and upkeep chores.</summary>
 internal sealed partial class MainWindow
 {
     private static readonly (string Title, TimeSpan Every)[] ChorePresets =
@@ -173,17 +174,34 @@ internal sealed partial class MainWindow
         var lines = 3.4f + NotesLines + (estate.Chores.Count * 1.25f) + (addingChoreTo == estate.Id ? 1.4f : 1.2f) + (estate.CanBeDemolished ? 1.1f : 0f) + CaveatLines(caveat);
         var height = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * lines);
 
-        Widgets.Card($"##estate-{estate.Id}", height, () =>
+        // As high as its content: in a narrow window the address and the caveat wrap.
+        AutoCard($"##estate-{estate.Id}", Theme.Surface, () =>
         {
             var color = DemolitionColor(status);
             Widgets.IconTile(estate.Kind is EstateKind.Apartment or EstateKind.PrivateChamber ? FontAwesomeIcon.Building : FontAwesomeIcon.Home, color);
             ImGui.SameLine();
+
+            // Travel and remove on the right. Travel is its icon alone when the word would push the address onto a second line.
+            var trip = Trip.For(estate);
+            var spacing = ImGui.GetStyle().ItemSpacing.X;
+            var remove = ImGui.GetFrameHeight();
+            var room = ImGui.GetContentRegionAvail().X - remove - spacing;
+            var look = ImGui.CalcTextSize(estate.Label).X <= room - TravelWidth(TravelLook.Filled) - spacing ? TravelLook.Filled : TravelLook.FilledIcon;
+            var travel = trip is null ? 0 : TravelWidth(look) + spacing;
             ImGui.BeginGroup();
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + room - travel);
             ImGui.TextColored(Theme.Text, estate.Label);
             ImGui.TextColored(Theme.Muted, $"{Estate.KindName(estate.Kind)} · {estate.World} · {(estate.Kind == EstateKind.FreeCompanyHouse ? MembersText(estate) : owner)}");
+            ImGui.PopTextWrapPos();
             ImGui.EndGroup();
 
-            Widgets.SameLineRight(ImGui.GetFrameHeight());
+            Widgets.SameLineRight(travel + remove);
+            if (trip is not null)
+            {
+                DrawTravel(trip.Place, $"##home-travel-{estate.Id}", look);
+                ImGui.SameLine();
+            }
+
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
             if (Widgets.IconButton($"##remove-estate-{estate.Id}", FontAwesomeIcon.TrashAlt))
             {
@@ -216,7 +234,7 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(2f);
             DrawChores(estate, now);
             DrawHomeNotes(estate, now);
-        });
+        }, estimate: height);
 
         return removed;
     }
