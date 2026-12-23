@@ -449,7 +449,7 @@ internal sealed partial class MainWindow
             : [];
         if (worlds.Count == 0)
         {
-            DetailLine(plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet", null, Theme.Muted, column);
+            DetailLine(plugin.Prices.NoListings(itemId), null, Theme.Muted, column);
         }
 
         for (var i = 0; i < worlds.Count; i++)

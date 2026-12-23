@@ -696,13 +696,19 @@ internal sealed partial class MainWindow
                 }
             }
 
+            // The row's tooltip says what went wrong with the last fetch.
+            if (plugin.Prices.Failure is { } failure && plugin.Prices.Book.Market(item.ItemId, plugin.Prices.LastRegion) is null)
+            {
+                noPriceDetail = failure;
+            }
+
             // Bait and materials are often listed only in big stacks; the run doesn't buy pieces beyond the extra
             // pieces allowed (Renomaly's Red Maggots, 2026-12-18).
             return plugin.Plans.Line(item).Unresolved?.Reason switch
             {
                 UnresolvedReason.OnlyLargerStacks => "Only bigger stacks listed · allow extra pieces in the planner",
                 UnresolvedReason.NotEnoughListings => "Not enough listed",
-                _ => plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet",
+                _ => plugin.Prices.NoListings(item.ItemId),
             };
         }
 
