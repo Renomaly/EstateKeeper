@@ -350,17 +350,21 @@ public static class LoginSummaries
         foreach (var status in statuses.Where(s => s.NeedsAttention))
         {
             var estate = status.Estate;
-            var days = status.EarliestAt is { } earliest ? Math.Max(0, (int)Math.Ceiling((earliest - now).TotalDays)) : (int?)null;
             var detail = status.Confirmed
                 ? $"no visit seen in {(int)Math.Floor(status.Days)} days"
                 : "no visit seen yet";
-            var value = days is { } d ? (d == 1 ? "1 day" : $"{d} days") : null;
+            var value = DemolitionText.Left(status, now);
             yield return new SummaryRow(SummaryRowKind.Home, status.IsUrgent ? DigestTone.Urgent : DigestTone.Soon, DemolitionText.Action(status), detail, value,
                 status.EarliestAt ?? DateTimeOffset.MaxValue)
             {
                 Place = new SummaryPlace(estate.District, estate.Ward, estate.Plot),
                 Target = NavTarget.Estate(estate.Id),
-                ChatValue = value is null ? null : $"earliest demolition in {value}",
+                ChatValue = value switch
+                {
+                    null => null,
+                    DemolitionText.AnyTime => $"could be demolished {value}",
+                    _ => $"earliest demolition in {value}",
+                },
             };
         }
 

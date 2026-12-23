@@ -168,12 +168,12 @@ internal sealed class DeadlineNotifier
             var status = store.Estates.Status(estate, now);
             var (title, body) = DemolitionText.Warning(warning, status, store.Characters.Find(estate.OwnerCharacterId)?.Name);
             var target = NavTarget.Estate(estate.Id);
-            var left = status.EarliestAt is { } earliest ? Math.Max(0, (int)Math.Ceiling((earliest - now).TotalDays)) : (int?)null;
+            var left = DemolitionText.Left(status, now);
             Show(new AlertToast(warning.Days >= 40 || !status.Confirmed ? AlertTone.Risk : AlertTone.Deadline, FontAwesomeIcon.Home, "Your home", title, Missed(warning.FireAt, now) + body, target)
             {
                 Plot = new AlertPlot(estate.District, estate.Ward, estate.Plot, Estate.KindName(estate.Kind))
                 {
-                    Value = left is { } d ? (d == 1 ? "1 day" : $"{d} days") : null,
+                    Value = left,
                     ValueColour = Theme.Bad,
                     Note = left is null ? null : "earliest demolition",
                 },
