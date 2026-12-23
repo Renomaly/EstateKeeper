@@ -79,17 +79,23 @@ public static class PaissaJson
         NumberHandling = JsonNumberHandling.AllowReadingFromString,
     };
 
-    /// <summary>Parses a <c>GET /worlds/{id}</c> response.</summary>
     /// <summary>Parses a websocket message: its type ("plot_open", "plot_update", "plot_sold", "ping") and plot, if any.</summary>
     public static (string Type, PaissaPlot? Plot) ParseMessage(string json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            // Valid JSON that isn't a message ("[]", "42", "null"): nothing to read, and no exception for the caller.
+            return (string.Empty, null);
+        }
+
         var type = root.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() ?? string.Empty : string.Empty;
         var plot = root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object ? data.Deserialize<PaissaPlot>(Options) : null;
         return (type, plot);
     }
 
+    /// <summary>Parses a <c>GET /worlds/{id}</c> response.</summary>
     public static PaissaWorld ParseWorld(string json) =>
         JsonSerializer.Deserialize<PaissaWorld>(json, Options) ?? throw new JsonException("Empty world response.");
 }

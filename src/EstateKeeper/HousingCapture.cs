@@ -132,7 +132,7 @@ internal sealed unsafe class HousingCapture : IDisposable
                 AtkValueType.Bool => value.Byte != 0 ? "true" : "false",
                 AtkValueType.String or
                 AtkValueType.ManagedString or
-                AtkValueType.String8 => value.String.ToString(),
+                AtkValueType.ConstString => value.String.ToString(),
                 _ => null,
             };
             if (!string.IsNullOrEmpty(text))

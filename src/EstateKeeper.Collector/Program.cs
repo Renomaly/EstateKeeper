@@ -125,6 +125,7 @@ async Task<(ConnectionEnd End, TimeSpan? RetryAfter, int Received)> RunConnectio
 
         var buffer = new byte[16 * 1024];
         using var message = new MemoryStream();
+        var skipping = false;
         while (socket.State == WebSocketState.Open)
         {
             var result = await socket.ReceiveAsync(buffer, connection.Token).ConfigureAwait(false);
@@ -134,15 +135,26 @@ async Task<(ConnectionEnd End, TimeSpan? RetryAfter, int Received)> RunConnectio
                 return (result.CloseStatus == (WebSocketCloseStatus)1012 ? ConnectionEnd.Restarting : ConnectionEnd.Closed, null, received);
             }
 
-            message.Write(buffer, 0, result.Count);
-            if (message.Length > 1 << 20)
+            // A message too big to be a plot change is dropped whole: the rest of it isn't read as a message of its own.
+            if (!skipping)
             {
-                message.SetLength(0);
-                continue;
+                message.Write(buffer, 0, result.Count);
+                if (message.Length > 1 << 20)
+                {
+                    message.SetLength(0);
+                    skipping = true;
+                }
             }
 
             if (!result.EndOfMessage)
             {
+                continue;
+            }
+
+            if (skipping)
+            {
+                skipping = false;
+                Log("Skipped a PaissaDB message over 1 MB.");
                 continue;
             }
 
@@ -200,22 +212,27 @@ async Task<(ConnectionEnd End, TimeSpan? RetryAfter, int Received)> RunConnectio
 
 bool Record(string json)
 {
+    CountRecord? record;
     try
     {
         var (type, plot) = PaissaJson.ParseMessage(json);
-        if (plot is null || CountRecord.From(type, plot, names.NameOf(plot.WorldId), DateTimeOffset.UtcNow) is not { } record)
-        {
-            return false;
-        }
-
-        writer.Write(record);
-        return true;
+        record = plot is null ? null : CountRecord.From(type, plot, names.NameOf(plot.WorldId), DateTimeOffset.UtcNow);
     }
-    catch (JsonException ex)
+    catch (Exception ex) when (ex is not OutOfMemoryException)
     {
-        Log($"Skipped a message PaissaDB sent that couldn't be read: {ex.Message}");
+        // One message that can't be read never ends the connection or the process. Writing stays outside: a full disk
+        // must still end the connection.
+        Log($"Skipped a message PaissaDB sent that couldn't be read: {ex.GetType().Name}: {ex.Message}");
         return false;
     }
+
+    if (record is null)
+    {
+        return false;
+    }
+
+    writer.Write(record);
+    return true;
 }
 
 // Reads every collector file under a folder (.csv or .csv.gz) and writes the two files the plugin ships with:

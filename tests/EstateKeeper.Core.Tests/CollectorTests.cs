@@ -100,6 +100,15 @@ public class CollectorTests
         Assert.Equal(ReconnectPolicy.MaxBackOff, ReconnectPolicy.Delay(ConnectionEnd.Silent, 12, null, 0));
         Assert.True(ReconnectPolicy.Delay(ConnectionEnd.Failed, 3, null, 1) > ReconnectPolicy.Delay(ConnectionEnd.Failed, 3, null, 0));
     }
+
+    [Fact]
+    public void A_scan_time_out_of_range_counts_as_received_now()
+    {
+        var plot = Lottery();
+        plot.LastUpdatedTime = 1e300;
+
+        Assert.Equal(Received, CountRecord.From("plot_update", plot, "Adamantoise", Received)!.ScannedAt);
+    }
 }
 
 public class CountBundleTests

@@ -66,7 +66,8 @@ public sealed record CountRecord(
             return null;
         }
 
-        var scanned = plot.LastUpdatedTime > 0
+        // A time out of range (no real scan) counts as received now, as a missing one does.
+        var scanned = plot.LastUpdatedTime > 0 && PaissaMapping.FromUnix(plot.LastUpdatedTime) is not null
             ? DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Round(plot.LastUpdatedTime * 1000))
             : receivedAt;
         return new(receivedAt, scanned, plot.WorldId, world, plot.DistrictId, plot.WardNumber, plot.PlotNumber, plot.Size, plot.PurchaseSystem, plot.Price, plot.LottoPhase, plot.LottoPhaseUntil, plot.LottoEntries, kind);

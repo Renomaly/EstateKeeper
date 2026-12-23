@@ -410,7 +410,7 @@ internal sealed partial class ShoppingRun
             // The plan as it stood at the start, so an interrupted run knows what is still to buy.
             PlannedLines =
             [
-                .. route.Stops.SelectMany(st => st.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = st.Vendor.Vendor.Name, Price = st.Vendor.Exchange ? 0 : i.UnitPrice })),
+                .. (route?.Stops ?? []).SelectMany(st => st.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Name = i.Name, Quantity = i.Quantity, Where = st.Vendor.Vendor.Name, Price = st.Vendor.Exchange ? 0 : i.UnitPrice })),
                 .. market.SelectMany(m => m.Items.Select(i => new LedgerPlanLine { ItemId = i.ItemId, Hq = i.SplitHq, Name = i.Name, Quantity = i.Quantity, Where = m.World, Price = i.FirstPlanned })),
                 .. leftOut.Select(p => new LedgerPlanLine { ItemId = MixedQuality.ItemOf(p.ItemId), Hq = MixedQuality.IsHq(p.ItemId), Name = p.Name, Quantity = p.Quantity, Where = p.Where, Price = p.First, LeftOut = p.Reason }),
             ],
