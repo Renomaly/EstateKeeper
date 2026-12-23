@@ -1,0 +1,346 @@
+#if QA_BUILD
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using EstateKeeper.Qa;
+
+namespace EstateKeeper.Run.Tests;
+
+/// <summary>A test that draws with the real ImGui, which ships with Dalamud. Skipped where it isn't there.</summary>
+public sealed class DrawnFactAttribute : FactAttribute
+{
+    public DrawnFactAttribute()
+    {
+        if (!File.Exists(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "cimgui.dll" : "cimgui.so")))
+        {
+            Skip = "Dalamud's cimgui isn't here for this system.";
+        }
+    }
+}
+
+/// <summary>Reading windows, the test pointer and the test scale, against real ImGui windows without the game.</summary>
+[Collection("ImGui")]
+public sealed unsafe class QaStageTests : IDisposable
+{
+    private readonly ImGuiContextPtr context;
+    private readonly QaCommands commands = new(() => Environment.TickCount64);
+    private Action draw = () => { };
+    private int pressed;
+
+    public QaStageTests()
+    {
+        context = ImGui.CreateContext();
+        ImGui.SetCurrentContext(context);
+        var io = ImGui.GetIO();
+        io.Handle->IniFilename = null;
+        io.DisplaySize = new Vector2(1280, 720);
+        io.DeltaTime = 1 / 60f;
+        io.BackendFlags |= ImGuiBackendFlags.HasMouseCursors; // as Dalamud's does; window edges need it
+        io.Fonts.AddFontDefault();
+        io.Fonts.Build();
+        commands.SetBackground(true);
+        QaStage.Fonts = () => [];
+        Frame();
+    }
+
+    public void Dispose()
+    {
+        commands.SetBackground(false);
+        QaStage.Begin(commands);
+        QaStage.End(commands);
+        ImGui.DestroyContext(context);
+    }
+
+    private void Frame(int times = 1, Action? before = null, Action? after = null)
+    {
+        for (var i = 0; i < times; i++)
+        {
+            commands.BeginFrame();
+            ImGui.GetIO().AddMousePosEvent(1200, 700); // the real mouse, elsewhere
+            ImGui.NewFrame();
+            before?.Invoke();
+            QaStage.Begin(commands);
+            draw();
+            QaStage.End(commands);
+            after?.Invoke();
+            ImGui.Render();
+        }
+    }
+
+    private static void InWindow(string name, Action content, float width = 400, float height = 300)
+    {
+        ImGui.SetNextWindowPos(new Vector2(100, 100), ImGuiCond.Once);
+        ImGui.SetNextWindowSize(new Vector2(width, height), ImGuiCond.Once);
+        ImGui.Begin(name);
+        content();
+        ImGui.End();
+    }
+
+    private QaPage Read()
+    {
+        QaStage.Ask();
+        Frame(2);
+        return QaStage.Page!;
+    }
+
+    private string Point(QaCommand command)
+    {
+        var (seq, refused) = commands.QueuePointer(command);
+        Assert.Null(refused);
+        Assert.NotEqual(0, seq);
+        for (var i = 0; i < 60 && commands.Outcome.ToString()!.Contains("waiting", StringComparison.Ordinal); i++)
+        {
+            Frame();
+        }
+
+        return commands.Outcome.ToString()!;
+    }
+
+    private static void Says(string part, string outcome) => Assert.True(outcome.Contains(part, StringComparison.Ordinal), outcome);
+
+    private static QaCommand On(string op, string? text = null, string id = "") => new(0, op, id, text, false, 0);
+
+    [DrawnFact]
+    public void Reads_the_words_on_a_page_and_where_they_are()
+    {
+        draw = () => InWindow("Title###test-window", () =>
+        {
+            ImGui.TextUnformatted("About 210 gil with tax");
+            ImGui.Button("Review items");
+        });
+
+        var page = Read();
+
+        var line = Assert.Single(page.Text, t => t.T == "About 210 gil with tax");
+        Assert.Null(line.Cut);
+        Assert.False(line.Partly);
+        Assert.InRange(line.X, 100, 120);
+        Assert.Equal("test-window", page.Windows[line.Win].Name);
+        Assert.Contains(page.Text, t => t.T == "Review items");
+        Assert.Contains(page.Text, t => t.T == "Title");
+    }
+
+    [DrawnFact]
+    public void Only_reads_the_plugins_own_windows()
+    {
+        draw = () => InWindow("Mine", () => ImGui.TextUnformatted("inside"));
+        void Other(string name)
+        {
+            ImGui.SetNextWindowPos(new Vector2(600, 100), ImGuiCond.Once);
+            ImGui.Begin(name);
+            ImGui.TextUnformatted("someone else's");
+            ImGui.End();
+        }
+
+        QaStage.Ask();
+        Frame(3, () => Other("Before"), () => Other("After"));
+
+        Assert.Contains(QaStage.Page!.Text, t => t.T == "inside");
+        Assert.DoesNotContain(QaStage.Page.Text, t => t.T.Contains("someone", StringComparison.Ordinal));
+    }
+
+    [DrawnFact]
+    public void Says_when_words_are_cut_off_sideways()
+    {
+        draw = () => InWindow("Narrow", () =>
+        {
+            ImGui.TextUnformatted("This sentence is much too long for such a narrow window");
+            ImGui.Button("A label wider than its button", new Vector2(78, 0));
+            ImGui.TextUnformatted("Short");
+        }, 160);
+
+        var page = Read();
+
+        Assert.StartsWith("right", Assert.Single(page.Text, t => t.T.StartsWith("This sentence", StringComparison.Ordinal)).Cut, StringComparison.Ordinal);
+        Assert.Equal("right", Assert.Single(page.Text, t => t.T.StartsWith("A label", StringComparison.Ordinal)).Cut);
+        Assert.Null(Assert.Single(page.Text, t => t.T == "Short").Cut);
+    }
+
+    [DrawnFact]
+    public void Clicks_the_words_named_while_the_real_mouse_is_elsewhere()
+    {
+        draw = () => InWindow("Buttons", () =>
+        {
+            pressed += ImGui.Button("Review items") ? 1 : 0;
+            pressed += ImGui.Button("Other") ? 100 : 0;
+        });
+        Frame(2);
+
+        Says("done", Point(On("click", "Review items")));
+        Frame(5);
+
+        Assert.Equal(1, pressed);
+        Assert.Equal(new Vector2(1200, 700), ImGui.GetIO().MousePos);
+        Assert.False(ImGui.GetIO().Handle->MouseDown_0);
+    }
+
+    [DrawnFact]
+    public void Refuses_what_a_player_could_not_click()
+    {
+        draw = () => InWindow("Refusals", () =>
+        {
+            ImGui.BeginDisabled();
+            pressed += ImGui.Button("Greyed out") ? 1 : 0;
+            ImGui.EndDisabled();
+            ImGui.TextUnformatted("Only text");
+            pressed += ImGui.Button("Same##1") ? 1 : 0;
+            pressed += ImGui.Button("Same##2") ? 10 : 0;
+        });
+        Frame(2);
+
+        Says("nothing there takes a click", Point(On("click", "Greyed out")));
+        Says("nothing there takes a click", Point(On("click", "Only text")));
+        Says("2 places say that", Point(On("click", "Same")));
+        Says("dropped", Point(On("click", "Not there")));
+        Assert.Equal(0, pressed);
+
+        Says("done", Point(On("click", "Same") with { Nth = 2 }));
+        Assert.Equal(10, pressed);
+    }
+
+    [DrawnFact]
+    public void Refuses_to_click_through_another_window()
+    {
+        draw = () => InWindow("Behind", () => pressed += ImGui.Button("Covered") ? 1 : 0);
+        void Cover()
+        {
+            ImGui.SetNextWindowPos(new Vector2(90, 90));
+            ImGui.SetNextWindowSize(new Vector2(500, 400));
+            ImGui.SetNextWindowFocus();
+            ImGui.Begin("Someone else's");
+            ImGui.End();
+        }
+
+        Frame(3, null, Cover);
+        commands.QueuePointer(On("click", "Covered"));
+        Frame(10, null, Cover);
+
+        Assert.Contains("another window is in front", commands.Outcome.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, pressed);
+    }
+
+    [DrawnFact]
+    public void Hovering_brings_up_the_tooltip_and_stays_until_told_to_leave()
+    {
+        draw = () => InWindow("Tips", () =>
+        {
+            ImGui.Button("Travel");
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetTooltip("You're already travelling.");
+            }
+        });
+        Frame(2);
+
+        Says("done", Point(On("hover", "Travel")));
+        var page = Read();
+        var tip = Assert.Single(page.Text, t => t.T == "You're already travelling.");
+        Assert.Equal("tooltip", page.Windows[tip.Win].Kind);
+
+        Says("done", Point(On("leave")));
+        Assert.DoesNotContain(Read().Text, t => t.T == "You're already travelling.");
+    }
+
+    [DrawnFact]
+    public void Opens_a_menu_picks_a_line_and_the_menu_closes()
+    {
+        draw = () => InWindow("Menus", () =>
+        {
+            if (ImGui.Button("Open menu"))
+            {
+                ImGui.OpenPopup("menu");
+            }
+
+            if (ImGui.BeginPopup("menu"))
+            {
+                pressed += ImGui.Selectable("Remove") ? 1 : 0;
+                ImGui.EndPopup();
+            }
+        });
+        Frame(2);
+
+        Point(On("click", "Open menu"));
+        var remove = Assert.Single(Read().Text, t => t.T == "Remove");
+        Assert.Equal("popup", QaStage.Page!.Windows[remove.Win].Kind);
+        Says("done", Point(On("click", "Remove")));
+
+        Assert.Equal(1, pressed);
+        Assert.DoesNotContain(Read().Text, t => t.T == "Remove");
+    }
+
+    [DrawnFact]
+    public void Drags_the_edge_of_a_window()
+    {
+        var width = 0f;
+        draw = () => InWindow("Edges###edges", () => width = ImGui.GetWindowWidth());
+        Frame(3);
+
+        Says("done", Point(On("drag") with { Window = "edges", X = -1, Y = 150, Dx = -120 }));
+        Frame(2);
+
+        Assert.InRange(width, 275, 285);
+    }
+
+    [DrawnFact]
+    public void Scrolls_what_is_under_the_pointer()
+    {
+        draw = () => InWindow("Long###long", () =>
+        {
+            for (var i = 0; i < 80; i++)
+            {
+                ImGui.TextUnformatted($"Row {i}");
+            }
+        });
+        Frame(3);
+
+        Assert.DoesNotContain(Read().Text, t => t.T == "Row 40");
+        Says("done", Point(On("scroll") with { Window = "long", X = 100, Y = 100, Dy = 600 }));
+        Assert.Contains(Read().Text, t => t.T == "Row 40");
+        Says("done", Point(On("scroll") with { Window = "long", X = 100, Y = 100, Dy = 9_000 }));
+        Frame(2);
+        Says("nothing there scrolls", Point(On("scroll") with { Window = "long", X = 100, Y = 100, Dy = 100 }));
+    }
+
+    [DrawnFact]
+    public void Draws_the_windows_at_the_scale_asked_for_and_nothing_else()
+    {
+        var mine = (Font: 0f, Scale: 0f, Pad: 0f);
+        var other = mine;
+        static (float Font, float Scale, float Pad) Look() => (ImGui.GetFontSize(), ImGui.GetIO().FontGlobalScale, ImGui.GetStyle().FramePadding.X);
+        draw = () => InWindow("Big", () => mine = Look());
+        void Other()
+        {
+            ImGui.Begin("Other");
+            other = Look();
+            ImGui.End();
+        }
+
+        Assert.Null(QaStage.SetScale(2));
+        Frame(2, null, Other);
+        Assert.Equal((26f, 2f, 8f), mine);
+        Assert.Equal((13f, 1f, 4f), other);
+        Assert.Equal(2, Read().Scale);
+
+        Assert.NotNull(QaStage.SetScale(9));
+        QaStage.SetScale(null);
+        Frame(2, null, Other);
+        Assert.Equal((13f, 1f, 4f), mine);
+    }
+
+    [DrawnFact]
+    public void Turning_background_mode_off_ends_everything()
+    {
+        draw = () => InWindow("Off", () => pressed += ImGui.Button("Press") ? 1 : 0);
+        Frame(2);
+        QaStage.SetScale(1.5f);
+        commands.QueuePointer(On("click", "Press"));
+
+        commands.SetBackground(false);
+        Frame(6);
+
+        Assert.Equal(0, pressed);
+        Assert.Null(QaStage.Scale);
+        Assert.Contains("dropped", commands.Outcome.ToString(), StringComparison.Ordinal);
+        Assert.Equal((0L, "background mode is off"), commands.QueuePointer(On("click", "Press")));
+    }
+}
+#endif

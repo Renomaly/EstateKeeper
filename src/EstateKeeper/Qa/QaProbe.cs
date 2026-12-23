@@ -151,6 +151,16 @@ internal static class QaProbe
         }
     }
 
+    /// <summary>A marker as it was in the last complete frame, or null when it wasn't drawn.</summary>
+    /// <param name="id">Its stable ID.</param>
+    public static QaMarker? Find(string id)
+    {
+        lock (Gate)
+        {
+            return last.GetValueOrDefault(id);
+        }
+    }
+
     /// <summary>The last complete frame's markers and the given state, as JSON.</summary>
     /// <param name="state">Plugin state to include (read-only values only).</param>
     /// <returns>JSON text.</returns>

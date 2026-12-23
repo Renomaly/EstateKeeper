@@ -29,12 +29,13 @@ internal sealed class QaIpc : IDisposable
     /// <summary>IPC name suffix for test commands to this build's own controls and windows.</summary>
     public const string CommandSuffix = ".Qa.Command";
 
+    private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private readonly ICallGateProvider<string> snapshot;
     private readonly ICallGateProvider<string> reload;
     private readonly ICallGateProvider<string, string> simulate;
     private readonly ICallGateProvider<string, string> command;
 
-    public QaIpc(IDalamudPluginInterface pi, Func<object> state, Func<string, string> simulateShopping, Func<string, Window?> window)
+    public QaIpc(IDalamudPluginInterface pi, Func<object> state, Func<string, string> simulateShopping, Func<string, Window?> window, Func<string, bool> open)
     {
         snapshot = pi.GetIpcProvider<string>(pi.InternalName + SnapshotSuffix);
         snapshot.RegisterFunc(() => QaProbe.Snapshot(state()));
@@ -43,7 +44,7 @@ internal sealed class QaIpc : IDisposable
         simulate = pi.GetIpcProvider<string, string>(pi.InternalName + SimulateShoppingSuffix);
         simulate.RegisterFunc(name => JsonSerializer.Serialize(new { message = simulateShopping(name ?? string.Empty), active = ShoppingSimulation.Game.Scenario?.Name }));
         command = pi.GetIpcProvider<string, string>(pi.InternalName + CommandSuffix);
-        command.RegisterFunc(json => Run(json, window));
+        command.RegisterFunc(json => Run(json, window, open));
     }
 
     public void Dispose()
@@ -55,12 +56,19 @@ internal sealed class QaIpc : IDisposable
         QaProbe.Commands.SetBackground(false);
     }
 
-    private static string Run(string json, Func<string, Window?> window)
+    private static string Run(string json, Func<string, Window?> window, Func<string, bool> open)
     {
         try
         {
             var request = QaCommandRequest.Parse(json ?? string.Empty);
-            var (seq, refused) = QaMode.Halted is { } halted ? (0, halted) : Do(request, window);
+            if (request.Op == "read" && QaMode.Halted is null)
+            {
+                // Read only, so it needs no background mode. The page asked for now is in a later answer.
+                var asked = QaStage.Ask();
+                return JsonSerializer.Serialize(new { accepted = true, seq = 0L, reason = (string?)null, asked, page = QaStage.Page }, Json);
+            }
+
+            var (seq, refused) = QaMode.Halted is { } halted ? (0, halted) : Do(request, window, open);
             if (refused is null)
             {
                 Plugin.Log.Information($"QA MODE: test command {request.Op} {request.Id}");
@@ -74,7 +82,7 @@ internal sealed class QaIpc : IDisposable
         }
     }
 
-    private static (long Seq, string? Refused) Do(QaCommandRequest request, Func<string, Window?> window)
+    private static (long Seq, string? Refused) Do(QaCommandRequest request, Func<string, Window?> window, Func<string, bool> open)
     {
         var commands = QaProbe.Commands;
         switch (request.Op)
@@ -107,6 +115,23 @@ internal sealed class QaIpc : IDisposable
 
                 QaWindows.Place(target, request.Open, request.Width, request.Height);
                 return (0, null);
+
+            case "page":
+                if (!commands.Background)
+                {
+                    return (0, "background mode is off");
+                }
+
+                return (0, open(request.Page ?? string.Empty) ? null : "no such page");
+
+            case "scale":
+                return commands.Background ? (0, QaStage.SetScale(request.Scale)) : (0, "background mode is off");
+
+            case "click" or "hover" or "drag" or "scroll" or "leave":
+                return commands.QueuePointer(new QaCommand(0, request.Op, request.Id ?? string.Empty, request.Text, false, 0)
+                {
+                    Window = request.Window, Nth = request.Nth, X = request.X, Y = request.Y, Dx = request.Dx, Dy = request.Dy,
+                });
 
             default:
                 return commands.Queue(request.Op ?? string.Empty, request.Id ?? string.Empty, request.Text, request.Submit);

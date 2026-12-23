@@ -159,7 +159,8 @@ public sealed class Plugin : IDisposable
 
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += DrawQaMode;
-        qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, id => id switch { "main" => mainWindow, "run" => shoppingWindow, _ => null });
+        Qa.QaStage.Fonts = QaFonts;
+        qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, QaWindow, mainWindow.QaOpenPage);
 #endif
 #if DEV_BUILD
         PluginInterface.UiBuilder.Draw += DrawDevMode;
@@ -168,6 +169,9 @@ public sealed class Plugin : IDisposable
         PluginInterface.UiBuilder.Draw += toasts.Draw;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawDirectoryButton;
         PluginInterface.UiBuilder.Draw += mainWindow.DrawPhotoViewer;
+#if QA_BUILD
+        PluginInterface.UiBuilder.Draw += EndQaDraw; // last, after every window
+#endif
         PluginInterface.UiBuilder.OpenMainUi += ToggleMainUi;
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
 #if !QA_BUILD
@@ -626,6 +630,7 @@ public sealed class Plugin : IDisposable
         {
 #if QA_BUILD
             PluginInterface.UiBuilder.Draw -= DrawQaMode;
+            PluginInterface.UiBuilder.Draw -= EndQaDraw;
             qaIpc?.Dispose();
 #endif
 #if DEV_BUILD
@@ -783,6 +788,13 @@ public sealed class Plugin : IDisposable
     /// <summary>Opens the "what's new" window if there's an update the player hasn't seen.</summary>
     internal void ShowWhatsNewIfUnseen()
     {
+#if QA_BUILD
+        if (Qa.QaProbe.Commands.Background)
+        {
+            return; // It would cover the page a test is about to check.
+        }
+
+#endif
         if (whatsNew.HasUnseen)
         {
             whatsNew.IsOpen = true;
@@ -1157,6 +1169,8 @@ public sealed class Plugin : IDisposable
             shopping = QaShopping(),
             mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
+            pointer = Qa.QaStage.Pointer.Where,
+            scale = new { shown = Qa.QaStage.DrawnScale, forced = Qa.QaStage.Scale },
         };
     }
 
@@ -1198,7 +1212,38 @@ public sealed class Plugin : IDisposable
         Qa.QaMode.MarkWindows(windowSystem);
         Qa.QaWindows.BeginFrame(windowSystem, Qa.QaProbe.Commands.Background);
         Qa.QaMode.DrawBanner();
+        Qa.QaStage.Begin(Qa.QaProbe.Commands);
     }
+
+    // The game typefaces the windows use, so their text can be read too.
+    private IEnumerable<Dalamud.Bindings.ImGui.ImFontPtr> QaFonts()
+    {
+        foreach (var handle in new[] { Fonts.Display, Fonts.Title, Fonts.Stat, Fonts.Hero, Fonts.Lead })
+        {
+            if (handle.Available)
+            {
+                using (handle.Push())
+                {
+                    yield return Dalamud.Bindings.ImGui.ImGui.GetFont();
+                }
+            }
+        }
+
+        yield return Dalamud.Interface.UiBuilder.IconFont;
+    }
+
+    private void EndQaDraw() => Qa.QaStage.End(Qa.QaProbe.Commands);
+
+    // The windows a test may place, by the names DalamudQA's suites use.
+    private Window? QaWindow(string id) => id switch
+    {
+        "main" => mainWindow,
+        "run" => shoppingWindow,
+        "settings" => configWindow,
+        "details" => mainWindow.Details,
+        "whats-new" => whatsNew,
+        _ => null,
+    };
 
 #endif
     private void OnFrameworkUpdate(IFramework framework)
