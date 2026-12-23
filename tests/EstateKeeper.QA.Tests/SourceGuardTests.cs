@@ -255,15 +255,11 @@ public class SourceGuardTests
     [Fact]
     public void Control_names_for_tests_are_left_out_of_every_build_but_qa()
     {
-        // [Conditional("QA_BUILD")] makes the compiler drop the call and its arguments, so every method needs it, and
-        // outside the QA build the bodies must be empty.
-        var hook = File.ReadAllText(Path.Combine(PluginDir, "Windows", "TestHook.cs"));
-        var methods = Regex.Matches(hook, @"public static \w+ \w+\(").Count;
-        Assert.True(methods > 0);
-        Assert.Equal(methods, Regex.Matches(hook, @"\[Conditional\(""QA_BUILD""\)\]\s*public static void ").Count);
-        var production = StripComments(QaPreprocessor.Resolve(hook, qaBuild: false));
-        Assert.Equal(methods, Regex.Matches(production, @"public static void \w+\([^)]*\)\s*\{\s*\}").Count);
-        Assert.DoesNotContain("QaProbe", production, StringComparison.Ordinal);
+        // The calls sit in #if QA_BUILD and TestHook.cs is in the Qa folder. A [Conditional] attribute isn't enough: it
+        // leaves an empty class and the text "QA_BUILD" in the published DLL.
+        Assert.True(File.Exists(Path.Combine(PluginDir, "Qa", "TestHook.cs")));
+        Assert.NotEmpty(FilesMatching(QaSources(), @"TestHook\.\w+\("));
+        Assert.Empty(FilesMatching(ReleaseSources(), @"TestHook|\[Conditional\("));
     }
 
     [Fact]

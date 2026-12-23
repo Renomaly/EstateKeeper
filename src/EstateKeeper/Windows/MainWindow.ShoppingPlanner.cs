@@ -97,7 +97,9 @@ internal sealed partial class MainWindow
         using (ImRaii.Disabled(prices.IsFetching || view.Region.Length == 0))
         {
             var refresh = ImGui.Button("Refresh prices");
-            TestHook.Press("planner.refresh", ref refresh);
+#if QA_BUILD
+            Qa.TestHook.Press("planner.refresh", ref refresh);
+#endif
             if (refresh)
             {
                 prices.RefreshDataCentre(view.Region);
@@ -725,7 +727,9 @@ internal sealed partial class MainWindow
             var min = ImGui.GetCursorScreenPos();
             var max = min + new Vector2(width, height);
             var pick = ImGui.InvisibleButton($"##strategy-{i}", new Vector2(width, height));
-            TestHook.Press($"planner.strategy.{strategy}", ref pick, chosen);
+#if QA_BUILD
+            Qa.TestHook.Press($"planner.strategy.{strategy}", ref pick, chosen);
+#endif
             if (pick && !chosen)
             {
                 ChangeRun(project, (o, d) => o.Strategy = strategy == d.Strategy ? null : strategy);

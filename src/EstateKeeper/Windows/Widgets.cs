@@ -298,7 +298,9 @@ internal static class Widgets
 
             ImGui.SetCursorScreenPos(new Vector2(x, y));
             var clicked = ImGui.InvisibleButton($"##{id}-tab-{i}", new Vector2(Math.Max(1, width), height));
-            TestHook.Press($"{id}.{label}", ref clicked, i == selected);
+#if QA_BUILD
+            Qa.TestHook.Press($"{id}.{label}", ref clicked, i == selected);
+#endif
             if (clicked && selected != i)
             {
                 selected = i;

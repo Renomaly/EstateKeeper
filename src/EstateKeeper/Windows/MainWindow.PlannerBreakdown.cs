@@ -34,7 +34,9 @@ internal sealed partial class MainWindow
         if (run.Running)
         {
             var stop = ImGui.Button($"{label}##header-stop", new Vector2(width, 0));
-            TestHook.Press("planner.stop", ref stop);
+#if QA_BUILD
+            Qa.TestHook.Press("planner.stop", ref stop);
+#endif
             if (stop)
             {
                 run.Stop();
@@ -50,7 +52,9 @@ internal sealed partial class MainWindow
         using (ImRaii.Disabled(!buys || view.Planning))
         {
             var review = Widgets.PrimaryButton($"{label}##header-review", new Vector2(width, 0));
-            TestHook.Press("planner.review", ref review);
+#if QA_BUILD
+            Qa.TestHook.Press("planner.review", ref review);
+#endif
             if (review)
             {
                 // The review stays on this selection while it's open, whatever list is opened next.

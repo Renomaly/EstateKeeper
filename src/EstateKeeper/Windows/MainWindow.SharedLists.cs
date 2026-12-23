@@ -38,12 +38,16 @@ internal sealed partial class MainWindow
 
         ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
         var enter = ImGui.InputTextWithHint($"{popupId}-name", hint, ref name, 60, ImGuiInputTextFlags.EnterReturnsTrue);
-        TestHook.Text($"{popupId.Trim('#')}.name", ref name, ref enter, 60);
+#if QA_BUILD
+        Qa.TestHook.Text($"{popupId.Trim('#')}.name", ref name, ref enter, 60);
+#endif
         ImGui.SameLine();
         using (ImRaii.Disabled(name.Trim().Length == 0))
         {
             enter |= Widgets.PrimaryButton("Create");
-            TestHook.Press($"{popupId.Trim('#')}.create", ref enter);
+#if QA_BUILD
+            Qa.TestHook.Press($"{popupId.Trim('#')}.create", ref enter);
+#endif
         }
 
         if (!enter || name.Trim().Length == 0)
@@ -128,7 +132,9 @@ internal sealed partial class MainWindow
         {
             var label = project.IsShoppingList ? "Delete" : count == 0 ? "Delete project" : "Delete project and its list";
             var delete = ImGui.Button(label);
-            TestHook.Press($"delete-{kind}.confirm", ref delete);
+#if QA_BUILD
+            Qa.TestHook.Press($"delete-{kind}.confirm", ref delete);
+#endif
             if (delete)
             {
                 FinishDelete(project, keepItems: false);
@@ -284,7 +290,9 @@ internal sealed partial class MainWindow
     {
         var start = ImGui.GetCursorScreenPos();
         var clicked = ImGui.Selectable($"##{key}", false, ImGuiSelectableFlags.None, new Vector2(width, ImGui.GetFrameHeight()));
-        TestHook.Press(key, ref clicked);
+#if QA_BUILD
+        Qa.TestHook.Press(key, ref clicked);
+#endif
         var end = ImGui.GetCursorScreenPos();
         ImGui.SetCursorScreenPos(start);
         DrawItemIcon(icon);
