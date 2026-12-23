@@ -63,8 +63,8 @@ internal sealed class FurnitureCatalog
             }
         }
 
-        // Fixtures (walls, floors, lights, roofs, windows, doors…) for "Include fixtures" on import (approved mock-up,
-        // 2026-12-21). Found by the English names of their item categories, so it works in every client language.
+        // Fixtures (walls, floors, lights, roofs, windows, doors…), for "Include exterior fixtures" on import (approved
+        // mock-up, 2026-12-21) and for adding by hand. Found by the English names of their item categories, so it works in every client language.
         var fixtureCategories = Plugin.DataManager.GetExcelSheet<ItemUICategory>(ClientLanguage.English)
             .Where(c => IndoorFixtureCategories.Contains(c.Name.ToString()) || OutdoorFixtureCategories.Contains(c.Name.ToString()))
             .ToDictionary(c => c.RowId, c => OutdoorFixtureCategories.Contains(c.Name.ToString()));
@@ -133,6 +133,13 @@ internal sealed class FurnitureCatalog
 
         var own = found.Item.FirstOrDefault(i => i.RowId != 0 && i.IsValid).RowId;
         return own != 0 ? own : null;
+    }
+
+    /// <summary>Gets every exterior fixture item, with the game's fixture row it installs.</summary>
+    public IEnumerable<(uint ItemId, uint Row)> FixtureRows()
+    {
+        var items = Plugin.DataManager.GetExcelSheet<Item>();
+        return all.Where(f => f.Category == FixtureCategory && f.Outdoor).Select(f => (f.ItemId, items.GetRow(f.ItemId).AdditionalData.RowId));
     }
 
     /// <summary>Gets the game's dye colour (Stain row) for a layout colour, or null when no dye has that colour.</summary>

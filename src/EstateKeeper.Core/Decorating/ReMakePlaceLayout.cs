@@ -7,7 +7,7 @@ namespace EstateKeeper.Core.Decorating;
 /// <param name="Name">The name in the file.</param>
 /// <param name="Outdoor">Whether it goes in the yard.</param>
 /// <param name="Count">How many the layout uses.</param>
-/// <param name="Fixture">Whether it came from a fixture list (walls, floors, lights, roof, windows, doors…).</param>
+/// <param name="Fixture">Whether it came from a fixture list (roof, walls, windows, doors…).</param>
 public sealed record LayoutItem(uint ItemId, string Name, bool Outdoor, int Count, bool Fixture = false);
 
 /// <summary>A dye colour a layout uses, with how many pieces are dyed it (one dye each).</summary>
@@ -23,14 +23,16 @@ public sealed record LayoutDyedPiece(uint ItemId, uint Rgb, int Count);
 
 /// <summary>
 /// Reads a Re:MakePlace layout file (JSON) into a shopping list. Furniture lists (indoor and outdoor) and
-/// items attached to other furniture are counted; fixtures (walls, floors, lighting) are left out unless asked.
+/// items attached to other furniture are counted; exterior fixtures (roof, walls, windows…) only when asked.
+/// Interior fixtures (room walls, floors, lights) are always left out: designs often list ones the layout doesn't need
+/// (Renomaly, 2026-12-22). A wall on a partition is part of that partition, so it stays.
 /// Unknown or missing fields are skipped rather than failing, since the format grows between versions.
 /// </summary>
 public static class ReMakePlaceLayout
 {
     /// <summary>Parses a layout.</summary>
     /// <param name="json">The file's text.</param>
-    /// <param name="includeFixtures">Whether to count fixtures too.</param>
+    /// <param name="includeFixtures">Whether to count the exterior's fixtures too.</param>
     /// <returns>Each furnishing once, with its count, most used first.</returns>
     /// <exception cref="FormatException">The text isn't a Re:MakePlace layout.</exception>
     public static IReadOnlyList<LayoutItem> Parse(string json, bool includeFixtures = false)
@@ -60,7 +62,7 @@ public static class ReMakePlaceLayout
                 var name = property.Name;
                 var isFurniture = name.Contains("Furniture", StringComparison.OrdinalIgnoreCase);
                 var isFixture = name.Contains("Fixture", StringComparison.OrdinalIgnoreCase);
-                if (property.Value.ValueKind != JsonValueKind.Array || (!isFurniture && !(includeFixtures && isFixture)))
+                if (property.Value.ValueKind != JsonValueKind.Array || (!isFurniture && !(includeFixtures && isFixture && IsOutdoor(name))))
                 {
                     continue;
                 }

@@ -354,16 +354,16 @@ internal sealed partial class MainWindow
                     Widgets.Tooltip("Pick a layout saved from Re:MakePlace (a .json file). It becomes a project listing every furnishing it uses, so you can see what you still need.");
                 }
 
-                // Fixtures too, when asked (approved mock-up, 2026-12-21). Remembered between imports.
+                // Exterior fixtures too, when asked (approved mock-up, 2026-12-21; interior ones never, 2026-12-22). Remembered between imports.
                 var fixtures = plugin.Configuration.DecorImportFixtures;
-                if (ImGui.Checkbox("Include fixtures", ref fixtures))
+                if (ImGui.Checkbox("Include exterior fixtures", ref fixtures))
                 {
                     plugin.Configuration.DecorImportFixtures = fixtures;
                     plugin.SaveConfiguration();
                 }
 
                 ImGui.PushTextWrapPos();
-                ImGui.TextColored(Theme.Faint, "Walls, floors, lights, roof, doors, windows and fences from the layout");
+                ImGui.TextColored(Theme.Faint, "Roof, outside walls, doors, windows and fences from the layout");
                 ImGui.PopTextWrapPos();
 
                 if (importMessage is { } message)
@@ -1830,7 +1830,7 @@ internal sealed partial class MainWindow
             var furnishing = entry.ItemId != 0 ? plugin.Furniture.Find(entry.ItemId) : plugin.Furniture.FindByName(entry.Name);
             if (furnishing is null)
             {
-                // Default fixtures (such as a chamber door) aren't items: they're skipped quietly.
+                // Default fixtures aren't items: they're skipped quietly.
                 if (!entry.Fixture && side.Includes(entry.Outdoor))
                 {
                     unknown.Add(entry.Name.Length > 0 ? entry.Name : $"item {entry.ItemId}");
@@ -1839,7 +1839,7 @@ internal sealed partial class MainWindow
                 continue;
             }
 
-            // The game's side, not the file's: Re:MakePlace lists windows and doors with the interior. Dyes are already
+            // The game's side, not the file's. Dyes are already
             // counted for this side only.
             if (furnishing.Category == FurnitureCatalog.DyeCategory || side.Includes(furnishing.Outdoor))
             {

@@ -97,7 +97,7 @@ public class DecoratingTests
         Assert.Contains(new LayoutItem(0, "Wooden Partition", false, 1), items);
         Assert.Contains(new LayoutItem(7001, "Garden Bench", true, 1), items);
         Assert.DoesNotContain(items, i => i.ItemId == 8001);
-        Assert.Contains(ReMakePlaceLayout.Parse(json, includeFixtures: true), i => i.ItemId == 8001);
+        Assert.DoesNotContain(ReMakePlaceLayout.Parse(json, includeFixtures: true), i => i.ItemId == 8001);
     }
 
     [Fact]

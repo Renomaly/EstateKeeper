@@ -127,7 +127,7 @@ internal sealed partial class MainWindow
         Option(LayoutImportChoice.Exterior, "Exterior only", $"{pending.Exterior:N0} furnishings");
 
         // The projects count these too, so their totals are higher than the figures above (in-game check, 2026-12-22).
-        ImGui.TextColored(Theme.Faint, config.DecorImportFixtures ? "Plus the dyes and fixtures they use." : "Plus the dyes they use.");
+        ImGui.TextColored(Theme.Faint, config.DecorImportFixtures ? "Plus the dyes and exterior fixtures they use." : "Plus the dyes they use.");
 
         ImGuiHelpers.ScaledDummy(4f);
         var style = ImGui.GetStyle();

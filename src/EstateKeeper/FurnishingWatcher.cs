@@ -2,6 +2,7 @@ using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.Object;
+using FFXIVClientStructs.FFXIV.Client.LayoutEngine;
 using Lumina.Excel.Sheets;
 
 namespace EstateKeeper;
@@ -78,6 +79,9 @@ internal sealed unsafe class FurnishingWatcher
     private readonly Dictionary<uint, uint> holders = [];
     private readonly HashSet<uint> holderItems = [];
 
+    // Exterior fixtures: they are installed rather than placed, so no container lists them.
+    private InstalledFixtures? fixtures;
+
     public FurnishingWatcher(Plugin plugin)
     {
         this.plugin = plugin;
@@ -122,7 +126,10 @@ internal sealed unsafe class FurnishingWatcher
         var characterId = Plugin.PlayerState.ContentId;
         var stocks = plugin.Store.Data.Furnishings;
         var characterName = plugin.Store.Data.Characters.FirstOrDefault(c => c.ContentId == characterId)?.Name is { Length: > 0 } n ? n : "your character";
-        var changed = false;
+
+        // An early Dev build remembered room walls, floors and lights. They don't count: a room's wall can't go on a
+        // partition, and a house comes with a set nobody bought (check of PR 89, 2026-12-22).
+        var changed = stocks.RemoveAll(s => s.Key.StartsWith("estate:", StringComparison.Ordinal) && s.Key.EndsWith(":fixtures", StringComparison.Ordinal)) > 0;
 
         if (Read(inventory, Bags) is { } bags)
         {
@@ -164,6 +171,7 @@ internal sealed unsafe class FurnishingWatcher
             var label = yard.Kind == EstateKind.FreeCompanyHouse ? "your FC house" : "your house";
             changed |= RecordYard(inventory, stocks, YardPlaced, YardStock.PlacedKey(yard.Id), StockPlace.PlacedOutdoors, $"{label}'s yard", yard.Id, now);
             changed |= RecordYard(inventory, stocks, YardStoreroom, YardStock.StoreroomKey(yard.Id), StockPlace.Storeroom, YardLabel(yard), yard.Id, now);
+            changed |= RecordExterior(stocks, ReadExterior(), $"estate:{yard.Id}:exterior", $"{label} (exterior)", yard.Id, now);
         }
 
         if (home is not null && homeGate.Settled(now))
@@ -220,6 +228,53 @@ internal sealed unsafe class FurnishingWatcher
             Key = key, Place = place, Label = label, EstateId = estateId, SeenAt = now, Items = read.Items, Dyed = read.Dyed,
         });
     }
+
+    private bool RecordExterior(List<FurnishingStock> stocks, Dictionary<uint, int>? items, string key, string label, Guid estateId, DateTimeOffset now)
+    {
+        if (items is null || !homeGate.Accept(stocks, key, items, now)
+            || !FurnishingInventory.Record(stocks, new FurnishingStock
+            {
+                Key = key, Place = StockPlace.PlacedOutdoors, Label = label, EstateId = estateId, SeenAt = now, Items = items,
+            }))
+        {
+            return false;
+        }
+
+        // Item ids only: the log never names the home.
+        Plugin.Log.Information($"Furnishings: installed outside: {string.Join(", ", items.Select(kv => $"{kv.Key} x{kv.Value}"))}.");
+        return true;
+    }
+
+    /// <summary>Reads the outside of the house on the plot the player stands on, or null while it loads.</summary>
+    private Dictionary<uint, int>? ReadExterior()
+    {
+        var world = LayoutWorld.Instance();
+        var layout = world == null ? null : world->ActiveLayout;
+        var housing = HousingManager.Instance();
+        if (layout == null || layout->InitState != 7 || layout->HousingLayoutDataUpdatePending || layout->OutdoorExteriorData == null || housing == null)
+        {
+            return null;
+        }
+
+        var plots = layout->OutdoorExteriorData->Plots;
+        var plot = (int)housing->GetCurrentPlot();
+        if (plot < 0 || plot >= plots.Length)
+        {
+            return null;
+        }
+
+        var parts = new List<int>();
+        foreach (var id in plots[plot].HousingExteriorIds)
+        {
+            parts.Add(id);
+        }
+
+        return Fixtures().Outside(parts);
+    }
+
+    private InstalledFixtures Fixtures() => fixtures ??= new InstalledFixtures(
+        plugin.Furniture.FixtureRows(),
+        Plugin.DataManager.GetExcelSheet<HousingUnitedExterior>().Select(r => new ExteriorSet(r.RowId, r.Roof.RowId, r.Walls.RowId)));
 
     /// <summary>
     /// Adds the designs applied to placed pieces: a wall on a partition or a painting in a frame has left the bags and
