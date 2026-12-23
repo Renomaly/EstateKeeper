@@ -1,0 +1,27 @@
+{
+  "name": "merchant-visiting-world",
+  "description": "Visiting Jenova with only a merchant to buy from: the run buys there and stays on Jenova.",
+  "startWorld": "Jenova",
+  "merchants": [
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": true,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        },
+        {
+          "itemId": 5594,
+          "price": 9
+        }
+      ]
+    }
+  ]
+}
