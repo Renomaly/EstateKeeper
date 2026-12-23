@@ -601,6 +601,12 @@ internal sealed class ShoppingPlanner
                 continue;
             }
 
+            // A merchant who sells it for a little more than a distant board does can save the travel. Not for HQ, which
+            // merchants don't sell, nor when the player chose where a line is bought.
+            var merchantUnit = quality != Core.Shopping.ItemQuality.HqOnly && !group.Any(w => MarketPieces(w) > 0 && plugin.Plans.ChoosesSource(w))
+                ? plugin.Shopping.ReachableMerchantPrice(group.Key)
+                : null;
+
             oldest = oldest is null || market.FetchedAt < oldest ? market.FetchedAt : oldest;
             wantFetch |= time - market.FetchedAt > TimeSpan.FromHours(1);
             var usable = market.Listings
@@ -642,7 +648,7 @@ internal sealed class ShoppingPlanner
                 qualities[hqKey] = Core.Shopping.ItemQuality.HqOnly;
                 if (nqPieces > 0)
                 {
-                    needs.Add(new RouteNeed(group.Key, both ? $"{name} (NQ)" : name, nqPieces, [.. all.Where(l => !l.Hq)], homeFresh));
+                    needs.Add(new RouteNeed(group.Key, both ? $"{name} (NQ)" : name, nqPieces, [.. all.Where(l => !l.Hq)], homeFresh) { MerchantUnit = merchantUnit });
                 }
 
                 if (hqPieces > 0)
@@ -664,7 +670,7 @@ internal sealed class ShoppingPlanner
 
             // An HQ only item says so in the plan and the report, as a split one does (DalamudQA recheck on PR 39).
             var plain = ItemSources.Name(group.Key);
-            needs.Add(new RouteNeed(group.Key, quality == Core.Shopping.ItemQuality.HqOnly ? $"{plain} (HQ)" : plain, quantity, usable, homeFresh));
+            needs.Add(new RouteNeed(group.Key, quality == Core.Shopping.ItemQuality.HqOnly ? $"{plain} (HQ)" : plain, quantity, usable, homeFresh) { MerchantUnit = merchantUnit });
         }
 
         // Items bought in both qualities share out by quality; the rest as before.
@@ -762,8 +768,9 @@ internal sealed class ShoppingPlanner
                 Alternatives = basePlan.Alternatives.Where(p => !split.ContainsKey(p.Key)).Concat(splitAlternatives).ToDictionary(
                     p => p.Key,
                     p => (IReadOnlyList<WorldPrice>)p.Value.Where(w => !skip.Contains(w.World) && (allowed is null || allowed.Contains(w.World))).ToList()),
+                Merchants = plugin.Shopping.WithMerchants(basePlan.Merchants, route.Merchant),
                 Market = stops,
-                MarketCost = route.Cost,
+                MarketCost = route.MarketCost,
                 Unreachable = [],
                 Unpriced = [.. noListings, .. route.Gaps.Select(g => g.Name)],
             };
@@ -865,6 +872,7 @@ internal sealed class ShoppingPlanner
             hash.Add(need.ItemId);
             hash.Add(need.Quantity);
             hash.Add(need.HomeReliable);
+            hash.Add(need.MerchantUnit);
             hash.Add(need.Listings.Count);
             foreach (var listing in need.Listings)
             {

@@ -126,7 +126,7 @@ internal sealed partial class MainWindow
 
         var currencies = string.Concat(plan.CurrencyCosts.Select(c => $" · {c.Value:N0} {c.Key}"));
 
-        var savings = result is { Savings: not null, SavingsItems: > 0 } && view.Comparison is not null;
+        var savings = result is { Savings: not null, SavingsItems: > 0 } && view.Comparison is not null && plan.Market.Count > 0;
         var whole = savings && result!.SavingsItems >= view.Comparison!.Items;
         (string Figure, string Under, Vector4 Colour, string Tip)[] tiles =
         [

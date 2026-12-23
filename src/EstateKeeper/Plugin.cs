@@ -1038,7 +1038,10 @@ public sealed class Plugin : IDisposable
 
             var usable = market.Listings.Where(l => Core.Money.FreshnessRules.Actionable(book.Rules.Of(market.UploadOf(l.World), now))).ToList();
             var homeFresh = book.Rules.Of(market.UploadOf(home), now) is Core.Money.PriceFreshness.Fresh or Core.Money.PriceFreshness.Warning;
-            needs.Add(new Core.Decorating.RouteNeed(group.Key, ItemSources.Name(group.Key), quantity, usable, homeFresh));
+            needs.Add(new Core.Decorating.RouteNeed(group.Key, ItemSources.Name(group.Key), quantity, usable, homeFresh)
+            {
+                MerchantUnit = group.Any(w => Plans.ChoosesSource(w)) ? null : Shopping.ReachableMerchantPrice(group.Key),
+            });
         }
 
         if (needs.Count == 0)
@@ -1075,7 +1078,7 @@ public sealed class Plugin : IDisposable
                 }
 
                 lines.Add($"[routecheck] {Core.Decorating.StrategyResult.Label(plan.Strategy)}: {plan.Cost:N0} gil, {plan.Worlds} world{(plan.Worlds == 1 ? string.Empty : "s")}, "
-                    + $"{plan.Transfers} transfer{(plan.Transfers == 1 ? string.Empty : "s")}, {plan.Covered} bought, {plan.Missing} missing. {result.SavingsText(comparison.Items)}");
+                    + $"{plan.Transfers} transfer{(plan.Transfers == 1 ? string.Empty : "s")}, {plan.Covered} bought, {plan.Missing} missing, {plan.Merchant.Sum(m => m.Quantity)} from merchants. {result.SavingsText(comparison.Items)}");
                 lines.Add($"[routecheck]   route: {(plan.Stops.Count == 0 ? "none" : string.Join(" > ", plan.Stops.Select(s => $"{s.World} ({s.Lines.Count} item{(s.Lines.Count == 1 ? string.Empty : "s")}, {s.Cost:N0})")))}");
             }
 

@@ -16,6 +16,9 @@ internal sealed class ShoppingWindow : Window
 {
     private readonly Plugin plugin;
     private string confirmedStamp = string.Empty;
+
+    // Whether this review has said "the plan changed": its line keeps its space from then on.
+    private bool keepPlanChangedLine;
     private IDisposable? style;
 
     public ShoppingWindow(Plugin plugin)
@@ -63,6 +66,7 @@ internal sealed class ShoppingWindow : Window
         plugin.Planner.Unpin();
         Viewing = null;
         confirmedStamp = string.Empty;
+        keepPlanChangedLine = false;
     }
 
     public override void PreDraw()
@@ -1507,11 +1511,19 @@ internal sealed class ShoppingWindow : Window
         // changes, also with the same spending limit, has to be confirmed again.
         var stamp = StampOf(preview, auth.Limit);
         var confirmed = confirmedStamp == stamp;
+        const string PlanChanged = "The plan changed after you ticked the box. Check it and tick again.";
         if (!confirmed && confirmedStamp.Length > 0)
         {
+            keepPlanChangedLine = true;
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
-            ImGui.TextWrapped("The plan changed after you ticked the box. Check it and tick again.");
+            ImGui.TextWrapped(PlanChanged);
             ImGui.PopStyleColor();
+        }
+        else if (keepPlanChangedLine)
+        {
+            // The line's space stays once it has shown, so ticking the box doesn't move Start from under the pointer
+            // (DalamudQA on PR 96).
+            ImGui.Dummy(new System.Numerics.Vector2(0, ImGui.CalcTextSize(PlanChanged, false, ImGui.GetContentRegionAvail().X).Y));
         }
 
         if (ImGui.Checkbox("I've checked the route and the spending limit", ref confirmed))
@@ -1526,6 +1538,7 @@ internal sealed class ShoppingWindow : Window
         {
             // Back to the plan this review is for, in the Shopping tab, whichever tab was open (restructure phase 5).
             IsOpen = false;
+            keepPlanChangedLine = false;
             var pinned = plugin.Planner.Pinned;
             plugin.Planner.Unpin();
             plugin.OpenReviewedPlan(pinned is { } pin ? pin.ProjectId : null, pinned is not null);
@@ -1537,6 +1550,7 @@ internal sealed class ShoppingWindow : Window
             if (Widgets.PrimaryButton("Start shopping run"))
             {
                 confirmedStamp = string.Empty;
+                keepPlanChangedLine = false;
                 preview.Start();
             }
         }

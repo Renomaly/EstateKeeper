@@ -58,6 +58,68 @@ public class RoutePlannerTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ATransferToSaveThreeGilGoesToTheMerchantInstead()
+    {
+        // DalamudQA on PR 95: a merchant sells it for 4 gil, another data centre lists it for 1.
+        var needs = new[] { Need(1, 1, L("B1", 1, 1)) with { MerchantUnit = 4 } };
+        foreach (var strategy in new[] { RouteStrategy.Balanced, RouteStrategy.Fastest })
+        {
+            var plan = RoutePlanner.Plan(needs, strategy, Options());
+            Assert.Empty(plan.Stops);
+            Assert.Equal((0, 0, 1, 0), (plan.Transfers, plan.Worlds, plan.Covered, plan.Missing));
+            Assert.Equal([new RouteMerchantLine(1, "Item 1", 1, 4)], plan.Merchant);
+            Assert.Equal((4L, 0L, 4L), (plan.Cost, plan.MarketCost, plan.MerchantCost));
+            Assert.Equal(4L, plan.CostOf(1));
+        }
+
+        // Maximum Savings means the lowest total, however far it travels.
+        var cheapest = RoutePlanner.Plan(needs, RouteStrategy.MaximumSavings, Options());
+        Assert.Equal(["B1"], cheapest.Stops.Select(s => s.World));
+        Assert.Empty(cheapest.Merchant);
+    }
+
+    [Fact]
+    public void ItemsThatTogetherJustifyATransferLeaveTheMerchant()
+    {
+        // 60,000 saved on each: neither is worth a transfer alone, both together are.
+        var one = Need(1, 1, L("B1", 1, 40_000)) with { MerchantUnit = 102_000 };
+        var two = Need(2, 1, L("B1", 1, 40_000)) with { MerchantUnit = 102_000 };
+        Assert.Empty(RoutePlanner.Plan([one], RouteStrategy.Balanced, Options()).Stops);
+        var both = RoutePlanner.Plan([one, two], RouteStrategy.Balanced, Options());
+        Assert.Equal(["B1"], both.Stops.Select(s => s.World));
+        Assert.Empty(both.Merchant);
+        Assert.Empty(RoutePlanner.Plan([one, two], RouteStrategy.Fastest, Options()).Stops);
+    }
+
+    [Fact]
+    public void AWorldVisitedAnywayStillBeatsTheMerchant()
+    {
+        // Item 1 is only sold on another data centre, so item 2 is bought there too when it's cheaper.
+        var needs = new[] { Need(1, 1, L("B1", 1, 500)), Need(2, 1, L("B1", 1, 1)) with { MerchantUnit = 4 } };
+        foreach (var strategy in Enum.GetValues<RouteStrategy>())
+        {
+            var plan = RoutePlanner.Plan(needs, strategy, Options());
+            Assert.Equal(2, plan.Stops.Single().Lines.Count);
+            Assert.Empty(plan.Merchant);
+        }
+    }
+
+    [Fact]
+    public void TheMerchantSellsWhatTheMarketIsShortOf()
+    {
+        // Two cheap pieces here, the third from the merchant: cheaper than all three from the merchant.
+        var plan = RoutePlanner.Plan([Need(1, 3, L("A1", 2, 10)) with { MerchantUnit = 50 }], RouteStrategy.Balanced, Options());
+        Assert.Equal(2, plan.Stops.Single().Pieces);
+        Assert.Equal(1, plan.Merchant.Single().Quantity);
+        Assert.Equal((3, 0, 71L), (plan.Covered, plan.Missing, plan.Cost));
+
+        // At a price below the board's, the merchant sells all of them.
+        var all = RoutePlanner.Plan([Need(1, 3, L("A1", 2, 10)) with { MerchantUnit = 5 }], RouteStrategy.MaximumSavings, Options());
+        Assert.Empty(all.Stops);
+        Assert.Equal(3, all.Merchant.Single().Quantity);
+    }
+
+    [Fact]
     public void CoverageComesBeforeThresholds()
     {
         // Only another data centre sells item 2: every strategy still goes, however little it costs.
@@ -214,9 +276,13 @@ public class RoutePlannerTests(ITestOutputHelper output)
         Assert.Null(result.CoverageNote);
     }
 
-    [Fact]
-    public void TheInvariantsHoldOnRandomMarkets()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheInvariantsHoldOnRandomMarkets(bool merchants)
     {
+        // Merchants draw from their own numbers, so both rounds see the same markets.
+        var prices = new Random(11);
         var random = new Random(20261214);
         var worstGap = 0.0;
         long gapSum = 0;
@@ -229,7 +295,8 @@ public class RoutePlannerTests(ITestOutputHelper output)
                 var listings = Enumerable.Range(0, random.Next(0, 7))
                     .Select(_ => L(worlds[random.Next(worlds.Length)], random.Next(1, 4), random.Next(1, 30) * 5_000L))
                     .ToArray();
-                return Need((uint)id, random.Next(1, 4), listings);
+                var need = Need((uint)id, random.Next(1, 4), listings);
+                return merchants && prices.Next(2) == 0 ? need with { MerchantUnit = prices.Next(1, 40) * 5_000L } : need;
             }).ToArray();
             var options = Options(worlds[random.Next(worlds.Length)], random.Next(0, 4) * 10_000, random.Next(0, 4) * 50_000);
             options.MaxExcess = random.Next(0, 2);

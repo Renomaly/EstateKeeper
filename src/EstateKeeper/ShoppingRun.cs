@@ -403,20 +403,7 @@ internal sealed partial class ShoppingRun
             }
         }
 
-        var merchants = ShoppingPlan.Plan(
-            needs,
-            id => sources.GilOffers(id).Select(o => new Merchant(o.Vendor, o.ShopId)),
-            stop => Reach(stop.Vendor));
-        // A merchant with several shops (the Housing merchant) is one visit: keep their stops together.
-        merchants = merchants with
-        {
-            Stops = merchants.Stops
-                .OrderBy(st => Reach(st.Vendor.Vendor) ?? int.MaxValue)
-                .ThenBy(st => st.Vendor.Vendor.Label, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(st => st.Vendor.ShopId)
-                .ToList(),
-        };
-
+        var merchants = MerchantStops(needs);
         var exchanges = ShoppingPlan.Plan(
             exchangeNeeds,
             id => exchangeOf.TryGetValue(id, out var offer)
@@ -445,6 +432,57 @@ internal sealed partial class ShoppingRun
             .ToDictionary(g => g.Key, g => (IReadOnlyList<WorldPrice>)g.First().Elsewhere.Where(w => w.Price > 0).OrderBy(w => w.Price).ToList());
         var planned = stops.SelectMany(s => s.Items).Sum(n => marketCost.GetValueOrDefault(n));
         return new RunPlan(others, merchants, stops, unpriced, stale, marketNeeds.Where(n => !stops.Any(s => s.Items.Contains(n))).ToList(), notBuyable, planned) { Exchanges = exchanges };
+    }
+
+    /// <summary>Gets what a gil merchant the run can reach charges for one of an item, or null when none sells it.</summary>
+    public long? ReachableMerchantPrice(uint itemId) =>
+        plugin.Sources.GilPrice(itemId) is { } price && plugin.Sources.GilOffers(itemId).Any(o => Reach(o.Vendor) is not null) ? price : null;
+
+    /// <summary>Adds the pieces a route buys from merchants to a plan's merchant stops, planned again as one trip.</summary>
+    /// <param name="merchants">The plan's merchants so far.</param>
+    /// <param name="extra">What the route moved from the market board to a merchant.</param>
+    /// <returns>The merchants to visit.</returns>
+    public ShoppingRoute<Merchant> WithMerchants(ShoppingRoute<Merchant> merchants, IReadOnlyList<RouteMerchantLine> extra)
+    {
+        if (extra.Count == 0)
+        {
+            return merchants;
+        }
+
+        var needs = merchants.Stops.SelectMany(s => s.Items).Concat(merchants.Unreachable).ToList();
+        foreach (var line in extra)
+        {
+            // An item partly bought from the merchant already stays one line.
+            var at = needs.FindIndex(n => n.ItemId == line.ItemId);
+            if (at >= 0)
+            {
+                needs[at] = needs[at] with { Quantity = needs[at].Quantity + line.Quantity };
+            }
+            else
+            {
+                needs.Add(new ShoppingNeed(line.ItemId, ItemSources.Name(line.ItemId), line.Quantity, line.UnitPrice));
+            }
+        }
+
+        return MerchantStops(needs);
+    }
+
+    private ShoppingRoute<Merchant> MerchantStops(IReadOnlyList<ShoppingNeed> needs)
+    {
+        var merchants = ShoppingPlan.Plan(
+            needs,
+            id => plugin.Sources.GilOffers(id).Select(o => new Merchant(o.Vendor, o.ShopId)),
+            stop => Reach(stop.Vendor));
+
+        // A merchant with several shops (the Housing merchant) is one visit: keep their stops together.
+        return merchants with
+        {
+            Stops = merchants.Stops
+                .OrderBy(st => Reach(st.Vendor.Vendor) ?? int.MaxValue)
+                .ThenBy(st => st.Vendor.Vendor.Label, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(st => st.Vendor.ShopId)
+                .ToList(),
+        };
     }
 
     /// <summary>Says how to get an item the run can't buy: special currency, crafting, or nothing known.</summary>
