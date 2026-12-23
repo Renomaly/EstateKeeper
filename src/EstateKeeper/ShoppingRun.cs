@@ -392,7 +392,7 @@ internal sealed partial class ShoppingRun
                 case null or { Reason: UnresolvedReason.Excluded }:
                     break;
                 case { Reason: UnresolvedReason.NoSource } u:
-                    notBuyable.Add(new NotBuyable(name, u.Quantity, HowToGet(item.ItemId)));
+                    notBuyable.Add(new NotBuyable(name, u.Quantity, HowToGet(item.ItemId), Lock: sources.MerchantLockedBy(item.ItemId)));
                     break;
                 case { } when plugin.Furniture.IsMarketable(item.ItemId):
                     unpriced.Add(name);
@@ -496,6 +496,11 @@ internal sealed partial class ShoppingRun
         if (plugin.Sources.Recipe(itemId) is { } recipe)
         {
             return $"craft it ({recipe.Job} lv {recipe.Level})";
+        }
+
+        if (plugin.Sources.MerchantLockedBy(itemId) is { } needed)
+        {
+            return $"a merchant sells it {needed.When}";
         }
 
         return "no shop or market board sells it";
@@ -1455,11 +1460,13 @@ internal sealed partial class ShoppingRun
         shardAetheryte.TryGetValue(vendor.Territory, out var shard)
         && aetherytes.FirstOrDefault(a => a.RowId == shard.Main) is { } main && main.Territory == territory;
 
-    // Lifestream takes the aethernet from near an aetheryte or shard, walking the last bit itself (30 yalms, as
-    // WalkingToWorldAetheryte uses); a teleport lands further out than 12 (Renomaly, 2026-12-19).
+    // Near enough for Lifestream to take the aethernet from here. It walks up to a main aetheryte from 30 yalms (as
+    // WalkingToWorldAetheryte uses; a teleport lands further out than 12, Renomaly, 2026-12-19), but uses a shard only
+    // from within 11. From further it answers "Destination could not be found" (DalamudQA on PR 103).
     private bool NearAetheryte() =>
         game.Position is { } me
-        && game.TargetableObjects().Any(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && Vector3.Distance(o.Position, me) < 30f);
+        && game.TargetableObjects().Any(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte
+            && Vector3.Distance(o.Position, me) < (mainAetheryte.TryGetValue(game.Territory, out var main) && o.BaseId == main ? 30f : 11f));
 
     /// <summary>
     /// Gets the aethernet shard in the merchant's zone nearest to them, so the run doesn't take the zone's first shard and
@@ -1626,7 +1633,9 @@ internal sealed partial class ShoppingRun
 
         var shardAt = shardsIn.GetValueOrDefault(stop.Vendor.Vendor.Territory)?.FirstOrDefault(a => a.RowId == hop)?.Position;
         var arrived = walkStarted && shardAt is { } p && game.Position is { } me && Vector2.Distance(new Vector2(me.X, me.Z), p) <= 25f;
-        if (arrived || (walkStarted && Elapsed > 20_000))
+        // Lifestream says yes to a hop it then can't make, so once it has sat idle for a few seconds the run walks
+        // (DalamudQA on PR 103 and PR 105: it stood there for 20).
+        if (arrived || (walkStarted && Elapsed > AethernetFailedMs && game.Now - settledFrom > AethernetFailedMs))
         {
             Plugin.Log.Information($"{Tag} aethernet in town: {(arrived ? "arrived" : "no hop, walking")}");
             hoppedInTown = arrived;
@@ -3365,6 +3374,9 @@ internal sealed partial class ShoppingRun
         /// </summary>
         public ShoppingRoute<Merchant> Exchanges { get; init; } = new([], []);
 
+        /// <summary>Gets the names in <see cref="Unpriced"/> that Universalis has no answer for yet, not even an empty one.</summary>
+        public IReadOnlyList<string> NeverPriced { get; init; } = [];
+
         /// <summary>Gets what the exchanges cost in each currency, by its short name.</summary>
         public IReadOnlyDictionary<string, long> CurrencyCosts => Exchanges.Stops
             .GroupBy(s => s.Vendor.CurrencyName ?? string.Empty)
@@ -3388,7 +3400,9 @@ internal sealed partial class ShoppingRun
     /// <param name="Name">The item's name.</param>
     /// <param name="Quantity">How many are still needed.</param>
     /// <param name="How">How to get it instead, in plain words.</param>
-    internal sealed record NotBuyable(string Name, int Quantity, string How, string? ShortOf = null)
+    /// <param name="ShortOf">The currency the balance is short of, when that is why.</param>
+    /// <param name="Lock">The quest or achievement its merchant needs first, when that is why.</param>
+    internal sealed record NotBuyable(string Name, int Quantity, string How, string? ShortOf = null, Core.Shopping.MerchantLock? Lock = null)
     {
         /// <summary>Gets whether it's left out because the balance can't pay for one piece at its exchange.</summary>
         public bool ShortOfCurrency => ShortOf is not null;

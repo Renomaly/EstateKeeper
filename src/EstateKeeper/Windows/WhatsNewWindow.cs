@@ -52,7 +52,13 @@ internal sealed class WhatsNewWindow : Window
             ImGui.TextColored(Theme.Muted, "You're up to date.");
         }
 
-        var footer = ImGui.GetFrameHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y;
+        // The footer's line goes under the button, wrapped, when it doesn't fit beside it.
+        const string where = "Every update is listed in Settings › Help & About › Changelog.";
+        var width = ImGui.GetContentRegionAvail().X;
+        var button = ImGui.CalcTextSize("Got it").X + (ImGui.GetStyle().FramePadding.X * 2);
+        var beside = button + ImGui.GetStyle().ItemSpacing.X + ImGui.CalcTextSize(where).X <= width;
+        var footer = ImGui.GetFrameHeightWithSpacing() + ImGui.GetStyle().ItemSpacing.Y
+            + (beside ? 0f : ImGui.CalcTextSize(where, false, width).Y + ImGui.GetStyle().ItemSpacing.Y);
         using (var body = Dalamud.Interface.Utility.Raii.ImRaii.Child("##whats-new-body", new Vector2(0, -footer)))
         {
             if (body)
@@ -70,8 +76,14 @@ internal sealed class WhatsNewWindow : Window
             IsOpen = false;
         }
 
-        ImGui.SameLine();
-        ImGui.TextColored(Theme.Faint, "Every update is listed in Settings › Help & About › Changelog.");
+        if (beside)
+        {
+            ImGui.SameLine();
+        }
+
+        ImGui.PushTextWrapPos();
+        ImGui.TextColored(Theme.Faint, where);
+        ImGui.PopTextWrapPos();
     }
 
     /// <summary>Draws one update: its title, date and changes, each labelled New or Fixed.</summary>

@@ -1556,7 +1556,38 @@ internal sealed partial class MainWindow
             }
         }
 
-        var notSold = plan.NotBuyable.Where(i => !i.ShortOfCurrency).ToList();
+        // Items whose merchant needs a quest or an achievement first name it (DalamudQA on PR 100 and PR 109).
+        var hints = new List<string>();
+        foreach (var locked in plan.NotBuyable.Where(i => i.Lock is not null).GroupBy(i => i.Lock!))
+        {
+            var count = locked.Count();
+            Amber($"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} sold by a merchant only {locked.Key.When}: {Names(locked.Select(i => i.Name), count)}");
+            if (locked.Key.Hint is { } hint)
+            {
+                hints.Add(hint);
+            }
+        }
+
+        // Planned on the market board while a merchant may sell it for less: worth a look before overpaying (DalamudQA
+        // on PR 112: 96,600 gil on the board, 1,000 at a merchant).
+        foreach (var item in plan.Market.SelectMany(m => m.Items).Where(i => i.Quality != Core.Shopping.ItemQuality.HqOnly).DistinctBy(i => i.ItemId))
+        {
+            if (plugin.Sources.MerchantLockedBy(item.ItemId) is { Hint: { } hint } needed && plugin.Sources.GilPrice(item.ItemId) is { } atMerchant && atMerchant < item.Price)
+            {
+                Amber($"{item.Name} might be {atMerchant:N0} gil each from a merchant, {needed.When}.");
+                hints.Add(hint);
+            }
+        }
+
+        // Each hint once, under the lines it's about.
+        foreach (var hint in hints.Distinct())
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Muted);
+            ImGui.TextWrapped(hint);
+            ImGui.PopStyleColor();
+        }
+
+        var notSold = plan.NotBuyable.Where(i => !i.ShortOfCurrency && i.Lock is null).ToList();
         if (notSold.Count > 0)
         {
             var count = notSold.Count;
@@ -1584,15 +1615,29 @@ internal sealed partial class MainWindow
         }
         else if (plan.Unpriced.Count > 0)
         {
-            var count = plan.Unpriced.Count;
+            // After a failed fetch nothing is known about these, so they aren't "with no usable listings" (DalamudQA on PR 103).
+            List<string> notFetched = plugin.Prices.Failure is null ? [] : [.. plan.Unpriced.Where(n => plan.NeverPriced.Contains(n))];
+            if (notFetched.Count > 0)
+            {
+                Amber(
+                    $"Not in this plan · couldn't fetch prices for {notFetched.Count} item{(notFetched.Count == 1 ? string.Empty : "s")}: {Names(notFetched, notFetched.Count)}",
+                    string.Join("\n", notFetched));
+            }
+
+            var checkedItems = plan.Unpriced.Where(n => !notFetched.Contains(n)).ToList();
+            var count = checkedItems.Count;
 
             // Renomaly, 2026-12-15: an item whose prices are all too old says so, with the cheapest of them.
-            var unpriced = plan.Unpriced.ToHashSet(StringComparer.Ordinal);
+            var unpriced = checkedItems.ToHashSet(StringComparer.Ordinal);
             var onlyOld = plannerSkippedOld.Where(o => unpriced.Contains(ItemSources.Name(o.Key))).OrderBy(o => ItemSources.Name(o.Key), StringComparer.Ordinal).ToList();
             var why = onlyOld.Count >= count ? "with only prices too old to use" : "with no usable listings";
-            Amber(
-                $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} {why}: {Names(plan.Unpriced, count)}",
-                string.Join("\n", plan.Unpriced));
+            if (count > 0)
+            {
+                Amber(
+                    $"Not in this plan · {count} item{(count == 1 ? string.Empty : "s")} {why}: {Names(checkedItems, count)}",
+                    string.Join("\n", checkedItems));
+            }
+
             var nowUtc = DateTimeOffset.UtcNow;
             ImGui.PushTextWrapPos(0);
             foreach (var (itemId, old) in onlyOld.Take(8))

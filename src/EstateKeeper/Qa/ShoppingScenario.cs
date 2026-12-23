@@ -191,6 +191,9 @@ internal sealed class SimulatedCity
     /// <summary>Gets or sets how many aethernet hops Lifestream gives up on before one works.</summary>
     public int FailedHops { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether Lifestream takes every aethernet request and does nothing with it.</summary>
+    public bool IgnoresHops { get; set; }
+
     /// <summary>Gets or sets the shards in the merchants' zone; the row is the shard's Aetheryte row.</summary>
     public List<SimulatedShard> Shards { get; set; } = [];
 }
@@ -274,6 +277,16 @@ internal sealed class SimulatedMerchant
     /// <summary>Gets the window the merchant's shop opens in.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string Window => Currency == 0 ? "Shop" : Inclusion is { Length: 2 } ? "InclusionShop" : "ShopExchangeCurrency";
+
+    /// <summary>Gets or sets the quest the merchant needs before selling anything, not done yet; null for none.</summary>
+    public string? NeedsQuest { get; set; }
+
+    /// <summary>Gets or sets the achievement the merchant needs before selling anything, not earned yet; null for none.</summary>
+    public string? NeedsAchievement { get; set; }
+
+    /// <summary>Gets what stops the merchant from selling to the character, or null.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Core.Shopping.MerchantLock? Lock => Core.Shopping.MerchantLock.Of(NeedsQuest, NeedsAchievement, earned: false);
 
     /// <summary>Gets or sets where the merchant stands in Limsa Lominsa Lower Decks.</summary>
     public float X { get; set; }

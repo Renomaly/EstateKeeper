@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Shopping;
 using Lumina.Excel.Sheets;
 
 namespace EstateKeeper;
@@ -24,6 +25,12 @@ internal sealed class ItemSources
     private readonly Dictionary<uint, long> gilShops = [];
     private readonly Dictionary<uint, string> specialShops = [];
     private readonly Dictionary<uint, HashSet<uint>> gilShopIds = [];
+
+    // The quests an item needs in a gil shop, where it needs any; the shop's own quest is read from its row.
+    private readonly Dictionary<(uint Shop, uint Item), List<uint>> gilItemQuests = [];
+
+    // The achievement an item needs in a gil shop, where it needs one.
+    private readonly Dictionary<(uint Shop, uint Item), uint> gilItemAchievements = [];
     private readonly Dictionary<uint, HashSet<uint>> specialShopIds = [];
     private volatile Dictionary<uint, List<Vendor>>? vendorsByShop;
 
@@ -98,6 +105,16 @@ internal sealed class ItemSources
                 }
 
                 AddShop(gilShopIds, id, entry.RowId);
+                var quests = entry.QuestRequired.Select(q => q.RowId).Where(q => q != 0).ToList();
+                if (quests.Count > 0)
+                {
+                    gilItemQuests[(entry.RowId, id)] = quests;
+                }
+
+                if (entry.AchievementRequired.RowId != 0)
+                {
+                    gilItemAchievements[(entry.RowId, id)] = entry.AchievementRequired.RowId;
+                }
             }
         }
 
@@ -260,7 +277,65 @@ internal sealed class ItemSources
             return [.. GilOffers(itemId).Select(o => o.Vendor)];
         }
 #endif
-        return VendorsFor(gilShopIds, itemId);
+        // Merchants the character can buy from now; the locked ones only when there is no other.
+        return VendorsFor(gilShopIds, itemId, shop => LockOn(shop, itemId) is null) is { Count: > 0 } open ? open : VendorsFor(gilShopIds, itemId);
+    }
+
+    /// <summary>
+    /// Gets the quest or achievement needed first when every merchant on a map who sells the item for gil needs one, or
+    /// null when one of them sells it now or none is on a map (DalamudQA on PR 100).
+    /// </summary>
+    /// <param name="itemId">The item.</param>
+    /// <returns>What the first of them needs, or null.</returns>
+    public MerchantLock? MerchantLockedBy(uint itemId)
+    {
+#if QA_BUILD
+        if (Qa.ShoppingSimulation.Merchants is { } simulated)
+        {
+            var sellers = simulated.Where(m => m.Currency == 0 && m.Items.Any(i => i.ItemId == itemId)).ToList();
+            return sellers.All(m => m.Lock is not null) ? sellers.FirstOrDefault()?.Lock : null;
+        }
+#endif
+        if (!gilShopIds.TryGetValue(itemId, out var shops))
+        {
+            return null;
+        }
+
+        var byShop = EnsureVendors();
+        MerchantLock? needed = null;
+        foreach (var shop in shops.Order().Where(s => byShop.TryGetValue(s, out var vendors) && vendors.Any(v => v.Territory != 0)))
+        {
+            if (LockOn(shop, itemId) is not { } found)
+            {
+                return null;
+            }
+
+            needed ??= found;
+        }
+
+        return needed;
+    }
+
+    // What this character still needs before the shop sells them the item. Nothing is locked while no character is
+    // loaded, as the game doesn't know their quests then.
+    private MerchantLock? LockOn(uint shopId, uint itemId)
+    {
+        if (!Plugin.PlayerState.IsLoaded)
+        {
+            return null;
+        }
+
+        var quests = Plugin.DataManager.GetExcelSheet<Quest>();
+        var missing = MerchantQuests.Missing(
+            Plugin.DataManager.GetExcelSheet<GilShop>().GetRowOrDefault(shopId)?.Quest.RowId ?? 0,
+            gilItemQuests.GetValueOrDefault((shopId, itemId)) ?? [],
+            id => quests.GetRowOrDefault(id) is not { } quest || Plugin.UnlockState.IsQuestCompleted(quest));
+        var achievement = gilItemAchievements.TryGetValue((shopId, itemId), out var needed) ? Plugin.DataManager.GetExcelSheet<Achievement>().GetRowOrDefault(needed) : null;
+        return MerchantLock.Of(
+            missing is { } row ? quests.GetRow(row).Name.ToString() : null,
+            achievement?.Name.ToString(),
+            achievement is { } reward && Plugin.UnlockState.IsAchievementListLoaded ? Plugin.UnlockState.IsAchievementComplete(reward) : null,
+            achievement?.Item.RowId == itemId);
     }
 
     /// <summary>Gets the merchants who trade the item for scrips or tokens.</summary>
@@ -268,7 +343,7 @@ internal sealed class ItemSources
 
     /// <summary>
     /// Gets every merchant that sells the item for gil with the shop they sell it from, for the shopping run.
-    /// Only merchants the game places on a map are returned.
+    /// Only merchants the game places on a map are returned, and only those that sell it to this character now.
     /// </summary>
     public IReadOnlyList<(Vendor Vendor, uint ShopId)> GilOffers(uint itemId)
     {
@@ -277,7 +352,7 @@ internal sealed class ItemSources
         // simulation has (DalamudQA check, 2026-12-18: the planner picked real Limsa merchants the scenario lacked).
         if (Qa.ShoppingSimulation.Merchants is { } simulated)
         {
-            return [.. simulated.Where(m => m.Currency == 0 && m.Items.Any(i => i.ItemId == itemId)).Select(m => (Qa.ShoppingSimulation.VendorOf(m), m.ShopId))];
+            return [.. simulated.Where(m => m.Currency == 0 && m.Lock is null && m.Items.Any(i => i.ItemId == itemId)).Select(m => (Qa.ShoppingSimulation.VendorOf(m), m.ShopId))];
         }
 #endif
         if (!gilShopIds.TryGetValue(itemId, out var shops))
@@ -289,7 +364,7 @@ internal sealed class ItemSources
         var result = new List<(Vendor, uint)>();
         foreach (var shop in shops.Order())
         {
-            if (byShop.TryGetValue(shop, out var vendors))
+            if (byShop.TryGetValue(shop, out var vendors) && LockOn(shop, itemId) is null)
             {
                 result.AddRange(vendors.Where(v => v.Territory != 0).Select(v => (v, shop)));
             }
@@ -402,7 +477,7 @@ internal sealed class ItemSources
         shops.Add(shopId);
     }
 
-    private IReadOnlyList<Vendor> VendorsFor(Dictionary<uint, HashSet<uint>> map, uint itemId)
+    private IReadOnlyList<Vendor> VendorsFor(Dictionary<uint, HashSet<uint>> map, uint itemId, Func<uint, bool>? open = null)
     {
         if (!map.TryGetValue(itemId, out var shops))
         {
@@ -411,7 +486,7 @@ internal sealed class ItemSources
 
         var byShop = EnsureVendors();
         var result = new List<Vendor>();
-        foreach (var shop in shops)
+        foreach (var shop in shops.Where(s => open?.Invoke(s) ?? true))
         {
             if (byShop.TryGetValue(shop, out var vendors))
             {

@@ -383,7 +383,7 @@ internal sealed partial class MainWindow
             { Kind: SourceKind.Craft } => ("Not in the run: crafted", Theme.Muted),
             { Kind: SourceKind.SpecialCurrency } => ("Not in the run: special currency, by hand", Theme.Muted),
             { } => ("Not in the run: you'll get it yourself", Theme.Muted),
-            null => (plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet", Theme.Muted),
+            null => (plugin.Prices.NoListings(item.ItemId), Theme.Muted),
         };
     }
 
@@ -494,7 +494,7 @@ internal sealed partial class MainWindow
                 : [];
             if (worlds.Count == 0)
             {
-                DetailLine(plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet", null, Theme.Muted, column);
+                DetailLine(plugin.Prices.NoListings(item.ItemId), null, Theme.Muted, column);
             }
 
             for (var i = 0; i < worlds.Count; i++)

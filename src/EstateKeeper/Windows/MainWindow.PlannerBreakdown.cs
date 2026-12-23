@@ -468,9 +468,18 @@ internal sealed partial class MainWindow
                         why.Add($"{oldLines + oldGaps:N0} with only prices too old to use");
                     }
 
-                    if (unresolved - oldLines > 0)
+                    // Merchants who won't sell to this character yet (DalamudQA on PR 109).
+                    var locked = Math.Min(unresolved - oldLines, lines
+                        .Where(l => !l.LeftOut && l.Line.Unresolved is { Reason: UnresolvedReason.NoSource } && plugin.Sources.MerchantLockedBy(l.Item.ItemId) is not null)
+                        .Sum(l => l.Line.Unresolved!.Quantity));
+                    if (locked > 0)
                     {
-                        why.Add($"{unresolved - oldLines:N0} with no usable price or source");
+                        why.Add($"{locked:N0} whose merchant won't sell to you yet");
+                    }
+
+                    if (unresolved - oldLines - locked > 0)
+                    {
+                        why.Add($"{unresolved - oldLines - locked:N0} with no usable price or source");
                     }
 
                     if (notPlaced - oldGaps > 0)
@@ -549,18 +558,25 @@ internal sealed partial class MainWindow
             .Where(l => !l.LeftOut && l.Line.Unresolved is { Reason: not UnresolvedReason.Excluded })
             .Select(l => (Name: l.Item.Name, Pieces: l.Line.Unresolved!.Quantity, Note: l.Line.Unresolved.Reason switch
             {
-                UnresolvedReason.Unpriced => view.SkippedOld.ContainsKey(l.Item.ItemId) ? "only prices too old to use" : "no price yet",
+                UnresolvedReason.Unpriced => view.SkippedOld.ContainsKey(l.Item.ItemId) ? "only prices too old to use" : plugin.Prices.CouldntFetch(l.Item.ItemId) ? "couldn't fetch prices" : "no price yet",
                 UnresolvedReason.OnlyLargerStacks => "only larger stacks listed",
                 UnresolvedReason.NotEnoughListings => "not enough listings",
                 UnresolvedReason.SourceOff => "only crafted or bought with special currency, which is turned off",
-                _ => "not sold anywhere",
+                _ => plugin.Sources.MerchantLockedBy(l.Item.ItemId) is { } needed ? $"its merchant needs {needed.Needs}" : "not sold anywhere",
             }))
             .ToList();
         var listed = unresolvedRows.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
         unresolvedRows.AddRange((view.Route?.Gaps ?? [])
             .Where(g => g.Short > 0 && !listed.Contains(g.Name))
             .Select(g => (g.Name, g.Short, g.OnlyLargerStacks ? "only larger stacks listed" : view.SkippedOld.ContainsKey(g.ItemId) ? "only prices too old to use" : "no usable listings")));
-        List(BreakdownUnresolved, "Why these pieces aren't in the plan. Refresh prices, widen Shop in, or allow larger stacks in More preferences.", unresolvedRows);
+        // Neither prices nor worlds help when every one of them waits on a quest or an achievement (DalamudQA on PR 110).
+        var onlyLocked = unresolvedRows.Count > 0 && unresolvedRows.All(r => r.Note.StartsWith("its merchant needs ", StringComparison.Ordinal));
+        List(
+            BreakdownUnresolved,
+            onlyLocked
+                ? "Why these pieces aren't in the plan. Do what the merchant needs first, or get them another way."
+                : "Why these pieces aren't in the plan. Refresh prices, widen Shop in, or allow larger stacks in More preferences.",
+            unresolvedRows);
 
         // Exclusions: untick to shop for it again, as the tick boxes in the stops do.
         ImGui.SetNextWindowSizeConstraints(new Vector2(320, 0) * ImGuiHelpers.GlobalScale, new Vector2(620, 420) * ImGuiHelpers.GlobalScale);

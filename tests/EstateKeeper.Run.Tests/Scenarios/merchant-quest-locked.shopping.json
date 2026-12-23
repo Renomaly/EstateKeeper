@@ -1,0 +1,56 @@
+{
+  "name": "merchant-quest-locked",
+  "description": "The two nearest merchants need a quest and an achievement the character doesn't have: the plan leaves them out and buys from the third.",
+  "merchants": [
+    {
+      "name": "Amalj'aa Vendor",
+      "npcId": 1005554,
+      "shopId": 262692,
+      "x": -80.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 9
+        }
+      ],
+      "needsQuest": "Brotherhood of Ash"
+    },
+    {
+      "name": "Achievement Merchant",
+      "npcId": 1006004,
+      "shopId": 262693,
+      "x": -74.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 9
+        }
+      ],
+      "needsAchievement": "Tank You, Paladin I"
+    },
+    {
+      "name": "Material Supplier",
+      "npcId": 1001200,
+      "shopId": 262157,
+      "x": -62.0,
+      "y": 20.0,
+      "z": -6.0,
+      "greets": false,
+      "menus": [],
+      "items": [
+        {
+          "itemId": 5530,
+          "price": 14
+        }
+      ]
+    }
+  ]
+}
