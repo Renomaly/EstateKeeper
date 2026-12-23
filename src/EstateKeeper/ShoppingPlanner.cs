@@ -582,6 +582,21 @@ internal sealed class ShoppingPlanner
             var quantity = group.Sum(MarketPieces);
             if (quantity <= 0)
             {
+                // A merchant has it, but the market may be cheaper: its prices load by themselves like the rest, or a new
+                // list of only merchant items never had any (DalamudQA on PR 100).
+                if (region.Length > 0 && plugin.Furniture.IsMarketable(group.Key) && group.Any(w => plugin.Plans.Left(w) > 0))
+                {
+                    if (book.Market(group.Key, region) is not { } priced)
+                    {
+                        missingIds.Add(group.Key);
+                        wantFetch = true;
+                    }
+                    else
+                    {
+                        wantFetch |= time - priced.FetchedAt > TimeSpan.FromHours(1);
+                    }
+                }
+
                 continue;
             }
 
