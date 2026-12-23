@@ -118,17 +118,30 @@ public class WardFerryTests
     public void AmongTheOthersTheShortestWalkWins()
     {
         HousingShardSpot below = new(1, "Below the bank", new(92, 77)), round = new(2, "Right round", new(40, 60)), east = new(3, "East", new(0, 110));
-        (HousingShardSpot, IReadOnlyList<Vector3>)[] ways =
+        ShardWay[] ways =
         [
-            (below, [new(92f, 7.25f, 77.25f), Plot14]),
-            (round, [new(40f, 17f, 60f), new(-150f, 17f, 60f), Plot14, Plot14]),
-            (east, [new(0f, 30f, 110f), new(0f, 17f, 110f)]),
-            (east, [new(0f, 17f, 110f), Plot14, Plot14]),
+            new(below, Plot14, [new(92f, 7.25f, 77.25f), Plot14]),
+            new(round, Plot14, [new(40f, 17f, 60f), new(-150f, 17f, 60f), Plot14, Plot14]),
+            new(east, Plot14, [new(0f, 30f, 110f), new(0f, 17f, 110f)]),
+            new(east, Plot14, [new(0f, 17f, 110f), Plot14, Plot14]),
         ];
-        var best = WardFerry.ShortestWay(ways, Plot14)!.Value;
-        Assert.Equal(east, best.Shard);
+        var best = WardFerry.ShortestWay(ways)!.Value;
+        Assert.Equal(east, best.Way.Shard);
         Assert.InRange(best.Length, 80, 90);
-        Assert.Null(WardFerry.ShortestWay(ways[..1], Plot14));
+        Assert.Null(WardFerry.ShortestWay(ways[..1]));
+    }
+
+    [Fact]
+    public void AShardToStartFromIsOneThatCanBeReachedOnFoot()
+    {
+        // Outside plot 14: no way to the nearest shard, but one to the next (DalamudQA, 2026-12-23).
+        Vector3 me = new(49.02956f, 18.039835f, 43.491558f), southeastAt = new(92f, 7.25f, 77.25f), eastAt = new(81f, 23.6f, -28f), farAt = new(-40f, 18f, -170f);
+        ShardWay southeast = new(new(1, "Southeast", new(92, 77)), southeastAt, [me, new(76.75f, 19.75f, 44.25f), southeastAt]);
+        ShardWay east = new(new(2, "East", new(81, -28)), eastAt, [me, new(76.75f, 19.75f, 44.25f), eastAt, eastAt]);
+        ShardWay far = new(new(3, "Far", new(-40, -170)), farAt, [me, farAt, farAt]);
+        var best = WardFerry.ShortestWay([southeast, far, east], WardFerry.MaxWayToShard)!.Value;
+        Assert.Equal((east.Shard, eastAt), (best.Way.Shard, best.Way.To));
+        Assert.Null(WardFerry.ShortestWay([southeast, far], WardFerry.MaxWayToShard));
     }
 
     [Fact]

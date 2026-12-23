@@ -18,6 +18,15 @@ public static class WardFerry
     public const float MaxWalkToShard = 80f;
 
     /// <summary>
+    /// The longest walk to another shard when there's no way to the nearest. It still beats a teleport, which costs gil and
+    /// loads twice.
+    /// </summary>
+    public const float MaxWayToShard = 160f;
+
+    /// <summary>How near a shard a walk has to begin to tell whether there's a way from it.</summary>
+    public const float BesideShard = 25f;
+
+    /// <summary>
     /// The farthest walk to a plot when its shard can't be used. The subdivision is a separate part of the map, about
     /// 1,000 yalms away, so a plot there is never walked to (PR 72 recheck).
     /// </summary>
@@ -47,13 +56,13 @@ public static class WardFerry
         && Vector2.Distance(new Vector2(end.X, end.Z), new Vector2(goal.X, goal.Z)) <= MaxShort
         && MathF.Abs(end.Y - goal.Y) <= MaxShortHeight;
 
-    /// <summary>Picks the shard with the shortest walk to a plot, among those with a way there.</summary>
-    /// <param name="ways">Shards with the paths from them to the plot's entrance.</param>
-    /// <param name="entrance">The plot's entrance.</param>
-    /// <returns>The shard and how long the walk is, or null when none has a way.</returns>
-    public static (HousingShardSpot Shard, float Length)? ShortestWay(IEnumerable<(HousingShardSpot Shard, IReadOnlyList<Vector3> Path)> ways, Vector3 entrance)
+    /// <summary>Picks the shortest walk between shards and where a trip goes or starts, among those that get there.</summary>
+    /// <param name="ways">The walks vnavmesh was asked for.</param>
+    /// <param name="longest">The longest walk worth taking.</param>
+    /// <returns>The walk and its length, or null when none gets there.</returns>
+    public static (ShardWay Way, float Length)? ShortestWay(IEnumerable<ShardWay> ways, float longest = float.MaxValue)
     {
-        var lead = ways.Where(w => LeadsTo(w.Path, entrance)).Select(w => (w.Shard, Length: MerchantApproach.Length(w.Path))).ToList();
+        var lead = ways.Where(w => LeadsTo(w.Path, w.To)).Select(w => (Way: w, Length: MerchantApproach.Length(w.Path))).Where(w => w.Length <= longest).ToList();
         return lead.Count == 0 ? null : lead.MinBy(w => w.Length);
     }
 
@@ -133,6 +142,12 @@ public static class WardFerry
     public static bool HopToPlotShard(float toPlot, float shardToPlot, bool atThatShard) =>
         !atThatShard && toPlot > shardToPlot + ShardHopWorth;
 }
+
+/// <summary>A walk from a shard to a plot, or from the character to a shard.</summary>
+/// <param name="Shard">The shard.</param>
+/// <param name="To">Where the walk should end.</param>
+/// <param name="Path">vnavmesh's path.</param>
+public readonly record struct ShardWay(HousingShardSpot Shard, Vector3 To, IReadOnlyList<Vector3> Path);
 
 /// <summary>How a plot trip starts.</summary>
 public enum FerryRoute
