@@ -207,6 +207,17 @@ public static class Availability
         return dyed == 0 ? rest : rest with { Required = need, Counted = rest.Counted + dyed, AlreadyDyed = dyed };
     }
 
+    /// <summary>Gets how many pieces count from what EstateKeeper has seen, without what the player typed in.</summary>
+    /// <param name="have">What the player has.</param>
+    /// <param name="options">Which states count.</param>
+    /// <returns>The pieces, at most what the line needs.</returns>
+    public static int Seen(ItemAvailability have, AvailabilityOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(have);
+        var held = CountOrder.Where(s => Counts(s, options)).Sum(s => have.Counts.GetValueOrDefault(s)) - have.Counts.GetValueOrDefault(OwnershipState.Reserved);
+        return have.AlreadyDyed + Math.Clamp(held, 0, Math.Max(0, have.Required - have.AlreadyDyed));
+    }
+
     /// <summary>Gets whether pieces in a state count toward the project.</summary>
     /// <param name="state">The state.</param>
     /// <param name="options">The options.</param>

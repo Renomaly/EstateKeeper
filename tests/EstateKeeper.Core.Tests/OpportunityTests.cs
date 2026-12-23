@@ -441,8 +441,8 @@ public partial class OutlookTests
     public void FilterSummaryReadsLikeTheMockUp()
     {
         var filter = new PlotFilter { Buyer = BuyerFilter.FreeCompany, Sizes = [PlotSize.Medium], Sort = PlotSort.BestOdds };
-        Assert.Equal("FC · Medium · Best projected odds", Opportunities.FilterSummary(filter));
-        Assert.Equal("All plots · Cheapest", Opportunities.FilterSummary(new PlotFilter { Sort = PlotSort.Cheapest }));
+        Assert.Equal("FC, Medium, Best chance", Opportunities.FilterSummary(filter));
+        Assert.Equal("All plots, Cheapest", Opportunities.FilterSummary(new PlotFilter { Sort = PlotSort.Cheapest }));
     }
 
     // ---- Watchlist alerts ----

@@ -132,12 +132,12 @@ public sealed class Estate
         ? Members.Contains(characterId)
         : OwnerCharacterId == characterId);
 
-    /// <summary>Gets a label such as "Mist, Ward 12, Plot 19" or "The Goblet, Ward 3, Apartment 42".</summary>
+    /// <summary>Gets a label such as "Mist, Ward 12, Plot 19" or "Goblet, Ward 3, Apartment 42".</summary>
     public string Label => Kind switch
     {
-        EstateKind.Apartment => $"{HousingInfo.Name(District)}, Ward {Ward}, Apartment {Room}",
-        EstateKind.PrivateChamber => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}, Room {Room}",
-        _ => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}",
+        EstateKind.Apartment => $"{HousingInfo.ShortName(District)}, Ward {Ward}, Apartment {Room}",
+        EstateKind.PrivateChamber => $"{HousingInfo.Address(District, Ward, Plot)}, Room {Room}",
+        _ => HousingInfo.Address(District, Ward, Plot),
     };
 
     /// <summary>Gets the kind's display name.</summary>

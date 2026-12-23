@@ -62,6 +62,15 @@ public static class HousingInfo
         _ => district.ToString(),
     };
 
+    /// <summary>Gets the district's name without a leading "The", for lists: "Goblet".</summary>
+    public static string ShortName(ResidentialDistrict district) => Name(district).Replace("The ", string.Empty, StringComparison.Ordinal);
+
+    /// <summary>Gets a plot's address, the same on every page: "Goblet, Ward 9, Plot 12".</summary>
+    public static string Address(ResidentialDistrict district, int ward, int plot) => $"{ShortName(district)}, Ward {ward}, Plot {plot}";
+
+    /// <summary>Gets a plot's address where there's little room: "Goblet, W9 P12".</summary>
+    public static string ShortAddress(ResidentialDistrict district, int ward, int plot) => $"{ShortName(district)}, W{ward} P{plot}";
+
     /// <summary>Gets the buyer type's display name.</summary>
     public static string Name(BuyerType buyer) => buyer == BuyerType.FreeCompany ? "Free Company" : "Personal";
 

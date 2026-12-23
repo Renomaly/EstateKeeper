@@ -14,8 +14,8 @@ public sealed record TravelPlace(string World, ResidentialDistrict District, int
         ? TravelAddress.For(World, District, Ward, plot)
         : TravelAddress.Ward(World, District, Ward);
 
-    /// <summary>Gets the place for a chat line, such as "The Goblet, Ward 9, Plot 12, Gilgamesh".</summary>
+    /// <summary>Gets the place for a chat line, such as "Goblet, Ward 9, Plot 12, Gilgamesh".</summary>
     public string Label => Plot is { } plot
-        ? $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {plot}, {World}"
-        : $"{HousingInfo.Name(District)}, Ward {Ward}, {World}";
+        ? $"{HousingInfo.Address(District, Ward, plot)}, {World}"
+        : $"{HousingInfo.ShortName(District)}, Ward {Ward}, {World}";
 }

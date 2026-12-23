@@ -26,17 +26,17 @@ public static class DemolitionText
         {
             DemolitionState.Exempt => "Never demolished for staying away.",
             _ when status.Official && status.Remaining <= TimeSpan.Zero => $"The game scheduled demolition for {When(status.EarliestAt!.Value, zone)}. Go inside now if it's still standing.",
-            _ when status.Official => $"The game's Timers window shows demolition on {When(status.EarliestAt!.Value, zone)} · {left} left unless {Who(estate, ownerName)} goes inside",
+            _ when status.Official => $"The game's Timers window shows demolition on {When(status.EarliestAt!.Value, zone)}, {left} left unless {Who(estate, ownerName)} goes inside",
             DemolitionState.NotListed => $"The game hasn't listed this house for {Who(estate, ownerName)} since {Day(estate.NotListedSince!.Value, zone)}. It may have been demolished, sold or given up.",
             DemolitionState.NoMembers => "None of your characters is in the company that owns this house now, so EstateKeeper can't see visits to it.",
             DemolitionState.Suspended => status.Pause?.Until is { } until
-                ? $"Auto-demolition suspended until {Day(until, zone)} · {left} left on the timer when it resumes"
-                : $"Auto-demolition suspended · {left} left on the timer when it resumes",
+                ? $"Auto-demolition suspended until {Day(until, zone)}, {left} left on the timer when it resumes"
+                : $"Auto-demolition suspended, {left} left on the timer when it resumes",
             DemolitionState.PastDeadline => $"{(int)status.Days} days since the last visit EstateKeeper saw. Go inside now if it's still standing.",
             DemolitionState.Unconfirmed => $"Timer not confirmed: no visit seen yet. Could be demolished in {left} or sooner.",
-            _ when !status.Confirmed => $"No visit seen for {(int)status.Days} days · could be demolished in {left} or sooner",
-            _ when estate.LastVisitSource == VisitSource.Game => $"Last visit {AlertMessages.Ago(now - estate.LastVisitAt)} (from the game's timer) · could be demolished in {left} without a visit",
-            _ => $"Last visit seen {AlertMessages.Ago(now - estate.LastVisitAt)} · could be demolished in {left} without a visit",
+            _ when !status.Confirmed => $"No visit seen for {(int)status.Days} days, could be demolished in {left} or sooner",
+            _ when estate.LastVisitSource == VisitSource.Game => $"Last visit {AlertMessages.Ago(now - estate.LastVisitAt)} (from the game's timer), could be demolished in {left} without a visit",
+            _ => $"Last visit seen {AlertMessages.Ago(now - estate.LastVisitAt)}, could be demolished in {left} without a visit",
         };
     }
 

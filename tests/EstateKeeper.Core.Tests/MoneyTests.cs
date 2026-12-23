@@ -105,7 +105,7 @@ public class MoneyTests
         Assert.Equal("Medium house", goal.Name);
         Assert.Equal(20_000_000, goal.GoalGil);
         Assert.Equal(1_000_000, Assert.Single(goal.Lines).Amount);
-        Assert.Equal("Personal · Mist, Goblet · Adamantoise", HousingGoals.Describe(goal));
+        Assert.Equal("Personal, Mist or Goblet, Adamantoise", HousingGoals.Describe(goal));
 
         LivePlot Plot(ResidentialDistrict district, PlotSize size, long price, bool personal = true, string world = "Adamantoise") => new()
         {

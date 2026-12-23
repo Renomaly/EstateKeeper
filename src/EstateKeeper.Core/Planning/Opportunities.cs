@@ -501,10 +501,10 @@ public static class Opportunities
         PlotSort.LowestCurrent => "Lowest current competition",
         PlotSort.LowestHistorical => "Lowest historical demand",
         PlotSort.HighestConfidence => "Highest prediction confidence",
-        PlotSort.BestOddsInBudget => "Best odds within budget",
+        PlotSort.BestOddsInBudget => "Best chance within budget",
         PlotSort.RelativeCompetition => "Least competition vs comparable plots",
         PlotSort.Relocation => "Relocation opportunities",
-        _ => "Best projected odds",
+        _ => "Best chance",
     };
 
     /// <summary>Gets a sort option's tooltip.</summary>
@@ -513,8 +513,8 @@ public static class Opportunities
         PlotSort.LowestProjected => "Fewest entries expected by the close, from the prediction (not just the last count).",
         PlotSort.LowestCurrent => "Fewest entries reported right now. Counts can be hours old, and early counts say little about the final number.",
         PlotSort.LowestHistorical => "Plots that usually draw the fewest entries, from past lotteries.",
-        PlotSort.HighestConfidence => "Most reliable predictions first, then best odds.",
-        PlotSort.BestOddsInBudget => "Best projected odds among plots your gil covers (from your housing goals, or your characters on that world).",
+        PlotSort.HighestConfidence => "Most reliable predictions first, then best chance.",
+        PlotSort.BestOddsInBudget => "Best chance among plots your gil covers (from your housing goals, or your characters on that world).",
         PlotSort.RelativeCompetition => "Plots expected to draw fewer entries than other open plots of the same size and buyers.",
         PlotSort.Relocation => "Plots that could replace a house you own, from housing goals that replace a house or your relocation plans.",
         PlotSort.Cheapest => "Lowest price first.",
@@ -523,7 +523,7 @@ public static class Opportunities
         _ => "Best chance of winning at the close, from the prediction. Uncertain predictions are ranked by their cautious end.",
     };
 
-    /// <summary>Gets the filter summary line, such as "FC · Medium · Best projected odds".</summary>
+    /// <summary>Gets the filter summary line, such as "FC, Medium, Best chance".</summary>
     public static string FilterSummary(PlotFilter filter)
     {
         ArgumentNullException.ThrowIfNull(filter);
@@ -535,13 +535,13 @@ public static class Opportunities
 
         if (filter.Sizes.Count > 0)
         {
-            parts.Add(string.Join(", ", filter.Sizes.Order().Select(s => s.ToString())));
+            parts.Add(string.Join(" or ", filter.Sizes.Order().Select(s => s.ToString())));
         }
 
         if (filter.Districts.Count > 0)
         {
             parts.Add(filter.Districts.Count > 2 ? $"{filter.Districts.Count} districts"
-                : string.Join(", ", filter.Districts.Select(d => HousingInfo.Name(d).Replace("The ", string.Empty, StringComparison.Ordinal))));
+                : string.Join(" or ", filter.Districts.Select(d => HousingInfo.ShortName(d))));
         }
 
         if (filter.MaxPrice > 0)
@@ -555,7 +555,7 @@ public static class Opportunities
         }
 
         parts.Add(SortName(filter.Sort));
-        return string.Join(" · ", parts);
+        return string.Join(", ", parts);
     }
 
     /// <summary>The comparison group: world, size and who may buy.</summary>

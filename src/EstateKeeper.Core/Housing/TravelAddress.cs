@@ -22,7 +22,7 @@ public static class TravelAddress
 
     /// <summary>Gets the address to copy and share, such as "Lavender Beds · W9 P33" (no world: Renomaly, 2026-12-11).</summary>
     public static string Copyable(ResidentialDistrict district, int ward, int plot) =>
-        $"{HousingInfo.Name(district).Replace("The ", string.Empty, StringComparison.Ordinal)} · W{ward} P{plot}";
+        $"{HousingInfo.ShortName(district)} · W{ward} P{plot}";
 
     // Lifestream matches districts by keyword ("mist", "lavender", "goblet", "shiro", "empy").
     private static string CityWord(ResidentialDistrict district) => district switch

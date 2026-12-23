@@ -64,7 +64,7 @@ public sealed class LivePlot
     public DateTimeOffset LastUpdated { get; set; }
 
     /// <summary>Gets a short label such as "Mist, Ward 12, Plot 19".</summary>
-    public string Label => $"{HousingInfo.Name(District)}, Ward {Ward}, Plot {Plot}";
+    public string Label => HousingInfo.Address(District, Ward, Plot);
 
     /// <summary>Gets a value indicating whether this is the given address.</summary>
     public bool IsAt(string world, ResidentialDistrict district, int ward, int plot) =>

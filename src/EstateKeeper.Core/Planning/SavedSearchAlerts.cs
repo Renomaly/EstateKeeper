@@ -83,19 +83,19 @@ public static class SavedSearchAlerts
         return alerts;
     }
 
-    /// <summary>"Mist W5 P44" (with the world when <paramref name="withWorld"/>).</summary>
+    /// <summary>"Mist, W5 P44" (with the world when <paramref name="withWorld"/>).</summary>
     public static string Short(LivePlot plot, bool withWorld = false)
     {
         ArgumentNullException.ThrowIfNull(plot);
-        var text = $"{HousingInfo.Name(plot.District)} W{plot.Ward} P{plot.Plot}";
+        var text = HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot);
         return withWorld ? $"{text} ({plot.World})" : text;
     }
 
-    /// <summary>"Mist W5 P44, Goblet W20 P8 and Empyreum W3 P30", or "… and 2 more" past three.</summary>
+    /// <summary>"Mist W5 P44, Goblet W20 P8 and Empyreum W3 P30", or "… and 2 more" past three. No commas inside an address, as they part the plots.</summary>
     public static string List(IReadOnlyList<LivePlot> plots, bool withWorld = false)
     {
         ArgumentNullException.ThrowIfNull(plots);
-        var names = plots.Take(3).Select(p => Short(p, withWorld)).ToList();
+        var names = plots.Take(3).Select(p => $"{HousingInfo.ShortName(p.District)} W{p.Ward} P{p.Plot}{(withWorld ? $" ({p.World})" : string.Empty)}").ToList();
         if (plots.Count > 3)
         {
             return $"{string.Join(", ", names)} and {plots.Count - 3} more";

@@ -177,6 +177,31 @@ public static class FurnishingInventory
         return totals;
     }
 
+    /// <summary>
+    /// Describes where an item is in a few words, such as "Mira 2, placed 6": the places with the most first, and several
+    /// homes or storerooms as one.
+    /// </summary>
+    /// <param name="locations">Where it is, from <see cref="Where"/>.</param>
+    /// <param name="character">The logged-in character, whose bags are just "bags".</param>
+    /// <returns>A short phrase, or an empty string.</returns>
+    public static string Brief(IReadOnlyList<StockLocation> locations, ulong character)
+    {
+        ArgumentNullException.ThrowIfNull(locations);
+        var words = string.Join(", ", locations
+            .GroupBy(l => l.Stock.Place switch
+            {
+                StockPlace.PlacedIndoors => "placed",
+                StockPlace.PlacedOutdoors => "yard",
+                StockPlace.Storeroom => "storeroom",
+                StockPlace.Bags => l.Stock.CharacterId == character ? "bags" : $"{l.Stock.Label}'s bags",
+                _ => l.Stock.Label,
+            })
+            .Select(g => (Place: g.Key, Count: g.Sum(l => l.Count)))
+            .OrderByDescending(g => g.Count)
+            .Select(g => $"{g.Place} {g.Count}"));
+        return words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words[1..];
+    }
+
     /// <summary>Describes where an item is, such as "1 placed, 1 in storeroom" or "6 with Ivy".</summary>
     /// <param name="locations">Where it is, from <see cref="Where"/>.</param>
     /// <returns>A short phrase, or an empty string.</returns>

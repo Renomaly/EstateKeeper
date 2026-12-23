@@ -47,7 +47,7 @@ public sealed record RelocationMatch(Estate Estate, Budget? Goal, PlotSize? From
     /// <summary>Gets a short description, such as "Upgrade from your Small house in Mist".</summary>
     public string Describe(PlotSize to)
     {
-        var district = HousingInfo.Name(Estate.District).Replace("The ", string.Empty, StringComparison.Ordinal);
+        var district = HousingInfo.ShortName(Estate.District);
         var house = Estate.Kind == EstateKind.FreeCompanyHouse ? "Free Company house" : "house";
         return Automatic
             ? $"Winning would relocate your {(FromSize is { } f ? f + " " : string.Empty)}{house} in {district} here"
@@ -297,7 +297,7 @@ public sealed class HousingProfile
         // Owning a private house on this world doesn't stop an entry: a win relocates that house (patch 6.3 onwards).
         if (free.Count == 0)
         {
-            return new(EligibilityStatus.Eligible, $"Winning would move your house in {HousingInfo.Name(owners[0].District).Replace("The ", string.Empty, StringComparison.Ordinal)} here, as a relocation");
+            return new(EligibilityStatus.Eligible, $"Winning would move your house in {HousingInfo.ShortName(owners[0].District)} here, as a relocation");
         }
 
         // Without account labels, EstateKeeper can't tell whether these characters share the owner's account.
