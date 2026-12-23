@@ -177,7 +177,7 @@ internal sealed class DeadlineNotifier
                     ValueColour = Theme.Bad,
                     Note = left is null ? null : "earliest demolition",
                 },
-                Buttons = WithTravel(plugin, new AlertButton("Open Estates", () => open(target), Primary: true, Closes: false), Trip.For(status)),
+                Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(status)),
                 Duration = null,
             }, QuietPass.HomeAtRisk);
         }
@@ -187,7 +187,7 @@ internal sealed class DeadlineNotifier
             var target = NavTarget.Estate(estate.Id);
             Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Your home", chore.Title, $"Due now at {estate.Label}.", target)
             {
-                Buttons = WithTravel(plugin, new AlertButton("Open Estates", () => open(target), Primary: true, Closes: false), Trip.For(estate)),
+                Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(estate)),
             });
         }
 

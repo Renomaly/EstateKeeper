@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Dashboard;
 
 namespace EstateKeeper.Windows;
 
@@ -34,6 +35,13 @@ internal sealed partial class ConfigWindow
     {
         var changed = false;
         Widgets.Eyebrow("Window behaviour");
+        changed |= PickSetting(
+            "Opens at",
+            "What you see when you open EstateKeeper. Where I left off is the page you had open last; the others always start on that place's first page.\n\nAlerts and buttons that open EstateKeeper for something still go straight to it.",
+            ["Where I left off", .. Places.All.Select(Places.Name)],
+            (int)Config.OpensAt,
+            v => Config.OpensAt = (OpensAt)v,
+            note: "when you open EstateKeeper");
         changed |= CompactSetting("Lock position and size", "The windows stay where they are and can't be moved or resized by accident.", Config.WindowsLocked, v => Config.WindowsLocked = v, note: "can't be moved by accident");
         changed |= CompactSetting("Click through", "Clicks pass through the windows to the game, so you can keep one open while you play. Turn it off here when you want to use them again.", Config.WindowsClickThrough, v => Config.WindowsClickThrough = v, note: "clicks go to the game");
         if (Config.WindowsClickThrough)

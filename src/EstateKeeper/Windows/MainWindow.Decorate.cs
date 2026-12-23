@@ -218,7 +218,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            tab = (int)Core.Dashboard.MainTab.Shopping;
+            OpenPage(Core.Dashboard.MainTab.Shopping);
         }
     }
 
@@ -234,7 +234,7 @@ internal sealed partial class MainWindow
 
     private void OpenDecorate(Guid? project)
     {
-        tab = (int)Core.Dashboard.MainTab.Decorate;
+        OpenPage(Core.Dashboard.MainTab.Decorate);
         decorSection = 0;
         pendingDecorSection = 0;
         if (project is { } id)

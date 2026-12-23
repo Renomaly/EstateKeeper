@@ -15,7 +15,7 @@ using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Plots tab (watchlist, browser and odds) and the Estates tab (homes you own).</summary>
+/// <summary>The Plots page (watchlist, browser and odds), and what happens as the window opens and closes.</summary>
 internal sealed partial class MainWindow
 {
     // "New" flags compare against when each world was last viewed before this window opened.
@@ -47,8 +47,6 @@ internal sealed partial class MainWindow
 
         plugin.Store.Save();
     }
-
-    private void DrawEstates() => DrawEstatesPages(DateTimeOffset.UtcNow);
 
     private bool plotsShown;
 

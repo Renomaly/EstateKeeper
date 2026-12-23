@@ -244,7 +244,7 @@ internal sealed partial class MainWindow
         DashboardSection.Attention => "Needs your attention",
         DashboardSection.Opportunity => "Best opportunity for you",
         DashboardSection.Entries => "Lottery entries",
-        DashboardSection.Estates => "Your estates",
+        DashboardSection.Estates => "Your homes",
         DashboardSection.Plots => "Best plots for you",
         DashboardSection.Watchlist => "Watchlist",
         DashboardSection.Goals => "Housing goals",
@@ -290,8 +290,8 @@ internal sealed partial class MainWindow
         _ => PlotsCard(now, state),
     };
 
-    /// <summary>A section title with an optional link to the tab that has everything.</summary>
-    private void SectionTitle(FontAwesomeIcon icon, string title, string? count = null, int? tabIndex = null)
+    /// <summary>A section title with an optional link to the page that has everything.</summary>
+    private void SectionTitle(FontAwesomeIcon icon, string title, string? count = null, MainTab? all = null)
     {
         using (ImRaii.PushFont(UiBuilder.IconFont))
         {
@@ -300,14 +300,14 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine();
         ImGui.TextColored(Theme.Text, title);
-        if (tabIndex is { } index)
+        if (all is { } everything)
         {
             Widgets.SameLineRight(ImGui.CalcTextSize("View all").X + (ImGui.GetStyle().FramePadding.X * 2));
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Accent);
             if (ImGui.SmallButton($"View all##view-{title}"))
             {
-                tab = index;
+                OpenPage(everything);
             }
 
             ImGui.PopStyleColor(2);
@@ -751,7 +751,7 @@ internal sealed partial class MainWindow
         var rows = 1.6f + Math.Max(1, estates.Count) * 2.1f;
         return (rows, () =>
         {
-            SectionTitle(FontAwesomeIcon.Home, "Your estates", plugin.Store.Estates.All.Count.ToString());
+            SectionTitle(FontAwesomeIcon.Home, "Your homes", plugin.Store.Estates.All.Count.ToString());
             ImGui.Separator();
             if (estates.Count == 0)
             {
@@ -781,7 +781,7 @@ internal sealed partial class MainWindow
                     ImGui.SetCursorPosY(next);
                 }
 
-                const string Open = "Open this estate in the Estates tab";
+                const string Open = "Open this home in Your homes";
                 if (RowClicked(row, shown == state ? Open : $"{estate.Label}\n{state}\n{Open}"))
                 {
                     Navigate(NavTarget.Estate(estate.Id));
@@ -803,7 +803,7 @@ internal sealed partial class MainWindow
         var rows = 1.6f + Math.Max(1, best.Count) * 2.1f;
         return (rows, () =>
         {
-            SectionTitle(FontAwesomeIcon.MapMarkedAlt, hasGoal ? "Best plots for your goals" : "Best plots right now", tabIndex: 2);
+            SectionTitle(FontAwesomeIcon.MapMarkedAlt, hasGoal ? "Best plots for your goals" : "Best plots right now", all: MainTab.Plots);
             ImGui.Separator();
             if (best.Count == 0)
             {

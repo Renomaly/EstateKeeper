@@ -270,7 +270,7 @@ public sealed class Plugin : IDisposable
         "Address Book",
         $"Added {house.Name}",
         $"{Core.Housing.HousingInfo.Name(house.District)}, Ward {house.Ward}, Plot {house.Plot}. It's in your Address Book, ready to travel to.",
-        Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.Estates))
+        Core.Dashboard.NavTarget.Open(Core.Dashboard.MainTab.AddressBook))
     {
         Buttons = [new AlertButton("Open Address Book", OpenAddressBook, Primary: true)],
         Duration = TimeSpan.FromSeconds(8),
@@ -760,7 +760,16 @@ public sealed class Plugin : IDisposable
         }
     }
 
-    internal void ToggleMainUi() => mainWindow.Toggle();
+    /// <summary>Opens or closes the main window, for /estate and Dalamud's Open button. It opens where the player chose.</summary>
+    internal void ToggleMainUi()
+    {
+        if (!mainWindow.IsOpen)
+        {
+            mainWindow.GoToOpeningPage();
+        }
+
+        mainWindow.Toggle();
+    }
 
     /// <summary>Gets the first-time setup wizard.</summary>
     internal SetupWindow Setup => setup;
@@ -790,6 +799,9 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Opens the automatic shopping (beta) warning.</summary>
     internal void ShowShoppingBeta(bool fromSwitch) => shoppingBeta.Show(fromSwitch);
+
+    /// <summary>Opens Settings › Housing › Worlds, to add a world to watch.</summary>
+    internal void OpenWorldSettings() => configWindow.OpenWorlds();
 
     /// <summary>Opens Settings on the Decorate page, where automatic shopping (beta) is turned on.</summary>
     internal void OpenShoppingSettings() => configWindow.OpenShopping();
@@ -1143,7 +1155,7 @@ public sealed class Plugin : IDisposable
                 recent = requests.TakeLast(20).Select(r => new { method = r.Method, url = r.Url, answered = r.Answered }),
             },
             shopping = QaShopping(),
-            mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName },
+            mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
         };
     }
@@ -1451,6 +1463,9 @@ public sealed class Plugin : IDisposable
 
     // Set by WarmCatalogs once the shopping catalogs are built (or building them failed).
     private volatile bool catalogsReady;
+
+    /// <summary>Gets a value indicating whether the shopping catalogs are built, so asking for prices and sources is quick.</summary>
+    internal bool CatalogsReady => catalogsReady;
 
     // Dev and QA builds only (empty elsewhere): for the first minute after loading, names each part of a framework update
     // that takes 10 ms or more, to find the ~150 ms update DalamudQA sees at every load (PR 55).
