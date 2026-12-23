@@ -68,6 +68,7 @@ internal sealed partial class ConfigWindow
         new("Warn when a price is older than", Page.Shopping, 3, "price age warn freshness pricing"),
         new("Treat as stale after", Page.Shopping, 3, "price stale freshness pricing"),
         new("Live price updates", Page.Shopping, 3, "universalis live feed price refresh pricing"),
+        new("Opens at", Page.Appearance, 0, "start page resume where i left off house hunt homes shopping open window"),
         new("Lock position and size", Page.Appearance, 0, "window lock move resize"),
         new("Click through", Page.Appearance, 0, "window clickthrough mouse"),
         new("Background opacity", Page.Appearance, 0, "window transparency opacity alpha display"),

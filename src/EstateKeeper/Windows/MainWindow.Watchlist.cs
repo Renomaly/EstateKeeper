@@ -12,6 +12,7 @@ using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
+using EstateKeeper.Core.Travel;
 using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
@@ -190,7 +191,7 @@ internal sealed partial class MainWindow
             // Travel and the star sit on the row before ••• (Renomaly approved estatekeeper/watchlist-actions-concept.png, 2026-12-17).
             var spacing = ImGui.GetStyle().ItemSpacing.X;
             var starX = menuX - spacing - menu;
-            var travelX = starX - spacing - ImGuiComponents.GetIconButtonWithTextWidth(FontAwesomeIcon.Plane, "Travel");
+            var travelX = starX - spacing - TravelWidth(TravelLook.Plain);
             var ratingX = travelX - gap - rating;
             var chanceRight = ratingX - gap;
             var textX = (6 * scale) + (ImGui.GetTextLineHeight() * 1.15f) + (10 * scale);
@@ -489,27 +490,8 @@ internal sealed partial class MainWindow
         var controlsHovered = ImGui.IsItemHovered();
         var buttonY = start.Y + ((height - ImGui.GetFrameHeight()) / 2);
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.TravelX, buttonY));
-        var busy = LifestreamTravel.Travelling;
-        using (ImRaii.Disabled(!LifestreamTravel.IsAvailable))
-        {
-            if (Widgets.TravelButton(busy, FontAwesomeIcon.Plane, $"##watch-travel-{plot.Id}"))
-            {
-                if (busy)
-                {
-                    LifestreamTravel.Stop();
-                }
-                else if (LifestreamTravel.GoTo(plot.World, plot.District, plot.Ward, plot.Plot))
-                {
-                    Plugin.ChatGui.Print($"Travelling to {plot.Label}, {plot.World}{LifestreamTravel.How}.", "EstateKeeper");
-                }
-            }
-        }
-
+        DrawTravel(new TravelPlace(plot.World, plot.District, plot.Ward, plot.Plot), $"##watch-travel-{plot.Id}", TravelLook.Plain, PlotTip);
         controlsHovered |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
-        if (!LifestreamTravel.IsAvailable && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-        {
-            Widgets.Tooltip("Install Lifestream to travel to plots in one click.");
-        }
 
         ImGui.SetCursorScreenPos(new Vector2(start.X + cols.StarX, buttonY));
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Accent);

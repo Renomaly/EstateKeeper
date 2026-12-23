@@ -13,7 +13,38 @@ internal sealed partial class MainWindow
     private void DrawNotices(DateTimeOffset now)
     {
         DrawEnglishOnlyNotice();
+        DrawNoWorlds();
         DrawLivePaused(now);
+    }
+
+    /// <summary>One line while no world is watched, since there are no plots, entry counts or odds to show without one.</summary>
+    private void DrawNoWorlds()
+    {
+        if (plugin.Configuration.WatchedWorlds.Count > 0)
+        {
+            return;
+        }
+
+        AutoCard("##no-worlds", Theme.Surface, () =>
+        {
+            const string Add = "Add a world";
+            var buttonWidth = ImGui.CalcTextSize(Add).X + (ImGui.GetStyle().FramePadding.X * 2);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Text, "No worlds watched");
+            const string Why = "· add one to see its plots, entries and odds";
+            if (Widgets.FreeAfterLastItem() >= ImGui.CalcTextSize(Why).X + buttonWidth + (ImGui.GetStyle().ItemSpacing.X * 2))
+            {
+                ImGui.SameLine();
+                ImGui.TextColored(Theme.Muted, Why);
+            }
+
+            Widgets.SameLineRight(buttonWidth);
+            if (ImGui.Button(Add))
+            {
+                plugin.OpenWorldSettings();
+            }
+        }, Widgets.CardHeightFor(ImGui.GetFrameHeightWithSpacing()));
+        ImGuiHelpers.ScaledDummy(4f);
     }
 
     /// <summary>One line while the PaissaDB connection is down, with a Reconnect button. The reason is on the hover.</summary>

@@ -55,6 +55,9 @@ internal sealed class ProjectPlans
         }
     }
 
+    /// <summary>Gets a number that changes whenever <see cref="Invalidate"/> drops the lines, to tell figures made from older ones.</summary>
+    public long Generation => Interlocked.Read(ref generation);
+
     /// <summary>Drops the cached lines, after prices or owned pieces change. The next ask rebuilds each one.</summary>
     public void Invalidate() => Interlocked.Increment(ref generation);
 

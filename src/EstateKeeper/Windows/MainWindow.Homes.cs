@@ -31,7 +31,7 @@ internal sealed partial class MainWindow
     private void DrawYourEstates(DateTimeOffset now)
     {
         var estates = plugin.Store.Estates.All;
-        Widgets.Eyebrow($"Your estates · {estates.Count}");
+        Widgets.Eyebrow($"Your properties · {estates.Count}");
         if (estates.Count == 0)
         {
             Widgets.Hint("Log in on a character that owns a house, apartment or private chamber and EstateKeeper finds it by itself. Each character is checked when you log in.");

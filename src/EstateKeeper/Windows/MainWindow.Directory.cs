@@ -10,16 +10,14 @@ using EstateKeeper.Core.Travel;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The Estates tab's pages: your homes, and the Directory of friends', Free Company and favourite houses with one-click
-/// Travel to the door through Lifestream (Renomaly's approved concept, 2026-12-12; the ward Teleport button was dropped).
+/// The Address Book: friends', Free Company and favourite houses with one-click Travel to the door through Lifestream
+/// (Renomaly's approved concept, 2026-12-12; the ward Teleport button was dropped).
 /// </summary>
 internal sealed partial class MainWindow
 {
     private static readonly Vector4 FriendColour = new(0.71f, 0.66f, 1f, 1f);
     private static readonly Vector4 CompanyColour = new(0.42f, 0.77f, 0.94f, 1f);
 
-    private int estatesSection;
-    private int? pendingEstatesSection;
     private string directorySearch = string.Empty;
     private int directoryGroup;
 
@@ -43,33 +41,11 @@ internal sealed partial class MainWindow
 
     private List<DirectoryHouse> SavedHouses => plugin.Store.Data.Directory;
 
-    private void DrawEstatesPages(DateTimeOffset now)
-    {
-        if (pendingEstatesSection is { } pending)
-        {
-            estatesSection = pending;
-            pendingEstatesSection = null;
-        }
-
-        Widgets.UnderlineTabs("estates-sections", ["Your homes", "Address Book"], ref estatesSection, [null, SavedHouses.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-        var section = estatesSection;
-        ImGuiHelpers.ScaledDummy(4f);
-        if (section == 1)
-        {
-            DrawDirectory(now);
-        }
-        else
-        {
-            DrawYourEstates(now);
-        }
-    }
-
-    /// <summary>Opens EstateKeeper on the Directory page.</summary>
+    /// <summary>Opens EstateKeeper on the Address Book.</summary>
     internal void OpenDirectory()
     {
         IsOpen = true;
-        tab = (int)Core.Dashboard.MainTab.Estates;
-        pendingEstatesSection = 1;
+        OpenPage(Core.Dashboard.MainTab.AddressBook);
     }
 
     private void DrawDirectory(DateTimeOffset now)
@@ -170,8 +146,8 @@ internal sealed partial class MainWindow
             }
 
             ImGuiHelpers.ScaledDummy(2f);
-            ImGui.TextColored(Theme.Faint, "Travel takes you all the way to the door, using the Lifestream plugin.");
-            ImGui.TextColored(Theme.Faint, DirectoryHowTo);
+            Widgets.WrappedText(Theme.Faint, "Travel takes you all the way to the door, using the Lifestream plugin.");
+            Widgets.WrappedText(Theme.Faint, DirectoryHowTo);
         }
 
         DrawHiddenCompanyHouses(now);

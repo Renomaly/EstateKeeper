@@ -4,7 +4,7 @@ using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Core.Dashboard;
 
-/// <summary>The main window's tabs, in display order.</summary>
+/// <summary>The main window's pages. Which place each belongs to, and their order there, is in <see cref="Places"/>.</summary>
 public enum MainTab
 {
     /// <summary>What do I need to know or do today.</summary>
@@ -28,8 +28,11 @@ public enum MainTab
     /// <summary>Upcoming deadlines and events.</summary>
     Schedule,
 
-    /// <summary>Shopping lists for any market board item; only while automatic shopping (beta) is on.</summary>
+    /// <summary>What's left to buy for projects and lists, the trip for it, and past trips.</summary>
     Shopping,
+
+    /// <summary>Friends', Free Company and favourite houses to travel to.</summary>
+    AddressBook,
 }
 
 /// <summary>The sections of a housing goal in the Planner tab, in display order.</summary>
@@ -49,22 +52,22 @@ public enum GoalSection
 }
 
 /// <summary>
-/// Where clicking something takes the player: a tab, and optionally the one item on it to scroll to and highlight.
+/// Where clicking something takes the player: a page, and optionally the one item on it to scroll to and highlight.
 /// Keeps the interface task-oriented: an entry opens that entry, a goal opens its budget, a warning opens its estate.
 /// </summary>
-/// <param name="Tab">The tab to open.</param>
+/// <param name="Tab">The page to open.</param>
 /// <param name="Focus">The item to bring into view, as a key from <see cref="EntryKey"/>, <see cref="EstateKey"/>, <see cref="PlotKey"/> or <see cref="GoalKey"/>.</param>
 /// <param name="GoalId">For the Planner, the goal to select.</param>
 /// <param name="Section">For the Planner, the goal section to open.</param>
 public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null, GoalSection Section = GoalSection.Finances)
 {
-    /// <summary>Gets a target that only opens a tab.</summary>
+    /// <summary>Gets a target that only opens a page.</summary>
     public static NavTarget Open(MainTab tab) => new(tab);
 
     /// <summary>Gets the target for a lottery entry, on the Lottery tab.</summary>
     public static NavTarget Entry(Guid entryId) => new(MainTab.Lottery, EntryKey(entryId));
 
-    /// <summary>Gets the target for an owned estate, on the Estates tab.</summary>
+    /// <summary>Gets the target for an owned estate, on the Your homes page.</summary>
     public static NavTarget Estate(Guid estateId) => new(MainTab.Estates, EstateKey(estateId));
 
     /// <summary>Gets the target for a plot, on the Plots tab, with its details open.</summary>

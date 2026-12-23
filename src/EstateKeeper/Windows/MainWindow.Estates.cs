@@ -11,11 +11,12 @@ using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
+using EstateKeeper.Core.Travel;
 using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Plots tab (watchlist, browser and odds) and the Estates tab (homes you own).</summary>
+/// <summary>The Plots page (watchlist, browser and odds), and what happens as the window opens and closes.</summary>
 internal sealed partial class MainWindow
 {
     // "New" flags compare against when each world was last viewed before this window opened.
@@ -47,8 +48,6 @@ internal sealed partial class MainWindow
 
         plugin.Store.Save();
     }
-
-    private void DrawEstates() => DrawEstatesPages(DateTimeOffset.UtcNow);
 
     private bool plotsShown;
 
@@ -181,38 +180,10 @@ internal sealed partial class MainWindow
             PlotMap.Open(district, plot);
         }
 
-        if (!travel)
+        // Otherwise the row has its own Travel button.
+        if (travel)
         {
-            // The row has its own Travel button.
-        }
-        else if (LifestreamTravel.IsAvailable)
-        {
-            if (LifestreamTravel.Travelling)
-            {
-                if (ImGui.MenuItem("Stop travelling"))
-                {
-                    LifestreamTravel.Stop();
-                }
-            }
-            else if (ImGui.MenuItem("Travel to this plot"))
-            {
-                if (LifestreamTravel.GoTo(world, district, ward, plot))
-                {
-                    Plugin.ChatGui.Print($"Travelling to {label}, {world}{LifestreamTravel.How}.", "EstateKeeper");
-                }
-            }
-        }
-        else
-        {
-            using (ImRaii.Disabled())
-            {
-                ImGui.MenuItem("Travel to this plot");
-            }
-
-            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            {
-                Widgets.Tooltip("Install Lifestream to travel to plots in one click.");
-            }
+            TravelMenuItem(new TravelPlace(world, district, ward, plot));
         }
 
         if (ImGui.MenuItem("Lottery history"))

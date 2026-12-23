@@ -48,22 +48,6 @@ internal sealed partial class MainWindow
     private Guid? editRow;
     private int editQuantity;
 
-    /// <summary>
-    /// The main tab row. Shopping shows for everyone; only the automatic run stays behind the beta (Renomaly,
-    /// 2026-12-18: lists, prices, strategies, routes and combined plans are for stable players too).
-    /// </summary>
-    private void DrawMainTabs()
-    {
-        // Shopping is the last tab shown, though its number comes after the Schedule's.
-        string[] labels = [.. Tabs, "Shopping"];
-        // The Schedule isn't a tab: while it shows, no tab is underlined.
-        var shown = tab == (int)MainTab.Shopping ? Tabs.Length : tab == (int)MainTab.Schedule ? -1 : tab;
-        if (Widgets.UnderlineTabs("tabs", labels, ref shown))
-        {
-            tab = shown == Tabs.Length ? (int)MainTab.Shopping : shown;
-        }
-    }
-
     /// <summary>Opens a Shopping tab list, on its Shopping Planner when asked.</summary>
     private void OpenShoppingList(Guid list, bool planner) =>
         OpenShoppingSource(new ShoppingSource(ShoppingSourceKind.List, list), planner ? 1 : null);
@@ -74,7 +58,7 @@ internal sealed partial class MainWindow
     /// </summary>
     private void OpenShoppingSource(ShoppingSource source, int? view = null)
     {
-        tab = (int)MainTab.Shopping;
+        OpenPage(MainTab.Shopping);
         SelectShoppingSource(source);
         shoppingListRestored = true;
         if (view is { } v && plugin.Configuration.ShoppingListView != v)

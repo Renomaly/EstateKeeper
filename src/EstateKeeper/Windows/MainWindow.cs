@@ -10,26 +10,22 @@ using EstateKeeper.Core.Lottery;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The EstateKeeper dashboard: a pinned header and tabs over scrolling content. The Overview adds the lottery countdown and three summary tiles;
-/// the other tabs show the countdown in the header's phase pill. Tabs: Overview, Lottery, Plots, Estates, Planner and Decorate; the Schedule opens from the calendar button beside Settings.
+/// The main EstateKeeper window: three places (House hunt, Homes, Shopping) and their pages, pinned over scrolling content.
+/// The calendar button beside Settings opens the Schedule, and opens the page you were on when it's clicked again.
 /// </summary>
 internal sealed partial class MainWindow : Window
 {
     private const string PredictionsLoadingText = "Working out predictions from your lottery history. Odds and expected entries appear in a moment.";
 
-    private static readonly string[] Tabs = ["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate"];
-
-    // The Schedule is no longer a tab (Renomaly, 2026-12-11): the calendar button beside Settings opens it, and opening it
-    // again goes back to the tab you were on.
-    private int tabBeforeSchedule;
-
     private readonly Plugin plugin;
     private IDisposable? style;
-    private int tab;
 #if QA_BUILD
 
-    /// <summary>Gets the open tab's name, for DalamudQA's state snapshot.</summary>
-    internal string QaTabName => ((MainTab)tab).ToString();
+    /// <summary>Gets the open page's name, for DalamudQA's state snapshot.</summary>
+    internal string QaTabName => page.ToString();
+
+    /// <summary>Gets the open place's name, for DalamudQA's state snapshot.</summary>
+    internal string QaPlaceName => Places.Of(page).ToString();
 #endif
 
     public MainWindow(Plugin plugin)
@@ -41,8 +37,9 @@ internal sealed partial class MainWindow : Window
         // No Dalamud ≡ window menu: its options live in Settings › Appearance (Renomaly, 2026-12-14).
         WindowOptions.NoMenu(this);
         Details = new PlotDetailsWindow(DrawDetailsWindow) { Closed = () => simulating = false };
+        GoToOpeningPage();
 
-        // Only the tab content scrolls; the header and tabs stay put.
+        // Only the page scrolls; the places and pages stay put.
         Flags = BaseFlags;
         Size = new Vector2(560, 680);
         SizeCondition = ImGuiCond.FirstUseEver;
@@ -53,7 +50,7 @@ internal sealed partial class MainWindow : Window
         };
     }
 
-    // Only the tab content scrolls; the header and tabs stay put.
+    // Only the page scrolls; the places and pages stay put.
     private const ImGuiWindowFlags BaseFlags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
 
     public override void PreDraw()
@@ -148,13 +145,8 @@ internal sealed partial class MainWindow : Window
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
 
-        // Pinned: a compact header and the tabs. The big countdown and stats only appear on the Overview.
-        DrawHeader(state, compact: tab != 0);
-        ImGuiHelpers.ScaledDummy(4f);
-        using (plugin.Fonts.Stat.Push())
-        {
-            DrawMainTabs();
-        }
+        // Pinned: the places and the open one's pages. The big countdown and stats only appear on the Overview.
+        DrawNavigation(state, now);
         ImGuiHelpers.ScaledDummy(4f);
 
         using var content = Dalamud.Interface.Utility.Raii.ImRaii.Child("##tab-content", new Vector2(-1, -1), false);
@@ -169,7 +161,7 @@ internal sealed partial class MainWindow : Window
         DrawSaveProblem();
 
         // The first projection builds in the background: say so instead of showing blank or "not enough data" odds.
-        if (!plugin.Store.PredictionsReady && tab is 0 or 1 or 2 or 4)
+        if (!plugin.Store.PredictionsReady && page is MainTab.Overview or MainTab.Lottery or MainTab.Plots or MainTab.Planner)
         {
             Widgets.Hint(PredictionsLoadingText);
             ImGuiHelpers.ScaledDummy(2f);
@@ -180,20 +172,21 @@ internal sealed partial class MainWindow : Window
         // Decorate and Shopping (open live checks, 2026-12-19). Never in a released build.
         var drawStarted = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
-        switch (tab)
+        switch (page)
         {
-            case 0:
+            case MainTab.Overview:
                 DrawNotices(now);
                 DrawHero(state, now);
                 ImGuiHelpers.ScaledDummy(4f);
                 DrawOverview(now, state);
                 break;
-            case 1: DrawEntries(now, state); break;
-            case 2: DrawPlots(); break;
-            case 3: DrawEstates(); break;
-            case 4: DrawPlanner(now, state); break;
-            case 5: DrawDecorate(); break;
-            case (int)MainTab.Shopping: DrawShopping(); break;
+            case MainTab.Lottery: DrawEntries(now, state); break;
+            case MainTab.Plots: DrawPlots(); break;
+            case MainTab.Planner: DrawPlanner(now, state); break;
+            case MainTab.Estates: DrawYourEstates(now); break;
+            case MainTab.Decorate: DrawDecorate(); break;
+            case MainTab.AddressBook: DrawDirectory(now); break;
+            case MainTab.Shopping: DrawShopping(); break;
             default:
                 using (plugin.Fonts.Stat.Push())
                 {
@@ -209,7 +202,7 @@ internal sealed partial class MainWindow : Window
         var drawMs = System.Diagnostics.Stopwatch.GetElapsedTime(drawStarted).TotalMilliseconds;
         if (drawMs >= 50)
         {
-            Plugin.Log.Information($"[perf] tab {tab} drew in {drawMs:F0} ms");
+            Plugin.Log.Information($"[perf] tab {(int)page} ({page}) drew in {drawMs:F0} ms");
         }
 #endif
 
@@ -221,79 +214,6 @@ internal sealed partial class MainWindow : Window
     {
         var local = TimeZoneInfo.ConvertTime(instant, TimeZoneInfo.Local);
         return $"{local:dddd, d MMMM} · {local:h:mm tt}";
-    }
-
-    private void DrawHeader(LotteryState state, bool compact)
-    {
-        // The window's title bar already says EstateKeeper, so the header starts with the watched worlds.
-        var worlds = plugin.Configuration.WatchedWorlds;
-        var directory = plugin.Worlds;
-        var label = worlds.Count == 0
-            ? "No worlds watched. Add one in Settings."
-            : string.Join("  ·  ", worlds.Distinct(StringComparer.OrdinalIgnoreCase).Select(w => directory.DataCenterOf(w) is { Length: > 0 } dc ? $"{w} · {dc}" : w));
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, label);
-
-        // Away from the Overview, the countdown lives in the phase pill. Settings sits at the far right.
-        var phase = state.Phase == LotteryPhase.Entry ? "Entry period" : "Results period";
-        if (compact)
-        {
-            phase += $" · {AlertMessages.Countdown(state.Remaining)} left";
-        }
-
-        // The Overview shows the phase in its countdown, so the pill only appears on the other tabs (Renomaly, 2026-12-11).
-        var buttons = (ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight()) * 2;
-        if (compact)
-        {
-            Widgets.SameLineRight(Widgets.PillWidth(phase) + buttons);
-            Widgets.Pill(phase, Theme.PhaseColor(state.Phase));
-            var closes = $"{(state.Phase == LotteryPhase.Entry ? "Entries close" : "Results close")} {LongLocal(state.PhaseEndsAt)}";
-            if (ClickLastItem(closes + "\n\nClick to open the schedule."))
-            {
-                Navigate(NavTarget.Open(MainTab.Schedule));
-            }
-
-            ImGui.SameLine();
-        }
-        else
-        {
-            Widgets.SameLineRight(buttons - ImGui.GetStyle().ItemSpacing.X);
-        }
-
-        // The calendar opens the Schedule, in accent while it's showing; a second click goes back.
-        var onSchedule = tab == (int)MainTab.Schedule;
-        ImGui.PushStyleColor(ImGuiCol.Button, onSchedule ? Theme.Accent : new Vector4(0, 0, 0, 0));
-        ImGui.PushStyleColor(ImGuiCol.Text, onSchedule ? Theme.OnAccent : ImGui.GetStyle().Colors[(int)ImGuiCol.Text]);
-        if (Widgets.IconButton("##schedule", FontAwesomeIcon.CalendarAlt))
-        {
-            if (onSchedule)
-            {
-                tab = tabBeforeSchedule;
-            }
-            else
-            {
-                Navigate(NavTarget.Open(MainTab.Schedule));
-            }
-        }
-
-        ImGui.PopStyleColor(2);
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip(onSchedule ? "Close the schedule" : "Schedule");
-        }
-
-        ImGui.SameLine();
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-        if (Widgets.IconButton("##settings", FontAwesomeIcon.Cog))
-        {
-            plugin.ToggleConfigUi(settingsOnTop);
-        }
-
-        ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Settings");
-        }
     }
 
     /// <summary>

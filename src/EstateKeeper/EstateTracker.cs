@@ -100,6 +100,16 @@ internal sealed unsafe class EstateTracker
             : (player.CurrentWorld.Value.Name.ToString(), new HouseAddress(player.CurrentWorld.RowId, district, ward, plot, 0, false, false));
     }
 
+    /// <summary>Gets whether the player is standing outside in a place's ward.</summary>
+    internal static bool InWardOf(TravelPlace place)
+    {
+        var housing = HousingManager.Instance();
+        return housing != null && housing->IsOutside() && housing->GetCurrentWard() + 1 == place.Ward
+            && PaissaMapping.DistrictWithId((int)Plugin.ClientState.TerritoryType) == place.District
+            && Plugin.ObjectTable.LocalPlayer is { } player && player.CurrentWorld.IsValid
+            && string.Equals(player.CurrentWorld.Value.Name.ToString(), place.World, StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static string WorldName(uint id) =>
         Plugin.DataManager.GetExcelSheet<World>().GetRowOrDefault(id) is { } world ? world.Name.ToString() : string.Empty;
 
@@ -146,7 +156,7 @@ internal sealed unsafe class EstateTracker
             if (plugin.Configuration.AlertsAsToast)
             {
                 var target = Core.Dashboard.NavTarget.Estate(estate.Id);
-                var open = new Windows.AlertButton("Open Estates", () => plugin.OpenAt(target), Primary: true, Closes: false);
+                var open = new Windows.AlertButton("Open Homes", () => plugin.OpenAt(target), Primary: true, Closes: false);
                 plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, estate.CanBeDemolished ? Dalamud.Interface.FontAwesomeIcon.Home : Dalamud.Interface.FontAwesomeIcon.Building, "Your home", found, $"{estate.Label}.{hint}", target)
                 {
                     Buttons = estate.CanBeDemolished ? DeadlineNotifier.WithTravel(plugin, open, Trip.For(estate)) : [open],
