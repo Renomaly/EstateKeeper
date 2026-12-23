@@ -304,7 +304,14 @@ internal sealed partial class ShoppingWindow
         var confirmed = confirmedStamp == stamp;
         var ticked = WrappedCheckbox("review-checked", "I've checked the route and the spending limit", ref confirmed);
 #if QA_BUILD
-        Qa.TestHook.Tick("shopping-run.checked", ref confirmed, ref ticked);
+        var asked = false;
+        Qa.TestHook.Press("shopping-run.checked", ref asked, confirmed ? "on" : null);
+        if (asked)
+        {
+            confirmed = !confirmed;
+            ticked = true;
+        }
+
 #endif
         if (ticked)
         {

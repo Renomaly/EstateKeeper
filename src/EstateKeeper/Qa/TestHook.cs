@@ -45,19 +45,6 @@ internal static class TestHook
         }
     }
 
-    /// <summary>A tick box.</summary>
-    /// <param name="id">Its stable name.</param>
-    /// <param name="ticked">Flipped when a test presses it.</param>
-    /// <param name="changed">Set to true when a test presses it.</param>
-    public static void Tick(string id, ref bool ticked, ref bool changed)
-    {
-        if (QaProbe.Pressed(id, ticked ? "ticked" : "unticked"))
-        {
-            ticked = !ticked;
-            changed = true;
-        }
-    }
-
     /// <summary>A text field.</summary>
     /// <param name="id">Its stable name.</param>
     /// <param name="text">Replaced when a test types in it.</param>

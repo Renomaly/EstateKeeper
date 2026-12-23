@@ -313,7 +313,7 @@ public class SourceGuardTests
         foreach (var (file, source) in QaSources())
         {
             var code = StripComments(source);
-            foreach (Match hook in Regex.Matches(code, @"TestHook\.(?:Press|MenuLine|Tick)\((?:[^;]*,\s*)?ref (\w+)[^;]*;"))
+            foreach (Match hook in Regex.Matches(code, @"TestHook\.(?:Press|MenuLine)\((?:[^;]*,\s*)?ref (\w+)[^;]*;"))
             {
                 var rest = code[(hook.Index + hook.Length)..];
                 rest = rest[..Math.Max(0, rest.IndexOf("\n    }", StringComparison.Ordinal))];
