@@ -1137,8 +1137,11 @@ internal sealed partial class MainWindow
             {
                 var vendors = sources.GilVendors(item.ItemId);
                 var shop = vendors.Count > 0 ? $"Gil shop · {gil:N0} · {vendors[0].Label}" : $"Gil shop · {gil:N0}";
-                Chip(sources.MerchantLockedBy(item.ItemId) is { } quest ? $"{shop} · after \"{quest}\"" : shop, Theme.Shop);
-                VendorTooltip(vendors, $"item{item.ItemId}gil");
+                var quest = sources.MerchantLockedBy(item.ItemId);
+
+                // The quest comes first: the column cuts off the end (DalamudQA on PR 110).
+                Chip(quest is null ? shop : $"Quest: {quest} · {shop}", Theme.Shop);
+                VendorTooltip(vendors, $"item{item.ItemId}gil", quest);
             }
 
             if (sources.SpecialCost(item.ItemId) is { } cost)
@@ -1173,7 +1176,7 @@ internal sealed partial class MainWindow
     /// Hover lists every merchant with map coordinates; a click flags the first one on the map,
     /// or opens a list to pick from when several sell it.
     /// </summary>
-    private static void VendorTooltip(IReadOnlyList<ItemSources.Vendor> vendors, string id)
+    private static void VendorTooltip(IReadOnlyList<ItemSources.Vendor> vendors, string id, string? quest = null)
     {
         if (vendors.Count == 0)
         {
@@ -1193,6 +1196,11 @@ internal sealed partial class MainWindow
             if (vendors.Count > 8)
             {
                 ImGui.TextColored(Theme.Muted, $"and {vendors.Count - 8} more");
+            }
+
+            if (quest is not null)
+            {
+                ImGui.TextColored(Theme.Results, $"Only after the quest \"{quest}\"");
             }
 
             ImGui.TextColored(Theme.Muted, "Click to flag on the map");

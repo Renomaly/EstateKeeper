@@ -561,7 +561,14 @@ internal sealed partial class MainWindow
         unresolvedRows.AddRange((view.Route?.Gaps ?? [])
             .Where(g => g.Short > 0 && !listed.Contains(g.Name))
             .Select(g => (g.Name, g.Short, g.OnlyLargerStacks ? "only larger stacks listed" : view.SkippedOld.ContainsKey(g.ItemId) ? "only prices too old to use" : "no usable listings")));
-        List(BreakdownUnresolved, "Why these pieces aren't in the plan. Refresh prices, widen Shop in, or allow larger stacks in More preferences.", unresolvedRows);
+        // Neither prices nor worlds help when every one of them waits on a quest (DalamudQA on PR 110).
+        var onlyQuests = unresolvedRows.Count > 0 && unresolvedRows.All(r => r.Note.StartsWith("its merchant needs the quest", StringComparison.Ordinal));
+        List(
+            BreakdownUnresolved,
+            onlyQuests
+                ? "Why these pieces aren't in the plan. Do the quest first, or get them another way."
+                : "Why these pieces aren't in the plan. Refresh prices, widen Shop in, or allow larger stacks in More preferences.",
+            unresolvedRows);
 
         // Exclusions: untick to shop for it again, as the tick boxes in the stops do.
         ImGui.SetNextWindowSizeConstraints(new Vector2(320, 0) * ImGuiHelpers.GlobalScale, new Vector2(620, 420) * ImGuiHelpers.GlobalScale);
