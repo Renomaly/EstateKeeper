@@ -173,7 +173,7 @@ public sealed class Plugin : IDisposable
 #if !QA_BUILD
         // Plot travel's ward hop inside a district (ferry skipper, shards); the QA build never travels.
         var travelGame = new Shopping.GameShopping();
-        WardHop.Init(travelGame, (territory, at) => Sources.NearestHousingShard(territory, at));
+        WardHop.Init(travelGame, territory => Sources.HousingShards(territory));
         TripStopper.Init(travelGame);
 #endif
         Framework.Update += OnFrameworkUpdate;

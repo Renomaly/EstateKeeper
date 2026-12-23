@@ -1,7 +1,9 @@
 #if !QA_BUILD
 using System.Numerics;
+using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Travel;
 using FFXIVClientStructs.FFXIV.Client.Game;
 
 namespace EstateKeeper;
@@ -23,8 +25,11 @@ internal static class WardHop
     // An ENpcResident row of the Lavender Beds ferry skipper; every row sharing its name is a ferry skipper.
     private const uint KnownSkipper = 1005655;
 
+    // How often a trip looks for another shard: when there's no way to the plot from the one it took, or none to a shard.
+    private const int MostOtherShards = 3;
+
     private static Shopping.GameShopping? game;
-    private static Func<uint, Vector3, (uint Row, string Name, Vector2 Position)?>? nearestShard;
+    private static Func<uint, IReadOnlyList<HousingShardSpot>> shardsOf = _ => [];
     private static HashSet<uint>? skipperIds;
 
     private static Step step;
@@ -36,10 +41,45 @@ internal static class WardHop
     private static int stuck;
     private static float walkBest;
     private static long walkBestAt;
+    private static Vector3 walkedFrom;
     private static bool mountTried;
     private static long mountAt;
     private static long closeMenusUntil;
     private static bool walkStarted;
+    private static readonly WayRoundSearch round = new();
+
+    // vnavmesh's path to where the walk goes, asked for before it sets off, and whether that has been settled.
+    private static Task<List<Vector3>>? way;
+    private static long wayAskedAt;
+    private static bool wayKnown;
+
+    // Out of a plot's yard, once a trip.
+    private static bool yardChecked;
+    private static YardExit? yard;
+
+    // Shards with no way to a plot. They stay known until the game closes, so the next trip takes the right one at once.
+    private static readonly Dictionary<(uint Territory, int Plot), HashSet<uint>> deadEnds = [];
+    private static readonly ShardSearch others = new();
+    private static int otherShards;
+    private static bool shardOutOfReach;
+    private static bool blocked;
+
+    // The shard the walk to the plot began beside, if any: there's no telling about the ways from the others.
+    private static HousingShardSpot? begunAt;
+
+    // Shards that can't be reached from where the trip is, and the search for one that can: the step it's for, and why.
+    private static readonly HashSet<uint> outOfReach = [];
+    private static readonly ShardSearch starts = new();
+    private static int otherStarts;
+    private static Step startFor;
+    private static string startWhy = string.Empty;
+
+    // The whole way to the plot on foot from here, asked for with it, and whether that was tried.
+    private static Task<List<Vector3>>? onFoot;
+    private static bool onFootTried;
+
+    // Whether the trip has begun on foot, so the player has been told it goes without Lifestream.
+    private static bool underWay;
 
     private static string world = string.Empty;
     private static ResidentialDistrict district;
@@ -48,7 +88,9 @@ internal static class WardHop
     private static uint territory;
     private static uint hopRow;
     private static Vector2 hopAt;
+    private static float afterHop;
     private static Vector3 walkTarget;
+    private static bool targetFromMap;
     private static Vector3? entrance;
 
     private enum Step
@@ -63,16 +105,18 @@ internal static class WardHop
         WalkToPlotShard,
         HopToPlotShard,
         WalkToPlot,
+        FindOtherShard,
+        FindStartShard,
     }
 
     /// <summary>Gets a value indicating whether a ward hop is under way (the plot's Travel button shows Stop).</summary>
     public static bool Active => step != Step.None;
 
-    /// <summary>Gives the hop the game and the shard lookup. Called once by the plugin.</summary>
-    public static void Init(Shopping.GameShopping gameSeam, Func<uint, Vector3, (uint Row, string Name, Vector2 Position)?> shardLookup)
+    /// <summary>Gives the hop the game and each district's shards. Called once by the plugin.</summary>
+    public static void Init(Shopping.GameShopping gameSeam, Func<uint, IReadOnlyList<HousingShardSpot>> shards)
     {
         game = gameSeam;
-        nearestShard = shardLookup;
+        shardsOf = shards;
     }
 
     /// <summary>Stops any hop and lets go of the game. Called when the plugin unloads.</summary>
@@ -107,7 +151,7 @@ internal static class WardHop
         var skipper = FindSkipper(me);
         var shard = NearestShardObject(me);
         var dock = WardFerry.DockShard(toDistrict, subdivision);
-        var nearestIsDock = shard is { } s && dock is { } d && nearestShard?.Invoke(game.Territory, s) is { } mapShard && mapShard.Row == d;
+        var nearestIsDock = shard is { } s && dock is { } d && NearestShard(game.Territory, s) is { } mapShard && mapShard.Row == d;
         var start = new FerryStart(
             string.Equals(game.CurrentWorld, toWorld.Trim(), StringComparison.OrdinalIgnoreCase),
             here,
@@ -131,6 +175,10 @@ internal static class WardHop
         plot = toPlot;
         territory = game.Territory;
         settledFrom = 0;
+        underWay = false;
+        (yardChecked, yard) = (false, null);
+        (otherShards, shardOutOfReach) = (0, false);
+        ForgetStarts();
         switch (route)
         {
             case FerryRoute.SameWard:
@@ -140,7 +188,7 @@ internal static class WardHop
                 return true;
             default:
                 hopRow = dock!.Value;
-                walkTarget = shard!.Value;
+                (walkTarget, targetFromMap) = (shard!.Value, false);
                 Go(Step.WalkToShard);
                 return true;
         }
@@ -192,6 +240,7 @@ internal static class WardHop
             return;
         }
 
+        underWay = true;
         var now = game.Now;
         if (game.BetweenAreasOrCasting)
         {
@@ -215,15 +264,9 @@ internal static class WardHop
         switch (step)
         {
             case Step.WalkToShard:
-                if (TimedOut(60_000) || Walk(me, walkTarget, 3f, "the aethernet shard") is not { } shardLeft)
+                if (AtShard(me, now))
                 {
-                    return;
-                }
-
-                if (shardLeft <= 4f)
-                {
-                    game.StopWalking();
-                    Go(Step.HopToDock);
+                    Go(ShardBeside(me)?.Row == hopRow ? Step.WalkToSkipper : Step.HopToDock);
                 }
 
                 return;
@@ -234,7 +277,7 @@ internal static class WardHop
                     return;
                 }
 
-                HandBack("Lifestream couldn't take the shard to the ferry");
+                HandBack("the shard to the ferry didn't work");
                 return;
 
             case Step.WalkToSkipper:
@@ -248,7 +291,7 @@ internal static class WardHop
                 {
                     if (now - stepAt > 6_000)
                     {
-                        HandBack("couldn't see the ferry skipper");
+                        HandBack("the ferry skipper isn't in sight");
                     }
 
                     return;
@@ -282,7 +325,7 @@ internal static class WardHop
                         if (index < 0)
                         {
                             CloseMenus();
-                            HandBack("the ferry skipper didn't offer \"Go to specified ward\"");
+                            HandBack("the ferry skipper didn't offer to change wards");
                             return;
                         }
 
@@ -327,7 +370,7 @@ internal static class WardHop
                 if (now - stepAt > 20_000)
                 {
                     CloseMenus();
-                    HandBack("the ward list didn't open");
+                    HandBack("the list of wards didn't open");
                     return;
                 }
 
@@ -368,15 +411,9 @@ internal static class WardHop
                 return;
 
             case Step.WalkToPlotShard:
-                if (TimedOut(60_000) || Walk(me, walkTarget, 3f, "the aethernet shard") is not { } plotShardLeft)
+                if (AtShard(me, now))
                 {
-                    return;
-                }
-
-                if (plotShardLeft <= 4f)
-                {
-                    game.StopWalking();
-                    Go(Step.HopToPlotShard);
+                    Go(ShardBeside(me)?.Row == hopRow ? Step.WalkToPlot : Step.HopToPlotShard);
                 }
 
                 return;
@@ -385,7 +422,7 @@ internal static class WardHop
                 if (!Hop(me, () => Go(Step.WalkToPlot)))
                 {
                     // No hop: walk the whole way instead, if it's a walk at all.
-                    WalkOrHandBack(me, "Lifestream refused the shard");
+                    WalkOrHandBack(me, "the shard didn't work, and the plot is too far to walk");
                 }
 
                 return;
@@ -403,6 +440,22 @@ internal static class WardHop
                 }
 
                 return;
+
+            case Step.FindOtherShard:
+                if (!others.Looking(now))
+                {
+                    TakeOtherShard(me, others.Best(WardFerry.MaxWalkToPlot));
+                }
+
+                return;
+
+            case Step.FindStartShard:
+                if (!starts.Looking(now) && (onFoot is null || onFoot.IsCompleted || now - stepAt > 5_000))
+                {
+                    TakeStart(me);
+                }
+
+                return;
         }
     }
 
@@ -412,29 +465,28 @@ internal static class WardHop
         entrance = LifestreamTravel.PlotEntrance(territory, plot);
         if (entrance is not { } door)
         {
-            // Lifestream knows its own way from here (it has no path data for this plot).
-            HandBack(null);
+            HandBack("the way to this plot isn't known");
             return true;
         }
 
-        var target = nearestShard?.Invoke(territory, door);
+        var target = WardFerry.ShardFor(door, shardsOf(territory), DeadEnds());
         var flatDoor = new Vector2(door.X, door.Z);
         var flatMe = new Vector2(me.X, me.Z);
-        var standingAt = nearestShard?.Invoke(territory, me) is { } mine && target is { } t && mine.Row == t.Row && Vector2.Distance(mine.Position, flatMe) < 25f;
         if (target is { } plotShard
-            && WardFerry.HopToPlotShard(Vector2.Distance(flatMe, flatDoor), Vector2.Distance(plotShard.Position, flatDoor), standingAt)
+            && Vector2.Distance(plotShard.Position, flatDoor) is var fromShard
+            && WardFerry.HopToPlotShard(Vector2.Distance(flatMe, flatDoor), fromShard, ShardBeside(me)?.Row == plotShard.Row)
             && NearestShardObject(me) is { } stone
             && Vector3.Distance(me, stone) <= WardFerry.MaxWalkToShard)
         {
-            hopRow = plotShard.Row;
-            walkTarget = stone;
+            (hopRow, afterHop) = (plotShard.Row, fromShard);
+            (walkTarget, targetFromMap) = (stone, false);
             Plugin.Log.Information($"{Tag} plot leg: shard {plotShard.Name} then walk");
             Go(Step.WalkToPlotShard);
             return true;
         }
 
         Plugin.Log.Information($"{Tag} plot leg: walk {Vector2.Distance(flatMe, flatDoor):0} yalms");
-        WalkOrHandBack(me, "no shard in reach and the plot is too far to walk");
+        WalkOrHandBack(me, "no shard is close, and the plot is too far to walk");
         return true;
     }
 
@@ -448,7 +500,7 @@ internal static class WardHop
         {
             sent = true;
             busySeen = false;
-            hopAt = nearestShard?.Invoke(territory, me) is { } from ? from.Position : new Vector2(me.X, me.Z);
+            hopAt = NearestShard(territory, me) is { } from ? from.Position : new Vector2(me.X, me.Z);
             Plugin.Log.Information($"{Tag} shard hop to {hopRow}");
             return LifestreamTravel.HousingShard(hopRow, onTheWay: true);
         }
@@ -456,9 +508,37 @@ internal static class WardHop
         // Lifestream may take a few seconds to start the hop; it is over once a load was seen and the zone settled.
         if ((busySeen && game!.Now - settledFrom > 1_500 && !LifestreamTravel.IsBusy) || game!.Now - stepAt > 30_000)
         {
+            ForgetStarts();
             arrived();
         }
 
+        return true;
+    }
+
+    // Walks to the shard to hop from. True once the character stands there.
+    private static bool AtShard(Vector3 me, long now)
+    {
+        if (TimedOut(60_000))
+        {
+            return false;
+        }
+
+        // The map says where a shard out of sight stands, to a few yalms. In sight, the walk goes to the shard itself.
+        if (targetFromMap && now - lastPoke > 500)
+        {
+            lastPoke = now;
+            if (StoneAt(new Vector2(walkTarget.X, walkTarget.Z), Stones()) is { } stone)
+            {
+                (walkTarget, targetFromMap) = (stone, false);
+            }
+        }
+
+        if (Walk(me, walkTarget, 3f, "the aethernet shard") is not <= 4f)
+        {
+            return false;
+        }
+
+        game!.StopWalking();
         return true;
     }
 
@@ -482,10 +562,48 @@ internal static class WardHop
             return left;
         }
 
-        if (left < walkBest - 1f)
+        if (LeavingYard(me, now))
         {
-            walkBest = left;
             walkBestAt = now;
+            return left;
+        }
+
+        if (!wayKnown)
+        {
+            walkBestAt = now;
+            if (HasWay(me, target, what, now) is not { } found)
+            {
+                return left;
+            }
+
+            if (!found)
+            {
+                NoWay(me, what);
+                return null;
+            }
+
+            wayKnown = true;
+        }
+
+        // The way there can lead away from it first, round a terrace: covering ground counts as getting on too. Pushing
+        // at a fence doesn't.
+        if (left < walkBest - 1f || Vector3.Distance(me, walkedFrom) > 5f)
+        {
+            walkBest = Math.Min(walkBest, left);
+            walkBestAt = now;
+            walkedFrom = me;
+        }
+
+        if (round.Looking)
+        {
+            walkBestAt = now;
+            if (round.Tick(now) == false && (round.GaveUp || ++stuck >= 2))
+            {
+                GiveUpWalking(me, what);
+                return null;
+            }
+
+            return left;
         }
 
         // A longer walk rides: call a mount once, then give it a moment to arrive before walking off.
@@ -503,35 +621,29 @@ internal static class WardHop
             return left;
         }
 
-        if (game.NavMoving)
+        // vnavmesh pushes on against what's in the way, or ends its path at once and is asked again every half second
+        // without the player moving (PR 72 QA: a fence corner beside a shard). Its own path would lead there again.
+        if (walkStarted && now - walkBestAt > 3_000)
         {
-            if (now - walkBestAt > 6_000)
+            game.StopWalking();
+            walkBestAt = now;
+            Plugin.Log.Information($"{Tag} stuck at {me} on the way to {what}, {left:0.0} yalms from it ({step})");
+            if (!round.Look(me, target, now))
             {
-                game.StopWalking();
-                walkBestAt = now;
-                if (++stuck >= 2)
-                {
-                    GiveUpWalking(me, what);
-                    return null;
-                }
+                GiveUpWalking(me, what);
+                return null;
             }
 
             return left;
         }
 
-        // vnavmesh can end its path at once and be asked again every half second without the player moving (PR 72 QA:
-        // a fence corner beside a shard). No progress for 4 seconds counts as stuck too; twice gives up.
-        if (walkStarted && now - walkBestAt > 4_000)
+        if (game.NavMoving)
         {
-            walkBestAt = now;
-            if (++stuck >= 2)
-            {
-                GiveUpWalking(me, what);
-                return null;
-            }
+            return left;
         }
 
         walkStarted = true;
+        round.Rejoin();
         if (!game.WalkTo(target, range) && ++stuck >= 3)
         {
             GiveUpWalking(me, what);
@@ -542,25 +654,294 @@ internal static class WardHop
     }
 
     /// <summary>
-    /// A walk that can't get through: before the ward changes Lifestream takes the trip as it used to; on the way to the
-    /// plot's shard the rest is walked; only the last stretch to the plot stops (PR 72 QA: stuck at two shards).
+    /// Takes the character out of a plot's yard by its gate. Yards are holes in vnavmesh's mesh, so every path from one
+    /// ends at once (as the shopping run found, 2026-12-22). True while it's on its way.
+    /// </summary>
+    private static unsafe bool LeavingYard(Vector3 me, long now)
+    {
+        if (!yardChecked)
+        {
+            yardChecked = true;
+            if (game!.PlotGate is { } gate && Vector3.Distance(me, gate) is > YardExit.GateRange and < 80f)
+            {
+                var housing = HousingManager.Instance();
+                yard = new YardExit(gate, housing == null ? null : PlotMap.PlaceOf(district, housing->GetCurrentPlot() + 1));
+            }
+        }
+
+        if (yard is not { } exit)
+        {
+            return false;
+        }
+
+        var left = Vector3.Distance(me, exit.Gate);
+        if (exit.Move(me, now) is { } next)
+        {
+            Plugin.Log.Information($"{Tag} in a yard, {left:0.0} yalms from its gate at {exit.Gate}: {(next == exit.Gate ? "straight to it" : $"in front of it first, by {next}")}");
+            game!.StopWalking();
+            if (!game.WalkStraight(next))
+            {
+                yard = null;
+                return false;
+            }
+        }
+
+        if (!exit.Over)
+        {
+            return true;
+        }
+
+        Plugin.Log.Information($"{Tag} {(exit.AtGate ? "at the gate" : $"stuck {left:0.0} yalms from the gate")}");
+        game!.StopWalking();
+        yard = null;
+        return false;
+    }
+
+    /// <summary>
+    /// Whether vnavmesh knows a way to where a walk goes: null while it's looking, and true when it can't say.
+    /// </summary>
+    private static bool? HasWay(Vector3 me, Vector3 target, string what, long now)
+    {
+        if (way is null)
+        {
+            (way, wayAskedAt) = (game!.FindPath(me, target), now);
+        }
+
+        if (way is null || !way.IsCompleted)
+        {
+            return way is not null && now - wayAskedAt < 5_000 ? null : true;
+        }
+
+        if (!way.IsCompletedSuccessfully)
+        {
+            // Reading the exception marks it as seen.
+            Plugin.Log.Debug(way.Exception, $"{Tag} vnavmesh couldn't look for a path");
+            return true;
+        }
+
+        var path = way.Result;
+        if (WardFerry.LeadsTo(path, target))
+        {
+            Plugin.Log.Information($"{Tag} way to {what}: {MerchantApproach.Length(path):0} yalms");
+            return true;
+        }
+
+        Plugin.Log.Information($"{Tag} no way to {what} from {me}: {(MerchantApproach.End(path, target) is { } end ? $"the path stops at {end}, {Vector3.Distance(end, target):0.0} yalms from it" : "vnavmesh gives no path")}");
+        return false;
+    }
+
+    /// <summary>
+    /// Nothing leads there from here. For a shard or the plot another shard may do; everything else Lifestream takes, whose
+    /// own paths to the plots don't come from vnavmesh.
+    /// </summary>
+    private static void NoWay(Vector3 me, string what)
+    {
+        switch (step)
+        {
+            case Step.WalkToShard or Step.WalkToPlotShard:
+                TryAnotherStart(me, "there's no way to walk to an aethernet shard");
+                return;
+            case Step.WalkToPlot when TryAnotherShard(me, stuckHere: false):
+                return;
+            default:
+                HandBack($"there's no way to walk to {what} from here");
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Looks for another shard to walk to the plot from, as the shopping run does for a merchant, and goes back to one
+    /// nearby to take it. False when there's none to try.
+    /// </summary>
+    private static bool TryAnotherShard(Vector3 me, bool stuckHere)
+    {
+        if (entrance is not { } door || shardOutOfReach || otherShards >= MostOtherShards)
+        {
+            return false;
+        }
+
+        var tried = DeadEnds();
+        if (begunAt is { } here)
+        {
+            Plugin.Log.Information($"{Tag} not from {here.Name}");
+            tried.Add(here.Row);
+        }
+
+        if (WardFerry.ShardFor(door, shardsOf(territory), tried) is not { } next)
+        {
+            tried.Clear();
+            return false;
+        }
+
+        otherShards++;
+        (blocked, onFootTried) = (stuckHere, true);
+        Go(Step.FindOtherShard);
+        var left = shardsOf(territory).Where(s => WardFerry.ShardFor(door, [s], tried) is not null);
+        if (!others.LookFrom(left, door, stepAt))
+        {
+            // vnavmesh can't say, so it's the nearest to the plot.
+            TakeOtherShard(me, (new ShardWay(next, door, []), Vector2.Distance(next.Position, new Vector2(door.X, door.Z))));
+        }
+
+        return true;
+    }
+
+    private static void TakeOtherShard(Vector3 me, (ShardWay Way, float Length)? found)
+    {
+        if (found is { } other)
+        {
+            Plugin.Log.Information($"{Tag} trying {other.Way.Shard.Name} instead, {other.Length:0} yalms from plot {plot}");
+            (hopRow, afterHop) = (other.Way.Shard.Row, other.Length);
+            if (NearestShardObject(me) is { } stone && Vector3.Distance(me, stone) <= WardFerry.MaxWalkToShard)
+            {
+                (walkTarget, targetFromMap) = (stone, false);
+                Go(Step.WalkToPlotShard);
+            }
+            else
+            {
+                LookForStart(me, Step.WalkToPlotShard, "no shard is close");
+            }
+
+            return;
+        }
+
+        // The next trip looks again.
+        Plugin.Log.Information($"{Tag} no shard has a way to plot {plot}");
+        DeadEnds().Clear();
+        if (blocked)
+        {
+            StopShort(me);
+        }
+        else
+        {
+            HandBack($"there's no way to walk to plot {plot} from any shard");
+        }
+    }
+
+    /// <summary>
+    /// There's no getting to the shard the walk was going to, so it looks for another: outside plot 14 of the Lavender Beds
+    /// nothing leads to Lavender Southeast, the nearest, but there is a way to Lavender East (DalamudQA, 2026-12-23).
+    /// </summary>
+    private static void TryAnotherStart(Vector3 me, string why)
+    {
+        if (NearestShard(territory, walkTarget) is { } there)
+        {
+            Plugin.Log.Information($"{Tag} not to {there.Name}");
+            outOfReach.Add(there.Row);
+        }
+
+        LookForStart(me, step, why);
+    }
+
+    // Asks vnavmesh for the ways to the shards from here, and to the plot itself, which may be nearer on foot.
+    private static void LookForStart(Vector3 me, Step next, string why)
+    {
+        var flat = new Vector2(me.X, me.Z);
+        var stones = Stones();
+        var left = shardsOf(territory).Where(s => !outOfReach.Contains(s.Row) && Vector2.Distance(s.Position, flat) <= WardFerry.MaxWayToShard);
+        if (++otherStarts > MostOtherShards || !starts.LookTo(left, me, s => StoneAt(s.Position, stones), game!.Now))
+        {
+            WithoutShard(me, next, why);
+            return;
+        }
+
+        (startFor, startWhy) = (next, why);
+        onFoot = next == Step.WalkToPlotShard && !onFootTried && entrance is { } door ? game.FindPath(me, door) : null;
+        Go(Step.FindStartShard);
+    }
+
+    private static void TakeStart(Vector3 me)
+    {
+        var found = starts.Best(WardFerry.MaxWayToShard);
+        if (onFoot is { IsCompletedSuccessfully: true } asked && entrance is { } door && WardFerry.LeadsTo(asked.Result, door)
+            && MerchantApproach.Length(asked.Result) is <= WardFerry.MaxWalkToPlot and var whole
+            && (found is not { } hop || !WardFerry.HopToPlotShard(whole, hop.Length + afterHop, atThatShard: false)))
+        {
+            Plugin.Log.Information($"{Tag} the whole way on foot, {whole:0} yalms");
+            Go(Step.WalkToPlot);
+            return;
+        }
+
+        if (found is not { } start)
+        {
+            Plugin.Log.Information($"{Tag} no way to any shard from {me}");
+            WithoutShard(me, startFor, startWhy);
+            return;
+        }
+
+        Plugin.Log.Information($"{Tag} walking to {start.Way.Shard.Name} instead, {start.Length:0} yalms");
+        (walkTarget, targetFromMap) = (start.Way.To, true);
+        Go(startFor);
+    }
+
+    // Before the ward changes Lifestream takes the trip as it used to; the plot's own ward may be walked.
+    private static void WithoutShard(Vector3 me, Step wanted, string why)
+    {
+        if (wanted == Step.WalkToShard)
+        {
+            HandBack(why);
+            return;
+        }
+
+        shardOutOfReach = true;
+        WalkOrHandBack(me, $"{why}, and the plot is too far to walk");
+    }
+
+    // At the start of a trip and after each hop, nothing is known yet about the ways from here.
+    private static void ForgetStarts()
+    {
+        outOfReach.Clear();
+        (otherStarts, onFootTried) = (0, false);
+    }
+
+    private static HashSet<uint> DeadEnds()
+    {
+        if (!deadEnds.TryGetValue((territory, plot), out var rows))
+        {
+            deadEnds[(territory, plot)] = rows = [];
+        }
+
+        return rows;
+    }
+
+    private static HousingShardSpot? NearestShard(uint territory, Vector3 at)
+    {
+        var shards = shardsOf(territory);
+        var flat = new Vector2(at.X, at.Z);
+        return shards.Count == 0 ? null : shards.MinBy(s => Vector2.DistanceSquared(s.Position, flat));
+    }
+
+    private static HousingShardSpot? ShardBeside(Vector3 me) =>
+        NearestShard(territory, me) is { } shard && Vector2.Distance(shard.Position, new Vector2(me.X, me.Z)) < WardFerry.BesideShard ? shard : null;
+
+    /// <summary>
+    /// A walk that can't get through: to a shard or to the plot it goes by another shard, and only then stops or lets
+    /// Lifestream take the trip as it used to (PR 72 QA: stuck at two shards).
     /// </summary>
     private static void GiveUpWalking(Vector3 me, string what)
     {
-        Plugin.Log.Information($"{Tag} stuck at {me} on the way to {what} ({step})");
+        Plugin.Log.Information($"{Tag} gave up at {me} on the way to {what} ({step})");
         switch (step)
         {
-            case Step.WalkToShard:
-            case Step.WalkToSkipper:
-                HandBack($"stuck on the way to {what}");
+            case Step.WalkToShard or Step.WalkToPlotShard:
+                TryAnotherStart(me, "something is in the way to the aethernet shard");
                 return;
-            case Step.WalkToPlotShard:
-                WalkOrHandBack(me, "stuck on the way to the shard");
+            case Step.WalkToSkipper:
+                HandBack($"something is in the way to {what}");
+                return;
+            case Step.WalkToPlot when TryAnotherShard(me, stuckHere: true):
                 return;
             default:
-                Stop($"EstateKeeper got stuck on the way to {what}. Walk there yourself, then press Travel again.");
+                StopShort(me);
                 return;
         }
+    }
+
+    // Nothing on the screen says where the plot is, so the map does.
+    private static void StopShort(Vector3 me)
+    {
+        var shown = PlotMap.Open(district, plot);
+        Stop($"Something is in the way to plot {plot}{(entrance is { } door ? $", {Vector3.Distance(me, door):0} yalms from it" : string.Empty)}. {(shown ? "It's marked on your map, so you" : "You")} can walk the rest.");
     }
 
     /// <summary>
@@ -585,15 +966,24 @@ internal static class WardHop
             return false;
         }
 
-        Stop($"Plot travel took too long ({step}). Press Travel to try again.");
+        Plugin.Log.Information($"{Tag} {step} took too long");
+        Stop("The trip took too long. Press Travel to try again.");
         return true;
     }
 
-    /// <summary>Before the ward changed: give the whole trip back to Lifestream, as without the hop.</summary>
-    private static void HandBack(string? why)
+    /// <summary>
+    /// Gives the trip to Lifestream, as without the hop. Once the trip has begun it says so in chat: until then it cost
+    /// nothing, and Lifestream may teleport (DalamudQA, 2026-12-23: 70 gil without a word).
+    /// </summary>
+    private static void HandBack(string why)
     {
         var address = TravelAddress.For(world, district, ward, plot);
-        Plugin.Log.Information($"{Tag} handing back to Lifestream{(why is null ? string.Empty : $": {why}")}");
+        Plugin.Log.Information($"{Tag} handing back to Lifestream: {why}");
+        if (underWay)
+        {
+            Plugin.ChatGui.Print($"Lifestream takes over: {why}. If it teleports, that costs gil.", "EstateKeeper");
+        }
+
         step = Step.None;
         game?.StopWalking();
         try
@@ -622,9 +1012,15 @@ internal static class WardHop
         stuck = 0;
         walkBest = float.MaxValue;
         walkBestAt = stepAt;
+        round.Forget();
+        (way, wayKnown) = (null, false);
         lastPoke = 0;
         mountTried = false;
         walkStarted = false;
+        if (next == Step.WalkToPlot)
+        {
+            begunAt = game.Position is { } me ? ShardBeside(me) : null;
+        }
     }
 
     private static Shopping.WorldObject? FindSkipper(Vector3 me)
@@ -636,27 +1032,21 @@ internal static class WardHop
             .FirstOrDefault();
     }
 
-    private static Vector3? NearestShardObject(Vector3 me)
+    // Where the shards in sight stand.
+    private static List<Vector3> Stones()
     {
         var shards = game!.ShardObjectIds();
-        Vector3? best = null;
-        var bestDistance = float.MaxValue;
-        foreach (var obj in game.TargetableObjects())
-        {
-            if (obj.Kind != Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte && !shards.Contains(obj.BaseId))
-            {
-                continue;
-            }
+        return [.. game.TargetableObjects().Where(o => o.Kind == Dalamud.Game.ClientState.Objects.Enums.ObjectKind.Aetheryte || shards.Contains(o.BaseId)).Select(o => o.Position)];
+    }
 
-            var distance = Vector3.DistanceSquared(me, obj.Position);
-            if (distance < bestDistance)
-            {
-                bestDistance = distance;
-                best = obj.Position;
-            }
-        }
+    private static Vector3? NearestShardObject(Vector3 me) => Stones() is { Count: > 0 } stones ? stones.MinBy(s => Vector3.DistanceSquared(me, s)) : null;
 
-        return best;
+    // The one that stands at a place on the map, which is a few yalms off in the subdivision.
+    private static Vector3? StoneAt(Vector2 place, List<Vector3> stones)
+    {
+        float Off(Vector3 stone) => Vector2.Distance(new Vector2(stone.X, stone.Z), place);
+        var there = stones.Where(s => Off(s) < 10f).ToList();
+        return there.Count == 0 ? null : there.MinBy(Off);
     }
 
     private static HashSet<uint> SkipperIds()
