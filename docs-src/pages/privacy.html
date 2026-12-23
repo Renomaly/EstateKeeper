@@ -8,7 +8,7 @@
 <p class="small muted">This page covers what Settings › Data &amp; Privacy shows inside EstateKeeper, in more detail. Companion plugins and external services have their own practices, described under <a href="#services">Services and plugins</a>.</p>
 
 <h2 id="stores">What EstateKeeper stores</h2>
-<p>Everything is saved in EstateKeeper's own folder inside Dalamud's plugin config folder, and nowhere else: your settings, characters, entries, homes, goals, watchlist, notes, photos and decoration projects. The lottery history has its own file there (lottery-history.json), next to the main data file. Safety copies are made on every save so an unreadable file can be recovered.</p>
+<p>Everything is saved in EstateKeeper's own folder inside Dalamud's plugin config folder, and nowhere else: your settings, characters, entries, homes, goals, watchlist, notes, photos and decoration projects. The lottery history has its own file there (lottery-history.json), next to the main data file. Safety copies are made on every save, and an unreadable or missing data file is recovered from the latest copy.</p>
 
 <h2 id="reads">What it reads from the game</h2>
 <ul><li>The logged-in character's name, home world and gil, and retainer gil when you open a summoning bell.</li><li>The text of housing placards you open, which homes the game lists for each of your characters, the demolition notice in the game's Timers window, and whether you're at one of your homes (to time demolition reminders).</li><li>For Decorate: the furnishings in your bags, retainers, storerooms and houses, to count what you already own.</li></ul>
@@ -40,7 +40,7 @@
 <tr><td>PaissaHouse plugin</td><td>Records plots and counts as you walk the wards and uploads them to PaissaDB (its own upload, not EstateKeeper's)</td><td>Optional</td><td>Counts are as fresh as other PaissaHouse players keep them</td></tr>
 <tr><td><a href="https://universalis.app/">Universalis</a></td><td>Market board prices for furnishings and materials</td><td>Used when you check prices</td><td>No market prices; merchant prices and crafting still show</td></tr>
 <tr><td><a href="https://github.com/NightmareXIV/Lifestream">Lifestream</a></td><td>Travel to a plot or house; travel on shopping runs</td><td>Optional; needed for automatic shopping</td><td>No Travel option; a run can't change world or reach housing-district merchants</td></tr>
-<tr><td><a href="https://github.com/awgil/ffxiv_navmesh">vnavmesh</a></td><td>Walking to merchants on automatic shopping runs</td><td>Optional; needed for automatic shopping</td><td>EstateKeeper teleports and flags the merchant for you to walk to</td></tr>
+<tr><td><a href="https://github.com/awgil/ffxiv_navmesh">vnavmesh</a></td><td>Walking to merchants on automatic shopping runs, and to plots in the same district</td><td>Optional; needed for automatic shopping</td><td>EstateKeeper teleports and flags the merchant for you to walk to</td></tr>
 <tr><td>Artisan</td><td>Copy for Artisan on a project's crafted materials</td><td>Optional</td><td>The Copy for Artisan button stays hidden</td></tr>
 <tr><td>Re:MakePlace</td><td>Design layouts you can import as decoration projects</td><td>Optional</td><td>Build projects by hand</td></tr>
 </tbody></table></div>

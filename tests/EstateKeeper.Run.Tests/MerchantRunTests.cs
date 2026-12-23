@@ -353,6 +353,31 @@ public sealed class MerchantRunTests
         Assert.True(t.Elapsed < 180_000, $"took {t.Elapsed} ms");
     }
 
+    [Fact]
+    public void A_hop_across_the_same_zone_that_Lifestream_ignores_is_walked_after_a_few_seconds()
+    {
+        // DalamudQA on PR 103 and PR 105: the run stood still for 20 seconds before it walked.
+        var t = Run("merchant-same-zone-hop-ignored", (Ingot, 3));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(3, t.Sim.Held(Ingot));
+        Assert.Equal(["Sapphire Avenue Exchange: not found"], CityHops(t));
+        var actions = t.Sim.Actions.ToList();
+        var asked = actions.Find(a => a.What == "aethernet")!;
+        var walked = actions.Find(a => a.What == "walk" && a.AtMs > asked.AtMs)!;
+        Assert.InRange(walked.AtMs - asked.AtMs, 1, 6_000);
+    }
+
+    [Fact]
+    public void A_merchant_who_needs_a_quest_or_an_achievement_is_left_for_one_who_sells_now()
+    {
+        var t = Run("merchant-quest-locked", (Ingot, 2));
+
+        Assert.False(t.Run.Running);
+        Assert.Equal(2, t.Sim.Held(Ingot));
+        Assert.DoesNotContain(t.Sim.Actions, a => a.What == "interact" && (a.Detail.StartsWith("Amalj'aa Vendor", StringComparison.Ordinal) || a.Detail.StartsWith("Achievement Merchant", StringComparison.Ordinal)));
+    }
+
     private static List<string> CityHops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "aethernet").Select(a => a.Detail)];
 
     private static List<string> Hops(Trial t) => [.. t.Sim.Actions.Where(a => a.What == "housing shard").Select(a => a.Detail)];
@@ -366,7 +391,7 @@ public sealed class MerchantRunTests
         trial.Sim.Load(loaded);
         trial.Host.Shards.AddRange(trial.Sim.HousingShards(loaded.District?.Territory ?? 0));
         var stops = new List<ShoppingStop<ShoppingRun.Merchant>>();
-        foreach (var merchant in loaded.Merchants)
+        foreach (var merchant in loaded.Merchants.Where(m => m.Lock is null)) // As ItemSources.GilOffers leaves them out.
         {
             trial.Host.Spots[merchant.NpcId] = merchant.AllSpots;
             trial.Host.Labels[merchant.ShopId] = merchant.Labels.Count > 0 ? merchant.Labels : [.. merchant.Menus.Select(m => m.Opens)];

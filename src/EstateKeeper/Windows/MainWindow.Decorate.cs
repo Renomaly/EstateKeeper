@@ -1136,8 +1136,12 @@ internal sealed partial class MainWindow
             if (sources.GilPrice(item.ItemId) is { } gil)
             {
                 var vendors = sources.GilVendors(item.ItemId);
-                Chip(vendors.Count > 0 ? $"Gil shop · {gil:N0} · {vendors[0].Label}" : $"Gil shop · {gil:N0}", Theme.Shop);
-                VendorTooltip(vendors, $"item{item.ItemId}gil");
+                var shop = vendors.Count > 0 ? $"Gil shop · {gil:N0} · {vendors[0].Label}" : $"Gil shop · {gil:N0}";
+                var needed = sources.MerchantLockedBy(item.ItemId);
+
+                // The quest or achievement comes first: the column cuts off the end (DalamudQA on PR 110).
+                Chip(needed is null ? shop : $"{needed.Short} · {shop}", Theme.Shop);
+                VendorTooltip(vendors, $"item{item.ItemId}gil", needed);
             }
 
             if (sources.SpecialCost(item.ItemId) is { } cost)
@@ -1172,7 +1176,7 @@ internal sealed partial class MainWindow
     /// Hover lists every merchant with map coordinates; a click flags the first one on the map,
     /// or opens a list to pick from when several sell it.
     /// </summary>
-    private static void VendorTooltip(IReadOnlyList<ItemSources.Vendor> vendors, string id)
+    private static void VendorTooltip(IReadOnlyList<ItemSources.Vendor> vendors, string id, Core.Shopping.MerchantLock? needed = null)
     {
         if (vendors.Count == 0)
         {
@@ -1192,6 +1196,15 @@ internal sealed partial class MainWindow
             if (vendors.Count > 8)
             {
                 ImGui.TextColored(Theme.Muted, $"and {vendors.Count - 8} more");
+            }
+
+            if (needed is not null)
+            {
+                ImGui.TextColored(Theme.Results, $"Only {needed.When}");
+                if (needed.Hint is { } hint)
+                {
+                    ImGui.TextColored(Theme.Muted, hint);
+                }
             }
 
             ImGui.TextColored(Theme.Muted, "Click to flag on the map");
@@ -1602,7 +1615,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SameLine();
-        ImGui.TextColored(Theme.Faint, $"· {plan.Final.Count} recipes · raw materials, minus what's in this character's inventory");
+        ImGui.TextColored(Theme.Faint, $"· {plan.Final.Count} {(plan.Final.Count == 1 ? "recipe" : "recipes")} · raw materials, minus what's in this character's inventory");
         if (!open)
         {
             return;
@@ -1731,7 +1744,7 @@ internal sealed partial class MainWindow
 
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##owned-search", "Search what you own", ref ownedSearch, 60);
-        var places = stocks.OrderByDescending(s => s.SeenAt).Select(s => $"{PlaceName(s)} {Core.Planning.OddsFormat.Short(DateTimeOffset.UtcNow - s.SeenAt)} ago");
+        var places = stocks.OrderByDescending(s => s.SeenAt).Select(s => $"{PlaceName(s)} {Core.Planning.OddsFormat.Short(DateTimeOffset.UtcNow - s.SeenAt)}");
         ImGui.PushTextWrapPos();
         ImGui.TextColored(Theme.Faint, "Last seen: " + string.Join(" · ", places));
         ImGui.PopTextWrapPos();

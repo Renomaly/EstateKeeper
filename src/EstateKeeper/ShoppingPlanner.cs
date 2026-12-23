@@ -582,6 +582,21 @@ internal sealed class ShoppingPlanner
             var quantity = group.Sum(MarketPieces);
             if (quantity <= 0)
             {
+                // A merchant has it, but the market may be cheaper: its prices load by themselves like the rest, or a new
+                // list of only merchant items never had any (DalamudQA on PR 100).
+                if (region.Length > 0 && plugin.Furniture.IsMarketable(group.Key) && group.Any(w => plugin.Plans.Left(w) > 0))
+                {
+                    if (book.Market(group.Key, region) is not { } priced)
+                    {
+                        missingIds.Add(group.Key);
+                        wantFetch = true;
+                    }
+                    else
+                    {
+                        wantFetch |= time - priced.FetchedAt > TimeSpan.FromHours(1);
+                    }
+                }
+
                 continue;
             }
 
@@ -755,7 +770,9 @@ internal sealed class ShoppingPlanner
         var ready = signature == slot.PlannedFor;
         var comparison = slot.Comparison;
         var route = ready ? comparison?.Of(prefs.Strategy).Plan : null;
-        var runPlan = basePlan;
+
+        // Set with or without a route: when nothing on the list has a price there is none (DalamudQA on PR 105).
+        var runPlan = basePlan with { NeverPriced = noListings };
         if (route is not null)
         {
             var stops = route.Stops
@@ -763,7 +780,7 @@ internal sealed class ShoppingPlanner
                 .ToList();
             // A world the run falls back to has to be one the preferences allow, too.
             var skip = options.ExcludedWorlds;
-            runPlan = basePlan with
+            runPlan = runPlan with
             {
                 Alternatives = basePlan.Alternatives.Where(p => !split.ContainsKey(p.Key)).Concat(splitAlternatives).ToDictionary(
                     p => p.Key,

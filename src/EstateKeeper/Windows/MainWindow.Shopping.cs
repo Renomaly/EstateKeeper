@@ -730,13 +730,19 @@ internal sealed partial class MainWindow
                 }
             }
 
+            // The row's tooltip says what went wrong with the last fetch.
+            if (plugin.Prices.Failure is { } failure && plugin.Prices.Book.Market(item.ItemId, plugin.Prices.LastRegion) is null)
+            {
+                noPriceDetail = failure;
+            }
+
             // Bait and materials are often listed only in big stacks; the run doesn't buy pieces beyond the extra
             // pieces allowed (Renomaly's Red Maggots, 2026-12-18).
             return plugin.Plans.Line(item).Unresolved?.Reason switch
             {
                 UnresolvedReason.OnlyLargerStacks => "Only bigger stacks listed · allow extra pieces in the planner",
                 UnresolvedReason.NotEnoughListings => "Not enough listed",
-                _ => plugin.Prices.IsFetching ? "Fetching prices" : "No listings yet",
+                _ => plugin.Prices.NoListings(item.ItemId),
             };
         }
 
@@ -747,6 +753,9 @@ internal sealed partial class MainWindow
 
         return plugin.Sources.GilPrice(item.ItemId) is not null && item.Quality == ItemQuality.HqOnly
             ? "Merchants sell normal quality"
+            : plugin.Sources.MerchantLockedBy(item.ItemId) is { } needed ? needed.Short
+            : plugin.Sources.GilOffers(item.ItemId).Count > 0 && plugin.Sources.GilPrice(item.ItemId) is { } price
+                ? $"{price.ToString("N0", CultureInfo.InvariantCulture)} · merchant"
             : "Can't be bought · get it by hand";
     }
 
@@ -1555,7 +1564,7 @@ internal sealed partial class MainWindow
             var vendors = plugin.Sources.GilOffers(item.ItemId).Select(o => o.Vendor.Name).Distinct(StringComparer.Ordinal).ToList();
             var who = vendors.Count switch
             {
-                0 => "Merchant",
+                0 => plugin.Sources.MerchantLockedBy(item.ItemId) is { } needed ? $"Merchant, only {needed.When}" : "Merchant",
                 1 => vendors[0],
                 _ => $"{vendors.Count} merchants",
             };

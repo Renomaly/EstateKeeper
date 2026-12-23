@@ -939,8 +939,20 @@ internal sealed partial class MainWindow
         {
             any = true;
             var vendors = sources.GilVendors(item.ItemId);
-            DetailLine(vendors.Count > 0 ? $"Merchant · {vendors[0].Label}" : "Merchant", $"{gil:N0} each", Theme.Text, width);
-            VendorTooltip(vendors, $"detail{item.ItemId}gil");
+            var seller = vendors.Count > 0 ? $"Merchant · {vendors[0].Label}" : "Merchant";
+
+            // A merchant who won't sell to this character yet says what they need (DalamudQA on PR 109).
+            var needed = sources.MerchantLockedBy(item.ItemId);
+            if (needed is not null)
+            {
+                DetailLine($"{seller} · only {needed.When}", $"{gil:N0} each", Theme.Muted, width);
+            }
+            else
+            {
+                DetailLine(seller, $"{gil:N0} each", Theme.Text, width);
+            }
+
+            VendorTooltip(vendors, $"detail{item.ItemId}gil", needed);
         }
 
         if (sources.SpecialCost(item.ItemId) is { } special)
@@ -954,7 +966,7 @@ internal sealed partial class MainWindow
         if (sources.Recipe(item.ItemId) is { } recipe)
         {
             any = true;
-            DetailLine($"Crafted · {recipe.Job} {recipe.Level} · {recipe.Ingredients.Count} materials", null, Theme.Text, width);
+            DetailLine($"Crafted · {recipe.Job} {recipe.Level} · {recipe.Ingredients.Count} {(recipe.Ingredients.Count == 1 ? "material" : "materials")}", null, Theme.Text, width);
             using (ImRaii.PushId($"craft-{item.Id}"))
             {
                 if (Widgets.LinkText("Crafting details ›"))
