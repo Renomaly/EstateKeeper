@@ -27,6 +27,14 @@ internal sealed class ShoppingWindow : Window
         this.plugin = plugin;
         Size = new Vector2(520, 560);
         SizeCondition = ImGuiCond.FirstUseEver;
+
+        // Narrow enough to sit beside the game, wide enough that words and buttons stay whole. Dalamud scales it
+        // (DalamudQA on PR 101).
+        SizeConstraints = new WindowSizeConstraints
+        {
+            MinimumSize = new Vector2(320, 240),
+            MaximumSize = new Vector2(float.MaxValue, float.MaxValue),
+        };
         BgAlpha = 1f;
         WindowOptions.NoMenu(this);
 
@@ -145,16 +153,19 @@ internal sealed class ShoppingWindow : Window
         var headAt = ImGui.GetCursorScreenPos();
         var headWidth = ImGui.GetContentRegionAvail().X;
         var inDoubt = run.Running && run.Unresolved.Count > 0;
+        var pauseLabel = run.Paused ? "Resume" : run.PausePending ? "Pausing" : "Pause";
+        var width = ImGui.CalcTextSize(pauseLabel).X + ImGui.CalcTextSize("Stop").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
         using (plugin.Fonts.Stat.Push())
         {
+            // Wraps before the buttons, so a narrow window doesn't hide its end behind them (DalamudQA on PR 101).
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + headWidth - (run.Running ? width + (12 * scale) : 0));
             ImGui.TextColored(Theme.Text, inDoubt ? "Paused · needs your answer" : run.Headline);
+            ImGui.PopTextWrapPos();
         }
 
         var afterHead = ImGui.GetCursorScreenPos();
         if (run.Running)
         {
-            var pauseLabel = run.Paused ? "Resume" : run.PausePending ? "Pausing" : "Pause";
-            var width = ImGui.CalcTextSize(pauseLabel).X + ImGui.CalcTextSize("Stop").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
             ImGui.SetCursorScreenPos(new Vector2(headAt.X + headWidth - width, headAt.Y));
             using (ImRaii.Disabled(run.PausePending || inDoubt))
             {
@@ -1621,8 +1632,15 @@ internal sealed class ShoppingWindow : Window
         if (run.Report is { Count: > 0 } report)
         {
             ImGuiHelpers.ScaledDummy(4f);
-            ImGui.TextColored(Theme.Faint, $"Last run · bought {run.LastRecord?.Bought ?? report.Sum(r => r.Bought)} of {run.LastRecord?.Wanted ?? report.Sum(r => r.Wanted)} ·");
-            ImGui.SameLine();
+            // The link goes on its own line when it doesn't fit beside the counts (DalamudQA on PR 101).
+            var lastRun = $"Last run · bought {run.LastRecord?.Bought ?? report.Sum(r => r.Bought)} of {run.LastRecord?.Wanted ?? report.Sum(r => r.Wanted)}";
+            var linkFits = ImGui.CalcTextSize($"{lastRun} ·See report").X + style.ItemSpacing.X <= ImGui.GetContentRegionAvail().X;
+            ImGui.TextColored(Theme.Faint, linkFits ? $"{lastRun} ·" : lastRun);
+            if (linkFits)
+            {
+                ImGui.SameLine();
+            }
+
             ImGui.TextColored(Theme.Accent, "See report");
             if (ImGui.IsItemHovered())
             {
