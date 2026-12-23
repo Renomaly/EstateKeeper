@@ -41,7 +41,7 @@ public static class Changelog
             "Shopping Planner: Balanced and Fastest weigh merchants against travel, so they no longer change data centre to save a few gil.",
             "Automatic shopping (beta) remembers what each market board really had, so trying again skips worlds that were too dear. In housing districts it rides to the nearest shard, and it uses the summoning bell in your own house or apartment.",
             "Travel to a plot in the district you're already in stays there: it walks, takes a shard, or changes ward at the ferry skipper in the Lavender Beds and Shirogane. This needs Lifestream and vnavmesh.",
-            "The Overview says when live plot data is paused, with a Reconnect button, and tells you if your game's language limits some features. That second notice hasn't been tested on a French, German or Japanese game yet.",
+            "The Overview says when live plot data is paused, with a Reconnect button, and tells you if your game's language limits some features.",
             "Your data is safer: if the save file is damaged or missing, EstateKeeper loads its latest copy and tells you which one it used.",
             "Release notes label each line New or Fixed.",
         ],
