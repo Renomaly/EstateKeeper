@@ -21,6 +21,9 @@ internal sealed class ShoppingWindow : Window
     private bool keepPlanChangedLine;
     private IDisposable? style;
 
+    // The window's width when it was last drawn, for the title.
+    private float lastWidth;
+
     public ShoppingWindow(Plugin plugin)
         : base("EstateKeeper · Shopping run###estatekeeper-shopping", ImGuiWindowFlags.NoCollapse)
     {
@@ -84,13 +87,34 @@ internal sealed class ShoppingWindow : Window
         var name = !run.Running && !ShowPlan && Viewing is { } viewing ? viewing.ProjectName
             : !run.Running && PlanShown(run) && plugin.ShoppingPreview is { } preview ? preview.ProjectName : run.ProjectName;
         // Automatic shopping is a beta (Renomaly, 2026-12-16): the window says so in its title.
-        WindowName = (name.Length > 0 ? $"EstateKeeper · Shopping run (Beta) · {name}" : "EstateKeeper · Shopping run (Beta)") + "###estatekeeper-shopping";
+        WindowName = FitTitle(name.Length > 0 ? $"EstateKeeper · Shopping run (Beta) · {name}" : "EstateKeeper · Shopping run (Beta)") + "###estatekeeper-shopping";
 #if QA_BUILD
         Qa.QaMode.Mark(this);
 #elif DEV_BUILD
         Dev.DevMode.Mark(this);
 #endif
         style = Theme.Push();
+    }
+
+    // Shortens the title with "…" before the title bar's buttons, which cover the end of a long one (DalamudQA, 2026-12-23).
+    private string FitTitle(string title)
+    {
+        var room = lastWidth - (4 * ImGui.GetFrameHeight());
+#if QA_BUILD
+        room -= ImGui.CalcTextSize(QA.QaIdentity.TitlePrefix).X; // added after this, by QaMode.Mark
+#endif
+        if (lastWidth <= 0 || ImGui.CalcTextSize(title).X <= room)
+        {
+            return title;
+        }
+
+        var length = title.Length;
+        while (length > 1 && ImGui.CalcTextSize(title[..length].TrimEnd() + "…").X > room)
+        {
+            length--;
+        }
+
+        return title[..length].TrimEnd() + "…";
     }
 
     public override void PostDraw()
@@ -101,6 +125,7 @@ internal sealed class ShoppingWindow : Window
 
     public override void Draw()
     {
+        lastWidth = ImGui.GetWindowWidth();
         var run = plugin.Shopping;
         var style = ImGui.GetStyle();
 
@@ -574,8 +599,7 @@ internal sealed class ShoppingWindow : Window
         var inDoubt = plugin.Store.Data.ActiveRun is { Blocked: true };
         var canContinue = Features.AutomaticShopping && record.CutOff && missed > 0 && !inDoubt && record.ContinuedAt is null && projectExists && missing.Any(m => m.ItemId != 0);
 
-        var minutes = Math.Max(1, (int)Math.Round(record.Elapsed.TotalMinutes));
-        var about = new[] { record.Strategy, record.Scope, $"{minutes} minute{(minutes == 1 ? string.Empty : "s")}", When(record.Ended, capital: false) };
+        var about = new[] { record.Strategy, record.Scope, Core.Decorating.ShoppingHistory.Took(record.Elapsed), When(record.Ended, capital: false) };
         MutedWrapped(string.Join(" · ", about.Where(a => a.Length > 0)));
 
         // A continued run keeps what was first agreed to and what the runs before it spent (Renomaly, 2026-12-15).

@@ -341,4 +341,13 @@ public class ShoppingRunRecordTests
         book.Resolve(doubt, true, At);
         Assert.Equal(At, ShoppingHistory.Settle(history, book, doubt)!.ContinuedAt);
     }
+
+    [Theory]
+    [InlineData(0, "1 second")]
+    [InlineData(10, "10 seconds")]
+    [InlineData(59, "59 seconds")]
+    [InlineData(60, "1 minute")]
+    [InlineData(150, "2 minutes")]
+    public void A_short_run_says_how_many_seconds_it_took(int seconds, string words) =>
+        Assert.Equal(words, ShoppingHistory.Took(TimeSpan.FromSeconds(seconds)));
 }
