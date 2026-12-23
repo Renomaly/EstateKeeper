@@ -95,16 +95,18 @@ internal sealed partial class MainWindow
 
         using var id = ImRaii.PushId(index);
         var run = PastRunOf(record);
-        if (ImGui.InvisibleButton("##report", size))
+        var clicked = ImGui.InvisibleButton("##report", size);
+#if QA_BUILD
+        Qa.TestHook.Press($"past-runs.run-{index + 1}", ref clicked, run.Whole ? "whole" : "early");
+#endif
+        if (clicked)
         {
             plugin.ShowShoppingReport(record);
         }
 
         // The buttons on the card are drawn over it.
         ImGui.SetItemAllowOverlap();
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"past-runs.run-{index + 1}", run.Whole ? "whole" : "early");
-#endif
+
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
         draw.AddRectFilled(at, at + size, ImGui.GetColorU32(hovered ? Theme.Surface2 : Theme.Surface), 14 * scale);

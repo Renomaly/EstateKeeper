@@ -238,14 +238,15 @@ internal sealed partial class MainWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(0, ((tall * scale) - ImGui.GetFrameHeight()) / 2));
-        if (Widgets.IconButton("##shopping-more", FontAwesomeIcon.EllipsisH))
+        var more = Widgets.IconButton("##shopping-more", FontAwesomeIcon.EllipsisH);
+#if QA_BUILD
+        Qa.TestHook.Press("shopping.more", ref more);
+#endif
+        if (more)
         {
             ImGui.OpenPopup("##shopping-more-menu");
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("shopping.more");
-#endif
         using var popup = Widgets.Popup("##shopping-more-menu");
         if (!popup)
         {

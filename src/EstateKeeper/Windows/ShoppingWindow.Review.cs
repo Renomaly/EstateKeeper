@@ -302,14 +302,21 @@ internal sealed partial class ShoppingWindow
     {
         Gap(7);
         var confirmed = confirmedStamp == stamp;
-        if (WrappedCheckbox("review-checked", "I've checked the route and the spending limit", ref confirmed))
+        var ticked = WrappedCheckbox("review-checked", "I've checked the route and the spending limit", ref confirmed);
+#if QA_BUILD
+        var asked = false;
+        Qa.TestHook.Press("shopping-run.checked", ref asked, confirmed ? "on" : null);
+        if (asked)
+        {
+            confirmed = !confirmed;
+            ticked = true;
+        }
+
+#endif
+        if (ticked)
         {
             confirmedStamp = confirmed ? stamp : string.Empty;
         }
-
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("shopping-run.checked", confirmed ? "on" : null);
-#endif
 
         // Under the box, so ticking it again moves nothing (DalamudQA on PR 96).
         Gap(2);

@@ -26,6 +26,20 @@ internal sealed partial class MainWindow : Window
 
     /// <summary>Gets the open place's name, for DalamudQA's state snapshot.</summary>
     internal string QaPlaceName => Places.Of(page).ToString();
+
+    /// <summary>Opens a page by the name in the snapshot, for DalamudQA.</summary>
+    /// <param name="name">Such as "Decorate".</param>
+    /// <returns>Whether there is such a page.</returns>
+    internal bool QaOpenPage(string name)
+    {
+        if (!Enum.TryParse<MainTab>(name, out var next) || next.ToString() != name)
+        {
+            return false;
+        }
+
+        OpenPage(next);
+        return true;
+    }
 #endif
 
     public MainWindow(Plugin plugin)

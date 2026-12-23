@@ -429,13 +429,16 @@ internal sealed partial class MainWindow
             var nameWidth = pen.Width(font, name);
             var noteWidth = note is null ? 0 : look.NoteGap + NoteWidth(pen, note, tone);
             ImGui.SetCursorScreenPos(pen.At(x, top - 4));
-            if (ImGui.InvisibleButton($"##place-{place}", new Vector2(nameWidth + noteWidth, line + 12) * scale))
+            var clicked = ImGui.InvisibleButton($"##place-{place}", new Vector2(nameWidth + noteWidth, line + 12) * scale);
+#if QA_BUILD
+            Qa.TestHook.Press($"places.{Places.Name(place)}", ref clicked, place == open);
+#endif
+            if (clicked)
             {
                 OpenPage(Places.LastOpenIn(place, plugin.Configuration.RecentPages));
             }
 
 #if QA_BUILD
-            Qa.QaProbe.MarkItem($"places.{Places.Name(place)}", place == open ? "selected" : null);
             if (placeNotes[i] is { } said)
             {
                 Qa.QaProbe.MarkItem($"places.{Places.Name(place)}.note", $"{said.Tone}: {said.Text}");
@@ -525,14 +528,15 @@ internal sealed partial class MainWindow
             var font = open ? plugin.Fonts.Strong : plugin.Fonts.Body;
             var width = pen.Width(font, name) + (count is null ? 0 : pen.Width(plugin.Fonts.Body, " " + count));
             ImGui.SetCursorScreenPos(pen.At(x, top - 4));
-            if (ImGui.InvisibleButton($"##tabs-tab-{at}", new Vector2(width, 29) * scale) && !open)
+            var clicked = ImGui.InvisibleButton($"##tabs-tab-{at}", new Vector2(width, 29) * scale);
+#if QA_BUILD
+            Qa.TestHook.Press($"tabs.{name}", ref clicked, open);
+#endif
+            if (clicked && !open)
             {
                 OpenPage(at);
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"tabs.{name}", open ? "selected" : null);
-#endif
             var hovered = ImGui.IsItemHovered();
             if (hovered)
             {

@@ -81,18 +81,25 @@ internal static class DevMode
         });
     }
 
+    /// <summary>Marks one window. A window that sets its own title while drawing calls this straight after.</summary>
+    /// <param name="window">The window.</param>
+    public static void Mark(IWindow window)
+    {
+        // Own title prefix and own ImGui ID, so Dev windows never share state with another EstateKeeper's.
+        var marked = Core.Instances.WindowIdentity.Mark(window.WindowName, TitlePrefix, "-dev");
+        if (!string.Equals(marked, window.WindowName, StringComparison.Ordinal))
+        {
+            window.WindowName = marked;
+        }
+    }
+
     /// <summary>Puts the Dev prefix on every window title (run each frame so windows added later are marked too).</summary>
     /// <param name="windows">The plugin's windows.</param>
     public static void MarkWindows(WindowSystem windows)
     {
         foreach (var window in windows.Windows)
         {
-            // Own title prefix and own ImGui ID, so Dev windows never share state with another EstateKeeper's.
-            var marked = Core.Instances.WindowIdentity.Mark(window.WindowName, TitlePrefix, "-dev");
-            if (!string.Equals(marked, window.WindowName, StringComparison.Ordinal))
-            {
-                window.WindowName = marked;
-            }
+            Mark(window);
         }
     }
 }

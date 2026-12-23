@@ -145,15 +145,16 @@ internal sealed partial class MainWindow
         foreach (var link in sideLinks)
         {
             ImGui.SetCursorScreenPos(at);
-            if (ImGui.InvisibleButton($"##side-link-{link.Name}", size))
+            var clicked = ImGui.InvisibleButton($"##side-link-{link.Name}", size);
+#if QA_BUILD
+            Qa.TestHook.Press($"side-list.{link.Name}", ref clicked, link.Chosen);
+#endif
+            if (clicked)
             {
                 link.Open();
                 sidePicked = true;
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"side-list.{link.Name}", link.Chosen ? "selected" : null);
-#endif
             var hovered = ImGui.IsItemHovered();
             var pen = new Lettering(ImGui.GetWindowDrawList(), at);
             if (link.Chosen || hovered)
@@ -196,7 +197,7 @@ internal sealed partial class MainWindow
         var size = new Vector2(end + arrow, tall) * scale;
         var open = ImGui.InvisibleButton("##open-name", size) && !listBeside;
 #if QA_BUILD
-        Qa.QaProbe.MarkItem("side-list.name");
+        Qa.TestHook.Press("side-list.name", ref open);
 #endif
         if (ImGui.IsItemHovered())
         {
@@ -320,7 +321,7 @@ internal sealed partial class MainWindow
             // The row's left end belongs to the tick box, the rest of it opens the row.
             toggled = ImGui.InvisibleButton($"##side-tick-{row.Key}", new Vector2(31, tall) * scale);
 #if QA_BUILD
-            Qa.QaProbe.MarkItem($"side-list.tick.{row.Name}", ticked ? "ticked" : null);
+            Qa.TestHook.Press($"side-list.tick.{row.Name}", ref toggled, ticked ? "ticked" : null);
 #endif
             onTick = ImGui.IsItemHovered();
             Widgets.Outline(at, at + (new Vector2(31, tall) * scale), 8 * scale);
@@ -330,7 +331,7 @@ internal sealed partial class MainWindow
 
         var opened = ImGui.InvisibleButton($"##side-{row.Key}", new Vector2(ImGui.GetContentRegionAvail().X, size.Y));
 #if QA_BUILD
-        Qa.QaProbe.MarkItem($"side-list.{row.Name}", row.Chosen ? "selected" : null);
+        Qa.TestHook.Press($"side-list.{row.Name}", ref opened, row.Chosen);
 #endif
         var hovered = ImGui.IsItemHovered();
         var step = 0;

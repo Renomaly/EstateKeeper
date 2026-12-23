@@ -108,7 +108,7 @@ internal readonly record struct WindowFrame(string Window, bool Low)
         }
 
 #if QA_BUILD
-        Qa.QaProbe.MarkItem($"{Window}.{button.Id}", button.On ? null : "disabled");
+        Qa.TestHook.Press($"{Window}.{button.Id}", ref clicked, button.On ? null : "disabled");
 #endif
         if (button.Tip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {

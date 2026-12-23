@@ -29,6 +29,12 @@ public sealed class SimulatedHttpHandler : HttpMessageHandler
     private readonly ConcurrentDictionary<string, SimulatedResponse> responses = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<SimulatedRequest> requests = new();
 
+    /// <summary>
+    /// Gets or sets what answers a GET no script matches, for requests whose URL can't be known beforehand. Returning null
+    /// refuses the request like any other unknown one.
+    /// </summary>
+    public Func<string, SimulatedResponse?>? Fallback { get; set; }
+
     /// <summary>Gets how many scripted answers are loaded.</summary>
     public int ScriptedCount => responses.Count;
 
@@ -80,7 +86,8 @@ public sealed class SimulatedHttpHandler : HttpMessageHandler
     {
         cancellationToken.ThrowIfCancellationRequested();
         var url = request.RequestUri?.AbsoluteUri ?? string.Empty;
-        var found = responses.TryGetValue(Key(request.Method.Method, url), out var scripted);
+        var scripted = Scripted(request.Method.Method, url) ?? (request.Method == HttpMethod.Get ? Fallback?.Invoke(url) : null);
+        var found = scripted is not null;
         requests.Enqueue(new SimulatedRequest(request.Method.Method, url, found));
         var answer = scripted ?? new SimulatedResponse(503, "{\"error\":\"QA build: no simulated response for this request; nothing was sent\"}");
         var response = new HttpResponseMessage((HttpStatusCode)answer.Status)

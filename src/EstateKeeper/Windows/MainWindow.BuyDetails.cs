@@ -55,7 +55,14 @@ internal sealed partial class MainWindow
         }
 
 #if QA_BUILD
-        Qa.QaProbe.MarkItem("buy.want");
+        var typed = quantity;
+        Qa.TestHook.Number("buy.want", ref typed);
+        if (typed != quantity)
+        {
+            item.Quantity = typed;
+            SaveListChange();
+        }
+
 #endif
         if (market?.CanBeHq == true)
         {

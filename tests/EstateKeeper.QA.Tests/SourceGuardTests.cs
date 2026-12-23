@@ -45,6 +45,23 @@ public class SourceGuardTests
     private static IEnumerable<string> FilesMatching(Dictionary<string, string> sources, string pattern) =>
         sources.Where(kv => Regex.IsMatch(StripComments(kv.Value), pattern)).Select(kv => kv.Key).OrderBy(k => k, StringComparer.Ordinal);
 
+    // The text from an opening bracket to the one that closes it.
+    private static string Balanced(string code, int start)
+    {
+        var (opens, closes) = code[start] == '{' ? ('{', '}') : ('(', ')');
+        var depth = 0;
+        for (var i = start; i < code.Length; i++)
+        {
+            depth += code[i] == opens ? 1 : code[i] == closes ? -1 : 0;
+            if (depth == 0)
+            {
+                return code[start..(i + 1)];
+            }
+        }
+
+        return code[start..];
+    }
+
     private static string StripComments(string code) =>
         Regex.Replace(code, @"//[^\n]*|/\*.*?\*/", string.Empty, RegexOptions.Singleline);
 
@@ -132,13 +149,15 @@ public class SourceGuardTests
 
         // The QA build offers only: the answer other EstateKeeper copies read to know it is running, and DalamudQA's
         // test hooks, which exist in no other build: the read-only snapshot and fixture reload (Phase 3b), and loading
-        // a simulated shopping scenario (Phase 3c), which only changes the simulated game.
+        // a simulated shopping scenario (Phase 3c), which only changes the simulated game, and using this build's own
+        // controls without the mouse, which can do nothing a click in this build can't.
         Assert.Equal(new[] { "EntryPoint.cs", "Qa/QaIpc.cs" }, FilesMatching(QaSources(), @"GetIpcProvider"));
         var hooks = StripComments(QaSources()["Qa/QaIpc.cs"]);
-        Assert.Equal(3, Regex.Matches(hooks, @"GetIpcProvider").Count);
+        Assert.Equal(4, Regex.Matches(hooks, @"GetIpcProvider").Count);
         Assert.Contains("pi.InternalName + SnapshotSuffix", hooks, StringComparison.Ordinal);
         Assert.Contains("pi.InternalName + ReloadFixturesSuffix", hooks, StringComparison.Ordinal);
         Assert.Contains("pi.InternalName + SimulateShoppingSuffix", hooks, StringComparison.Ordinal);
+        Assert.Contains("pi.InternalName + CommandSuffix", hooks, StringComparison.Ordinal);
         var lifestream = StripComments(QaSources()["LifestreamTravel.cs"]);
         var abort = lifestream[lifestream.IndexOf("public static void Abort()", StringComparison.Ordinal)..];
         Assert.Matches(@"^\s*\{\s*destination = null;\s*return;", abort[abort.IndexOf('{')..]);
@@ -264,6 +283,64 @@ public class SourceGuardTests
     }
 
     [Fact]
+    public void Control_names_for_tests_are_left_out_of_every_build_but_qa()
+    {
+        // The calls sit in #if QA_BUILD and TestHook.cs is in the Qa folder. A [Conditional] attribute isn't enough: it
+        // leaves an empty class and the text "QA_BUILD" in the published DLL.
+        Assert.True(File.Exists(Path.Combine(PluginDir, "Qa", "TestHook.cs")));
+        Assert.NotEmpty(FilesMatching(QaSources(), @"TestHook\.\w+\("));
+        Assert.Empty(FilesMatching(ReleaseSources(), @"TestHook|\[Conditional\("));
+    }
+
+    [Fact]
+    public void A_window_that_sets_its_title_while_drawing_keeps_the_qa_label()
+    {
+        // The label is put on before the windows draw, so a title set in PreDraw would lose it (first live background run).
+        var setters = FilesMatching(QaSources(), @"(?s)void PreDraw\(\)\s*\{(?:(?!\n    \}).)*WindowName = ").ToList();
+        Assert.Contains("Windows/ShoppingWindow.cs", setters);
+        Assert.Equal(setters, FilesMatching(QaSources(), @"WindowName = [^;]*;\s*Qa\.QaMode\.Mark\(this\);"));
+    }
+
+    [Fact]
+    public void Test_commands_never_reach_links_or_the_clipboard()
+    {
+        // These act outside the plugin: a browser would open in front of whatever the player is doing, and the
+        // clipboard is theirs. No control named for tests may lead to one.
+        // What a control does is the first "if" after the hook that asks about the hook's own value.
+        const string outside = "OpenLink|SetClipboardText";
+        var checkedHooks = 0;
+        var buttons = 0;
+        foreach (var (file, source) in QaSources())
+        {
+            var code = StripComments(source);
+            foreach (Match hook in Regex.Matches(code, @"TestHook\.(?:Press|MenuLine)\((?:[^;]*,\s*)?ref (\w+)[^;]*;"))
+            {
+                var rest = code[(hook.Index + hook.Length)..];
+                rest = rest[..Math.Max(0, rest.IndexOf("\n    }", StringComparison.Ordinal))];
+                var asks = Regex.Match(rest, $@"\bif \([^\n]*\b{hook.Groups[1].Value}\b[^\n]*\)\s*\{{");
+                if (asks.Success)
+                {
+                    Assert.False(Regex.IsMatch(Balanced(rest, asks.Index + asks.Length - 1), outside), $"{file}: a control named for tests opens a link or uses the clipboard");
+                    checkedHooks++;
+                }
+            }
+
+            // A window's buttons share one hook (WindowFrame.Draw), so what each one does is checked where it is made.
+            foreach (Match button in Regex.Matches(code, @"new WindowFrame\.Button\("))
+            {
+                Assert.False(Regex.IsMatch(Balanced(code, button.Index + button.Length - 1), outside), $"{file}: a window's button opens a link or uses the clipboard");
+                buttons++;
+            }
+        }
+
+        Assert.True(checkedHooks >= 20, $"only {checkedHooks} named controls were checked");
+        Assert.True(buttons >= 15, $"only {buttons} window buttons were checked");
+
+        // The words that do something with an item share one hook place too, and one of them opens Universalis.
+        Assert.DoesNotContain("TestHook", QaSources()["Windows/MainWindow.ListParts.cs"], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Release_build_contains_no_qa_code()
     {
         var release = Directory.GetFiles(PluginDir, "*.cs", SearchOption.AllDirectories)
@@ -273,7 +350,7 @@ public class SourceGuardTests
             .Select(f => (f, QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false)));
         foreach (var (file, code) in release)
         {
-            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaState|QaTabName|QaPlaceName|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|SimulateShopping|\bDev\.DevMode|DevDataCopy", StripComments(code));
+            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|QaPlaceName|QaOpenPage|QaStage|QaPointer|QaPage|QaDraw|QaFonts|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|SimulateShopping|\bDev\.DevMode|DevDataCopy", StripComments(code));
         }
 
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));

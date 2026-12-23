@@ -90,6 +90,11 @@ internal sealed partial class ShoppingWindow : Window
             : !run.Running && ShowPlan && plugin.ShoppingPreview is { } preview ? preview.ProjectName : run.ProjectName;
         // Automatic shopping is a beta (Renomaly, 2026-12-16): the window says so in its title.
         WindowName = (name.Length > 0 ? $"EstateKeeper · Shopping run (Beta) · {name}" : "EstateKeeper · Shopping run (Beta)") + "###estatekeeper-shopping";
+#if QA_BUILD
+        Qa.QaMode.Mark(this);
+#elif DEV_BUILD
+        Dev.DevMode.Mark(this);
+#endif
         style = Theme.Push(ownHeader: true);
     }
 
