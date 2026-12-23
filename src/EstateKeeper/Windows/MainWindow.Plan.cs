@@ -121,8 +121,18 @@ internal sealed partial class MainWindow
                 plugin.Store.Save();
             }
 
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(editing ? "Done editing" : "Edit this move");
+            }
+
             ImGui.SameLine();
             removed = Widgets.IconButton($"##rm-reloc-{plan.Id}", FontAwesomeIcon.TrashAlt);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip("Remove this move");
+            }
+
             ImGui.PopStyleColor();
 
             ImGui.TextColored(Theme.Faint, $"New plot {Gil.Full(plan.TargetPrice)} - refund {Gil.Full(cost.Refund)} ({RelocationMath.RefundShare:P0} of {Gil.Full(plan.FromPrice)})");

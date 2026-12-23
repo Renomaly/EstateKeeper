@@ -295,7 +295,7 @@ internal sealed partial class MainWindow
             if (current.Count > 0)
             {
                 var deposited = current.Sum(e => e.Deposit);
-                note = $"{current.Count} {(current.Count == 1 ? "entry" : "entries")} · {Gil.Short(deposited)} deposited";
+                note = $"{current.Count} {(current.Count == 1 ? "entry" : "entries")} · {Gil.Short(deposited)} gil deposited";
                 var waiting = rows.Where(r => r.Entry.Outcome == EntryOutcome.Entered).ToList();
                 if (waiting.Count > 1 && EntryStage.AtLeastOneWins(waiting.Select(r => r.Chance).ToList()) is { } any)
                 {
@@ -482,13 +482,7 @@ internal sealed partial class MainWindow
             Widgets.Tooltip($"Likely {OddsFormat.Percent(low).TrimEnd('%')}–{OddsFormat.Percent(high)}");
         }
 
-        var (label, dot) = row.Level switch
-        {
-            ConfidenceLevel.High => ("High confidence", Theme.Good),
-            ConfidenceLevel.Moderate => ("Moderate confidence", Theme.Accent),
-            ConfidenceLevel.Low or ConfidenceLevel.InsufficientData => ("Rough estimate", Theme.Caution),
-            _ => (state.Phase == LotteryPhase.Entry ? "Estimate" : "At the final count", Theme.Faint),
-        };
+        var (label, dot) = ConfidenceWords(row.Level, state.Phase);
         var scale = ImGuiHelpers.GlobalScale;
         var dotSize = 6 * scale;
         // Too narrow for the words: just the dot, with the words in its hover.
@@ -581,6 +575,11 @@ internal sealed partial class MainWindow
         }
 
         ImGui.PopStyleColor();
+        if (ImGui.IsItemHovered())
+        {
+            // An icon-only button says what it does on hover (phase 6).
+            Widgets.Tooltip("More: open the plot, correct the result or delete");
+        }
         DrawEntryMenu(entry);
     }
 
