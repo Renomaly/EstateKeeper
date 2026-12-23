@@ -719,7 +719,7 @@ internal sealed partial class MainWindow
 
         return plugin.Sources.GilPrice(item.ItemId) is not null && item.Quality == ItemQuality.HqOnly
             ? "Merchants sell normal quality"
-            : plugin.Sources.MerchantLockedBy(item.ItemId) is { } quest ? $"Merchant needs the quest \"{quest}\""
+            : plugin.Sources.MerchantLockedBy(item.ItemId) is { } quest ? $"Quest: {quest}"
             : "Can't be bought · get it by hand";
     }
 

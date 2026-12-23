@@ -460,9 +460,18 @@ internal sealed partial class MainWindow
                         why.Add($"{oldLines + oldGaps:N0} with only prices too old to use");
                     }
 
-                    if (unresolved - oldLines > 0)
+                    // Merchants who won't sell to this character yet (DalamudQA on PR 109).
+                    var locked = Math.Min(unresolved - oldLines, lines
+                        .Where(l => !l.LeftOut && l.Line.Unresolved is { Reason: UnresolvedReason.NoSource } && plugin.Sources.MerchantLockedBy(l.Item.ItemId) is not null)
+                        .Sum(l => l.Line.Unresolved!.Quantity));
+                    if (locked > 0)
                     {
-                        why.Add($"{unresolved - oldLines:N0} with no usable price or source");
+                        why.Add($"{locked:N0} whose merchant needs a quest first");
+                    }
+
+                    if (unresolved - oldLines - locked > 0)
+                    {
+                        why.Add($"{unresolved - oldLines - locked:N0} with no usable price or source");
                     }
 
                     if (notPlaced - oldGaps > 0)
@@ -545,7 +554,7 @@ internal sealed partial class MainWindow
                 UnresolvedReason.OnlyLargerStacks => "only larger stacks listed",
                 UnresolvedReason.NotEnoughListings => "not enough listings",
                 UnresolvedReason.SourceOff => "only crafted or bought with special currency, which is turned off",
-                _ => "not sold anywhere",
+                _ => plugin.Sources.MerchantLockedBy(l.Item.ItemId) is { } quest ? $"its merchant needs the quest \"{quest}\"" : "not sold anywhere",
             }))
             .ToList();
         var listed = unresolvedRows.Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
