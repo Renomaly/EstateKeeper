@@ -238,6 +238,17 @@ public sealed class EntryLedger
     /// <summary>Gets the gil still tied up in deposits at <paramref name="now"/> (see <see cref="Holding"/>).</summary>
     public long GilHeldAt(DateTimeOffset now) => Holding(now).Sum(e => e.Deposit);
 
+    /// <summary>
+    /// Sums up this cycle's entries, whatever their result, so the Overview's strip and the Lottery tab's This cycle card
+    /// give the same figures (QA on PR 90). Open is false once every deposit is settled: refunded, claimed or forfeited.
+    /// </summary>
+    public (int Count, long Deposited, bool Open) CycleTotals(DateTimeOffset now)
+    {
+        var current = InCycle(now);
+        var open = current.Any(e => EntryStage.DepositOf(e.Outcome, CycleOf(e), now) is DepositState.Held or DepositState.ClaimDue or DepositState.RefundDue);
+        return (current.Count, current.Sum(e => e.Deposit), open);
+    }
+
     /// <summary>Counts entries still waiting on a result.</summary>
     public int ActiveCount => entries.Count(e => e.Outcome == EntryOutcome.Entered);
 

@@ -321,15 +321,16 @@ internal sealed partial class MainWindow : Window
             chips.Add(("✓ Refund collected", Theme.Good, 2));
         }
 
-        if (ledger.ActiveCount > 0)
+        // This cycle's figures, the same as the Lottery tab's This cycle card (QA on PR 90). Once every deposit is
+        // settled there's nothing left to follow, so they go. Refunds due from earlier cycles are attention rows.
+        var totals = ledger.CycleTotals(now);
+        if (totals.Open)
         {
-            chips.Add(($"{ledger.ActiveCount} {(ledger.ActiveCount == 1 ? "entry" : "entries")}", Theme.Muted, 1));
-        }
-
-        var held = ledger.GilHeldAt(now);
-        if (held > 0)
-        {
-            chips.Add(($"{Gil.Short(held)} gil deposited", Theme.Muted, 0));
+            chips.Add(($"{totals.Count} {(totals.Count == 1 ? "entry" : "entries")}", Theme.Muted, 1));
+            if (totals.Deposited > 0)
+            {
+                chips.Add(($"{Gil.Short(totals.Deposited)} gil deposited", Theme.Muted, 0));
+            }
         }
 
         var situation = Situation(now);

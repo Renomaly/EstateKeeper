@@ -230,27 +230,67 @@ internal sealed partial class MainWindow
             _ => ("Record the result", $"The cycle ended without a result · {name}", Theme.Faint),
         };
 
+        // Right: Won / Not won buttons while a result is wanted, otherwise the result and •••.
+        var wantsResult = item.Kind is ActionKind.CheckResult or ActionKind.RecordResult;
+        var (pill, pillColour) = StatusPill(entry, LotteryPhase.Results);
+        var actionsWidth = wantsResult
+            ? ImGui.CalcTextSize("Won").X + ImGui.CalcTextSize("Not won").X + (style.FramePadding.X * 4) + style.ItemSpacing.X
+            : Widgets.PillWidth(pill) + ImGui.GetFrameHeight() + style.ItemSpacing.X;
+
         var start = ImGui.GetCursorPosY();
         var twoLines = (ImGui.GetTextLineHeight() * 2) + style.ItemSpacing.Y;
         ImGui.SetCursorPosY(start + ((twoLines - ImGui.GetTextLineHeight()) / 2));
         Widgets.DistrictIcon(entry.District);
         ImGui.SameLine(0, 10 * scale);
-        ImGui.SetCursorPosY(start);
+        var textX = ImGui.GetCursorPosX();
+
+        // At a large UI scale or in a narrow window the words and the buttons don't fit side by side: the address takes a
+        // line of its own, and if that isn't enough the buttons go under the words, so they are never cut off (QA on PR 90).
+        var room = ImGui.GetContentRegionAvail().X;
+        var beside = room - actionsWidth - style.ItemSpacing.X;
+        var detailWidth = ImGui.CalcTextSize(detail).X;
+        var addressBeside = Math.Max(ImGui.CalcTextSize(title + " · " + address).X, detailWidth) <= beside;
+        var actionsBeside = addressBeside
+            || Math.Max(Math.Max(ImGui.CalcTextSize(title).X, ImGui.CalcTextSize(address).X), detailWidth) <= beside;
+
+        // An absolute position, not only a new Y: SameLine would keep the icon's baseline and drop the address below the title.
+        ImGui.SetCursorPos(new Vector2(textX, start));
         using (ImRaii.Group())
         {
             ImGui.TextColored(Theme.Text, title);
-            ImGui.SameLine(0, 0);
-            ImGui.TextColored(Theme.Muted, " · " + address);
+            if (addressBeside)
+            {
+                ImGui.SameLine(0, 0);
+            }
+
+            ImGui.TextColored(Theme.Muted, addressBeside ? " · " + address : address);
             CopyAddressOnClick(entry.District, entry.Ward, entry.Plot);
-            ImGui.TextColored(colour, detail);
+            var shownDetail = FitText(detail, room);
+            ImGui.TextColored(colour, shownDetail);
+            if (shownDetail != detail && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(detail);
+            }
         }
 
-        // Right: Won / Not won buttons while a result is wanted, otherwise the result and •••.
-        var mid = start + ((twoLines - ImGui.GetFrameHeight()) / 2);
-        if (item.Kind is ActionKind.CheckResult or ActionKind.RecordResult)
+        var textHeight = ImGui.GetItemRectSize().Y;
+        var mid = start + ((textHeight - ImGui.GetFrameHeight()) / 2);
+        void PlaceActions()
         {
-            var width = ImGui.CalcTextSize("Won").X + ImGui.CalcTextSize("Not won").X + (style.FramePadding.X * 4) + style.ItemSpacing.X;
-            Widgets.SameLineRight(width);
+            if (actionsBeside)
+            {
+                Widgets.SameLineRight(actionsWidth);
+            }
+            else
+            {
+                mid = start + textHeight + style.ItemSpacing.Y;
+                ImGui.SetCursorPosX(textX);
+            }
+        }
+
+        if (wantsResult)
+        {
+            PlaceActions();
             ImGui.SetCursorPosY(mid);
             if (ImGui.Button($"Won##todo-{entry.Id}"))
             {
@@ -268,8 +308,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            var (pill, pillColour) = StatusPill(entry, LotteryPhase.Results);
-            Widgets.SameLineRight(Widgets.PillWidth(pill) + ImGui.GetFrameHeight() + style.ItemSpacing.X);
+            PlaceActions();
             ImGui.SetCursorPosY(mid + ((ImGui.GetFrameHeight() - ImGui.GetTextLineHeight()) / 2));
             Widgets.Pill(pill, pillColour);
             ImGui.SameLine();
@@ -277,7 +316,7 @@ internal sealed partial class MainWindow
             DrawMoreButton(entry);
         }
 
-        ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), start + twoLines + style.ItemSpacing.Y));
+        ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), start + textHeight + style.ItemSpacing.Y));
     }
 
     /// <summary>

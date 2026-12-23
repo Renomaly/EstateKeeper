@@ -287,7 +287,7 @@ internal sealed partial class MainWindow
                     Widgets.Tooltip(status.Funding switch
                     {
                         Funding.FullyFunded => "Your spendable gil covers this goal.",
-                        Funding.FundedIfRefunded => "Covered once your lottery deposits come back as refunds, which they won't for an entry that wins.",
+                        Funding.FundedIfRefunded => "Covered once your lottery deposits come back as refunds, which they won't for an entry that wins. A plot you've already won isn't counted.",
                         _ => $"{Gil.Full(status.Shortfall)} more needed.",
                     });
                 }

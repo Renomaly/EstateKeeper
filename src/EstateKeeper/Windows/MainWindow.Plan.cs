@@ -108,12 +108,27 @@ internal sealed partial class MainWindow
         {
             Widgets.IconTile(FontAwesomeIcon.TruckMoving, Theme.Accent);
             ImGui.SameLine();
+
+            // The words give way to the edit and remove icons, which must never be pushed off the card (QA on PR 90).
+            var iconsWidth = (ImGui.GetFrameHeight() * 2) + ImGui.GetStyle().ItemSpacing.X;
+            var room = ImGui.GetContentRegionAvail().X - iconsWidth - ImGui.GetStyle().ItemSpacing.X;
+            void Fit(Vector4 colour, string text, string? shorter = null)
+            {
+                var shown = ImGui.CalcTextSize(text).X <= room ? text : FitText(shorter ?? text, room);
+                ImGui.TextColored(colour, shown);
+                if (shown != text && ImGui.IsItemHovered())
+                {
+                    Widgets.Tooltip(text);
+                }
+            }
+
             ImGui.BeginGroup();
-            ImGui.TextColored(Theme.Text, $"{estate?.Label ?? "A house you no longer own"} → {(plan.TargetLabel.Length > 0 ? plan.TargetLabel : $"a {plan.TargetSize.ToString().ToLowerInvariant()} plot")}");
-            ImGui.TextColored(Theme.Muted, $"{plan.FromSize} to {plan.TargetSize} · costs {Gil.Full(Math.Max(0, cost.NetCost))} after a {Gil.Full(cost.Refund)} refund");
+            Fit(Theme.Text, $"{estate?.Label ?? "A house you no longer own"} → {(plan.TargetLabel.Length > 0 ? plan.TargetLabel : $"a {plan.TargetSize.ToString().ToLowerInvariant()} plot")}");
+            var costs = $"{plan.FromSize} to {plan.TargetSize} · costs {Gil.Full(Math.Max(0, cost.NetCost))}";
+            Fit(Theme.Muted, $"{costs} after a {Gil.Full(cost.Refund)} refund", costs);
             ImGui.EndGroup();
 
-            Widgets.SameLineRight((ImGui.GetFrameHeight() * 2) + ImGui.GetStyle().ItemSpacing.X);
+            Widgets.SameLineRight(iconsWidth);
             ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
             if (Widgets.IconButton($"##edit-reloc-{plan.Id}", editing ? FontAwesomeIcon.Check : FontAwesomeIcon.Pen))
             {
