@@ -1577,7 +1577,7 @@ internal sealed partial class MainWindow
         else if (plan.Unpriced.Count > 0)
         {
             // After a failed fetch nothing is known about these, so they aren't "with no usable listings" (DalamudQA on PR 103).
-            List<string> notFetched = plugin.Prices.Failure is null ? [] : [.. plan.NeverPriced];
+            List<string> notFetched = plugin.Prices.Failure is null ? [] : [.. plan.Unpriced.Where(n => plan.NeverPriced.Contains(n))];
             if (notFetched.Count > 0)
             {
                 Amber(

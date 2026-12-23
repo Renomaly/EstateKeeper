@@ -902,6 +902,7 @@ internal sealed class ShoppingWindow : Window
                             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
                             ImGui.TextWrapped(char.ToUpperInvariant(reason[0]) + reason[1..]);
                             ImGui.PopStyleColor();
+                            ImGuiHelpers.ScaledDummy(3f);
                         }
                     }
 
@@ -990,6 +991,9 @@ internal sealed class ShoppingWindow : Window
                         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Results);
                         ImGui.TextWrapped(reason);
                         ImGui.PopStyleColor();
+
+                        // Keeps the reason off the divider, so it doesn't read as the next item's (DalamudQA on PR 105).
+                        ImGuiHelpers.ScaledDummy(3f);
                     }
 
                     if (beside)
