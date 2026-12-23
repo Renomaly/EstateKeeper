@@ -847,6 +847,15 @@ internal sealed partial class MainWindow
         Words("About", Theme.Text);
         Number(ShortGil(gil));
         Words("gil with tax", Theme.Text);
+
+        // The figure leaves out pieces nobody lists, so say how many instead of letting it pass for the whole cost.
+        var unpriced = items.Sum(i => plugin.Plans.Line(i).Unresolved is { Reason: not UnresolvedReason.Excluded } u ? u.Quantity : 0);
+        if (unpriced > 0)
+        {
+            Gap();
+            Words($"without {unpriced.ToString("N0", CultureInfo.InvariantCulture)} unpriced piece{(unpriced == 1 ? string.Empty : "s")}", Theme.Caution);
+        }
+
         var currencies = CurrencyTotals(items);
         foreach (var (offer, cost, held) in currencies)
         {

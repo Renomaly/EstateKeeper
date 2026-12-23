@@ -245,6 +245,16 @@ public sealed class ShoppingRunRecord
 /// <summary>The saved runs (plan Phase 6): the last 20 per project, newest first.</summary>
 public static class ShoppingHistory
 {
+    /// <summary>Says how long a run took: "10 seconds" under a minute, else whole minutes.</summary>
+    /// <param name="elapsed">The time from start to end.</param>
+    /// <returns>The words.</returns>
+    public static string Took(TimeSpan elapsed)
+    {
+        var minutes = (int)Math.Round(elapsed.TotalMinutes);
+        var seconds = Math.Max(1, (int)elapsed.TotalSeconds);
+        return elapsed.TotalSeconds < 60 ? $"{seconds} second{(seconds == 1 ? string.Empty : "s")}" : $"{minutes} minute{(minutes == 1 ? string.Empty : "s")}";
+    }
+
     /// <summary>How many runs are kept per project.</summary>
     public const int PerProject = 20;
 

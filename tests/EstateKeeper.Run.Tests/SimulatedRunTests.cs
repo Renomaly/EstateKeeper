@@ -51,6 +51,37 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void The_next_plan_does_not_count_on_listings_the_run_bought()
+    {
+        var t = Run("success");
+
+        // What the page added up for 3 more pieces after this run: the 2 it had just bought, at 210 gil (DalamudQA,
+        // 2026-12-23). The run now says that the board is empty.
+        Assert.Equal([2], t.Host.Boards[^2].Listings.Select(l => l.Quantity));
+        Assert.Empty(t.Host.Boards[^1].Listings);
+        Assert.Equal((210L, 1), Quote(t.Host.Boards[^2].Listings));
+        Assert.Equal(((long?)null, 3), Quote(t.Host.Boards[^1].Listings));
+
+        static (long? Cost, int Short) Quote(IReadOnlyList<MarketListing> board)
+        {
+            var uploaded = DateTimeOffset.UtcNow.AddHours(-2);
+            var book = new PriceBook();
+            book.Add([new ItemMarket
+            {
+                ItemId = Camise,
+                Scope = "North-America",
+                Listings = [new MarketListing("Adamantoise", 1, 99, false, 0, uploaded), new MarketListing("Adamantoise", 2, 100, false, 0, uploaded)],
+                WorldUploads = new Dictionary<string, DateTimeOffset> { ["Adamantoise"] = uploaded },
+                LastUpload = uploaded,
+                FetchedAt = uploaded,
+            }]);
+            book.Observe(Camise, "Adamantoise", board, DateTimeOffset.UtcNow);
+            var quote = book.QuoteListings(Camise, 3, "North-America", DateTimeOffset.UtcNow);
+            return (quote.Cost, quote.Cost is null ? 3 : quote.Short);
+        }
+    }
+
+    [Fact]
     public void Partial_fill_buys_what_is_listed_and_reports_the_rest()
     {
         var t = Run("partial-fill");
