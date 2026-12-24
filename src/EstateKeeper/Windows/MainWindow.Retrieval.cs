@@ -168,7 +168,7 @@ internal sealed partial class MainWindow
         var after = pen.Stand(fonts.Stat, 0, foot, Theme.Pale, pen.Fit(fonts.Stat, name, end * 0.6f));
         var about = $"{Figure(place.Total)} piece{(place.Total == 1 ? string.Empty : "s")}, {(here ? "already in this house" : retainer ? $"a retainer at any summoning bell, seen {SeenAgo(stock.SeenAt)}" : $"seen {SeenAgo(stock.SeenAt)}")}";
         var brief = $"{Figure(place.Total)} piece{(place.Total == 1 ? string.Empty : "s")}, seen {SeenAgo(stock.SeenAt)}";
-        pen.Stand(fonts.Note, after + 10, foot, Theme.Muted, pen.Fit(fonts.Note, pen.Width(fonts.Note, about) <= end - after - 10 ? about : brief, end - after - 10));
+        pen.Stand(fonts.Note, after + 10, foot, Theme.Muted, pen.FitParts(fonts.Note, pen.Width(fonts.Note, about) <= end - after - 10 ? about : brief, end - after - 10));
         ImGui.SetCursorScreenPos(pen.At(0, tall));
 
         foreach (var piece in place.Pieces)

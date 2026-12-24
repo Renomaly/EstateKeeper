@@ -19,8 +19,8 @@ public class ProjectGoalLinkTests
 
         public Budget Second => Goals[1];
 
-        // Only the furnishings part of the goal's planned costs (a new goal also has its own cost lines).
-        public long Planned(Budget goal) => BudgetMath.Status(goal, [], [], [], HousingGoals.ItemsFor(goal, Wishlist)).Planned - goal.Lines.Sum(l => Math.Max(0, l.Amount));
+        // What the goal's furnishings still cost.
+        public long Planned(Budget goal) => HousingGoals.ItemsFor(goal, Wishlist).Sum(w => w.RemainingCost);
 
         public IEnumerable<Guid> GoalIds => Goals.Select(g => g.Id);
     }

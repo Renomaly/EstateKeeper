@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using Xunit;
@@ -201,7 +202,34 @@ public class DemolitionTests
         var warning = new DemolitionWarning(house, 30, Now.AddDays(30));
         var (title, body) = DemolitionText.Warning(warning, book.Status(house, Now.AddDays(30)), null);
         Assert.Contains("not confirmed", title, StringComparison.Ordinal);
-        Assert.Contains("in as little as 15 days", body, StringComparison.Ordinal);
+        Assert.Contains("in as little as 15d 0h unless", body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(21, "44d 3h", "earliest demolition in 44d 3h")]
+    [InlineData(1064, "16h 0m", "earliest demolition in 16h 0m")]
+    [InlineData(1090, "any time now", "could be demolished any time now")]
+    public void TheLoginSummarySaysTheSameTimeAsTheHomesPage(int hours, string left, string chat)
+    {
+        var house = new Estate { Kind = EstateKind.PersonalHouse, AddedAt = Now, LastVisitAt = Now, LastVisitSource = VisitSource.Assumed, Ward = 1, Plot = 1 };
+        var later = Now.AddHours(hours);
+        var status = new EstateBook([house]).Status(house, later);
+        var row = Assert.Single(LoginSummaries.Homes([status], [house], later));
+        Assert.Equal((left, chat), (row.Value, row.ChatValue));
+        if (hours < 1080)
+        {
+            Assert.Contains($"demolished in {left}", DemolitionText.Summary(status, later, TimeZoneInfo.Utc), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AClosedHouseCountsNoDays()
+    {
+        // While the game's own suspension has no end, no date is known.
+        var house = new Estate { Kind = EstateKind.PersonalHouse, AddedAt = Now, LastVisitAt = Now, LastVisitSource = VisitSource.Seen, Ward = 1, Plot = 1 };
+        var status = DemolitionClock.StatusOf(house, [new DemolitionPause { From = Now.AddDays(35) }], Now.AddDays(36));
+        Assert.Null(DemolitionText.Left(status, Now.AddDays(36)));
+        Assert.Null(Assert.Single(LoginSummaries.Homes([status], [house], Now.AddDays(36))).ChatValue);
     }
 }
 

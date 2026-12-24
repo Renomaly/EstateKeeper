@@ -12,8 +12,14 @@ namespace EstateKeeper.Windows;
 /// <param name="Height">Its height there.</param>
 internal readonly record struct Picture(string Name, int Pixels, float Width, float Height)
 {
-    /// <summary>Gets how much of a home's painting is empty above its treetops and roofs, left of the window's buttons.</summary>
+    /// <summary>
+    /// Gets how much of the painting is empty at the top: above a home's treetops and roofs left of the window's buttons, or
+    /// above everything on an island.
+    /// </summary>
     public float? Above { get; init; }
+
+    /// <summary>Gets how far right of its middle the house on an island stands, when it's shown on its own.</summary>
+    public float Right { get; init; }
 
     /// <summary>Gets the market, for Shopping.</summary>
     public static Picture Market => Place("market");
@@ -44,6 +50,16 @@ internal readonly record struct Picture(string Name, int Pixels, float Width, fl
     /// <summary>Gets a district as an island.</summary>
     public static Picture Island(ResidentialDistrict district, bool night) =>
         new($"isle-{NameOf(district)}-{(night ? "night" : "day")}", 700, 460, 330);
+
+    /// <summary>Gets the island of a new home, for the picture behind a win. The Goblet's was painted for it, with its lights on.</summary>
+    public static Picture Win(ResidentialDistrict district) => district switch
+    {
+        ResidentialDistrict.Goblet => new("isle-goblet-win", 1400, 460, 380) { Above = 106, Right = 20 },
+        ResidentialDistrict.LavenderBeds => Island(district, night: true) with { Above = 107, Right = 11 },
+        ResidentialDistrict.Shirogane => Island(district, night: true) with { Above = 163, Right = -11 },
+        ResidentialDistrict.Empyreum => Island(district, night: true) with { Above = 100, Right = -6 },
+        _ => Island(district, night: true) with { Above = 110, Right = 3 },
+    };
 
     /// <summary>Gets the small round painting of a district.</summary>
     public static Picture Disc(ResidentialDistrict district) => new($"disc-{NameOf(district)}", 96, 48, 48);

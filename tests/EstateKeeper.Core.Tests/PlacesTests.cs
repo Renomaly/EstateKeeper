@@ -1,7 +1,9 @@
+using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using Xunit;
@@ -33,13 +35,15 @@ public class PlacesTests
             Assert.All(Places.Pages(place), page => Assert.Equal(place, Places.Of(page)));
         }
 
-        // Every page is in a place's row except the Schedule, which the calendar button opens.
+        // Every page is in a place's row except the two that open from This cycle, and go back to it.
         var shown = Places.All.SelectMany(Places.Pages).ToList();
         Assert.Equal(shown.Count, shown.Distinct().Count());
-        Assert.Equal([MainTab.Schedule], Enum.GetValues<MainTab>().Except(shown));
-        Assert.Equal(MainPlace.HouseHunt, Places.Of(MainTab.Schedule));
+        Assert.Equal([MainTab.Lottery, MainTab.Schedule], Enum.GetValues<MainTab>().Except(shown));
+        Assert.Equal(["Past lotteries", "All dates"], new[] { MainTab.Lottery, MainTab.Schedule }.Select(Places.Name));
+        Assert.All(Enum.GetValues<MainTab>(), page => Assert.Equal(shown.Contains(page) ? null : MainTab.Overview, Places.Behind(page)));
+        Assert.All(Enum.GetValues<MainTab>().Except(shown), page => Assert.Equal(MainPlace.HouseHunt, Places.Of(page)));
 
-        Assert.Equal(["Overview", "Lottery", "Plots", "Planner"], Places.Pages(MainPlace.HouseHunt).Select(Places.Name));
+        Assert.Equal(["This cycle", "Plots", "Plan"], Places.Pages(MainPlace.HouseHunt).Select(Places.Name));
         Assert.Equal(["Your homes", "Decorate", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
         Assert.Equal(["Shopping"], Places.Pages(MainPlace.Shopping).Select(Places.Name));
     }
@@ -57,7 +61,7 @@ public class PlacesTests
         Assert.True(Places.Remember(recent, MainTab.Schedule));
         Assert.Equal(["Schedule", "Plots", "Decorate"], recent);
 
-        // The Schedule has no place in the row, so House hunt goes back to the page under it.
+        // All dates has no place in the row, so House hunt goes back to the page under it.
         Assert.Equal(MainTab.Plots, Places.LastOpenIn(MainPlace.HouseHunt, recent));
         Assert.Equal(MainTab.Decorate, Places.LastOpenIn(MainPlace.Homes, recent));
         Assert.Equal(MainTab.Shopping, Places.LastOpenIn(MainPlace.Shopping, recent));
@@ -77,7 +81,11 @@ public class PlacesTests
 
         // Nothing remembered yet, or only pages this version doesn't have.
         Assert.Equal(MainTab.Overview, Places.OpensOn(OpensAt.WhereILeftOff, []));
-        Assert.Equal(MainTab.Lottery, Places.OpensOn(OpensAt.WhereILeftOff, ["ThisCycle", "3", "lottery", "Lottery"]));
+        Assert.Equal(MainTab.Plots, Places.OpensOn(OpensAt.WhereILeftOff, ["ThisCycle", "3", "plots", "Plots"]));
+
+        // Past lotteries and all dates are a click away from This cycle, which is where the window opens again.
+        Assert.Equal(MainTab.Overview, Places.OpensOn(OpensAt.WhereILeftOff, ["Lottery", "Plots"]));
+        Assert.Equal(MainTab.Overview, Places.OpensOn(OpensAt.WhereILeftOff, ["Schedule", "Plots"]));
 
         // Resuming is the default, and the saved numbers stay what they are.
         Assert.Equal(OpensAt.WhereILeftOff, default);
@@ -141,6 +149,27 @@ public class PlacesTests
         // With a goal, its gil decides; once something is entered, watching is only watching.
         Assert.Equal(NoteTone.Plain, Hunt(Closes.AddHours(-30), [], goals: [(House("Small house", BuyerType.Personal), NextStepKind.SaveGil)], watched: 3).Tone);
         Assert.Equal(("results in 1d 6h", NoteTone.Plain), Brief(Hunt(Closes.AddHours(-30), [Entry(Kai)], watched: 3)));
+    }
+
+    [Fact]
+    public void AChosenPlotIsLeftToEnterUntilItsCharacterHas()
+    {
+        var at = Closes.AddHours(-30);
+        var characters = new[] { Known(Kai, "Kai Vento"), Known(Rho, "Rho Tane") };
+        (TrackedCharacter, PlotChoice)[] choices = [.. characters.Select((c, i) => (c, new PlotChoice { CharacterId = c.ContentId, World = "Gilgamesh", District = ResidentialDistrict.Goblet, Ward = 9, Plot = 12 + i }))];
+
+        var both = Hunt(at, [], choices: choices);
+        Assert.Equal(("1d 6h to enter", NoteTone.Soon), Brief(both));
+        Assert.EndsWith("2 of your characters haven't entered yet.", both.Tip, StringComparison.Ordinal);
+
+        // Kai's entry counts wherever it is, and Rho's plot is still to enter for.
+        var one = Hunt(at, [Entry(Kai)], choices: choices);
+        Assert.Equal(("1d 6h to enter", NoteTone.Soon), Brief(one));
+        Assert.EndsWith("Rho hasn't entered for Goblet, Ward 9, Plot 13 yet.", one.Tip, StringComparison.Ordinal);
+        Assert.Equal(("results in 1d 6h", NoteTone.Plain), Brief(Hunt(at, [Entry(Kai), Entry(Rho, plot: 20)], choices: choices)));
+
+        // A choice says more than the plots being watched.
+        Assert.DoesNotContain("You watch", Hunt(at, [], watched: 3, choices: choices).Tip, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -272,12 +301,14 @@ public class PlacesTests
         Assert.Equal("1 piece still to buy, for 1 project or list.", PlaceNotes.Shopping(1, 1)!.Tip);
     }
 
-    private static PlaceNote Hunt(DateTimeOffset now, List<LotteryEntry> entries, (Budget Goal, NextStepKind Next)[]? goals = null, int watched = 0)
+    private static PlaceNote Hunt(DateTimeOffset now, List<LotteryEntry> entries, (Budget Goal, NextStepKind Next)[]? goals = null, int watched = 0, (TrackedCharacter Character, PlotChoice Plot)[]? choices = null)
     {
         var clock = new LotteryClock(Opens);
         var ledger = new EntryLedger(entries, clock);
-        return PlaceNotes.HouseHunt(clock.StateAt(now), ledger.ActionItems(now), LeftToEnter.For(goals ?? [], watched, ledger.InCycle(now)), TimeZoneInfo.Utc);
+        return PlaceNotes.HouseHunt(clock.StateAt(now), ledger.ActionItems(now), LeftToEnter.For(goals ?? [], watched, ledger.InCycle(now), choices), TimeZoneInfo.Utc);
     }
+
+    private static TrackedCharacter Known(ulong id, string name) => new() { ContentId = id, Name = name, HomeWorldName = "Gilgamesh" };
 
     private static LotteryEntry Entry(ulong character, EntryOutcome outcome = EntryOutcome.Entered, int plot = 19, BuyerType buyer = BuyerType.Personal) => new()
     {

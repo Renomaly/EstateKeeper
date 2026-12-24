@@ -17,6 +17,7 @@ internal sealed unsafe class EstateTracker
     private static readonly TimeSpan ScanInterval = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan OwnedInterval = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan SaveVisitEvery = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan BoughtInterval = TimeSpan.FromMinutes(1);
 
     private static readonly (EstateType Type, EstateKind Kind)[] OwnedKinds =
     [
@@ -30,6 +31,7 @@ internal sealed unsafe class EstateTracker
     private DateTimeOffset nextScan = DateTimeOffset.MinValue;
     private DateTimeOffset nextOwnedScan = DateTimeOffset.MinValue;
     private ulong ownedScannedFor;
+    private (ResidentialDistrict District, int Ward, int Plot, DateTimeOffset Until)? bought;
     private static readonly TimeSpan GameTimerInterval = TimeSpan.FromSeconds(30);
 
     private DateTimeOffset lastVisitSave = DateTimeOffset.MinValue;
@@ -51,11 +53,20 @@ internal sealed unsafe class EstateTracker
         nextScan = now + ScanInterval;
         var characterId = Plugin.PlayerState.ContentId;
 
+        if (bought is { } deed && now >= deed.Until)
+        {
+            bought = null;
+        }
+
         if (characterId != ownedScannedFor || now >= nextOwnedScan)
         {
             ownedScannedFor = characterId;
             nextOwnedScan = now + OwnedInterval;
             ScanOwned(characterId, now);
+        }
+        else if (bought is not null)
+        {
+            ScanOwned(characterId, now, onlyFound: true);
         }
 
         CheckVisit(characterId, now);
@@ -66,7 +77,17 @@ internal sealed unsafe class EstateTracker
     public string DescribeGameTimers() => (gameTimers ??= new GameTimerReader()).Describe();
 
     /// <summary>Forgets the character, so the next tick rescans after a character switch.</summary>
-    public void Reset() => ownedScannedFor = 0;
+    public void Reset()
+    {
+        ownedScannedFor = 0;
+        bought = null;
+    }
+
+    /// <summary>
+    /// A plot was just bought: looks for it at every tick until the game lists it (for a minute at most), so it is on
+    /// Homes with its timer running within seconds.
+    /// </summary>
+    public void LookFor(ResidentialDistrict district, int ward, int plot, DateTimeOffset now) => bought = (district, ward, plot, now + BoughtInterval);
 
     /// <summary>Gets the house the player is standing inside, if any (not apartments).</summary>
     /// <summary>Gets the indoor address the player is standing in (a house, apartment or chamber), or null outside.</summary>
@@ -113,7 +134,8 @@ internal sealed unsafe class EstateTracker
     internal static string WorldName(uint id) =>
         Plugin.DataManager.GetExcelSheet<World>().GetRowOrDefault(id) is { } world ? world.Name.ToString() : string.Empty;
 
-    private void ScanOwned(ulong characterId, DateTimeOffset now)
+    /// <summary>Asks the game for the character's homes. A kind it lists none of is passed over with <paramref name="onlyFound"/>.</summary>
+    private void ScanOwned(ulong characterId, DateTimeOffset now, bool onlyFound = false)
     {
         var listings = new List<OwnedListing>();
         foreach (var (type, kind) in OwnedKinds)
@@ -121,8 +143,13 @@ internal sealed unsafe class EstateTracker
             var raw = (ulong)HousingManager.GetOwnedHouseId(type);
             if (raw == 0 || raw == ulong.MaxValue)
             {
-                // The game lists none of this kind. EstateBook only believes it after several scans in a row.
-                listings.Add(new OwnedListing(kind, null, null));
+                // The game lists none of this kind. EstateBook only believes it after several scans in a row, and those
+                // have to be minutes apart: scans in quick succession don't count.
+                if (!onlyFound)
+                {
+                    listings.Add(new OwnedListing(kind, null, null));
+                }
+
                 continue;
             }
 
@@ -139,6 +166,10 @@ internal sealed unsafe class EstateTracker
             }
 
             listings.Add(new OwnedListing(kind, world, address));
+            if (bought is { } deed && (address.District, address.Ward, address.Plot) == (deed.District, deed.Ward, deed.Plot))
+            {
+                bought = null;
+            }
         }
 
         var estates = plugin.Store.Estates;

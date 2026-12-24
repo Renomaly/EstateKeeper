@@ -11,7 +11,7 @@ public class PlotFilterTextTests
     {
         var filter = new PlotFilter();
         Assert.Equal("All districts", PlotFilterText.Districts(filter));
-        Assert.Equal("All sizes", PlotFilterText.Sizes(filter));
+        Assert.Equal("Any size", PlotFilterText.Sizes(filter));
         Assert.Equal("Any buyer", PlotFilterText.Buyer(filter.Buyer));
         Assert.Empty(PlotFilterText.Chips(filter, "  "));
     }
@@ -21,7 +21,7 @@ public class PlotFilterTextTests
     {
         var filter = new PlotFilter { Districts = [.. Enum.GetValues<ResidentialDistrict>()], Sizes = [.. Enum.GetValues<PlotSize>()] };
         Assert.Equal("All districts", PlotFilterText.Districts(filter));
-        Assert.Equal("All sizes", PlotFilterText.Sizes(filter));
+        Assert.Equal("Any size", PlotFilterText.Sizes(filter));
         Assert.Empty(PlotFilterText.Chips(filter, null));
     }
 

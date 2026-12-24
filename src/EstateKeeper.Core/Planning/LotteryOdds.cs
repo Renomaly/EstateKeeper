@@ -144,6 +144,22 @@ public static class OddsFormat
         return a == b ? a : a.StartsWith('<') || b.StartsWith('>') ? $"{a} to {b}" : $"{a.TrimEnd('%')}–{b}";
     }
 
+    /// <summary>
+    /// Formats a range of chances for the middle of a sentence, such as "8 to 14%", or one value when both ends read the
+    /// same. Next to a whole number, the lower end is one as well.
+    /// </summary>
+    public static string Between(double low, double high)
+    {
+        if (low > high)
+        {
+            (low, high) = (high, low);
+        }
+
+        var to = Percent(high);
+        var from = high >= 0.1 && low is >= 0.01 and < 0.1 ? string.Create(CultureInfo.InvariantCulture, $"{Math.Round(low * 100):0}%") : Percent(low);
+        return from == to ? to : $"{from.TrimEnd('%')} to {to}";
+    }
+
     /// <summary>Formats a count range such as "30–45", or "30" when both ends are equal.</summary>
     public static string CountRange(int low, int high) => low == high ? low.ToString(CultureInfo.InvariantCulture) : string.Create(CultureInfo.InvariantCulture, $"{Math.Min(low, high)}–{Math.Max(low, high)}");
 
@@ -161,8 +177,8 @@ public static class OddsFormat
             : $"{Unit((int)(age.TotalDays + 1e-6), "day")} ago";
     }
 
-    /// <summary>Formats a count's age: "Scanned just now", "Scanned 4 minutes ago", "Scanned 2 hours ago".</summary>
-    public static string Updated(TimeSpan age) => "Scanned " + Ago(age);
+    /// <summary>Formats a count's age: "Read just now", "Read 4 minutes ago", "Read 2 hours ago".</summary>
+    public static string Updated(TimeSpan age) => "Read " + Ago(age);
 
     /// <summary>Formats a count's age briefly for compact rows: "4m ago", "2h ago", "3d ago".</summary>
     public static string Short(TimeSpan age) =>

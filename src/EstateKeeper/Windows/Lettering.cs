@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
+using EstateKeeper.Core.Housing;
 
 namespace EstateKeeper.Windows;
 
@@ -15,7 +16,7 @@ namespace EstateKeeper.Windows;
 internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
 {
     /// <summary>The mark that stands for a gil coin after an amount.</summary>
-    public const char Coin = '¤';
+    public const char Coin = Gil.Coin;
 
     private readonly float scale = ImGuiHelpers.GlobalScale;
 
@@ -128,6 +129,34 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
 
             return text[..kept].TrimEnd() + "…";
         }
+    }
+
+    /// <summary>Leaves out what comes after the last comma, and the one before it, until words fit.</summary>
+    public string FitParts(IFontHandle font, string text, float width)
+    {
+        while (Width(font, text) > width && text.LastIndexOf(", ", StringComparison.Ordinal) is > 0 and var comma)
+        {
+            text = text[..comma];
+        }
+
+        return Fit(font, text, width);
+    }
+
+    /// <summary>
+    /// Gets a plot's address as long as there's room for it: "Lavender Beds, Ward 9, Plot 16", "Lavender Beds, W9 P16" or
+    /// "Lavender, W9 P16".
+    /// </summary>
+    /// <param name="shortForm">Whether it's never written in full.</param>
+    public string FitAddress(IFontHandle font, ResidentialDistrict district, int ward, int plot, float width, bool shortForm = false)
+    {
+        var full = HousingInfo.Address(district, ward, plot);
+        if (!shortForm && Width(font, full) <= width)
+        {
+            return full;
+        }
+
+        var words = HousingInfo.ShortAddress(district, ward, plot);
+        return Width(font, words) <= width ? words : Fit(font, HousingInfo.BriefAddress(district, ward, plot), width);
     }
 
     /// <summary>Gets words on as many lines as they need. A word too long for a line stays whole.</summary>

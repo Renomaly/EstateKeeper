@@ -106,7 +106,7 @@ internal sealed partial class MainWindow
         {
             var x = after + gap;
             var room = to - x - 30;
-            var (above, below) = (pen.Fit(fonts.Note, first, room), pen.Fit(fonts.Note, second, room));
+            var (above, below) = (pen.FitParts(fonts.Note, first, room), pen.FitParts(fonts.Note, second, room));
             if (room > 60)
             {
                 draw.AddLine(pen.At(x, (tall - 37.8f) / 2), pen.At(x, (tall + 37.8f) / 2), ImGui.GetColorU32(Theme.Border), scale);

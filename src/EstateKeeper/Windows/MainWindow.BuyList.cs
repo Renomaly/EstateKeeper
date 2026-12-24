@@ -198,7 +198,7 @@ internal sealed partial class MainWindow
                 if (list is null)
                 {
                     ImGui.SetNextItemWidth(width);
-                    Widgets.SearchField("##buy-search", $"Search {goods}", ref buySearch, 80);
+                    Widgets.SearchField("##buy-search", $"Search {goods}", ref buySearch, 80, shorter: "Search");
                 }
                 else
                 {

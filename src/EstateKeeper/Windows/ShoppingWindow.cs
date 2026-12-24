@@ -14,10 +14,9 @@ namespace EstateKeeper.Windows;
 /// is and what it buys while it goes, the question when a purchase is in doubt, and the report when it ends. Closing it
 /// doesn't stop the run; "/estate shop" opens it again.
 /// </summary>
-internal sealed partial class ShoppingWindow : Window
+internal sealed partial class ShoppingWindow : ThemedWindow
 {
     private readonly Plugin plugin;
-    private IDisposable? style;
 
     // Its body and foot. A low window keeps its header, the piece being bought and its buttons small.
     private WindowFrame frame;
@@ -95,13 +94,7 @@ internal sealed partial class ShoppingWindow : Window
 #elif DEV_BUILD
         Dev.DevMode.Mark(this);
 #endif
-        style = Theme.Push(ownHeader: true);
-    }
-
-    public override void PostDraw()
-    {
-        style?.Dispose();
-        style = null;
+        base.PreDraw();
     }
 
     public override void Draw()

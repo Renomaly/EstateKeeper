@@ -3,7 +3,7 @@ using System.Globalization;
 namespace EstateKeeper.Core.Live;
 
 /// <summary>
-/// Follows the live connection to decide when the Overview says that live data is paused, and how it says it (mock-up
+/// Follows the live connection to decide when This cycle says that live data is paused, and how it says it (mock-up
 /// approved 2026-12-23). Once it says so, it keeps saying so until the connection is back.
 /// </summary>
 public sealed class LivePause

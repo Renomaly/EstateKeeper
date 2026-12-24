@@ -12,7 +12,7 @@ namespace EstateKeeper.Windows;
 /// each with its tabs beside its title and one setting to a row. In the smallest window the title opens the list of pages
 /// instead. The search finds a row and lights it up.
 /// </summary>
-internal sealed partial class ConfigWindow : Window
+internal sealed partial class ConfigWindow : ThemedWindow
 {
     /// <summary>The Settings pages, in the side list's order.</summary>
     internal enum Page
@@ -57,7 +57,6 @@ internal sealed partial class ConfigWindow : Window
 
     private readonly Plugin plugin;
     private readonly int[] tabs = new int[Pages.Length];
-    private IDisposable? style;
     private Page page;
     private Room room;
     private bool resetScroll;
@@ -95,19 +94,12 @@ internal sealed partial class ConfigWindow : Window
 
     public override void PreDraw()
     {
-        RespectCloseHotkey = EscapeKey.ClosesWindows;
-        style = Theme.Push(ownHeader: true);
+        base.PreDraw();
         if (focus)
         {
             focus = false;
             ImGui.SetNextWindowFocus();
         }
-    }
-
-    public override void PostDraw()
-    {
-        style?.Dispose();
-        style = null;
     }
 
     /// <summary>Gets the last frame Settings had focus, to tell whether it sits above the main window.</summary>
@@ -138,7 +130,7 @@ internal sealed partial class ConfigWindow : Window
         Raise();
     }
 
-    /// <summary>Opens Settings where worlds are added, from the Overview's "Add a world".</summary>
+    /// <summary>Opens Settings where worlds are added, from "Add a world" on This cycle.</summary>
     internal void OpenWorlds() => Open(Page.Housing, 0, "Add a world");
 
     /// <summary>Opens Settings on the Shopping page, from "Turn it on in Settings".</summary>
@@ -348,10 +340,12 @@ internal sealed partial class ConfigWindow : Window
             return;
         }
 
-        // Beside the title when they fit there. Shopping's tabs keep the name DalamudQA knows them by.
+        // Beside the title when they fit there, also with a scrollbar: opening a part of the page mustn't move them.
+        // Shopping's tabs keep the name DalamudQA knows them by.
         var id = page == Page.Shopping ? "shopping-tabs" : $"tabs-{page}";
         var tabsWidth = Widgets.TabsWidth(labels, between);
-        if (width + (24 * scale) + tabsWidth <= avail)
+        var bar = ImGui.GetScrollMaxY() > 0 ? 0 : ImGui.GetStyle().ScrollbarSize;
+        if (width + (24 * scale) + tabsWidth <= avail - bar)
         {
             ImGui.SetCursorScreenPos(at + new Vector2(avail - tabsWidth, (((high - 10) * scale) - ImGui.GetTextLineHeight()) / 2));
             Widgets.UnderlineTabs(id, labels, ref Tab, between: between);
@@ -362,7 +356,7 @@ internal sealed partial class ConfigWindow : Window
             // A little closer together where that keeps them on one line.
             var spare = (avail - Widgets.TabsWidth(labels, 0)) / scale / (labels.Length - 1);
             ImGui.SetCursorScreenPos(at + new Vector2(0, (high + 1) * scale));
-            Widgets.UnderlineTabs(id, labels, ref Tab, between: spare < 9 ? between : Math.Min(between, MathF.Floor(spare)));
+            Widgets.UnderlineTabs(id, labels, ref Tab, between: spare < 7 ? between : Math.Min(between, MathF.Floor(spare)));
         }
     }
 

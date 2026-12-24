@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Textures.TextureWraps;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Housing;
@@ -15,7 +16,7 @@ namespace EstateKeeper.Windows;
 /// <param name="origin">The header's top left corner on the screen.</param>
 /// <param name="width">The header's width.</param>
 /// <param name="height">The header's height.</param>
-internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width, float height)
+internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, float width, float height)
 {
     // The clouds drift to and fro by this much in this many seconds.
     private const float Drift = 14;
@@ -26,6 +27,9 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
     /// <summary>Gets how round the two upper corners are: as round as the window's.</summary>
     public float Corner { get; init; } = 12;
 
+    /// <summary>Gets a value indicating whether the picture fills the window, so the two lower corners are round too.</summary>
+    public bool Whole { get; init; }
+
     /// <summary>Gets or sets the paintings, made by the plugin once.</summary>
     public static Paintings Paintings { get; set; } = null!;
 
@@ -35,8 +39,11 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
     /// <param name="day">The sky by day.</param>
     /// <param name="night">The sky by night.</param>
     /// <param name="dark">How far night has come, 0 to 1.</param>
-    public void Sky(IReadOnlyList<SkyStop> day, IReadOnlyList<SkyStop> night, float dark)
+    /// <param name="down">How far down the sky goes, or null for all of the header.</param>
+    public void Sky(IReadOnlyList<SkyStop> day, IReadOnlyList<SkyStop> night, float dark, float? down = null)
     {
+        var tall = down ?? height;
+        var end = End with { Y = origin.Y + (tall * scale) };
         Span<float> breaks = stackalloc float[day.Count + night.Count + 1];
         var count = 0;
         foreach (var stop in day)
@@ -52,28 +59,35 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
         breaks[count] = 1;
         breaks.Sort();
 
-        uint At(float y) => ImGui.GetColorU32(Theme.Of(Skies.At(day, y / height).Mix(Skies.At(night, y / height), dark)));
+        uint At(float y) => ImGui.GetColorU32(Theme.Of(Skies.At(day, y / tall).Mix(Skies.At(night, y / tall), dark)));
 
         // The top strip has the window's round corners. A gradient can't have them, so its colours are put in afterwards.
         var strip = origin + new Vector2(0, MathF.Round(Corner * scale));
         var first = draw.VtxBuffer.Size;
-        draw.AddRectFilled(origin, new Vector2(End.X, strip.Y), 0xFFFFFFFF, Corner * scale, ImDrawFlags.RoundCornersTop);
+        draw.AddRectFilled(origin, new Vector2(end.X, strip.Y), 0xFFFFFFFF, Corner * scale, ImDrawFlags.RoundCornersTop);
         Recolour(first, p => At(Math.Clamp((p.Y - origin.Y) / scale, 0, Corner)));
 
         var top = strip.Y;
         foreach (var share in breaks)
         {
-            var bottom = Math.Min(MathF.Round(origin.Y + (share * height * scale)), End.Y);
+            var bottom = Math.Min(MathF.Round(origin.Y + (share * tall * scale)), end.Y);
             if (bottom <= top)
             {
                 continue;
             }
 
             var (above, below) = (At((top - origin.Y) / scale), At((bottom - origin.Y) / scale));
-            draw.AddRectFilledMultiColor(new Vector2(origin.X, top), new Vector2(End.X, bottom), above, above, below, below);
+            draw.AddRectFilledMultiColor(new Vector2(origin.X, top), new Vector2(end.X, bottom), above, above, below, below);
             top = bottom;
         }
     }
+
+    /// <summary>The sun's path over the islands.</summary>
+    /// <param name="Share">How much of the period has gone, 0 to 1.</param>
+    /// <param name="Marks">Where the days are, as shares of the period.</param>
+    /// <param name="Top">Where the path is highest.</param>
+    /// <param name="Foot">Where it starts and ends.</param>
+    public readonly record struct SunArc(float Share, IReadOnlyList<float> Marks, float Top, float Foot);
 
     /// <summary>Draws islands in the open sea, with stars by night.</summary>
     /// <param name="light">"day" or "dawn", until night comes.</param>
@@ -83,17 +97,24 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
     /// <param name="horizon">Where the sea starts, or null for where it meets the islands.</param>
     /// <param name="islands">The islands, each with its middle.</param>
     /// <param name="clouds">Whether there are clouds; a very low header has no room for them.</param>
-    public void Isles(string light, float dark, float size, float low, float? horizon, IReadOnlyList<(ResidentialDistrict District, float Middle)> islands, bool clouds = true)
+    /// <param name="arc">The sun's path, when it goes over the islands and not along a line under them.</param>
+    /// <param name="near">Whether it's one plot's own district, under the thin clouds that also go over a home.</param>
+    public void Isles(string light, float dark, float size, float low, float? horizon, IReadOnlyList<(ResidentialDistrict District, float Middle)> islands, bool clouds = true, SunArc? arc = null, bool near = false)
     {
         var top = height + low - (300 * size);
         var sea = horizon ?? (top + (196 * size));
         if (clouds)
         {
-            Clouds(light, 0.9f * (1 - dark));
+            Clouds(near ? "soft" : light, 0.9f * (1 - dark));
             Clouds("night", 0.5f * dark);
         }
 
-        Stars(sea, dark);
+        Stars(46, sea - 24, dark);
+        if (arc is { } path)
+        {
+            Arc(path, dark);
+        }
+
         if (sea < height)
         {
             var wide = Math.Max(width, 1500 * size);
@@ -107,6 +128,46 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
             Draw(Picture.Island(district, night: false), middle - (230 * size), top, 460 * size, 330 * size, 1);
             Draw(Picture.Island(district, night: true), middle - (230 * size), top, 460 * size, 330 * size, dark);
         }
+    }
+
+    // Where the roof of each island's house is in its painting, which is 460 px wide.
+    private static Vector2 RoofIn(ResidentialDistrict district) => district switch
+    {
+        ResidentialDistrict.LavenderBeds => new(268, 170),
+        ResidentialDistrict.Goblet => new(278, 154),
+        ResidentialDistrict.Shirogane => new(240, 168),
+        ResidentialDistrict.Empyreum => new(187, 172),
+        _ => new(180, 164),
+    };
+
+    /// <summary>Draws a name on a thin stem over an island's house.</summary>
+    /// <param name="island">The island and its middle, as given to <see cref="Isles"/>.</param>
+    /// <param name="size">How large the islands are.</param>
+    /// <param name="low">How far they reach below the header's edge.</param>
+    /// <param name="name">The name.</param>
+    /// <param name="fill">The colour behind it.</param>
+    /// <param name="ink">The colour of its letters.</param>
+    /// <param name="done">Whether it has a tick in front.</param>
+    public void Tag((ResidentialDistrict District, float Middle) island, float size, float low, string name, Vector4 fill, Vector4 ink, bool done)
+    {
+        const float tall = 26.5f;
+        const float stem = 14;
+        var roof = RoofIn(island.District);
+        var pen = new Lettering(draw, origin);
+        var font = Theme.Fonts.NoteStrong;
+        var mark = done ? 17 : 0;
+        var wide = pen.Width(font, name) + mark + 20;
+        var at = new Vector2(island.Middle + ((roof.X - 230) * size), height + low - (300 * size) + (roof.Y * size));
+        var left = at.X - (wide / 2);
+        var top = at.Y - stem - tall;
+        draw.AddRectFilled(pen.At(at.X - 0.75f, top + tall - 1), pen.At(at.X + 0.75f, at.Y), ImGui.GetColorU32(fill));
+        draw.AddRectFilled(pen.At(left, top), pen.At(left + wide, top + tall), ImGui.GetColorU32(fill), 13 * scale);
+        if (done)
+        {
+            Widgets.DrawIcon(FontAwesomeIcon.Check, pen.At(left + 15.5f, top + (tall / 2)), 10 * scale, ImGui.GetColorU32(ink));
+        }
+
+        pen.Write(font, left + 10 + mark, top, tall - 1, ink, name);
     }
 
     /// <summary>Draws a home or a place at the right edge, fading out towards the words.</summary>
@@ -178,6 +239,109 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
         draw.AddCircle(now, 7 * scale, ImGui.GetColorU32(Theme.Of(Rgb.Parse("#0B2436"))), 0, 1.6f * scale);
     }
 
+    // The sun's path from its rise to its setting: a line up to where it is, dots from there on, and a mark for every day.
+    private void Arc(SunArc path, float dark)
+    {
+        const float inset = 54;
+        const int steps = 48;
+        var share = Math.Clamp(path.Share, 0, 1);
+        Vector2 At(float t) => origin + (SunPath.Point(t, width, path.Top, path.Foot, inset) * scale);
+        var white = ImGui.GetColorU32(new Vector4(1, 1, 1, 0.95f));
+        var soft = ImGui.GetColorU32(new Vector4(1, 1, 1, 0.78f));
+        for (var i = 0; i <= steps; i++)
+        {
+            draw.PathLineTo(At(share * i / steps));
+        }
+
+        draw.PathStroke(white, ImDrawFlags.None, 1.6f * scale);
+        for (float along = share, left = 8; along < 1; along += 0.002f)
+        {
+            // A dot every 8 px along the path.
+            left -= Vector2.Distance(At(along), At(along + 0.002f)) / scale;
+            if (left <= 0)
+            {
+                draw.AddCircleFilled(At(Math.Min(1, along + 0.002f)), 0.95f * scale, soft);
+                left += 8;
+            }
+        }
+
+        foreach (var mark in path.Marks)
+        {
+            if (Math.Abs(mark - share) >= 0.03f)
+            {
+                draw.AddCircleFilled(At(mark), 2.6f * scale, mark < share ? white : soft);
+            }
+        }
+
+        var middle = At(share);
+        var disc = 26 - (2 * dark);
+        var glow = Rgb.Parse("#FFF6D2").Mix(Rgb.Parse("#BFD8EE"), dark);
+        Glow(middle, disc * 4.4f * scale, Theme.Of(glow), 0.95f);
+        draw.AddCircleFilled(middle, disc * scale, ImGui.GetColorU32(Theme.Of(Rgb.Parse("#FFFBEA").Mix(Rgb.Parse("#FBF6DC"), dark))));
+
+        // The moon's seas.
+        var sea = ImGui.GetColorU32(Theme.Of(Rgb.Parse("#D9D3B4"), 0.6f * dark));
+        if (dark > 0)
+        {
+            draw.AddCircleFilled(middle + (new Vector2(-7, -6) * scale), 5 * scale, sea);
+            draw.AddCircleFilled(middle + (new Vector2(9, 5) * scale), 6.5f * scale, sea);
+            draw.AddCircleFilled(middle + (new Vector2(-3, 11) * scale), 3.5f * scale, sea);
+        }
+    }
+
+    /// <summary>Draws light that is strongest in the middle and gone at the edge.</summary>
+    /// <param name="middle">Its middle on the screen.</param>
+    /// <param name="radius">How far it reaches, in pixels on the screen.</param>
+    /// <param name="colour">Its colour.</param>
+    /// <param name="strength">How strong it is in the middle, 0 to 1.</param>
+    public void Glow(Vector2 middle, float radius, Vector4 colour, float strength) =>
+
+        // Half as strong at a fifth of the way, as in the approved pictures.
+        Light(middle, new Vector2(radius), colour, strength, [(0.22f, 0.53f), (0.45f, 0.29f), (0.7f, 0.12f), (1, 0)]);
+
+    /// <summary>Draws light in a round or a long shape.</summary>
+    /// <param name="middle">Its middle on the screen.</param>
+    /// <param name="reach">How far it reaches to the side and up and down, in pixels on the screen.</param>
+    /// <param name="colour">Its colour.</param>
+    /// <param name="strength">How strong it is in the middle, 0 to 1.</param>
+    /// <param name="rings">How much of that is left on the way out, each as a share of the way and of the strength.</param>
+    private void Light(Vector2 middle, Vector2 reach, Vector4 colour, float strength, ReadOnlySpan<(float At, float Share)> rings)
+    {
+        const int spokes = 40;
+        var uv = ImGui.GetFontTexUvWhitePixel();
+        draw.PrimReserve(spokes * 3 + (spokes * 6 * (rings.Length - 1)), 1 + (spokes * rings.Length));
+        var first = draw.VtxCurrentIdx;
+        draw.PrimWriteVtx(middle, uv, ImGui.GetColorU32(Theme.WithAlpha(colour, strength)));
+        foreach (var (at, share) in rings)
+        {
+            var ink = ImGui.GetColorU32(Theme.WithAlpha(colour, strength * share));
+            for (var i = 0; i < spokes; i++)
+            {
+                var (sin, cos) = MathF.SinCos(i * MathF.Tau / spokes);
+                draw.PrimWriteVtx(middle + (new Vector2(cos, sin) * reach * at), uv, ink);
+            }
+        }
+
+        for (var i = 0; i < spokes; i++)
+        {
+            var next = (i + 1) % spokes;
+            Triangle(0, 1 + i, 1 + next);
+            for (var ring = 1; ring < rings.Length; ring++)
+            {
+                var (inner, outer) = (1 + ((ring - 1) * spokes), 1 + (ring * spokes));
+                Triangle(inner + i, outer + i, outer + next);
+                Triangle(inner + i, outer + next, inner + next);
+            }
+        }
+
+        void Triangle(int a, int b, int c)
+        {
+            draw.PrimWriteIdx((ushort)(first + a));
+            draw.PrimWriteIdx((ushort)(first + b));
+            draw.PrimWriteIdx((ushort)(first + c));
+        }
+    }
+
     private void Clouds(string light, float alpha)
     {
         // Wider than the header by what they drift, so there's never a gap beside them.
@@ -186,7 +350,7 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
         Draw(Picture.Clouds(light), drift - Drift, 0, wide, wide * 0.3f, alpha);
     }
 
-    private void Stars(float sea, float dark)
+    private void Stars(int count, float low, float dark)
     {
         if (dark <= 0)
         {
@@ -196,9 +360,9 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
         ReadOnlySpan<float> sizes = [0.7f, 1.1f, 0.8f, 1.4f];
         ReadOnlySpan<float> lights = [0.9f, 0.55f, 0.75f, 0.65f];
         var colour = Theme.Of(Rgb.Parse("#EAF2FA"));
-        for (var i = 0; i < 46; i++)
+        for (var i = 0; i < count; i++)
         {
-            var at = new Vector2(((i * 197.3f) + 31) % width, ((i * i * 13.7f) + 17) % Math.Max(40, sea - 24));
+            var at = new Vector2(((i * 197.3f) + 31) % width, ((i * i * 13.7f) + 17) % Math.Max(40, low));
             draw.AddCircleFilled(origin + (at * scale), sizes[i % 4] * scale, ImGui.GetColorU32(Theme.WithAlpha(colour, lights[i % 4] * dark)));
         }
     }
@@ -263,6 +427,12 @@ internal sealed class Landscape(ImDrawListPtr draw, Vector2 origin, float width,
         {
             corners |= from.X <= origin.X ? ImDrawFlags.RoundCornersTopLeft : ImDrawFlags.None;
             corners |= to.X >= End.X ? ImDrawFlags.RoundCornersTopRight : ImDrawFlags.None;
+        }
+
+        if (Whole && to.Y >= End.Y)
+        {
+            corners |= from.X <= origin.X ? ImDrawFlags.RoundCornersBottomLeft : ImDrawFlags.None;
+            corners |= to.X >= End.X ? ImDrawFlags.RoundCornersBottomRight : ImDrawFlags.None;
         }
 
         var (uvFrom, uvTo) = ((from - min) / size, (to - min) / size);

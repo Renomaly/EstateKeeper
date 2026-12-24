@@ -11,12 +11,11 @@ namespace EstateKeeper.Windows;
 /// by itself once after the update or a fresh install, so everyone learns the beta is there, and again whenever someone
 /// turns the beta on without having accepted it. Turning it on needs the box ticked; closing it leaves it off.
 /// </summary>
-internal sealed class ShoppingBetaWindow : Window
+internal sealed class ShoppingBetaWindow : ThemedWindow
 {
     private static readonly Vector2 FirstSize = new(560, 590);
 
     private readonly Plugin plugin;
-    private IDisposable? style;
     private bool ticked;
 
     public ShoppingBetaWindow(Plugin plugin)
@@ -46,18 +45,12 @@ internal sealed class ShoppingBetaWindow : Window
 
     public override void PreDraw()
     {
-        style = Theme.Push(ownHeader: true);
+        base.PreDraw();
         if (focus)
         {
             focus = false;
             ImGui.SetNextWindowFocus();
         }
-    }
-
-    public override void PostDraw()
-    {
-        style?.Dispose();
-        style = null;
     }
 
     public override void OnOpen() => WindowOptions.Centre(this, FirstSize);

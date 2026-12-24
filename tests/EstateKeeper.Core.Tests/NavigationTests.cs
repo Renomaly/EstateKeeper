@@ -13,9 +13,6 @@ public class NavigationTests
     {
         // The settings remember the pages last open by these names, and DalamudQA reads them from its state snapshot.
         Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Schedule", "Shopping", "AddressBook"], Enum.GetNames<MainTab>());
-
-        // The Planner's sections are drawn in this order.
-        Assert.Equal(["Summary", "Finances", "Furnishings", "Strategy"], Enum.GetNames<GoalSection>());
     }
 
     [Fact]
@@ -27,7 +24,7 @@ public class NavigationTests
         foreach (var kind in Enum.GetValues<ActionKind>())
         {
             var target = NavTarget.For(new ActionItem(kind, entry, now));
-            Assert.Equal(MainTab.Lottery, target.Tab);
+            Assert.Equal(MainTab.Overview, target.Tab);
             Assert.True(target.Matches(NavTarget.EntryKey(entry.Id)));
         }
 
@@ -39,14 +36,13 @@ public class NavigationTests
     }
 
     [Fact]
-    public void GoalsOpenTheirFinancesByDefault()
+    public void GoalsOpenOnPlan()
     {
         var id = Guid.NewGuid();
         var target = NavTarget.Goal(id);
         Assert.Equal(MainTab.Planner, target.Tab);
         Assert.Equal(id, target.GoalId);
-        Assert.Equal(GoalSection.Finances, target.Section);
-        Assert.Equal(GoalSection.Furnishings, NavTarget.Goal(id, GoalSection.Furnishings).Section);
+        Assert.True(target.Matches(NavTarget.GoalKey(id)));
     }
 
     [Fact]
@@ -59,7 +55,9 @@ public class NavigationTests
 
         var plot = NavTarget.Plot("Adamantoise", ResidentialDistrict.LavenderBeds, 9, 33);
         Assert.Equal(MainTab.Plots, plot.Tab);
-        Assert.True(plot.FocusesPlot);
+        Assert.Equal(("Adamantoise", ResidentialDistrict.LavenderBeds, 9, 33), plot.PlotAt);
+        Assert.Null(NavTarget.Open(MainTab.Plots).PlotAt);
+        Assert.Null(NavTarget.Estate(estate).PlotAt);
 
         // World names can differ in case between PaissaDB and the game.
         Assert.True(plot.Matches(NavTarget.PlotKey("adamantoise", ResidentialDistrict.LavenderBeds, 9, 33)));
@@ -71,9 +69,9 @@ public class NavigationTests
     {
         var now = DateTimeOffset.UtcNow;
         Assert.Equal(MainTab.Plots, NavTarget.For(new DeadlineAlert(DeadlineKind.EntryOpens, now, TimeSpan.Zero)).Tab);
-        Assert.Equal(MainTab.Lottery, NavTarget.For(new DeadlineAlert(DeadlineKind.EntryCloses, now, TimeSpan.Zero)).Tab);
-        Assert.Equal(MainTab.Lottery, NavTarget.For(new DeadlineAlert(DeadlineKind.ResultsOpen, now, TimeSpan.Zero)).Tab);
-        Assert.Equal(MainTab.Lottery, NavTarget.For(new DeadlineAlert(DeadlineKind.ResultsClose, now, TimeSpan.Zero)).Tab);
+        Assert.Equal(MainTab.Overview, NavTarget.For(new DeadlineAlert(DeadlineKind.EntryCloses, now, TimeSpan.Zero)).Tab);
+        Assert.Equal(MainTab.Overview, NavTarget.For(new DeadlineAlert(DeadlineKind.ResultsOpen, now, TimeSpan.Zero)).Tab);
+        Assert.Equal(MainTab.Overview, NavTarget.For(new DeadlineAlert(DeadlineKind.ResultsClose, now, TimeSpan.Zero)).Tab);
         Assert.Null(NavTarget.Open(MainTab.Schedule).Focus);
     }
 }

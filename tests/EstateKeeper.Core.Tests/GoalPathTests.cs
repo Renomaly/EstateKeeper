@@ -1,6 +1,7 @@
 using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using Xunit;
@@ -14,13 +15,17 @@ public class GoalPathTests
 
     private static readonly TrackedCharacter[] Characters = [new() { ContentId = Me, Name = "A" }];
 
-    private static BudgetStatus StatusOf(Budget goal, long gil, long inLottery = 0)
-    {
-        var entries = inLottery > 0
-            ? new[] { new LotteryEntry { CharacterId = Me, Deposit = inLottery, Outcome = EntryOutcome.Entered } }
-            : [];
-        return BudgetMath.Status(goal, Characters, [new GilSnapshot { CharacterId = Me, Gil = gil }], entries, []);
-    }
+    private static SavingPlan Plan(IReadOnlyList<Budget> goals, long gil, Func<Budget, long>? furnishing = null, IReadOnlyList<RelocationPlan>? moves = null) =>
+        SavingPlan.Build(new SavingSources
+        {
+            Now = new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero),
+            Goals = goals,
+            Characters = Characters,
+            Entries = new EntryLedger([], new LotteryClock()),
+            Gil = [new GilSnapshot { CharacterId = Me, Gil = gil }],
+            Moves = moves ?? [],
+            Furnishing = furnishing ?? (_ => 0),
+        });
 
     private static (Budget Small, Budget Large) FcPath()
     {
@@ -36,60 +41,54 @@ public class GoalPathTests
     public void LaterStepIsMeasuredOnGilLeftAfterEarlierStep()
     {
         var (small, large) = FcPath();
-        var plan = GoalPathMath.Plan([small, large], g => StatusOf(g, 33_900_000));
-
-        var first = plan.Steps[0];
-        var second = plan.Steps[1];
-        Assert.Equal(4_200_000, first.Cost);
-        Assert.Equal(Funding.FullyFunded, first.Funding);
-        Assert.Equal(29_700_000, first.After);
+        var plan = Plan([small, large], 33_900_000);
+        var (first, second) = (plan.Goals[0], plan.Goals[1]);
+        Assert.Equal((4_200_000, GoalState.Ready), (first.Cost.Total, first.State));
 
         // Before the fix both steps showed 100% funded against all 33.9M.
-        Assert.Equal(29_700_000, second.Before);
-        Assert.NotEqual(Funding.FullyFunded, second.Funding);
+        Assert.Equal((29_700_000, GoalState.ToGo), (second.Have, second.State));
         Assert.True(second.Progress < 1f);
+        Assert.Same(small, second.Earlier);
+        Assert.Equal(NextStepKind.FinishEarlierStep, GoalNextStep.For(second, LotteryPhase.Entry));
     }
 
     [Fact]
-    public void FcToFcStepIsARelocationWithCreditAndNoSecondPermit()
+    public void FcToFcStepIsAMoveWithCreditAndNoSecondPermit()
     {
         var (small, large) = FcPath();
-        var plan = GoalPathMath.Plan([small, large], g => StatusOf(g, 0));
-        var second = plan.Steps[1];
+        var plan = Plan([small, large], 0);
+        Assert.False(plan.Goals[0].Moves);
+        Assert.True(plan.Goals[1].Moves);
 
-        Assert.Equal(PathStepKind.NewPurchase, plan.Steps[0].Kind);
-        Assert.Equal(PathStepKind.Relocation, second.Kind);
-        Assert.Equal(562_500, second.Credit); // 15% of the small plot's 3.75M
-        Assert.Equal(3_000_000, second.PermitSkipped);
-        Assert.Equal(50_000_000 - 562_500, second.Cost);
-        Assert.Equal(4_200_000 + 50_000_000 - 562_500, plan.Total);
+        // 15% of the small plot's 3.75M comes off, and the 3M permit isn't bought.
+        Assert.Equal(new GoalCost(50_000_000, 562_500, 0, 0, 0), plan.Goals[1].Cost);
+        Assert.Contains(large.Lines, GoalPathMath.IsPermit);
     }
 
     [Fact]
     public void WholePathAddsStepsWithoutDoubleCountingGil()
     {
         var (small, large) = FcPath();
-        var plan = GoalPathMath.Plan([small, large], g => StatusOf(g, 33_900_000));
-        Assert.Equal(33_900_000, plan.Have);
-        Assert.Equal(53_637_500, plan.Total);
-        Assert.Equal(53_637_500 - 33_900_000, plan.Shortfall);
-        Assert.Equal(plan.Shortfall, plan.Steps[1].Shortfall);
+        var plan = Plan([small, large], 33_900_000);
+        Assert.Equal(33_900_000, plan.Goals.Sum(g => g.Have));
+        Assert.Equal(53_637_500, plan.Goals.Sum(g => g.Cost.Total));
+        Assert.Equal(53_637_500 - 33_900_000, plan.Goals.Sum(g => g.ToGo));
+        Assert.Equal(0, plan.Goals[0].ToGo);
     }
 
     [Fact]
-    public void PersonalThenFcIsNotARelocation()
+    public void PersonalThenFcIsNotAMove()
     {
         var personal = HousingGoals.Create(PlotSize.Small, BuyerType.Personal);
         var fc = HousingGoals.Create(PlotSize.Medium, BuyerType.FreeCompany);
         personal.NextGoalId = fc.Id;
-        var plan = GoalPathMath.Plan([personal, fc], g => StatusOf(g, 0));
-        Assert.Equal(PathStepKind.NewPurchase, plan.Steps[1].Kind);
-        Assert.Equal(0, plan.Steps[1].Credit);
-        Assert.Equal(0, plan.Steps[1].PermitSkipped);
+        var second = Plan([personal, fc], 0).Goals[1];
+        Assert.False(second.Moves);
+        Assert.Equal((0, 1_000_000), (second.Cost.Back, second.Cost.Permit));
     }
 
     [Fact]
-    public void PersonalGoalsForDifferentCharactersAreNotARelocation()
+    public void PersonalGoalsForDifferentCharactersAreNotAMove()
     {
         // QA review on PR 66: two personal houses for different characters are two purchases, not a move.
         var first = HousingGoals.Create(PlotSize.Small, BuyerType.Personal);
@@ -97,22 +96,21 @@ public class GoalPathTests
         first.Scope = second.Scope = BudgetScope.Character;
         first.CharacterId = 1;
         second.CharacterId = 2;
-        Assert.Equal(PathStepKind.NewPurchase, GoalPathMath.KindOf(second, first));
+        Assert.False(GoalPathMath.Moves(second, first));
 
         second.CharacterId = 1;
-        Assert.Equal(PathStepKind.Relocation, GoalPathMath.KindOf(second, first));
+        Assert.True(GoalPathMath.Moves(second, first));
     }
 
     [Fact]
-    public void EachStepCountsOnlyItsOwnWishlist()
+    public void EachStepCountsOnlyItsOwnFurnishings()
     {
         var (small, large) = FcPath();
         small.IncludeWishlist = large.IncludeWishlist = true;
         var wishlist = new[] { new WishlistItem { GoalId = large.Id, EstimatedPrice = 1_000_000, Quantity = 1 } };
-        BudgetStatus Of(Budget g) => BudgetMath.Status(g, Characters, [new GilSnapshot { CharacterId = Me, Gil = 0 }], [], HousingGoals.ItemsFor(g, wishlist));
-        var plan = GoalPathMath.Plan([small, large], Of);
-        Assert.Equal(Of(small).Needed, plan.Steps[0].Cost);
-        Assert.Equal(4_200_000 + 50_000_000 - 562_500 + 1_000_000, plan.Total);
+        var plan = Plan([small, large], 0, g => HousingGoals.ItemsFor(g, wishlist).Sum(w => w.RemainingCost));
+        Assert.Equal([0, 1_000_000], plan.Goals.Select(g => g.Cost.Furnishing));
+        Assert.Equal(4_200_000 + 50_000_000 - 562_500 + 1_000_000, plan.Goals.Sum(g => g.Cost.Total));
     }
 
     [Fact]
@@ -120,7 +118,7 @@ public class GoalPathTests
     {
         var flat = HousingGoals.Create(null, BuyerType.Personal);
         var house = HousingGoals.Create(PlotSize.Medium, BuyerType.Personal);
-        Assert.Equal(PathStepKind.NewPurchase, GoalPathMath.KindOf(house, flat));
+        Assert.False(GoalPathMath.Moves(house, flat));
     }
 
     [Fact]
@@ -128,13 +126,12 @@ public class GoalPathTests
     {
         var (small, large) = FcPath();
         small.Status = GoalStatus.Completed;
-        var plan = GoalPathMath.Plan([small, large], g => StatusOf(g, 30_000_000));
-
-        Assert.True(plan.Steps[0].Done);
-        Assert.Equal(0, plan.Steps[0].Cost);
-        Assert.Equal(30_000_000, plan.Steps[1].Before);
-        Assert.Equal(562_500, plan.Steps[1].Credit);
-        Assert.Equal(plan.Steps[1].Cost, plan.Total);
+        var plan = Plan([small, large], 30_000_000);
+        var next = plan.Goals[0];
+        Assert.Same(large, next.Goal);
+        Assert.Equal((30_000_000, 562_500), (next.Have, next.Cost.Back));
+        Assert.Null(next.Earlier);
+        Assert.Equal(0, plan.Goals[1].Have);
     }
 
     [Fact]
@@ -144,11 +141,9 @@ public class GoalPathTests
         var goal = HousingGoals.Create(PlotSize.Large, BuyerType.Personal);
         goal.ReplacesEstateId = estate;
         var move = new RelocationPlan { EstateId = estate, FromSize = PlotSize.Medium, FromPrice = 20_000_000 };
-        var plan = GoalPathMath.Plan([goal], g => StatusOf(g, 0), [move]);
-
-        Assert.Equal(PathStepKind.Relocation, plan.Steps[0].Kind);
-        Assert.Equal(3_000_000, plan.Steps[0].Credit);
-        Assert.Equal(3_000_000, plan.Steps[0].PermitSkipped);
+        var stand = Plan([goal], 0, moves: [move]).Goals[0];
+        Assert.True(stand.Moves);
+        Assert.Equal((3_000_000, 0), (stand.Cost.Back, stand.Cost.Permit));
     }
 
     [Fact]
@@ -157,51 +152,9 @@ public class GoalPathTests
         var estate = Guid.NewGuid();
         var goal = new Budget { GoalGil = 1_000_000, Size = PlotSize.Small, ReplacesEstateId = estate };
         var move = new RelocationPlan { EstateId = estate, FromPrice = 50_000_000 };
-        var plan = GoalPathMath.Plan([goal], g => StatusOf(g, 0), [move]);
-        Assert.Equal(1_000_000, plan.Steps[0].Credit);
-        Assert.Equal(0, plan.Steps[0].Cost);
-    }
-
-    [Fact]
-    public void AGoalOnItsOwnKeepsItsPlainStatus()
-    {
-        var goal = HousingGoals.Create(PlotSize.Medium, BuyerType.Personal);
-        var own = StatusOf(goal, 10_000_000);
-        var plan = GoalPathMath.Plan([goal], _ => own);
-        var shown = GoalPathMath.StatusOnPath(own, plan.StepOf(goal));
-        Assert.Equal(own, shown);
-        Assert.False(plan.IsSequential);
-    }
-
-    [Fact]
-    public void StatusOnPathMatchesTheStep()
-    {
-        var (small, large) = FcPath();
-        var own = StatusOf(large, 33_900_000, inLottery: 3_000_000);
-        var plan = GoalPathMath.Plan([small, large], g => StatusOf(g, 33_900_000, inLottery: 3_000_000));
-        var step = plan.StepOf(large)!;
-        var shown = GoalPathMath.StatusOnPath(own, step);
-
-        Assert.Equal(step.Before, shown.Available);
-        Assert.Equal(step.Cost, shown.Needed);
-        Assert.Equal(step.Shortfall, shown.Shortfall);
-        Assert.Equal(3_000_000, shown.InLottery);
-    }
-
-    [Fact]
-    public void FundedOnlyIfRefundedWhenDepositsWouldCoverTheStep()
-    {
-        var goal = HousingGoals.Create(PlotSize.Small, BuyerType.Personal);
-        var plan = GoalPathMath.Plan([goal], g => StatusOf(g, 2_000_000, inLottery: 3_000_000));
-        Assert.Equal(Funding.FundedIfRefunded, plan.Steps[0].Funding);
-    }
-
-    [Fact]
-    public void ExistingPermitLinesAreNotEdited()
-    {
-        var (small, large) = FcPath();
-        GoalPathMath.Plan([small, large], g => StatusOf(g, 0));
-        Assert.Contains(large.Lines, GoalPathMath.IsPermit);
+        var stand = Plan([goal], 0, moves: [move]).Goals[0];
+        Assert.Equal((1_000_000, 0), (stand.Cost.Back, stand.Cost.Total));
+        Assert.Equal(GoalState.Ready, stand.State);
     }
 
     [Fact]

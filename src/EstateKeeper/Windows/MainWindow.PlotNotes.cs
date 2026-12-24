@@ -23,12 +23,9 @@ internal sealed partial class MainWindow
     private static Vector4 MustGold => Theme.Accent;
     private static Vector4 MustFill => Theme.WithAlpha(Theme.Accent, 0.14f);
 
-    private static readonly string[] WatchVisitedNames = ["All", "Visited", "Not visited yet"];
-
     private Guid? watchNoteEditing;
     private string watchNoteDraft = string.Empty;
     private bool watchNoteFocus;
-    private int watchVisitedFilter;
     private Guid? viewerPlot;
     private int viewerIndex;
     private bool viewerOpen;
@@ -292,78 +289,6 @@ internal sealed partial class MainWindow
         return clicked;
     }
 
-    /// <summary>The "Your notes" section of the plot details: rating, viewing checklist with the visit, and the note.</summary>
-    private void DrawYourNotes(WatchedPlot? watched, string key, DateTimeOffset now, WatchedPlot? kept = null)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        if (watched is null)
-        {
-            // Notes from an earlier watch are kept for this address and come back when it's starred again (Renomaly, 2026-12-12).
-            var keptSummary = new List<(string, Vector4)>();
-            if (kept is not null)
-            {
-                keptSummary.Add(("Kept from before", Theme.Muted));
-                if (kept.Yes.Count > 0)
-                {
-                    keptSummary.Add(($"{kept.Yes.Count} ticked", Theme.Muted));
-                }
-
-                if (kept.Photos.Count > 0)
-                {
-                    keptSummary.Add((kept.Photos.Count == 1 ? "1 photo" : $"{kept.Photos.Count} photos", Theme.Muted));
-                }
-            }
-            else
-            {
-                keptSummary.Add(("Star this plot to add notes", Theme.Faint));
-            }
-
-            if (DetailFold("notes", key, "Your notes", keptSummary))
-            {
-                ImGui.PushTextWrapPos(0);
-                if (kept is not null)
-                {
-                    if (kept.Note.Length > 0)
-                    {
-                        ImGui.TextColored(Theme.Text, kept.Note);
-                    }
-
-                    ImGui.TextColored(Theme.Muted, "Star this plot again to bring back your note, checklist, visit and photos.");
-                }
-                else
-                {
-                    ImGui.TextColored(Theme.Muted, "Star this plot to rate it, keep a note and tick off a viewing checklist.");
-                }
-
-                ImGui.PopTextWrapPos();
-                ImGuiHelpers.ScaledDummy(4f);
-            }
-
-            return;
-        }
-
-        // Summary: rating, then how much of the checklist is filled in.
-        var all = Checklist;
-        var ticked = all.Count(c => watched.MarkOf(c.Id) == ViewingMark.Yes);
-        var summary = new List<(string, Vector4)> { (WatchedPlot.NameOf(watched.Want), Theme.Muted) };
-        if (all.Count > 0)
-        {
-            summary.Add(($"{ticked} of {all.Count} ticked", Theme.Muted));
-        }
-
-        if (DetailFold("notes", key, "Your notes", summary))
-        {
-            DrawNotesBody(watched, key, now, scale);
-            ImGuiHelpers.ScaledDummy(4f);
-        }
-
-        if (DetailFold("photos", key, "Photos", [(watched.Photos.Count switch { 0 => "None yet", 1 => "1 photo", var n => $"{n} photos" }, Theme.Muted)]))
-        {
-            DrawPhotoStrip(watched, key, label: false);
-            ImGuiHelpers.ScaledDummy(4f);
-        }
-    }
-
     private void DrawNotesBody(WatchedPlot watched, string key, DateTimeOffset now, float scale)
     {
         ImGui.AlignTextToFramePadding();
@@ -381,7 +306,7 @@ internal sealed partial class MainWindow
 
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip("The entry planner weighs this against the chance: favourites count double, backups half.");
+                Widgets.Tooltip("When EstateKeeper looks for plots for your goals, favourites count double and backups half.");
             }
 
             ImGui.SameLine(0, 6 * scale);
@@ -460,25 +385,6 @@ internal sealed partial class MainWindow
         {
             var (text, colour) = MustHaveLine(must, full: true);
             ImGui.TextColored(colour, text);
-        }
-
-        ImGuiHelpers.ScaledDummy(4f);
-        ImGui.TextColored(Theme.Muted, "Note");
-        var note = watched.Note;
-        if (ImGui.InputTextMultiline($"##details-note-{key}{watched.Id}", ref note, 500, new Vector2(-1, ImGui.GetTextLineHeight() * 3.2f)))
-        {
-            watched.Note = note;
-        }
-
-        if (ImGui.IsItemDeactivatedAfterEdit())
-        {
-            watched.Note = watched.Note.Trim();
-            plugin.Store.Save();
-        }
-
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("Shown on the Watchlist row. Stays on your computer.");
         }
     }
 
@@ -1007,7 +913,7 @@ internal sealed partial class MainWindow
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             Widgets.Tooltip(on
-                ? "A must-have. Plots you've checked and crossed on it are ranked lower, left out of the entry planner and skip favourable alerts, unless you rated them Favourite: your rating always wins."
+                ? "A must-have. Plots you've checked and crossed on it are ranked lower, aren't suggested for your goals and skip favourable alerts, unless you rated them Favourite: your rating always wins."
                 : "Make this a must-have. Only plots you've actually checked are affected.");
         }
 

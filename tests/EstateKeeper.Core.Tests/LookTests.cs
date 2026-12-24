@@ -91,6 +91,8 @@ public class LookTests
     [InlineData(HeaderKind.Countdown, DisplayOption.Immersive, 560, 680, 246)]
     [InlineData(HeaderKind.Countdown, DisplayOption.Immersive, 460, 480, 128)]
     [InlineData(HeaderKind.Countdown, DisplayOption.Compact, 1200, 800, 128)]
+    [InlineData(HeaderKind.Islands, DisplayOption.Immersive, 1200, 800, 446)]
+    [InlineData(HeaderKind.LowCountdown, DisplayOption.Immersive, 1200, 800, 246)]
     [InlineData(HeaderKind.PagesAndLine, DisplayOption.Immersive, 1200, 800, 148)]
     [InlineData(HeaderKind.PagesAndTitle, DisplayOption.Immersive, 560, 680, 150)]
     [InlineData(HeaderKind.PagesAndTitle, DisplayOption.Minimal, 460, 480, 84)]
@@ -102,13 +104,35 @@ public class LookTests
         Assert.Equal(option == DisplayOption.Immersive, shape.Roomy);
     }
 
+    [Fact]
+    public void A_large_window_has_an_island_for_each_of_up_to_three_characters()
+    {
+        Assert.Equal(HeaderKind.Islands, HeaderShape.ForHunt(DisplayOption.Immersive, 1200, 800, 3, more: false));
+        Assert.Equal(HeaderKind.Islands, HeaderShape.ForHunt(DisplayOption.Immersive, 980, 720, 1, more: false));
+
+        // Four characters, a smaller window, less picture, or nobody: rows under the time left.
+        Assert.Equal(HeaderKind.LowCountdown, HeaderShape.ForHunt(DisplayOption.Immersive, 1200, 800, 4, more: false));
+        Assert.Equal(HeaderKind.Countdown, HeaderShape.ForHunt(DisplayOption.Immersive, 979, 800, 3, more: false));
+        Assert.Equal(HeaderKind.Countdown, HeaderShape.ForHunt(DisplayOption.Immersive, 1200, 719, 3, more: false));
+        Assert.Equal(HeaderKind.Countdown, HeaderShape.ForHunt(DisplayOption.Immersive, 1200, 800, 3, more: true));
+        Assert.Equal(HeaderKind.Countdown, HeaderShape.ForHunt(DisplayOption.Immersive, 1200, 800, 0, more: false));
+        Assert.Equal(HeaderKind.Countdown, HeaderShape.ForHunt(DisplayOption.Compact, 1200, 800, 3, more: false));
+
+        // The page under the islands always keeps 334 px: the goals, the characters, the watchlist and the foot.
+        for (var height = 720f; height < 1400; height++)
+        {
+            Assert.InRange(HeaderShape.For(HeaderKind.Islands, DisplayOption.Immersive, 1200, height).Height, 380, height - 334);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Kinds))]
     public void The_picture_follows_the_window_without_jumps(HeaderKind kind)
     {
         foreach (var option in Enum.GetValues<DisplayOption>())
         {
-            for (var width = 460f; width < 1000; width++)
+            // The islands take over from the plain countdown at 980 px, when the rows under it become columns.
+            for (var width = 460f; width < (kind == HeaderKind.Islands ? 979 : 1000); width++)
             {
                 var step = Math.Abs(HeaderShape.For(kind, option, width + 1, 720).Height - HeaderShape.For(kind, option, width, 720).Height);
                 Assert.True(step < 1.5f, $"{kind} {option} jumps {step} px at {width}");
@@ -116,7 +140,7 @@ public class LookTests
 
             for (var height = 360f; height < 1000; height++)
             {
-                var step = Math.Abs(HeaderShape.For(kind, option, 1000, height + 1).Height - HeaderShape.For(kind, option, 1000, height).Height);
+                var step = Math.Abs(HeaderShape.For(kind, option, 970, height + 1).Height - HeaderShape.For(kind, option, 970, height).Height);
                 Assert.True(step < 0.5f, $"{kind} {option} jumps {step} px at a height of {height}");
             }
         }

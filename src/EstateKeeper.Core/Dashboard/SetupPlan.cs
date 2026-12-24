@@ -25,15 +25,13 @@ public sealed record SetupAnswers(bool LookingForHouse, bool OwnsHouse, bool Man
 /// <param name="DemolitionWarnings">Auto-demolition warnings.</param>
 public sealed record SetupAlerts(bool LotteryReminders, bool EntryPeriodBegins, bool WatchedPlotOpens, bool FavourableOpportunity, bool DemolitionWarnings);
 
-/// <summary>What the wizard sets up from the answers: the Overview's sections and order, and the alerts.</summary>
-/// <param name="Order">Every dashboard section in display order.</param>
-/// <param name="Shown">Whether each section shows.</param>
+/// <summary>What the wizard sets up from the answers.</summary>
+/// <param name="Start">The page to start on.</param>
 /// <param name="Alerts">The alerts to turn on or off.</param>
 /// <param name="Summary">What was set up, in plain words, for the last page.</param>
 /// <param name="SuggestGoal">Whether to suggest creating a housing goal next.</param>
 public sealed record SetupPlan(
-    IReadOnlyList<DashboardSection> Order,
-    IReadOnlyDictionary<DashboardSection, bool> Shown,
+    MainTab Start,
     SetupAlerts Alerts,
     IReadOnlyList<string> Summary,
     bool SuggestGoal)
@@ -50,23 +48,6 @@ public sealed record SetupPlan(
         var wants = answers.WantsAPlot;
         var owns = answers.HasAHouse;
 
-        // Settled owners see their houses first; anyone after a plot sees goals and the best opportunity first.
-        List<DashboardSection> order = wants
-            ? [DashboardSection.Attention, DashboardSection.Goals, DashboardSection.Opportunity, DashboardSection.Entries, DashboardSection.Estates, DashboardSection.Watchlist, DashboardSection.Plots, DashboardSection.Characters]
-            : [DashboardSection.Attention, DashboardSection.Estates, DashboardSection.Goals, DashboardSection.Opportunity, DashboardSection.Entries, DashboardSection.Watchlist, DashboardSection.Plots, DashboardSection.Characters];
-
-        var shown = new Dictionary<DashboardSection, bool>
-        {
-            [DashboardSection.Attention] = true,
-            [DashboardSection.Estates] = owns,
-            [DashboardSection.Goals] = wants || hasGoal,
-            [DashboardSection.Opportunity] = wants,
-            [DashboardSection.Entries] = wants,
-            [DashboardSection.Watchlist] = answers.LookingForHouse,
-            [DashboardSection.Plots] = false,
-            [DashboardSection.Characters] = false,
-        };
-
         var alerts = new SetupAlerts(
             LotteryReminders: wants,
             EntryPeriodBegins: wants,
@@ -74,18 +55,22 @@ public sealed record SetupPlan(
             FavourableOpportunity: wants,
             DemolitionWarnings: owns);
 
-        var summary = new List<string> { "Overview: what needs your attention comes first." };
+        var summary = new List<string>();
+        if (wants)
+        {
+            summary.Add("House hunt: your goals, the best plot for each of your characters, and your lottery entries" + (answers.LookingForHouse ? ", with the plots you watch." : "."));
+        }
+
         if (owns)
         {
             summary.Add(answers.ManagesFcHouse && !answers.OwnsHouse
-                ? "Overview: your Free Company house and its demolition timer."
-                : "Overview: your houses and their demolition timers.");
+                ? "Homes: your Free Company house and its demolition timer."
+                : "Homes: your houses and their demolition timers.");
             summary.Add("Alerts: auto-demolition warnings at 30, 40 and 44 days without a visit, and the game's own notice when it appears.");
         }
 
         if (wants)
         {
-            summary.Add("Overview: your housing goals, the best opportunity for you, and this period's lottery entries" + (answers.LookingForHouse ? ", plus your watchlist." : "."));
             summary.Add("Alerts: when entry periods open and close, results and claim deadlines, refunds to collect, and when a watched plot opens or becomes a good opportunity.");
         }
         else
@@ -100,9 +85,9 @@ public sealed record SetupPlan(
 
         if (answers.Relocating)
         {
-            summary.Add("For your move, the Planner can compare plots with your current home and the relocation refund.");
+            summary.Add("For your move, House hunt compares plots with your current home and counts the relocation refund.");
         }
 
-        return new SetupPlan(order, shown, alerts, summary, SuggestGoal: wants && !hasGoal);
+        return new SetupPlan(wants ? MainTab.Overview : MainTab.Estates, alerts, summary, SuggestGoal: wants && !hasGoal);
     }
 }

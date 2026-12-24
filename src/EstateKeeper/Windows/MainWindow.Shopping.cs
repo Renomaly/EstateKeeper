@@ -299,7 +299,7 @@ internal sealed partial class MainWindow
     }
 
     // "467k", "1.24M": the mock-up's short gil figures.
-    private static string ShortGil(long gil) => gil >= 1_000_000 ? Gil.Short(gil)
+    private static string ShortGil(long gil) => gil >= 999_500 ? Gil.Short(Math.Max(gil, 1_000_000))
         : gil >= 10_000 ? $"{Math.Round(gil / 1000d).ToString(CultureInfo.InvariantCulture)}k"
         : gil.ToString("N0", CultureInfo.InvariantCulture);
 

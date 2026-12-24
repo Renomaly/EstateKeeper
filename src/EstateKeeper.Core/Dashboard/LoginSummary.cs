@@ -99,6 +99,9 @@ public sealed record SummaryPlace(ResidentialDistrict District, int Ward, int Pl
     /// <summary>Gets "Shirogane, W21 P20" for the card.</summary>
     public string Short => HousingInfo.ShortAddress(District, Ward, Plot);
 
+    /// <summary>Gets "Lavender, W21 P20" for a card with little room.</summary>
+    public string Brief => HousingInfo.BriefAddress(District, Ward, Plot);
+
     /// <summary>Gets "Shirogane, Ward 21, Plot 20" for chat.</summary>
     public string Long => HousingInfo.Address(District, Ward, Plot);
 }
@@ -119,9 +122,12 @@ public sealed record SummaryRow(SummaryRowKind Kind, DigestTone Tone, string Tit
     public string? ChatValue { get; init; }
 
     /// <summary>Gets the card's second line: the plot's address and the detail.</summary>
-    public string CardDetail => Place is { } place
-        ? (Detail.Length > 0 ? $"{place.Short}, {Detail}" : place.Short)
-        : Detail;
+    public string CardDetail => WithPlace(Place?.Short);
+
+    /// <summary>Gets the same line where there's little room.</summary>
+    public string BriefDetail => WithPlace(Place?.Brief);
+
+    private string WithPlace(string? address) => string.Join(", ", new[] { address, Detail }.Where(s => !string.IsNullOrEmpty(s)));
 
     /// <summary>Gets the row as one chat line: "• Claim your winning plot: Shirogane, Ward 21, Plot 20 (Aria), 23h left."</summary>
     public string ChatLine
@@ -211,7 +217,7 @@ public sealed record SummaryPhase(LotteryPhase Phase, TimeSpan Left, int Entered
 /// <summary>The whole login summary, ready to show.</summary>
 public sealed record LoginSummary(SummaryPhase Phase, IReadOnlyList<SummaryRow> Rows, IReadOnlyList<string> Missed)
 {
-    /// <summary>The most rows the card shows; the rest are left to the Overview.</summary>
+    /// <summary>The most rows the card shows; the rest are left to the main window.</summary>
     public const int MaxRows = 5;
 
     /// <summary>Gets the rows the card shows.</summary>
@@ -252,11 +258,11 @@ public sealed record LoginSummary(SummaryPhase Phase, IReadOnlyList<SummaryRow> 
         return $"Since you last played, {AlertMessages.Ago(span)}.";
     }
 
-    /// <summary>Gets the "+2 more on the Overview" line, naming the first one that didn't fit; null when all fit.</summary>
+    /// <summary>Gets the "+2 more in EstateKeeper" line, naming the first one that didn't fit; null when all fit.</summary>
     public string? MoreLine => More switch
     {
         0 => null,
-        _ => $"+{More} more on the Overview: {Rows[MaxRows].Title}{(Rows[MaxRows].Place is { } p ? $", {p.Short}" : string.Empty)}",
+        _ => $"+{More} more in EstateKeeper: {Rows[MaxRows].Title}{(Rows[MaxRows].Place is { } p ? $", {p.Short}" : string.Empty)}",
     };
 
     /// <summary>Gets the chat lines: the lottery line, one per shown row, and "+N more" when some didn't fit.</summary>
@@ -271,7 +277,7 @@ public sealed record LoginSummary(SummaryPhase Phase, IReadOnlyList<SummaryRow> 
         lines.AddRange(Shown.Select(r => r.ChatLine));
         if (More > 0)
         {
-            lines.Add($"+{More} more on the Overview.");
+            lines.Add($"+{More} more in EstateKeeper.");
         }
 
         return lines;
@@ -297,7 +303,7 @@ public static class LoginSummaries
         return new SummaryPhase(state.Phase, state.Remaining, entered, characters);
     }
 
-    /// <summary>Rows for claims, refunds and results, from the Overview's action items.</summary>
+    /// <summary>Rows for claims, refunds and results, from the entries' action items.</summary>
     /// <param name="actions">The entry ledger's action items now.</param>
     /// <param name="nameOf">A character's name, or null.</param>
     /// <param name="showNames">Whether to name the character (more than one is known).</param>
@@ -350,17 +356,21 @@ public static class LoginSummaries
         foreach (var status in statuses.Where(s => s.NeedsAttention))
         {
             var estate = status.Estate;
-            var days = status.EarliestAt is { } earliest ? Math.Max(0, (int)Math.Ceiling((earliest - now).TotalDays)) : (int?)null;
             var detail = status.Confirmed
                 ? $"no visit seen in {(int)Math.Floor(status.Days)} days"
                 : "no visit seen yet";
-            var value = days is { } d ? (d == 1 ? "1 day" : $"{d} days") : null;
+            var value = DemolitionText.Left(status, now);
             yield return new SummaryRow(SummaryRowKind.Home, status.IsUrgent ? DigestTone.Urgent : DigestTone.Soon, DemolitionText.Action(status), detail, value,
                 status.EarliestAt ?? DateTimeOffset.MaxValue)
             {
                 Place = new SummaryPlace(estate.District, estate.Ward, estate.Plot),
                 Target = NavTarget.Estate(estate.Id),
-                ChatValue = value is null ? null : $"earliest demolition in {value}",
+                ChatValue = value switch
+                {
+                    null => null,
+                    DemolitionText.AnyTime => $"could be demolished {value}",
+                    _ => $"earliest demolition in {value}",
+                },
             };
         }
 
@@ -503,7 +513,7 @@ public static class LoginSummaries
 
     /// <summary>
     /// Saved search matches found while the summary was due: one row per search. One plot gets its address and entry
-    /// count; several read "3 new plots match "Big homes"" and open Browse.
+    /// count; several read "3 new plots match "Big homes"" and open Plots.
     /// </summary>
     public static IEnumerable<SummaryRow> SavedSearches(IEnumerable<EstateKeeper.Core.Planning.SavedSearchAlert> found)
     {

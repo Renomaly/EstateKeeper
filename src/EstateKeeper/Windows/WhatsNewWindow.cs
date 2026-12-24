@@ -7,12 +7,11 @@ using EstateKeeper.Core.Updates;
 namespace EstateKeeper.Windows;
 
 /// <summary>Shows what changed in the updates the player hasn't seen yet. Opens with the main window after an update.</summary>
-internal sealed class WhatsNewWindow : Window
+internal sealed class WhatsNewWindow : ThemedWindow
 {
     private static readonly Vector2 FirstSize = new(560, 520);
 
     private readonly Plugin plugin;
-    private IDisposable? style;
 
     public WhatsNewWindow(Plugin plugin)
         : base("What's new in EstateKeeper##whats-new", WindowHeader.Flags | ImGuiWindowFlags.NoSavedSettings)
@@ -25,14 +24,6 @@ internal sealed class WhatsNewWindow : Window
 
     /// <summary>Gets a value indicating whether there are updates the player hasn't seen.</summary>
     public bool HasUnseen => Changelog.Unseen(plugin.Configuration.SeenRelease, plugin.Configuration.SeenChanges).Count > 0;
-
-    public override void PreDraw() => style = Theme.Push(ownHeader: true);
-
-    public override void PostDraw()
-    {
-        style?.Dispose();
-        style = null;
-    }
 
     public override void OnOpen() => WindowOptions.Centre(this, FirstSize);
 

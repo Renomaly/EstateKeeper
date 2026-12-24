@@ -10,10 +10,9 @@ public class SetupPlanTests
     {
         var plan = SetupPlan.For(new SetupAnswers(LookingForHouse: true, OwnsHouse: false, ManagesFcHouse: false, Relocating: false));
 
-        Assert.Equal([DashboardSection.Attention, DashboardSection.Goals, DashboardSection.Opportunity], plan.Order.Take(3));
-        Assert.True(plan.Shown[DashboardSection.Entries]);
-        Assert.True(plan.Shown[DashboardSection.Watchlist]);
-        Assert.False(plan.Shown[DashboardSection.Estates]);
+        Assert.Equal(MainTab.Overview, plan.Start);
+        Assert.StartsWith("House hunt: your goals", plan.Summary[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(plan.Summary, s => s.StartsWith("Homes", StringComparison.Ordinal));
         Assert.True(plan.Alerts.LotteryReminders);
         Assert.True(plan.Alerts.WatchedPlotOpens);
         Assert.False(plan.Alerts.DemolitionWarnings);
@@ -21,14 +20,13 @@ public class SetupPlanTests
     }
 
     [Fact]
-    public void SettledOwnersSeeTheirHouseFirstAndNoLotteryNoise()
+    public void SettledOwnersStartAtTheirHomesWithNoLotteryNoise()
     {
         var plan = SetupPlan.For(new SetupAnswers(false, OwnsHouse: true, false, false));
 
-        Assert.Equal(DashboardSection.Estates, plan.Order[1]);
-        Assert.True(plan.Shown[DashboardSection.Estates]);
-        Assert.False(plan.Shown[DashboardSection.Opportunity]);
-        Assert.False(plan.Shown[DashboardSection.Entries]);
+        Assert.Equal(MainTab.Estates, plan.Start);
+        Assert.Equal("Homes: your houses and their demolition timers.", plan.Summary[0]);
+        Assert.DoesNotContain(plan.Summary, s => s.StartsWith("House hunt", StringComparison.Ordinal));
         Assert.False(plan.Alerts.LotteryReminders);
         Assert.True(plan.Alerts.DemolitionWarnings);
         Assert.False(plan.SuggestGoal);
@@ -48,9 +46,8 @@ public class SetupPlanTests
     public void RelocatingNeedsBothTheHouseAndThePlotSide()
     {
         var plan = SetupPlan.For(new SetupAnswers(false, false, false, Relocating: true), hasGoal: true);
-        Assert.True(plan.Shown[DashboardSection.Estates]);
-        Assert.True(plan.Shown[DashboardSection.Opportunity]);
-        Assert.False(plan.Shown[DashboardSection.Watchlist]);
+        Assert.Equal("House hunt: your goals, the best plot for each of your characters, and your lottery entries.", plan.Summary[0]);
+        Assert.Contains(plan.Summary, s => s.StartsWith("Homes", StringComparison.Ordinal));
         Assert.True(plan.Alerts.LotteryReminders);
         Assert.True(plan.Alerts.DemolitionWarnings);
         Assert.False(plan.SuggestGoal);
@@ -61,7 +58,6 @@ public class SetupPlanTests
     {
         var plan = SetupPlan.For(new SetupAnswers(false, false, false, false));
         Assert.True(plan.Alerts.LotteryReminders);
-        Assert.Equal(Enum.GetValues<DashboardSection>().Length, plan.Order.Distinct().Count());
-        Assert.Equal(plan.Order.Count, plan.Shown.Count);
+        Assert.Equal(MainTab.Overview, plan.Start);
     }
 }

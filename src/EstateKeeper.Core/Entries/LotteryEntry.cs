@@ -69,6 +69,9 @@ public sealed class LotteryEntry
     /// <summary>Gets or sets a value indicating whether EstateKeeper recorded this entry itself from the game's message.</summary>
     public bool Detected { get; set; }
 
+    /// <summary>Gets or sets when the player saw this win celebrated, or null while they haven't.</summary>
+    public DateTimeOffset? WinSeenAt { get; set; }
+
     /// <summary>Gets a short label such as "Mist, Ward 12, Plot 19".</summary>
     public string PlotLabel => HousingInfo.Address(District, Ward, Plot);
 }

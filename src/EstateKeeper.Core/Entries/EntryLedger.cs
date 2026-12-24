@@ -44,13 +44,18 @@ public sealed class EntryLedger
     public LotteryEntry Add(LotteryEntry entry, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        return clock.StateAt(now).Phase == LotteryPhase.Entry ? AddMissed(entry, now)
+            : throw new InvalidOperationException("Entries can only be placed during the entry period.");
+    }
 
-        var state = clock.StateAt(now);
-        if (state.Phase != LotteryPhase.Entry)
-        {
-            throw new InvalidOperationException("Entries can only be placed during the entry period.");
-        }
-
+    /// <summary>
+    /// Records an entry the player adds by hand because EstateKeeper missed it. It was made in the current cycle, and can still
+    /// be added once results are out.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entry breaks a game rule.</exception>
+    public LotteryEntry AddMissed(LotteryEntry entry, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
         if (entry.Ward is < 1 or > HousingInfo.Wards)
         {
             throw new InvalidOperationException($"Ward must be between 1 and {HousingInfo.Wards}.");
@@ -66,7 +71,7 @@ public sealed class EntryLedger
             throw new InvalidOperationException("The deposit must be more than 0 gil.");
         }
 
-        var cycleStart = state.Cycle.EntryStartsAt;
+        var cycleStart = clock.StateAt(now).Cycle.EntryStartsAt;
         if (entries.Any(e => e.CharacterId == entry.CharacterId && e.CycleStart == cycleStart))
         {
             throw new InvalidOperationException("This character already has an entry this cycle.");
@@ -184,7 +189,7 @@ public sealed class EntryLedger
             return null;
         }
 
-        entry.Outcome = EntryOutcome.Claimed;
+        Set(entry, EntryOutcome.Claimed);
         return entry;
     }
 
@@ -217,7 +222,7 @@ public sealed class EntryLedger
                     continue;
                 }
 
-                entry.Outcome = EntryOutcome.Claimed;
+                Set(entry, EntryOutcome.Claimed);
                 entry.Buyer = home.Kind == EstateKind.FreeCompanyHouse ? BuyerType.FreeCompany : BuyerType.Personal;
                 claimed.Add(entry);
             }
@@ -236,7 +241,7 @@ public sealed class EntryLedger
             throw new InvalidOperationException($"An entry that is {entry.Outcome} cannot become {outcome}.");
         }
 
-        entry.Outcome = outcome;
+        Set(entry, outcome);
     }
 
     /// <summary>
@@ -246,8 +251,14 @@ public sealed class EntryLedger
     /// <exception cref="InvalidOperationException">The entry doesn't exist.</exception>
     public void Correct(Guid id, EntryOutcome outcome)
     {
-        var entry = Find(id) ?? throw new InvalidOperationException("Unknown entry.");
+        Set(Find(id) ?? throw new InvalidOperationException("Unknown entry."), outcome);
+    }
+
+    // A win put right to something else and back is a new one to celebrate.
+    private static void Set(LotteryEntry entry, EntryOutcome outcome)
+    {
         entry.Outcome = outcome;
+        entry.WinSeenAt = null;
     }
 
     /// <summary>Gets the outcomes an entry can move to next.</summary>
@@ -276,17 +287,6 @@ public sealed class EntryLedger
 
     /// <summary>Gets the gil still tied up in deposits at <paramref name="now"/> (see <see cref="Holding"/>).</summary>
     public long GilHeldAt(DateTimeOffset now) => Holding(now).Sum(e => e.Deposit);
-
-    /// <summary>
-    /// Sums up this cycle's entries, whatever their result, so the Overview's strip and the Lottery tab's This cycle card
-    /// give the same figures (QA on PR 90). Open is false once every deposit is settled: refunded, claimed or forfeited.
-    /// </summary>
-    public (int Count, long Deposited, bool Open) CycleTotals(DateTimeOffset now)
-    {
-        var current = InCycle(now);
-        var open = current.Any(e => EntryStage.DepositOf(e.Outcome, CycleOf(e), now) is DepositState.Held or DepositState.ClaimDue or DepositState.RefundDue);
-        return (current.Count, current.Sum(e => e.Deposit), open);
-    }
 
     /// <summary>Counts entries still waiting on a result.</summary>
     public int ActiveCount => entries.Count(e => e.Outcome == EntryOutcome.Entered);

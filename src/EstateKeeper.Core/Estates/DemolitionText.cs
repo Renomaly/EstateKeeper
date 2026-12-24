@@ -78,7 +78,7 @@ public static class DemolitionText
         return $"{why}{suspended} The game shows its own notice in {GameTimers} from 30 days.";
     }
 
-    /// <summary>Gets the title for the Overview's "Needs your attention" row.</summary>
+    /// <summary>Gets what there is to do about a house, for the login summary.</summary>
     public static string Action(DemolitionStatus status)
     {
         ArgumentNullException.ThrowIfNull(status);
@@ -92,21 +92,20 @@ public static class DemolitionText
         };
     }
 
-    /// <summary>Gets the short status for the right of an attention row.</summary>
-    public static string Due(DemolitionStatus status, TimeZoneInfo zone)
+    /// <summary>
+    /// Gets how long it is until the game could demolish a house, such as "44d 3h", or null when no date is known. The
+    /// same as on the Homes page, so that no other place rounds it up to a day it may not have.
+    /// </summary>
+    public static string? Left(DemolitionStatus status, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(status);
-        return status.State switch
-        {
-            DemolitionState.NotListed => "May be gone",
-            DemolitionState.NoMembers => "Can't track visits",
-            DemolitionState.PastDeadline => "Past 45 days",
-            DemolitionState.Suspended => status.Pause?.Until is { } until ? $"Resumes {Day(until, zone)}" : "Suspended for now",
-            DemolitionState.Unconfirmed => $"{AlertMessages.Duration(status.Remaining)} or sooner",
-            _ when status.Official => $"Game notice: {AlertMessages.Duration(status.Remaining)} left",
-            _ => $"Within {AlertMessages.Duration(status.Remaining)}",
-        };
+        return status.EarliestAt is not { } earliest ? null
+            : earliest <= now ? AnyTime
+            : AlertMessages.Duration(earliest - now);
     }
+
+    /// <summary>What <see cref="Left"/> says once the date has passed.</summary>
+    public const string AnyTime = "any time now";
 
     /// <summary>Gets the alert pop-up's title and body for a warning.</summary>
     public static (string Title, string Body) Warning(DemolitionWarning warning, DemolitionStatus status, string? ownerName = null)
@@ -114,12 +113,13 @@ public static class DemolitionText
         ArgumentNullException.ThrowIfNull(warning);
         ArgumentNullException.ThrowIfNull(status);
         var estate = warning.Estate;
-        var days = (int)Math.Ceiling(status.Remaining.TotalDays);
-        var left = days <= 0 ? "any time now" : $"in as little as {days} {(days == 1 ? "day" : "days")}";
+        var time = status.Remaining > TimeSpan.Zero ? AlertMessages.Duration(status.Remaining) : null;
         if (status.Official)
         {
-            return ("The game has scheduled demolition", $"{estate.Label} will be demolished in {Math.Max(days, 0)} {(days == 1 ? "day" : "days")} unless {Who(estate, ownerName)} goes inside. This is the game's own notice.");
+            return ("The game has scheduled demolition", $"{estate.Label} will be demolished {(time is null ? AnyTime : $"in {time}")} unless {Who(estate, ownerName)} goes inside. This is the game's own notice.");
         }
+
+        var left = time is null ? AnyTime : $"in as little as {time}";
 
         var title = status.Confirmed
             ? $"No visit seen for {warning.Days} days"

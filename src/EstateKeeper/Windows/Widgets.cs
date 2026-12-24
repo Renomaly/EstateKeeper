@@ -15,12 +15,12 @@ internal static class Widgets
     /// Draws a plot's Travel button, or Stop while a trip is under way, always as wide as "Travel" so it doesn't jump
     /// to another row when the label changes (PR 72 QA: a second click in the same place missed it).
     /// </summary>
-    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id) =>
-        IconTextButton(busy ? FontAwesomeIcon.Stop : travelIcon, (busy ? "Stop" : "Travel") + id, new Vector2(TravelButtonWidth(travelIcon), 0));
+    public static bool TravelButton(bool busy, FontAwesomeIcon travelIcon, string id, string words = "Travel") =>
+        IconTextButton(busy ? FontAwesomeIcon.Stop : travelIcon, (busy ? "Stop" : words) + id, new Vector2(TravelButtonWidth(travelIcon, words), 0));
 
     /// <summary>Gets the width of <see cref="TravelButton"/>, the same for Travel and Stop.</summary>
-    public static float TravelButtonWidth(FontAwesomeIcon travelIcon) =>
-        Math.Max(IconTextButtonWidth(travelIcon, "Travel"), IconTextButtonWidth(FontAwesomeIcon.Stop, "Stop"));
+    public static float TravelButtonWidth(FontAwesomeIcon travelIcon, string words = "Travel") =>
+        Math.Max(IconTextButtonWidth(travelIcon, words), IconTextButtonWidth(FontAwesomeIcon.Stop, "Stop"));
 
     private static float Scale => ImGuiHelpers.GlobalScale;
 
@@ -39,23 +39,53 @@ internal static class Widgets
         ImGui.Dummy(size);
     }
 
+    // Whether the buttons being drawn are the small ones, for tight rows.
+    private static bool smallButtons;
+
+    private static IFontHandle ButtonFont => smallButtons ? Theme.Fonts.NoteStrong : Theme.Fonts.Strong;
+
+    /// <summary>
+    /// Sets how tall buttons are until it's disposed: 36 px where there's room, or 28 px with smaller letters in a tight row.
+    /// </summary>
+    public readonly ref struct Buttons
+    {
+        private readonly bool before;
+
+        /// <summary>Initializes a new instance of the <see cref="Buttons"/> struct.</summary>
+        /// <param name="tall">The height at 100% UI scale.</param>
+        public Buttons(float tall)
+        {
+            before = smallButtons;
+            smallButtons = tall < 32;
+            using var font = ButtonFont.Push();
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2((smallButtons ? 12 : 17) * Scale, ((tall * Scale) - ImGui.GetTextLineHeight()) / 2));
+        }
+
+        /// <summary>Goes back to the height before.</summary>
+        public void Dispose()
+        {
+            ImGui.PopStyleVar();
+            smallButtons = before;
+        }
+    }
+
     /// <summary>
     /// Draws a button. Every button is one: a pill with its words in bold, on the panel's colour unless another is pushed.
     /// </summary>
     public static bool Button(string label, Vector2 size = default)
     {
-        using var font = Theme.Fonts.Strong.Push();
+        using var font = ButtonFont.Push();
         return ImGui.Button(label, size);
     }
 
     /// <summary>Gets how wide <see cref="Button"/> draws, for the words before any "##".</summary>
     public static float ButtonWidth(string label)
     {
-        using var font = Theme.Fonts.Strong.Push();
+        using var font = ButtonFont.Push();
         return ImGui.CalcTextSize(Visible(label)).X + (ImGui.GetStyle().FramePadding.X * 2);
     }
 
-    private static float IconGap => 7 * Scale;
+    private static float IconGap => (smallButtons ? 6 : 7) * Scale;
 
     /// <summary>Draws a button with an icon before its words.</summary>
     /// <param name="icon">The icon.</param>
@@ -63,7 +93,7 @@ internal static class Widgets
     /// <param name="size">The button's size in pixels; 0 fits the words.</param>
     public static bool IconTextButton(FontAwesomeIcon icon, string label, Vector2 size = default)
     {
-        using var font = Theme.Fonts.Strong.Push();
+        using var font = ButtonFont.Push();
         var words = Visible(label);
         var glyph = IconSize(icon);
         var text = ImGui.CalcTextSize(words);
@@ -82,12 +112,12 @@ internal static class Widgets
     /// <summary>Gets how wide <see cref="IconTextButton"/> draws.</summary>
     public static float IconTextButtonWidth(FontAwesomeIcon icon, string label)
     {
-        using var font = Theme.Fonts.Strong.Push();
+        using var font = ButtonFont.Push();
         return IconSize(icon).X + IconGap + ImGui.CalcTextSize(Visible(label)).X + (ImGui.GetStyle().FramePadding.X * 2);
     }
 
     // The size of an icon beside words in a button.
-    private static float IconHeight => 14 * Scale;
+    private static float IconHeight => (smallButtons ? 12 : 14) * Scale;
 
     private static Vector2 IconSize(FontAwesomeIcon icon)
     {
@@ -149,7 +179,7 @@ internal static class Widgets
         var glyph = icon is { } before ? IconSize(before).X + IconGap : 0;
         var words = Fit(Visible(preview), size.X - ComboRoom(icon));
         var line = ImGui.GetTextLineHeight();
-        var open = ImGui.BeginCombo(label, string.Empty, flags | ImGuiComboFlags.NoArrowButton);
+        var open = Closable(ImGui.BeginCombo(label, string.Empty, flags | ImGuiComboFlags.NoArrowButton));
 
         // On the window the field is in, not on the list that may have started.
         if (icon is { } shown)
@@ -191,16 +221,28 @@ internal static class Widgets
     }
 
     /// <summary>A menu or small panel over the page, opened with ImGui.OpenPopup; its buttons have the colours for a card.</summary>
-    public static OpenPanel Popup(string id, ImGuiWindowFlags flags = ImGuiWindowFlags.None) => new(ImGui.BeginPopup(id, flags));
+    public static OpenPanel Popup(string id, ImGuiWindowFlags flags = ImGuiWindowFlags.None) => new(Closable(ImGui.BeginPopup(id, flags)));
 
     /// <summary>The menu of the last item, opened with the right mouse button.</summary>
-    public static OpenPanel ContextMenu(string id) => new(ImGui.BeginPopupContextItem(id));
+    public static OpenPanel ContextMenu(string id) => new(Closable(ImGui.BeginPopupContextItem(id)));
 
-    /// <summary>A menu or question that has started, when it's open.</summary>
+    // Escape closes the menu or list that has just started, not the window it belongs to. It's drawn once more.
+    private static bool Closable(bool open)
+    {
+        if (open && EscapeKey.ClosesThis())
+        {
+            ImGui.CloseCurrentPopup();
+        }
+
+        return open;
+    }
+
+    /// <summary>A menu or question that has started, when it's open. Its rows have the usual space between them, also on a page that sets its own.</summary>
     public readonly struct OpenPanel(bool open) : IDisposable
     {
         private readonly bool open = open;
         private readonly IDisposable? colours = open ? Theme.OnPanel() : null;
+        private readonly IDisposable? spacing = open ? ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Theme.Spacing * Scale) : null;
 
         public static implicit operator bool(OpenPanel panel) => panel.open;
 
@@ -208,6 +250,7 @@ internal static class Widgets
         {
             if (open)
             {
+                spacing?.Dispose();
                 colours?.Dispose();
                 ImGui.EndPopup();
             }
@@ -226,7 +269,7 @@ internal static class Widgets
         bool open;
         using (ImRaii.PushColor(ImGuiCol.FrameBg, Vector4.Zero).Push(ImGuiCol.FrameBgHovered, Vector4.Zero).Push(ImGuiCol.FrameBgActive, Vector4.Zero))
         {
-            open = ImGui.BeginCombo(label, string.Empty, ImGuiComboFlags.NoArrowButton | ImGuiComboFlags.PopupAlignLeft | flags);
+            open = Closable(ImGui.BeginCombo(label, string.Empty, ImGuiComboFlags.NoArrowButton | ImGuiComboFlags.PopupAlignLeft | flags));
         }
 
         DrawPlain(draw, at, preview, open || ImGui.IsItemHovered());
@@ -250,12 +293,26 @@ internal static class Widgets
     private static void DrawPlain(ImDrawListPtr draw, Vector2 at, string words, bool lit, bool up = false)
     {
         var tall = ImGui.GetFrameHeight();
-        draw.AddText(new Vector2(at.X, at.Y + ((tall - ImGui.GetTextLineHeight()) / 2)), ImGui.GetColorU32(ImGuiCol.Text), Visible(words));
+        var shown = Visible(words);
+        if (shown.Contains(Lettering.Coin))
+        {
+            new Lettering(draw, at).Write(Theme.Fonts.Body, 0, 0, tall / Scale, Theme.Text, shown);
+        }
+        else
+        {
+            draw.AddText(new Vector2(at.X, at.Y + ((tall - ImGui.GetTextLineHeight()) / 2)), ImGui.GetColorU32(ImGuiCol.Text), shown);
+        }
+
         DrawArrow(draw, new Vector2(at.X + PlainComboWidth(words) - (ArrowSize / 2) - Scale, at.Y + (tall / 2)), lit ? Theme.Text : Theme.Muted, up);
     }
 
-    /// <summary>Gets how wide <see cref="PlainCombo"/> draws.</summary>
-    public static float PlainComboWidth(string preview) => ImGui.CalcTextSize(Visible(preview)).X + (8 * Scale) + ArrowSize;
+    /// <summary>Gets how wide <see cref="PlainCombo"/> draws. An amount in the words can end in a coin.</summary>
+    public static float PlainComboWidth(string preview)
+    {
+        var shown = Visible(preview);
+        var words = shown.Contains(Lettering.Coin) ? new Lettering(ImGui.GetWindowDrawList(), default).Width(Theme.Fonts.Body, shown) * Scale : ImGui.CalcTextSize(shown).X;
+        return words + (8 * Scale) + ArrowSize;
+    }
 
     // The small arrow that says there's a list, around a point. It points up over a part of the page that's open.
     private static void DrawArrow(ImDrawListPtr draw, Vector2 middle, Vector4 colour, bool up = false)
@@ -285,17 +342,22 @@ internal static class Widgets
         return text[..kept].TrimEnd() + "…";
     }
 
-    /// <summary>Draws a search field: a white pill with a magnifying glass. Give it a width with SetNextItemWidth.</summary>
+    /// <summary>
+    /// Draws a search field: a white pill with a magnifying glass. Give it a width with SetNextItemWidth. In a narrow one
+    /// the hint is <paramref name="shorter"/>, if there is one.
+    /// </summary>
     /// <returns>True when the words changed, or, with EnterReturnsTrue, when Enter was pressed.</returns>
-    public static bool SearchField(string id, string hint, ref string text, int length, ImGuiInputTextFlags flags = ImGuiInputTextFlags.None)
+    public static bool SearchField(string id, string hint, ref string text, int length, ImGuiInputTextFlags flags = ImGuiInputTextFlags.None, string? shorter = null)
     {
+        var room = ImGui.CalcItemWidth() - (45 * Scale);
+        hint = Fit(shorter is not null && ImGui.CalcTextSize(hint).X > room ? shorter : hint, room);
         var pad = ImGui.GetStyle().FramePadding;
         bool changed;
         using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(35 * Scale, pad.Y)))
         using (ImRaii.PushColor(ImGuiCol.FrameBg, Theme.Text).Push(ImGuiCol.FrameBgHovered, Theme.Text).Push(ImGuiCol.FrameBgActive, Theme.Text)
             .Push(ImGuiCol.Text, Theme.Of(Core.Look.Rgb.Parse("#14252C"))).Push(ImGuiCol.TextDisabled, Theme.Of(Core.Look.Rgb.Parse("#4A6A72"))))
         {
-            changed = ImGui.InputTextWithHint(id, Fit(hint, ImGui.CalcItemWidth() - (45 * Scale)), ref text, length, flags);
+            changed = ImGui.InputTextWithHint(id, hint, ref text, length, flags);
         }
 
         var min = ImGui.GetItemRectMin();
@@ -695,16 +757,6 @@ internal static class Widgets
         return ImGui.CalcTextSize(text).X + (18 * Scale);
     }
 
-    /// <summary>Gets the height of a <see cref="Pill"/>.</summary>
-    public static float PillHeight
-    {
-        get
-        {
-            using var font = Theme.Fonts.NoteMedium.Push();
-            return ImGui.GetTextLineHeight() + (6 * Scale);
-        }
-    }
-
     /// <summary>Draws a thin rounded progress line across the available width.</summary>
     public static void ProgressLine(float fraction, Vector4 color)
     {
@@ -718,33 +770,6 @@ internal static class Widgets
         if (fill > height)
         {
             draw.AddRectFilled(pos, pos + new Vector2(fill, height), U32(color), height / 2);
-        }
-
-        ImGui.Dummy(new Vector2(width, height));
-    }
-
-    /// <summary>Draws a bar split into two coloured parts in proportion to <paramref name="first"/> and <paramref name="second"/>.</summary>
-    public static void SplitBar(double first, double second, Vector4 firstColor, Vector4 secondColor)
-    {
-        var height = 8 * Scale;
-        var width = ImGui.GetContentRegionAvail().X;
-        var pos = ImGui.GetCursorScreenPos();
-        var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(pos, pos + new Vector2(width, height), U32(Theme.Surface3), height / 2);
-        var total = Math.Max(0, first) + Math.Max(0, second);
-        if (total > 0)
-        {
-            var split = (float)(Math.Max(0, first) / total) * width;
-            var gap = first > 0 && second > 0 ? 2 * Scale : 0;
-            if (split > 0)
-            {
-                draw.AddRectFilled(pos, pos + new Vector2(Math.Max(split - (gap / 2), height), height), U32(firstColor), height / 2);
-            }
-
-            if (split < width)
-            {
-                draw.AddRectFilled(pos + new Vector2(Math.Min(split + (gap / 2), width - height), 0), pos + new Vector2(width, height), U32(secondColor), height / 2);
-            }
         }
 
         ImGui.Dummy(new Vector2(width, height));
@@ -862,7 +887,7 @@ internal static class Widgets
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 if (tips is not null)
                 {
-                    Tooltip(active && closes ? $"{tips[i]}\nClick to close." : tips[i]);
+                    RowTooltip(active && closes ? $"{tips[i]}\nClick to close." : tips[i]);
                 }
             }
 
@@ -1257,10 +1282,54 @@ internal static class Widgets
         // A tooltip opened while the icon font is pushed would draw its words as missing-glyph boxes.
         using var font = ImRaii.PushFont(UiBuilder.DefaultFont, ImGui.GetFont().Equals(UiBuilder.IconFont));
         using var tooltip = ImRaii.Tooltip();
-        var wide = ImGui.GetFontSize() * 22f;
+        var wide = TooltipWide;
         ImGui.PushTextWrapPos(wide);
         ImGui.TextUnformatted(WholeNumbers(text ?? string.Empty, wide - ImGui.GetCursorPosX()));
         ImGui.PopTextWrapPos();
+    }
+
+    // Where a tooltip's lines end, from its left edge.
+    private static float TooltipWide => ImGui.GetFontSize() * 22f;
+
+    /// <summary>
+    /// Shows the tooltip of a button in the window's header over the window's top edge, its words in line with the button.
+    /// One at the mouse covers the buttons beside it. Without room on the screen it goes under them.
+    /// </summary>
+    /// <param name="text">Its words.</param>
+    /// <param name="left">Where the button starts, on the screen.</param>
+    /// <param name="under">Where the rows of buttons end, on the screen.</param>
+    public static void HeaderTooltip(string text, float left, float under) => TooltipBeside(text, left, ImGui.GetWindowPos().Y, under, over: true);
+
+    /// <summary>
+    /// Shows the tooltip of the last thing that was drawn under it, for something that stands in a row: one at the mouse
+    /// covers its neighbours. Without room on the screen it goes over the row.
+    /// </summary>
+    /// <param name="text">Its words.</param>
+    public static void RowTooltip(string text) => TooltipBeside(text, ImGui.GetItemRectMin().X, ImGui.GetItemRectMin().Y, ImGui.GetItemRectMax().Y, over: false);
+
+    // Over or under something on the screen, whichever has room, with its words in line with it.
+    private static void TooltipBeside(string text, float left, float top, float bottom, bool over)
+    {
+        var pad = ImGui.GetStyle().WindowPadding;
+        var room = TooltipWide - pad.X;
+        var size = ImGui.CalcTextSize(WholeNumbers(text, room), false, room) + (pad * 2);
+        var screen = ImGui.GetWindowViewport();
+        var end = screen.WorkPos + screen.WorkSize;
+        var gap = 6 * Scale;
+        var above = top - gap - size.Y >= screen.WorkPos.Y;
+        over = above && (over || bottom + gap + size.Y > end.Y);
+        var x = Math.Max(screen.WorkPos.X, Math.Min(left - pad.X, end.X - size.X));
+        ImGui.SetNextWindowPos(new Vector2(x, over ? top - gap : bottom + gap), ImGuiCond.Always, new Vector2(0, over ? 1 : 0));
+        Tooltip(text);
+    }
+
+    /// <summary>Shows a tooltip while the last thing that was drawn is pointed at.</summary>
+    public static void HoverTip(string text)
+    {
+        if (text.Length > 0 && ImGui.IsItemHovered())
+        {
+            Tooltip(text);
+        }
     }
 
     /// <summary>Space between a card's edge and its content.</summary>
@@ -1297,15 +1366,6 @@ internal static class Widgets
         {
             Tooltip(HousingInfo.Name(district));
         }
-    }
-
-    /// <summary>The district's round painting, sized to a line of text, for tables and other tight rows.</summary>
-    public static void DistrictIcon(ResidentialDistrict district)
-    {
-        var line = ImGui.GetTextLineHeight();
-        var size = line * 1.2f;
-        Disc(district, ImGui.GetCursorScreenPos() + new Vector2(0, (line - size) / 2), size);
-        ImGui.Dummy(new Vector2(size, line));
     }
 
     /// <summary>Draws a district's round painting at a place on the screen.</summary>
@@ -1627,7 +1687,7 @@ internal static class Widgets
 
     /// <summary>
     /// A compact joined switch: one rounded track with the chosen part filled in off-white (Renomaly approved
-    /// plots-toolbar-concept.png, 2026-12-17, for the Browse cycle and view pickers; tabs keep <see cref="UnderlineTabs"/>).
+    /// plots-toolbar-concept.png, 2026-12-17, for the Plots cycle and view pickers; tabs keep <see cref="UnderlineTabs"/>).
     /// Frame height, so it lines up with buttons. Returns true when the player picks another part.
     /// </summary>
     public static bool SegmentSwitch(string id, IReadOnlyList<Segment> segments, ref int selected)
@@ -1701,119 +1761,6 @@ internal static class Widgets
         ImGui.SetCursorScreenPos(start);
         ImGui.Dummy(new Vector2(total, height));
         return changed;
-    }
-
-    /// <summary>Gets how wide <see cref="ToolbarButton"/> draws.</summary>
-    public static float ToolbarButtonWidth(FontAwesomeIcon icon, string? text, int badge = 0, string? suffix = null, FontAwesomeIcon? trailIcon = null)
-    {
-        float width;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            width = ImGui.CalcTextSize(icon.ToIconString()).X;
-        }
-
-        var gap = 7 * Scale;
-        if (!string.IsNullOrEmpty(text))
-        {
-            width += gap + ImGui.CalcTextSize(text).X;
-        }
-
-        if (trailIcon is { } trail)
-        {
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                width += (5 * Scale) + (ImGui.CalcTextSize(trail.ToIconString()).X * 0.8f);
-            }
-        }
-
-        if (badge > 0)
-        {
-            width += gap + BadgeWidth(badge);
-        }
-
-        if (!string.IsNullOrEmpty(suffix))
-        {
-            width += (5 * Scale) + ImGui.CalcTextSize(suffix).X;
-        }
-
-        return width + (10 * Scale * 2);
-    }
-
-    private static float BadgeWidth(int badge) =>
-        Math.Max(ImGui.GetTextLineHeight(), ImGui.CalcTextSize(badge.ToString(System.Globalization.CultureInfo.InvariantCulture)).X + (10 * Scale));
-
-    /// <summary>
-    /// A frame-height button with an icon, optional text, an optional count badge and an optional coloured suffix
-    /// (like "· edited"). Filled with the accent colour while <paramref name="active"/>. Text null for icon only.
-    /// Returns true when clicked.
-    /// </summary>
-    public static bool ToolbarButton(string id, FontAwesomeIcon icon, string? text, bool active, Vector4? iconColor = null, int badge = 0, string? suffix = null, Vector4? suffixColor = null, FontAwesomeIcon? trailIcon = null)
-    {
-        var draw = ImGui.GetWindowDrawList();
-        var start = ImGui.GetCursorScreenPos();
-        var height = ImGui.GetFrameHeight();
-        var width = ToolbarButtonWidth(icon, text, badge, suffix, trailIcon);
-        var clicked = ImGui.InvisibleButton(id, new Vector2(width, height));
-        var hovered = ImGui.IsItemHovered();
-        var fill = active ? U32(hovered ? Theme.AccentHover : Theme.Accent) : ImGui.GetColorU32(hovered ? ImGuiCol.ButtonHovered : ImGuiCol.Button);
-        draw.AddRectFilled(start, start + new Vector2(width, height), fill, ImGui.GetStyle().FrameRounding);
-
-        var gap = 7 * Scale;
-        var x = start.X + (10 * Scale);
-        var textColor = active ? Theme.OnAccent : Theme.Text;
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            var glyph = icon.ToIconString();
-            var size = ImGui.CalcTextSize(glyph);
-            draw.AddText(new Vector2(x, start.Y + ((height - size.Y) / 2)), U32(active ? Theme.OnAccent : iconColor ?? Theme.Text), glyph);
-            x += size.X;
-        }
-
-        var textY = start.Y + ((height - ImGui.GetTextLineHeight()) / 2);
-        if (!string.IsNullOrEmpty(text))
-        {
-            x += gap;
-            draw.AddText(new Vector2(x, textY), U32(textColor), text);
-            x += ImGui.CalcTextSize(text).X;
-        }
-
-        // A small trailing icon, such as the bell of a saved search that alerts (Renomaly, 2026-12-17).
-        if (trailIcon is { } trail)
-        {
-            using (ImRaii.PushFont(UiBuilder.IconFont))
-            {
-                var glyph = trail.ToIconString();
-                var font = ImGui.GetFont();
-                var fontSize = ImGui.GetFontSize() * 0.8f;
-                var size = ImGui.CalcTextSize(glyph) * 0.8f;
-                x += 5 * Scale;
-                draw.AddText(font, fontSize, new Vector2(x, start.Y + ((height - size.Y) / 2)), U32(active ? Theme.OnAccent : iconColor ?? Theme.Accent), glyph);
-                x += size.X;
-            }
-        }
-
-        if (badge > 0)
-        {
-            x += gap;
-            var number = badge.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            var badgeWidth = BadgeWidth(badge);
-            var badgeHeight = ImGui.GetTextLineHeight();
-            draw.AddRectFilled(new Vector2(x, textY), new Vector2(x + badgeWidth, textY + badgeHeight), U32(active ? Theme.OnAccent : Theme.Accent), badgeHeight / 2);
-            draw.AddText(new Vector2(x + ((badgeWidth - ImGui.CalcTextSize(number).X) / 2), textY), U32(active ? Theme.Accent : Theme.OnAccent), number);
-            x += badgeWidth;
-        }
-
-        if (!string.IsNullOrEmpty(suffix))
-        {
-            draw.AddText(new Vector2(x + (5 * Scale), textY), U32(suffixColor ?? Theme.Muted), suffix);
-        }
-
-        if (hovered)
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        }
-
-        return clicked;
     }
 
     /// <summary>Gets how wide <see cref="RemovableChip"/> draws.</summary>

@@ -31,6 +31,9 @@ public class TravelAddressTests
     {
         Assert.Equal(address, HousingInfo.Address(district, 9, 12));
         Assert.Equal(small, HousingInfo.ShortAddress(district, 9, 12));
+
+        // Only the longest name has a shorter form, for the smallest rows.
+        Assert.Equal(small.Replace("Lavender Beds", "Lavender", StringComparison.Ordinal), HousingInfo.BriefAddress(district, 9, 12));
     }
 }
 

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -6,72 +5,87 @@ using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
+using EstateKeeper.Core.Travel;
+using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The plot list's rows (Renomaly approved the Daylight mock-ups, 2026-12-23): where a plot is, with what it costs and who
-/// can buy it, its entries and how old that count is, what they may end at, the chance, and a star to watch it. Two lines
-/// each, or one line under column headings when the player wants more rows than pictures.
+/// The plot list's rows (Renomaly approved the Daylight mock-ups, 2026-12-23): where a plot is and who it's for, with what it
+/// costs and who can buy it, its entries and how old that count is, what they may end at, the chance, and a star to watch it.
+/// Two lines each, or one line under column headings when the player wants more rows than pictures. The rows of the watched
+/// plots also have the player's note, checklist and photos, and a way to travel there.
 /// </summary>
 internal sealed partial class MainWindow
 {
+    // The line under a watched plot's row that has the player's note, and the box it's typed into.
+    private const float RowNoteTall = 20;
+    private const float RowNoteBoxTall = 35;
+
     /// <summary>
-    /// Where a row's parts go, at 100% UI scale and counted from the row's left. Amounts stand against their right edge,
+    /// Where a row's parts go, at 100% UI scale and counted from the window's edge. Amounts stand against their right edge,
     /// words start at their left one. A part without a place isn't shown.
     /// </summary>
     private readonly record struct PlotRowShape(
-        bool Narrow, int Lines, float Height, float Inset, float Disc, float Name, float NameEnd, float? Size, float? Price, float? OpenTo, float Entries, float? Read, float? Close, float Chance, float Star)
+        bool Narrow, int Lines, float Height, float Left, float Disc, float Name, float NameEnd, float? Size, float? Price, float? OpenTo, float Entries, float? Read, float? Close, float Chance, float? Travel, float Star)
     {
         /// <summary>Gets the shape for the room there is and the player's display option.</summary>
-        /// <param name="width">The row's width.</param>
+        /// <param name="width">The list's width.</param>
         /// <param name="closes">Whether any row says what its entries may end at.</param>
         /// <param name="rough">Whether any row's chance is a rough one, which stands behind a wave.</param>
-        public static PlotRowShape For(float width, bool closes, bool rough)
+        /// <param name="travel">Whether the rows have a way to travel there.</param>
+        public static PlotRowShape For(float width, bool closes, bool rough, bool travel)
         {
-            // The smallest window needs its room for the longest addresses, such as "Lavender Beds, W14 P33".
-            var (inset, side) = width < 440 ? (4f, 30f) : (8f, 36f);
-            var narrow = width < 640;
+            var narrow = width < PlotColumnsFrom;
             var minimal = Theme.Display == DisplayOption.Minimal;
-            var room = rough ? 70 : 54;
+            var go = travel ? 30f : 0;
             if (narrow ? !minimal : Theme.Display == DisplayOption.Immersive)
             {
-                var gap = narrow ? width < 440 ? 9 : 11 : 14;
-                var chance = width - inset - 15 - gap;
-                float? close = closes && !narrow ? chance - Math.Max(room, 62) - gap - 92 : null;
-                var entries = narrow ? chance - room - gap : (close ?? chance - Math.Max(room, 62)) - gap - 88;
-                return new PlotRowShape(narrow, 2, narrow && Theme.Display == DisplayOption.Immersive ? 54 : 48, inset, side, inset + side + gap, entries - gap, null, null, null, entries, null, close, chance, width - inset - 7);
+                // The smallest window needs its room for the longest addresses, such as "Lavender Beds, W14 P33".
+                var small = width < 480;
+                var (left, right) = narrow ? (18f, 18f) : (32f, 24f);
+                var (disc, gap, star) = narrow ? (small ? 32f : 36f, small ? 9f : 11f, 14f) : (36f, 14f, 16f);
+                var room = Math.Max(narrow ? 52 : 62, rough ? 70 : 0);
+                var chance = width - right - star - gap - go;
+                float? close = closes && !narrow ? chance - room - gap - 92 : null;
+                var entries = narrow ? chance - room - gap : (close ?? chance - room) - gap - 88;
+                return new PlotRowShape(
+                    narrow, 2, narrow && Theme.Display == DisplayOption.Immersive ? 54 : 48, left, disc, left + disc + gap, entries - gap,
+                    null, null, null, entries, null, close, chance, travel ? chance + 21 : null, width - right - (star / 2));
             }
 
             if (narrow)
             {
-                var chance = width - inset - 24;
-                float? close = closes ? chance - (rough ? 66 : 54) : null;
-                var entries = (close ?? chance - (rough ? 20 : 12)) - 42;
-                return new PlotRowShape(true, 1, 34, inset, 24, inset + 33, entries - 38, null, null, null, entries, null, close, chance, width - inset - 7);
+                var chance = width - 42 - go;
+                float? close = closes ? chance - (rough ? 68 : 58) : null;
+                var entries = close is { } at ? at - 46 : chance - (rough ? 68 : 58);
+                return new PlotRowShape(true, 1, 34, 18, 24, 51, entries - 42, null, null, null, entries, null, close, chance, travel ? chance + 21 : null, width - 25);
             }
 
             // One line. The buyers give way first, then the size, then the expected end: an address needs this much.
             const float Address = 170;
-            var disc = minimal ? 20 : 26;
-            var name = inset + disc + 12;
-            var right = width - inset - 26;
+            var icon = minimal ? 20 : 26;
+            const float From = 32;
+            var name = From + icon + 12;
+            var end = width - 46 - go;
             foreach (var (openTo, size, close) in new[] { (true, true, closes), (false, true, closes), (false, false, closes), (false, false, false) })
             {
-                var closeAt = right - 62;
+                var closeAt = end - 62;
                 var read = close ? closeAt - 68 : closeAt;
                 var entries = read - 74;
                 var openAt = entries - 62 - 58;
                 var price = openTo ? openAt - 12 : entries - 62;
                 var sizeAt = price - 70 - 54;
-                var end = (size ? sizeAt : price - 58) - 12;
-                if (end - name >= Address || !(openTo || size || close))
+                var nameEnd = (size ? sizeAt : price - 58) - 12;
+                if (nameEnd - name >= Address || !(openTo || size || close))
                 {
-                    return new PlotRowShape(false, 1, minimal ? 28 : 36, inset, disc, name, end, size ? sizeAt : null, price, openTo ? openAt : null, entries, read, close ? closeAt : null, right, width - inset - 7);
+                    return new PlotRowShape(
+                        false, 1, minimal ? 28 : 36, From, icon, name, nameEnd, size ? sizeAt : null, price, openTo ? openAt : null, entries, read, close ? closeAt : null, end, travel ? end + 21 : null, width - 27);
                 }
             }
 
@@ -79,78 +93,70 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>The plots as a list. A click on a row opens its details.</summary>
-    private void DrawPlotList(List<Opportunity> shown, PlotSort sort, DateTimeOffset now)
-    {
-        var shape = ShapeFor(shown);
-        DrawPlotHeadings(shape, sort);
-        for (var i = 0; i < shown.Count; i++)
-        {
-            var o = shown[i];
-            if (DrawPlotRow(o, shape, i > 0, o.Outlook is not null && Details.Shows(o.Plot), copies: true, now))
-            {
-                Details.Toggle(o.Plot);
-            }
-            else if (pendingDetails is not null && string.Equals(pendingDetails, PlotKey(o.Plot), StringComparison.OrdinalIgnoreCase))
-            {
-                pendingDetails = null;
-                Details.Open(o.Plot);
-            }
-        }
-
-        ImGuiHelpers.ScaledDummy(2f);
-    }
-
-    private static PlotRowShape ShapeFor(List<Opportunity> shown) =>
-        PlotRowShape.For(ImGui.GetContentRegionAvail().X / ImGuiHelpers.GlobalScale, shown.Any(o => AtClose(o) is not null), shown.Any(IsRough));
-
     // Whether a plot's chance is only a rough one, with little data behind it so far.
-    private static bool IsRough(Opportunity o) => o.Outlook is { Count.EntriesOpen: true, Confidence.Level: ConfidenceLevel.Low or ConfidenceLevel.InsufficientData };
+    private static bool IsRough(Opportunity? o) => IsRough(o?.Outlook);
+
+    private static bool IsRough(PlotOutlook? outlook) => outlook is { Count.EntriesOpen: true, Confidence.Level: ConfidenceLevel.Low or ConfidenceLevel.InsufficientData };
 
     // What a plot's entries may end at, while they're still coming in.
-    private static ProjectedEntries? AtClose(Opportunity o) => o.Outlook is { Count.EntriesOpen: true } outlook ? outlook.Projected : null;
+    private static ProjectedEntries? AtClose(Opportunity? o) => o?.Outlook is { Count.EntriesOpen: true } outlook ? outlook.Projected : null;
 
-    /// <summary>The column headings over one-line rows. A click on one sorts by it; the sorted one is yellow.</summary>
-    private void DrawPlotHeadings(PlotRowShape shape, PlotSort sort)
+    /// <summary>
+    /// The column headings over one-line rows. A click on one sorts by it; the sorted one is yellow. Returns their height,
+    /// which is 0 over rows of two lines.
+    /// </summary>
+    private float DrawPlotHeadings(Vector2 at, float width, PlotRowShape shape)
     {
         if (shape.Lines > 1)
         {
-            return;
+            return 0;
         }
 
         var scale = ImGuiHelpers.GlobalScale;
         var tall = shape.Narrow ? 22f : 26f;
-        var start = ImGui.GetCursorScreenPos();
         var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(start, start + new Vector2(ImGui.GetContentRegionAvail().X, tall * scale), ImGui.GetColorU32(Theme.Surface), 8 * scale);
-        var pen = new Lettering(draw, start);
+        draw.AddRectFilled(at, at + (new Vector2(width, tall) * scale), ImGui.GetColorU32(Theme.Surface));
+        var pen = new Lettering(draw, at);
         var font = plugin.Fonts.Note;
+        var config = plugin.Configuration;
+        var filter = plugin.Store.Data.PlotFilter;
 
-        void Heading(string text, float at, bool right, PlotSort? by, params PlotSort[] also)
+        void Heading(string text, float x, bool right, PlotSort? by, WatchlistSort? watched = null)
         {
-            var sorted = by == sort || also.Contains(sort);
-            var width = pen.Width(font, text);
-            var left = right ? at - width : at;
+            var sorts = plotsWatching ? watched is not null : by is not null;
+            var sorted = plotsWatching ? config.WatchlistSort == watched : by == filter.Sort || (by == PlotSort.BestOdds && filter.Sort == PlotSort.BestOddsInBudget);
+            var wide = pen.Width(font, text);
+            var left = right ? x - wide : x;
             ImGui.SetCursorScreenPos(pen.At(left - 3, 0));
-            var clicked = ImGui.InvisibleButton($"##plots-by-{text}", new Vector2(width + 6, tall) * scale);
-            var hovered = by is not null && ImGui.IsItemHovered();
+            var clicked = ImGui.InvisibleButton($"##plots-by-{text}", new Vector2(wide + 6, tall) * scale);
+            var hovered = sorts && ImGui.IsItemHovered();
             var colour = sorted ? Theme.Accent : hovered ? Theme.Text : Theme.Muted;
             pen.Write(font, left, 0, tall, colour, text);
             if (sorted)
             {
                 // Amounts have free room at their left; after the chance comes the star's column, which has no heading.
-                pen.Icon(FontAwesomeIcon.CaretDown, right && at != shape.Chance ? left - 8 : left + width + 8, tall / 2, 11, colour);
+                pen.Icon(FontAwesomeIcon.CaretDown, right && x != shape.Chance ? left - 8 : left + wide + 8, tall / 2, 11, colour);
             }
 
             if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip("Sort by " + Opportunities.SortName(by!.Value).ToLowerInvariant());
+                Widgets.Tooltip("Sort by " + (plotsWatching ? WatchlistSortNames[(int)watched!] : Opportunities.SortName(by!.Value)).ToLowerInvariant());
             }
 
-            if (clicked && by is { } next && !sorted)
+            if (!clicked || !sorts || sorted)
             {
-                plugin.Store.Data.PlotFilter.Sort = next;
+                return;
+            }
+
+            if (plotsWatching)
+            {
+                config.WatchlistSort = watched!.Value;
+                plugin.SaveConfiguration();
+            }
+            else
+            {
+                filter.Sort = by!.Value;
                 plugin.Store.Save();
             }
         }
@@ -163,7 +169,7 @@ internal sealed partial class MainWindow
 
         if (shape.Price is { } price)
         {
-            Heading("Price", price, true, PlotSort.Cheapest);
+            Heading("Price", price, true, PlotSort.Cheapest, WatchlistSort.Price);
         }
 
         if (shape.OpenTo is { } openTo)
@@ -171,7 +177,7 @@ internal sealed partial class MainWindow
             Heading("Open to", openTo, false, null);
         }
 
-        Heading(shape.Narrow ? "Now" : "Entries", shape.Entries, true, PlotSort.LowestCurrent);
+        Heading(shape.Narrow ? "Now" : "Entries", shape.Entries, true, PlotSort.LowestCurrent, WatchlistSort.Competition);
         if (shape.Read is { } read)
         {
             Heading("Read", read, true, null);
@@ -182,26 +188,26 @@ internal sealed partial class MainWindow
             Heading(shape.Narrow ? "Close" : "At close", close, true, null);
         }
 
-        Heading("Chance", shape.Chance, true, PlotSort.BestOdds, PlotSort.BestOddsInBudget);
-        ImGui.SetCursorScreenPos(start);
-        ImGui.Dummy(new Vector2(ImGui.GetContentRegionAvail().X, tall * scale));
-        ImGui.SetCursorScreenPos(start + new Vector2(0, tall * scale));
+        Heading("Chance", shape.Chance, true, PlotSort.BestOdds, WatchlistSort.WinningChance);
+        return tall;
     }
 
-    /// <summary>Draws one plot's row at the cursor. Returns true when it was clicked, other than on its address or its star.</summary>
-    /// <param name="o">The plot.</param>
+    /// <summary>Draws one plot's row at the cursor. Returns true when it was clicked, other than on something with a click of its own.</summary>
+    /// <param name="row">The plot.</param>
     /// <param name="shape">Where its parts go.</param>
+    /// <param name="width">The row's width at 100% UI scale.</param>
     /// <param name="ruled">Whether a thin line goes above it.</param>
     /// <param name="selected">Whether it's the one that is open.</param>
-    /// <param name="copies">Whether a click on the address copies it.</param>
     /// <param name="now">The time.</param>
-    private bool DrawPlotRow(Opportunity o, PlotRowShape shape, bool ruled, bool selected, bool copies, DateTimeOffset now)
+    private bool DrawPlotRow(PlotLine row, PlotRowShape shape, float width, bool ruled, bool selected, DateTimeOffset now)
     {
-        var plot = o.Plot;
-        var key = PlotKey(plot);
+        var spot = row.At;
+        var key = spot.Key;
         var scale = ImGuiHelpers.GlobalScale;
+        var editing = row.Watched is { } watched && watchNoteEditing == watched.Id;
+        var noted = row.Watched is { } w && (editing || (shape.Lines == 2 && w.Note.Length > 0));
         var start = ImGui.GetCursorScreenPos();
-        var size = new Vector2(ImGui.GetContentRegionAvail().X, shape.Height * scale);
+        var size = new Vector2(width, shape.Height + (editing ? RowNoteBoxTall : noted ? RowNoteTall : 0)) * scale;
         var after = start + new Vector2(0, size.Y);
         var focused = BeginFocus(key);
         if (focused is null && !ImGui.IsRectVisible(start, start + size))
@@ -214,31 +220,48 @@ internal sealed partial class MainWindow
         // The whole row takes the clicks, and what's on it is drawn by hand.
         bool clicked;
         using (ImRaii.PushColor(ImGuiCol.Header, Vector4.Zero).Push(ImGuiCol.HeaderHovered, Vector4.Zero).Push(ImGuiCol.HeaderActive, Vector4.Zero))
-        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 0)))
         {
             clicked = ImGui.Selectable($"##plot-row-{key}", selected, ImGuiSelectableFlags.AllowItemOverlap, size);
         }
 
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"plots.row.{HousingInfo.ShortAddress(spot.District, spot.Ward, spot.Plot)}", ref clicked, selected);
+#endif
         var hovered = ImGui.IsItemHovered();
-        PlotMenu($"plot-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
+        DrawRowMenu(row);
         var draw = ImGui.GetWindowDrawList();
         if (selected || hovered)
         {
-            draw.AddRectFilled(start, start + size, ImGui.GetColorU32(selected ? Theme.Surface : Theme.WithAlpha(Theme.Surface, 0.6f)), 10 * scale);
+            draw.AddRectFilled(start, start + size, ImGui.GetColorU32(selected ? Theme.Surface : Theme.WithAlpha(Theme.Surface, 0.6f)));
         }
-        else if (ruled)
+
+        if (ruled)
         {
             Widgets.Rule(start, size.X);
         }
 
         // A plot none of the player's characters can buy is dimmed.
-        using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.55f, o.Eligibility.Status == EligibilityStatus.Ineligible);
+        using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.55f, row.Offer?.Eligibility.Status == EligibilityStatus.Ineligible);
         var pen = new Lettering(draw, start);
-        Widgets.Disc(plot.District, pen.At(shape.Inset, (shape.Height - shape.Disc) / 2), shape.Disc * scale);
-        var onAddress = shape.Lines == 2 ? DrawPlotTwoLines(o, pen, shape, copies) : DrawPlotOneLine(o, pen, shape, copies);
-        DrawPlotChance(o, pen, shape);
-        var onStar = DrawWatchStar(plot, pen.At(shape.Star, shape.Height / 2), Math.Min(26, shape.Height) * scale, now);
-        if (hovered && !onStar)
+        Widgets.Disc(spot.District, pen.At(shape.Left, (shape.Height - shape.Disc) / 2), shape.Disc * scale);
+        var taken = shape.Lines == 2 ? DrawPlotTwoLines(row, pen, shape, hovered, now) : DrawPlotOneLine(row, pen, shape, now);
+        if (noted)
+        {
+            using var body = plugin.Fonts.Body.Push();
+            taken |= DrawWatchNoteLine(row.Watched!, pen.At(shape.Name, shape.Height - 3), pen.At(width - 24, 0).X);
+        }
+
+        DrawPlotChance(row.Offer, pen, shape);
+        if (shape.Travel is { } go)
+        {
+            using var pad = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(4 * scale, ((26 * scale) - ImGui.GetTextLineHeight()) / 2));
+            ImGui.SetCursorScreenPos(pen.At(go, shape.Height / 2) - new Vector2(ImGui.GetFrameHeight() / 2));
+            DrawTravel(new TravelPlace(spot.World, spot.District, spot.Ward, spot.Plot), $"##watch-travel-{key}", TravelLook.QuietIcon, PlotTip);
+            taken |= ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled);
+        }
+
+        taken |= DrawWatchStar(spot, row.Live, pen.At(shape.Star, shape.Height / 2), Math.Min(26, shape.Height) * scale, now);
+        if (hovered && !taken)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
@@ -246,48 +269,79 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(after);
         ImGui.Dummy(Vector2.Zero);
         ImGui.SetCursorScreenPos(after);
-        EndFocus(focused);
-        return clicked && !onAddress && !onStar;
+        EndFocus(focused is null ? null : (start + (new Vector2(10, 5) * scale), (width - 20) * scale));
+        return clicked && !taken && !editing;
     }
 
-    private bool DrawPlotTwoLines(Opportunity o, Lettering pen, PlotRowShape shape, bool copies)
+    private bool DrawPlotTwoLines(PlotLine row, Lettering pen, PlotRowShape shape, bool hovered, DateTimeOffset now)
     {
         var fonts = plugin.Fonts;
-        var plot = o.Plot;
-        var (count, age, countColour, ageColour) = CountText(o);
+        var (count, age, countColour, ageColour) = CountText(row);
 
         // The two lines stand in the middle of the row: 21 and 18.9 px high.
         var top = (shape.Height - 39.9f) / 2;
+        var second = top + 21;
         var end = shape.NameEnd;
         if (shape.Narrow)
         {
             var (countWidth, ageWidth) = (pen.Width(fonts.Body, count), pen.Width(fonts.Note, age));
             pen.Write(fonts.Body, shape.Entries - countWidth, top, 21, countColour, count);
-            pen.Write(fonts.Note, shape.Entries - ageWidth, top + 21, 18.9f, ageColour, age);
+            pen.Write(fonts.Note, shape.Entries - ageWidth, second, 18.9f, ageColour, age);
             end = shape.Entries - Math.Max(countWidth, ageWidth) - 11;
         }
         else
         {
             pen.Write(fonts.Body, shape.Entries, top, 21, countColour, count);
-            pen.Write(fonts.Note, shape.Entries, top + 21, 18.9f, ageColour, age);
-            if (shape.Close is { } close && AtClose(o) is { } final)
+            pen.Write(fonts.Note, shape.Entries, second, 18.9f, ageColour, age);
+            if (shape.Close is { } close && AtClose(row.Offer) is { } final)
             {
-                pen.Write(fonts.Note, close, 0, shape.Height, Theme.Prediction, $"{final.Likely.ToString("N0", CultureInfo.InvariantCulture)} at close");
+                pen.Write(fonts.Note, close, 0, shape.Height, Theme.Prediction, $"{Figure(final.Likely)} at close");
             }
         }
 
-        var hovered = DrawPlotAddress(o, pen, fonts.Strong, shape.Name, top, 21, end, shape.Narrow, copies);
-        DrawPlotAbout(pen, shape.Name, top + 21, 18.9f, end, plot.Size, plot.Price, plot);
-        return hovered;
+        var taken = false;
+        if (row.Watched is { Photos.Count: > 0 } pictured && !shape.Narrow)
+        {
+            taken |= DrawRowPhoto(pictured, pen, end, shape.Height);
+            end -= 62;
+        }
+
+        taken |= DrawPlotAddress(row, pen, fonts.Strong, shape.Name, top, 21, end, shape.Narrow, oneLine: false, now);
+        var after = DrawPlotAbout(pen, shape.Name, second, 18.9f, end, row.Size, row.Price, row.Live);
+        if (row.Watched is not { } watched)
+        {
+            return taken;
+        }
+
+        if (plugin.Configuration.WatchedWorlds.Count > 1)
+        {
+            after = pen.Write(fonts.Note, after, second, 18.9f, Theme.Muted, pen.Fit(fonts.Note, $", {watched.World}", end - after));
+        }
+
+        // What the player ticked on the visit. Without a note under it, "+ Add a note" shows while the row is pointed at.
+        using var note = fonts.Note.Push();
+        var scale = ImGuiHelpers.GlobalScale;
+        var right = pen.At(end, 0).X;
+        var line = second + ((18.9f - (ImGui.GetTextLineHeight() / scale)) / 2);
+        if (watched.HasMarks)
+        {
+            after = (DrawChecklistScore(watched, pen.At(after + 10, line), right) - pen.At(0, 0).X) / scale;
+        }
+
+        if (hovered && watched.Note.Length == 0 && watchNoteEditing != watched.Id)
+        {
+            taken |= DrawAddNoteLink(watched, pen.At(after + 12, line), right);
+        }
+
+        return taken;
     }
 
-    private bool DrawPlotOneLine(Opportunity o, Lettering pen, PlotRowShape shape, bool copies)
+    private bool DrawPlotOneLine(PlotLine row, Lettering pen, PlotRowShape shape, DateTimeOffset now)
     {
         var fonts = plugin.Fonts;
-        var plot = o.Plot;
         var tall = shape.Height;
-        var counted = plot.IsLottery && o.Outlook?.Count.Reported is not null;
-        var (count, age, countColour, ageColour) = CountText(o);
+        var counted = row.Live is { IsLottery: true } && row.Offer?.Outlook?.Count.Reported is not null;
+        var (count, age, countColour, ageColour) = CountText(row);
         if (shape.Narrow)
         {
             if (counted)
@@ -299,15 +353,19 @@ internal sealed partial class MainWindow
                 pen.Right(fonts.Note, shape.Close ?? shape.Entries, 0, tall, countColour, count);
             }
 
-            if (counted && shape.Close is { } end && AtClose(o) is { } likely)
+            if (counted && shape.Close is { } end && AtClose(row.Offer) is { } likely)
             {
-                pen.Right(fonts.Body, end, 0, tall, Theme.Prediction, likely.Likely.ToString("N0", CultureInfo.InvariantCulture));
+                pen.Right(fonts.Body, end, 0, tall, Theme.Prediction, Figure(likely.Likely));
             }
 
             var nameEnd = counted ? shape.NameEnd : (shape.Close ?? shape.Entries) - pen.Width(fonts.Note, count) - 10;
-            var on = DrawPlotAddress(o, pen, fonts.Strong, shape.Name, 0, tall, nameEnd, shortForm: true, copies, tag: false);
-            var after = shape.Name + pen.Width(fonts.Strong, AddressOf(plot, shortForm: true)) + 8;
-            DrawPlotAbout(pen, after, 0, tall, nameEnd, plot.Size, plot.Price, buyers: null);
+            var on = DrawPlotAddress(row, pen, fonts.Strong, shape.Name, 0, tall, nameEnd, shortForm: true, oneLine: true, now, tags: row.Watched is not null);
+            if (row.Watched is null)
+            {
+                var after = shape.Name + pen.Width(fonts.Strong, pen.FitAddress(fonts.Strong, row.At.District, row.At.Ward, row.At.Plot, nameEnd - shape.Name, shortForm: true)) + 8;
+                DrawPlotAbout(pen, after, 0, tall, nameEnd, row.Size, row.Price, buyers: null);
+            }
+
             return on;
         }
 
@@ -321,30 +379,50 @@ internal sealed partial class MainWindow
             pen.Right(fonts.Note, shape.Read!.Value, 0, tall, countColour, count);
         }
 
-        if (shape.Close is { } close && AtClose(o) is { } final)
+        if (shape.Close is { } close && AtClose(row.Offer) is { } final)
         {
-            pen.Right(fonts.Note, close, 0, tall, Theme.Prediction, final.Likely.ToString("N0", CultureInfo.InvariantCulture));
+            pen.Right(fonts.Note, close, 0, tall, Theme.Prediction, Figure(final.Likely));
         }
 
         if (shape.Size is { } size)
         {
-            pen.Write(fonts.Note, size, 0, tall, Theme.Muted, plot.Size.ToString());
+            pen.Write(fonts.Note, size, 0, tall, Theme.Muted, row.Size.ToString());
         }
 
-        pen.Right(fonts.Note, shape.Price!.Value, 0, tall, Theme.Text, Gil.Short(plot.Price) + Lettering.Coin);
-        if (shape.OpenTo is { } openTo)
+        if (row.Price > 0)
         {
-            pen.Write(fonts.Note, openTo, 0, tall, Theme.Muted, OpenToText(plot, "FC"));
+            pen.Right(fonts.Note, shape.Price!.Value, 0, tall, Theme.Text, Gil.Short(row.Price) + Lettering.Coin);
         }
 
-        return DrawPlotAddress(o, pen, fonts.NoteStrong, shape.Name, 0, tall, shape.NameEnd, shortForm: true, copies);
+        if (shape.OpenTo is { } openTo && row.Live is { } live)
+        {
+            pen.Write(fonts.Note, openTo, 0, tall, Theme.Muted, OpenToText(live, "FC"));
+        }
+
+        return DrawPlotAddress(row, pen, fonts.NoteStrong, shape.Name, 0, tall, shape.NameEnd, shortForm: true, oneLine: true, now);
     }
 
-    /// <summary>Gets a plot's address, such as "Goblet, Ward 9, Plot 12" or "Goblet, W9 P12". The district is left out when the whole list is in one.</summary>
-    private string AddressOf(LivePlot plot, bool shortForm) =>
-        listDistrict is not null ? $"Ward {plot.Ward}, Plot {plot.Plot}"
-        : shortForm ? HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot)
-        : HousingInfo.Address(plot.District, plot.Ward, plot.Plot);
+    /// <summary>A watched plot's first photo at the end of its name, which opens them all.</summary>
+    private bool DrawRowPhoto(WatchedPlot plot, Lettering pen, float end, float tall)
+    {
+        ImGui.SetCursorScreenPos(pen.At(end - 52, (tall - 34) / 2));
+        if (PhotoThumb($"##rowphoto-{plot.Id}", plugin.Photos.PathOf(plot.Photos[0]), new Vector2(52, 34) * ImGuiHelpers.GlobalScale))
+        {
+            OpenPhoto(plot, 0);
+        }
+
+        if (!ImGui.IsItemHovered())
+        {
+            return false;
+        }
+
+        Widgets.Tooltip(plot.Photos.Count == 1 ? "Open the photo" : $"Open {plot.Photos.Count} photos");
+        return true;
+    }
+
+    /// <summary>Gets a plot's address, such as "Goblet, Ward 9, Plot 12" or "Goblet, W9 P12".</summary>
+    private static string AddressOf(PlotSpot plot, bool shortForm) =>
+        shortForm ? HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot) : HousingInfo.Address(plot.District, plot.Ward, plot.Plot);
 
     private static string OpenToText(LivePlot plot, string company) => (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
     {
@@ -353,34 +431,88 @@ internal sealed partial class MainWindow
         _ => "Anyone",
     };
 
-    /// <summary>
-    /// Writes a plot's address, then its one tag when there's room for it. Returns true while the pointer is on an address
-    /// that copies itself.
-    /// </summary>
-    private bool DrawPlotAddress(Opportunity o, Lettering pen, IFontHandle font, float x, float top, float line, float end, bool shortForm, bool copies, bool tag = true)
+    /// <summary>What a row says after its address: who enters there first, then what stands out about the plot.</summary>
+    private IEnumerable<(string Text, Vector4 Ink, FontAwesomeIcon Icon, string About)> TagsOf(PlotLine row, bool oneLine, DateTimeOffset now)
     {
-        var plot = o.Plot;
-        var address = pen.Fit(font, AddressOf(plot, shortForm), end - x);
-        var after = pen.Write(font, x, top, line, Theme.Text, address) + 9;
-        if (tag && TagOf(o) is { } found)
+        var ties = plotTies.GetValueOrDefault(row.At.HuntKey) ?? [];
+        foreach (var (text, tone) in HuntWords.Tags(ties))
         {
-            var colour = TagColour(found);
-            if (after + pen.Width(plugin.Fonts.Note, found.Text) <= end)
+            yield return (text, HuntInk(tone), tone == HuntTone.Ask ? FontAwesomeIcon.Lightbulb : FontAwesomeIcon.CheckCircle, tone switch
             {
-                pen.Write(plugin.Fonts.Note, after, top, line, colour, found.Text);
+                HuntTone.Done => "The entry is in.",
+                HuntTone.Ask => "The best chance EstateKeeper sees right now. Nothing is picked yet.",
+                _ => ties[0].Tie == PlotTie.Won ? "They won the lottery for it." : "Picked, and still to enter.",
+            });
+        }
+
+        // Who enters is what stands out in the list, so the rest is only an icon there. That a plot is right for a goal isn't said
+        // at all, because it can be true for most of them: its details say which goal, and each goal has a preset for its plots.
+        if (row.Offer is { } offer && TagOf(offer) is { Kind: not PlotTagKind.MatchesGoal } tag && !(ties.Count > 0 && tag.Kind == PlotTagKind.EntrySubmitted))
+        {
+            yield return (plotsWatching ? tag.Text : string.Empty, TagColour(tag), TagIcon(tag.Kind), plotsWatching ? tag.Description : $"{tag.Text}\n{tag.Description}");
+        }
+
+        if (row.Watched is not { } watched)
+        {
+            yield break;
+        }
+
+        if (watched.Want == PlotWant.Favourite && row.Offer is null)
+        {
+            yield return ("Dream plot", Theme.Accent, FontAwesomeIcon.Heart, "A favourite on your watchlist.");
+        }
+        else if (watched.Want == PlotWant.Backup)
+        {
+            yield return ("Backup", Theme.Muted, FontAwesomeIcon.LifeRing, "Only worth it when the chance is clearly better.");
+        }
+
+        if (watched.VisitedAt is { } visited)
+        {
+            yield return (string.Empty, Theme.Good, FontAwesomeIcon.ShoePrints, Viewing.VisitedText(visited, now));
+        }
+
+        // Rows of one line have no room for the player's note under them.
+        if (oneLine && watched.Note.Length > 0)
+        {
+            yield return (string.Empty, Theme.Muted, FontAwesomeIcon.StickyNote, watched.Note);
+        }
+    }
+
+    /// <summary>
+    /// Writes a plot's address, then what there is to say about it as long as there's room: in words, or with an icon that says
+    /// them when it's pointed at. Returns true while the pointer is on an address that copies itself.
+    /// </summary>
+    private bool DrawPlotAddress(PlotLine row, Lettering pen, IFontHandle font, float x, float top, float line, float end, bool shortForm, bool oneLine, DateTimeOffset now, bool tags = true)
+    {
+        var address = pen.FitAddress(font, row.At.District, row.At.Ward, row.At.Plot, end - x, shortForm);
+        var after = pen.Write(font, x, top, line, Theme.Text, address);
+        var addressEnd = after;
+        foreach (var (text, ink, icon, about) in tags ? TagsOf(row, oneLine, now) : [])
+        {
+            after += 9;
+            var from = after;
+            if (text.Length > 0 && after + pen.Width(plugin.Fonts.Note, text) <= end)
+            {
+                after = pen.Write(plugin.Fonts.Note, after, top, line, ink, text);
             }
             else if (after + 14 <= end)
             {
-                // Its icon alone, which says the words when the pointer is on it.
-                pen.Icon(TagIcon(found.Kind), after + 6, top + (line / 2), 12, colour);
-                if (OnRow(pen.At(after - 2, top), pen.At(after + 14, top + line)))
-                {
-                    Widgets.Tooltip($"{found.Text}\n{found.Description}");
-                }
+                pen.Icon(icon, after + 6, top + (line / 2), 12, ink);
+                after += 13;
+            }
+            else
+            {
+                break;
+            }
+
+            if (OnRow(pen.At(from - 2, top), pen.At(after + 2, top + line)))
+            {
+                Widgets.Tooltip(text.Length > 0 ? $"{text}\n{about}" : about);
             }
         }
 
-        if (!copies || !OnRow(pen.At(x, top), pen.At(after - 9, top + line)))
+        // Beside its details a click anywhere on the row opens it there, where the address copies itself.
+        if (CurrentPlotsView == PlotsView.Split || !OnRow(pen.At(x, top), pen.At(addressEnd, top + line)))
         {
             return false;
         }
@@ -390,7 +522,7 @@ internal sealed partial class MainWindow
         Widgets.Tooltip("Click to copy the address.");
         if (RowClick())
         {
-            CopyAddress(plot.District, plot.Ward, plot.Plot);
+            CopyAddress(row.At.District, row.At.Ward, row.At.Plot);
         }
 
         return true;
@@ -428,20 +560,25 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Gets the words for a plot's entries and for how old they are, with their colours.</summary>
-    private (string Count, string Age, Vector4 CountColour, Vector4 AgeColour) CountText(Opportunity o)
+    private (string Count, string Age, Vector4 CountColour, Vector4 AgeColour) CountText(PlotLine row)
     {
-        var plot = o.Plot;
+        if (row.Live is not { } plot)
+        {
+            var sold = row.Watched is { } watched && watched.LastSeenAt != default && plugin.Store.LiveWorld(watched.World)?.FetchedAt > watched.LastSeenAt;
+            return ("Not for sale", sold ? "may have sold" : "right now", Theme.Muted, Theme.Muted);
+        }
+
         if (!plot.IsLottery)
         {
             return ("First come", "no lottery", Theme.Text, Theme.Muted);
         }
 
-        if (o.Outlook is { Count.Reported: { } n } outlook)
+        if (row.Offer?.Outlook is { Count.Reported: { } n } outlook)
         {
             var colour = outlook.CountAge is not { } old ? Theme.Muted
                 : old > TimeSpan.FromDays(1) ? Theme.Bad
                 : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
-            return ($"{n.ToString("N0", CultureInfo.InvariantCulture)} {(n == 1 ? "entry" : "entries")}", outlook.CountAge is { } age ? ShortAge(age) : string.Empty, Theme.Text, colour);
+            return ($"{Figure(n)} {(n == 1 ? "entry" : "entries")}", outlook.CountAge is { } age ? ShortAge(age) : string.Empty, Theme.Text, colour);
         }
 
         // Not seen in this lottery: the words its card and details use, and when PaissaDB last saw it.
@@ -450,17 +587,17 @@ internal sealed partial class MainWindow
             return (status.ShortLabel, LastSeenAge(plot) ?? string.Empty, status.Status == PlotAvailabilityStatus.AwaitingConfirmation ? Theme.Caution : Theme.Muted, Theme.Caution);
         }
 
-        return ("No count yet", "not scanned", Theme.Muted, Theme.Muted);
+        return ("No count yet", string.Empty, Theme.Muted, Theme.Muted);
     }
 
     /// <summary>Writes the chance, the row's largest number, with a wave before it when it's only a rough one.</summary>
-    private void DrawPlotChance(Opportunity o, Lettering pen, PlotRowShape shape)
+    private void DrawPlotChance(Opportunity? o, Lettering pen, PlotRowShape shape)
     {
         var fonts = plugin.Fonts;
         var font = shape.Lines == 2 ? fonts.Heading : shape.Narrow ? fonts.Stat : fonts.NoteStrong;
-        var outlook = o.Outlook;
+        var outlook = o?.Outlook;
         var open = outlook is { Count.EntriesOpen: true };
-        var chance = !o.Plot.IsLottery ? null : (open ? outlook!.ProjectedChance : null) ?? outlook?.CurrentChance;
+        var chance = o is not { Plot.IsLottery: true } ? null : (open ? outlook!.ProjectedChance : null) ?? outlook?.CurrentChance;
         var text = chance is { } c ? OddsFormat.Percent(c) : "–";
         var left = pen.Right(font, shape.Chance, 0, shape.Height, chance is null ? Theme.Muted : Theme.Text, text);
         if (chance is null)
@@ -484,7 +621,7 @@ internal sealed partial class MainWindow
         List<string> about = [];
         if (open && outlook!.ProjectedChanceLow is { } low && outlook.ProjectedChanceHigh is { } high)
         {
-            about.Add($"Likely {OddsFormat.Percent(low).TrimEnd('%')} to {OddsFormat.Percent(high)}");
+            about.Add($"Likely {OddsFormat.Between(low, high)}");
         }
 
         if (AtClose(o) is { } final)
@@ -504,15 +641,16 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Draws the star that adds a plot to the watchlist or takes it off. Returns true while the pointer is on it.</summary>
-    /// <param name="plot">The plot.</param>
+    /// <param name="spot">The plot.</param>
+    /// <param name="live">The plot while it's for sale.</param>
     /// <param name="middle">The star's middle on the screen.</param>
     /// <param name="side">How large its area is, in pixels.</param>
     /// <param name="now">The time.</param>
-    private bool DrawWatchStar(LivePlot plot, Vector2 middle, float side, DateTimeOffset now)
+    private bool DrawWatchStar(PlotSpot spot, LivePlot? live, Vector2 middle, float side, DateTimeOffset now)
     {
-        var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot));
+        var watched = WatchedAt(spot);
         ImGui.SetCursorScreenPos(middle - new Vector2(side / 2));
-        var clicked = ImGui.InvisibleButton($"##star-{PlotKey(plot)}", new Vector2(side));
+        var clicked = ImGui.InvisibleButton($"##star-{spot.Key}", new Vector2(side));
         var hovered = ImGui.IsItemHovered();
         var colour = watched is not null ? Theme.Accent : hovered ? Theme.Text : Theme.Border;
         Widgets.DrawIcon(FontAwesomeIcon.Star, middle, 14 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(colour));
@@ -525,21 +663,26 @@ internal sealed partial class MainWindow
 
         if (clicked)
         {
-            ToggleWatched(plot, now);
+            ToggleWatched(spot, live, now);
         }
 
         return hovered;
     }
 
-    private void ToggleWatched(LivePlot plot, DateTimeOffset now)
+    private WatchedPlot? WatchedAt(PlotSpot spot) => plugin.Store.Watchlist.All.FirstOrDefault(w => spot.Is(PlotSpot.Of(w)));
+
+    private void ToggleWatched(LivePlot live, DateTimeOffset now) => ToggleWatched(PlotSpot.Of(live), live, now);
+
+    private void ToggleWatched(PlotSpot spot, LivePlot? live, DateTimeOffset now)
     {
-        if (plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot)) is { } watched)
+        if (WatchedAt(spot) is { } watched)
         {
             plugin.Store.Watchlist.Remove(watched.Id);
+            plugin.Photos.Sweep();
         }
-        else
+        else if (live is not null)
         {
-            plugin.Store.Watchlist.Add(plot.World, ToPlacard(plot), now);
+            plugin.Store.Watchlist.Add(live.World, ToPlacard(live), now);
         }
 
         plugin.Store.Save();

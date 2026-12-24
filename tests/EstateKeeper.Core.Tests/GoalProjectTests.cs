@@ -72,38 +72,4 @@ public class GoalProjectTests
         large.NextGoalId = small.Id;
         Assert.Equal(2, HousingGoals.Path(goals, small).Count);
     }
-
-    [Fact]
-    public void GoalsCountingTheSameGilCompete()
-    {
-        var characters = Characters();
-        var everyone = HousingGoals.Create(PlotSize.Medium, BuyerType.Personal);
-        var main = HousingGoals.Create(PlotSize.Small, BuyerType.Personal);
-        main.Scope = BudgetScope.Account;
-        main.AccountTag = "Main";
-        var alt = HousingGoals.Create(PlotSize.Small, BuyerType.FreeCompany);
-        alt.Scope = BudgetScope.Character;
-        alt.CharacterId = 3;
-        var paused = HousingGoals.Create(PlotSize.Large, BuyerType.Personal);
-        paused.Status = GoalStatus.Paused;
-        List<Budget> goals = [everyone, main, alt, paused];
-
-        Assert.Equal([main, alt], HousingGoals.Competing(goals, everyone, characters));
-        Assert.Equal([everyone], HousingGoals.Competing(goals, main, characters));
-        Assert.Equal([everyone], HousingGoals.Competing(goals, alt, characters));
-    }
-
-    [Fact]
-    public void GoalsDescribeThemselvesInPlainWords()
-    {
-        var goal = HousingGoals.Create(PlotSize.Large, BuyerType.FreeCompany);
-        goal.World = "Adamantoise";
-        Assert.Equal("Large, Adamantoise, Free Company", HousingGoals.Summary(goal));
-        Assert.Equal("New purchase", HousingGoals.PurchaseType(goal));
-
-        goal.ReplacesEstateId = Guid.NewGuid();
-        Assert.Equal("Large, Adamantoise, Relocation", HousingGoals.Summary(goal));
-        Assert.Equal("Relocation", HousingGoals.PurchaseType(goal));
-        Assert.Equal("Apartment, Home world, Personal", HousingGoals.Summary(HousingGoals.Create(null, BuyerType.Personal)));
-    }
 }

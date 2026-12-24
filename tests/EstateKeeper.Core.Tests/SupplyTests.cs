@@ -288,7 +288,8 @@ public class SupplyTests
         var outlook = PlotOutlook.Build(on, target.Traits, new CountReport(3, Left(60.2), true), Current, Left(60));
         Assert.Contains(outlook.Notes, n => n.StartsWith("Fewer comparable plots than usual", StringComparison.Ordinal));
         Assert.Contains(outlook.Conditions, c => c.StartsWith("This is the only large plot open to private buyers", StringComparison.Ordinal));
-        Assert.Equal("0 other (usually " , outlook.SupplyText[..17]);
+        Assert.Equal(0, outlook.Supply!.Comparable);
+        Assert.NotNull(outlook.Supply.UsualComparable);
     }
 
     // ---- Evaluation: with vs without ----

@@ -41,8 +41,7 @@ public class WatchlistPriorityTests
         Assert.False(Status(1, added: WatchlistPriority.SignificantJump - 1).Changed);
         Assert.True(Status(1, added: WatchlistPriority.SignificantJump).Changed);
         Assert.True(Status(1, isNew: true).Changed);
-        Assert.False(Status(1).Notable);
-        Assert.True(Status(1, forSale: true).Notable);
+        Assert.False(Status(1, forSale: true).Changed);
     }
 
     private static LotteryObservation Seen(int entries, DateTimeOffset at, DateTimeOffset? cycle = null, int plot = 8) => new()

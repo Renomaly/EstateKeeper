@@ -34,6 +34,15 @@ public enum HeaderKind
 
     /// <summary>The Settings window's title.</summary>
     Settings,
+
+    /// <summary>The same as <see cref="Countdown"/>, a little lower, for a page with many rows.</summary>
+    LowCountdown,
+
+    /// <summary>The time left in the largest numbers under the sun's path, over an island for each character.</summary>
+    Islands,
+
+    /// <summary>A plot's address on two lines, over its district.</summary>
+    Plot,
 }
 
 /// <summary>How wide the window is, which decides how much fits on a line.</summary>
@@ -63,9 +72,30 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
     private const float FirstWidth = 560;
     private const float WideWidth = 700;
 
+    private const int MostIslands = 3;
+    private const float IslandsWidth = 980;
+    private const float IslandsHeight = 720;
+
     /// <summary>Gets how wide a window is.</summary>
     public static WindowWidth WidthOf(float width) =>
         width < 520 ? WindowWidth.Smallest : width < WideWidth ? WindowWidth.Small : WindowWidth.Wide;
+
+    /// <summary>
+    /// Gets what the header of House hunt's first page holds. A large window has room for an island above each character's
+    /// own column, up to three of them.
+    /// </summary>
+    /// <param name="option">How much picture the player wants.</param>
+    /// <param name="width">The window's width.</param>
+    /// <param name="height">The window's height.</param>
+    /// <param name="characters">How many characters enter in this lottery.</param>
+    /// <param name="more">Whether the page has more to show than their columns.</param>
+    public static HeaderKind ForHunt(DisplayOption option, float width, float height, int characters, bool more) =>
+        characters > MostIslands ? HeaderKind.LowCountdown
+            : characters > 0 && !more && HasRoomForIslands(option, width, height) ? HeaderKind.Islands
+            : HeaderKind.Countdown;
+
+    private static bool HasRoomForIslands(DisplayOption option, float width, float height) =>
+        option == DisplayOption.Immersive && width >= IslandsWidth && height >= IslandsHeight;
 
     /// <summary>Works out a page's header for a window.</summary>
     /// <param name="kind">What the header holds.</param>
@@ -79,6 +109,14 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         if (option != DisplayOption.Immersive)
         {
             return new HeaderShape(tall, false, size);
+        }
+
+        if (kind == HeaderKind.Islands)
+        {
+            // As high as the page under it leaves room for: the goals, the characters and a line about the watchlist.
+            return HasRoomForIslands(option, width, height)
+                ? new HeaderShape(Math.Clamp(height - 340, 380, 446), true, size)
+                : For(HeaderKind.Countdown, option, width, height);
         }
 
         // Never lower than Compact, which has room for the words on fewer lines.
@@ -97,7 +135,9 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         (HeaderKind.Settings, DisplayOption.Compact) => (60, 60, 46),
         (HeaderKind.Settings, _) => (52, 48, 44),
         (HeaderKind.Countdown, DisplayOption.Immersive) => (300, 246, 128),
+        (HeaderKind.LowCountdown, DisplayOption.Immersive) => (246, 246, 128),
         (HeaderKind.PagesAndTitle, DisplayOption.Immersive) => (212, 150, 128),
+        (HeaderKind.Plot, DisplayOption.Immersive) => (212, 206, 190),
         (HeaderKind.PagesAndLine, DisplayOption.Immersive) => (148, 118, 110),
         (_, DisplayOption.Compact) => (128, 108, 102),
         _ => (100, 84, 84),
@@ -106,8 +146,9 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
     // The most of a window's height the picture may take.
     private static float LargestShare(HeaderKind kind) => kind switch
     {
-        HeaderKind.Countdown => 0.38f,
+        HeaderKind.Countdown or HeaderKind.LowCountdown => 0.38f,
         HeaderKind.PagesAndTitle => 0.28f,
+        HeaderKind.Plot => 0.31f,
         HeaderKind.Settings => 0.17f,
         _ => 0.25f,
     };
@@ -119,11 +160,13 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         (HeaderKind.Title, _) => 108,
         (HeaderKind.PagesAndTitle, WindowWidth.Wide) => 178,
         (HeaderKind.PagesAndTitle, _) => 118,
+        (HeaderKind.Plot, WindowWidth.Wide) => 192,
+        (HeaderKind.Plot, _) => 170,
         (HeaderKind.PagesAndLine, WindowWidth.Wide) => 144,
         (HeaderKind.PagesAndLine, _) => 117,
-        (HeaderKind.Countdown, WindowWidth.Wide) => 236,
-        (HeaderKind.Countdown, WindowWidth.Small) => 160,
-        (HeaderKind.Countdown, _) => 124,
+        (HeaderKind.Countdown or HeaderKind.LowCountdown, WindowWidth.Wide) => 222,
+        (HeaderKind.Countdown or HeaderKind.LowCountdown, WindowWidth.Small) => 160,
+        (HeaderKind.Countdown or HeaderKind.LowCountdown, _) => 124,
         _ => 90,
     };
 

@@ -36,7 +36,6 @@ public sealed class Plugin : IDisposable
     private readonly ConfigWindow configWindow;
     private readonly WhatsNewWindow whatsNew;
     private readonly ShoppingWindow shoppingWindow;
-    private readonly EntrySimulatorView simulator;
     private readonly SetupWindow setup;
     private readonly ShoppingBetaWindow shoppingBeta;
     private bool setupOffered;
@@ -108,6 +107,7 @@ public sealed class Plugin : IDisposable
         Store.StartPredictions();
         loadedAtTicks = Environment.TickCount64;
         codeWarmup = new CodeWarmup();
+        ThemedWindow.Ready = codeWarmup.WindowsReady;
 
         // Both are made a few lines below; these run only later, once they are.
         notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast));
@@ -145,7 +145,6 @@ public sealed class Plugin : IDisposable
         windowSystem.AddWindow(whatsNew);
         shoppingWindow = new ShoppingWindow(this);
         windowSystem.AddWindow(shoppingWindow);
-        simulator = new EntrySimulatorView(this);
         setup = new SetupWindow(this);
         windowSystem.AddWindow(setup);
         shoppingBeta = new ShoppingBetaWindow(this);
@@ -172,7 +171,7 @@ public sealed class Plugin : IDisposable
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += DrawQaMode;
         Qa.QaStage.Fonts = QaFonts;
-        qaLottery = new Qa.QaLottery(Store.Clock, Store.Data.Entries);
+        qaLottery = new Qa.QaLottery(Store.Clock, Store.Data.Entries, Store.Data.PlotChoices!);
         qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, QaWindow, mainWindow.QaOpenPage, QaPretend);
 #endif
 #if DEV_BUILD
@@ -273,10 +272,10 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets notification quiet hours: background alerts ask it before playing a sound or popping up.</summary>
     internal QuietGate Quiet => quiet;
 
-    /// <summary>Opens the Plots tab's Compare page with this watched plot in it.</summary>
+    /// <summary>Opens Compare with this watched plot in it.</summary>
     internal void OpenCompare(Guid watchId) => mainWindow.OpenCompare(watchId);
 
-    /// <summary>Opens Browse with a saved search picked, on the world and cycle of the new plots it found.</summary>
+    /// <summary>Opens Plots with a saved search picked, on the world and cycle of the new plots it found.</summary>
     internal void ShowSavedSearch(string name, IReadOnlyList<Core.Live.LivePlot> plots) => mainWindow.ShowSavedSearch(name, plots);
 
     /// <summary>Opens EstateKeeper on the Address Book.</summary>
@@ -298,6 +297,9 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Opens EstateKeeper at what an alert is about.</summary>
     internal void OpenAt(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
+
+    /// <summary>A plot was just bought: finds it among the character's homes as soon as the game lists it.</summary>
+    internal void LookForHome(Core.Housing.ResidentialDistrict district, int ward, int plot, DateTimeOffset now) => estates.LookFor(district, ward, plot, now);
 
     internal PlacardWatcher Placards => placards;
 
@@ -481,9 +483,6 @@ public sealed class Plugin : IDisposable
         mainHiddenByRun |= mainWindow.IsOpen;
         mainWindow.IsOpen = false;
     }
-
-    /// <summary>Opens Planner › Strategy with this plot in the odds calculator (from Simulate entries).</summary>
-    internal bool OpenStrategyFor(EstateKeeper.Core.Live.LivePlot plot, int entries) => mainWindow.OpenStrategyFor(plot, entries);
 
     /// <summary>Opens the main window again, from the run window's "Open EstateKeeper".</summary>
     internal void ShowMainWindow()
@@ -689,6 +688,13 @@ public sealed class Plugin : IDisposable
         Safely(windowSystem.RemoveAllWindows);
         Safely(Fonts.Dispose);
         Safely(paintings.Dispose);
+        Safely(() =>
+        {
+            if (saveSettingsAt is not null)
+            {
+                SaveConfiguration();
+            }
+        });
         Safely(Store.Dispose);
         Features.Settings = null;
     }
@@ -715,8 +721,18 @@ public sealed class Plugin : IDisposable
         TypeNameHandling = Newtonsoft.Json.TypeNameHandling.Objects,
     };
 
+    // When the settings are written, for a change that can wait.
+    private long? saveSettingsAt;
+
+    /// <summary>
+    /// Saves the settings in a moment, for something that is only remembered, such as the page last open: writing them takes
+    /// long enough to notice in the frame that opens a page.
+    /// </summary>
+    internal void SaveConfigurationSoon() => saveSettingsAt ??= Environment.TickCount64 + 2_000;
+
     internal void SaveConfiguration()
     {
+        saveSettingsAt = null;
         Configuration.KeepOnlyUnknownSettings();
         Configuration.SaveStamp = Guid.NewGuid().ToString("N");
         PluginInterface.SavePluginConfig(Configuration);
@@ -822,9 +838,6 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Opens the main window at a target.</summary>
     internal void OpenMain(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
-
-    /// <summary>Gets the lottery entry simulator.</summary>
-    internal EntrySimulatorView Simulator => simulator;
 
     /// <summary>Opens the "what's new" window if there's an update the player hasn't seen.</summary>
     internal void ShowWhatsNewIfUnseen()
@@ -1393,7 +1406,7 @@ public sealed class Plugin : IDisposable
     // The game typefaces the windows use, so their text can be read too.
     private IEnumerable<Dalamud.Bindings.ImGui.ImFontPtr> QaFonts()
     {
-        foreach (var handle in new[] { Fonts.Body, Fonts.Medium, Fonts.Strong, Fonts.Note, Fonts.NoteMedium, Fonts.NoteStrong, Fonts.Display, Fonts.Title, Fonts.Hero, Fonts.Heading, Fonts.Stat, Fonts.Lead })
+        foreach (var handle in new[] { Fonts.Body, Fonts.Medium, Fonts.Strong, Fonts.Note, Fonts.NoteMedium, Fonts.NoteStrong, Fonts.Banner, Fonts.Display, Fonts.Title, Fonts.Hero, Fonts.Heading, Fonts.Stat, Fonts.Lead })
         {
             if (handle.Available)
             {
@@ -1638,6 +1651,10 @@ public sealed class Plugin : IDisposable
         try
         {
             WatchSaving(now);
+            if (Environment.TickCount64 >= saveSettingsAt)
+            {
+                SaveConfiguration();
+            }
         }
         catch (Exception ex)
         {

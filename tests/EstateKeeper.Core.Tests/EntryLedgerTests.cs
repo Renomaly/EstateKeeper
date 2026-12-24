@@ -80,6 +80,23 @@ public class EntryLedgerTests
     }
 
     [Fact]
+    public void AMissedEntryCanStillBeRecordedOnceResultsAreOut()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.AddMissed(Entry(character: 1), InResults);
+        Assert.Equal(EntryOutcome.Entered, entry.Outcome);
+        Assert.Equal([entry], ledger.InCycle(InEntry));
+
+        // By the rules of one that was seen: one for each character, on a plot that exists.
+        Assert.Throws<InvalidOperationException>(() => ledger.AddMissed(Entry(character: 1), InResults));
+        var nowhere = Entry(character: 2);
+        nowhere.Plot = 61;
+        Assert.Throws<InvalidOperationException>(() => ledger.AddMissed(nowhere, InResults));
+        ledger.SetOutcome(entry.Id, EntryOutcome.Lost);
+        Assert.Equal(EntryOutcome.Lost, ledger.InCycle(InResults).Single().Outcome);
+    }
+
+    [Fact]
     public void Outcomes_follow_the_game_flow()
     {
         var ledger = NewLedger(out _);
@@ -110,28 +127,6 @@ public class EntryLedgerTests
 
         Assert.Equal(40_000_000, ledger.GilHeldAt(InResults));
         Assert.Equal(0, ledger.ActiveCount);
-    }
-
-    [Fact]
-    public void Cycle_totals_count_this_cycle_only_whatever_the_result()
-    {
-        var ledger = NewLedger(out _);
-        var a = ledger.Add(Entry(character: 1, deposit: 3_000_000), InEntry);
-        var b = ledger.Add(Entry(character: 2, deposit: 4_000_000), InEntry);
-        Assert.Equal((2, 7_000_000L, true), ledger.CycleTotals(InEntry));
-
-        ledger.SetOutcome(a.Id, EntryOutcome.Won);
-        ledger.SetOutcome(b.Id, EntryOutcome.Lost);
-        Assert.Equal((2, 7_000_000L, true), ledger.CycleTotals(InResults));
-
-        ledger.SetOutcome(a.Id, EntryOutcome.Claimed);
-        ledger.SetOutcome(b.Id, EntryOutcome.Refunded);
-        Assert.Equal((2, 7_000_000L, false), ledger.CycleTotals(InResults));
-
-        // The next cycle starts from nothing, even with a refund from this one still due.
-        ledger.Correct(b.Id, EntryOutcome.Lost);
-        Assert.Equal((0, 0L, false), ledger.CycleTotals(CycleEnd + TimeSpan.FromHours(1)));
-        Assert.Equal(4_000_000, ledger.GilHeldAt(CycleEnd + TimeSpan.FromHours(1)));
     }
 
     [Fact]
@@ -219,7 +214,13 @@ public class EntryLedgerTests
     [InlineData(450_000, "450,000")]
     [InlineData(3_000_000, "3M")]
     [InlineData(16_500_000, "16.5M")]
-    [InlineData(3_750_000, "3.7M")]
+    [InlineData(999_999, "999,999")]
+    [InlineData(3_187_500, "3.2M")]
+    [InlineData(3_149_999, "3.1M")]
+    [InlineData(3_750_000, "3.8M")]
+    [InlineData(-3_187_500, "-3.2M")]
+    [InlineData(999_949_999, "999.9M")]
+    [InlineData(999_950_000, "1B")]
     [InlineData(1_200_000_000, "1.2B")]
     public void Gil_short_format(long gil, string expected)
     {

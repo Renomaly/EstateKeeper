@@ -17,7 +17,7 @@ public enum PresetKind
     Saved,
 }
 
-/// <summary>A named set of Browse filters and sort.</summary>
+/// <summary>A named set of Plots filters and sort.</summary>
 public sealed class PlotPreset
 {
     /// <summary>Gets or sets the name the player sees.</summary>
@@ -44,7 +44,7 @@ public sealed class PlotPreset
     public string Description { get; set; } = string.Empty;
 }
 
-/// <summary>The presets offered on Browse: built-in ones, one per active house goal, then the player's own.</summary>
+/// <summary>The presets offered on Plots: built-in ones, one per active house goal, then the player's own.</summary>
 public static class PlotPresets
 {
     /// <summary>Gets the presets that ship with EstateKeeper.</summary>

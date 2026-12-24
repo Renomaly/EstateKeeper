@@ -35,14 +35,14 @@ public enum OpensAt
 /// <summary>Which pages belong to which place, what they are called, and which page a place or the window opens on.</summary>
 public static class Places
 {
-    private static readonly MainTab[] HouseHuntPages = [MainTab.Overview, MainTab.Lottery, MainTab.Plots, MainTab.Planner];
+    private static readonly MainTab[] HouseHuntPages = [MainTab.Overview, MainTab.Plots, MainTab.Planner];
     private static readonly MainTab[] HomesPages = [MainTab.Estates, MainTab.Decorate, MainTab.AddressBook];
     private static readonly MainTab[] ShoppingPages = [MainTab.Shopping];
 
     /// <summary>Gets the places in the order they're shown.</summary>
     public static IReadOnlyList<MainPlace> All { get; } = [MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Shopping];
 
-    /// <summary>Gets a place's pages in the order they're shown. The Schedule isn't one of them: the calendar button opens it.</summary>
+    /// <summary>Gets a place's pages in the order they're shown. Those that open from another page aren't among them.</summary>
     public static IReadOnlyList<MainTab> Pages(MainPlace place) => place switch
     {
         MainPlace.Homes => HomesPages,
@@ -50,7 +50,13 @@ public static class Places
         _ => HouseHuntPages,
     };
 
-    /// <summary>Gets the place a page belongs to. The Schedule counts as House hunt, whose dates it mostly shows.</summary>
+    /// <summary>
+    /// Gets the page that another one opens from and goes back to, or null for a page of its own: past lotteries and all
+    /// dates both open from This cycle.
+    /// </summary>
+    public static MainTab? Behind(MainTab page) => page is MainTab.Lottery or MainTab.Schedule ? MainTab.Overview : null;
+
+    /// <summary>Gets the place a page belongs to.</summary>
     public static MainPlace Of(MainTab page) => page switch
     {
         MainTab.Estates or MainTab.Decorate or MainTab.AddressBook => MainPlace.Homes,
@@ -69,6 +75,10 @@ public static class Places
     /// <summary>Gets a page's name.</summary>
     public static string Name(MainTab page) => page switch
     {
+        MainTab.Overview => "This cycle",
+        MainTab.Lottery => "Past lotteries",
+        MainTab.Schedule => "All dates",
+        MainTab.Planner => "Plan",
         MainTab.Estates => "Your homes",
         MainTab.AddressBook => "Address Book",
         _ => page.ToString(),
@@ -103,7 +113,10 @@ public static class Places
         return Known(recent).Where(pages.Contains).Cast<MainTab?>().FirstOrDefault() ?? pages[0];
     }
 
-    /// <summary>Gets the page the window opens on when the player opens it without asking for one.</summary>
+    /// <summary>
+    /// Gets the page the window opens on when the player opens it without asking for one. Where they left off on a page that
+    /// opens from another, it's that other one.
+    /// </summary>
     public static MainTab OpensOn(OpensAt choice, IReadOnlyList<string> recent)
     {
         ArgumentNullException.ThrowIfNull(recent);
@@ -112,15 +125,8 @@ public static class Places
             OpensAt.HouseHunt => HouseHuntPages[0],
             OpensAt.Homes => HomesPages[0],
             OpensAt.Shopping => ShoppingPages[0],
-            _ => Known(recent).Cast<MainTab?>().FirstOrDefault() ?? HouseHuntPages[0],
+            _ => Known(recent).Select(p => Behind(p) ?? p).Cast<MainTab?>().FirstOrDefault() ?? HouseHuntPages[0],
         };
-    }
-
-    /// <summary>Gets the page that was open before this one, for a page that closes back to where the player was.</summary>
-    public static MainTab Before(MainTab page, IReadOnlyList<string> recent)
-    {
-        ArgumentNullException.ThrowIfNull(recent);
-        return Known(recent).Where(p => p != page).Cast<MainTab?>().FirstOrDefault() ?? HouseHuntPages[0];
     }
 
     private static IEnumerable<MainTab> Known(IEnumerable<string> names) => names

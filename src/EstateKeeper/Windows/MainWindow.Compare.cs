@@ -14,40 +14,84 @@ using EstateKeeper.Core.Watchlist;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The Compare page of the Plots tab: up to three watched plots side by side, one column each, so a shortlist can be
-/// weighed on price, entries, chance and fit without opening each plot in turn.
+/// Up to three watched plots side by side, one column each, so a shortlist can be weighed on price, entries, chance and fit
+/// without opening each plot in turn. It opens from the watchlist on the Plots page.
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private const int CompareSlots = 3;
+    private const int CompareSlots = ComparePicks.Slots;
 
-    private void DrawCompare(DateTimeOffset now)
+    // The plots side by side. Those the player picked are remembered for the next time.
+    private IReadOnlyList<Guid> compared = [];
+
+    /// <summary>Opens the page, with a plot among the others when the player asked for one.</summary>
+    private void StartCompare(Guid? first = null)
     {
-        var config = plugin.Configuration;
-        var watched = plugin.Store.Watchlist.All;
-        if (watched.Count == 0)
+        plotsComparing = true;
+        compared = ComparePicks.Open(plugin.Configuration.ComparePlots, [.. plugin.Store.Watchlist.All.Select(p => p.Id)], first);
+        if (first is not null)
         {
-            Widgets.Hint("Compare works on your Watchlist. Star up to three plots in Browse, then compare them here side by side.");
+            RememberCompared();
+        }
+    }
+
+    private void RememberCompared()
+    {
+        plugin.Configuration.ComparePlots = [.. compared];
+        plugin.SaveConfiguration();
+    }
+
+    private void DrawCompare(Vector2 at, Vector2 room, DateTimeOffset now)
+    {
+        var side = HuntSide(room.X / ImGuiHelpers.GlobalScale) * ImGuiHelpers.GlobalScale;
+        ImGui.SetCursorScreenPos(at);
+        ImGui.SetNextWindowContentSize(new Vector2(room.X - side, 0));
+        using var page = ImRaii.Child("##plots-compare", room);
+        if (!page)
+        {
             return;
         }
 
-        // The chosen plots, in order, skipping any no longer watched. Until the player picks, the first three watched.
-        var chosen = (config.ComparePlots ?? watched.Take(CompareSlots).Select(p => p.Id).ToList())
+        ImGui.SetScrollX(0);
+        ImGui.Indent(side);
+        Space(14);
+        var back = Widgets.BackLink("Watched plots");
+#if TEST_COMMANDS
+        Qa.TestHook.Press("plots.back", ref back);
+#endif
+        if (back)
+        {
+            plotsComparing = false;
+        }
+
+        Space(8);
+        DrawCompared(now);
+        Space(14);
+    }
+
+    private void DrawCompared(DateTimeOffset now)
+    {
+        var watched = plugin.Store.Watchlist.All;
+        if (watched.Count == 0)
+        {
+            Widgets.Hint("Compare works on the plots you watch. Star up to three of them in the list, then compare them here side by side.");
+            return;
+        }
+
+        // In order, skipping any that lost its star since the page opened.
+        var chosen = compared
             .Select(id => watched.FirstOrDefault(p => p.Id == id))
             .OfType<WatchedPlot>()
             .Distinct()
             .Take(CompareSlots)
             .ToList();
 
-        Widgets.WrappedText(Theme.Faint, $"Up to {CompareSlots} plots from your Watchlist. Chances assume one entry until you enter.");
-        const string Rough = "is a rough estimate";
-        Widgets.Beside(Widgets.TildeWidth() + ImGui.CalcTextSize(Rough).X + (4 * ImGuiHelpers.GlobalScale), 8 * ImGuiHelpers.GlobalScale);
-        Widgets.Tilde(Theme.Faint);
-        ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
-        ImGui.TextColored(Theme.Faint, Rough);
+        var rows = chosen.Select(p => CompareColumn.Of(this, p, now)).ToList();
+        var open = rows.Any(r => r.Outlook is { Count.EntriesOpen: true });
+        Widgets.WrappedText(Theme.Faint, $"Up to {CompareSlots} of the plots you watch.{(open ? " Chances assume one entry until you enter." : string.Empty)}");
+        DrawRoughNote(rows.Any(r => IsRough(r.Outlook)), "is a rough estimate");
         ImGuiHelpers.ScaledDummy(2f);
 
-        var rows = chosen.Select(p => CompareColumn.Of(this, p, now)).ToList();
         var best = CompareBest.Of(rows, Checklist);
         var addSlot = chosen.Count < CompareSlots && watched.Count > chosen.Count;
         var slots = rows.Count + (addSlot ? 1 : 0);
@@ -80,7 +124,7 @@ internal sealed partial class MainWindow
                 {
                     AutoCard(CompareCardId(slot), Theme.Surface, () =>
                     {
-                        ImGui.TextColored(Theme.Faint, "Add a plot from your Watchlist");
+                        ImGui.TextColored(Theme.Faint, "Add a plot you watch");
                         ImGuiHelpers.ScaledDummy(4f);
                         ComparePicker(slot, null, chosen, watched, ref changed, wide: true);
                     }, height: height, width: width);
@@ -95,8 +139,8 @@ internal sealed partial class MainWindow
 
         if (changed is not null)
         {
-            config.ComparePlots = changed.Select(p => p.Id).ToList();
-            plugin.SaveConfiguration();
+            compared = [.. changed.Select(p => p.Id)];
+            RememberCompared();
         }
     }
 
@@ -112,7 +156,7 @@ internal sealed partial class MainWindow
         var live = row.Live;
         var outlook = row.Outlook;
         var picked = changed;
-        AutoCard(CompareCardId(slot), live is not null && Details.Shows(live) ? Theme.Surface2 : Theme.Surface, () =>
+        AutoCard(CompareCardId(slot), Details.Shows(plot.World, plot.District, plot.Ward, plot.Plot) ? Theme.Surface2 : Theme.Surface, () =>
         {
             var scale = ImGuiHelpers.GlobalScale;
             using var tight = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(ImGui.GetStyle().ItemSpacing.X, 3 * scale));
@@ -188,7 +232,7 @@ internal sealed partial class MainWindow
             {
                 var projected = outlook is { Count.EntriesOpen: true } ? outlook.ProjectedChance : null;
                 var chance = projected ?? outlook?.CurrentChance;
-                var rough = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+                var rough = IsRough(outlook);
                 using (plugin.Fonts.Hero.Push())
                 {
                     if (rough && chance is not null)
@@ -207,11 +251,7 @@ internal sealed partial class MainWindow
                     BestPill();
                 }
 
-                var low = projected is not null ? outlook!.ProjectedChanceLow : null;
-                var high = projected is not null ? outlook!.ProjectedChanceHigh : null;
-                ImGui.TextColored(Theme.Faint, low is { } l && high is { } h
-                    ? $"Likely {OddsFormat.Percent(l).TrimEnd('%')}–{OddsFormat.Percent(h)}"
-                    : chance is not null ? "At the final count" : "No entry count yet");
+                ImGui.TextColored(Theme.Faint, PlotOutlook.ChanceNote(outlook));
             }
 
             // Competition.
@@ -244,7 +284,7 @@ internal sealed partial class MainWindow
             }
             else
             {
-                ImGui.TextColored(Theme.Faint, live is null ? "Not for sale" : live.IsLottery ? "Not scanned yet" : "First come, first served");
+                ImGui.TextColored(Theme.Faint, live is null ? "Not for sale" : live.IsLottery ? "No count yet" : "First come, first served");
             }
 
             CompareValue("Expected at close", outlook is { Count.EntriesOpen: true, ExpectedTotal: not null } ? (outlook.ProjectedText, Theme.Text) : ("—", Theme.Faint));
@@ -417,13 +457,11 @@ internal sealed partial class MainWindow
     {
         var plot = row.Plot;
         var key = plot.Id.ToString();
-        var live = row.Live;
-        using (ImRaii.Disabled(live is null))
-        using (Theme.OnButton(live is not null && Details.Shows(live)))
+        using (Theme.OnButton(Details.Shows(plot.World, plot.District, plot.Ward, plot.Plot)))
         {
-            if (Widgets.IconTextButton(FontAwesomeIcon.ListAlt, $"Details##compare-details-{key}") && live is not null)
+            if (Widgets.IconTextButton(FontAwesomeIcon.ListAlt, $"Details##compare-details-{key}"))
             {
-                Details.Toggle(live);
+                Details.Toggle(plot.World, plot.District, plot.Ward, plot.Plot);
             }
         }
 
@@ -431,7 +469,7 @@ internal sealed partial class MainWindow
         var mapShown = PlotMap.IsShowing(plot.District, plot.Plot);
         using (Theme.OnButton(mapShown))
         {
-            if (Widgets.IconTextButton(FontAwesomeIcon.MapMarkedAlt, $"Map##compare-map-{key}"))
+            if (Widgets.IconTextButton(FontAwesomeIcon.Map, $"Map##compare-map-{key}"))
             {
                 PlotMap.Toggle(plot.District, plot.Plot);
             }

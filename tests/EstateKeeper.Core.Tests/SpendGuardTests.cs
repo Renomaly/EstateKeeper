@@ -1,4 +1,6 @@
 using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Entries;
+using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Core.Tests;
@@ -57,10 +59,16 @@ public class SpendGuardTests
         List<WishlistItem> items = [new() { ItemId = 1, Quantity = 3, EstimatedPrice = 1_000 }];
         long Cost(WishlistItem w) => DecorProjects.Left(w, owned) * w.EstimatedPrice;
 
-        var progress = DecorProjects.Progress(items, owned, Cost);
-        var budget = new Budget { IncludeWishlist = true };
-        var status = BudgetMath.Status(budget, [], [], [], items, Cost);
-        Assert.Equal(1_000, progress.GilLeft);
-        Assert.Equal(progress.GilLeft, status.Planned);
+        var goal = new Budget { IncludeWishlist = true };
+        var plan = SavingPlan.Build(new SavingSources
+        {
+            Now = new DateTimeOffset(2026, 12, 24, 0, 0, 0, TimeSpan.Zero),
+            Goals = [goal],
+            Characters = [],
+            Entries = new EntryLedger([], new LotteryClock()),
+            Furnishing = _ => items.Sum(Cost),
+        });
+        Assert.Equal(1_000, DecorProjects.Progress(items, owned, Cost).GilLeft);
+        Assert.Equal(1_000, plan.Of(goal)!.Cost.Furnishing);
     }
 }

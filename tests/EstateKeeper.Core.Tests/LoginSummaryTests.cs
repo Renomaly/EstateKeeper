@@ -32,6 +32,10 @@ public sealed class LoginSummaryTests
 
         var refundRow = rows.Single(r => r.Kind == SummaryRowKind.Refund);
         Assert.Equal("Mist, W4 P12, 3.5M, Aria", refundRow.CardDetail);
+        Assert.Equal(refundRow.CardDetail, refundRow.BriefDetail);
+        var longer = refundRow with { Place = new SummaryPlace(ResidentialDistrict.LavenderBeds, 14, 33) };
+        Assert.Equal(("Lavender Beds, W14 P33, 3.5M, Aria", "Lavender, W14 P33, 3.5M, Aria"), (longer.CardDetail, longer.BriefDetail));
+        Assert.Equal("Collect it", (longer with { Place = null, Detail = "Collect it" }).BriefDetail);
         Assert.Equal("• Collect refund: Mist, Ward 4, Plot 12 (Aria), 3.5M to collect, 6d 0h left.", refundRow.ChatLine);
 
         Assert.Equal(SummaryRowKind.Claim, LoginSummaries.Order(rows)[0].Kind);
@@ -120,7 +124,7 @@ public sealed class LoginSummaryTests
         var summary = new LoginSummary(phase, rows, []);
         Assert.Equal("7 things need you", summary.Title);
         Assert.Equal(5, summary.Shown.Count);
-        Assert.Equal("+2 more on the Overview: Chore 6", summary.MoreLine);
+        Assert.Equal("+2 more in EstateKeeper: Chore 6", summary.MoreLine);
         Assert.Equal(7, summary.ChatLines().Count);
         Assert.Equal("Since you last played, 2d ago.", summary.Subtitle(TimeSpan.FromDays(2)));
 

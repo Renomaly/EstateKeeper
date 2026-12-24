@@ -69,10 +69,14 @@ internal sealed partial class MainWindow
             Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
             ImGuiHelpers.ScaledDummy(5f);
             var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-            var width = ImGui.GetContentRegionAvail().X / scale;
-            pen.Write(plugin.Fonts.Body, 0, 0, 24, Theme.Muted, "Counted in what this goal costs");
-            pen.Right(plugin.Fonts.Strong, width, 0, 24, Theme.Text, Figure(total) + Lettering.Coin);
-            ImGui.Dummy(new Vector2(0, 24 * scale));
+            var counts = goal.IncludeWishlist;
+            var tall = ImGui.GetFrameHeight() / scale;
+            pen.Right(plugin.Fonts.Strong, ImGui.GetContentRegionAvail().X / scale, 0, tall, counts ? Theme.Text : Theme.Muted, Figure(total) + Lettering.Coin);
+            if (Widgets.Checkbox("Count this in what the goal costs", ref counts))
+            {
+                goal.IncludeWishlist = counts;
+                GoalsChanged();
+            }
         }
 
         var others = data.DecorProjects.Where(p => p.GoalId != goal.Id && !p.IsShoppingList).ToList();
@@ -91,7 +95,7 @@ internal sealed partial class MainWindow
                 {
                     project.GoalId = goal.Id;
                     DecorProjects.SyncGoals(data.DecorProjects, data.Wishlist);
-                    plugin.Store.Save();
+                    GoalsChanged();
                 }
             }
         }

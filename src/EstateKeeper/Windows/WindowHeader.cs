@@ -147,7 +147,7 @@ internal static class WindowHeader
             var font = tall > 50 ? fonts.Hero : fonts.Heading;
             var (high, top) = tall > 50 ? (31.4f, 14f) : (26.4f, 9f);
             var room = start - 12 - x;
-            var words = pen.Width(font, address) <= room ? address : pen.Fit(font, HousingInfo.ShortAddress(district, ward, plot), room);
+            var words = pen.FitAddress(font, district, ward, plot, room);
             var end = x + pen.Width(font, words);
             var beside = pen.Width(fonts.NoteStrong, line);
             var fits = end + 12 + beside <= start - 12;
@@ -297,7 +297,7 @@ internal static class WindowHeader
             if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                Widgets.Tooltip(tip);
+                Widgets.HeaderTooltip(tip, pen.At(x, 0).X, pen.At(0, top + tall).Y);
             }
         }
 

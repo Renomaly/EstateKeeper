@@ -6,11 +6,12 @@ using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>The Schedule (opened from the calendar button): lottery cycles as entry and results blocks side by side.</summary>
+/// <summary>All dates, opened from This cycle: lottery cycles as entry and results blocks side by side.</summary>
 internal sealed partial class MainWindow
 {
-    private void DrawSchedule(DateTimeOffset now)
+    private void DrawAllDates(DateTimeOffset now)
     {
+        DrawBackToHunt();
         var count = Math.Clamp(plugin.Configuration.ScheduleCycles, 2, 8);
         var cycles = plugin.Store.Clock.CyclesFrom(now, count).ToList();
 

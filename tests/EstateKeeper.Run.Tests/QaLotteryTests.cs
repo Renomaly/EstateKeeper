@@ -1,6 +1,8 @@
 #if QA_BUILD
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Qa;
 
@@ -14,12 +16,13 @@ public sealed class QaLotteryTests
 
     private readonly LotteryClock clock = new();
     private readonly List<LotteryEntry> entries = [Entry(1)];
+    private readonly List<PlotChoice> choices = [];
     private readonly QaLottery lottery;
 
     public QaLotteryTests()
     {
         entries[0].CycleStart = clock.Anchor;
-        lottery = new QaLottery(clock, entries);
+        lottery = new QaLottery(clock, entries, choices);
     }
 
     public static TheoryData<int> Hours => [.. Enumerable.Range(0, 9 * 24)];
@@ -64,12 +67,32 @@ public sealed class QaLotteryTests
     }
 
     [Fact]
+    public void A_plot_picked_in_the_test_is_still_picked_in_the_next_phase_and_gone_afterwards()
+    {
+        var picked = new PlotChoices(choices);
+        picked.Choose(1, Live(3), null, PlotChoices.PeriodFor(clock.StateAt(InResults)), InResults);
+
+        lottery.MoveTo("entry", InResults);
+        Assert.Empty(choices);
+        lottery.MoveTo("results", InResults);
+        picked.Choose(1, Live(5), null, PlotChoices.PeriodFor(clock.StateAt(InResults)), InResults);
+        lottery.MoveTo("entry", InResults);
+
+        Assert.Equal(5, picked.Of(1, PlotChoices.PeriodFor(clock.StateAt(InResults)))?.Ward);
+        lottery.PutBack();
+        Assert.Equal(3, picked.Of(1, PlotChoices.PeriodFor(clock.StateAt(InResults)))?.Ward);
+        Assert.Single(choices);
+    }
+
+    [Fact]
     public void Only_knows_the_two_phases()
     {
         Assert.Equal("say entry or results", lottery.MoveTo("claims", InEntry));
         Assert.False(lottery.Moved);
         Assert.Single(entries);
     }
+
+    private static LivePlot Live(int ward) => new() { World = "Adamantoise", District = ResidentialDistrict.Mist, Ward = ward, Plot = 12 };
 
     private static LotteryEntry Entry(int ward) => new() { CharacterId = 1, World = "Adamantoise", District = ResidentialDistrict.Mist, Ward = ward, Plot = 12, Deposit = 3_000_000 };
 }

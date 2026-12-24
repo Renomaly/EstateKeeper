@@ -410,14 +410,6 @@ public sealed class EntryProjection
         return (int)Math.Clamp(Math.Round(Math.Exp(u) - 1), entries, Math.Max(entries, 1_000_000));
     }
 
-    /// <summary>Projects a live plot's final count from its PaissaDB count, allowing for how old that count is.</summary>
-    public ProjectedEntries? ProjectLive(LivePlot plot, int entries, LotteryCycle cycle, DateTimeOffset now)
-    {
-        ArgumentNullException.ThrowIfNull(plot);
-        double? seen = plot.LastUpdated == default ? null : Progress(cycle, plot.LastUpdated);
-        return Project(entries, Progress(cycle, now), PlotTraits.Of(plot), seen);
-    }
-
     /// <summary>
     /// Projects the final count when this period's count isn't known (not zero: unknown). Only history can say
     /// anything then; returns null when there is none.

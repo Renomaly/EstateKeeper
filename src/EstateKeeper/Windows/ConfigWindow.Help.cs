@@ -78,7 +78,7 @@ internal sealed partial class ConfigWindow
 
     private void DrawGettingStarted()
     {
-        if (ButtonRow("Run setup again", "Answer a few questions and EstateKeeper sets up the Overview and alerts to match.", "a few questions set up the Overview and alerts", "Open setup", main: true))
+        if (ButtonRow("Run setup again", "Answer a few questions and EstateKeeper sets up its alerts to match.", "a few questions set up the alerts", "Open setup", main: true))
         {
             plugin.Setup.Open();
         }
@@ -113,26 +113,27 @@ internal sealed partial class ConfigWindow
 
         if (Fold("help-reading", "Reading the numbers", "entries, chances, confidence"))
         {
-            Bullet("Entries is the count PaissaDB last had, everyone's entries including any of yours it already counts, with when it was scanned. Older counts are marked as possibly out of date, because the real count only goes up.");
-            Bullet("Expected competing entries, such as 30–45, is how many entries other players will probably have made when entries close. It never includes yours. About half of lotteries finish inside the range; it is wider when less is known.");
-            Bullet("Chance if entries closed now is your chance if entries closed right now. Estimated winning chance is your chance at the real close, worked out over every likely final count. Neither is a guarantee. With no entries recorded, both assume you enter once; once you have entries (or plan more under Your entries) they use those instead, and the card says which.");
-            Bullet("Prediction confidence (High, Moderate, Low or Insufficient data) says how far to trust the range. It looks at how much relevant history there is, how recent and consistent it is, how fresh the count is, the time left and, once there are enough finished lotteries, how close past projections were. High is only shown when that evidence is there.");
-            Bullet("Historical popularity (High demand, Popular, Average, Quiet, Very quiet) compares the plot's past lotteries with similar plots. The bidding trend (Accelerating, Steady, Slower than expected, Late surge expected) is about this lottery only.");
-            Bullet("Comparable plots open counts the other lottery plots on the world this period of the same size, open to the same buyers. When few are open, bidders tend to bunch up; when many are, they spread out. EstateKeeper only lets this change its projections once finished lotteries show it helps, and only from full world data.");
-            Bullet("Click a plot's odds line to open its details in their own window: the key numbers and a plain-language insight, with tabs for your entries, why the plot suits you, bidding activity, reliability and the model's workings. Use Your entries to add your own entries: several characters or your Free Company on one plot, and whether the count already includes them.");
+            Bullet("Entries are the count PaissaDB last had: everyone's, with any of yours it already includes. Beside it stands how long ago that was. The time turns orange once the count may be out of date, and red after a day, because the real count only goes up.");
+            Bullet("At close is how many entries other players will probably have made when entries close. It never includes yours. Hover over a plot's chance for the range, such as 30 to 45. About half of lotteries finish inside it, and it is wider when less is known.");
+            Bullet("Chance is your chance when entries close, worked out over every count the plot may end at. It is not a guarantee. Without entries of yours it's the chance of one entry. Once you enter for the plot, or pick it for your characters, it's the chance of all your entries there. A wave in front marks a rough estimate, with little data behind it.");
+            Bullet("Click a plot to open its details. Hover over the large number there for the chance if entries closed now.");
+            Bullet("How sure, in the details, says how far to trust the range. Confidence (High, Moderate, Low or Insufficient data) looks at how much relevant history there is, how recent and consistent it is, how fresh the count is, the time left and, once there are enough finished lotteries, how close past projections were. High is only shown when that evidence is there.");
+            Bullet("Popularity (High demand, Popular, Average, Quiet, Very quiet) compares the plot's past lotteries with similar plots. Pace of entries (Accelerating, Steady, Slower than expected, Late surge expected) is about this lottery only.");
+            Bullet("Similar plots are the ones on the same world, of the same size and open to the same buyers. When few of them are for sale, entries tend to bunch up. When many are, they spread out. EstateKeeper only lets this change its projections once finished lotteries show it helps, and only from full world data.");
+            Bullet("Who enters here picks the characters who enter for the plot, and shows the odds with them. For a Free Company, add the other members who enter there too. Your entries in the count, further down, says whether the count already has yours.");
             EndFold();
         }
 
-        if (Fold("help-opportunities", "Housing opportunities"))
+        if (Fold("help-opportunities", "Choosing a plot", "the order, the icons and Plan"))
         {
-            Bullet("The Plots page ranks open plots by your best chance at the close, not by the current entry count alone. Click the filter line to sort by other things: lowest projected or current competition, lowest historical demand, highest confidence, best chance within budget, competition compared with similar plots, or plots that could replace a house you own.");
-            Bullet("Each plot shows one reason, such as \"Lower competition than comparable plots\" (green), \"Accelerating bidding activity\" (orange) or \"Historically sought-after location\" (grey). \"Favourable opportunity\" means good odds backed by a recent count and a moderate or high confidence prediction; \"Possible opportunity\" means it looks good but the evidence is thin. Uncertain predictions are ranked by their cautious end.");
-            Bullet("EstateKeeper uses what you've already set up: your characters' home worlds and account labels, your houses, and your housing goals (size, buyers, districts, world, budget, and a house to replace). If an account already owns a private house on that world, a win moves that house (the game relocates it), so those plots are shown as relocations. When it can't tell (for example Free Company membership), it says eligibility is unknown rather than guessing.");
-            Bullet("Watchlist alerts for opportunities are optional and off until you turn them on in Notifications › Lottery.");
-            Bullet("Plot details also show how a plot's expected competition compares with similar open plots, similar plots with a better chance, a warning when a count is early and most entries usually come later, and an entry graph: this lottery's entries over the entry period, the expected range at the close and the plot's last few lotteries.");
-            Bullet("Mark watched plots as Favourite, Would like or Backup. The entry planner weighs that against the chance: favourites count double, backups half.");
-            Bullet("Planner › a house goal › Strategy is the lottery strategy planner: tick who's entering (for a Free Company, add the other members who'll enter), then compare all entries on one plot, one each spread out and the best mix. Each shows the chance to win, the chance everything loses, and the chance two entries win, which costs a 50% fee because only one win can be kept. Change any plot's number to try your own mix, and use the odds calculator below it, with a plot picker that fills in that plot's entries and price.");
-            Bullet("The Entry simulator (Simulate entries on a plot's details) is a what-if calculator: change your entries, other players' entries and a late rush, and compare stacking your entries on one plot with spreading them.");
+            Bullet("Plots starts with your best chances at the close, not with the lowest counts so far. The menu that says Best chance sorts by other things: the fewest entries now or at close, the lowest demand, the most certain predictions, the best chance within your budget, the least competition next to similar plots, or the plots that could replace a house you own. A prediction with little behind it counts with the cautious end of its range.");
+            Bullet("The icon beside an address says what stands out about a plot, such as Matches your goal, Low competition or High demand. Point at it to read what it means.");
+            Bullet("EstateKeeper uses what you've already set up: your characters' home worlds and account labels, your houses, and your goals in Plan (size, buyer, districts, world, price, and the house to move from). If an account already owns a private house on that world, a win moves that house there, and the plot's details say so. When it can't tell, for example about Free Company membership, it says so instead of guessing.");
+            Bullet("The graph in a plot's details shows this lottery's entries so far, the range expected at the close and, as faint lines, the plot's last few lotteries. Similar plots, below it, lists the ones with a better chance.");
+            Bullet("Alerts about good chances on the plots you watch are off until you turn them on in Notifications › Lottery.");
+            Bullet("Rate the plots you watch as Favourite, Would like or Backup. When EstateKeeper looks for plots for your goals, favourites count double and backups half.");
+            Bullet("Plan compares the ways to use a lottery's entries for a goal: everyone on a plot of their own, everyone on one plot, or a mix of your own. Each says how likely it is that one of the entries wins, and what it costs if two do, because only one win can be kept. Nothing is entered for you: Use this only writes down who enters where.");
+            Bullet("The Odds calculator, at the foot of Plan, works out the chance of any number of entries, on one plot or spread over plots like it. Pick a plot to start from its own count and price.");
             EndFold();
         }
 

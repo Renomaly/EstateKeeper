@@ -1,6 +1,5 @@
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Lottery;
-using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Core.Entries;
 
@@ -43,7 +42,7 @@ public enum DepositState
 }
 
 /// <summary>
-/// Splits an entry's stored outcome into the draw result and what happened to the deposit, so the Lottery tab can show
+/// Splits an entry's stored outcome into the draw result and what happened to the deposit, so the pages can show
 /// "Not won" and "Refunded" in their own columns (Renomaly's refinement plan, 2026-12-20). Nothing is stored differently:
 /// <see cref="EntryOutcome"/> stays the saved field.
 /// </summary>
@@ -82,18 +81,6 @@ public static class EntryStage
     /// </summary>
     public static IReadOnlyList<EntryOutcome> Corrections(EntryOutcome current) =>
         Enum.GetValues<EntryOutcome>().Where(o => o != current).ToList();
-
-    /// <summary>Gets the chance that at least one of the given entries wins, or null when any chance is unknown.</summary>
-    public static double? AtLeastOneWins(IReadOnlyCollection<double?> chances)
-    {
-        ArgumentNullException.ThrowIfNull(chances);
-        if (chances.Count == 0 || chances.Any(c => c is null))
-        {
-            return null;
-        }
-
-        return LotteryOdds.AtLeastOne(chances.Select(c => c!.Value));
-    }
 
     /// <summary>Filters entries by character (null for all) and by who the plot is for (null for both).</summary>
     public static IEnumerable<LotteryEntry> Filter(IEnumerable<LotteryEntry> entries, ulong? character, BuyerType? buyer)

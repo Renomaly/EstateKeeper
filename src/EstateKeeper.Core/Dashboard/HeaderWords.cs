@@ -31,6 +31,67 @@ public sealed record HeaderWords(string Title, string Line, string Short)
         return new HeaderWords(PlaceNotes.Left(state.Remaining), line, brief);
     }
 
+    /// <summary>Gets the words for wins that are still to claim, such as "Kai won" and "2d 6h left to claim it, by Mon 4 Jan at 1:59 AM".</summary>
+    /// <param name="winners">The first names of the characters who won.</param>
+    /// <param name="state">The lottery now.</param>
+    /// <param name="zone">The player's time zone.</param>
+    public static HeaderWords Won(IReadOnlyList<string> winners, LotteryState state, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(winners);
+        ArgumentNullException.ThrowIfNull(state);
+        var title = winners.Count switch
+        {
+            1 => $"{winners[0]} won",
+            2 => $"{winners[0]} and {winners[1]} won",
+            _ => $"{Capital(Spelled(winners.Count))} wins",
+        };
+        var until = state.Cycle.EndsAt;
+        var brief = $"{PlaceNotes.Left(until - state.At)} left to claim {(winners.Count == 1 ? "it" : "them")}";
+        var date = TimeZoneInfo.ConvertTime(until, zone).ToString("ddd d MMM 'at' h:mm tt", CultureInfo.InvariantCulture);
+        return new HeaderWords(title, $"{brief}, by {date}", brief);
+    }
+
+    /// <summary>Gets the words for the plots for sale, such as "63 plots taking entries, until Thu 31 Dec at 1:59 AM".</summary>
+    /// <param name="world">The world they're on, or null before the player has picked one.</param>
+    /// <param name="open">The plots taking entries, or null while nothing is known about that world.</param>
+    /// <param name="next">The plots expected in the next lottery.</param>
+    /// <param name="state">The lottery now.</param>
+    /// <param name="zone">The player's time zone.</param>
+    public static HeaderWords Plots(string? world, int? open, int next, LotteryState state, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        if (world is null)
+        {
+            return new HeaderWords("Choose", "a world to see its plots", "a world to see its plots");
+        }
+
+        if (open is not { } taking)
+        {
+            return new HeaderWords("Looking", $"for plots on {world}", $"for plots on {world}");
+        }
+
+        var date = TimeZoneInfo.ConvertTime(state.PhaseEndsAt, zone).ToString("ddd d MMM 'at' h:mm tt", CultureInfo.InvariantCulture);
+        var entries = state.Phase == LotteryPhase.Entry;
+        var count = entries ? taking : next;
+        var plots = count == 1 ? "plot" : "plots";
+        var title = count == 0 ? "No" : count.ToString("N0", CultureInfo.InvariantCulture);
+        return (entries, count) switch
+        {
+            (true, 0) => new HeaderWords(title, "plots taking entries right now", "plots taking entries"),
+            (true, _) => new HeaderWords(title, $"{plots} taking entries, until {date}", $"{plots} taking entries"),
+            (false, 0) => new HeaderWords(title, "plots known yet for the next lottery", "plots known yet"),
+            _ => new HeaderWords(title, $"{plots} expected when entries open again, {date}", $"{plots} expected next"),
+        };
+    }
+
+    /// <summary>Gets the words for what the player is saving for and the entries to come.</summary>
+    /// <param name="state">The lottery now.</param>
+    public static HeaderWords Plan(LotteryState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return new HeaderWords("Before the next sunrise", $"What you're saving for, and how to use {(state.Phase == LotteryPhase.Entry ? "this" : "the next")} cycle's entries", string.Empty);
+    }
+
     /// <summary>Gets the words for the player's homes, such as "Four you own, one shared with you, and two still on paper".</summary>
     /// <param name="owned">The homes the player's characters own.</param>
     /// <param name="shared">The homes someone shares with them.</param>

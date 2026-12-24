@@ -6,13 +6,12 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Lottery;
-using EstateKeeper.Core.Planning;
-using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>Lottery tab: record entries, then mark results, claims and refunds.</summary>
+/// <summary>Past lotteries, opened from This cycle, with what can be done about an entry and the form that records one.</summary>
 internal sealed partial class MainWindow
 {
     private EntryDraft? draft;
@@ -22,37 +21,14 @@ internal sealed partial class MainWindow
     private BuyerType? historyBuyer;
 
     /// <summary>
-    /// The Lottery tab (mock-up B, Renomaly's refinement, 2026-12-20): Record an entry, a To do card while a claim or
-    /// refund is due, this cycle's entries as a table, the history of earlier cycles with the draw result
-    /// and what happened to the deposit in separate columns, and lifetime stats as one quiet row at the bottom.
+    /// The entries of earlier lotteries, with the draw's result and what happened to the deposit in separate columns, and
+    /// lifetime figures as one quiet row under them (mock-up B, Renomaly's refinement, 2026-12-20).
     /// </summary>
-    private void DrawEntries(DateTimeOffset now, LotteryState state)
+    private void DrawPastLotteries(DateTimeOffset now, LotteryState state)
     {
-        var ledger = plugin.Store.Entries;
-        var all = ledger.All;
-        var thisCycle = state.Cycle.EntryStartsAt;
-        var current = all.Where(e => e.CycleStart == thisCycle).OrderBy(e => e.RecordedAt).ToList();
-        var earlier = all.Where(e => e.CycleStart != thisCycle).OrderByDescending(e => e.CycleStart).ThenByDescending(e => e.RecordedAt).ToList();
-        var todo = ledger.ActionItems(now);
-
-        DrawPlacardOffer(now, state);
-        DrawRecordRow(state, todo.Count);
-        if (draft is not null)
-        {
-            DrawEntryForm(now);
-            ImGuiHelpers.ScaledDummy(4f);
-        }
-
-        if (todo.Count > 0)
-        {
-            DrawToDo(todo, state, now);
-            ImGuiHelpers.ScaledDummy(2f);
-        }
-
-        DrawThisCycle(current, all.Count, state, now);
-        ImGuiHelpers.ScaledDummy(2f);
-        DrawHistory(earlier, now);
-
+        DrawBackToHunt();
+        var all = plugin.Store.Entries.All;
+        DrawHistory([.. all.Where(e => e.CycleStart != state.Cycle.EntryStartsAt).OrderByDescending(e => e.CycleStart).ThenByDescending(e => e.RecordedAt)], now);
         if (all.Count > 0)
         {
             ImGuiHelpers.ScaledDummy(2f);
@@ -60,464 +36,20 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>
-    /// Record an entry, above everything else while entries are open. The header says how long they stay open, and the
-    /// To do card what's left to do once results are out.
-    /// </summary>
-    private void DrawRecordRow(LotteryState state, int todo)
+    /// <summary>The way back to This cycle, for the pages that open from it.</summary>
+    private void DrawBackToHunt()
     {
-        if (state.Phase == LotteryPhase.Results)
+        var back = Widgets.BackLink(Places.Name(MainTab.Overview));
+#if TEST_COMMANDS
+        Qa.TestHook.Press("hunt.back", ref back);
+#endif
+        if (back)
         {
-            if (todo == 0)
-            {
-                Widgets.Hint($"You can record entries from {TimeZoneInfo.ConvertTime(state.Cycle.EndsAt, TimeZoneInfo.Local):ddd d MMM}.");
-                ImGuiHelpers.ScaledDummy(2f);
-            }
-
-            return;
+            OpenPage(MainTab.Overview);
         }
 
-        if (draft is not null)
-        {
-            return;
-        }
-
-        if (Widgets.PrimaryButton("+ Record an entry"))
-        {
-            draft = EntryDraft.For(plugin, Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0);
-            entryError = null;
-        }
-
-        const string Hint = "or open the plot's placard in game";
-        if (Widgets.FreeAfterLastItem() >= ImGui.CalcTextSize(Hint).X)
-        {
-            ImGui.SameLine();
-            ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Muted, Hint);
-        }
-
-        ImGuiHelpers.ScaledDummy(2f);
+        ImGuiHelpers.ScaledDummy(4f);
     }
-
-    /// <summary>
-    /// What needs doing (mock-up B2): claim a won plot, collect a refund, or check or record a result. Each row says
-    /// what, where, by when and for whom, with Travel to the plot and the matching action under •••.
-    /// </summary>
-    private void DrawToDo(IReadOnlyList<ActionItem> items, LotteryState state, DateTimeOffset now)
-    {
-        var line = ImGui.GetTextLineHeightWithSpacing();
-        AutoCard("##lottery-todo", Theme.Surface, () =>
-        {
-            var thisPeriod = state.Phase == LotteryPhase.Results && items.All(i => i.Entry.CycleStart == state.Cycle.EntryStartsAt);
-            DashCardTitle(thisPeriod ? "To do this results period" : "To do", null, null, null);
-            foreach (var item in items)
-            {
-                Rule();
-                var focused = BeginFocus(NavTarget.EntryKey(item.Entry.Id));
-                DrawToDoRow(item, now);
-                EndFocus(focused);
-            }
-
-            ImGuiHelpers.ScaledDummy(2f);
-            Widgets.WrappedText(Theme.Faint, "Results and refunds update by themselves when EstateKeeper sees them at the placard. If it missed one, use ••• to mark it.");
-        }, estimate: Widgets.CardHeightFor(line * (2.8f + (items.Count * 2.3f))));
-    }
-
-    private void DrawToDoRow(ActionItem item, DateTimeOffset now)
-    {
-        var entry = item.Entry;
-        var scale = ImGuiHelpers.GlobalScale;
-        var style = ImGui.GetStyle();
-        var name = plugin.Store.Characters.Find(entry.CharacterId)?.Name ?? "Unknown character";
-        var address = HousingInfo.Address(entry.District, entry.Ward, entry.Plot);
-        var due = item.DueAt is { } at ? TimeZoneInfo.ConvertTime(at, TimeZoneInfo.Local) : (DateTimeOffset?)null;
-        var (title, detail, colour) = item.Kind switch
-        {
-            ActionKind.ClaimPlot => ("Claim your plot", $"{name}, claim deadline in {AlertMessages.Countdown(item.DueAt!.Value - now)}", Theme.Danger),
-            ActionKind.CollectRefund => ($"Collect your {Gil.Short(entry.Deposit)} refund", $"{name}, from the placard before {due:ddd d MMM}", Theme.Caution),
-            ActionKind.CheckResult => ("Check your result", $"{name}, results are out: look at the placard", Theme.Muted),
-            _ => ("Record the result", $"{name}, the cycle ended without a result", Theme.Faint),
-        };
-
-        // Right: Travel, or who has to log in for it, then Won / Not won while a result is wanted, otherwise the result and •••.
-        var trip = Trip.For(entry);
-        var wantsResult = item.Kind is ActionKind.CheckResult or ActionKind.RecordResult;
-        var (pill, pillColour) = StatusPill(entry, LotteryPhase.Results);
-        var resultWidth = wantsResult
-            ? Widgets.ButtonWidth("Won") + Widgets.ButtonWidth("Not won") + style.ItemSpacing.X
-            : Widgets.PillWidth(pill) + ImGui.GetFrameHeight() + style.ItemSpacing.X;
-        var others = trip is null ? resultWidth : resultWidth + style.ItemSpacing.X;
-
-        var start = ImGui.GetCursorPosY();
-        var twoLines = (ImGui.GetTextLineHeight() * 2) + style.ItemSpacing.Y;
-        ImGui.SetCursorPosY(start + ((twoLines - ImGui.GetTextLineHeight()) / 2));
-        var textX = ImGui.GetCursorPosX() + (ImGui.GetTextLineHeight() * 1.15f) + (10 * scale);
-        Widgets.DistrictIcon(entry.District);
-
-        // At a large UI scale or in a narrow window the words and the buttons don't fit side by side: the address takes a
-        // line of its own, and if that isn't enough the buttons go under the words, so they are never cut off (QA on PR 90).
-        // The words start their own line instead of following the icon with SameLine: that would keep the icon's lower line,
-        // and the address and the detail would sit below where they belong.
-        ImGui.SetCursorPos(new Vector2(textX, start));
-        var room = ImGui.GetContentRegionAvail().X;
-        var apart = 8 * scale;
-        var oneLine = Widgets.NameWidth(title) + apart + ImGui.CalcTextSize(address).X;
-        var detailWidth = ImGui.CalcTextSize(detail).X;
-        var addressBeside = true;
-        var (beside, brief) = PlaceActions(trip, Math.Max(oneLine, detailWidth), others, room);
-        if (!beside)
-        {
-            (beside, brief) = PlaceActions(trip, Math.Max(Math.Max(Widgets.NameWidth(title), ImGui.CalcTextSize(address).X), detailWidth), others, room);
-            addressBeside = !beside && oneLine <= room;
-        }
-
-        var actionsWidth = others + (trip is null ? 0 : TripWidth(trip, brief));
-        using (ImRaii.Group())
-        {
-            Widgets.Name(title);
-            if (addressBeside)
-            {
-                ImGui.SameLine(0, apart);
-            }
-
-            ImGui.TextColored(Theme.Muted, address);
-            CopyAddressOnClick(entry.District, entry.Ward, entry.Plot);
-            ImGui.PushTextWrapPos(textX + room);
-            ImGui.TextColored(colour, detail);
-            ImGui.PopTextWrapPos();
-        }
-
-        var textHeight = ImGui.GetItemRectSize().Y;
-        var mid = beside ? start + ((textHeight - ImGui.GetFrameHeight()) / 2) : start + textHeight + style.ItemSpacing.Y;
-        ImGui.SetCursorPos(new Vector2(beside ? textX + room - actionsWidth : textX, mid));
-        if (trip is not null)
-        {
-            if (DrawTrip(trip, $"##todo-travel-{entry.Id}", brief, TravelLook.Filled, PlotTip) is { } why)
-            {
-                Widgets.Tooltip(why);
-            }
-
-            ImGui.SameLine();
-            ImGui.SetCursorPosY(mid);
-        }
-
-        if (wantsResult)
-        {
-            if (Widgets.Button($"Won##todo-{entry.Id}"))
-            {
-                plugin.Store.Entries.SetOutcome(entry.Id, EntryOutcome.Won);
-                plugin.Store.Save();
-            }
-
-            ImGui.SameLine();
-            ImGui.SetCursorPosY(mid);
-            if (Widgets.Button($"Not won##todo-{entry.Id}"))
-            {
-                plugin.Store.Entries.SetOutcome(entry.Id, EntryOutcome.Lost);
-                plugin.Store.Save();
-            }
-        }
-        else
-        {
-            ImGui.SetCursorPosY(mid + ((ImGui.GetFrameHeight() - Widgets.PillHeight) / 2));
-            Widgets.Pill(pill, pillColour);
-            ImGui.SameLine();
-            ImGui.SetCursorPosY(mid);
-            DrawMoreButton(entry);
-        }
-
-        ImGui.SetCursorPosY(Math.Max(ImGui.GetCursorPosY(), start + textHeight + style.ItemSpacing.Y));
-    }
-
-    /// <summary>
-    /// This cycle's entries as a table (mock-up B): plot, deposit, entries with the count's age, chance with how much to
-    /// trust it, and the status. Won / Not won are marked from the To do card once results are out, never during entries.
-    /// </summary>
-    private void DrawThisCycle(List<LotteryEntry> current, int allCount, LotteryState state, DateTimeOffset now)
-    {
-        var line = ImGui.GetTextLineHeightWithSpacing();
-        var rows = current.Select(e => EntryRow.Of(this, e, now, state)).ToList();
-        AutoCard("##lottery-cycle", Theme.Surface, () =>
-        {
-            string? note = null;
-            string? info = null;
-            if (current.Count > 0)
-            {
-                var deposited = current.Sum(e => e.Deposit);
-                note = $"{current.Count} {(current.Count == 1 ? "entry" : "entries")}, {Gil.Short(deposited)} gil deposited";
-                var waiting = rows.Where(r => r.Entry.Outcome == EntryOutcome.Entered).ToList();
-                if (waiting.Count > 1 && EntryStage.AtLeastOneWins(waiting.Select(r => r.Chance).ToList()) is { } any)
-                {
-                    note += $", {OddsFormat.Percent(any)} that at least one wins";
-                }
-
-                info = "Chances use your submitted entries. A wavy mark before a chance means it is a rough estimate: there isn't enough history for this plot yet."
-                    + "\nClick an address to open the plot. ••• holds Open plot details, Correct the result and Delete.";
-            }
-
-            DashCardTitle("This cycle", note, info, null);
-            if (current.Count == 0)
-            {
-                Widgets.WrappedText(Theme.Faint, allCount == 0
-                    ? "Nothing recorded yet. EstateKeeper tracks each entry's deposit, result, claim deadline and refund window."
-                    : state.Phase == LotteryPhase.Entry ? "No entries this cycle yet." : "No entries this cycle.");
-                return;
-            }
-
-            DrawCycleTable(rows, state);
-        }, estimate: Widgets.CardHeightFor(line * (1.6f + (Math.Max(1, current.Count) * 2.4f) + (current.Count > 0 ? 1.2f : 0))));
-    }
-
-    private void DrawCycleTable(List<EntryRow> rows, LotteryState state)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var pad = new Vector2(5, 6) * scale;
-        var deposits = Widgets.NoteWidth("paid when you claim") + (8 * scale);
-        var statuses = StatusColumnWidth();
-        var spare = ImGui.GetContentRegionAvail().X - deposits - statuses - (pad.X * 10);
-
-        // The plot's column always holds a whole address; the entries and the chance share what's left.
-        var plots = Math.Max(spare * 0.49f, (36 * scale) + rows.Max(r => Widgets.NameWidth(HousingInfo.ShortAddress(r.Entry.District, r.Entry.Ward, r.Entry.Plot))));
-        if (spare - plots < 160 * scale)
-        {
-            foreach (var row in rows)
-            {
-                DrawCycleRow(row, state);
-            }
-
-            return;
-        }
-
-        using var padding = ImRaii.PushStyle(ImGuiStyleVar.CellPadding, pad);
-        using var table = ImRaii.Table("##lottery-cycle-table", 5, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.BordersInnerH);
-        if (!table)
-        {
-            return;
-        }
-
-        ImGui.TableSetupColumn("Plot", ImGuiTableColumnFlags.WidthFixed, plots);
-        ImGui.TableSetupColumn("Deposit", ImGuiTableColumnFlags.WidthFixed, deposits);
-        ImGui.TableSetupColumn("Entries", ImGuiTableColumnFlags.WidthStretch, 1f);
-        ImGui.TableSetupColumn("Chance", ImGuiTableColumnFlags.WidthStretch, 1.3f);
-        ImGui.TableSetupColumn("##status", ImGuiTableColumnFlags.WidthFixed, statuses);
-        ImGui.TableNextRow();
-        ImGui.TableNextColumn();
-        ImGui.TextColored(Theme.Muted, "Plot");
-        foreach (var heading in new[] { "Deposit", "Entries", "Chance" })
-        {
-            ImGui.TableNextColumn();
-            RightText(heading, Theme.Muted);
-        }
-
-        ImGui.TableNextColumn();
-
-        foreach (var row in rows)
-        {
-            var entry = row.Entry;
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            var focused = BeginFocus(NavTarget.EntryKey(entry.Id));
-            DrawCyclePlot(entry, ImGui.GetContentRegionAvail().X, deposit: false);
-
-            var waiting = entry.Outcome == EntryOutcome.Entered;
-            ImGui.TableNextColumn();
-            RightText(Gil.Short(entry.Deposit), Theme.Text);
-            RightNote(DepositNote(EntryStage.DepositOf(entry.Outcome, state.Cycle, state.At), forThisCycle: true), Theme.Muted);
-
-            ImGui.TableNextColumn();
-            if (waiting && row.Count is { } n)
-            {
-                var count = n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var stale = row.Stale ? " stale" : string.Empty;
-                var x = ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - ImGui.CalcTextSize(count + stale).X);
-                ImGui.SetCursorPosX(x);
-                ImGui.TextColored(Theme.Text, count);
-                if (stale.Length > 0)
-                {
-                    ImGui.SameLine(0, 0);
-                    ImGui.TextColored(Theme.Caution, stale);
-                }
-
-                if (row.Age is { } age)
-                {
-                    var ageColour = age > TimeSpan.FromDays(1) ? Theme.Bad : row.Stale ? Theme.Caution : Theme.Faint;
-                    var counted = "counted " + ShortAge(age);
-                    counted = Widgets.NoteWidth(counted) <= ImGui.GetContentRegionAvail().X ? counted : ShortAge(age);
-                    RightNote(counted, ageColour);
-                }
-            }
-            else if (waiting)
-            {
-                RightText("—", Theme.Faint);
-                RightNote("no count yet", Theme.Muted);
-            }
-
-            ImGui.TableNextColumn();
-            DrawCycleChance(row, state);
-
-            ImGui.TableNextColumn();
-            var (pill, colour) = StatusPill(entry, state.Phase);
-            var at = ImGui.GetCursorPos();
-            var right = at.X + ImGui.GetContentRegionAvail().X - ImGui.GetFrameHeight();
-            var middle = at.Y + ((ImGui.GetTextLineHeight() * 2) + ImGui.GetStyle().ItemSpacing.Y) / 2;
-            ImGui.SetCursorPos(new Vector2(right - ImGui.GetStyle().ItemSpacing.X - Widgets.PillWidth(pill), middle - (Widgets.PillHeight / 2)));
-            Widgets.Pill(pill, colour);
-            ImGui.SetCursorPos(new Vector2(right, middle - (ImGui.GetFrameHeight() / 2)));
-            DrawMoreButton(entry);
-            EndFocus(focused);
-        }
-    }
-
-    /// <summary>An entry in a small window: the plot and its chance, then who entered and how it stands.</summary>
-    private void DrawCycleRow(EntryRow row, LotteryState state)
-    {
-        var entry = row.Entry;
-        var focused = BeginFocus(NavTarget.EntryKey(entry.Id));
-        var start = ImGui.GetCursorPos();
-        var gap = ImGui.GetStyle().ItemSpacing;
-        var line = ImGui.GetTextLineHeight();
-        var (pill, colour) = StatusPill(entry, state.Phase);
-        var right = start.X + ImGui.GetContentRegionAvail().X;
-        var pillX = right - Widgets.PillWidth(pill);
-        DrawCyclePlot(entry, Math.Min(pillX, right - (120 * ImGuiHelpers.GlobalScale)) - gap.X - start.X, deposit: true);
-
-        var more = right - ImGui.GetFrameHeight();
-        if (row.Chance is { } chance && entry.Outcome == EntryOutcome.Entered)
-        {
-            var text = OddsFormat.Percent(chance);
-            ImGui.SetCursorPos(new Vector2(more - gap.X - Widgets.NameWidth(text) - (row.Rough ? Widgets.TildeWidth() : 0), start.Y));
-            if (row.Rough)
-            {
-                Widgets.Tilde(Theme.Muted);
-                ImGui.SameLine(0, 0);
-            }
-
-            Widgets.Name(text);
-            if (ImGui.IsItemHovered())
-            {
-                var likely = row.Low is { } low && row.High is { } high ? $"Likely {OddsFormat.Percent(low).TrimEnd('%')} to {OddsFormat.Percent(high)}\n" : string.Empty;
-                Widgets.Tooltip(likely + ConfidenceWords(row.Level, state.Phase).Label);
-            }
-        }
-
-        ImGui.SetCursorPos(new Vector2(more, start.Y - ((ImGui.GetFrameHeight() - line) / 2)));
-        DrawMoreButton(entry);
-        ImGui.SetCursorPos(new Vector2(pillX, start.Y + line + gap.Y + ((line - Widgets.PillHeight) / 2)));
-        Widgets.Pill(pill, colour);
-        ImGui.SetCursorPos(new Vector2(start.X, start.Y + ((line + gap.Y) * 2)));
-        ImGui.Dummy(new Vector2(0, gap.Y / 2));
-        EndFocus(focused);
-    }
-
-    /// <summary>The plot: its picture, its address (which opens it), then its size, who can own it and who entered.</summary>
-    /// <param name="entry">The entry.</param>
-    /// <param name="width">The room there is, in pixels.</param>
-    /// <param name="deposit">Whether the deposit goes in too.</param>
-    private void DrawCyclePlot(LotteryEntry entry, float width, bool deposit)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        var start = ImGui.GetCursorPosY();
-        var end = ImGui.GetCursorPosX() + width;
-        var twoLines = (ImGui.GetTextLineHeight() * 2) + ImGui.GetStyle().ItemSpacing.Y;
-        ImGui.SetCursorPosY(start + ((twoLines - (24 * scale)) / 2));
-        Widgets.DistrictIcon(entry.District);
-        ImGui.SameLine(0, 10 * scale);
-        ImGui.SetCursorPosY(start);
-        using (ImRaii.Group())
-        {
-            // The address is the link (a "›" after it sat below the baseline in the game font, QA on PR 68).
-            var room = end - ImGui.GetCursorPosX();
-            Widgets.Name(AddressIn(room, entry.District, entry.Ward, entry.Plot));
-            if (ClickArea(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), "Open this plot's details"))
-            {
-                Navigate(NavTarget.Plot(entry.World, entry.District, entry.Ward, entry.Plot));
-            }
-
-            // As much of it as fits; pointing at it says all of it.
-            var character = plugin.Store.Characters.Find(entry.CharacterId)?.Name ?? "Unknown character";
-            var gil = deposit ? $"{Gil.Short(entry.Deposit)}, " : string.Empty;
-            string[] details =
-            [
-                $"{entry.Size}, {gil}{HousingInfo.Name(entry.Buyer)}, {character}",
-                $"{entry.Size}, {gil}{(entry.Buyer == BuyerType.FreeCompany ? "FC" : "Personal")}, {character}",
-                $"{entry.Size}, {gil}{character}",
-                $"{entry.Size}, {character}",
-                character,
-            ];
-            ImGui.TextColored(Theme.Muted, details.FirstOrDefault(d => ImGui.CalcTextSize(d).X <= room) ?? Widgets.Fit(character, room));
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip($"{entry.Size}, {HousingInfo.Name(entry.Buyer)}, entered by {character}, {Gil.Short(entry.Deposit)} gil deposit");
-            }
-        }
-    }
-
-    /// <summary>The chance cell: the chance (with a drawn tilde when rough) over how much to trust it.</summary>
-    private void DrawCycleChance(EntryRow row, LotteryState state)
-    {
-        if (row.Entry.Outcome != EntryOutcome.Entered)
-        {
-            return;
-        }
-
-        if (row.Chance is not { } chance)
-        {
-            RightText("—", Theme.Faint);
-            RightNote("no chance yet", Theme.Muted);
-            return;
-        }
-
-        var text = OddsFormat.Percent(chance);
-        var width = Widgets.NameWidth(text) + (row.Rough ? Widgets.TildeWidth() : 0);
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - width));
-        if (row.Rough)
-        {
-            Widgets.Tilde(Theme.Muted);
-            ImGui.SameLine(0, 0);
-        }
-
-        // How sure it is goes under it, with a dot in its colour, or in its tooltip where the words don't fit.
-        var (label, dot) = ConfidenceWords(row.Level, state.Phase);
-        var scale = ImGuiHelpers.GlobalScale;
-        var dotSize = 6 * scale;
-        var words = dotSize + (6 * scale) + Widgets.NoteWidth(label);
-        var fits = words <= ImGui.GetContentRegionAvail().X;
-        Widgets.Name(text);
-        if (ImGui.IsItemHovered())
-        {
-            var likely = row.Low is { } low && row.High is { } high ? $"Likely {OddsFormat.Percent(low).TrimEnd('%')}–{OddsFormat.Percent(high)}" : string.Empty;
-            var tip = fits ? likely : $"{likely}\n{label}".Trim();
-            if (tip.Length > 0)
-            {
-                Widgets.Tooltip(tip);
-            }
-        }
-
-        if (fits)
-        {
-            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - words));
-            var at = ImGui.GetCursorScreenPos();
-            ImGui.GetWindowDrawList().AddCircleFilled(at + new Vector2(dotSize / 2, ImGui.GetTextLineHeight() / 2), dotSize / 2, ImGui.GetColorU32(dot));
-            ImGui.SetCursorScreenPos(at + new Vector2(dotSize + (6 * scale), 0));
-            Widgets.Note(label);
-        }
-    }
-
-    /// <summary>The status pill: waiting for the draw during entries, then the result and what's left to do.</summary>
-    private static (string Text, Vector4 Colour) StatusPill(LotteryEntry entry, LotteryPhase phase) => entry.Outcome switch
-    {
-        EntryOutcome.Entered when phase == LotteryPhase.Entry => ("Waiting for draw", Theme.Good),
-        EntryOutcome.Entered => ("Check the placard", Theme.Caution),
-        EntryOutcome.Won => ("Won", Theme.Good),
-        EntryOutcome.Lost => ("Not won", Theme.Muted),
-        EntryOutcome.Claimed => ("Claimed", Theme.Good),
-        EntryOutcome.Forfeited => ("Not claimed", Theme.Danger),
-        EntryOutcome.Refunded => ("✓ Refunded", Theme.Good),
-        _ => (OutcomeLabel(entry.Outcome), Theme.Muted),
-    };
-
-    private static float StatusColumnWidth() =>
-        new[] { "Waiting for draw", "Check the placard", "✓ Refunded", "Not claimed" }.Max(Widgets.PillWidth) + ImGui.GetStyle().ItemSpacing.X + ImGui.GetFrameHeight();
 
     /// <summary>What happened to the deposit, in words.</summary>
     private static string DepositNote(DepositState state, bool forThisCycle) => state switch
@@ -541,30 +73,6 @@ internal sealed partial class MainWindow
         _ => Theme.Text,
     };
 
-    /// <summary>Writes a small note at the right of the room there is.</summary>
-    private static void RightNote(string text, Vector4 colour)
-    {
-        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, ImGui.GetContentRegionAvail().X - Widgets.NoteWidth(text)));
-        Widgets.Note(text, colour);
-    }
-
-    private void DrawMoreButton(LotteryEntry entry)
-    {
-        ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-        if (Widgets.IconButton($"##more-{entry.Id}", FontAwesomeIcon.EllipsisH))
-        {
-            ImGui.OpenPopup($"##entry-menu-{entry.Id}");
-        }
-
-        ImGui.PopStyleColor();
-        if (ImGui.IsItemHovered())
-        {
-            // An icon-only button says what it does on hover (phase 6).
-            Widgets.Tooltip("More: open the plot, correct the result or delete");
-        }
-        DrawEntryMenu(entry);
-    }
-
     /// <summary>
     /// The ••• menu (and right-click menu in History): the next step when one is due (mark claimed, mark refunded), open
     /// the plot, correct the result to anything else, or delete the record.
@@ -580,6 +88,7 @@ internal sealed partial class MainWindow
         var ledger = plugin.Store.Entries;
         (EntryOutcome Outcome, string Label)[] steps = entry.Outcome switch
         {
+            EntryOutcome.Entered when EntryStage.CanMarkResult(entry, ledger.CycleOf(entry), DateTimeOffset.UtcNow) => [(EntryOutcome.Won, "Mark won"), (EntryOutcome.Lost, "Mark not won")],
             EntryOutcome.Won => new[] { (EntryOutcome.Claimed, "Mark claimed"), (EntryOutcome.Forfeited, "Mark not claimed in time") },
             EntryOutcome.Lost => [(EntryOutcome.Refunded, "Mark refunded")],
             _ => [],
@@ -589,8 +98,13 @@ internal sealed partial class MainWindow
             if (ImGui.Selectable($"{label}##{entry.Id}-step-{outcome}"))
             {
                 ledger.SetOutcome(entry.Id, outcome);
-                plugin.Store.Save();
+                HuntChanged();
             }
+        }
+
+        if (hunt.Rows.Any(r => r.Step == HuntStep.Won && r.Entry?.Id == entry.Id) && ImGui.Selectable($"Show the win again##{entry.Id}-win"))
+        {
+            Celebrate(entry, DateTimeOffset.UtcNow);
         }
 
         if (ImGui.Selectable($"Open plot details##{entry.Id}-open"))
@@ -605,7 +119,7 @@ internal sealed partial class MainWindow
                 if (ImGui.Selectable($"{CorrectionLabel(outcome)}##{entry.Id}-set-{outcome}"))
                 {
                     ledger.Correct(entry.Id, outcome);
-                    plugin.Store.Save();
+                    HuntChanged();
                 }
             }
 
@@ -623,7 +137,7 @@ internal sealed partial class MainWindow
             if (ImGui.Selectable($"Yes, delete it##{entry.Id}-delete-yes"))
             {
                 ledger.Remove(entry.Id);
-                plugin.Store.Save();
+                HuntChanged();
             }
 
             ImGui.EndMenu();
@@ -666,7 +180,7 @@ internal sealed partial class MainWindow
         AutoCard("##lottery-history", Theme.Surface, () =>
         {
             var scale = ImGuiHelpers.GlobalScale;
-            Widgets.Heading("History");
+            Widgets.Heading(Places.Name(MainTab.Lottery));
             var middle = ImGui.GetItemRectMin().Y + (ImGui.GetItemRectSize().Y / 2);
             var cycles = shown.Select(e => e.CycleStart).Distinct().Count();
             var note = shown.Count == 0 ? null : $"{shown.Count} {(shown.Count == 1 ? "entry" : "entries")} in {cycles} {(cycles == 1 ? "cycle" : "cycles")}";
@@ -1155,7 +669,7 @@ internal sealed partial class MainWindow
 
         try
         {
-            plugin.Store.Entries.Add(
+            plugin.Store.Entries.AddMissed(
                 new LotteryEntry
                 {
                     CharacterId = d.CharacterId,
@@ -1168,7 +682,7 @@ internal sealed partial class MainWindow
                     Deposit = d.Deposit,
                 },
                 now);
-            plugin.Store.Save();
+            HuntChanged();
             draft = null;
             entryError = null;
         }

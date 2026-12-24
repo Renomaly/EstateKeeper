@@ -5,6 +5,8 @@ using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 
@@ -48,9 +50,12 @@ internal sealed partial class MainWindow
     private bool waitingForResults;
     private HeaderWords homesWords = HeaderWords.Homes(0, 0, 0);
     private HeaderWords addressWords = HeaderWords.AddressBook(0);
-    private IReadOnlyList<ResidentialDistrict> cycleDistricts = AllDistricts;
     private IReadOnlyList<ResidentialDistrict> savedDistricts = AllDistricts;
     private long placeNotesAt = long.MinValue;
+
+    // How many plots take entries on the Plots page's world, once that's known, and how many the next lottery brings.
+    private int? openPlots;
+    private (int Plots, int Watched) nextPlots;
 
     // What the plans say, counted a few items a frame because a big wishlist takes too long for one: the pieces left to
     // buy, and what each house goal's Next step card would say with entries open.
@@ -166,14 +171,20 @@ internal sealed partial class MainWindow
         var entries = plugin.Store.Entries;
         var estates = plugin.Store.Estates;
         var inCycle = entries.InCycle(now).ToList();
-        var toEnter = LeftToEnter.For([.. data.Budgets.Select(g => (g, goalSteps.GetValueOrDefault(g.Id)))], data.Watchlist.Count, inCycle);
+        var characters = plugin.Store.Characters;
+        var toEnter = LeftToEnter.For(
+            [.. data.Budgets.Select(g => (g, goalSteps.GetValueOrDefault(g.Id)))],
+            data.Watchlist.Count,
+            inCycle,
+            from choice in plugin.Store.Choices.In(PlotChoices.PeriodFor(state))
+            let character = characters.Find(choice.CharacterId)
+            where character is not null
+            select (character, choice));
         waitingForResults = HeroCountdown.Choose(state.Phase, [.. inCycle.Select(e => e.Outcome)], hunting: true).Kind == HeroCountdownKind.ResultsClose;
         homesWords = HeaderWords.Homes(estates.All.Count, 0, data.DecorProjects.Count(p => !p.IsShoppingList && p.EstateId is null));
         addressWords = HeaderWords.AddressBook(SavedHouses.Count);
-
-        // The islands of the plots the player is after: what they entered for, else what they watch.
-        cycleDistricts = DistrictsOf(inCycle.Select(e => e.District)) ?? DistrictsOf(data.Watchlist.Select(w => w.District)) ?? AllDistricts;
         savedDistricts = DistrictsOf(SavedHouses.Select(h => h.District)) ?? AllDistricts;
+        CountPlots(now);
         foreach (var place in Places.All)
         {
             placeNotes[(int)place] = place switch
@@ -188,6 +199,15 @@ internal sealed partial class MainWindow
                 _ => PlaceNotes.Shopping(leftToBuy.Pieces, leftToBuy.Projects + leftToBuy.Lists),
             };
         }
+    }
+
+    private void CountPlots(DateTimeOffset now)
+    {
+        var data = PlotsWorld is { } world ? plugin.Store.LiveWorld(world) : null;
+        var cycles = (data?.Plots ?? []).Select(p => (Plot: p, Cycle: plugin.Store.Status(p, now).Cycle(includeUnconfirmed: true))).ToList();
+        openPlots = data is null ? null : cycles.Count(p => p.Cycle == PlotCycle.This);
+        var next = cycles.Where(p => p.Cycle == PlotCycle.Next).Select(p => p.Plot).ToList();
+        nextPlots = (next.Count, next.Count(p => plugin.Store.Watchlist.Contains(p.World, ToPlacard(p))));
     }
 
     private static IReadOnlyList<ResidentialDistrict>? DistrictsOf(IEnumerable<ResidentialDistrict> districts) =>
@@ -245,10 +265,20 @@ internal sealed partial class MainWindow
         countedAt = Environment.TickCount64;
         var lists = data.DecorProjects.Count(p => p.IsShoppingList && countingSources.Contains(p.Id));
         leftToBuy = (countingPieces, countingSources.Count - lists, lists, countingGil);
-        goalSteps = data.Budgets.Where(g => g.IsHouse && g.IsActive).ToDictionary(g => g.Id, g =>
+        var now = DateTimeOffset.UtcNow;
+        var board = HuntBoard.Build(HuntSourcesFor(plugin.Store.Clock.StateAt(now), now));
+        goalSteps = SavingFor(board, now).Goals.Where(g => g.Goal.IsHouse).ToDictionary(g => g.Goal.Id, g => GoalNextStep.For(g, LotteryPhase.Entry));
+
+        // One reading of each goal's gil a day, for the pace it gets there at.
+        var paced = false;
+        foreach (var goal in data.Budgets.Where(g => g.IsActive))
         {
-            var path = PathPlanOf(data.Budgets, g);
-            return GoalNextStep.For(g, GoalPathMath.StatusOnPath(OwnStatus(g), path.StepOf(g)), path, LotteryPhase.Entry).Kind;
-        });
+            paced |= BudgetMath.GilFor(goal, plugin.Store.Characters.All, data.Gil) is > 0 and var gil && GoalPace.Record(goal.Progress, gil, now);
+        }
+
+        if (paced)
+        {
+            plugin.Store.Save();
+        }
     }
 }

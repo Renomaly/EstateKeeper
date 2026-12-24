@@ -1,5 +1,4 @@
 using EstateKeeper.Core.Characters;
-using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
@@ -103,24 +102,13 @@ public sealed class HousingProfile
         IEnumerable<Estate> estates,
         IEnumerable<Budget> budgets,
         IEnumerable<RelocationPlan> relocations,
-        IEnumerable<GilSnapshot> gil,
-        IEnumerable<LotteryEntry> entries,
-        IEnumerable<WishlistItem> wishlist)
+        IEnumerable<GilSnapshot> gil)
     {
         ArgumentNullException.ThrowIfNull(gil);
         var chars = characters.ToList();
         var snapshots = gil.ToList();
-        var entryList = entries.ToList();
-        var wishes = wishlist.ToList();
         var goals = budgets.Where(b => b.IsHouse).ToList();
-
-        var perGoal = new Dictionary<Guid, long?>();
-        foreach (var goal in goals)
-        {
-            var status = BudgetMath.Status(goal, chars, snapshots, entryList, wishes);
-            var counted = BudgetMath.CharactersIn(goal, chars);
-            perGoal[goal.Id] = counted.Count == 0 || status.StaleCharacters >= counted.Count ? null : status.Available;
-        }
+        var perGoal = goals.ToDictionary(g => g.Id, g => BudgetMath.GilFor(g, chars, snapshots));
 
         var perWorld = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         foreach (var world in chars.GroupBy(c => c.HomeWorldName, StringComparer.OrdinalIgnoreCase))

@@ -10,14 +10,13 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The first-time setup wizard: asks what the player is doing with housing (looking, owns a house, runs an FC house,
-/// relocating), then sets up the Overview and the alerts to match. Shown once on first use, and again from Settings.
+/// relocating), then sets up the alerts to match. Shown once on first use, and again from Settings.
 /// </summary>
-internal sealed class SetupWindow : Window
+internal sealed class SetupWindow : ThemedWindow
 {
     private static readonly Vector2 FirstSize = new(560, 600);
 
     private readonly Plugin plugin;
-    private IDisposable? style;
     private int page;
     private bool looking;
     private bool owns;
@@ -48,14 +47,6 @@ internal sealed class SetupWindow : Window
         BringToFront();
     }
 
-    public override void PreDraw() => style = Theme.Push(ownHeader: true);
-
-    public override void PostDraw()
-    {
-        style?.Dispose();
-        style = null;
-    }
-
     public override void OnClose()
     {
         // Closing the wizard counts as an answer: it isn't shown again by itself. It's still in Settings.
@@ -76,7 +67,7 @@ internal sealed class SetupWindow : Window
         {
             0 => ("Welcome", "Let's set up EstateKeeper"),
             1 => ("Your setup", "What EstateKeeper will change"),
-            _ => ("All set", "Your Overview and alerts are ready"),
+            _ => ("All set", "Your alerts are ready"),
         };
         if (WindowHeader.DrawSea("setup", title, line, [WindowHeader.Close], greets: true) is not null)
         {
@@ -102,10 +93,11 @@ internal sealed class SetupWindow : Window
             default:
                 frame.Body(DrawDone);
                 var goal = applied?.SuggestGoal == true;
-                var overview = new WindowFrame.Button("overview", "Open the Overview", () => Leave(MainTab.Overview), Main: !goal);
+                var start = applied?.Start ?? MainTab.Overview;
+                var open = new WindowFrame.Button("start", $"Open {Places.Name(Places.Of(start))}", () => Leave(start), Main: !goal);
                 frame.Foot(
                     [new WindowFrame.Button("done", "Close", () => IsOpen = false)],
-                    goal ? [overview, new WindowFrame.Button("goal", "Add a housing goal", () => Leave(MainTab.Planner), Main: true)] : [overview]);
+                    goal ? [open, new WindowFrame.Button("goal", "Add a housing goal", () => Leave(MainTab.Planner), Main: true)] : [open]);
                 break;
         }
     }
@@ -127,7 +119,7 @@ internal sealed class SetupWindow : Window
 
     private void DrawQuestions()
     {
-        Widgets.WrappedText(Theme.Text, "What are you doing with housing? Pick everything that applies, and EstateKeeper sets up the Overview and its reminders to match.");
+        Widgets.WrappedText(Theme.Text, "What are you doing with housing? Pick everything that applies, and EstateKeeper sets up its reminders to match.");
         ImGuiHelpers.ScaledDummy(3f);
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero))
         {
@@ -200,7 +192,7 @@ internal sealed class SetupWindow : Window
         ImGuiHelpers.ScaledDummy(4f);
         using (plugin.Fonts.Note.Push())
         {
-            Widgets.WrappedText(Theme.Muted, "This replaces your current Overview layout and these alert switches. Everything else stays as it is, and you can change any of it later.");
+            Widgets.WrappedText(Theme.Muted, "This changes these alert switches. Everything else stays as it is, and you can change any of it later.");
         }
     }
 
@@ -244,10 +236,6 @@ internal sealed class SetupWindow : Window
     private void Apply(SetupPlan plan)
     {
         var config = plugin.Configuration;
-        config.DashboardOrder = plan.Order.ToList();
-        config.DashboardChoices = new Dictionary<DashboardSection, bool>(plan.Shown);
-        config.HiddenDashboard = null;
-
         var a = plan.Alerts;
         config.AlertEntryCloseDay = a.LotteryReminders;
         config.AlertEntryCloseHour = a.LotteryReminders;
@@ -266,11 +254,11 @@ internal sealed class SetupWindow : Window
 
     private void DrawDone()
     {
-        Widgets.WrappedText(Theme.Text, "Use Customize on the Overview, or Settings › Notifications, to fine-tune what you see and hear.");
+        Widgets.WrappedText(Theme.Text, "Settings › Notifications has a switch for every reminder, if you'd like more or fewer of them.");
         if (applied?.SuggestGoal == true)
         {
             ImGuiHelpers.ScaledDummy(4f);
-            Widgets.WrappedText(Theme.Text, "Next, add a housing goal (size, districts, budget) so recommendations, odds and the entry planner fit what you're after.");
+            Widgets.WrappedText(Theme.Text, "Next, add a housing goal (size, districts, price) so that the plots, the chances and the plan fit what you're after.");
         }
     }
 }

@@ -3,7 +3,7 @@ using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Core.Dashboard;
 
-/// <summary>Which countdown the Overview's strip shows.</summary>
+/// <summary>Which countdown House hunt's header shows.</summary>
 public enum HeroCountdownKind
 {
     /// <summary>No countdown: nothing in this cycle matters to the player.</summary>
@@ -20,7 +20,7 @@ public enum HeroCountdownKind
 }
 
 /// <summary>
-/// Picks the Overview countdown for the player's situation (Renomaly approved overview-round2-concept.png,
+/// Picks the countdown for the player's situation (Renomaly approved overview-round2-concept.png,
 /// 2026-12-14): the results timer is no help to someone who has already collected their refund or isn't looking.
 /// </summary>
 public static class HeroCountdown

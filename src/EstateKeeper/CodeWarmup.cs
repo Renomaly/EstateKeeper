@@ -3,9 +3,9 @@ using EstateKeeper.Core.Performance;
 namespace EstateKeeper;
 
 /// <summary>
-/// Compiles the window, plot, Decorate and Shopping code on a low-priority background thread a little while after loading, so the first open
-/// of a tab doesn't compile it on the game thread (QA on PR 49: Plots took about 150 ms and Overview about 120 ms on first
-/// open). It waits past the loading burst (the 2-3 s freeze in PR 49 came from extra work landing then).
+/// Compiles the plugin's code on a low-priority background thread a little while after loading, so the first open of a
+/// window or page doesn't compile it on the game thread (QA on PR 49: Plots took about 150 ms and Overview about 120 ms
+/// on first open). It waits past the loading burst (the 2-3 s freeze in PR 49 came from extra work landing then).
 /// </summary>
 internal sealed class CodeWarmup : IDisposable
 {
@@ -14,8 +14,15 @@ internal sealed class CodeWarmup : IDisposable
     // priority and only compiles, so it doesn't hold the game thread up (QA on PR 52: no stall while it ran).
     private static readonly TimeSpan Delay = TimeSpan.FromSeconds(3);
 
+    // A window opened before that waits for its code instead, which then goes first and faster: drawing it at once held
+    // the game up for 591 ms (DalamudQA on PR 119). It never waits longer than this.
+    private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(2);
+
     private readonly CancellationTokenSource stop = new();
+    private readonly ManualResetEventSlim wanted = new();
     private readonly Thread thread;
+    private volatile bool windowsReady;
+    private long? askedAt;
 
     public CodeWarmup()
     {
@@ -23,43 +30,81 @@ internal sealed class CodeWarmup : IDisposable
         thread.Start();
     }
 
+    /// <summary>Asks whether a window that is open can be drawn now. Until it can, its code is compiled without waiting.</summary>
+    public bool WindowsReady()
+    {
+        if (windowsReady)
+        {
+            return true;
+        }
+
+        if (askedAt is not { } at)
+        {
+            askedAt = Environment.TickCount64;
+            wanted.Set();
+            try
+            {
+                thread.Priority = ThreadPriority.Normal;
+            }
+            catch (ThreadStateException)
+            {
+                // It has just finished.
+            }
+
+            return false;
+        }
+
+        return Environment.TickCount64 - at >= LongestWait.TotalMilliseconds;
+    }
+
     public void Dispose()
     {
         stop.Cancel();
         thread.Join(TimeSpan.FromSeconds(2));
         stop.Dispose();
+        wanted.Dispose();
     }
 
     private void Run()
     {
         try
         {
-            if (stop.Token.WaitHandle.WaitOne(Delay))
+            if (WaitHandle.WaitAny([stop.Token.WaitHandle, wanted.WaitHandle], Delay) == 0)
             {
                 return;
             }
 
+            // The main window, its widgets and colours first: the first open draws them whichever page it opens on.
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            // The main window, its widgets and colours first: the first open draws them whichever tab it opens on.
-            var types = CodeWarmer.TypesIn(typeof(CodeWarmup).Assembly, "EstateKeeper.Windows")
-                .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" ? 0 : 1)
-                .Concat(CodeWarmer.TypesIn(typeof(Core.Planning.Opportunities).Assembly, "EstateKeeper.Core.Planning", "EstateKeeper.Core.Live", "EstateKeeper.Core.Prediction", "EstateKeeper.Core.Housing", "EstateKeeper.Core.Dashboard"))
-                // Decorate and Shopping: plan lines, the planner and their Core code (DalamudQA on PR 51: rail 59 ms and
-                // planner 56 ms on Shopping's first open).
-                .Concat(CodeWarmer.TypesIn(typeof(Core.Decorating.Availability).Assembly, "EstateKeeper.Core.Decorating", "EstateKeeper.Core.Shopping", "EstateKeeper.Core.Money"))
-                .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner)]);
-            var count = CodeWarmer.Prepare(types, stop.Token);
+            var core = typeof(Core.Planning.Opportunities).Assembly;
+            var warmer = new CodeWarmer(["EstateKeeper.", "Dalamud.Bindings.ImGui.", "Dalamud.Interface.Utility."], stop.Token);
+            warmer.Prepare(
+                CodeWarmer.TypesIn(typeof(CodeWarmup).Assembly, "EstateKeeper.Windows")
+                    .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" ? 0 : 1)
+                    .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look")));
+            var windows = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            windowsReady = true;
+            Thread.CurrentThread.Priority = ThreadPriority.Lowest;
+
+            // Then the rest of what the pages work with. The tools for the predictions' own tests aren't used in the game.
+            warmer.Prepare(
+                CodeWarmer.TypesIn(core, "EstateKeeper.Core")
+                    .Where(t => t.Namespace is not ("EstateKeeper.Core.Evaluation" or "EstateKeeper.Core.Collector"))
+                    .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore)]));
 #if DEV_BUILD || QA_BUILD
             var verb = stop.IsCancellationRequested ? "stopped after" : "compiled";
-            Plugin.Log.Information($"[perf] code warm-up {verb} {count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms");
+            Plugin.Log.Information($"[perf] code warm-up {verb} {warmer.Count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms, the windows' in {windows.TotalMilliseconds:F0} ms");
 #else
-            _ = count;
-            _ = started;
+            _ = windows;
 #endif
         }
         catch (Exception ex)
         {
-            Plugin.Log.Debug(ex, "The code warm-up stopped early; tabs compile on first open instead.");
+            Plugin.Log.Debug(ex, "The code warm-up stopped early; pages compile on first open instead.");
+        }
+        finally
+        {
+            windowsReady = true;
         }
     }
 }
