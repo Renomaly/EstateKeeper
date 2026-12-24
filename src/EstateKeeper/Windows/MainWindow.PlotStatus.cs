@@ -25,14 +25,27 @@ internal sealed partial class MainWindow
     private static bool IsUnsure(Opportunity o) => o.Status is { Status: PlotAvailabilityStatus.AwaitingConfirmation };
 
     /// <summary>Draws the strip that says a plot's status.</summary>
-    private void DrawStatusStrip(ImDrawListPtr draw, Lettering pen, float x, float y, float width, PlotStatus status)
+    /// <param name="draw">What to draw on.</param>
+    /// <param name="pen">What to write with.</param>
+    /// <param name="x">Where it starts.</param>
+    /// <param name="y">Its upper edge.</param>
+    /// <param name="width">How wide it is.</param>
+    /// <param name="status">The status.</param>
+    /// <param name="others">Draws what else goes on it, between the first place and the second, and returns where that starts.</param>
+    private void DrawStatusStrip(ImDrawListPtr draw, Lettering pen, float x, float y, float width, PlotStatus status, Func<float, float, float>? others = null)
     {
         var fonts = plugin.Fonts;
         var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
         var (text, (icon, ink)) = (status.Text, LookOf(status));
         draw.AddRectFilled(pen.At(x, y), pen.At(x + width, y + CardStrip), ImGui.GetColorU32(Theme.WithAlpha(ink, 0.12f)), 8 * scale);
         pen.Icon(icon, x + 16, y + (CardStrip / 2), 14, ink);
-        var end = pen.Write(fonts.Strong, x + 30, y, CardStrip, ink, pen.Fit(fonts.Strong, text.Ways, width - 40));
+        var room = width - 40;
+        if (others is not null)
+        {
+            room = others(x + 30 + pen.Width(fonts.Strong, text.Ways[0]) + 12, x + width - 4) - x - 42;
+        }
+
+        var end = pen.Write(fonts.Strong, x + 30, y, CardStrip, ink, pen.Fit(fonts.Strong, text.Ways, room));
         if (OnRow(pen.At(x, y), pen.At(end + 10, y + CardStrip)))
         {
             Widgets.Tooltip(text.About);

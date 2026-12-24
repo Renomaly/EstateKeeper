@@ -1,11 +1,13 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Travel;
 
@@ -183,11 +185,23 @@ internal sealed partial class MainWindow
         return new[] { 0.1, 0.2, 0.3, 0.5, 0.75 }.FirstOrDefault(step => top <= step, 1.0);
     }
 
+    // Which plot it is stands on its district's own picture (Renomaly chose "The plot on a banner", 2026-12-25), so that the
+    // districts are told apart at a glance. Minimal has no pictures: there it's the round icon.
+    private static float CardBanner => Theme.Display switch
+    {
+        DisplayOption.Immersive => 84,
+        DisplayOption.Compact => 70,
+        _ => 0,
+    };
+
     // Where a card's parts start: its status under which plot it is, and what is known about it under that. The buttons stand
     // at its foot.
-    private const float CardStatus = 70;
+    private static float CardStatus => CardBanner > 0 ? CardBanner + 10 : 70;
+
     private const float CardStrip = 30;
-    private const float CardBody = CardStatus + CardStrip + 11;
+
+    private static float CardBody => CardStatus + CardStrip + 11;
+
     private const float CardFoot = 65;
 
     /// <summary>
@@ -219,35 +233,21 @@ internal sealed partial class MainWindow
                 var draw = ImGui.GetWindowDrawList();
                 var at = ImGui.GetWindowPos();
                 var pen = new Lettering(draw, at);
-                var fonts = plugin.Fonts;
                 var (w, h) = (width / scale, height / scale);
                 var round = ImGui.GetStyle().ChildRounding;
-
-                // Which plot it is, what it costs and who can have it. Only its name copies the address (Renomaly, 2026-12-11).
-                Widgets.Disc(plot.District, pen.At(16, 14), 44 * scale);
-                var titled = pen.Write(fonts.Stat, 72, 13, 24, Theme.Text, $"Ward {plot.Ward}, Plot {plot.Plot}");
-                var priced = pen.Write(fonts.Note, 72, 38, 19, Theme.Muted, $"{HousingInfo.ShortName(plot.District)}, {plot.Size}, ");
-                var after = pen.Write(fonts.Note, priced, 38, 19, Theme.Muted, Gil.Short(plot.Price));
-                PriceTip(pen.At(priced, 38), pen.At(after, 57), plot.Price);
-                Buyers.Draw(pen, after + 11, 47.5f, plot, Theme.Muted);
-                CopyAddressAt(pen.At(72, 14), pen.At(titled, 37), plot);
-
-                // What sets it apart for the player, in the same corner on every card.
-                List<PlotTag> tags = [.. CardTagsOf(o)];
-                var corner = DrawPlotBadgesTo(pen, titled + 14 + (tags.Count * 24), w - 14, 25, CardBadgesOf(spot, o));
-                corner -= corner < w - 14 ? 14 : 16;
-                foreach (var tag in tags.TakeWhile(_ => corner - 8 > titled + 6))
+                if (CardBanner > 0)
                 {
-                    pen.Icon(TagIcon(tag.Kind), corner, 25, 15, Theme.Quiet(tag.Text.Tone));
-                    if (OnRow(pen.At(corner - 12, 14), pen.At(corner + 12, 36)))
-                    {
-                        AboutTip(tag.Text, worded: false);
-                    }
-
-                    corner -= 24;
+                    DrawCardBanner(plot, draw, pen, w, round / scale);
+                    DrawStatusStrip(draw, pen, 12, CardStatus, w - 24, StatusOf(o, now), (from, end) => DrawCardMarks(o, spot, pen, from, end, CardStatus + (CardStrip / 2)));
+                }
+                else
+                {
+                    Widgets.Disc(plot.District, pen.At(16, 14), 44 * scale);
+                    var titled = DrawCardPlot(plot, pen, 72, 13, 38, plugin.Fonts.Stat, plugin.Fonts.Note, Theme.Text, Theme.Muted);
+                    DrawCardMarks(o, spot, pen, titled + 14, w - 14, 25);
+                    DrawStatusStrip(draw, pen, 12, CardStatus, w - 24, StatusOf(o, now));
                 }
 
-                DrawStatusStrip(draw, pen, 12, CardStatus, w - 24, StatusOf(o, now));
                 DrawCardBody(o, words, pen, 16, CardBody, half, tall);
                 Widgets.Rule(pen.At(16, h - CardFoot), (w - 32) * scale);
                 ImGui.SetCursorScreenPos(pen.At(16, h - CardFoot + 16));
@@ -261,7 +261,10 @@ internal sealed partial class MainWindow
                 var pick = IsPick(spot);
                 if (unsure)
                 {
+                    // The dashes go around what isn't certain, not over the picture.
+                    draw.PushClipRect(pen.At(0, CardBanner), at + new Vector2(width, height), true);
                     Dashes(draw, at + new Vector2(scale), at + new Vector2(width, height) - new Vector2(scale), round, pick ? Theme.WithAlpha(Theme.Accent, 0.6f) : Theme.WithAlpha(Theme.Muted, 0.55f), scale);
+                    draw.PopClipRect();
                 }
                 else if (pick)
                 {
@@ -273,6 +276,61 @@ internal sealed partial class MainWindow
         // Only the Details button opens the details; a click elsewhere on the card does nothing (Renomaly, 2026-12-12).
         PlotMenu($"card-{key}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label, clickable: false);
         EndFocus(focused);
+    }
+
+    // The plot's district over the card, with which plot it is on its sky.
+    private void DrawCardBanner(LivePlot plot, ImDrawListPtr draw, Lettering pen, float width, float corner)
+    {
+        const float Wide = 374, Left = 16;
+        var (fonts, night, tall) = (plugin.Fonts, HuntNight ? 1f : 0, CardBanner);
+        var land = new Landscape(draw, pen.At(0, 0), width, tall) { Corner = corner };
+        land.Sky(Skies.For(plot.District), Skies.HomeNight, night);
+
+        // The painting comes up where the words end.
+        var words = Left + pen.Width(fonts.NoteStrong, CardWhat(plot) + Gil.Short(plot.Price)) + 52;
+        var picture = Picture.Home(plot.District, night: false);
+        var from = Math.Max(words, width - Wide + 20);
+        land.Place(picture, Picture.Home(plot.District, night: true), night, Wide / picture.Width, 14, from - 16, from + 84, clouds: false);
+
+        var ink = Theme.Of(Palette.For(plot.District).Ink.Mix(new Rgb(255, 255, 255), night));
+        var top = (tall - 60) / 2;
+        DrawCardPlot(plot, pen, Left, top + 2, top + 32, fonts.Heading, fonts.NoteStrong, ink, ink);
+    }
+
+    private static string CardWhat(LivePlot plot) => $"{HousingInfo.ShortName(plot.District)}, {plot.Size}, ";
+
+    // Writes which plot it is, what it costs and who can have it, and returns where its name ends. Only its name copies the
+    // address (Renomaly, 2026-12-11).
+    private float DrawCardPlot(LivePlot plot, Lettering pen, float x, float top, float second, IFontHandle name, IFontHandle about, Vector4 ink, Vector4 quiet)
+    {
+        var titled = pen.Write(name, x, top, 24, ink, $"Ward {plot.Ward}, Plot {plot.Plot}");
+        var priced = pen.Write(about, x, second, 19, quiet, CardWhat(plot));
+        var after = pen.Write(about, priced, second, 19, quiet, Gil.Short(plot.Price));
+        PriceTip(pen.At(priced, second), pen.At(after, second + 19), plot.Price);
+        Buyers.Draw(pen, after + 11, second + 9.5f, plot, quiet);
+        CopyAddressAt(pen.At(x, top + 1), pen.At(titled, top + 24), plot);
+        return titled;
+    }
+
+    // Draws what sets a plot apart for the player, in the same corner on every card, and returns where that starts.
+    private float DrawCardMarks(Opportunity o, PlotSpot spot, Lettering pen, float from, float end, float middle)
+    {
+        List<PlotTag> tags = [.. CardTagsOf(o)];
+        var start = DrawPlotBadgesTo(pen, from + (tags.Count * 24), end, middle, CardBadgesOf(spot, o));
+        var corner = start - (start < end ? 14 : 16);
+        foreach (var tag in tags.TakeWhile(_ => corner - 8 > from - 8))
+        {
+            pen.Icon(TagIcon(tag.Kind), corner, middle, 15, Theme.Quiet(tag.Text.Tone));
+            if (OnRow(pen.At(corner - 12, middle - 11), pen.At(corner + 12, middle + 11)))
+            {
+                AboutTip(tag.Text, worded: false);
+            }
+
+            start = corner - 8;
+            corner -= 24;
+        }
+
+        return start;
     }
 
     private PlotStatus StatusOf(Opportunity o, DateTimeOffset now) => o.Status ?? plugin.Store.Status(o.Plot, now);

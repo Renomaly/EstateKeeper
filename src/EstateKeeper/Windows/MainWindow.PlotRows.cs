@@ -37,7 +37,7 @@ internal sealed partial class MainWindow
     /// words start at their left one. A part without a place isn't shown.
     /// </summary>
     private readonly record struct PlotRowShape(
-        bool Narrow, int Lines, float Height, float Left, float Disc, float Name, float NameEnd, float? Size, float? Price, float? OpenTo, float Entries, float? Read, float? Close, float Chance, float? Travel, float Star)
+        bool Narrow, int Lines, float Height, float Left, Vector2 Picture, float Name, float NameEnd, float? Size, float? Price, float? OpenTo, float Entries, float? Read, float? Close, float Chance, float? Travel, float Star)
     {
         /// <summary>Gets the shape for the room there is and the player's display option.</summary>
         /// <param name="width">The list's width.</param>
@@ -55,13 +55,14 @@ internal sealed partial class MainWindow
                 // The smallest window needs its room for the longest addresses, such as "Lavender Beds, W14 P33".
                 var small = width < 480;
                 var (left, right) = narrow ? (18f, 18f) : (32f, 24f);
-                var (disc, gap, star) = narrow ? (small ? 32f : 36f, small ? 9f : 11f, 14f) : (36f, 14f, 16f);
+                var picture = small ? new Vector2(44, 32) : narrow ? new Vector2(56, 38) : new Vector2(66, 39);
+                var (gap, star) = narrow ? (small ? 9f : 11f, 14f) : (14f, 16f);
                 var room = chances ? Math.Max(narrow ? 52 : 62, rough ? 70 : 0) : narrow ? 0 : 20;
                 var chance = width - right - star - gap - go;
                 float? close = closes && !narrow ? chance - room - gap - 92 : null;
                 var entries = narrow ? chance - room - gap : (close ?? chance - room) - gap - SeenWide;
                 return new PlotRowShape(
-                    narrow, 2, narrow && Theme.Display == DisplayOption.Immersive ? 54 : 48, left, disc, left + disc + gap, entries - gap,
+                    narrow, 2, narrow && Theme.Display == DisplayOption.Immersive ? 54 : 48, left, picture, left + picture.X + gap, entries - gap,
                     null, null, null, entries, null, close, chance, travel ? chance + 21 : null, width - right - (star / 2));
             }
 
@@ -70,14 +71,17 @@ internal sealed partial class MainWindow
                 var chance = width - 42 - go;
                 float? close = closes ? chance - (rough ? 68 : 58) : null;
                 var entries = close is { } at ? at - 46 : chance - (rough ? 68 : 58);
-                return new PlotRowShape(true, 1, 34, 18, 24, 51, entries - 42, null, null, null, entries, null, close, chance, travel ? chance + 21 : null, width - 25);
+
+                // The smallest window needs its room for the address.
+                var picture = minimal || width < 480 ? new Vector2(24) : new Vector2(40, 25);
+                return new PlotRowShape(true, 1, 34, 18, picture, 18 + picture.X + 9, entries - 42, null, null, null, entries, null, close, chance, travel ? chance + 21 : null, width - 25);
             }
 
             // One line. The buyers give way first, then the size, then the expected end: an address needs this much.
             const float Address = 170;
-            var icon = minimal ? 20 : 26;
+            var icon = minimal ? new Vector2(20) : new Vector2(46, 28);
             const float From = 32;
-            var name = From + icon + 12;
+            var name = From + icon.X + 12;
             var end = width - 46 - go;
             foreach (var (openTo, size, close) in new[] { (true, true, closes), (false, true, closes), (false, false, closes), (false, false, false) })
             {
@@ -252,7 +256,7 @@ internal sealed partial class MainWindow
         }
 
         var pen = new Lettering(draw, start);
-        Widgets.Disc(spot.District, pen.At(shape.Left, (shape.Height - shape.Disc) / 2), shape.Disc * scale);
+        DrawRowPicture(spot.District, pen.At(shape.Left, (shape.Height - shape.Picture.Y) / 2), shape.Picture);
         var taken = shape.Lines == 2 ? DrawPlotTwoLines(row, pen, shape, hovered, now) : DrawPlotOneLine(row, pen, shape, now);
         if (noted)
         {
@@ -280,6 +284,19 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(after);
         EndFocus(focused is null ? null : (start + (new Vector2(10, 5) * scale), (width - 20) * scale));
         return clicked && !taken && !editing;
+    }
+
+    // The district as a small picture of its house, or its round icon where there's only room for that: the houses are easier
+    // to tell apart (Renomaly, 2026-12-25). It's day on them at night too, when they'd all be as blue at this size.
+    private static void DrawRowPicture(ResidentialDistrict district, Vector2 at, Vector2 size)
+    {
+        if (size.X <= size.Y)
+        {
+            Widgets.Disc(district, at, size.Y * ImGuiHelpers.GlobalScale);
+            return;
+        }
+
+        DrawHouse(new Landscape(ImGui.GetWindowDrawList(), at, size.X, size.Y) { Corner = 7, Whole = true }, district, dark: false, size.Y, whole: true);
     }
 
     private bool DrawPlotTwoLines(PlotLine row, Lettering pen, PlotRowShape shape, bool hovered, DateTimeOffset now)

@@ -5,6 +5,7 @@ using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Travel;
 
@@ -141,11 +142,17 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var night = EorzeaTime.IsNight(look.Light, now) ? 1 : 0;
-        land.Sky(Skies.For(home.District), Skies.HomeNight, night, land.AboveFoot);
+        DrawHouse(land, home.District, EorzeaTime.IsNight(look.Light, now), size.Y, whole);
+    }
+
+    // A district's house on its sky, as large as a small picture has room for.
+    private static void DrawHouse(Landscape land, ResidentialDistrict district, bool dark, float tall, bool whole)
+    {
+        var night = dark ? 1 : 0;
+        land.Sky(Skies.For(district), Skies.HomeNight, night, land.AboveFoot);
         var (above, over) = whole ? (3, 2) : (10, 6);
-        var picture = Picture.Home(home.District, night: false);
-        land.Place(picture, Picture.Home(home.District, night: true), night, (size.Y - above) / (picture.Height - 60), 0, -400, -300, clouds: false, inset: -over);
+        var picture = Picture.Home(district, night: false);
+        land.Place(picture, Picture.Home(district, night: true), night, (tall - above) / (picture.Height - 60), 0, -400, -300, clouds: false, inset: -over);
     }
 
     /// <summary>What a home, a project or a tile does under the mouse and the keyboard. Returns whether it was clicked.</summary>
