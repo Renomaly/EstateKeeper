@@ -10,7 +10,7 @@ on:
         required: true
         default: list
         type: choice
-        options: [list, reply, tag, tags, testers-category, grant-bot]
+        options: [list, reply, tag, tags, testers-category, grant-bot, audit]
       thread:
         description: 'Post ID (reply and tag), or the new bot''s user ID (grant-bot)'
         required: false

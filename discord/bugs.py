@@ -288,6 +288,40 @@ def grant_bot(bot):
     print(f"Copied access on {copied} channel(s); {same} already the same.")
 
 
+def audit():
+    """Read-only: who can see the testers' and staff channels. Prints IDs and counts, no names."""
+    guild = discord("GET", f"/guilds/{GUILD}")
+    roles = {r["id"]: r for r in discord("GET", f"/guilds/{GUILD}/roles")}
+    rname = lambda i: "@everyone" if i == GUILD else roles.get(i, {}).get("name", f"member {i}")
+    print(f"Server owner account: {guild['owner_id']}")
+    owner = discord("GET", f"/guilds/{GUILD}/members/{guild['owner_id']}", ok=(404,))
+    print("Owner's roles: " + (", ".join(rname(r) for r in owner["roles"]) or "none") if owner else "Owner not a member?")
+    for r in sorted(roles.values(), key=lambda r: -r["position"]):
+        print(f"Role {r['name']}: position {r['position']}, admin {bool(int(r['permissions']) & 8)}")
+    members, after = [], "0"
+    while True:
+        page = discord("GET", f"/guilds/{GUILD}/members?limit=1000&after={after}", ok=(403,)) or []
+        members += page
+        if len(page) < 1000:
+            break
+        after = page[-1]["user"]["id"]
+    for name in ("Developer", "EstateKeeper Tester"):
+        rid = next((i for i, r in roles.items() if r["name"] == name), None)
+        ids = [m["user"]["id"] for m in members if rid in m["roles"] and not m["user"].get("bot")]
+        print(f"People with {name}: {len(ids)} ({', '.join(ids)})")
+    chans = discord("GET", f"/guilds/{GUILD}/channels")
+    by_id = {c["id"]: c for c in chans}
+    for c in sorted(chans, key=lambda c: (c.get("parent_id") or c["id"], c["position"])):
+        parent = by_id.get(c.get("parent_id"), {}).get("name", "-")
+        if c["type"] != 4 and "TESTING" not in parent.upper() and parent != "STAFF":
+            continue
+        ows = "; ".join(f"{rname(o['id'])} allow {o['allow']} deny {o['deny']}"
+                        for o in c.get("permission_overwrites", []))
+        last = c.get("last_message_id") or "none"
+        print(f"{'category' if c['type'] == 4 else '#' + c['name']} (in {parent}, type {c['type']}, "
+              f"id {c['id']}, last message {last}): {ows}")
+
+
 def main():
     if not DTOKEN:
         print("::error::The DISCORD_BOT_TOKEN secret is missing.")
@@ -301,6 +335,9 @@ def main():
             do_tags()
         if action == "testers-category":
             testers_category()
+        if action == "audit":
+            audit()
+            return 0
         if action == "grant-bot":
             if not thread.isdigit():
                 raise RuntimeError("Give the new bot's user ID in the thread box.")
@@ -313,7 +350,7 @@ def main():
             if not thread.isdigit():
                 raise RuntimeError("Give the post's ID.")
             do_reply(thread, message if action == "reply" else "", tag)
-        elif action not in ("tags", "testers-category", "grant-bot"):
+        elif action not in ("tags", "testers-category", "grant-bot", "audit"):
             raise RuntimeError(f"Unknown action {action!r}")
     except RuntimeError as e:
         print(f"::error::{e}")
