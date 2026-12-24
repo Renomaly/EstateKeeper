@@ -31,12 +31,10 @@ internal sealed partial class ConfigWindow
     private void DrawAbout()
     {
         var scale = ImGuiHelpers.GlobalScale;
-        if (Widgets.Logo() is { } logo)
-        {
-            ImGui.Image(logo.Handle, new Vector2(44, 44) * scale);
-            ImGui.SameLine(0, 10 * scale);
-        }
-
+        var logo = 44 * scale;
+        Widgets.Logo(ImGui.GetCursorScreenPos(), logo);
+        ImGui.Dummy(new Vector2(logo));
+        ImGui.SameLine(0, 10 * scale);
         ImGui.BeginGroup();
         using (plugin.Fonts.Stat.Push())
         {

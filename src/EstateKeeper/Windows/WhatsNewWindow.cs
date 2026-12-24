@@ -225,17 +225,15 @@ internal sealed class WhatsNewWindow : ThemedWindow
         Widgets.Outline(at, at + (size * scale), corner * scale);
         var draw = ImGui.GetWindowDrawList();
         var land = new Landscape(draw, at, size.X, size.Y) { Corner = corner, Whole = true };
-
-        // A sky can't have round corners at its foot, so the painting covers that.
         if (place == MainPlace.HouseHunt)
         {
-            land.Sky(Skies.Sea, Skies.Night, 0, size.Y - corner);
+            land.Sky(Skies.Sea, Skies.Night, 0, land.AboveFoot);
             land.Isles("day", 0, 0.33f, -4, null, [(ResidentialDistrict.Shirogane, size.X * 0.56f)], clouds: false);
         }
         else
         {
             var picture = place == MainPlace.Homes ? Picture.Home(ResidentialDistrict.Mist, night: false) : Picture.Market;
-            land.Sky(Skies.For(ResidentialDistrict.Mist), Skies.HomeNight, 0, size.Y - corner);
+            land.Sky(Skies.For(ResidentialDistrict.Mist), Skies.HomeNight, 0, land.AboveFoot);
             land.Place(picture, null, 0, (size.Y - (place == MainPlace.Homes ? 18 : 24)) / picture.Height, 0, -400, -300, clouds: false, inset: -2);
         }
 

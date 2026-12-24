@@ -142,9 +142,7 @@ internal sealed partial class MainWindow
         }
 
         var night = EorzeaTime.IsNight(look.Light, now) ? 1 : 0;
-
-        // A sky can't have round corners at its foot, so the painting covers that.
-        land.Sky(Skies.For(home.District), Skies.HomeNight, night, whole ? size.Y - corner : null);
+        land.Sky(Skies.For(home.District), Skies.HomeNight, night, land.AboveFoot);
         var (above, over) = whole ? (3, 2) : (10, 6);
         var picture = Picture.Home(home.District, night: false);
         land.Place(picture, Picture.Home(home.District, night: true), night, (size.Y - above) / (picture.Height - 60), 0, -400, -300, clouds: false, inset: -over);

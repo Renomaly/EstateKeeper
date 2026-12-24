@@ -491,9 +491,17 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the automatic shopping run, set up the first time it's needed.</summary>
     internal ShoppingRun Shopping => shopping ??= CreateShopping();
 
-    /// <summary>Hides the main window, for the shopping run's "Hide the main EstateKeeper window".</summary>
+    /// <summary>
+    /// Hides the main window, for the shopping run's "Hide the main EstateKeeper window". A minimised one is out of the way
+    /// already.
+    /// </summary>
     internal void HideMainWindow()
     {
+        if (mainWindow.Folded)
+        {
+            return;
+        }
+
         mainHiddenByRun |= mainWindow.IsOpen;
         mainWindow.IsOpen = false;
     }
@@ -502,8 +510,7 @@ public sealed class Plugin : IDisposable
     internal void ShowMainWindow()
     {
         mainHiddenByRun = false;
-        mainWindow.IsOpen = true;
-        mainWindow.BringToFront();
+        mainWindow.OpenWhole();
     }
 
     /// <summary>
@@ -512,13 +519,13 @@ public sealed class Plugin : IDisposable
     /// </summary>
     internal bool ShoppingTabPrepared => mainWindow.ShoppingTabPrepared;
 
-    /// <summary>Gets a value indicating whether the main window is open.</summary>
-    internal bool MainWindowOpen => mainWindow.IsOpen;
+    /// <summary>Gets a value indicating whether the main window is open, and not minimised.</summary>
+    internal bool MainWindowOpen => mainWindow is { IsOpen: true, Folded: false };
 
     /// <summary>Shows or hides the main window, from the button in the run window's header.</summary>
     internal void ToggleMainWindow()
     {
-        if (mainWindow.IsOpen)
+        if (MainWindowOpen)
         {
             mainHiddenByRun = false;
             mainWindow.IsOpen = false;
@@ -862,9 +869,18 @@ public sealed class Plugin : IDisposable
         }
     }
 
-    /// <summary>Opens or closes the main window, for /estate and Dalamud's Open button. It opens where the player chose.</summary>
+    /// <summary>
+    /// Opens or closes the main window, for /estate and Dalamud's Open button. It opens where the player chose, and a
+    /// minimised one as it was.
+    /// </summary>
     internal void ToggleMainUi()
     {
+        if (mainWindow is { IsOpen: true, Folded: true })
+        {
+            ShowMainWindow();
+            return;
+        }
+
         if (!mainWindow.IsOpen)
         {
             mainWindow.GoToOpeningPage();
@@ -923,7 +939,7 @@ public sealed class Plugin : IDisposable
 
     internal void ToggleConfigUi(bool onTop)
     {
-        if (configWindow.IsOpen && onTop)
+        if (configWindow is { IsOpen: true, Folded: false } && onTop)
         {
             configWindow.IsOpen = false;
             return;
@@ -1306,7 +1322,7 @@ public sealed class Plugin : IDisposable
             },
             shopping = QaShopping(),
             lottery = QaLotteryState(),
-            mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
+            mainWindow = new { open = mainWindow.IsOpen, minimised = mainWindow.Folded, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
             pointer = Qa.QaStage.Pointer.Where,
             scale = new { shown = Qa.QaStage.DrawnScale, forced = Qa.QaStage.Scale },

@@ -1583,13 +1583,18 @@ internal static class Widgets
     }
 
     /// <summary>
-    /// Gets the logo for Settings › Help and about: the plugin icon at 128 px
-    /// (images/title-logo.png). icon.png itself isn't in the release zip, because the packager takes it out for the installer.
+    /// Draws the logo, the plugin's icon at 128 px (images/title-logo.png), once it has been read. icon.png itself isn't in the
+    /// release zip, because the packager takes it out for the installer.
     /// </summary>
-    public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Logo()
+    /// <param name="at">Its upper left corner on the screen, or null to only have it ready.</param>
+    /// <param name="width">How wide it is, in pixels.</param>
+    public static void Logo(Vector2? at, float width)
     {
         var path = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "images", "title-logo.png");
-        return Plugin.TextureProvider.GetFromFile(path).GetWrapOrDefault();
+        if (Landscape.Paintings.Photo(path, width) is { } logo && at is { } from)
+        {
+            ImGui.GetWindowDrawList().AddImageRounded(logo.Handle, from, from + new Vector2(width), Vector2.Zero, Vector2.One, 0xFFFFFFFF, 0.23f * width);
+        }
     }
 
     /// <summary>Draws a filled rounded block with two lines of text, sized to <paramref name="size"/>.</summary>

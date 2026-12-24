@@ -91,7 +91,7 @@ internal sealed partial class MainWindow
         var both = which.Length == 0 ? who : which.StartsWith("with", StringComparison.Ordinal) ? $"{who} {which}" : $"{who}, {which}";
         IReadOnlyList<string> winner = which.Length == 0 || pen.Width(fonts.Body, both) <= width * (narrow ? 0.52f : 0.6f) ? [both] : [who, which];
 
-        using var shape = new Widgets.Buttons(tall: 36);
+        using var look = new Widgets.Buttons(tall: 36);
         var trip = Trip.For(win.Entry!);
         var claim = trip is null ? string.Empty : trip.Suits(LoggedInCharacter) ? "Travel to claim" : LogInNote(trip, brief: width < 980);
         var travels = trip?.Suits(LoggedInCharacter) == true;
@@ -109,11 +109,16 @@ internal sealed partial class MainWindow
         var white = Theme.Text;
         var soft = Theme.Of(Rgb.Parse("#D3E3EA"));
         pen.Write(fonts.Stat, side, narrow ? 11 : 15, 21.6f, white, "House Hunt");
-        var close = narrow ? new WindowHeader.ButtonShape(25, 26, 4) : new WindowHeader.ButtonShape(30, 30, 5);
-        if (WindowHeader.Buttons(pen, "won", width - (narrow ? 10 : 22) - close.WidthOf(1), narrow ? 9 : 15, close, white, 1, flat: true, [WindowHeader.Close with { Size = narrow ? 15 : 16 }]) is not null)
+        var (shape, margin) = WindowButtons(narrow);
+        var close = WindowHeader.Close with { Size = narrow ? 15 : 16 };
+        WindowHeader.Button[] buttons = CanFold ? [MinimiseButton, close] : [close];
+        var clicked = WindowHeader.Buttons(pen, "won", width - margin - shape.WidthOf(buttons.Length), narrow ? 9 : 15, shape, white, 1, flat: true, buttons);
+        if (clicked?.Id == close.Id)
         {
             IsOpen = false;
         }
+
+        FoldOn(clicked, narrow ? 44 : 60);
 
         // The s belongs under the apostrophe. ImGui doesn't know the typeface's spacing, which shows at this size.
         var tuck = large ? 8.8f : 5.6f;

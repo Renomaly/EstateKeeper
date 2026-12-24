@@ -130,7 +130,7 @@ internal sealed partial class MainWindow
         }
 
         var ink = flat ? Theme.Text : InkOf(header, night);
-        DrawPlaces(pen, shape, width, ink, night, flat);
+        var clicked = DrawPlaces(pen, shape, width, ink, night, flat);
         DrawPages(pen, header, shape, ink, flat ? Theme.Muted : ink);
         foreach (var run in words)
         {
@@ -143,6 +143,7 @@ internal sealed partial class MainWindow
         }
 
         land.KeepClear(pen);
+        FoldOn(clicked, tall);
         ImGui.PopClipRect();
         ImGui.SetCursorPos(new Vector2(0, tall * scale));
         if (Places.Remember(plugin.Configuration.RecentPages, page))
@@ -539,12 +540,13 @@ internal sealed partial class MainWindow
         return (0.87f, 8, tall - 159.5f, 110 - ((full - tall) * 0.27f), tall - 140);
     }
 
-    /// <summary>The three places, each with its note, and the window's buttons.</summary>
-    private void DrawPlaces(Lettering pen, HeaderShape shape, float width, Vector4 ink, float night, bool flat)
+    /// <summary>The three places, each with its note, and the window's buttons. Returns the button that was clicked.</summary>
+    private WindowHeader.Click? DrawPlaces(Lettering pen, HeaderShape shape, float width, Vector4 ink, float night, bool flat)
     {
         var narrow = shape.Width != WindowWidth.Wide;
         var (left, top) = narrow ? (18f, 11f) : (32f, 15f);
-        var room = DrawWindowButtons(pen, narrow, width, top, ink, night, flat) - 10 - left;
+        var (start, pressed) = DrawWindowButtons(pen, narrow, width, top, ink, night, flat);
+        var room = start - 10 - left;
         var from = narrow ? 2 : 0;
         var look = PlacesLooks.Skip(from).FirstOrDefault(l => PlacesWidth(pen, l) <= room, PlacesLooks[^1]);
         var font = PlaceFont(look);
@@ -602,26 +604,40 @@ internal sealed partial class MainWindow
 
             x += nameWidth + noteWidth + look.Gap;
         }
+
+        return pressed;
     }
 
-    /// <summary>The picture's choices, Settings and Close, together at the right. Returns where they start.</summary>
-    private float DrawWindowButtons(Lettering pen, bool narrow, float width, float top, Vector4 ink, float night, bool flat)
+    /// <summary>Gets the size of the main window's own buttons, and how far they are from its edge.</summary>
+    private static (WindowHeader.ButtonShape Shape, float Margin) WindowButtons(bool narrow) => narrow ? (WindowHeader.SmallShape, 10) : (new(30, 30, 5), 22);
+
+    /// <summary>
+    /// The picture's choices, Settings, Minimise and Close, together at the right. Returns where they start and the one that
+    /// was clicked.
+    /// </summary>
+    private (float Start, WindowHeader.Click? Clicked) DrawWindowButtons(Lettering pen, bool narrow, float width, float top, Vector4 ink, float night, bool flat)
     {
-        ReadOnlySpan<WindowHeader.Button> buttons =
+        List<WindowHeader.Button> buttons =
         [
             new("picture", FontAwesomeIcon.Image, page == MainTab.Decorate && homePage.Home is not null ? "This home's picture, light and name" : "How much picture to show", narrow ? 13 : 15),
             new("settings", FontAwesomeIcon.Cog, "Settings", narrow ? 14 : 15),
-            WindowHeader.Close with { Size = narrow ? 15 : 16 },
         ];
-        var shape = narrow ? new WindowHeader.ButtonShape(25, 26, 4) : new WindowHeader.ButtonShape(30, 30, 5);
-        var edge = width - (narrow ? 10 : 22);
-        var start = edge - shape.WidthOf(buttons.Length);
+        if (CanFold)
+        {
+            buttons.Add(MinimiseButton);
+        }
+
+        buttons.Add(WindowHeader.Close with { Size = narrow ? 15 : 16 });
+        var (shape, margin) = WindowButtons(narrow);
+        var edge = width - margin;
+        var start = edge - shape.WidthOf(buttons.Count);
         if (narrow)
         {
             top -= 2;
         }
 
-        switch (WindowHeader.Buttons(pen, "window", start, top, shape, ink, night, flat, buttons))
+        var clicked = WindowHeader.Buttons(pen, "window", start, top, shape, ink, night, flat, [.. buttons]);
+        switch (clicked?.Id)
         {
             case "picture":
                 ImGui.OpenPopup(PictureMenu);
@@ -635,7 +651,7 @@ internal sealed partial class MainWindow
         }
 
         DrawPictureMenu(pen.At(edge - (narrow ? 8 : 6), top + shape.Tall + 8), width);
-        return start;
+        return (start, clicked);
     }
 
     /// <summary>The open place's pages. Only House Hunt has them: a home's page has the list, and Shopping is a single page.</summary>

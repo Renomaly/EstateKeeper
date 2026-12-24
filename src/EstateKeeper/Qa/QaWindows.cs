@@ -4,6 +4,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
+using EstateKeeper.Windows;
 
 namespace EstateKeeper.Qa;
 
@@ -43,6 +44,12 @@ internal static class QaWindows
         if (!window.IsOpen)
         {
             return;
+        }
+
+        if (window is FoldingWindow folding && (open == true || height is not null))
+        {
+            // A minimised window has no height of its own.
+            folding.OpenWhole();
         }
 
         PutBack(window);

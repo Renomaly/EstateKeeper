@@ -10,7 +10,7 @@ namespace EstateKeeper.Windows;
 /// <summary>
 /// The main EstateKeeper window: three places (House Hunt, Homes, Shopping) and their pages, pinned over scrolling content.
 /// </summary>
-internal sealed partial class MainWindow : ThemedWindow
+internal sealed partial class MainWindow : FoldingWindow
 {
     private const string PredictionsLoadingText = "Working out predictions from your lottery history. Odds and expected entries appear in a moment.";
 
@@ -39,7 +39,7 @@ internal sealed partial class MainWindow : ThemedWindow
 #endif
 
     public MainWindow(Plugin plugin)
-        : base("EstateKeeper###EstateKeeperMain")
+        : base("EstateKeeper###EstateKeeperMain", "EstateKeeper")
     {
         this.plugin = plugin;
         browsePrices = new BrowsePrices(plugin);
@@ -186,6 +186,12 @@ internal sealed partial class MainWindow : ThemedWindow
 
         popupAtFrameStart = ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
         using var contentStyle = Theme.PushContent();
+        if (Folded)
+        {
+            DrawBar("window", HuntNight);
+            return;
+        }
+
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
 

@@ -94,7 +94,7 @@ internal sealed partial class MainWindow
         RefreshHunt(state, now);
         var plot = new PlotSpot(window.World, window.District, window.Ward, window.Plot);
         var words = PlotWords(plot);
-        switch (WindowHeader.DrawPlot("plot-details", (plot.District, plot.Ward, plot.Plot), words.Line, HuntNight, [new("copy", FontAwesomeIcon.Copy, "Copy the address", 14), WindowHeader.Close]))
+        switch (WindowHeader.DrawPlot("plot-details", (plot.District, plot.Ward, plot.Plot), words.Line, HuntNight, [new("copy", FontAwesomeIcon.Copy, "Copy the address", 14), WindowHeader.Close])?.Id)
         {
             case "copy":
                 CopyAddress(plot.District, plot.Ward, plot.Plot);
@@ -169,7 +169,7 @@ internal sealed partial class MainWindow
         }
 
         var shape = new WindowHeader.ButtonShape(26, 26, 3);
-        switch (WindowHeader.Buttons(pen, "plots", width - 10 - shape.WidthOf(buttons.Count), 10, shape, ink, night, false, [.. buttons]))
+        switch (WindowHeader.Buttons(pen, "plots", width - 10 - shape.WidthOf(buttons.Count), 10, shape, ink, night, false, [.. buttons])?.Id)
         {
             case "window":
                 Details.Toggle(plot.World, plot.District, plot.Ward, plot.Plot);
