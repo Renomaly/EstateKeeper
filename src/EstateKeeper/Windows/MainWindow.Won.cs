@@ -107,7 +107,7 @@ internal sealed partial class MainWindow
 
         var white = Theme.Text;
         var soft = Theme.Of(Rgb.Parse("#D3E3EA"));
-        pen.Write(fonts.Stat, side, narrow ? 11 : 15, 21.6f, white, "House hunt");
+        pen.Write(fonts.Stat, side, narrow ? 11 : 15, 21.6f, white, "House Hunt");
         var close = narrow ? new WindowHeader.ButtonShape(25, 26, 4) : new WindowHeader.ButtonShape(30, 30, 5);
         if (WindowHeader.Buttons(pen, "won", width - (narrow ? 10 : 22) - close.WidthOf(1), narrow ? 9 : 15, close, white, 1, flat: true, [WindowHeader.Close with { Size = narrow ? 15 : 16 }]) is not null)
         {

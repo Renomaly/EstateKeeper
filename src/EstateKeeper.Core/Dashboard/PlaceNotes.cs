@@ -29,7 +29,7 @@ public enum NoteTone
 /// <param name="Tip">What it's about, in full sentences, one a line.</param>
 public sealed record PlaceNote(string Text, string Short, NoteTone Tone, string Tip);
 
-/// <summary>What is left to enter for in this lottery, for the note beside House hunt.</summary>
+/// <summary>What is left to enter for in this lottery, for the note beside House Hunt.</summary>
 /// <param name="Ready">The house goals whose gil is ready and that have no entry this cycle.</param>
 /// <param name="Watched">The watched plots, when the player has no house goal and hasn't entered; otherwise 0.</param>
 /// <param name="Waiting">The entries waiting for this cycle's draw.</param>
@@ -72,7 +72,7 @@ public sealed record LeftToEnter(IReadOnlyList<Budget> Ready, int Watched, int W
 }
 
 /// <summary>
-/// The short lines beside House hunt, Homes and Shopping. A deadline never moves the player to another place; it shows
+/// The short lines beside House Hunt, Homes and Shopping. A deadline never moves the player to another place; it shows
 /// here instead: as plain text at first, outlined once three days or less are left, and filled in on the last day
 /// (Renomaly, 2026-12-23: "Urgent deadlines can be signalled through the navigation itself, without unexpectedly changing
 /// where the user lands.").
@@ -102,7 +102,7 @@ public static class PlaceNotes
     };
 
     /// <summary>
-    /// The line beside House hunt: the nearest deadline among what the player still has to do, else what is waiting
+    /// The line beside House Hunt: the nearest deadline among what the player still has to do, else what is waiting
     /// without a deadline in sight, else when the next thing happens in the lottery.
     /// </summary>
     /// <param name="state">The lottery now.</param>
@@ -203,8 +203,8 @@ public static class PlaceNotes
         }
 
         var remaining = Left(state.Remaining);
-        var next = state.Phase == LotteryPhase.Results ? $"entries in {remaining}"
-            : toEnter.Waiting > 0 ? $"results in {remaining}"
+        var next = state.Phase == LotteryPhase.Results ? $"Entries open in {remaining}"
+            : toEnter.Waiting > 0 ? $"Results in {remaining}"
             : $"{remaining} to enter";
         return new PlaceNote(next, remaining, NoteTone.Plain, tip);
 
@@ -265,7 +265,7 @@ public static class PlaceNotes
         var left = visit.Remaining;
         if (left <= TimeSpan.Zero)
         {
-            return new PlaceNote("visit now", "visit now", NoteTone.LastDay, tip);
+            return new PlaceNote("Visit now", "Visit now", NoteTone.LastDay, tip);
         }
 
         var days = left.TotalDays >= 1 ? $"{(int)left.TotalDays}d" : Left(left);

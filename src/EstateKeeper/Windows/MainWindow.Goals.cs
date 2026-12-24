@@ -14,7 +14,7 @@ using EstateKeeper.Core.Money;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// What the player is saving for, on House hunt's Plan (Renomaly approved the Daylight mock-ups, 2026-12-23): a row for every
+/// What the player is saving for, on House Hunt's Plan (Renomaly approved the Daylight mock-ups, 2026-12-23): a row for every
 /// goal, in the order they get their gil, with what it needs and how much of that is there. A click opens a goal under its row
 /// (MainWindow.GoalForm.cs), and a menu has everything else there is to do with one.
 /// </summary>

@@ -67,10 +67,10 @@ internal sealed partial class MainWindow
     private Vector2 mainWindow;
     private (Backdrop, ResidentialDistrict?, string?) darkOver;
 
-    /// <summary>Gets a value indicating whether it's night on the house hunt's pages, as it is while results are out.</summary>
+    /// <summary>Gets a value indicating whether it's night on House Hunt's pages, as it is while results are out.</summary>
     private bool HuntNight => plugin.Store.Clock.StateAt(DateTimeOffset.UtcNow).Phase == LotteryPhase.Results;
 
-    /// <summary>Gets the colours of the house hunt's pages.</summary>
+    /// <summary>Gets the colours of House Hunt's pages.</summary>
     private Palette HuntPalette() => HuntNight ? Palette.Night : Palette.Mist;
 
     /// <summary>Gets the colours of the open page: its district's for a home, and the night's while results are out.</summary>
@@ -636,7 +636,7 @@ internal sealed partial class MainWindow
         return start;
     }
 
-    /// <summary>The open place's pages. Only House hunt has them: a home's page has the list, and Shopping is a single page.</summary>
+    /// <summary>The open place's pages. Only House Hunt has them: a home's page has the list, and Shopping is a single page.</summary>
     private void DrawPages(Lettering pen, PageHeader header, HeaderShape shape, Vector4 ink, Vector4 quiet)
     {
         if (header.Kind is HeaderKind.Title or HeaderKind.Home or HeaderKind.Homes)

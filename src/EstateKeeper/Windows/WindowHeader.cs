@@ -89,7 +89,7 @@ internal static class WindowHeader
     /// <param name="window">What DalamudQA calls the window.</param>
     /// <param name="place">The plot.</param>
     /// <param name="line">What it is: its size, its price and who can buy it.</param>
-    /// <param name="night">Whether it's night on the house hunt's pages.</param>
+    /// <param name="night">Whether it's night on House Hunt's pages.</param>
     /// <param name="buttons">The window's buttons.</param>
     /// <param name="low">Whether it stays low in a tall window, one with a picture of its own.</param>
     /// <returns>The id of the button that was clicked, or null.</returns>

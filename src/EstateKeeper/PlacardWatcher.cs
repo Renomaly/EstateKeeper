@@ -640,7 +640,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             $"Ward {ward}, Plot {plotNumber}, {buyer}{(number is { } n ? $", lottery number {n}" : string.Empty)}. EstateKeeper will track the deposit, results and refund.",
             target)
         {
-            Buttons = [new Windows.AlertButton("Open House hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Buttons = [new Windows.AlertButton("Open House Hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
         });
     }
 
@@ -784,7 +784,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
                 : $"Ward {entry.Ward}, Plot {entry.Plot}: the winning number was {winning}.{yours} Your deposit can be collected at the placard.",
             target)
         {
-            Buttons = [new Windows.AlertButton("Open House hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Buttons = [new Windows.AlertButton("Open House Hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
         });
     }
 
@@ -822,7 +822,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             $"Ward {ward}, Plot {plotNumber} is yours. EstateKeeper marked the win claimed, so there are no more claim reminders.",
             target)
         {
-            Buttons = [new Windows.AlertButton("Open House hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Buttons = [new Windows.AlertButton("Open House Hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
         });
     }
 
@@ -867,7 +867,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             $"{ClaimText(entry, claimBy)} EstateKeeper hadn't recorded this entry, so it has added it now.",
             target)
         {
-            Buttons = [new Windows.AlertButton("Open House hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
+            Buttons = [new Windows.AlertButton("Open House Hunt", () => plugin.OpenAt(target), Primary: true, Closes: false)],
         });
     }
 

@@ -22,7 +22,7 @@ public enum OpensAt
     /// <summary>The page that was open last.</summary>
     WhereILeftOff,
 
-    /// <summary>The first page of House hunt.</summary>
+    /// <summary>The first page of House Hunt.</summary>
     HouseHunt,
 
     /// <summary>The first page of Homes.</summary>
@@ -67,7 +67,7 @@ public static class Places
     /// <summary>Gets a place's name.</summary>
     public static string Name(MainPlace place) => place switch
     {
-        MainPlace.HouseHunt => "House hunt",
+        MainPlace.HouseHunt => "House Hunt",
         MainPlace.Homes => "Homes",
         _ => "Shopping",
     };

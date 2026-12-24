@@ -58,7 +58,7 @@ public sealed record SetupPlan(
         var summary = new List<string>();
         if (wants)
         {
-            summary.Add("House hunt: your goals, the best plot for each of your characters, and your lottery entries" + (answers.LookingForHouse ? ", with the plots you watch." : "."));
+            summary.Add("House Hunt: your goals, the best plot for each of your characters, and your lottery entries" + (answers.LookingForHouse ? ", with the plots you watch." : "."));
         }
 
         if (owns)
@@ -85,7 +85,7 @@ public sealed record SetupPlan(
 
         if (answers.Relocating)
         {
-            summary.Add("For your move, House hunt compares plots with your current home and counts the relocation refund.");
+            summary.Add("For your move, House Hunt compares plots with your current home and counts the relocation refund.");
         }
 
         return new SetupPlan(wants ? MainTab.Overview : MainTab.Estates, alerts, summary, SuggestGoal: wants && !hasGoal);

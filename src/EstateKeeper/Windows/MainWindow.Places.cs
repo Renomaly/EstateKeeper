@@ -14,7 +14,7 @@ using EstateKeeper.Core.Money;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The window's navigation (Renomaly approved the redesign's mock-ups, 2026-12-23): House hunt, Homes and Shopping, each
+/// The window's navigation (Renomaly approved the redesign's mock-ups, 2026-12-23): House Hunt, Homes and Shopping, each
 /// with a short line on what's next there, and the pages of the open place. The header draws them.
 /// </summary>
 internal sealed partial class MainWindow

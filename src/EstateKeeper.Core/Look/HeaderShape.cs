@@ -87,7 +87,7 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         width < 520 ? WindowWidth.Smallest : width < WideWidth ? WindowWidth.Small : WindowWidth.Wide;
 
     /// <summary>
-    /// Gets what the header of House hunt's first page holds. A large window has room for an island above each character's
+    /// Gets what the header of House Hunt's first page holds. A large window has room for an island above each character's
     /// own column, up to three of them.
     /// </summary>
     /// <param name="option">How much picture the player wants.</param>

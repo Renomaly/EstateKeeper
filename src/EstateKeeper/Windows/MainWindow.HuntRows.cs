@@ -14,7 +14,7 @@ using EstateKeeper.Core.Travel;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The characters on House hunt's first page (Renomaly approved the Daylight mock-ups, 2026-12-23). A large window has a
+/// The characters on House Hunt's first page (Renomaly approved the Daylight mock-ups, 2026-12-23). A large window has a
 /// column for each under their island, and a smaller one a row. Both have the same parts: who, how they stand, their plot,
 /// the chance, and the next thing to do. Every size here is at 100% UI scale.
 /// </summary>

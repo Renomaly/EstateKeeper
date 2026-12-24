@@ -8,7 +8,7 @@ using EstateKeeper.Core.Look;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The main EstateKeeper window: three places (House hunt, Homes, Shopping) and their pages, pinned over scrolling content.
+/// The main EstateKeeper window: three places (House Hunt, Homes, Shopping) and their pages, pinned over scrolling content.
 /// </summary>
 internal sealed partial class MainWindow : ThemedWindow
 {

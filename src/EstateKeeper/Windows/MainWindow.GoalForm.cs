@@ -14,7 +14,7 @@ using EstateKeeper.Core.Planning;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// An opened goal on House hunt's Plan, under its row: what to do next for it, what it costs part by part, and what it's for.
+/// An opened goal on House Hunt's Plan, under its row: what to do next for it, what it costs part by part, and what it's for.
 /// All of it is changed right there.
 /// </summary>
 internal sealed partial class MainWindow

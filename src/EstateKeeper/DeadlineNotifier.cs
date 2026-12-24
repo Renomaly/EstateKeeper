@@ -142,7 +142,7 @@ internal sealed class DeadlineNotifier
             var target = NavTarget.For(alert);
             Show(new AlertToast(AlertTone.Deadline, FontAwesomeIcon.Stopwatch, "Lottery", AlertMessages.Title(alert), Missed(alert.FireAt, now) + AlertMessages.Body(alert, TimeZoneInfo.Local), target)
             {
-                Buttons = [new AlertButton("Open House hunt", () => open(target), Primary: true, Closes: false)],
+                Buttons = [new AlertButton("Open House Hunt", () => open(target), Primary: true, Closes: false)],
                 Snooze = alert.Kind == DeadlineKind.EntryCloses,
                 Due = alert.DueAt,
             }, QuietHours.For(alert));
