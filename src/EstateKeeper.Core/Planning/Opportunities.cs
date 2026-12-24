@@ -431,7 +431,7 @@ public static class Opportunities
         PlotSort.HighestConfidence => "Most reliable predictions first, then best chance.",
         PlotSort.BestOddsInBudget => "Best chance among plots your gil covers (from your housing goals, or your characters on that world).",
         PlotSort.RelativeCompetition => "Plots expected to draw fewer entries than other open plots of the same size and buyers.",
-        PlotSort.Relocation => "Plots that could replace a house you own, from housing goals that replace a house or your relocation plans.",
+        PlotSort.Relocation => "Puts the plots one of your houses could move to at the top, starting with those that fit a goal with an old house.",
         PlotSort.Cheapest => "Lowest price first.",
         PlotSort.Newest => "Most recently opened first.",
         PlotSort.Location => "By district, ward and plot.",
