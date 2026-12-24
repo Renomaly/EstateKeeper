@@ -68,6 +68,11 @@ internal sealed partial class MainWindow
         {
             Field("Quality");
             using var combo = Widgets.PlainCombo("##quality", QualityNames[(int)item.Quality]);
+            if (!combo && ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(AboutQuality);
+            }
+
 #if QA_BUILD
             Qa.QaProbe.MarkItem("buy.quality");
 #endif

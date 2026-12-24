@@ -23,6 +23,7 @@ internal sealed partial class MainWindow
     private static readonly string[] ShoppingViews = ["To buy", "Plan", "Past runs"];
     private static readonly string[] ShoppingViewsShort = ["To buy", "Plan", "Past"];
     private static readonly string[] QualityNames = ["Any", "NQ only", "HQ only"];
+    private const string AboutQuality = "NQ is normal quality, HQ is high quality.";
 
     // Amounts of Poetics and scrips (estatekeeper/currency-shopping-concept.png, 2026-12-18).
     private static Vector4 CurrencyBlue => Theme.Shop;

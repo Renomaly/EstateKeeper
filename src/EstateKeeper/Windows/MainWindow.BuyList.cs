@@ -395,7 +395,7 @@ internal sealed partial class MainWindow
     {
         if (row.Quality is { } quality)
         {
-            yield return (quality, Theme.Muted, null);
+            yield return (quality, Theme.Muted, AboutQuality);
         }
 
         if (row.Cheaper is { } cheaper)
