@@ -120,13 +120,15 @@ internal sealed partial class ShoppingWindow
     /// <summary>Gets the numbers that sum a run up: what it spent, what that saved or left, and what else it did.</summary>
     private List<(string Figure, string Note)> FiguresOf(ShoppingRunRecord record, bool collectOnly)
     {
+        // Beside what it spent, as the limit covers purchases only (DalamudQA, 2026-12-24).
+        List<(string Figure, string Note)> fees = record.TeleportFees is > 0 and var paid ? [(Sum(paid), "teleport fees, on top")] : [];
         if (collectOnly)
         {
             var (got, planned) = (record.Collected.Sum(c => c.Bought), record.Collected.Sum(c => c.Wanted));
             var holders = record.Collected.Select(c => c.Where).Distinct().Count();
             return planned > got
-                ? [($"{got:N0}", "collected"), ($"{planned - got:N0}", "not collected"), ($"{holders}", holders == 1 ? "retainer" : "retainers")]
-                : [($"{got:N0}", "collected"), ($"{holders}", holders == 1 ? "retainer" : "retainers")];
+                ? [($"{got:N0}", "collected"), ($"{planned - got:N0}", "not collected"), ($"{holders}", holders == 1 ? "retainer" : "retainers"), .. fees]
+                : [($"{got:N0}", "collected"), ($"{holders}", holders == 1 ? "retainer" : "retainers"), .. fees];
         }
 
         // An exchange-only run spent no gil: it says what it spent in its currency instead (DalamudQA live check of PR 25).
@@ -138,6 +140,7 @@ internal sealed partial class ShoppingWindow
         }
 
         figures.AddRange(currencies.Select(c => ($"{c.Spent:N0}", $"{c.Currency} spent")));
+        figures.AddRange(fees);
         if (record.Savings is > 0 and var saved)
         {
             var home = plugin.Store.Characters.All.FirstOrDefault(c => c.ContentId == record.ContentId)?.HomeWorldName;
@@ -324,6 +327,11 @@ internal sealed partial class ShoppingWindow
         {
             Fact("Could spend up to", Sum(record.Limit), note: record.LimitRaised ? "raised by you for this run" : null);
             Fact("Left of that", Sum(record.LimitLeft));
+        }
+
+        if (record.TeleportFees is { } fees)
+        {
+            Fact("Teleport fees, on top", Sum(fees));
         }
 
         // A continued run keeps what was first agreed to and what the runs before it spent (Renomaly, 2026-12-15).
