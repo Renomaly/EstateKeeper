@@ -340,10 +340,12 @@ internal sealed partial class ConfigWindow : ThemedWindow
             return;
         }
 
-        // Beside the title when they fit there. Shopping's tabs keep the name DalamudQA knows them by.
+        // Beside the title when they fit there, also with a scrollbar: opening a part of the page mustn't move them.
+        // Shopping's tabs keep the name DalamudQA knows them by.
         var id = page == Page.Shopping ? "shopping-tabs" : $"tabs-{page}";
         var tabsWidth = Widgets.TabsWidth(labels, between);
-        if (width + (24 * scale) + tabsWidth <= avail)
+        var bar = ImGui.GetScrollMaxY() > 0 ? 0 : ImGui.GetStyle().ScrollbarSize;
+        if (width + (24 * scale) + tabsWidth <= avail - bar)
         {
             ImGui.SetCursorScreenPos(at + new Vector2(avail - tabsWidth, (((high - 10) * scale) - ImGui.GetTextLineHeight()) / 2));
             Widgets.UnderlineTabs(id, labels, ref Tab, between: between);
@@ -354,7 +356,7 @@ internal sealed partial class ConfigWindow : ThemedWindow
             // A little closer together where that keeps them on one line.
             var spare = (avail - Widgets.TabsWidth(labels, 0)) / scale / (labels.Length - 1);
             ImGui.SetCursorScreenPos(at + new Vector2(0, (high + 1) * scale));
-            Widgets.UnderlineTabs(id, labels, ref Tab, between: spare < 9 ? between : Math.Min(between, MathF.Floor(spare)));
+            Widgets.UnderlineTabs(id, labels, ref Tab, between: spare < 7 ? between : Math.Min(between, MathF.Floor(spare)));
         }
     }
 
