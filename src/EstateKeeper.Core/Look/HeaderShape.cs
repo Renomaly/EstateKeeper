@@ -43,6 +43,12 @@ public enum HeaderKind
 
     /// <summary>A plot's address on two lines, over its district.</summary>
     Plot,
+
+    /// <summary>A home's name and address, when to visit it and the way there, over the home.</summary>
+    Home,
+
+    /// <summary>The title over all the homes, a little lower than <see cref="Title"/> so the homes get the room.</summary>
+    Homes,
 }
 
 /// <summary>How wide the window is, which decides how much fits on a line.</summary>
@@ -131,6 +137,12 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         (HeaderKind.Title, DisplayOption.Immersive) => (190, 124, 112),
         (HeaderKind.Title, DisplayOption.Compact) => (104, 90, 84),
         (HeaderKind.Title, _) => (94, 78, 74),
+        (HeaderKind.Homes, DisplayOption.Immersive) => (158, 118, 104),
+        (HeaderKind.Homes, DisplayOption.Compact) => (104, 90, 84),
+        (HeaderKind.Homes, _) => (94, 78, 74),
+        (HeaderKind.Home, DisplayOption.Immersive) => (254, 172, 116),
+        (HeaderKind.Home, DisplayOption.Compact) => (124, 104, 90),
+        (HeaderKind.Home, _) => (94, 78, 74),
         (HeaderKind.Settings, DisplayOption.Immersive) => (112, 60, 46),
         (HeaderKind.Settings, DisplayOption.Compact) => (60, 60, 46),
         (HeaderKind.Settings, _) => (52, 48, 44),
@@ -149,6 +161,7 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         HeaderKind.Countdown or HeaderKind.LowCountdown => 0.38f,
         HeaderKind.PagesAndTitle => 0.28f,
         HeaderKind.Plot => 0.31f,
+        HeaderKind.Home => 0.34f,
         HeaderKind.Settings => 0.17f,
         _ => 0.25f,
     };
@@ -162,6 +175,11 @@ public readonly record struct HeaderShape(float Height, bool Roomy, WindowWidth 
         (HeaderKind.PagesAndTitle, _) => 118,
         (HeaderKind.Plot, WindowWidth.Wide) => 192,
         (HeaderKind.Plot, _) => 170,
+        (HeaderKind.Homes, WindowWidth.Wide) => 150,
+        (HeaderKind.Homes, _) => 104,
+        (HeaderKind.Home, WindowWidth.Wide) => 208,
+        (HeaderKind.Home, WindowWidth.Small) => 148,
+        (HeaderKind.Home, _) => 106,
         (HeaderKind.PagesAndLine, WindowWidth.Wide) => 144,
         (HeaderKind.PagesAndLine, _) => 117,
         (HeaderKind.Countdown or HeaderKind.LowCountdown, WindowWidth.Wide) => 222,

@@ -44,7 +44,7 @@ public class PlacesTests
         Assert.All(Enum.GetValues<MainTab>().Except(shown), page => Assert.Equal(MainPlace.HouseHunt, Places.Of(page)));
 
         Assert.Equal(["This cycle", "Plots", "Plan"], Places.Pages(MainPlace.HouseHunt).Select(Places.Name));
-        Assert.Equal(["Your homes", "Decorate", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
+        Assert.Equal(["Your homes", "Decorate", "Browse furnishings", "Everything you own", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
         Assert.Equal(["Shopping"], Places.Pages(MainPlace.Shopping).Select(Places.Name));
     }
 
@@ -68,6 +68,25 @@ public class PlacesTests
 
         Assert.True(Places.Remember(recent, MainTab.Decorate));
         Assert.Equal(["Decorate", "Schedule", "Plots"], recent);
+    }
+
+    [Fact]
+    public void FromOneOfItsPagesHomesLeadsBackToAllTheHomes()
+    {
+        List<string> recent = ["Decorate", "Plots", "Estates"];
+
+        // From another place it opens where the player left off there.
+        Assert.Equal(MainTab.Decorate, Places.OpensFrom(MainPlace.Homes, MainTab.Plots, recent));
+        Assert.Equal(MainTab.Decorate, Places.OpensFrom(MainPlace.Homes, MainTab.Shopping, recent));
+
+        foreach (var page in Places.Pages(MainPlace.Homes))
+        {
+            Assert.Equal(MainTab.Estates, Places.OpensFrom(MainPlace.Homes, page, recent));
+        }
+
+        // House hunt shows its pages, so its name leaves the open one open.
+        Assert.Equal(MainTab.Plots, Places.OpensFrom(MainPlace.HouseHunt, MainTab.Plots, ["Plots", "Overview"]));
+        Assert.Equal(MainTab.Shopping, Places.OpensFrom(MainPlace.Shopping, MainTab.Shopping, ["Shopping"]));
     }
 
     [Fact]

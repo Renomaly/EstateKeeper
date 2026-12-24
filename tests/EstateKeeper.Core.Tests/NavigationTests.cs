@@ -12,7 +12,7 @@ public class NavigationTests
     public void PagesKeepTheirNames()
     {
         // The settings remember the pages last open by these names, and DalamudQA reads them from its state snapshot.
-        Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Schedule", "Shopping", "AddressBook"], Enum.GetNames<MainTab>());
+        Assert.Equal(["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Schedule", "Shopping", "AddressBook", "Browse", "Owned"], Enum.GetNames<MainTab>());
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class NavigationTests
     public void EstatesAndPlotsOpenOnTheirTabs()
     {
         var estate = Guid.NewGuid();
-        Assert.Equal(MainTab.Estates, NavTarget.Estate(estate).Tab);
+        Assert.Equal((MainTab.Decorate, estate), (NavTarget.Estate(estate).Tab, NavTarget.Estate(estate).HomeId!.Value));
         Assert.True(NavTarget.Estate(estate).Matches(NavTarget.EstateKey(estate)));
         Assert.False(NavTarget.Estate(estate).Matches(NavTarget.EstateKey(Guid.NewGuid())));
 

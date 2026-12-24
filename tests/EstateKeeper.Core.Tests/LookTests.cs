@@ -97,6 +97,15 @@ public class LookTests
     [InlineData(HeaderKind.PagesAndTitle, DisplayOption.Immersive, 560, 680, 150)]
     [InlineData(HeaderKind.PagesAndTitle, DisplayOption.Minimal, 460, 480, 84)]
     [InlineData(HeaderKind.Settings, DisplayOption.Immersive, 900, 660, 112)]
+    [InlineData(HeaderKind.Home, DisplayOption.Immersive, 1200, 800, 254)]
+    [InlineData(HeaderKind.Home, DisplayOption.Immersive, 560, 680, 172)]
+    [InlineData(HeaderKind.Home, DisplayOption.Immersive, 460, 480, 116)]
+    [InlineData(HeaderKind.Home, DisplayOption.Compact, 1200, 800, 124)]
+    [InlineData(HeaderKind.Home, DisplayOption.Compact, 560, 680, 104)]
+    [InlineData(HeaderKind.Home, DisplayOption.Minimal, 460, 480, 74)]
+    [InlineData(HeaderKind.Homes, DisplayOption.Immersive, 1200, 800, 158)]
+    [InlineData(HeaderKind.Homes, DisplayOption.Immersive, 560, 680, 118)]
+    [InlineData(HeaderKind.Homes, DisplayOption.Compact, 1200, 800, 104)]
     public void The_approved_windows_get_the_approved_heights(HeaderKind kind, DisplayOption option, float width, float height, float expected)
     {
         var shape = HeaderShape.For(kind, option, width, height);

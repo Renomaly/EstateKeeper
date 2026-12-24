@@ -16,13 +16,13 @@ public enum MainTab
     /// <summary>Find and compare available houses.</summary>
     Plots,
 
-    /// <summary>Properties the player already owns.</summary>
+    /// <summary>Your homes: the player's own, those shared with them, and projects without one.</summary>
     Estates,
 
     /// <summary>Plan: what the player is saving for, and how to use a cycle's entries.</summary>
     Planner,
 
-    /// <summary>Decorating projects, owned furnishings and crafting materials.</summary>
+    /// <summary>One home or project: its furnishings step by step, its upkeep and its notes.</summary>
     Decorate,
 
     /// <summary>All dates: this lottery's and the next ones'.</summary>
@@ -33,6 +33,12 @@ public enum MainTab
 
     /// <summary>Friends', Free Company and favourite houses to travel to.</summary>
     AddressBook,
+
+    /// <summary>Every furnishing in the game, with or without a home for it.</summary>
+    Browse,
+
+    /// <summary>Every furnishing the player's characters own, and where it is.</summary>
+    Owned,
 }
 
 /// <summary>
@@ -42,7 +48,8 @@ public enum MainTab
 /// <param name="Tab">The page to open.</param>
 /// <param name="Focus">The item to bring into view, as a key from <see cref="EntryKey"/>, <see cref="EstateKey"/>, <see cref="PlotKey"/> or <see cref="GoalKey"/>.</param>
 /// <param name="GoalId">For the Plan page, the goal to open.</param>
-public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null)
+/// <param name="HomeId">For a home's page, the home to open.</param>
+public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId = null, Guid? HomeId = null)
 {
     /// <summary>Gets a target that only opens a page.</summary>
     public static NavTarget Open(MainTab tab) => new(tab);
@@ -50,8 +57,8 @@ public sealed record NavTarget(MainTab Tab, string? Focus = null, Guid? GoalId =
     /// <summary>Gets the target for a lottery entry that is still open or has something left to do, on This cycle.</summary>
     public static NavTarget Entry(Guid entryId) => new(MainTab.Overview, EntryKey(entryId));
 
-    /// <summary>Gets the target for an owned estate, on the Your homes page.</summary>
-    public static NavTarget Estate(Guid estateId) => new(MainTab.Estates, EstateKey(estateId));
+    /// <summary>Gets the target for a home that wants a look: its own page, with its last visit and its chores.</summary>
+    public static NavTarget Estate(Guid estateId) => new(MainTab.Decorate, EstateKey(estateId), HomeId: estateId);
 
     /// <summary>Gets the target for a plot, on the Plots page, with its details open.</summary>
     public static NavTarget Plot(string world, ResidentialDistrict district, int ward, int plot) =>
