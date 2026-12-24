@@ -269,7 +269,7 @@ def grant_bot(bot):
     member = discord("GET", f"/guilds/{GUILD}/members/{bot}", ok=(404,))
     if not member:
         raise RuntimeError(f"Bot {bot} isn't in the server yet.")
-    print(f"New bot: {member['user']['username']} ({bot})")
+    print(f"Old bot: {me}. New bot: {member['user']['username']} ({bot})")
     copied = same = 0
     for ch in discord("GET", f"/guilds/{GUILD}/channels"):
         mine = next((o for o in ch.get("permission_overwrites", []) if o["id"] == me), None)
