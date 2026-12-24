@@ -194,8 +194,20 @@ internal sealed class ProjectPlans
     // How many of the project's pieces using this dye the player already owns in that colour (Renomaly, 2026-12-21).
     private int AlreadyDyed(WishlistItem item) =>
         item.ProjectId is { } pid && plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) is { DyedPieces: { Count: > 0 } pieces }
-            ? FurnishingInventory.AlreadyDyed(plugin.Store.Data.Furnishings, pieces, item.ItemId)
+            ? FurnishingInventory.AlreadyDyed(StocksFor(plugin.Store.Data.DecorProjects.Find(p => p.Id == pid)), pieces, item.ItemId)
             : 0;
+
+    /// <summary>
+    /// Gets the places whose pieces can count for a project: every place of the player's, and for a project of a home that
+    /// someone shares with them, that home.
+    /// </summary>
+    public IReadOnlyList<FurnishingStock> StocksFor(DecorProject? project)
+    {
+        var data = plugin.Store.Data;
+        return project?.EstateId is { } home && data.SharedFurnishings?.Exists(s => s.EstateId == home) == true
+            ? [.. data.Furnishings, .. data.SharedFurnishings.Where(s => s.EstateId == home)]
+            : data.Furnishings;
+    }
 
     /// <summary>Gets which kinds of owned pieces count toward the item's list (for the Furnishings details).</summary>
     public AvailabilityOptions CountingOf(WishlistItem item) =>
@@ -277,7 +289,7 @@ internal sealed class ProjectPlans
         // A Shopping tab line counts only the quality it asks for (general shopping, 2026-12-17).
         var stocks = project is { IsShoppingList: true }
             ? HeldQuality.Only(plugin.Store.Data.Furnishings, item.ItemId, item.Quality)
-            : plugin.Store.Data.Furnishings;
+            : StocksFor(project);
 
         // What a run may have bought for a project waits for the player's answer. A list's page asks it as a whole.
         var inDoubt = project is { IsShoppingList: true } ? 0 : (plugin.Shopping.Ledger?.InDoubt(project?.Id, item.ItemId) ?? 0) - doubted;

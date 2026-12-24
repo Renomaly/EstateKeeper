@@ -1,4 +1,5 @@
 using System.Text.Json;
+using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Core.Decorating;
 
@@ -63,6 +64,26 @@ public sealed record LayoutPlan(LayoutHome? Home, IReadOnlyList<LayoutSpot> Spot
             .OrderByDescending(g => g.Key)
             .Select(g => new FloorPieces { Floor = g.Key, Count = g.Count() })
             .ToList() is { Count: > 0 } floors ? floors : null;
+
+    /// <summary>Writes down on a project what the plan says about it: the kind of home it's for, and on which floors its furnishings go.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="wishlist">Every wishlist line; the project's are changed.</param>
+    /// <returns>Whether anything was new.</returns>
+    public bool NoteOn(DecorProject project, IEnumerable<WishlistItem> wishlist)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(wishlist);
+        var isNew = project.MadeFor != Home;
+        project.MadeFor = Home;
+        foreach (var line in wishlist.Where(w => w.ProjectId == project.Id))
+        {
+            var floors = FloorsOf(line.ItemId);
+            isNew |= !(line.Floors ?? []).Select(f => (f.Floor, f.Count)).SequenceEqual((floors ?? []).Select(f => (f.Floor, f.Count)));
+            line.Floors = floors;
+        }
+
+        return isNew;
+    }
 }
 
 /// <summary>One furnishing a layout uses, with how many.</summary>

@@ -284,11 +284,15 @@ public static class DecorProjects
     /// <param name="wishlist">The whole wishlist.</param>
     /// <param name="project">The project to delete.</param>
     /// <param name="keepItems">Whether to keep its items.</param>
-    public static void Delete(List<DecorProject> projects, List<WishlistItem> wishlist, DecorProject project, bool keepItems)
+    public static void Delete(List<DecorProject> projects, List<WishlistItem> wishlist, List<DecorReservation> reservations, DecorProject project, bool keepItems)
     {
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentNullException.ThrowIfNull(wishlist);
+        ArgumentNullException.ThrowIfNull(reservations);
         ArgumentNullException.ThrowIfNull(project);
+
+        // What it kept for itself is free for the other projects again, wherever its furnishings go.
+        reservations.RemoveAll(r => r.ProjectId == project.Id);
         foreach (var item in wishlist.Where(w => w.ProjectId == project.Id).ToList())
         {
             if (keepItems)

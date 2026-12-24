@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Core.Estates;
 
@@ -121,8 +123,22 @@ public sealed class Estate
     /// <summary>Gets or sets when the notes were last changed.</summary>
     public DateTimeOffset? NotesEditedAt { get; set; }
 
-    /// <summary>Gets a value indicating whether the game can demolish it for not being visited.</summary>
-    public bool CanBeDemolished => Kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse;
+    /// <summary>Gets or sets how its page looks where that differs from Settings, or null when it doesn't.</summary>
+    public HomeLook? Look { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether someone else owns it and shares it with the player's characters, who are its
+    /// <see cref="Members"/>. Those homes are saved in a list of their own (<see cref="EstateBook.Shared"/>), so this isn't.
+    /// </summary>
+    [JsonIgnore]
+    public bool Shared { get; internal set; }
+
+    /// <summary>Gets a value indicating whether it's a house on a plot, with a yard.</summary>
+    [JsonIgnore]
+    public bool IsHouse => Kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse;
+
+    /// <summary>Gets a value indicating whether the game can demolish it for not being visited by the player's characters.</summary>
+    public bool CanBeDemolished => IsHouse && !Shared;
 
     /// <summary>
     /// Gets a value indicating whether a character going inside resets the timer: the owner of a personal house,

@@ -1,0 +1,259 @@
+using System.Text.Json;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
+using Xunit;
+
+namespace EstateKeeper.Core.Tests;
+
+public class HomeTextTests
+{
+    private const ulong Kai = 1, Rho = 2;
+    private static readonly DateTimeOffset Now = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero); // A Thursday.
+    private static readonly PageLook Everything = new(DisplayOption.Immersive, PictureLight.EorzeaTime, false, true, true);
+
+    private static string? NameOf(ulong character) => character switch { Kai => "Kai Vento", Rho => "Rho Ilsa", _ => null };
+
+    private static Estate Home(EstateKind kind = EstateKind.PersonalHouse, string name = "") => new()
+    {
+        Kind = kind,
+        OwnerCharacterId = Rho,
+        Members = [Rho],
+        Nickname = name,
+        World = "Gilgamesh",
+        District = kind == EstateKind.Apartment ? ResidentialDistrict.Mist : ResidentialDistrict.Goblet,
+        Ward = 3,
+        Plot = 9,
+        Room = kind is EstateKind.Apartment or EstateKind.PrivateChamber ? 12 : 0,
+        LastVisitAt = Now,
+        LastVisitSource = VisitSource.Seen,
+    };
+
+    private static Estate SharedHome(params ulong[] with)
+    {
+        var book = new EstateBook([], shared: []);
+        foreach (var character in with)
+        {
+            book.ReconcileShared(character, [("Gilgamesh", new HouseAddress(66, ResidentialDistrict.Shirogane, 11, 5, 0, false, false))], Now);
+        }
+
+        return book.Shared[0];
+    }
+
+    [Theory]
+    [InlineData(EstateKind.PersonalHouse, "Goblet, Ward 3, Plot 9", "Goblet, W3 P9")]
+    [InlineData(EstateKind.FreeCompanyHouse, "Goblet, Ward 3, Plot 9", "Goblet, W3 P9")]
+    [InlineData(EstateKind.Apartment, "Mist, Ward 3, Room 12", "Mist, W3 Room 12")]
+    [InlineData(EstateKind.PrivateChamber, "Goblet, Ward 3, Plot 9, Room 12", "Goblet, W3 P9 Room 12")]
+    public void AddressesComeInTwoLengths(EstateKind kind, string full, string brief)
+    {
+        Assert.Equal((full, brief), (HomeText.Address(Home(kind)), HomeText.ShortAddress(Home(kind))));
+        Assert.Equal((full, brief), (HomeText.Name(Home(kind), brief: false), HomeText.Name(Home(kind))));
+        Assert.Equal("Lantern Rest", HomeText.Name(Home(kind, "Lantern Rest")));
+    }
+
+    [Fact]
+    public void AHomeSaysWhatItIsAndWhose()
+    {
+        Assert.Equal("Small Free Company house", HomeText.About(Home(EstateKind.FreeCompanyHouse), PlotSize.Small, NameOf));
+        Assert.Equal("Free Company house", HomeText.About(Home(EstateKind.FreeCompanyHouse), null, NameOf));
+        Assert.Equal("Medium house, Rho Ilsa", HomeText.About(Home(), PlotSize.Medium, NameOf));
+        Assert.Equal("House, Rho Ilsa", HomeText.About(Home(), null, NameOf));
+        Assert.Equal("Large house", HomeText.About(Home(), PlotSize.Large, _ => null));
+        Assert.Equal("Apartment, Rho Ilsa", HomeText.About(Home(EstateKind.Apartment), null, NameOf));
+        Assert.Equal("Private chamber, Rho Ilsa", HomeText.About(Home(EstateKind.PrivateChamber), null, NameOf));
+        Assert.Equal("Small house, shared with Kai", HomeText.About(SharedHome(Kai), PlotSize.Small, NameOf));
+        Assert.Equal("Small house, shared with Kai and Rho", HomeText.About(SharedHome(Kai, Rho), PlotSize.Small, NameOf));
+        Assert.Equal("House, shared with you", HomeText.About(SharedHome(Kai), null, _ => null));
+    }
+
+    [Fact]
+    public void ASmallWindowSaysItInAWordOrTwo()
+    {
+        Assert.Equal("FC house", HomeText.Brief(Home(EstateKind.FreeCompanyHouse), PlotSize.Small));
+        Assert.Equal("small house", HomeText.Brief(Home(), PlotSize.Small));
+        Assert.Equal("house", HomeText.Brief(Home(), null));
+        Assert.Equal("apartment", HomeText.Brief(Home(EstateKind.Apartment), null));
+        Assert.Equal("private chamber", HomeText.Brief(Home(EstateKind.PrivateChamber), null));
+        Assert.Equal("shared", HomeText.Brief(SharedHome(Kai), PlotSize.Large));
+    }
+
+    [Fact]
+    public void ThePictureShowsWhatThePlayerWantsOnIt()
+    {
+        var home = Home(name: "Lantern Rest");
+        HomeTitle Title(Estate of, bool name, bool address, bool brief = false) =>
+            HomeText.Title(of, PlotSize.Small, Everything with { ShowName = name, ShowAddress = address }, brief, NameOf);
+
+        Assert.Equal(new HomeTitle("Lantern Rest", "Goblet, Ward 3, Plot 9", "Small house, Rho Ilsa"), Title(home, true, true));
+        Assert.Equal(new HomeTitle("Lantern Rest", "Goblet, W3 P9", "small house"), Title(home, true, true, brief: true));
+
+        // Without the name, the address takes its place; with neither, it only says what kind of home it is.
+        Assert.Equal(new HomeTitle("Goblet, Ward 3, Plot 9", "Small house, Rho Ilsa", "Gilgamesh"), Title(home, false, true));
+        Assert.Equal(new HomeTitle("Goblet, W3 P9", "Small house", "Gilgamesh"), Title(home, false, true, brief: true));
+        Assert.Equal(new HomeTitle("Lantern Rest", "Small house, Rho Ilsa", string.Empty), Title(home, true, false));
+        Assert.Equal(new HomeTitle("Small house, Rho Ilsa", string.Empty, string.Empty), Title(home, false, false));
+
+        // One that has no name reads as if the name were off.
+        Assert.Equal(new HomeTitle("Goblet, Ward 3, Plot 9", "Small house, Rho Ilsa", "Gilgamesh"), Title(Home(), true, true));
+    }
+
+    [Theory]
+    [InlineData(0, "Visited today, next before Sun 7 Feb", "Visit by 7 Feb")]
+    [InlineData(1, "Visited yesterday, next before Sat 6 Feb", "Visit by 6 Feb")]
+    [InlineData(4, "Visited on Sunday, next before Wed 3 Feb", "Visit by 3 Feb")]
+    [InlineData(12, "Last visit 12 days ago, next before Tue 26 Jan", "Visit by 26 Jan")]
+    public void WithTimeLeftItOnlySaysTheDay(int days, string line, string brief)
+    {
+        var home = Home();
+        home.LastVisitAt = Now.AddDays(-days);
+        Assert.Equal(new VisitText(line, brief, string.Empty, false), Visit(home));
+    }
+
+    [Theory]
+    [InlineData(36, "Last visit 36 days ago, next before Sat 2 Jan", "9 days left")]
+    [InlineData(44, "Last visit 44 days ago, next before Fri 25 Dec", "1 day left")]
+    public void FromThirtyDaysItCountsWhatsLeft(int days, string line, string left)
+    {
+        var home = Home();
+        home.LastVisitAt = Now.AddDays(-days);
+        Assert.Equal(new VisitText(line, $"{left} to visit", left, true), Visit(home));
+    }
+
+    [Fact]
+    public void TheLastDayCountsInHours()
+    {
+        var home = Home();
+        home.LastVisitAt = Now.AddDays(-45).AddHours(5);
+        Assert.Equal("5 hours left", Visit(home).Left);
+        home.LastVisitAt = Now.AddDays(-45).AddMinutes(20);
+        Assert.Equal("Under an hour left", Visit(home).Left);
+        home.LastVisitAt = Now.AddDays(-46);
+        Assert.Equal(new VisitText("46 days since the last visit, go inside now", "Go inside now", "go inside now", true), Visit(home));
+    }
+
+    [Fact]
+    public void ATimerThatIsOnlyAGuessSaysSo()
+    {
+        var home = Home();
+        home.LastVisitSource = VisitSource.Assumed;
+        Assert.Equal(new VisitText("No visit seen yet, go inside once to confirm its timer", "Visit it once", "visit it once", true), Visit(home));
+
+        home.LastVisitAt = Now.AddDays(-31);
+        Assert.Equal(new VisitText("No visit seen in 31 days, go inside before Thu 7 Jan", "14 days left to visit", "14 days left", true), Visit(home));
+    }
+
+    [Fact]
+    public void TheGamesOwnDateIsCalledThat()
+    {
+        var home = Home();
+        home.GameDeadline = Now.AddDays(3);
+        Assert.Equal(new VisitText("The game demolishes it on Sun 27 Dec without a visit", "3 days left to visit", "3 days left", true), Visit(home));
+    }
+
+    [Fact]
+    public void HomesThatNeedNoVisitSaySo()
+    {
+        Assert.Equal(new VisitText("Apartments have no visit limit", "No visit limit", string.Empty, false), Visit(Home(EstateKind.Apartment)));
+        Assert.Equal("Private chambers have no visit limit", Visit(Home(EstateKind.PrivateChamber)).Line);
+    }
+
+    [Fact]
+    public void AHomeThatMayBeGoneSaysSo()
+    {
+        var gone = Home();
+        gone.NotListedSince = Now.AddDays(-2);
+        Assert.Equal(new VisitText("The game hasn't listed it since 22 Dec, check it still stands", "Not listed since 22 Dec", "not listed", true), Visit(gone));
+
+        var left = Home(EstateKind.FreeCompanyHouse);
+        left.Members.Clear();
+        Assert.Equal(new VisitText("None of your characters is in its company now", "Not your company now", "not your company", true), Visit(left));
+    }
+
+    [Fact]
+    public void ASuspensionHoldsTheTimer()
+    {
+        var home = Home();
+        home.LastVisitAt = Now.AddDays(-20);
+        var open = new DemolitionPause { From = Now.AddDays(-10) };
+        Assert.Equal(new VisitText("Auto-demolition is suspended, 35 days left on its timer", "Timer suspended", string.Empty, false), Visit(home, open));
+
+        home.LastVisitAt = Now.AddDays(-50);
+        open.Until = Now.AddDays(6);
+        Assert.Equal(new VisitText("Auto-demolition is suspended until 30 Dec, 5 days left on its timer", "Timer suspended", "5 days left", true), Visit(home, open));
+    }
+
+    [Fact]
+    public void OnlyTheOwnersVisitsCountForASharedHome()
+    {
+        var home = SharedHome(Kai);
+        Assert.Equal(new VisitText("Only the owner's visits count", "The owner visits", string.Empty, false), Visit(home));
+
+        home.LastVisitAt = Now.AddDays(-4);
+        home.LastVisitSource = VisitSource.Seen;
+        Assert.Equal("Visited on Sunday, only the owner's visits count", Visit(home).Line);
+
+        home.NotListedSince = Now;
+        Assert.Equal(new VisitText("No longer shared with you since 24 Dec", "No longer shared", string.Empty, false), Visit(home));
+    }
+
+    [Fact]
+    public void DaysAreThePlayersOwn()
+    {
+        // Eleven at night in UTC is the next morning in Sydney, so a visit then was "yesterday" in one and "today" in the other.
+        var home = Home();
+        home.LastVisitAt = new DateTimeOffset(2026, 12, 23, 23, 0, 0, TimeSpan.Zero);
+        var sydney = TimeZoneInfo.CreateCustomTimeZone("Sydney", TimeSpan.FromHours(11), "Sydney", "Sydney");
+        Assert.Equal("Visited yesterday, next before Sat 6 Feb", Visit(home).Line);
+        Assert.Equal("Visited today, next before Sun 7 Feb", HomeText.Visit(DemolitionClock.StatusOf(home, [], Now), Now, sydney).Line);
+    }
+
+    [Fact]
+    public void AHomeFollowsSettingsWhereItHasNoChoiceOfItsOwn()
+    {
+        var settings = Everything with { Light = PictureLight.Night };
+        Assert.Same(settings, settings.For(null));
+        Assert.Equal(settings, settings.For(new HomeLook()));
+
+        var own = new HomeLook { Display = DisplayOption.Minimal, ShowAddress = false };
+        Assert.Equal(new PageLook(DisplayOption.Minimal, PictureLight.Night, false, true, false), settings.For(own));
+        Assert.False(own.IsEmpty);
+        own.FollowSettings();
+        Assert.True(own.IsEmpty);
+    }
+
+    [Fact]
+    public void ThePlayersOwnPictureShowsOnlyWhereThereIsOne()
+    {
+        var landscape = Everything;
+        var own = Everything with { OwnPicture = true };
+        var withPicture = new HomeLook { Picture = "a.jpg" };
+
+        Assert.Null(landscape.For(null).Shown);
+        Assert.Null(landscape.For(withPicture).Shown);
+        Assert.Null(own.For(null).Shown);
+        Assert.Equal("a.jpg", own.For(withPicture).Shown);
+        Assert.Equal("a.jpg", landscape.For(new HomeLook { Picture = "a.jpg", OwnPicture = true }).Shown);
+        Assert.Null(own.For(new HomeLook { Picture = "a.jpg", OwnPicture = false }).Shown);
+
+        // Following Settings again keeps the picture, so that switching back to it brings it back.
+        withPicture.OwnPicture = true;
+        withPicture.FollowSettings();
+        Assert.Equal("a.jpg", withPicture.Picture);
+    }
+
+    [Fact]
+    public void OnlyWhatWasChosenIsSaved()
+    {
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+        };
+        Assert.Equal("{}", JsonSerializer.Serialize(new HomeLook(), options));
+        Assert.Equal("""{"display":1}""", JsonSerializer.Serialize(new HomeLook { Display = DisplayOption.Compact }, options));
+    }
+
+    private static VisitText Visit(Estate home, params DemolitionPause[] pauses) =>
+        HomeText.Visit(DemolitionClock.StatusOf(home, pauses, Now), Now, TimeZoneInfo.Utc);
+}

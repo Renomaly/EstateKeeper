@@ -113,7 +113,7 @@ internal sealed class EstateStore : IDisposable
         Watchlist = new PlotWatchlist(Data.Watchlist ??= [], Data.KeptPlotNotes ??= []);
         ViewingChecklist.Ensure(Data);
         Data.LiveWorlds ??= [];
-        Estates = new EstateBook(Data.Estates ??= [], Data.DemolitionPauses ??= []);
+        Estates = new EstateBook(Data.Estates ??= [], Data.DemolitionPauses ??= [], Data.SharedHomes ??= []);
         Data.PlotFilter ??= new PlotFilter();
         Data.PlotPresets ??= [];
         Data.Gil ??= [];

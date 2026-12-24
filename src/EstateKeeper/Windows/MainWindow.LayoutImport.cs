@@ -20,11 +20,19 @@ internal sealed partial class MainWindow
     // What's picked in the import window. It's only remembered for next time once the player imports.
     private LayoutImportChoice layoutImportChoice;
 
+    /// <summary>What one side of a layout file holds.</summary>
+    /// <param name="Lines">Its furnishings and dyes.</param>
+    /// <param name="LeftOut">The names of what EstateKeeper doesn't know.</param>
+    /// <param name="DyeCount">How many dyes it takes.</param>
+    /// <param name="Dyed">Which furnishings take which colour.</param>
+    /// <param name="Plan">What goes where.</param>
+    private sealed record LayoutFile(List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed, LayoutPlan Plan);
+
     private void StartImport(string path)
     {
         try
         {
-            var (lines, _, _, _) = ReadLayout(path, includeFixtures: false);
+            var lines = ReadLayout(path, includeFixtures: false).Lines;
             int Pieces(bool outdoor) => lines.Where(l => l.Outdoor == outdoor && plugin.Furniture.TakesSlot(l.ItemId)).Sum(l => l.Count);
             var (interior, exterior) = (Pieces(false), Pieces(true));
             if (interior > 0 && exterior > 0)
@@ -149,6 +157,7 @@ internal sealed partial class MainWindow
                 }
 
                 update.Apply(data.Wishlist, project, data.DecorReservations);
+                layout.Plan.NoteOn(project, data.Wishlist);
                 items += update.Added.Count;
                 made.Add(project);
             }

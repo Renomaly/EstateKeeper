@@ -326,4 +326,20 @@ public class ProjectStepsTests
         ItemChoices.Change(choices, Chair, c => c.GetsOwn = false);
         Assert.Empty(choices);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_deleted_project_lets_go_of_what_it_kept(bool keepItems)
+    {
+        var gone = new DecorProject();
+        var other = new DecorProject();
+        List<DecorReservation> kept = [new() { ProjectId = gone.Id, ItemId = 1, Count = 2 }, new() { ProjectId = other.Id, ItemId = 1, Count = 1 }];
+        List<WishlistItem> lines = [new() { ItemId = 1, ProjectId = gone.Id, Quantity = 2 }];
+
+        DecorProjects.Delete([gone, other], lines, kept, gone, keepItems);
+
+        Assert.Equal(other.Id, Assert.Single(kept).ProjectId);
+        Assert.Equal(keepItems ? 1 : 0, lines.Count);
+    }
 }

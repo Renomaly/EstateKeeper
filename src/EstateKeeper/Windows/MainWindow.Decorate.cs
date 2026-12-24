@@ -500,7 +500,7 @@ internal sealed partial class MainWindow
     /// One side leaves out the other's furnishings, fixtures and dyes.
     /// Throws <see cref="FormatException"/> or an I/O exception when the file can't be read.
     /// </summary>
-    private (List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed) ReadLayout(string path, bool includeFixtures, LayoutSide side = LayoutSide.Both)
+    private LayoutFile ReadLayout(string path, bool includeFixtures, LayoutSide side = LayoutSide.Both)
     {
         var json = File.ReadAllText(path);
         var layout = ReMakePlaceLayout.Parse(json, includeFixtures).ToList();
@@ -555,7 +555,7 @@ internal sealed partial class MainWindow
         }
 
         var leftOut = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
-        return (lines, leftOut, dyeCount, dyed);
+        return new LayoutFile(lines, leftOut, dyeCount, dyed, ReMakePlaceLayout.Plan(json, side));
     }
 
     private static string LeftOutNote(List<string> names) => names.Count == 0

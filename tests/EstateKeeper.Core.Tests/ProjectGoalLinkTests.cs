@@ -102,7 +102,7 @@ public class ProjectGoalLinkTests
     {
         var s = Make();
         Link(s, s.First.Id);
-        DecorProjects.Delete(s.Projects, s.Wishlist, s.Project, keepItems: true);
+        DecorProjects.Delete(s.Projects, s.Wishlist, [], s.Project, keepItems: true);
         DecorProjects.SyncGoals(s.Projects, s.Wishlist, s.GoalIds);
         HousingGoals.AdoptLooseItems(s.Goals, s.Wishlist);
 
@@ -118,7 +118,7 @@ public class ProjectGoalLinkTests
     {
         var s = Make();
         Link(s, s.First.Id);
-        DecorProjects.Delete(s.Projects, s.Wishlist, s.Project, keepItems: false);
+        DecorProjects.Delete(s.Projects, s.Wishlist, [], s.Project, keepItems: false);
         Assert.Single(s.Wishlist);
         Assert.Equal(0, s.Planned(s.First));
     }

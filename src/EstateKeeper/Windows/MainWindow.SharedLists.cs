@@ -152,7 +152,7 @@ internal sealed partial class MainWindow
         // The sources ticked with the deleted one, read before it goes.
         var ticked = plugin.Planner.ExtrasOf(project.Id).ToList();
         var openId = shoppingOpen?.ProjectId;
-        DecorProjects.Delete(data.DecorProjects, data.Wishlist, project, keepItems);
+        DecorProjects.Delete(data.DecorProjects, data.Wishlist, data.DecorReservations, project, keepItems);
         if (decorProject == project.Id)
         {
             decorProject = UnsortedProject;
