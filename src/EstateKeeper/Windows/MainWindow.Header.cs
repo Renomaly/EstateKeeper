@@ -234,7 +234,7 @@ internal sealed partial class MainWindow
                 // At the right, across from the pages. A small window only has room for a plot's address, beside the way back.
                 var margin = narrow ? 18 : 28;
                 var space = width - margin - PagesEnd(pen, header, shape) - (narrow ? 14 : 24);
-                var big = pen.Fit(name, header.Kind == HeaderKind.Plot && pen.Width(name, words.Title) > space - 90 ? BriefAddress(words.Title) : words.Title, space);
+                var big = pen.Fit(name, header.Kind == HeaderKind.Plot && pen.Width(name, words.Title) + 9 + pen.Width(note, words.Short) > space ? BriefAddress(words.Title) : words.Title, space);
                 var left = space - pen.Width(name, big) - 9;
                 var beside = left > 80 ? Pick(note, left) : null;
                 var start = width - margin - pen.Width(name, big) - (beside is null ? 0 : 9 + pen.Width(note, beside));

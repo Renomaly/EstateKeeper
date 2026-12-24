@@ -360,7 +360,7 @@ internal sealed partial class MainWindow
             var on = DrawPlotAddress(row, pen, fonts.Strong, shape.Name, 0, tall, nameEnd, shortForm: true, oneLine: true, now, tags: row.Watched is not null);
             if (row.Watched is null)
             {
-                var after = shape.Name + pen.Width(fonts.Strong, AddressOf(row.At, shortForm: true)) + 8;
+                var after = shape.Name + pen.Width(fonts.Strong, pen.FitAddress(fonts.Strong, row.At.District, row.At.Ward, row.At.Plot, nameEnd - shape.Name, shortForm: true)) + 8;
                 DrawPlotAbout(pen, after, 0, tall, nameEnd, row.Size, row.Price, buyers: null);
             }
 
@@ -482,7 +482,7 @@ internal sealed partial class MainWindow
     /// </summary>
     private bool DrawPlotAddress(PlotLine row, Lettering pen, IFontHandle font, float x, float top, float line, float end, bool shortForm, bool oneLine, DateTimeOffset now, bool tags = true)
     {
-        var address = pen.Fit(font, AddressOf(row.At, shortForm), end - x);
+        var address = pen.FitAddress(font, row.At.District, row.At.Ward, row.At.Plot, end - x, shortForm);
         var after = pen.Write(font, x, top, line, Theme.Text, address);
         var addressEnd = after;
         foreach (var (text, ink, icon, about) in tags ? TagsOf(row, oneLine, now) : [])

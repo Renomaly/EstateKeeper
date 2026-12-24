@@ -46,11 +46,14 @@ public static class HuntWords
             HuntStep.ClaimOver => ("won, claim not seen", HuntTone.Ask),
             HuntStep.Claimed => ("claimed", HuntTone.Done),
             HuntStep.NotClaimed => ("not claimed in time", HuntTone.Stop),
-            HuntStep.Refunded => ("not this time, gil collected", HuntTone.Plain),
-            HuntStep.RefundGone => ("not this time, gil not collected", HuntTone.Stop),
+            HuntStep.RefundGone => ("gil not collected", HuntTone.Stop),
             _ => ("not this time", HuntTone.Plain),
         };
     }
+
+    /// <summary>Gets what a character's row says when there is no plot for them to enter for.</summary>
+    /// <param name="forGoal">Whether they enter for a goal; without one only plots for a house of their own count.</param>
+    public static string NoPlot(bool forGoal) => forGoal ? "Nothing for sale fits this goal" : "No personal plot is for sale";
 
     /// <summary>Gets the tags beside a plot's address, such as "Kai and Rho entered" or "Best for Ari", the firmest first.</summary>
     /// <param name="on">The characters tied to the plot.</param>

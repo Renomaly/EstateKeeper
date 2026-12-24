@@ -99,6 +99,9 @@ public sealed record SummaryPlace(ResidentialDistrict District, int Ward, int Pl
     /// <summary>Gets "Shirogane, W21 P20" for the card.</summary>
     public string Short => HousingInfo.ShortAddress(District, Ward, Plot);
 
+    /// <summary>Gets "Lavender, W21 P20" for a card with little room.</summary>
+    public string Brief => HousingInfo.BriefAddress(District, Ward, Plot);
+
     /// <summary>Gets "Shirogane, Ward 21, Plot 20" for chat.</summary>
     public string Long => HousingInfo.Address(District, Ward, Plot);
 }
@@ -119,9 +122,12 @@ public sealed record SummaryRow(SummaryRowKind Kind, DigestTone Tone, string Tit
     public string? ChatValue { get; init; }
 
     /// <summary>Gets the card's second line: the plot's address and the detail.</summary>
-    public string CardDetail => Place is { } place
-        ? (Detail.Length > 0 ? $"{place.Short}, {Detail}" : place.Short)
-        : Detail;
+    public string CardDetail => WithPlace(Place?.Short);
+
+    /// <summary>Gets the same line where there's little room.</summary>
+    public string BriefDetail => WithPlace(Place?.Brief);
+
+    private string WithPlace(string? address) => string.Join(", ", new[] { address, Detail }.Where(s => !string.IsNullOrEmpty(s)));
 
     /// <summary>Gets the row as one chat line: "• Claim your winning plot: Shirogane, Ward 21, Plot 20 (Aria), 23h left."</summary>
     public string ChatLine

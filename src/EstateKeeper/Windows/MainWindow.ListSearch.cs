@@ -71,7 +71,7 @@ internal sealed partial class MainWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.SetNextItemWidth(width);
-        var enter = Widgets.SearchField(id, hint, ref search, 80, ImGuiInputTextFlags.EnterReturnsTrue);
+        var enter = Widgets.SearchField(id, hint, ref search, 80, ImGuiInputTextFlags.EnterReturnsTrue, shorter: "Find or add");
         var active = ImGui.IsItemActive();
 #if TEST_COMMANDS
         Qa.TestHook.Text($"{id.TrimStart('#')}.text", ref search, ref enter, 80, ref active);

@@ -578,7 +578,7 @@ internal sealed partial class MainWindow
             DrawHuntChance(pen, fonts.Heading, x + figures, middle - 20, 40, watch.Read, HuntAlign.Right);
             var words = x + figures + 12;
             var room = wide - figures - 12;
-            pen.Write(fonts.Strong, words, middle - 20.5f, 21, Theme.Text, pen.Fit(fonts.Strong, HousingInfo.ShortAddress(watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot), room));
+            pen.Write(fonts.Strong, words, middle - 20.5f, 21, Theme.Text, pen.FitAddress(fonts.Strong, watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot, room, shortForm: true));
             var note = pen.Width(fonts.Note, watch.Size + watch.Note) <= room ? watch.Size + watch.Note : watch.Note;
             pen.Write(fonts.Note, words, middle + 1.5f, 18.9f, watch.Rising ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, note, room));
             OpenWatched(watch, hovered);

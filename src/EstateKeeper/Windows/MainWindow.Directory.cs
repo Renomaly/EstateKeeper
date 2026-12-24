@@ -68,7 +68,7 @@ internal sealed partial class MainWindow
         var searchBeside = ImGui.GetContentRegionAvail().X - groupWidth - buttonWidth - (spacing * 3);
         var oneLine = searchBeside >= 120 * scale;
         ImGui.SetNextItemWidth(oneLine ? searchBeside : ImGui.GetContentRegionAvail().X - groupWidth - spacing);
-        Widgets.SearchField("##directory-search", "Search names, notes or addresses", ref directorySearch, 80);
+        Widgets.SearchField("##directory-search", "Search names, notes or addresses", ref directorySearch, 80, shorter: "Search");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(groupWidth);
         Choice("##directory-group", ref directoryGroup, ["All groups", "Friends", "Free Companies", "Places"]);

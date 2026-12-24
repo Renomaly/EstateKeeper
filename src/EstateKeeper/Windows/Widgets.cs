@@ -342,17 +342,22 @@ internal static class Widgets
         return text[..kept].TrimEnd() + "…";
     }
 
-    /// <summary>Draws a search field: a white pill with a magnifying glass. Give it a width with SetNextItemWidth.</summary>
+    /// <summary>
+    /// Draws a search field: a white pill with a magnifying glass. Give it a width with SetNextItemWidth. In a narrow one
+    /// the hint is <paramref name="shorter"/>, if there is one.
+    /// </summary>
     /// <returns>True when the words changed, or, with EnterReturnsTrue, when Enter was pressed.</returns>
-    public static bool SearchField(string id, string hint, ref string text, int length, ImGuiInputTextFlags flags = ImGuiInputTextFlags.None)
+    public static bool SearchField(string id, string hint, ref string text, int length, ImGuiInputTextFlags flags = ImGuiInputTextFlags.None, string? shorter = null)
     {
+        var room = ImGui.CalcItemWidth() - (45 * Scale);
+        hint = Fit(shorter is not null && ImGui.CalcTextSize(hint).X > room ? shorter : hint, room);
         var pad = ImGui.GetStyle().FramePadding;
         bool changed;
         using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(35 * Scale, pad.Y)))
         using (ImRaii.PushColor(ImGuiCol.FrameBg, Theme.Text).Push(ImGuiCol.FrameBgHovered, Theme.Text).Push(ImGuiCol.FrameBgActive, Theme.Text)
             .Push(ImGuiCol.Text, Theme.Of(Core.Look.Rgb.Parse("#14252C"))).Push(ImGuiCol.TextDisabled, Theme.Of(Core.Look.Rgb.Parse("#4A6A72"))))
         {
-            changed = ImGui.InputTextWithHint(id, Fit(hint, ImGui.CalcItemWidth() - (45 * Scale)), ref text, length, flags);
+            changed = ImGui.InputTextWithHint(id, hint, ref text, length, flags);
         }
 
         var min = ImGui.GetItemRectMin();

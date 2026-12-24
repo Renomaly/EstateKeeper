@@ -71,7 +71,7 @@ internal sealed partial class MainWindow
         ImGui.Dummy(new Vector2(wide * scale, 2 * scale));
         if (huntPicks.List.Count == 0)
         {
-            Widgets.Note("Nothing for sale fits this goal right now.");
+            Widgets.Note($"{HuntWords.NoPlot(goal is not null)} right now.");
         }
 
         foreach (var (plot, read) in huntPicks.List)

@@ -79,7 +79,8 @@ internal sealed partial class MainWindow
     /// <param name="many">Whether there are more than a few characters, whose rows are lower.</param>
     /// <param name="figures">How wide the widest chance is.</param>
     /// <param name="names">How wide the longest name is, for the rows that are a single line.</param>
-    private static HuntShape HuntShapeFor(float width, bool many, float figures, float names)
+    /// <param name="stands">How wide the longest status is, for those rows too.</param>
+    private static HuntShape HuntShapeFor(float width, bool many, float figures, float names, float stands)
     {
         var minimal = Theme.Display == DisplayOption.Minimal;
         var low = many || Theme.Display != DisplayOption.Immersive;
@@ -103,10 +104,11 @@ internal sealed partial class MainWindow
             figures = Math.Max(54, figures);
             var (name, count, action) = (side + 22 + gap, roomy ? 150f : 0f, roomy ? 160f : 118f);
             names = Math.Clamp(names, 116, roomy ? 170 : 116);
+            stands = Math.Clamp(stands, 132, 200);
             var status = name + names + gap;
             var countAt = width - side - action - gap - count;
             var chance = countAt - gap;
-            return new HuntShape(width, side, 32, 36, true, true, 22, name, name + names, status, status + 132 + gap, chance - figures - gap, chance, roomy ? countAt : 0, action);
+            return new HuntShape(width, side, 32, 36, true, true, 22, name, name + names, status, status + stands + gap, chance - figures - gap, chance, roomy ? countAt : 0, action);
         }
         else
         {
@@ -131,7 +133,8 @@ internal sealed partial class MainWindow
             width,
             huntCells.Count + huntEarlier.Count > 3,
             huntReads.Values.Select(r => HuntChanceWidth(measure, font, r)).DefaultIfEmpty(0).Max(),
-            huntCells.Concat(huntEarlier).Select(c => c.Row is { } row ? measure.Width(plugin.Fonts.Strong, row.Name) : 0).DefaultIfEmpty(0).Max());
+            huntCells.Concat(huntEarlier).Select(c => c.Row is { } row ? measure.Width(plugin.Fonts.Strong, row.Name) : 0).DefaultIfEmpty(0).Max(),
+            huntCells.Concat(huntEarlier).Select(c => c.Row is { } row ? measure.Width(plugin.Fonts.Note, HuntWords.Status(row).Text) : 0).DefaultIfEmpty(0).Max());
 
         // A deposit that is lost within the week comes before this lottery.
         var urgent = huntEarlier.Any(c => c.Row?.DueAt is { } due && due - now < TimeSpan.FromDays(7));
@@ -313,7 +316,7 @@ internal sealed partial class MainWindow
         }
 
         var left = DrawHuntDeeds(pen, deeds, shape.End, shape.Height / 2, big ? 36 : 28, HuntAlign.Right, cell, room);
-        var onAddress = shape.Wide ? DrawWideRow(row, shape, pen, after, left) : DrawNarrowRow(row, shape, pen, after, left, deeds.Exists(d => d.Kind is HuntDeedKind.Travel or HuntDeedKind.Button));
+        var onAddress = shape.Wide ? DrawWideRow(cell, shape, pen, after, left) : DrawNarrowRow(cell, shape, pen, after, left, deeds.Exists(d => d.Kind is HuntDeedKind.Travel or HuntDeedKind.Button));
         HuntClicks(cell, hovered && !onAddress, state);
         HuntLine(start, shape.Width, shape.Height);
         if (focused is { } from)
@@ -348,23 +351,29 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>A row in a wide window: the name, the plot, the chance and the entries, each in a column. Returns whether the pointer is on the address.</summary>
-    private bool DrawWideRow(HuntRow row, in HuntShape shape, Lettering pen, bool after, float left)
+    private bool DrawWideRow(HuntCell cell, in HuntShape shape, Lettering pen, bool after, float left)
     {
+        var row = cell.Row!;
         var fonts = plugin.Fonts;
         var (status, tone) = HuntWords.Status(row);
         var tall = shape.Height;
         var on = false;
-        float words;
+
+        // What is left to do once results are out starts where the chance would be, or earlier when it needs the room. With
+        // nothing left to do, the plot has all of it.
+        var todo = after && row.Plot is not null ? HuntWords.ToDoShort(row, TimeZoneInfo.Local) : string.Empty;
+        var gap = shape.OneLine ? 12 : 18;
+        var todoAt = Math.Max(Math.Min(shape.AddressEnd + gap, left - 14 - pen.Width(fonts.Note, todo)), shape.Address + 170);
+        var end = todo.Length > 0 ? Math.Min(shape.AddressEnd, todoAt - gap) : after ? left - 14 : shape.AddressEnd;
         if (shape.OneLine)
         {
             pen.Write(fonts.Strong, shape.Name, 0, tall, Theme.Text, HuntName(pen, fonts.Strong, row, shape.NameEnd - shape.Name));
             pen.Write(fonts.Note, shape.Status, 0, tall, HuntInk(tone), pen.Fit(fonts.Note, status, shape.Address - 8 - shape.Status));
-            words = shape.Address;
             if (row.Plot is { } plot)
             {
-                on = DrawHuntAddress(plot, pen, fonts.Strong, shape.Address, 0, tall, shape.AddressEnd, out var next);
+                on = DrawHuntAddress(plot, pen, fonts.Strong, shape.Address, 0, tall, end, out var next);
                 var about = HuntAbout(plot, best: false);
-                if (next + 10 + pen.Width(fonts.Note, about) <= shape.AddressEnd)
+                if (next + 10 + pen.Width(fonts.Note, about) <= end)
                 {
                     pen.Write(fonts.Note, next + 10, 0, tall, Theme.Muted, about);
                 }
@@ -375,25 +384,23 @@ internal sealed partial class MainWindow
             var top = (tall - 41.4f) / 2;
             pen.Write(fonts.Stat, shape.Name, top, 22.5f, Theme.Pale, HuntName(pen, fonts.Stat, row, shape.NameEnd - shape.Name));
             pen.Write(fonts.Note, shape.Name, top + 22.5f, 18.9f, HuntInk(tone), pen.Fit(fonts.Note, status, shape.NameEnd - shape.Name));
-            words = shape.Address;
             if (row.Plot is { } plot)
             {
                 top = (tall - 39.9f) / 2;
-                on = DrawHuntAddress(plot, pen, fonts.Strong, shape.Address, top, 21, shape.AddressEnd, out _);
-                pen.Write(fonts.Note, shape.Address, top + 21, 18.9f, plot.Size is null ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, HuntAbout(plot, row.Suggested), shape.AddressEnd - shape.Address));
+                on = DrawHuntAddress(plot, pen, fonts.Strong, shape.Address, top, 21, end, out _);
+                pen.Write(fonts.Note, shape.Address, top + 21, 18.9f, plot.Size is null ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, HuntAbout(plot, row.Suggested), end - shape.Address));
             }
         }
 
         if (row.Plot is null)
         {
-            pen.Write(fonts.Note, words, 0, tall, Theme.Muted, pen.Fit(fonts.Note, "Nothing for sale fits this goal", left - 14 - words));
+            pen.Write(fonts.Note, shape.Address, 0, tall, Theme.Muted, pen.Fit(fonts.Note, HuntWords.NoPlot(cell.Group.Goal is not null), left - 14 - shape.Address));
             return false;
         }
 
         if (after)
         {
-            var from = shape.AddressEnd + (shape.OneLine ? 12 : 18);
-            pen.Write(fonts.Note, from, 0, tall, Theme.Text, pen.Fit(fonts.Note, HuntWords.ToDoShort(row, TimeZoneInfo.Local), left - 14 - from));
+            pen.Write(fonts.Note, todoAt, 0, tall, Theme.Text, pen.Fit(fonts.Note, todo, left - 14 - todoAt));
             return on;
         }
 
@@ -424,8 +431,9 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>A row in a small window: the name and how they stand over the plot, or with the least picture both on one line. Returns whether the pointer is on the address.</summary>
-    private bool DrawNarrowRow(HuntRow row, in HuntShape shape, Lettering pen, bool after, float left, bool acts)
+    private bool DrawNarrowRow(HuntCell cell, in HuntShape shape, Lettering pen, bool after, float left, bool acts)
     {
+        var row = cell.Row!;
         var fonts = plugin.Fonts;
         var (status, tone) = HuntWords.Status(row);
         var tall = shape.Height;
@@ -452,19 +460,20 @@ internal sealed partial class MainWindow
         var foot = top + pen.Foot(fonts.Strong, 21);
         var room = end - shape.Name;
         var statusWidth = pen.Width(fonts.Note, status);
-        var name = HuntName(pen, fonts.Strong, row, Math.Max(room - statusWidth - 8, room * 0.4f));
+        var name = pen.Width(fonts.Strong, row.Name) + 8 + statusWidth <= room ? row.Name
+            : pen.Fit(fonts.Strong, row.First, Math.Max(room - statusWidth - 8, room * 0.4f));
         var next = pen.Stand(fonts.Strong, shape.Name, foot, Theme.Text, name) + 8;
         pen.Stand(fonts.Note, next, foot, HuntInk(tone), pen.Fit(fonts.Note, status, end - next));
         if (row.Plot is not { } plot)
         {
-            pen.Write(fonts.Note, shape.Name, top + 21, 18.9f, Theme.Muted, pen.Fit(fonts.Note, "Nothing for sale fits this goal", room));
+            pen.Write(fonts.Note, shape.Name, top + 21, 18.9f, Theme.Muted, pen.Fit(fonts.Note, HuntWords.NoPlot(cell.Group.Goal is not null), room));
             return false;
         }
 
         var on = DrawHuntAddress(plot, pen, fonts.Note, shape.Name, top + 21, 18.9f, end, out next, shortForm: true);
         var size = plot.Size is { } s ? row.Suggested ? s.ToString().ToLowerInvariant() : s.ToString() : null;
         var dueWords = after && acts && row.Step == HuntStep.NotWon ? HuntWords.ToDoShort(row, TimeZoneInfo.Local) : string.Empty;
-        string[] about = size is null ? [", not for sale any more"]
+        string[] about = size is null ? [", not for sale now", ", gone"]
             : dueWords.Length > 0 ? [", " + char.ToLowerInvariant(dueWords[0]) + dueWords[1..], string.Empty]
             : [$", {size}, {Gil.Short(plot.Price)}{Lettering.Coin}", ", " + size, string.Empty];
         var words = about.FirstOrDefault(a => next + pen.Width(fonts.Note, a) <= end, about[^1]);
@@ -481,7 +490,7 @@ internal sealed partial class MainWindow
     {
         if (plot.Size is not { } size)
         {
-            return "Not for sale any more";
+            return "Not for sale now";
         }
 
         var price = plot.Price > 0 ? $", {Gil.Short(plot.Price)}{Lettering.Coin}" : string.Empty;
@@ -491,9 +500,7 @@ internal sealed partial class MainWindow
     /// <summary>Writes a plot's address, shorter when there's little room. A click copies it. Returns whether the pointer is on it.</summary>
     private static bool DrawHuntAddress(HuntPlot plot, Lettering pen, IFontHandle font, float x, float top, float line, float end, out float after, bool shortForm = false)
     {
-        var full = HousingInfo.Address(plot.District, plot.Ward, plot.Number);
-        var words = !shortForm && x + pen.Width(font, full) <= end ? full : HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Number);
-        words = pen.Fit(font, words, end - x);
+        var words = pen.FitAddress(font, plot.District, plot.Ward, plot.Number, end - x, shortForm);
         var strong = font == Theme.Fonts.Strong;
         var (from, to) = (pen.At(x, top), pen.At(x + pen.Width(font, words), top + line));
         var hovered = HuntHovered(from, to);
@@ -531,6 +538,7 @@ internal sealed partial class MainWindow
         {
             HuntStep.Entered => [new(HuntDeedKind.Done, "entered", "Entered")],
             HuntStep.Claimed => [new(HuntDeedKind.Done, "claimed", "Claimed")],
+            HuntStep.Refunded => [new(HuntDeedKind.Done, "collected", "Collected")],
             HuntStep.NoPlot when row.Plot?.Live is { } live =>
             [
                 new(HuntDeedKind.Use, "use", "Use this plot", "Use it", () => ChooseHuntPlot(cell.Group.Goal, row.CharacterId, live), Tip: $"Enter here with {row.First}"),
@@ -774,7 +782,7 @@ internal sealed partial class MainWindow
         else
         {
             var y = 43.4f;
-            foreach (var part in pen.Wrap(fonts.Body, "Nothing for sale fits this goal. New plots show here as soon as someone sees them.", room))
+            foreach (var part in pen.Wrap(fonts.Body, $"{HuntWords.NoPlot(cell.Group.Goal is not null)}. New plots show here as soon as someone sees them.", room))
             {
                 pen.Write(fonts.Body, 0, y, 21, Theme.Muted, part);
                 y += 21;

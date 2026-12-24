@@ -218,6 +218,23 @@ public partial class OutlookTests
         // Without any goal, the character being played gets the best plot for a house of their own.
         var free = HuntBoard.Build(Sources([], plots: [(FcPlot(12), 2), (Open(20), 9)]));
         Assert.Equal((Kai, 20), (free.Rows.Single().CharacterId, free.Rows.Single().Plot!.Number));
+
+        // With none of those for sale there's no goal to blame.
+        var none = HuntBoard.Build(Sources([], plots: [(FcPlot(12), 2)]));
+        Assert.Null(none.Groups.Single().Goal);
+        Assert.Equal((HuntStep.NoPlot, "nothing fits right now"), (none.Rows.Single().Step, HuntWords.Status(none.Rows.Single()).Text));
+        Assert.Equal("No personal plot is for sale", HuntWords.NoPlot(none.Groups.Single().Goal is not null));
+        Assert.Equal("Nothing for sale fits this goal", HuntWords.NoPlot(forGoal: true));
+    }
+
+    [Theory]
+    [InlineData(EntryOutcome.Refunded, "not this time", HuntTone.Plain)]
+    [InlineData(EntryOutcome.Lost, "not this time", HuntTone.Plain)]
+    [InlineData(EntryOutcome.Claimed, "claimed", HuntTone.Done)]
+    public void ARowSaysHowItWentInAFewWords(EntryOutcome outcome, string words, HuntTone tone)
+    {
+        var row = HuntBoard.Build(Sources([ForFc()], [Entered(Kai, FcPlot(12), outcome: outcome)], now: Night)).Rows.Single();
+        Assert.Equal((words, tone), HuntWords.Status(row));
     }
 
     [Fact]
