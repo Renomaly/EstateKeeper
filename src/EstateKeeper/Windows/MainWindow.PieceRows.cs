@@ -132,7 +132,10 @@ internal sealed partial class MainWindow
     /// <param name="shape">The row's measures.</param>
     /// <param name="mark">What DalamudQA calls it, before the furnishing's name.</param>
     /// <param name="at">Which of the furnishing's rows it is, where a step can have several.</param>
-    /// <param name="draw">Draws what is in it, and returns where the name ends: up to there the pointer brings up the picture.</param>
+    /// <param name="draw">
+    /// Draws what is in it, and returns where the name ends: up to there the pointer brings up the picture, unless the card is
+    /// open and shows it already.
+    /// </param>
     private void DrawPieceRow(DecorProject? project, FurnishingRow row, in PieceShape shape, string mark, string at, Func<Lettering, RowLook, float> draw)
     {
         DrawPieceLine(project, row, shape, mark, at, draw);
@@ -191,7 +194,7 @@ internal sealed partial class MainWindow
         var pen = new Lettering(ImGui.GetWindowDrawList(), start);
         var tips = hovered && draggingItem is null;
         var named = draw(pen, new RowLook(open, hovered, tips));
-        if (tips && OnRow(pen.At(0, 0), pen.At(named, shape.Height)) && Rests(item.Id))
+        if (tips && !open && OnRow(pen.At(0, 0), pen.At(named, shape.Height)) && Rests(item.Id))
         {
             DrawPiecePreview(item.Name, row.Icon, AboutKind(row), AboutOwned(item.ItemId));
         }
@@ -218,14 +221,13 @@ internal sealed partial class MainWindow
     /// <param name="tips">Whether to say more while the pointer is on it.</param>
     /// <returns>Where the name ends.</returns>
     private float DrawPiece(Lettering pen, in PieceShape shape, FurnishingRow row, int pieces, string note, bool tips) =>
-        DrawPiece(pen, shape, row.Icon, row.Item.Name, pieces, note, null, tips);
+        DrawPiece(pen, shape, row.Icon, row.Item.Name, $"×{Figure(pieces)}", note, null, tips);
 
-    private float DrawPiece(Lettering pen, in PieceShape shape, uint icon, string name, int pieces, string note, string? tip, bool tips)
+    private float DrawPiece(Lettering pen, in PieceShape shape, uint icon, string name, string amount, string note, string? tip, bool tips)
     {
         const float After = 12;
         var fonts = plugin.Fonts;
         var (strong, body) = shape.Dense ? (fonts.NoteStrong, fonts.Note) : (fonts.Medium, fonts.Body);
-        var amount = $"×{Figure(pieces)}";
         Widgets.PiecePicture(icon, pen.At(0, (shape.Height - shape.Picture) / 2), shape.Picture * ImGuiHelpers.GlobalScale);
 
         // The note stands after them, or under them in a small window.

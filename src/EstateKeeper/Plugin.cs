@@ -140,6 +140,7 @@ public sealed class Plugin : IDisposable
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(mainWindow.Details);
+        windowSystem.AddWindow(mainWindow.Layout);
         windowSystem.AddWindow(configWindow);
         whatsNew = new WhatsNewWindow(this);
         windowSystem.AddWindow(whatsNew);
@@ -193,6 +194,7 @@ public sealed class Plugin : IDisposable
         var travelGame = new Shopping.GameShopping();
         WardHop.Init(travelGame, territory => Sources.HousingShards(territory));
         TripStopper.Init(travelGame);
+        LifestreamTravel.Bell = new BellTrip(travelGame);
 #endif
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
@@ -330,6 +332,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets each wishlist item's acquisition plan, which every decorating total reads.</summary>
     internal ProjectPlans Plans => plans ??= new ProjectPlans(this);
 
+    /// <summary>Gets where the pieces of the projects that came from a layout go.</summary>
+    internal LayoutPlans Layouts => layouts ??= new LayoutPlans(this);
+
     /// <summary>Gets the Shopping Planner's figures (plan Phase 4).</summary>
     internal ShoppingPlanner Planner => planner ??= new ShoppingPlanner(this);
 
@@ -344,6 +349,7 @@ public sealed class Plugin : IDisposable
     internal WorldDirectory Worlds => worlds ??= new WorldDirectory();
 
     private ProjectPlans? plans;
+    private LayoutPlans? layouts;
     private readonly Lazy<MarketCatalog> market;
     private HashSet<uint>? shoppingListIds;
     private long shoppingListIdsUntil;
@@ -588,8 +594,23 @@ public sealed class Plugin : IDisposable
     /// Gets why Travel can't start a trip now, or null when it can. One trip at a time, and none during a shopping run,
     /// which is on its own way somewhere.
     /// </summary>
-    internal string? TravelBlocked => !LifestreamTravel.IsAvailable ? "Install Lifestream to travel in one click."
-        : !PlayerState.IsLoaded ? "Log in to travel."
+    internal string? TravelBlocked => LifestreamTravel.IsAvailable ? LeavingBlocked : "Install Lifestream to travel in one click.";
+
+    /// <summary>
+    /// Gets why the trip to a summoning bell can't start now, or null when it can. Only the way home from another world
+    /// takes Lifestream.
+    /// </summary>
+    internal string? BellBlocked =>
+#if QA_BUILD
+        "The QA build doesn't travel.";
+#else
+        LeavingBlocked is { } why ? why
+        : !LifestreamTravel.IsAvailable && PlayerState.CurrentWorld.RowId != PlayerState.HomeWorld.RowId
+            ? "Your retainers are on your home world. Install Lifestream to go there in one click."
+        : null;
+#endif
+
+    private string? LeavingBlocked => !PlayerState.IsLoaded ? "Log in to travel."
         : ShoppingBusy && shopping is not { Paused: true } ? "A shopping run is under way. Pause or stop it to travel."
         : LifestreamTravel.Travelling ? "You're already travelling. Stop that trip first, or wait until it's over."
         : LifestreamTravel.InTheWay;
@@ -652,6 +673,7 @@ public sealed class Plugin : IDisposable
         Safely(() => shopping?.Unload("the plugin was switched off or reloaded, or the game was closed"));
         Safely(() => shopping?.Dispose());
 #if !QA_BUILD
+        Safely(() => LifestreamTravel.Bell?.Stop());
         Safely(WardHop.Shutdown);
 #endif
         Safely(() => Framework.Update -= OnFrameworkUpdate);
@@ -1429,6 +1451,7 @@ public sealed class Plugin : IDisposable
         "run" => shoppingWindow,
         "settings" => configWindow,
         "details" => mainWindow.Details,
+        "layout" => mainWindow.Layout,
         "whats-new" => whatsNew,
         _ => null,
     };
@@ -1468,6 +1491,7 @@ public sealed class Plugin : IDisposable
 
 #if !QA_BUILD
             WardHop.Tick();
+            LifestreamTravel.Bell?.Tick();
             TripStopper.Tick();
 #endif
         }

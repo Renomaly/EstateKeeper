@@ -36,7 +36,7 @@ internal sealed partial class MainWindow
     private int ownedSort = 1;
     private bool ownedDown = true;
     private (List<OwnedRow> All, (string, string?, int, int, bool) Asked, List<OwnedRow> Rows)? ownedShown;
-    private Stock stock = new(0, 0, 0, HeaderWords.Owned(0, 0, 0, 0), [], [], 0, [], HeaderWords.ToRetrieve(0, 0, 0, 0));
+    private Stock stock = new(0, 0, 0, HeaderWords.Owned(0, 0, 0, 0), [], [], 0, []);
 
     /// <summary>What is owned and what every project has to retrieve, for the lists, the links and the headers.</summary>
     /// <param name="At">When it was worked out, in the system's ticks.</param>
@@ -47,8 +47,7 @@ internal sealed partial class MainWindow
     /// <param name="Needs">What every project counts as owned.</param>
     /// <param name="ToRetrieve">How many of those pieces have to be retrieved. One that two projects count is one piece.</param>
     /// <param name="From">Where they are.</param>
-    /// <param name="RetrieveWords">The header's words for them.</param>
-    private sealed record Stock(long At, long Plans, int Pieces, HeaderWords Words, List<OwnedRow> Rows, List<RetrievalLine> Needs, int ToRetrieve, IReadOnlyList<RetrievalPlace> From, HeaderWords RetrieveWords);
+    private sealed record Stock(long At, long Plans, int Pieces, HeaderWords Words, List<OwnedRow> Rows, List<RetrievalLine> Needs, int ToRetrieve, IReadOnlyList<RetrievalPlace> From);
 
     /// <summary>A furnishing the player owns.</summary>
     /// <param name="itemId">The furnishing.</param>
@@ -127,13 +126,7 @@ internal sealed partial class MainWindow
 
         var lines = data.DecorProjects.Where(p => !p.IsShoppingList).Append(null).SelectMany(p => RetrievalLinesOf(p, DecorProjects.ItemsOf(data.Wishlist, p?.Id, data.DecorProjects))).ToList();
         var from = Retrieval.ByPlace(lines);
-        var pending = from.Sum(p => p.Total);
-        var retrieve = HeaderWords.ToRetrieve(
-            pending,
-            lines.Where(l => l.ToRetrieve > 0).Select(l => l.ProjectId).Distinct().Count(),
-            from.Count(p => p.Stock.Place == StockPlace.Retainer),
-            from.Count(p => p.Stock.Place == StockPlace.Storeroom));
-        return stock = new Stock(now, plans, pieces, words, rows, lines, pending, from, retrieve);
+        return stock = new Stock(now, plans, pieces, words, rows, lines, from.Sum(p => p.Total), from);
     }
 
     private void DrawEverythingOwned()

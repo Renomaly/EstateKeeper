@@ -55,6 +55,11 @@ public readonly record struct LayoutSpot(uint ItemId, bool Outdoor, HouseFloor? 
 /// <param name="Spots">Where each piece goes. Pieces the file has no place for aren't among them.</param>
 public sealed record LayoutPlan(LayoutHome? Home, IReadOnlyList<LayoutSpot> Spots)
 {
+    /// <summary>Gets the floor at a height inside, such as the one the player stands on.</summary>
+    /// <param name="height">The height, in yalms.</param>
+    /// <returns>The floor.</returns>
+    public HouseFloor FloorAt(float height) => ReMakePlaceLayout.FloorOf(height, Home);
+
     /// <summary>Gets how many pieces of a furnishing go on each floor, from the top down, or null when the plan has none indoors.</summary>
     /// <param name="itemId">The furnishing's item id.</param>
     /// <returns>The floors that have some.</returns>
@@ -253,7 +258,7 @@ public static class ReMakePlaceLayout
         }
     }
 
-    private static HouseFloor FloorOf(float height, LayoutHome? home) =>
+    internal static HouseFloor FloorOf(float height, LayoutHome? home) =>
         home == LayoutHome.Apartment ? HouseFloor.Ground
         : height < -0.01f ? HouseFloor.Basement
         : height > 6.99f && home is LayoutHome.Medium or LayoutHome.Large ? HouseFloor.Upper

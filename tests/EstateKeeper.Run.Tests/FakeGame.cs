@@ -49,7 +49,7 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool BetweenAreasOrCasting { get; set; }
 
-    public bool AtSummoningBell => false;
+    public bool AtSummoningBell { get; set; }
 
     public uint Gil { get; set; } = 1_000_000;
 
@@ -57,7 +57,7 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool CanChangeWorld { get; set; }
 
-    public bool TravelBusy => false;
+    public bool TravelBusy { get; set; }
 
     public bool CanWalk { get; set; }
 
@@ -65,7 +65,7 @@ internal sealed class FakeGame : IShoppingGame
 
     public float? NavBuildProgress => null;
 
-    public bool NavMoving => false;
+    public bool NavMoving { get; set; }
 
     public bool RetainersReady => false;
 
@@ -115,7 +115,10 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool GoToWard(string world, ResidentialDistrict district, int ward) => Act("ward") == 0;
 
-    public bool ChangeWorldViaLimsa(string world) => Act($"world {world}") == 0;
+    /// <summary>Gets or sets whether Lifestream and the game take on a trip.</summary>
+    public bool TripsStart { get; set; } = true;
+
+    public bool ChangeWorldViaLimsa(string world) => Act($"world {world}") == 0 && TripsStart;
 
     public (bool? SameDc, bool? CrossDc) CanVisitParts(string world) => (false, false);
 
@@ -123,14 +126,21 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool AethernetTeleport(uint aetheryteRow) => Act("aethernet") == 0;
 
-    public bool Teleport(uint aetheryte) => Act($"teleport {aetheryte}") == 0;
+    public bool Teleport(uint aetheryte) => Act($"teleport {aetheryte}") == 0 && TripsStart;
 
     /// <summary>Gets the teleport fees; an aetheryte that isn't here has no known fee.</summary>
     public Dictionary<uint, uint> Fees { get; } = [];
 
     public uint? TeleportCost(uint aetheryte) => Fees.TryGetValue(aetheryte, out var fee) ? fee : null;
 
-    public bool WalkTo(Vector3 target, float range) => Act("walk") == 0;
+    /// <summary>Gets or sets whether the character sets off when asked to walk, until it's stopped.</summary>
+    public bool SetsOff { get; set; }
+
+    public bool WalkTo(Vector3 target, float range)
+    {
+        NavMoving = SetsOff;
+        return Act("walk") == 0;
+    }
 
     /// <summary>Gets or sets where a path really ends when vnavmesh is asked for one; the goal itself by default.</summary>
     public Func<Vector3, Vector3> PathEnds { get; set; } = goal => goal;
@@ -147,9 +157,7 @@ internal sealed class FakeGame : IShoppingGame
 
     public bool Dismount() => false;
 
-    public void StopWalking()
-    {
-    }
+    public void StopWalking() => NavMoving = false;
 
     public List<WorldObject> MoreObjects { get; } = [];
 

@@ -32,7 +32,7 @@ internal sealed partial class MainWindow
         var rest = width + Card - (Card * 2) - Picture - Between - many;
         if (row.Item.Floors is { Count: > 0 })
         {
-            parts.Add((Floors, p => DrawWhereItGoes(p, row)));
+            parts.Add((Floors, p => DrawWhereItGoes(p, project, row)));
             rest -= Between + Floors;
         }
 
@@ -113,8 +113,8 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>On which floors the layout puts them.</summary>
-    private static float DrawWhereItGoes(CardPart part, FurnishingRow row)
+    /// <summary>On which floors the layout puts them, and the way to its plan.</summary>
+    private float DrawWhereItGoes(CardPart part, DecorProject? project, FurnishingRow row)
     {
         // On a line of its own the figures would stand far from their words.
         part = part with { Width = Math.Min(part.Width, 180) };
@@ -124,7 +124,22 @@ internal sealed partial class MainWindow
             y = part.Fact(y, FurnishingRows.NameOf(floor.Floor), Figure(floor.Count));
         }
 
-        return y;
+        if (project is null || plugin.Layouts.Of(project) is null)
+        {
+            return y;
+        }
+
+        ImGui.SetCursorScreenPos(part.Pen.At(part.X, y + 1));
+        var clicked = Widgets.LinkText("See the layout", "Shows where they go on a plan of each floor.");
+#if TEST_COMMANDS
+        Qa.TestHook.Press("decor.layout", ref clicked);
+#endif
+        if (clicked)
+        {
+            OpenLayout(project, row.Item.ItemId);
+        }
+
+        return y + 24;
     }
 
     // The places a furnishing is in: those that count first, then those that don't.

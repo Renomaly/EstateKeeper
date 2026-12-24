@@ -47,6 +47,7 @@ internal sealed partial class MainWindow : ThemedWindow
         // No Dalamud ≡ window menu: its options live in Settings › Appearance (Renomaly, 2026-12-14).
         WindowOptions.NoMenu(this);
         Details = new PlotDetailsWindow(DrawDetailsWindow) { Colours = HuntPalette };
+        Layout = new LayoutWindow(DrawLayoutWindow) { Colours = LayoutColours };
         GoToOpeningPage();
 
         // Only the page scrolls; the places and pages stay put.

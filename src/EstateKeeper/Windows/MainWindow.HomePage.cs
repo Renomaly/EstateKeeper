@@ -249,7 +249,13 @@ internal sealed partial class MainWindow
                 DrawReview(project, items);
                 break;
             case ProjectStep.Retrieve:
-                DrawRetrieval(project, items);
+                DrawToRetrieve(project, items);
+                break;
+            case ProjectStep.Ready:
+                DrawReadyToPlace(home, project, items);
+                break;
+            case ProjectStep.Placed:
+                DrawPlaced(home, project, items, pieces);
                 break;
             default:
                 DrawToAcquire(project, items);
