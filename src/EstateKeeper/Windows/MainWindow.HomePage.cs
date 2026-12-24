@@ -140,8 +140,8 @@ internal sealed partial class MainWindow
 
     private void LeaveRow()
     {
-        decorOpenRow = null;
-        furnishingSearch = string.Empty;
+        (decorOpenRow, decorOpenAt) = (null, string.Empty);
+        ShowFurnishings(default);
     }
 
     private void DrawHomePage(DateTimeOffset now)
@@ -232,20 +232,27 @@ internal sealed partial class MainWindow
 
         var pieces = BreakdownOf(project, items);
         var id = project?.Id ?? UnsortedProject;
-        var step = ProjectSteps.Open(pieces, home is not null, openSteps.TryGetValue(id, out var last) ? last : null);
+        ProjectStep? last = openSteps.TryGetValue(id, out var was) ? was : null;
+
+        // While a row is open its step stays, also when the player says that its last piece is there.
+        var held = items.Exists(i => i.Id == decorOpenRow) ? last : null;
+        var step = ProjectSteps.Open(pieces, home is not null, last, held);
         if (pieces.Required > 0)
         {
-            step = DrawSteps(home, project, items, pieces, step);
+            step = DrawSteps(home, project, items, pieces, step, held);
             openSteps[id] = step;
         }
 
         switch (step)
         {
+            case ProjectStep.Review:
+                DrawReview(project, items);
+                break;
             case ProjectStep.Retrieve:
                 DrawRetrieval(project, items);
                 break;
             default:
-                DrawFurnishings(project, items, owned, pieces);
+                DrawToAcquire(project, items);
                 break;
         }
     }

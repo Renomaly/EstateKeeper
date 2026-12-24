@@ -261,7 +261,7 @@ public class ProjectStepsTests
         Assert.Equal(["Needs review", "To acquire", "To retrieve", "Ready to place", "Placed"], ProjectSteps.All.Select(s => ProjectSteps.Name(s)));
         Assert.Equal(["Review", "To acquire", "To retrieve", "Ready", "Placed"], ProjectSteps.All.Select(s => ProjectSteps.Name(s, brief: true)));
 
-        var project = new ProjectBreakdown { Required = 1_268, Reserved = 6, Unsure = 5, Missing = 88, Market = new(60, 40), Merchant = new(3, 2), Craft = new(22, 9), Ready = 31, Placed = 1_144 };
+        var project = new ProjectBreakdown { Required = 1_268, Reserved = 6, Unsure = 5, Missing = 88, ToBuy = 63, ToCraft = 22, Ready = 31, Placed = 1_144 };
         string Note(ProjectStep step, bool home = true) => ProjectSteps.Note(step, project, ["Mira", "Tobin", "storeroom"], home);
         Assert.Equal("6 reserved, 5 unsure", Note(ProjectStep.Review));
         Assert.Equal("63 to buy, 22 to craft, 3 other", Note(ProjectStep.Acquire));
@@ -284,6 +284,10 @@ public class ProjectStepsTests
         Assert.Equal(ProjectStep.Review, ProjectSteps.Open(project with { Missing = 0 }, true, ProjectStep.Acquire));
         Assert.Equal(ProjectStep.Placed, ProjectSteps.Open(new ProjectBreakdown { Required = 4, Placed = 4 }, true, ProjectStep.Ready));
         Assert.Equal(ProjectStep.Acquire, ProjectSteps.Open(new ProjectBreakdown(), false, null));
+
+        // The player just said they have the last missing piece, in the row that's still open.
+        Assert.Equal(ProjectStep.Acquire, ProjectSteps.Open(project with { Missing = 0 }, true, ProjectStep.Acquire, held: ProjectStep.Acquire));
+        Assert.Equal(ProjectStep.Review, ProjectSteps.Open(project with { Missing = 0 }, true, ProjectStep.Acquire));
     }
 
     [Fact]

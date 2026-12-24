@@ -4,71 +4,133 @@ using Xunit;
 
 namespace EstateKeeper.Core.Tests;
 
-/// <summary>A project's furnishing list: what a row says, and how rows are filtered, sorted and grouped.</summary>
+/// <summary>What a project is missing: what a row says, how the list is filtered and sorted, and what it comes to.</summary>
 public sealed class FurnishingRowsTests
 {
     private const string Dyes = "Dyes";
+    private static readonly DateTimeOffset Now = new(2026, 12, 24, 9, 0, 0, TimeSpan.Zero);
 
-    private static readonly FurnishingRow[] Rows =
-    [
-        Row("Glade Table", "Tables", needed: 3, seen: 1, retrieve: 1, cost: 20_697),
-        Row("Hingan Wall Cabinet", "Wall-mounted", needed: 16, cost: 54_288),
-        Row("Old Mill Clock", "Tabletop", needed: 1),
-        Row("Riviera Arched Window", "Wall-mounted", needed: 4, seen: 4, retrieve: 4),
-        Row("Soot Black Dye", Dyes, needed: 40, cost: 8_000),
-    ];
-
-    [Fact]
-    public void A_filter_shows_the_rows_it_names()
-    {
-        Assert.Equal(["Glade Table", "Hingan Wall Cabinet", "Old Mill Clock", "Soot Black Dye"], Names(Rows.Shown(FurnishingFilter.Missing, string.Empty)));
-        Assert.Equal(["Glade Table"], Names(Rows.Shown(FurnishingFilter.PartlyOwned, string.Empty)));
-        Assert.Equal(["Riviera Arched Window"], Names(Rows.Shown(FurnishingFilter.Complete, string.Empty)));
-        Assert.Equal(["Glade Table", "Riviera Arched Window"], Names(Rows.Shown(FurnishingFilter.ToRetrieve, string.Empty)));
-        Assert.Equal(Names(Rows), Names(Rows.Shown(FurnishingFilter.All, "  ")));
-    }
+    private static readonly FurnishingRow Cabinet = Bought("Hingan Wall Cabinet", 16, 3_394, floors: [(HouseFloor.Ground, 10), (HouseFloor.Basement, 6)]);
+    private static readonly FurnishingRow Door = Bought("Riviera Partition Door", 14, 9_500, craft: 12_300, kind: "Partitions", floors: [(HouseFloor.Basement, 14)]);
+    private static readonly FurnishingRow Shelf = Crafted("Hingan Bookshelf", 6, 8_450, buy: 24_600);
+    private static readonly FurnishingRow Clock = Crafted("Old Mill Clock", 1, null, buy: 900);
+    private static readonly FurnishingRow Dye = Bought("Soot Black Dye", 40, 200, kind: Dyes);
+    private static readonly FurnishingRow Statue = Row("Fat Cat Statue", 2, [], new Unresolved(2, UnresolvedReason.NoSource), sold: false);
+    private static readonly FurnishingRow[] Rows = [Cabinet, Clock, Door, Dye, Shelf, Statue];
 
     [Fact]
     public void A_search_finds_every_word_in_any_order()
     {
-        Assert.Equal(["Hingan Wall Cabinet"], Names(Rows.Shown(FurnishingFilter.All, "cab hingan")));
-        Assert.Empty(Rows.Shown(FurnishingFilter.Complete, "hingan"));
+        Assert.Equal([Cabinet], Rows.Shown(new("cab hingan")));
+        Assert.Equal(Rows, Rows.Shown(new("  ")));
+        Assert.False(new FurnishingFilter("  ").Any);
+        Assert.True(new FurnishingFilter("cab").Any);
+    }
+
+    [Fact]
+    public void The_tabs_show_what_is_bought_what_is_crafted_and_the_rest()
+    {
+        Assert.Equal([Cabinet, Door, Dye], Rows.Shown(new(Way: GetBy.Buy)));
+        Assert.Equal([Clock, Shelf], Rows.Shown(new(Way: GetBy.Craft)));
+        Assert.Equal([Statue], Rows.Shown(new(Way: GetBy.Exchange)));
+        Assert.Equal((79, 70, 7, 2), (Rows.Pieces(), Rows.Pieces(GetBy.Buy), Rows.Pieces(GetBy.Craft), Rows.Pieces(GetBy.NotSold)));
+    }
+
+    [Fact]
+    public void Kinds_and_floors_come_from_the_rows()
+    {
+        Assert.Equal(["Furnishings", "Partitions", Dyes], FurnishingRows.Kinds(Rows, last: Dyes));
+        Assert.Equal([Door], Rows.Shown(new(Kind: "Partitions")));
+        Assert.Equal([HouseFloor.Ground, HouseFloor.Basement], FurnishingRows.Floors(Rows));
+        Assert.Equal([Cabinet, Door], Rows.Shown(new(Floor: HouseFloor.Basement)));
+        Assert.Equal([Cabinet], Rows.Shown(new(Floor: HouseFloor.Ground)));
+        Assert.Empty(FurnishingRows.Floors([Shelf]));
+    }
+
+    [Fact]
+    public void The_totals_are_what_the_rows_say()
+    {
+        Assert.Equal((3_394, 54_304), (Cabinet.Each, Cabinet.Total));
+        Assert.Equal((8_450, 50_700), (Shelf.Each, Shelf.Total));
+        Assert.Equal(54_304 + 133_000 + 8_000, Rows.Gil(GetBy.Buy));
+        Assert.Equal(50_700, Rows.Gil(GetBy.Craft));
+        Assert.Equal(Rows.Sum(r => r.Total ?? 0), Rows.Gil());
+
+        // Nothing says what these cost.
+        Assert.Null(Clock.Total);
+        Assert.Null(Statue.Total);
     }
 
     [Fact]
     public void Rows_sort_both_ways_with_the_unknown_last()
     {
-        Assert.Equal(["Hingan Wall Cabinet", "Glade Table", "Soot Black Dye", "Old Mill Clock", "Riviera Arched Window"], Names(FurnishingRows.Sorted(Rows, FurnishingSort.Cost, down: true)));
-        Assert.Equal(["Soot Black Dye", "Glade Table", "Hingan Wall Cabinet", "Old Mill Clock", "Riviera Arched Window"], Names(FurnishingRows.Sorted(Rows, FurnishingSort.Cost, down: false)));
-        Assert.Equal(["Soot Black Dye", "Hingan Wall Cabinet", "Glade Table", "Old Mill Clock", "Riviera Arched Window"], Names(FurnishingRows.Sorted(Rows, FurnishingSort.Missing, down: true)));
-        Assert.Equal(["Riviera Arched Window", "Glade Table", "Hingan Wall Cabinet", "Old Mill Clock", "Soot Black Dye"], Names(FurnishingRows.Sorted(Rows, FurnishingSort.Owned, down: true)));
-        Assert.Equal(Names(Rows).Reverse(), Names(FurnishingRows.Sorted(Rows, FurnishingSort.Name, down: true)));
+        Assert.Equal([Door, Cabinet, Shelf, Dye, Statue, Clock], FurnishingRows.Sorted(Rows, FurnishingSort.Total, down: true));
+        Assert.Equal([Dye, Shelf, Cabinet, Door, Statue, Clock], FurnishingRows.Sorted(Rows, FurnishingSort.Total, down: false));
+        Assert.Equal([Dye, Cabinet, Door, Shelf, Statue, Clock], FurnishingRows.Sorted(Rows, FurnishingSort.Amount, down: true));
+        Assert.Equal([Door, Shelf, Cabinet, Dye, Statue, Clock], FurnishingRows.Sorted(Rows, FurnishingSort.Each, down: true));
+        Assert.Equal([Door, Cabinet, Dye, Shelf, Clock, Statue], FurnishingRows.Sorted(Rows, FurnishingSort.Way, down: false));
+        Assert.Equal([Dye, Door, Clock, Cabinet, Shelf, Statue], FurnishingRows.Sorted(Rows, FurnishingSort.Name, down: true));
     }
 
     [Fact]
-    public void Kinds_with_the_most_to_get_come_first_and_dyes_last()
+    public void A_choice_needs_a_recipe_and_a_seller()
     {
-        var sections = FurnishingRows.Grouped(FurnishingRows.Sorted(Rows, FurnishingSort.Missing, down: true), FurnishingGrouping.Kind, Dyes);
-
-        Assert.Equal([("Wall-mounted", 16), ("Tables", 2), ("Tabletop", 1), (Dyes, 40)], sections.Select(s => (s.Name, s.Missing)));
-        Assert.Equal(["Hingan Wall Cabinet", "Riviera Arched Window"], Names(sections[0].Rows));
+        Assert.Equal((true, true, false, false), (Door.CanChoose, Shelf.CanChoose, Cabinet.CanChoose, Statue.CanChoose));
+        Assert.Equal([GetBy.Buy, GetBy.Craft, GetBy.NotSold], [Door.Way, Shelf.Way, Statue.Way]);
     }
 
     [Fact]
-    public void Statuses_come_in_the_order_a_furnishing_goes_through_them()
+    public void A_row_says_what_the_other_way_would_cost()
     {
-        Assert.Equal(["Missing", "Partly owned", "Complete"], FurnishingRows.Grouped(Rows, FurnishingGrouping.Status).Select(s => s.Name));
-        Assert.Equal([(string.Empty, Rows.Length)], FurnishingRows.Grouped(Rows, FurnishingGrouping.None).Select(s => (s.Name, s.Rows.Count)));
+        Assert.Equal(["dearer to craft"], Notes(Door));
+        Assert.Equal(["7,000¤ to craft"], Notes(Bought("Glade Table", 5, 9_000, craft: 7_000)));
+        Assert.Equal(["24,600¤ to buy"], Notes(Shelf));
+        Assert.Equal(["dearer to craft"], Notes(Crafted("Glade Stool", 3, 900, buy: 600)));
+        Assert.Empty(Notes(Clock));
+        Assert.Empty(Notes(Cabinet));
     }
 
     [Fact]
-    public void A_cost_is_only_what_gil_buys()
+    public void A_cheaper_price_comes_first_and_says_today_only_today()
     {
-        Assert.Equal(20_697, Rows[0].Cost);
-        Assert.Null(Rows[2].Cost);
-        Assert.Null(Rows[3].Cost);
-        Assert.True(Rows[2].NotSold);
-        Assert.False(Rows[1].NotSold);
+        var item = new PriceDropState { Price = 4_500, Reference = 10_000, SeenAt = Now.AddHours(-2) };
+        var row = Bought("Riviera Partition Door", 14, 4_725, craft: 12_300) with { Cheaper = true };
+        row.Item.PriceDrop = item;
+        Assert.Equal(["55% cheaper today", "dearer to craft"], Notes(row));
+        Assert.True(row.Notes(Now, TimeZoneInfo.Utc).First() is { Good: true, Brief: "55% cheaper" });
+
+        item.SeenAt = Now.AddHours(-20);
+        Assert.Equal("55% cheaper", Notes(row)[0]);
+    }
+
+    [Fact]
+    public void A_row_says_who_sells_it_and_how_many_are_for_sale()
+    {
+        Assert.Equal(["only 3 for sale"], Notes(Row("Oak Counter", 5, [Fulfilment.Of(SourceKind.Market, 3, 300, "Siren")], new Unresolved(2, UnresolvedReason.NotEnoughListings))));
+        Assert.Equal(["600 Bicolor Gemstones"], Notes(Row("Glade Lamp", 1, [Fulfilment.Of(SourceKind.SpecialCurrency, 1, null, "600 Bicolor Gemstones")], sold: false)));
+        Assert.Equal(["sold by a merchant"], Notes(Row("Oak Chest", 2, [Fulfilment.Of(SourceKind.Merchant, 2, 4_800, "Material supplier")])));
+        Assert.Equal(["left out of shopping"], Notes(Row("Oak Chest", 2, [], new Unresolved(2, UnresolvedReason.Unpriced)) with { LeftOut = true }));
+        Assert.Empty(Notes(Statue));
+    }
+
+    [Fact]
+    public void A_row_without_a_total_says_why()
+    {
+        var unpriced = Row("Oak Counter", 2, [], new Unresolved(2, UnresolvedReason.Unpriced));
+        var stacks = Row("Oak Counter", 2, [], new Unresolved(2, UnresolvedReason.OnlyLargerStacks));
+        var some = Row("Oak Counter", 5, [Fulfilment.Of(SourceKind.Market, 3, 300, "Siren")], new Unresolved(2, UnresolvedReason.NotEnoughListings));
+        Assert.Equal(["no price yet", "in larger stacks", "no price yet", "no gil price"], new[] { unpriced, stacks, Clock, Statue }.Select(r => r.NoTotal.Words));
+        Assert.All([unpriced, stacks, Clock, Statue], r => Assert.Null(r.Total));
+
+        // A statue nobody sells never gets a price, so the total doesn't wait for one.
+        Assert.Equal(2 + 2 + 1 + 2, new[] { unpriced, stacks, Clock, Statue, some, Cabinet }.Unpriced());
+    }
+
+    [Fact]
+    public void Cheaper_ones_can_be_shown_alone()
+    {
+        Assert.Equal([Door], new[] { Cabinet, Door }.Select(r => r with { Cheaper = r == Door }).Where(r => r.Fits(new(Cheaper: true))).Select(r => r with { Cheaper = false }));
+        Assert.True(new FurnishingFilter(Cheaper: true).Any);
     }
 
     [Fact]
@@ -85,18 +147,27 @@ public sealed class FurnishingRowsTests
         Assert.Equal(3, Availability.For(7, 3, [bags, retainer], 1, null, null, [], options).Seen);
     }
 
-    private static IEnumerable<string> Names(IEnumerable<FurnishingRow> rows) => rows.Select(r => r.Item.Name);
+    private static List<string> Notes(FurnishingRow row) => [.. row.Notes(Now, TimeZoneInfo.Utc).Select(n => n.Words)];
 
-    private static FurnishingRow Row(string name, string kind, int needed, int seen = 0, int retrieve = 0, long? cost = null)
+    private static FurnishingRow Bought(string name, int missing, long each, long? craft = null, string kind = "Furnishings", (HouseFloor Floor, int Count)[]? floors = null)
     {
-        var have = new ItemAvailability(1, needed, new Dictionary<OwnershipState, int>(), seen, 0, []) { ToRetrieve = retrieve };
-        var missing = have.Missing;
-        return new FurnishingRow(
-            new WishlistItem { ItemId = 1, Name = name, Quantity = needed },
-            new AcquisitionLine(1, name, have, cost is null ? [] : [Fulfilment.Of(SourceKind.Market, missing, cost, "Siren")], cost is null && missing > 0 ? new Unresolved(missing, UnresolvedReason.NoSource) : null),
-            kind,
-            0,
-            null,
-            false);
+        var row = Row(name, missing, [Fulfilment.Of(SourceKind.Market, missing, each * missing, "Siren")]) with { Kind = kind, ToBuy = each, ToCraft = craft, HasRecipe = craft is not null };
+        row.Item.Floors = floors?.Select(f => new FloorPieces { Floor = f.Floor, Count = f.Count }).ToList();
+        return row;
     }
+
+    private static FurnishingRow Crafted(string name, int missing, long? each, long buy) =>
+        Row(name, missing, [Fulfilment.Of(SourceKind.Craft, missing, each * missing, "Carpenter 50")]) with { ToBuy = buy, ToCraft = each, HasRecipe = true };
+
+    private static FurnishingRow Row(string name, int missing, Fulfilment[] lines, Unresolved? unresolved = null, bool sold = true) => new(
+        new WishlistItem { ItemId = 1, Name = name, Quantity = missing },
+        new AcquisitionLine(1, name, new ItemAvailability(1, missing, new Dictionary<OwnershipState, int>(), 0, 0, []), lines, unresolved),
+        "Furnishings",
+        0,
+        null,
+        null,
+        sold,
+        HasRecipe: false,
+        Cheaper: false,
+        LeftOut: false);
 }

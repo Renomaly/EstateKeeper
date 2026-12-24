@@ -53,6 +53,18 @@ internal sealed partial class MainWindow
             Widgets.Divider();
         }
 
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(10, 7) * scale))
+        {
+            if (ImGui.Selectable("Add furnishings"))
+            {
+                OpenBrowse(project);
+            }
+
+            DrawWayItems(project);
+            DrawReserveItems(project);
+        }
+
+        Widgets.Divider();
         DrawRenameField(project, "Name", ref renameProject);
         ImGui.TextColored(Theme.Muted, "Counts towards the goal");
         ImGui.SetNextItemWidth(220 * scale);

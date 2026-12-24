@@ -19,6 +19,7 @@ internal sealed class ProjectPlans
     private readonly Plugin plugin;
     private readonly Dictionary<Guid, Entry> cache = [];
     private readonly Dictionary<Guid, Entry> alone = [];
+    private readonly Dictionary<Guid, Entry> bought = [];
 
     // Invalidate bumps this: every line built before it is rebuilt when next asked for, whatever the budget.
     private long generation;
@@ -77,25 +78,29 @@ internal sealed class ProjectPlans
     /// </summary>
     public AcquisitionLine LineAlone(WishlistItem item)
     {
-        if (together.Count <= 1)
-        {
-            return Line(item);
-        }
+        return together.Count <= 1 ? Line(item) : Get(alone, item, i => Alone(() => Build(i)));
+    }
 
-        return Get(alone, item, i =>
+    /// <summary>Gets what one piece of an item costs to buy, also while the player crafts it, or null when no price is known.</summary>
+    public long? PriceToBuy(WishlistItem item)
+    {
+        var line = LineAlone(item);
+        return (line.Way == GetBy.Craft ? Get(bought, item, i => Alone(() => Build(i, crafts: false))) : line).Each;
+    }
+
+    private AcquisitionLine Alone(Func<AcquisitionLine> build)
+    {
+        // Counting a line can count its neighbours first, so the flag is put back as it was, not cleared.
+        var was = standingAlone;
+        standingAlone = true;
+        try
         {
-            // Counting a line can count its neighbours first, so the flag is put back as it was, not cleared.
-            var was = standingAlone;
-            standingAlone = true;
-            try
-            {
-                return Build(i);
-            }
-            finally
-            {
-                standingAlone = was;
-            }
-        });
+            return build();
+        }
+        finally
+        {
+            standingAlone = was;
+        }
     }
 
     /// <summary>
@@ -149,7 +154,7 @@ internal sealed class ProjectPlans
         }
 
         prunedAt = now;
-        foreach (var lines in new[] { cache, alone })
+        foreach (var lines in new[] { cache, alone, bought })
         {
             foreach (var id in lines.Where(p => now - p.Value.UsedAt > 10_000).Select(p => p.Key).ToList())
             {
@@ -161,8 +166,12 @@ internal sealed class ProjectPlans
     /// <summary>Gets how many pieces count as owned toward the item's list standing alone.</summary>
     public int HaveAlone(WishlistItem item) => LineAlone(item).Availability.Counted;
 
-    /// <summary>Gets the gil the item still costs for its list standing alone.</summary>
-    public long CostAlone(WishlistItem item) => LineAlone(item).Cost;
+    /// <summary>Gets the gil the item still costs for its list standing alone: what is bought, and the materials for what is crafted.</summary>
+    public long CostAlone(WishlistItem item)
+    {
+        var line = LineAlone(item);
+        return line.Cost + (line.CraftCost ?? 0);
+    }
 
     /// <summary>Gets how many pieces of an item count as owned toward its project.</summary>
     public int Have(WishlistItem item) => Line(item).Availability.Counted;
@@ -248,6 +257,21 @@ internal sealed class ProjectPlans
         }
     }
 
+    /// <summary>Gives a project, or the furnishings that are in none, pieces that another one keeps.</summary>
+    /// <param name="itemId">The furnishing.</param>
+    /// <param name="from">Who keeps them; an empty id is the furnishings that are in none.</param>
+    /// <param name="to">Who gets them.</param>
+    /// <param name="pieces">How many.</param>
+    /// <param name="need">How many the one who gets them needs in all.</param>
+    public void Move(uint itemId, Guid from, DecorProject? to, int pieces, int need)
+    {
+        var data = plugin.Store.Data;
+        var loose = data.UnsortedChoices ?? [];
+        var giver = data.DecorProjects.Find(p => p.Id == from);
+        Reservations.Move(data.DecorReservations, itemId, from, giver?.Overrides ?? loose, to?.Id, to?.Overrides ?? loose, pieces, need);
+        data.UnsortedChoices = loose.Count > 0 ? loose : null;
+    }
+
     private ItemAvailability AvailabilityOf(WishlistItem item, DecorProject? project, bool ignoreBuyInstead)
     {
         var options = OptionsFor(item, project, ignoreBuyInstead);
@@ -310,7 +334,12 @@ internal sealed class ProjectPlans
         ItemChoices.Of(ChoicesOf(ListOf(item) is { } id ? plugin.Store.Data.DecorProjects.First(p => p.Id == id) : null), item.ItemId)
             is { ForceSource: not null } or { ForceWorld.Length: > 0 };
 
-    private AcquisitionLine Build(WishlistItem item)
+    private AcquisitionLine Build(WishlistItem item) => Build(item, crafts: true);
+
+    /// <summary>Plans an item.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="crafts">Whether the player may have chosen to craft it. Without that, it says what buying it takes.</param>
+    private AcquisitionLine Build(WishlistItem item, bool crafts)
     {
         var config = plugin.Configuration;
         var project = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
@@ -371,7 +400,7 @@ internal sealed class ProjectPlans
             acquisition.AllowedWorlds = new HashSet<string>(shopIn, StringComparer.OrdinalIgnoreCase);
         }
 
-        if (ItemChoices.Of(ChoicesOf(project), item.ItemId) is { } choice)
+        if (ItemChoices.Of(ChoicesOf(project), item.ItemId) is { } choice && (crafts || choice.ForceSource != SourceKind.Craft))
         {
             acquisition.Overrides[choice.ItemId] = choice;
         }
@@ -387,7 +416,7 @@ internal sealed class ProjectPlans
 
         if (book.Market(item.ItemId, acquisition.Scope) is null)
         {
-            book = SavedPriceBook(item, acquisition.Scope, availability.Missing);
+            book = SavedPriceBook(item, acquisition.Scope, availability.Missing, dropCounts: !shoppingList);
         }
 
         // The list's own age limit for market prices applies to its plan lines too, so the planner and the
@@ -419,20 +448,24 @@ internal sealed class ProjectPlans
             : item.PriceWorld ?? item.CheckedWorld ?? string.Empty;
 
     // Before Universalis has been asked this session, the saved price stands in as one listing for what's missing, so
-    // totals keep using it as an estimate. Its age doesn't hide it here: a run refreshes prices before it buys.
-    private static PriceBook SavedPriceBook(WishlistItem item, string scope, int missing)
+    // totals keep using it as an estimate. Its age doesn't hide it here: a run refreshes prices before it buys. A cheaper
+    // price seen since then counts instead, for a project: a shopping list may not visit that world.
+    private static PriceBook SavedPriceBook(WishlistItem item, string scope, int missing, bool dropCounts)
     {
         var book = new PriceBook { Rules = new FreshnessRules(TimeSpan.MaxValue, TimeSpan.MaxValue, TimeSpan.MaxValue) };
-        if (item.EstimatedPrice > 0 && item.PriceWorld is { Length: > 0 } world && missing > 0)
+        var (price, on, seen) = dropCounts && item.PriceDrop is { Price: > 0, World.Length: > 0 } drop && !(item.EstimatedPrice > 0 && item.EstimatedPrice <= drop.Price)
+            ? (drop.Price, drop.World, drop.SeenAt)
+            : (item.EstimatedPrice, item.PriceWorld, item.PriceFetchedAt);
+        if (price > 0 && on is { Length: > 0 } world && missing > 0)
         {
-            var at = item.PriceFetchedAt ?? DateTimeOffset.UtcNow;
+            var at = seen ?? DateTimeOffset.UtcNow;
             book.Add(
             [
                 new ItemMarket
                 {
                     ItemId = item.ItemId,
                     Scope = scope,
-                    Listings = [new MarketListing(world, missing, item.EstimatedPrice, false, 0, at)],
+                    Listings = [new MarketListing(world, missing, price, false, 0, at)],
                     ListingsCount = 1,
                     LastUpload = at,
                     FetchedAt = at,

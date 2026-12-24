@@ -49,7 +49,8 @@ internal sealed partial class MainWindow
         }
 
         OpenFurnishings(first.ProjectId);
-        ShowFurnishings(FurnishingFilter.Cheaper);
+        LeaveRow();
+        ShowFurnishings(new FurnishingFilter(Cheaper: true));
     }
 
     /// <summary>Opens what a project still has to get, or what's left of the furnishings that aren't in one.</summary>

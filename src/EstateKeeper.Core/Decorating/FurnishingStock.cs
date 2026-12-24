@@ -73,13 +73,41 @@ public static class FurnishingInventory
     /// <summary>Takes the player's word that a furnishing is still where it was last seen.</summary>
     /// <param name="stock">The place.</param>
     /// <param name="itemId">The furnishing's item id.</param>
-    public static void Vouch(FurnishingStock stock, uint itemId)
+    /// <returns>What takes that back.</returns>
+    public static Action Vouch(FurnishingStock stock, uint itemId)
     {
         ArgumentNullException.ThrowIfNull(stock);
-        if (stock.Vouched?.Contains(itemId) != true)
+        if (stock.Vouched?.Contains(itemId) == true)
         {
-            (stock.Vouched ??= []).Add(itemId);
+            return () => { };
         }
+
+        (stock.Vouched ??= []).Add(itemId);
+        return () =>
+        {
+            stock.Vouched?.Remove(itemId);
+            stock.Vouched = stock.Vouched is { Count: > 0 } ? stock.Vouched : null;
+        };
+    }
+
+    /// <summary>Takes the player's word that a furnishing isn't where it was last seen anymore.</summary>
+    /// <param name="stock">The place.</param>
+    /// <param name="itemId">The furnishing's item id.</param>
+    /// <returns>What takes that back.</returns>
+    public static Action Forget(FurnishingStock stock, uint itemId)
+    {
+        ArgumentNullException.ThrowIfNull(stock);
+        var (items, dyed) = (stock.Items, stock.Dyed);
+        var without = stock.Items = items.Where(i => i.Key != itemId).ToDictionary(i => i.Key, i => i.Value);
+        stock.Dyed = dyed?.Where(d => d.Key >> 32 != itemId).ToDictionary(d => d.Key, d => d.Value) is { Count: > 0 } rest ? rest : null;
+        return () =>
+        {
+            // Not when the place has been seen again since: then that's what is there.
+            if (ReferenceEquals(stock.Items, without))
+            {
+                (stock.Items, stock.Dyed) = (items, dyed);
+            }
+        };
     }
 
     /// <summary>

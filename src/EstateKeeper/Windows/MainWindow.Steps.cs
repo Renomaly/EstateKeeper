@@ -37,8 +37,9 @@ internal sealed partial class MainWindow
     /// <param name="items">Its furnishings.</param>
     /// <param name="pieces">How many pieces are at each step.</param>
     /// <param name="open">The step that is open.</param>
+    /// <param name="held">A step that shows without pieces too, or null.</param>
     /// <returns>The step the player wants.</returns>
-    private ProjectStep DrawSteps(Estate? home, DecorProject? project, List<WishlistItem> items, ProjectBreakdown pieces, ProjectStep open)
+    private ProjectStep DrawSteps(Estate? home, DecorProject? project, List<WishlistItem> items, ProjectBreakdown pieces, ProjectStep open, ProjectStep? held)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
@@ -48,7 +49,7 @@ internal sealed partial class MainWindow
         var at = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X / scale;
         var pen = new Lettering(ImGui.GetWindowDrawList(), at);
-        var shown = ProjectSteps.Shown(pieces, home is not null);
+        var shown = ProjectSteps.Shown(pieces, home is not null, held);
         var bar = big ? 10f : 7f;
         DrawStepsBar(pen, [.. shown.Where(s => pieces.At(s) > 0).Select(s => (pieces.At(s), StepInk(s)))], width, bar);
 
@@ -135,7 +136,7 @@ internal sealed partial class MainWindow
                 }
             }
 
-            if (clicked)
+            if (clicked && !chosen)
             {
                 open = cell.Step;
                 LeaveRow();
@@ -177,5 +178,5 @@ internal sealed partial class MainWindow
 
     /// <summary>Names the retainers and storerooms a project's pieces have to be taken out of, the one with the most first.</summary>
     private List<string> HoldersOf(DecorProject? project, List<WishlistItem> items) =>
-        [.. Retrieval.ByPlace(RetrievalLinesOf(project, items)).OrderByDescending(p => p.Total).Select(p => p.Stock.Place == StockPlace.Retainer ? p.Stock.Label : "storeroom").Distinct()];
+        [.. PiecesOf(project, items).From.Select(p => p.Stock.Place == StockPlace.Retainer ? p.Stock.Label : "storeroom").Distinct()];
 }

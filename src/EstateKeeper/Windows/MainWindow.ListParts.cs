@@ -313,20 +313,30 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>A larger picture of an item, while its small one is pointed at.</summary>
-    private void DrawPiecePreview(string name, uint icon, string kind)
+    /// <param name="name">The item.</param>
+    /// <param name="icon">Its picture.</param>
+    /// <param name="kind">What kind it is.</param>
+    /// <param name="more">Something else to know about it, such as how many the player owns.</param>
+    private static void DrawPiecePreview(string name, uint icon, string kind, string? more = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var side = 160 * scale;
-        using var shape = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(16) * scale).Push(ImGuiStyleVar.WindowRounding, 14 * scale).Push(ImGuiStyleVar.PopupBorderSize, scale);
+        var side = 180 * scale;
+        using var shape = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(16, 14) * scale).Push(ImGuiStyleVar.WindowRounding, 14 * scale).Push(ImGuiStyleVar.PopupBorderSize, scale);
         using var colours = ImRaii.PushColor(ImGuiCol.PopupBg, Theme.Surface).Push(ImGuiCol.Border, Theme.Middle);
         using var tip = ImRaii.Tooltip();
+        using var lines = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(8, 1) * scale);
         Widgets.PiecePicture(icon, ImGui.GetCursorScreenPos(), side);
-        ImGui.Dummy(new Vector2(side, side + (2 * scale)));
+        ImGui.Dummy(new Vector2(side, side + (8 * scale)));
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + side);
         Widgets.Name(name);
         if (kind.Length > 0)
         {
             Widgets.Note(kind);
+        }
+
+        if (more is not null)
+        {
+            Widgets.Note(more);
         }
 
         ImGui.PopTextWrapPos();
@@ -344,9 +354,10 @@ internal sealed partial class MainWindow
     /// <param name="narrow">Whether the window is a small one.</param>
     /// <param name="parts">Each part, with the room it needs. The last one on a line has the rest of it.</param>
     /// <param name="actions">What can be done. What deletes something stands apart, at the right.</param>
-    private void DrawOpenCard(string list, Guid line, uint icon, float wide, float row, bool narrow, List<(float Wide, Func<CardPart, float> Draw)> parts, IReadOnlyList<(string Words, Action Do, bool Deletes)> actions)
+    /// <param name="between">The room between two parts, at 100% UI scale.</param>
+    private void DrawOpenCard(string list, Guid line, uint icon, float wide, float row, bool narrow, List<(float Wide, Func<CardPart, float> Draw)> parts, IReadOnlyList<(string Words, Action Do, bool Deletes)> actions, float between = 22)
     {
-        const float Side = 16, Top = 13, Between = 22, Under = 12;
+        const float Side = 16, Top = 13, Under = 12;
         var picture = narrow ? 72 : 104;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
@@ -361,13 +372,13 @@ internal sealed partial class MainWindow
         Widgets.PiecePicture(icon, pen.At(Side, Top), picture * scale);
 
         // Parts that don't fit beside each other go on under them.
-        float left = Side + picture + (narrow ? 16 : Between), right = width - Side, x = left, y = Top, bottom = Top;
+        float left = Side + picture + (narrow ? 16 : between), right = width - Side, x = left, y = Top, bottom = Top;
         for (var i = 0; i < parts.Count; i++)
         {
             // The last part on a line has the rest of it.
-            var ends = i == parts.Count - 1 || x + parts[i].Wide + Between + parts[i + 1].Wide > right;
+            var ends = i == parts.Count - 1 || x + parts[i].Wide + between + parts[i + 1].Wide > right;
             bottom = Math.Max(bottom, parts[i].Draw(new CardPart(pen, x, y, ends ? right - x : parts[i].Wide)));
-            (x, y) = ends ? (left, bottom + Under) : (x + parts[i].Wide + Between, y);
+            (x, y) = ends ? (left, bottom + Under) : (x + parts[i].Wide + between, y);
         }
 
         bottom = Math.Max(bottom, Top + picture);

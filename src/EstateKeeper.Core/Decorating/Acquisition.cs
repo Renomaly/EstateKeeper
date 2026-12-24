@@ -27,6 +27,25 @@ public enum SourceKind
     Manual,
 }
 
+/// <summary>How a project gets the pieces of a furnishing it's missing, in a word.</summary>
+public enum GetBy
+{
+    /// <summary>For gil, on a market board or from a merchant.</summary>
+    Buy,
+
+    /// <summary>The player crafts it.</summary>
+    Craft,
+
+    /// <summary>For scrips, tokens or another currency.</summary>
+    Exchange,
+
+    /// <summary>The player gets it some other way.</summary>
+    ByHand,
+
+    /// <summary>Nothing sells it and nobody can make it.</summary>
+    NotSold,
+}
+
 /// <summary>Why some pieces have no source.</summary>
 public enum UnresolvedReason
 {
@@ -165,6 +184,18 @@ public sealed record AcquisitionLine(uint ItemId, string Name, ItemAvailability 
     }
 
     /// <summary>
+    /// Gets how the missing pieces are got. A furnishing that is sold but has no price yet is bought all the same, and one
+    /// that several sources share is too, as soon as any of them takes gil.
+    /// </summary>
+    public GetBy Way =>
+        Has(SourceKind.Market) || Has(SourceKind.Merchant) ? GetBy.Buy
+        : Has(SourceKind.Craft) ? GetBy.Craft
+        : Has(SourceKind.SpecialCurrency) ? GetBy.Exchange
+        : Has(SourceKind.Manual) ? GetBy.ByHand
+        : Unresolved is { Reason: UnresolvedReason.NoSource } ? GetBy.NotSold
+        : GetBy.Buy;
+
+    /// <summary>
     /// Gets what the materials cost for the pieces the player crafts, or null when they craft none or some material has no
     /// price. It isn't part of <see cref="Cost"/>, which is what a shopping run spends.
     /// </summary>
@@ -172,6 +203,8 @@ public sealed record AcquisitionLine(uint ItemId, string Name, ItemAvailability 
 
     /// <summary>Gets whether some of what must be bought has no price (so totals must say so, never count 0).</summary>
     public bool HasUnpriced => Unresolved is { Reason: UnresolvedReason.Unpriced or UnresolvedReason.NoSource or UnresolvedReason.SourceOff };
+
+    private bool Has(SourceKind kind) => Lines.Any(l => l.Kind == kind);
 }
 
 /// <summary>Plan-wide settings.</summary>

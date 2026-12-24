@@ -450,11 +450,14 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the old grouping (0 none, 1 cheapest world, 2 data centre, 3 where to get it); kept so older builds still read it.</summary>
     public int DecorGroupBy { get; set; } = 1;
 
-    /// <summary>Gets or sets how a Decorate project's items are grouped: 0 category, 1 status, 2 none.</summary>
+    /// <summary>Gets or sets the old grouping of a project's furnishings; kept so older builds still read it.</summary>
     public int DecorGrouping { get; set; }
 
-    /// <summary>Gets or sets how the Furnishings checklist is sorted: 0 most missing, 1 name, 2 required.</summary>
+    /// <summary>Gets or sets what the old checklist of furnishings was sorted by; kept so older builds still read it.</summary>
     public int DecorChecklistSort { get; set; }
+
+    /// <summary>Gets or sets what the furnishings a project is missing are sorted by.</summary>
+    public Core.Decorating.FurnishingSort MissingSort { get; set; }
 
     /// <summary>Gets or sets the Furnishings checklist's optional columns, all off by default (see MainWindow.ChecklistColumn).</summary>
     public int DecorColumns { get; set; }

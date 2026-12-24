@@ -30,21 +30,23 @@ public static class ProjectSteps
     /// <summary>Gets the steps a project shows: those with pieces, and "Placed" whenever it has a home.</summary>
     /// <param name="project">The project's pieces.</param>
     /// <param name="home">Whether it has a home.</param>
+    /// <param name="held">A step that stays without pieces, because the player is changing its last one.</param>
     /// <returns>The steps, in order.</returns>
-    public static IReadOnlyList<ProjectStep> Shown(ProjectBreakdown project, bool home)
+    public static IReadOnlyList<ProjectStep> Shown(ProjectBreakdown project, bool home, ProjectStep? held = null)
     {
         ArgumentNullException.ThrowIfNull(project);
-        return [.. All.Where(s => project.At(s) > 0 || (s == ProjectStep.Placed && home))];
+        return [.. All.Where(s => project.At(s) > 0 || s == held || (s == ProjectStep.Placed && home))];
     }
 
     /// <summary>Gets the step a project opens on: the one that was open, while it still has pieces, or the first with something to do.</summary>
     /// <param name="project">The project's pieces.</param>
     /// <param name="home">Whether it has a home.</param>
     /// <param name="last">The step that was open, or null.</param>
+    /// <param name="held">A step that stays without pieces, because the player is changing its last one.</param>
     /// <returns>The step.</returns>
-    public static ProjectStep Open(ProjectBreakdown project, bool home, ProjectStep? last)
+    public static ProjectStep Open(ProjectBreakdown project, bool home, ProjectStep? last, ProjectStep? held = null)
     {
-        var shown = Shown(project, home);
+        var shown = Shown(project, home, held);
         return last is { } open && shown.Contains(open) ? open : OpenFirst.Where(shown.Contains).DefaultIfEmpty(ProjectStep.Acquire).First();
     }
 
@@ -61,7 +63,7 @@ public static class ProjectSteps
         return step switch
         {
             ProjectStep.Review => Parts((project.Reserved, "reserved"), (project.Unsure, "unsure")),
-            ProjectStep.Acquire => Parts((project.Buyable, "to buy"), (project.Craft.Pieces, "to craft"), (project.At(step) - project.Buyable - project.Craft.Pieces, "other")),
+            ProjectStep.Acquire => Parts((project.ToBuy, "to buy"), (project.ToCraft, "to craft"), (project.At(step) - project.ToBuy - project.ToCraft, "other")),
             ProjectStep.Retrieve => Holders(holders),
             ProjectStep.Ready => home ? "in your bags" : "waiting for a home",
             _ => $"of {project.Required.ToString("N0", CultureInfo.InvariantCulture)}",

@@ -62,6 +62,15 @@ public sealed record ProjectBreakdown
     /// <summary>Gets the pieces still to get.</summary>
     public int Missing { get; init; }
 
+    /// <summary>
+    /// Gets the pieces still to get that the player buys for gil, also those without a price yet and those left out of
+    /// shopping. Homes counts these.
+    /// </summary>
+    public int ToBuy { get; init; }
+
+    /// <summary>Gets the pieces still to get that the player crafts.</summary>
+    public int ToCraft { get; init; }
+
     /// <summary>Gets the missing pieces the plan buys on market boards.</summary>
     public BreakdownPart Market { get; init; }
 
@@ -144,7 +153,7 @@ public sealed record ProjectBreakdown
         ArgumentNullException.ThrowIfNull(lines);
         var b = new ProjectBreakdown();
         var statuses = Enum.GetValues<ChecklistStatus>().ToDictionary(s => s, _ => 0);
-        int required = 0, owned = 0, placed = 0, ready = 0, elsewhere = 0, reserved = 0, unsure = 0, inFlight = 0, missing = 0, items = 0, unpriced = 0, notSold = 0, buyableItems = 0;
+        int required = 0, owned = 0, placed = 0, ready = 0, elsewhere = 0, reserved = 0, unsure = 0, inFlight = 0, missing = 0, toBuy = 0, toCraft = 0, items = 0, unpriced = 0, notSold = 0, buyableItems = 0;
         long cost = 0, craftCost = 0;
         BreakdownPart retrieve = default, market = default, merchant = default, craft = default, special = default, manual = default, leftOut = default, unresolved = default;
         foreach (var (line, left) in lines)
@@ -161,6 +170,8 @@ public sealed record ProjectBreakdown
             unsure += a.Unsure + a.InDoubt;
             inFlight += a.InFlight;
             missing += a.Missing;
+            toBuy += line.Way == GetBy.Buy ? a.At(ProjectStep.Acquire) : 0;
+            toCraft += line.Way == GetBy.Craft ? a.At(ProjectStep.Acquire) : 0;
             retrieve = retrieve.Add(a.ToRetrieve);
             if (a.Missing == 0)
             {
@@ -222,6 +233,8 @@ public sealed record ProjectBreakdown
             Unsure = unsure,
             InFlight = inFlight,
             Missing = missing,
+            ToBuy = toBuy,
+            ToCraft = toCraft,
             ToRetrieve = retrieve,
             Market = market,
             Merchant = merchant,

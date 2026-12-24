@@ -163,7 +163,7 @@ internal sealed partial class MainWindow
             end -= 16;
         }
 
-        var name = Capitalised(PlaceOf(stock, OwnershipState.NeedsRetrieval));
+        var name = Capitalised(new OwnedPlace(new StockLocation(stock, 1), OwnershipState.NeedsRetrieval).Words());
         var foot = pen.Foot(fonts.Stat, tall);
         var after = pen.Stand(fonts.Stat, 0, foot, Theme.Pale, pen.Fit(fonts.Stat, name, end * 0.6f));
         var about = $"{Figure(place.Total)} piece{(place.Total == 1 ? string.Empty : "s")}, {(here ? "already in this house" : retainer ? $"a retainer at any summoning bell, seen {SeenAgo(stock.SeenAt)}" : $"seen {SeenAgo(stock.SeenAt)}")}";

@@ -1,8 +1,10 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Shopping;
 
@@ -10,7 +12,7 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The player's own lists: making one, and adding to it from a paste or from the search, which finds what is on the list
-/// and anything a trip can buy.
+/// and anything a trip can buy. Lists that nothing is added to have a plain search.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -55,6 +57,46 @@ internal sealed partial class MainWindow
             {
                 OpenBuyRow(line.Id);
             }
+        }
+    }
+
+    /// <summary>A search that only leaves rows out, unlike the ones that also add. A cross empties it.</summary>
+    /// <param name="list">What DalamudQA calls the list.</param>
+    /// <param name="hint">What it says while it's empty.</param>
+    /// <param name="text">What was typed.</param>
+    /// <param name="width">How wide it is, in pixels.</param>
+    private static void DrawFindField(string list, string hint, ref string text, float width)
+    {
+        var at = ImGui.GetCursorScreenPos();
+        var side = ImGui.GetFrameHeight();
+        ImGui.SetNextItemWidth(width);
+        Widgets.SearchField($"##{list}-search", hint, ref text, 80);
+#if TEST_COMMANDS
+        var entered = false;
+        Qa.TestHook.Text($"{list}.search", ref text, ref entered, 80);
+#endif
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        // The cross lies over the field's end.
+        ImGui.SetItemAllowOverlap();
+        ImGui.SetCursorScreenPos(at + new Vector2(width - side, 0));
+        var clear = ImGui.InvisibleButton($"##{list}-search-clear", new Vector2(side, side));
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"{list}.search-clear", ref clear);
+#endif
+        if (clear)
+        {
+            text = string.Empty;
+        }
+
+        var ink = Theme.Of(Rgb.Parse(ImGui.IsItemHovered() ? "#14252C" : "#4A6A72"));
+        Widgets.DrawIcon(FontAwesomeIcon.Times, at + new Vector2(width - (side / 2) - (2 * ImGuiHelpers.GlobalScale), side / 2), 13 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(ink));
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
     }
 

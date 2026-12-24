@@ -256,8 +256,8 @@ internal sealed partial class MainWindow
                 countingSources.Add(project?.Id ?? Guid.Empty);
             }
 
-            // Also what the goals below cost, so their lines are ready when they're added up.
-            var gil = plugin.WishCost(item);
+            // Its line standing alone also makes the ones ready that the goals below add up.
+            var gil = plugin.Plans.LineAlone(item).Cost;
             countingGil += pieces > 0 ? gil : 0;
         }
 

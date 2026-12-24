@@ -57,6 +57,22 @@ public readonly record struct OwnedPlace(StockLocation Location, OwnershipState 
 
     /// <summary>Gets whether they're there for sure. They may not be with a retainer nobody has called for two weeks.</summary>
     public bool Sure { get; init; } = true;
+
+    /// <summary>Says where that is, such as "In your bags" or "With Mira".</summary>
+    /// <param name="inFull">Whether to say that a retainer is one.</param>
+    /// <returns>The words.</returns>
+    public string Words(bool inFull = false)
+    {
+        var stock = Location.Stock;
+        return stock.Place switch
+        {
+            _ when State == OwnershipState.PlacedHere => "Placed here",
+            StockPlace.PlacedIndoors or StockPlace.PlacedOutdoors => $"Placed in {stock.Label}",
+            StockPlace.Storeroom => $"In {stock.Label}'s storeroom",
+            StockPlace.Bags => State == OwnershipState.AvailableNow ? "In your bags" : $"In {stock.Label}'s bags",
+            _ => $"With {(inFull ? "retainer " : string.Empty)}{stock.Label}",
+        };
+    }
 }
 
 /// <summary>Pieces of an item held back for one project (shared by default when there is none).</summary>
