@@ -70,7 +70,8 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         draw.AddRectFilled(origin, new Vector2(end.X, strip.Y), 0xFFFFFFFF, Corner * scale, ImDrawFlags.RoundCornersTop);
         Recolour(first, p => At(Math.Clamp((p.Y - origin.Y) / scale, 0, Corner)));
 
-        var top = strip.Y;
+        // A pixel up into the strip: on a card that starts between two pixels, a dark line would show where they meet.
+        var top = strip.Y - 1;
         foreach (var share in breaks)
         {
             var bottom = Math.Min(MathF.Round(origin.Y + (share * tall * scale)), end.Y);

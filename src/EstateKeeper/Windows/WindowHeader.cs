@@ -122,7 +122,7 @@ internal static class WindowHeader
             var half = 230 * size;
             string[] lines = pen.Width(fonts.Hero, address) + x + 12 <= start - 10 - (2 * half) ? [address] : address.Split(", ", 2);
             lines = lines.Length == 2 ? [lines[0] + ",", lines[1]] : lines;
-            var end = x + lines.Max(l => pen.Width(fonts.Hero, l));
+            var end = x + Math.Max(lines.Max(l => pen.Width(fonts.Hero, l)), pen.Width(fonts.Strong, line));
             var middle = start - 10 - half;
             if (middle - half < end + 12)
             {
