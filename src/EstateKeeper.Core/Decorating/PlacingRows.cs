@@ -24,8 +24,8 @@ public static class PlacingRows
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(last);
-        var ready = At(rows, ProjectStep.Ready, open).Select(r => (r.Row, r.Pieces, Last: last.Contains(r.Row.Kind), Place: last.Contains(r.Row.Kind) ? string.Empty : PlaceOf(r.Row.Item))).ToList();
-        var one = ready.Where(r => !r.Last).Select(r => r.Place).Distinct().Count() < 2;
+        var ready = At(rows, ProjectStep.Ready, open).Select(r => (r.Row, r.Pieces, Last: last.Contains(r.Row.Kind), Place: last.Contains(r.Row.Kind) ? string.Empty : PlaceOf(r.Row.Item, r.Pieces))).ToList();
+        var one = ready.Where(r => !r.Last).Select(r => PlaceOf(r.Row.Item)).Distinct().Count() < 2;
         return
         [
             .. ready.OrderBy(r => r.Last).ThenBy(r => Turn(r.Row.Item)).ThenBy(r => r.Row.Item.Name, StringComparer.OrdinalIgnoreCase)
@@ -92,8 +92,9 @@ public static class PlacingRows
 
     /// <summary>Says where a furnishing goes, such as "ground floor and basement", or nothing when no layout says so.</summary>
     /// <param name="item">The furnishing.</param>
+    /// <param name="pieces">How many of its pieces are meant: fewer than its floors go to one of them or the other. Null for all of them.</param>
     /// <returns>The words.</returns>
-    public static string PlaceOf(WishlistItem item)
+    public static string PlaceOf(WishlistItem item, int? pieces = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         if (item.Outdoor)
@@ -102,7 +103,7 @@ public static class PlacingRows
         }
 
         var floors = Way.Where(f => GoesOn(item, f)).Select(f => FurnishingRows.NameOf(f).ToLowerInvariant()).ToList();
-        return floors.Count < 2 ? string.Concat(floors) : $"{string.Join(", ", floors[..^1])} and {floors[^1]}";
+        return floors.Count < 2 ? string.Concat(floors) : $"{string.Join(", ", floors[..^1])} {(pieces < floors.Count ? "or" : "and")} {floors[^1]}";
     }
 
     private static string Counted(int number, string what = "piece") => $"{number.ToString("N0", CultureInfo.InvariantCulture)} {what}{(number == 1 ? string.Empty : "s")}";
