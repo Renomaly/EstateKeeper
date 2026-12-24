@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
     {
         var path = project.FilePath;
         var known = path is { Length: > 0 } && File.Exists(path);
-        if (known && ImGui.Selectable("Update from file…"))
+        if (known && ProjectLine("Update from file…"))
         {
             StartLayoutUpdate(project, path!);
             ImGui.CloseCurrentPopup();
@@ -41,7 +41,7 @@ internal sealed partial class MainWindow
         }
 
         // Projects imported before the path was kept, or whose file moved, pick the file instead.
-        if (ImGui.Selectable(known ? "Update from another file…" : "Update from file…"))
+        if (ProjectLine(known ? "Update from another file…" : "Update from file…"))
         {
             var id = project.Id;
             fileDialog.OpenFileDialog($"Update {project.Name} from a Re:MakePlace layout", "Layout files{.json},.*", (ok, picked) =>

@@ -160,14 +160,15 @@ internal sealed partial class MainWindow
         var width = ImGui.GetContentRegionAvail().X / scale;
         DrawPartHead("Chores");
         ImGui.SetCursorScreenPos(start + new Vector2((width * scale) - Widgets.LinkWidth(Add), 1.5f * scale));
-        if (Widgets.LinkText(Add))
+        var add = Widgets.LinkText(Add);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("upkeep.add-chore", ref add);
+#endif
+        if (add)
         {
             OpenChore(null);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("upkeep.add-chore");
-#endif
         ImGui.SetCursorScreenPos(start + new Vector2(0, (22.5f + 6) * scale));
         var tall = (SmallPage, Theme.Display) switch
         {
@@ -387,14 +388,15 @@ internal sealed partial class MainWindow
 
         // The game has stopped listing it, so it's the thing to do.
         var gone = home.NotListedSince is not null;
-        if (gone ? Widgets.Button("Remove it from the list") : Widgets.LinkText("Remove this home from EstateKeeper", quiet: true))
+        var remove = gone ? Widgets.Button("Remove it from the list") : Widgets.LinkText("Remove this home from EstateKeeper", quiet: true);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("upkeep.remove", ref remove);
+#endif
+        if (remove)
         {
             removingHome = home.Id;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("upkeep.remove");
-#endif
         ImGui.Dummy(new Vector2(0, 14 * scale));
     }
 

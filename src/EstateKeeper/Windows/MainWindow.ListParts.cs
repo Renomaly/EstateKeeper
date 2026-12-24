@@ -444,8 +444,8 @@ internal sealed partial class MainWindow
         var (from, to) = (pen.At(x, y), pen.At(x + pen.Width(plugin.Fonts.Medium, words), y + 24));
         ImGui.SetCursorScreenPos(from);
         var clicked = ImGui.InvisibleButton($"##action-{words}", to - from);
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"{list}-action.{words}");
+#if TEST_COMMANDS
+        NameAction(list, words, ref clicked);
 #endif
         pen.Write(plugin.Fonts.Medium, x, y, 24, ink, words);
         if (ImGui.IsItemHovered())

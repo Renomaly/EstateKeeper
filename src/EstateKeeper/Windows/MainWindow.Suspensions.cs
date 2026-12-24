@@ -27,15 +27,16 @@ internal sealed partial class MainWindow
         var known = plugin.Store.Estates.Pauses.Count(p => p.Covers(home.DataCentre) && (p.Until is null || p.Until > home.LastVisitAt));
         ImGui.Dummy(new Vector2(0, 5 * ImGuiHelpers.GlobalScale));
         var words = known > 0 ? "See the recorded suspension" : "Is auto-demolition suspended?";
-        if (Widgets.LinkText(words, "Square Enix sometimes stops auto-demolition for a data centre, for example after a natural disaster. EstateKeeper can stop counting with it.", quiet: true))
+        var open = Widgets.LinkText(words, "Square Enix sometimes stops auto-demolition for a data centre, for example after a natural disaster. EstateKeeper can stop counting with it.", quiet: true);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("upkeep.suspensions", ref open);
+#endif
+        if (open)
         {
             pauseCentre = home.DataCentre;
             ImGui.OpenPopup(SuspensionMenu);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("upkeep.suspensions");
-#endif
         using var menu = Widgets.Popup(SuspensionMenu);
         if (menu)
         {

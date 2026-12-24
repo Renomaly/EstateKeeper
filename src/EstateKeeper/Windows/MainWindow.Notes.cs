@@ -86,8 +86,14 @@ internal sealed partial class MainWindow
             }
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("home.notes");
+#if TEST_COMMANDS
+        var (typed, entered) = (notes, false);
+        Qa.TestHook.Text("home.notes", ref typed, ref entered, 4000);
+        if (typed != notes)
+        {
+            change(typed);
+            plugin.Store.Save();
+        }
 #endif
     }
 

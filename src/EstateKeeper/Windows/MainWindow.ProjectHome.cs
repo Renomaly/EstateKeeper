@@ -79,12 +79,16 @@ internal sealed partial class MainWindow
         void Home(Estate home)
         {
             var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-            if (ImGui.Selectable($"##home-{home.Id}", project.EstateId == home.Id, ImGuiSelectableFlags.None, new Vector2(width, Tall * scale)))
+            var pick = ImGui.Selectable($"##home-{home.Id}", project.EstateId == home.Id, ImGuiSelectableFlags.None, new Vector2(width, Tall * scale));
+            var (name, about) = HomeText.Card(home, HouseSize(home));
+#if TEST_COMMANDS
+            Qa.TestHook.MenuLine($"home-menu.{name}", ref pick);
+#endif
+            if (pick)
             {
                 LinkHome(project, home);
             }
 
-            var (name, about) = HomeText.Card(home, HouseSize(home));
             Widgets.Disc(home.District, pen.At(4, (Tall - Side) / 2), Side * scale);
             pen.Write(plugin.Fonts.Strong, Side + 14, 1, 20, Theme.Text, pen.Fit(plugin.Fonts.Strong, HomeText.Shorter(home, name), Wide - Side - 20));
             pen.Write(plugin.Fonts.Note, Side + 14, 20, 17.6f, Theme.Muted, pen.Fit(plugin.Fonts.Note, about, Wide - Side - 20));
@@ -112,13 +116,18 @@ internal sealed partial class MainWindow
                 }
             }
 
-            if (ImGui.Selectable("##home-none", HomeOf(project) is null, ImGuiSelectableFlags.None, new Vector2(width, 32 * scale)))
+            const string None = "Not for a home yet";
+            var loose = ImGui.Selectable("##home-none", HomeOf(project) is null, ImGuiSelectableFlags.None, new Vector2(width, 32 * scale));
+#if TEST_COMMANDS
+            Qa.TestHook.MenuLine($"home-menu.{None}", ref loose);
+#endif
+            if (loose)
             {
                 LinkHome(project, null);
             }
 
             var min = ImGui.GetItemRectMin();
-            new Lettering(ImGui.GetWindowDrawList(), min).Write(plugin.Fonts.Body, homes.Count + shared.Count > 0 ? Side + 14 : 6, 0, 32, Theme.Text, "Not for a home yet");
+            new Lettering(ImGui.GetWindowDrawList(), min).Write(plugin.Fonts.Body, homes.Count + shared.Count > 0 ? Side + 14 : 6, 0, 32, Theme.Text, None);
         }
 
         ImGuiHelpers.ScaledDummy(2f);
@@ -193,7 +202,11 @@ internal sealed partial class MainWindow
         foreach (var answer in answers)
         {
             ImGui.SetCursorScreenPos(pen.At(x, y));
-            if (answer == "Yes" ? Widgets.PrimaryButton(answer) : Widgets.Button(answer))
+            var given = answer == "Yes" ? Widgets.PrimaryButton(answer) : Widgets.Button(answer);
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"home-hint.{answer}", ref given);
+#endif
+            if (given)
             {
                 switch (answer)
                 {
@@ -209,9 +222,6 @@ internal sealed partial class MainWindow
                 }
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"home-hint.{answer}");
-#endif
             x += (Widgets.ButtonWidth(answer) / scale) + gap;
         }
 

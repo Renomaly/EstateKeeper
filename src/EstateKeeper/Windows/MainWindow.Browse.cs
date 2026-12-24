@@ -368,7 +368,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (plugin.Furniture.IsMarketable(itemId) && ImGui.Selectable("Open on Universalis"))
+        if (plugin.Furniture.IsMarketable(itemId) && ImGui.Selectable(OnUniversalis))
         {
             OpenOnUniversalis(itemId);
         }

@@ -45,7 +45,7 @@ internal sealed partial class MainWindow
 
         void Line(string words, List<FurnishingRow> rows, bool craft)
         {
-            if (rows.Count == 0 || !ImGui.Selectable(words))
+            if (rows.Count == 0 || !ProjectLine(words))
             {
                 return;
             }
@@ -80,7 +80,7 @@ internal sealed partial class MainWindow
 
         void Line(string words, List<WishlistItem> changed, bool keep)
         {
-            if (changed.Count == 0 || !ImGui.Selectable(words))
+            if (changed.Count == 0 || !ProjectLine(words))
             {
                 return;
             }

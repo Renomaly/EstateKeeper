@@ -75,14 +75,15 @@ internal sealed partial class MainWindow
             materialsReveal = false;
         }
 
-        if (Widgets.PlainMenu("##materials", "Materials to craft them", materialsOpen))
+        var turn = Widgets.PlainMenu("##materials", "Materials to craft them", materialsOpen);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("decor.materials", ref turn, materialsOpen ? "open" : null);
+#endif
+        if (turn)
         {
             materialsOpen = !materialsOpen;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("decor.materials", materialsOpen ? "open" : null);
-#endif
         ImGui.SameLine(0, 12 * ImGuiHelpers.GlobalScale);
         var about = $"{Figure(plan.Final.Count)} recipe{(plan.Final.Count == 1 ? string.Empty : "s")}";
         ImGui.AlignTextToFramePadding();

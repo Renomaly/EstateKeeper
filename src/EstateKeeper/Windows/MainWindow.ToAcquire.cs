@@ -450,28 +450,29 @@ internal sealed partial class MainWindow
 
         ImGui.Dummy(new Vector2(0, 12 * scale));
         using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(10, 8) * scale);
-        if (Widgets.PrimaryButton("Browse furnishings", icon: FontAwesomeIcon.Couch))
+        var browse = Widgets.PrimaryButton("Browse furnishings", icon: FontAwesomeIcon.Couch);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("decor.browse", ref browse);
+#endif
+        if (browse)
         {
             OpenBrowse(project);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("decor.browse");
-#endif
         if (project is null)
         {
             return;
         }
 
         ImGui.SameLine();
-        if (Widgets.Button("Import a layout"))
+        var import = Widgets.Button("Import a layout");
+#if TEST_COMMANDS
+        Qa.TestHook.Press("decor.import-layout", ref import);
+#endif
+        if (import)
         {
             importAsked = true;
         }
-
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("decor.import-layout");
-#endif
     }
 
     private void DrawNothingMatches(DecorProject? project)

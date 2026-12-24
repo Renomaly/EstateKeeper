@@ -280,17 +280,18 @@ internal sealed partial class MainWindow
     // Collecting them is a step of the shopping run.
     private void DrawCollect(DecorProject? project, string words)
     {
-        if (Widgets.Button(words))
-        {
-            OpenShoppingSource(ShoppingSource.Of(project), 1);
-        }
-
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("retrieve.collect");
+        var collect = Widgets.Button(words);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("retrieve.collect", ref collect);
 #endif
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip("Opens the plan in Shopping: a trip collects from your retainers before it buys.");
+        }
+
+        if (collect)
+        {
+            OpenShoppingSource(ShoppingSource.Of(project), 1);
         }
     }
 

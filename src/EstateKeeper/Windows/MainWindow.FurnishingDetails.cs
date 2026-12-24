@@ -304,6 +304,23 @@ internal sealed partial class MainWindow
 
     private static void OpenOnUniversalis(uint itemId) => Dalamud.Utility.Util.OpenLink($"https://universalis.app/market/{itemId}");
 
+    // In a menu only. What stands under an open row stays in the game, so tests may press all of it (NameAction).
+    private const string OnUniversalis = "Open on Universalis";
+
+#if TEST_COMMANDS
+    /// <summary>Names something that can be done with a furnishing or an item, for the tests.</summary>
+    /// <param name="list">The list it's in.</param>
+    /// <param name="words">What it says.</param>
+    /// <param name="clicked">Set to true when a test presses it.</param>
+    private static void NameAction(string list, string words, ref bool clicked)
+    {
+        if (words != OnUniversalis)
+        {
+            Qa.TestHook.Press($"{list}-action.{words}", ref clicked);
+        }
+    }
+#endif
+
     /// <summary>What can be done with a furnishing, in its menu or under its open row.</summary>
     /// <param name="project">The project, or null for the furnishings that aren't in one.</param>
     /// <param name="row">The furnishing.</param>
@@ -339,7 +356,7 @@ internal sealed partial class MainWindow
 
         if (menu && plugin.Furniture.IsMarketable(item.ItemId))
         {
-            actions.Add(("Open on Universalis", () => OpenOnUniversalis(item.ItemId), false));
+            actions.Add((OnUniversalis, () => OpenOnUniversalis(item.ItemId), false));
         }
 
         if (MerchantsOnMap(item.ItemId) is { Count: > 0 } merchants)

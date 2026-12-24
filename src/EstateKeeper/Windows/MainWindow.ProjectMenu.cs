@@ -14,6 +14,20 @@ internal sealed partial class MainWindow
 {
     private const string ProjectMenu = "##project-menu";
 
+    /// <summary>A line of the project's menu, which tests can press by its words.</summary>
+    /// <param name="words">What it says.</param>
+    /// <param name="id">What tells it from another line with the same words, such as "##1".</param>
+    /// <param name="chosen">Whether it's the one that is on.</param>
+    /// <returns>Whether it was clicked.</returns>
+    private static bool ProjectLine(string words, string id = "", bool chosen = false)
+    {
+        var clicked = ImGui.Selectable(words + id, chosen);
+#if TEST_COMMANDS
+        Qa.TestHook.MenuLine($"project-menu.{words.TrimEnd('…')}", ref clicked);
+#endif
+        return clicked;
+    }
+
     private void DrawProjectMenu(Estate? home, DecorProject project)
     {
         using var menu = Widgets.Popup(ProjectMenu);
@@ -32,19 +46,19 @@ internal sealed partial class MainWindow
                 {
                     foreach (var other in projects)
                     {
-                        if (ImGui.Selectable($"{other.Name}##open-{other.Id}", other.Id == project.Id))
+                        if (ProjectLine(other.Name, $"##open-{other.Id}", other.Id == project.Id))
                         {
                             OpenProjectPage(other.Id);
                         }
                     }
                 }
 
-                if (ImGui.Selectable("New project for this home"))
+                if (ProjectLine("New project for this home"))
                 {
                     newProjectAsked = true;
                 }
 
-                if (ImGui.Selectable("Import a layout for this home"))
+                if (ProjectLine("Import a layout for this home"))
                 {
                     importAsked = true;
                 }
@@ -55,7 +69,7 @@ internal sealed partial class MainWindow
 
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(10, 7) * scale))
         {
-            if (ImGui.Selectable("Add furnishings"))
+            if (ProjectLine("Add furnishings"))
             {
                 OpenBrowse(project);
             }
@@ -86,7 +100,7 @@ internal sealed partial class MainWindow
 
         ImGuiHelpers.ScaledDummy(2f);
         using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(10, 7) * scale);
-        if (ImGui.Selectable(home is null ? "Choose a home" : "Move to another home"))
+        if (ProjectLine(home is null ? "Choose a home" : "Move to another home"))
         {
             homeAsked = true;
         }
@@ -99,7 +113,7 @@ internal sealed partial class MainWindow
         DrawSplitItem(project);
         using (ImRaii.PushColor(ImGuiCol.Text, Theme.Bad))
         {
-            if (ImGui.Selectable("Delete project"))
+            if (ProjectLine("Delete project"))
             {
                 deletePending = project.Id;
             }

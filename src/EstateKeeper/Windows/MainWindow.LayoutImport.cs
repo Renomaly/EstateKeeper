@@ -237,7 +237,7 @@ internal sealed partial class MainWindow
         var busy = plugin.Shopping.Running || data.ActiveRun is { Blocked: true };
         using (ImRaii.Disabled(busy))
         {
-            if (ImGui.Selectable("Split interior and exterior"))
+            if (ProjectLine("Split interior and exterior"))
             {
                 SplitProject(project);
                 ImGui.CloseCurrentPopup();

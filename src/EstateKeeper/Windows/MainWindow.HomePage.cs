@@ -390,23 +390,25 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(8f);
-        if (Widgets.PrimaryButton("Import a layout", icon: FontAwesomeIcon.FolderOpen))
+        var import = Widgets.PrimaryButton("Import a layout", icon: FontAwesomeIcon.FolderOpen);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("home.import-layout", ref import);
+#endif
+        if (import)
         {
             importAsked = true;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("home.import-layout");
-#endif
         ImGui.SameLine(0, 10 * scale);
-        if (Widgets.Button("Start an empty project"))
+        var start = Widgets.Button("Start an empty project");
+#if TEST_COMMANDS
+        Qa.TestHook.Press("home.new-project", ref start);
+#endif
+        if (start)
         {
             newProjectAsked = true;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("home.new-project");
-#endif
         var loose = LooseProjects();
         if (loose.Count == 0)
         {
@@ -440,15 +442,16 @@ internal sealed partial class MainWindow
         pen.Write(fonts.Strong, Side + 12, 4, 21, Theme.Text, pen.Fit(fonts.Strong, project.Name, room));
         pen.Write(fonts.Note, Side + 12, 24, 18, Theme.Muted, pen.Fit(fonts.Note, ProjectText.About(project, ProgressOf(project)), room));
         ImGui.SetCursorScreenPos(pen.At(end, (Tall - 21) / 2));
-        if (Widgets.LinkText($"{Use}##use-{project.Id}"))
+        var use = Widgets.LinkText($"{Use}##use-{project.Id}");
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"home.use.{project.Name}", ref use);
+#endif
+        if (use)
         {
             LinkHome(project, home);
             OpenProjectPage(project.Id);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"home.use.{project.Name}");
-#endif
         ImGui.SetCursorScreenPos(start);
         ImGui.Dummy(new Vector2(width, Tall) * scale);
     }
