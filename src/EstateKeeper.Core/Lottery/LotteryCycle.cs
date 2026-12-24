@@ -14,6 +14,13 @@ public readonly record struct LotteryCycle(DateTimeOffset EntryStartsAt, DateTim
     public DateTimeOffset PhaseEndsAt(DateTimeOffset instant) =>
         PhaseAt(instant) == LotteryPhase.Entry ? ResultsStartAt : EndsAt;
 
+    /// <summary>
+    /// Gets when an entry was made, going by when it was recorded. One added by hand once entries had closed was made at some
+    /// time before that. The last count was most likely taken after it, so it counts as made on the first day.
+    /// </summary>
+    public DateTimeOffset MadeAt(DateTimeOffset recordedAt) =>
+        recordedAt < ResultsStartAt ? recordedAt : EntryStartsAt;
+
     /// <summary>Returns true when <paramref name="instant"/> falls inside this cycle.</summary>
     public bool Contains(DateTimeOffset instant) => instant >= EntryStartsAt && instant < EndsAt;
 }

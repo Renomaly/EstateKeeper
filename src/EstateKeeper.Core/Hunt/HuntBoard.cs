@@ -440,19 +440,18 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
             Beside([row]);
         }
 
-        // The goal an entry or a choice belongs to: the one it was made for, or else the one that fits it best.
+        // The goal that winning the plot would reach, first of all the one it was chosen for. A small plot doesn't stand under a
+        // goal for a medium one: it would count in the chance that somebody wins that.
         private Budget? GoalFor(ulong character, string plotWorld, ResidentialDistrict district, PlotSize? size, BuyerType? buyer, Guid? chosenFor)
         {
             var known = from.Characters.FirstOrDefault(c => c.ContentId == character);
             return goals
                 .Where(g => buyer is null || g.Buyer == buyer)
                 .Where(g => known is null ? g.Buyer == BuyerType.FreeCompany : CanEnterFor(g, known, from.Characters))
-                .Where(g => g.World.Length == 0 || SameWorld(g.World, plotWorld))
+                .Where(g => HousingGoals.Fits(g, plotWorld, district, size))
                 .OrderByDescending(g => g.Id == chosenFor)
                 .ThenByDescending(g => Said(g, character) == true)
                 .ThenByDescending(g => g.Scope == BudgetScope.Character && g.CharacterId == character)
-                .ThenByDescending(g => size is null || g.Size == size)
-                .ThenByDescending(g => g.Districts.Count == 0 || g.Districts.Contains(district))
                 .FirstOrDefault();
         }
 

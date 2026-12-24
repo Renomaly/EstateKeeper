@@ -79,7 +79,7 @@ internal sealed partial class MainWindow
 
         ImGui.AlignTextToFramePadding();
         ImGui.TextColored(Theme.Muted, buttonLabel);
-        var hint = "A small button you can drag anywhere on screen. Click it for the Address Book without opening EstateKeeper.";
+        var hint = "A small button you can drag anywhere on screen. Click it for the Address Book without opening EstateKeeper, or right-click it to lock or hide it.";
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip(hint);

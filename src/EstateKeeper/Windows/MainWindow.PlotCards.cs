@@ -277,6 +277,11 @@ internal sealed partial class MainWindow
         var high = projected is not null ? outlook!.ProjectedChanceHigh : null;
         ChanceBar(low, high, chance, width, cardChanceScale);
         ImGui.TextColored(Theme.Muted, PlotOutlook.ChanceNote(outlook));
+        if (chance is null)
+        {
+            return;
+        }
+
         var end = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{cardChanceScale * 100:0}%");
         Widgets.SameLineRight(ImGui.CalcTextSize(end).X);
         ImGui.TextColored(Theme.Faint, end);
@@ -318,12 +323,21 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Accent, "With " + Of(yours.Planned, "planned"));
     }
 
-    /// <summary>A track from 0 to the list's shared top with the forecast range shaded and a dot at the estimate.</summary>
+    /// <summary>
+    /// A track from 0 to the list's shared top with the forecast range shaded and a dot at the estimate. Without an estimate
+    /// there's nothing to compare, and only its room is left, for the lines under it to stay level with the other cards'.
+    /// </summary>
     private static void ChanceBar(double? low, double? high, double? chance, float width, double top)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var height = 6 * scale;
         var pos = ImGui.GetCursorScreenPos() + new Vector2(0, 2 * scale);
+        ImGui.Dummy(new Vector2(width, height + (4 * scale)));
+        if (chance is not { } estimate)
+        {
+            return;
+        }
+
         var draw = ImGui.GetWindowDrawList();
         float X(double p) => pos.X + (float)(Math.Clamp(p / top, 0, 1) * width);
 
@@ -342,13 +356,8 @@ internal sealed partial class MainWindow
             draw.AddRectFilled(new Vector2(from, pos.Y), new Vector2(to, pos.Y + height), ImGui.GetColorU32(Theme.WithAlpha(Theme.Prediction, 0.45f)), height / 2);
         }
 
-        if (chance is { } c)
-        {
-            var x = Math.Clamp(X(c), pos.X + (height / 2), pos.X + width - (height / 2));
-            draw.AddCircleFilled(new Vector2(x, pos.Y + (height / 2)), height * 0.85f, ImGui.GetColorU32(Theme.Plain));
-        }
-
-        ImGui.Dummy(new Vector2(width, height + (4 * scale)));
+        var dot = Math.Clamp(X(estimate), pos.X + (height / 2), pos.X + width - (height / 2));
+        draw.AddCircleFilled(new Vector2(dot, pos.Y + (height / 2)), height * 0.85f, ImGui.GetColorU32(Theme.Plain));
     }
 
     /// <summary>"Competition": the entries, the scan age on its own line, then one line against the typical count.</summary>

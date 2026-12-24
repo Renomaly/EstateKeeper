@@ -507,16 +507,17 @@ internal sealed class EstateStore : IDisposable
     /// </summary>
     public YourEntries YoursOn(string world, ResidentialDistrict district, int ward, int plot, DateTimeOffset? countReportedAt, DateTimeOffset now)
     {
+        var cycle = Clock.CycleAt(now);
         var recorded = Entries.InCycle(now)
             .Where(e => e.World.Equals(world, StringComparison.OrdinalIgnoreCase) && e.District == district && e.Ward == ward && e.Plot == plot)
-            .Select(e => e.RecordedAt)
+            .Select(e => cycle.MadeAt(e.RecordedAt))
             .ToList();
         var assumption = AssumptionFor(world, district, ward, plot, now);
         var planned = (assumption?.Planned ?? 0) + PickedFor(world, district, ward, plot, now);
         if (assumption?.Submitted is { } typed)
         {
             // Typed by the player: without recording times, Auto treats them as counted only if the count is newer than all recorded ones.
-            var times = Enumerable.Range(0, Math.Max(0, typed)).Select(i => i < recorded.Count ? recorded[i] : now).ToList();
+            var times = Enumerable.Range(0, Math.Max(0, typed)).Select(i => i < recorded.Count ? recorded[i] : cycle.MadeAt(now)).ToList();
             return YourEntries.From(times, planned, assumption.Counted, countReportedAt);
         }
 

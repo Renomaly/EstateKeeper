@@ -60,6 +60,8 @@ internal sealed partial class MainWindow
         {
             if (ImGui.Begin("##estatekeeper-directory-button", FloatingFlags | ImGuiWindowFlags.NoBackground))
             {
+                // Its menu has the same space around its words as in EstateKeeper's windows.
+                using var content = Theme.PushContent();
                 buttonHovered = DrawFloatingButton(pos, size, scale);
             }
 
@@ -115,7 +117,10 @@ internal sealed partial class MainWindow
     [LibraryImport("user32.dll")]
     private static partial uint GetWindowThreadProcessId(nint window, out uint processId);
 
-    /// <summary>The button itself: drag to move, click to open, right-click for Lock and Hide. Returns whether it's hovered.</summary>
+    /// <summary>
+    /// The button itself: drag to move, click to open, right-click for Lock and Hide. It has no tooltip (Renomaly,
+    /// 2026-12-24). Returns whether it's hovered.
+    /// </summary>
     private bool DrawFloatingButton(Vector2 pos, Vector2 size, float scale)
     {
         var config = plugin.Configuration;
@@ -155,13 +160,6 @@ internal sealed partial class MainWindow
         draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(active ? Theme.Surface2 : Theme.Surface), rounding);
         draw.AddRect(pos, pos + size, ImGui.GetColorU32(active ? Theme.Accent : Theme.Border), rounding, ImDrawFlags.None, 1.5f * scale);
         Widgets.DrawIcon(FontAwesomeIcon.AddressBook, pos + (size / 2), size.Y * 0.45f, ImGui.GetColorU32(Theme.Accent));
-
-        if (hovered && !buttonDragged && !quickOpen)
-        {
-            Widgets.Tooltip(config.DirectoryButtonLocked
-                ? "Address Book\nRight-click to unlock or hide it."
-                : "Address Book\nDrag to move it anywhere.\nRight-click to lock or hide it.");
-        }
 
         using (var menu = Widgets.Popup("##directory-button-menu"))
         {

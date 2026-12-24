@@ -275,9 +275,23 @@ internal sealed partial class MainWindow
         HuntLine(start, shape.Width, shape.Height);
     }
 
-    private (string Words, List<HuntDeed> Deeds) NobodyFor(HuntGroup group) => group.Others.Count == 0
-        ? ("None of your characters can enter for this one.", [])
-        : ("Nobody enters for this yet.", [new HuntDeed(HuntDeedKind.Button, "add", "Add someone", "Add", () => ImGui.OpenPopup($"##hunt-goal-{group.Goal!.Id}-menu"))]);
+    private (string Words, List<HuntDeed> Deeds) NobodyFor(HuntGroup group)
+    {
+        if (group.Others.Count > 0)
+        {
+            return ("Nobody enters for this yet.", [new HuntDeed(HuntDeedKind.Button, "add", "Add someone", "Add", () => ImGui.OpenPopup($"##hunt-goal-{group.Goal!.Id}-menu"))]);
+        }
+
+        // Whoever could enter for it has entered for a plot that doesn't reach it, or for another goal.
+        var characters = plugin.Store.Characters.All;
+        var could = characters.Where(c => HuntBoard.CanEnterFor(group.Goal!, c, characters)).ToList();
+        return (could.Count switch
+        {
+            0 => "None of your characters can enter for this one.",
+            1 => $"{could[0].Name.Split(' ')[0]} has entered for another plot.",
+            _ => "Your characters have entered for other plots.",
+        }, []);
+    }
 
     /// <summary>One character's row.</summary>
     private void DrawHuntRow(HuntCell cell, in HuntShape shape, LotteryState state)

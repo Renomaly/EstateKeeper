@@ -208,6 +208,42 @@ public partial class OutlookTests
     }
 
     [Fact]
+    public void AnEntryStandsUnderAGoalThatWinningItReaches()
+    {
+        // Kai has entered for a small plot, and the goal is a medium one: it's no part of the chance that somebody wins that.
+        var medium = ForFc();
+        var board = HuntBoard.Build(Sources([medium], [Entered(Kai, FcPlot(12, PlotSize.Small, 3_000_000)), Entered(Rho, FcPlot(13))]));
+        Assert.Equal([medium.Id, null], board.Groups.Select(g => g.Goal?.Id));
+        Assert.Equal([Rho], board.Groups[0].Rows.Select(r => r.CharacterId));
+        Assert.Equal([Kai], board.Groups[1].Rows.Select(r => r.CharacterId));
+
+        // A goal for a small one takes it, also when it isn't the first.
+        var small = ForFc(PlotSize.Small);
+        Assert.Equal([small.Id], HuntBoard.Build(Sources([medium, small], [Entered(Kai, FcPlot(12, PlotSize.Small, 3_000_000))])).Groups.Where(g => g.Rows.Count > 0).Select(g => g.Goal!.Id));
+
+        // The same goes for a plot in a district that isn't among the goal's.
+        medium.Districts = [ResidentialDistrict.Goblet];
+        Assert.Null(HuntBoard.Build(Sources([medium], [Entered(Rho, FcPlot(13))])).Groups.Single(g => g.Rows.Any(r => r.CharacterId == Rho)).Goal);
+    }
+
+    [Fact]
+    public void AChosenPlotStandsUnderItsGoalAsLongAsItFits()
+    {
+        var goal = ForFc();
+        var choices = new PlotChoices([]);
+        choices.Choose(Kai, FcPlot(14), goal.Id, Current.EntryStartsAt, Moment);
+
+        // Nobody knows the size of a plot that isn't for sale any more.
+        Assert.Equal(goal.Id, HuntBoard.Build(Sources([goal], choices: choices)).Groups.Single().Goal!.Id);
+
+        // The player wants a large one now, and still enters for this one.
+        goal.Size = PlotSize.Large;
+        var board = HuntBoard.Build(Sources([goal], plots: [(FcPlot(14), 9)], choices: choices));
+        Assert.Empty(board.Groups[0].Rows);
+        Assert.Equal((null, Kai), (board.Groups[1].Goal, board.Groups[1].Rows.Single().CharacterId));
+    }
+
+    [Fact]
     public void EntriesWithoutAGoalAreShownToo()
     {
         var board = HuntBoard.Build(Sources([ForFc(PlotSize.Large)], [Entered(Rho, Open(20), BuyerType.Personal)]));

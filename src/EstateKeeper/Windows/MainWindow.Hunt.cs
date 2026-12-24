@@ -31,7 +31,8 @@ internal sealed partial class MainWindow
     /// <param name="Fill">The tag's colour.</param>
     /// <param name="Ink">The colour of its letters.</param>
     /// <param name="Done">Whether the tag has a tick.</param>
-    private readonly record struct HuntIsle(ResidentialDistrict District, float Share, string Name, Vector4 Fill, Vector4 Ink, bool Done);
+    /// <param name="Won">Whether they have won the plot, and still have to claim it.</param>
+    private readonly record struct HuntIsle(ResidentialDistrict District, float Share, string Name, Vector4 Fill, Vector4 Ink, bool Done, bool Won = false);
 
     /// <summary>A character's place on the page: a column in a large window, a row in a smaller one.</summary>
     /// <param name="Group">The goal they enter for.</param>
@@ -337,7 +338,7 @@ internal sealed partial class MainWindow
             var isle = new HuntIsle(plot.District, (i + 0.5f) / huntCells.Count, row.First, Theme.Text, light, false);
             isles.Add(row.Step switch
             {
-                HuntStep.Won => isle with { Name = $"{row.First} won", Fill = Theme.Accent },
+                HuntStep.Won => isle with { Name = $"{row.First} won", Fill = Theme.Accent, Won = true },
                 HuntStep.Entered or HuntStep.Claimed => isle with { Done = true },
                 HuntStep.ToEnter => isle,
                 HuntStep.NoPlot or HuntStep.ToCheck => isle with { Name = $"{row.First}?", Fill = dark, Ink = Theme.Text },

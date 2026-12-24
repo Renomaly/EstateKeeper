@@ -109,7 +109,8 @@ internal sealed partial class MainWindow
         ImGui.PushClipRect(at, at + (new Vector2(width, tall) * scale), false);
         var pen = new Lettering(draw, at);
         var words = LayOut(pen, header, shape, width, tall);
-        var end = words.Count == 0 ? 0 : words.Max(r => r.X + pen.Width(r.Font, r.Text));
+        List<(float End, float Foot)> lines = [.. words.Select(r => (r.X + pen.Width(r.Font, r.Text), r.Foot))];
+        var end = lines.Count == 0 ? 0 : lines.Max(l => l.End);
         if (header.Backdrop is Backdrop.Home or Backdrop.Place && header.Kind != HeaderKind.Title)
         {
             end = Math.Max(end, PagesEnd(pen, header, shape));
@@ -117,7 +118,7 @@ internal sealed partial class MainWindow
 
         var night = NightOver(header, state, now);
         var flat = Theme.Display == DisplayOption.Minimal;
-        DrawBackdrop(new Landscape(draw, at, width, tall), header, shape, state, width, tall, end, night);
+        DrawBackdrop(new Landscape(draw, at, width, tall), header, shape, state, width, tall, end, lines, night);
 
         var ink = flat ? Theme.Text : InkOf(header, night);
         DrawPlaces(pen, shape, width, ink, night, flat);
@@ -323,7 +324,7 @@ internal sealed partial class MainWindow
             var (title, line) = banner ? (fonts.Banner, 83.6f) : (fonts.Display, 54.9f);
             var top = spots.Tags - 16 - 26.5f - line;
             var big = pen.Fit(title, words.Title, width - 120);
-            Add(title, (width - pen.Width(title, big)) / 2, top + pen.Foot(title, line), big);
+            Add(title, (width - pen.Width(title, big)) / 2, top + pen.Foot(title, line) - Hanging(big, line), big);
             Add(fonts.Stat, (width - pen.Width(fonts.Stat, words.Line)) / 2, top + line + 4 + pen.Foot(fonts.Stat, 22.5f), words.Line);
         }
         else if (shape.Width == WindowWidth.Smallest)
@@ -336,7 +337,7 @@ internal sealed partial class MainWindow
         {
             // The time left in the largest numbers, and what it's until on two lines beside or under it.
             var top = narrow ? 81f : float.Lerp(100, 118, Math.Clamp((tall - 246) / 54, 0, 1));
-            var foot = top + pen.Foot(fonts.Display, 54.9f);
+            var foot = top + pen.Foot(fonts.Display, 54.9f) - (narrow ? 0 : Hanging(words.Title, 54.9f));
             var lines = words.Line.Split(", ", 2);
             var beside = narrow ? 11 + lines.Max(l => pen.Width(fonts.Stat, l)) : 0;
             var after = Add(pen.Width(fonts.Display, words.Title) + beside <= room ? fonts.Display : fonts.Hero, x, foot, words.Title);
@@ -352,7 +353,12 @@ internal sealed partial class MainWindow
         return runs;
     }
 
-    private void DrawBackdrop(Landscape land, PageHeader header, HeaderShape shape, LotteryState state, float width, float tall, float end, float night)
+    // The room that large words need over the line under them when a letter reaches down to it, as in "Lyra won".
+    private static float Hanging(string words, float line) => words.AsSpan().IndexOfAny("gjpqyQ") < 0 ? 0 : line * 0.12f;
+
+    // Draws the picture. "lines" says where each line of the words ends and how low its letters stand, and "end" where the
+    // longest one ends.
+    private void DrawBackdrop(Landscape land, PageHeader header, HeaderShape shape, LotteryState state, float width, float tall, float end, List<(float End, float Foot)> lines, float night)
     {
         var narrow = shape.Width != WindowWidth.Wide;
         var roomy = shape.Roomy;
@@ -434,11 +440,34 @@ internal sealed partial class MainWindow
                 // Each has as much of the sea as the others: all of it in a small window, the right of it in a wide one.
                 var (from, share) = narrow ? (0f, width) : (width * 0.37f, width * 0.62f);
                 var most = narrow ? 0.4f : 0.5f;
-                var shown = header.Kind == HeaderKind.Countdown && header.Isles is { Count: > 0 } theirs ? theirs : null;
-                var each = shown?.Select(i => i.District).ToList() ?? districts;
+                var named = header.Kind == HeaderKind.Countdown && header.Isles is { Count: > 0 };
+                var each = named ? header.Isles! : [.. districts.Select(d => new HuntIsle { District = d })];
                 scale = MathF.Min(most, share / each.Count / 405) * MathF.Min(1, tall / (narrow ? 246 : 300));
-                islands = [.. each.Select((d, i) => (d, from + (share * (i + 0.5f) / each.Count)))];
-                tagged = narrow || shown is null ? [] : shown;
+
+                // In a low header they reach up to the words. There they stand to the right of them, as many as there's
+                // room for, and whoever has won keeps theirs.
+                var (half, top, room) = (200 * scale, tall + low - (195 * scale), width);
+                var clear = lines.Where(l => l.Foot > top).Select(l => l.End + 12).DefaultIfEmpty(0).Max();
+                List<float> spots = [];
+                for (var i = each.Count - 1; i >= 0; i--)
+                {
+                    var middle = Math.Max(from + (share * (i + 0.5f) / each.Count), clear + half);
+                    if (middle + half > room)
+                    {
+                        break;
+                    }
+
+                    spots.Insert(0, middle);
+                    room = middle - half;
+                }
+
+                if (spots.Count < each.Count)
+                {
+                    each = [.. each.OrderByDescending(i => i.Won).Take(spots.Count)];
+                }
+
+                islands = [.. each.Zip(spots, (isle, middle) => (isle.District, middle))];
+                tagged = narrow || !named ? [] : each;
             }
         }
         else if (narrow)
