@@ -282,7 +282,7 @@ internal sealed class ProjectPlans
         // "Any" and Decorate lines share what's left, in picked order (MixedQuality.CountsBefore; restructure phase 3,
         // Renomaly 2026-12-19). So no piece counts twice, and "NQ only" no longer holds back an "HQ only" line's piece.
         var alreadyDyed = AlreadyDyed(item);
-        var claimed = 0;
+        var before = new List<UsedPieces>();
         var doubted = 0;
         List<Guid?> lists = together.Count > 1 && !standingAlone ? together : [ListOf(item)];
         if (lists.Contains(ListOf(item)))
@@ -301,7 +301,7 @@ internal sealed class ProjectPlans
                 if (j != place && Core.Shopping.MixedQuality.CountsBefore(mine, place, plugin.ShoppingQuality(lines[j]), j))
                 {
                     var other = (standingAlone ? LineAlone(lines[j]) : Line(lines[j])).Availability;
-                    claimed += other.SetAside;
+                    before.Add(new UsedPieces(ListOf(lines[j]) ?? Guid.Empty, other.Used));
                     doubted += other.InDoubt;
 
                     // A second line of the dye in the same project doesn't get the same dyed pieces again.
@@ -320,7 +320,7 @@ internal sealed class ProjectPlans
         return Availability.ForDye(
             item.Quantity,
             alreadyDyed,
-            need => Availability.For(item.ItemId, need, stocks, me, project?.Id, project?.EstateId, plugin.Store.Data.DecorReservations, options, 0, claimed, inDoubt, HomeOf));
+            need => Availability.For(item.ItemId, need, stocks, me, project?.Id, project?.EstateId, plugin.Store.Data.DecorReservations, options, 0, before, inDoubt, HomeOf));
     }
 
     private Guid? HomeOf(Guid project) => plugin.Store.Data.DecorProjects.Find(p => p.Id == project)?.EstateId;

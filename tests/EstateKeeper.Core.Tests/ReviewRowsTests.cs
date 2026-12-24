@@ -31,7 +31,7 @@ public class ReviewRowsTests
 
     private void Keep(Guid project, uint item, int count) => reservations.Add(new DecorReservation { ProjectId = project, ItemId = item, Count = count });
 
-    private (uint ItemId, string Name, ItemAvailability Have) Line(uint item, string name, int need, int inDoubt = 0, int claimed = 0, bool everywhere = false) => (item, name, Availability.For(
+    private (uint ItemId, string Name, ItemAvailability Have) Line(uint item, string name, int need, int inDoubt = 0, bool everywhere = false) => (item, name, Availability.For(
         item,
         need,
         stocks,
@@ -40,7 +40,6 @@ public class ReviewRowsTests
         null,
         reservations,
         new AvailabilityOptions { SureSince = Now - FurnishingInventory.SeenLately, PlacedElsewhereCounts = everywhere },
-        claimed: claimed,
         inDoubt: inDoubt));
 
     private IReadOnlyList<ReviewGroup> Groups(params (uint ItemId, string Name, ItemAvailability Have)[] lines) => ReviewRows.Of(lines, reservations, Lodge);

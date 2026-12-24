@@ -31,8 +31,8 @@ public class ProjectStepsTests
 
     private static AvailabilityOptions Counting => new() { SureSince = Now - FurnishingInventory.SeenLately };
 
-    private static ItemAvailability Have(int need, FurnishingStock[] stocks, DecorReservation[]? kept = null, AvailabilityOptions? options = null, Guid? project = null, Guid? home = null, int claimed = 0, int inDoubt = 0, Func<Guid, Guid?>? homeOf = null) =>
-        Availability.For(Chair, need, stocks, Me, project ?? Project, home, kept ?? [], options ?? Counting, 0, claimed, inDoubt, homeOf);
+    private static ItemAvailability Have(int need, FurnishingStock[] stocks, DecorReservation[]? kept = null, AvailabilityOptions? options = null, Guid? project = null, Guid? home = null, UsedPieces[]? before = null, int inDoubt = 0, Func<Guid, Guid?>? homeOf = null) =>
+        Availability.For(Chair, need, stocks, Me, project ?? Project, home, kept ?? [], options ?? Counting, 0, before, inDoubt, homeOf);
 
     private static DecorReservation Keeps(Guid project, int count) => new() { ProjectId = project, ItemId = Chair, Count = count };
 
@@ -74,7 +74,7 @@ public class ProjectStepsTests
             var options = Counting;
             (options.RetrievalCounts, options.PlacedElsewhereCounts, options.OtherCharactersCount, options.GetsOwn) = (random.Next(4) > 0, random.Next(2) == 0, random.Next(2) == 0, random.Next(4) == 0);
             var need = random.Next(12);
-            var have = Have(need, stocks, kept, options, home: random.Next(3) == 0 ? null : Home, claimed: random.Next(3), inDoubt: random.Next(3), homeOf: id => id == Other ? Home : null);
+            var have = Have(need, stocks, kept, options, home: random.Next(3) == 0 ? null : Home, before: [.. stocks.Where(_ => random.Next(4) == 0).Select(s => new UsedPieces(random.Next(2) == 0 ? Other : Guid.NewGuid(), new Dictionary<string, int> { [s.Key] = random.Next(1, s.Items[Chair] + 1) }))], inDoubt: random.Next(3), homeOf: id => id == Other ? Home : null);
             foreach (var line in new[] { have, have.AtLeast(random.Next(14)), Availability.ForDye(need, random.Next(5), n => Have(n, stocks, kept, options, home: Home)) })
             {
                 Assert.Equal(need, Steps(line).Sum());
@@ -87,6 +87,81 @@ public class ProjectStepsTests
             // Every piece owned is counted for one project at most when both keep what they need.
             var theirs = Availability.For(Chair, need, stocks, Me, Other, Home, kept, options, homeOf: id => id == Other ? Home : null);
             Assert.True(theirs.Counted <= need);
+        }
+    }
+
+    [Fact]
+    public void A_trip_for_several_projects_uses_every_piece_once()
+    {
+        // The first project's five stand in its home, so the three in the bags are there for the second.
+        FurnishingStock[] stocks = [Stock("home", StockPlace.PlacedIndoors, 5, estate: Home), Stock("bags", StockPlace.Bags, 3)];
+        var first = Have(5, stocks, project: Other, home: Home);
+        Assert.Equal([("home", 5)], first.Used.Select(u => (u.Key, u.Value)));
+        Assert.Equal((3, 0), Got(Have(3, stocks, before: [new(Other, first.Used)])));
+
+        // Of what both would use, the second gets what the first leaves.
+        first = Have(7, stocks, project: Other, home: Home);
+        Assert.Equal([("home", 5), ("bags", 2)], first.Used.Select(u => (u.Key, u.Value)));
+        Assert.Equal((1, 2), Got(Have(3, stocks, before: [new(Other, first.Used)])));
+
+        // What the player typed was seen nowhere, so it takes nothing from the second. A retainer that wasn't opened for
+        // a while is where it's likely to be, when there is one.
+        first = Have(9, stocks, project: Other).AtLeast(9);
+        Assert.Equal((9, 6), (first.Counted, first.Typed));
+        Assert.Equal((5, 0), Got(Have(5, stocks, home: Home, before: [new(Other, first.Used)])));
+        first = Have(4, [Tobin], project: Other).AtLeast(3);
+        Assert.Equal([("retainer:2", 3)], first.Used.Select(u => (u.Key, u.Value)));
+        Assert.Equal((0, 2, 2), Told(Have(4, [Tobin], before: [new(Other, first.Used)])));
+    }
+
+    private static (int Counted, int Missing) Got(ItemAvailability have) => (have.Counted, have.Missing);
+
+    [Fact]
+    public void Kept_pieces_wait_for_a_choice_in_a_trip_for_both_projects_too()
+    {
+        // The other project keeps five of the eight. This one has the other three, and asks about the ones it lacks.
+        FurnishingStock[] stocks = [Stock("bags", StockPlace.Bags, 8)];
+        DecorReservation[] kept = [Keeps(Other, 5)];
+        (int, int, int) All(ItemAvailability have) => (have.Counted, have.Reserved, have.Missing);
+        var alone = Have(6, stocks, kept);
+        Assert.Equal((3, 3, 0), All(alone));
+
+        // Whichever of them comes first in the trip, both count the same as alone.
+        var theirs = Have(5, stocks, kept, project: Other);
+        Assert.Equal((3, 3, 0), All(Have(6, stocks, kept, before: [new(Other, theirs.Used)])));
+        Assert.Equal((5, 0, 0), All(Have(5, stocks, kept, project: Other, before: [new(Project, alone.Used)])));
+
+        // What stands in the other project's home is no use here, kept or not.
+        stocks = [Stock("home", StockPlace.PlacedIndoors, 5, estate: Home), Stock("bags", StockPlace.Bags, 2)];
+        theirs = Have(5, stocks, kept, project: Other, home: Home);
+        Assert.Equal((2, 0, 4), All(Have(6, stocks, kept, homeOf: id => id == Other ? Home : null)));
+        Assert.Equal((2, 0, 4), All(Have(6, stocks, kept, before: [new(Other, theirs.Used)], homeOf: id => id == Other ? Home : null)));
+    }
+
+    [Fact]
+    public void No_place_gives_more_than_it_holds_to_the_lists_of_a_trip()
+    {
+        var random = new Random(25);
+        for (var i = 0; i < 2_000; i++)
+        {
+            FurnishingStock[] stocks =
+            [
+                Stock("home", StockPlace.PlacedIndoors, random.Next(1, 6), estate: Home),
+                Stock("room", StockPlace.Storeroom, random.Next(1, 6), estate: Home),
+                Stock("bags", StockPlace.Bags, random.Next(1, 6)),
+                Stock("retainer:1", StockPlace.Retainer, random.Next(1, 6), random.Next(30)),
+            ];
+            Guid[] projects = [Project, Other, Guid.NewGuid()];
+            DecorReservation[] kept = [.. projects.Where(_ => random.Next(3) == 0).Select(p => Keeps(p, random.Next(1, 8)))];
+            var before = new List<UsedPieces>();
+            foreach (var project in projects)
+            {
+                var have = Have(random.Next(10), stocks, kept, project: project, home: random.Next(2) == 0 ? Home : null, before: [.. before]).AtLeast(random.Next(4));
+                Assert.InRange(have.Used.Values.Sum(), have.Seen, have.Counted);
+                before.Add(new(project, have.Used));
+            }
+
+            Assert.All(stocks, s => Assert.InRange(before.Sum(b => b.Pieces.GetValueOrDefault(s.Key)), 0, s.Items[Chair]));
         }
     }
 

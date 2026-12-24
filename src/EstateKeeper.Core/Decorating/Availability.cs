@@ -113,6 +113,14 @@ public sealed class AvailabilityOptions
     public bool GetsOwn { get; set; }
 }
 
+/// <summary>
+/// The pieces of an item a line uses, by the place they're in. In a trip for several lists, the lists after it count what's
+/// left there.
+/// </summary>
+/// <param name="Project">The line's project; an empty id is the furnishings that are in none.</param>
+/// <param name="Pieces">How many it uses from each place, by <see cref="FurnishingStock.Key"/>.</param>
+public readonly record struct UsedPieces(Guid Project, IReadOnlyDictionary<string, int> Pieces);
+
 /// <summary>What the player has of one project item, and what is missing.</summary>
 /// <param name="ItemId">The item.</param>
 /// <param name="Required">Pieces the project needs.</param>
@@ -122,6 +130,8 @@ public sealed class AvailabilityOptions
 /// <param name="Places">Where the owned pieces are, with each place's last-seen time.</param>
 public sealed record ItemAvailability(uint ItemId, int Required, IReadOnlyDictionary<OwnershipState, int> Counts, int Counted, int InFlight, IReadOnlyList<OwnedPlace> Places)
 {
+    private static readonly IReadOnlyDictionary<string, int> Nowhere = new Dictionary<string, int>();
+
     /// <summary>
     /// Gets the pieces still to get: what the plan buys. Pieces the player has to decide about first aren't among them, so
     /// nothing is bought twice.
@@ -158,8 +168,17 @@ public sealed record ItemAvailability(uint ItemId, int Required, IReadOnlyDictio
     /// </summary>
     public int AlreadyDyed { get; init; }
 
-    /// <summary>Gets how many held pieces the line uses up, so other lines of the item can't count them.</summary>
+    /// <summary>Gets how many held pieces the line uses up: the counted ones that aren't furnishings of the design's colour.</summary>
     public int SetAside => Counted - AlreadyDyed;
+
+    /// <summary>
+    /// Gets how many pieces the line uses from each place, so other lines of the item can't count them. What the player
+    /// typed without EstateKeeper having seen it is in no place.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> Used { get; init; } = Nowhere;
+
+    /// <summary>Gets which places the unsure pieces are in.</summary>
+    public IReadOnlyDictionary<string, int> UnsureIn { get; init; } = Nowhere;
 
     /// <summary>Gets how many of the counted pieces EstateKeeper hasn't seen: the player said they have them.</summary>
     public int Typed { get; init; }
@@ -196,10 +215,22 @@ public sealed record ItemAvailability(uint ItemId, int Required, IReadOnlyDictio
         var said = marked - SetAside;
         var unsure = Math.Max(0, Unsure - said);
         var inDoubt = Math.Max(0, InDoubt - Math.Max(0, said - Unsure));
+        var (used, unsureIn) = (new Dictionary<string, int>(Used), new Dictionary<string, int>(UnsureIn));
+        var there = Unsure - unsure;
+        foreach (var (place, pieces) in UnsureIn)
+        {
+            var take = Math.Min(there, pieces);
+            there -= take;
+            unsureIn[place] = pieces - take;
+            used[place] = used.GetValueOrDefault(place) + take;
+        }
+
         return this with
         {
             Counted = AlreadyDyed + marked,
             Typed = Typed + said,
+            Used = used,
+            UnsureIn = unsureIn,
             Unsure = unsure,
             InDoubt = inDoubt,
             Reserved = Math.Min(Reserved, Math.Max(0, Required - AlreadyDyed - marked - unsure - inDoubt)),
@@ -258,7 +289,7 @@ public static class Availability
     /// <param name="reservations">Every reservation, in the order they were made.</param>
     /// <param name="options">Which states count.</param>
     /// <param name="inFlight">Pieces bought or being bought on the active run.</param>
-    /// <param name="claimed">Pieces other lines of the item already use.</param>
+    /// <param name="before">The pieces other lines of the item use, when those come first.</param>
     /// <param name="inDoubt">Pieces a run may have bought for the project.</param>
     /// <param name="homeOf">Gets the home of a project that keeps pieces, or null when it has none.</param>
     /// <returns>The availability.</returns>
@@ -272,7 +303,7 @@ public static class Availability
         IEnumerable<DecorReservation> reservations,
         AvailabilityOptions options,
         int inFlight = 0,
-        int claimed = 0,
+        IReadOnlyList<UsedPieces>? before = null,
         int inDoubt = 0,
         Func<Guid, Guid?>? homeOf = null)
     {
@@ -283,6 +314,8 @@ public static class Availability
         var places = new List<OwnedPlace>();
         var standing = new Dictionary<Guid, int>();
         var pools = new Pools();
+        var gone = (before ?? []).SelectMany(u => u.Pieces.Select(p => (u.Project, Place: p.Key, Pieces: p.Value))).ToList();
+        var countable = new HashSet<string>();
         foreach (var stock in stocks)
         {
             if (!stock.Items.TryGetValue(itemId, out var count) || count <= 0)
@@ -294,51 +327,75 @@ public static class Availability
             var (countsHere, sure) = (Counts(state, options), IsSure(stock, itemId, options.SureSince));
             counts[state] += count;
             places.Add(new OwnedPlace(new StockLocation(stock, count), state) { Counts = countsHere, Sure = sure });
+            var free = Math.Max(0, count - gone.Where(g => g.Place == stock.Key).Sum(g => g.Pieces));
             if (countsHere)
             {
-                pools.Add(state, sure, count);
+                pools.Add(state, sure, stock.Key, free);
+                countable.Add(stock.Key);
             }
 
             if (stock is { Place: StockPlace.PlacedIndoors or StockPlace.PlacedOutdoors, EstateId: { } home })
             {
-                standing[home] = standing.GetValueOrDefault(home) + count;
+                standing[home] = standing.GetValueOrDefault(home) + free;
             }
         }
 
-        pools.TakeFurthest(Math.Max(0, claimed));
         var held = 0;
         var kept = 0;
         foreach (var reservation in reservations.Where(r => r.ItemId == itemId && r.Count > 0))
         {
+            // A line of the project that keeps them may come before this one, and have counted some of them already.
+            var (rest, here) = (reservation.Count, 0);
+            for (var i = 0; i < gone.Count; i++)
+            {
+                if (gone[i].Project == reservation.ProjectId)
+                {
+                    var its = Math.Min(rest, gone[i].Pieces);
+                    rest -= its;
+                    here += countable.Contains(gone[i].Place) ? its : 0;
+                    gone[i] = gone[i] with { Pieces = gone[i].Pieces - its };
+                }
+            }
+
             // What this project keeps, nobody who kept some later can hold back from it.
             if (reservation.ProjectId == (projectId ?? Guid.Empty))
             {
-                kept += Math.Min(reservation.Count, pools.Total - kept);
+                kept += Math.Min(rest, pools.Total - kept);
                 continue;
             }
 
+            held += here;
+
             // Pieces that stand in its own home are the first a project has.
-            var atHome = 0;
             if (homeOf?.Invoke(reservation.ProjectId) is { } home && standing.GetValueOrDefault(home) is > 0 and var there)
             {
-                atHome = Math.Min(reservation.Count, there);
+                var atHome = Math.Min(rest, there);
+                rest -= atHome;
                 standing[home] = there - atHome;
                 held += pools.Take(home == projectEstate ? OwnershipState.PlacedHere : OwnershipState.PlacedElsewhere, Math.Min(atHome, pools.Total - kept));
             }
 
-            held += pools.TakeFurthest(Math.Min(reservation.Count - atHome, pools.Total - kept));
+            held += pools.TakeFurthest(Math.Min(rest, pools.Total - kept));
         }
 
         var need = Math.Max(0, required);
         var taken = CountOrder.ToDictionary(s => s, _ => 0);
         var counted = 0;
+        var used = new Dictionary<string, int>();
         foreach (var state in CountOrder)
         {
-            taken[state] = pools.Take(state, need - counted, sure: true);
+            taken[state] = pools.Take(state, need - counted, sure: true, used);
             counted += taken[state];
         }
 
-        var unsure = Math.Min(need - counted, pools.Total);
+        // With pieces still to find, only the ones that aren't there for sure are left.
+        var unsure = 0;
+        var unsureIn = new Dictionary<string, int>();
+        foreach (var state in CountOrder)
+        {
+            unsure += pools.Take(state, need - counted - unsure, sure: false, unsureIn);
+        }
+
         var reserved = options.GetsOwn ? 0 : Math.Min(need - counted - unsure, held);
         counts[OwnershipState.Reserved] = held;
         var result = new ItemAvailability(itemId, need, counts, counted, Math.Max(0, inFlight), places)
@@ -346,6 +403,8 @@ public static class Availability
             Placed = taken[OwnershipState.PlacedHere],
             ToRetrieve = taken[OwnershipState.NeedsRetrieval],
             Elsewhere = taken[OwnershipState.PlacedElsewhere] + taken[OwnershipState.OtherCharacter],
+            Used = used,
+            UnsureIn = unsureIn,
             Unsure = unsure,
             Reserved = reserved,
             InDoubt = Math.Clamp(inDoubt, 0, Math.Max(0, need - counted - unsure - reserved)),
@@ -355,23 +414,21 @@ public static class Availability
     }
 
     // The pieces that count for a project, by how handy they are: the sure ones first, from its own home to other
-    // characters, then the ones that aren't there for sure.
+    // characters, then the ones that aren't there for sure. Each kind with the places it's in.
     private sealed class Pools
     {
-        private readonly int[] pieces = new int[CountOrder.Length * 2];
+        private readonly List<(string Place, int Pieces)>[] pools = [.. Enumerable.Range(0, CountOrder.Length * 2).Select(_ => new List<(string, int)>())];
 
-        public int Total => pieces.Sum();
+        public int Total => pools.Sum(p => p.Sum(x => x.Pieces));
 
-        public void Add(OwnershipState state, bool sure, int count) => pieces[Place(state, sure)] += count;
+        public void Add(OwnershipState state, bool sure, string place, int count) => pools[At(state, sure)].Add((place, count));
 
         /// <summary>Takes pieces in one state, and returns how many there were to take.</summary>
-        public int Take(OwnershipState state, int count, bool sure)
-        {
-            var at = Place(state, sure);
-            var take = Math.Clamp(count, 0, pieces[at]);
-            pieces[at] -= take;
-            return take;
-        }
+        /// <param name="state">The state.</param>
+        /// <param name="count">How many are wanted.</param>
+        /// <param name="sure">Whether they're the ones that are there for sure.</param>
+        /// <param name="from">Gets the places they were in, when that matters.</param>
+        public int Take(OwnershipState state, int count, bool sure, Dictionary<string, int>? from = null) => Take(pools[At(state, sure)], count, from);
 
         /// <summary>Takes pieces in one state, the sure ones first.</summary>
         public int Take(OwnershipState state, int count)
@@ -384,17 +441,33 @@ public static class Availability
         public int TakeFurthest(int count)
         {
             var taken = 0;
-            for (var at = pieces.Length - 1; at >= 0 && taken < count; at--)
+            for (var at = pools.Length - 1; at >= 0; at--)
             {
-                var take = Math.Min(count - taken, pieces[at]);
-                pieces[at] -= take;
-                taken += take;
+                taken += Take(pools[at], count - taken, null);
             }
 
             return taken;
         }
 
-        private static int Place(OwnershipState state, bool sure) => Array.IndexOf(CountOrder, state) + (sure ? 0 : CountOrder.Length);
+        private static int Take(List<(string Place, int Pieces)> pool, int count, Dictionary<string, int>? from)
+        {
+            var taken = 0;
+            for (var i = 0; i < pool.Count && taken < count; i++)
+            {
+                var (place, pieces) = pool[i];
+                var take = Math.Min(count - taken, pieces);
+                pool[i] = (place, pieces - take);
+                taken += take;
+                if (from is not null && take > 0)
+                {
+                    from[place] = from.GetValueOrDefault(place) + take;
+                }
+            }
+
+            return taken;
+        }
+
+        private static int At(OwnershipState state, bool sure) => Array.IndexOf(CountOrder, state) + (sure ? 0 : CountOrder.Length);
     }
 
     /// <summary>

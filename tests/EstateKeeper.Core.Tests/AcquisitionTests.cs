@@ -82,7 +82,7 @@ public class AvailabilityTests
         // for the second, so the run buys the 2 that are really missing.
         var stocks = new[] { Stock(StockPlace.Bags, 2, Me) };
         var first = For(2, stocks);
-        var second = Availability.For(Bed, 2, stocks, Me, OtherProject, null, [], new AvailabilityOptions(), claimed: first.SetAside);
+        var second = Availability.For(Bed, 2, stocks, Me, OtherProject, null, [], new AvailabilityOptions(), before: [new UsedPieces(Project, first.Used)]);
 
         Assert.Equal((2, 0), (first.Counted, first.Missing));
         Assert.Equal((0, 2, 0), (second.Counted, second.Missing, second.ToReview));
