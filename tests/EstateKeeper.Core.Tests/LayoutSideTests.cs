@@ -106,6 +106,21 @@ public class LayoutSideTests
     }
 
     [Fact]
+    public void BothSidesOfASplitKnowWhatCameFromTheFile()
+    {
+        var project = new DecorProject { Name = "Maple Syrup", Source = DecorSource.ReMakePlace };
+        List<WishlistItem> wishlist = [Line(project, 1, 2), Line(project, 2, 3, outdoor: true), Line(project, Dye, 10)];
+        LayoutUpdate.Compare([], project.Id, []).Apply(wishlist, project, []);
+        Assert.All(wishlist, w => Assert.Null(w.InLayout));
+        (wishlist[0].InLayout, wishlist[1].InLayout, wishlist[2].InLayout) = (2, 3, 8);
+
+        var exterior = LayoutSides.Split([project], wishlist, [], project, IsDye, new Dictionary<uint, int> { [Dye] = 3 });
+
+        Assert.Equal([(1u, 2, (int?)2), (Dye, 7, 5)], wishlist.Where(w => w.ProjectId == project.Id).Select(w => (w.ItemId, w.Quantity, w.InLayout)));
+        Assert.Equal([(2u, 3, (int?)3), (Dye, 3, 3)], wishlist.Where(w => w.ProjectId == exterior.Id).Select(w => (w.ItemId, w.Quantity, w.InLayout)));
+    }
+
+    [Fact]
     public void SplitDividesDyesByWhatTheYardUses()
     {
         var project = new DecorProject { Name = "Maple Syrup" };

@@ -225,6 +225,12 @@ public sealed class WishlistItem
     public List<EstateKeeper.Core.Decorating.FloorPieces>? Floors { get; set; }
 
     /// <summary>
+    /// Gets or sets how many of it the project's layout file had when it was last read, so an update can tell what the player
+    /// added. Null when the file had none, and in projects from before this was kept.
+    /// </summary>
+    public int? InLayout { get; set; }
+
+    /// <summary>
     /// Gets or sets the price alert target, with tax as the player typed it: alert when the market is at or below it.
     /// Null uses the percentage rule in Settings (price drop alerts, Renomaly 2026-12-18).
     /// </summary>

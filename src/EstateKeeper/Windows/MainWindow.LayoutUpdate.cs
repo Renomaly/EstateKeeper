@@ -10,7 +10,8 @@ namespace EstateKeeper.Windows;
 /// Update a Re:MakePlace project from its file (Renomaly approved
 /// estatekeeper/update-from-file/update-from-file-concept.png, 2026-12-21): the project ••• menu reads the file again,
 /// a preview lists what's new, what changed amount and what's no longer in the design, and nothing changes until
-/// "Update project". The project keeps its name, home, goal, shopping settings and choices on items still in it.
+/// "Update project". The project keeps its name, home, goal, shopping settings and choices on items still in it, and what
+/// the player added to it. A piece that's no longer in the design has a tick to keep it.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -103,9 +104,9 @@ internal sealed partial class MainWindow
             return;
         }
 
-        Question.Tell(update.NoChanges
-            ? $"{project.Name} already matches {file}."
-            : $"From {file}, with {Furnishings(update.FileItems, update.FilePieces)} (was {update.ProjectItems:N0}, {update.ProjectPieces:N0}).");
+        Question.Tell(!update.NoChanges ? $"From {file}, with {Furnishings(update.FileItems, update.FilePieces)} (was {update.ItemsBefore:N0}, {update.PiecesBefore:N0})."
+            : update.Matches ? $"{project.Name} already matches {file}."
+            : $"{file} has nothing new. What you added to {project.Name} or changed in it stays.");
         if (!update.NoChanges)
         {
             // Long lists scroll, sooner on a small screen, so the buttons stay in view.
@@ -118,16 +119,19 @@ internal sealed partial class MainWindow
                     DrawUpdateGroup("Different amount", update.Changed.Select(c => (c.Name, $"{c.From:N0} → {c.To:N0}")));
                     if (update.Removed.Count > 0)
                     {
-                        DrawUpdateGroup("No longer in the design", update.Removed.Select(r => (r.Name, $"{r.From:N0} → removed")), Theme.Bad);
-                        DrawRemovedOwned(update.Removed);
+                        DrawUpdateGroup("No longer in the design", [], Theme.Bad, update.Removed.Count);
+                        Question.Explain($"{(update.KnowsOwn ? string.Empty : "EstateKeeper can't tell yet which of these you added yourself. ")}Take a tick off to keep a piece.");
+                        DrawRemovedRows(update);
+                        DrawRemovedOwned(update.Removed.Where(r => !update.Kept.Contains(r.ItemId)));
                     }
 
+                    DrawUpdateGroup("Added by you", update.Own.Select(o => (o.Name, Staying(o.To))));
                     layoutUpdateTall = ImGui.GetCursorPosY();
                 }
             }
 
             Widgets.Divider();
-            Question.Explain("Kept as they are: the name, home, goal, shopping settings, and your choices on items still in the design.");
+            Question.Explain($"Kept as they are: the name, home, goal, shopping settings, {(update.KnowsOwn ? "amounts you changed, " : string.Empty)}and your choices on items still in the design.");
             if (pending.File.LeftOut.Count > 0)
             {
                 Question.Explain(LeftOutNote(pending.File.LeftOut).Trim());
@@ -143,8 +147,10 @@ internal sealed partial class MainWindow
 
         if (update.NoChanges)
         {
-            // Remember where the file is even when nothing changed, so the quick Update finds it next time. Which
-            // pieces are dyed, and where they go, is kept too: a project imported before that was remembered gets it here.
+            // Remember where the file is even when nothing changed, so the quick Update finds it next time. What came from
+            // it, which pieces are dyed, and where they go, is kept too: a project imported before that was remembered gets
+            // it here.
+            update.Apply(data.Wishlist, project, data.DecorReservations);
             project.FilePath = pending.Path;
             project.DyedPieces = pending.File.Dyed.Count > 0 ? pending.File.Dyed : null;
             pending.File.Plan.NoteOn(project, data.Wishlist);
@@ -170,12 +176,13 @@ internal sealed partial class MainWindow
                 parts.Add($"{update.Changed.Count} {(update.Changed.Count == 1 ? "amount" : "amounts")} changed");
             }
 
-            if (update.Removed.Count > 0)
+            var removed = update.Removed.Count(r => !update.Kept.Contains(r.ItemId));
+            if (removed > 0)
             {
-                parts.Add($"{update.Removed.Count} removed");
+                parts.Add($"{removed} removed");
             }
 
-            SayImported($"Updated {project.Name} from {file}: {string.Join(", ", parts)}.");
+            SayImported($"Updated {project.Name} from {file}{(parts.Count > 0 ? ": " : string.Empty)}{string.Join(", ", parts)}.");
         }
 
         layoutUpdate = null;
@@ -185,10 +192,10 @@ internal sealed partial class MainWindow
     private static string Furnishings(int items, int pieces) =>
         $"{items:N0} {(items == 1 ? "furnishing" : "furnishings")}, {pieces:N0} {(pieces == 1 ? "piece" : "pieces")}";
 
-    private static void DrawUpdateGroup(string title, IEnumerable<(string Name, string Amount)> rows, Vector4? colour = null)
+    private static void DrawUpdateGroup(string title, IEnumerable<(string Name, string Amount)> rows, Vector4? colour = null, int? count = null)
     {
         var list = rows.ToList();
-        if (list.Count == 0)
+        if ((count ?? list.Count) is not (> 0 and var items))
         {
             return;
         }
@@ -196,7 +203,7 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.GroupName(title, colour);
         ImGui.SameLine();
-        Widgets.Note(list.Count == 1 ? "1 item" : $"{list.Count:N0} items");
+        Widgets.Note(items == 1 ? "1 item" : $"{items:N0} items");
         foreach (var (name, amount) in list)
         {
             ImGui.TextColored(Theme.Text, name);
@@ -205,8 +212,31 @@ internal sealed partial class MainWindow
         }
     }
 
+    private static string Staying(int pieces) => $"{pieces:N0} {(pieces == 1 ? "stays" : "stay")}";
+
+    private static void DrawRemovedRows(LayoutUpdate update)
+    {
+        foreach (var item in update.Removed)
+        {
+            var goes = !update.Kept.Contains(item.ItemId);
+            var amount = goes ? $"{item.From:N0} → removed" : Staying(item.From);
+            var clicked = Widgets.Checkbox($"{item.Name}##removes-{item.ItemId}", ref goes);
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"layout-update.{item.Name}", ref clicked, update.Kept.Contains(item.ItemId) ? null : "ticked");
+#endif
+            if (clicked && !update.Kept.Remove(item.ItemId))
+            {
+                update.Kept.Add(item.ItemId);
+            }
+
+            Widgets.SameLineRight(ImGui.CalcTextSize(amount).X);
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Theme.Muted, amount);
+        }
+    }
+
     // Removed items the player already owns get a note, so pieces bought for the old version don't quietly drop out of view.
-    private void DrawRemovedOwned(IReadOnlyList<LayoutChange> removed)
+    private void DrawRemovedOwned(IEnumerable<LayoutChange> removed)
     {
         var stocks = plugin.Store.Data.Furnishings;
         foreach (var item in removed)

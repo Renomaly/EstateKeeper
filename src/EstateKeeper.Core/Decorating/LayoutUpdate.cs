@@ -20,44 +20,53 @@ public sealed record LayoutChange(uint ItemId, string Name, int From, int To);
 /// What updating a Re:MakePlace project from its file would change (Renomaly approved
 /// estatekeeper/update-from-file/update-from-file-concept.png, 2026-12-21). Items in both keep their line (and so
 /// their price, quality and "owned by hand" count) and the project's per-item choices; only the amount changes. New
-/// items are added, and items no longer in the file are removed with their choices and reservations.
+/// items are added, and items no longer in the file are removed with their choices and reservations, unless the player keeps
+/// them. What the player added to the project or changed in it stays (DalamudQA on PR 126, 2026-12-24).
 /// </summary>
 public sealed class LayoutUpdate
 {
-    private LayoutUpdate(IReadOnlyList<LayoutLine> added, IReadOnlyList<LayoutChange> changed, IReadOnlyList<LayoutChange> removed, int fileItems, int filePieces, int projectItems, int projectPieces)
-    {
-        Added = added;
-        Changed = changed;
-        Removed = removed;
-        FileItems = fileItems;
-        FilePieces = filePieces;
-        ProjectItems = projectItems;
-        ProjectPieces = projectPieces;
-    }
+    private readonly IReadOnlyList<LayoutLine> file;
+
+    private LayoutUpdate(IReadOnlyList<LayoutLine> file) => this.file = file;
 
     /// <summary>Gets items in the file but not the project.</summary>
-    public IReadOnlyList<LayoutLine> Added { get; }
+    public IReadOnlyList<LayoutLine> Added { get; private init; } = [];
 
-    /// <summary>Gets items in both, with a different amount.</summary>
-    public IReadOnlyList<LayoutChange> Changed { get; }
+    /// <summary>Gets items of the project whose amount changes.</summary>
+    public IReadOnlyList<LayoutChange> Changed { get; private init; } = [];
 
     /// <summary>Gets items in the project but no longer in the file (To is 0).</summary>
-    public IReadOnlyList<LayoutChange> Removed { get; }
+    public IReadOnlyList<LayoutChange> Removed { get; private init; } = [];
+
+    /// <summary>Gets the items of <see cref="Removed"/> that stay after all, because the player wants to keep them.</summary>
+    public ISet<uint> Kept { get; } = new HashSet<uint>();
+
+    /// <summary>Gets what the player added to the project and the file doesn't have. It stays as it is.</summary>
+    public IReadOnlyList<LayoutChange> Own { get; private init; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the project knows what came from its file. Without that, <see cref="Removed"/> can hold
+    /// what the player added; projects from before it was kept learn it with their next update.
+    /// </summary>
+    public bool KnowsOwn { get; private init; }
 
     /// <summary>Gets the distinct items the file uses.</summary>
-    public int FileItems { get; }
+    public int FileItems => file.Count;
 
     /// <summary>Gets the pieces the file uses.</summary>
-    public int FilePieces { get; }
+    public int FilePieces => file.Sum(l => l.Count);
 
-    /// <summary>Gets the distinct items the project has now.</summary>
-    public int ProjectItems { get; }
+    /// <summary>Gets the distinct items the file had when it was last read, or those of the project where that isn't known.</summary>
+    public int ItemsBefore { get; private init; }
 
-    /// <summary>Gets the pieces the project asks for now.</summary>
-    public int ProjectPieces { get; }
+    /// <summary>Gets the pieces the file had when it was last read, or those of the project where that isn't known.</summary>
+    public int PiecesBefore { get; private init; }
 
-    /// <summary>Gets a value indicating whether the file matches the project.</summary>
+    /// <summary>Gets a value indicating whether there is nothing in the file to change the project for.</summary>
     public bool NoChanges => Added.Count == 0 && Changed.Count == 0 && Removed.Count == 0;
+
+    /// <summary>Gets a value indicating whether the project has just what the file has.</summary>
+    public bool Matches { get; private init; }
 
     /// <summary>Compares a project's lines with a file.</summary>
     /// <param name="wishlist">Every wishlist line.</param>
@@ -83,26 +92,55 @@ public sealed class LayoutUpdate
         }
 
         var current = wishlist.Where(w => w.ProjectId == projectId)
-            .GroupBy(w => w.ItemId)
-            .Select(g => (ItemId: g.Key, g.First().Name, Quantity: g.Sum(w => w.Quantity)))
+            .GroupBy(w => (w.ItemId, Id: w.ItemId == 0 ? w.Id : default))
+            .Select(g => (g.Key.ItemId, g.First().Name, Quantity: g.Sum(w => w.Quantity), Known: g.Any(w => w.InLayout is not null), InLayout: g.Sum(w => w.InLayout ?? 0)))
             .ToList();
-        var added = wanted.Where(w => current.All(c => c.ItemId != w.ItemId)).ToList();
+        var knows = current.Exists(c => c.Known);
         var changed = new List<LayoutChange>();
         foreach (var w in wanted)
         {
-            if (current.FirstOrDefault(c => c.ItemId == w.ItemId) is { ItemId: not 0 } c && c.Quantity != w.Count)
+            if (current.Find(c => c.ItemId == w.ItemId) is { ItemId: not 0 } c && (knows ? Merge(c.Quantity, c.InLayout, w.Count) : w.Count) is var to && to != c.Quantity)
             {
-                changed.Add(new LayoutChange(w.ItemId, c.Name.Length > 0 ? c.Name : w.Name, c.Quantity, w.Count));
+                changed.Add(new LayoutChange(w.ItemId, c.Name.Length > 0 ? c.Name : w.Name, c.Quantity, to));
             }
         }
 
-        var removed = current.Where(c => wanted.All(w => w.ItemId != c.ItemId))
-            .Select(c => new LayoutChange(c.ItemId, c.Name, c.Quantity, 0))
-            .ToList();
-        return new LayoutUpdate(added, changed, removed, wanted.Count, wanted.Sum(w => w.Count), current.Count, current.Sum(c => c.Quantity));
+        // A line without an item was typed in: no file brings one.
+        var (removed, own) = (new List<LayoutChange>(), new List<LayoutChange>());
+        foreach (var c in current.Where(c => c.ItemId == 0 || !wanted.Exists(w => w.ItemId == c.ItemId)))
+        {
+            var to = c.ItemId == 0 ? c.Quantity : knows ? Merge(c.Quantity, c.InLayout, 0) : 0;
+            (to == 0 ? removed : to == c.Quantity ? own : changed).Add(new LayoutChange(c.ItemId, c.Name, c.Quantity, to));
+        }
+
+        return new LayoutUpdate(wanted)
+        {
+            Added = [.. wanted.Where(w => !current.Exists(c => c.ItemId == w.ItemId))],
+            Changed = changed,
+            Removed = removed,
+            Own = own,
+            KnowsOwn = knows,
+            ItemsBefore = knows ? current.Count(c => c.InLayout > 0) : current.Count,
+            PiecesBefore = current.Sum(c => knows ? c.InLayout : c.Quantity),
+            Matches = wanted.Count == current.Count && wanted.TrueForAll(w => current.Exists(c => c.ItemId == w.ItemId && c.Quantity == w.Count)),
+        };
     }
 
-    /// <summary>Makes the project match the file.</summary>
+    /// <summary>
+    /// Gets how many of an item the project asks for after an update. What the player asked for on top of the design stays, and
+    /// so does what they left out of it; an amount they never touched follows the file.
+    /// </summary>
+    /// <param name="now">Pieces the project asks for.</param>
+    /// <param name="before">Pieces the file had when it was last read.</param>
+    /// <param name="after">Pieces it has now.</param>
+    /// <returns>The pieces.</returns>
+    private static int Merge(int now, int before, int after) =>
+        now == before ? after
+        : now > before ? Math.Max(after, now - Math.Max(0, before - after))
+        : after > before ? now + (after - before)
+        : Math.Min(now, after);
+
+    /// <summary>Makes the project match the file, and notes what came from it.</summary>
     /// <param name="wishlist">Every wishlist line, changed in place.</param>
     /// <param name="project">The project, whose choices for removed items are dropped.</param>
     /// <param name="reservations">Every reservation; the project's for removed items are dropped.</param>
@@ -128,7 +166,7 @@ public sealed class LayoutUpdate
             }
         }
 
-        var gone = Removed.Select(r => r.ItemId).ToHashSet();
+        var gone = Removed.Select(r => r.ItemId).Where(i => !Kept.Contains(i)).ToHashSet();
         wishlist.RemoveAll(w => w.ProjectId == project.Id && gone.Contains(w.ItemId));
         project.Overrides.RemoveAll(o => gone.Contains(o.ItemId));
         reservations.RemoveAll(r => r.ProjectId == project.Id && gone.Contains(r.ItemId));
@@ -144,6 +182,13 @@ public sealed class LayoutUpdate
                 ProjectId = project.Id,
                 GoalId = project.GoalId,
             });
+        }
+
+        var inFile = file.ToDictionary(l => l.ItemId, l => l.Count);
+        foreach (var line in wishlist.Where(w => w.ProjectId == project.Id))
+        {
+            // On an item's first line only: a project can have several.
+            line.InLayout = inFile.Remove(line.ItemId, out var count) ? count : null;
         }
     }
 }
