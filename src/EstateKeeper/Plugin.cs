@@ -171,7 +171,7 @@ public sealed class Plugin : IDisposable
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += DrawQaMode;
         Qa.QaStage.Fonts = QaFonts;
-        qaLottery = new Qa.QaLottery(Store.Clock, Store.Data.Entries);
+        qaLottery = new Qa.QaLottery(Store.Clock, Store.Data.Entries, Store.Data.PlotChoices!);
         qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, QaWindow, mainWindow.QaOpenPage, QaPretend);
 #endif
 #if DEV_BUILD
