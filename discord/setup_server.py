@@ -15,6 +15,9 @@ import urllib.request
 
 import kit
 
+# After moving Caretaker to a new bot: the old bot's user ID, whose kit posts are removed.
+OLD_BOT = os.environ.get("OLD_BOT", "").strip()
+
 API = "https://discord.com/api/v10"
 TOKEN = os.environ.get("DISCORD_BOT_TOKEN", "").strip()
 GUILD = os.environ.get("GUILD_ID", "").strip() or kit.GUILD_ID
@@ -331,6 +334,15 @@ def main():
             msg = call("POST", f"/channels/{ch['id']}/messages",
                        {"content": content, "allowed_mentions": {"parse": []}})
             say(f"Post in #{name} ({first[:40]}): posted")
+        # After moving to a new bot: remove the old bot's copy of this post.
+        if OLD_BOT and msg:
+            for m in history:
+                if m["author"]["id"] == OLD_BOT and m.get("content", "").splitlines()[:1] == [first]:
+                    try:
+                        call("DELETE", f"/channels/{ch['id']}/messages/{m['id']}")
+                        say(f"Post in #{name} ({first[:40]}): old bot's copy removed")
+                    except RuntimeError as e:
+                        todo.append(f"Delete the old Caretaker's copy of \"{first[:40]}\" in #{name} by hand ({e}).")
             if ch["type"] == 5:
                 try:
                     call("POST", f"/channels/{ch['id']}/messages/{msg['id']}/crosspost")

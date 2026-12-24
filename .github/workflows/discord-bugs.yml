@@ -6,13 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: 'list, reply, tag or tags (sync forum tags)'
+        description: 'list, reply, tag, tags (sync forum tags) or grant-bot (copy access to a new bot)'
         required: true
         default: list
         type: choice
-        options: [list, reply, tag, tags, testers-category]
+        options: [list, reply, tag, tags, testers-category, grant-bot]
       thread:
-        description: 'Post ID (reply and tag)'
+        description: 'Post ID (reply and tag), or the new bot''s user ID (grant-bot)'
         required: false
         default: ''
       message:

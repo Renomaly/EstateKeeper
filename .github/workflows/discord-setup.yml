@@ -6,6 +6,11 @@ name: Discord server setup
 # Doesn't build or publish the plugin.
 on:
   workflow_dispatch:
+    inputs:
+      old_bot:
+        description: 'After moving to a new bot: the old bot''s user ID (its kit posts are replaced)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -29,4 +34,5 @@ jobs:
         working-directory: discord
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          OLD_BOT: ${{ inputs.old_bot }}
         run: python setup_server.py

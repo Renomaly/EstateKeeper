@@ -259,6 +259,35 @@ def apply_defaults():
         print(f"Gave {tagged} post(s) their default status tag.")
 
 
+def grant_bot(bot):
+    """Give another bot (a new Caretaker) the same channel access this bot has: every
+    channel and category where this bot has its own permission overwrite gets the same one
+    for the other bot. Run with the old bot's token, after the new bot has joined."""
+    me = discord("GET", "/users/@me")["id"]
+    if bot == me:
+        raise RuntimeError("That's this bot's own ID.")
+    member = discord("GET", f"/guilds/{GUILD}/members/{bot}", ok=(404,))
+    if not member:
+        raise RuntimeError(f"Bot {bot} isn't in the server yet.")
+    print(f"New bot: {member['user']['username']} ({bot})")
+    copied = same = 0
+    for ch in discord("GET", f"/guilds/{GUILD}/channels"):
+        mine = next((o for o in ch.get("permission_overwrites", []) if o["id"] == me), None)
+        if not mine:
+            continue
+        theirs = next((o for o in ch.get("permission_overwrites", []) if o["id"] == bot), None)
+        label = ("category " if ch["type"] == 4 else "#") + ch["name"]
+        if theirs and theirs["allow"] == mine["allow"] and theirs["deny"] == mine["deny"]:
+            same += 1
+            print(f"{label}: already the same")
+            continue
+        discord("PUT", f"/channels/{ch['id']}/permissions/{bot}",
+                {"type": 1, "allow": mine["allow"], "deny": mine["deny"]})
+        copied += 1
+        print(f"{label}: access copied")
+    print(f"Copied access on {copied} channel(s); {same} already the same.")
+
+
 def main():
     if not DTOKEN:
         print("::error::The DISCORD_BOT_TOKEN secret is missing.")
@@ -272,6 +301,11 @@ def main():
             do_tags()
         if action == "testers-category":
             testers_category()
+        if action == "grant-bot":
+            if not thread.isdigit():
+                raise RuntimeError("Give the new bot's user ID in the thread box.")
+            grant_bot(thread)
+            return 0
         apply_defaults()
         if action == "list":
             do_list()
@@ -279,7 +313,7 @@ def main():
             if not thread.isdigit():
                 raise RuntimeError("Give the post's ID.")
             do_reply(thread, message if action == "reply" else "", tag)
-        elif action not in ("tags", "testers-category"):
+        elif action not in ("tags", "testers-category", "grant-bot"):
             raise RuntimeError(f"Unknown action {action!r}")
     except RuntimeError as e:
         print(f"::error::{e}")
