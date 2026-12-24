@@ -295,6 +295,35 @@ public partial class OutlookTests
     }
 
     [Fact]
+    public void WhereThereIsLittleRoomTheSameIsSaidInFewerWords()
+    {
+        var goal = ForFc();
+        var row = HuntBoard.Build(Sources([goal], [Entered(Kai, FcPlot(12), number: 7)], [(FcPlot(12), 4)])).Rows.Single(r => r.CharacterId == Kai);
+        Assert.Equal("entered, number 7", HuntWords.Status(row).Text);
+        Assert.Equal("entered", HuntWords.Status(row, brief: true).Text);
+        Assert.Equal("not entered", HuntWords.Status(row with { Step = HuntStep.ToEnter, Playing = false }, brief: true).Text);
+
+        // The tone stays the same, and none of them is longer than a short name.
+        HuntRow[] ways =
+        [
+            .. Enum.GetValues<HuntStep>().Select(s => row with { Step = s, Playing = false }),
+            row with { Step = HuntStep.NoPlot, Plot = null },
+            row with { Step = HuntStep.ToEnter, Plot = row.Plot! with { Live = null } },
+            row with { Step = HuntStep.ToEnter, Short = 1_500_000 },
+            row with { Step = HuntStep.ToEnter, Collect = 1_500_000 },
+            row with { Step = HuntStep.ToEnter, Playing = true },
+            row with { Step = HuntStep.ToEnter, Playing = false, Elsewhere = true },
+        ];
+        foreach (var way in ways)
+        {
+            var (full, tone) = HuntWords.Status(way);
+            var (brief, same) = HuntWords.Status(way, brief: true);
+            Assert.Equal(tone, same);
+            Assert.InRange(brief.Length, 3, Math.Min(13, full.Length));
+        }
+    }
+
+    [Fact]
     public void SomeoneWhoHasNotEnoughGilIsToldHowMuchIsMissing()
     {
         var goal = ForOne(Ari, PlotSize.Medium, 20_000_000);

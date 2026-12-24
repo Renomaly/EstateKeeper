@@ -450,6 +450,27 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the background opacity of the main and shopping run windows, 0.2 to 1.</summary>
     public float WindowOpacity { get; set; } = 0.98f;
 
+    /// <summary>Gets or sets a value indicating whether the mini window is on. It shows while the main window is closed.</summary>
+    public bool MiniWindow { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the mini window is minimised.</summary>
+    public bool MiniMinimised { get; set; }
+
+    /// <summary>Gets or sets the places whose lines are folded away in the mini window. A saved list is added to this one, so it starts empty.</summary>
+    public List<Core.Dashboard.MainPlace> MiniFolded { get; set; } = [];
+
+    /// <summary>Gets or sets a value indicating whether the mini window shows in duties too.</summary>
+    public bool MiniInDuties { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the mini window stays where it is.</summary>
+    public bool MiniLocked { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether clicks pass through the mini window to the game.</summary>
+    public bool MiniClickThrough { get; set; }
+
+    /// <summary>Gets or sets the background opacity of the mini window, 0.2 to 1.</summary>
+    public float MiniOpacity { get; set; } = 0.98f;
+
     /// <summary>Gets or sets a value indicating whether the main window hides while a shopping run goes.</summary>
     public bool ShoppingHideMain { get; set; } = true;
 

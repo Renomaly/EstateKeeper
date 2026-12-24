@@ -339,6 +339,13 @@ internal sealed partial class MainWindow
         }
     }
 
+    // What tells a row from the others: the same character can have an entry from an earlier lottery as well.
+    private static string HuntKey(HuntCell cell) =>
+        cell.Row?.Entry?.Id.ToString()
+        ?? cell.Row?.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture)
+        ?? cell.Group.Goal?.Id.ToString()
+        ?? string.Empty;
+
     // A click on a character that isn't on a button or the address opens what can be done about them, and so does the right
     // mouse button.
     private void HuntClicks(HuntCell cell, bool hovered, LotteryState state)
@@ -619,12 +626,7 @@ internal sealed partial class MainWindow
         var full = FullWidth();
         var at = align == HuntAlign.Left ? x : x - full;
         var from = at;
-        var who = cell.Row?.CharacterId.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? cell.Group.Goal?.Id.ToString();
-        if (cell.Row?.Entry is { } entry)
-        {
-            who = entry.Id.ToString();
-        }
-
+        var who = HuntKey(cell);
         foreach (var deed in deeds)
         {
             var wide = WidthOf(deed);

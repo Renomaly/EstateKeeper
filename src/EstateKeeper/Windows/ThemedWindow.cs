@@ -22,11 +22,17 @@ internal abstract class ThemedWindow(string name, ImGuiWindowFlags flags = ImGui
     /// <summary>Gets how much picture the player wants on the page the window shows, or null for what Settings say.</summary>
     protected virtual DisplayOption? PageDisplay => null;
 
+    /// <summary>
+    /// Gets a value indicating whether Escape closes the window. For one that was put beside the game to stay there, the
+    /// key is the game's, except while a menu of the window is open.
+    /// </summary>
+    protected virtual bool EscapeCloses => true;
+
     public override bool DrawConditions() => Ready();
 
     public override void PreDraw()
     {
-        RespectCloseHotkey = EscapeKey.ClosesWindows;
+        RespectCloseHotkey = EscapeCloses && EscapeKey.ClosesWindows;
         look = Theme.Push(PageColours, ownHeader: true, PageDisplay);
     }
 
@@ -37,6 +43,6 @@ internal abstract class ThemedWindow(string name, ImGuiWindowFlags flags = ImGui
 
         // After the last window Dalamud asks this once more, to keep the key from the game too: a press that closes a menu
         // shouldn't also open the game's own.
-        RespectCloseHotkey = true;
+        RespectCloseHotkey = EscapeCloses || !EscapeKey.ClosesWindows;
     }
 }

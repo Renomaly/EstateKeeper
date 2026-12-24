@@ -68,7 +68,7 @@ internal sealed partial class MainWindow
     private (Backdrop, ResidentialDistrict?, string?) darkOver;
 
     /// <summary>Gets a value indicating whether it's night on House Hunt's pages, as it is while results are out.</summary>
-    private bool HuntNight => plugin.Store.Clock.StateAt(DateTimeOffset.UtcNow).Phase == LotteryPhase.Results;
+    internal bool HuntNight => plugin.Store.Clock.StateAt(DateTimeOffset.UtcNow).Phase == LotteryPhase.Results;
 
     /// <summary>Gets the colours of House Hunt's pages.</summary>
     internal Palette HuntPalette() => HuntNight ? Palette.Night : Palette.Mist;
@@ -616,8 +616,8 @@ internal sealed partial class MainWindow
     private static (WindowHeader.ButtonShape Shape, float Margin) WindowButtons(bool narrow) => narrow ? (WindowHeader.SmallShape, 10) : (new(30, 30, 5), 22);
 
     /// <summary>
-    /// The picture's choices, Settings, Minimise and Close, together at the right. Returns where they start and the one that
-    /// was clicked.
+    /// The picture's choices, Settings, the mini window, Minimise and Close, together at the right. Returns where they start
+    /// and the one that was clicked.
     /// </summary>
     private (float Start, WindowHeader.Click? Clicked) DrawWindowButtons(Lettering pen, bool narrow, float width, float top, Vector4 ink, float night, bool flat)
     {
@@ -625,14 +625,15 @@ internal sealed partial class MainWindow
         [
             new("picture", FontAwesomeIcon.Image, page == MainTab.Decorate && homePage.Home is not null ? "This home's picture, light and name" : "How much picture to show", narrow ? 13 : 15),
             new("settings", FontAwesomeIcon.Cog, "Settings", narrow ? 14 : 15),
+            new("mini", FontAwesomeIcon.CompressAlt, "Mini window, for while you play", narrow ? 12 : 13),
         ];
-        buttons.Add(new("mini", FontAwesomeIcon.CompressAlt, "Mini window, for while you play", narrow ? 12 : 13));
         if (CanFold)
         {
             buttons.Add(MinimiseButton);
         }
 
-        buttons.Add(WindowHeader.Close with { Size = narrow ? 15 : 16 });
+        // Once it's on, the mini window comes back whenever this one closes.
+        buttons.Add(WindowHeader.Close with { Size = narrow ? 15 : 16, Tip = plugin.MiniOn ? "Close, back to the mini window" : WindowHeader.Close.Tip });
         var (shape, margin) = WindowButtons(narrow);
         var edge = width - margin;
         var start = edge - shape.WidthOf(buttons.Count);
@@ -649,6 +650,9 @@ internal sealed partial class MainWindow
                 break;
             case "settings":
                 plugin.ToggleConfigUi(settingsOnTop);
+                break;
+            case "mini":
+                plugin.ShowMini(clicked?.Middle);
                 break;
             case "close":
                 IsOpen = false;

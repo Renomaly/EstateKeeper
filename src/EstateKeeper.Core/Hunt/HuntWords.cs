@@ -31,27 +31,32 @@ public enum HuntTone
 public static class HuntWords
 {
     /// <summary>Gets the few words beside a character's name, such as "playing now" or "entered, number 4".</summary>
-    public static (string Text, HuntTone Tone) Status(HuntRow row)
+    /// <param name="row">The character.</param>
+    /// <param name="brief">Whether there's little room for them, so that "entered" has to do.</param>
+    public static (string Text, HuntTone Tone) Status(HuntRow row, bool brief = false)
     {
         ArgumentNullException.ThrowIfNull(row);
-        return row.Step switch
+        var (text, shorter, tone) = row.Step switch
         {
-            HuntStep.NoPlot when row is { Plot: null, News: PlotNews.Known } => ("nothing fits right now", HuntTone.Ask),
-            HuntStep.NoPlot => ("no plot chosen", HuntTone.Ask),
-            HuntStep.ToEnter when row is { Plot.Live: null, News: PlotNews.Known } => ("needs another plot", HuntTone.Ask),
-            HuntStep.ToEnter when row.Short > 0 => ($"needs {Gil.Coined(row.Short)} more", HuntTone.Ask),
-            HuntStep.ToEnter when row.Collect > 0 => ($"collect {Gil.Coined(row.Collect)} first", HuntTone.Ask),
-            HuntStep.ToEnter when row.Playing => ("playing now", HuntTone.Next),
-            HuntStep.ToEnter => (row.Elsewhere ? "on another world" : "not entered yet", HuntTone.Ask),
-            HuntStep.Entered => (row.Entry?.LotteryNumber is { } number ? $"entered, number {number.ToString(CultureInfo.InvariantCulture)}" : "entered", HuntTone.Done),
-            HuntStep.ToCheck or HuntStep.ToRecord => ("result not checked", HuntTone.Ask),
-            HuntStep.Won => ("won", HuntTone.Next),
-            HuntStep.ClaimOver => ("won, claim not seen", HuntTone.Ask),
-            HuntStep.Claimed => ("claimed", HuntTone.Done),
-            HuntStep.NotClaimed => ("not claimed in time", HuntTone.Stop),
-            HuntStep.RefundGone => ("not collected in time", HuntTone.Stop),
-            _ => ("not won", HuntTone.Plain),
+            HuntStep.NoPlot when row is { Plot: null, News: PlotNews.Known } => ("nothing fits right now", "nothing fits", HuntTone.Ask),
+            HuntStep.NoPlot => ("no plot chosen", "no plot", HuntTone.Ask),
+            HuntStep.ToEnter when row is { Plot.Live: null, News: PlotNews.Known } => ("needs another plot", "no plot", HuntTone.Ask),
+            HuntStep.ToEnter when row.Short > 0 => ($"needs {Gil.Coined(row.Short)} more", "needs gil", HuntTone.Ask),
+            HuntStep.ToEnter when row.Collect > 0 => ($"collect {Gil.Coined(row.Collect)} first", "collect gil", HuntTone.Ask),
+            HuntStep.ToEnter when row.Playing => ("playing now", "playing", HuntTone.Next),
+            HuntStep.ToEnter when row.Elsewhere => ("on another world", "elsewhere", HuntTone.Ask),
+            HuntStep.ToEnter => ("not entered yet", "not entered", HuntTone.Ask),
+            HuntStep.Entered when row.Entry?.LotteryNumber is { } number => ($"entered, number {number.ToString(CultureInfo.InvariantCulture)}", "entered", HuntTone.Done),
+            HuntStep.Entered => ("entered", "entered", HuntTone.Done),
+            HuntStep.ToCheck or HuntStep.ToRecord => ("result not checked", "not checked", HuntTone.Ask),
+            HuntStep.Won => ("won", "won", HuntTone.Next),
+            HuntStep.ClaimOver => ("won, claim not seen", "won", HuntTone.Ask),
+            HuntStep.Claimed => ("claimed", "claimed", HuntTone.Done),
+            HuntStep.NotClaimed => ("not claimed in time", "not claimed", HuntTone.Stop),
+            HuntStep.RefundGone => ("not collected in time", "not collected", HuntTone.Stop),
+            _ => ("not won", "not won", HuntTone.Plain),
         };
+        return (brief ? shorter : text, tone);
     }
 
     /// <summary>Gets what a character's row says when there is no plot for them to enter for.</summary>

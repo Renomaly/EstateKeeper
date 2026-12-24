@@ -143,7 +143,7 @@ public sealed class Plugin : IDisposable
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(mainWindow.Details);
-        miniWindow = new MiniWindow(mainWindow.DrawMini) { Colours = mainWindow.HuntPalette };
+        miniWindow = new MiniWindow(this, mainWindow);
         windowSystem.AddWindow(miniWindow);
         windowSystem.AddWindow(mainWindow.Layout);
         windowSystem.AddWindow(configWindow);
@@ -172,7 +172,7 @@ public sealed class Plugin : IDisposable
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open EstateKeeper. Use \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window, \"/estate shop\" to show the shopping run window, \"/estate shopcheck\" to log what the shopping run reads from the game (testing), \"/estate pricecheck\" to count how fresh Universalis prices are (testing), \"/estate routecheck\" to compare shopping strategies for the open project (testing).",
+            HelpMessage = "Open EstateKeeper. Use \"/estate mini\" for the mini window, \"/estate config\" for settings, \"/estate capture\" to log a placard visit for testing, \"/estate backtest\" to test predictions against your finished lotteries, \"/estate timers\" to check what EstateKeeper reads from the game's Timers window, \"/estate shop\" to show the shopping run window, \"/estate shopcheck\" to log what the shopping run reads from the game (testing), \"/estate pricecheck\" to count how fresh Universalis prices are (testing), \"/estate routecheck\" to compare shopping strategies for the open project (testing).",
         });
 
 #if QA_BUILD
@@ -183,7 +183,7 @@ public sealed class Plugin : IDisposable
 #endif
 #if DEV_BUILD
         PluginInterface.UiBuilder.Draw += DrawDevMode;
-        devIpc = new Dev.DevIpc(PluginInterface, realRunLimit, DevState, id => id switch { "main" => mainWindow, "run" => shoppingWindow, _ => null }, () => shopping?.Running == true, why => shopping?.Stop(why));
+        devIpc = new Dev.DevIpc(PluginInterface, realRunLimit, DevState, id => id switch { "main" => mainWindow, "mini" => miniWindow, "run" => shoppingWindow, _ => null }, () => shopping?.Running == true, why => shopping?.Stop(why));
 #endif
         PluginInterface.UiBuilder.Draw += windowSystem.Draw;
         PluginInterface.UiBuilder.Draw += toasts.Draw;
@@ -539,6 +539,47 @@ public sealed class Plugin : IDisposable
         }
     }
 
+    /// <summary>Gets a value indicating whether the mini window is on. It shows while the main window is closed.</summary>
+    internal bool MiniOn => miniWindow.IsOpen;
+
+    /// <summary>Closes the main window and leaves the mini window instead.</summary>
+    /// <param name="pressed">The middle of the button that was pressed for it, or null.</param>
+    internal void ShowMini(System.Numerics.Vector2? pressed = null)
+    {
+        mainHiddenByRun = false;
+        mainWindow.IsOpen = false;
+        miniWindow.Open(pressed);
+    }
+
+    /// <summary>Turns the mini window on or off, from Settings. The main window stays as it is.</summary>
+    internal void TurnMini(bool on)
+    {
+        if (on)
+        {
+            miniWindow.Open();
+        }
+        else
+        {
+            miniWindow.IsOpen = false;
+        }
+    }
+
+    // For "/estate mini". While the main window covers for it, or only its bar shows, this brings it up.
+    private void ToggleMini()
+    {
+        if (miniWindow is { IsOpen: true, Folded: false } && !mainWindow.IsOpen)
+        {
+            miniWindow.IsOpen = false;
+            return;
+        }
+
+        ShowMini();
+        if (!Configuration.MiniInDuties && MainWindow.InDuty())
+        {
+            ChatGui.Print("The mini window is on. It shows as soon as you leave the duty, unless Settings, Appearance says it shows in duties too.", "EstateKeeper");
+        }
+    }
+
     // Whether the shopping run hid the main window, so it comes back when the run ends (Renomaly, 2026-12-14).
     private bool mainHiddenByRun;
 
@@ -881,18 +922,25 @@ public sealed class Plugin : IDisposable
     /// </summary>
     internal void ToggleMainUi()
     {
-        if (mainWindow is { IsOpen: true, Folded: true })
+        if (MainWindowOpen)
         {
-            ShowMainWindow();
-            return;
+            mainWindow.Toggle();
         }
+        else
+        {
+            OpenMainUi();
+        }
+    }
 
+    /// <summary>Opens the main window where the player chose, and a minimised one as it was.</summary>
+    internal void OpenMainUi()
+    {
         if (!mainWindow.IsOpen)
         {
             mainWindow.GoToOpeningPage();
         }
 
-        mainWindow.Toggle();
+        ShowMainWindow();
     }
 
     /// <summary>Gets the first-time setup wizard.</summary>
@@ -960,6 +1008,10 @@ public sealed class Plugin : IDisposable
         if (arg.Equals("config", StringComparison.OrdinalIgnoreCase))
         {
             ToggleConfigUi();
+        }
+        else if (arg.Equals("mini", StringComparison.OrdinalIgnoreCase))
+        {
+            ToggleMini();
         }
 #if DEV_BUILD
         else if (arg.Equals(Dev.DevMode.CopyArgument, StringComparison.OrdinalIgnoreCase))
@@ -1299,6 +1351,7 @@ public sealed class Plugin : IDisposable
                     }),
             },
             mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName },
+            miniWindow = new { on = miniWindow.IsOpen, shows = miniWindow.Shows, minimised = miniWindow.Folded },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
         };
     }
@@ -1329,6 +1382,7 @@ public sealed class Plugin : IDisposable
             shopping = QaShopping(),
             lottery = QaLotteryState(),
             mainWindow = new { open = mainWindow.IsOpen, minimised = mainWindow.Folded, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
+            miniWindow = new { on = miniWindow.IsOpen, shows = miniWindow.Shows, minimised = miniWindow.Folded },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
             pointer = Qa.QaStage.Pointer.Where,
             scale = new { shown = Qa.QaStage.DrawnScale, forced = Qa.QaStage.Scale },
@@ -1494,6 +1548,7 @@ public sealed class Plugin : IDisposable
     private Window? QaWindow(string id) => id switch
     {
         "main" => mainWindow,
+        "mini" => miniWindow,
         "run" => shoppingWindow,
         "settings" => configWindow,
         "details" => mainWindow.Details,

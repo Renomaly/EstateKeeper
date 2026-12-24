@@ -99,7 +99,15 @@ internal sealed partial class MainWindow
         PrepareShoppingPreview(source, items, FurnishingInventory.Totals(data.Furnishings));
     }
 
-    private void DrawShopping()
+    /// <summary>What there is to shop for, as it stands in the list beside the page.</summary>
+    /// <param name="Homes">Projects for a home.</param>
+    /// <param name="Future">Projects without one.</param>
+    /// <param name="Own">The player's own lists, with the loose wishes.</param>
+    /// <param name="Ticked">Those that shop together, in the order they stand in the list.</param>
+    private readonly record struct ShoppingChoice(List<SourceItems> Homes, List<SourceItems> Future, List<SourceItems> Own, List<SourceItems> Ticked);
+
+    /// <summary>Reads what there is to shop for, and keeps one of them open while there is any. The page and the mini window share it.</summary>
+    private ShoppingChoice PickShoppingSources()
     {
         var data = plugin.Store.Data;
         var config = plugin.Configuration;
@@ -140,9 +148,13 @@ internal sealed partial class MainWindow
         List<SourceItems> own = [.. fromDecorate.Where(s => s.Project is null), .. lists];
         List<SourceItems> all = [.. homes, .. future, .. own];
 
-        // Ticked sources shop together, in the order they stand in the list.
         shoppingOrder = [.. all.Select(s => s.Source)];
-        var ticked = TickedSources().Select(t => all.FirstOrDefault(s => s.Source == t)).OfType<SourceItems>().ToList();
+        return new(homes, future, own, TickedSources().Select(t => all.FirstOrDefault(s => s.Source == t)).OfType<SourceItems>().ToList());
+    }
+
+    private void DrawShopping()
+    {
+        var (homes, future, own, ticked) = PickShoppingSources();
 #if DEV_BUILD || QA_BUILD
         var mainStarted = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif

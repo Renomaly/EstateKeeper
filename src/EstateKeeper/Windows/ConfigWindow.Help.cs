@@ -105,7 +105,7 @@ internal sealed partial class ConfigWindow
         Bullet("Log in with each of your characters once, so EstateKeeper knows them.");
         Bullet("Pick the worlds whose plots you want to follow in Housing › Worlds.");
         Bullet("Open For Sale placards in game to add a plot to your watchlist or record your entry in one click.");
-        Bullet("Type /estate to open EstateKeeper, /estate config for these settings, and /estate backtest to check past projections.");
+        Bullet("Type /estate to open EstateKeeper, /estate mini for the small window beside the game, /estate config for these settings, and /estate backtest to check past projections.");
 
         // The same on every page, and always with a word beside it.
         Section("What the colours mean");

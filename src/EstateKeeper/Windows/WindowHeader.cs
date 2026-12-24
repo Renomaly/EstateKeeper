@@ -267,18 +267,20 @@ internal static class WindowHeader
     /// <summary>Reads the bar's logo while the window is still open, so it's there as soon as the bar is.</summary>
     public static void PrepareBar() => Widgets.Logo(null, BarLogo * ImGuiHelpers.GlobalScale);
 
-    /// <summary>Gets where the middle of the button that opens a minimised window is, from the bar's upper left corner.</summary>
+    /// <summary>Gets where the middle of one of the bar's buttons is, from its upper left corner.</summary>
     /// <param name="bar">The bar's size.</param>
-    public static Vector2 BarButton(Vector2 bar) => new(bar.X - BarMargin - SmallShape.Pad - (1.5f * SmallShape.Cell), bar.Y / 2);
+    /// <param name="fromEnd">Which one, counted from the right. The second opens a minimised window.</param>
+    public static Vector2 BarButton(Vector2 bar, int fromEnd = 2) => new(bar.X - BarMargin - SmallShape.Pad - ((fromEnd - 0.5f) * SmallShape.Cell), bar.Y / 2);
 
     /// <summary>
     /// Draws all there is of a minimised window: the logo and its name on the sea, and its buttons. Renomaly, 2026-12-24: "It
-    /// would look better if when minimised it only showed EstateKeeper name and logo".
+    /// would look better if when minimised it only showed EstateKeeper name and logo". The mini window has it for a header.
     /// </summary>
     /// <param name="window">What DalamudQA calls the window.</param>
     /// <param name="name">The window's name.</param>
     /// <param name="night">Whether it's night on House Hunt's pages.</param>
-    /// <param name="buttons">The two buttons.</param>
+    /// <param name="buttons">The buttons.</param>
+    /// <param name="tall">How tall it is over the rest of a window, or null when there's nothing under it.</param>
     /// <returns>The button that was clicked, or null.</returns>
     public static Click? DrawBar(string window, string name, bool night, ReadOnlySpan<Button> buttons, float? tall = null)
     {

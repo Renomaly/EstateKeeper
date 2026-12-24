@@ -80,6 +80,9 @@ internal sealed partial class MainWindow
     private long countedPlans = -1;
     private (int Pieces, int Projects, int Lists, long Gil) leftToBuy;
     private (int Pieces, int Projects) toReview;
+
+    // The project with those pieces to review when it's only one, or an empty ID for the wishlist outside any.
+    private Guid? reviewIn;
     private Dictionary<Guid, NextStepKind> goalSteps = [];
 
     /// <summary>
@@ -92,8 +95,11 @@ internal sealed partial class MainWindow
         focus = null;
     }
 
+    // Whether something opened a page since the mini window started drawing: it steps aside for it then.
+    private bool pageAsked;
+
     /// <summary>Opens a page as it was left, without bringing anything on it into view.</summary>
-    private void OpenPage(MainTab next) => page = next;
+    private void OpenPage(MainTab next) => (page, pageAsked) = (next, true);
 
     private IFontHandle PlaceFont(PlacesLook look) => look.Size switch
     {
@@ -298,6 +304,7 @@ internal sealed partial class MainWindow
         var lists = data.DecorProjects.Count(p => p.IsShoppingList && countingSources.Contains(p.Id));
         leftToBuy = (countingPieces, countingSources.Count - lists, lists, countingGil);
         toReview = (countingReview, countingAsked.Count);
+        reviewIn = countingAsked.Count == 1 ? countingAsked.First() : null;
         var now = DateTimeOffset.UtcNow;
         var board = HuntBoard.Build(HuntSourcesFor(plugin.Store.Clock.StateAt(now), now));
         goalSteps = SavingFor(board, now).Goals.Where(g => g.Goal.IsHouse).ToDictionary(g => g.Goal.Id, g => GoalNextStep.For(g, LotteryPhase.Entry));

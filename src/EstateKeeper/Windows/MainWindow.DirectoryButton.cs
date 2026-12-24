@@ -25,12 +25,13 @@ internal sealed partial class MainWindow
     private bool gameRightDown;
 
     // Out of the way in cutscenes always, and in duties and combat unless the player turns that off (Renomaly, 2026-12-12).
-    private static bool InCutscene() =>
+    internal static bool InCutscene() =>
         Plugin.Condition[ConditionFlag.OccupiedInCutSceneEvent] || Plugin.Condition[ConditionFlag.WatchingCutscene] || Plugin.Condition[ConditionFlag.WatchingCutscene78];
 
-    private static bool InDutyOrCombat() =>
-        Plugin.Condition[ConditionFlag.BoundByDuty] || Plugin.Condition[ConditionFlag.BoundByDuty56] || Plugin.Condition[ConditionFlag.BoundByDuty95]
-        || Plugin.Condition[ConditionFlag.InCombat];
+    internal static bool InDuty() =>
+        Plugin.Condition[ConditionFlag.BoundByDuty] || Plugin.Condition[ConditionFlag.BoundByDuty56] || Plugin.Condition[ConditionFlag.BoundByDuty95];
+
+    private static bool InDutyOrCombat() => InDuty() || Plugin.Condition[ConditionFlag.InCombat];
 
     /// <summary>Draws the floating button and, when open, the quick Directory. Hooked to the UI draw every frame.</summary>
     internal void DrawDirectoryButton()

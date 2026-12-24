@@ -16,6 +16,10 @@ public sealed class FoldedPlace
     // Where the last change left the window or its bar, and how large the window was.
     private (Vector2 At, Vector2 Size) last;
 
+    /// <summary>Notes where the bar belongs in a window that comes up minimised, before anything has said so.</summary>
+    /// <param name="at">The bar's upper left corner, from the window's.</param>
+    public void Belongs(Vector2 at) => corner = at;
+
     /// <summary>Works out where the bar goes.</summary>
     /// <param name="window">The window's upper left corner and its size.</param>
     /// <param name="bar">Where the bar goes in it, and the bar's size.</param>

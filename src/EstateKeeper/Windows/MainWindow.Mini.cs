@@ -2,350 +2,617 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>What the mini window shows: the next things to do in House Hunt, Homes and Shopping, each under its name.</summary>
+/// <summary>
+/// What the mini window shows: House Hunt, Homes and Shopping, each with only what's next there (Renomaly approved the
+/// mock-up, 2026-12-24). Its lines are worked out once a second, a place at a time and only while the place is open, because
+/// the window stays up while the player plays. Shopping's lines are in MainWindow.MiniShopping.cs.
+/// </summary>
 internal sealed partial class MainWindow
 {
     private const float MiniPad = 14;
+    private const float MiniEnd = MiniWindow.Wide - MiniPad;
     private const float MiniHead = 36;
     private const float MiniRow = 44;
-    private const float MiniPiece = 32;
-    private const int MiniMost = 4;
+    private const float MiniDisc = 28;
+    private const float MiniButton = 28;
+    private const float MiniWords = MiniPad + MiniDisc + 10;
 
-    // Only for the drawings: the home the player stands in, and the places whose sections are folded.
-    private string miniStandsIn = string.Empty;
-    private string miniFolds = string.Empty;
+    // Under the lines of a place, and under everything.
+    private const float MiniUnder = 6;
+    private const float MiniFoot = 4;
+
+    // After this long without the window its lines are too old to show until new ones are there.
+    private const long MiniForgetMs = 3_000;
+
+    /// <summary>A line in the mini window.</summary>
+    /// <param name="Tall">Its height, at 100% UI scale.</param>
+    /// <param name="Draw">Draws it at a height, and does what a click on it does.</param>
+    private readonly record struct MiniLine(float Tall, Action<Lettering, float> Draw);
+
+    // Each place's lines, or null until they're worked out.
+    private readonly IReadOnlyList<MiniLine>?[] miniLines = new IReadOnlyList<MiniLine>?[Places.All.Count];
+
+    // When the lines were last asked for, and whether every open place has had some since the window came up.
+    private (int Frame, long At) miniAsked = (-1, long.MinValue);
+    private bool miniReady;
+
+    // When the board was worked out that House Hunt's lines are from, and when Homes' lines are due again.
+    private long miniHuntFrom = long.MinValue;
+    private long miniHomesAt = long.MinValue;
 
     // Whether the yellow button is drawn: the first thing to do has it, as on the pages.
     private bool miniLed;
 
-    internal void DrawMini(MiniWindow window)
+    // Where the mini window is, for the floor plan that opens beside it.
+    private (Vector2 At, Vector2 Size) miniBounds;
+
+    /// <summary>Gets how tall everything under the mini window's header is, at 100% UI scale.</summary>
+    internal float MiniTall => Places.All.Sum(p => MiniHead + (MiniLinesOf(p) is { } lines ? lines.Sum(l => l.Tall) + MiniUnder : 0)) + MiniFoot;
+
+    /// <summary>
+    /// Works out what the mini window shows, for as long as it wants to show. It's one place a frame, so no frame has to wait
+    /// for all of them.
+    /// </summary>
+    /// <returns>Whether every open place has its lines.</returns>
+    internal bool PrepareMini()
     {
-        var now = DateTimeOffset.UtcNow;
-        var state = plugin.Store.Clock.StateAt(now);
-        RefreshPlaceNotes(state, now);
-        if (Environment.TickCount64 >= huntAt + HuntRefreshMs)
+        var (frame, ticks) = (ImGui.GetFrameCount(), Environment.TickCount64);
+        if (frame == miniAsked.Frame)
         {
-            WorkOutHunt(state, now);
+            return miniReady;
         }
 
-        WindowHeader.DrawBar("mini", "EstateKeeper", HuntNight, [new("whole", FontAwesomeIcon.ExpandAlt, "Open the whole window", 13), new("minimise", FontAwesomeIcon.Minus, "Minimise", 14), WindowHeader.Close], tall: 44);
-        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetWindowPos());
-        var y = 44f;
-        miniLed = false;
-        y = DrawMiniPlace(pen, y, MainPlace.HouseHunt, now, DrawMiniHunt);
-        y = DrawMiniPlace(pen, y, MainPlace.Homes, now, DrawMiniHomes);
-        y = DrawMiniPlace(pen, y, MainPlace.Shopping, now, DrawMiniShopping);
-        window.Tall = y + 4;
-        Console.WriteLine($"MINI {window.Tall}");
+        if (ticks - miniAsked.At > MiniForgetMs)
+        {
+            Array.Clear(miniLines);
+            miniReady = false;
+        }
+
+        miniAsked = (frame, ticks);
+        var now = DateTimeOffset.UtcNow;
+        var state = plugin.Store.Clock.StateAt(now);
+        var notes = placeNotesAt;
+        RefreshPlaceNotes(state, now);
+        if (placeNotesAt == notes)
+        {
+            foreach (var place in Places.All)
+            {
+                if (MiniFolded(place))
+                {
+                    // It starts afresh when it's opened.
+                    miniLines[(int)place] = null;
+                }
+                else if (miniLines[(int)place] is null || MiniIsDue(place, ticks))
+                {
+                    miniLines[(int)place] = place switch
+                    {
+                        MainPlace.HouseHunt => MiniHunt(state, now, ticks),
+                        MainPlace.Homes => MiniHomes(now, ticks),
+                        _ => MiniShopping(ticks),
+                    };
+                    break;
+                }
+            }
+        }
+
+        miniReady |= Places.All.All(p => MiniFolded(p) || miniLines[(int)p] is not null);
+        return miniReady;
     }
 
-    /// <summary>A place: its name with its note, which opens and folds it, and what is next there. Returns where it ends.</summary>
-    private float DrawMiniPlace(Lettering pen, float y, MainPlace place, DateTimeOffset now, Func<Lettering, float, DateTimeOffset, float> body)
+    private bool MiniIsDue(MainPlace place, long ticks) => place switch
+    {
+        MainPlace.HouseHunt => huntAt != miniHuntFrom || ticks >= huntAt + HuntRefreshMs,
+        MainPlace.Homes => ticks >= miniHomesAt,
+        _ => MiniShoppingIsDue(ticks),
+    };
+
+    private bool MiniFolded(MainPlace place) => plugin.Configuration.MiniFolded.Contains(place);
+
+    private IReadOnlyList<MiniLine>? MiniLinesOf(MainPlace place) => MiniFolded(place) ? null : miniLines[(int)place];
+
+    /// <summary>Draws the three places at the cursor.</summary>
+    /// <param name="window">Where the mini window is, and its size.</param>
+    internal void DrawMini((Vector2 At, Vector2 Size) window)
+    {
+        popupAtFrameStart = ImGui.IsPopupOpen(string.Empty, ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
+
+        // A run under way has the yellow button itself.
+        (miniBounds, miniLed, pageAsked) = (window, plugin.ShoppingBusy && !MiniFolded(MainPlace.Shopping), false);
+        var start = ImGui.GetCursorScreenPos();
+        var pen = new Lettering(ImGui.GetWindowDrawList(), start);
+        var y = 0f;
+        foreach (var place in Places.All)
+        {
+            using var id = ImRaii.PushId((int)place);
+            DrawMiniHead(pen, y, place);
+            y += MiniHead;
+            if (MiniLinesOf(place) is not { } lines)
+            {
+                continue;
+            }
+
+            foreach (var line in lines)
+            {
+                line.Draw(pen, y);
+                y += line.Tall;
+            }
+
+            y += MiniUnder;
+        }
+
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(MiniWindow.Wide, y + MiniFoot) * ImGuiHelpers.GlobalScale);
+        if (pageAsked || IsOpen)
+        {
+            // Something in it opened a page. This window steps aside for it.
+            plugin.ShowMainWindow();
+        }
+    }
+
+    /// <summary>A place's name with its note. A click on it folds the place away or opens it.</summary>
+    private void DrawMiniHead(Lettering pen, float y, MainPlace place)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var draw = ImGui.GetWindowDrawList();
-        var open = !miniFolds.Contains(place.ToString(), StringComparison.Ordinal);
-        if (place != MainPlace.HouseHunt)
+        var fonts = plugin.Fonts;
+        var folded = plugin.Configuration.MiniFolded;
+        var open = !folded.Contains(place);
+        var note = placeNotes[(int)place];
+        if (place != Places.All[0])
         {
             Widgets.Rule(pen.At(0, y), MiniWindow.Wide * scale);
         }
 
         ImGui.SetCursorScreenPos(pen.At(0, y));
-        ImGui.InvisibleButton($"##mini-{place}", new Vector2(MiniWindow.Wide, MiniHead) * scale);
-        var fonts = plugin.Fonts;
-        var foot = y + pen.Foot(fonts.Lead, MiniHead);
-        new Lettering(draw, pen.At(MiniPad, 0)).Arrow(open, foot, Theme.Middle);
-        pen.Stand(fonts.Lead, MiniPad + 19, foot, Theme.Pale, Places.Name(place));
-        if (placeNotes[(int)place] is { } note)
+        var clicked = ImGui.InvisibleButton("##head", new Vector2(MiniWindow.Wide, MiniHead) * scale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"mini.place.{Places.Name(place)}", ref clicked, string.Join(", ", new[] { open ? "open" : "folded", note?.Text }.OfType<string>()));
+#endif
+        var hovered = ImGui.IsItemHovered();
+        if (hovered)
         {
-            DrawNote(pen, MiniWindow.Wide - MiniPad - NoteWidth(pen, note.Text, note.Tone), y + (MiniHead / 2), note.Text, note.Tone, Theme.Text);
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
-        y += MiniHead;
-        return open ? body(pen, y, now) + 6 : y;
+        Widgets.Outline(pen.At(4, y + 4), pen.At(MiniWindow.Wide - 4, y + MiniHead - 4), 9 * scale);
+        if (clicked)
+        {
+            if (open)
+            {
+                folded.Add(place);
+            }
+            else
+            {
+                folded.RemoveAll(p => p == place);
+            }
+
+            plugin.SaveConfigurationSoon();
+        }
+
+        var foot = y + pen.Foot(fonts.Lead, MiniHead);
+        new Lettering(ImGui.GetWindowDrawList(), pen.At(MiniPad, 0)).Arrow(open, foot, hovered ? Theme.Pale : Theme.Middle);
+        pen.Stand(fonts.Lead, MiniPad + 19, foot, Theme.Pale, Places.Name(place));
+        if (note is not null)
+        {
+            var from = MiniEnd - NoteWidth(pen, note.Text, note.Tone);
+            DrawNote(pen, from, y + (MiniHead / 2), note.Text, note.Tone, Theme.Text);
+            if (hovered && OnRow(pen.At(from, y), pen.At(MiniEnd, y + MiniHead)))
+            {
+                Widgets.Tooltip(note.Tip);
+            }
+        }
     }
 
-    private float DrawMiniHunt(Lettering pen, float y, DateTimeOffset now)
+    /// <summary>The characters in this lottery, and those with something left to do from an earlier one.</summary>
+    private IReadOnlyList<MiniLine> MiniHunt(LotteryState state, DateTimeOffset now, long ticks)
+    {
+        if (ticks >= huntAt + HuntRefreshMs)
+        {
+            WorkOutHunt(state, now);
+        }
+
+        miniHuntFrom = huntAt;
+        var cells = huntCells.Concat(huntEarlier).Where(c => c.Row is not null).ToList();
+        if (cells.Count == 0)
+        {
+            var words = state.Phase != LotteryPhase.Entry ? "Nobody entered this time"
+                : plugin.Store.Data.Budgets.Exists(g => g is { IsHouse: true, IsActive: true }) ? "Nobody enters yet"
+                : "No goal set yet";
+            return [MiniLink(words, "hunt", () => OpenPage(MainTab.Overview), quiet: true)];
+        }
+
+        var (shown, more) = MiniPicks.Few(cells, c => MiniPicks.Asks(c.Row!.Step));
+        List<MiniLine> lines =
+        [
+            .. shown.Select(c =>
+            {
+                var deed = HuntDeedsOf(c, two: false, tight: true).FirstOrDefault();
+                return new MiniLine(MiniRow, (pen, y) => DrawMiniHunter(pen, y, c, deed, state));
+            }),
+        ];
+        if (more > 0)
+        {
+            lines.Add(MiniLink($"{more} more characters", "characters", () => OpenPage(MainTab.Overview)));
+        }
+
+        return lines;
+    }
+
+    /// <summary>A character: who and how they stand, their plot, the chance while entries are open, and the next thing to do.</summary>
+    private void DrawMiniHunter(Lettering pen, float y, HuntCell cell, HuntDeed deed, LotteryState state)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
-        var end = MiniWindow.Wide - MiniPad;
-        foreach (var cell in huntCells.Concat(huntEarlier).Where(c => c.Row is not null).Take(MiniMost))
+        var row = cell.Row!;
+        var middle = y + (MiniRow / 2);
+        var (from, to) = (pen.At(MiniPad, y), pen.At(MiniEnd, y + MiniRow));
+        using var id = ImRaii.PushId(HuntKey(cell));
+        var hovered = HuntHovered(from, to);
+        if (hovered)
         {
-            var row = cell.Row!;
-            const float Disc = 28;
-            var middle = y + (MiniRow / 2);
-            if (row.Plot is { } spot)
-            {
-                Widgets.Disc(spot.District, pen.At(MiniPad, middle - (Disc / 2)), Disc * scale);
-            }
-
-            // What can be done, always at the same place.
-            var left = end;
-            var deed = HuntDeedsOf(cell, two: false, tight: true).FirstOrDefault();
-            if (deed.Kind == HuntDeedKind.Travel && deed.Place is { } to)
-            {
-                using var shape = new Widgets.Buttons(28);
-                left -= 28;
-                ImGui.SetCursorScreenPos(pen.At(left, middle - 14));
-                DrawMiniTravel(to, $"##mini-travel-{row.CharacterId}", deed.Tip ?? PlotTip);
-            }
-            else if (deed.Kind == HuntDeedKind.Done)
-            {
-                left -= 28;
-                pen.Icon(FontAwesomeIcon.CheckCircle, left + 14, middle, 16, Theme.Good);
-            }
-            else if (deed.Kind == HuntDeedKind.Words)
-            {
-                // The name stands beside it, so it needn't say as whom.
-                const string LogIn = "Log in";
-                left = end - pen.Width(fonts.Note, LogIn);
-                pen.Write(fonts.Note, left, middle - 9.5f, 18.9f, Theme.Muted, LogIn);
-            }
-            else if (deed.Text is { Length: > 0 })
-            {
-                using var shape = new Widgets.Buttons(28);
-                var words = deed.Brief ?? deed.Text;
-                left = end - (Widgets.ButtonWidth(words) / scale);
-                ImGui.SetCursorScreenPos(pen.At(left, middle - 14));
-                using var colour = Theme.OnButton();
-                Widgets.Button($"{words}##mini-{row.CharacterId}");
-            }
-
-            // A button's words take the room of the chance.
-            left -= 10;
-            if (left > end - 50 && huntReads.GetValueOrDefault(row.CharacterId) is { Chance: not null } read)
-            {
-                left = DrawHuntChance(pen, fonts.Stat, left, y, MiniRow, read, HuntAlign.Right) - 10;
-            }
-
-            var x = MiniPad + Disc + 10;
-            var top = middle - 20;
-            var (status, tone) = HuntWords.Status(row);
-            var next = pen.Write(fonts.Strong, x, top, 21, Theme.Text, row.First) + 7;
-            pen.Write(fonts.Note, next, top + 1.5f, 18.9f, HuntInk(tone), pen.Fit(fonts.Note, [status, status.Split(',')[0]], left - next));
-            var about = row.Plot is { } plot ? pen.FitAddress(fonts.Note, plot.District, plot.Ward, plot.Number, left - x, shortForm: true) : HuntWords.NoPlot(row, cell.Group.Goal is not null);
-            pen.Write(fonts.Note, x, top + 21, 18.9f, Theme.Muted, pen.Fit(fonts.Note, about, left - x));
-            y += MiniRow;
+            Widgets.LightRow(from, to);
         }
 
-        return y;
+        if (row.Plot is { } spot)
+        {
+            Widgets.Disc(spot.District, pen.At(MiniPad, middle - (MiniDisc / 2)), MiniDisc * scale);
+        }
+        else
+        {
+            ImGui.GetWindowDrawList().AddCircleFilled(pen.At(MiniPad + (MiniDisc / 2), middle), MiniDisc / 2 * scale, ImGui.GetColorU32(Theme.Surface2), 48);
+        }
+
+        // Outside the entry days there's no chance to speak of any more. A button with words takes its room, and so does how
+        // they stand when both don't fit.
+        var end = DrawMiniDeed(pen, middle, deed, row.First) - 10;
+        var (status, tone) = HuntWords.Status(row);
+        var brief = HuntWords.Status(row, brief: true).Text;
+        if (row.Step is HuntStep.NoPlot or HuntStep.ToEnter or HuntStep.Entered && deed.Kind is not (HuntDeedKind.Use or HuntDeedKind.Button)
+            && huntReads.GetValueOrDefault(row.CharacterId) is { Chance: not null } read
+            && MiniWords + pen.Width(fonts.Strong, row.First) + 7 + pen.Width(fonts.Note, brief) + 10 + HuntChanceWidth(pen, fonts.Stat, read) <= end)
+        {
+            end = DrawHuntChance(pen, fonts.Stat, end, y, MiniRow, read, HuntAlign.Right) - 10;
+        }
+
+        var top = middle - 20;
+        var next = pen.Write(fonts.Strong, MiniWords, top, 21, Theme.Text, pen.Fit(fonts.Strong, row.First, end - MiniWords)) + 7;
+        if (end - next >= 24)
+        {
+            next = pen.Write(fonts.Note, next, top + 1.5f, 18.9f, HuntInk(tone), pen.Fit(fonts.Note, [status, brief], end - next));
+        }
+
+        var onAddress = false;
+        if (row.Plot is { } plot)
+        {
+            onAddress = DrawHuntAddress(plot, pen, fonts.Note, MiniWords, top + 21, 18.9f, end, out _, shortForm: true);
+        }
+        else
+        {
+            pen.Write(fonts.Note, MiniWords, top + 21, 18.9f, Theme.Muted, pen.Fit(fonts.Note, HuntWords.NoPlot(row, cell.Group.Goal is not null), end - MiniWords));
+        }
+
+        // By when, and anything else there's no room for.
+        if (hovered && HuntWords.ToDo(row, TimeZoneInfo.Local) is { Length: > 0 } about && OnRow(pen.At(MiniWords, top), pen.At(next, top + 21)))
+        {
+            Widgets.Tooltip(WithGil(about));
+        }
+
+        HuntClicks(cell, hovered && !onAddress, state);
     }
 
-    // On a dark button the pin is white, so only one of them is yellow.
-    private void DrawMiniTravel(TravelPlace to, string id, string tip)
+    /// <summary>What's next for a character, at the row's right end. Returns where it starts.</summary>
+    private float DrawMiniDeed(Lettering pen, float middle, HuntDeed deed, string who)
     {
-        DrawTravel(to, id, TravelLook.FilledIcon, tip, on: miniLed ? (Theme.Surface2, Theme.Text) : null);
+        var scale = ImGuiHelpers.GlobalScale;
+        switch (deed.Kind)
+        {
+            case HuntDeedKind.Travel when deed.Place is { } place:
+                DrawMiniTravel(pen, middle, place, deed.Tip ?? PlotTip, who);
+                return MiniEnd - MiniButton;
+            case HuntDeedKind.Done:
+                pen.Icon(FontAwesomeIcon.CheckCircle, MiniEnd - (MiniButton / 2), middle, 16, Theme.Good);
+                return MiniEnd - MiniButton;
+            case HuntDeedKind.Words:
+                // Whom to log in as stands beside it.
+                return DrawMiniLogIn(pen, middle, deed.Tip);
+            case HuntDeedKind.Use or HuntDeedKind.Button when deed.Text is { Length: > 0 }:
+                using (var shape = new Widgets.Buttons(MiniButton))
+                {
+                    var words = deed.Brief ?? deed.Text;
+                    var left = MiniEnd - (Widgets.ButtonWidth(words) / scale);
+                    ImGui.SetCursorScreenPos(pen.At(left, middle - (MiniButton / 2)));
+                    bool clicked;
+                    using (Theme.OnButton(deed.Kind == HuntDeedKind.Use))
+                    {
+                        clicked = Widgets.Button($"{words}##{deed.Id}");
+                    }
+
+#if TEST_COMMANDS
+                    Qa.TestHook.Press($"mini.{deed.Id}.{who}", ref clicked);
+#endif
+                    if (clicked)
+                    {
+                        deed.Do?.Invoke();
+                    }
+
+                    if (deed.Tip is { } tip && ImGui.IsItemHovered())
+                    {
+                        Widgets.Tooltip(tip);
+                    }
+
+                    return left;
+                }
+
+            default:
+                return MiniEnd + 10;
+        }
+    }
+
+    // Another character has to do it.
+    private float DrawMiniLogIn(Lettering pen, float middle, string? tip)
+    {
+        const string LogIn = "Log in";
+        var left = MiniEnd - pen.Width(plugin.Fonts.Note, LogIn);
+        pen.Write(plugin.Fonts.Note, left, middle - 9.5f, 18.9f, Theme.Muted, LogIn);
+        if (tip is not null && HuntHovered(pen.At(left, middle - (MiniButton / 2)), pen.At(MiniEnd, middle + (MiniButton / 2))))
+        {
+            Widgets.Tooltip(tip);
+        }
+
+        return left;
+    }
+
+    /// <summary>The Travel button at a row's right end. Only the first is yellow, as on the pages.</summary>
+    private void DrawMiniTravel(Lettering pen, float middle, TravelPlace place, string tip, string name)
+    {
+        using var shape = new Widgets.Buttons(MiniButton);
+        ImGui.SetCursorScreenPos(pen.At(MiniEnd - MiniButton, middle - (MiniButton / 2)));
+        DrawTravel(place, "##travel", TravelLook.FilledIcon, tip, on: miniLed ? (Theme.Surface2, Theme.Text) : null);
+#if QA_BUILD
+        Qa.QaProbe.MarkItem($"mini.travel.{name}");
+#endif
         miniLed = true;
     }
 
-    private float DrawMiniHomes(Lettering pen, float y, DateTimeOffset now)
+    /// <summary>What there is to place in the home the player is in, or the homes that want something.</summary>
+    private IReadOnlyList<MiniLine> MiniHomes(DateTimeOffset now, long ticks)
+    {
+        miniHomesAt = ticks + 1_000;
+        var estates = plugin.Store.Estates;
+        List<Estate> homes = [.. estates.All, .. estates.Shared];
+        if (homes.Count == 0)
+        {
+            return [MiniLink("No home yet", "homes", () => OpenPage(MainTab.Estates), quiet: true)];
+        }
+
+        // The number beside the place counts these when nothing is due, so then they have a line as well.
+        IEnumerable<MiniLine> review = placeNotes[(int)MainPlace.Homes]?.Tone == NoteTone.Count && toReview.Pieces > 0 ? [MiniReview()] : [];
+        var inside = HomeStandingIn();
+        var here = inside ?? (EstateTracker.PlotOutside() is { } yard ? estates.HomeAt(yard.World, yard.Address) : null);
+        if (here is not null && MiniPieces(here, outside: inside is null) is { } pieces)
+        {
+            return [.. pieces, .. review];
+        }
+
+        var called = MiniPicks.Homes([.. homes.Select(h => new HomeNeeds(
+            estates.Status(h, now),
+            [.. h.Chores.Where(c => c.Remind && c.IsDue(now))],
+            ProjectsOf(h).Sum(p => ReadyIn(p).Pieces)))]);
+
+        if (called.Count == 0)
+        {
+            return review.Any() ? [.. review] : [MiniLink("Nothing to do at your homes", "homes", () => OpenPage(MainTab.Estates), quiet: true)];
+        }
+
+        var (shown, more) = MiniPicks.Few(called);
+        List<MiniLine> lines = [.. shown.Select(c => MiniHome(c.Home, c.Why, c.Home.Status.Estate == here, now))];
+        if (more > 0)
+        {
+            lines.Add(MiniLink($"{more} more homes", "homes", () => OpenPage(MainTab.Estates)));
+        }
+
+        return [.. lines, .. review];
+    }
+
+    // Pieces with a question about them, such as one that a retainer may still hold.
+    private MiniLine MiniReview() => MiniLink($"{Figure(toReview.Pieces)} piece{(toReview.Pieces == 1 ? string.Empty : "s")} to review", "review", () =>
+    {
+        if (reviewIn is { } project)
+        {
+            openSteps[project] = ProjectStep.Review;
+            OpenProjectPage(project);
+        }
+        else
+        {
+            OpenPage(MainTab.Estates);
+        }
+    });
+
+    private (int Pieces, List<Core.Money.WishlistItem> Items) ReadyIn(DecorProject project)
+    {
+        var data = plugin.Store.Data;
+        var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects).Where(i => plugin.Plans.LineAlone(i).Availability.At(ProjectStep.Ready) > 0).ToList();
+        return (items.Sum(i => plugin.Plans.LineAlone(i).Availability.At(ProjectStep.Ready)), items);
+    }
+
+    /// <summary>A home that wants something: what it is, and the way there.</summary>
+    private MiniLine MiniHome(HomeNeeds needs, HomeCall why, bool here, DateTimeOffset now)
+    {
+        var home = needs.Status.Estate;
+        var words = why switch
+        {
+            HomeCall.Chores => new VisitText(string.Empty, needs.Chores is [var chore] ? chore.Title : $"{needs.Chores.Count} chores due", string.Empty, true),
+            HomeCall.Place => new VisitText(string.Empty, $"{Figure(needs.Ready)} piece{(needs.Ready == 1 ? string.Empty : "s")} to place", string.Empty, false),
+            _ => HomeText.Visit(needs.Status, now, TimeZoneInfo.Local),
+        };
+
+        // For a visit it matters who goes. The rest anyone can do who can go in.
+        var trip = here ? null : why is HomeCall.Visit or HomeCall.Later ? Trip.For(needs.Status) : Trip.For(home);
+        var tip = why is HomeCall.Visit or HomeCall.Later ? words.Line
+            : needs.Chores.Count > 1 ? string.Join('\n', needs.Chores.Select(c => c.Title))
+            : null;
+        return new MiniLine(MiniRow, (pen, y) => DrawMiniHome(pen, y, home, words, trip, here, tip, () =>
+        {
+            if (why == HomeCall.Place && ProjectsOf(home).OrderByDescending(p => p == ProjectIn(home)).FirstOrDefault(p => ReadyIn(p).Pieces > 0) is { } project)
+            {
+                OpenReady(project.Id);
+                return;
+            }
+
+            OpenHome(home.Id);
+            upkeepOpen = true;
+        }));
+    }
+
+    private void DrawMiniHome(Lettering pen, float y, Estate home, VisitText words, Trip? trip, bool here, string? tip, Action open)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
-        var end = MiniWindow.Wide - MiniPad;
-        var data = plugin.Store.Data;
-        var estates = plugin.Store.Estates;
-        var here = HomeStandingIn() ?? (miniStandsIn.Length > 0 ? estates.All.Concat(estates.Shared).FirstOrDefault(e => e.Nickname == miniStandsIn) : null);
-        if (here is not null)
+        var middle = y + (MiniRow / 2);
+        var name = HomeText.Name(home);
+        using var id = ImRaii.PushId(home.Id.ToString());
+        var suits = trip?.Suits(LoggedInCharacter) == true;
+        var end = trip is null ? MiniEnd + 10 : suits ? MiniEnd - MiniButton : MiniEnd - pen.Width(fonts.Note, "Log in");
+        if (MiniOpens(pen, $"home.{name}", y, MiniRow, end - 10, out var hovered))
         {
-            foreach (var project in ProjectsOf(here))
-            {
-                var items = DecorProjects.ItemsOf(data.Wishlist, project.Id, data.DecorProjects).ToList();
-                var ready = PlacingRows.Ready(PiecesOf(project, items).Rows, PlacedAnywhere);
-                if (ready.Count == 0)
-                {
-                    continue;
-                }
-
-                // Where the player is, and what they can put down there.
-                pen.Icon(FontAwesomeIcon.Home, MiniPad + 7, y + 11, 13, Theme.Good);
-                var next = pen.Write(fonts.Strong, MiniPad + 22, y, 22, Theme.Text, HomeText.Name(here));
-                pen.Write(fonts.Note, next + 7, y + 1.5f, 18.9f, Theme.Good, "you're here");
-                var pieces = ready.Sum(r => r.Pieces);
-                pen.Right(fonts.Note, end, y + 1.5f, 18.9f, Theme.Text, $"{Figure(pieces)} to place");
-                y += 27;
-                foreach (var row in ready.Take(MiniMost + 1))
-                {
-                    y = DrawMiniPiece(pen, y, IconOf(row.Row.Item.ItemId), row.Row.Item.Name, row.Note, $"×{Figure(row.Pieces)}");
-                }
-
-                if (ready.Count > MiniMost + 1)
-                {
-                    y = DrawMiniMore(pen, y, $"{ready.Count - MiniMost - 1} more kinds");
-                }
-
-                return y;
-            }
+            open();
         }
 
-        foreach (var home in estates.All.Where(e => HomeText.Visit(estates.Status(e, now), now, TimeZoneInfo.Local).Soon).Take(MiniMost))
+        Widgets.Disc(home.District, pen.At(MiniPad, middle - (MiniDisc / 2)), MiniDisc * scale);
+        if (suits)
         {
-            const float Disc = 28;
-            var visit = HomeText.Visit(estates.Status(home, now), now, TimeZoneInfo.Local);
-            var middle = y + (MiniRow / 2);
-            Widgets.Disc(home.District, pen.At(MiniPad, middle - (Disc / 2)), Disc * scale);
-            using (var shape = new Widgets.Buttons(28))
-            {
-                ImGui.SetCursorScreenPos(pen.At(end - 28, middle - 14));
-                DrawMiniTravel(new TravelPlace(home.World, home.District, home.Ward, home.Plot), $"##mini-home-{home.Id}", DoorTip);
-            }
-
-            var x = MiniPad + Disc + 10;
-            pen.Write(fonts.Strong, x, middle - 20, 21, Theme.Text, pen.Fit(fonts.Strong, HomeText.Shorter(home, HomeText.Name(home)), end - 38 - x));
-            DrawVisitNote(pen, x, middle + 1, end - 38 - x, visit, Theme.Muted);
-            y += MiniRow;
+            DrawMiniTravel(pen, middle, trip!.Place, DoorTip, name);
+        }
+        else if (trip is not null)
+        {
+            DrawMiniLogIn(pen, middle, $"{LogInNote(trip, brief: false)}. {trip.Why}");
         }
 
-        return y;
+        var room = end - 10 - MiniWords;
+        var next = pen.Write(fonts.Strong, MiniWords, middle - 20, 21, Theme.Text, pen.Fit(fonts.Strong, HomeText.Shorter(home, name), room)) + 7;
+        if (here && next + pen.Width(fonts.Note, MiniHere) <= end - 10)
+        {
+            pen.Write(fonts.Note, next, middle - 18.5f, 18.9f, Theme.Good, MiniHere);
+        }
+
+        DrawVisitNote(pen, MiniWords, middle + 1, room, words, Theme.Muted);
+
+        // The clock before a pressing one takes some of the room.
+        tip ??= pen.Width(fonts.Note, words.Short) + 16 > room ? words.Short : null;
+        if (hovered && tip is not null)
+        {
+            Widgets.Tooltip(tip);
+        }
     }
 
-    private float DrawMiniShopping(Lettering pen, float y, DateTimeOffset now)
+    private const string MiniHere = "you're here";
+
+    /// <summary>What's ready to place in the home the player is in, or null when nothing is.</summary>
+    /// <param name="home">The home.</param>
+    /// <param name="outside">Whether they stand in its yard: what goes there comes first then.</param>
+    private IReadOnlyList<MiniLine>? MiniPieces(Estate home, bool outside)
     {
-        if (plugin.Shopping.Running)
-        {
-            return DrawMiniRun(pen, y, plugin.Shopping);
-        }
-
-        if (MiniTrip() is not { } trip || trip.Stops.FirstOrDefault(s => s.Kind != StopKind.Retainers) is not { } stop)
-        {
-            return y;
-        }
-
-        var fonts = plugin.Fonts;
-        var end = MiniWindow.Wide - MiniPad;
-        var here = stop.Name.Equals(trip.View.Current, StringComparison.OrdinalIgnoreCase);
-        pen.Icon(stop.Kind == StopKind.World ? FontAwesomeIcon.Globe : FontAwesomeIcon.Store, MiniPad + 7, y + 11, 13, here ? Theme.Good : Theme.Muted);
-        var left = pen.Right(fonts.Note, end, y + 1.5f, 18.9f, Theme.Text, $"{Figure(stop.Pieces.Sum(p => p.Quantity))} to buy") - 8;
-        var next = pen.Write(fonts.Strong, MiniPad + 22, y, 22, Theme.Text, pen.Fit(fonts.Strong, stop.Name, left - MiniPad - 22));
-        var word = here ? "you're here" : "is next";
-        if (next + 6 + pen.Width(fonts.Note, word) <= left)
-        {
-            pen.Write(fonts.Note, next + 6, y + 1.5f, 18.9f, here ? Theme.Good : Theme.Muted, word);
-        }
-        y += 27;
-        foreach (var piece in stop.Pieces.Take(MiniMost))
-        {
-            y = DrawMiniPiece(pen, y, IconOf(piece.ItemId), piece.Name, $"×{Figure(piece.Quantity)}", Figure(piece.Each) + Lettering.Coin);
-        }
-
-        var more = stop.Pieces.Count - MiniMost;
-        var stops = trip.Stops.Count(s => s.Kind != StopKind.Retainers) - 1;
-        List<string> rest = [];
-        if (more > 0)
-        {
-            rest.Add($"{more} more here");
-        }
-
-        if (stops > 0)
-        {
-            rest.Add($"{stops} more stop{(stops == 1 ? string.Empty : "s")}");
-        }
-
-        return rest.Count > 0 ? DrawMiniMore(pen, y, string.Join(", ", rest)) : y;
-    }
-
-    private PlannedTrip? MiniTrip()
-    {
-        var data = plugin.Store.Data;
-        RestoreShoppingSource();
-        var lists = ShoppingSources.Lists(data.DecorProjects, data.Wishlist);
-        var fromDecorate = ShoppingSources.FromDecorate(data.DecorProjects, data.Wishlist, plugin.Plans.Left, TickedSources());
-        if (ShoppingSources.Pick(shoppingOpen, fromDecorate, lists) is { } pick)
-        {
-            SelectShoppingSource(pick);
-        }
-
-        List<SourceItems> all = [.. fromDecorate, .. lists];
-        shoppingOrder = [.. all.Select(s => s.Source)];
-        var ticked = TickedSources().Select(t => all.FirstOrDefault(s => s.Source == t)).OfType<SourceItems>().ToList();
-        if (ticked.Count == 0)
+        var last = ProjectIn(home);
+        var best = ProjectsOf(home).Select(p => (Project: p, ReadyIn(p).Items)).Where(p => p.Items.Count > 0)
+            .OrderBy(p => p.Items.Exists(i => i.Outdoor == outside) ? 0 : 1).ThenBy(p => p.Project == last ? 0 : 1).FirstOrDefault();
+        if (best.Project is not { } project)
         {
             return null;
         }
 
-        shoppingPreparedFrame = ImGui.GetFrameCount();
-        var (view, name) = PrepareShoppingPreview(ticked[0].Project, ticked[0].Items, FurnishingInventory.Totals(data.Furnishings));
-        plugin.Planner.Viewed(view, name);
-        CountBuyRows(ticked, view);
-        return TripOf(ticked, view);
+        var ready = PlacingRows.Ready(best.Items.ConvertAll(i => RowOf(project, i)), PlacedAnywhere).OrderBy(r => r.Row.Item.Outdoor == outside ? 0 : 1).ToList();
+        var planned = plugin.Layouts.Of(project) is not null;
+        var (shown, more) = MiniPicks.Few(ready, most: MiniMost);
+        void Open() => OpenReady(project.Id);
+        List<MiniLine> lines =
+        [
+            new(MiniStop, (pen, y) => DrawMiniStop(pen, y, new MiniStopWords(FontAwesomeIcon.Home, HomeText.Name(home), MiniHere, Here: true, $"{Figure(ready.Sum(r => r.Pieces))} to place"), project.Name, "ready", Open)),
+            .. shown.Select(r => new MiniLine(MiniPiece, (pen, y) => DrawMiniPiece(
+                pen,
+                y,
+                new(r.Row.Item.Id.ToString(), r.Row.Item.ItemId, r.Row.Item.Name, string.Empty, r.Note, $"×{Figure(r.Pieces)}", planned ? "Click to see where it goes." : null),
+                () =>
+                {
+                    // On the floor plan, if there is one.
+                    if (planned)
+                    {
+                        OpenLayout(project, r.Row.Item.ItemId, miniBounds);
+                    }
+                    else
+                    {
+                        Open();
+                    }
+                }))),
+        ];
+        if (more > 0)
+        {
+            lines.Add(MiniLink($"{more} more kinds", "ready.more", Open));
+        }
+
+        return lines;
     }
 
-    private float DrawMiniRun(Lettering pen, float y, ShoppingRun run)
+    /// <summary>A part of the mini window that a click opens: it lights up under the pointer. Returns whether it was clicked.</summary>
+    /// <param name="pen">What to write with.</param>
+    /// <param name="mark">What DalamudQA calls it, after "mini.".</param>
+    /// <param name="y">Where it starts.</param>
+    /// <param name="tall">How tall it is.</param>
+    /// <param name="end">Where the clicks end: a button after that has its own.</param>
+    /// <param name="hovered">Whether the pointer is on it.</param>
+    private static bool MiniOpens(Lettering pen, string mark, float y, float tall, float end, out bool hovered)
+    {
+        const float Out = 8;
+        var from = pen.At(MiniPad - Out, y);
+        ImGui.SetCursorScreenPos(from);
+        var clicked = ImGui.InvisibleButton($"##{mark}", pen.At(Math.Min(end, MiniEnd) + (end >= MiniEnd ? Out : 0), y + tall) - from);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"mini.{mark}", ref clicked);
+#endif
+        hovered = ImGui.IsItemHovered();
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            Widgets.LightRow(pen.At(MiniPad, y), pen.At(MiniEnd, y + tall));
+        }
+
+        Widgets.Outline(from, pen.At(MiniEnd + Out, y + tall), 9 * ImGuiHelpers.GlobalScale);
+        return clicked;
+    }
+
+    /// <summary>A line of words that opens a page: yellow where there's more to see, quiet where there's nothing to do.</summary>
+    private MiniLine MiniLink(string words, string mark, Action open, bool quiet = false) => new(26, (pen, y) =>
     {
         var scale = ImGuiHelpers.GlobalScale;
-        var fonts = plugin.Fonts;
-        var draw = ImGui.GetWindowDrawList();
-        var end = MiniWindow.Wide - MiniPad;
-        var (current, total) = run.Steps;
-        var stops = run.StopNames;
-        var where = stops.Count == 0 ? run.HomeWorld : stops[Math.Clamp(current - 1, 0, stops.Count - 1)];
-        pen.Icon(FontAwesomeIcon.Globe, MiniPad + 7, y + 11, 13, Theme.Good);
-        pen.Write(fonts.Strong, MiniPad + 22, y, 22, Theme.Text, where);
-        pen.Right(fonts.Note, end, y + 1.5f, 18.9f, Theme.Text, $"stop {current} of {total}");
-        y += 29;
-        if (run.Now is { } piece)
+        var font = quiet ? plugin.Fonts.Note : plugin.Fonts.NoteMedium;
+        var text = pen.Fit(font, words, MiniEnd - MiniPad);
+        var end = MiniPad + pen.Width(font, text);
+        ImGui.SetCursorScreenPos(pen.At(MiniPad - 4, y + 1));
+        var clicked = ImGui.InvisibleButton($"##{mark}", new Vector2(end - MiniPad + 8, 23) * scale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"mini.{mark}", ref clicked, words);
+#endif
+        var hovered = ImGui.IsItemHovered();
+        var ink = quiet ? (hovered ? Theme.Text : Theme.Muted) : hovered ? Theme.AccentHover : Theme.Accent;
+        pen.Write(font, MiniPad, y + 3, 18.9f, ink, text);
+        if (hovered)
         {
-            const float Side = 40;
-            Widgets.PiecePicture(IconOf(piece.ItemId), pen.At(MiniPad, y), Side * scale);
-            var x = MiniPad + Side + 11;
-            pen.Write(fonts.Strong, x, y - 4, 21, Theme.Text, pen.Fit(fonts.Strong, piece.Name, end - x));
-            var words = run.Paused ? "Paused" : piece.Wanted > 1 ? $"Buying {Math.Min(piece.Bought + 1, piece.Wanted)} of {piece.Wanted}" : "Buying one";
-            pen.Write(fonts.Note, x, y + 16, 18.9f, run.Paused ? Theme.Caution : Theme.Muted, words);
-            var share = (piece.Bought + (run.AtCounter ? 0.4f : 0)) / Math.Max(1, piece.Wanted);
-            draw.AddRectFilled(pen.At(x, y + 38), pen.At(end, y + 43), ImGui.GetColorU32(Theme.Border), 2.5f * scale);
-            draw.AddRectFilled(pen.At(x, y + 38), pen.At(x + ((end - x) * share), y + 43), ImGui.GetColorU32(Theme.Accent), 2.5f * scale);
-            y += Side + 12;
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            ImGui.GetWindowDrawList().AddLine(pen.At(MiniPad, y + 21), pen.At(end, y + 21), ImGui.GetColorU32(ink), scale);
         }
 
-        var bought = run.Results.Sum(r => r.Bought) + (run.Now?.Bought ?? 0);
-        pen.Write(fonts.Note, MiniPad, y, 18.9f, Theme.Muted, $"{Figure(bought)} of {Figure(run.Planned.Pieces)} bought");
-        pen.Right(fonts.Note, end, y, 18.9f, Theme.Muted, $"{Figure(run.SpentThisRun)}{Lettering.Coin} spent");
-        y += 27;
-        using var shape = new Widgets.Buttons(28);
-        ImGui.SetCursorScreenPos(pen.At(MiniPad, y));
-        var half = (end - MiniPad - 8) / 2;
-        using (Theme.MainButton())
+        Widgets.Outline(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), 4 * scale);
+        if (clicked)
         {
-            Widgets.IconTextButton(run.Paused ? FontAwesomeIcon.Play : FontAwesomeIcon.Pause, run.Paused ? "Resume" : "Pause", new Vector2(half * scale, 0));
+            open();
         }
-
-        ImGui.SetCursorScreenPos(pen.At(MiniPad + half + 8, y));
-        Widgets.Button("Stop##mini-stop", new Vector2(half * scale, 0));
-        return y + 28 + 4;
-    }
-
-    /// <summary>A piece: its picture, its name with a few quiet words after it, and a figure at the right. Returns where it ends.</summary>
-    private float DrawMiniPiece(Lettering pen, float y, uint icon, string name, string about, string figure)
-    {
-        const float Side = 24;
-        var fonts = plugin.Fonts;
-        var end = MiniWindow.Wide - MiniPad;
-        Widgets.PiecePicture(icon, pen.At(MiniPad, y + ((MiniPiece - Side) / 2)), Side * ImGuiHelpers.GlobalScale);
-        var x = MiniPad + Side + 10;
-        var left = pen.Right(fonts.Strong, end, y, MiniPiece, Theme.Text, figure) - 8;
-        var after = about.Length > 0 ? pen.Width(fonts.Note, about) + 6 : 0;
-        var fits = pen.Width(fonts.Body, name) + after <= left - x;
-        var next = pen.Write(fonts.Body, x, y, MiniPiece, Theme.Text, pen.Fit(fonts.Body, name, left - x - (about.StartsWith('×') || fits ? after : 0)));
-        if (about.StartsWith('×') || fits)
-        {
-            pen.Write(fonts.Note, next + 6, y, MiniPiece, Theme.Muted, about);
-        }
-
-        return y + MiniPiece;
-    }
-
-    private float DrawMiniMore(Lettering pen, float y, string words)
-    {
-        pen.Write(plugin.Fonts.NoteMedium, MiniPad, y + 3, 18.9f, Theme.Accent, words);
-        return y + 26;
-    }
+    });
 }

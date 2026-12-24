@@ -37,7 +37,8 @@ internal sealed partial class MainWindow
     /// <summary>Opens a project's layout.</summary>
     /// <param name="project">The project.</param>
     /// <param name="item">A furnishing to point out, or null.</param>
-    private void OpenLayout(DecorProject project, uint? item)
+    /// <param name="beside">The window it's opened from, or null for this one.</param>
+    private void OpenLayout(DecorProject project, uint? item, (Vector2 At, Vector2 Size)? beside = null)
     {
         if (plugin.Layouts.Of(project) is not { } layout)
         {
@@ -47,7 +48,7 @@ internal sealed partial class MainWindow
         layoutStoodOn = StandsOn(project, layout.Plan)?.Floor;
         var part = item is { } wanted ? FloorPlan.PartWith(layout.Plan, wanted) : null;
         part ??= FloorPlan.OpensOn(layout.Plan, LayoutRows(project).Where(r => r.Value.Have.At(ProjectStep.Ready) > 0).Select(r => r.Key).ToHashSet(), layoutStoodOn);
-        Layout.Open(project.Id, item ?? 0, part.Value.Floor, Bounds);
+        Layout.Open(project.Id, item ?? 0, part.Value.Floor, beside ?? Bounds);
     }
 
     private Palette LayoutColours(Guid project) =>

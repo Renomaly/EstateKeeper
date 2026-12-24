@@ -57,6 +57,16 @@ public class FoldedPlaceTests
     }
 
     [Fact]
+    public void A_window_that_came_up_minimised_opens_around_its_bar()
+    {
+        place.Belongs(new Vector2(Whole.X - Bar.X, 0));
+        var bar = new Vector2(1000, 90);
+        var opened = Open(bar);
+        Assert.Equal(new Vector2(497, 90), opened);
+        Assert.Equal(bar, Fold(opened));
+    }
+
+    [Fact]
     public void A_window_moved_since_it_opened_is_minimised_where_it_is()
     {
         Fold(new Vector2(300, 200));

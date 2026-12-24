@@ -23,9 +23,7 @@ internal sealed partial class ShoppingWindow
         var here = Math.Clamp(current - 1, 0, Math.Max(0, stops.Count - 1));
         var open = run.Unresolved.Count;
         var stop = $"stop {current} of {total}";
-        var where = run.AtRetainers || stops.Count == 0 ? "Your retainers"
-            : run.GoingHome || here == stops.Count - 1 && stops[here] == "Home" ? run.HomeWorld
-            : stops[here];
+        var where = WhereOf(run);
         var next = here + 1 < stops.Count ? stops[here + 1] == "Home" ? ", then home" : $", then {stops[here + 1]}" : string.Empty;
         var (title, line, few) = open > 0 ? (open == 1 ? "One question" : $"{open} questions", $"Paused on {where}, {stop}", stop)
             : run.Paused ? (where, $"Paused at {stop}", "paused")
@@ -88,6 +86,16 @@ internal sealed partial class ShoppingWindow
         {
             frame.Foot([stopButton], [pause]);
         }
+    }
+
+    /// <summary>Gets where the run is, as its heading says it.</summary>
+    internal static string WhereOf(ShoppingRun run)
+    {
+        var stops = run.StopNames;
+        var here = Math.Clamp(run.Steps.Current - 1, 0, Math.Max(0, stops.Count - 1));
+        return run.AtRetainers || stops.Count == 0 ? "Your retainers"
+            : run.GoingHome || (here == stops.Count - 1 && stops[here] == "Home") ? run.HomeWorld
+            : stops[here];
     }
 
     /// <summary>Draws every stop as a bead: done, this one and those to come. A ship stands where the route changes data centre.</summary>
@@ -495,7 +503,7 @@ internal sealed partial class ShoppingWindow
     }
 
     // What the run says it's doing, without the marks it puts between two parts of it.
-    private static string Plain(string? status) => (status ?? string.Empty).Replace("Paused · ", string.Empty, StringComparison.Ordinal).Replace(" · ", ", ", StringComparison.Ordinal);
+    internal static string Plain(string? status) => (status ?? string.Empty).Replace("Paused · ", string.Empty, StringComparison.Ordinal).Replace(" · ", ", ", StringComparison.Ordinal);
 
     private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

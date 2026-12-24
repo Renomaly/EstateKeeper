@@ -83,6 +83,9 @@ internal sealed partial class MainWindow
         if (hunt.Rows.Any(r => r.Step == HuntStep.Won && r.Entry?.Id == entry.Id) && ImGui.Selectable($"Show the win again##{entry.Id}-win"))
         {
             Celebrate(entry, DateTimeOffset.UtcNow);
+
+            // It fills this window, whichever one it was asked from.
+            OpenPage(MainTab.Overview);
         }
 
         if (ImGui.Selectable($"Open plot details##{entry.Id}-open"))
