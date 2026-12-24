@@ -121,6 +121,23 @@ public static class HousingGoals
             && (goal.World.Length == 0 || string.Equals(goal.World, plot.World, StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Says whether owning a plot would reach this goal, going by its world, district and size. Its price doesn't matter: a
+    /// plot that somebody has entered for is one they are ready to pay for.
+    /// </summary>
+    /// <param name="goal">The goal.</param>
+    /// <param name="world">The plot's world.</param>
+    /// <param name="district">The plot's district.</param>
+    /// <param name="size">The plot's size, or null when it isn't known, which fits every goal.</param>
+    public static bool Fits(Budget goal, string world, ResidentialDistrict district, PlotSize? size)
+    {
+        ArgumentNullException.ThrowIfNull(goal);
+        return goal.IsHouse
+            && (size is null || size == goal.Size)
+            && (goal.Districts.Count == 0 || goal.Districts.Contains(district))
+            && (goal.World.Length == 0 || string.Equals(goal.World, world, StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>Copies the goal's preferences into an existing filter, keeping its sort order.</summary>
     public static void Apply(Budget goal, PlotFilter filter)
     {

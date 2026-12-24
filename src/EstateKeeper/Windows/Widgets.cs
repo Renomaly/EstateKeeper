@@ -1051,7 +1051,21 @@ internal static class Widgets
         }
 
         var wrap = Plugin.TextureProvider.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(icon)).GetWrapOrEmpty();
-        draw.AddImageRounded(wrap.Handle, at, at + new Vector2(side), Vector2.Zero, Vector2.One, U32(Vector4.One), round);
+        var (uvFrom, uvTo) = WithoutEdge(wrap, Vector2.Zero, Vector2.One);
+        draw.AddImageRounded(wrap.Handle, at, at + new Vector2(side), uvFrom, uvTo, U32(Vector4.One), round);
+    }
+
+    /// <summary>
+    /// Keeps a part of a picture half a dot inside its edges. Past an edge the game goes on with the other side of the
+    /// picture, so one that's drawn larger than it is would start with a line in the colours of its foot, as the sea did.
+    /// </summary>
+    /// <param name="wrap">The picture.</param>
+    /// <param name="from">The part's top left corner, 0 to 1.</param>
+    /// <param name="to">The part's bottom right corner, 0 to 1.</param>
+    public static (Vector2 From, Vector2 To) WithoutEdge(Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap wrap, Vector2 from, Vector2 to)
+    {
+        var half = new Vector2(0.5f) / Vector2.Max(wrap.Size, Vector2.One);
+        return (Vector2.Clamp(from, half, Vector2.One - half), Vector2.Clamp(to, half, Vector2.One - half));
     }
 
     /// <summary>Draws the name of a section of the page or of a card, in the district's light colour.</summary>
@@ -1537,13 +1551,16 @@ internal static class Widgets
     /// 2026-12-14). Returns true when the value changed.
     /// </summary>
     /// <param name="hint">Grey text shown instead of 0, such as "Off", or null to show 0.</param>
-    public static bool NumberBox(string id, ref int value, int min, int max, string? hint = null)
+    public static bool NumberBox(string id, ref int value, int min, int max, string? hint = null) =>
+        NumberBox(id, ref value, min, max, hint, 16, ImGuiInputTextFlags.None);
+
+    private static bool NumberBox(string id, ref int value, int min, int max, string? hint, int letters, ImGuiInputTextFlags more)
     {
         var editing = numberBoxId == id;
         var text = editing ? numberBoxText : hint is not null && value == 0 ? string.Empty : Digits(value);
         var changed = false;
-        const ImGuiInputTextFlags flags = ImGuiInputTextFlags.CharsDecimal | ImGuiInputTextFlags.AutoSelectAll;
-        if (hint is not null ? ImGui.InputTextWithHint(id, hint, ref text, 16, flags) : ImGui.InputText(id, ref text, 16, flags))
+        var flags = ImGuiInputTextFlags.CharsDecimal | ImGuiInputTextFlags.AutoSelectAll | more;
+        if (hint is not null ? ImGui.InputTextWithHint(id, hint, ref text, letters, flags) : ImGui.InputText(id, ref text, letters, flags))
         {
             var digits = new string(text.Where(char.IsDigit).ToArray());
             var parsed = digits.Length == 0 ? 0 : long.TryParse(digits, out var number) ? number : max;
@@ -1591,7 +1608,10 @@ internal static class Widgets
         var number = counting is { } now && now.Stepper == key ? now.Number : value;
         var busy = false;
         var at = ImGui.GetCursorScreenPos();
-        var digits = ImGui.CalcTextSize(Digits(number)).X;
+
+        // As wide as what's typed so far, with no more digits than the highest number has.
+        var box = $"##{id}-number";
+        var digits = ImGui.CalcTextSize(numberBoxId == box ? numberBoxText : Digits(number)).X;
         var (side, middle, tall) = (StepSide, StepMiddle(digits), inForm ? ImGui.GetFrameHeight() : 26 * Scale);
         var size = new Vector2((2 * side) + middle, tall);
         ImGui.GetWindowDrawList().AddRectFilled(at, at + size, ImGui.GetColorU32(ImGuiCol.FrameBg), tall / 2);
@@ -1603,7 +1623,8 @@ internal static class Widgets
         using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2((middle - digits) / 2, (tall - ImGui.GetTextLineHeight()) / 2)))
         using (ImRaii.PushColor(ImGuiCol.FrameBg, Vector4.Zero).Push(ImGuiCol.FrameBgHovered, Vector4.Zero).Push(ImGuiCol.FrameBgActive, Vector4.Zero))
         {
-            NumberBox($"##{id}-number", ref number, min, max);
+            // The box is as narrow as its number, so ImGui would scroll the first digit out of it as the second one comes in.
+            NumberBox(box, ref number, min, max, null, Digits(max).Length, ImGuiInputTextFlags.NoHorizontalScroll);
         }
 
         busy |= ImGui.IsItemActive();

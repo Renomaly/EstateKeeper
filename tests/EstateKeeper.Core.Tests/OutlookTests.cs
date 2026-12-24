@@ -1,3 +1,4 @@
+using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Evaluation;
 using EstateKeeper.Core.History;
 using EstateKeeper.Core.Housing;
@@ -156,6 +157,22 @@ public partial class OutlookTests
         Assert.Equal(2, YourEntries.From(entries, 0, CountedChoice.Yes, reportedAt).SubmittedCounted);
         Assert.Equal(0, YourEntries.From(entries, 0, CountedChoice.No, reportedAt).SubmittedCounted);
         Assert.Equal(0, YourEntries.From(entries, 0, CountedChoice.Auto, null).SubmittedCounted);
+    }
+
+    [Fact]
+    public void AnEntryAddedByHandAfterTheCloseIsAmongTheFinalEntries()
+    {
+        // EstateKeeper missed it, and the player adds it once results are out. The nine final entries were counted before
+        // that, and it was one of them.
+        var ledger = new EntryLedger([], Clock);
+        var late = Current.ResultsStartAt.AddHours(20);
+        ledger.AddMissed(Entered(Kai, FcPlot(12)), late);
+        Assert.Equal(late, ledger.All.Single().RecordedAt);
+        var yours = YourEntries.From([.. ledger.All.Select(e => Current.MadeAt(e.RecordedAt))], 0, CountedChoice.Auto, Left(2));
+        Assert.Equal(1.0 / 9, LotteryOdds.Chance(LotteryOdds.OthersIn(9, yours), yours.Total), 9);
+
+        // One recorded while entries were open keeps its time.
+        Assert.Equal(Left(1), Current.MadeAt(Left(1)));
     }
 
     [Fact]
