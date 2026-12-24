@@ -14,14 +14,7 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private static Vector4 StepInk(ProjectStep step) => step switch
-    {
-        ProjectStep.Review => Theme.Caution,
-        ProjectStep.Acquire => Theme.Plain,
-        ProjectStep.Retrieve => Theme.Of(Meanings.Away),
-        ProjectStep.Ready => Theme.Of(Meanings.Here),
-        _ => Theme.Good,
-    };
+    private static Vector4 StepInk(ProjectStep step) => Theme.Of(ProjectSteps.Colour(step));
 
     /// <summary>A step on the page: its number, its name and a few words about it.</summary>
     private sealed record StepCell(ProjectStep Step, string Number, string Name, string Note)

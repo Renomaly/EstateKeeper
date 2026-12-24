@@ -277,7 +277,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 #endif
         var hovered = ImGui.IsItemHovered();
         var icon = FontAwesomeIcon.Bookmark.ToIconString();
-        var colour = saved is not null ? Theme.Accent : hovered ? Theme.Text : Theme.Faint;
+        var colour = saved is not null || hovered ? Theme.Text : Theme.Faint;
         var iconSize = size * 0.78f;
         var font = UiBuilder.IconFont;
         var draw = ImGui.GetWindowDrawList();

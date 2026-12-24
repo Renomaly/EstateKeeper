@@ -164,7 +164,7 @@ internal sealed partial class MainWindow
         var foot = top + pen.Foot(fonts.Stat, Name);
         var (word, tone) = GoalWords.State(stand);
         var end = x + width - pen.Width(fonts.Strong, word);
-        pen.Stand(fonts.Strong, end, foot, QuietInk(tone), word);
+        pen.Stand(fonts.Strong, end, foot, Theme.Quiet(tone), word);
         pen.Stand(fonts.Stat, x, foot, goal.IsActive ? Theme.Pale : Theme.Muted, pen.Fit(fonts.Stat, goal.Name, end - 12 - x));
         if (hovered && OnRow(pen.At(end, top), pen.At(x + width, top + Name)) && GoalWords.Advice(stand, state, TimeZoneInfo.Local) is { Length: > 0 } advice)
         {
@@ -318,7 +318,7 @@ internal sealed partial class MainWindow
         }
 
         Widgets.Divider();
-        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Danger))
+        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Lost))
         {
             if (ImGui.Selectable("Delete this goal…"))
             {

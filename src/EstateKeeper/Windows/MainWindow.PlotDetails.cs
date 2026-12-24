@@ -245,7 +245,7 @@ internal sealed partial class MainWindow
         }
         else if (!live.IsLottery)
         {
-            DrawPlotWords("No lottery", "PaissaDB lists this plot without a lottery. Check placard to confirm.", width);
+            DrawPlotWords("For sale", "PaissaDB lists this plot without a lottery. Check placard to confirm.", width);
         }
         else if (outlook is not null)
         {
@@ -267,7 +267,7 @@ internal sealed partial class MainWindow
                 status.OpensAt is null ? "Competition unknown" : "No entries yet",
                 status.OpensAt is { } from ? $"Entry count available when lottery opens, in {Core.Dashboard.PlaceNotes.Left(from - now)} ({LongLocal(from)})." : $"{status.Brief}. Check placard to confirm.",
                 width,
-                under: (seen, age > TimeSpan.FromDays(1) ? Theme.Caution : Theme.Muted));
+                under: (seen, Theme.Muted));
         }
 
         Space(11.5f);
@@ -288,7 +288,7 @@ internal sealed partial class MainWindow
         var left = 0f;
         if (LifestreamTravel.IsAvailable)
         {
-            var look = live is not null && NeedsALook(plugin.Store.Status(live, now));
+            var look = live is not null && PlotReading.Of(live, plugin.Store.Status(live, now), null).Action == PlotAction.CheckPlacard;
             DrawTravel(new TravelPlace(spot.World, spot.District, spot.Ward, spot.Plot), "##travel", TravelLook.Filled, look ? CheckPlacardTip : PlotTip, words: look ? CheckPlacard : "Travel");
 #if QA_BUILD
             Qa.QaProbe.MarkItem("plots.travel");
@@ -300,7 +300,7 @@ internal sealed partial class MainWindow
         var state = plugin.Store.Clock.StateAt(now);
         DateTimeOffset? period = live is null || huntFrom is null ? null : PlotEntrants.PeriodOf(plugin.Store.Status(live, now), state);
         var said = HuntWords.Enters(ties);
-        var need = said is { } s ? 4 + 15 + 8 + pen.Width(fonts.Medium, s.Text) : period is null ? 0 : Widgets.ButtonWidth(Who) / scale;
+        var need = said is { } s ? 4 + 15 + 8 + pen.Width(fonts.Medium, s.Words) : period is null ? 0 : Widgets.ButtonWidth(Who) / scale;
 
         // The map's word goes first where there isn't room for everything.
         var star = tall > 30 ? 41f : 34;
@@ -311,7 +311,7 @@ internal sealed partial class MainWindow
 
         if (watched is not null || live is not null)
         {
-            if (DrawPlotIcon(pen.At(width - star, 0), "star", FontAwesomeIcon.Star, new Vector2(star, tall), watched is null ? Theme.Muted : Theme.Accent, false))
+            if (DrawPlotIcon(pen.At(width - star, 0), "star", FontAwesomeIcon.Star, new Vector2(star, tall), watched is null ? Theme.Muted : Theme.Text, false))
             {
                 ToggleWatched(spot, live, now);
             }
@@ -344,13 +344,13 @@ internal sealed partial class MainWindow
 
         if (said is { } enters)
         {
-            var ink = HuntInk(enters.Tone);
-            var words = pen.Fit(fonts.Medium, enters.Text, right - 10 - left - 27);
+            var ink = Theme.Of(enters.Tone);
+            var words = pen.Fit(fonts.Medium, enters.Words, right - 10 - left - 27);
             var x = left + 4;
             ImGui.SetCursorScreenPos(pen.At(x - 4, 0));
             var clicked = ImGui.InvisibleButton("##who", new Vector2(4 + 23 + pen.Width(fonts.Medium, words) + 4, tall) * scale);
 #if TEST_COMMANDS
-            Qa.TestHook.Press("plots.enters", ref clicked, enters.Text);
+            Qa.TestHook.Press("plots.enters", ref clicked, enters.Words);
 #endif
             var hovered = period is not null && ImGui.IsItemHovered();
             pen.Icon(FontAwesomeIcon.CheckCircle, x + 7.5f, tall / 2, 15, ink);
@@ -366,7 +366,7 @@ internal sealed partial class MainWindow
                 ImGui.GetWindowDrawList().AddLine(pen.At(x + 23, (tall / 2) + 9), pen.At(end, (tall / 2) + 9), ImGui.GetColorU32(ink), scale);
             }
 
-            Widgets.HoverTip((words == enters.Text ? string.Empty : enters.Text + "\n") + (period is null ? string.Empty : "Click to change who enters here."));
+            Widgets.HoverTip((words == enters.Words ? string.Empty : enters.Words + "\n") + (period is null ? string.Empty : "Click to change who enters here."));
             if (clicked && period is not null)
             {
                 ImGui.OpenPopup("##enters");
@@ -472,15 +472,15 @@ internal sealed partial class MainWindow
         bool Fits(string text) => pen.Width(fonts.Note, text) <= width - left;
         var count = Fits(words.Count) ? words.Count : words.Brief;
         var whose = words.Likely.Length == 0 ? words.Whose : $"{words.Whose}, {words.Likely}";
-        List<(string Text, Vector4 Ink)> lines =
+        List<string> lines =
         [
-            .. (Fits(whose) ? [whose] : words.Likely.Length == 0 ? pen.Wrap(fonts.Note, whose, width - left) : [words.Whose + ",", words.Likely]).Select(l => (l, Theme.Muted)),
-            .. pen.Wrap(fonts.Note, count, width - left).Select(l => (l, QuietInk(words.Tone))),
+            .. Fits(whose) ? [whose] : words.Likely.Length == 0 ? pen.Wrap(fonts.Note, whose, width - left) : [words.Whose + ",", words.Likely],
+            .. pen.Wrap(fonts.Note, count, width - left),
         ];
         var top = (tall - (lines.Count * line)) / 2;
-        foreach (var (text, ink) in lines)
+        foreach (var text in lines)
         {
-            pen.Write(fonts.Note, left, top, line, ink, text);
+            pen.Write(fonts.Note, left, top, line, Theme.Muted, text);
             top += line;
         }
 
@@ -492,7 +492,7 @@ internal sealed partial class MainWindow
         Space(tall);
     }
 
-    /// <summary>Warns that most of the entries are still to come, for a plot whose number looks better than it is.</summary>
+    /// <summary>Says that most of the entries are still to come, for a plot whose number looks better than it is.</summary>
     private void DrawEntrySurge(LivePlot live, PlotOutlook outlook, float width, DateTimeOffset now)
     {
         if (!outlook.Count.EntriesOpen || plugin.Store.Projection(now) is not { } model || PlotInsights.SurgeWarning(outlook, model.Growth, PlotTraits.Of(live)) is not { } words)
@@ -503,11 +503,11 @@ internal sealed partial class MainWindow
         Space(8);
         var fonts = plugin.Fonts;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-        pen.Icon(FontAwesomeIcon.Clock, 6, 9.5f, 12, Theme.Caution);
+        pen.Icon(FontAwesomeIcon.Clock, 6, 9.5f, 12, Theme.Estimate);
         var top = 0f;
         foreach (var line in pen.Wrap(fonts.Note, words, width - 20.5f))
         {
-            pen.Write(fonts.Note, 20.5f, top, 18.9f, Theme.Caution, line);
+            pen.Write(fonts.Note, 20.5f, top, 18.9f, Theme.Muted, line);
             top += 18.9f;
         }
 
@@ -554,11 +554,11 @@ internal sealed partial class MainWindow
         var fit = offer.Eligibility;
         if (fit.Status == EligibilityStatus.Ineligible)
         {
-            Row(FontAwesomeIcon.Ban, Theme.Bad, EntryWords(fit.Status).Text, string.Empty, fit.Reason + ".");
+            Row(FontAwesomeIcon.Ban, Theme.Of(fit.Text.Tone), fit.Text.Words, string.Empty, fit.Reason + ".");
         }
         else if (fit.Status == EligibilityStatus.Unknown && offer.Goals.Count == 0 && !ties.Any(t => t.Tie != PlotTie.Suggested))
         {
-            Row(FontAwesomeIcon.QuestionCircle, Theme.Caution, EntryWords(fit.Status).Text, string.Empty, fit.Reason + ".");
+            Row(FontAwesomeIcon.QuestionCircle, Theme.Quiet(fit.Text.Tone), fit.Text.Words, string.Empty, fit.Reason + ".");
         }
 
         foreach (var fact in PlotFactsOf(offer, ties))
@@ -566,8 +566,8 @@ internal sealed partial class MainWindow
             var (icon, ink) = (fact.Kind, fact.Tone) switch
             {
                 (FactKind.Move, _) => (FontAwesomeIcon.ExchangeAlt, Theme.Muted),
-                (_, HuntTone.Done) => (FontAwesomeIcon.Check, Theme.Good),
-                _ => (FontAwesomeIcon.ExclamationTriangle, Theme.Caution),
+                (_, Tone.Good) => (FontAwesomeIcon.Check, Theme.Quiet(fact.Tone)),
+                _ => (FontAwesomeIcon.ExclamationTriangle, Theme.Quiet(fact.Tone)),
             };
             Row(icon, ink, fact.Text, fact.Note, about: fact.Kind == FactKind.Move ? AboutMove(offer.Relocation!) : null);
         }
@@ -648,7 +648,7 @@ internal sealed partial class MainWindow
         var top = 0f;
         if (empty)
         {
-            x = pen.Write(fonts.Medium, 0, 0, 21, Theme.Accent, "Add a note");
+            x = pen.Link(fonts.Medium, 0, 0, 21, "Add a note", OnRow(pen.At(0, 0), pen.At(pen.Width(fonts.Medium, "Add a note"), 21)));
             top = 21;
         }
         else

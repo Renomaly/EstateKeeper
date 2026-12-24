@@ -1,5 +1,6 @@
 using System.Globalization;
 using EstateKeeper.Core.History;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Core.Live;
@@ -103,12 +104,31 @@ public sealed record PlotStatus(
     };
 
     /// <summary>
-    /// Gets a short status, such as "Taking entries" or "Unconfirmed". Every screen uses these words (or
-    /// <see cref="ShortLabel"/>, which starts the same way), so one plot never reads two ways.
+    /// Gets the status as every window says it, so one plot never reads two ways. It only says what is happening: how
+    /// reliable that is, and what the player can do about it, are said beside it (see <see cref="Hunt.PlotReading"/>).
+    /// </summary>
+    public StatusText Text => new(Label, Tone, Explanation, ShortLabel);
+
+    /// <summary>
+    /// Gets what the status means for the player. Green can be had now, light blue opens later, lilac is EstateKeeper's
+    /// guess, orange needs a look at the placard, and what only has to be waited for has no colour.
+    /// </summary>
+    public Tone Tone => Status switch
+    {
+        PlotAvailabilityStatus.TakingEntries or PlotAvailabilityStatus.ForSale => Tone.Good,
+        PlotAvailabilityStatus.Upcoming => Tone.Pending,
+        PlotAvailabilityStatus.ExpectedRelist => Tone.Estimate,
+        PlotAvailabilityStatus.AwaitingConfirmation => Tone.Attention,
+        _ => Tone.Plain,
+    };
+
+    /// <summary>
+    /// Gets a short status, such as "Taking entries" or "Unconfirmed". "For sale" is a plot without a lottery: that says
+    /// whether it can be had, where "No lottery" would only say how it's sold (Renomaly, 2026-12-24).
     /// </summary>
     public string Label => Status switch
     {
-        PlotAvailabilityStatus.ForSale => "No lottery",
+        PlotAvailabilityStatus.ForSale => "For sale",
         PlotAvailabilityStatus.TakingEntries => "Taking entries",
         PlotAvailabilityStatus.InDraw => "In this draw",
         PlotAvailabilityStatus.ExpectedRelist => EntryPeriod ? "Expected to take entries" : "Expected next cycle",
@@ -120,7 +140,7 @@ public sealed record PlotStatus(
     /// <summary>Gets a one-word status for narrow columns, such as "Expected" or "Unconfirmed".</summary>
     public string ShortLabel => Status switch
     {
-        PlotAvailabilityStatus.ForSale => "No lottery",
+        PlotAvailabilityStatus.ForSale => "For sale",
         PlotAvailabilityStatus.TakingEntries => "Taking entries",
         PlotAvailabilityStatus.InDraw => "In draw",
         PlotAvailabilityStatus.ExpectedRelist => "Expected",
@@ -132,7 +152,7 @@ public sealed record PlotStatus(
     /// <summary>Gets one plain sentence on why the plot has this status.</summary>
     public string Explanation => Reason switch
     {
-        AvailabilityReason.FirstCome => "PaissaDB lists it without a lottery. Its placard says how it's sold.",
+        AvailabilityReason.FirstCome => "PaissaDB lists it for sale without a lottery. Its placard says how it's sold, and whether it still is.",
         AvailabilityReason.SeenTakingEntries => "Its placard was opened since entries opened, and it was taking entries.",
         AvailabilityReason.SeenInDraw => "Its placard showed it in the lottery being drawn now.",
         AvailabilityReason.SeenUnavailable => "Its placard said it isn't for sale yet. It joins the lottery when entries open again.",

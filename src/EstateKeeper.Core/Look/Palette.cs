@@ -113,35 +113,61 @@ public sealed record Palette
 }
 
 /// <summary>
-/// What a colour means. The same in every district, and always with a word or a mark beside it, because not everyone can
-/// tell them apart.
+/// What a colour means: one for each <see cref="Tone"/>, and nowhere else are they given out. The same in every district,
+/// and always with a word or a mark beside it, because not everyone can tell them apart.
 /// </summary>
 public static class Meanings
 {
-    /// <summary>Gets the yellow of the next thing to do: the page's main button, links and what is chosen.</summary>
-    public static Rgb Next { get; } = Rgb.Parse("#FFD766");
+    /// <summary>Gets the off-white of what there's nothing to do about, and of a chosen part of a switch.</summary>
+    public static Rgb Plain { get; } = Rgb.Parse("#F6F1EA");
 
-    /// <summary>Gets the green of done, fits and favourable.</summary>
-    public static Rgb Done { get; } = Rgb.Parse("#86E3B4");
+    /// <summary>Gets the green of what is open now, done, or good news.</summary>
+    public static Rgb Good { get; } = Rgb.Parse("#86E3B4");
+
+    /// <summary>Gets the light blue of what is under way, comes later, or is somewhere else for now.</summary>
+    public static Rgb Pending { get; } = Rgb.Parse("#93C5FA");
+
+    /// <summary>Gets the lilac of an estimate: chances and expected numbers.</summary>
+    public static Rgb Estimate { get; } = Rgb.Parse("#D2BEFF");
+
+    /// <summary>Gets the orange of what the player should look at.</summary>
+    public static Rgb Attention { get; } = Rgb.Parse("#FFAE78");
+
+    /// <summary>Gets the red of what is lost or about to be, or isn't possible.</summary>
+    public static Rgb Lost { get; } = Rgb.Parse("#FFA69C");
+
+    /// <summary>Gets the gold of the one to go for: the plot a character enters for, and a page's one main button.</summary>
+    public static Rgb Pick { get; } = Rgb.Parse("#FFD766");
 
     /// <summary>Gets the blue of things that are with the player already. For bars and large numbers only.</summary>
     public static Rgb Here { get; } = Rgb.Parse("#4A90E8");
 
-    /// <summary>Gets the light blue of things that are somewhere else.</summary>
-    public static Rgb Away { get; } = Rgb.Parse("#93C5FA");
-
-    /// <summary>Gets the orange of what the player has to look at, and of what is old or uncertain.</summary>
-    public static Rgb Ask { get; } = Rgb.Parse("#FFAE78");
-
-    /// <summary>Gets the red of what went wrong or can't be done.</summary>
-    public static Rgb Stop { get; } = Rgb.Parse("#FFA69C");
-
-    /// <summary>Gets the lilac of a guess: predictions and expected numbers.</summary>
-    public static Rgb Guess { get; } = Rgb.Parse("#D2BEFF");
-
-    /// <summary>Gets the off-white of a chosen part of a switch and of plain amounts.</summary>
-    public static Rgb Plain { get; } = Rgb.Parse("#F6F1EA");
-
     /// <summary>Gets the deep red behind white words: the last day in the navigation, and buttons that delete.</summary>
     public static Rgb StopFill { get; } = Rgb.Parse("#B8342B");
+
+    /// <summary>Gets the colour of a tone.</summary>
+    /// <param name="tone">What something means for the player.</param>
+    public static Rgb Of(Tone tone) => tone switch
+    {
+        Tone.Good => Good,
+        Tone.Pending => Pending,
+        Tone.Estimate => Estimate,
+        Tone.Attention => Attention,
+        Tone.Lost => Lost,
+        Tone.Pick => Pick,
+        _ => Plain,
+    };
+
+    /// <summary>Gets what a tone's colour means, in the words of the list in Settings › Help.</summary>
+    /// <param name="tone">The tone.</param>
+    public static string About(Tone tone) => tone switch
+    {
+        Tone.Good => "Green: open to you now, done, or good news.",
+        Tone.Pending => "Light blue: under way, later, or somewhere else for now. An entry waits for its result here.",
+        Tone.Estimate => "Lilac: an estimate, not seen yet.",
+        Tone.Attention => "Orange: needs a look from you.",
+        Tone.Lost => "Red: lost or about to be, or not possible.",
+        Tone.Pick => "Gold: the one to go for, such as the plot a character enters for, and the main button.",
+        _ => "No colour: good to know, with nothing to do about it.",
+    };
 }

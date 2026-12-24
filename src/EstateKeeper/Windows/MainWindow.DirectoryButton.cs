@@ -270,7 +270,7 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         var frame = ImGui.GetFrameHeight();
         Widgets.SameLineRight((frame * 3) + (ImGui.GetStyle().ItemSpacing.X * 2));
-        using (ImRaii.PushColor(ImGuiCol.Text, config.DirectoryButtonLocked ? Theme.Accent : Theme.Muted))
+        using (ImRaii.PushColor(ImGuiCol.Text, config.DirectoryButtonLocked ? Theme.Text : Theme.Muted))
         {
             if (Widgets.IconButton("##quick-directory-lock", config.DirectoryButtonLocked ? FontAwesomeIcon.Lock : FontAwesomeIcon.LockOpen))
             {

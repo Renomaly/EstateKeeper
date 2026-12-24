@@ -108,6 +108,25 @@ public class SourceGuardTests
         Assert.Empty(hits);
     }
 
+    // Renomaly, 2026-12-24: "Implement these as shared semantic colour tokens and centralised status definitions, rather than
+    // assigning colours and wording independently within each window."
+    [Fact]
+    public void Statuses_get_their_words_and_colours_from_one_place()
+    {
+        var sources = ReleaseSources();
+        Assert.Equal(["Windows/ConfigWindow.Help.cs", "Windows/Theme.cs"], FilesMatching(sources, @"\bMeanings\."));
+
+        // The words of a status belong to its definition in EstateKeeper.Core. A window only draws them.
+        string[] words =
+        [
+            "Taking entries", "Unconfirmed", "In this draw", "Expected next cycle", "Expected to take entries", "Opens next cycle",
+            "Can't enter", "Can enter", "Affordable", "Goal match", "Low competition", "High demand", "Entry count may be outdated",
+            "Result not checked", "Refund to collect", "Refund collected", "No lottery",
+        ];
+        var typed = new Regex($"\"({string.Join('|', words.Select(Regex.Escape))})\"");
+        Assert.Empty(sources.Where(s => typed.IsMatch(StripComments(s.Value))).Select(s => $"{s.Key}: {typed.Match(StripComments(s.Value)).Value}"));
+    }
+
     [Fact]
     public void Qa_build_creates_no_real_http_client()
     {

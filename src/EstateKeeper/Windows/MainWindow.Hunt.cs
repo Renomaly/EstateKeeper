@@ -44,20 +44,25 @@ internal sealed partial class MainWindow
     /// <summary>What is known about a plot's lottery, for one of the player's characters.</summary>
     /// <param name="Count">Its entries, such as "5 entries", or why there's no count.</param>
     /// <param name="Age">When somebody saw it, such as "observed 18m ago", in fewer and fewer words, or nothing.</param>
-    /// <param name="AgeTone">Whether that's too long ago to rely on.</param>
     /// <param name="Chance">The character's own chance to win it, if it's known.</param>
     /// <param name="Any">The chance that one of the player's characters wins it, if it's known.</param>
     /// <param name="Rough">Whether the chance is only a rough one, with little data behind it so far.</param>
     /// <param name="About">What there is to say about the chance when it's pointed at.</param>
-    private sealed record HuntRead(string Count, IReadOnlyList<string> Age, HuntTone AgeTone, double? Chance, double? Any, bool Rough, string? About);
+    private sealed record HuntRead(string Count, IReadOnlyList<string> Age, double? Chance, double? Any, bool Rough, string? About)
+    {
+        /// <summary>Gets what the count means for the player, when it's how the plot stands that is said in its place.</summary>
+        public Tone CountTone { get; init; }
+
+        /// <summary>Gets whether that was too long ago to rely on.</summary>
+        public Tone AgeTone { get; init; }
+    }
 
     /// <summary>A plot the player follows, on the strip under the goals.</summary>
     /// <param name="Plot">The plot.</param>
     /// <param name="Size">Its size and a comma, for where there's room.</param>
     /// <param name="Note">What there is to say about it, such as "9 entries, 2 more today".</param>
-    /// <param name="Rising">Whether its entries went up fast.</param>
     /// <param name="Read">What is known about its lottery, or null when it isn't for sale.</param>
-    private sealed record HuntWatch(WatchedPlot Plot, string Size, string Note, bool Rising, HuntRead? Read);
+    private sealed record HuntWatch(WatchedPlot Plot, string Size, string Note, HuntRead? Read);
 
     /// <summary>A plot to enter for instead.</summary>
     /// <param name="Plot">The plot.</param>
@@ -191,26 +196,23 @@ internal sealed partial class MainWindow
     {
         if (plot.Live is not { } live)
         {
-            return new HuntRead("no count", [], HuntTone.Plain, null, null, false, null);
+            return new HuntRead("no count", [], null, null, false, null);
         }
 
         var outlook = OutlookOf(live, now);
-        var (count, tone) = ("no count yet", HuntTone.Plain);
+        var status = plugin.Store.Status(live, now);
+        var reading = PlotReading.Of(live, status, outlook);
+        var (count, tone) = ("no count yet", Tone.Plain);
         IReadOnlyList<string> age = [];
         if ((outlook?.Count.Reported ?? (outlook is null ? live.Entries : null)) is { } entries)
         {
             count = EntriesText(entries);
-            if (outlook?.CountAge is { } old)
-            {
-                age = OddsFormat.Observed(old);
-                tone = PlotCard.IsOld(live, outlook) ? HuntTone.Ask : HuntTone.Plain;
-            }
+            age = outlook?.CountAge is { } old ? OddsFormat.Observed(old) : [];
         }
-        else if (plugin.Store.Status(live, now) is { InCurrentLottery: false } status)
+        else if (!status.InCurrentLottery)
         {
-            count = status.ShortLabel.ToLowerInvariant();
+            (count, tone) = (reading.Status.Brief.ToLowerInvariant(), reading.Status.Tone);
             age = status.ObservedAt is { } seen ? OddsFormat.Observed(now - seen, last: true) : [];
-            tone = status.Status == PlotAvailabilityStatus.AwaitingConfirmation ? HuntTone.Ask : HuntTone.Plain;
         }
 
         // The chance is for every entry of the player's on the plot, and each of them has an equal share of it. A character
@@ -242,7 +244,11 @@ internal sealed partial class MainWindow
             about.Add("A rough estimate, little data so far");
         }
 
-        return new HuntRead(count, age, tone, Own(any), any, rough, about.Count == 0 ? null : string.Join('\n', about));
+        return new HuntRead(count, age, Own(any), any, rough, about.Count == 0 ? null : string.Join('\n', about))
+        {
+            CountTone = tone,
+            AgeTone = reading.Doubt?.Tone ?? Tone.Plain,
+        };
     }
 
     private static string EntriesText(int? entries) => entries is { } n ? $"{n} {(n == 1 ? "entry" : "entries")}" : "no count yet";
@@ -304,7 +310,7 @@ internal sealed partial class MainWindow
                     PlotNews.NotWatched => "world not watched",
                     _ => "not for sale now",
                 };
-                plain.Add(new HuntWatch(plot, size, why + elsewhere, false, null));
+                plain.Add(new HuntWatch(plot, size, why + elsewhere, null));
                 continue;
             }
 
@@ -315,7 +321,7 @@ internal sealed partial class MainWindow
                 : status.EntriesAdded is > 0 and var more ? $", {more} more today"
                 : status.NewlyForSale ? ", new today"
                 : string.Empty;
-            (on is null ? plain : ours).Add(new HuntWatch(plot, size, read.Count + change + elsewhere, on is null && status.EntriesAdded >= WatchlistPriority.SignificantJump, read));
+            (on is null ? plain : ours).Add(new HuntWatch(plot, size, read.Count + change + elsewhere, read));
         }
 
         return [.. plain, .. ours];
@@ -671,7 +677,7 @@ internal sealed partial class MainWindow
             var after = pen.Write(fonts.Strong, side, y, line, Theme.Text, address) + 11;
             AddressTip(pen.At(side, y), pen.At(after, y + line), watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot);
             var words = width >= 700 ? watch.Size + watch.Note : watch.Note;
-            pen.Write(fonts.Note, after, y + 0.5f, line, watch.Rising ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, words, chance - 12 - after));
+            pen.Write(fonts.Note, after, y + 0.5f, line, Theme.Muted, pen.Fit(fonts.Note, words, chance - 12 - after));
             OpenWatched(watch, hovered);
             y += line;
         }
@@ -710,7 +716,7 @@ internal sealed partial class MainWindow
             var after = pen.Write(fonts.Strong, words, middle - 20.5f, 21, Theme.Text, pen.FitAddress(fonts.Strong, watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot, room, shortForm: true));
             AddressTip(pen.At(words, middle - 20.5f), pen.At(after, middle + 0.5f), watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot);
             var note = pen.Width(fonts.Note, watch.Size + watch.Note) <= room ? watch.Size + watch.Note : watch.Note;
-            pen.Write(fonts.Note, words, middle + 1.5f, 18.9f, watch.Rising ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, note, room));
+            pen.Write(fonts.Note, words, middle + 1.5f, 18.9f, Theme.Muted, pen.Fit(fonts.Note, note, room));
             OpenWatched(watch, hovered);
             x += wide + gap;
         }
@@ -809,12 +815,10 @@ internal sealed partial class MainWindow
 
             var hovered = ImGui.IsItemHovered();
             Widgets.Outline(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), 4 * scale);
-            var ink = hovered ? Theme.AccentHover : Theme.Accent;
-            pen.Write(font, left, 2, HuntFootTall - 7, ink, words);
+            pen.Link(font, left, 2, HuntFootTall - 7, words, hovered);
             if (hovered)
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                draw.AddLine(pen.At(left, 22), pen.At(left + wide, 22), ImGui.GetColorU32(ink), scale);
                 Widgets.Tooltip(tip);
             }
 
@@ -878,17 +882,4 @@ internal sealed partial class MainWindow
         using var pushed = font.Push();
         return width + (Widgets.TildeWidth() / ImGuiHelpers.GlobalScale);
     }
-
-    private static Vector4 HuntInk(HuntTone tone) => tone switch
-    {
-        HuntTone.Next => Theme.Accent,
-        HuntTone.Done => Theme.Good,
-        HuntTone.Ask => Theme.Caution,
-        HuntTone.Stop => Theme.Bad,
-        HuntTone.Guess => Theme.Prediction,
-        _ => Theme.Plain,
-    };
-
-    // The same for small print, which is quiet when there's nothing to do about it.
-    private static Vector4 QuietInk(HuntTone tone) => tone == HuntTone.Plain ? Theme.Muted : HuntInk(tone);
 }

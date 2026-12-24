@@ -319,7 +319,7 @@ internal sealed partial class MainWindow
                 x += Wide(named);
                 if (edited)
                 {
-                    x = new Lettering(ImGui.GetWindowDrawList(), at).Write(plugin.Fonts.Note, x + 6, bar.Filters - 10, 21, Theme.Caution, "edited");
+                    x = new Lettering(ImGui.GetWindowDrawList(), at).Write(plugin.Fonts.Note, x + 6, bar.Filters - 10, 21, Theme.Muted, "edited");
                 }
 
                 x += 2;
@@ -368,7 +368,7 @@ internal sealed partial class MainWindow
         Qa.TestHook.Press(id, ref clicked, on ? "on" : null);
 #endif
         var hovered = ImGui.IsItemHovered();
-        Widgets.DrawIcon(icon, middle, 14 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(on ? Theme.Accent : hovered ? Theme.Text : Theme.Muted));
+        Widgets.DrawIcon(icon, middle, 14 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(on || hovered ? Theme.Text : Theme.Muted));
         Widgets.Outline(middle - (side / 2), middle + (side / 2), side.X / 2);
         if (hovered)
         {

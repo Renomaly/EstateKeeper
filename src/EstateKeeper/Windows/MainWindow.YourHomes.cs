@@ -309,11 +309,11 @@ internal sealed partial class MainWindow
         var note = plugin.Fonts.Note;
         if (visit.Soon)
         {
-            pen.Icon(FontAwesomeIcon.Clock, x + (Clock / 2), y + (Line / 2) + 0.5f, Clock, Theme.Caution);
+            pen.Icon(FontAwesomeIcon.Clock, x + (Clock / 2), y + (Line / 2) + 0.5f, Clock, Theme.Attention);
             (x, room) = (x + Clock + 6, room - Clock - 6);
         }
 
-        pen.Write(note, x, y, Line, visit.Soon ? Theme.Caution : ink, pen.Fit(note, visit.Short, room));
+        pen.Write(note, x, y, Line, visit.Soon ? Theme.Attention : ink, pen.Fit(note, visit.Short, room));
     }
 
     /// <summary>The homes with one line for each. Returns where they end.</summary>
@@ -389,7 +389,7 @@ internal sealed partial class MainWindow
 
         var visit = HomeText.Visit(plugin.Store.Estates.Status(home, now), now, TimeZoneInfo.Local);
         var card = HomeText.Card(home, HouseSize(home));
-        var (words, ink) = visit.Soon ? (visit.Short, Theme.Caution) : (card.About, Theme.Muted);
+        var (words, ink) = visit.Soon ? (visit.Short, Theme.Attention) : (card.About, Theme.Muted);
         var room = end - x - 12;
         var name = pen.Fit(fonts.Strong, HomeText.Shorter(home, card.Name), room);
         if (two)

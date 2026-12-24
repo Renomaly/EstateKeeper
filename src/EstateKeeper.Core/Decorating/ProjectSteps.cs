@@ -1,4 +1,5 @@
 using System.Globalization;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Core.Decorating;
 
@@ -13,6 +14,20 @@ public static class ProjectSteps
 
     // The order in which a project's steps are offered when it's opened: what there is to get comes first.
     private static readonly ProjectStep[] OpenFirst = [ProjectStep.Acquire, ProjectStep.Review, ProjectStep.Retrieve, ProjectStep.Ready, ProjectStep.Placed];
+
+    /// <summary>
+    /// Gets a step's colour, in the bar and over its rows. It's what the step means for the player, and the blue of where they
+    /// are for what they can place right away.
+    /// </summary>
+    /// <param name="step">The step.</param>
+    public static Rgb Colour(ProjectStep step) => step switch
+    {
+        ProjectStep.Review => Meanings.Of(Tone.Attention),
+        ProjectStep.Acquire => Meanings.Of(Tone.Plain),
+        ProjectStep.Retrieve => Meanings.Of(Tone.Pending),
+        ProjectStep.Ready => Meanings.Here,
+        _ => Meanings.Of(Tone.Good),
+    };
 
     /// <summary>Gets a step's name.</summary>
     /// <param name="step">The step.</param>

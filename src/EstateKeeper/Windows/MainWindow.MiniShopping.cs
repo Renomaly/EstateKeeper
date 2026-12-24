@@ -140,7 +140,7 @@ internal sealed partial class MainWindow
                     collects ? "Your retainers" : stop.Name,
                     here ? MiniHere : collects ? "have some of it" : "is next",
                     here,
-                    collects ? $"{count} to collect" : $"{count} to buy"),
+                    collects ? $"{count} to retrieve" : $"{count} to buy"),
                 string.Join('\n', new[] { where, lists }.OfType<string>()),
                 "stop",
                 Open)),
@@ -270,8 +270,8 @@ internal sealed partial class MainWindow
         var status = ShoppingWindow.Plain(run.Status);
         var (picture, title) = asked.Count > 0 ? (asked[0].ItemId, asked.Count == 1 ? "Was this bought?" : $"{asked.Count} purchases to check")
             : (item?.ItemId ?? 0, item?.Name ?? run.Headline);
-        var (words, ink) = asked.Count > 0 ? ($"{asked[0].Name} ×{Figure(asked[0].Quantity)}", Theme.Caution)
-            : run.Paused ? ("Paused", Theme.Caution)
+        var (words, ink) = asked.Count > 0 ? ($"{asked[0].Name} ×{Figure(asked[0].Quantity)}", Theme.Attention)
+            : run.Paused ? ("Paused", Theme.Attention)
             : item is { } piece && run.AtCounter ? (piece.Wanted > 1 ? $"Buying {Math.Min(piece.Bought + 1, piece.Wanted)} of {piece.Wanted}" : "Buying one", Theme.Muted)
             : (status.Length > 0 && status != title ? status : string.Empty, Theme.Muted);
         if (picture != 0)

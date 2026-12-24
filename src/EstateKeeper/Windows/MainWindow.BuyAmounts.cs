@@ -93,7 +93,7 @@ internal sealed partial class MainWindow
 
     // Fewer than a trip could buy: the player's own choice, with how many there are beside it.
     private static Widgets.AmountLook Fewer(in Widgets.AmountLook look, int now, int all) =>
-        now < all ? look with { Ink = Theme.Accent, After = $" of {Figure(all)}" } : look;
+        now < all ? look with { Ink = Theme.Text, After = $" of {Figure(all)}" } : look;
 
     private static string AmountId(WishlistItem item) => $"buy-amount-{item.Id}";
 

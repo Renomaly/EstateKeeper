@@ -64,7 +64,7 @@ internal sealed partial class ConfigWindow
         if (!Config.AlertsReachPlayer)
         {
             ImGuiHelpers.ScaledDummy(4f);
-            Widgets.Pill("Alerts are off", Theme.Caution);
+            Widgets.Pill("Alerts are off", Theme.Attention);
             Note("Turn on the pop-up, the chat message or the sound under Delivery to get them.");
         }
     }
@@ -245,7 +245,7 @@ internal sealed partial class ConfigWindow
             }
 
             var draw = ImGui.GetWindowDrawList();
-            Widgets.DrawIcon(FontAwesomeIcon.Play, at + new Vector2(7 * scale, ImGui.GetTextLineHeight() / 2), 10 * scale, ImGui.GetColorU32(Theme.Accent));
+            Widgets.DrawIcon(FontAwesomeIcon.Play, at + new Vector2(7 * scale, ImGui.GetTextLineHeight() / 2), 10 * scale, ImGui.GetColorU32(Theme.Text));
             draw.AddText(at + new Vector2(22 * scale, 0), ImGui.GetColorU32(Theme.Text), name);
         }
     }
@@ -292,11 +292,11 @@ internal sealed partial class ConfigWindow
         if (plugin.Quiet.QuietUntil(now) is { } until)
         {
             ImGuiHelpers.ScaledDummy(2f);
-            Widgets.Icon(FontAwesomeIcon.Moon, Theme.Caution);
+            Widgets.Icon(FontAwesomeIcon.Moon, Theme.Pending);
 
             ImGui.SameLine(0, 6 * ImGuiHelpers.GlobalScale);
             var allDay = Config.QuietStart == Config.QuietEnd;
-            ImGui.TextColored(Theme.Caution, allDay ? $"Quiet all day, until {until.ToString("t", culture)}{(until.Date > DateTime.Now.Date ? " tomorrow" : string.Empty)}" : $"Quiet now, until {until.ToString("t", culture)}");
+            ImGui.TextColored(Theme.Pending, allDay ? $"Quiet all day, until {until.ToString("t", culture)}{(until.Date > DateTime.Now.Date ? " tomorrow" : string.Empty)}" : $"Quiet now, until {until.ToString("t", culture)}");
             if (allDay && ImGui.IsItemHovered())
             {
                 Widgets.Tooltip("The start and end times are the same, so quiet hours last a whole day. Change one of the times for a shorter window.");

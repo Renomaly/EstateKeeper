@@ -1,6 +1,7 @@
 using System.Globalization;
 using EstateKeeper.Core.Evaluation;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Prediction;
 
 namespace EstateKeeper.Core.Planning;
@@ -10,6 +11,9 @@ namespace EstateKeeper.Core.Planning;
 /// <param name="Compared">How many similar plots it was compared with.</param>
 public sealed record CompetitionRank(int Percentile, int Compared)
 {
+    /// <summary>Gets what that means for the player: being among the quietest third is good news.</summary>
+    public Tone Tone => Percentile <= 33 ? Tone.Good : Tone.Plain;
+
     /// <summary>Gets a plain sentence, such as "Busier than 72% of similar plots" or "Quieter than all 12 similar plots".</summary>
     public string Text => Percentile switch
     {

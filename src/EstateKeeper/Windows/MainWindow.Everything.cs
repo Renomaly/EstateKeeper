@@ -310,12 +310,12 @@ internal sealed partial class MainWindow
         if (row.Reserved > 0)
         {
             var kept = pen.Fit(fonts.Note, shape.Brief ? $"{Figure(row.Reserved)} reserved" : ReservedFor(row), shape.Seen - 14 - shape.Reserved);
-            var end = pen.Write(fonts.Note, shape.Reserved, 0, tall, Theme.Shop, kept);
+            var end = pen.Write(fonts.Note, shape.Reserved, 0, tall, Theme.Pending, kept);
             Tell(pen, shape.Reserved, end, tall, row.Holders.Count > 1 || kept != ReservedFor(row) ? string.Join('\n', row.Holders.Select(HeldFor)) : null);
         }
 
-        var (seen, old) = SeenWords(row);
-        Tell(pen, pen.Right(fonts.Note, shape.Width, 0, tall, old ? Theme.Caution : Theme.Muted, seen), shape.Width, tall, places);
+        var seen = SeenWords(row);
+        Tell(pen, pen.Right(fonts.Note, shape.Width, 0, tall, Theme.Quiet(seen.Tone), seen.Words), shape.Width, tall, places);
         return named;
     }
 
@@ -328,10 +328,11 @@ internal sealed partial class MainWindow
         var figure = Figure(OwnedRows.Figure(row, ownedView));
         pen.Right(fonts.Stat, shape.Width, 0, tall, Theme.Text, figure);
         var end = shape.Width - Math.Max(20, pen.Width(fonts.Stat, figure)) - 9;
-        var (seen, old) = SeenWords(row);
-        if (old || row.Reserved > 0)
+        var seen = SeenWords(row);
+        var review = seen.Tone == Tone.Attention;
+        if (review || row.Reserved > 0)
         {
-            end = pen.Right(fonts.Note, end, 0, tall, old ? Theme.Caution : Theme.Shop, old ? seen : $"{Figure(row.Reserved)} reserved") - 9;
+            end = pen.Right(fonts.Note, end, 0, tall, review ? Theme.Of(seen.Tone) : Theme.Pending, review ? seen.Words : $"{Figure(row.Reserved)} reserved") - 9;
         }
 
         var under = tall >= 50;
@@ -358,8 +359,8 @@ internal sealed partial class MainWindow
         $"{Figure(holder.Pieces)} for {(holder.ProjectId == UnsortedProject ? "your unsorted wishlist" : plugin.Store.Data.DecorProjects.Find(p => p.Id == holder.ProjectId)?.Name ?? "another project")}";
 
     // When a furnishing was last seen, and whether the player should look at it.
-    private static (string Words, bool Old) SeenWords(OwnedRow row) =>
-        row.InDoubt > 0 ? ("needs review", true) : (row.Seen is { } seen ? SeenAgo(seen) : string.Empty, row.Unsure > 0);
+    private static (string Words, Tone Tone) SeenWords(OwnedRow row) =>
+        row.InDoubt > 0 ? ("needs review", Tone.Attention) : (row.Seen is { } seen ? SeenAgo(seen) : string.Empty, Tone.Plain);
 
     /// <summary>Says how many are in each place and when that was last seen, a line for each.</summary>
     private static string InPlaces(OwnedRow row)

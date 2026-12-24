@@ -1,7 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
-using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Planning;
 
@@ -10,65 +9,33 @@ namespace EstateKeeper.Windows;
 /// <summary>A plot's status looks the same everywhere: one icon, one colour and one set of words.</summary>
 internal sealed partial class MainWindow
 {
-    /// <summary>
-    /// Gets a status' icon and colour. Green can be had now, light blue opens later, lilac is EstateKeeper's guess, orange
-    /// needs a look, and what only has to be waited for has no colour.
-    /// </summary>
-    private static (FontAwesomeIcon Icon, Vector4 Ink) LookOf(PlotStatus status) => status.Status switch
+    /// <summary>Gets a status' icon and colour.</summary>
+    private static (FontAwesomeIcon Icon, Vector4 Ink) LookOf(PlotStatus status) => (status.Status switch
     {
-        PlotAvailabilityStatus.TakingEntries => (FontAwesomeIcon.CheckCircle, Theme.Good),
-        PlotAvailabilityStatus.ForSale => (FontAwesomeIcon.Key, Theme.Good),
-        PlotAvailabilityStatus.Upcoming => (FontAwesomeIcon.CalendarAlt, Theme.Shop),
-        PlotAvailabilityStatus.ExpectedRelist => (FontAwesomeIcon.CalendarCheck, Theme.Prediction),
-        PlotAvailabilityStatus.AwaitingConfirmation => (FontAwesomeIcon.QuestionCircle, Theme.Caution),
-        PlotAvailabilityStatus.InDraw => (FontAwesomeIcon.Dice, Theme.Text),
-        _ => (FontAwesomeIcon.Ban, Theme.Muted),
-    };
-
-    /// <summary>Gets the colour of how the connection to PaissaDB stands.</summary>
-    internal static Vector4 InkOf(LivePlotService live) => live.IsConnected ? Theme.Good : live.IsFetching ? Theme.Muted : Theme.Caution;
+        PlotAvailabilityStatus.TakingEntries => FontAwesomeIcon.CheckCircle,
+        PlotAvailabilityStatus.ForSale => FontAwesomeIcon.Key,
+        PlotAvailabilityStatus.Upcoming => FontAwesomeIcon.CalendarAlt,
+        PlotAvailabilityStatus.ExpectedRelist => FontAwesomeIcon.CalendarCheck,
+        PlotAvailabilityStatus.AwaitingConfirmation => FontAwesomeIcon.QuestionCircle,
+        PlotAvailabilityStatus.InDraw => FontAwesomeIcon.Dice,
+        _ => FontAwesomeIcon.Ban,
+    }, Theme.Of(status.Tone));
 
     /// <summary>Gets whether nobody knows if the plot is for sale at all.</summary>
     private static bool IsUnsure(Opportunity o) => o.Status is { Status: PlotAvailabilityStatus.AwaitingConfirmation };
-
-    /// <summary>Gets the goals a plot is right for, when the player can pay for it: "Fits your goal: Medium FC house".</summary>
-    private static string? FitsGoalWords(Opportunity o) =>
-        o.Goals.Count == 0 || o.Budget.Fits == false || o.Eligibility.Status == EligibilityStatus.Ineligible ? null
-        : o.Goals.Count == 1 ? $"Fits your goal: {o.Goals[0]}"
-        : $"Fits {o.Goals.Count} goals: {string.Join(", ", o.Goals)}";
-
-    /// <summary>Gets whether the player may enter for a plot, in the words and colour every page has for it.</summary>
-    private static (string Text, Vector4 Colour) EntryWords(EligibilityStatus status) => status switch
-    {
-        EligibilityStatus.Eligible => ("Can enter", Theme.Good),
-        EligibilityStatus.Ineligible => ("Can't enter", Theme.Bad),
-        _ => ("Not sure you can enter", Theme.Caution),
-    };
-
-    /// <summary>
-    /// Gets whether the player has the gil for a plot, in the words and colour every page has for it. Too little is only
-    /// something to do, not something lost, so it isn't red.
-    /// </summary>
-    private static (string Text, Vector4 Colour) GilWords(BudgetFit fit) => fit switch
-    {
-        { Fits: true } => ("You have the gil", Theme.Good),
-        { Fits: false, Available: { } have } when fit.Cost > have => ($"Needs {Gil.Short(fit.Cost - have)} more", Theme.Caution),
-        { Fits: false } => ("Not enough gil", Theme.Caution),
-        _ => ("Gil not known yet", Theme.Muted),
-    };
 
     /// <summary>Draws the strip that says a plot's status.</summary>
     private void DrawStatusStrip(ImDrawListPtr draw, Lettering pen, float x, float y, float width, PlotStatus status)
     {
         var fonts = plugin.Fonts;
         var scale = Dalamud.Interface.Utility.ImGuiHelpers.GlobalScale;
-        var (icon, tone) = LookOf(status);
-        draw.AddRectFilled(pen.At(x, y), pen.At(x + width, y + CardStrip), ImGui.GetColorU32(Theme.WithAlpha(tone, 0.12f)), 8 * scale);
-        pen.Icon(icon, x + 16, y + (CardStrip / 2), 14, tone);
-        var end = pen.Write(fonts.Strong, x + 30, y, CardStrip, tone, pen.Width(fonts.Strong, status.Label) > width - 40 ? status.ShortLabel : status.Label);
+        var (text, (icon, ink)) = (status.Text, LookOf(status));
+        draw.AddRectFilled(pen.At(x, y), pen.At(x + width, y + CardStrip), ImGui.GetColorU32(Theme.WithAlpha(ink, 0.12f)), 8 * scale);
+        pen.Icon(icon, x + 16, y + (CardStrip / 2), 14, ink);
+        var end = pen.Write(fonts.Strong, x + 30, y, CardStrip, ink, pen.Fit(fonts.Strong, text.Ways, width - 40));
         if (OnRow(pen.At(x, y), pen.At(end + 10, y + CardStrip)))
         {
-            Widgets.Tooltip(status.Explanation);
+            Widgets.Tooltip(text.About);
         }
     }
 

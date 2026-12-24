@@ -119,7 +119,7 @@ internal sealed partial class MainWindow
                     DrawUpdateGroup("Different amount", update.Changed.Select(c => (c.Name, $"{c.From:N0} → {c.To:N0}")));
                     if (update.Removed.Count > 0)
                     {
-                        DrawUpdateGroup("No longer in the design", [], Theme.Bad, update.Removed.Count);
+                        DrawUpdateGroup("No longer in the design", [], Theme.Lost, update.Removed.Count);
                         Question.Explain($"{(update.KnowsOwn ? string.Empty : "EstateKeeper can't tell yet which of these you added yourself. ")}Take a tick off to keep a piece.");
                         DrawRemovedRows(update);
                         DrawRemovedOwned(update.Removed.Where(r => !update.Kept.Contains(r.ItemId)));
@@ -255,9 +255,9 @@ internal sealed partial class MainWindow
             Widgets.Card($"##removed-owned-{item.ItemId}", Widgets.CardHeightFor(height), () =>
             {
                 ImGui.PushTextWrapPos();
-                ImGui.TextColored(Theme.Caution, text);
+                ImGui.TextColored(Theme.Attention, text);
                 ImGui.PopTextWrapPos();
-            }, background: Theme.Caution with { W = 0.10f }, scroll: false);
+            }, background: Theme.Attention with { W = 0.10f }, scroll: false);
         }
     }
 }

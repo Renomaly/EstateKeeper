@@ -47,7 +47,8 @@ internal sealed partial class MainWindow
     /// <param name="Do">What it does.</param>
     /// <param name="Place">Where Travel goes.</param>
     /// <param name="Tip">What it says when it's pointed at.</param>
-    private readonly record struct HuntDeed(HuntDeedKind Kind, string Id, string Text, string? Brief = null, Action? Do = null, TravelPlace? Place = null, string? Tip = null);
+    /// <param name="Tone">What it means for the player that there's nothing left to do.</param>
+    private readonly record struct HuntDeed(HuntDeedKind Kind, string Id, string Text, string? Brief = null, Action? Do = null, TravelPlace? Place = null, string? Tip = null, Tone Tone = Tone.Plain);
 
     /// <summary>Where the parts of a row are.</summary>
     /// <param name="Width">The window's width.</param>
@@ -134,7 +135,7 @@ internal sealed partial class MainWindow
             huntCells.Count + huntEarlier.Count > 3,
             huntReads.Values.Select(r => HuntChanceWidth(measure, font, r)).DefaultIfEmpty(0).Max(),
             huntCells.Concat(huntEarlier).Select(c => c.Row is { } row ? measure.Width(plugin.Fonts.Strong, row.Name) : 0).DefaultIfEmpty(0).Max(),
-            huntCells.Concat(huntEarlier).Select(c => c.Row is { } row ? measure.Width(plugin.Fonts.Note, HuntWords.Status(row).Text) : 0).DefaultIfEmpty(0).Max());
+            huntCells.Concat(huntEarlier).Select(c => c.Row is { } row ? measure.Width(plugin.Fonts.Note, HuntWords.Status(row).Words) : 0).DefaultIfEmpty(0).Max());
 
         // A deposit that is lost within the week comes before this lottery.
         var urgent = huntEarlier.Any(c => c.Row?.DueAt is { } due && due - now < TimeSpan.FromDays(7));
@@ -376,7 +377,8 @@ internal sealed partial class MainWindow
     {
         var row = cell.Row!;
         var fonts = plugin.Fonts;
-        var (status, tone) = HuntWords.Status(row);
+        var status = HuntWords.Status(row);
+        var ink = Theme.Quiet(status.Tone);
         var tall = shape.Height;
         var on = false;
 
@@ -389,7 +391,7 @@ internal sealed partial class MainWindow
         if (shape.OneLine)
         {
             pen.Write(fonts.Strong, shape.Name, 0, tall, Theme.Text, HuntName(pen, fonts.Strong, row, shape.NameEnd - shape.Name));
-            pen.Write(fonts.Note, shape.Status, 0, tall, HuntInk(tone), pen.Fit(fonts.Note, status, shape.Address - 8 - shape.Status));
+            pen.Write(fonts.Note, shape.Status, 0, tall, ink, pen.Fit(fonts.Note, status.Ways, shape.Address - 8 - shape.Status));
             if (row.Plot is { } plot)
             {
                 on = DrawHuntAddress(plot, pen, fonts.Strong, shape.Address, 0, tall, end, out var next);
@@ -404,7 +406,7 @@ internal sealed partial class MainWindow
         {
             var top = (tall - 41.4f) / 2;
             pen.Write(fonts.Stat, shape.Name, top, 22.5f, Theme.Pale, HuntName(pen, fonts.Stat, row, shape.NameEnd - shape.Name));
-            pen.Write(fonts.Note, shape.Name, top + 22.5f, 18.9f, HuntInk(tone), pen.Fit(fonts.Note, status, shape.NameEnd - shape.Name));
+            pen.Write(fonts.Note, shape.Name, top + 22.5f, 18.9f, ink, pen.Fit(fonts.Note, status.Ways, shape.NameEnd - shape.Name));
             if (row.Plot is { } plot)
             {
                 top = (tall - 39.9f) / 2;
@@ -433,20 +435,20 @@ internal sealed partial class MainWindow
             return on;
         }
 
-        var ink = QuietInk(read.AgeTone);
+        var (countInk, ageInk) = (Theme.Quiet(read.CountTone), Theme.Quiet(read.AgeTone));
         if (read.Age.Count == 0)
         {
-            pen.Write(fonts.Note, shape.Count, 0, tall, ink, pen.Fit(fonts.Note, read.Count, left - 10 - shape.Count));
+            pen.Write(fonts.Note, shape.Count, 0, tall, countInk, pen.Fit(fonts.Note, read.Count, left - 10 - shape.Count));
         }
         else if (shape.OneLine)
         {
-            var next = pen.Write(fonts.Note, shape.Count, 0, tall, Theme.Muted, read.Count + ", ");
-            pen.Write(fonts.Note, next, 0, tall, ink, pen.Fit(fonts.Note, read.Age, left - 10 - next));
+            var next = pen.Write(fonts.Note, shape.Count, 0, tall, countInk, read.Count + ", ");
+            pen.Write(fonts.Note, next, 0, tall, ageInk, pen.Fit(fonts.Note, read.Age, left - 10 - next));
         }
         else
         {
-            pen.Write(fonts.Note, shape.Count, (tall / 2) - 18.4f, 18.9f, Theme.Muted, read.Count);
-            pen.Write(fonts.Note, shape.Count, (tall / 2) - 0.5f, 18.9f, ink, pen.Fit(fonts.Note, read.Age, left - 10 - shape.Count));
+            pen.Write(fonts.Note, shape.Count, (tall / 2) - 18.4f, 18.9f, countInk, read.Count);
+            pen.Write(fonts.Note, shape.Count, (tall / 2) - 0.5f, 18.9f, ageInk, pen.Fit(fonts.Note, read.Age, left - 10 - shape.Count));
         }
 
         return on;
@@ -457,7 +459,8 @@ internal sealed partial class MainWindow
     {
         var row = cell.Row!;
         var fonts = plugin.Fonts;
-        var (status, tone) = HuntWords.Status(row);
+        var status = HuntWords.Status(row);
+        var ink = Theme.Quiet(status.Tone);
         var tall = shape.Height;
         if (!after)
         {
@@ -469,23 +472,23 @@ internal sealed partial class MainWindow
         {
             // The plot when it's settled, otherwise what is missing.
             pen.Write(fonts.Strong, shape.Name, 0, tall, Theme.Text, HuntName(pen, fonts.Strong, row, shape.NameEnd - shape.Name));
-            if (row.Plot is { } at && row.Step is HuntStep.Entered or HuntStep.ToEnter && tone != HuntTone.Ask)
+            if (row is { Plot: { } at, Step: HuntStep.Entered or HuntStep.ToEnter, HeldUp: false })
             {
                 return DrawHuntAddress(at, pen, fonts.Note, shape.Address, 0, tall, end, out _, shortForm: true);
             }
 
-            pen.Write(fonts.Note, shape.Address, 0, tall, HuntInk(tone), pen.Fit(fonts.Note, status, end - shape.Address));
+            pen.Write(fonts.Note, shape.Address, 0, tall, ink, pen.Fit(fonts.Note, status.Ways, end - shape.Address));
             return false;
         }
 
         var top = (tall - 39.9f) / 2;
         var foot = top + pen.Foot(fonts.Strong, 21);
         var room = end - shape.Name;
-        var statusWidth = pen.Width(fonts.Note, status);
+        var statusWidth = pen.Width(fonts.Note, status.Words);
         var name = pen.Width(fonts.Strong, row.Name) + 8 + statusWidth <= room ? row.Name
             : pen.Fit(fonts.Strong, row.First, Math.Max(room - statusWidth - 8, room * 0.4f));
         var next = pen.Stand(fonts.Strong, shape.Name, foot, Theme.Text, name) + 8;
-        pen.Stand(fonts.Note, next, foot, HuntInk(tone), pen.Fit(fonts.Note, status, end - next));
+        pen.Stand(fonts.Note, next, foot, ink, pen.Fit(fonts.Note, status.Ways, end - next));
         if (row.Plot is not { } plot)
         {
             pen.Write(fonts.Note, shape.Name, top + 21, 18.9f, Theme.Muted, pen.Fit(fonts.Note, HuntWords.NoPlot(row, cell.Group.Goal is not null), room));
@@ -517,7 +520,7 @@ internal sealed partial class MainWindow
     {
         if (plot.Size is not { } size)
         {
-            return HuntWords.Unknown(row.News, row.World) is { } why ? (why, Theme.Muted) : ("Not for sale", Theme.Caution);
+            return HuntWords.Unknown(row.News, row.World) is { } why ? (why, Theme.Muted) : ("Not for sale", Theme.Attention);
         }
 
         var price = plot.Price > 0 ? $", {Gil.Short(plot.Price)}" : string.Empty;
@@ -561,11 +564,13 @@ internal sealed partial class MainWindow
             HuntChanged();
         }
 
+        if (HuntWords.Settled(row.Step) is { } settled)
+        {
+            return [new(HuntDeedKind.Done, "settled", settled.Words, settled.Brief, Tip: settled.About, Tone: settled.Tone)];
+        }
+
         List<HuntDeed> deeds = row.Step switch
         {
-            HuntStep.Entered => [new(HuntDeedKind.Done, "entered", "Entered")],
-            HuntStep.Claimed => [new(HuntDeedKind.Done, "claimed", "Claimed")],
-            HuntStep.Refunded => [new(HuntDeedKind.Done, "collected", "Collected")],
             HuntStep.NoPlot when row.Plot?.Live is { } live =>
             [
                 new(HuntDeedKind.Use, "use", "Use this plot", "Use it", () => ChooseHuntPlot(cell.Group.Goal, row.CharacterId, live), Tip: $"Enter here with {row.First}"),
@@ -643,13 +648,18 @@ internal sealed partial class MainWindow
                     huntLed = true;
                     tip = null;
                     break;
-                case HuntDeedKind.Done:
-                    Widgets.DrawIcon(FontAwesomeIcon.CheckCircle, pen.At(at + (mark / 2f), middle), mark * scale, ImGui.GetColorU32(Theme.Good));
-                    pen.Write(strong, at + mark + gapInMark, middle - (tall / 2), tall, Theme.Good, deed.Text);
-                    break;
-                case HuntDeedKind.Words:
-                    pen.Write(fonts.Note, at, middle - (tall / 2), tall, Theme.Muted, deed.Text);
-                    if (tip is not null && HuntHovered(pen.At(at, middle - (tall / 2)), pen.At(at + wide, middle + (tall / 2))))
+                case HuntDeedKind.Done or HuntDeedKind.Words:
+                    if (deed.Kind == HuntDeedKind.Done)
+                    {
+                        Widgets.DrawIcon(FontAwesomeIcon.CheckCircle, pen.At(at + (mark / 2f), middle), mark * scale, ImGui.GetColorU32(Theme.Of(deed.Tone)));
+                        pen.Write(strong, at + mark + gapInMark, middle - (tall / 2), tall, Theme.Of(deed.Tone), deed.Text);
+                    }
+                    else
+                    {
+                        pen.Write(fonts.Note, at, middle - (tall / 2), tall, Theme.Muted, deed.Text);
+                    }
+
+                    if (tip is { Length: > 0 } && HuntHovered(pen.At(at, middle - (tall / 2)), pen.At(at + wide, middle + (tall / 2))))
                     {
                         Widgets.Tooltip(tip);
                     }
@@ -781,11 +791,11 @@ internal sealed partial class MainWindow
         }
 
         var focused = row.Entry is { } entry ? BeginFocus(NavTarget.EntryKey(entry.Id)) : null;
-        var (status, tone) = HuntWords.Status(row);
+        var status = HuntWords.Status(row);
         var foot = 13 + pen.Foot(fonts.Heading, 26.4f);
-        var name = HuntName(pen, fonts.Heading, row, room - 9 - pen.Width(fonts.Note, status));
+        var name = HuntName(pen, fonts.Heading, row, room - 9 - pen.Width(fonts.Note, status.Words));
         var after = pen.Stand(fonts.Heading, 0, foot, Theme.Pale, name) + 9;
-        pen.Stand(fonts.Note, after, foot, HuntInk(tone), pen.Fit(fonts.Note, status, room - after));
+        pen.Stand(fonts.Note, after, foot, Theme.Quiet(status.Tone), pen.Fit(fonts.Note, status.Ways, room - after));
         var onAddress = false;
         if (row.Plot is { } plot)
         {
@@ -805,12 +815,12 @@ internal sealed partial class MainWindow
                 pen.Write(fonts.Note, x, 93.4f, 18.9f, Theme.Muted, "chance to win");
                 if (read is { Age.Count: 0 })
                 {
-                    pen.Write(fonts.Note, x, 112.3f, 18.9f, QuietInk(read.AgeTone), pen.Fit(fonts.Note, read.Count, room - x));
+                    pen.Write(fonts.Note, x, 112.3f, 18.9f, Theme.Quiet(read.CountTone), pen.Fit(fonts.Note, read.Count, room - x));
                 }
                 else if (read is not null)
                 {
-                    x = pen.Write(fonts.Note, x, 112.3f, 18.9f, Theme.Muted, read.Count + ", ");
-                    pen.Write(fonts.Note, x, 112.3f, 18.9f, QuietInk(read.AgeTone), pen.Fit(fonts.Note, read.Age, room - x));
+                    x = pen.Write(fonts.Note, x, 112.3f, 18.9f, Theme.Quiet(read.CountTone), read.Count + ", ");
+                    pen.Write(fonts.Note, x, 112.3f, 18.9f, Theme.Quiet(read.AgeTone), pen.Fit(fonts.Note, read.Age, room - x));
                 }
             }
         }

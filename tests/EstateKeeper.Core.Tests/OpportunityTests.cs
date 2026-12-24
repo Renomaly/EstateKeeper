@@ -385,8 +385,8 @@ public partial class OutlookTests
         var plot = Open(1);
         plot.IsLottery = false;
         var o = Opportunities.Describe(plot, null, null, 0, Profile());
-        Assert.Equal("No lottery", o.Reason);
-        Assert.Equal("No lottery", o.OddsLabel);
+        Assert.Equal("Sold without a lottery", o.Reason);
+        Assert.Equal("Sold without a lottery", o.OddsLabel);
         Assert.False(o.Open);
     }
 

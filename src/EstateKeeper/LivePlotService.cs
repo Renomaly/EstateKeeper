@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text;
 using EstateKeeper.Core.History;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Planning;
 
@@ -139,11 +140,11 @@ internal sealed class LivePlotService : IDisposable
     public bool MustWait(DateTimeOffset now) => RateLimited(now);
 
     /// <summary>Gets how the connection stands, in the words every page has for it.</summary>
-    public string Status => socketState switch
+    public StatusText Status => socketState switch
     {
-        2 => "Connected",
-        1 => "Connecting",
-        _ => "Not connected",
+        2 => new("Connected", Tone.Good),
+        1 => new("Connecting", Tone.Plain),
+        _ => new("Not connected", Tone.Attention),
     };
 
     /// <summary>Gets what the last batch added to the lottery history.</summary>

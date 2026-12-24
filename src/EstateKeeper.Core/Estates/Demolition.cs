@@ -1,3 +1,5 @@
+using EstateKeeper.Core.Look;
+
 namespace EstateKeeper.Core.Estates;
 
 /// <summary>How EstateKeeper knows when a house was last visited.</summary>
@@ -126,6 +128,16 @@ public sealed record DemolitionStatus(Estate Estate, DemolitionState State, Time
     /// <summary>Gets a value indicating whether it is serious (40 days or more, past the deadline, or possibly gone).</summary>
     public bool IsUrgent => State is DemolitionState.Urgent or DemolitionState.PastDeadline or DemolitionState.NotListed
         || (State == DemolitionState.Unconfirmed && Days >= 40);
+
+    /// <summary>
+    /// Gets what the timer means for the player: red when the house may be lost, orange when it's time for a visit, green while
+    /// all is well, and no colour while nothing counts.
+    /// </summary>
+    public Tone Tone => State == DemolitionState.Exempt ? Tone.Plain
+        : IsUrgent ? Tone.Lost
+        : NeedsAttention ? Tone.Attention
+        : State == DemolitionState.Suspended ? Tone.Plain
+        : Tone.Good;
 
     /// <summary>Gets the sort order for lists: most serious first.</summary>
     public int Rank => State switch

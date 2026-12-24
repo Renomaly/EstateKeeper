@@ -197,7 +197,7 @@ internal sealed partial class MainWindow
         var count = view.Preview || live.Entries is not { } entries ? null : Figure(entries);
         var tall = rows.Row(y, HousingInfo.ShortAddress(live.District, live.Ward, live.Plot), Gil.Short(live.Price), plot.Weight > 1, count, close, there.Count > 0 ? WayWords.Who(there) : "–", there.Count > 0);
         double? chance = there.Count > 0 ? plan.ChanceOn(plot) : null;
-        var read = new HuntRead(string.Empty, [], HuntTone.Plain, chance, chance, chance is not null && IsRoughGuess(plot, view.Preview, now), null);
+        var read = new HuntRead(string.Empty, [], chance, chance, chance is not null && IsRoughGuess(plot, view.Preview, now), null);
         DrawHuntChance(pen, plugin.Fonts.Strong, x + width, y, tall, read, HuntAlign.Right);
         if (OnRow(rows.At(0, y), rows.At(rows.StepperAt - 8, y + tall)))
         {
@@ -334,7 +334,7 @@ internal sealed partial class MainWindow
             var end = pen.Write(fonts.Strong, x, top, line, ink, address);
             if (favourite)
             {
-                pen.Icon(Dalamud.Interface.FontAwesomeIcon.Heart, end + 13, top + (line / 2), 11, Theme.Accent);
+                pen.Icon(Dalamud.Interface.FontAwesomeIcon.Heart, end + 13, top + (line / 2), 11, Theme.Text);
                 end += 18;
             }
 

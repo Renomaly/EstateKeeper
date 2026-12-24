@@ -295,7 +295,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
         // The icons stand in a column of their own, so every name starts at the same place (Renomaly, 2026-12-16).
         var pen = new Lettering(draw, top);
         var (font, line) = (chosen ? plugin.Fonts.Strong : plugin.Fonts.Body, height / scale);
-        pen.Icon(icon, 19, line / 2, 14, chosen ? Theme.Accent : Theme.Muted);
+        pen.Icon(icon, 19, line / 2, 14, chosen ? Theme.Text : Theme.Muted);
         pen.Write(font, 39, 0, line, Theme.Text, name);
         Widgets.Outline(top, top + new Vector2(width, height), 10 * scale);
         if (hovered)

@@ -111,11 +111,11 @@ internal sealed partial class ConfigWindow
 
                 if (live.LastError is { } error)
                 {
-                    ImGui.TextColored(Theme.Danger, error);
+                    ImGui.TextColored(Theme.Lost, error);
                 }
             },
-            live.Status,
-            MainWindow.InkOf(live),
+            live.Status.Words,
+            Theme.Quiet(live.Status.Tone),
             ("Reconnect##paissa", false, !live.CanRefreshNow(now), () => live.RefreshNow(now)));
 
         if (Fold("paissa-how", "How the live connection works"))
@@ -150,7 +150,7 @@ internal sealed partial class ConfigWindow
                 .FirstOrDefault();
             var (status, colour) = found is null ? ("Not installed", Theme.Muted)
                 : found.IsLoaded ? ("Ready", Theme.Good)
-                : ("Installed, turned off", Theme.Caution);
+                : ("Installed, turned off", Theme.Muted);
             Action open = () => Plugin.PluginInterface.OpenPluginInstallerTo(
                 found is null ? PluginInstallerOpenKind.AllPlugins : PluginInstallerOpenKind.InstalledPlugins,
                 name);

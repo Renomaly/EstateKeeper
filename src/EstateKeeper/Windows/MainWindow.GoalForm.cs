@@ -6,7 +6,6 @@ using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
-using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
@@ -121,12 +120,12 @@ internal sealed partial class MainWindow
 
             if (stand.ToCollect > 0)
             {
-                form.Sum("To collect", stand.ToCollect, body, Theme.Text);
+                form.Sum("Refunds to collect", stand.ToCollect, body, Theme.Text);
             }
 
             if (stand.ToGo > 0)
             {
-                form.Sum("To go", stand.ToGo, plugin.Fonts.Strong, HuntInk(HuntTone.Ask));
+                form.Sum("To go", stand.ToGo, plugin.Fonts.Strong, Theme.Attention);
             }
         }
 
@@ -289,7 +288,7 @@ internal sealed partial class MainWindow
         form.Next(3);
         foreach (var (about, tone) in MoveWords.Before(move, goal.Size ?? move.TargetSize, goal.Buyer == BuyerType.FreeCompany))
         {
-            form.Note(about, QuietInk(tone));
+            form.Note(about, Theme.Quiet(tone));
         }
 
         form.Y += 3;

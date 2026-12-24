@@ -146,7 +146,8 @@ internal sealed partial class MainWindow
         }
 
         // Its pieces, as many as leave room for the words.
-        var (icon, ink) = run.Whole ? (FontAwesomeIcon.Check, Theme.Good) : (record.CutOff ? FontAwesomeIcon.PlugCircleXmark : FontAwesomeIcon.Stop, Theme.Caution);
+        var icon = run.Whole ? FontAwesomeIcon.Check : record.CutOff ? FontAwesomeIcon.PlugCircleXmark : FontAwesomeIcon.Stop;
+        var ink = Theme.Of(ShoppingHistory.ToneOf(record, run.Whole));
         var words = 22 + pen.Width(fonts.Body, run.Got);
         var x = side;
         if (picture > 0)

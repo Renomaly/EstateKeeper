@@ -162,7 +162,7 @@ internal sealed partial class MainWindow
 
     private void DrawDeleteItem(DecorProject list)
     {
-        using var red = ImRaii.PushColor(ImGuiCol.Text, Theme.Bad);
+        using var red = ImRaii.PushColor(ImGuiCol.Text, Theme.Lost);
         var delete = ImGui.Selectable("Delete list");
 #if TEST_COMMANDS
         Qa.TestHook.MenuLine("list-menu.delete", ref delete);

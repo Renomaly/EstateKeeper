@@ -281,7 +281,7 @@ internal sealed partial class MainWindow
 
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.Dummy(new Vector2(0, 4 * scale));
-        Widgets.WrappedText(Theme.Caution, message);
+        Widgets.WrappedText(Theme.Attention, message);
         if (Widgets.LinkText("Got it"))
         {
             pasteMessage = null;

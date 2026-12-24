@@ -443,7 +443,7 @@ internal sealed partial class MainWindow
                 (x, y) = (Side, y + 26);
             }
 
-            if (DrawAction(list, pen, action.Deletes ? right - room : x, y, action.Words, action.Deletes ? Theme.Bad : Theme.Text))
+            if (DrawAction(list, pen, action.Deletes ? right - room : x, y, action.Words, action.Deletes ? Theme.Lost : Theme.Text))
             {
                 action.Do();
             }

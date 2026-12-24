@@ -7,23 +7,38 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Look;
+using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
 
 /// <summary>What an alert is about, which sets its icon's colour.</summary>
 internal enum AlertTone
 {
-    /// <summary>Good news about a plot (green).</summary>
+    /// <summary>Good news about a plot.</summary>
     Opportunity,
 
-    /// <summary>A lottery deadline or a change worth a look (amber).</summary>
+    /// <summary>A lottery deadline or a change worth a look.</summary>
     Deadline,
 
-    /// <summary>A risk to the player's home (red).</summary>
+    /// <summary>A risk to the player's home.</summary>
     Risk,
 
-    /// <summary>Everything else (yellow).</summary>
+    /// <summary>Everything else.</summary>
     Info,
+}
+
+/// <summary>What the colours of alerts mean.</summary>
+internal static class AlertTones
+{
+    /// <summary>Gets what an alert's colour says.</summary>
+    public static Tone Meaning(this AlertTone tone) => tone switch
+    {
+        AlertTone.Opportunity => Tone.Good,
+        AlertTone.Deadline => Tone.Attention,
+        AlertTone.Risk => Tone.Lost,
+        _ => Tone.Plain,
+    };
 }
 
 /// <summary>The plot an alert is about: its address over what it is, and one figure at the right.</summary>
@@ -45,8 +60,8 @@ internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plo
     /// <summary>Gets when its entries were observed, in fewer and fewer words, or nothing.</summary>
     public IReadOnlyList<string> Seen { get; init; } = [];
 
-    /// <summary>Gets a value indicating whether that's too long ago to go by.</summary>
-    public bool Old { get; init; }
+    /// <summary>Gets what there is to doubt about them because of that.</summary>
+    public Tone SeenTone { get; init; }
 
     /// <summary>Gets the figure at the right (a chance, a time left), or null for none.</summary>
     public string? Value { get; init; }
@@ -234,7 +249,7 @@ internal sealed class AlertToasts
     {
         var toast = live.Toast;
         var scale = ImGuiHelpers.GlobalScale;
-        var colour = ToneColour(toast.Tone);
+        var colour = Theme.Of(toast.Tone.Meaning());
         const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing
             | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.AlwaysAutoResize;
 
@@ -471,7 +486,7 @@ internal sealed class AlertToasts
             foreach (var seen in plot.Seen.Count > 0 ? plot.Seen : [string.Empty])
             {
                 Lettering.Words[] rest = count is null ? []
-                    : [new(font, Theme.Muted, icons > 0 ? string.Empty : ", "), new(fonts.NoteStrong, Theme.Text, count), new(font, plot.Old ? Theme.Caution : Theme.Muted, seen.Length > 0 ? $", {seen}" : string.Empty)];
+                    : [new(font, Theme.Muted, icons > 0 ? string.Empty : ", "), new(fonts.NoteStrong, Theme.Text, count), new(font, Theme.Quiet(plot.SeenTone), seen.Length > 0 ? $", {seen}" : string.Empty)];
                 if (pen.Width(font, what) + (icons > 0 ? icons + (Beside * (count is null ? 1 : 2)) : 0) + pen.Width(rest) > room)
                 {
                     continue;
@@ -538,7 +553,7 @@ internal sealed class AlertToasts
 
         var phase = summary.Phase;
         var (line, room) = Strip(36);
-        ImGui.GetWindowDrawList().AddCircleFilled(line.At(StripPad + 4, 18), 4 * scale, ImGui.GetColorU32(Theme.PhaseColor(phase.Phase)));
+        ImGui.GetWindowDrawList().AddCircleFilled(line.At(StripPad + 4, 18), 4 * scale, ImGui.GetColorU32(Theme.Of(LotteryPhases.ToneOf(phase.Phase))));
         var next = line.Write(fonts.Strong, StripPad + 17, 0, 36, Theme.Text, phase.Countdown) + 10;
         if (phase.Progress is { } progress)
         {
@@ -553,7 +568,7 @@ internal sealed class AlertToasts
             for (var i = 0; i < summary.Shown.Count; i++)
             {
                 var row = summary.Shown[i];
-                var colour = SummaryColour(row.Tone);
+                var colour = Theme.Of(row.Tone.Meaning());
                 var at = ImGui.GetCursorScreenPos();
                 var pen = new Lettering(draw, at);
                 if (ImGui.InvisibleButton($"##summary-row-{id}-{i}", new Vector2(width, tall * scale)))
@@ -595,15 +610,6 @@ internal sealed class AlertToasts
         }
     }
 
-    private static Vector4 SummaryColour(DigestTone tone) => tone switch
-    {
-        DigestTone.Urgent => Theme.Danger,
-        DigestTone.Soon => Theme.Caution,
-        DigestTone.Shopping => Theme.Shop,
-        DigestTone.Chore => Theme.Caution,
-        _ => Theme.Accent,
-    };
-
     private static FontAwesomeIcon SummaryIcon(SummaryRowKind kind) => kind switch
     {
         SummaryRowKind.Claim => FontAwesomeIcon.ExclamationCircle,
@@ -622,14 +628,6 @@ internal sealed class AlertToasts
     };
 
     private void Close(Live live) => shown.Remove(live);
-
-    private static Vector4 ToneColour(AlertTone tone) => tone switch
-    {
-        AlertTone.Opportunity => Theme.Good,
-        AlertTone.Deadline => Theme.Caution,
-        AlertTone.Risk => Theme.Bad,
-        _ => Theme.Accent,
-    };
 
     /// <summary>"2h ago" for a scan age.</summary>
     internal static string Ago(TimeSpan age) =>

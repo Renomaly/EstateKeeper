@@ -3,7 +3,7 @@ using EstateKeeper.Core.Characters;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
-using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Core.Money;
@@ -12,19 +12,19 @@ namespace EstateKeeper.Core.Money;
 public static class GoalWords
 {
     /// <summary>Gets the word at the end of a goal's line, such as "Ready" or "1.5M to go".</summary>
-    public static (string Text, HuntTone Tone) State(GoalStand stand)
+    public static StatusText State(GoalStand stand)
     {
         ArgumentNullException.ThrowIfNull(stand);
         return stand.State switch
         {
-            GoalState.Ready => ("Ready", HuntTone.Done),
-            GoalState.Won => ("Won", HuntTone.Done),
-            GoalState.ToGo => ($"{Gil.Short(stand.ToGo)} to go", HuntTone.Ask),
-            GoalState.ToCollect => ($"{Gil.Short(stand.ToCollect)} to collect", HuntTone.Ask),
-            GoalState.InDraw => ("In the lottery", HuntTone.Plain),
-            GoalState.Paused => ("Paused", HuntTone.Plain),
-            GoalState.Done => ("Done", HuntTone.Done),
-            _ => ("Archived", HuntTone.Plain),
+            GoalState.Ready => new("Ready", Tone.Good),
+            GoalState.Won => new("Won", Tone.Good),
+            GoalState.ToGo => new($"{Gil.Short(stand.ToGo)} to go", Tone.Attention),
+            GoalState.ToCollect => new($"{Gil.Short(stand.ToCollect)} refund to collect", Tone.Attention, Short: $"{Gil.Short(stand.ToCollect)} refund"),
+            GoalState.InDraw => new("In the lottery", Tone.Pending),
+            GoalState.Paused => new("Paused", Tone.Plain),
+            GoalState.Done => new("Done", Tone.Good),
+            _ => new("Archived", Tone.Plain),
         };
     }
 

@@ -1,12 +1,13 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Windows;
 
-/// <summary>What is known about the plots for sale on a world, and the words, colours and icons it's shown with.</summary>
+/// <summary>What is known about the plots for sale on a world, and the icons its tags are shown with.</summary>
 internal sealed partial class MainWindow
 {
     private readonly Dictionary<string, (DateTimeOffset At, DateTimeOffset Fetched, int Revision, IReadOnlyList<Opportunity> List)> opportunityCache = new(StringComparer.OrdinalIgnoreCase);
@@ -46,16 +47,14 @@ internal sealed partial class MainWindow
         ImGui.TextColored(colour, text);
     }
 
-    /// <summary>The plot's one tag, in priority order (Renomaly 2026-12-11). That it's right for a goal, or a favourite, are badges.</summary>
-    private PlotTag? TagOf(Opportunity o) =>
-        PlotTags.Pick(o, MustHavesOf(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot).Missing.FirstOrDefault()?.Name);
-
-    private static Vector4 TagColour(PlotTag tag) => tag.Kind switch
+    /// <summary>Gets the plot's tags, all of them. Who has entered isn't among them where that is said by name.</summary>
+    private IEnumerable<PlotTag> TagsOf(Opportunity o)
     {
-        PlotTagKind.Entered or PlotTagKind.LowCompetition => Theme.Good,
-        PlotTagKind.CantEnter or PlotTagKind.MissingMustHave => Theme.Bad,
-        _ => Theme.Caution,
-    };
+        var plot = o.Plot;
+        var named = plotTies.TryGetValue(PlotSpot.Of(plot).HuntKey, out var ties) && ties.Any(t => t.Tie == PlotTie.Entered);
+        return PlotTags.Of(o, MustHavesOf(plot.World, plot.District, plot.Ward, plot.Plot).Missing.FirstOrDefault()?.Name)
+            .Where(t => t.Kind != PlotTagKind.Entered || !named);
+    }
 
     private static FontAwesomeIcon TagIcon(PlotTagKind kind) => kind switch
     {
@@ -63,11 +62,6 @@ internal sealed partial class MainWindow
         PlotTagKind.LowCompetition => FontAwesomeIcon.ArrowTrendDown,
         PlotTagKind.HighDemand => FontAwesomeIcon.ArrowTrendUp,
         PlotTagKind.CantEnter => FontAwesomeIcon.Ban,
-        PlotTagKind.MissingMustHave => FontAwesomeIcon.TimesCircle,
-        _ => FontAwesomeIcon.ExclamationTriangle,
+        _ => FontAwesomeIcon.TimesCircle,
     };
-
-    private static string BudgetTip(BudgetFit fit) => fit.Fits is null
-        ? "Log in with your characters (and set a housing goal) so EstateKeeper can compare prices with your gil."
-        : $"Compared with the gil for {fit.Source}. Lottery deposits you've already placed aren't counted as spendable.";
 }

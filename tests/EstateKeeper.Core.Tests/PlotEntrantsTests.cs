@@ -4,6 +4,7 @@ using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Prediction;
@@ -14,8 +15,8 @@ namespace EstateKeeper.Core.Tests;
 /// <summary>The Plots page: who enters for a plot, what it means for the player, and its entry graph.</summary>
 public partial class OutlookTests
 {
-    private static IReadOnlyList<(string Text, HuntTone Tone)> TagsOn(HuntSources from, LivePlot plot) =>
-        PlotEntrants.ByPlot(from, HuntBoard.Build(from)).TryGetValue(HuntPlot.Of(plot).Key, out var on) ? HuntWords.Tags(on) : [];
+    private static IReadOnlyList<(string Words, Tone Tone)> TagsOn(HuntSources from, LivePlot plot) =>
+        PlotEntrants.ByPlot(from, HuntBoard.Build(from)).TryGetValue(HuntPlot.Of(plot).Key, out var on) ? HuntWords.Tags(on).Say() : [];
 
     [Fact]
     public void ARowInTheListSaysWhoItsFor()
@@ -27,9 +28,9 @@ public partial class OutlookTests
         choices.Choose(Kai, kais, fc.Id, Current.EntryStartsAt, Moment);
         var from = Sources([fc, small], [Entered(Rho, rhos)], [(kais, 8), (rhos, 20), (aris, 5), (FcPlot(14), 40)], choices);
 
-        Assert.Equal([("Kai's choice", HuntTone.Next)], TagsOn(from, kais));
-        Assert.Equal([("Rho entered", HuntTone.Done)], TagsOn(from, rhos));
-        Assert.Equal([("Best for Ari", HuntTone.Ask)], TagsOn(from, aris));
+        Assert.Equal([("Kai's choice", Tone.Pick)], TagsOn(from, kais));
+        Assert.Equal([("Rho entered", Tone.Pending)], TagsOn(from, rhos));
+        Assert.Equal([("Best for Ari", Tone.Pick)], TagsOn(from, aris));
         Assert.Empty(TagsOn(from, FcPlot(14)));
     }
 
@@ -38,22 +39,22 @@ public partial class OutlookTests
     {
         static PlotEntrant Who(string name, PlotTie tie) => new(1, name + " Vento", tie);
         var both = new[] { Who("Rho", PlotTie.Entered), Who("Kai", PlotTie.Chosen) };
-        Assert.Equal([("Rho entered", HuntTone.Done), ("Kai's choice", HuntTone.Next)], HuntWords.Tags(both));
-        Assert.Equal(("Rho entered, Kai enters too", HuntTone.Next), HuntWords.Enters(both));
+        Assert.Equal([("Rho entered", Tone.Pending), ("Kai's choice", Tone.Pick)], HuntWords.Tags(both).Say());
+        Assert.Equal(("Rho entered, Kai enters too", Tone.Pick), HuntWords.Enters(both).Say());
 
         var three = new[] { Who("Rho", PlotTie.Chosen), Who("Kai", PlotTie.Chosen), Who("Ari", PlotTie.Chosen) };
-        Assert.Equal([("3 enter here", HuntTone.Next)], HuntWords.Tags(three));
-        Assert.Equal(("3 enter here", HuntTone.Next), HuntWords.Enters(three));
-        Assert.Equal([("Rho and Kai's choice", HuntTone.Next)], HuntWords.Tags(three[..2]));
-        Assert.Equal(("Rho and Kai enter here", HuntTone.Next), HuntWords.Enters(three[..2]));
-        Assert.Equal(("Kai enters here", HuntTone.Next), HuntWords.Enters(three[1..2]));
+        Assert.Equal([("3 enter here", Tone.Pick)], HuntWords.Tags(three).Say());
+        Assert.Equal(("3 enter here", Tone.Pick), HuntWords.Enters(three).Say());
+        Assert.Equal([("Rho and Kai's choice", Tone.Pick)], HuntWords.Tags(three[..2]).Say());
+        Assert.Equal(("Rho and Kai enter here", Tone.Pick), HuntWords.Enters(three[..2]).Say());
+        Assert.Equal(("Kai enters here", Tone.Pick), HuntWords.Enters(three[1..2]).Say());
 
-        Assert.Equal(("Kai won", HuntTone.Next), HuntWords.Enters([Who("Kai", PlotTie.Won), Who("Rho", PlotTie.Entered)]));
-        Assert.Equal(("Rho and Kai entered", HuntTone.Done), HuntWords.Enters([Who("Rho", PlotTie.Entered), Who("Kai", PlotTie.Entered)]));
+        Assert.Equal(("Kai won", Tone.Pick), HuntWords.Enters([Who("Kai", PlotTie.Won), Who("Rho", PlotTie.Entered)]).Say());
+        Assert.Equal(("Rho and Kai entered", Tone.Pending), HuntWords.Enters([Who("Rho", PlotTie.Entered), Who("Kai", PlotTie.Entered)]).Say());
 
         // An idea isn't an entry, so the plot's page still asks who enters.
         Assert.Null(HuntWords.Enters([Who("Ari", PlotTie.Suggested)]));
-        Assert.Equal([("Best for 3 of you", HuntTone.Ask)], HuntWords.Tags([Who("Rho", PlotTie.Suggested), Who("Kai", PlotTie.Suggested), Who("Ari", PlotTie.Suggested)]));
+        Assert.Equal([("Best for 3 of you", Tone.Pick)], HuntWords.Tags([Who("Rho", PlotTie.Suggested), Who("Kai", PlotTie.Suggested), Who("Ari", PlotTie.Suggested)]).Say());
     }
 
     [Fact]
@@ -66,8 +67,8 @@ public partial class OutlookTests
         foreach (var now in new[] { Moment, Night })
         {
             var from = Sources([goal], [Entered(Kai, FcPlot(12))], [(FcPlot(12), 8)], choices, now: now);
-            Assert.Equal([("Rho's choice", HuntTone.Next)], TagsOn(from, next));
-            Assert.Equal([("Kai entered", HuntTone.Done)], TagsOn(from, FcPlot(12)));
+            Assert.Equal([("Rho's choice", Tone.Pick)], TagsOn(from, next));
+            Assert.Equal([("Kai entered", Tone.Pending)], TagsOn(from, FcPlot(12)));
         }
     }
 
@@ -75,8 +76,8 @@ public partial class OutlookTests
     public void AWinIsTaggedAsOne()
     {
         var from = Sources([ForFc()], [Entered(Kai, FcPlot(12), outcome: EntryOutcome.Won), Entered(Rho, FcPlot(13), outcome: EntryOutcome.Lost)], now: Night);
-        Assert.Equal([("Kai won", HuntTone.Next)], TagsOn(from, FcPlot(12)));
-        Assert.Equal([("Rho entered", HuntTone.Done)], TagsOn(from, FcPlot(13)));
+        Assert.Equal([("Kai won", Tone.Pick)], TagsOn(from, FcPlot(12)));
+        Assert.Equal([("Rho entered", Tone.Pending)], TagsOn(from, FcPlot(13)));
     }
 
     [Fact]
@@ -93,14 +94,14 @@ public partial class OutlookTests
         var who = PlotEntrants.For(from, here, Current.EntryStartsAt);
         Assert.Equal([Kai, Rho, Ari], who.Select(w => w.CharacterId));
         Assert.Equal([EntrantStand.Free, EntrantStand.Entered, EntrantStand.ChosenElsewhere], who.Select(w => w.Stand));
-        Assert.Equal([("needs 2M¤ more", HuntTone.Ask), ("entered, number 4", HuntTone.Done), ("enters at Mist, W1 P13", HuntTone.Plain)], who.Select(HuntWords.Stand));
+        Assert.Equal([("needs 2M¤ more", Tone.Attention), ("entered, number 4", Tone.Pending), ("enters at Mist, W1 P13", Tone.Plain)], who.Select(w => HuntWords.Stand(w).Say()));
         Assert.All(who, w => Assert.Equal(goal.Id, w.Goal!.Id));
         Assert.Equal([false, true, false], who.Select(w => w.Settled));
 
         // Seen from the other plot, Rho's entry can't be moved any more.
         var other = PlotEntrants.For(from, there, Current.EntryStartsAt).Single(w => w.CharacterId == Rho);
         Assert.True(other.Settled);
-        Assert.Equal(("entered at Mist, W1 P12", HuntTone.Plain), HuntWords.Stand(other));
+        Assert.Equal(("entered at Mist, W1 P12", Tone.Plain), HuntWords.Stand(other).Say());
 
         // The next lottery is a new one for everybody.
         Assert.All(PlotEntrants.For(from, here, Current.EndsAt), w => Assert.Equal(EntrantStand.Free, w.Stand));
@@ -147,15 +148,15 @@ public partial class OutlookTests
 
         Assert.Equal(
             [
-                new PlotFact(FactKind.Goal, HuntTone.Done, "A larger plot", "fits this goal"),
-                new PlotFact(FactKind.Gil, HuntTone.Done, "Kai can spend 17M¤", "the 16M deposit fits"),
-                new PlotFact(FactKind.Move, HuntTone.Plain, "Moving from Amberdome", "about 495,000 back"),
+                new PlotFact(FactKind.Goal, Tone.Good, "A larger plot", "fits this goal"),
+                new PlotFact(FactKind.Gil, Tone.Good, "Kai can spend 17M¤", "the 16M deposit fits"),
+                new PlotFact(FactKind.Move, Tone.Plain, "Moving from Amberdome", "about 495,000 back"),
             ],
             PlotFacts.Of(o, "Kai", 17_000_000, paid: false, _ => "Amberdome"));
 
         // The bar for "can spend" is the whole deposit, which the character pays at the placard.
-        Assert.Equal(new PlotFact(FactKind.Gil, HuntTone.Ask, "Kai has 14M¤", "needs 2M more"), PlotFacts.Of(o, "Kai", 14_000_000, false, _ => "Amberdome")[1]);
-        Assert.Equal(new PlotFact(FactKind.Gil, HuntTone.Done, "Rho paid the deposit", "16M"), PlotFacts.Of(o, "Rho", 1, paid: true, _ => "Amberdome")[1]);
+        Assert.Equal(new PlotFact(FactKind.Gil, Tone.Attention, "Kai has 14M¤", "needs 2M more"), PlotFacts.Of(o, "Kai", 14_000_000, false, _ => "Amberdome")[1]);
+        Assert.Equal(new PlotFact(FactKind.Gil, Tone.Good, "Rho paid the deposit", "16M"), PlotFacts.Of(o, "Rho", 1, paid: true, _ => "Amberdome")[1]);
 
         // Nothing is said about gil nobody has seen.
         Assert.DoesNotContain(PlotFacts.Of(o, "Kai", null, false, _ => "Amberdome"), f => f.Kind == FactKind.Gil);
@@ -205,7 +206,7 @@ public partial class OutlookTests
         var o = Synth(8) with { Yours = Mine(1), ProjectedChance = 0.11, ProjectedChanceLow = 0.08, ProjectedChanceHigh = 0.14, Count = new CountReport(5, Moment, true), CountAge = TimeSpan.FromMinutes(18) };
 
         var one = PlotHeadline.Of(o, [Who("Kai")]);
-        Assert.Equal(("11%", "Kai's chance", "likely 8 to 14%", "5 entries, observed 18 minutes ago", "5 entries, 18m ago", HuntTone.Plain), (one.Figure, one.Whose, one.Likely, one.Count, one.Brief, one.Tone));
+        Assert.Equal(("11%", "Kai's chance", "likely 8 to 14%", "5 entries, observed 18 minutes ago", "5 entries, 18m ago"), (one.Figure, one.Whose, one.Likely, one.Count, one.Brief));
 
         // The chance is for all of them, so nobody is left out.
         Assert.Equal("Kai and Rho together", PlotHeadline.Of(o with { Yours = Mine(2) }, [Who("Kai"), Who("Rho", PlotTie.Entered)]).Whose);
@@ -220,11 +221,11 @@ public partial class OutlookTests
     }
 
     [Fact]
-    public void AnOldCountStandsOut()
+    public void AnOldCountSaysWhenItWasSeen()
     {
         var o = Synth(8) with { Count = new CountReport(1, Moment, true), CountAge = TimeSpan.FromHours(20), Freshness = CountFreshness.Stale };
-        Assert.Equal(("1 entry, observed 20 hours ago", HuntTone.Ask), (PlotHeadline.Of(o, []).Count, PlotHeadline.Of(o, []).Tone));
-        Assert.Equal(("1 entry, observed 3 days ago", HuntTone.Ask), (PlotHeadline.Of(o with { CountAge = TimeSpan.FromDays(3) }, []).Count, PlotHeadline.Of(o with { CountAge = TimeSpan.FromDays(3) }, []).Tone));
+        Assert.Equal("1 entry, observed 20 hours ago", PlotHeadline.Of(o, []).Count);
+        Assert.Equal("1 entry, observed 3 days ago", PlotHeadline.Of(o with { CountAge = TimeSpan.FromDays(3) }, []).Count);
         Assert.Equal("No count yet in this lottery", PlotHeadline.Of(o with { Count = new CountReport(null, null, true) }, []).Count);
     }
 

@@ -307,7 +307,7 @@ internal sealed partial class MainWindow
         using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(10, 7) * ImGuiHelpers.GlobalScale);
         foreach (var action in ActionsOf(project, row, menu: true))
         {
-            using var red = ImRaii.PushColor(ImGuiCol.Text, Theme.Bad, action.Deletes);
+            using var red = ImRaii.PushColor(ImGuiCol.Text, Theme.Lost, action.Deletes);
             if (ImGui.Selectable(action.Words))
             {
                 action.Do();

@@ -65,8 +65,8 @@ internal sealed partial class ConfigWindow
         if (tag is not null)
         {
             var size = pen.Width(fonts.NoteStrong, tag) + 14;
-            ImGui.GetWindowDrawList().AddRectFilled(pen.At(end + Beside, (tall - 19) / 2), pen.At(end + Beside + size, (tall + 19) / 2), ImGui.GetColorU32(Theme.WithAlpha(Theme.Caution, 0.16f)), 9.5f * scale);
-            pen.Write(fonts.NoteStrong, end + Beside + 7, 0, tall - 1, Theme.Caution, tag);
+            ImGui.GetWindowDrawList().AddRectFilled(pen.At(end + Beside, (tall - 19) / 2), pen.At(end + Beside + size, (tall + 19) / 2), ImGui.GetColorU32(Theme.WithAlpha(Theme.Attention, 0.16f)), 9.5f * scale);
+            pen.Write(fonts.NoteStrong, end + Beside + 7, 0, tall - 1, Theme.Attention, tag);
             end += Beside + size;
         }
 

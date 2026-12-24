@@ -1,6 +1,7 @@
 using Dalamud.Interface;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Prediction;
 using EstateKeeper.Windows;
 using EstateKeeper.Core.Dashboard;
@@ -175,7 +176,7 @@ internal sealed class DeadlineNotifier
                 Plot = new AlertPlot(estate.District, estate.Ward, estate.Plot, Estate.KindName(estate.Kind))
                 {
                     Value = left,
-                    ValueColour = Theme.Bad,
+                    ValueColour = Theme.Lost,
                     Note = left is null ? null : "earliest demolition",
                 },
                 Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(status)),
@@ -643,7 +644,7 @@ internal sealed class DeadlineNotifier
                 : null,
             Entries = entries,
             Seen = entries is not null && outlook?.CountAge is { } age ? OddsFormat.Observed(age) : [],
-            Old = outlook is not null && PlotCard.IsOld(plot, outlook),
+            SeenTone = o.Status is { } status ? PlotReading.Of(plot, status, outlook).Doubt?.Tone ?? Tone.Plain : Tone.Plain,
         };
     }
 

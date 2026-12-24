@@ -7,6 +7,7 @@ using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Windows;
@@ -68,7 +69,7 @@ internal sealed partial class MainWindow
         {
             EntryOutcome.Entered when EntryStage.CanMarkResult(entry, ledger.CycleOf(entry), DateTimeOffset.UtcNow) => [(EntryOutcome.Won, "Mark won"), (EntryOutcome.Lost, "Mark not won")],
             EntryOutcome.Won => new[] { (EntryOutcome.Claimed, "Mark claimed"), (EntryOutcome.Forfeited, "Mark not claimed in time") },
-            EntryOutcome.Lost => [(EntryOutcome.Refunded, "Mark collected")],
+            EntryOutcome.Lost => [(EntryOutcome.Refunded, "Mark refund collected")],
             _ => [],
         };
         foreach (var (outcome, label) in steps)
@@ -109,12 +110,12 @@ internal sealed partial class MainWindow
 
         // Delete asks once more (QA on PR 68): it sits next to Correct and can't be undone.
         Widgets.Divider();
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Danger);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Lost);
         if (ImGui.BeginMenu($"Delete this record##{entry.Id}-delete"))
         {
             ImGui.PopStyleColor();
             ImGui.TextColored(Theme.Muted, "This can't be undone.");
-            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Danger);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Lost);
             if (ImGui.Selectable($"Yes, delete it##{entry.Id}-delete-yes"))
             {
                 ledger.Remove(entry.Id);
@@ -131,10 +132,10 @@ internal sealed partial class MainWindow
     {
         EntryOutcome.Entered => "Waiting for the draw",
         EntryOutcome.Won => "Won, not claimed yet",
-        EntryOutcome.Lost => "Not won, still to collect",
+        EntryOutcome.Lost => "Not won, refund to collect",
         EntryOutcome.Claimed => "Won and claimed",
         EntryOutcome.Forfeited => "Won, not claimed in time",
-        EntryOutcome.Refunded => "Not won, collected",
+        EntryOutcome.Refunded => "Not won, refund collected",
         _ => outcome.ToString(),
     };
 
@@ -356,29 +357,26 @@ internal sealed partial class MainWindow
             RightText(Gil.Short(entry.Deposit), Theme.Muted);
 
             ImGui.TableNextColumn();
-            ImGui.TextColored(past.ResultColour, past.Result);
+            ImGui.TextColored(Theme.Of(past.Result.Tone), past.Result.Words);
 
+            // The column is named after the refund, so the short words do.
             ImGui.TableNextColumn();
-            ImGui.TextColored(past.DepositColour, past.Deposit);
+            ImGui.TextColored(Theme.Quiet(past.Deposit.Tone), past.Deposit.Brief);
             HistoryMenu(entry, rowMin, new Vector2(ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X, ImGui.GetItemRectMax().Y));
         }
     }
 
     /// <summary>What a past entry's row says.</summary>
-    private readonly record struct PastEntry(DateTimeOffset Closed, string Character, string Result, Vector4 ResultColour, string Deposit, Vector4 DepositColour)
+    private readonly record struct PastEntry(DateTimeOffset Closed, string Character, StatusText Result, StatusText Deposit)
     {
         public static PastEntry Of(MainWindow window, LotteryEntry entry, DateTimeOffset now)
         {
             var cycle = window.plugin.Store.Entries.CycleOf(entry);
-            var (result, went) = HuntWords.Past(EntryStage.ResultOf(entry.Outcome));
-            var (deposit, stands) = HuntWords.Past(EntryStage.DepositOf(entry.Outcome, cycle, now));
             return new PastEntry(
                 TimeZoneInfo.ConvertTime(cycle.ResultsStartAt, TimeZoneInfo.Local),
                 window.plugin.Store.Characters.Find(entry.CharacterId)?.Name ?? "Unknown character",
-                result,
-                HuntInk(went),
-                deposit,
-                QuietInk(stands));
+                HuntWords.Past(EntryStage.ResultOf(entry.Outcome)),
+                HuntWords.Past(EntryStage.DepositOf(entry.Outcome, cycle, now)));
         }
     }
 
@@ -390,14 +388,14 @@ internal sealed partial class MainWindow
         var rowMin = ImGui.GetCursorScreenPos();
         var right = start.X + ImGui.GetContentRegionAvail().X;
         var gap = ImGui.GetStyle().ItemSpacing;
-        var resultX = right - ImGui.CalcTextSize(past.Result).X;
+        var resultX = right - ImGui.CalcTextSize(past.Result.Words).X;
         Widgets.Name(AddressIn(resultX - gap.X - start.X, entry.District, entry.Ward, entry.Plot));
         CopyAddressOnClick(entry.District, entry.Ward, entry.Plot);
         ImGui.SetCursorPos(new Vector2(resultX, start.Y));
-        ImGui.TextColored(past.ResultColour, past.Result);
+        ImGui.TextColored(Theme.Of(past.Result.Tone), past.Result.Words);
 
         var second = start.Y + ImGui.GetTextLineHeight() + (gap.Y / 3);
-        var depositX = right - ImGui.CalcTextSize(past.Deposit).X;
+        var depositX = right - ImGui.CalcTextSize(past.Deposit.Words).X;
         var room = depositX - gap.X - start.X;
         string[] about = [$"{past.Closed:d MMM}, {entry.Size}, {Gil.Short(entry.Deposit)}, {past.Character}", $"{past.Closed:d MMM}, {entry.Size}, {past.Character}", $"{past.Closed:d MMM}, {past.Character}"];
         ImGui.SetCursorPos(new Vector2(start.X, second));
@@ -408,7 +406,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetCursorPos(new Vector2(depositX, second));
-        ImGui.TextColored(past.DepositColour, past.Deposit);
+        ImGui.TextColored(Theme.Quiet(past.Deposit.Tone), past.Deposit.Words);
         HistoryMenu(entry, rowMin, new Vector2(rowMin.X + right - start.X, ImGui.GetItemRectMax().Y));
         ImGui.Dummy(new Vector2(0, gap.Y / 3));
     }
@@ -633,7 +631,7 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(2f);
             if (entryError is not null)
             {
-                ImGui.TextColored(Theme.Danger, entryError);
+                ImGui.TextColored(Theme.Lost, entryError);
             }
 
             if (Widgets.PrimaryButton("Save entry"))

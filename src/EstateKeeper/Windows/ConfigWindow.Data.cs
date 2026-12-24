@@ -139,7 +139,7 @@ internal sealed partial class ConfigWindow
             "Deletes every entry count, result and recorded projection, so predictions start again from scratch. Asks first.",
             "deletes every count, result and projection",
             "Clear…",
-            colour: Theme.Danger))
+            colour: Theme.Lost))
         {
             ImGui.OpenPopup("Clear lottery history?##clear-history");
         }
@@ -263,10 +263,10 @@ internal sealed partial class ConfigWindow
         var live = plugin.Live;
         if (Fold("diag-connection", "Connection diagnostics", live.IsConnected ? "PaissaDB connected" : "PaissaDB not connected"))
         {
-            ValueRow("PaissaDB", live.Status, "Updates arrive as PaissaDB receives them.", MainWindow.InkOf(live));
+            ValueRow("PaissaDB", live.Status.Words, "Updates arrive as PaissaDB receives them.", Theme.Quiet(live.Status.Tone));
             if (live.LastError is { } error)
             {
-                ValueRow("Last error", error, null, Theme.Danger);
+                ValueRow("Last error", error, null, Theme.Lost);
             }
 
             ValueRow("Watched worlds loaded", $"{Config.WatchedWorlds.Count(w => store.LiveWorld(w) is not null)} of {Config.WatchedWorlds.Count}");
@@ -405,7 +405,7 @@ internal sealed partial class ConfigWindow
             ["Lottery entries recorded"] = Number(data.Entries.Count),
             ["Alerts: only relevant"] = on(Config.OnlyRelevantAlerts),
             ["Alerts: watchlist opportunities"] = $"opens {on(Config.AlertWatchedOpens)}, competition {on(Config.AlertWatchedCompetition)}, favourable {on(Config.AlertWatchedFavourable)}, better match {on(Config.AlertBetterMatch)}",
-            ["Live data"] = plugin.Live.Status,
+            ["Live data"] = plugin.Live.Status.Words,
             ["Lifestream available"] = on(LifestreamTravel.IsAvailable),
             ["Lottery schedule anchor"] = data.LotteryAnchor is { } anchor ? anchor.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " UTC (changed)" : "default",
         };

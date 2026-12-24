@@ -226,7 +226,7 @@ internal sealed partial class MainWindow
             about.Add(preview ? "A rough estimate from past lotteries" : "A rough estimate, little data so far");
         }
 
-        return new HuntRead(string.Empty, [], HuntTone.Plain, plan.Win, plan.Win, rough, string.Join('\n', about));
+        return new HuntRead(string.Empty, [], plan.Win, plan.Win, rough, string.Join('\n', about));
     }
 
     // Whether there's little to go by for a plot's chance.

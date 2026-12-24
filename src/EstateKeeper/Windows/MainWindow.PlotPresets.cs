@@ -104,7 +104,7 @@ internal sealed partial class MainWindow
         var clicked = ImGui.InvisibleButton(id, size);
         var min = ImGui.GetItemRectMin();
         var hovered = ImGui.IsItemHovered();
-        Widgets.DrawIcon(on ? FontAwesomeIcon.Bell : FontAwesomeIcon.BellSlash, min + (size / 2), 14 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(on ? Theme.Accent : hovered ? Theme.Muted : Theme.Faint));
+        Widgets.DrawIcon(on ? FontAwesomeIcon.Bell : FontAwesomeIcon.BellSlash, min + (size / 2), 14 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(on ? Theme.Text : hovered ? Theme.Muted : Theme.Faint));
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
@@ -168,7 +168,7 @@ internal sealed partial class MainWindow
                 const string Edited = "edited";
                 ImGui.GetWindowDrawList().AddText(
                     rowStart + new Vector2(width - ImGui.CalcTextSize(Edited).X - (4 * scale), 0),
-                    ImGui.GetColorU32(Theme.Caution),
+                    ImGui.GetColorU32(Theme.Muted),
                     Edited);
             }
 

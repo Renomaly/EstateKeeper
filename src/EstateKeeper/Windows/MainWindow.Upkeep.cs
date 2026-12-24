@@ -109,10 +109,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var status = plugin.Store.Estates.Status(home, now);
         var timer = HomeText.Timer(status, now, TimeZoneInfo.Local, NameOf);
-        var ink = !home.CanBeDemolished ? Theme.Muted
-            : status.IsUrgent ? Theme.Bad
-            : status.NeedsAttention ? Theme.Caution
-            : status.State == DemolitionState.Suspended ? Theme.Muted : Theme.Good;
+        var ink = home.CanBeDemolished ? Theme.Quiet(status.Tone) : Theme.Muted;
         var focused = BeginFocus(NavTarget.EstateKey(home.Id));
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X / scale;
@@ -185,7 +182,7 @@ internal sealed partial class MainWindow
             Widgets.Rule(at, width * scale);
             var (state, words) = ChoreText.When(chore, now, TimeZoneInfo.Local);
             var ticked = state == ChoreState.Done;
-            var ink = state switch { ChoreState.Due => Theme.Caution, ChoreState.Done => Theme.Good, _ => Theme.Muted };
+            var ink = Theme.Quiet(ChoreText.ToneOf(state));
 
             // The box ticks it, the rest of the row opens it.
             var tick = ImGui.InvisibleButton($"##chore-done-{chore.Id}", new Vector2(Box + 8, tall) * scale);

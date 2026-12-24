@@ -76,7 +76,7 @@ internal sealed partial class ConfigWindow
         if (Config.WindowsClickThrough)
         {
             // Only the main and shopping run windows let clicks through. Settings always takes them.
-            Note("Click through is on. Settings itself always takes clicks; open it any time with /estate config.", Theme.Caution);
+            Note("Click through is on. Settings itself always takes clicks; open it any time with /estate config.", Theme.Attention);
             ImGuiHelpers.ScaledDummy(2f);
         }
 

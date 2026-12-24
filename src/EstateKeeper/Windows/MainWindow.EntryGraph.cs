@@ -120,8 +120,8 @@ internal sealed partial class MainWindow
         if (range is { } likelyRange)
         {
             var (from, to) = (pen.At(X(last.At), Y(last.Entries)), pen.At(X(1), Y(guess)));
-            draw.AddTriangleFilled(from, pen.At(X(1), Y(likelyRange.High)), pen.At(X(1), Y(likelyRange.Low)), ImGui.GetColorU32(Theme.WithAlpha(Theme.Prediction, 0.22f)));
-            DashedLine(draw, from, to, ImGui.GetColorU32(Theme.Prediction), scale);
+            draw.AddTriangleFilled(from, pen.At(X(1), Y(likelyRange.High)), pen.At(X(1), Y(likelyRange.Low)), ImGui.GetColorU32(Theme.WithAlpha(Theme.Estimate, 0.22f)));
+            DashedLine(draw, from, to, ImGui.GetColorU32(Theme.Estimate), scale);
         }
 
         if (read.Count > 1)
@@ -132,7 +132,7 @@ internal sealed partial class MainWindow
 
         if (range is not null)
         {
-            Dot(1, guess, 4.5f, Theme.Prediction);
+            Dot(1, guess, 4.5f, Theme.Estimate);
             if (read.Count > 1)
             {
                 // The count's own number stands over its dot, and further to the left where the guess would run through it.

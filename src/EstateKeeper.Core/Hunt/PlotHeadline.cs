@@ -11,8 +11,7 @@ namespace EstateKeeper.Core.Hunt;
 /// <param name="Whose">Whose chance it is, such as "Kai's chance".</param>
 /// <param name="Likely">Where it's likely to end up, such as "likely 8 to 14%", or nothing.</param>
 /// <param name="Count">The entries it was worked out from, such as "5 entries, read 18 minutes ago".</param>
-/// <param name="Tone">Whether that count is too old to go by.</param>
-public sealed record PlotHeadline(string Figure, bool Known, bool Rough, string Whose, string Likely, string Count, HuntTone Tone)
+public sealed record PlotHeadline(string Figure, bool Known, bool Rough, string Whose, string Likely, string Count)
 {
     /// <summary>Gets the entries in fewer words, for where the others don't fit in one line: "5 entries, 18m ago".</summary>
     public string Brief { get; private init; } = Count;
@@ -31,22 +30,21 @@ public sealed record PlotHeadline(string Figure, bool Known, bool Rough, string 
         if (!open && outlook.Hypothetical)
         {
             return entries is { } all
-                ? new PlotHeadline(Number(all), true, false, all == 1 ? "entry in the end" : "entries in the end", string.Empty, "none of them yours", HuntTone.Plain)
-                : new PlotHeadline(Nothing, false, false, "The draw is over", string.Empty, "nobody saw how many entered", HuntTone.Plain);
+                ? new PlotHeadline(Number(all), true, false, all == 1 ? "entry in the end" : "entries in the end", string.Empty, "none of them yours")
+                : new PlotHeadline(Nothing, false, false, "The draw is over", string.Empty, "nobody saw how many entered");
         }
 
         var chance = (open ? outlook.ProjectedChance : null) ?? outlook.CurrentChance;
         var rough = open && chance is not null && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
         var whose = NameThem(outlook.Yours.Total, [.. on.Where(e => e.Tie != PlotTie.Suggested).Select(e => e.First)]);
-        var (count, brief, tone) = Read(outlook);
+        var (count, brief) = Read(outlook);
         return new PlotHeadline(
             chance is { } known ? OddsFormat.Percent(known) : Nothing,
             chance is not null,
             rough,
             open ? whose : outlook.Yours.Total == 1 ? $"{whose} in the draw" : $"{whose}, in the draw",
             open ? Range(outlook) : string.Empty,
-            count,
-            tone) { Brief = brief };
+            count) { Brief = brief };
     }
 
     // The number is for all the player's entries on the plot, so the words name everyone they are from.
@@ -70,21 +68,20 @@ public sealed record PlotHeadline(string Figure, bool Known, bool Rough, string 
         return between == OddsFormat.Percent(high) ? string.Empty : $"likely {between}";
     }
 
-    private static (string Text, string Brief, HuntTone Tone) Read(PlotOutlook outlook)
+    private static (string Text, string Brief) Read(PlotOutlook outlook)
     {
         if (outlook.Count.Reported is not { } entries)
         {
-            return ("No count yet in this lottery", "No count yet", HuntTone.Plain);
+            return ("No count yet in this lottery", "No count yet");
         }
 
         var count = $"{Number(entries)} {(entries == 1 ? "entry" : "entries")}";
         if (!outlook.Count.EntriesOpen)
         {
-            return ($"{count} in the end", $"{count} in the end", HuntTone.Plain);
+            return ($"{count} in the end", $"{count} in the end");
         }
 
-        return outlook.CountAge is not { } age ? (count, count, HuntTone.Plain)
-            : ($"{count}, observed {OddsFormat.Ago(age)}", $"{count}, {OddsFormat.Short(age)}", outlook.Freshness == CountFreshness.Stale ? HuntTone.Ask : HuntTone.Plain);
+        return outlook.CountAge is not { } age ? (count, count) : ($"{count}, observed {OddsFormat.Ago(age)}", $"{count}, {OddsFormat.Short(age)}");
     }
 
     private static string Number(int number) => number.ToString("N0", CultureInfo.InvariantCulture);

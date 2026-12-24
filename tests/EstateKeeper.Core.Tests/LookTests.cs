@@ -34,7 +34,7 @@ public class LookTests
         foreach (var ground in grounds)
         {
             Assert.True(Rgb.Contrast(new Rgb(255, 255, 255), ground) >= 7, $"white on {ground}");
-            foreach (var words in new[] { palette.Quiet, Meanings.Next, Meanings.Done, Meanings.Away, Meanings.Ask, Meanings.Stop, Meanings.Guess, Meanings.Plain })
+            foreach (var words in Enum.GetValues<Tone>().Select(Meanings.Of).Prepend(palette.Quiet))
             {
                 var contrast = Rgb.Contrast(words, ground);
                 Assert.True(contrast >= 4.5, $"{words} on {ground} in {name} reads at {contrast:F1}");
@@ -50,7 +50,7 @@ public class LookTests
         }
 
         Assert.True(Rgb.Contrast(Meanings.Here, palette.Page) >= 3, $"{Meanings.Here} on {palette.Page} in {name} reads at {Rgb.Contrast(Meanings.Here, palette.Page):F1}");
-        Assert.True(Rgb.Contrast(palette.OnBright, Meanings.Next) >= 7);
+        Assert.True(Rgb.Contrast(palette.OnBright, Meanings.Pick) >= 7);
         Assert.True(Rgb.Contrast(palette.OnBright, Meanings.Plain) >= 7);
     }
 

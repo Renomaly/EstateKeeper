@@ -87,9 +87,9 @@ internal sealed class ShoppingBetaWindow : ThemedWindow
         var scale = ImGuiHelpers.GlobalScale;
         Widgets.WrappedText(Theme.Text, "Automatic shopping moves your character for you: it teleports and changes world or data centre (with Lifestream), walks to merchants and market boards (with vnavmesh), buys, and hands items to or takes them from your retainers.");
         ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Icon(FontAwesomeIcon.ExclamationTriangle, Theme.Caution);
+        Widgets.Icon(FontAwesomeIcon.ExclamationTriangle, Theme.Attention);
         ImGui.SameLine(0, 9 * scale);
-        Widgets.WrappedText(Theme.Caution, "Third-party tools are against Square Enix's terms of service, and tools that act in the game are riskier than ones that only show information. Use it at your own risk.");
+        Widgets.WrappedText(Theme.Attention, "Third-party tools are against Square Enix's terms of service, and tools that act in the game are riskier than ones that only show information. Use it at your own risk.");
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.Bullet(Theme.Muted, "It's a beta. A run can stop partway, skip an item, or leave some pieces for you to buy by hand.");
         Widgets.Bullet(Theme.Muted, "Stay at your keyboard. Stop or Pause works at any time.");

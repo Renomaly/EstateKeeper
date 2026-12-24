@@ -470,7 +470,7 @@ internal sealed partial class MainWindow
                 // Beside the words under the name, or beside the name when only that is short enough.
                 var most = end - x - 8 - pen.Width(fonts.Note, due);
                 var below = pen.Width(fonts.Note, about) <= most || pen.Width(name, row.Name) > most;
-                var from = pen.Right(fonts.Note, end, below ? top + First : top, below ? Second : First, Theme.Caution, due);
+                var from = pen.Right(fonts.Note, end, below ? top + First : top, below ? Second : First, Theme.Attention, due);
                 (figure, gil) = below ? (figure, from) : (from, gil);
             }
 
@@ -483,7 +483,7 @@ internal sealed partial class MainWindow
         else
         {
             var figure = row.Aside is { } aside
-                ? pen.Right(fonts.Note, end, 0, tall, row.Due ? Theme.Caution : Theme.Muted, aside)
+                ? pen.Right(fonts.Note, end, 0, tall, row.Due ? Theme.Attention : Theme.Muted, aside)
                 : pen.Right(fonts.Strong, end, 0, tall, Theme.Text, row.Figure);
             shown = pen.Fit(name, row.Name, figure - x - 8);
             pen.Write(name, x, 0, tall, Theme.Text, shown);

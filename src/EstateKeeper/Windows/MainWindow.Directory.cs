@@ -359,7 +359,7 @@ internal sealed partial class MainWindow
                 ImGui.SetCursorScreenPos(new Vector2(addX, y2));
                 ImGui.InvisibleButton($"##dir-note-add-{house.Id}", new Vector2(addWidth, line));
                 var addHovered = ImGui.IsItemHovered();
-                draw.AddText(new Vector2(addX, y2), ImGui.GetColorU32(addHovered ? Theme.Accent : Theme.Faint), add);
+                draw.AddText(new Vector2(addX, y2), ImGui.GetColorU32(addHovered ? Theme.Text : Theme.Faint), add);
                 if (addHovered)
                 {
                     ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);

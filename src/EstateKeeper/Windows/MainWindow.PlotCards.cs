@@ -17,23 +17,20 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    /// <summary>"Tags  ♥ Dream plot  ◎ Matches your goal …": the tags on the cards shown, in one line that wraps if needed.</summary>
-    private static void DrawTagLegend(IEnumerable<PlotTag> shownTags, string title, (FontAwesomeIcon Icon, Vector4 Colour, string Text, string Description)[]? extra = null)
+    /// <summary>"Tags  ↘ Low competition  ↗ High demand": the icons on the cards shown, in one line that wraps if needed.</summary>
+    private static void DrawTagLegend(IEnumerable<PlotTag> shown)
     {
-        var tags = shownTags.GroupBy(t => t.Kind).OrderBy(g => g.Key)
-            .Select(g => (Icon: TagIcon(g.Key), Colour: TagColour(g.First()), g.First().Text, g.First().Description))
-            .Concat(extra ?? [])
-            .ToList();
+        var tags = shown.GroupBy(t => t.Kind).OrderBy(g => g.Key).Select(g => (Icon: TagIcon(g.Key), g.First().Text)).ToList();
         if (tags.Count == 0)
         {
             return;
         }
 
         var scale = ImGuiHelpers.GlobalScale;
-        ImGui.TextColored(Theme.Faint, title);
-        foreach (var tag in tags)
+        ImGui.TextColored(Theme.Faint, "Tags");
+        foreach (var (icon, text) in tags)
         {
-            var needed = Widgets.IconWidth(tag.Icon) + (5 * scale) + ImGui.CalcTextSize(tag.Text).X;
+            var needed = Widgets.IconWidth(icon) + (5 * scale) + ImGui.CalcTextSize(text.Words).X;
             ImGui.SameLine(0, 16 * scale);
             if (ImGui.GetContentRegionAvail().X < needed)
             {
@@ -41,13 +38,13 @@ internal sealed partial class MainWindow
             }
 
             ImGui.BeginGroup();
-            Widgets.Icon(tag.Icon, tag.Colour);
+            Widgets.Icon(icon, Theme.Quiet(text.Tone));
             ImGui.SameLine(0, 5 * scale);
-            ImGui.TextColored(Theme.Muted, tag.Text);
+            ImGui.TextColored(Theme.Muted, text.Words);
             ImGui.EndGroup();
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip(tag.Description);
+                Widgets.Tooltip(text.About);
             }
         }
 
@@ -95,12 +92,12 @@ internal sealed partial class MainWindow
         List<Opportunity[]> next = [];
         if (later.Count > 0)
         {
-            var legend = shown.Concat(later).Any(o => TagOf(o) is not null) ? 26 : 0;
+            var legend = shown.Concat(later).Any(o => CardTagsOf(o).Any()) ? 26 : 0;
             var free = RoomBelow() - legend - (unsure.Count > 0 ? 50 : 0) - NextTall - sure.Concat(unsure).Sum(HeightOf);
             next = [.. later.Chunk(columns).TakeWhile(row => (free -= HeightOf(row)) >= 0)];
         }
 
-        DrawTagLegend(shown.Concat(next.SelectMany(r => r)).Select(TagOf).OfType<PlotTag>(), "Tags");
+        DrawTagLegend(shown.Concat(next.SelectMany(r => r)).SelectMany(CardTagsOf));
         sure.ForEach(DrawRow);
         if (unsure.Count > 0)
         {
@@ -142,8 +139,8 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var top = first ? 2 : 14f;
-        pen.Icon(FontAwesomeIcon.QuestionCircle, 8, top + 13, 15, Theme.Caution);
-        var after = pen.Write(plugin.Fonts.Lead, 24, top, 26, Theme.Caution, $"{count} unconfirmed");
+        pen.Icon(FontAwesomeIcon.QuestionCircle, 8, top + 13, 15, Theme.Attention);
+        var after = pen.Write(plugin.Fonts.Lead, 24, top, 26, Theme.Attention, $"{count} unconfirmed");
         pen.Write(plugin.Fonts.Note, after + 12, top + 1.5f, 26, Theme.Muted, pen.Fit(plugin.Fonts.Note, ["Nobody has seen these since the last lottery, so they may have been claimed. Check a placard to confirm.", "They may have been claimed. Check a placard to confirm.", "They may have been claimed."], width - after - 12));
         ImGui.Dummy(new Vector2(1, (top + 32) * scale));
     }
@@ -165,6 +162,9 @@ internal sealed partial class MainWindow
 
     /// <summary>The narrowest a plot card gets, at 100% UI scale: room for the two halves and the buttons.</summary>
     private const float CardMinWidth = 396;
+
+    // That nobody can enter is a badge on a card, so it's no tag there.
+    private IEnumerable<PlotTag> CardTagsOf(Opportunity o) => TagsOf(o).Where(t => t.Kind != PlotTagKind.CantEnter);
 
     private static string CardId(Opportunity o) => "##plot-card-" + PlotKey(o.Plot);
 
@@ -207,11 +207,9 @@ internal sealed partial class MainWindow
         var key = PlotKey(plot);
         var focused = BeginFocus(key);
         var scale = ImGuiHelpers.GlobalScale;
-        var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
-        var shown = openPlot is { } open && open.Is(PlotSpot.Of(plot));
+        var spot = PlotSpot.Of(plot);
+        var shown = openPlot is { } open && open.Is(spot);
         var unsure = IsUnsure(o);
-        var goal = FitsGoalWords(o);
-        using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, dim ? 0.55f : 1f))
         using (var background = ImRaii.PushColor(ImGuiCol.ChildBg, unsure && !shown ? Vector4.Zero : shown ? Theme.Surface2 : Theme.Surface))
         using (var card = ImRaii.Child(CardId(o), new Vector2(width, height), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
         {
@@ -235,14 +233,18 @@ internal sealed partial class MainWindow
                 CopyAddressAt(pen.At(72, 14), pen.At(titled, 37), plot);
 
                 // What sets it apart for the player, in the same corner on every card.
-                var corner = DrawPlotBadgesTo(pen, titled + 14, w - 14, 25, BadgesOf(PlotSpot.Of(plot), o));
-                if (TagOf(o) is { } tag && corner - 20 > titled + 8)
+                List<PlotTag> tags = [.. CardTagsOf(o)];
+                var corner = DrawPlotBadgesTo(pen, titled + 14 + (tags.Count * 24), w - 14, 25, CardBadgesOf(spot, o));
+                corner -= corner < w - 14 ? 14 : 16;
+                foreach (var tag in tags.TakeWhile(_ => corner - 8 > titled + 6))
                 {
-                    pen.Icon(TagIcon(tag.Kind), corner - (corner < w - 14 ? 14 : 16), 25, 15, TagColour(tag));
-                    if (OnRow(pen.At(corner - 26, 14), pen.At(corner - 2, 36)))
+                    pen.Icon(TagIcon(tag.Kind), corner, 25, 15, Theme.Quiet(tag.Text.Tone));
+                    if (OnRow(pen.At(corner - 12, 14), pen.At(corner + 12, 36)))
                     {
-                        Widgets.Tooltip($"{tag.Text}\n{tag.Description}");
+                        AboutTip(tag.Text, worded: false);
                     }
+
+                    corner -= 24;
                 }
 
                 DrawStatusStrip(draw, pen, 12, CardStatus, w - 24, StatusOf(o, now));
@@ -252,14 +254,16 @@ internal sealed partial class MainWindow
                 using (unsure ? null : Theme.OnPanel())
                 using (ImRaii.Child($"{CardId(o)}-foot", new Vector2((w - 32) * scale, 48 * scale), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
                 {
-                    DrawCardActions(o, key, shown, now);
+                    DrawCardActions(o, key, shown, words.Reading.Action, now);
                 }
 
+                // Gold is for the few plots that one of the player's characters goes for (Renomaly, 2026-12-24).
+                var pick = IsPick(spot);
                 if (unsure)
                 {
-                    Dashes(draw, at + new Vector2(scale), at + new Vector2(width, height) - new Vector2(scale), round, goal is null ? Theme.WithAlpha(Theme.Muted, 0.55f) : Theme.WithAlpha(Theme.Accent, 0.6f), scale);
+                    Dashes(draw, at + new Vector2(scale), at + new Vector2(width, height) - new Vector2(scale), round, pick ? Theme.WithAlpha(Theme.Accent, 0.6f) : Theme.WithAlpha(Theme.Muted, 0.55f), scale);
                 }
-                else if (goal is not null)
+                else if (pick)
                 {
                     draw.AddRect(at + new Vector2(0.5f * scale), at + new Vector2(width, height) - new Vector2(0.5f * scale), ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.6f)), round, ImDrawFlags.None, scale);
                 }
@@ -355,7 +359,7 @@ internal sealed partial class MainWindow
             var y = top + PartLines;
             foreach (var line in part.Lines)
             {
-                var ink = QuietInk(line.Tone);
+                var ink = Theme.Quiet(line.Tone);
                 var (start, end, words) = (y, at, CardLines(pen, line, half));
                 foreach (var said in words)
                 {
@@ -372,9 +376,6 @@ internal sealed partial class MainWindow
             }
         }
     }
-
-    /// <summary>Gets whether a plot's status needs a look at its placard: nobody has seen it in this lottery.</summary>
-    private static bool NeedsALook(PlotStatus? status) => status is { Confirmed: false };
 
     /// <summary>
     /// A track from 0 to the list's shared top with the forecast range shaded and a dot at the estimate. Without an estimate
@@ -406,15 +407,15 @@ internal sealed partial class MainWindow
         {
             var from = X(l);
             var to = Math.Max(X(h), from + height);
-            draw.AddRectFilled(new Vector2(from, pos.Y), new Vector2(to, pos.Y + height), ImGui.GetColorU32(Theme.WithAlpha(Theme.Prediction, 0.45f)), height / 2);
+            draw.AddRectFilled(new Vector2(from, pos.Y), new Vector2(to, pos.Y + height), ImGui.GetColorU32(Theme.WithAlpha(Theme.Estimate, 0.45f)), height / 2);
         }
 
         var dot = Math.Clamp(X(estimate), pos.X + (height / 2), pos.X + width - (height / 2));
         draw.AddCircleFilled(new Vector2(dot, pos.Y + (height / 2)), height * 0.85f, ImGui.GetColorU32(Theme.Plain));
     }
 
-    /// <summary>Details (accent while open), Map, Travel and the watch star.</summary>
-    private void DrawCardActions(Opportunity o, string key, bool shown, DateTimeOffset now)
+    /// <summary>Details (filled while open), Map, Travel and the watch star.</summary>
+    private void DrawCardActions(Opportunity o, string key, bool shown, PlotAction action, DateTimeOffset now)
     {
         var plot = o.Plot;
 
@@ -439,7 +440,7 @@ internal sealed partial class MainWindow
         }
 
         // Where nobody knows how a plot stands, the way there is to look at its placard, which EstateKeeper then reads.
-        var look = NeedsALook(o.Status);
+        var look = action == PlotAction.CheckPlacard;
         var place = new TravelPlace(plot.World, plot.District, plot.Ward, plot.Plot);
         if (!look || LifestreamTravel.IsAvailable)
         {
@@ -480,7 +481,7 @@ internal sealed partial class MainWindow
         Widgets.SameLineRight(ImGui.GetFrameHeight());
         var watched = plugin.Store.Watchlist.Find(plot.World, ToPlacard(plot));
         ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0, 0, 0, 0));
-        ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Accent);
+        ImGui.PushStyleColor(ImGuiCol.Text, watched is null ? Theme.Faint : Theme.Text);
         if (Widgets.IconButton($"##card-star-{key}", FontAwesomeIcon.Star))
         {
             ToggleWatched(plot, now);

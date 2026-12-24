@@ -274,11 +274,10 @@ internal sealed partial class MainWindow
         // Outside the entry days there's no chance to speak of any more. A button with words takes its room, and so does how
         // they stand when both don't fit.
         var end = DrawMiniDeed(pen, middle, deed, row.First) - 10;
-        var (status, tone) = HuntWords.Status(row);
-        var brief = HuntWords.Status(row, brief: true).Text;
+        var status = HuntWords.Status(row);
         if (row.Step is HuntStep.NoPlot or HuntStep.ToEnter or HuntStep.Entered && deed.Kind is not (HuntDeedKind.Use or HuntDeedKind.Button)
             && huntReads.GetValueOrDefault(row.CharacterId) is { Chance: not null } read
-            && MiniWords + pen.Width(fonts.Strong, row.First) + 7 + pen.Width(fonts.Note, brief) + 10 + HuntChanceWidth(pen, fonts.Stat, read) <= end)
+            && MiniWords + pen.Width(fonts.Strong, row.First) + 7 + pen.Width(fonts.Note, status.Brief) + 10 + HuntChanceWidth(pen, fonts.Stat, read) <= end)
         {
             end = DrawHuntChance(pen, fonts.Stat, end, y, MiniRow, read, HuntAlign.Right) - 10;
         }
@@ -287,7 +286,7 @@ internal sealed partial class MainWindow
         var next = pen.Write(fonts.Strong, MiniWords, top, 21, Theme.Text, pen.Fit(fonts.Strong, row.First, end - MiniWords)) + 7;
         if (end - next >= 24)
         {
-            next = pen.Write(fonts.Note, next, top + 1.5f, 18.9f, HuntInk(tone), pen.Fit(fonts.Note, [status, brief], end - next));
+            next = pen.Write(fonts.Note, next, top + 1.5f, 18.9f, Theme.Quiet(status.Tone), pen.Fit(fonts.Note, status.Ways, end - next));
         }
 
         var onAddress = false;
@@ -319,7 +318,7 @@ internal sealed partial class MainWindow
                 DrawMiniTravel(pen, middle, place, deed.Tip ?? PlotTip, who);
                 return MiniEnd - MiniButton;
             case HuntDeedKind.Done:
-                pen.Icon(FontAwesomeIcon.CheckCircle, MiniEnd - (MiniButton / 2), middle, 16, Theme.Good);
+                pen.Icon(FontAwesomeIcon.CheckCircle, MiniEnd - (MiniButton / 2), middle, 16, Theme.Of(deed.Tone));
                 return MiniEnd - MiniButton;
             case HuntDeedKind.Words:
                 // Whom to log in as stands beside it.
@@ -588,7 +587,7 @@ internal sealed partial class MainWindow
         return clicked;
     }
 
-    /// <summary>A line of words that opens a page: yellow where there's more to see, quiet where there's nothing to do.</summary>
+    /// <summary>A line of words that opens a page: a link where there's more to see, quiet where there's nothing to do.</summary>
     private MiniLine MiniLink(string words, string mark, Action open, bool quiet = false) => new(26, (pen, y) =>
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -601,12 +600,10 @@ internal sealed partial class MainWindow
         Qa.TestHook.Press($"mini.{mark}", ref clicked, words);
 #endif
         var hovered = ImGui.IsItemHovered();
-        var ink = quiet ? (hovered ? Theme.Text : Theme.Muted) : hovered ? Theme.AccentHover : Theme.Accent;
-        pen.Write(font, MiniPad, y + 3, 18.9f, ink, text);
+        pen.Link(font, MiniPad, y + 3, 18.9f, text, hovered, quiet);
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.GetWindowDrawList().AddLine(pen.At(MiniPad, y + 21), pen.At(end, y + 21), ImGui.GetColorU32(ink), scale);
         }
 
         Widgets.Outline(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), 4 * scale);

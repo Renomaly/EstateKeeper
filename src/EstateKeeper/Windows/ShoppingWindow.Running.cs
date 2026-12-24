@@ -54,7 +54,7 @@ internal sealed partial class ShoppingWindow
                 DrawNow(run);
                 if ((run.Notice ?? BagsNotice(free, left)) is { } notice)
                 {
-                    Say(Theme.Caution, notice);
+                    Say(Theme.Attention, notice);
                 }
 
                 DrawNext(run);
@@ -173,7 +173,7 @@ internal sealed partial class ShoppingWindow
         var title = item?.Name ?? run.Headline;
         var (side, padding) = low ? (42f, new Vector2(14, 9)) : (64f, new Vector2(16, 12));
         var share = item is { Wanted: > 0 } buying ? (buying.Bought + (run.AtCounter ? 0.4f : 0)) / buying.Wanted : 0;
-        ReadOnlyMemory<Lettering.Words> words = run.Paused ? new Lettering.Words[] { new(fonts.Body, Theme.Caution, "Paused") }
+        ReadOnlyMemory<Lettering.Words> words = run.Paused ? new Lettering.Words[] { new(fonts.Body, Theme.Attention, "Paused") }
             : item is { } piece && run.AtCounter
                 ? new Lettering.Words[]
                 {
@@ -338,7 +338,7 @@ internal sealed partial class ShoppingWindow
             var bags = $"{slots} bag slot{(slots == 1 ? string.Empty : "s")} free";
             if (pen.Width(words) + 16 + pen.Width(fonts.Note, bags) <= width)
             {
-                pen.Stand(fonts.Note, width - pen.Width(fonts.Note, bags), foot, slots < left ? Theme.Caution : Theme.Muted, bags);
+                pen.Stand(fonts.Note, width - pen.Width(fonts.Note, bags), foot, slots < left ? Theme.Attention : Theme.Muted, bags);
             }
         }
 
@@ -368,9 +368,9 @@ internal sealed partial class ShoppingWindow
                 itemOf(line),
                 line.Name,
                 all ? $"{line.Bought} bought" : $"{line.Bought} of {line.Wanted}",
-                all ? Theme.Good : Theme.Caution,
+                all ? Theme.Good : Theme.Attention,
                 all ? FontAwesomeIcon.Check : FontAwesomeIcon.Minus,
-                [(Capital(paid), Theme.Muted), (Capital(line.Problem ?? string.Empty), Theme.Caution)]);
+                [(Capital(paid), Theme.Muted), (Capital(line.Problem ?? string.Empty), Theme.Attention)]);
         }
 
         EndRows();

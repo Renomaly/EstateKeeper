@@ -162,7 +162,7 @@ internal sealed partial class MainWindow
     private static IReadOnlyList<StopPiece> Sorted(IEnumerable<StopPiece> pieces) => [.. pieces.OrderByDescending(p => p.Total).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)];
 
     /// <summary>
-    /// "Collect from retainers" (plan Phase 7; Renomaly approved estatekeeper/retainer-collect-concept.png, 2026-12-15):
+    /// "Retrieve from retainers" (plan Phase 7; Renomaly approved estatekeeper/retainer-collect-concept.png, 2026-12-15):
     /// the pieces the lists need that a retainer was last seen holding.
     /// </summary>
     private static PlanStop RetainersStop(ShoppingPlanner.View view)
@@ -171,12 +171,12 @@ internal sealed partial class MainWindow
         var pieces = own.Sum(c => c.Quantity);
         var names = own.Select(c => c.Retainer).Distinct().ToList();
         var who = names.Count switch { 0 => string.Empty, 1 => names[0], 2 => $"{names[0]} and {names[1]}", _ => $"{names.Count} retainers" };
-        return new PlanStop(StopKind.Retainers, "collect:retainers", "Collect from retainers", [.. view.CollectAll
+        return new PlanStop(StopKind.Retainers, "collect:retainers", "Retrieve from retainers", [.. view.CollectAll
             .GroupBy(c => c.ItemId)
             .OrderByDescending(g => g.Sum(c => c.Quantity))
             .Select(g => new StopPiece(g.Key, g.Key, g.First().Name, g.Sum(c => c.Quantity), 0, 0))])
         {
-            Note = pieces == 0 ? "nothing to collect" : $"{who}, {Figure(pieces)} piece{(pieces == 1 ? string.Empty : "s")} you already own",
+            Note = pieces == 0 ? "nothing to retrieve" : $"{who}, {Figure(pieces)} piece{(pieces == 1 ? string.Empty : "s")} you already own",
             Brief = who,
         };
     }
@@ -361,7 +361,7 @@ internal sealed partial class MainWindow
         var old = stop.Kind == StopKind.World && pieces.Exists(p => view.OldPrices.ContainsKey((stop.Name, p.ItemId)));
         if (old && note is not null && after + pen.Width(fonts.Note, "old prices") <= end)
         {
-            after = pen.Write(fonts.Note, after, 0, shape.Height, Theme.Caution, "old prices") + 8;
+            after = pen.Write(fonts.Note, after, 0, shape.Height, Theme.Muted, "old prices") + 8;
         }
 
         if (fits != stop.Name || (note != stop.Note && stop.Note.Length > 0))
@@ -648,7 +648,7 @@ internal sealed partial class MainWindow
         var now = DateTimeOffset.UtcNow;
         if (view.OldPrices.TryGetValue((stop.Name, piece.ItemId), out var seen))
         {
-            notes.Add(($"price seen {PriceAge.Ago(seen, now)}", Theme.Caution));
+            notes.Add(($"price seen {PriceAge.Ago(seen, now)}", Theme.Muted));
         }
 
         if (view.SkippedOld.TryGetValue(piece.ItemId, out var cheaper) && !cheaper.World.Equals(stop.Name, StringComparison.OrdinalIgnoreCase))
@@ -661,7 +661,7 @@ internal sealed partial class MainWindow
         if (!MixedQuality.IsHq(piece.Need) && plugin.Sources.MerchantLockedBy(piece.ItemId) is { Hint: { } hint } needed
             && plugin.Sources.GilPrice(piece.ItemId) is { } atMerchant && atMerchant < piece.Each)
         {
-            under.Add(($"{Figure(atMerchant)}{Lettering.Coin} at a merchant {needed.When}. {hint}", Theme.Caution));
+            under.Add(($"{Figure(atMerchant)}{Lettering.Coin} at a merchant {needed.When}. {hint}", Theme.Pending));
         }
 
         return (notes, under);
@@ -803,7 +803,7 @@ internal sealed partial class MainWindow
         if (onTick)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip(taken ? "Untick it to leave it with your retainer." : "Tick it to collect it.");
+            Widgets.Tooltip(taken ? "Untick it to leave it with your retainer." : "Tick it to retrieve it.");
         }
 
         using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.55f, !taken && !buying))
@@ -823,7 +823,7 @@ internal sealed partial class MainWindow
             var (x, y) = beside ? (after, 0f) : (name, row - 3);
             var line = beside ? row : 21;
             var fits = pen.Fit(fonts.Note, about, (beside ? whoAt - 12 : shape.Width) - x - 10 - link);
-            var end = pen.Write(fonts.Note, x, y, line, buying ? Theme.Caution : Theme.Muted, fits);
+            var end = pen.Write(fonts.Note, x, y, line, buying ? Theme.Attention : Theme.Muted, fits);
             Tell(pen, x, end, y + line, fits == about ? null : WithGil(about));
             ImGui.SetCursorScreenPos(pen.At(end + 10, y + ((line - 21) / 2)));
             using (ImRaii.Disabled(running))

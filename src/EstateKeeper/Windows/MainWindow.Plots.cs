@@ -478,8 +478,8 @@ internal sealed partial class MainWindow
         }
 
         var live = plugin.Live;
-        var about = $"PaissaDB {live.Status.ToLowerInvariant()}{(live.IsConnected && list.Data is { } data ? $", last change {OddsFormat.Ago(DateTimeOffset.UtcNow - data.FetchedAt)}" : string.Empty)}";
-        var ink = live.IsConnected ? Theme.Muted : InkOf(live);
+        var about = $"PaissaDB {live.Status.Words.ToLowerInvariant()}{(live.IsConnected && list.Data is { } data ? $", last change {OddsFormat.Ago(DateTimeOffset.UtcNow - data.FetchedAt)}" : string.Empty)}";
+        var ink = live.IsConnected ? Theme.Muted : Theme.Quiet(live.Status.Tone);
         var after = pen.Write(font, left, 3, 19, ink, pen.Fit(font, about, end - left));
         if (OnRow(at, pen.At(after, PlotsFootTall)))
         {
@@ -489,7 +489,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Draws yellow words in the line at the page's foot. Returns true when they're clicked.</summary>
+    /// <summary>Draws a link in the line at the page's foot. Returns true when it's clicked.</summary>
     private bool FootLink(Lettering pen, string id, string words, float left, string tip)
     {
         var scale = ImGuiHelpers.GlobalScale;
@@ -502,12 +502,10 @@ internal sealed partial class MainWindow
 #endif
         var hovered = ImGui.IsItemHovered();
         Widgets.Outline(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), 4 * scale);
-        var ink = hovered ? Theme.AccentHover : Theme.Accent;
-        pen.Write(font, left, 3, 19, ink, words);
+        pen.Link(font, left, 3, 19, words, hovered);
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            ImGui.GetWindowDrawList().AddLine(pen.At(left, 21), pen.At(left + wide, 21), ImGui.GetColorU32(ink), scale);
             Widgets.Tooltip(tip);
         }
 

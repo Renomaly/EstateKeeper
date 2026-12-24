@@ -280,7 +280,7 @@ public partial class OutlookTests
         var model = new Builder().Neighbourhood().Periods(plot, 40, Normal).Now(plot, (79, 20)).Model(60);
         var outlook = Outlook(model, plot, 20, 60, ageHours: 19);
         Assert.Equal(CountFreshness.Stale, outlook.Freshness);
-        Assert.Equal(("20 entries, observed 19 hours ago", HuntTone.Ask), (PlotHeadline.Of(outlook, []).Count, PlotHeadline.Of(outlook, []).Tone));
+        Assert.Equal("20 entries, observed 19 hours ago", PlotHeadline.Of(outlook, []).Count);
         Assert.True(outlook.Confidence.Level <= ConfidenceLevel.Moderate);
         Assert.Contains(outlook.Notes, n => n.StartsWith("Recent observations are unavailable", StringComparison.Ordinal));
         Assert.StartsWith("The last count was observed 19 hours ago", outlook.Insight, StringComparison.Ordinal);

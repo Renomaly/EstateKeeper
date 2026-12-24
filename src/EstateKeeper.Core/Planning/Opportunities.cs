@@ -1,5 +1,6 @@
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Prediction;
 
 namespace EstateKeeper.Core.Planning;
@@ -73,7 +74,7 @@ public sealed record Opportunity
     /// <summary>Gets the odds, such as "20–33%", or "—".</summary>
     public required string Odds { get; init; }
 
-    /// <summary>Gets what the odds are: "Estimated winning chance", "Chance if entries closed now", "No lottery" or "Not enough data".</summary>
+    /// <summary>Gets what the odds are: "Estimated winning chance", "Chance if entries closed now", "Sold without a lottery" or "Not enough data".</summary>
     public required string OddsLabel { get; init; }
 
     /// <summary>Gets whether the player can buy the plot.</summary>
@@ -87,6 +88,17 @@ public sealed record Opportunity
 
     /// <summary>Gets the names of housing goals whose preferences include this plot.</summary>
     public IReadOnlyList<string> Goals { get; init; } = [];
+
+    /// <summary>
+    /// Gets that the plot is right for a goal, or null. It says nothing about the gil or about who can enter, which stand
+    /// beside it, and it isn't gold: many plots can match (Renomaly, 2026-12-24).
+    /// </summary>
+    public StatusText? GoalMatch => Goals.Count switch
+    {
+        0 => null,
+        1 => new("Goal match", Tone.Plain, $"Fits your goal: {Goals[0]}"),
+        var many => new("Goal match", Tone.Plain, $"Fits {many} goals: {string.Join(", ", Goals)}"),
+    };
 
     /// <summary>Gets a value indicating whether the plot is a lottery plot taking entries.</summary>
     public bool Open => Outlook is { Count.EntriesOpen: true };
@@ -169,10 +181,10 @@ public static class Opportunities
         var evidence = EvidenceOf(outlook);
         var indicators = IndicatorsOf(outlook, relative, evidence);
         var reason = eligibility.Status == EligibilityStatus.Ineligible ? eligibility.Reason
-            : !plot.IsLottery ? "No lottery"
+            : !plot.IsLottery ? WithoutLottery
             : outlook is null ? status?.Label ?? "Not taking entries right now"
             : ReasonFor(outlook, relative);
-        var (odds, label) = !plot.IsLottery ? ("—", "No lottery")
+        var (odds, label) = !plot.IsLottery ? ("—", WithoutLottery)
             : outlook?.ProjectedChanceLow is not null ? (outlook.ProjectedOddsText, "Estimated winning chance")
             : outlook?.CurrentChance is not null ? (outlook.CurrentOddsText, "Chance if entries closed now")
             : ("—", "Not enough data");
@@ -195,6 +207,8 @@ public static class Opportunities
             Status = status,
         };
     }
+
+    private const string WithoutLottery = "Sold without a lottery";
 
     /// <summary>How much evidence a projection has: reliable needs moderate or high confidence on a recent count.</summary>
     public static Evidence EvidenceOf(PlotOutlook? outlook) => outlook switch

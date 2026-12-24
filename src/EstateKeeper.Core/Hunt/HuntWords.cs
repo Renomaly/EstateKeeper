@@ -1,63 +1,55 @@
 using System.Globalization;
 using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Core.Hunt;
 
-/// <summary>What a character's status means for the player, which decides its colour.</summary>
-public enum HuntTone
-{
-    /// <summary>There's nothing to do about it.</summary>
-    Plain,
-
-    /// <summary>The next thing to do.</summary>
-    Next,
-
-    /// <summary>Done.</summary>
-    Done,
-
-    /// <summary>Something is missing, and the player has to see to it.</summary>
-    Ask,
-
-    /// <summary>It's lost.</summary>
-    Stop,
-
-    /// <summary>An estimate, which nobody has seen yet.</summary>
-    Guess,
-}
-
 /// <summary>The words on House Hunt's first page. An amount has a <see cref="Gil.Coin"/> after it.</summary>
 public static class HuntWords
 {
-    /// <summary>Gets the few words beside a character's name, such as "playing now" or "entered, number 4".</summary>
+    /// <summary>
+    /// Gets where a character stands, for beside their name, such as "not entered yet, playing now" or "entered, number 4".
+    /// An entry is on its way until the draw, so it isn't green yet, and a lottery someone else won is nobody's mistake, so
+    /// it isn't red (Renomaly, 2026-12-24).
+    /// </summary>
     /// <param name="row">The character.</param>
-    /// <param name="brief">Whether there's little room for them, so that "entered" has to do.</param>
-    public static (string Text, HuntTone Tone) Status(HuntRow row, bool brief = false)
+    public static StatusText Status(HuntRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
-        var (text, shorter, tone) = row.Step switch
+
+        // There are days to enter, so that only needs the player's attention on the last one.
+        var open = row.LastDay ? Tone.Attention : Tone.Plain;
+        return row.Step switch
         {
-            HuntStep.NoPlot when row is { Plot: null, News: PlotNews.Known } => ("nothing fits right now", "nothing fits", HuntTone.Ask),
-            HuntStep.NoPlot => ("no plot chosen", "no plot", HuntTone.Ask),
-            HuntStep.ToEnter when row is { Plot.Live: null, News: PlotNews.Known } => ("needs another plot", "no plot", HuntTone.Ask),
-            HuntStep.ToEnter when row.Short > 0 => ($"needs {Gil.Coined(row.Short)} more", "needs gil", HuntTone.Ask),
-            HuntStep.ToEnter when row.Collect > 0 => ($"collect {Gil.Coined(row.Collect)} first", "collect gil", HuntTone.Ask),
-            HuntStep.ToEnter when row.Playing => ("playing now", "playing", HuntTone.Next),
-            HuntStep.ToEnter when row.Elsewhere => ("on another world", "elsewhere", HuntTone.Ask),
-            HuntStep.ToEnter => ("not entered yet", "not entered", HuntTone.Ask),
-            HuntStep.Entered when row.Entry?.LotteryNumber is { } number => ($"entered, number {number.ToString(CultureInfo.InvariantCulture)}", "entered", HuntTone.Done),
-            HuntStep.Entered => ("entered", "entered", HuntTone.Done),
-            HuntStep.ToCheck or HuntStep.ToRecord => ("result not checked", "not checked", HuntTone.Ask),
-            HuntStep.Won => ("won", "won", HuntTone.Next),
-            HuntStep.ClaimOver => ("won, claim not seen", "won", HuntTone.Ask),
-            HuntStep.Claimed => ("claimed", "claimed", HuntTone.Done),
-            HuntStep.NotClaimed => ("not claimed in time", "not claimed", HuntTone.Stop),
-            HuntStep.RefundGone => ("not collected in time", "not collected", HuntTone.Stop),
-            _ => ("not won", "not won", HuntTone.Plain),
+            HuntStep.NoPlot when row is { Plot: null, News: PlotNews.Known } => new("nothing fits right now", Tone.Plain, Short: "nothing fits"),
+            HuntStep.NoPlot => new("no plot chosen", row.Plot is null ? Tone.Plain : open, Short: "no plot"),
+            HuntStep.ToEnter when row is { Plot.Live: null, News: PlotNews.Known } => new("needs another plot", Tone.Attention, Short: "no plot"),
+            HuntStep.ToEnter when row.Short > 0 => new($"needs {Gil.Coined(row.Short)} more", Tone.Attention, Short: "needs gil"),
+            HuntStep.ToEnter when row.Collect > 0 => new($"{Gil.Coined(row.Collect)} refund to collect first", Tone.Attention, Short: "refund to collect"),
+            HuntStep.ToEnter => new("not entered yet" + (row.Playing ? ", playing now" : row.Elsewhere ? ", on another world" : string.Empty), open, Short: "not entered"),
+            HuntStep.Entered when row.Entry?.LotteryNumber is { } number => new($"entered, number {Figure(number)}", Tone.Pending, Short: "entered"),
+            HuntStep.Entered => new("entered", Tone.Pending),
+            HuntStep.ToCheck or HuntStep.ToRecord => new("result not checked", Tone.Attention, Short: "not checked"),
+            HuntStep.Won => new("won", Tone.Pick),
+            HuntStep.ClaimOver => new("won, claim not seen", Tone.Attention, Short: "won"),
+            HuntStep.Claimed => new("claimed", Tone.Good),
+            HuntStep.NotClaimed => new("not claimed in time", Tone.Lost, Short: "not claimed"),
+            HuntStep.RefundGone => new("refund not collected in time", Tone.Lost, Short: "not collected"),
+            _ => new("not won", Tone.Plain),
         };
-        return (brief ? shorter : text, tone);
     }
+
+    /// <summary>Gets what stands in the place of a button once there's nothing left to do for a character, or null while there is.</summary>
+    /// <param name="step">Where they stand.</param>
+    public static StatusText? Settled(HuntStep step) => step switch
+    {
+        HuntStep.Entered => new("Entered", Tone.Pending, "The entry is in. The result comes once entries have closed."),
+        HuntStep.Claimed => new("Claimed", Tone.Good),
+        HuntStep.Refunded => new("Refund collected", Tone.Good, Short: "Collected"),
+        _ => null,
+    };
 
     /// <summary>Gets what a character's row says when there is no plot for them to enter for.</summary>
     /// <param name="row">The character.</param>
@@ -88,54 +80,57 @@ public static class HuntWords
         _ => null,
     };
 
-    /// <summary>Gets the tags beside a plot's address, such as "Kai and Rho entered" or "Best for Ari", the firmest first.</summary>
+    /// <summary>
+    /// Gets the tags beside a plot's address, such as "Kai and Rho entered" or "Best for Ari", the firmest first. The few
+    /// plots the characters go for are the only ones in gold (Renomaly, 2026-12-24: "Be selective").
+    /// </summary>
     /// <param name="on">The characters tied to the plot.</param>
-    public static IReadOnlyList<(string Text, HuntTone Tone)> Tags(IReadOnlyList<PlotEntrant> on)
+    public static IReadOnlyList<(PlotTie Tie, StatusText Text)> Tags(IReadOnlyList<PlotEntrant> on)
     {
         ArgumentNullException.ThrowIfNull(on);
-        return [.. on.GroupBy(e => e.Tie).OrderBy(g => g.Key).Select(g => (g.Key, g.Count()) switch
+        return [.. on.GroupBy(e => e.Tie).OrderBy(g => g.Key).Select(g => (g.Key, (g.Key, g.Count()) switch
         {
-            (PlotTie.Won, _) => ($"{Names(on, g.Key)} won", HuntTone.Next),
-            (PlotTie.Entered, _) => ($"{Names(on, g.Key)} entered", HuntTone.Done),
-            (PlotTie.Chosen, > 2 and var many) => ($"{Figure(many)} enter here", HuntTone.Next),
-            (PlotTie.Chosen, _) => ($"{Names(on, g.Key)}'s choice", HuntTone.Next),
-            (_, > 2 and var many) => ($"Best for {Figure(many)} of you", HuntTone.Ask),
-            _ => ($"Best for {Names(on, g.Key)}", HuntTone.Ask),
-        })];
+            (PlotTie.Won, _) => new StatusText($"{Names(on, g.Key)} won", Tone.Pick, "They won the lottery for it."),
+            (PlotTie.Entered, _) => new($"{Names(on, g.Key)} entered", Tone.Pending, "The entry is in."),
+            (PlotTie.Chosen, > 2 and var many) => new($"{Figure(many)} enter here", Tone.Pick, "Picked, and still to enter."),
+            (PlotTie.Chosen, _) => new($"{Names(on, g.Key)}'s choice", Tone.Pick, "Picked, and still to enter."),
+            (_, > 2 and var many) => new($"Best for {Figure(many)} of you", Tone.Pick, "The best chance EstateKeeper sees right now. Nothing is picked yet."),
+            _ => new($"Best for {Names(on, g.Key)}", Tone.Pick, "The best chance EstateKeeper sees right now. Nothing is picked yet."),
+        }))];
     }
 
     /// <summary>Gets the words beside a plot's Travel button, such as "Kai enters here" or "Rho entered", or null when nobody does.</summary>
     /// <param name="on">The characters tied to the plot.</param>
-    public static (string Text, HuntTone Tone)? Enters(IReadOnlyList<PlotEntrant> on)
+    public static StatusText? Enters(IReadOnlyList<PlotEntrant> on)
     {
         ArgumentNullException.ThrowIfNull(on);
         int Count(PlotTie tie) => on.Count(e => e.Tie == tie);
         var chosen = Count(PlotTie.Chosen);
         return (Count(PlotTie.Won), Count(PlotTie.Entered)) switch
         {
-            (> 0, _) => ($"{Names(on, PlotTie.Won)} won", HuntTone.Next),
-            (_, > 0) when chosen > 0 => ($"{Names(on, PlotTie.Entered)} entered, {Names(on, PlotTie.Chosen)} {(chosen == 1 ? "enters" : "enter")} too", HuntTone.Next),
-            (_, > 0) => ($"{Names(on, PlotTie.Entered)} entered", HuntTone.Done),
-            _ when chosen > 0 => ($"{Names(on, PlotTie.Chosen)} {(chosen == 1 ? "enters" : "enter")} here", HuntTone.Next),
+            (> 0, _) => new($"{Names(on, PlotTie.Won)} won", Tone.Pick),
+            (_, > 0) when chosen > 0 => new($"{Names(on, PlotTie.Entered)} entered, {Names(on, PlotTie.Chosen)} {(chosen == 1 ? "enters" : "enter")} too", Tone.Pick),
+            (_, > 0) => new($"{Names(on, PlotTie.Entered)} entered", Tone.Pending),
+            _ when chosen > 0 => new($"{Names(on, PlotTie.Chosen)} {(chosen == 1 ? "enters" : "enter")} here", Tone.Pick),
             _ => null,
         };
     }
 
     /// <summary>Gets the few words beside a character in the list of who enters for a plot, such as "enters here" or "entered at Mist, W14 P7".</summary>
     /// <param name="who">The character.</param>
-    public static (string Text, HuntTone Tone) Stand(EntrantOption who)
+    public static StatusText Stand(EntrantOption who)
     {
         ArgumentNullException.ThrowIfNull(who);
         var there = who.Elsewhere is { } plot ? HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Number) : string.Empty;
         return who.Stand switch
         {
-            EntrantStand.Entered => (who.Number is { } number ? $"entered, number {Figure(number)}" : "entered", HuntTone.Done),
-            EntrantStand.EnteredElsewhere => ($"entered at {there}", HuntTone.Plain),
-            _ when who.Short > 0 => ($"needs {Gil.Coined(who.Short)} more", HuntTone.Ask),
-            _ when who.Collect > 0 => ($"collect {Gil.Coined(who.Collect)} first", HuntTone.Ask),
-            EntrantStand.Chosen => ("enters here", HuntTone.Next),
-            EntrantStand.ChosenElsewhere => ($"enters at {there}", HuntTone.Plain),
-            _ => (who.Playing ? "playing now" : "no plot yet", HuntTone.Plain),
+            EntrantStand.Entered => new(who.Number is { } number ? $"entered, number {Figure(number)}" : "entered", Tone.Pending),
+            EntrantStand.EnteredElsewhere => new($"entered at {there}", Tone.Plain),
+            _ when who.Short > 0 => new($"needs {Gil.Coined(who.Short)} more", Tone.Attention),
+            _ when who.Collect > 0 => new($"{Gil.Coined(who.Collect)} refund to collect first", Tone.Attention, Short: "refund to collect"),
+            EntrantStand.Chosen => new("enters here", Tone.Pick),
+            EntrantStand.ChosenElsewhere => new($"enters at {there}", Tone.Plain),
+            _ => new(who.Playing ? "playing now" : "no plot yet", Tone.Plain),
         };
     }
 
@@ -176,24 +171,27 @@ public static class HuntWords
 
     /// <summary>Gets how an entry of an earlier lottery went, such as "Not won".</summary>
     /// <param name="result">Its result.</param>
-    public static (string Text, HuntTone Tone) Past(DrawResult result) => result switch
+    public static StatusText Past(DrawResult result) => result switch
     {
-        DrawResult.Won => ("Won", HuntTone.Done),
-        DrawResult.NotWon => ("Not won", HuntTone.Plain),
-        _ => ("Result not checked", HuntTone.Ask),
+        DrawResult.Won => new("Won", Tone.Good),
+        DrawResult.NotWon => new("Not won", Tone.Plain),
+        _ => new("Result not checked", Tone.Attention),
     };
 
-    /// <summary>Gets what became of the deposit of an entry of an earlier lottery, such as "To collect".</summary>
+    /// <summary>
+    /// Gets what became of the deposit of an entry of an earlier lottery, such as "Refund to collect". The short words are for
+    /// under a heading that speaks of refunds already.
+    /// </summary>
     /// <param name="state">Where the deposit is.</param>
-    public static (string Text, HuntTone Tone) Past(DepositState state) => state switch
+    public static StatusText Past(DepositState state) => state switch
     {
-        DepositState.ClaimDue => ("Claim not seen", HuntTone.Ask),
-        DepositState.PaidForPlot => ("Paid for the plot", HuntTone.Plain),
-        DepositState.HalfKept => ("Half kept as a fee", HuntTone.Stop),
-        DepositState.RefundDue => ("To collect", HuntTone.Ask),
-        DepositState.Refunded => ("Collected", HuntTone.Done),
-        DepositState.RefundExpired => ("Not collected in time", HuntTone.Stop),
-        _ => ("Depends on the result", HuntTone.Plain),
+        DepositState.ClaimDue => new("Claim not seen", Tone.Attention),
+        DepositState.PaidForPlot => new("Paid for the plot", Tone.Plain),
+        DepositState.HalfKept => new("Half kept as a fee", Tone.Lost),
+        DepositState.RefundDue => new("Refund to collect", Tone.Attention),
+        DepositState.Refunded => new("Refund collected", Tone.Good, Short: "Collected"),
+        DepositState.RefundExpired => new("Refund not collected in time", Tone.Lost, Short: "Not collected in time"),
+        _ => new("Depends on the result", Tone.Plain),
     };
 
     /// <summary>Gets what a win that isn't claimed costs: half its deposit.</summary>

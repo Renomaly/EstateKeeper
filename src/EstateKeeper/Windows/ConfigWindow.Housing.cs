@@ -162,7 +162,7 @@ internal sealed partial class ConfigWindow
                 Tip(watching ? "You're watching this world. Remove it from the list above." : $"Watch {world.Name}");
                 var pen = new Lettering(draw, at);
                 pen.Write(fonts.Body, 0, 0, tall / scale, watching ? Theme.Muted : Theme.Text, pen.Fit(fonts.Body, world.Name, (width / scale) - 24));
-                pen.Icon(watching ? FontAwesomeIcon.Check : FontAwesomeIcon.Plus, (width / scale) - 7, tall / scale / 2, 11, watching ? Theme.Good : hovered ? Theme.Accent : Theme.Muted);
+                pen.Icon(watching ? FontAwesomeIcon.Check : FontAwesomeIcon.Plus, (width / scale) - 7, tall / scale / 2, 11, watching ? Theme.Good : hovered ? Theme.Text : Theme.Muted);
                 Widgets.Outline(at, at + new Vector2(width, tall), 6 * scale);
                 at.Y += tall;
             }
@@ -206,7 +206,7 @@ internal sealed partial class ConfigWindow
             var width = ImGui.GetContentRegionAvail().X;
             Widgets.Rule(top, width);
             ImGui.SetCursorScreenPos(top + new Vector2(0, (tall - (frame * 1.25f)) / 2));
-            Widgets.Avatar(character.Name, Theme.Accent);
+            Widgets.Avatar(character.Name, Theme.Plain);
             var name = (ImGui.GetItemRectSize().X / scale) + 12;
             var start = width - field - frame - (8 * scale);
             var pen = new Lettering(ImGui.GetWindowDrawList(), top);
@@ -321,7 +321,7 @@ internal sealed partial class ConfigWindow
         Note($"Counted from the entry period that opened {TimeZoneInfo.ConvertTime(clock.Anchor, TimeZoneInfo.Local):d MMM yyyy, h:mm tt}.");
         if (clock.Anchor != LotteryClock.DefaultAnchor)
         {
-            Widgets.Pill("Corrected from live data", Theme.Neutral);
+            Widgets.Pill("Corrected from live data", Theme.Muted);
         }
     }
 }

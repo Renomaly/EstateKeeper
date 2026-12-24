@@ -69,7 +69,7 @@ internal sealed partial class MainWindow
         var filled = onTheWay || look is TravelLook.Filled or TravelLook.FilledIcon;
         using (ImRaii.Disabled(blocked is not null))
         using (look == TravelLook.QuietIcon
-            ? ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, onTheWay ? Theme.Danger : Theme.Accent)
+            ? ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, onTheWay ? Theme.Lost : Theme.Text)
             : onTheWay ? Theme.StopButton() : on is { } picture ? Theme.PictureButton(picture.Fill, picture.Words) : Theme.MainButton(filled))
         {
             var clicked = look is TravelLook.Filled or TravelLook.Plain

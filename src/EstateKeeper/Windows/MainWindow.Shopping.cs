@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
     private const string AboutQuality = "NQ is normal quality, HQ is high quality.";
 
     // Amounts of Poetics and scrips (estatekeeper/currency-shopping-concept.png, 2026-12-18).
-    private static Vector4 CurrencyBlue => Theme.Shop;
+    private static Vector4 CurrencyBlue => Theme.Pending;
 
     // The source open in the Shopping tab: a shopping list or a Decorate project by id, or the unsorted wishlist.
     private ShoppingSource? shoppingOpen;

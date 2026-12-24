@@ -121,6 +121,27 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
     public float Write(IFontHandle font, float x, float top, float line, Vector4 ink, string text) =>
         Stand(font, x, top + Foot(font, line), ink, text);
 
+    /// <summary>Draws a link's words with the thin line under them, and returns where they end.</summary>
+    /// <param name="font">Their typeface.</param>
+    /// <param name="x">Where they start.</param>
+    /// <param name="top">The line's top.</param>
+    /// <param name="line">The line's height.</param>
+    /// <param name="text">The words.</param>
+    /// <param name="hovered">Whether the link is pointed at.</param>
+    /// <param name="quiet">Whether it looks like a note until then, for something that is hardly ever needed.</param>
+    public float Link(IFontHandle font, float x, float top, float line, string text, bool hovered, bool quiet = false)
+    {
+        var foot = top + Foot(font, line);
+        var ink = hovered ? Theme.Text : quiet ? Theme.Muted : Theme.Link;
+        var end = Stand(font, x, foot, ink, text);
+        if (hovered || !quiet)
+        {
+            draw.AddLine(At(x, foot + 3), At(end, foot + 3), ImGui.GetColorU32(Theme.WithAlpha(ink, hovered ? 1 : 0.4f)), scale);
+        }
+
+        return end;
+    }
+
     /// <summary>Draws words that end at a place, on a line of a height, and returns where they start.</summary>
     public float Right(IFontHandle font, float end, float top, float line, Vector4 ink, string text)
     {

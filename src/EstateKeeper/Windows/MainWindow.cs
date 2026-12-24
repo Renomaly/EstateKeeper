@@ -306,7 +306,7 @@ internal sealed partial class MainWindow : FoldingWindow
         var height = Widgets.CardHeightFor(ImGui.GetTextLineHeightWithSpacing() * (2.4f + (lines.Count * 2f)));
         AutoCard("##save-problem", Theme.Surface3, () =>
         {
-            ImGui.TextColored(Theme.Danger, "EstateKeeper can't save right now");
+            ImGui.TextColored(Theme.Lost, "EstateKeeper can't save right now");
             ImGui.PushTextWrapPos(0);
             foreach (var line in lines)
             {

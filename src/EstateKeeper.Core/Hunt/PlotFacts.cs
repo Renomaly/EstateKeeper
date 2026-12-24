@@ -1,4 +1,5 @@
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Core.Hunt;
@@ -24,7 +25,7 @@ public enum FactKind
 /// <param name="Tone">Whether it's good news, or something the player has to see to.</param>
 /// <param name="Text">What it says.</param>
 /// <param name="Note">The rest of it, at the right.</param>
-public sealed record PlotFact(FactKind Kind, HuntTone Tone, string Text, string Note);
+public sealed record PlotFact(FactKind Kind, Tone Tone, string Text, string Note);
 
 /// <summary>What a plot means for the player: which goals it's for, whether there's gil for it, and which house would move.</summary>
 public static class PlotFacts
@@ -42,7 +43,7 @@ public static class PlotFacts
     {
         ArgumentNullException.ThrowIfNull(o);
         ArgumentNullException.ThrowIfNull(homeName);
-        List<PlotFact> facts = [.. o.Goals.Take(MostGoals).Select(g => new PlotFact(FactKind.Goal, HuntTone.Done, g, "fits this goal"))];
+        List<PlotFact> facts = [.. o.Goals.Take(MostGoals).Select(g => new PlotFact(FactKind.Goal, Tone.Good, g, "fits this goal"))];
         if (o.Goals.Count > MostGoals)
         {
             var more = o.Goals.Count - MostGoals;
@@ -52,18 +53,18 @@ public static class PlotFacts
         var price = Gil.Short(o.Plot.Price);
         if (paid && payer is not null)
         {
-            facts.Add(new PlotFact(FactKind.Gil, HuntTone.Done, $"{payer} paid the deposit", price));
+            facts.Add(new PlotFact(FactKind.Gil, Tone.Good, $"{payer} paid the deposit", price));
         }
         else if (payer is not null && gil is { } have)
         {
             facts.Add(have >= o.Plot.Price
-                ? new PlotFact(FactKind.Gil, HuntTone.Done, $"{payer} can spend {Gil.Coined(have)}", $"the {price} {(o.Plot.IsLottery ? "deposit" : "price")} fits")
-                : new PlotFact(FactKind.Gil, HuntTone.Ask, $"{payer} has {Gil.Coined(have)}", $"needs {Gil.Short(o.Plot.Price - have)} more"));
+                ? new PlotFact(FactKind.Gil, Tone.Good, $"{payer} can spend {Gil.Coined(have)}", $"the {price} {(o.Plot.IsLottery ? "deposit" : "price")} fits")
+                : new PlotFact(FactKind.Gil, Tone.Attention, $"{payer} has {Gil.Coined(have)}", $"needs {Gil.Short(o.Plot.Price - have)} more"));
         }
 
         if (o.Relocation is { } move)
         {
-            facts.Add(new PlotFact(FactKind.Move, HuntTone.Plain, $"Moving from {homeName(move.Estate)}", move.Refund is { } back ? $"about {Gil.Short(back)} back" : "some gil back"));
+            facts.Add(new PlotFact(FactKind.Move, Tone.Plain, $"Moving from {homeName(move.Estate)}", move.Refund is { } back ? $"about {Gil.Short(back)} back" : "some gil back"));
         }
 
         return facts;

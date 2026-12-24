@@ -1,14 +1,14 @@
-using EstateKeeper.Core.Prediction;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Core.Planning;
 
 /// <summary>
-/// The one tag a plot card or row shows, in Renomaly's priority order (2026-12-11). That it's right for a goal and that it's
-/// a favourite are badges of their own (2026-12-24).
+/// What sets a plot apart for the player. A plot has every tag that applies: none of them takes another's place (Renomaly,
+/// 2026-12-24). That it's right for a goal, who goes for it and that it's a favourite are badges of their own.
 /// </summary>
 public enum PlotTagKind
 {
-    /// <summary>None of the characters can enter for it (only shown when the player asks to see such plots).</summary>
+    /// <summary>None of the characters can enter for it.</summary>
     CantEnter,
 
     /// <summary>The player already has a confirmed entry on it this lottery.</summary>
@@ -22,55 +22,54 @@ public enum PlotTagKind
 
     /// <summary>Drawing, or known for, a lot of competition.</summary>
     HighDemand,
-
-    /// <summary>The entry count is stale.</summary>
-    OutdatedCount,
 }
 
-/// <summary>A plot's tag: what it is, its words and a one-line explanation.</summary>
-public sealed record PlotTag(PlotTagKind Kind, string Text, string Description);
+/// <summary>A plot's tag.</summary>
+/// <param name="Kind">What it's about.</param>
+/// <param name="Text">What it says.</param>
+public readonly record struct PlotTag(PlotTagKind Kind, StatusText Text);
 
-/// <summary>Picks the single tag a plot shows. The first that applies wins.</summary>
+/// <summary>Finds a plot's tags.</summary>
 public static class PlotTags
 {
-    /// <summary>Gets the tag for an opportunity, or null when nothing applies.</summary>
-    /// <param name="o">The opportunity.</param>
+    /// <summary>Gets a plot's tags, those that decide the most first.</summary>
+    /// <param name="o">The plot, with what is known about it for the player.</param>
     /// <param name="missingMustHave">The first must-have the player crossed on the plot, or null.</param>
-    public static PlotTag? Pick(Opportunity o, string? missingMustHave = null)
+    public static IReadOnlyList<PlotTag> Of(Opportunity o, string? missingMustHave = null)
     {
         ArgumentNullException.ThrowIfNull(o);
-        var outlook = o.Outlook;
+        List<PlotTag> tags = [];
+        void Add(PlotTagKind kind, StatusText text) => tags.Add(new(kind, text));
         if (o.Eligibility.Status == EligibilityStatus.Ineligible)
         {
-            return new(PlotTagKind.CantEnter, "Can't enter", o.Eligibility.Reason.Length > 0 ? $"{o.Eligibility.Reason}." : "None of your characters can enter for this plot.");
+            Add(PlotTagKind.CantEnter, o.Eligibility.Text);
         }
 
-        if (outlook?.Yours.Submitted > 0)
+        if (o.Outlook?.Yours.Submitted > 0)
         {
-            return new(PlotTagKind.Entered, "Entered", "One of your characters entered for it in this lottery.");
+            Add(PlotTagKind.Entered, new("Entered", Tone.Pending, "One of your characters entered for it in this lottery."));
         }
 
         if (missingMustHave is not null)
         {
-            return new(PlotTagKind.MissingMustHave, "Missing a must-have", $"You checked this plot and it doesn't have: {missingMustHave}.");
+            Add(PlotTagKind.MissingMustHave, new("Missing a must-have", Tone.Lost, $"You checked this plot and it doesn't have: {missingMustHave}."));
         }
 
-        if (o.Plot.IsLottery && o.Relative is { } relative && relative <= Opportunities.ClearlyLower && o.ComparedWith >= Opportunities.MinimumComparable)
+        if (!o.Plot.IsLottery)
         {
-            return new(PlotTagKind.LowCompetition, "Low competition", "Fewer entries expected than for other plots of its size and buyers.");
+            return tags;
         }
 
-        if (o.Plot.IsLottery && (o.Indicators.HasFlag(OpportunityIndicators.UnusuallyHigh) || o.Indicators.HasFlag(OpportunityIndicators.SoughtAfter)
-            || (o.Relative is { } busy && busy >= Opportunities.ClearlyHigher && o.ComparedWith >= Opportunities.MinimumComparable)))
+        var compared = o.ComparedWith >= Opportunities.MinimumComparable;
+        if (compared && o.Relative <= Opportunities.ClearlyLower)
         {
-            return new(PlotTagKind.HighDemand, "High demand", "It gets, or usually gets, more entries than other plots like it.");
+            Add(PlotTagKind.LowCompetition, new("Low competition", Tone.Good, "Fewer entries expected than for other plots of its size and buyers."));
         }
-
-        if (o.Plot.IsLottery && outlook is { Count.EntriesOpen: true, Freshness: CountFreshness.Stale })
+        else if (o.Indicators.HasFlag(OpportunityIndicators.UnusuallyHigh) || o.Indicators.HasFlag(OpportunityIndicators.SoughtAfter) || (compared && o.Relative >= Opportunities.ClearlyHigher))
         {
-            return new(PlotTagKind.OutdatedCount, "Count may be outdated", "Nobody has opened its placard for a while, so more entries may have come in.");
+            Add(PlotTagKind.HighDemand, new("High demand", Tone.Plain, "It gets, or usually gets, more entries than other plots like it."));
         }
 
-        return null;
+        return tags;
     }
 }

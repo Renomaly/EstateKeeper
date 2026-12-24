@@ -283,7 +283,7 @@ internal sealed partial class MainWindow
 
         using (plugin.Fonts.Note.Push())
         {
-            Widgets.WrappedText(Theme.Caution, $"{string.Join(" ", warnings)} You'll only be able to place part of it here.");
+            Widgets.WrappedText(Theme.Attention, $"{string.Join(" ", warnings)} You'll only be able to place part of it here.");
         }
 
         ImGuiHelpers.ScaledDummy(8f);

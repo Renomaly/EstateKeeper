@@ -63,9 +63,9 @@ internal sealed partial class MainWindow
             using (ImRaii.Group())
             {
                 ImGui.AlignTextToFramePadding();
-                Widgets.Dot(Theme.Caution, besideButton: true);
+                Widgets.Dot(Theme.Attention, besideButton: true);
                 ImGui.SameLine();
-                ImGui.TextColored(Theme.Caution, LivePause.Text(TimeZoneInfo.ConvertTime(since, TimeZoneInfo.Local), TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local)));
+                ImGui.TextColored(Theme.Attention, LivePause.Text(TimeZoneInfo.ConvertTime(since, TimeZoneInfo.Local), TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local)));
 
                 // The grey part gives way first in a narrow window; the hover always has it.
                 const string Short = "Entry counts may be outdated";

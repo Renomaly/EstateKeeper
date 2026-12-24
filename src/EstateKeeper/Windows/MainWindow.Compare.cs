@@ -7,6 +7,7 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Travel;
 using EstateKeeper.Core.Watchlist;
@@ -22,7 +23,7 @@ internal sealed partial class MainWindow
     private const int CompareSlots = ComparePicks.Slots;
 
     // What isn't known is said in words here too, as on the plots' cards.
-    private static readonly (string Text, Vector4 Colour) CompareUnknown = ("Not known", Theme.Faint);
+    private static (string Text, Vector4 Colour) CompareUnknown => ("Not known", Theme.Faint);
 
     // The plots side by side. Those the player picked are remembered for the next time.
     private IReadOnlyList<Guid> compared = [];
@@ -205,8 +206,8 @@ internal sealed partial class MainWindow
             CompareSection("Fit for you");
             ComparePrice(row.Price, best.Price == slot);
             CompareBuyers(row);
-            CompareValue("Can you enter", row.Opportunity is { } e ? EntryWords(e.Eligibility.Status) : CompareUnknown, row.Opportunity?.Eligibility.Reason);
-            CompareValue("Budget", row.Opportunity is { } b ? GilWords(b.Budget) : CompareUnknown, row.Opportunity is { } bt ? BudgetTip(bt.Budget) : null);
+            CompareStatus("Can you enter", row.Opportunity?.Eligibility.Text);
+            CompareStatus("Budget", row.Opportunity?.Budget.Text);
             CompareValue("Your rating", (WatchedPlot.NameOf(plot.Want), Theme.Text));
 
             // Your checklist: the same criteria in the same order on every card, so rows line up across plots.
@@ -228,7 +229,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// What sets the plot apart: its badges, and its tag in words where there's room. The line stays when it's empty, so the
+    /// What sets the plot apart: its badges, and its tags in words where there's room. The line stays when it's empty, so the
     /// sections line up across the cards.
     /// </summary>
     private void CompareMarks(CompareColumn row)
@@ -238,26 +239,30 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
         var wide = ImGui.GetContentRegionAvail().X / scale;
-        var tag = row.Opportunity is { } offer ? TagOf(offer) : null;
-        var badges = BadgesOf(PlotSpot.Of(row.Plot), row.Opportunity);
+        List<PlotTag> tags = row.Opportunity is { } offer ? [.. CardTagsOf(offer)] : [];
+        var badges = CardBadgesOf(PlotSpot.Of(row.Plot), row.Opportunity);
         var x = 0f;
         for (var i = 0; i < badges.Count; i++)
         {
-            // The rest, and the tag, need at least their icons.
-            var rest = ((badges.Count - 1 - i) * 28) + (tag is null ? 0 : 24);
+            // The rest, and the tags, need at least their icons.
+            var rest = ((badges.Count - 1 - i) * 28) + (tags.Count * 24);
             x = DrawPlotBadge(pen, x, Tall / 2, badges[i], x + PlotBadgeWidth(pen, badges[i], true) + rest <= wide) + 6;
         }
 
-        if (tag is not null)
+        for (var i = 0; i < tags.Count; i++)
         {
-            var ink = TagColour(tag);
-            var from = x + (x > 0 ? 4 : 0);
-            pen.Icon(TagIcon(tag.Kind), from + 7, Tall / 2, 14, ink);
-            var end = from + 20 + pen.Width(fonts.Body, tag.Text) <= wide ? pen.Write(fonts.Body, from + 20, 0, Tall, ink, tag.Text) : from + 14;
-            if (OnRow(pen.At(from - 4, 0), pen.At(end + 4, Tall)))
+            var (kind, text) = tags[i];
+            var ink = Theme.Quiet(text.Tone);
+            x += x > 0 ? 4 : 0;
+            pen.Icon(TagIcon(kind), x + 7, Tall / 2, 14, ink);
+            var worded = x + 20 + pen.Width(fonts.Body, text.Words) + ((tags.Count - 1 - i) * 24) <= wide;
+            var end = worded ? pen.Write(fonts.Body, x + 20, 0, Tall, ink, text.Words) : x + 14;
+            if (OnRow(pen.At(x - 4, 0), pen.At(end + 4, Tall)))
             {
-                Widgets.Tooltip($"{tag.Text}\n{tag.Description}");
+                AboutTip(text, worded);
             }
+
+            x = end + 6;
         }
 
         ImGui.Dummy(new Vector2(1, Tall * scale));
@@ -278,7 +283,7 @@ internal sealed partial class MainWindow
                 ImGui.SameLine(0, 0);
             }
 
-            ImGui.TextColored(chance is null ? Theme.Neutral : Theme.Text, chance is { } known ? OddsFormat.Percent(known) : CompareUnknown.Text);
+            ImGui.TextColored(chance is null ? Theme.Muted : Theme.Text, chance is { } known ? OddsFormat.Percent(known) : CompareUnknown.Text);
         }
 
         if (best)
@@ -318,7 +323,7 @@ internal sealed partial class MainWindow
         var reported = outlook?.Count.Reported;
         using (plugin.Fonts.Stat.Push())
         {
-            ImGui.TextColored(reported is null ? Theme.Neutral : Theme.Text, reported is { } n ? n.ToString("N0", CultureInfo.InvariantCulture) : PlotCard.WithoutCount(row.Status));
+            ImGui.TextColored(reported is null ? Theme.Muted : Theme.Text, reported is { } n ? n.ToString("N0", CultureInfo.InvariantCulture) : PlotCard.WithoutCount(row.Status));
         }
 
         // What follows the number stands on its foot.
@@ -341,12 +346,12 @@ internal sealed partial class MainWindow
         Widgets.Note(seen.Count > 0 ? seen[0] : row.Live is null ? "Not for sale right now" : "No count yet", ink);
         if (ImGui.IsItemHovered() && seen.Count > 0 && row.Live is not null)
         {
-            Widgets.Tooltip(reported is null ? PlotCard.AboutSeen : PlotCard.AboutCount);
+            Widgets.Tooltip(reported is null ? PlotReading.AboutSeen : PlotReading.AboutCount);
         }
 
         if (open)
         {
-            CompareValue("Expected at close", outlook is { Count.EntriesOpen: true, ExpectedTotal: not null } ? (outlook.ProjectedText, Theme.Prediction) : CompareUnknown);
+            CompareValue("Expected at close", outlook is { Count.EntriesOpen: true, ExpectedTotal: not null } ? (outlook.ProjectedText, Theme.Estimate) : CompareUnknown);
         }
     }
 
@@ -400,6 +405,18 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Text, text);
+    }
+
+    /// <summary>One of the shared statuses, or that it isn't known.</summary>
+    private static void CompareStatus(string label, StatusText? status)
+    {
+        if (status is not { } known)
+        {
+            CompareValue(label, CompareUnknown);
+            return;
+        }
+
+        CompareValue(label, (known.Words, FactInk(known.Tone)), known.About);
     }
 
     /// <summary>A label on the left and its value right-aligned, with an optional hover explanation.</summary>
