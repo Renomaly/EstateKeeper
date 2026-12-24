@@ -103,6 +103,10 @@ public sealed class ShoppingRunRecord
     /// <summary>Gets or sets the gil that reliably left, from the ledger.</summary>
     public long Spent { get; set; }
 
+    /// <summary>Gets or sets what the run's teleports cost, which isn't in what it spent; null when it wasn't counted, as in older saves.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? TeleportFees { get; set; }
+
     /// <summary>
     /// Gets or sets the saving the plan expected against buying on the home world; null when the home world's data
     /// wasn't reliable enough to say.
@@ -407,6 +411,7 @@ public static class ShoppingHistory
             SpentBefore = book.SpentBefore,
             LimitRaised = book.LimitRaised,
             Spent = bought.Where(e => e.Currency == 0).Sum(e => e.Paid),
+            TeleportFees = book.TeleportFees,
             CutOff = true,
             StoppedBecause = book.Interruption is { Length: > 0 } why ? why : UnknownInterruption,
             PlannedPieces = planned.ToDictionary(g => g.Key, g => g.Sum(p => p.Quantity)),

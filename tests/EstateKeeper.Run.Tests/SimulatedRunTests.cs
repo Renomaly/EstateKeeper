@@ -568,6 +568,7 @@ public sealed class SimulatedRunTests
         var line = Assert.Single(trial.Run.Report!);
         Assert.Equal((3, (string?)null), (line.Bought, line.Problem));
         Assert.Equal(1_000_000u - 70u - (uint)line.Spent, trial.Sim.Gil);
+        Assert.Equal((line.Spent, (long?)70), (trial.Run.LastRecord!.Spent, trial.Run.LastRecord.TeleportFees));
     }
 
     [Theory]

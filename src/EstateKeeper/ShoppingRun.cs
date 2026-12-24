@@ -1076,6 +1076,7 @@ internal sealed partial class ShoppingRun
         // What it cost: gil, the currencies, or both (PR 37 QA: an exchange-only run said "for 0 gil").
         var currencies = results.Where(r => r.Currency is not null && r.Spent > 0).GroupBy(r => r.Currency!).Select(g => $"{g.Sum(r => r.Spent):N0} {g.Key}").ToList();
         var cost = currencies.Count == 0 ? $"{spent:N0} gil" : spent == 0 ? string.Join(" and ", currencies) : $"{spent:N0} gil and {string.Join(" and ", currencies)}";
+        cost += LastRecord?.TeleportFees is > 0 and var trips ? $", plus {trips:N0} gil in teleport fees" : string.Empty;
         // A run the player or a problem stopped says so, not "finished" (DalamudQA, 2026-12-19).
         var ended = LastRecord?.StoppedBecause is { Length: > 0 } ? "stopped" : "finished";
         if (wanted > 0 || Collected.Count == 0)
@@ -1218,6 +1219,16 @@ internal sealed partial class ShoppingRun
         {
             lastTerritory = territory;
             settledFrom = game.Now;
+        }
+
+        // What the player spends while the run is paused isn't a teleport's.
+        if (Paused)
+        {
+            fees.Stop();
+        }
+        else
+        {
+            CountFee();
         }
 
         if (step == Step.Idle || Paused || game.Now < nextTick)

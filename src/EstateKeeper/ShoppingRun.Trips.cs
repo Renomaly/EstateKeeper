@@ -5,6 +5,21 @@ namespace EstateKeeper;
 /// <summary>The trips that cost a teleport fee. Every one the run takes starts here.</summary>
 internal sealed partial class ShoppingRun
 {
+    private readonly FeeWatch fees = new();
+
+    // Counts the fee of the trip under way as soon as it's paid, and saves it: an interrupted run's report has it too.
+    private void CountFee()
+    {
+        if (ledger is null || !game.PlayerLoaded || fees.Look(game.Gil) is not (> 0 and var fee))
+        {
+            return;
+        }
+
+        ledger.TeleportFees = (ledger.TeleportFees ?? 0) + fee;
+        Plugin.Log.Information($"{Tag} teleport fee: {fee:N0} gil, {ledger.TeleportFees:N0} so far");
+        SaveLedger();
+    }
+
 #if DEV_BUILD
     /// <summary>Gets or sets the limits on runs DalamudQA starts in the Dev build.</summary>
     internal Dev.RealRunLimit? TestLimit { get; set; }
@@ -32,6 +47,7 @@ internal sealed partial class ShoppingRun
             return false;
         }
 
+        fees.Leave(game.Gil);
 #if DEV_BUILD
         if (TripRefused(TeleportFee(0, aetheryte)))
         {
@@ -50,6 +66,7 @@ internal sealed partial class ShoppingRun
             return false;
         }
 
+        fees.Leave(game.Gil);
 #if DEV_BUILD
         if (TripRefused(TeleportFee(DistrictCity.GetValueOrDefault(territory))))
         {
@@ -68,6 +85,7 @@ internal sealed partial class ShoppingRun
             return false;
         }
 
+        fees.Leave(game.Gil);
 #if DEV_BUILD
         if (TripRefused(TeleportFee(LimsaLowerDecks)))
         {

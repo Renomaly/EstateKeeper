@@ -61,6 +61,7 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+        CountFee();
         var now = DateTimeOffset.UtcNow;
         var bought = results.Sum(r => r.Bought);
         var after = context?.Completion?.Invoke();
@@ -107,6 +108,7 @@ internal sealed partial class ShoppingRun
             SpentBefore = ledger.SpentBefore,
             LimitRaised = ledger.LimitRaised,
             Spent = ledger.Entries.Where(e => e.State == PurchaseState.Confirmed && e.Currency == 0).Sum(e => e.Paid),
+            TeleportFees = ledger.TeleportFees,
             PlannedSavings = context?.Savings,
             SavingsItems = context?.SavingsItems ?? 0,
             StoppedBecause = stopReason,
@@ -360,6 +362,7 @@ internal sealed partial class ShoppingRun
             ledger.Interruption = why;
         }
 
+        CountFee();
         StopWalking();
         if (game.TravelBusy)
         {
@@ -394,8 +397,10 @@ internal sealed partial class ShoppingRun
     {
         CutOff = false;
         lateWatch = null;
+        fees.Stop();
         ledger = new RunLedger
         {
+            TeleportFees = 0,
             ProjectName = ProjectName,
             ContentId = game.ContentId,
             ProjectId = context?.ProjectId,
@@ -550,6 +555,7 @@ internal sealed partial class ShoppingRun
             return "EstateKeeper couldn't save its progress, so it won't spend more";
         }
 
+        fees.Stop();
         pending = entry;
         return null;
     }

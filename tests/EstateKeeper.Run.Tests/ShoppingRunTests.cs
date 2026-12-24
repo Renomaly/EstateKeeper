@@ -42,6 +42,31 @@ public sealed class ShoppingRunTests
     }
 
     [Fact]
+    public void The_report_has_the_teleport_fees_beside_what_was_spent()
+    {
+        var (run, game, host) = Create();
+        (game.Territory, game.CanChangeWorld) = (999, true);
+        game.Market[Chair] = [new Shopping.MarketListing(Chair, 3, 100, 15, false)];
+
+        run.Start(Plan(3, 100, "Midgardsormr"), cap: 10, goHome: false);
+        for (var i = 0; i < 400 && run.Running; i++)
+        {
+            if (game.Territory == 999 && game.Actions.Contains("teleport 8"))
+            {
+                (game.Territory, game.CurrentWorld) = (129, "Midgardsormr");
+                game.Gil -= 70;
+            }
+
+            RunToEnd(run, game, ticks: 1);
+        }
+
+        Assert.Equal(1_000_000u - 315u - 70u, game.Gil);
+        var record = Assert.Single(host.Data.ShoppingHistory);
+        Assert.Equal((315L, (long?)70), (record.Spent, record.TeleportFees));
+        Assert.Contains(game.Chat, c => c.StartsWith("Shopping run finished: bought all 3 pieces for 315 gil, plus 70 gil in teleport fees.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Nothing_happens_while_automatic_shopping_is_off()
     {
         var (run, game, _) = Create(enabled: false);
@@ -192,10 +217,10 @@ public sealed class ShoppingRunTests
         return (run, game, host);
     }
 
-    private static ShoppingRun.RunPlan Plan(int quantity, long price) => new(
+    private static ShoppingRun.RunPlan Plan(int quantity, long price, string world = "Adamantoise") => new(
         new Dictionary<uint, IReadOnlyList<WorldPrice>>(),
         new ShoppingRoute<ShoppingRun.Merchant>([], []),
-        [new MarketStop("Adamantoise", "Primal", [new MarketNeed(Chair, "Chair", quantity, price, "Adamantoise")])],
+        [new MarketStop(world, "Primal", [new MarketNeed(Chair, "Chair", quantity, price, world)])],
         [],
         false,
         [],
