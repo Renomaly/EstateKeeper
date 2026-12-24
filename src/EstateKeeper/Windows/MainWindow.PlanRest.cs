@@ -29,6 +29,7 @@ internal sealed partial class MainWindow
         OldPrice,
         BiggerStacks,
         NoPrice,
+        Craft,
         ByHand,
     }
 
@@ -73,7 +74,7 @@ internal sealed partial class MainWindow
             {
                 (row.Buyable ? row.Lines.Except(on).Sum(l => plugin.Plans.Left(l.Item)) : 0, RestReason.LeftOut, "left out"),
                 (row.LeftOut ? 0 : row.Later, RestReason.Later, "for a later trip"),
-                (parts.Buy > 0 ? parts.Craft : 0, RestReason.ByHand, "you craft it"),
+                (parts.Buy > 0 ? parts.Craft : 0, RestReason.Craft, "you craft it"),
                 (parts.Buy > 0 ? parts.Other : 0, RestReason.ByHand, "you get it yourself"),
             })
             {
@@ -105,7 +106,7 @@ internal sealed partial class MainWindow
                 : view.SkippedOld.TryGetValue(row.ItemId, out var old) && !brought.ContainsKey(row.ItemId)
                     ? (RestReason.OldPrice, $"last seen at {Figure(MarketRun.WithTax(old.Unit))}{Lettering.Coin} on {old.World}, {PriceAge.Ago(old.Uploaded, DateTimeOffset.UtcNow)}", null)
                 : gaps.TryGetValue(row.ItemId, out var gap) && gap.OnlyLargerStacks ? (RestReason.BiggerStacks, "only in bigger stacks", null)
-                : !row.Buyable ? (RestReason.ByHand, Quietly(row.Where), row.About)
+                : !row.Buyable ? (row.Split.Craft > 0 ? RestReason.Craft : RestReason.ByHand, Quietly(row.Where), row.About)
                 : row.Place == BuyPlace.NoPrice ? (RestReason.NoPrice, Quietly(row.Where), row.About)
                 : brought.ContainsKey(row.ItemId) ? (RestReason.NoPrice, "not enough for sale", null)
                 : (RestReason.NoPrice, plugin.Prices.IsFetching ? "fetching its price" : "no price right now", null);
@@ -115,7 +116,7 @@ internal sealed partial class MainWindow
         static string Quietly(string words) => words.Length > 1 && char.IsLower(words[1]) ? char.ToLowerInvariant(words[0]) + words[1..] : words;
     }
 
-    // "28 left out, 9 without a price"
+    // "28 left out, 9 without a price, 4 to craft"
     private static string CountOf(RestReason reason, int pieces) => reason switch
     {
         RestReason.LeftOut => $"{Figure(pieces)} left out",
@@ -128,6 +129,7 @@ internal sealed partial class MainWindow
         RestReason.OldPrice => $"{Figure(pieces)} with old prices",
         RestReason.BiggerStacks => $"{Figure(pieces)} in bigger stacks",
         RestReason.NoPrice => $"{Figure(pieces)} without a price",
+        RestReason.Craft => $"{Figure(pieces)} to craft",
         _ => $"{Figure(pieces)} you get yourself",
     };
 
@@ -141,9 +143,15 @@ internal sealed partial class MainWindow
             var count = rest.Sum(r => r.Quantity);
             var title = count == 1 ? "1 piece isn't on this trip" : $"{Figure(count)} pieces aren't on this trip";
             var why = string.Join(", ", rest.GroupBy(r => r.Reason).Select(g => CountOf(g.Key, g.Sum(r => r.Quantity))));
+            var free = shape.Width - (shape.Narrow ? 0 : 24) - shape.Name - 8;
+            if (pen.Width(fonts.Strong, title) + pen.Width(fonts.Note, why) > free)
+            {
+                title = $"{Figure(count)} not on this trip";
+            }
+
             pen.Icon(FontAwesomeIcon.InfoCircle, shape.Disc / 2, shape.Height / 2, 14, Theme.Muted);
             var end = pen.Write(fonts.Strong, shape.Name, 0, shape.Height, Theme.Text, title) + 8;
-            var room = shape.Width - (shape.Narrow ? 0 : 24) - end;
+            var room = shape.Name + 8 + free - end;
             var fits = pen.Fit(fonts.Note, why, room);
             if (room > 60)
             {
@@ -326,7 +334,7 @@ internal sealed partial class MainWindow
             actions.Add(("Refresh the prices", () => prices.RefreshDataCentre(view.Region)));
         }
 
-        var crafted = rest.Where(r => r.Reason == RestReason.ByHand).SelectMany(r => r.Row.Lines)
+        var crafted = rest.Where(r => r.Reason == RestReason.Craft).SelectMany(r => r.Row.Lines)
             .FirstOrDefault(l => l.Source.Source.FromDecorate && plugin.Plans.Line(l.Item).Lines.Any(p => p.Kind == SourceKind.Craft && p.Quantity > 0));
         if (crafted.Source is { } project)
         {

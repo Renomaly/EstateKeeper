@@ -321,17 +321,19 @@ internal sealed partial class MainWindow
             ImGui.TextColored(reported is null ? Theme.Neutral : Theme.Text, reported is { } n ? n.ToString("N0", CultureInfo.InvariantCulture) : PlotCard.WithoutCount(row.Status));
         }
 
+        // What follows the number stands on its foot.
+        var lower = Math.Max(0, ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight() - (2 * scale));
         if (reported is not null)
         {
-            var numberHeight = ImGui.GetItemRectSize().Y;
             ImGui.SameLine();
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, numberHeight - ImGui.GetTextLineHeight() - (2 * scale)));
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + lower);
             ImGui.TextColored(Theme.Muted, reported == 1 ? "entry" : "entries");
         }
 
         if (best)
         {
             ImGui.SameLine();
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + lower);
             BestPill();
         }
 

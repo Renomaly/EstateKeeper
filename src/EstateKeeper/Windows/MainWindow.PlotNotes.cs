@@ -61,48 +61,63 @@ internal sealed partial class MainWindow
             return at.X;
         }
 
+        // The score comes first, then the must-haves before it and the dots after it, each only as a whole.
         var must = ViewingChecklist.MustHaves(plot, Checklist);
         var ticked = checklist.Count(c => plot.MarkOf(c.Id) == ViewingMark.Yes);
+        var score = $"{ticked} of {checklist.Count}";
+        var scoreWidth = ImGui.CalcTextSize(score).X;
         var x = at.X;
-        draw.PushClipRect(new Vector2(at.X, at.Y - 2), new Vector2(right, at.Y + line + 2), true);
+        if (x + scoreWidth > right)
+        {
+            return x;
+        }
+
         if (must.AnyChecked)
         {
             var (text, colour) = MustHaveLine(must, full: false);
-            if (text.StartsWith("★ ", StringComparison.Ordinal))
+            var gold = text.StartsWith("★ ", StringComparison.Ordinal);
+            var words = gold ? text[2..] : text;
+            var goldWidth = gold ? ImGui.CalcTextSize("★ ").X : 0;
+            var wordsWidth = ImGui.CalcTextSize(words).X;
+            var comma = ImGui.CalcTextSize(", ").X;
+            if (x + goldWidth + wordsWidth + comma + scoreWidth <= right)
             {
-                draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(MustGold), "★");
-                x += ImGui.CalcTextSize("★ ").X;
-                text = text[2..];
-            }
+                if (gold)
+                {
+                    draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(MustGold), "★");
+                }
 
-            draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(colour), text);
-            x += ImGui.CalcTextSize(text).X;
-            draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(Theme.Muted), ", ");
-            x += ImGui.CalcTextSize(", ").X;
+                draw.AddText(new Vector2(x + goldWidth, at.Y), ImGui.GetColorU32(colour), words);
+                x += goldWidth + wordsWidth;
+                draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(Theme.Muted), ", ");
+                x += comma;
+            }
         }
 
-        var score = $"{ticked} of {checklist.Count}";
         draw.AddText(new Vector2(x, at.Y), ImGui.GetColorU32(ticked > 0 ? YesText : Theme.Muted), score);
-        x += ImGui.CalcTextSize(score).X + (7 * scale);
-
+        x += scoreWidth;
+        var end = x;
         var radius = line * 0.22f;
-        var cy = at.Y + (line / 2);
-        foreach (var criterion in checklist)
+        float DotWidth(ViewingCriterion criterion) => (radius * 2) + ((criterion.MustHave ? 6 : 4) * scale);
+        if (x + (7 * scale) + checklist.Sum(DotWidth) <= right)
         {
-            var mark = plot.MarkOf(criterion.Id);
-            var fill = mark switch { ViewingMark.Yes => YesBorder, ViewingMark.No => NoText, _ => Theme.Surface3 };
-            var centre = new Vector2(x + radius, cy);
-            draw.AddCircleFilled(centre, radius, ImGui.GetColorU32(fill));
-            if (criterion.MustHave)
+            x += 7 * scale;
+            foreach (var criterion in checklist)
             {
-                draw.AddCircle(centre, radius + (2 * scale), ImGui.GetColorU32(MustGold), 0, 1.5f * scale);
+                var fill = plot.MarkOf(criterion.Id) switch { ViewingMark.Yes => YesBorder, ViewingMark.No => NoText, _ => Theme.Surface3 };
+                var centre = new Vector2(x + radius, at.Y + (line / 2));
+                draw.AddCircleFilled(centre, radius, ImGui.GetColorU32(fill));
+                if (criterion.MustHave)
+                {
+                    draw.AddCircle(centre, radius + (2 * scale), ImGui.GetColorU32(MustGold), 0, 1.5f * scale);
+                }
+
+                x += DotWidth(criterion);
             }
 
-            x += (radius * 2) + ((criterion.MustHave ? 6 : 4) * scale);
+            end = x;
         }
 
-        draw.PopClipRect();
-        var end = Math.Min(x, right);
         if (ImGui.IsMouseHoveringRect(new Vector2(at.X, at.Y), new Vector2(end, at.Y + line)) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows))
         {
             var lines = checklist.Where(c => plot.MarkOf(c.Id) != ViewingMark.None)

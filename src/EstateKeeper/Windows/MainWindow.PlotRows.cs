@@ -292,14 +292,15 @@ internal sealed partial class MainWindow
         // The two lines stand in the middle of the row: 21 and 18.9 px high.
         var top = (shape.Height - 39.9f) / 2;
         var second = top + 21;
-        var end = shape.NameEnd;
+        var (end, secondEnd) = (shape.NameEnd, shape.NameEnd);
         if (shape.Narrow)
         {
+            // Each line has the room up to what stands at its own end.
             var age = pen.Fit(fonts.Note, seen, SeenRoom);
             var (countWidth, ageWidth) = (pen.Width(fonts.Body, count), pen.Width(fonts.Note, age));
             pen.Write(fonts.Body, shape.Entries - countWidth, top, 21, countColour, count);
             pen.Write(fonts.Note, shape.Entries - ageWidth, second, 18.9f, ageColour, age);
-            end = shape.Entries - Math.Max(countWidth, ageWidth) - 11;
+            (end, secondEnd) = (shape.Entries - countWidth - 11, shape.Entries - ageWidth - 11);
         }
         else
         {
@@ -315,11 +316,11 @@ internal sealed partial class MainWindow
         if (row.Watched is { Photos.Count: > 0 } pictured && !shape.Narrow)
         {
             taken |= DrawRowPhoto(pictured, pen, end, shape.Height);
-            end -= 62;
+            (end, secondEnd) = (end - 62, secondEnd - 62);
         }
 
-        taken |= DrawPlotAddress(row, pen, fonts.Strong, shape.Name, top, 21, end, shape.Narrow, oneLine: false, now);
-        var after = DrawPlotAbout(pen, shape.Name, second, 18.9f, end, row.Size, row.Price, row.Live);
+        taken |= DrawPlotAddress(row, pen, fonts.Strong, shape.Name, top, 21, end, shape.Narrow, oneLine: false, now, out _);
+        var after = DrawPlotAbout(pen, shape.Name, second, 18.9f, secondEnd, row.Size, row.Price, row.Live);
         if (row.Watched is not { } watched)
         {
             return taken;
@@ -327,13 +328,13 @@ internal sealed partial class MainWindow
 
         if (plugin.Configuration.WatchedWorlds.Count > 1)
         {
-            after = pen.Write(fonts.Note, after, second, 18.9f, Theme.Muted, pen.Fit(fonts.Note, $", {watched.World}", end - after));
+            after = pen.Write(fonts.Note, after, second, 18.9f, Theme.Muted, pen.Fit(fonts.Note, $", {watched.World}", secondEnd - after));
         }
 
         // What the player ticked on the visit. Without a note under it, "+ Add a note" shows while the row is pointed at.
         using var note = fonts.Note.Push();
         var scale = ImGuiHelpers.GlobalScale;
-        var right = pen.At(end, 0).X;
+        var right = pen.At(secondEnd, 0).X;
         var line = second + ((18.9f - (ImGui.GetTextLineHeight() / scale)) / 2);
         if (watched.HasMarks)
         {
@@ -371,11 +372,10 @@ internal sealed partial class MainWindow
             }
 
             var nameEnd = counted ? shape.NameEnd : (shape.Close ?? shape.Entries) - pen.Width(fonts.Note, count) - 10;
-            var on = DrawPlotAddress(row, pen, fonts.Strong, shape.Name, 0, tall, nameEnd, shortForm: true, oneLine: true, now, tags: row.Watched is not null);
+            var on = DrawPlotAddress(row, pen, fonts.Strong, shape.Name, 0, tall, nameEnd, shortForm: true, oneLine: true, now, out var after, brief: row.Watched is null);
             if (row.Watched is null)
             {
-                var after = shape.Name + pen.Width(fonts.Strong, pen.FitAddress(fonts.Strong, row.At.District, row.At.Ward, row.At.Plot, nameEnd - shape.Name, shortForm: true)) + 8;
-                DrawPlotAbout(pen, after, 0, tall, nameEnd, row.Size, row.Price, buyers: null);
+                DrawPlotAbout(pen, after + 8, 0, tall, nameEnd, row.Size, row.Price, buyers: null);
             }
 
             return on;
@@ -411,7 +411,7 @@ internal sealed partial class MainWindow
             Buyers.Draw(pen, openTo, tall / 2, live, Theme.Muted);
         }
 
-        return DrawPlotAddress(row, pen, fonts.NoteStrong, shape.Name, 0, tall, shape.NameEnd, shortForm: true, oneLine: true, now);
+        return DrawPlotAddress(row, pen, fonts.NoteStrong, shape.Name, 0, tall, shape.NameEnd, shortForm: true, oneLine: true, now, out _);
     }
 
     /// <summary>A watched plot's first photo at the end of its name, which opens them all.</summary>
@@ -482,29 +482,39 @@ internal sealed partial class MainWindow
     /// Writes a plot's address, then what there is to say about it as long as there's room: in words, or with an icon that says
     /// them when it's pointed at. Returns true while the pointer is on an address that copies itself.
     /// </summary>
-    private bool DrawPlotAddress(PlotLine row, Lettering pen, IFontHandle font, float x, float top, float line, float end, bool shortForm, bool oneLine, DateTimeOffset now, bool tags = true)
+    /// <param name="after">Where all of it ends.</param>
+    /// <param name="brief">Whether only the icons of the player's own marks follow the address.</param>
+    private bool DrawPlotAddress(PlotLine row, Lettering pen, IFontHandle font, float x, float top, float line, float end, bool shortForm, bool oneLine, DateTimeOffset now, out float after, bool brief = false)
     {
-        var address = pen.FitAddress(font, row.At.District, row.At.Ward, row.At.Plot, end - x, shortForm);
-        var after = pen.Write(font, x, top, line, Theme.Text, address);
-        var addressEnd = after;
-        if (tags)
-        {
-            // The player's own marks come first, as badges.
-            var badges = BadgesOf(row.At, row.Offer);
-            for (var i = 0; i < badges.Count; i++)
-            {
-                var rest = badges.Skip(i + 1).Sum(_ => 26f);
-                var worded = PlotBadgeWidth(pen, badges[i], true) + 9 + rest <= end - after;
-                if (!worded && after + 9 + 18 > end)
-                {
-                    break;
-                }
+        const float Badge = 28;
+        var badges = BadgesOf(row.At, row.Offer);
+        List<(string Text, Vector4 Ink, FontAwesomeIcon Icon, string About)> marks = brief ? [] : [.. TagsOf(row, oneLine, now)];
 
-                after = DrawPlotBadge(pen, after + 9, top + (line / 2), badges[i], worded, 19);
-            }
+        // The address takes a shorter form when that leaves room for the first badge, but it stays whole.
+        var room = end - x;
+        if (badges.Count > 0 && pen.Width(font, HousingInfo.BriefAddress(row.At.District, row.At.Ward, row.At.Plot)) <= room - Badge)
+        {
+            room -= Badge;
         }
 
-        foreach (var (text, ink, icon, about) in tags ? TagsOf(row, oneLine, now) : [])
+        var address = pen.FitAddress(font, row.At.District, row.At.Ward, row.At.Plot, room, shortForm);
+        after = pen.Write(font, x, top, line, Theme.Text, address);
+        var addressEnd = after;
+
+        // The player's own marks come first, as badges: in words as long as the rest has room for its icons.
+        for (var i = 0; i < badges.Count; i++)
+        {
+            var rest = ((badges.Count - 1 - i) * Badge) + (marks.Count * 23f);
+            var worded = !brief && PlotBadgeWidth(pen, badges[i], true) + 9 + rest <= end - after;
+            if (!worded && after + Badge > end)
+            {
+                break;
+            }
+
+            after = DrawPlotBadge(pen, after + 9, top + (line / 2), badges[i], worded, 19);
+        }
+
+        foreach (var (text, ink, icon, about) in marks)
         {
             after += 9;
             var from = after;
@@ -570,7 +580,10 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Writes "Medium, 16M", and who can buy it when that fits too. Returns where it ends.</summary>
+    /// <summary>
+    /// Writes "Medium, 16M", and who can buy it when that fits too, or only "Medium" or "M" where there's little room. Returns
+    /// where it ends.
+    /// </summary>
     /// <param name="pen">What to write with.</param>
     /// <param name="x">Where it starts.</param>
     /// <param name="top">The line's top.</param>
@@ -585,7 +598,9 @@ internal sealed partial class MainWindow
         var words = $"{size}, {Gil.Short(price)}";
         if (price <= 0 || x + pen.Width(note, words) > end)
         {
-            return x + pen.Width(note, size.ToString()) <= end ? pen.Write(note, x, top, line, Theme.Muted, size.ToString()) : x;
+            words = size.ToString();
+            words = x + pen.Width(note, words) <= end ? words : words[..1];
+            return x + pen.Width(note, words) <= end ? pen.Write(note, x, top, line, Theme.Muted, words) : x;
         }
 
         var after = pen.Write(note, x, top, line, Theme.Muted, words);

@@ -61,10 +61,20 @@ internal sealed partial class MainWindow
 
         // The summary, right-aligned; it is the answer, so it stays visible whether the section is open or not. In a small
         // window only the parts of it that fit.
-        var parts = summary.Select((s, i) => new Lettering.Words(fonts.Note, s.Colour, i == 0 ? s.Text : $", {s.Text}")).ToList();
+        List<Lettering.Words> parts = [];
+        foreach (var (text, colour) in summary)
+        {
+            if (parts.Count > 0)
+            {
+                parts.Add(new(fonts.Note, Theme.Muted, ", "));
+            }
+
+            parts.Add(new(fonts.Note, colour, text));
+        }
+
         while (parts.Count > 1 && pen.Width([.. parts]) > free)
         {
-            parts.RemoveAt(parts.Count - 1);
+            parts.RemoveRange(parts.Count - 2, 2);
         }
 
         pen.Stand((width / scale) - pen.Width([.. parts]), foot, [.. parts]);
