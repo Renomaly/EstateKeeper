@@ -277,7 +277,7 @@ internal static class WindowHeader
     /// </summary>
     /// <param name="window">What DalamudQA calls the window.</param>
     /// <param name="name">The window's name.</param>
-    /// <param name="night">Whether it's night on the house hunt's pages.</param>
+    /// <param name="night">Whether it's night on House Hunt's pages.</param>
     /// <param name="buttons">The two buttons.</param>
     /// <returns>The button that was clicked, or null.</returns>
     public static Click? DrawBar(string window, string name, bool night, ReadOnlySpan<Button> buttons)

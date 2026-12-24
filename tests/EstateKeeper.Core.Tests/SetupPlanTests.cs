@@ -88,7 +88,7 @@ public class SetupPlanTests
     }
 
     [Theory]
-    [InlineData(OpensAt.HouseHunt, MainTab.Overview, "The window opens at House hunt.")]
+    [InlineData(OpensAt.HouseHunt, MainTab.Overview, "The window opens at House Hunt.")]
     [InlineData(OpensAt.Homes, MainTab.Estates, "The window opens at Homes.")]
     [InlineData(OpensAt.Shopping, MainTab.Shopping, "The window opens at Shopping.")]
     public void ItStartsWhereTheWindowOpensFromNowOn(OpensAt opens, MainTab start, string line)
