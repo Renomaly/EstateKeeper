@@ -23,6 +23,9 @@ internal sealed partial class MainWindow
     private enum NoteRoom
     {
         Full,
+
+        // The lottery's countdown in words, the other notes short.
+        Countdown,
         Brief,
         DeadlinesOnly,
         None,
@@ -31,11 +34,14 @@ internal sealed partial class MainWindow
     private readonly record struct PlacesLook(int Size, NoteRoom Notes, bool ShortNames, float Gap, float NoteGap);
 
     // From roomy to tight; the first that fits is drawn, and the first two are only for a wide window. The names always
-    // stay, and a deadline is the last note to go.
+    // stay, a countdown says what it counts to for as long as there's room, and a deadline is the last note to go.
     private static readonly PlacesLook[] PlacesLooks =
     [
         new(22, NoteRoom.Full, false, 34, 10),
-        new(22, NoteRoom.Brief, false, 28, 8),
+        new(22, NoteRoom.Full, false, 28, 8),
+        new(18, NoteRoom.Full, false, 18, 7),
+        new(17, NoteRoom.Full, true, 14, 7),
+        new(17, NoteRoom.Countdown, true, 14, 7),
         new(18, NoteRoom.Brief, false, 18, 7),
         new(17, NoteRoom.Brief, true, 14, 7),
         new(17, NoteRoom.DeadlinesOnly, true, 14, 7),
@@ -101,8 +107,9 @@ internal sealed partial class MainWindow
     private string? NoteText(int index, PlacesLook look) => placeNotes[index] is not { } note ? null : look.Notes switch
     {
         NoteRoom.Full => note.Text,
+        NoteRoom.Countdown => Places.All[index] == MainPlace.HouseHunt ? note.Text : note.Short,
         NoteRoom.Brief => note.Short,
-        NoteRoom.DeadlinesOnly when note.Tone != NoteTone.Plain => note.Short,
+        NoteRoom.DeadlinesOnly when note.Tone is NoteTone.Soon or NoteTone.LastDay => note.Short,
         _ => null,
     };
 
@@ -127,11 +134,12 @@ internal sealed partial class MainWindow
     private float NoteWidth(Lettering pen, string text, NoteTone tone) => tone switch
     {
         NoteTone.Plain => pen.Width(plugin.Fonts.NoteMedium, text),
+        NoteTone.Count => pen.BadgeWidth(text),
         NoteTone.Soon => pen.Width(plugin.Fonts.NoteMedium, text) + (NotePad * 2),
         _ => pen.Width(plugin.Fonts.NoteStrong, text) + (NotePad * 2) + (NoteClock * 2) + 4,
     };
 
-    /// <summary>A note around a height: plain, outlined, or filled in with a small clock on the last day.</summary>
+    /// <summary>A note around a height: plain, a number in a badge, outlined, or filled in with a small clock on the last day.</summary>
     private void DrawNote(Lettering pen, float x, float middle, string text, NoteTone tone, Vector4 ink)
     {
         const float line = 13.5f;
@@ -141,6 +149,12 @@ internal sealed partial class MainWindow
         if (tone == NoteTone.Plain)
         {
             pen.Write(plugin.Fonts.NoteMedium, x, middle - (line / 2), line, ink, text);
+            return;
+        }
+
+        if (tone == NoteTone.Count)
+        {
+            pen.Badge(x, middle + 0.5f, text, ink);
             return;
         }
 

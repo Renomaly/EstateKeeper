@@ -10,6 +10,9 @@ public readonly record struct SkyStop(Rgb Colour, float At);
 /// <summary>The skies behind the paintings, each three colours from the top down.</summary>
 public static class Skies
 {
+    /// <summary>How much of the words' colour the badge around a number on a sky has. More would hide the number.</summary>
+    public const float Badge = 0.1f;
+
     /// <summary>Gets the open sea by day.</summary>
     public static IReadOnlyList<SkyStop> Sea { get; } = Of(("#5FA8D0", 0), ("#A3D2E0", 0.44f), ("#F0EADA", 0.76f));
 

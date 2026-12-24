@@ -15,6 +15,9 @@ public enum NoteTone
     /// <summary>Plain text: there's no deadline, or it's more than three days away.</summary>
     Plain,
 
+    /// <summary>A number in a small badge: how much there is to do.</summary>
+    Count,
+
     /// <summary>Outlined: three days or less are left.</summary>
     Soon,
 
@@ -23,7 +26,7 @@ public enum NoteTone
 }
 
 /// <summary>The short line beside a place's name.</summary>
-/// <param name="Text">The line, such as "2d 4h to enter".</param>
+/// <param name="Text">The line, such as "2d 4h to enter", or the number in a badge.</param>
 /// <param name="Short">The line for a narrow window, such as "2d 4h".</param>
 /// <param name="Tone">How it's drawn.</param>
 /// <param name="Tip">What it's about, in full sentences, one a line.</param>
@@ -75,7 +78,8 @@ public sealed record LeftToEnter(IReadOnlyList<Budget> Ready, int Watched, int W
 /// The short lines beside House Hunt, Homes and Shopping. A deadline never moves the player to another place; it shows
 /// here instead: as plain text at first, outlined once three days or less are left, and filled in on the last day
 /// (Renomaly, 2026-12-23: "Urgent deadlines can be signalled through the navigation itself, without unexpectedly changing
-/// where the user lands.").
+/// where the user lands."). How much there is to do is only a number in a badge, and the tip says of what (Renomaly,
+/// 2026-12-24: "Replace the plain numbers beside navigation labels with subtle badges.").
 /// </summary>
 public static class PlaceNotes
 {
@@ -198,7 +202,7 @@ public static class PlaceNotes
         {
             var (text, brief) = records.Count == 0 ? ($"{Count(refunds.Count, "refund")} to collect", Count(refunds.Count, "refund"))
                 : refunds.Count == 0 ? ($"{Count(records.Count, "result")} to record", Count(records.Count, "result"))
-                : ($"{waiting} to do", $"{waiting}");
+                : ($"{waiting} to do", $"{waiting} to do");
             return new PlaceNote(text, brief, NoteTone.Plain, tip);
         }
 
@@ -258,7 +262,7 @@ public static class PlaceNotes
         var visit = look.Where(h => h.State is DemolitionState.Warning or DemolitionState.Urgent or DemolitionState.PastDeadline).MinBy(h => h.Remaining);
         if (visit is null)
         {
-            return toDo > 0 ? new PlaceNote($"{toDo} to do", $"{toDo}", NoteTone.Plain, tip) : new PlaceNote($"{asked} to review", asked, NoteTone.Plain, tip);
+            return Badge(toDo > 0 ? $"{toDo}" : asked, tip);
         }
 
         // Whole days: visits other people make can only move the date back, so hours would promise too much.
@@ -283,8 +287,10 @@ public static class PlaceNotes
         }
 
         var count = pieces.ToString("N0", CultureInfo.InvariantCulture);
-        return new PlaceNote($"{count} to buy", count, NoteTone.Plain, $"{count} {(pieces == 1 ? "piece" : "pieces")} still to buy, for {Count(sources, "project or list", "projects and lists")}.");
+        return Badge(count, $"{count} {(pieces == 1 ? "piece" : "pieces")} still to buy, for {Count(sources, "project or list", "projects and lists")}.");
     }
+
+    private static PlaceNote Badge(string number, string tip) => new(number, number, NoteTone.Count, tip);
 
     private static string Count(int number, string one, string? many = null) => number == 1 ? $"1 {one}" : $"{number} {many ?? one + "s"}";
 

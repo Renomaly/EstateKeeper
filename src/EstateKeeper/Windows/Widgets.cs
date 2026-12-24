@@ -803,18 +803,20 @@ internal static class Widgets
 
     /// <summary>
     /// Tabs as plain text, the open one bold with a line under it (Renomaly approved underline-tabs-concept.png,
-    /// 2026-12-15: one tab style everywhere, and the Daylight mock-ups, 2026-12-23). An optional count follows a label.
-    /// Wraps onto another row when narrow. Returns true when the player picks another tab.
+    /// 2026-12-15: one tab style everywhere, and the Daylight mock-ups, 2026-12-23). An optional count follows a label, in
+    /// a badge (Renomaly's choice, 2026-12-24). Wraps onto another row when narrow. Returns true when the player picks
+    /// another tab.
     /// </summary>
     /// <param name="id">The row's id, and what DalamudQA calls it.</param>
     /// <param name="labels">The tabs' names.</param>
     /// <param name="selected">The open tab.</param>
-    /// <param name="counts">A number after each name.</param>
+    /// <param name="counts">A number after each name. There's no badge for a 0.</param>
     /// <param name="pills">A small pill after each name.</param>
     /// <param name="between">The room between two tabs, at 100% UI scale.</param>
     /// <param name="tips">What each tab says when it's pointed at.</param>
     /// <param name="closes">Whether clicking the open tab closes it; then none is open, and <paramref name="selected"/> is -1.</param>
-    public static bool UnderlineTabs(string id, IReadOnlyList<string> labels, ref int selected, IReadOnlyList<string?>? counts = null, IReadOnlyList<string?>? pills = null, float between = 21, IReadOnlyList<string>? tips = null, bool closes = false)
+    /// <param name="filter">Whether the tabs only filter a list. Their numbers are plain.</param>
+    public static bool UnderlineTabs(string id, IReadOnlyList<string> labels, ref int selected, IReadOnlyList<string?>? counts = null, IReadOnlyList<string?>? pills = null, float between = 21, IReadOnlyList<string>? tips = null, bool closes = false, bool filter = false)
     {
         // A small pill after a label, such as Shopping's BETA (Renomaly approved estatekeeper/general-shopping-list-concept.png, 2026-12-17).
         var fonts = Theme.Fonts;
@@ -835,7 +837,7 @@ internal static class Widgets
             }
 
             return width
-                + (CountOf(i) is { } count ? (5 * Scale) + ImGui.CalcTextSize(count).X : 0)
+                + CountWidth(CountOf(i), filter)
                 + (PillOf(i) is { } pill ? (7 * Scale) + PillWidth(pill) : 0);
         }
 
@@ -891,10 +893,19 @@ internal static class Widgets
                 after = x + ImGui.CalcTextSize(labels[i]).X;
             }
 
-            if (CountOf(i) is { } count)
+            var named = after;
+            if (CountOf(i) is { } count && CountWidth(count, filter) is > 0 and var wide)
             {
-                draw.AddText(new Vector2(after + (5 * Scale), y + padY), colour, count);
-                after += (5 * Scale) + ImGui.CalcTextSize(count).X;
+                if (filter)
+                {
+                    draw.AddText(new Vector2(after + (CountGap * Scale), y + padY), colour, count);
+                }
+                else
+                {
+                    Badge(draw, new Vector2(after + (BadgeGap * Scale), y + padY + ((line + Scale) / 2)), count, Theme.Surface2, active || hovered ? Theme.Text : Theme.Muted);
+                }
+
+                after += wide;
             }
 
             if (PillOf(i) is { } pill)
@@ -907,7 +918,7 @@ internal static class Widgets
 
             if (active)
             {
-                draw.AddRectFilled(new Vector2(x, y + height - (2 * Scale)), new Vector2(after, y + height), colour);
+                draw.AddRectFilled(new Vector2(x, y + height - (2 * Scale)), new Vector2(filter ? after : named, y + height), colour);
             }
 
             Outline(new Vector2(x, y), new Vector2(x + width, y + height), 4 * Scale);
@@ -919,10 +930,48 @@ internal static class Widgets
         return changed;
     }
 
-    /// <summary>Gets how wide <see cref="UnderlineTabs"/> draws on one row.</summary>
-    public static float TabsWidth(IReadOnlyList<string> labels, float between = 21, IReadOnlyList<string?>? counts = null)
+    // The room between a tab's name and its number, and its badge.
+    private const float CountGap = 5;
+    private const float BadgeGap = 7;
+
+    private static float CountWidth(string? count, bool filter) =>
+        count is null || (count == "0" && !filter) ? 0
+        : filter ? (CountGap * Scale) + ImGui.CalcTextSize(count).X
+        : (BadgeGap * Scale) + BadgeWidth(count);
+
+    /// <summary>Gets how wide the badge around a number is.</summary>
+    public static float BadgeWidth(string number)
     {
-        var numbers = counts?.OfType<string>().Sum(c => ImGui.CalcTextSize(c).X + (5 * Scale)) ?? 0;
+        using var font = Theme.Fonts.NoteMedium.Push();
+        return MathF.Round(MathF.Max(BadgeTall * Scale, ImGui.CalcTextSize(number).X + (13 * Scale)));
+    }
+
+    private const float BadgeTall = 19;
+
+    /// <summary>
+    /// Draws a number in a small round badge, for how much there is behind a name (Renomaly, 2026-12-24: "Replace the plain
+    /// numbers beside navigation labels with subtle badges."). Returns its corners.
+    /// </summary>
+    /// <param name="draw">What to draw on.</param>
+    /// <param name="at">Where its left end has its middle.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="fill">The badge's colour.</param>
+    /// <param name="ink">The number's colour.</param>
+    public static (Vector2 From, Vector2 To) Badge(ImDrawListPtr draw, Vector2 at, string number, Vector4 fill, Vector4 ink)
+    {
+        var size = new Vector2(BadgeWidth(number), MathF.Round(BadgeTall * Scale));
+        var from = new Vector2(MathF.Round(at.X), MathF.Round(at.Y - (size.Y / 2)));
+        draw.AddRectFilled(from, from + size, U32(fill), size.Y / 2);
+        using var font = Theme.Fonts.NoteMedium.Push();
+        var inside = from + ((size - ImGui.CalcTextSize(number)) / 2);
+        draw.AddText(new Vector2(MathF.Round(inside.X), MathF.Round(inside.Y)), U32(ink), number);
+        return (from, from + size);
+    }
+
+    /// <summary>Gets how wide <see cref="UnderlineTabs"/> draws on one row.</summary>
+    public static float TabsWidth(IReadOnlyList<string> labels, float between = 21, IReadOnlyList<string?>? counts = null, bool filter = false)
+    {
+        var numbers = counts?.Sum(c => CountWidth(c, filter)) ?? 0;
         using var font = Theme.Fonts.Strong.Push();
         return numbers + labels.Sum(l => ImGui.CalcTextSize(l).X) + (between * Scale * (labels.Count - 1));
     }

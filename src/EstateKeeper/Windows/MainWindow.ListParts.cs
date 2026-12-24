@@ -68,7 +68,7 @@ internal sealed partial class MainWindow
         List<string?> counts = [.. tabs.Tabs.Select(t => t.Count)];
         var gap = (narrow ? 14 : 22) * scale;
         var least = Math.Min(find, Least) * scale;
-        var row = labels.Count > 0 ? gap + Widgets.TabsWidth(labels, Between, counts) : 0;
+        var row = labels.Count > 0 ? gap + Widgets.TabsWidth(labels, Between, counts, filter: true) : 0;
         var lists = choices.Sum(c => Widgets.PlainComboWidth(c.Options[c.Chosen])) + (Math.Max(0, choices.Count - 1) * Between * scale);
         var apart = !narrow && least + row + gap + lists <= width;
         var set = apart ? 0 : choices.Count(c => c.Hides && c.Chosen > 0);
@@ -85,7 +85,7 @@ internal sealed partial class MainWindow
         {
             var open = tabs.Open;
             ImGui.SetCursorScreenPos(at + new Vector2(field + gap, (((tall - 30.5f) / 2) - 1.35f) * scale));
-            if (Widgets.UnderlineTabs($"{list}-filter", labels, ref open, counts, between: Between, tips: [.. tabs.Tabs.Select(t => t.Tip)]))
+            if (Widgets.UnderlineTabs($"{list}-filter", labels, ref open, counts, between: Between, tips: [.. tabs.Tabs.Select(t => t.Tip)], filter: true))
             {
                 tabs.Choose(open);
             }

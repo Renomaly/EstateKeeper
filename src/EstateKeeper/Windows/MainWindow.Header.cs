@@ -661,7 +661,7 @@ internal sealed partial class MainWindow
             // Past lotteries and All dates open from This cycle, which goes back there.
             var open = at == (Places.Behind(page) ?? page);
             var font = open ? plugin.Fonts.Strong : plugin.Fonts.Body;
-            var width = pen.Width(font, name) + (count is null ? 0 : pen.Width(plugin.Fonts.Body, " " + count));
+            var width = PageWidth(pen, font, name, count);
             ImGui.SetCursorScreenPos(pen.At(x, top - 4));
             var clicked = ImGui.InvisibleButton($"##tabs-tab-{at}", new Vector2(width, 29) * scale);
 #if TEST_COMMANDS
@@ -682,12 +682,12 @@ internal sealed partial class MainWindow
             var after = pen.Write(font, x, top, 20.3f, colour, name);
             if (count is not null)
             {
-                pen.Write(plugin.Fonts.Body, after, top, 20.3f, colour, " " + count);
+                pen.Badge(after + BadgeGap, top + 10.8f, count, colour);
             }
 
             if (open || hovered)
             {
-                draw.AddRectFilled(pen.At(x, top + 23.3f), pen.At(x + width, top + 23.3f + (open ? 2 : 1)), ImGui.GetColorU32(ink));
+                draw.AddRectFilled(pen.At(x, top + 23.3f), pen.At(after, top + 23.3f + (open ? 2 : 1)), ImGui.GetColorU32(ink));
             }
 
             x += width + PagesGap(shape);
@@ -704,11 +704,17 @@ internal sealed partial class MainWindow
 
         foreach (var (at, name, count) in PagesShown())
         {
-            x += pen.Width(at == (Places.Behind(page) ?? page) ? plugin.Fonts.Strong : plugin.Fonts.Body, name) + (count is null ? 0 : pen.Width(plugin.Fonts.Body, " " + count)) + PagesGap(shape);
+            x += PageWidth(pen, at == (Places.Behind(page) ?? page) ? plugin.Fonts.Strong : plugin.Fonts.Body, name, count) + PagesGap(shape);
         }
 
         return x - PagesGap(shape);
     }
+
+    // The room between a page's name and its badge.
+    private const float BadgeGap = 6;
+
+    private static float PageWidth(Lettering pen, IFontHandle font, string name, string? count) =>
+        pen.Width(font, name) + (count is null ? 0 : BadgeGap + pen.BadgeWidth(count));
 
     // The room the arrow takes in front of the way back.
     private const float BackArrow = 19;

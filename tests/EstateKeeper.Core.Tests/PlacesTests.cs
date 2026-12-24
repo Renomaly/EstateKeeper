@@ -253,7 +253,7 @@ public class PlacesTests
         var at = Ends.AddHours(10);
         Assert.Equal(("1 result to record", "1 result"), Texts(Hunt(at, [Entry(Kai)])));
         Assert.Equal(("2 results to record", "2 results"), Texts(Hunt(at, [Entry(Kai), Entry(Rho)])));
-        Assert.Equal(("2 to do", "2"), Texts(Hunt(at, [Entry(Kai), Entry(Rho, EntryOutcome.Lost)])));
+        Assert.Equal(("2 to do", "2 to do"), Texts(Hunt(at, [Entry(Kai), Entry(Rho, EntryOutcome.Lost)])));
 
         // Settled entries leave nothing behind.
         Assert.Equal(("4d 14h to enter", "4d 14h"), Texts(Hunt(at, [Entry(Kai, EntryOutcome.Refunded), Entry(Rho, EntryOutcome.Claimed)])));
@@ -284,7 +284,7 @@ public class PlacesTests
         var now = Opens;
         var unseen = Home(34, now.AddDays(-2), VisitSource.Assumed);
         var note = Note([unseen], now, chores: 2)!;
-        Assert.Equal(("3 to do", "3", NoteTone.Plain), (note.Text, note.Short, note.Tone));
+        Assert.Equal(("3", "3", NoteTone.Count), (note.Text, note.Short, note.Tone));
         Assert.StartsWith("Mist, Ward 3, Plot 34: Timer not confirmed", note.Tip, StringComparison.Ordinal);
         Assert.EndsWith("\n2 chores are due.", note.Tip, StringComparison.Ordinal);
         Assert.Equal("1 chore is due.", Note([], now, chores: 1)!.Tip);
@@ -303,14 +303,14 @@ public class PlacesTests
         var now = Opens;
         var fine = Home(9, now.AddDays(-3));
         var note = Note([fine], now, review: (26, 2))!;
-        Assert.Equal(("26 to review", "26", NoteTone.Plain), (note.Text, note.Short, note.Tone));
+        Assert.Equal(("26", "26", NoteTone.Count), (note.Text, note.Short, note.Tone));
         Assert.Equal("26 pieces need review, in 2 projects.", note.Tip);
         Assert.Equal("1 piece needs review, in 1 project.", Note([], now, review: (1, 1))!.Tip);
-        Assert.Equal("1,184 to review", Note([], now, review: (1_184, 3))!.Text);
+        Assert.Equal("1,184", Note([], now, review: (1_184, 3))!.Text);
 
         // A visit and a chore come first, and the tip names them all. A home with a name is called by it.
         var chore = Note([fine], now, chores: 1, review: (26, 2))!;
-        Assert.Equal(("1 to do", "1 chore is due.\n26 pieces need review, in 2 projects."), (chore.Text, chore.Tip));
+        Assert.Equal(("1", "1 chore is due.\n26 pieces need review, in 2 projects."), (chore.Text, chore.Tip));
         var named = Home(12, now.AddDays(-35.5));
         named.Nickname = "Violet Rest";
         var visit = Note([named], now, review: (26, 2))!;
@@ -337,7 +337,7 @@ public class PlacesTests
     {
         Assert.Null(PlaceNotes.Shopping(0, 3));
         var note = PlaceNotes.Shopping(1184, 3)!;
-        Assert.Equal(("1,184 to buy", "1,184", NoteTone.Plain), (note.Text, note.Short, note.Tone));
+        Assert.Equal(("1,184", "1,184", NoteTone.Count), (note.Text, note.Short, note.Tone));
         Assert.Equal("1,184 pieces still to buy, for 3 projects and lists.", note.Tip);
         Assert.Equal("1 piece still to buy, for 1 project or list.", PlaceNotes.Shopping(1, 1)!.Tip);
     }

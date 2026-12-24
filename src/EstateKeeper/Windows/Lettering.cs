@@ -4,6 +4,7 @@ using Dalamud.Interface;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Windows;
 
@@ -114,6 +115,20 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
         var start = end - Width(font, text);
         Write(font, start, top, line, ink, text);
         return start;
+    }
+
+    /// <summary>Gets how wide the badge around a number is.</summary>
+    public float BadgeWidth(string number) => Widgets.BadgeWidth(number) / scale;
+
+    /// <summary>Draws a number in a badge that lets a little less of the picture through.</summary>
+    /// <param name="x">Where it starts.</param>
+    /// <param name="middle">The height of its middle.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="ink">The number's colour.</param>
+    public void Badge(float x, float middle, string number, Vector4 ink)
+    {
+        var (from, to) = Widgets.Badge(draw, At(x, middle), number, Theme.WithAlpha(ink, Skies.Badge), ink);
+        Written?.Add((from, to));
     }
 
     /// <summary>Shortens words that don't fit, with three dots.</summary>

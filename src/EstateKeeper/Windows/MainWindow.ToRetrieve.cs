@@ -78,13 +78,13 @@ internal sealed partial class MainWindow
         string?[] counts = [Figure(own), Figure(every)];
         var views = retrieveForAll ? Widgets.TabsWidth(RetrievalViews, Between) + (20 * scale) : 0;
         string[] names = [project is null ? "This list" : "This project", "All projects"];
-        if (Widgets.TabsWidth(names, Between, counts) + views > width)
+        if (Widgets.TabsWidth(names, Between, counts, filter: true) + views > width)
         {
             names = [project is null ? "List" : "Project", "All"];
         }
 
         var open = retrieveForAll ? 1 : 0;
-        if (Widgets.UnderlineTabs("retrieve", names, ref open, counts, between: Between))
+        if (Widgets.UnderlineTabs("retrieve", names, ref open, counts, between: Between, filter: true))
         {
             retrieveForAll = open == 1;
         }
