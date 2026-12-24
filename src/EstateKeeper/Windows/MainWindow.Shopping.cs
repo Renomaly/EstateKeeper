@@ -321,6 +321,8 @@ internal sealed partial class MainWindow
         {
             OpenPage(Core.Dashboard.MainTab.Estates);
         }
+
+        DrawFootView();
     }
 
     // "467k", "1.24M": the mock-up's short gil figures.

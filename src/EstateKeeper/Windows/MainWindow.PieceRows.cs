@@ -50,21 +50,24 @@ internal sealed partial class MainWindow
         /// <summary>Gets where its words begin.</summary>
         public float Name => Picture + 12;
 
+        /// <summary>Gets whether it's one of a few rows that have more room.</summary>
+        public bool Tall => !Narrow && Height >= TallRow;
+
         /// <summary>Gets whether it's low enough for the small letters.</summary>
         public bool Dense => Height < 30;
 
-        /// <summary>Gets whether a small window's row has its note under the name.</summary>
-        public bool Stacked => (Narrow && Height >= TwoLines) || Height > 50;
+        /// <summary>Gets whether its note stands under the name.</summary>
+        public bool Stacked => Tall || (Narrow && Height >= TwoLines);
 
         /// <summary>Gets the shape for the room there is and the player's display option.</summary>
         /// <param name="width">The row's width.</param>
         /// <param name="narrow">Whether the window is a small one.</param>
-        /// <param name="rows">How many rows there are.</param>
-        public static PieceShape For(float width, bool narrow, int rows = int.MaxValue)
+        /// <param name="tall">Whether there are so few rows that each has more room (HasTallRows).</param>
+        public static PieceShape For(float width, bool narrow, bool tall)
         {
-            var (tall, picture) = (Theme.Display, narrow) switch
+            var (height, picture) = (Theme.Display, narrow) switch
             {
-                (DisplayOption.Immersive, false) when rows <= 6 => (62f, 48f),
+                _ when tall => (TallRow, TallPicture),
                 (DisplayOption.Immersive, true) => (50f, 36f),
                 (DisplayOption.Immersive, false) => (42f, 34f),
                 (DisplayOption.Compact, true) => (42f, 28f),
@@ -72,7 +75,7 @@ internal sealed partial class MainWindow
                 (_, true) => (34f, 22f),
                 _ => (28f, 22f),
             };
-            return new PieceShape(width, tall, picture, narrow);
+            return new PieceShape(width, height, picture, narrow);
         }
     }
 
@@ -225,12 +228,12 @@ internal sealed partial class MainWindow
     /// <param name="pen">Writes on the row.</param>
     /// <param name="shape">The row's measures.</param>
     /// <param name="row">The furnishing.</param>
-    /// <param name="pieces">How many pieces of it are at this step.</param>
-    /// <param name="note">The words after them.</param>
+    /// <param name="amount">How many pieces of it are at this step.</param>
+    /// <param name="note">The words after them. Without any, a row with more room says what kind of furnishing it is.</param>
     /// <param name="tips">Whether to say more while the pointer is on it.</param>
     /// <returns>Where the name ends.</returns>
-    private float DrawPiece(Lettering pen, in PieceShape shape, FurnishingRow row, int pieces, string note, bool tips) =>
-        DrawPiece(pen, shape, row.Icon, row.Item.Name, $"×{Figure(pieces)}", note, null, tips);
+    private float DrawPiece(Lettering pen, in PieceShape shape, FurnishingRow row, string amount, string note, bool tips) =>
+        DrawPiece(pen, shape, row.Icon, row.Item.Name, amount, shape.Tall && note.Length == 0 ? AboutKind(row) : note, null, tips);
 
     private float DrawPiece(Lettering pen, in PieceShape shape, uint icon, string name, string amount, string note, string? tip, bool tips)
     {
@@ -239,7 +242,7 @@ internal sealed partial class MainWindow
         var (strong, body) = shape.Dense ? (fonts.NoteStrong, fonts.Note) : (fonts.Medium, fonts.Body);
         Widgets.PiecePicture(icon, pen.At(0, (shape.Height - shape.Picture) / 2), shape.Picture * ImGuiHelpers.GlobalScale);
 
-        // The note stands after them, or under them in a small window.
+        // The note stands after them, or under them where the row has two lines.
         var under = shape.Stacked && note.Length > 0;
         var (top, line) = under ? ((shape.Height - 39.9f) / 2, 21f) : (0f, shape.Height);
         var room = shape.Width - shape.Name - After - pen.Width(body, amount);

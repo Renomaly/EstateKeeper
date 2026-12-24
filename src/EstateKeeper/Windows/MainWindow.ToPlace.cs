@@ -69,7 +69,8 @@ internal sealed partial class MainWindow
             });
         }
 
-        DrawPlacingRows("ready", project, PlacingRows.Ready(pieces.Rows, PlacedAnywhere, decorOpenRow), () => DrawPlacementWarning(project, items));
+        var rows = PlacingRows.Ready(pieces.Rows, PlacedAnywhere, decorOpenRow);
+        DrawPlacingRows("ready", project, rows, rows.Count, () => DrawPlacementWarning(project, items));
     }
 
     private void DrawPlaced(Estate? home, DecorProject? project, List<WishlistItem> items, ProjectBreakdown breakdown)
@@ -82,7 +83,8 @@ internal sealed partial class MainWindow
         var width = SmallPage ? ImGui.GetContentRegionAvail().X / scale : 224;
         DrawStepWords(many, then, Tall, searches ? width : 0, () => DrawFindField("placed", "Search furnishings", ref furnishingSearch, width * scale));
         var rows = PlacingRows.Placed(pieces.Rows, furnishingSearch, decorOpenRow);
-        DrawPlacingRows("placed", project, rows, () =>
+        var all = furnishingSearch.Length > 0 ? PlacingRows.Placed(pieces.Rows, string.Empty, decorOpenRow).Count : rows.Count;
+        DrawPlacingRows("placed", project, rows, all, () =>
         {
             if (rows.Count == 0 && furnishingSearch.Length > 0)
             {
@@ -144,21 +146,27 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(pen.At(0, y + Below));
     }
 
-    /// <summary>The furnishings at one of these steps, with what comes before them.</summary>
-    private void DrawPlacingRows(string mark, DecorProject? project, IReadOnlyList<PlacingRow> rows, Action first)
+    /// <summary>The furnishings at one of these steps.</summary>
+    /// <param name="mark">The step's name for DalamudQA.</param>
+    /// <param name="project">The project, or null for the furnishings that aren't in one.</param>
+    /// <param name="rows">Those that show.</param>
+    /// <param name="all">How many there are without a search.</param>
+    /// <param name="first">Draws what comes before them.</param>
+    private void DrawPlacingRows(string mark, DecorProject? project, IReadOnlyList<PlacingRow> rows, int all, Action first)
     {
+        const float After = 12;
         DrawScroll($"##{mark}-rows", ImGui.GetWindowPos().Y + ImGui.GetWindowHeight(), () =>
         {
             first();
-            var shape = PieceShape.For(ImGui.GetContentRegionAvail().X / ImGuiHelpers.GlobalScale, SmallPage, furnishingSearch.Length > 0 ? int.MaxValue : rows.Count);
+            var shape = PieceShape.For(ImGui.GetContentRegionAvail().X / ImGuiHelpers.GlobalScale, SmallPage, HasTallRows(all, RoomBelow() - After));
             foreach (var row in rows)
             {
-                var all = row.Row.Have.Required;
-                var amount = row.Pieces < all && mark == "placed" ? $"×{Figure(row.Pieces)} of {Figure(all)}" : $"×{Figure(row.Pieces)}";
-                DrawPieceRow(project, row.Row, shape, $"{mark}.row", string.Empty, (pen, look) => DrawPiece(pen, shape, row.Row.Icon, row.Row.Item.Name, amount, row.Note.Length == 0 && shape.Height > 50 ? AboutKind(row.Row) : row.Note, null, look.Tips));
+                var needed = row.Row.Have.Required;
+                var amount = row.Pieces < needed && mark == "placed" ? $"×{Figure(row.Pieces)} of {Figure(needed)}" : $"×{Figure(row.Pieces)}";
+                DrawPieceRow(project, row.Row, shape, $"{mark}.row", string.Empty, (pen, look) => DrawPiece(pen, shape, row.Row, amount, row.Note, look.Tips));
             }
 
-            ImGuiHelpers.ScaledDummy(12f);
+            ImGuiHelpers.ScaledDummy(After);
         });
     }
 }

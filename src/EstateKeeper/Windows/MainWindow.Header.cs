@@ -118,7 +118,7 @@ internal sealed partial class MainWindow
         List<(float End, float Foot)> lines = [.. words.Select(r => (r.X + pen.Width(r.Font, r.Text), r.Foot))];
         var end = lines.Count == 0 ? 0 : lines.Max(l => l.End);
         var night = NightOver(header, state, now);
-        SetFootView(header, night);
+        footOf = header;
         var flat = Theme.Display == DisplayOption.Minimal;
         var land = new Landscape(draw, at, width, tall);
         if (header.Own is { } own && header.District is { } place && home is not null && !flat)

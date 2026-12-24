@@ -446,14 +446,22 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         }
     }
 
+    // The light that falls on what's drawn, and which of the lower corners are round although the picture doesn't fill the
+    // window. Only the view at a page's foot has these.
     private Vector4 shade = Vector4.One;
+    private ImDrawFlags round;
 
-    /// <summary>Draws a quiet view: a painting at the right, or the five islands on the sea, in a light of their own.</summary>
-    public void View(Picture? picture, float strength, Vector4 light)
+    /// <summary>Draws a quiet view for a page's foot: a painting at the right, or the islands of the districts on the sea.</summary>
+    /// <param name="painting">The painting, or null for the islands.</param>
+    /// <param name="strength">How much of it shows, from 0 to 1.</param>
+    /// <param name="light">The light on it.</param>
+    /// <param name="corners">Which of its lower corners are the window's.</param>
+    public void FootView(Picture? painting, float strength, Vector4 light, ImDrawFlags corners)
     {
-        shade = light;
-        if (picture is { } home)
+        (shade, round) = (light, corners);
+        if (painting is { } home)
         {
+            // Its left side gives way to the page.
             var size = height / (home.Height - 2);
             var (wide, tall) = (home.Width * size, home.Height * size);
             var left = width - wide;
@@ -461,8 +469,10 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         }
         else
         {
-            var sea = 46f;
-            Draw(Picture.Sea("night"), 0, height - sea, Math.Max(width, 900), sea, strength);
+            const float Sea = 46;
+            Draw(Picture.Sea("night"), 0, height - Sea, Math.Max(width, 900), Sea, strength);
+
+            // As many islands as there's room for without crowding them.
             var size = Math.Min(0.52f, (height - 20) / 200);
             ReadOnlySpan<ResidentialDistrict> row = (width / (405 * size)) switch
             {
@@ -479,7 +489,7 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
             }
         }
 
-        shade = Vector4.One;
+        (shade, round) = (Vector4.One, ImDrawFlags.None);
     }
 
     private void Draw(Picture picture, float x, float y, float wide, float tall, float alpha, (float From, float To)? start = null, (float From, float To)? end = null)
@@ -554,10 +564,11 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
             corners |= to.X >= End.X ? ImDrawFlags.RoundCornersTopRight : ImDrawFlags.None;
         }
 
-        if (Whole && to.Y >= End.Y)
+        if (to.Y >= End.Y)
         {
-            corners |= from.X <= origin.X ? ImDrawFlags.RoundCornersBottomLeft : ImDrawFlags.None;
-            corners |= to.X >= End.X ? ImDrawFlags.RoundCornersBottomRight : ImDrawFlags.None;
+            var lower = Whole ? ImDrawFlags.RoundCornersBottom : round;
+            corners |= from.X <= origin.X ? lower & ImDrawFlags.RoundCornersBottomLeft : ImDrawFlags.None;
+            corners |= to.X >= End.X ? lower & ImDrawFlags.RoundCornersBottomRight : ImDrawFlags.None;
         }
 
         var (uvFrom, uvTo) = Widgets.WithoutEdge(wrap, (from - min) / size, (to - min) / size);

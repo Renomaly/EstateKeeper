@@ -47,13 +47,22 @@ internal sealed partial class MainWindow
                     ? "Nothing to take out. Pieces that count as yours but are with a retainer or in a storeroom show here."
                     : "Pieces with your retainers and in storerooms don't count as yours, so there's nothing to take out. Settings, Homes says what counts.");
             }
-            else if (all && retrieveByItem)
-            {
-                DrawRetrieveByItem(from);
-            }
             else
             {
-                DrawRetrieveByPlace(all ? null : pieces, from, project);
+                // Every place has a heading over its rows, and a line about them ends the page.
+                const float Heading = 56, Foot = 48;
+                var byItem = all && retrieveByItem;
+                var tall = byItem ? HasTallRows(Retrieval.ByItem(from).Count, RoomBelow() - Foot)
+                    : HasTallRows(from.Sum(f => f.Pieces.Count), RoomBelow() - Foot - (from.Count * Heading));
+                var shape = PieceShape.For(ImGui.GetContentRegionAvail().X / scale, SmallPage, tall);
+                if (byItem)
+                {
+                    DrawRetrieveByItem(from, shape);
+                }
+                else
+                {
+                    DrawRetrieveByPlace(all ? null : pieces, from, project, shape);
+                }
             }
 
             DrawRetrieveFoot(from.Count > 0, all ? OthersHave(every.Needs) : pieces.Others);
@@ -107,10 +116,9 @@ internal sealed partial class MainWindow
     /// <param name="pieces">The project's furnishings, or null when it's for every project.</param>
     /// <param name="from">The places.</param>
     /// <param name="project">The project, or null for the furnishings that aren't in one.</param>
-    private void DrawRetrieveByPlace(ProjectPieces? pieces, IReadOnlyList<RetrievalPlace> from, DecorProject? project)
+    /// <param name="shape">The rows' measures.</param>
+    private void DrawRetrieveByPlace(ProjectPieces? pieces, IReadOnlyList<RetrievalPlace> from, DecorProject? project, PieceShape shape)
     {
-        var shape = PieceShape.For(ImGui.GetContentRegionAvail().X / ImGuiHelpers.GlobalScale, SmallPage);
-
         // One bell calls every retainer of a character, so the button stands once, by the logged-in character's if there is one.
         var retainers = from.Where(f => f.Stock.Place == StockPlace.Retainer).ToList();
         var bell = retainers.Find(f => f.Stock.CharacterId == LoggedInCharacter) ?? retainers.FirstOrDefault();
@@ -125,16 +133,15 @@ internal sealed partial class MainWindow
                 }
                 else if (pieces.Of(piece.ItemId) is { } row)
                 {
-                    DrawPieceRow(project, row, shape, "retrieve.row", place.Stock.Key, (pen, look) => DrawPiece(pen, shape, row, piece.Pieces, string.Empty, look.Tips));
+                    DrawPieceRow(project, row, shape, "retrieve.row", place.Stock.Key, (pen, look) => DrawPiece(pen, shape, row, $"×{Figure(piece.Pieces)}", string.Empty, look.Tips));
                 }
             }
         }
     }
 
     /// <summary>The same pieces with one row for each furnishing: where they all are.</summary>
-    private void DrawRetrieveByItem(IReadOnlyList<RetrievalPlace> from)
+    private void DrawRetrieveByItem(IReadOnlyList<RetrievalPlace> from, in PieceShape shape)
     {
-        var shape = PieceShape.For(ImGui.GetContentRegionAvail().X / ImGuiHelpers.GlobalScale, SmallPage);
         foreach (var (id, name, total, where) in Retrieval.ByItem(from))
         {
             var places = string.Join(", ", where.Select(w => $"{(w.Stock.Place == StockPlace.Retainer ? w.Stock.Label : LowerFirst(PlaceOf(w.Stock)))} {Figure(w.Pieces)}"));

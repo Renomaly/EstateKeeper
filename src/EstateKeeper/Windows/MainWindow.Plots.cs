@@ -180,7 +180,11 @@ internal sealed partial class MainWindow
         PerfNote("plots list", perfStarted);
         perfStarted = System.Diagnostics.Stopwatch.GetTimestamp();
 #endif
-        var side = width >= BesideFrom && (CurrentPlotsView == PlotsView.Split || openPlot is not null) ? PlotPanelWide(width) : 0;
+
+        // Without a single plot there are no details to keep a column for. It stays while only a search or a filter leaves
+        // nothing, so the toolbar doesn't jump while the player types.
+        var any = plotsWatching ? plugin.Store.Watchlist.All.Count > 0 : list.Data is { Plots.Count: > 0 };
+        var side = width >= BesideFrom && (openPlot is not null || (any && CurrentPlotsView == PlotsView.Split)) ? PlotPanelWide(width) : 0;
         var wide = width - side;
         var (tall, changed) = DrawPlotsToolbar(at, wide, list, now);
         if (changed)
@@ -214,7 +218,9 @@ internal sealed partial class MainWindow
         Theme.Display == DisplayOption.Immersive ? Math.Clamp(width * 0.39f, 470, 560) : Math.Clamp(width * 0.342f, 410, 500);
 
     /// <summary>Works out what the list shows.</summary>
-    private PlotsList ListPlots(DateTimeOffset now)
+    /// <param name="now">The time.</param>
+    /// <param name="other">Another filter than the player's own, or null.</param>
+    private PlotsList ListPlots(DateTimeOffset now, PlotFilter? other = null)
     {
         var search = PlotSearch.Parse(plotSearchText);
         var world = PlotsWorld ?? string.Empty;
@@ -224,7 +230,7 @@ internal sealed partial class MainWindow
             return new PlotsList { World = world, Data = data, Search = search, Rows = [.. WatchedShown(search, now)] };
         }
 
-        var filter = plugin.Store.Data.PlotFilter;
+        var filter = other ?? plugin.Store.Data.PlotFilter;
         var matching = data is null ? [] : OpportunitiesOf(world, now).Where(o => filter.MatchesBrowse(o.Plot, plugin.Store.Clock, now) && search.Matches(o.Plot)).ToList();
         var budget = filter.Sort == PlotSort.BestOddsInBudget;
         var shown = Opportunities.Order(
@@ -266,7 +272,7 @@ internal sealed partial class MainWindow
                 }
                 else if (cards)
                 {
-                    DrawOpportunityCards([.. list.Rows.Select(r => r.Offer!)], shape.Left, plugin.Store.Data.PlotFilter.Sort, now);
+                    DrawOpportunityCards(list, shape, width, now);
                 }
                 else
                 {
@@ -287,59 +293,93 @@ internal sealed partial class MainWindow
 
                         if (DrawPlotRow(row, shape, width, i > 0, open is { } shown && row.At.Is(shown), now))
                         {
-                            // Beside the list another click on the open row closes it, unless its details always show there.
-                            openPlot = beside && CurrentPlotsView != PlotsView.Split && openPlot is { } already && already.Is(row.At) ? null : row.At;
+                            OpenOrClose(row.At, beside);
                         }
                     }
 
-                    DrawNextInstead(list, shape, width, open, now);
+                    // With room under them, as many of the next lottery's as fit follow.
+                    var fits = (int)((RoomBelow() - NextTall) / shape.Height);
+                    var next = fits < 1 ? [] : NextAfter(list, now);
+                    DrawNextHeading(shape, width, Math.Min(fits, next.Count), next.Count);
+                    for (var i = 0; i < Math.Min(fits, next.Count); i++)
+                    {
+                        if (DrawPlotRow(next[i], shape, width, i > 0, open is { } shown && next[i].At.Is(shown), now))
+                        {
+                            OpenOrClose(next[i].At, beside);
+                        }
+                    }
                 }
 
-                if (ImGui.GetScrollMaxY() <= 0)
-                {
-                    var corner = ImGui.GetWindowPos();
-                    footView?.Invoke(new Vector2(corner.X, ImGui.GetCursorScreenPos().Y), corner + ImGui.GetWindowSize());
-                }
+                DrawFootView();
             }
         }
 
         DrawPlotsFoot(at + new Vector2(0, room.Y - (PlotsFootTall * scale)), width, list, beside);
     }
 
-    // With a few plots only, those that may open in the next lottery follow them: there's room, and they're what comes next.
-    private void DrawNextInstead(PlotsList list, in PlotRowShape shape, float width, PlotSpot? open, DateTimeOffset now)
+    /// <summary>
+    /// Gets the plots that may open in the next lottery, when only a few take entries now: there's room for them under the
+    /// list, and they're what comes next.
+    /// </summary>
+    private List<PlotLine> NextAfter(PlotsList list, DateTimeOffset now)
     {
-        const float Heading = 50, Row = 50;
-        var scale = ImGuiHelpers.GlobalScale;
+        const int Few = 5;
         var filter = plugin.Store.Data.PlotFilter;
-        var fits = (int)(((ImGui.GetWindowHeight() - ImGui.GetCursorPosY()) / scale) - Heading) / (int)Row;
-        if (plotsWatching || filter.Cycle != PlotCycle.This || !list.Search.IsEmpty || list.Rows.Count > 5 || fits < 1)
+        if (plotsWatching || filter.Cycle != PlotCycle.This || !list.Search.IsEmpty || list.Rows.Count > Few)
+        {
+            return [];
+        }
+
+        var later = filter.Clone();
+        later.Cycle = PlotCycle.Next;
+        return [.. ListPlots(now, later).Rows.Where(r => !list.Rows.Any(l => l.At.Is(r.At)))];
+    }
+
+    // How tall the heading over them is.
+    private const float NextTall = 50;
+
+    /// <summary>The heading over them. With more than fit a link opens them all.</summary>
+    /// <param name="shape">The list's measures.</param>
+    /// <param name="width">Its width.</param>
+    /// <param name="fits">How many of them show. Without any there's no heading.</param>
+    /// <param name="all">How many there are.</param>
+    private void DrawNextHeading(in PlotRowShape shape, float width, int fits, int all)
+    {
+        if (fits < 1)
         {
             return;
         }
 
-        filter.Cycle = PlotCycle.Next;
-        var next = ListPlots(now).Rows.Where(r => !list.Rows.Any(l => l.At.Is(r.At))).ToList();
-        filter.Cycle = PlotCycle.This;
-        if (next.Count == 0)
-        {
-            return;
-        }
-
-        var at = ImGui.GetCursorScreenPos();
+        const float Line = 26;
+        const string All = "See all";
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var start = ImGui.GetCursorScreenPos();
+        var at = start with { X = ImGui.GetWindowPos().X };
         Widgets.Rule(at, width * scale);
         var pen = new Lettering(ImGui.GetWindowDrawList(), at);
-        var end = pen.Write(plugin.Fonts.Lead, shape.Left, 14, 26, Theme.Pale, "May open next cycle");
-        pen.Write(plugin.Fonts.Note, end + 12, 15.5f, 26, Theme.Muted, $"{Figure(next.Count)} plot{(next.Count == 1 ? string.Empty : "s")}");
-        ImGui.SetCursorScreenPos(at + new Vector2(0, Heading * scale));
-        for (var i = 0; i < Math.Min(next.Count, fits); i++)
+        var count = $"{Figure(all)} plot{(all == 1 ? string.Empty : "s")}";
+        var end = pen.Write(fonts.Lead, shape.Left, 14, Line, Theme.Pale, "May open next cycle");
+        pen.Write(fonts.Note, end + 12, 15.5f, Line, Theme.Muted, all > fits ? $"{Figure(fits)} of {count}" : count);
+        if (all > fits)
         {
-            if (DrawPlotRow(next[i], shape, width, i > 0, open is { } shown && next[i].At.Is(shown), now))
+            ImGui.SetCursorScreenPos(pen.At(width - (shape.Narrow ? 18 : 24) - (Widgets.LinkWidth(All) / scale), 14 + (Line / 2)) - new Vector2(0, ImGui.GetTextLineHeight() / 2));
+            var clicked = Widgets.LinkText($"{All}##next-cycle");
+#if TEST_COMMANDS
+            Qa.TestHook.Press("plots.next-cycle", ref clicked);
+#endif
+            if (clicked)
             {
-                openPlot = next[i].At;
+                OpenAllPlots(next: true);
             }
         }
+
+        ImGui.SetCursorScreenPos(start + new Vector2(0, NextTall * scale));
     }
+
+    // Beside the list another click on the open row closes it, unless a plot's details always show there.
+    private void OpenOrClose(PlotSpot at, bool beside) =>
+        openPlot = beside && CurrentPlotsView != PlotsView.Split && openPlot is { } already && already.Is(at) ? null : at;
 
     /// <summary>Says why the list is empty, and what to do about it.</summary>
     private void DrawNothingListed(Vector2 at, float width, PlotsList list)

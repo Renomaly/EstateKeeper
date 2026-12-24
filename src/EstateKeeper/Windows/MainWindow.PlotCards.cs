@@ -56,11 +56,14 @@ internal sealed partial class MainWindow
 
     /// <summary>
     /// The card grid. Columns follow the space: as many as fit at a minimum usable card width, one in a narrow window, three
-    /// or more in a wide one. Plots nobody has seen in this lottery come last, under a heading of their own.
+    /// or more in a wide one. Plots nobody has seen in this lottery come last, under a heading of their own, and after only a
+    /// few come the next lottery's.
     /// </summary>
-    private void DrawOpportunityCards(List<Opportunity> shown, float side, PlotSort sort, DateTimeOffset now)
+    private void DrawOpportunityCards(PlotsList list, PlotRowShape shape, float room, DateTimeOffset now)
     {
         var scale = ImGuiHelpers.GlobalScale;
+        var (side, sort) = (shape.Left, plugin.Store.Data.PlotFilter.Sort);
+        List<Opportunity> shown = [.. list.Rows.Select(r => r.Offer!)];
         ImGuiHelpers.ScaledDummy(5f);
         ImGui.Indent(side * scale);
 
@@ -82,40 +85,55 @@ internal sealed partial class MainWindow
         var width = (available - (spacing * (columns - 1))) / columns;
         var half = MathF.Floor(((width / scale) - 32) / 2) - 16;
         cardChanceScale = ChanceScaleFor(shown);
-        DrawTagLegend(shown.Select(TagOf).OfType<PlotTag>(), "Tags");
-        var sure = shown.Where(o => !IsUnsure(o)).ToList();
-        var unsure = shown.Where(IsUnsure).ToList();
-        foreach (var (group, last) in new[] { (sure, false), (unsure, true) })
+
+        var gap = (spacing * 0.25f) + (2 * ImGui.GetStyle().ItemSpacing.Y);
+        var sure = shown.Where(o => !IsUnsure(o)).Chunk(columns).ToList();
+        var unsure = shown.Where(IsUnsure).Chunk(columns).ToList();
+
+        // With room under them, as many rows of the next lottery's as fit follow.
+        var later = NextAfter(list, now).ConvertAll(r => r.Offer!);
+        List<Opportunity[]> next = [];
+        if (later.Count > 0)
         {
-            if (last && group.Count > 0)
-            {
-                DrawUnconfirmedHeading(group.Count, available / scale, first: sure.Count == 0);
-            }
-
-            for (var i = 0; i < group.Count; i += columns)
-            {
-                var row = group.Skip(i).Take(columns).ToList();
-
-                // Cards in a row are as tall as the one with the most to say (Renomaly, 2026-12-24).
-                var tall = row.Max(o => CardOf(o, sort, half, now).Tall);
-                var height = (CardBody + tall + 12 + CardFoot) * scale;
-                var x = ImGui.GetCursorPosX();
-                for (var j = 0; j < row.Count; j++)
-                {
-                    if (j > 0)
-                    {
-                        ImGui.SameLine(x + ((width + spacing) * j));
-                    }
-
-                    DrawOpportunityCard(row[j], CardOf(row[j], sort, half, now).Words, now, width, height, half, tall);
-                }
-
-                ImGui.Dummy(new Vector2(0, spacing * 0.25f));
-            }
+            var legend = shown.Concat(later).Any(o => TagOf(o) is not null) ? 26 : 0;
+            var free = RoomBelow() - legend - (unsure.Count > 0 ? 50 : 0) - NextTall - sure.Concat(unsure).Sum(HeightOf);
+            next = [.. later.Chunk(columns).TakeWhile(row => (free -= HeightOf(row)) >= 0)];
         }
 
+        DrawTagLegend(shown.Concat(next.SelectMany(r => r)).Select(TagOf).OfType<PlotTag>(), "Tags");
+        sure.ForEach(DrawRow);
+        if (unsure.Count > 0)
+        {
+            DrawUnconfirmedHeading(unsure.Sum(r => r.Length), available / scale, first: sure.Count == 0);
+            unsure.ForEach(DrawRow);
+        }
+
+        DrawNextHeading(shape, room, next.Sum(r => r.Length), later.Count);
+        next.ForEach(DrawRow);
         ImGui.Unindent(side * scale);
         ImGuiHelpers.ScaledDummy(6f);
+
+        // Cards in a row are as tall as the one with the most to say (Renomaly, 2026-12-24).
+        float TallOf(Opportunity[] row) => row.Max(o => CardOf(o, sort, half, now).Tall);
+
+        float HeightOf(Opportunity[] row) => CardBody + TallOf(row) + 12 + CardFoot + (gap / scale);
+
+        void DrawRow(Opportunity[] row)
+        {
+            var tall = TallOf(row);
+            var x = ImGui.GetCursorPosX();
+            for (var i = 0; i < row.Length; i++)
+            {
+                if (i > 0)
+                {
+                    ImGui.SameLine(x + ((width + spacing) * i));
+                }
+
+                DrawOpportunityCard(row[i], CardOf(row[i], sort, half, now).Words, now, width, (CardBody + tall + 12 + CardFoot) * scale, half, tall);
+            }
+
+            ImGui.Dummy(new Vector2(0, spacing * 0.25f));
+        }
     }
 
     /// <summary>The heading over the plots nobody has seen since the last lottery.</summary>

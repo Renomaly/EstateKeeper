@@ -692,10 +692,12 @@ internal sealed partial class MainWindow
     {
         const float heading = 42;
         var count = huntCells.Count;
-        var others = OtherPlots(mainWindow.X, state.Phase);
-        var column = others.Count > 0 ? width * OneColumn : width / count;
-        var inset = 32 + Math.Max(0, others.Count > 0 ? 0 : (column - HuntColumn) / 2);
-        var room = others.Count > 0 ? column - 64 : Math.Min(column, HuntColumn) - 56;
+
+        // The only character has the page's left side when there are more plots to show beside them.
+        var options = OptionsBeside.Count > 0;
+        var column = options ? width * OptionsStart : width / count;
+        var inset = options ? 32 : 32 + Math.Max(0, (column - HuntColumn) / 2);
+        var room = options ? column - 64 : Math.Min(column, HuntColumn) - 56;
         var scale = ImGuiHelpers.GlobalScale;
         var start = ImGui.GetCursorScreenPos();
         var draw = ImGui.GetWindowDrawList();
@@ -730,11 +732,12 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (others.Count > 0)
+        if (options)
         {
+            var goal = huntCells[0].Group.Goal;
             draw.AddLine(pen.At(column, 0), pen.At(column, heading + tall), line, scale);
-            pen.Write(plugin.Fonts.Stat, column + 32, 0, heading, Theme.Text, huntCells[0].Group.Goal is null ? "Best chances now" : "More plots that fit");
-            DrawBestRows(new Lettering(draw, pen.At(0, heading)), others, column + 32, width - 32, 0, 42);
+            pen.Write(plugin.Fonts.Stat, column + 32, 0, heading, Theme.Text, goal is null ? BestWords : "More plots that fit");
+            DrawHuntOptions(new Lettering(draw, pen.At(0, heading)), column + 32, width - 32, 0, 42, goal);
         }
 
         ImGui.SetCursorScreenPos(start + new Vector2(0, (heading + tall) * scale));

@@ -266,10 +266,9 @@ internal sealed partial class MainWindow : FoldingWindow
             default: DrawAllDates(now); break;
         }
 
-        if (still == ImGuiWindowFlags.None && ImGui.GetScrollMaxY() <= 0)
+        if (still == ImGuiWindowFlags.None)
         {
-            var corner = ImGui.GetWindowPos();
-            footView?.Invoke(new Vector2(corner.X, ImGui.GetCursorScreenPos().Y), corner + ImGui.GetWindowSize());
+            DrawFootView();
         }
 
 #if DEV_BUILD || QA_BUILD

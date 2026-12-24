@@ -261,11 +261,30 @@ internal sealed partial class MainWindow
         return clicked;
     }
 
+    // A row in a list so short that its rows can have more room, and the picture in it.
+    private const float TallRow = 62, TallPicture = 48;
+
+    /// <summary>
+    /// Gets whether a larger window's list is so short that its rows can be taller and say more, instead of leaving most of
+    /// the page empty. They must all still show then.
+    /// </summary>
+    /// <param name="rows">How many there are before a search or a filter hides any, so they keep their height while the player types.</param>
+    /// <param name="room">How much height there is for them, at 100% UI scale.</param>
+    private bool HasTallRows(int rows, float room) =>
+        !SmallPage && Theme.Display == DisplayOption.Immersive && rows * TallRow <= room;
+
+    /// <summary>Gets how much height is left under the cursor, at 100% UI scale, however far the page has been scrolled.</summary>
+    private static float RoomBelow() => (ImGui.GetWindowHeight() - ImGui.GetCursorPosY()) / ImGuiHelpers.GlobalScale;
+
     /// <summary>
     /// Draws what scrolls between a page's fixed parts, down to a height on the screen. It's as wide as they are, or as one
     /// of the page's columns, and its scrollbar stands in the margin beside it.
     /// </summary>
-    private static void DrawScroll(string id, float bottom, Action draw, float? column = null)
+    /// <param name="id">Its ID.</param>
+    /// <param name="bottom">That height.</param>
+    /// <param name="draw">Draws what's in it.</param>
+    /// <param name="column">The width of the column, or null.</param>
+    private void DrawScroll(string id, float bottom, Action draw, float? column = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var reach = 16 * scale;
@@ -302,7 +321,7 @@ internal sealed partial class MainWindow
         if (free is { } from && column is null)
         {
             var left = ImGui.GetWindowPos().X;
-            footView?.Invoke(new Vector2(left, from), new Vector2(left + ImGui.GetWindowWidth(), at.Y + size.Y));
+            DrawFootView(new Vector2(left, from), new Vector2(left + ImGui.GetWindowWidth(), at.Y + size.Y));
         }
     }
 

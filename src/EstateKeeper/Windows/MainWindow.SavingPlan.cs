@@ -104,7 +104,7 @@ internal sealed partial class MainWindow
                 ImGui.Dummy(Vector2.Zero);
                 if (ImGui.GetScrollMaxY() <= 0)
                 {
-                    footView?.Invoke(pen.At(0, y), at + room);
+                    DrawFootView(pen.At(0, y), at + room);
                 }
             }
         }

@@ -121,6 +121,7 @@ internal sealed partial class MainWindow
             Widgets.CentredText(Theme.Muted, plugin.CatalogsReady
                 ? "Nothing seen yet. EstateKeeper counts your furnishings as it sees them: go into your house and open its storeroom, stand in its yard, open your bags, or call a retainer. It reads nothing from other players."
                 : "Reading the game's furnishings…");
+            DrawFootView();
             return;
         }
 

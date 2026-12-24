@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
@@ -52,12 +53,15 @@ internal sealed partial class MainWindow
     /// </summary>
     private readonly record struct BuyShape(bool Narrow, bool TwoLines, float Width, float Height, float Picture, float PictureAt, float Name, float NameEnd, float Amount, float Place, float PlaceEnd, float? Each, float? AtHome)
     {
+        /// <summary>Gets whether it's one of a few rows that have more room.</summary>
+        public bool Tall => !Narrow && Height >= TallRow;
+
         /// <summary>Gets the shape for the room there is and the player's display option.</summary>
         /// <param name="width">The row's width.</param>
         /// <param name="narrow">Whether the window is a small one.</param>
         /// <param name="places">The room the longest name of a world needs.</param>
-        /// <param name="roomy">Whether there are so few rows that each can have more room.</param>
-        public static BuyShape For(float width, bool narrow, float places, bool roomy)
+        /// <param name="tall">Whether there are so few rows that each has more room (HasTallRows).</param>
+        public static BuyShape For(float width, bool narrow, float places, bool tall)
         {
             const float Gap = 12;
             if (narrow)
@@ -66,7 +70,7 @@ internal sealed partial class MainWindow
                 return new BuyShape(true, row >= 50, width, row, side, 28, 28 + side + 10, width - 106, 0, 0, 0, null, null);
             }
 
-            var (tall, picture) = Theme.Display switch { DisplayOption.Immersive when roomy => (62f, 48f), DisplayOption.Immersive => (42f, 34f), DisplayOption.Compact => (36f, 28f), _ => (28f, 22f) };
+            var (height, picture) = Theme.Display switch { _ when tall => (TallRow, TallPicture), DisplayOption.Immersive => (42f, 34f), DisplayOption.Compact => (36f, 28f), _ => (28f, 22f) };
             var name = 30 + picture + Gap;
 
             // The total takes 106 px at the right, and the two prices 88 each. They give way before the names do.
@@ -82,7 +86,7 @@ internal sealed partial class MainWindow
                 var end = amount - 62 - Gap;
                 if (end - name >= 170 || !each)
                 {
-                    return new BuyShape(false, false, width, tall, picture, 30, name, end, amount, place, right, eachAt, homeAt);
+                    return new BuyShape(false, false, width, height, picture, 30, name, end, amount, place, right, eachAt, homeAt);
                 }
             }
 
@@ -135,11 +139,15 @@ internal sealed partial class MainWindow
             rows = [.. rows.OrderBy(r => buyOrder.IndexOf(r.ItemId) is var at && at < 0 ? int.MaxValue : at)];
         }
 
-        var shape = BuyShape.For(ImGui.GetContentRegionAvail().X / scale, SmallPage, PlacesWidth(rows), buyRows.Count * 62 <= ((ImGui.GetWindowHeight() - ImGui.GetCursorPosY()) / scale) - PageFootHeight - 72);
+        var goods = sources.TrueForAll(s => s.Source.FromDecorate) ? "furnishings" : "items";
+        var width = ImGui.GetContentRegionAvail().X / scale;
+        DrawBuyBar(list, goods, width);
+
+        // Under the rows is room for a line about what the trip leaves out.
+        const float Headings = 26, Notes = 40;
+        var shape = BuyShape.For(width, SmallPage, PlacesWidth(rows), HasTallRows(buyRows.Count, RoomBelow() - Headings - Notes - PageFootHeight));
         var ruler = new Lettering(ImGui.GetWindowDrawList(), Vector2.Zero);
         buyAmountWide = Math.Max(40, 18 + rows.Select(r => ruler.Width(shape.Height < 30 ? plugin.Fonts.Note : plugin.Fonts.Body, Figure(r.Amount))).DefaultIfEmpty(0).Max());
-        var goods = sources.TrueForAll(s => s.Source.FromDecorate) ? "furnishings" : "items";
-        DrawBuyBar(list, goods, shape);
         if (rows.Count > 0 && !shape.Narrow)
         {
             DrawBuyHeadings(rows, goods == "items" ? "Item" : "Furnishing", shape);
@@ -177,7 +185,7 @@ internal sealed partial class MainWindow
     private static string WhereOf(BuyRow row) => row.Parts.Count > 1 ? $"{row.Where} +{row.Parts.Count - 1}" : row.Where;
 
     /// <summary>The search and the filters over the rows.</summary>
-    private void DrawBuyBar(DecorProject? list, string goods, in BuyShape shape)
+    private void DrawBuyBar(DecorProject? list, string goods, float wide)
     {
         // Only filters that show some of the rows and hide others, and only lists with something to choose.
         var filters = BuyFilters.Where(f => f.Filter == BuyFilter.All || (buyRows.Exists(r => r.Fits(f.Filter)) && !buyRows.TrueForAll(r => r.Fits(f.Filter)))).ToList();
@@ -197,8 +205,8 @@ internal sealed partial class MainWindow
 
         DrawListBar(
             "buy",
-            shape.Width,
-            shape.Narrow,
+            wide,
+            SmallPage,
             list is null ? 210 : 300,
             width =>
             {
@@ -409,38 +417,13 @@ internal sealed partial class MainWindow
             nameEnd = Math.Min(nameEnd, amount.Start - 12);
         }
 
-        // With more room there's a second line: what sort of item it is, and the few words that otherwise follow the name.
-        if (tall > 50)
+        if (shape.Tall)
         {
-            var about = string.Join(", ", new[] { row.Kind, row.Quality, row.Cheaper }.Where(w => !string.IsNullOrEmpty(w)));
-            pen.Write(fonts.Strong, shape.Name, 11, 21, Theme.Text, pen.Fit(fonts.Strong, row.Name, nameEnd - shape.Name));
-            var to = pen.Write(fonts.Note, shape.Name, 32, 18.9f, row.Cheaper is null ? Theme.Muted : Theme.Good, pen.Fit(fonts.Note, about, nameEnd - shape.Name));
-            if (row.CheaperTip is { } cheaper && OnRow(pen.At(shape.Name, 32), pen.At(to, tall)))
-            {
-                Widgets.Tooltip(cheaper);
-            }
+            DrawBuyNameTall(row, shape, pen, nameEnd);
         }
-
-        var shown = tall > 50 ? string.Empty : pen.Fit(name, row.Name, nameEnd - shape.Name);
-        var end = pen.Write(name, shape.Name, 0, tall, Theme.Text, shown);
-        List<string> hidden = shown == row.Name || tall > 50 ? [] : [row.Name];
-        foreach (var (text, colour, tip) in tall > 50 ? [] : NotesOf(row))
+        else
         {
-            if (hidden.Count == 0 && end + 8 + pen.Width(fonts.Note, text) <= nameEnd)
-            {
-                var from = end + 8;
-                end = pen.Write(fonts.Note, from, 0, tall, colour, text);
-                Tell(pen, from, end, tall, tip);
-            }
-            else
-            {
-                hidden.Add(text);
-            }
-        }
-
-        if (hidden.Count > 0 && OnRow(pen.At(shape.Name, 0), pen.At(nameEnd, tall)))
-        {
-            Widgets.Tooltip(string.Join('\n', hidden));
+            DrawBuyName(row, shape, pen, name, nameEnd);
         }
 
         if (row.Place == BuyPlace.Done)
@@ -473,6 +456,70 @@ internal sealed partial class MainWindow
         }
 
         pen.Right(strong, shape.Width, 0, tall, ink, Priced(pen, strong, total, row.Currency, 106));
+    }
+
+    // The item's name, then a few words about it as long as they fit. What doesn't is said while the pointer is on it.
+    private void DrawBuyName(BuyRow row, in BuyShape shape, Lettering pen, IFontHandle font, float end)
+    {
+        var note = plugin.Fonts.Note;
+        var tall = shape.Height;
+        var shown = pen.Fit(font, row.Name, end - shape.Name);
+        var at = pen.Write(font, shape.Name, 0, tall, Theme.Text, shown);
+        List<string> hidden = shown == row.Name ? [] : [row.Name];
+        foreach (var (text, colour, tip) in NotesOf(row))
+        {
+            if (hidden.Count == 0 && at + 8 + pen.Width(note, text) <= end)
+            {
+                var from = at + 8;
+                at = pen.Write(note, from, 0, tall, colour, text);
+                Tell(pen, from, at, tall, tip);
+            }
+            else
+            {
+                hidden.Add(text);
+            }
+        }
+
+        if (hidden.Count > 0 && OnRow(pen.At(shape.Name, 0), pen.At(end, tall)))
+        {
+            Widgets.Tooltip(string.Join('\n', hidden));
+        }
+    }
+
+    // In a row with more room those words stand under the name, after what sort of item it is.
+    private void DrawBuyNameTall(BuyRow row, in BuyShape shape, Lettering pen, float end)
+    {
+        const float First = 21, Second = 18.9f;
+        var fonts = plugin.Fonts;
+        var (room, top) = (end - shape.Name, (shape.Height - First - Second) / 2);
+        var shown = pen.Fit(fonts.Strong, row.Name, room);
+        var to = pen.Write(fonts.Strong, shape.Name, top, First, Theme.Text, shown);
+        if (shown != row.Name)
+        {
+            Tell(pen, shape.Name, to, top + First, row.Name);
+        }
+
+        // What sort it is gives way when they don't all fit.
+        var notes = NotesOf(row).ToList();
+        var words = string.Join(", ", notes.Select(n => n.Text).Prepend(row.Kind).Where(t => t.Length > 0));
+        if (row.Kind.Length > 0 && (notes.Count == 0 || pen.Width(fonts.Note, words) <= room))
+        {
+            notes.Insert(0, (pen.Fit(fonts.Note, row.Kind, room), Theme.Muted, null));
+        }
+
+        var at = shape.Name;
+        for (var i = 0; i < notes.Count; i++)
+        {
+            var (text, ink, tip) = notes[i];
+            var from = at;
+            at = pen.Write(fonts.Note, from, top + First, Second, ink, pen.Fit(fonts.Note, text, end - from));
+            if (tip is not null && OnRow(pen.At(from, top + First), pen.At(at, shape.Height)))
+            {
+                Widgets.Tooltip(tip);
+            }
+
+            at = i < notes.Count - 1 ? pen.Write(fonts.Note, at, top + First, Second, Theme.Muted, ", ") : at;
+        }
     }
 
     /// <summary>A small window's row: the name with how many, where it's bought, and the total.</summary>
