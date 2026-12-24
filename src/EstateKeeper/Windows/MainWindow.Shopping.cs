@@ -197,7 +197,8 @@ internal sealed partial class MainWindow
         // Past runs are everyone's, so that view has no list's name.
         var room = ((width - tabs) / scale) - (small ? 14 : 24);
         var all = shown == 2;
-        var tall = DrawOpenName(all ? "Every list" : NamesOf([.. sources.Select(s => s.Name)]), all ? room : room - 34, all ? null : string.Join('\n', sources.Select(s => s.Name)));
+        List<string> names = all ? ["Every list"] : [.. sources.Select(s => s.Name)];
+        var tall = DrawOpenName(NamesOf(names), all ? room : room - 34, names.Count > 1 ? string.Join('\n', names) : null);
         if (!all)
         {
             DrawShoppingMenu(sources, view, tall);
@@ -228,14 +229,19 @@ internal sealed partial class MainWindow
     // Whether the page is a small window's: its rows have two lines, and the total stands in a bar of its own.
     private bool SmallPage => !listBeside && ImGui.GetWindowWidth() < 700 * ImGuiHelpers.GlobalScale;
 
-    // "Alderwood S", "Alderwood S and Raid night", "Alderwood S, Raid night and 2 more".
-    private static string NamesOf(List<string> lists) => lists.Count switch
-    {
-        1 => lists[0],
-        2 => $"{lists[0]} and {lists[1]}",
-        3 => $"{lists[0]}, {lists[1]} and {lists[2]}",
-        _ => $"{lists[0]}, {lists[1]} and {lists.Count - 2} more",
-    };
+    // "Alderwood S", "Alderwood S and Raid night", "Alderwood S, Raid night and 2 more". With less room, several are
+    // "Alderwood S and 3 more", then "4 lists".
+    private static string[] NamesOf(List<string> lists) => lists.Count < 2 ? [.. lists] :
+    [
+        lists.Count switch
+        {
+            2 => $"{lists[0]} and {lists[1]}",
+            3 => $"{lists[0]}, {lists[1]} and {lists[2]}",
+            _ => $"{lists[0]}, {lists[1]} and {lists.Count - 2} more",
+        },
+        $"{lists[0]} and {lists.Count - 1} more",
+        $"{lists.Count} lists",
+    ];
 
     /// <summary>The small button after the name: what can be done with the open list, or with everything on the trip.</summary>
     private void DrawShoppingMenu(List<SourceItems> sources, ShoppingPlanner.View view, float tall)

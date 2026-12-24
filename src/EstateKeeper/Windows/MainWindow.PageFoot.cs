@@ -33,7 +33,8 @@ internal sealed partial class MainWindow
     /// <param name="Second">The line under those words, and its amount.</param>
     /// <param name="Label">What the amount is, when that needs more words than "Estimated total".</param>
     /// <param name="Tip">What it says when it's pointed at.</param>
-    private readonly record struct PageTotal(string Amount, (string Words, string Amount) First, (string Words, string Amount) Second, string? Label = null, string? Tip = null)
+    /// <param name="Brief">Fewer words for both lines, for where the others don't fit.</param>
+    private readonly record struct PageTotal(string Amount, (string Words, string Amount) First, (string Words, string Amount) Second, string? Label = null, string? Tip = null, (string First, string Second)? Brief = null)
     {
         /// <summary>Gets the words on one line. Words with amounts of their own are parts of the total, and those stay out of it.</summary>
         public string Line => First.Amount.Length > 0 && Second.Words.Length > 0 ? $"{First.Words}, {Second.Words}" : $"{First.Words} {Second.Words}".Trim();
@@ -140,10 +141,16 @@ internal sealed partial class MainWindow
         }
 
         draw.AddLine(pen.At(x, (tall - 37.8f) / 2), pen.At(x, (tall + 37.8f) / 2), ImGui.GetColorU32(Theme.Border), scale);
-        var column = Math.Max(pen.Width(fonts.Note, total.First.Words), pen.Width(fonts.Note, total.Second.Words)) + 12;
-        var amounts = column + Math.Max(pen.Width(fonts.Note, total.First.Amount), pen.Width(fonts.Note, total.Second.Amount)) <= room;
-        Say(total.First, total.Second.Words.Length == 0 ? (tall - 18.9f) / 2 : (tall / 2) - 18.9f);
-        Say(total.Second, tall / 2);
+        var (first, second) = (total.First, total.Second);
+        if (total.Brief is { } brief && Math.Max(pen.Width(fonts.Note, first.Words), pen.Width(fonts.Note, second.Words)) > room)
+        {
+            (first.Words, second.Words) = brief;
+        }
+
+        var column = Math.Max(pen.Width(fonts.Note, first.Words), pen.Width(fonts.Note, second.Words)) + 12;
+        var amounts = column + Math.Max(pen.Width(fonts.Note, first.Amount), pen.Width(fonts.Note, second.Amount)) <= room;
+        Say(first, second.Words.Length == 0 ? (tall - 18.9f) / 2 : (tall / 2) - 18.9f);
+        Say(second, tall / 2);
 
         void Say((string Words, string Amount) part, float y)
         {
@@ -166,23 +173,25 @@ internal sealed partial class MainWindow
             .Select(r => (r.Buys, plugin.Market.Find(r.ItemId)?.StackSize ?? 1, 0)));
         var needs = $"{Figure(slots)} bag slot{(slots == 1 ? string.Empty : "s")} needed";
 
-        // Pieces nobody has a price for aren't in the total, so it says so.
+        // Pieces nobody has a price for aren't in the total, so it says so, in fewer words where there's little room.
         var unpriced = buyRows.Where(r => !r.LeftOut).SelectMany(r => r.Lines)
             .Sum(l => plugin.Plans.Line(l.Item).Unresolved is { Reason: not UnresolvedReason.Excluded } u ? u.Quantity : 0);
         var without = unpriced > 0 ? $"without {Figure(unpriced)} piece{(unpriced == 1 ? " that has" : "s that have")} no price" : null;
+        var both = gil > 0 && other.Length > 0;
         var (first, second) = plugin.Prices.IsFetching ? ("Fetching prices", needs)
-            : gil > 0 && other.Length > 0 ? ($"and {other}", without ?? needs)
+            : both ? ($"and {other}", without ?? needs)
             : saved > 0 && without is not null ? ($"{Figure(saved)}{Lettering.Coin} less than at home,", without)
             : saved > 0 ? ($"{Figure(saved)}{Lettering.Coin}", $"less than at home, on {view.Home}")
             : buyPieces > 0 ? ($"{Figure(buyPieces)} piece{(buyPieces == 1 ? string.Empty : "s")} to buy,", without ?? needs)
             : (string.Empty, without ?? string.Empty);
+        (string, string)? brief = without is null || plugin.Prices.IsFetching ? null : (saved > 0 && !both ? $"{Figure(saved)}{Lettering.Coin} saved," : first, $"{Figure(unpriced)} without a price");
         var tip = $"The cheapest price for each item, with the market's 5% tax{(without is null ? string.Empty : $", {without}")}. The plan weighs that against visiting fewer worlds.\n{needs}.\n{PricesText(view)}.";
         if (saved > 0)
         {
             tip += $"\nItems that aren't for sale on {view.Home} don't count in what you save.";
         }
 
-        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: tip);
+        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: tip, Brief: brief);
         if (run.Running)
         {
             DrawPageFoot("shopping", comes,

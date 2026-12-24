@@ -234,17 +234,18 @@ internal sealed partial class MainWindow
     /// The name of what's open, at the page's top left. Without the list beside it, it has a small arrow and opens the list.
     /// Leaves the cursor where the next thing on that line goes.
     /// </summary>
-    /// <param name="name">The name.</param>
+    /// <param name="names">The name, then shorter ways to say it, for where there's less room.</param>
     /// <param name="width">The room for it, at 100% UI scale.</param>
+    /// <param name="all">What it says when it's pointed at, or null for the name when that had to be shortened.</param>
     /// <returns>How high the line is, at 100% UI scale.</returns>
-    private float DrawOpenName(string name, float width, string? all = null)
+    private float DrawOpenName(IReadOnlyList<string> names, float width, string? all = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var (font, tall) = listBeside || ImGui.GetWindowWidth() >= 700 * scale ? (plugin.Fonts.Heading, 26.4f) : (plugin.Fonts.Stat, 22.5f);
         var at = ImGui.GetCursorScreenPos();
         var pen = new Lettering(ImGui.GetWindowDrawList(), at);
         var arrow = listBeside ? 0 : 20;
-        var shown = pen.Fit(font, name, Math.Max(40, width - arrow));
+        var shown = pen.Fit(font, names, Math.Max(40, width - arrow));
         var end = pen.Write(font, 0, 0, tall, Theme.Pale, shown);
         var size = new Vector2(end + arrow, tall) * scale;
         var open = ImGui.InvisibleButton("##open-name", size) && !listBeside;
@@ -258,9 +259,9 @@ internal sealed partial class MainWindow
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
             }
 
-            if (all is not null || shown != name)
+            if (all is not null || shown != names[0])
             {
-                Widgets.Tooltip(all ?? name);
+                Widgets.Tooltip(all ?? names[0]);
             }
         }
 
