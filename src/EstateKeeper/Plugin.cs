@@ -296,6 +296,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Opens EstateKeeper at what an alert is about.</summary>
     internal void OpenAt(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
 
+    /// <summary>A plot was just bought: finds it among the character's homes as soon as the game lists it.</summary>
+    internal void LookForHome(Core.Housing.ResidentialDistrict district, int ward, int plot, DateTimeOffset now) => estates.LookFor(district, ward, plot, now);
+
     internal PlacardWatcher Placards => placards;
 
     /// <summary>Gets the photos attached to watched plots.</summary>

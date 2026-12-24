@@ -765,6 +765,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     private void RecordClaimed(ResidentialDistrict district, int ward, int plotNumber)
     {
         var now = DateTimeOffset.UtcNow;
+        plugin.LookForHome(district, ward, plotNumber, now);
         var entry = plugin.Store.Entries.MarkClaimed(Plugin.PlayerState.ContentId, district, ward, plotNumber, now);
         if (entry is null)
         {
