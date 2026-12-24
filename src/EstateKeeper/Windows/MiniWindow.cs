@@ -120,7 +120,7 @@ internal sealed class MiniWindow : FoldingWindow
         }
     }
 
-    public override void Draw()
+    protected override void DrawWindow()
     {
         drawnAt = ImGui.GetFrameCount();
         using var content = Theme.PushContent();

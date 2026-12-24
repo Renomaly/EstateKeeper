@@ -164,7 +164,7 @@ internal sealed partial class MainWindow : FoldingWindow
     // Whether the window being drawn is narrow enough for the small windows' header and margins.
     private static bool SmallWindow => HeaderShape.WidthOf(ImGui.GetWindowWidth() / ImGuiHelpers.GlobalScale) != WindowWidth.Wide;
 
-    public override void Draw()
+    protected override void DrawWindow()
     {
 #if DEV_BUILD || QA_BUILD
         // With the tab line below, splits a first-open hitch into the header and tabs, then the tab itself.
