@@ -3,6 +3,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
@@ -312,6 +313,21 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(4f);
         Widgets.CentredText(Theme.Muted, "Make a list of anything from the market board, a merchant or an exchange, or start a project in Homes. EstateKeeper compares prices across worlds and plans the route.");
         ImGuiHelpers.ScaledDummy(10f);
+        var field = Math.Min(ImGui.GetContentRegionAvail().X, 380 * ImGuiHelpers.GlobalScale);
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ((ImGui.GetContentRegionAvail().X - field) / 2));
+        using (var middle = ImRaii.Child("##quick-buy", new Vector2(field, quickBuy.Trim().Length < 2 ? 42 * ImGuiHelpers.GlobalScale : ImGui.GetContentRegionAvail().Y), false))
+        {
+            using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
+            if (middle)
+            {
+                if (DrawQuickBuy(field))
+                {
+                    return;
+                }
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(2f);
         const string go = "Go to Homes";
         var gap = 18 * ImGuiHelpers.GlobalScale;
         var width = ListLinksWidth + gap + Widgets.LinkWidth(go);

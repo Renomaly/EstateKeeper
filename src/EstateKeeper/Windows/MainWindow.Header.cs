@@ -176,7 +176,7 @@ internal sealed partial class MainWindow
                     Own = home is null ? null : plugin.HomePictures.Shown(HomePageLook()),
                 };
             case MainTab.Browse:
-                return new PageHeader(HeaderKind.Title, new HeaderWords("Browse furnishings", "Every piece in the game, with or without a house", "With or without a house"), Backdrop.Place, null, Picture.Terrace, 37);
+                return new PageHeader(WayBack is null ? HeaderKind.Title : HeaderKind.PagesAndTitle, new HeaderWords("Browse furnishings", "Every piece in the game, with or without a house", "With or without a house"), Backdrop.Place, null, Picture.Terrace, 37);
             case MainTab.Owned:
                 return new PageHeader(HeaderKind.Title, CurrentStock().Words, Backdrop.Place, null, Picture.Storeroom, 28);
             case MainTab.AddressBook:
@@ -251,7 +251,7 @@ internal sealed partial class MainWindow
                     Add(note, after + (narrow ? 9 : 12), top + pen.Foot(note, line), Pick(note, width - x - after - 12));
                 }
             }
-            else if (!narrow || header.Kind == HeaderKind.Plot)
+            else if (!narrow || WayBack is not null)
             {
                 // At the right, across from the pages. A small window only has room for a plot's address, beside the way back.
                 var margin = narrow ? 18 : 28;
@@ -666,14 +666,14 @@ internal sealed partial class MainWindow
     /// <summary>The open place's pages. Only House Hunt has them: a home's page has the list, and Shopping is a single page.</summary>
     private void DrawPages(Lettering pen, PageHeader header, HeaderShape shape, Vector4 ink, Vector4 quiet)
     {
-        if (header.Kind is HeaderKind.Title or HeaderKind.Home or HeaderKind.Homes)
+        if (WayBack is { } back)
         {
+            DrawWayBack(pen, shape, ink, back);
             return;
         }
 
-        if (header.Kind == HeaderKind.Plot)
+        if (header.Kind is HeaderKind.Title or HeaderKind.Home or HeaderKind.Homes)
         {
-            DrawBackToPlots(pen, shape, ink);
             return;
         }
 
@@ -722,9 +722,9 @@ internal sealed partial class MainWindow
     private float PagesEnd(Lettering pen, PageHeader header, HeaderShape shape)
     {
         var x = shape.Width == WindowWidth.Wide ? 32f : 18f;
-        if (header.Kind == HeaderKind.Plot)
+        if (WayBack is { } back)
         {
-            return x + BackArrow + pen.Width(plugin.Fonts.Strong, BackToPlots);
+            return x + BackArrow + pen.Width(plugin.Fonts.Strong, Widgets.Fit(back.Words, 220 * ImGuiHelpers.GlobalScale));
         }
 
         foreach (var (at, name, count) in PagesShown())
@@ -749,22 +749,33 @@ internal sealed partial class MainWindow
         : plugin.Store.Data.PlotFilter.Cycle == PlotCycle.This && PlotFilterText.Chips(plugin.Store.Data.PlotFilter, plotSearchText).Count == 0 ? AllPlotsWords
         : "All plots";
 
-    /// <summary>The way back from a plot's own page to the list, where the pages are on the others.</summary>
-    private void DrawBackToPlots(Lettering pen, HeaderShape shape, Vector4 ink)
+    /// <summary>
+    /// Gets where the page goes back to, for the two that stand behind another: a plot's own page behind the list of plots,
+    /// and Browse furnishings behind the project it adds to.
+    /// </summary>
+    private (string Words, string Mark, Action Go)? WayBack => page switch
+    {
+        MainTab.Plots when PlotOnItsOwn is not null => (BackToPlots, "plots.back", () => openPlot = null),
+        MainTab.Browse when BrowseProject() is { } into => (into.Name, "browse.back", () => OpenProjectPage(into.Id)),
+        _ => null,
+    };
+
+    /// <summary>The way back, where the pages are on the others.</summary>
+    private void DrawWayBack(Lettering pen, HeaderShape shape, Vector4 ink, (string Words, string Mark, Action Go) to)
     {
         var font = plugin.Fonts.Strong;
         var top = PagesTop(shape);
         var x = shape.Width == WindowWidth.Wide ? 32f : 18f;
-        var words = BackToPlots;
+        var words = pen.Fit(font, to.Words, 220);
         var width = BackArrow + pen.Width(font, words);
         ImGui.SetCursorScreenPos(pen.At(x - 4, top - 4));
-        var back = ImGui.InvisibleButton("##plot-back", new Vector2(width + 8, 29) * ImGuiHelpers.GlobalScale);
+        var back = ImGui.InvisibleButton("##way-back", new Vector2(width + 8, 29) * ImGuiHelpers.GlobalScale);
 #if TEST_COMMANDS
-        Qa.TestHook.Press("plots.back", ref back);
+        Qa.TestHook.Press(to.Mark, ref back);
 #endif
         if (back)
         {
-            openPlot = null;
+            to.Go();
         }
 
         pen.Icon(FontAwesomeIcon.ArrowLeft, x + 6, top + 10.6f, 12, ink);

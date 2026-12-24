@@ -20,6 +20,11 @@ internal sealed partial class MainWindow
     private const string NewProjectMenu = "##new-project-popup";
     private const string ImportMenu = "##import-layout-popup";
 
+    private readonly LayoutFinder layoutFinder = new();
+
+    // The import menu that opens as soon as the layouts are looked through: the list's or the page's.
+    private uint? importMenuAsked;
+
     // How long a project's figures stand before they're added up again. An edit does that at once.
     private const long ProgressMs = 1_000;
     private readonly Dictionary<Guid, (DecorProgress Progress, int Placed, long Plans, long At)> projectProgress = [];
@@ -105,7 +110,7 @@ internal sealed partial class MainWindow
 
         if (DrawSideAction("import-layout", "Import a layout", FontAwesomeIcon.FolderOpen))
         {
-            ImGui.OpenPopup(ImportMenu);
+            AskForLayout();
         }
 
         // The list draws its rows without gaps; what opens from it keeps the usual ones.
@@ -259,10 +264,91 @@ internal sealed partial class MainWindow
         return project;
     }
 
+    /// <summary>Opens the import menu of the list or page that is drawn, once it's known which layouts are new.</summary>
+    private void AskForLayout()
+    {
+        importMenuAsked = ImGui.GetID(ImportMenu);
+        layoutFinder.Look(plugin.Store.Data.DecorProjects);
+    }
+
+    /// <summary>The newest layouts in the folders the player has imported from: a click is all one of them takes.</summary>
+    /// <param name="home">The home it's for, or null for a project without one.</param>
+    /// <returns>Whether there are any.</returns>
+    private bool DrawNewestLayouts(Estate? home)
+    {
+        var rows = SavedLayouts.Rows(layoutFinder.Found, plugin.Store.Data.DecorProjects);
+        if (rows.Count == 0)
+        {
+            return false;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero))
+        {
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() - (10 * scale));
+            ImGui.BeginGroup();
+            DrawSideGroup("Your newest layouts", above: 4);
+            foreach (var (layout, use, project) in rows)
+            {
+                var saved = $"saved {Core.Lottery.AlertMessages.Ago(DateTimeOffset.UtcNow - layout.SavedAt)}";
+                var renamed = project is not null && project.Name != layout.Name;
+                var about = use switch
+                {
+                    SavedLayoutUse.Update => renamed ? $"{saved}, updates {project!.Name}" : $"{saved}, updates the project",
+                    SavedLayoutUse.Open => renamed ? $"already in {project!.Name}" : "already imported",
+                    _ => saved,
+                };
+                var row = new SideRow($"layout-{layout.Path}", layout.Name, about, null, string.Empty, null, false);
+                if (!DrawSideRow(row, (at, side) => DrawLayoutPicture(project, at, side)).Opened)
+                {
+                    continue;
+                }
+
+                ImGui.CloseCurrentPopup();
+                switch (use)
+                {
+                    case SavedLayoutUse.Update:
+                        OpenProjectPage(project!.Id);
+                        StartLayoutUpdate(project, layout.Path);
+                        break;
+                    case SavedLayoutUse.Open:
+                        OpenProjectPage(project!.Id);
+                        break;
+                    default:
+                        StartImport(layout.Path, home?.Id);
+                        break;
+                }
+            }
+
+            ImGui.Dummy(new Vector2(320, 8) * scale);
+            ImGui.EndGroup();
+        }
+
+        return true;
+
+        void DrawLayoutPicture(DecorProject? project, Vector2 at, float side)
+        {
+            if (project is not null)
+            {
+                DrawProjectPicture(project, at, side);
+            }
+            else
+            {
+                DrawPaperPicture(FontAwesomeIcon.DraftingCompass, at, side);
+            }
+        }
+    }
+
     /// <summary>Says which files can be imported, and asks for one.</summary>
     /// <param name="home">The home it's for, or null for a project without one.</param>
     private void DrawImportLayoutPopup(Estate? home)
     {
+        if (importMenuAsked == ImGui.GetID(ImportMenu) && !layoutFinder.Looking)
+        {
+            importMenuAsked = null;
+            ImGui.OpenPopup(ImportMenu);
+        }
+
         using var popup = Widgets.Popup(ImportMenu);
         if (!popup)
         {
@@ -286,7 +372,8 @@ internal sealed partial class MainWindow
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + (300 * scale));
         Widgets.Note("Roof, outside walls, doors, windows and fences from the layout.");
         ImGui.PopTextWrapPos();
-        if (Widgets.PrimaryButton("Choose a file", icon: FontAwesomeIcon.FolderOpen))
+        var newest = DrawNewestLayouts(home);
+        if (newest ? Widgets.IconTextButton(FontAwesomeIcon.FolderOpen, "Another file") : Widgets.PrimaryButton("Choose a file", icon: FontAwesomeIcon.FolderOpen))
         {
             var into = home?.Id;
             fileDialog.OpenFileDialog("Import a Re:MakePlace layout", "Layout files{.json},.*", (ok, path) =>

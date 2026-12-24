@@ -33,6 +33,15 @@ internal sealed partial class MainWindow
     private void DrawShoppingSources(List<SourceItems> homes, List<SourceItems> future, List<SourceItems> own)
     {
         var scale = ImGuiHelpers.GlobalScale;
+        if (homes.Count + future.Count + own.Count > 0)
+        {
+            ImGui.Dummy(new Vector2(0, 2 * scale));
+            if (DrawQuickBuy(ImGui.GetContentRegionAvail().X))
+            {
+                return;
+            }
+        }
+
         if (homes.Count > 0)
         {
             DrawSideGroup("For your homes");

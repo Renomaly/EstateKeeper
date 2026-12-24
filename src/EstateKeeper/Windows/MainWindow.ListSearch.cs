@@ -64,19 +64,20 @@ internal sealed partial class MainWindow
     /// <param name="hint">What it says while it's empty.</param>
     /// <param name="text">What was typed.</param>
     /// <param name="width">How wide it is, in pixels.</param>
-    private static void DrawFindField(string list, string hint, ref string text, float width)
+    /// <returns>Whether Enter was pressed in it.</returns>
+    private static bool DrawFindField(string list, string hint, ref string text, float width)
     {
         var at = ImGui.GetCursorScreenPos();
         var side = ImGui.GetFrameHeight();
         ImGui.SetNextItemWidth(width);
         Widgets.SearchField($"##{list}-search", hint, ref text, 80);
+        var entered = ImGui.IsItemDeactivated() && (ImGui.IsKeyPressed(ImGuiKey.Enter) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter));
 #if TEST_COMMANDS
-        var entered = false;
         Qa.TestHook.Text($"{list}.search", ref text, ref entered, 80);
 #endif
         if (text.Length == 0)
         {
-            return;
+            return entered;
         }
 
         // The cross lies over the field's end.
@@ -97,6 +98,8 @@ internal sealed partial class MainWindow
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
+
+        return entered;
     }
 
     /// <summary>Draws a search over the open list with what it finds to add under it. Enter takes the first.</summary>

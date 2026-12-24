@@ -56,6 +56,12 @@ public sealed class DecorProject
     /// </summary>
     public string? FilePath { get; set; }
 
+    /// <summary>
+    /// Gets or sets when the imported file had been saved, as the project last read it, so one that was saved again since
+    /// can be told. Null for projects imported before it was kept.
+    /// </summary>
+    public DateTimeOffset? LayoutSavedAt { get; set; }
+
     /// <summary>Gets or sets whether the layout's exterior fixtures (roof, walls, windows, doors, fence…) were imported, so an update reads the file the same way.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool IncludeFixtures { get; set; }

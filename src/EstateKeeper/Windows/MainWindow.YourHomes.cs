@@ -507,7 +507,7 @@ internal sealed partial class MainWindow
             newProjectName = string.Empty;
             ImGui.OpenPopup(NewProjectMenu);
         });
-        (string, string, Action) import = ("Import a layout", "import-layout", () => ImGui.OpenPopup(ImportMenu));
+        (string, string, Action) import = ("Import a layout", "import-layout", AskForLayout);
         y = SmallWindow || Theme.Display == DisplayOption.Minimal
             ? DrawHomesHead(pen, 0, y, width, "Projects", projects.Count, made, import)
             : DrawHomesHead(pen, 0, y, width, "Projects", projects.Count, made);
@@ -625,7 +625,7 @@ internal sealed partial class MainWindow
         ];
         if (!small && Theme.Display != DisplayOption.Minimal)
         {
-            tiles.Insert(1, new HomeTile("Import a layout", "Import a layout", FontAwesomeIcon.DraftingCompass, null, () => ImGui.OpenPopup(ImportMenu)));
+            tiles.Insert(1, new HomeTile("Import a layout", "Import a layout", FontAwesomeIcon.DraftingCompass, null, AskForLayout));
         }
 
         var (tall, gap) = small ? (46f, 10f) : (58f, Theme.Display == DisplayOption.Minimal ? 12f : 14f);
