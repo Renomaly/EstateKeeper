@@ -180,6 +180,38 @@ public static class DecorProjects
         return wishlist.Where(w => w.ProjectId is not { } p || !ids.Contains(p));
     }
 
+    /// <summary>Adds one more piece to a project, or to the unsorted wishlist. What asks for it already asks for one more.</summary>
+    /// <param name="wishlist">The whole wishlist.</param>
+    /// <param name="projects">Every project.</param>
+    /// <param name="piece">The piece, with the project it's for. It joins the wishlist when nothing there asks for it yet.</param>
+    /// <param name="count">How many pieces.</param>
+    /// <returns>What asks for it now, and what takes these pieces back.</returns>
+    public static (WishlistItem Line, Action Back) Add(List<WishlistItem> wishlist, IReadOnlyCollection<DecorProject> projects, WishlistItem piece, int count)
+    {
+        ArgumentNullException.ThrowIfNull(wishlist);
+        ArgumentNullException.ThrowIfNull(piece);
+        var line = ItemsOf(wishlist, piece.ProjectId, projects).FirstOrDefault(w => w.ItemId == piece.ItemId);
+        var before = line?.Quantity ?? 0;
+        if (line is null)
+        {
+            line = piece;
+            wishlist.Add(line);
+        }
+
+        line.Quantity = Math.Clamp(before + count, 1, EstateKeeper.Core.Shopping.ShoppingLists.MaxQuantity);
+        var added = line.Quantity - before;
+        return (line, () =>
+        {
+            // The player may have asked for more or fewer of them since.
+            line.Quantity -= added;
+            if (line.Quantity <= 0)
+            {
+                line.Quantity = 1;
+                wishlist.Remove(line);
+            }
+        });
+    }
+
     /// <summary>Gets how many of an item the player has: the larger of what they typed and what EstateKeeper has seen.</summary>
     /// <param name="item">The wishlist item.</param>
     /// <param name="owned">Owned totals from <see cref="FurnishingInventory.Totals"/>.</param>

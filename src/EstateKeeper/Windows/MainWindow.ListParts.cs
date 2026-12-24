@@ -317,11 +317,23 @@ internal sealed partial class MainWindow
     /// <param name="icon">Its picture.</param>
     /// <param name="kind">What kind it is.</param>
     /// <param name="more">Something else to know about it, such as how many the player owns.</param>
-    private static void DrawPiecePreview(string name, uint icon, string kind, string? more = null)
+    /// <param name="beside">What to show it beside, or null to show it at the pointer.</param>
+    private static void DrawPiecePreview(string name, uint icon, string kind, string? more = null, (Vector2 Min, Vector2 Max)? beside = null)
     {
+        const float Side = 180, Around = 16;
         var scale = ImGuiHelpers.GlobalScale;
-        var side = 180 * scale;
-        using var shape = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(16, 14) * scale).Push(ImGuiStyleVar.WindowRounding, 14 * scale).Push(ImGuiStyleVar.PopupBorderSize, scale);
+        var side = Side * scale;
+        using var shape = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(Around, 14) * scale).Push(ImGuiStyleVar.WindowRounding, 14 * scale).Push(ImGuiStyleVar.PopupBorderSize, scale);
+        if (beside is { } box)
+        {
+            // At the right where there's room, and not under the screen's edge.
+            var screen = ImGui.GetWindowViewport();
+            var end = screen.WorkPos + screen.WorkSize;
+            var (gap, wide, tall) = (8 * scale, (Side + (Around * 2)) * scale, (Side + 130) * scale);
+            var right = box.Max.X + gap + wide <= end.X;
+            ImGui.SetNextWindowPos(new Vector2(right ? box.Max.X + gap : box.Min.X - gap, Math.Max(screen.WorkPos.Y, Math.Min(box.Min.Y, end.Y - tall))), ImGuiCond.Always, new Vector2(right ? 0 : 1, 0));
+        }
+
         using var colours = ImRaii.PushColor(ImGuiCol.PopupBg, Theme.Surface).Push(ImGuiCol.Border, Theme.Middle);
         using var tip = ImRaii.Tooltip();
         using var lines = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(8, 1) * scale);

@@ -242,11 +242,16 @@ internal sealed partial class MainWindow
             return;
         }
 
+        OpenProjectPage(AddProject(name, home).Id);
+        sidePicked = true;
+    }
+
+    private DecorProject AddProject(string name, Estate? home)
+    {
         var project = new DecorProject { Name = name, EstateId = home?.Id, CreatedAt = DateTimeOffset.UtcNow };
         plugin.Store.Data.DecorProjects.Insert(0, project);
         plugin.Store.Save();
-        OpenProjectPage(project.Id);
-        sidePicked = true;
+        return project;
     }
 
     /// <summary>Says which files can be imported, and asks for one.</summary>

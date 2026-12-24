@@ -57,15 +57,15 @@ internal sealed partial class ConfigWindow
         {
             Bullet("The logged-in character's name, home world and gil, and retainer gil when you open a summoning bell.");
             Bullet("The text of housing placards you open, which homes the game lists for each of your characters, the demolition notice in the game's Timers window, and whether you are at one of your homes (to time demolition reminders).");
-            Bullet("For Decorate: the furnishings in your bags, retainers, storerooms and houses, to count what you already own.");
+            Bullet("For Homes: the furnishings in your bags, retainers, storerooms and houses, to count what you already own.");
             EndFold();
         }
 
         if (Fold("privacy-fetch", "What it fetches online", "PaissaDB, Universalis"))
         {
             Bullet("PaissaDB (the service behind PaissaHouse): open plots and entry counts for your watched worlds: each world is loaded once, then changes arrive over a live connection. Requests only name the world, and the live connection sends nothing.");
-            Bullet("Universalis, only when you check furnishing prices: the item numbers and the world or region you picked.");
-            Bullet("Universalis live prices, while a Decorate project or shopping run is open and Live price updates is on: a live connection told only which item numbers to follow.");
+            Bullet("Universalis (market board prices), when you check prices, browse furnishings or plan a shopping trip, and every 3 hours for what you still need while Wishlist price drops is on: the item numbers and the world or region to look in.");
+            Bullet("Universalis live prices, while a project or shopping run is open and Live price updates is on: a live connection told only which item numbers to follow.");
             EndFold();
         }
 

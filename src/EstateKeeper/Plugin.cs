@@ -1159,7 +1159,7 @@ public sealed class Plugin : IDisposable
 
         if (needs.Count == 0)
         {
-            ChatGui.Print($"Nothing to plan for {projectName}. Open a project in Decorate and press \"Cheapest in\" first, so the listings are loaded.", "EstateKeeper");
+            ChatGui.Print($"Nothing to plan for {projectName}. Open it in Shopping first, so the listings are loaded.", "EstateKeeper");
             return;
         }
 

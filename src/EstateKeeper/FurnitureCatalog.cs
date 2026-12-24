@@ -13,9 +13,12 @@ internal sealed class FurnitureCatalog
     private readonly Dictionary<DyeBin, uint> spectrum = [];
     private readonly Dictionary<uint, string> catalogCategory = [];
     private readonly HashSet<uint> paintingIds;
+    private readonly List<string> kinds = [];
 
     public FurnitureCatalog()
     {
+        kinds.AddRange(Plugin.DataManager.GetExcelSheet<FurnitureCatalogCategory>().Select(c => c.Category.ToString()).Where(c => c.Length > 0));
+
         // The housing catalog's own categories (Tables, Partitions, Wall-mounted…), the names players see in game.
         foreach (var row in Plugin.DataManager.GetExcelSheet<FurnitureCatalogItemList>())
         {
@@ -95,19 +98,11 @@ internal sealed class FurnitureCatalog
 
     public int Count => all.Count;
 
-    public IReadOnlyList<Furnishing> Search(string text, int limit = 40)
-    {
-        var words = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length == 0)
-        {
-            return [];
-        }
+    /// <summary>Gets every furnishing, by name.</summary>
+    public IReadOnlyList<Furnishing> All => all;
 
-        return all
-            .Where(f => words.All(w => f.Name.Contains(w, StringComparison.OrdinalIgnoreCase)))
-            .Take(limit)
-            .ToList();
-    }
+    /// <summary>Gets the kinds of indoor furnishings, in the order of the game's own catalogue.</summary>
+    public IReadOnlyList<string> Kinds => kinds;
 
     public Furnishing? Find(uint itemId) => byId.GetValueOrDefault(itemId);
 

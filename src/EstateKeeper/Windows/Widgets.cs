@@ -5,6 +5,7 @@ using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Windows;
 
@@ -267,6 +268,10 @@ internal static class Widgets
         var draw = ImGui.GetWindowDrawList();
         ImGui.SetNextItemWidth(PlainComboWidth(preview));
         bool open;
+
+        // The list keeps its margin where the words have none, such as beside tabs.
+        var pad = ImGui.GetStyle().FramePadding;
+        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, pad with { X = Math.Max(pad.X, 13 * Scale) }))
         using (ImRaii.PushColor(ImGuiCol.FrameBg, Vector4.Zero).Push(ImGuiCol.FrameBgHovered, Vector4.Zero).Push(ImGuiCol.FrameBgActive, Vector4.Zero))
         {
             open = Closable(ImGui.BeginCombo(label, string.Empty, ImGuiComboFlags.NoArrowButton | ImGuiComboFlags.PopupAlignLeft | flags));
@@ -1055,6 +1060,51 @@ internal static class Widgets
         var wrap = Plugin.TextureProvider.GetFromGameIcon(new Dalamud.Interface.Textures.GameIconLookup(icon)).GetWrapOrEmpty();
         var (uvFrom, uvTo) = WithoutEdge(wrap, Vector2.Zero, Vector2.One);
         draw.AddImageRounded(wrap.Handle, at, at + new Vector2(side), uvFrom, uvTo, U32(Vector4.One), round);
+    }
+
+    /// <summary>Draws the ground a piece's picture stands on in a tile: the warm grey of the game's own pictures, lighter in the middle.</summary>
+    /// <param name="min">Its top left corner on the screen. Its two top corners are the tile's.</param>
+    /// <param name="max">Its bottom right corner on the screen.</param>
+    /// <param name="round">How round the tile's corners are, in pixels.</param>
+    public static void PieceBackdrop(Vector2 min, Vector2 max, float round)
+    {
+        const int Spokes = 40;
+        const float Middle = 0.58f;
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(min, max, U32(Theme.Of(Rgb.Parse("#5F574E"))), round, ImDrawFlags.RoundCornersTop);
+
+        // The light ends where the round corners begin, or it would fill them.
+        var centre = min + ((max - min) * new Vector2(0.5f, 0.38f));
+        var reach = (centre - min - new Vector2(round * 0.3f)).Length();
+        var uv = ImGui.GetFontTexUvWhitePixel();
+        var (inner, outer) = (Theme.Of(Rgb.Parse("#857C70")), Theme.Of(Rgb.Parse("#857C70"), 0));
+        draw.PushClipRect(min, max, true);
+        draw.PrimReserve(Spokes * 9, 1 + (Spokes * 2));
+        var first = draw.VtxCurrentIdx;
+        draw.PrimWriteVtx(centre, uv, U32(Theme.Of(Rgb.Parse("#B3AA9B"))));
+        for (var i = 0; i < Spokes; i++)
+        {
+            var (sin, cos) = MathF.SinCos(i * MathF.Tau / Spokes);
+            draw.PrimWriteVtx(centre + (new Vector2(cos, sin) * reach * Middle), uv, U32(inner));
+            draw.PrimWriteVtx(centre + (new Vector2(cos, sin) * reach), uv, U32(outer));
+        }
+
+        for (var i = 0; i < Spokes; i++)
+        {
+            var (here, next) = (1 + (i * 2), 1 + ((i + 1) % Spokes * 2));
+            Triangle(0, here, next);
+            Triangle(here, here + 1, next + 1);
+            Triangle(here, next + 1, next);
+        }
+
+        draw.PopClipRect();
+
+        void Triangle(int a, int b, int c)
+        {
+            draw.PrimWriteIdx((ushort)(first + a));
+            draw.PrimWriteIdx((ushort)(first + b));
+            draw.PrimWriteIdx((ushort)(first + c));
+        }
     }
 
     /// <summary>

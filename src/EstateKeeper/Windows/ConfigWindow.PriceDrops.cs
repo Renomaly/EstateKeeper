@@ -37,7 +37,7 @@ internal sealed partial class ConfigWindow
             var dataCentre = home.Length > 0 ? plugin.Worlds.DataCenterOf(home) : string.Empty;
             changed |= PickRow(
                 "Look on",
-                "Where to look for a cheaper listing: only your home world, your home data centre, or every world in your region (as \"Cheapest in\" does).",
+                "Where to look for a cheaper listing: only your home world, your home data centre, or every world in your region.",
                 [
                     home.Length > 0 ? $"Home world ({home})" : "Home world",
                     dataCentre.Length > 0 ? $"Home data centre ({dataCentre})" : "Home data centre",

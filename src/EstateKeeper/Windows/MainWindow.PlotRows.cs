@@ -531,6 +531,28 @@ internal sealed partial class MainWindow
     // The row takes the pointer, so what's on it is found by its place.
     private static bool OnRow(Vector2 min, Vector2 max) => ImGui.IsMouseHoveringRect(min, max) && ImGui.IsWindowHovered();
 
+    // The row with a button that's held down.
+    private Guid heldRow;
+
+    /// <summary>
+    /// Gets whether the last item, a row, is pointed at. ImGui says that the pointer has left a row while a button on it is
+    /// held down, so a button that only shows on the row that's pointed at would be gone before it's let go.
+    /// </summary>
+    private bool RowPointedAt(Guid row) => ImGui.IsItemHovered() || heldRow == row;
+
+    /// <summary>Keeps in mind whether the last item, a button that only shows on the row that's pointed at, is held down.</summary>
+    private void HoldRow(Guid row)
+    {
+        if (ImGui.IsItemActive())
+        {
+            heldRow = row;
+        }
+        else if (heldRow == row)
+        {
+            heldRow = Guid.Empty;
+        }
+    }
+
     /// <summary>Writes "Medium, 16M" with a coin, and who can buy it when that fits too. Returns where it ends.</summary>
     /// <param name="pen">What to write with.</param>
     /// <param name="x">Where it starts.</param>

@@ -126,40 +126,56 @@ internal sealed partial class MainWindow
         DrawMoveList(item);
     }
 
-    private void DrawMoveList(WishlistItem item)
+    private void DrawMoveList(WishlistItem item) => DrawProjectPick(
+        "Move to",
+        ref moveFilter,
+        plugin.Store.Data.DecorProjects.Where(p => p.Id != item.ProjectId && !p.IsShoppingList),
+        wishlist: item.ProjectId is not null,
+        chosen: null,
+        project => MoveItem(item, project?.Id));
+
+    /// <summary>Projects to pick one of, with what each still misses, in a menu. Many of them have a search.</summary>
+    /// <param name="title">What the menu is for.</param>
+    /// <param name="search">What is typed in the search.</param>
+    /// <param name="projects">The projects.</param>
+    /// <param name="wishlist">Whether the unsorted wishlist can be picked as well.</param>
+    /// <param name="chosen">The one that's picked now, if any.</param>
+    /// <param name="pick">Picks one, or the wishlist with null.</param>
+    private void DrawProjectPick(string title, ref string search, IEnumerable<DecorProject> projects, bool wishlist, Guid? chosen, Action<DecorProject?> pick)
     {
         const float Between = 28;
         var data = plugin.Store.Data;
         var scale = ImGuiHelpers.GlobalScale;
-        var projects = data.DecorProjects.Where(p => p.Id != item.ProjectId && !p.IsShoppingList).ToList();
-        Widgets.GroupName("Move to");
-        if (projects.Count > 6)
+        List<(DecorProject? Project, string Name, string About)> places = [.. projects.Select(p => ((DecorProject?)p, p.Name, AboutProject(p)))];
+        Widgets.GroupName(title);
+        var field = places.Count > 6 ? 230 * scale : 0;
+        if (field > 0)
         {
-            ImGui.SetNextItemWidth(230 * scale);
-            Widgets.SearchField("##move-filter", "Search projects", ref moveFilter, 60);
+            ImGui.SetNextItemWidth(field);
+            Widgets.SearchField("##project-filter", "Search projects", ref search, 60);
         }
 
-        List<(Guid? Id, string Name, string About)> places = [.. projects.Select(p => ((Guid?)p.Id, p.Name, AboutProject(p)))];
-        if (item.ProjectId is not null)
+        if (wishlist)
         {
             places.Add((null, "Unsorted wishlist", string.Empty));
         }
 
-        places.RemoveAll(p => !p.Name.Contains(moveFilter.Trim(), StringComparison.OrdinalIgnoreCase));
+        var asked = search.Trim();
+        places.RemoveAll(p => !p.Name.Contains(asked, StringComparison.OrdinalIgnoreCase));
         if (places.Count == 0)
         {
-            Widgets.Note(moveFilter.Trim().Length > 0 ? "No project has that name." : "There's no other project yet.");
+            Widgets.Note(asked.Length > 0 ? "No project has that name." : "There's no other project yet.");
             return;
         }
 
         // The names in one column, what each project still misses in another.
-        var wide = places.Max(p => ImGui.CalcTextSize(p.Name).X + (p.About.Length > 0 ? (Between * scale) + Widgets.NoteWidth(p.About) : 0));
-        foreach (var (id, name, about) in places)
+        var wide = Math.Max(field, places.Max(p => ImGui.CalcTextSize(p.Name).X + (p.About.Length > 0 ? (Between * scale) + Widgets.NoteWidth(p.About) : 0)));
+        foreach (var (project, name, about) in places)
         {
             var start = ImGui.GetCursorPosX();
-            if (ImGui.Selectable($"{name}##move-{id}", false, ImGuiSelectableFlags.None, new Vector2(wide, 0)))
+            if (ImGui.Selectable($"{name}##pick-{project?.Id}", (project?.Id ?? UnsortedProject) == chosen, ImGuiSelectableFlags.None, new Vector2(wide, 0)))
             {
-                MoveItem(item, id);
+                pick(project);
             }
 
             if (about.Length > 0)

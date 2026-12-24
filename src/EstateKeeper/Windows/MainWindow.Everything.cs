@@ -36,7 +36,7 @@ internal sealed partial class MainWindow
     private int ownedSort = 1;
     private bool ownedDown = true;
     private (List<OwnedRow> All, (string, string?, int, int, bool) Asked, List<OwnedRow> Rows)? ownedShown;
-    private Stock stock = new(0, 0, 0, HeaderWords.Owned(0, 0, 0, 0), [], [], 0, []);
+    private Stock stock = new(0, 0, 0, HeaderWords.Owned(0, 0, 0, 0), [], new Dictionary<uint, int>(), [], 0, []);
 
     /// <summary>What is owned and what every project has to retrieve, for the lists, the links and the headers.</summary>
     /// <param name="At">When it was worked out, in the system's ticks.</param>
@@ -44,10 +44,11 @@ internal sealed partial class MainWindow
     /// <param name="Pieces">Every piece.</param>
     /// <param name="Words">The header's words for them.</param>
     /// <param name="Rows">Every furnishing.</param>
+    /// <param name="Counts">How many there are of each.</param>
     /// <param name="Needs">What every project counts as owned.</param>
     /// <param name="ToRetrieve">How many of those pieces have to be retrieved. One that two projects count is one piece.</param>
     /// <param name="From">Where they are.</param>
-    private sealed record Stock(long At, long Plans, int Pieces, HeaderWords Words, List<OwnedRow> Rows, List<RetrievalLine> Needs, int ToRetrieve, IReadOnlyList<RetrievalPlace> From);
+    private sealed record Stock(long At, long Plans, int Pieces, HeaderWords Words, List<OwnedRow> Rows, IReadOnlyDictionary<uint, int> Counts, List<RetrievalLine> Needs, int ToRetrieve, IReadOnlyList<RetrievalPlace> From);
 
     /// <summary>A furnishing the player owns.</summary>
     /// <param name="itemId">The furnishing.</param>
@@ -126,7 +127,7 @@ internal sealed partial class MainWindow
 
         var lines = data.DecorProjects.Where(p => !p.IsShoppingList).Append(null).SelectMany(p => RetrievalLinesOf(p, DecorProjects.ItemsOf(data.Wishlist, p?.Id, data.DecorProjects))).ToList();
         var from = Retrieval.ByPlace(lines);
-        return stock = new Stock(now, plans, pieces, words, rows, lines, from.Sum(p => p.Total), from);
+        return stock = new Stock(now, plans, pieces, words, rows, places.ToDictionary(p => p.Key, p => p.Value.Sum(l => l.Count)), lines, from.Sum(p => p.Total), from);
     }
 
     private void DrawEverythingOwned()

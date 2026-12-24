@@ -42,6 +42,7 @@ internal sealed partial class MainWindow : ThemedWindow
         : base("EstateKeeper###EstateKeeperMain")
     {
         this.plugin = plugin;
+        browsePrices = new BrowsePrices(plugin);
         BgAlpha = 0.98f;
 
         // No Dalamud ≡ window menu: its options live in Settings › Appearance (Renomaly, 2026-12-14).
