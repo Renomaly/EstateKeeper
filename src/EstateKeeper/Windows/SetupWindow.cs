@@ -16,6 +16,11 @@ namespace EstateKeeper.Windows;
 internal sealed class SetupWindow : ThemedWindow
 {
     private static readonly Vector2 FirstSize = new(560, 700);
+
+    // On a low screen, or at a large UI scale, the questions stand two in a row so that all of them show.
+    private static readonly Vector2 LowSize = new(900, 700);
+    private const float TwoFrom = 720;
+
     private static readonly Widgets.Segment[] Openings = [.. new[] { "Where I left off" }.Concat(Places.All.Select(Places.Name)).Select(n => new Widgets.Segment(n))];
 
     private readonly Plugin plugin;
@@ -63,7 +68,7 @@ internal sealed class SetupWindow : ThemedWindow
         }
     }
 
-    public override void OnOpen() => WindowOptions.Centre(this, FirstSize);
+    public override void OnOpen() => WindowOptions.Centre(this, (ImGui.GetMainViewport().WorkSize.Y / ImGuiHelpers.GlobalScale) - 40 < FirstSize.Y ? LowSize : FirstSize);
 
     public override void Draw()
     {
@@ -129,27 +134,68 @@ internal sealed class SetupWindow : ThemedWindow
         ImGuiHelpers.ScaledDummy(3f);
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero))
         {
-            Choice("looking", "I'm looking for a house", "Lottery entries, deadlines, odds and the best plots for your goals.", ref looking);
-            Choice("house", "I already own a house", "Demolition timers and visit reminders for your home.", ref owns);
-            Choice("company", "I manage a Free Company house", "Its demolition timer, counting visits by all your characters in it.", ref fc);
-            Choice("move", "I want to relocate", "A better plot for a home you already have, with the refund worked out.", ref relocating);
-            Choice("decorating", "I'm decorating", "Projects, layouts from Re:MakePlace and price alerts. No house needed.", ref decorating);
+            const float Gap = 28;
+            var scale = ImGuiHelpers.GlobalScale;
+            var (from, room) = (ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
+            var columns = room >= TwoFrom * scale ? 2 : 1;
+            var width = (room - ((columns - 1) * Gap * scale)) / columns;
+            var (n, y, tall) = (0, 0f, 0f);
+            Choice("looking", "I'm looking for a house", "Lottery entries, deadlines, odds and the best plots.", Next(), width, ref looking, ref tall);
+            Choice("house", "I already own a house", "Demolition timers and visit reminders for your home.", Next(), width, ref owns, ref tall);
+            Choice("company", "I manage a Free Company house", "Its demolition timer, counting visits by all your characters.", Next(), width, ref fc, ref tall);
+            Choice("move", "I want to relocate", "A better plot for a home you already have, with the refund worked out.", Next(), width, ref relocating, ref tall);
+            Choice("decorating", "I'm decorating", "Projects, layouts from Re:MakePlace and price alerts. No house needed.", Next(), width, ref decorating, ref tall);
+            if (columns > 1)
+            {
+                // The free place beside the last one.
+                var at = Next();
+                Widgets.Rule(at, width);
+                ImGui.SetCursorScreenPos(at + new Vector2(0, 9 * scale));
+                DrawOpening(width);
+                tall = Math.Max(tall, ImGui.GetCursorScreenPos().Y - at.Y);
+            }
+
+            ImGui.SetCursorScreenPos(from + new Vector2(0, y + tall));
+            Widgets.Rule(from + new Vector2(0, y + tall), room);
+            if (columns == 1)
+            {
+                ImGuiHelpers.ScaledDummy(9f);
+                DrawOpening(room);
+            }
+
+            Vector2 Next()
+            {
+                if (n % columns == 0)
+                {
+                    (y, tall) = (y + tall, 0);
+                }
+
+                return from + new Vector2(n++ % columns * (width + (Gap * scale)), y);
+            }
         }
 
-        Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
-        DrawOpening();
+        ImGuiHelpers.ScaledDummy(4f);
+        using (plugin.Fonts.Note.Push())
+        {
+            Widgets.WrappedText(Theme.Muted, "House Hunt, Homes and Shopping are always there, whatever you answer. You can run this again from Settings.");
+        }
     }
 
     /// <summary>Asks where the window should open. Every place is there whatever the player answers.</summary>
-    private void DrawOpening()
+    /// <param name="width">How wide it can be, in pixels.</param>
+    private void DrawOpening(float width)
     {
-        ImGuiHelpers.ScaledDummy(5f);
+        var from = ImGui.GetCursorScreenPos().X;
         using (plugin.Fonts.Strong.Push())
         {
             ImGui.TextColored(Theme.Text, "Where should the window open?");
         }
 
-        if (Widgets.SegmentSwitchWidth(Openings) <= ImGui.GetContentRegionAvail().X)
+        // A choice wider than its place is a menu.
+        ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() with { X = from });
+        ImGuiHelpers.ScaledDummy(6f);
+        ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() with { X = from });
+        if (Widgets.SegmentSwitchWidth(Openings) <= width)
         {
             Widgets.SegmentSwitch("setup-opens", Openings, ref opens);
         }
@@ -165,25 +211,20 @@ internal sealed class SetupWindow : ThemedWindow
             }
         }
 
-        ImGuiHelpers.ScaledDummy(1f);
-        using (plugin.Fonts.Note.Push())
-        {
-            Widgets.WrappedText(Theme.Muted, "House Hunt, Homes and Shopping are always there, whatever you answer. You can run this again from Settings.");
-        }
     }
 
     /// <summary>One thing the player may be doing: a box to tick, its name, and what it's for. All of it can be clicked.</summary>
-    private void Choice(string id, string name, string about, ref bool on)
+    private void Choice(string id, string name, string about, Vector2 at, float width, ref bool on, ref float row)
     {
         const float words = 30;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
-        var at = ImGui.GetCursorScreenPos();
-        var width = ImGui.GetContentRegionAvail().X;
         var pen = new Lettering(ImGui.GetWindowDrawList(), at);
         var lines = pen.Wrap(fonts.Note, about, (width / scale) - words);
         var tall = 11 + 21 + 1 + (lines.Count * 18.9f) + 11;
+        row = Math.Max(row, tall * scale);
         Widgets.Rule(at, width);
+        ImGui.SetCursorScreenPos(at);
         var clicked = ImGui.InvisibleButton($"##setup-{id}", new Vector2(width, tall * scale));
 #if TEST_COMMANDS
         Qa.TestHook.Press($"setup.{id}", ref clicked, on);

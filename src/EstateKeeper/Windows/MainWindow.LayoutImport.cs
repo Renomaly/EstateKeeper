@@ -29,10 +29,11 @@ internal sealed partial class MainWindow
     /// <summary>What one side of a layout file holds.</summary>
     /// <param name="Lines">Its furnishings and dyes.</param>
     /// <param name="LeftOut">The names of what EstateKeeper doesn't know.</param>
+    /// <param name="Fixtures">The walls, floors and other fixtures in the file that aren't imported.</param>
     /// <param name="DyeCount">How many dyes it takes.</param>
     /// <param name="Dyed">Which furnishings take which colour.</param>
     /// <param name="Plan">What goes where.</param>
-    private sealed record LayoutFile(List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed, LayoutPlan Plan);
+    private sealed record LayoutFile(List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed, LayoutPlan Plan, HashSet<uint> Fixtures);
 
     /// <summary>Imports a layout, after asking which side of it when it has both.</summary>
     /// <param name="path">The file.</param>

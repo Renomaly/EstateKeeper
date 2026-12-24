@@ -525,6 +525,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets a value indicating whether the main window is open, and not minimised.</summary>
     internal bool MainWindowOpen => mainWindow is { IsOpen: true, Folded: false };
 
+    /// <summary>Gets where the main window is, or null while it isn't open or hasn't been drawn yet.</summary>
+    internal (System.Numerics.Vector2 At, System.Numerics.Vector2 Size)? MainWindowPlace => MainWindowOpen && mainWindow.Place is { Size.X: > 0 } place ? place : null;
+
     /// <summary>Shows or hides the main window, from the button in the run window's header.</summary>
     internal void ToggleMainWindow()
     {
@@ -922,7 +925,12 @@ public sealed class Plugin : IDisposable
     /// </summary>
     internal void ToggleMainUi()
     {
-        if (MainWindowOpen)
+        if (setup.IsOpen && !Configuration.SetupDone)
+        {
+            // Until it's answered or skipped, a new player's setup would be under the main window (DalamudQA on PR 127).
+            setup.BringToFront();
+        }
+        else if (MainWindowOpen)
         {
             mainWindow.Toggle();
         }
@@ -1656,9 +1664,9 @@ public sealed class Plugin : IDisposable
             setup.Open();
         }
 
-        // Once after the update or a fresh install (after the setup wizard), so everyone knows the beta is there
-        // (Renomaly, 2026-12-16). It stays off unless they tick the box and turn it on.
-        if (!Configuration.AutomaticShoppingIntroduced && ClientState.IsLoggedIn && PlayerState.IsLoaded && !setup.IsOpen && !shoppingBeta.IsOpen)
+        // Once after the update, so everyone knows the beta is there (Renomaly, 2026-12-16). It stays off unless they tick the
+        // box and turn it on. A new player hears of it the next time they play: right after the setup it's one window too many.
+        if (!Configuration.AutomaticShoppingIntroduced && !setupOffered && ClientState.IsLoggedIn && PlayerState.IsLoaded && !setup.IsOpen && !shoppingBeta.IsOpen)
         {
             Configuration.AutomaticShoppingIntroduced = true;
             SaveConfiguration();

@@ -188,6 +188,36 @@ public static class ReMakePlaceLayout
     }
 
     /// <summary>
+    /// Gets the fixtures a file has that <see cref="Parse"/> leaves out, so that a project from before they were left out can
+    /// say why they go.
+    /// </summary>
+    /// <param name="json">The file's text.</param>
+    /// <param name="includeFixtures">Whether the exterior's are counted.</param>
+    /// <returns>Each fixture once.</returns>
+    /// <exception cref="FormatException">The text isn't valid JSON.</exception>
+    public static IReadOnlyList<LayoutItem> LeftFixtures(string json, bool includeFixtures = false)
+    {
+        using var doc = Open(json);
+        var counts = new Dictionary<(uint Id, string Name, bool Outdoor), int>();
+        foreach (var list in doc.RootElement.ValueKind == JsonValueKind.Object ? doc.RootElement.EnumerateObject() : default)
+        {
+            var outdoor = IsOutdoor(list.Name);
+            if (list.Value.ValueKind != JsonValueKind.Array || !list.Name.Contains("Fixture", StringComparison.OrdinalIgnoreCase)
+                || list.Name.Contains("Furniture", StringComparison.OrdinalIgnoreCase) || (outdoor && includeFixtures))
+            {
+                continue;
+            }
+
+            foreach (var entry in list.Value.EnumerateArray())
+            {
+                AddFixture(entry, outdoor, counts, []);
+            }
+        }
+
+        return [.. counts.Select(c => new LayoutItem(c.Key.Id, c.Key.Name, c.Key.Outdoor, c.Value, Fixture: true))];
+    }
+
+    /// <summary>
     /// Counts the dyes a layout uses. Each dyed piece has <c>"properties": { "color": "RRGGBBAA" }</c> (Re:MakePlace file
     /// from Renomaly, 2026-12-14) and takes one dye. Undyed pieces have no colour or an empty one.
     /// </summary>

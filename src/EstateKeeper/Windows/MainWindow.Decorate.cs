@@ -487,7 +487,10 @@ internal sealed partial class MainWindow
         }
 
         var leftOut = unknown.Distinct(StringComparer.OrdinalIgnoreCase).Concat(colours.Select(c => $"dye colour {c}")).ToList();
-        return new LayoutFile(lines, leftOut, dyeCount, dyed, ReMakePlaceLayout.Plan(json, side));
+        var fixtures = ReMakePlaceLayout.LeftFixtures(json, includeFixtures)
+            .Select(f => f.ItemId != 0 ? f.ItemId : plugin.Furniture.FindByName(f.Name)?.ItemId ?? 0)
+            .Where(id => id != 0);
+        return new LayoutFile(lines, leftOut, dyeCount, dyed, ReMakePlaceLayout.Plan(json, side), [.. fixtures]);
     }
 
     private static string LeftOutNote(List<string> names) => names.Count == 0

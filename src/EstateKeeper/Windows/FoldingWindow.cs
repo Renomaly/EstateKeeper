@@ -68,6 +68,9 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     /// <summary>Gets where the window or its bar was last drawn, and how large the window was.</summary>
     protected (Vector2 At, Vector2 Size) Bounds => (at, size);
 
+    /// <summary>Gets where the window was last drawn, for one that opens beside it.</summary>
+    internal (Vector2 At, Vector2 Size) Place => Bounds;
+
     /// <summary>Gets how large the window opens: as it was, or for one that is as tall as what it shows, what that takes now.</summary>
     protected virtual Vector2 WholeSize => size;
 
