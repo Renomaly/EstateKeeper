@@ -277,7 +277,10 @@ internal sealed partial class MainWindow
                 else
                 {
                     using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-                    var rows = list.Rows.OrderBy(r => r.Offer is { } o && IsUnsure(o) ? 1 : 0).ToList();
+
+                    // The plots nobody has seen in this lottery come last, under a heading of their own. The watched ones stay
+                    // in the order the player chose.
+                    var rows = plotsWatching ? list.Rows : [.. list.Rows.OrderBy(r => r.Offer is { } o && IsUnsure(o) ? 1 : 0)];
                     var from = plotsWatching ? -1 : rows.FindIndex(r => r.Offer is { } o && IsUnsure(o));
                     for (var i = 0; i < rows.Count; i++)
                     {
