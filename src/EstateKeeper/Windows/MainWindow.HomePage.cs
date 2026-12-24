@@ -167,7 +167,7 @@ internal sealed partial class MainWindow
                 DrawUndo();
             },
             HomeLinks(),
-            homes: true);
+            SideKind.Homes);
 
         // A furnishing let go anywhere but over a project stays where it was. The list has taken it by now.
         if (draggingItem is not null && !ImGui.IsMouseDown(ImGuiMouseButton.Left))

@@ -1,10 +1,8 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Look;
-using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Windows;
 

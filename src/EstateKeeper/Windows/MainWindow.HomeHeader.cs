@@ -5,7 +5,6 @@ using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Estates;
-using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Travel;
 

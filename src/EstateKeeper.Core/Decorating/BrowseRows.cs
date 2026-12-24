@@ -60,16 +60,16 @@ public static class BrowseRows
     }
 
     /// <summary>Gets the kinds there are, in the order players know from the game.</summary>
-    /// <param name="all">Every furnishing.</param>
+    /// <param name="all">Every furnishing's kind.</param>
     /// <param name="order">The game's own order.</param>
     /// <param name="last">Kinds that come after all others.</param>
     /// <returns>The kinds. One the game doesn't list comes after those it does.</returns>
-    public static List<string> Kinds(IEnumerable<BrowsePiece> all, IReadOnlyList<string> order, IReadOnlyList<string> last)
+    public static List<string> Kinds(IEnumerable<string> all, IReadOnlyList<string> order, IReadOnlyList<string> last)
     {
         ArgumentNullException.ThrowIfNull(all);
         ArgumentNullException.ThrowIfNull(order);
         ArgumentNullException.ThrowIfNull(last);
-        var kinds = all.Select(p => p.Kind).ToHashSet();
+        var kinds = all.ToHashSet();
         List<string> first = [.. order.Where(kinds.Contains).Except(last).Distinct()];
         return [.. first, .. kinds.Except(first).Except(last).Order(StringComparer.OrdinalIgnoreCase), .. last.Where(kinds.Contains)];
     }

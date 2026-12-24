@@ -2,7 +2,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Look;
@@ -37,8 +36,8 @@ internal sealed partial class MainWindow
     // Set to go back to the first tile once.
     private bool browseToTop;
 
-    // The furnishing whose menu is open, and how many of it to add.
-    private (uint Item, int Count) browseMenu;
+    // The furnishing whose menu is open, here or in everything the player owns, and how many of it to add.
+    private (uint Item, int Count) pieceMenu;
 
     /// <summary>The measures of the tiles, at 100% UI scale.</summary>
     /// <param name="Width">How wide the page is.</param>
@@ -140,18 +139,20 @@ internal sealed partial class MainWindow
                     f.ItemId,
                     f.Name,
                     f.Icon,
-                    f.Outdoor && f.Category != FurnitureCatalog.FixtureCategory ? OutdoorKind : f.Category,
+                    KindOf(f),
                     f.Marketable,
                     plugin.Sources.Recipe(f.ItemId) is not null,
                     locked ? null : gil,
                     plugin.Sources.SpecialCost(f.ItemId) ?? (locked ? "sold after a quest" : null));
             })];
-            browseAll = known = (LoggedInCharacter, pieces, BrowseRows.Kinds(pieces, plugin.Furniture.Kinds, LastKinds));
+            browseAll = known = (LoggedInCharacter, pieces, BrowseRows.Kinds(pieces.Select(p => p.Kind), plugin.Furniture.Kinds, LastKinds));
             browseShown = null;
         }
 
         return (known.Pieces, known.Kinds);
     }
+
+    private static string KindOf(FurnitureCatalog.Furnishing piece) => piece.Outdoor && piece.Category != FurnitureCatalog.FixtureCategory ? OutdoorKind : piece.Category;
 
     private List<BrowsePiece> PiecesShown(List<BrowsePiece> all, IReadOnlyDictionary<uint, int> owned)
     {
@@ -275,7 +276,7 @@ internal sealed partial class MainWindow
         }
 
         var onButton = false;
-        if (hovered || browseMenu.Item == piece.ItemId)
+        if (hovered || pieceMenu.Item == piece.ItemId)
         {
             draw.AddRect(at - new Vector2(scale), end + new Vector2(scale), ImGui.GetColorU32(Theme.Plain), (Round + 1) * scale, ImDrawFlags.None, 2 * scale);
         }
@@ -299,11 +300,11 @@ internal sealed partial class MainWindow
 
         if (add)
         {
-            AddPiece(piece, 1);
+            AddPiece(piece.ItemId, piece.Name, 1);
         }
         else if (clicked && !onButton)
         {
-            browseMenu = (piece.ItemId, 1);
+            pieceMenu = (piece.ItemId, 1);
             ImGui.OpenPopup(BrowseMenu);
         }
 
@@ -314,24 +315,33 @@ internal sealed partial class MainWindow
     private void DrawTileMenu()
     {
         using var popup = Widgets.Popup(BrowseMenu);
-        if (!popup || browseAll?.Pieces.Find(p => p.ItemId == browseMenu.Item) is not { } piece)
+        if (!popup || browseAll?.Pieces.Find(p => p.ItemId == pieceMenu.Item) is not { } piece)
         {
-            browseMenu = default;
+            pieceMenu = default;
             return;
         }
 
-        var scale = ImGuiHelpers.GlobalScale;
-        var into = BrowseProject();
-        var words = $"Add to {(into is null ? "your wishlist" : Widgets.Fit(into.Name, 190 * scale))}";
         Widgets.Name(piece.Name);
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + (300 * scale));
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + (300 * ImGuiHelpers.GlobalScale));
         Widgets.Note(AboutPiece(piece));
         ImGui.PopTextWrapPos();
         ImGuiHelpers.ScaledDummy(2f);
-        var count = browseMenu.Count;
+        DrawAddSeveral(piece.ItemId, piece.Name);
+        ImGuiHelpers.ScaledDummy(2f);
+        Widgets.Divider();
+        ImGuiHelpers.ScaledDummy(2f);
+        var into = BrowseProject();
+        DrawPieceLinks(piece.ItemId, AskedFor(into, piece.ItemId) is { } line ? [(into, line)] : []);
+    }
+
+    /// <summary>How many of a furnishing to add to the project that new ones go into, and the button that does it.</summary>
+    private void DrawAddSeveral(uint itemId, string name)
+    {
+        var words = $"Add to {(BrowseProject() is { } into ? Widgets.Fit(into.Name, 190 * ImGuiHelpers.GlobalScale) : "your wishlist")}";
+        var count = pieceMenu.Count;
         if (Widgets.Stepper("browse-count", ref count, 1, 999, inForm: true))
         {
-            browseMenu.Count = count;
+            pieceMenu.Count = count;
         }
 
         ImGui.SameLine();
@@ -341,22 +351,26 @@ internal sealed partial class MainWindow
 #endif
         if (add)
         {
-            AddPiece(piece, browseMenu.Count);
+            AddPiece(itemId, name, pieceMenu.Count);
             ImGui.CloseCurrentPopup();
         }
+    }
 
-        ImGuiHelpers.ScaledDummy(2f);
-        Widgets.Divider();
-        ImGuiHelpers.ScaledDummy(2f);
-        if (AskedFor(into, piece.ItemId) is { } line && ImGui.Selectable($"Show it in {into?.Name ?? "your wishlist"}"))
+    /// <summary>The lines of a furnishing's menu that lead elsewhere: to the projects that need it, and to its market prices.</summary>
+    private void DrawPieceLinks(uint itemId, IReadOnlyList<(DecorProject? Project, WishlistItem Line)> needs)
+    {
+        foreach (var (project, line) in needs)
         {
-            OpenFurnishings(into?.Id);
-            OpenFurnishingRow(line.Id);
+            if (ImGui.Selectable($"Show it in {project?.Name ?? "your wishlist"}##{line.Id}"))
+            {
+                OpenFurnishings(project?.Id);
+                OpenFurnishingRow(line.Id);
+            }
         }
 
-        if (piece.OnMarket && ImGui.Selectable("Open on Universalis"))
+        if (plugin.Furniture.IsMarketable(itemId) && ImGui.Selectable("Open on Universalis"))
         {
-            OpenOnUniversalis(piece.ItemId);
+            OpenOnUniversalis(itemId);
         }
     }
 
@@ -378,27 +392,27 @@ internal sealed partial class MainWindow
     private WishlistItem? AskedFor(DecorProject? project, uint itemId) =>
         DecorProjects.ItemsOf(plugin.Store.Data.Wishlist, project?.Id, plugin.Store.Data.DecorProjects).FirstOrDefault(w => w.ItemId == itemId);
 
-    private void AddPiece(BrowsePiece piece, int count)
+    private void AddPiece(uint itemId, string name, int count)
     {
         var data = plugin.Store.Data;
         var project = BrowseProject();
-        var reserved = ReservedNow(piece.ItemId);
+        var reserved = ReservedNow(itemId);
         var (line, back) = DecorProjects.Add(
             data.Wishlist,
             data.DecorProjects,
             new WishlistItem
             {
-                ItemId = piece.ItemId,
-                Name = piece.Name,
-                Outdoor = plugin.Furniture.Find(piece.ItemId)?.Outdoor == true,
+                ItemId = itemId,
+                Name = name,
+                Outdoor = plugin.Furniture.Find(itemId)?.Outdoor == true,
                 ProjectId = project?.Id,
                 GoalId = project is null ? data.Budgets.FirstOrDefault()?.Id : project.GoalId,
             },
             count);
-        KeepWhatItNeeds(project, piece.ItemId);
+        KeepWhatItNeeds(project, itemId);
         SaveListChange();
         var place = project?.Name ?? "your unsorted wishlist";
-        OfferUndo(line.Quantity == count ? $"{piece.Name} is in {place} now." : $"{piece.Name} is in {place}, {Figure(line.Quantity)} in all.", () =>
+        OfferUndo(line.Quantity == count ? $"{name} is in {place} now." : $"{name} is in {place}, {Figure(line.Quantity)} in all.", () =>
         {
             back();
             reserved();

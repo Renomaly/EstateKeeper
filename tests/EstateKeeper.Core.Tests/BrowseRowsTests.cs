@@ -57,7 +57,7 @@ public class BrowseRowsTests
     public void KindsFollowTheGamesOrder()
     {
         BrowsePiece[] all = [.. All, Sofa with { Kind = "Something new" }, Rug with { Kind = "Another" }];
-        Assert.Equal(["Tables", "Rugs", "Beds and seats", "Another", "Something new", Outdoor, Dyes], BrowseRows.Kinds(all, ["Tables", "Rugs", "Partitions", "Beds and seats", "Rugs", Dyes], Last));
+        Assert.Equal(["Tables", "Rugs", "Beds and seats", "Another", "Something new", Outdoor, Dyes], BrowseRows.Kinds(all.Select(p => p.Kind), ["Tables", "Rugs", "Partitions", "Beds and seats", "Rugs", Dyes], Last));
         Assert.Empty(BrowseRows.Kinds([], ["Tables"], Last));
     }
 

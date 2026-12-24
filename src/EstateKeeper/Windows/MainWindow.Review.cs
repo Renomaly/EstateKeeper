@@ -1,7 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
-using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Money;
 
@@ -212,7 +211,7 @@ internal sealed partial class MainWindow
                     back.Add(yes ? FurnishingInventory.Vouch(stock, question.ItemId) : FurnishingInventory.Forget(stock, question.ItemId));
                     break;
                 default:
-                    SettlePurchase(project, question, yes);
+                    SettlePurchase(question.ItemId, yes);
                     break;
             }
         }
@@ -269,20 +268,28 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Tells the shopping run whether it bought something it couldn't confirm itself.</summary>
-    private void SettlePurchase(DecorProject? project, ReviewRow question, bool bought)
+    /// <summary>Tells the shopping run whether it bought something it couldn't confirm itself, for every project it was for.</summary>
+    private void SettlePurchase(uint itemId, bool bought)
     {
-        foreach (var entry in plugin.Shopping.Unresolved.Where(e => e.ItemId == question.ItemId).ToList())
+        var data = plugin.Store.Data;
+        var ledger = plugin.Shopping.Ledger;
+        var lines = data.Wishlist.Where(w => w.ItemId == itemId)
+            .DistinctBy(w => w.ProjectId)
+            .Select(w => (Line: w, Pieces: ledger?.InDoubt(data.DecorProjects.Find(p => p.Id == w.ProjectId)?.Id, itemId) ?? 0))
+            .Where(l => l.Pieces > 0)
+            .ToList();
+        foreach (var entry in plugin.Shopping.Unresolved.Where(e => e.ItemId == itemId).ToList())
         {
             plugin.Shopping.Resolve(entry, bought);
         }
 
         // Normally EstateKeeper sees them in the bags. When it knows of none anywhere, it takes the player's word.
-        var data = plugin.Store.Data;
-        if (bought && FurnishingInventory.Owned(data.Furnishings, question.ItemId) == 0
-            && DecorProjects.ItemsOf(data.Wishlist, project?.Id, data.DecorProjects).FirstOrDefault(i => i.ItemId == question.ItemId) is { } line)
+        if (bought && FurnishingInventory.Owned(data.Furnishings, itemId) == 0)
         {
-            line.Acquired = Math.Min(line.Quantity, line.Acquired + question.Pieces);
+            foreach (var (line, pieces) in lines)
+            {
+                line.Acquired = Math.Min(line.Quantity, line.Acquired + pieces);
+            }
         }
     }
 }
