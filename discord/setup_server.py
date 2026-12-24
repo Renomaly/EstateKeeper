@@ -301,18 +301,42 @@ def main():
         return re.sub(r"#([a-z][a-z-]*[a-z])",
                       lambda m: link_map.get(m.group(1), m.group(0)), text)
 
+    # Kit posts are embeds: the first line is the title, the rest the text.
+    def title_of(line):
+        return line.strip().lstrip("#").strip().removeprefix("**").removesuffix("**").strip()
+
+    def embed_for(name, content):
+        first, _, rest = content.partition("\n")
+        colour = 0x3DDC97 if name.startswith("testing") else 0x8E9BFF
+        if not rest.strip():
+            return {"description": content.strip(), "color": colour}
+        return {"title": title_of(first)[:256], "description": rest.strip(), "color": colour}
+
+    def key_of(m):
+        """A post's title, whether it's plain text (older posts) or an embed."""
+        if m.get("embeds"):
+            e = m["embeds"][0]
+            return e.get("title") or title_of(e.get("description", "").split("\n")[0])
+        return title_of(m.get("content", "").split("\n")[0]) if m.get("content") else ""
+
+    def same(m, e):
+        if m.get("content") or not m.get("embeds"):
+            return False
+        have = m["embeds"][0]
+        return (have.get("title", "") == e.get("title", "")
+                and have.get("description", "") == e["description"] and have.get("color") == e["color"])
+
     # In channels whose posts all come from the kit, Caretaker's old posts that are no longer in
     # the kit are removed (e.g. a roadmap section that was dropped). Never #announcements.
     for catname, name in {(c, n) for c, n, _ in kit.POSTS if n in kit.KIT_ONLY_CHANNELS}:
         ch = ids.get((catname, name))
         if not ch:
             continue
-        firsts = {linked(t).splitlines()[0] for c, n, t in kit.POSTS if n == name}
+        keys = {title_of(linked(t).splitlines()[0]) for c, n, t in kit.POSTS if n == name}
         for m in call("GET", f"/channels/{ch['id']}/messages?limit=50") or []:
-            if m["author"]["id"] == me["id"] and m["content"].splitlines()[:1] and \
-                    m["content"].splitlines()[0] not in firsts:
+            if m["author"]["id"] == me["id"] and key_of(m) and key_of(m) not in keys:
                 call("DELETE", f"/channels/{ch['id']}/messages/{m['id']}")
-                say(f"Post in #{name} ({m['content'].splitlines()[0][:40]}): removed (no longer in the kit)")
+                say(f"Post in #{name} ({key_of(m)[:40]}): removed (no longer in the kit)")
 
     for catname, name, text in kit.POSTS:
         ch = ids.get((catname, name))
@@ -321,35 +345,34 @@ def main():
             continue
         content = linked(text)
         first = content.splitlines()[0]
+        key = title_of(first)
+        e = embed_for(name, content)
         history = call("GET", f"/channels/{ch['id']}/messages?limit=50") or []
-        msg = next((m for m in history if m["author"]["id"] == me["id"]
-                    and m["content"].splitlines()[:1] == [first]), None)
-        if msg and msg["content"] != content:
+        msg = next((m for m in history if m["author"]["id"] == me["id"] and key_of(m) == key), None)
+        if msg and not same(msg, e):
             msg = call("PATCH", f"/channels/{ch['id']}/messages/{msg['id']}",
-                       {"content": content, "allowed_mentions": {"parse": []}})
-            say(f"Post in #{name} ({first[:40]}): updated (channel links)")
+                       {"content": "", "embeds": [e], "allowed_mentions": {"parse": []}})
+            say(f"Post in #{name} ({key[:40]}): updated")
         elif msg:
-            say(f"Post in #{name} ({first[:40]}): already there")
+            say(f"Post in #{name} ({key[:40]}): already there")
         else:
             msg = call("POST", f"/channels/{ch['id']}/messages",
-                       {"content": content, "allowed_mentions": {"parse": []}})
-            say(f"Post in #{name} ({first[:40]}): posted")
-        # After moving to a new bot: remove the old bot's copy of this post.
-        if OLD_BOT and msg:
-            for m in history:
-                titles = [e.get("title", "") for e in m.get("embeds", [])]
-                if m["author"]["id"] == OLD_BOT and (m.get("content", "").splitlines()[:1] == [first]
-                                                     or first.lstrip("#* ").rstrip("* ") in titles):
-                    try:
-                        call("DELETE", f"/channels/{ch['id']}/messages/{m['id']}")
-                        say(f"Post in #{name} ({first[:40]}): old bot's copy removed")
-                    except RuntimeError as e:
-                        todo.append(f"Delete the old Caretaker's copy of \"{first[:40]}\" in #{name} by hand ({e}).")
+                       {"embeds": [e], "allowed_mentions": {"parse": []}})
+            say(f"Post in #{name} ({key[:40]}): posted")
             if ch["type"] == 5:
                 try:
                     call("POST", f"/channels/{ch['id']}/messages/{msg['id']}/crosspost")
                 except RuntimeError:
                     pass
+        # After moving to a new bot: remove the old bot's copy of this post.
+        if OLD_BOT:
+            for m in history:
+                if m["author"]["id"] == OLD_BOT and key_of(m) == key:
+                    try:
+                        call("DELETE", f"/channels/{ch['id']}/messages/{m['id']}")
+                        say(f"Post in #{name} ({key[:40]}): old bot's copy removed")
+                    except RuntimeError as ex:
+                        todo.append(f"Delete the old Caretaker's copy of \"{key[:40]}\" in #{name} by hand ({ex}).")
         if msg.get("pinned"):
             continue
         err = None
