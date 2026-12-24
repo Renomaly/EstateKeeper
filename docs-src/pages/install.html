@@ -1,40 +1,34 @@
 <!--meta {
  "title": "Install EstateKeeper · FFXIV housing plugin for Dalamud",
- "description": "How to install EstateKeeper, the FFXIV housing tracker, from Renomaly's custom Dalamud plugin repository: the repository URL, requirements, stable vs testing, and fixes for common problems.",
- "nav": "Install"
+ "description": "How to install EstateKeeper, the FFXIV housing tracker, from Renomaly's custom Dalamud plugin repository: the address, what you need, stable or testing, and fixes for common problems.",
+ "nav": "Install",
+ "heading": "Install EstateKeeper",
+ "lead": "It takes about a minute. EstateKeeper is in Renomaly's custom plugin repository, not on Dalamud's official list."
 } -->
-<div class="wrap" style="padding-top:36px">
-<h1>Install EstateKeeper</h1>
-<p class="muted" style="max-width:700px">EstateKeeper is in Renomaly's custom plugin repository, not Dalamud's official list. It takes about a minute.</p>
-<div class="install" style="margin-top:24px">
-<div>
+<div class="wrap page split wide top-aligned">
+<div class="article">
 <ol class="olist">
 <li>In game, type <code>/xlsettings</code> and open the <b>Experimental</b> tab.</li>
-<li>Under <b>Custom Plugin Repositories</b>, paste this URL into the empty box:{{copy}}</li>
-<li>Tick <b>Enabled</b>, click the <b>+</b> button, then <b>Save and Close</b>.{{shot:dalamud-experimental|Dalamud settings, Experimental tab, showing the Custom Plugin Repositories list (URLs blurred)||Dalamud settings}}</li>
-<li>Type <code>/xlplugins</code>, search for <b>EstateKeeper</b> and click <b>Install</b>.</li>
-<li>Type <code>/estate</code>. The first-time setup asks what you're doing (looking for a house, own one, manage an FC house, or relocating) and sets up the Overview and reminders to match. Then add a housing goal so recommendations fit what you're after.</li>
+<li>Under <b>Custom Plugin Repositories</b>, paste this address into the empty line at the end of the list. If it's your first custom repository, Dalamud asks you to read a warning before that.{{copy}}</li>
+<li>Press the <b>+</b> that appears beside it, then <b>Save</b> at the foot of the window.{{shot:dalamud-experimental|Dalamud's settings on the Experimental tab, with the list of custom plugin repositories and the Save button (addresses blurred)}}</li>
+<li>Type <code>/xlplugins</code>, search for <b>EstateKeeper</b> and press <b>Install</b>.</li>
+<li>Type <code>/estate</code>. The setup asks what you're doing with housing and where the window should open. <a href="{{base}}guides/getting-started/">Getting started</a> takes it from there.</li>
 </ol>
-
-<h2 id="channels" style="margin-top:28px">Stable or testing?</h2>
-<div class="two">
-<div class="panel"><h3>Stable <span class="tag">· recommended</span></h3><p class="muted small" style="margin:0">{{stable_line}}. Batched, checked releases, with a What's new window after each update.</p></div>
-<div class="panel"><h3>Testing</h3><p class="muted small" style="margin:0">Every change as it's made, so it may have unfinished features or bugs. Turn on <b>Get plugin testing builds</b> in the Experimental tab, then pick EstateKeeper's testing version in <code>/xlplugins</code>.</p></div>
-</div>
-<p class="small muted">Switching between stable and testing keeps all your data, and every new version backs up your files first.</p>
-
-<h2 id="troubleshooting" style="margin-top:28px">Troubleshooting</h2>
-<details><summary>EstateKeeper doesn't show up in /xlplugins</summary><p>Check the URL in Experimental is exactly the one above, that <b>Enabled</b> is ticked, and that you clicked <b>Save and Close</b>. Then reopen <code>/xlplugins</code>. If Dalamud says it couldn't load a repository, try again in a few minutes.</p></details>
-<details><summary>It says EstateKeeper needs a newer Dalamud</summary><p>Restart the game through XIVLauncher so Dalamud updates itself, then install again. After a big game patch, Dalamud plugins can be unavailable until Dalamud catches up.</p></details>
-<details><summary>The Plots tab says it isn't connected</summary><p>Plot data comes from PaissaDB over a live connection. If PaissaDB is down or your network blocks it, EstateKeeper keeps trying; your entries, homes and planner still work. Settings › Data &amp; Privacy › Diagnostics shows the connection status.</p></details>
-<details><summary>Travel or automatic shopping buttons are missing</summary><p>They need optional plugins: Lifestream for travel, and Lifestream plus vnavmesh for automatic shopping. Settings › Integrations shows which ones are installed, with install buttons.</p></details>
-<p class="small" style="margin-top:14px"><a class="more" href="{{base}}guides/troubleshooting/">More troubleshooting</a></p>
+<h2 id="channels">Stable or testing?</h2>
+<p><b>Stable</b> is right for most players. It gets finished releases, and a What's new window tells you what changed. The latest is {{stable_line}}.</p>
+<p><b>Testing</b> gets every change as it's made, so it can have unfinished features and bugs. To try it, turn on <b>Get plugin testing builds</b> in the Experimental tab. Then right-click EstateKeeper in the plugin installer and choose <b>Receive plugin testing versions</b>.</p>
+<p>You can switch at any time. Your data stays, and EstateKeeper backs it up whenever a different version starts to use it.</p>
+<h2 id="troubleshooting">If something doesn't work</h2>
+<details><summary>EstateKeeper isn't in the plugin installer</summary><p>Check in the Experimental tab that the address is exactly the one above and that it's ticked under <b>Enabled</b>. Press <b>Save</b>, then open <code>/xlplugins</code> again. If Dalamud says it couldn't load a repository, try again in a few minutes.</p></details>
+<details><summary>It says it needs a newer Dalamud</summary><p>Restart the game through XIVLauncher, so that Dalamud updates itself, and install again. After a big game patch, plugins can be unavailable until Dalamud has caught up.</p></details>
+<details><summary>Plots don't load</summary><p>Plots and entry counts come from PaissaDB over a live connection. If it's down or your network blocks it, EstateKeeper keeps trying, and everything else works in the meantime. Settings › Data and privacy › Diagnostics shows the connection.</p></details>
+<details><summary>There's no Travel button, or a shopping run can't start</summary><p>Those need other plugins: Lifestream for travel, and vnavmesh as well for a run's walking. Settings › Integrations shows which of them you have, with a button to install each.</p></details>
+<p class="small"><a class="more" href="{{base}}guides/troubleshooting/">More answers, and how to report a bug</a></p>
 </div>
 <aside>
-<div class="panel"><h3>Requirements</h3><ul><li>FINAL FANTASY XIV on Windows</li><li>XIVLauncher with Dalamud</li><li>The English game client (more languages are on the <a href="{{base}}roadmap/">roadmap</a>)</li></ul>
-<h3>Optional plugins</h3><ul><li><b>Lifestream</b>: travel to plots and houses</li><li><b>vnavmesh</b>: walking on automatic shopping runs</li><li><b>Artisan</b>: Copy for Artisan on crafted materials</li><li><b>PaissaHouse</b>: contributes entry counts for everyone</li></ul>
-<p class="small" style="margin:0"><a class="more" href="{{base}}privacy/#services">What each one does</a></p></div>
-<div class="panel" style="margin-top:16px"><h3>Need help?</h3><p class="muted small" style="margin:0">Ask in #help on the <a href="{{discord}}">Renomaly Plugins Discord</a>.</p></div>
+<div class="panel"><h3>You need</h3><ul><li>FFXIV with XIVLauncher and Dalamud</li><li>The game in English (other languages are on the <a href="{{base}}roadmap/">roadmap</a>)</li></ul>
+<h3>Optional</h3><ul><li><b>Lifestream</b>, to travel to plots, homes and shops</li><li><b>vnavmesh</b>, for the walking on a shopping run</li><li><b>Artisan</b>, for crafting lists</li><li><b>PaissaHouse</b>, to help keep the entry counts fresh</li></ul>
+<p class="small"><a class="more" href="{{base}}privacy/#services">What each one does</a></p></div>
+<div class="panel gap"><h3>Need help?</h3><p class="soft">Ask in #help on the <a href="{{discord}}">Renomaly Plugins Discord</a>.</p></div>
 </aside>
-</div>
 </div>
