@@ -1496,7 +1496,7 @@ internal static class Widgets
     }
 
     /// <summary>
-    /// Gets the logo for Settings › Help and about: the plugin icon's house and clock without its dark tile, 64 px
+    /// Gets the logo for Settings › Help and about: the plugin icon at 128 px
     /// (images/title-logo.png). icon.png itself isn't in the release zip, because the packager takes it out for the installer.
     /// </summary>
     public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Logo()
