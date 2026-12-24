@@ -311,8 +311,8 @@ internal sealed partial class MainWindow
             ImGui.SetCursorScreenPos(pen.At(right, 0));
             using var on = Theme.OnButton(shown);
             toggled = Widgets.IconTextButton(FontAwesomeIcon.Map, "Map##map");
-#if QA_BUILD
-            Qa.QaProbe.MarkItem("plots.map", shown ? "on" : null);
+#if TEST_COMMANDS
+            Qa.TestHook.Press("plots.map", ref toggled, shown ? "on" : null);
 #endif
         }
 
@@ -330,8 +330,8 @@ internal sealed partial class MainWindow
             var x = left + 4;
             ImGui.SetCursorScreenPos(pen.At(x - 4, 0));
             var clicked = ImGui.InvisibleButton("##who", new Vector2(4 + 23 + pen.Width(fonts.Medium, words) + 4, tall) * scale);
-#if QA_BUILD
-            Qa.QaProbe.MarkItem("plots.enters", enters.Text);
+#if TEST_COMMANDS
+            Qa.TestHook.Press("plots.enters", ref clicked, enters.Text);
 #endif
             var hovered = period is not null && ImGui.IsItemHovered();
             pen.Icon(FontAwesomeIcon.CheckCircle, x + 7.5f, tall / 2, 15, ink);
@@ -356,14 +356,15 @@ internal sealed partial class MainWindow
         else if (period is not null)
         {
             ImGui.SetCursorScreenPos(pen.At(left, 0));
-            if (Widgets.Button($"{(left + need > right - 6 ? "Enter" : Who)}##who"))
+            var choose = Widgets.Button($"{(left + need > right - 6 ? "Enter" : Who)}##who");
+#if TEST_COMMANDS
+            Qa.TestHook.Press("plots.enters", ref choose, "nobody");
+#endif
+            if (choose)
             {
                 ImGui.OpenPopup("##enters");
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem("plots.enters", "nobody");
-#endif
             Widgets.HoverTip("Pick the characters who enter for this plot, and see the odds.");
         }
 
@@ -387,8 +388,8 @@ internal sealed partial class MainWindow
             clicked = ImGui.Button($"##{id}", size * scale);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"plots.{id}", on ? "on" : null);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"plots.{id}", ref clicked, on ? "on" : null);
 #endif
         Widgets.DrawIcon(icon, at + (size * scale / 2), 14 * scale, ImGui.GetColorU32(ink));
         return clicked;
@@ -646,14 +647,15 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetCursorScreenPos(start);
-        if (ImGui.InvisibleButton("##plot-note", new Vector2(Math.Max(1, x), top) * scale))
+        var edit = ImGui.InvisibleButton("##plot-note", new Vector2(Math.Max(1, x), top) * scale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("plots.note", ref edit);
+#endif
+        if (edit)
         {
             (plotNoteEditing, plotNoteFocus) = (watched.Id, true);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("plots.note");
-#endif
         Widgets.Outline(start - new Vector2(3 * scale), start + (new Vector2(x + 3, top + 3) * scale), 5 * scale);
         if (ImGui.IsItemHovered())
         {

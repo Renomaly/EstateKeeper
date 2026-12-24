@@ -85,7 +85,7 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
 
         ImGui.SetCursorScreenPos(pen.At(end, Y - (Line / 2)) - new Vector2(0, ImGui.GetTextLineHeight() / 2));
         var clicked = Widgets.LinkText(link);
-        Mark(link.ToLowerInvariant().Replace(' ', '-'));
+        Mark(link.ToLowerInvariant().Replace(' ', '-'), ref clicked);
         return clicked;
     }
 
@@ -151,7 +151,7 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
     {
         Place();
         var clicked = Widgets.PlainMenu($"##{id}", words, open);
-        Took(id, Widgets.PlainComboWidth(words) / scale);
+        Took(id, Widgets.PlainComboWidth(words) / scale, ref clicked);
         return clicked;
     }
 
@@ -160,7 +160,7 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
     {
         ImGui.SetCursorScreenPos(pen.At(x + (at ?? Here), Y + (tall / 2)) - new Vector2(0, ImGui.GetTextLineHeight() / 2));
         var clicked = Widgets.LinkText($"{words}##{id}");
-        Took(id, Widgets.LinkWidth(words) / scale);
+        Took(id, Widgets.LinkWidth(words) / scale, ref clicked);
         return clicked;
     }
 
@@ -172,7 +172,7 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
         var size = new Vector2(Side) * scale;
         ImGui.SetCursorScreenPos(at);
         var clicked = ImGui.InvisibleButton($"##{id}", size);
-        Mark(id);
+        Mark(id, ref clicked);
         var hovered = ImGui.IsItemHovered();
         pen.Icon(FontAwesomeIcon.Times, x + width - 5.5f, Y + (tall / 2), 11, hovered ? Theme.Text : Theme.Muted);
         Widgets.Outline(at, at + size, 5 * scale);
@@ -191,7 +191,8 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
         Place();
         ImGui.SetNextItemWidth(Box * scale);
         var changed = Widgets.NumberBox($"##{id}", ref value, 0, max);
-        Took(id, Box);
+        Typed(id, ref value, max, ref changed);
+        next = Here + Box + Gap;
         return changed;
     }
 
@@ -201,7 +202,7 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
         const float Box = 118;
         ImGui.SetCursorScreenPos(pen.At(x + width - Box - After - 3, Y));
         var changed = Widgets.GilInput($"##{id}", ref gil, Box * scale);
-        Mark(id);
+        Typed(id, ref gil, ref changed);
         Widgets.Coin(ImGui.GetWindowDrawList(), pen.At(x + width - 13, Y + ((tall - 13) / 2)), 13 * scale);
         return changed;
     }
@@ -214,15 +215,15 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
         var button = Widgets.ButtonWidth(Add) / scale;
         ImGui.SetCursorScreenPos(pen.At(x, Y));
         ImGui.SetNextItemWidth((width - Box - button - (2 * Gap)) * scale);
-        ImGui.InputTextWithHint("##cost", "Such as the outside walls", ref title, 50);
-        Mark("cost");
+        var typed = ImGui.InputTextWithHint("##cost", "Such as the outside walls", ref title, 50);
+        Typed("cost", ref title, 50, ref typed);
         ImGui.SetCursorScreenPos(pen.At(x + width - Box - button - Gap, Y));
-        Widgets.GilInput("##cost-gil", ref gil, Box * scale);
-        Mark("cost-gil");
+        typed = Widgets.GilInput("##cost-gil", ref gil, Box * scale);
+        Typed("cost-gil", ref gil, ref typed);
         var entered = ImGui.IsItemFocused() && ImGui.IsKeyPressed(ImGuiKey.Enter);
         ImGui.SetCursorScreenPos(pen.At(x + width - button, Y));
         var added = Widgets.Button(Add);
-        Mark("cost-add");
+        Mark("cost-add", ref added);
         return added || entered;
     }
 
@@ -231,15 +232,17 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
         Place();
         ImGui.SetNextItemWidth((width - Names) * scale);
         var changed = ImGui.InputText($"##{id}", ref text, length);
-        Mark(id);
+        Typed(id, ref text, length, ref changed);
         return changed;
     }
 
     public bool Checkbox(string id, string words, ref bool value)
     {
         Place();
+        var on = value;
         var clicked = Widgets.Checkbox($"{words}##{id}", ref value);
-        Mark(id);
+        Mark(id, ref clicked, on ? "ticked" : null);
+        value = clicked ? !on : on;
         return clicked;
     }
 
@@ -258,7 +261,8 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
         Place();
         ImGui.SetNextItemWidth((width - Names - Number) * scale);
         var changed = Widgets.Slider($"##{id}", ref value, min, max);
-        Mark(id);
+        Typed(id, ref value, max, ref changed);
+        value = Math.Max(min, value);
         pen.Right(Fonts.Strong, x + width, Y, letters, Theme.Text, value.ToString("N0", CultureInfo.InvariantCulture));
         return changed;
     }
@@ -295,7 +299,9 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
             }
 
             ImGui.SetCursorScreenPos(pen.At(x + Here, Y) + new Vector2(0, ((tall * scale) - Widgets.ChipHeight) / 2));
-            if (Widgets.Chip(name(one), chosen.Contains(one)))
+            var clicked = Widgets.Chip(name(one), chosen.Contains(one));
+            Took(name(one), wide, ref clicked, chosen.Contains(one) ? "on" : null);
+            if (clicked)
             {
                 changed = true;
                 if (!chosen.Remove(one))
@@ -303,8 +309,6 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
                     chosen.Add(one);
                 }
             }
-
-            Took(name(one), wide);
         }
 
         if (chosen.Count == 0 && Here + pen.Width(Fonts.Body, none) <= width)
@@ -331,12 +335,66 @@ internal sealed class FormRows(Lettering pen, string mark, float x, float y, flo
         next = Here + wide + Gap;
     }
 
+    private void Took(string id, float wide, ref bool clicked, string? value = null)
+    {
+        Mark(id, ref clicked, value);
+        next = Here + wide + Gap;
+    }
+
+    // Names what was just drawn for the QA build's tests, which can also press it or type in it.
     private void Mark(string id)
     {
 #if QA_BUILD
         Qa.QaProbe.MarkItem($"{mark}.{id}");
 #else
         _ = (mark, id);
+#endif
+    }
+
+    private void Mark(string id, ref bool clicked, string? value = null)
+    {
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"{mark}.{id}", ref clicked, value);
+#else
+        _ = (mark, id, clicked, value);
+#endif
+    }
+
+    private void Typed(string id, ref int number, int max, ref bool changed)
+    {
+#if TEST_COMMANDS
+        var typed = number;
+        Qa.TestHook.Number($"{mark}.{id}", ref typed);
+        changed |= typed != number;
+        number = Math.Clamp(typed, 0, max);
+#else
+        _ = (mark, id, number, max, changed);
+#endif
+    }
+
+    private void Typed(string id, ref long gil, ref bool changed)
+    {
+#if TEST_COMMANDS
+        var number = (int)Math.Clamp(gil, 0, int.MaxValue);
+        var typed = number;
+        Qa.TestHook.Number($"{mark}.{id}", ref typed);
+        if (typed != number)
+        {
+            (gil, changed) = (Math.Max(0, typed), true);
+        }
+#else
+        _ = (mark, id, gil, changed);
+#endif
+    }
+
+    private void Typed(string id, ref string text, int length, ref bool changed)
+    {
+#if TEST_COMMANDS
+        var (before, entered) = (text, false);
+        Qa.TestHook.Text($"{mark}.{id}", ref text, ref entered, length);
+        changed |= entered || text != before;
+#else
+        _ = (mark, id, text, length, changed);
 #endif
     }
 }

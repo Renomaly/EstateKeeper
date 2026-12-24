@@ -216,14 +216,15 @@ internal sealed partial class MainWindow
         if (none)
         {
             ImGui.SetCursorScreenPos(new Vector2(pen.At(right - noteWidth, 0).X, pen.At(0, tall / 2).Y - (ImGui.GetTextLineHeight() / 2)));
-            if (Widgets.LinkText($"{NewGoal}##hunt-heading"))
+            var add = Widgets.LinkText($"{NewGoal}##hunt-heading");
+#if TEST_COMMANDS
+            Qa.TestHook.Press("hunt.new-goal", ref add);
+#endif
+            if (add)
             {
                 ImGui.OpenPopup("##new-goal");
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem("hunt.new-goal");
-#endif
             DrawNewGoalMenu(plugin.Store.Data.Budgets);
         }
         else if (note.Length > 0)
@@ -238,14 +239,15 @@ internal sealed partial class MainWindow
 
         var id = $"##hunt-goal-{goal!.Id}";
         ImGui.SetCursorScreenPos(pen.At(left - 4, 3));
-        if (ImGui.InvisibleButton(id, new Vector2(end - left + 26, tall - 6) * scale))
+        var clicked = ImGui.InvisibleButton(id, new Vector2(end - left + 26, tall - 6) * scale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"hunt.goal.{goal.Name}", ref clicked);
+#endif
+        if (clicked)
         {
             ImGui.OpenPopup(id + "-menu");
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"hunt.goal.{goal.Name}");
-#endif
         var hovered = ImGui.IsItemHovered();
         Widgets.Outline(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), 6 * scale);
         pen.Icon(FontAwesomeIcon.ChevronDown, end + 12, foot - 5.5f, 10, hovered ? Theme.Text : Theme.Muted);
@@ -604,6 +606,9 @@ internal sealed partial class MainWindow
                 case HuntDeedKind.Travel:
                     // The first one is the page's main button. It says by itself what it does, and why it can't.
                     DrawTravel(deed.Place!, $"##hunt-travel-{who}", huntLed ? TravelLook.Plain : TravelLook.Filled, tip ?? PlotTip, words: deed.Text);
+#if QA_BUILD
+                    Qa.QaProbe.MarkItem($"hunt.{deed.Id}.{cell.Row?.First ?? cell.Group.Goal?.Name}");
+#endif
                     huntLed = true;
                     tip = null;
                     break;
@@ -620,12 +625,18 @@ internal sealed partial class MainWindow
 
                     break;
                 default:
+                    bool clicked;
                     using (Theme.OnButton(deed.Kind == HuntDeedKind.Use))
                     {
-                        if (Widgets.Button($"{deed.Text}##hunt-{deed.Id}-{who}"))
-                        {
-                            deed.Do?.Invoke();
-                        }
+                        clicked = Widgets.Button($"{deed.Text}##hunt-{deed.Id}-{who}");
+                    }
+
+#if TEST_COMMANDS
+                    Qa.TestHook.Press($"hunt.{deed.Id}.{cell.Row?.First ?? cell.Group.Goal?.Name}", ref clicked);
+#endif
+                    if (clicked)
+                    {
+                        deed.Do?.Invoke();
                     }
 
                     if (tip is not null && ImGui.IsItemHovered())
@@ -636,12 +647,6 @@ internal sealed partial class MainWindow
                     break;
             }
 
-#if QA_BUILD
-            if (deed.Kind is HuntDeedKind.Travel or HuntDeedKind.Use or HuntDeedKind.Button)
-            {
-                Qa.QaProbe.MarkItem($"hunt.{deed.Id}.{cell.Row?.First ?? cell.Group.Goal?.Name}");
-            }
-#endif
             at += wide + gap;
         }
 

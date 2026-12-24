@@ -139,8 +139,8 @@ internal sealed partial class MainWindow
             {
                 ImGui.SetCursorScreenPos(pen.At(x, bar.Filters) - new Vector2(0, ImGui.GetTextLineHeight() / 2));
                 clicked = Widgets.LinkText(words, tip);
-#if QA_BUILD
-                Qa.QaProbe.MarkItem(id);
+#if TEST_COMMANDS
+                Qa.TestHook.Press(id, ref clicked);
 #endif
             }
             else

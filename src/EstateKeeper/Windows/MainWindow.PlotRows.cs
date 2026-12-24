@@ -222,8 +222,8 @@ internal sealed partial class MainWindow
             clicked = ImGui.Selectable($"##plot-row-{key}", selected, ImGuiSelectableFlags.AllowItemOverlap, size);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"plots.row.{HousingInfo.ShortAddress(spot.District, spot.Ward, spot.Plot)}", selected ? "selected" : null);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"plots.row.{HousingInfo.ShortAddress(spot.District, spot.Ward, spot.Plot)}", ref clicked, selected);
 #endif
         var hovered = ImGui.IsItemHovered();
         DrawRowMenu(row);

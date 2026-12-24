@@ -35,14 +35,15 @@ internal sealed partial class MainWindow
         ImGui.SetScrollX(0);
         ImGui.Indent(side);
         Space(14);
-        if (Widgets.BackLink("Watched plots"))
+        var back = Widgets.BackLink("Watched plots");
+#if TEST_COMMANDS
+        Qa.TestHook.Press("plots.back", ref back);
+#endif
+        if (back)
         {
             plotsComparing = false;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("plots.back");
-#endif
         Space(8);
         DrawCompared(now);
         Space(14);

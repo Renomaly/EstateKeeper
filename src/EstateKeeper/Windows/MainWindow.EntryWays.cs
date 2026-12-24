@@ -426,14 +426,15 @@ internal sealed partial class MainWindow
         using var pad = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(0, 4) * scale);
         var tall = ImGui.GetFrameHeight();
         ImGui.SetCursorScreenPos(pen.At(x, foot - pen.Foot(font, tall / scale)));
-        if (Widgets.PlainMenu($"##{id}", words, ImGui.IsPopupOpen(menu)))
+        var opened = Widgets.PlainMenu($"##{id}", words, ImGui.IsPopupOpen(menu));
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"plan.{id}", ref opened, words);
+#endif
+        if (opened)
         {
             ImGui.OpenPopup(menu);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"plan.{id}", words);
-#endif
         return x + (Widgets.PlainComboWidth(words) / scale);
     }
 
@@ -477,15 +478,19 @@ internal sealed partial class MainWindow
         }
 
         var members = view.Table.Members;
+        var least = view.Table.Entrants.Count(e => e is { IsMember: true, Entered: not null });
         ImGui.SetCursorScreenPos(pen.At(end + 12, y + ((tall - Stepper) / 2)));
-        if (Widgets.Stepper("members", ref members, view.Table.Entrants.Count(e => e is { IsMember: true, Entered: not null }), MostMembers))
+        var changed = Widgets.Stepper("members", ref members, least, MostMembers);
+#if TEST_COMMANDS
+        var typed = members;
+        Qa.TestHook.Number("plan.members", ref typed);
+        changed |= typed != members;
+        members = Math.Clamp(typed, least, MostMembers);
+#endif
+        if (changed)
         {
             SetMembers(goal, members);
         }
-
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("plan.members", members.ToString(System.Globalization.CultureInfo.InvariantCulture));
-#endif
     }
 
     /// <summary>Why there are no ways to show, and what to do about it. Returns where it ends.</summary>
@@ -572,14 +577,15 @@ internal sealed partial class MainWindow
             using var shape = new Widgets.Buttons(tall: 36);
             using var fill = ImRaii.PushColor(ImGuiCol.Button, Theme.Surface2).Push(ImGuiCol.ButtonHovered, Theme.Surface3).Push(ImGuiCol.ButtonActive, Theme.Surface3);
             ImGui.SetCursorScreenPos(pen.At(x + Side, top));
-            if (Widgets.Button($"{(card.Plan is null ? "Start one" : "Use this")}##way-{card.Id}"))
+            var use = Widgets.Button($"{(card.Plan is null ? "Start one" : "Use this")}##way-{card.Id}");
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"plan.use.{card.Id}", ref use);
+#endif
+            if (use)
             {
                 TakeWay(card, now);
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"plan.use.{card.Id}");
-#endif
         }
     }
 
@@ -622,14 +628,15 @@ internal sealed partial class MainWindow
         else
         {
             ImGui.SetCursorScreenPos(pen.At(left, top + (Line / 2)) - new Vector2(0, ImGui.GetTextLineHeight() / 2));
-            if (Widgets.LinkText($"{words}##way-{card.Id}"))
+            var use = Widgets.LinkText($"{words}##way-{card.Id}");
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"plan.use.{card.Id}", ref use);
+#endif
+            if (use)
             {
                 TakeWay(card, now);
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"plan.use.{card.Id}");
-#endif
         }
 
         return y + tall;

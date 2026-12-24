@@ -708,14 +708,15 @@ internal sealed partial class MainWindow
         var words = BackToPlots;
         var width = BackArrow + pen.Width(font, words);
         ImGui.SetCursorScreenPos(pen.At(x - 4, top - 4));
-        if (ImGui.InvisibleButton("##plot-back", new Vector2(width + 8, 29) * ImGuiHelpers.GlobalScale))
+        var back = ImGui.InvisibleButton("##plot-back", new Vector2(width + 8, 29) * ImGuiHelpers.GlobalScale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("plots.back", ref back);
+#endif
+        if (back)
         {
             openPlot = null;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("plots.back");
-#endif
         pen.Icon(FontAwesomeIcon.ArrowLeft, x + 6, top + 10.6f, 12, ink);
         pen.Write(font, x + BackArrow, top, 20.3f, ink, words);
         if (ImGui.IsItemHovered())

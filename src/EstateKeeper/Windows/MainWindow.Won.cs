@@ -161,14 +161,15 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetCursorScreenPos(pen.At(from + claimWidth + 10, middle - 18));
-        if (Widgets.Button("Later##won"))
+        var later = Widgets.Button("Later##won");
+#if TEST_COMMANDS
+        Qa.TestHook.Press("won.later", ref later);
+#endif
+        if (later)
         {
             celebrating = null;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("won.later");
-#endif
         if (ImGui.IsItemHovered())
         {
             Widgets.Tooltip("It stays on This cycle until it's claimed.");

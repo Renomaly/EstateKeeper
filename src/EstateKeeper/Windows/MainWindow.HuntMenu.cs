@@ -123,8 +123,8 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         var start = ImGui.GetCursorScreenPos();
         var clicked = ImGui.InvisibleButton($"##hunt-plot-{plot.Key}", new Vector2(wide, tall) * scale);
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"hunt.plot.{HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Number)}", chosen ? "chosen" : null);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"hunt.plot.{HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Number)}", ref clicked, chosen ? "chosen" : null);
 #endif
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
@@ -174,17 +174,20 @@ internal sealed partial class MainWindow
             .Concat(group.Others.Select(c => (c.ContentId, c.Name, Entered: false, Enters: false))))
         {
             var on = enters;
+            bool ticked;
             using (ImRaii.Disabled(entered))
             {
-                if (Widgets.Checkbox($"{name}##hunt-enters-{who}", ref on))
-                {
-                    SetHuntEntering(goal, who, on, state);
-                }
+                ticked = Widgets.Checkbox($"{name}##hunt-enters-{who}", ref on);
+#if TEST_COMMANDS
+                Qa.TestHook.Press($"hunt.enters.{name.Split(' ')[0]}", ref ticked, enters ? "ticked" : null);
+#endif
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"hunt.enters.{name.Split(' ')[0]}", on ? "ticked" : null);
-#endif
+            if (ticked)
+            {
+                SetHuntEntering(goal, who, !enters, state);
+            }
+
             if (entered)
             {
                 // Smaller letters that stand on the same line as the name.

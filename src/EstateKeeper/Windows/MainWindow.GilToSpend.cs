@@ -54,14 +54,15 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         var (from, size) = (pen.At(x, y), new Vector2(width, Tall) * scale);
         ImGui.SetCursorScreenPos(from);
-        if (ImGui.InvisibleButton("##gil", size))
+        var clicked = ImGui.InvisibleButton("##gil", size);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("plan.gil", ref clicked, showGil ? "open" : null);
+#endif
+        if (clicked)
         {
             showGil = !showGil;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("plan.gil", showGil ? "open" : null);
-#endif
         var hovered = ImGui.IsItemHovered();
         Widgets.Rule(from, size.X);
         Widgets.Outline(from, from + size, 8 * scale);
@@ -219,8 +220,8 @@ internal sealed partial class MainWindow
             var (from, size) = (pen.At(x, y), new Vector2(width, Line) * scale);
             ImGui.SetCursorScreenPos(from);
             var clicked = ImGui.InvisibleButton($"##{id}", size);
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"plan.gil.{id}", amount);
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"plan.gil.{id}", ref clicked, amount);
 #endif
             var hovered = ImGui.IsItemHovered();
             Widgets.Outline(from, from + size, 6 * scale);

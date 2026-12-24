@@ -428,14 +428,15 @@ internal sealed partial class MainWindow
         {
             using var shape = new Widgets.Buttons(tall: 36);
             ImGui.SetCursorScreenPos(pen.At(side, y));
-            if (Widgets.PrimaryButton("New goal##hunt"))
+            var add = Widgets.PrimaryButton("New goal##hunt");
+#if TEST_COMMANDS
+            Qa.TestHook.Press("hunt.new-goal", ref add);
+#endif
+            if (add)
             {
                 ImGui.OpenPopup("##new-goal");
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem("hunt.new-goal");
-#endif
             ImGui.SetCursorScreenPos(new Vector2(ImGui.GetItemRectMax().X + (10 * scale), pen.At(0, y).Y));
             if (Widgets.Button("Browse plots##hunt"))
             {
@@ -503,14 +504,15 @@ internal sealed partial class MainWindow
         pen.Write(fonts.Stat, side, middle - 11.25f, 22.5f, Theme.Pale, name);
         var left = width - side - pen.Width(fonts.Medium, link);
         ImGui.SetCursorScreenPos(new Vector2(pen.At(left, 0).X, pen.At(0, middle).Y - (ImGui.GetTextLineHeight() / 2)));
-        if (Widgets.LinkText($"{link}##{id}"))
+        var clicked = Widgets.LinkText($"{link}##{id}");
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"hunt.{id}", ref clicked);
+#endif
+        if (clicked)
         {
             open();
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"hunt.{id}");
-#endif
         return left;
     }
 
@@ -666,14 +668,15 @@ internal sealed partial class MainWindow
             var font = plugin.Fonts.NoteMedium;
             var wide = pen.Width(font, words);
             ImGui.SetCursorScreenPos(pen.At(left - 4, 1));
-            if (ImGui.InvisibleButton($"##hunt-{id}", new Vector2(wide + 8, HuntFootTall - 4) * scale))
+            var clicked = ImGui.InvisibleButton($"##hunt-{id}", new Vector2(wide + 8, HuntFootTall - 4) * scale);
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"hunt.{id}", ref clicked);
+#endif
+            if (clicked)
             {
                 open();
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"hunt.{id}");
-#endif
             var hovered = ImGui.IsItemHovered();
             Widgets.Outline(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), 4 * scale);
             var ink = hovered ? Theme.AccentHover : Theme.Accent;

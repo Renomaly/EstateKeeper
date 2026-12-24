@@ -83,7 +83,11 @@ internal sealed partial class MainWindow
 
         // In the smallest window the title matters more than what's beside it.
         var fits = summary is not null && pen.Width(plugin.Fonts.Medium, title) + 36 + pen.Width(plugin.Fonts.Note, summary) <= ImGui.GetContentRegionAvail().X / ImGuiHelpers.GlobalScale;
-        if (Widgets.FoldRow(id, title, fits ? summary : null, open, tall * ImGuiHelpers.GlobalScale))
+        var clicked = Widgets.FoldRow(id, title, fits ? summary : null, open, tall * ImGuiHelpers.GlobalScale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"plan.fold.{id}", ref clicked, open ? "open" : null);
+#endif
+        if (clicked)
         {
             open = !open;
             if (!entryFolds.Remove(id))
@@ -92,9 +96,6 @@ internal sealed partial class MainWindow
             }
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"plan.fold.{id}", open ? "open" : null);
-#endif
         y += tall + (open ? 2 : 0);
         return open;
     }
@@ -207,7 +208,15 @@ internal sealed partial class MainWindow
 
         var number = there.Count;
         ImGui.SetCursorScreenPos(rows.At(rows.StepperAt, y + ((tall - 26) / 2)));
-        if (Widgets.Stepper($"mix-{KeyOf(plot)}", ref number, there.Count(e => e.Entered is not null), there.Count + EntryWays.Room(view.Table.Entrants, plan, plot)))
+        var (least, most) = (there.Count(e => e.Entered is not null), there.Count + EntryWays.Room(view.Table.Entrants, plan, plot));
+        var changed = Widgets.Stepper($"mix-{KeyOf(plot)}", ref number, least, most);
+#if TEST_COMMANDS
+        var typed = number;
+        Qa.TestHook.Number($"plan.mix.{HousingInfo.ShortAddress(live.District, live.Ward, live.Plot)}", ref typed);
+        changed |= typed != number;
+        number = Math.Clamp(typed, least, Math.Max(least, most));
+#endif
+        if (changed)
         {
             var numbers = plan.Plots.ToDictionary(KeyOf, plan.EntriesOn);
             numbers[KeyOf(plot)] = number;
@@ -215,9 +224,6 @@ internal sealed partial class MainWindow
             huntAt = long.MinValue;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"plan.mix.{HousingInfo.ShortAddress(live.District, live.Ward, live.Plot)}", there.Count.ToString(CultureInfo.InvariantCulture));
-#endif
         return y + tall;
     }
 

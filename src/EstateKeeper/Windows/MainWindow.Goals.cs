@@ -65,8 +65,8 @@ internal sealed partial class MainWindow
             y += 36 + 18;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("plan.new-goal");
+#if TEST_COMMANDS
+        Qa.TestHook.Press("plan.new-goal", ref create);
 #endif
         if (create)
         {
@@ -87,14 +87,15 @@ internal sealed partial class MainWindow
         {
             Widgets.Rule(pen.At(x, y), width * scale);
             ImGui.SetCursorScreenPos(pen.At(x, y + 10));
-            if (Widgets.LinkText(showFinishedGoals ? "Hide finished goals" : $"Show {Figure(finished.Count)} finished {(finished.Count == 1 ? "goal" : "goals")}"))
+            var finishedToo = Widgets.LinkText(showFinishedGoals ? "Hide finished goals" : $"Show {Figure(finished.Count)} finished {(finished.Count == 1 ? "goal" : "goals")}");
+#if TEST_COMMANDS
+            Qa.TestHook.Press("plan.finished", ref finishedToo);
+#endif
+            if (finishedToo)
             {
                 showFinishedGoals = !showFinishedGoals;
             }
 
-#if QA_BUILD
-            Qa.QaProbe.MarkItem("plan.finished");
-#endif
             y += 10 + 21 + 12;
         }
 
@@ -140,8 +141,8 @@ internal sealed partial class MainWindow
             clicked = ImGui.Selectable($"##goal-{goal.Id}", open, ImGuiSelectableFlags.AllowItemOverlap, size);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"plan.goal.{goal.Name}", open ? "open" : null);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"plan.goal.{goal.Name}", ref clicked, open ? "open" : null);
 #endif
         var hovered = ImGui.IsItemHovered();
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
@@ -195,15 +196,16 @@ internal sealed partial class MainWindow
         if (hovered || menuOpen || open)
         {
             ImGui.SetCursorScreenPos(pen.At(x + width - Tools + 1, middle - 12));
-            if (ImGui.InvisibleButton($"##goal-more-{goal.Id}", new Vector2(24, 24) * scale))
+            var more = ImGui.InvisibleButton($"##goal-more-{goal.Id}", new Vector2(24, 24) * scale);
+#if TEST_COMMANDS
+            Qa.TestHook.Press($"plan.goal-menu.{goal.Name}", ref more);
+#endif
+            if (more)
             {
                 ImGui.OpenPopup(menu);
             }
 
             taken = ImGui.IsItemHovered();
-#if QA_BUILD
-            Qa.QaProbe.MarkItem($"plan.goal-menu.{goal.Name}");
-#endif
             pen.Icon(FontAwesomeIcon.EllipsisH, x + width - Tools + 13, middle, 13, taken || menuOpen ? Theme.Text : Theme.Middle);
         }
 

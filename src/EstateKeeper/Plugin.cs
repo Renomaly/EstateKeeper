@@ -1287,7 +1287,7 @@ public sealed class Plugin : IDisposable
     // The game typefaces the windows use, so their text can be read too.
     private IEnumerable<Dalamud.Bindings.ImGui.ImFontPtr> QaFonts()
     {
-        foreach (var handle in new[] { Fonts.Body, Fonts.Medium, Fonts.Strong, Fonts.Note, Fonts.NoteMedium, Fonts.NoteStrong, Fonts.Display, Fonts.Title, Fonts.Hero, Fonts.Heading, Fonts.Stat, Fonts.Lead })
+        foreach (var handle in new[] { Fonts.Body, Fonts.Medium, Fonts.Strong, Fonts.Note, Fonts.NoteMedium, Fonts.NoteStrong, Fonts.Banner, Fonts.Display, Fonts.Title, Fonts.Hero, Fonts.Heading, Fonts.Stat, Fonts.Lead })
         {
             if (handle.Available)
             {

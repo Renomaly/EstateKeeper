@@ -184,8 +184,9 @@ internal sealed partial class MainWindow
     {
         ImGui.SetNextItemWidth(wide * ImGuiHelpers.GlobalScale);
         Widgets.SearchField("##plot-search", "Ward, plot or a word", ref plotSearchText, 40);
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("plots.search");
+#if TEST_COMMANDS
+        var entered = false;
+        Qa.TestHook.Text("plots.search", ref plotSearchText, ref entered, 40);
 #endif
         if (ImGui.IsItemHovered())
         {
@@ -301,7 +302,11 @@ internal sealed partial class MainWindow
             {
                 x += 6;
                 Place(x);
-                if (Widgets.PlainMenu("##plots-presets", named, ImGui.IsPopupOpen(PresetsPopup)))
+                var opened = Widgets.PlainMenu("##plots-presets", named, ImGui.IsPopupOpen(PresetsPopup));
+#if TEST_COMMANDS
+                Qa.TestHook.Press("plots.presets", ref opened, named);
+#endif
+                if (opened)
                 {
                     ImGui.OpenPopup(PresetsPopup);
                 }
@@ -311,9 +316,6 @@ internal sealed partial class MainWindow
                     Widgets.Tooltip(about);
                 }
 
-#if QA_BUILD
-                Qa.QaProbe.MarkItem("plots.presets");
-#endif
                 x += Wide(named);
                 if (edited)
                 {
@@ -362,8 +364,8 @@ internal sealed partial class MainWindow
         var side = new Vector2(BarIconWide * ImGuiHelpers.GlobalScale);
         ImGui.SetCursorScreenPos(middle - (side / 2));
         var clicked = ImGui.InvisibleButton($"##{id}", side);
-#if QA_BUILD
-        Qa.QaProbe.MarkItem(id, on ? "on" : null);
+#if TEST_COMMANDS
+        Qa.TestHook.Press(id, ref clicked, on ? "on" : null);
 #endif
         var hovered = ImGui.IsItemHovered();
         Widgets.DrawIcon(icon, middle, 14 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(on ? Theme.Accent : hovered ? Theme.Text : Theme.Muted));

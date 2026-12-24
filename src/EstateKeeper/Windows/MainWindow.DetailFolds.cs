@@ -44,8 +44,8 @@ internal sealed partial class MainWindow
             clicked = ImGui.InvisibleButton($"##fold-{id}", new Vector2(width, height));
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"plots.fold.{id}", open ? "open" : null);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"plots.fold.{id}", ref clicked, open ? "open" : null);
 #endif
         var hovered = ImGui.IsItemHovered();
         Widgets.Outline(at, at + new Vector2(width, height), 6 * scale);
@@ -123,15 +123,16 @@ internal sealed partial class MainWindow
 
         Widgets.Rule(ImGui.GetCursorScreenPos(), width * ImGuiHelpers.GlobalScale);
         Space(12);
-        if (Widgets.LinkText("Lottery history", "This plot's earlier lotteries, with their final counts."))
+        var history = Widgets.LinkText("Lottery history", "This plot's earlier lotteries, with their final counts.");
+#if TEST_COMMANDS
+        Qa.TestHook.Press("plots.history", ref history);
+#endif
+        if (history)
         {
             historyPlot = (spot.World, spot.District, spot.Ward, spot.Plot, HousingInfo.Address(spot.District, spot.Ward, spot.Plot));
             openHistory = true;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("plots.history");
-#endif
         ImGui.SameLine(0, 20 * ImGuiHelpers.GlobalScale);
         if (Widgets.LinkText("How predictions work"))
         {

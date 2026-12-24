@@ -117,10 +117,11 @@ internal sealed partial class MainWindow
         var start = ImGui.GetCursorScreenPos();
         var draw = ImGui.GetWindowDrawList();
         var pen = new Lettering(draw, start);
-        var clicked = ImGui.InvisibleButton($"##entrant-{who.CharacterId}", new Vector2(wide, tall) * scale) && !who.Settled;
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"plots.entrant.{who.First}", who.Stand.ToString());
+        var clicked = ImGui.InvisibleButton($"##entrant-{who.CharacterId}", new Vector2(wide, tall) * scale);
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"plots.entrant.{who.First}", ref clicked, who.Stand.ToString());
 #endif
+        clicked &= !who.Settled;
         var hovered = ImGui.IsItemHovered();
         if (hovered && !who.Settled)
         {

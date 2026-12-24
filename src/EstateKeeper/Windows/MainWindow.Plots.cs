@@ -397,8 +397,8 @@ internal sealed partial class MainWindow
         var wide = pen.Width(font, words);
         ImGui.SetCursorScreenPos(pen.At(left - 4, 1));
         var clicked = ImGui.InvisibleButton($"##foot-{id}", new Vector2(wide + 8, PlotsFootTall - 3) * scale);
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"plots.{id}");
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"plots.{id}", ref clicked);
 #endif
         var hovered = ImGui.IsItemHovered();
         Widgets.Outline(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), 4 * scale);

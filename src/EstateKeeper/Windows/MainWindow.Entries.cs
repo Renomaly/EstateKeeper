@@ -39,14 +39,15 @@ internal sealed partial class MainWindow
     /// <summary>The way back to This cycle, for the pages that open from it.</summary>
     private void DrawBackToHunt()
     {
-        if (Widgets.BackLink(Places.Name(MainTab.Overview)))
+        var back = Widgets.BackLink(Places.Name(MainTab.Overview));
+#if TEST_COMMANDS
+        Qa.TestHook.Press("hunt.back", ref back);
+#endif
+        if (back)
         {
             OpenPage(MainTab.Overview);
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("hunt.back");
-#endif
         ImGuiHelpers.ScaledDummy(4f);
     }
 
