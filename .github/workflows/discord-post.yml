@@ -1,6 +1,6 @@
 name: Discord post
 
-# Caretaker posts one approved message: the stable release post in #announcements or the
+# Caretaker posts one approved message as an embed: the stable release post in #announcements or the
 # daily testing digest in #testing-updates. Run by hand only.
 on:
   workflow_dispatch:
