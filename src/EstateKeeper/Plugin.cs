@@ -160,6 +160,7 @@ public sealed class Plugin : IDisposable
             if (!existingPlayer)
             {
                 Configuration.SeenChanges = [.. Core.Updates.Changelog.LatestKeys()];
+                Configuration.KnowsWhatMoved = true;
             }
 
             SaveConfiguration();
@@ -878,6 +879,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Opens the main window at a target.</summary>
     internal void OpenMain(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
 
+    /// <summary>Opens the note on where Release 16's pages are now.</summary>
+    internal void ShowWhatMoved() => whatsNew.ShowMoved();
+
     /// <summary>Opens the "what's new" window if there's an update the player hasn't seen.</summary>
     internal void ShowWhatsNewIfUnseen()
     {
@@ -890,7 +894,7 @@ public sealed class Plugin : IDisposable
 #endif
         if (whatsNew.HasUnseen)
         {
-            whatsNew.IsOpen = true;
+            whatsNew.ShowUnseen();
         }
     }
 

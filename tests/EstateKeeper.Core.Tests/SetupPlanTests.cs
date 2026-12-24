@@ -60,4 +60,55 @@ public class SetupPlanTests
         Assert.True(plan.Alerts.LotteryReminders);
         Assert.Equal(MainTab.Overview, plan.Start);
     }
+
+    [Fact]
+    public void DecoratingNeedsNoHouse()
+    {
+        // Renomaly, 2026-12-23: "A player who doesn't own a house may still want to browse furnishings, import housing
+        // layouts and prepare a decorating project."
+        var plan = SetupPlan.For(new SetupAnswers(false, false, false, false, Decorating: true));
+
+        Assert.Equal(MainTab.Estates, plan.Start);
+        Assert.StartsWith("Homes: your decorating projects", plan.Summary[0], StringComparison.Ordinal);
+        Assert.True(plan.Alerts.PriceDrops);
+        Assert.False(plan.Alerts.LotteryReminders);
+        Assert.False(plan.Alerts.DemolitionWarnings);
+        Assert.False(plan.SuggestGoal);
+    }
+
+    [Fact]
+    public void PriceAlertsAreOnlyForThoseWhoDecorate()
+    {
+        Assert.False(SetupPlan.For(new SetupAnswers(true, true, false, false)).Alerts.PriceDrops);
+
+        var both = SetupPlan.For(new SetupAnswers(false, OwnsHouse: true, false, false, Decorating: true));
+        Assert.True(both.Alerts.PriceDrops);
+        Assert.True(both.Alerts.DemolitionWarnings);
+        Assert.Contains(both.Summary, s => s.StartsWith("Also in Homes: your decorating projects", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(OpensAt.HouseHunt, MainTab.Overview, "The window opens at House hunt.")]
+    [InlineData(OpensAt.Homes, MainTab.Estates, "The window opens at Homes.")]
+    [InlineData(OpensAt.Shopping, MainTab.Shopping, "The window opens at Shopping.")]
+    public void ItStartsWhereTheWindowOpensFromNowOn(OpensAt opens, MainTab start, string line)
+    {
+        // Whatever the player is doing: every place is there for everyone.
+        foreach (var looking in new[] { true, false })
+        {
+            var plan = SetupPlan.For(new SetupAnswers(looking, !looking, false, false, Opens: opens));
+
+            Assert.Equal(start, plan.Start);
+            Assert.Equal(line, plan.Summary[^1]);
+        }
+    }
+
+    [Fact]
+    public void WhereILeftOffSaysSoAndStartsWithWhatSuitsTheAnswers()
+    {
+        var plan = SetupPlan.For(new SetupAnswers(false, OwnsHouse: true, false, false));
+
+        Assert.Equal("The window opens on the page you had open last.", plan.Summary[^1]);
+        Assert.Equal(MainTab.Estates, plan.Start);
+    }
 }

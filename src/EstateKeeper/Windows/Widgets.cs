@@ -603,6 +603,13 @@ internal static class Widgets
         draw.AddLine(Point(6.2f, 7.8f), Point(9.8f, 7.8f), mark, 1.2f * unit);
     }
 
+    /// <summary>Lights a row that opens something while the mouse is over it, a little wider than its words.</summary>
+    public static void LightRow(Vector2 min, Vector2 max)
+    {
+        var out8 = new Vector2(8 * Scale, 0);
+        ImGui.GetWindowDrawList().AddRectFilled(min - out8, max + out8, ImGui.GetColorU32(Theme.WithAlpha(Theme.Surface, 0.6f)), 10 * Scale);
+    }
+
     /// <summary>Marks where the keyboard or controller is, for controls that ImGui doesn't draw itself. Call it right after the control.</summary>
     public static void Outline(Vector2 min, Vector2 max, float rounding)
     {

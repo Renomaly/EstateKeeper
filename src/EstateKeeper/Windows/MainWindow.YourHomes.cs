@@ -345,13 +345,6 @@ internal sealed partial class MainWindow
         return y;
     }
 
-    // The colour behind a row under the mouse, a little wider than its words.
-    private static void LightRow(Vector2 min, Vector2 max)
-    {
-        var out8 = new Vector2(8 * ImGuiHelpers.GlobalScale, 0);
-        ImGui.GetWindowDrawList().AddRectFilled(min - out8, max + out8, ImGui.GetColorU32(Theme.WithAlpha(Theme.Surface, 0.6f)), 10 * ImGuiHelpers.GlobalScale);
-    }
-
     /// <summary>A home in a small window: its picture, its name with where it is or its visit, and how far its project is.</summary>
     private float DrawSmallHomeLine(Lettering pen, Estate home, float y, float width, bool ruled, DateTimeOffset now)
     {
@@ -364,7 +357,7 @@ internal sealed partial class MainWindow
         HomeMenuOnRightClick(home);
         if (hovered)
         {
-            LightRow(min, max);
+            Widgets.LightRow(min, max);
         }
         else if (ruled)
         {
@@ -440,7 +433,7 @@ internal sealed partial class MainWindow
         HomeMenuOnRightClick(home);
         if (hovered)
         {
-            LightRow(min, max);
+            Widgets.LightRow(min, max);
         }
         else
         {

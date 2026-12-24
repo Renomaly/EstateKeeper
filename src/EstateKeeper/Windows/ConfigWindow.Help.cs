@@ -149,6 +149,11 @@ internal sealed partial class ConfigWindow
 
     private void DrawChangelog()
     {
+        if (ButtonRow("What moved", "Shows where the Overview, Estates, Decorate and the other pages of Release 16 are now.", "where Release 16's pages are now", "Show"))
+        {
+            plugin.ShowWhatMoved();
+        }
+
         // The newest release starts open; older ones fold, each with its date (Renomaly, 2026-12-16).
         var newest = Core.Updates.Changelog.Latest;
         foreach (var update in Core.Updates.Changelog.Entries)

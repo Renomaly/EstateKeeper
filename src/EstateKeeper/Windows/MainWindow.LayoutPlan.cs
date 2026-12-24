@@ -287,7 +287,7 @@ internal sealed partial class MainWindow
 
                 if (chosen || hovered || piece.Item == pointed)
                 {
-                    LightRow(start, start + size);
+                    Widgets.LightRow(start, start + size);
                 }
 
                 if (hovered)

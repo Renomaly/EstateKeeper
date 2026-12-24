@@ -101,6 +101,7 @@ internal sealed partial class ConfigWindow
         new("Reading the numbers", Page.Help, 2, "predictions odds chance confidence competing entries", "help-reading"),
         new("Early vs late in the lottery", Page.Help, 2, "predictions early late", "help-early"),
         new("Choosing a plot", Page.Help, 2, "predictions opportunities ranking sort icons rating favourite backup odds calculator plan", "help-opportunities"),
+        new("What moved", Page.Help, 3, "overview lottery estates decorate planner address book where old pages new look"),
         new("Changelog", Page.Help, 3, "release notes what's new changes"),
         new("Discord", Page.Help, 4, "support help bug report suggestion"),
     ];
