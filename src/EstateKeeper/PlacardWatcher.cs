@@ -141,7 +141,10 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     // placard offers the watch card again.
     private bool announced;
 
-    private void OnPlacardClosing(AddonEvent type, AddonArgs args)
+    private void OnPlacardClosing(AddonEvent type, AddonArgs args) => Closed();
+
+    /// <summary>Handles the placard closing.</summary>
+    internal void Closed()
     {
         announced = false;
         placardAddress = null;
@@ -422,6 +425,15 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         var unit = (AtkUnitBase*)args.Addon.Address;
         var lines = new List<string>();
         CollectText(&unit->UldManager, lines, 0);
+        var width = unit->RootNode != null ? unit->RootNode->Width * unit->Scale : 0f;
+        Read(lines, new Vector2(unit->X + width + 8, unit->Y));
+    }
+
+    /// <summary>Handles what an open placard says.</summary>
+    /// <param name="lines">Its text.</param>
+    /// <param name="beside">The screen point just right of it.</param>
+    internal void Read(IReadOnlyList<string> lines, Vector2 beside)
+    {
         var info = PlacardReader.Parse(lines);
         if (info is null)
         {
@@ -445,8 +457,7 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             if (!announced)
             {
                 announced = true;
-                var w = unit->RootNode != null ? unit->RootNode->Width * unit->Scale : 0f;
-                PlacardRead?.Invoke(last, new Vector2(unit->X + w + 8, unit->Y));
+                PlacardRead?.Invoke(last, beside);
             }
 
             return;
@@ -459,9 +470,8 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         Plugin.Log.Debug($"Read placard: {info.Label}, {info.Size}, {info.Price} gil");
         placardAddress = TravelAddress.Copyable(info.District, info.Ward, info.Plot);
 
-        var width = unit->RootNode != null ? unit->RootNode->Width * unit->Scale : 0f;
         announced = true;
-        PlacardRead?.Invoke(Last, new Vector2(unit->X + width + 8, unit->Y));
+        PlacardRead?.Invoke(Last, beside);
     }
 
     /// <summary>The world an owned placard's house is on: from the game's house id when it matches, else where you are.</summary>
@@ -485,10 +495,22 @@ internal sealed unsafe class PlacardWatcher : IDisposable
     /// </summary>
     private void OnChatMessage(IHandleableChatMessage message)
     {
+        // The only two kinds it reads, so other lines cost nothing.
+        if ((int)message.LogKind is var kind and (57 or 62))
+        {
+            Said(kind, message.Message.TextValue);
+        }
+    }
+
+    /// <summary>Handles a line of the game's chat log.</summary>
+    /// <param name="kind">Its log kind.</param>
+    /// <param name="text">Its text.</param>
+    internal void Said(int kind, string text)
+    {
         // The refund's real amount follows log message 1258 as "You obtain N gil." The placard's price after the draw
         // can differ from the deposit paid (Renomaly's capture: 7,346,661 shown, 47,500,000 returned).
-        if ((int)message.LogKind == 62 && lastRefund is { } refund && DateTimeOffset.UtcNow - refund.At < TimeSpan.FromSeconds(10)
-            && PlacardReader.ParseGilObtained(message.Message.TextValue) is { } gil
+        if (kind == 62 && lastRefund is { } refund && DateTimeOffset.UtcNow - refund.At < TimeSpan.FromSeconds(10)
+            && PlacardReader.ParseGilObtained(text) is { } gil
             && plugin.Store.Entries.Find(refund.Entry) is { } refunded)
         {
             refunded.Deposit = gil;
@@ -499,9 +521,9 @@ internal sealed unsafe class PlacardWatcher : IDisposable
 
         // Fallback when log message 1258 wasn't seen (QA on PR 68, 2026-12-21): exactly this entry's deposit came back
         // within two minutes of reading its plot's placard, after results were out.
-        if ((int)message.LogKind == 62 && lastRefund is null
+        if (kind == 62 && lastRefund is null
             && Last is { } seen && seen.CharacterId == Plugin.PlayerState.ContentId && DateTimeOffset.UtcNow - seen.SeenAt < TimeSpan.FromMinutes(2)
-            && PlacardReader.ParseGilObtained(message.Message.TextValue) is { } back
+            && PlacardReader.ParseGilObtained(text) is { } back
             && plugin.Store.Entries.RefundCandidate(seen.CharacterId, (seen.Info.District, seen.Info.Ward, seen.Info.Plot), DateTimeOffset.UtcNow) is { } match
             && match.Deposit == back && match.District == seen.Info.District && match.Ward == seen.Info.Ward && match.Plot == seen.Info.Plot)
         {
@@ -510,13 +532,13 @@ internal sealed unsafe class PlacardWatcher : IDisposable
             return;
         }
 
-        if ((int)message.LogKind == 57 && PlacardReader.ParseDeedPurchased(message.Message.TextValue) is { } bought)
+        if (kind == 57 && PlacardReader.ParseDeedPurchased(text) is { } bought)
         {
             RecordClaimed(bought.District, bought.Ward, bought.Plot);
             return;
         }
 
-        if ((int)message.LogKind != 57 || PlacardReader.ParseEntrySubmitted(message.Message.TextValue) is not { } entered)
+        if (kind != 57 || PlacardReader.ParseEntrySubmitted(text) is not { } entered)
         {
             return;
         }
@@ -654,14 +676,20 @@ internal sealed unsafe class PlacardWatcher : IDisposable
                 return;
             }
 
-            if (PlacardReader.ParseDepositBuyer(value.String.ToString()) is { } buyer)
-            {
-                depositBuyer = (buyer, DateTimeOffset.UtcNow);
-            }
+            AskedToDeposit(value.String.ToString());
         }
         catch (InvalidOperationException ex)
         {
             Plugin.Log.Warning($"Couldn't read who the lottery entry is for: {ex.Message}");
+        }
+    }
+
+    /// <summary>Handles the text of a deposit prompt.</summary>
+    internal void AskedToDeposit(string text)
+    {
+        if (PlacardReader.ParseDepositBuyer(text) is { } buyer)
+        {
+            depositBuyer = (buyer, DateTimeOffset.UtcNow);
         }
     }
 
@@ -687,21 +715,26 @@ internal sealed unsafe class PlacardWatcher : IDisposable
                 return;
             }
 
-            var text = value.String.ToString();
-            if (PlacardReader.ParsePurchaseBuyer(text) is { } buyer)
-            {
-                purchaseBuyer = (buyer, DateTimeOffset.UtcNow);
-                return;
-            }
-
-            if (PlacardReader.ParseResult(text) is { } result)
-            {
-                RecordResult(result.WinningNumber, result.Won, PlacardReader.ParseClaimDeadline(text));
-            }
+            Asked(value.String.ToString());
         }
         catch (InvalidOperationException ex)
         {
             Plugin.Log.Warning($"Couldn't record the lottery result automatically: {ex.Message}");
+        }
+    }
+
+    /// <summary>Handles the text of a yes or no prompt.</summary>
+    internal void Asked(string text)
+    {
+        if (PlacardReader.ParsePurchaseBuyer(text) is { } buyer)
+        {
+            purchaseBuyer = (buyer, DateTimeOffset.UtcNow);
+            return;
+        }
+
+        if (PlacardReader.ParseResult(text) is { } result)
+        {
+            RecordResult(result.WinningNumber, result.Won, PlacardReader.ParseClaimDeadline(text));
         }
     }
 
@@ -838,15 +871,18 @@ internal sealed unsafe class PlacardWatcher : IDisposable
         });
     }
 
-    private void OnLogMessage(ILogMessage message)
+    private void OnLogMessage(ILogMessage message) => Logged(message.LogMessageId);
+
+    /// <summary>Handles one of the game's numbered messages.</summary>
+    internal void Logged(uint id)
     {
-        if (message.LogMessageId == DepositReturnedMessage)
+        if (id == DepositReturnedMessage)
         {
             OnDepositReturned();
             return;
         }
 
-        if (message.LogMessageId != AlreadyEnteredMessage || Last is not { } last || last.CharacterId != Plugin.PlayerState.ContentId)
+        if (id != AlreadyEnteredMessage || Last is not { } last || last.CharacterId != Plugin.PlayerState.ContentId)
         {
             return;
         }

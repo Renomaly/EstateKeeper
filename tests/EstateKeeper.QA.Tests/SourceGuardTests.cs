@@ -350,7 +350,7 @@ public class SourceGuardTests
             .Select(f => (f, QaPreprocessor.Resolve(File.ReadAllText(f), qaBuild: false)));
         foreach (var (file, code) in release)
         {
-            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|QaPlaceName|QaOpenPage|QaStage|QaPointer|QaPage|QaDraw|QaFonts|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|SimulateShopping|\bDev\.|DevDataCopy|DevIpc|DevState|RealRunLimit|TestLimit|TestGil|TEST_COMMANDS", StripComments(code));
+            Assert.DoesNotMatch(@"\bQA\.|QaMode|QaProbe|QaIpc|QaCommand|QaWindows|QaState|QaTabName|QaPlaceName|QaOpenPage|QaStage|QaPointer|QaPage|QaDraw|QaFonts|SimulatedNetwork|ActionGate|ShoppingSimulation|SimulatedShopping|ShoppingScenario|QaShopping|QaLottery|QaPretend|SimulateShopping|\bDev\.|DevDataCopy|DevIpc|DevState|RealRunLimit|TestLimit|TestGil|TEST_COMMANDS", StripComments(code));
         }
 
         var project = File.ReadAllText(Path.Combine(PluginDir, "EstateKeeper.csproj"));
