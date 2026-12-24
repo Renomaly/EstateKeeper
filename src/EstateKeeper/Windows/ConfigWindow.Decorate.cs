@@ -295,7 +295,7 @@ internal sealed partial class ConfigWindow
         var on = Features.AutomaticShopping;
         var changed = SwitchRow(
             "Automatic shopping",
-            "Lets a shopping run travel, walk to merchants and market boards, buy and use your retainers for you. A beta: off until you turn it on. Lists, plans, map flags and Export list work either way.",
+            "Lets a shopping run travel, walk to merchants and market boards, buy and use your retainers for you. A beta: off until you turn it on. Lists, plans, map flags and Copy list work either way.",
             on,
             value =>
             {
@@ -330,7 +330,7 @@ internal sealed partial class ConfigWindow
 
         if (!on)
         {
-            Note("Off: lists, plans, map flags and Export list still work; you buy by hand.");
+            Note("Off: lists, plans, map flags and Copy list still work; you buy by hand.");
             ImGuiHelpers.ScaledDummy(2f);
         }
     }

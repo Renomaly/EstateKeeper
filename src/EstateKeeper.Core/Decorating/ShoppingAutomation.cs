@@ -49,7 +49,7 @@ public enum AutomatedAction
 public sealed class ShoppingAutomation(Func<bool> enabled)
 {
     /// <summary>What the player is told when something asks for automatic shopping while the beta is off.</summary>
-    public const string Off = "Automatic shopping (beta) is off. Turn it on in Settings › Shopping, or buy these yourself with the map flags and Export list.";
+    public const string Off = "Automatic shopping (beta) is off. Turn it on in Settings › Shopping, or buy these yourself with the map flags and Copy list.";
 
     /// <summary>Why a run under way stopped when the beta was turned off.</summary>
     public const string TurnedOff = "automatic shopping was turned off in Settings. Everything bought so far is in the report.";

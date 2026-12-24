@@ -48,7 +48,7 @@ internal sealed partial class ConfigWindow
                 note: "where you'd go to buy it");
         }
 
-        Note("Set a price for one item in its details: \"Alert me at or below\".");
+        Note("Set a price for one item in its details, under Alert at.");
         return changed;
     }
 }
