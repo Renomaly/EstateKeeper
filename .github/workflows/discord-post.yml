@@ -1,6 +1,6 @@
 name: Discord post
 
-# Caretaker posts one approved message: the stable release post in #announcements or the
+# Caretaker posts one approved message as an embed: the stable release post in #announcements or the
 # daily testing digest in #testing-updates. Run by hand only.
 on:
   workflow_dispatch:
@@ -12,7 +12,11 @@ on:
         options: [testing-updates, announcements]
       message:
         description: 'Message (Discord markdown, up to 2000 characters)'
-        required: true
+        required: false
+      convert:
+        description: 'Instead of posting, turn Caretaker''s earlier plain-text posts into embeds'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,4 +42,5 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           CHANNEL: ${{ inputs.channel }}
           MESSAGE: ${{ inputs.message }}
+          CONVERT: ${{ inputs.convert }}
         run: python post.py

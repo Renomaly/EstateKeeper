@@ -50,6 +50,11 @@ public static class RunBugReport
         }
 
         text.AppendLine(c, $"Spent {record.Spent:N0} of limit {(record.Limit is > 0 and < long.MaxValue ? record.Limit.ToString("N0", c) : "none")} (estimate {record.Estimate:N0}{(record.SpentBefore > 0 ? $", earlier runs {record.SpentBefore:N0}" : string.Empty)}{(record.LimitRaised ? ", limit raised" : string.Empty)})");
+        if (record.TeleportFees is { } fees)
+        {
+            text.AppendLine(c, $"Teleport fees {fees:N0}, on top");
+        }
+
         text.AppendLine(c, $"Bought {record.Bought} of {record.Wanted} pieces; worlds {(record.Worlds.Count == 0 ? "none" : string.Join(", ", record.Worlds))}; returned home {(record.ReturnedHome ? "yes" : "no")}; handed to retainers {record.HandedToRetainers}");
         if (context.Settings.Count > 0)
         {

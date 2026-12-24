@@ -208,6 +208,10 @@ public sealed class RunLedger
     /// <summary>Gets or sets what the runs this one continues had spent, for the report.</summary>
     public long SpentBefore { get; set; }
 
+    /// <summary>Gets or sets what the run's teleports cost, which isn't in what it spent; null when it wasn't counted, as in older saves.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? TeleportFees { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the player raised this continued run's limit in its review.</summary>
     public bool LimitRaised { get; set; }
 

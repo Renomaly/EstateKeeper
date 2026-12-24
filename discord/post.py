@@ -1,4 +1,4 @@
-"""Caretaker posts one message the developer approved in a text channel.
+"""Caretaker posts one message the developer approved in a text channel, as an embed.
 
 Run by hand through the "Discord post" workflow:
 - #announcements: the stable release post, written from the changelog (crossposted to followers).
@@ -15,6 +15,22 @@ from bugs import GUILD, DTOKEN, discord
 ALLOWED = {"announcements", "testing-updates"}
 VIEW, SEND, HISTORY = 1 << 10, 1 << 11, 1 << 16
 EMBED, ATTACH = 1 << 14, 1 << 15
+# Brand colours: periwinkle for releases, mint for testing.
+COLOUR = {"announcements": 0x8E9BFF, "testing-updates": 0x3DDC97}
+
+
+def embed(name, message):
+    """The first line (bold or a heading) becomes the embed's title, the rest its text."""
+    first, _, rest = message.partition("\n")
+    title = first.strip().lstrip("#").strip()
+    if title.startswith("**") and title.endswith("**") and len(title) > 4:
+        title = title[2:-2].strip()
+    if not rest.strip() or len(title) > 256:
+        title, rest = "", message
+    e = {"description": rest.strip(), "color": COLOUR[name]}
+    if title:
+        e["title"] = title
+    return e
 
 
 def testing_updates(chans):
@@ -40,10 +56,35 @@ def testing_updates(chans):
     return ch
 
 
+def convert(chans):
+    """Turn Caretaker's earlier plain-text posts in both channels into embeds (same text)."""
+    me = discord("GET", "/users/@me")["id"]
+    for name in sorted(ALLOWED):
+        ch = next((c for c in chans if c["type"] in (0, 5) and c["name"] == name), None)
+        if not ch:
+            continue
+        done = 0
+        for m in discord("GET", f"/channels/{ch['id']}/messages?limit=100"):
+            if m["author"]["id"] != me or m.get("embeds") or not m.get("content"):
+                continue
+            discord("PATCH", f"/channels/{ch['id']}/messages/{m['id']}",
+                    {"content": "", "embeds": [embed(name, m["content"])],
+                     "allowed_mentions": {"parse": []}})
+            done += 1
+        print(f"#{name}: {done} earlier post(s) turned into embeds.")
+    return 0
+
+
 def main():
     if not DTOKEN:
         print("::error::The DISCORD_BOT_TOKEN secret is missing.")
         return 1
+    if os.environ.get("CONVERT", "").lower() == "true":
+        try:
+            return convert(discord("GET", f"/guilds/{GUILD}/channels"))
+        except RuntimeError as e:
+            print(f"::error::{e}")
+            return 1
     name = os.environ.get("CHANNEL", "").strip().lstrip("#")
     message = os.environ.get("MESSAGE", "").replace("\\n", "\n").strip()
     if name not in ALLOWED or not message:
@@ -63,8 +104,8 @@ def main():
             if c["type"] in (0, 5, 15):
                 message = message.replace(f"#{c['name']}", f"<#{c['id']}>")
         msg = discord("POST", f"/channels/{ch['id']}/messages",
-                      {"content": message, "allowed_mentions": {"parse": []}})
-        print(f"Posted in #{name} ({len(message)} characters).")
+                      {"embeds": [embed(name, message)], "allowed_mentions": {"parse": []}})
+        print(f"Posted in #{name} as an embed ({len(message)} characters).")
         if ch["type"] == 5:
             discord("POST", f"/channels/{ch['id']}/messages/{msg['id']}/crosspost", ok=(400, 403))
     except RuntimeError as e:
