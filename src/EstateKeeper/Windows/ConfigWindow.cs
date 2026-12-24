@@ -12,14 +12,14 @@ namespace EstateKeeper.Windows;
 /// each with its tabs beside its title and one setting to a row. In the smallest window the title opens the list of pages
 /// instead. The search finds a row and lights it up.
 /// </summary>
-internal sealed partial class ConfigWindow : ThemedWindow
+internal sealed partial class ConfigWindow : FoldingWindow
 {
     /// <summary>The Settings pages, in the side list's order.</summary>
     internal enum Page
     {
         Housing,
         Notifications,
-        Decorate,
+        Homes,
         Shopping,
         Appearance,
         Integrations,
@@ -45,7 +45,7 @@ internal sealed partial class ConfigWindow : ThemedWindow
     [
         ("Housing", FontAwesomeIcon.Home, "Your worlds, your characters and the lottery's schedule", ["Worlds", "Characters", "Schedule"]),
         ("Notifications", FontAwesomeIcon.Bell, "What EstateKeeper tells you about, and how", ["Lottery", "Homes", "Delivery"]),
-        ("Decorate", FontAwesomeIcon.Couch, "How projects count what you own", []),
+        ("Homes", FontAwesomeIcon.Couch, "How projects count what you own", []),
         ("Shopping", FontAwesomeIcon.ShoppingCart, "What every shopping run starts with. A run's own plan can change some of it.", ["Purchasing", "Travel", "Retainers", "Pricing"]),
         ("Appearance", FontAwesomeIcon.Image, "How EstateKeeper's windows look and behave", []),
         ("Integrations", FontAwesomeIcon.Plug, "Services EstateKeeper reads from, and plugins it works with", ["Data services", "Companion plugins"]),
@@ -62,7 +62,7 @@ internal sealed partial class ConfigWindow : ThemedWindow
     private bool resetScroll;
 
     public ConfigWindow(Plugin plugin)
-        : base("EstateKeeper Settings###EstateKeeperConfig", WindowHeader.Flags)
+        : base("EstateKeeper Settings###EstateKeeperConfig", "Settings", WindowHeader.Flags)
     {
         this.plugin = plugin;
         BgAlpha = 0.98f;
@@ -87,13 +87,13 @@ internal sealed partial class ConfigWindow : ThemedWindow
     /// <summary>Opens Settings in front of every other window.</summary>
     internal void Raise()
     {
-        IsOpen = true;
-        BringToFront();
+        OpenWhole();
         focus = true;
     }
 
     public override void PreDraw()
     {
+        Flags = WindowHeader.Flags;
         base.PreDraw();
         if (focus)
         {
@@ -150,6 +150,12 @@ internal sealed partial class ConfigWindow : ThemedWindow
         }
 
         using var contentStyle = Theme.PushContent();
+        if (Folded)
+        {
+            DrawBar("settings");
+            return;
+        }
+
         var scale = ImGuiHelpers.GlobalScale;
         room = (ImGui.GetWindowWidth() / scale) switch { >= 800 => Room.Wide, >= 560 => Room.Small, _ => Room.Smallest };
         DrawWindowHeader();
@@ -183,7 +189,7 @@ internal sealed partial class ConfigWindow : ThemedWindow
         {
             case Page.Housing: DrawHousing(); break;
             case Page.Notifications: DrawAlerts(); break;
-            case Page.Decorate: DrawDecorate(); break;
+            case Page.Homes: DrawHomes(); break;
             case Page.Shopping: DrawShopping(); break;
             case Page.Appearance: DrawAppearance(); break;
             case Page.Integrations: DrawIntegrations(); break;
@@ -197,10 +203,16 @@ internal sealed partial class ConfigWindow : ThemedWindow
     private void DrawWindowHeader()
     {
         // The wide side list has the search in it. A smaller window has a button for it.
-        ReadOnlySpan<WindowHeader.Button> buttons = room == Room.Wide
-            ? [WindowHeader.Close]
-            : [new("search", FontAwesomeIcon.Search, "Search settings", 13), WindowHeader.Close];
-        switch (WindowHeader.DrawSea("settings", "Settings", "Saved as you change them", buttons))
+        List<WindowHeader.Button> buttons = room == Room.Wide ? [] : [new("search", FontAwesomeIcon.Search, "Search settings", 13)];
+        if (CanFold)
+        {
+            buttons.Add(MinimiseButton);
+        }
+
+        buttons.Add(WindowHeader.Close);
+        var clicked = WindowHeader.DrawSea("settings", "Settings", "Saved as you change them", [.. buttons]);
+        FoldOn(clicked, ImGui.GetCursorPosY() / ImGuiHelpers.GlobalScale);
+        switch (clicked?.Id)
         {
             case "search":
                 ImGui.OpenPopup(SearchMenu);

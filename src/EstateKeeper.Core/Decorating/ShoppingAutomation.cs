@@ -39,7 +39,7 @@ public enum AutomatedAction
 
 /// <summary>
 /// Automatic shopping (purchasing, shopping travel and retainer handling) is an opt-in beta in every build (Renomaly,
-/// 2026-12-16): off until the player turns it on in Settings › Decorate and accepts a one-time warning. The planning side
+/// 2026-12-16): off until the player turns it on in Settings › Shopping and accepts a one-time warning. The planning side
 /// (decoration projects, Re:MakePlace import, furnishing inventory, acquisition recommendations, the Shopping Planner,
 /// strategies and manual help) is always there. Every place that would act in the game asks <see cref="Refuse"/> first,
 /// so a command, a retry or a continuation can't get round a hidden button, and a run under way stops at its next step
@@ -49,7 +49,7 @@ public enum AutomatedAction
 public sealed class ShoppingAutomation(Func<bool> enabled)
 {
     /// <summary>What the player is told when something asks for automatic shopping while the beta is off.</summary>
-    public const string Off = "Automatic shopping (beta) is off. Turn it on in Settings › Shopping, or buy these yourself with the map flags and Export list.";
+    public const string Off = "Automatic shopping (beta) is off. Turn it on in Settings › Shopping, or buy these yourself with the map flags and Copy list.";
 
     /// <summary>Why a run under way stopped when the beta was turned off.</summary>
     public const string TurnedOff = "automatic shopping was turned off in Settings. Everything bought so far is in the report.";

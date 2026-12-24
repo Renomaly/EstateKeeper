@@ -10,7 +10,7 @@ namespace EstateKeeper.Windows;
 /// <summary>
 /// The painted header the smaller windows have in place of a title bar, such as Settings and the shopping run: the
 /// window's name beside the five districts or the market, and its buttons at the right. Dragging it moves the window, as
-/// the main window's does. Every size here is at 100% UI scale.
+/// the main window's does. Also the small bar that a <see cref="FoldingWindow"/> leaves. Every size here is at 100% UI scale.
 /// </summary>
 internal static class WindowHeader
 {
@@ -22,6 +22,9 @@ internal static class WindowHeader
     /// <param name="On">Whether what it opens is open.</param>
     internal readonly record struct Button(string Id, FontAwesomeIcon Icon, string Tip, float Size = 15, bool On = false);
 
+    /// <summary>A button that was clicked: its id, and where its middle is on the screen.</summary>
+    internal readonly record struct Click(string Id, Vector2 Middle);
+
     /// <summary>The size of a header's buttons: each one's width, their height, and the room at both ends.</summary>
     internal readonly record struct ButtonShape(float Cell, float Tall, float Pad)
     {
@@ -30,6 +33,15 @@ internal static class WindowHeader
 
     /// <summary>The flags of a window with a painted header.</summary>
     public const ImGuiWindowFlags Flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+
+    /// <summary>The buttons of a small main window, and of a minimised one.</summary>
+    public static readonly ButtonShape SmallShape = new(23, 26, 3);
+
+    // What a minimised window has: the logo, its name from here on, and two buttons as far from the edge as in a small window.
+    private const float BarHeight = 44;
+    private const float BarLogo = 30;
+    private const float BarName = 48;
+    private const float BarMargin = 10;
 
     private static readonly ButtonShape Shape = new(27, 28, 5);
 
@@ -45,8 +57,8 @@ internal static class WindowHeader
     /// <param name="line">A few words under it, while the header is tall enough.</param>
     /// <param name="buttons">The window's buttons.</param>
     /// <param name="greets">Whether the window opens by itself, now and then: it shows more of the picture for its size.</param>
-    /// <returns>The id of the button that was clicked, or null.</returns>
-    public static string? DrawSea(string window, string title, string line, ReadOnlySpan<Button> buttons, bool greets = false)
+    /// <returns>The button that was clicked, or null.</returns>
+    public static Click? DrawSea(string window, string title, string line, ReadOnlySpan<Button> buttons, bool greets = false)
     {
         var (width, height) = Size();
         var flat = Theme.Display == DisplayOption.Minimal;
@@ -92,8 +104,8 @@ internal static class WindowHeader
     /// <param name="night">Whether it's night on House Hunt's pages.</param>
     /// <param name="buttons">The window's buttons.</param>
     /// <param name="low">Whether it stays low in a tall window, one with a picture of its own.</param>
-    /// <returns>The id of the button that was clicked, or null.</returns>
-    public static string? DrawPlot(string window, (ResidentialDistrict District, int Ward, int Plot) place, string line, bool night, ReadOnlySpan<Button> buttons, bool low = false)
+    /// <returns>The button that was clicked, or null.</returns>
+    public static Click? DrawPlot(string window, (ResidentialDistrict District, int Ward, int Plot) place, string line, bool night, ReadOnlySpan<Button> buttons, bool low = false)
     {
         const float x = 20;
         var (width, height) = Size();
@@ -122,7 +134,7 @@ internal static class WindowHeader
             var half = 230 * size;
             string[] lines = pen.Width(fonts.Hero, address) + x + 12 <= start - 10 - (2 * half) ? [address] : address.Split(", ", 2);
             lines = lines.Length == 2 ? [lines[0] + ",", lines[1]] : lines;
-            var end = x + lines.Max(l => pen.Width(fonts.Hero, l));
+            var end = x + Math.Max(lines.Max(l => pen.Width(fonts.Hero, l)), pen.Width(fonts.Strong, line));
             var middle = start - 10 - half;
             if (middle - half < end + 12)
             {
@@ -180,8 +192,8 @@ internal static class WindowHeader
     /// <param name="line">A few words under the title.</param>
     /// <param name="few">Fewer words, beside the title while the header is low.</param>
     /// <param name="buttons">The window's buttons.</param>
-    /// <returns>The id of the button that was clicked, or null.</returns>
-    public static string? DrawMarket(string window, (string Name, string Tag, string About) name, string title, string line, string few, ReadOnlySpan<Button> buttons)
+    /// <returns>The button that was clicked, or null.</returns>
+    public static Click? DrawMarket(string window, (string Name, string Tag, string About) name, string title, string line, string few, ReadOnlySpan<Button> buttons)
     {
         const float x = 18;
         const float sky = 34;
@@ -244,6 +256,55 @@ internal static class WindowHeader
         return clicked;
     }
 
+    /// <summary>Gets how large a minimised window is, which goes by its name.</summary>
+    /// <param name="name">The window's name.</param>
+    public static Vector2 BarSize(string name)
+    {
+        using var font = Theme.Fonts.Heading.Push();
+        return new Vector2(BarName + MathF.Ceiling(ImGui.CalcTextSize(name).X / ImGuiHelpers.GlobalScale) + 14 + SmallShape.WidthOf(2) + BarMargin, BarHeight);
+    }
+
+    /// <summary>Reads the bar's logo while the window is still open, so it's there as soon as the bar is.</summary>
+    public static void PrepareBar() => Widgets.Logo(null, BarLogo * ImGuiHelpers.GlobalScale);
+
+    /// <summary>Gets where the middle of the button that opens a minimised window is, from the bar's upper left corner.</summary>
+    /// <param name="bar">The bar's size.</param>
+    public static Vector2 BarButton(Vector2 bar) => new(bar.X - BarMargin - SmallShape.Pad - (1.5f * SmallShape.Cell), bar.Y / 2);
+
+    /// <summary>
+    /// Draws all there is of a minimised window: the logo and its name on the sea, and its buttons. Renomaly, 2026-12-24: "It
+    /// would look better if when minimised it only showed EstateKeeper name and logo".
+    /// </summary>
+    /// <param name="window">What DalamudQA calls the window.</param>
+    /// <param name="name">The window's name.</param>
+    /// <param name="night">Whether it's night on House Hunt's pages.</param>
+    /// <param name="buttons">The two buttons.</param>
+    /// <returns>The button that was clicked, or null.</returns>
+    public static Click? DrawBar(string window, string name, bool night, ReadOnlySpan<Button> buttons)
+    {
+        var (width, tall) = Size();
+        var dark = night ? 1 : 0;
+        var flat = Theme.Display == DisplayOption.Minimal;
+        var (pen, land) = Begin(width, tall, whole: true);
+        if (flat)
+        {
+            land.Band();
+        }
+        else
+        {
+            land.Sky(Skies.Sea, Skies.Night, dark, land.AboveFoot);
+            land.Isles("day", dark, 0, 0, tall - 16, [], clouds: false);
+        }
+
+        Widgets.Logo(pen.At(8, (tall - BarLogo) / 2), BarLogo * ImGuiHelpers.GlobalScale);
+        var ink = flat ? Theme.Text : Theme.Of(Palette.Mist.Ink.Mix(new Rgb(255, 255, 255), dark));
+        pen.Write(Theme.Fonts.Heading, BarName, (tall - 26.4f) / 2, 26.4f, ink, name);
+        var clicked = Buttons(pen, window, width - BarMargin - SmallShape.WidthOf(buttons.Length), (tall - SmallShape.Tall) / 2, SmallShape, ink, dark, flat, buttons);
+        land.KeepClear(pen);
+        End(tall);
+        return clicked;
+    }
+
     /// <summary>Draws a header's buttons together on a light pill, a dark one by night.</summary>
     /// <param name="pen">What draws on the header.</param>
     /// <param name="window">What DalamudQA calls the window.</param>
@@ -254,8 +315,8 @@ internal static class WindowHeader
     /// <param name="night">How far night has come, 0 to 1.</param>
     /// <param name="flat">Whether there's no picture, and so no need for a pill.</param>
     /// <param name="buttons">The buttons.</param>
-    /// <returns>The id of the button that was clicked, or null.</returns>
-    public static string? Buttons(Lettering pen, string window, float start, float top, ButtonShape shape, Vector4 ink, float night, bool flat, ReadOnlySpan<Button> buttons)
+    /// <returns>The button that was clicked, or null.</returns>
+    public static Click? Buttons(Lettering pen, string window, float start, float top, ButtonShape shape, Vector4 ink, float night, bool flat, ReadOnlySpan<Button> buttons)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var draw = ImGui.GetWindowDrawList();
@@ -269,7 +330,7 @@ internal static class WindowHeader
             draw.AddRectFilled(pen.At(start, top), pen.At(end, top + tall), ImGui.GetColorU32(deep), tall / 2 * scale);
         }
 
-        string? clicked = null;
+        Click? clicked = null;
         for (var i = 0; i < buttons.Length; i++)
         {
             var (id, icon, tip, size, on) = buttons[i];
@@ -279,13 +340,13 @@ internal static class WindowHeader
 #if TEST_COMMANDS
             Qa.TestHook.Press($"{window}.{id}", ref pressed, on);
 #endif
-            if (pressed)
-            {
-                clicked = id;
-            }
-
             var hovered = ImGui.IsItemHovered();
             var middle = pen.At(x + (cell / 2), top + (tall / 2));
+            if (pressed)
+            {
+                clicked = new Click(id, middle);
+            }
+
             if (hovered || on)
             {
                 draw.AddCircleFilled(middle, 12.5f * scale, ImGui.GetColorU32(on ? ink : Theme.WithAlpha(ink, 0.14f)));
@@ -307,12 +368,12 @@ internal static class WindowHeader
 
     private static (float Width, float Height) Size() => (ImGui.GetWindowWidth() / ImGuiHelpers.GlobalScale, ImGui.GetWindowHeight() / ImGuiHelpers.GlobalScale);
 
-    private static (Lettering Pen, Landscape Land) Begin(float width, float tall)
+    private static (Lettering Pen, Landscape Land) Begin(float width, float tall, bool whole = false)
     {
         var at = ImGui.GetWindowPos();
         var draw = ImGui.GetWindowDrawList();
         ImGui.PushClipRect(at, at + (new Vector2(width, tall) * ImGuiHelpers.GlobalScale), false);
-        return (new Lettering(draw, at) { Written = [] }, new Landscape(draw, at, width, tall));
+        return (new Lettering(draw, at) { Written = [] }, new Landscape(draw, at, width, tall) { Whole = whole });
     }
 
     private static void End(float tall)

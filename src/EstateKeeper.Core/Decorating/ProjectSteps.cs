@@ -73,7 +73,7 @@ public static class ProjectSteps
             ProjectStep.Review => Parts((project.Reserved, "reserved"), (project.Unsure, "unsure")),
             ProjectStep.Acquire => Parts((project.ToBuy, "to buy"), (project.ToCraft, "to craft"), (project.At(step) - project.ToBuy - project.ToCraft, "other")),
             ProjectStep.Retrieve => Holders(holders),
-            ProjectStep.Ready => home ? "in your bags" : "waiting for a home",
+            ProjectStep.Ready => !home ? "waiting for a home" : project.ReadySeen ? "in your bags" : "you have them",
             _ => $"of {project.Required.ToString("N0", CultureInfo.InvariantCulture)}",
         };
     }

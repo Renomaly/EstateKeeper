@@ -160,6 +160,7 @@ public sealed class Plugin : IDisposable
             if (!existingPlayer)
             {
                 Configuration.SeenChanges = [.. Core.Updates.Changelog.LatestKeys()];
+                Configuration.KnowsWhatMoved = true;
             }
 
             SaveConfiguration();
@@ -451,7 +452,7 @@ public sealed class Plugin : IDisposable
 
     /// <summary>
     /// Gets how many of a craft material count as owned: what the current character carries now, plus what the
-    /// remembered places hold that the Decorate settings count (retainers by default; other characters only when
+    /// remembered places hold that Settings › Homes counts (retainers by default; other characters only when
     /// switched on).
     /// </summary>
     internal int MaterialHave(uint itemId, int inBagsNow)
@@ -490,9 +491,17 @@ public sealed class Plugin : IDisposable
     /// <summary>Gets the automatic shopping run, set up the first time it's needed.</summary>
     internal ShoppingRun Shopping => shopping ??= CreateShopping();
 
-    /// <summary>Hides the main window, for the shopping run's "Hide the main EstateKeeper window".</summary>
+    /// <summary>
+    /// Hides the main window, for the shopping run's "Hide the main EstateKeeper window". A minimised one is out of the way
+    /// already.
+    /// </summary>
     internal void HideMainWindow()
     {
+        if (mainWindow.Folded)
+        {
+            return;
+        }
+
         mainHiddenByRun |= mainWindow.IsOpen;
         mainWindow.IsOpen = false;
     }
@@ -501,8 +510,7 @@ public sealed class Plugin : IDisposable
     internal void ShowMainWindow()
     {
         mainHiddenByRun = false;
-        mainWindow.IsOpen = true;
-        mainWindow.BringToFront();
+        mainWindow.OpenWhole();
     }
 
     /// <summary>
@@ -511,13 +519,13 @@ public sealed class Plugin : IDisposable
     /// </summary>
     internal bool ShoppingTabPrepared => mainWindow.ShoppingTabPrepared;
 
-    /// <summary>Gets a value indicating whether the main window is open.</summary>
-    internal bool MainWindowOpen => mainWindow.IsOpen;
+    /// <summary>Gets a value indicating whether the main window is open, and not minimised.</summary>
+    internal bool MainWindowOpen => mainWindow is { IsOpen: true, Folded: false };
 
     /// <summary>Shows or hides the main window, from the button in the run window's header.</summary>
     internal void ToggleMainWindow()
     {
-        if (mainWindow.IsOpen)
+        if (MainWindowOpen)
         {
             mainHiddenByRun = false;
             mainWindow.IsOpen = false;
@@ -606,6 +614,9 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Gets a value indicating whether a shopping run is under way (its data centre trips log out and in).</summary>
     internal bool ShoppingBusy => shopping is { Running: true } || shopping is { TravelLogout: true };
+
+    /// <summary>Gets when the last shopping run ended, or null before the first one.</summary>
+    internal DateTimeOffset? RunEndedAt => shopping?.ReportAt;
 
     /// <summary>
     /// Gets why Travel can't start a trip now, or null when it can. One trip at a time, and none during a shopping run,
@@ -861,9 +872,18 @@ public sealed class Plugin : IDisposable
         }
     }
 
-    /// <summary>Opens or closes the main window, for /estate and Dalamud's Open button. It opens where the player chose.</summary>
+    /// <summary>
+    /// Opens or closes the main window, for /estate and Dalamud's Open button. It opens where the player chose, and a
+    /// minimised one as it was.
+    /// </summary>
     internal void ToggleMainUi()
     {
+        if (mainWindow is { IsOpen: true, Folded: true })
+        {
+            ShowMainWindow();
+            return;
+        }
+
         if (!mainWindow.IsOpen)
         {
             mainWindow.GoToOpeningPage();
@@ -878,6 +898,9 @@ public sealed class Plugin : IDisposable
     /// <summary>Opens the main window at a target.</summary>
     internal void OpenMain(Core.Dashboard.NavTarget target) => mainWindow.Navigate(target);
 
+    /// <summary>Opens the note on where Release 16's pages are now.</summary>
+    internal void ShowWhatMoved() => whatsNew.ShowMoved();
+
     /// <summary>Opens the "what's new" window if there's an update the player hasn't seen.</summary>
     internal void ShowWhatsNewIfUnseen()
     {
@@ -890,7 +913,7 @@ public sealed class Plugin : IDisposable
 #endif
         if (whatsNew.HasUnseen)
         {
-            whatsNew.IsOpen = true;
+            whatsNew.ShowUnseen();
         }
     }
 
@@ -919,7 +942,7 @@ public sealed class Plugin : IDisposable
 
     internal void ToggleConfigUi(bool onTop)
     {
-        if (configWindow.IsOpen && onTop)
+        if (configWindow is { IsOpen: true, Folded: false } && onTop)
         {
             configWindow.IsOpen = false;
             return;
@@ -1302,7 +1325,7 @@ public sealed class Plugin : IDisposable
             },
             shopping = QaShopping(),
             lottery = QaLotteryState(),
-            mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
+            mainWindow = new { open = mainWindow.IsOpen, minimised = mainWindow.Folded, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
             pointer = Qa.QaStage.Pointer.Where,
             scale = new { shown = Qa.QaStage.DrawnScale, forced = Qa.QaStage.Scale },

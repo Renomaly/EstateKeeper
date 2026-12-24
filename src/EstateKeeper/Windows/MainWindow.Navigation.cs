@@ -27,7 +27,7 @@ internal sealed partial class MainWindow
     /// <summary>Opens the window at a target: its tab, and the item to bring into view.</summary>
     internal void Navigate(NavTarget target)
     {
-        IsOpen = true;
+        OpenWhole();
         page = target.Tab;
         focus = target.Focus is null ? null : target;
         focusAt = DateTimeOffset.UtcNow;

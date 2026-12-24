@@ -99,7 +99,7 @@ internal sealed partial class MainWindow
     {
         var config = plugin.Configuration;
         return !config.PriceDropAlerts
-            ? "Price drop alerts are off in Settings › Notifications › Property Management."
+            ? "Price drop alerts are off in Settings › Notifications › Homes."
             : item.PriceAlertTarget is null
                 ? $"Empty: alerts at {config.PriceDropPercent}% below the price in your list. Set a price for items you'd only buy on a real bargain."
                 : $"Alerts at this price or lower, and at {config.PriceDropPercent}% below the price in your list. Clear it to go back to the {config.PriceDropPercent}% rule only.";

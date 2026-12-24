@@ -109,6 +109,7 @@ internal sealed partial class MainWindow
 
     public override void OnOpen()
     {
+        base.OnOpen();
         plugin.ShowWhatsNewIfUnseen();
 
         // Opening EstateKeeper is like reopening the PaissaDB website: reconnect if the live connection was closed.
@@ -309,7 +310,6 @@ internal sealed partial class MainWindow
 
         var filter = plugin.Store.Data.PlotFilter;
         var (title, words) = list.Data is null ? ("Waiting for PaissaDB", $"The plots on {list.World} show here as soon as they arrive.")
-            : filter.Sort == PlotSort.Relocation && list.CantBuy + list.OverBudget == 0 ? ("Nothing to relocate to", "Set a goal on Plan to replace one of your houses, or add a relocation plan.")
             : !list.Search.IsEmpty ? ("No plots match", $"No open plots match \"{list.Search.Text}\". Try a ward or plot number, like 11 or W11 P26.")
             : PlotFilterText.Chips(filter, null).Count > 0 || list.CantBuy + list.OverBudget > 0 ? ("No plots match", "No open plots match your filters right now.")
             : filter.Cycle == PlotCycle.Next ? ("Nothing for the next lottery yet", "Plots show here as soon as somebody sees that they'll be for sale then.")

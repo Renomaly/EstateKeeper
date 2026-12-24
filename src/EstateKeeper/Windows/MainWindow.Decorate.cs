@@ -18,7 +18,6 @@ internal sealed partial class MainWindow
     private static readonly Guid UnsortedProject = Guid.Empty;
     private readonly FileDialogManager fileDialog = new();
     private string newProjectName = string.Empty;
-    private string? importMessage;
     private string renameProject = string.Empty;
 
     /// <summary>

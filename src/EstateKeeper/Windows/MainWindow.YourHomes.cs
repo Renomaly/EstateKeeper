@@ -36,7 +36,7 @@ internal sealed partial class MainWindow
     private void DrawYourHomes(DateTimeOffset now)
     {
         DrawProjectWindows();
-        DrawImportNote();
+        DrawImportNote((MainTab.Estates, default));
         var scale = ImGuiHelpers.GlobalScale;
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X / scale;
@@ -142,9 +142,7 @@ internal sealed partial class MainWindow
         }
 
         var night = EorzeaTime.IsNight(look.Light, now) ? 1 : 0;
-
-        // A sky can't have round corners at its foot, so the painting covers that.
-        land.Sky(Skies.For(home.District), Skies.HomeNight, night, whole ? size.Y - corner : null);
+        land.Sky(Skies.For(home.District), Skies.HomeNight, night, land.AboveFoot);
         var (above, over) = whole ? (3, 2) : (10, 6);
         var picture = Picture.Home(home.District, night: false);
         land.Place(picture, Picture.Home(home.District, night: true), night, (size.Y - above) / (picture.Height - 60), 0, -400, -300, clouds: false, inset: -over);
@@ -345,13 +343,6 @@ internal sealed partial class MainWindow
         return y;
     }
 
-    // The colour behind a row under the mouse, a little wider than its words.
-    private static void LightRow(Vector2 min, Vector2 max)
-    {
-        var out8 = new Vector2(8 * ImGuiHelpers.GlobalScale, 0);
-        ImGui.GetWindowDrawList().AddRectFilled(min - out8, max + out8, ImGui.GetColorU32(Theme.WithAlpha(Theme.Surface, 0.6f)), 10 * ImGuiHelpers.GlobalScale);
-    }
-
     /// <summary>A home in a small window: its picture, its name with where it is or its visit, and how far its project is.</summary>
     private float DrawSmallHomeLine(Lettering pen, Estate home, float y, float width, bool ruled, DateTimeOffset now)
     {
@@ -364,7 +355,7 @@ internal sealed partial class MainWindow
         HomeMenuOnRightClick(home);
         if (hovered)
         {
-            LightRow(min, max);
+            Widgets.LightRow(min, max);
         }
         else if (ruled)
         {
@@ -440,7 +431,7 @@ internal sealed partial class MainWindow
         HomeMenuOnRightClick(home);
         if (hovered)
         {
-            LightRow(min, max);
+            Widgets.LightRow(min, max);
         }
         else
         {

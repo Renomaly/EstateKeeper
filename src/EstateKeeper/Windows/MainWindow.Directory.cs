@@ -50,7 +50,7 @@ internal sealed partial class MainWindow
     /// <summary>Opens EstateKeeper on the Address Book.</summary>
     internal void OpenDirectory()
     {
-        IsOpen = true;
+        OpenWhole();
         OpenPage(Core.Dashboard.MainTab.AddressBook);
     }
 

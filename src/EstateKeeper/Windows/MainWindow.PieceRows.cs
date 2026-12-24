@@ -180,7 +180,7 @@ internal sealed partial class MainWindow
         ImGui.OpenPopupOnItemClick("##menu", ImGuiPopupFlags.MouseButtonRight);
         if (hovered)
         {
-            LightRow(start, start + size);
+            Widgets.LightRow(start, start + size);
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 

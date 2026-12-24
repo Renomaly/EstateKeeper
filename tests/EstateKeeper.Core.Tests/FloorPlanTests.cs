@@ -20,6 +20,23 @@ public sealed class FloorPlanTests
         Assert.Empty(FloorPlan.Parts(new LayoutPlan(null, [])));
     }
 
+    [Theory]
+    [InlineData(null, HouseFloor.Ground)] // Nothing is ready: where the player comes in,
+    [InlineData(HouseFloor.Basement, HouseFloor.Basement)] // or where they are.
+    [InlineData(null, HouseFloor.Upper, 5u)] // The only ready piece is upstairs.
+    [InlineData(HouseFloor.Ground, HouseFloor.Upper, 5u)]
+    [InlineData(null, HouseFloor.Ground, 1u, 5u)]
+    [InlineData(HouseFloor.Upper, HouseFloor.Upper, 1u, 5u)]
+    [InlineData(HouseFloor.Upper, HouseFloor.Ground, 1u)] // Down again, by way of the ground floor.
+    [InlineData(HouseFloor.Upper, null, 3u)]
+    [InlineData(null, HouseFloor.Ground, 9u)] // Not in the layout.
+    public void A_layout_opens_where_something_is_ready_to_place(HouseFloor? stands, HouseFloor? opens, params uint[] ready)
+    {
+        var house = House with { Spots = [.. House.Spots, In(5, HouseFloor.Upper, 3, 3)] };
+        Assert.Equal(opens, FloorPlan.OpensOn(house, ready.ToHashSet(), stands).Floor);
+        Assert.Null(FloorPlan.OpensOn(new LayoutPlan(null, [new LayoutSpot(3, true, null, 30, 30)]), ready.ToHashSet(), stands).Floor);
+    }
+
     [Fact]
     public void A_furnishing_is_looked_for_where_most_of_it_goes()
     {

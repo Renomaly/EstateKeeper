@@ -31,12 +31,10 @@ internal sealed partial class ConfigWindow
     private void DrawAbout()
     {
         var scale = ImGuiHelpers.GlobalScale;
-        if (Widgets.Logo() is { } logo)
-        {
-            ImGui.Image(logo.Handle, new Vector2(44, 44) * scale);
-            ImGui.SameLine(0, 10 * scale);
-        }
-
+        var logo = 44 * scale;
+        Widgets.Logo(ImGui.GetCursorScreenPos(), logo);
+        ImGui.Dummy(new Vector2(logo));
+        ImGui.SameLine(0, 10 * scale);
         ImGui.BeginGroup();
         using (plugin.Fonts.Stat.Push())
         {
@@ -55,24 +53,44 @@ internal sealed partial class ConfigWindow
         ValueRow("Release notes in this build", $"Release {latest.Release}, {latest.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}");
         ValueRow("Developer", "Renomaly");
         ValueRow("Licence", "AGPL-3.0");
-        ImGuiHelpers.ScaledDummy(3f);
-        LinkButton("Website", WebsiteUrl);
-        ImGui.SameLine();
-        LinkButton("GitHub", GitHubUrl);
-        ImGui.SameLine();
-        LinkButton("Discord", DiscordUrl);
+        ImGuiHelpers.ScaledDummy(6f);
+        DrawLinks();
     }
 
-    private static void LinkButton(string label, string url)
+    // Off-white on the dark page and all as wide as each other, so they're seen at once (Renomaly, 2026-12-24: "Make these
+    // buttons more prominent").
+    private static void DrawLinks()
     {
-        if (Widgets.Button(label))
+        ReadOnlySpan<(FontAwesomeIcon Icon, string Name, string Url)> links =
+        [
+            (FontAwesomeIcon.Globe, "Website", WebsiteUrl),
+            (FontAwesomeIcon.Code, "GitHub", GitHubUrl),
+            (FontAwesomeIcon.Comments, "Discord", DiscordUrl),
+        ];
+        var scale = ImGuiHelpers.GlobalScale;
+        var gap = 10 * scale;
+        var width = Math.Min(170 * scale, (ImGui.GetContentRegionAvail().X - (gap * (links.Length - 1))) / links.Length);
+        using var shape = new Widgets.Buttons(tall: 36);
+        for (var i = 0; i < links.Length; i++)
         {
-            Dalamud.Utility.Util.OpenLink(url);
-        }
+            var (icon, name, url) = links[i];
+            if (i > 0)
+            {
+                ImGui.SameLine(0, gap);
+            }
 
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip(url);
+            using (Theme.OnButton())
+            {
+                if (Widgets.IconTextButton(icon, name, new Vector2(width, 0)))
+                {
+                    Dalamud.Utility.Util.OpenLink(url);
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.RowTooltip(url);
+            }
         }
     }
 
@@ -149,6 +167,11 @@ internal sealed partial class ConfigWindow
 
     private void DrawChangelog()
     {
+        if (ButtonRow("What moved", "Shows where the Overview, Estates, Decorate and the other pages of Release 16 are now.", "where Release 16's pages are now", "Show"))
+        {
+            plugin.ShowWhatMoved();
+        }
+
         // The newest release starts open; older ones fold, each with its date (Renomaly, 2026-12-16).
         var newest = Core.Updates.Changelog.Latest;
         foreach (var update in Core.Updates.Changelog.Entries)

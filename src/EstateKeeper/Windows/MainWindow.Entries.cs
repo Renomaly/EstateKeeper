@@ -180,8 +180,6 @@ internal sealed partial class MainWindow
         AutoCard("##lottery-history", Theme.Surface, () =>
         {
             var scale = ImGuiHelpers.GlobalScale;
-            Widgets.Heading(Places.Name(MainTab.Lottery));
-            var middle = ImGui.GetItemRectMin().Y + (ImGui.GetItemRectSize().Y / 2);
             var cycles = shown.Select(e => e.CycleStart).Distinct().Count();
             var note = shown.Count == 0 ? null : $"{shown.Count} {(shown.Count == 1 ? "entry" : "entries")} in {cycles} {(cycles == 1 ? "cycle" : "cycles")}";
 
@@ -196,6 +194,21 @@ internal sealed partial class MainWindow
             var comboWidth = (string text) => ImGui.CalcTextSize(text).X + ImGui.GetFrameHeight() + (ImGui.GetStyle().FramePadding.X * 2);
             var filtersWidth = (characters.Count > 1 ? comboWidth(characterLabel) + ImGui.GetStyle().ItemSpacing.X : 0)
                 + (buyers.Count > 1 ? comboWidth(buyerLabel) + ImGui.GetStyle().ItemSpacing.X : 0);
+
+            // They're taller than the title, which starts lower for them: the card would cut off what sticks out of its top.
+            if (filtersWidth > 0)
+            {
+                var taller = ImGui.GetFrameHeight();
+                using (Theme.Fonts.Stat.Push())
+                {
+                    taller -= ImGui.GetTextLineHeight();
+                }
+
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, MathF.Ceiling(taller / 2)));
+            }
+
+            Widgets.Heading(Places.Name(MainTab.Lottery));
+            var middle = ImGui.GetItemRectMin().Y + (ImGui.GetItemRectSize().Y / 2);
             var free = Widgets.FreeAfterLastItem();
             if (note is not null && ImGui.CalcTextSize(note).X + (8 * scale) + filtersWidth <= free)
             {
@@ -207,10 +220,20 @@ internal sealed partial class MainWindow
             if (filtersWidth > 0)
             {
                 var onTitle = filtersWidth <= Widgets.FreeAfterLastItem();
+
+                // Each is set on the title's middle by itself: SameLine alone goes back to where the title started.
+                void Level()
+                {
+                    if (onTitle)
+                    {
+                        ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, middle - (ImGui.GetFrameHeight() / 2)));
+                    }
+                }
+
                 if (onTitle)
                 {
                     Widgets.SameLineRight(filtersWidth - ImGui.GetStyle().ItemSpacing.X);
-                    ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, middle - (ImGui.GetFrameHeight() / 2)));
+                    Level();
                 }
 
                 if (characters.Count > 1)
@@ -239,6 +262,7 @@ internal sealed partial class MainWindow
                     if (buyers.Count > 1)
                     {
                         ImGui.SameLine();
+                        Level();
                     }
                 }
 

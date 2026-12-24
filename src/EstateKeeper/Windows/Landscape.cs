@@ -33,6 +33,9 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
     /// <summary>Gets a value indicating whether the picture fills the window, so the two lower corners are round too.</summary>
     public bool Whole { get; init; }
 
+    /// <summary>Gets how far down the sky goes when the sea covers its foot, or it would show around the sea's round corners.</summary>
+    public float AboveFoot => Whole ? height - Corner : height;
+
     /// <summary>Gets or sets the paintings, made by the plugin once.</summary>
     public static Paintings Paintings { get; set; } = null!;
 
@@ -70,7 +73,8 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         draw.AddRectFilled(origin, new Vector2(end.X, strip.Y), 0xFFFFFFFF, Corner * scale, ImDrawFlags.RoundCornersTop);
         Recolour(first, p => At(Math.Clamp((p.Y - origin.Y) / scale, 0, Corner)));
 
-        var top = strip.Y;
+        // A pixel up into the strip: on a card that starts between two pixels, a dark line would show where they meet.
+        var top = strip.Y - 1;
         foreach (var share in breaks)
         {
             var bottom = Math.Min(MathF.Round(origin.Y + (share * tall * scale)), end.Y);
@@ -112,7 +116,7 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
             Clouds("night", 0.5f * dark);
         }
 
-        Stars(46, sea - 24, dark);
+        Stars(Math.Min(46, (int)width / 12), sea - 24, dark, sea);
         if (arc is { } path)
         {
             Arc(path, dark);
@@ -245,6 +249,12 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
     /// <summary>Draws Minimal's plain band in place of a picture.</summary>
     public void Band()
     {
+        if (Whole)
+        {
+            draw.AddRectFilled(origin, End, ImGui.GetColorU32(Theme.Surface), Corner * scale);
+            return;
+        }
+
         draw.AddRectFilled(origin, End, ImGui.GetColorU32(Theme.Surface), Corner * scale, ImDrawFlags.RoundCornersTop);
         draw.AddRectFilled(new Vector2(origin.X, End.Y - Math.Max(1, scale)), End, ImGui.GetColorU32(Theme.Border));
     }
@@ -392,7 +402,7 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         Draw(Picture.Clouds(light), drift - Drift, 0, wide, wide * 0.3f, alpha);
     }
 
-    private void Stars(int count, float low, float dark)
+    private void Stars(int count, float low, float dark, float sea = float.MaxValue)
     {
         if (dark <= 0)
         {
@@ -405,6 +415,11 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         for (var i = 0; i < count; i++)
         {
             var at = new Vector2(((i * 197.3f) + 31) % width, ((i * i * 13.7f) + 17) % Math.Max(40, low));
+            if (at.Y + sizes[i % 4] > sea)
+            {
+                continue;
+            }
+
             var middle = origin + (at * scale);
             var first = draw.VtxBuffer.Size;
             draw.AddCircleFilled(middle, sizes[i % 4] * scale, ImGui.GetColorU32(Theme.WithAlpha(colour, lights[i % 4] * dark)));

@@ -170,7 +170,7 @@ internal sealed partial class MainWindow
                 : place.State == OwnershipState.PlacedHere ? Theme.Good
                 : place.State == OwnershipState.NeedsRetrieval ? Theme.Of(Meanings.Away)
                 : Theme.Text;
-            y = part.Fact(y, place.Words, Figure(place.Pieces), ink, $"Seen {Ago(DateTimeOffset.UtcNow - place.Seen)}.{(place.Counts ? string.Empty : "\nNot counted for this project. Settings, Decorate says what counts.")}");
+            y = part.Fact(y, place.Words, Figure(place.Pieces), ink, $"Seen {Ago(DateTimeOffset.UtcNow - place.Seen)}.{(place.Counts ? string.Empty : "\nNot counted for this project. Settings, Homes says what counts.")}");
         }
 
         if (places.Count > PlacesShown)

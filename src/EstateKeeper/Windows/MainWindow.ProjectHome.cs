@@ -11,7 +11,7 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// Which of the player's homes a project is for. Pieces placed in that home count as owned; pieces placed in the player's
-/// other homes follow Settings, Decorate.
+/// other homes follow Settings, Homes.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -134,7 +134,7 @@ internal sealed partial class MainWindow
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
         Widgets.Note(homes.Count + shared.Count == 0
             ? "EstateKeeper hasn't seen any of your homes yet. Go to one, and it shows here."
-            : "Pieces placed in that home count as yours. Settings, Decorate says if those in your other homes do.");
+            : "Pieces placed in that home count as yours. Settings, Homes says if those in your other homes do.");
         ImGui.PopTextWrapPos();
     }
 

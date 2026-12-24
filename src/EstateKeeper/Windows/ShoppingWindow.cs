@@ -167,7 +167,7 @@ internal sealed partial class ShoppingWindow : ThemedWindow
             new("main", FontAwesomeIcon.WindowRestore, plugin.MainWindowOpen ? "Hide the main EstateKeeper window" : "Show the main EstateKeeper window", 13),
             WindowHeader.Close,
         ];
-        switch (WindowHeader.DrawMarket("shopping-run", ("Shopping run", "BETA", about), title, line, few, buttons))
+        switch (WindowHeader.DrawMarket("shopping-run", ("Shopping run", "BETA", about), title, line, few, buttons)?.Id)
         {
             case "main":
                 plugin.ToggleMainWindow();

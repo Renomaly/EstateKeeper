@@ -47,7 +47,7 @@ internal static class Features
 
     /// <summary>
     /// Gets a value indicating whether the shopping run may act in the game: buy, travel for shopping and use retainers.
-    /// Off until the player turns the beta on in Settings › Decorate and accepts its one-time warning.
+    /// Off until the player turns the beta on in Settings › Shopping and accepts its one-time warning.
     /// </summary>
 #if QA_BUILD
     // The QA build never acts in the game, whatever the settings say. Its run only has the simulated game

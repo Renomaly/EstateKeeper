@@ -35,6 +35,17 @@ public sealed class PlacingRowsTests
     }
 
     [Fact]
+    public void Fewer_pieces_than_floors_go_to_one_or_the_other()
+    {
+        var last = Row("Combed Wool Rug", ready: 1, floors: [HouseFloor.Basement, HouseFloor.Ground]);
+        Assert.Equal(["ground floor or basement", "ground floor"], PlacingRows.Ready([last, Sofa], []).Select(r => r.Note));
+        Assert.Equal("ground floor, upper floor or basement", PlacingRows.PlaceOf(Row("Wall Planter", ready: 2, floors: [HouseFloor.Upper, HouseFloor.Basement, HouseFloor.Ground]).Item, 2));
+
+        // Both go to the same floors, so neither needs a note, whatever their number.
+        Assert.All(PlacingRows.Ready([last, Rug], []), r => Assert.Empty(r.Note));
+    }
+
+    [Fact]
     public void Only_what_is_at_the_step_shows_and_the_open_row()
     {
         var fetched = Row("Hingan Bookshelf", retrieve: 3);

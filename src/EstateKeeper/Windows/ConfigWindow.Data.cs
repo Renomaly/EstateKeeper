@@ -91,7 +91,7 @@ internal sealed partial class ConfigWindow
 
         if (Fold("privacy-other", "Other plugins and notifications"))
         {
-            Bullet("Travel to a plot asks Lifestream to go to the plot's address, and only when you click it. A shopping run, only when you start it, asks Lifestream to teleport and vnavmesh to walk to a merchant's position. Nothing else is shared with other plugins.");
+            Bullet("Travel and shopping runs ask Lifestream and vnavmesh to take you to a place: a plot, a home, a friend's house, a summoning bell, a merchant or a market board. That only happens when you press Travel or start a run. Nothing else is shared with other plugins.");
             Bullet("Alerts appear in your game chat and as in-game toasts. Nothing is sent outside the game.");
             EndFold();
         }

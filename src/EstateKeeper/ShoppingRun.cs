@@ -3486,7 +3486,7 @@ internal sealed partial class ShoppingRun
         /// <summary>Gets the run's estimate: merchants plus the plan's market lines with tax, the same figure as Cost to finish.</summary>
         public long Total => Merchants.Total + MarketCost;
 
-        /// <summary>Gets the lines for Export list.</summary>
+        /// <summary>Gets the lines for Copy list.</summary>
         public IEnumerable<(string Where, string Item, int Quantity, long Price)> ExportLines() =>
             Merchants.Stops.SelectMany(s => s.Items.Select(i => (Where: s.Vendor.Vendor.Coords.Length > 0 ? $"{s.Vendor.Vendor.Label} ({s.Vendor.Vendor.Coords})" : s.Vendor.Vendor.Label, Item: i.Name, i.Quantity, Price: i.UnitPrice)))
                 .Concat(Market.SelectMany(m => m.Items.Select(i => (Where: $"Market board, {m.World}", Item: i.Name, i.Quantity, i.Price))))

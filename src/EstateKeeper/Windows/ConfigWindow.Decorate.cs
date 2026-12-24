@@ -6,13 +6,13 @@ using Dalamud.Interface.Utility.Raii;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// Settings › Decorate and Settings › Shopping (Renomaly approved the split, estatekeeper/restructure/E-settings-split.png,
-/// 2026-12-19): Decorate keeps what counts as owned; Shopping has every run default once. A run's own plan can change
-/// some of them for its runs.
+/// Settings › Homes and Settings › Shopping (Renomaly approved the split, estatekeeper/restructure/E-settings-split.png,
+/// 2026-12-19): Homes keeps what counts as owned; Shopping has every run default once. A run's own plan can change some of
+/// them for its runs.
 /// </summary>
 internal sealed partial class ConfigWindow
 {
-    private void DrawDecorate()
+    private void DrawHomes()
     {
         var replan = SwitchRow(
             "Pieces in retainers and storerooms",
@@ -231,7 +231,7 @@ internal sealed partial class ConfigWindow
             }
         }
 
-        LeadRow("What counts as owned", null, "retainers, storerooms and other houses", "Decorate settings", () => Open(Page.Decorate));
+        LeadRow("What counts as owned", null, "retainers, storerooms and other houses", "Homes settings", () => Open(Page.Homes));
         return changed;
     }
 
@@ -295,7 +295,7 @@ internal sealed partial class ConfigWindow
         var on = Features.AutomaticShopping;
         var changed = SwitchRow(
             "Automatic shopping",
-            "Lets a shopping run travel, walk to merchants and market boards, buy and use your retainers for you. A beta: off until you turn it on. Lists, plans, map flags and Export list work either way.",
+            "Lets a shopping run travel, walk to merchants and market boards, buy and use your retainers for you. A beta: off until you turn it on. Lists, plans, map flags and Copy list work either way.",
             on,
             value =>
             {
@@ -330,7 +330,7 @@ internal sealed partial class ConfigWindow
 
         if (!on)
         {
-            Note("Off: lists, plans, map flags and Export list still work; you buy by hand.");
+            Note("Off: lists, plans, map flags and Copy list still work; you buy by hand.");
             ImGuiHelpers.ScaledDummy(2f);
         }
     }

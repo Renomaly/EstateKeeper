@@ -10,11 +10,13 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The first-time setup wizard: asks what the player is doing with housing (looking, owns a house, runs an FC house,
-/// relocating), then sets up the alerts to match. Shown once on first use, and again from Settings.
+/// relocating, decorating) and where the window should open, then sets up the alerts to match. Shown once on first use,
+/// and again from Settings.
 /// </summary>
 internal sealed class SetupWindow : ThemedWindow
 {
-    private static readonly Vector2 FirstSize = new(560, 600);
+    private static readonly Vector2 FirstSize = new(560, 700);
+    private static readonly Widgets.Segment[] Openings = [.. new[] { "Where I left off" }.Concat(Places.All.Select(Places.Name)).Select(n => new Widgets.Segment(n))];
 
     private readonly Plugin plugin;
     private int page;
@@ -22,6 +24,8 @@ internal sealed class SetupWindow : ThemedWindow
     private bool owns;
     private bool fc;
     private bool relocating;
+    private bool decorating;
+    private int opens;
     private SetupPlan? applied;
 
     public SetupWindow(Plugin plugin)
@@ -42,7 +46,9 @@ internal sealed class SetupWindow : ThemedWindow
         owns = store.Estates.All.Any(e => e.Kind == Core.Estates.EstateKind.PersonalHouse);
         fc = store.Estates.All.Any(e => e.Kind == Core.Estates.EstateKind.FreeCompanyHouse);
         relocating = store.Data.Relocations.Count > 0;
-        looking = store.Data.Budgets.Count > 0 || store.Data.Entries.Count > 0 || (!owns && !fc);
+        decorating = store.Data.DecorProjects.Count > 0;
+        looking = store.Data.Budgets.Count > 0 || store.Data.Entries.Count > 0 || (!owns && !fc && !decorating);
+        opens = Math.Clamp((int)plugin.Configuration.OpensAt, 0, Openings.Length - 1);
         IsOpen = true;
         BringToFront();
     }
@@ -102,7 +108,7 @@ internal sealed class SetupWindow : ThemedWindow
         }
     }
 
-    private SetupAnswers Answers => new(looking, owns, fc, relocating);
+    private SetupAnswers Answers => new(looking, owns, fc, relocating, decorating, (OpensAt)opens);
 
     private void Finish(SetupPlan plan)
     {
@@ -125,13 +131,45 @@ internal sealed class SetupWindow : ThemedWindow
         {
             Choice("looking", "I'm looking for a house", "Lottery entries, deadlines, odds and the best plots for your goals.", ref looking);
             Choice("house", "I already own a house", "Demolition timers and visit reminders for your home.", ref owns);
-            Choice("company", "I manage a Free Company house", "The company house's demolition timer, counting visits by any of your characters in the company.", ref fc);
-            Choice("move", "I want to relocate", "Finding a better plot for a home you already have, with the relocation refund worked out.", ref relocating);
+            Choice("company", "I manage a Free Company house", "Its demolition timer, counting visits by all your characters in it.", ref fc);
+            Choice("move", "I want to relocate", "A better plot for a home you already have, with the refund worked out.", ref relocating);
+            Choice("decorating", "I'm decorating", "Projects, layouts from Re:MakePlace and price alerts. No house needed.", ref decorating);
         }
 
         Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
-        ImGuiHelpers.ScaledDummy(4f);
-        Widgets.Note("You can run this again from Settings.");
+        DrawOpening();
+    }
+
+    /// <summary>Asks where the window should open. Every place is there whatever the player answers.</summary>
+    private void DrawOpening()
+    {
+        ImGuiHelpers.ScaledDummy(5f);
+        using (plugin.Fonts.Strong.Push())
+        {
+            ImGui.TextColored(Theme.Text, "Where should the window open?");
+        }
+
+        if (Widgets.SegmentSwitchWidth(Openings) <= ImGui.GetContentRegionAvail().X)
+        {
+            Widgets.SegmentSwitch("setup-opens", Openings, ref opens);
+        }
+        else
+        {
+            using var list = Widgets.PlainCombo("##setup-opens", Openings[opens].Label);
+            for (var i = 0; list && i < Openings.Length; i++)
+            {
+                if (ImGui.Selectable(Openings[i].Label, i == opens))
+                {
+                    opens = i;
+                }
+            }
+        }
+
+        ImGuiHelpers.ScaledDummy(1f);
+        using (plugin.Fonts.Note.Push())
+        {
+            Widgets.WrappedText(Theme.Muted, "House Hunt, Homes and Shopping are always there, whatever you answer. You can run this again from Settings.");
+        }
     }
 
     /// <summary>One thing the player may be doing: a box to tick, its name, and what it's for. All of it can be clicked.</summary>
@@ -146,14 +184,15 @@ internal sealed class SetupWindow : ThemedWindow
         var lines = pen.Wrap(fonts.Note, about, (width / scale) - words);
         var tall = 11 + 21 + 1 + (lines.Count * 18.9f) + 11;
         Widgets.Rule(at, width);
-        if (ImGui.InvisibleButton($"##setup-{id}", new Vector2(width, tall * scale)))
+        var clicked = ImGui.InvisibleButton($"##setup-{id}", new Vector2(width, tall * scale));
+#if TEST_COMMANDS
+        Qa.TestHook.Press($"setup.{id}", ref clicked, on);
+#endif
+        if (clicked)
         {
             on = !on;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"setup.{id}", on ? "selected" : null);
-#endif
         var hovered = ImGui.IsItemHovered();
         if (hovered)
         {
@@ -192,7 +231,7 @@ internal sealed class SetupWindow : ThemedWindow
         ImGuiHelpers.ScaledDummy(4f);
         using (plugin.Fonts.Note.Push())
         {
-            Widgets.WrappedText(Theme.Muted, "This changes these alert switches. Everything else stays as it is, and you can change any of it later.");
+            Widgets.WrappedText(Theme.Muted, "This changes these alert switches and where the window opens. Everything else stays as it is, and you can change any of it later.");
         }
     }
 
@@ -248,6 +287,8 @@ internal sealed class SetupWindow : ThemedWindow
         config.AlertWatchedOpens = a.WatchedPlotOpens;
         config.AlertWatchedFavourable = a.FavourableOpportunity;
         config.DemolitionWarnings = a.DemolitionWarnings;
+        config.PriceDropAlerts |= a.PriceDrops;
+        config.OpensAt = (OpensAt)opens;
         config.SetupDone = true;
         plugin.SaveConfiguration();
     }

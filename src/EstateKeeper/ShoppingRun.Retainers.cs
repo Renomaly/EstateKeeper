@@ -679,7 +679,7 @@ internal sealed partial class ShoppingRun
     }
 
     /// <summary>
-    /// Whether a retainer has room and is one the player picked in Settings › Decorate. When none of this character's
+    /// Whether a retainer has room and is one the player picked in Settings › Shopping. When none of this character's
     /// retainers are picked (nothing chosen, or the choice belongs to another character), any retainer will do.
     /// </summary>
     private bool MayUse(IReadOnlyList<RetainerInfo?> retainers, RetainerInfo retainer)

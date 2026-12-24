@@ -197,15 +197,15 @@ internal sealed partial class MainWindow
     {
         var data = plugin.Store.Data;
         var target = project is null ? null : data.DecorProjects.FirstOrDefault(p => p.Id == project);
-        var (from, goal) = (item.ProjectId, item.GoalId);
+        var (from, goal, inLayout) = (item.ProjectId, item.GoalId, item.InLayout);
         var reserved = ReservedNow(item.ItemId);
-        item.ProjectId = project;
+        (item.ProjectId, item.InLayout) = (project, null);
         item.GoalId = target is null ? goal : target.GoalId;
         FollowBoth();
         SaveListChange();
         OfferUndo($"{item.Name} is in {target?.Name ?? "Unsorted wishlist"} now.", () =>
         {
-            (item.ProjectId, item.GoalId) = (from, goal);
+            (item.ProjectId, item.GoalId, item.InLayout) = (from, goal, inLayout);
             reserved();
         });
 
@@ -250,11 +250,12 @@ internal sealed partial class MainWindow
         };
     }
 
-    private void OfferUndo(string text, Action back) => undo = (text, back, DateTimeOffset.UtcNow.AddSeconds(6));
+    // Six seconds were too short to read it and get there (DalamudQA on PR 126, 2026-12-24).
+    private void OfferUndo(string text, Action back) => undo = (text, back, DateTimeOffset.UtcNow.AddSeconds(12));
 
     /// <summary>
-    /// What was just done with "Undo" beside it, for a few seconds. It lies over the page's end, so no row moves when it
-    /// comes and goes (DalamudQA on PR 55).
+    /// What was just done with "Undo" beside it, for a few seconds and for as long as the pointer is on it. It lies over the
+    /// page's end, so no row moves when it comes and goes (DalamudQA on PR 55).
     /// </summary>
     private void DrawUndo()
     {
@@ -290,6 +291,11 @@ internal sealed partial class MainWindow
         {
             if (toast)
             {
+                if (ImGui.IsWindowHovered() && DateTimeOffset.UtcNow.AddSeconds(3) is var later && later > last.Until)
+                {
+                    undo = last with { Until = later };
+                }
+
                 var pen = new Lettering(ImGui.GetWindowDrawList(), at);
                 for (var i = 0; i < lines.Count; i++)
                 {

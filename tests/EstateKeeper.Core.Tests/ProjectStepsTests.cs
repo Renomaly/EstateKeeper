@@ -342,6 +342,7 @@ public class ProjectStepsTests
         Assert.Equal("63 to buy, 22 to craft, 3 other", Note(ProjectStep.Acquire));
         Assert.Equal("Mira, Tobin, storeroom", Note(ProjectStep.Retrieve));
         Assert.Equal(("in your bags", "waiting for a home"), (Note(ProjectStep.Ready), Note(ProjectStep.Ready, home: false)));
+        Assert.Equal("you have them", ProjectSteps.Note(ProjectStep.Ready, new ProjectBreakdown { Required = 5, Ready = 2, ReadySeen = false }, [], home: true));
         Assert.Equal("of 1,268", Note(ProjectStep.Placed));
         Assert.Equal("Mira, Tobin and 2 more", ProjectSteps.Holders(["Mira", "Tobin", "storeroom", "Rho"]));
     }

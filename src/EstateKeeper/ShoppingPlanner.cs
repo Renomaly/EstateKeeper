@@ -31,7 +31,7 @@ internal sealed class ShoppingPlanner
 
     public ShoppingPlanner(Plugin plugin) => this.plugin = plugin;
 
-    /// <summary>The player's defaults, from Settings › Decorate.</summary>
+    /// <summary>The player's defaults, from Settings › Shopping.</summary>
     public ShoppingPreferences Defaults
     {
         get

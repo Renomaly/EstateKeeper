@@ -242,6 +242,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the keys of the newest update's changes already shown, so lines added to it later show up as new.</summary>
     public List<string>? SeenChanges { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the player has seen where Release 16's pages are now. Who installs
+    /// EstateKeeper later never knew them, so it's on from the start for them.
+    /// </summary>
+    public bool KnowsWhatMoved { get; set; }
+
     /// <summary>Gets or sets the world wishlist prices come from, or null for the current character's home world.</summary>
     public string? PriceWorld { get; set; }
 
@@ -392,7 +398,7 @@ public sealed class Configuration : IPluginConfiguration
     public int ShopCallbackArgs { get; set; } = 4;
 
     /// <summary>
-    /// Gets or sets a value indicating whether automatic shopping (beta) is switched on in Settings › Decorate. Off for
+    /// Gets or sets a value indicating whether automatic shopping (beta) is switched on in Settings › Shopping. Off for
     /// everyone until they turn it on (Renomaly, 2026-12-16); it only counts once <see cref="AutomaticShoppingAcknowledgedAt"/> is set.
     /// </summary>
     public bool AutomaticShoppingOn { get; set; }

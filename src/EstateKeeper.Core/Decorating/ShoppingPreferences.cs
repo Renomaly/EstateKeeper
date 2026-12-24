@@ -15,7 +15,7 @@ public enum TravelScope
 
 /// <summary>
 /// The settings a shopping run is planned and authorised with (plan Phase 4). The player's defaults live once in
-/// Settings › Decorate; a project keeps only what it changes, in <see cref="RunOverrides"/>, never a second copy.
+/// Settings › Shopping; a project keeps only what it changes, in <see cref="RunOverrides"/>, never a second copy.
 /// </summary>
 public sealed record ShoppingPreferences
 {

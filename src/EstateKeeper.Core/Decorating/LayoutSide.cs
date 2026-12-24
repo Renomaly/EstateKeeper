@@ -177,6 +177,12 @@ public static class LayoutSides
             line.Quantity -= moved;
             part.Acquired = Math.Max(0, line.Acquired - line.Quantity);
             line.Acquired -= part.Acquired;
+            if (line.InLayout is { } inLayout)
+            {
+                part.InLayout = Math.Min(moved, inLayout);
+                line.InLayout = inLayout - part.InLayout;
+            }
+
             wishlist.Insert(wishlist.IndexOf(line) + 1, part);
         }
 

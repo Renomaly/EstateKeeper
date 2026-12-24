@@ -5,7 +5,9 @@ namespace EstateKeeper.Core.Dashboard;
 /// <param name="OwnsHouse">Already owns a personal house.</param>
 /// <param name="ManagesFcHouse">Manages, or helps look after, a Free Company house.</param>
 /// <param name="Relocating">Owns a home and wants to move to a different plot.</param>
-public sealed record SetupAnswers(bool LookingForHouse, bool OwnsHouse, bool ManagesFcHouse, bool Relocating)
+/// <param name="Decorating">Is decorating a home, or planning a design for one they may not have yet.</param>
+/// <param name="Opens">Where the window opens from now on.</param>
+public sealed record SetupAnswers(bool LookingForHouse, bool OwnsHouse, bool ManagesFcHouse, bool Relocating, bool Decorating = false, OpensAt Opens = OpensAt.WhereILeftOff)
 {
     /// <summary>Gets a value indicating whether the player is after a new plot (looking or relocating).</summary>
     public bool WantsAPlot => LookingForHouse || Relocating;
@@ -14,7 +16,7 @@ public sealed record SetupAnswers(bool LookingForHouse, bool OwnsHouse, bool Man
     public bool HasAHouse => OwnsHouse || ManagesFcHouse || Relocating;
 
     /// <summary>Gets a value indicating whether anything was chosen.</summary>
-    public bool Any => LookingForHouse || OwnsHouse || ManagesFcHouse || Relocating;
+    public bool Any => LookingForHouse || OwnsHouse || ManagesFcHouse || Relocating || Decorating;
 }
 
 /// <summary>Which alerts the wizard turns on or off. Settings not listed here are left as they are.</summary>
@@ -23,10 +25,11 @@ public sealed record SetupAnswers(bool LookingForHouse, bool OwnsHouse, bool Man
 /// <param name="WatchedPlotOpens">When a watched plot goes up for sale.</param>
 /// <param name="FavourableOpportunity">When a watched plot becomes a good opportunity.</param>
 /// <param name="DemolitionWarnings">Auto-demolition warnings.</param>
-public sealed record SetupAlerts(bool LotteryReminders, bool EntryPeriodBegins, bool WatchedPlotOpens, bool FavourableOpportunity, bool DemolitionWarnings);
+/// <param name="PriceDrops">When a furnishing still to buy gets cheaper. Only ever turned on: it's left as it is for those who aren't decorating.</param>
+public sealed record SetupAlerts(bool LotteryReminders, bool EntryPeriodBegins, bool WatchedPlotOpens, bool FavourableOpportunity, bool DemolitionWarnings, bool PriceDrops = false);
 
 /// <summary>What the wizard sets up from the answers.</summary>
-/// <param name="Start">The page to start on.</param>
+/// <param name="Start">The page to start on: where the window opens from now on, or the one that suits the answers best.</param>
 /// <param name="Alerts">The alerts to turn on or off.</param>
 /// <param name="Summary">What was set up, in plain words, for the last page.</param>
 /// <param name="SuggestGoal">Whether to suggest creating a housing goal next.</param>
@@ -53,7 +56,8 @@ public sealed record SetupPlan(
             EntryPeriodBegins: wants,
             WatchedPlotOpens: wants,
             FavourableOpportunity: wants,
-            DemolitionWarnings: owns);
+            DemolitionWarnings: owns,
+            PriceDrops: answers.Decorating);
 
         var summary = new List<string>();
         if (wants)
@@ -67,6 +71,12 @@ public sealed record SetupPlan(
                 ? "Homes: your Free Company house and its demolition timer."
                 : "Homes: your houses and their demolition timers.");
             summary.Add("Alerts: auto-demolition warnings at 30, 40 and 44 days without a visit, and the game's own notice when it appears.");
+        }
+
+        if (answers.Decorating)
+        {
+            summary.Add($"{(owns ? "Also in Homes" : "Homes")}: your decorating projects, layouts from Re:MakePlace and every furnishing to browse.");
+            summary.Add("Alerts: when a furnishing you still need gets cheaper.");
         }
 
         if (wants)
@@ -88,6 +98,10 @@ public sealed record SetupPlan(
             summary.Add("For your move, House Hunt compares plots with your current home and counts the relocation refund.");
         }
 
-        return new SetupPlan(wants ? MainTab.Overview : MainTab.Estates, alerts, summary, SuggestGoal: wants && !hasGoal);
+        summary.Add(answers.Opens == OpensAt.WhereILeftOff
+            ? "The window opens on the page you had open last."
+            : $"The window opens at {Places.Name(Places.Of(Places.OpensOn(answers.Opens, [])))}.");
+        var start = answers.Opens == OpensAt.WhereILeftOff ? wants ? MainTab.Overview : MainTab.Estates : Places.OpensOn(answers.Opens, []);
+        return new SetupPlan(start, alerts, summary, SuggestGoal: wants && !hasGoal);
     }
 }

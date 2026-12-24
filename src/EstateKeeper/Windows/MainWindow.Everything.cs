@@ -262,7 +262,7 @@ internal sealed partial class MainWindow
         var hovered = ImGui.IsItemHovered();
         if (hovered || pieceMenu.Item == row.ItemId)
         {
-            LightRow(at, at + size);
+            Widgets.LightRow(at, at + size);
         }
 
         Widgets.Rule(at, size.X);

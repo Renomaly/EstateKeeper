@@ -1,5 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
 using Dalamud.Interface.Windowing;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Look;
@@ -12,13 +13,15 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed class LayoutWindow : ThemedWindow
 {
+    private static readonly Vector2 FirstSize = new(420, 640);
+
     private readonly Action<LayoutWindow> body;
 
     public LayoutWindow(Action<LayoutWindow> body)
         : base("Layout###ek-layout", WindowHeader.Flags)
     {
         this.body = body;
-        Size = new Vector2(420, 640);
+        Size = FirstSize;
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(320, 360) };
         BgAlpha = 1f;
@@ -42,12 +45,20 @@ internal sealed class LayoutWindow : ThemedWindow
 
     protected override Palette? PageColours => Colours?.Invoke(Project);
 
-    /// <summary>Opens the window on a project's plan and brings it to the front.</summary>
+    /// <summary>
+    /// Opens the window on a project's plan and brings it to the front. The first time it stands beside the window it opened
+    /// from, and later where the player left it.
+    /// </summary>
     /// <param name="project">The project.</param>
     /// <param name="chosen">A furnishing to point out, or 0.</param>
     /// <param name="floor">The floor to open, or null for the yard.</param>
-    public void Open(Guid project, uint chosen, HouseFloor? floor)
+    /// <param name="from">Where the window it opens from is, and its size.</param>
+    public void Open(Guid project, uint chosen, HouseFloor? floor, (Vector2 At, Vector2 Size) from)
     {
+        var scale = ImGuiHelpers.GlobalScale;
+        var screen = ImGui.GetMainViewport();
+        Position = WindowPlace.Beside(from, FirstSize * scale, (screen.WorkPos, screen.WorkSize), 8 * scale);
+        PositionCondition = ImGuiCond.FirstUseEver;
         (Project, Chosen, Floor, Finds) = (project, chosen, floor, chosen != 0);
         IsOpen = true;
         BringToFront();
