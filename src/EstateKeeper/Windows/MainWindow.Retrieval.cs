@@ -59,7 +59,7 @@ internal sealed partial class MainWindow
     /// <summary>Gets what a project's furnishings have to be fetched for, from the same figures its rows show.</summary>
     private List<RetrievalLine> RetrievalLinesOf(DecorProject? project, IEnumerable<WishlistItem> items) =>
         [.. items.Where(i => i.ItemId != 0).Select(i => (Item: i, Have: plugin.Plans.LineAlone(i).Availability))
-            .Select(x => new RetrievalLine(project?.Id, x.Item.ItemId, x.Item.Name, x.Have.ToRetrieve, x.Have.Missing, x.Have.Places))];
+            .Select(x => new RetrievalLine(project?.Id, x.Item.ItemId, x.Item.Name, x.Have.At(ProjectStep.Retrieve), x.Have.Missing, x.Have.Places))];
 
     private void DrawRetrievalViews(Vector2 at)
     {

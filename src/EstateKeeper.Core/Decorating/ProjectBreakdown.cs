@@ -38,11 +38,23 @@ public sealed record ProjectBreakdown
     /// <summary>Gets the pieces that count as owned (retrieval included).</summary>
     public int Owned { get; init; }
 
-    /// <summary>Gets the counted pieces already placed in the project's own home.</summary>
-    public int PlacedHere { get; init; }
+    /// <summary>Gets the pieces that are where they belong: they stand in the project's own home, or need no dye.</summary>
+    public int Placed { get; init; }
+
+    /// <summary>Gets the pieces in the player's bags.</summary>
+    public int Ready { get; init; }
 
     /// <summary>Gets the owned pieces that must first be fetched from a retainer or storeroom.</summary>
     public BreakdownPart ToRetrieve { get; init; }
+
+    /// <summary>Gets the owned pieces that stand in another home or are with another character.</summary>
+    public int Elsewhere { get; init; }
+
+    /// <summary>Gets the pieces another project keeps.</summary>
+    public int Reserved { get; init; }
+
+    /// <summary>Gets the pieces that can't be counted for sure, because of where they were seen or a run that stopped.</summary>
+    public int Unsure { get; init; }
 
     /// <summary>Gets the pieces an active run has bought or is buying.</summary>
     public int InFlight { get; init; }
@@ -98,15 +110,29 @@ public sealed record ProjectBreakdown
     /// <summary>Gets the missing pieces a run doesn't buy.</summary>
     public int NotBought => Missing - Buyable;
 
+    /// <summary>Gets the gil the materials cost for the pieces the player crafts, without those no price is known for.</summary>
+    public long CraftCost { get; init; }
+
+    /// <summary>Gets the pieces at a step. The five add up to what the list requires.</summary>
+    /// <param name="step">The step.</param>
+    /// <returns>The pieces.</returns>
+    public int At(ProjectStep step) => step switch
+    {
+        ProjectStep.Review => Reserved + Unsure,
+        ProjectStep.Acquire => Missing + InFlight,
+        ProjectStep.Retrieve => ToRetrieve.Pieces + Elsewhere,
+        ProjectStep.Ready => Ready,
+        _ => Placed,
+    };
+
     /// <summary>Gets an item's ownership status.</summary>
     /// <param name="availability">The item's availability.</param>
     /// <returns>The status.</returns>
     public static ChecklistStatus StatusOf(ItemAvailability availability)
     {
         ArgumentNullException.ThrowIfNull(availability);
-        return availability.Missing == 0 && availability.Required > 0 ? ChecklistStatus.Complete
+        return availability.Counted + availability.InFlight >= availability.Required ? ChecklistStatus.Complete
             : availability.Counted + availability.InFlight > 0 ? ChecklistStatus.PartiallyOwned
-            : availability.Required == 0 ? ChecklistStatus.Complete
             : ChecklistStatus.Missing;
     }
 
@@ -118,8 +144,8 @@ public sealed record ProjectBreakdown
         ArgumentNullException.ThrowIfNull(lines);
         var b = new ProjectBreakdown();
         var statuses = Enum.GetValues<ChecklistStatus>().ToDictionary(s => s, _ => 0);
-        int required = 0, owned = 0, placedHere = 0, inFlight = 0, missing = 0, items = 0, unpriced = 0, notSold = 0, buyableItems = 0;
-        long cost = 0;
+        int required = 0, owned = 0, placed = 0, ready = 0, elsewhere = 0, reserved = 0, unsure = 0, inFlight = 0, missing = 0, items = 0, unpriced = 0, notSold = 0, buyableItems = 0;
+        long cost = 0, craftCost = 0;
         BreakdownPart retrieve = default, market = default, merchant = default, craft = default, special = default, manual = default, leftOut = default, unresolved = default;
         foreach (var (line, left) in lines)
         {
@@ -128,7 +154,11 @@ public sealed record ProjectBreakdown
             statuses[StatusOf(a)]++;
             required += a.Required;
             owned += a.Counted;
-            placedHere += Math.Min(a.Counts.GetValueOrDefault(OwnershipState.PlacedHere), a.Required);
+            placed += a.At(ProjectStep.Placed);
+            ready += a.At(ProjectStep.Ready);
+            elsewhere += a.Elsewhere;
+            reserved += a.Reserved;
+            unsure += a.Unsure + a.InDoubt;
             inFlight += a.InFlight;
             missing += a.Missing;
             retrieve = retrieve.Add(a.ToRetrieve);
@@ -158,6 +188,7 @@ public sealed record ProjectBreakdown
             special = special.Add(Sum(SourceKind.SpecialCurrency));
             manual = manual.Add(Sum(SourceKind.Manual));
             cost += line.Cost;
+            craftCost += line.CraftCost ?? 0;
             if (line.Unresolved is { } gap)
             {
                 if (gap.Reason == UnresolvedReason.Excluded)
@@ -184,7 +215,11 @@ public sealed record ProjectBreakdown
         {
             Required = required,
             Owned = owned,
-            PlacedHere = placedHere,
+            Placed = placed,
+            Ready = ready,
+            Elsewhere = elsewhere,
+            Reserved = reserved,
+            Unsure = unsure,
             InFlight = inFlight,
             Missing = missing,
             ToRetrieve = retrieve,
@@ -196,6 +231,7 @@ public sealed record ProjectBreakdown
             LeftOut = leftOut,
             Unresolved = unresolved,
             Cost = cost,
+            CraftCost = craftCost,
             Unpriced = unpriced,
             NotSold = notSold,
             Statuses = statuses,

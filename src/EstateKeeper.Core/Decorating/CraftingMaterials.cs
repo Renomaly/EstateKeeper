@@ -106,6 +106,55 @@ public static class CraftingMaterials
     }
 
     /// <summary>
+    /// Estimates what the materials for one piece cost: each material where it's cheapest, or made from its own materials
+    /// when that costs less. What the player already has isn't taken off.
+    /// </summary>
+    /// <param name="itemId">The piece.</param>
+    /// <param name="recipeFor">Gets an item's recipe, or null when it isn't crafted.</param>
+    /// <param name="priceOf">Gets what one of a material costs to buy, or null when that isn't known.</param>
+    /// <returns>The gil, rounded up, or null when it has no recipe or a material has no price.</returns>
+    public static long? CostOfOne(uint itemId, Func<uint, CraftRecipe?> recipeFor, Func<uint, long?> priceOf)
+    {
+        ArgumentNullException.ThrowIfNull(recipeFor);
+        ArgumentNullException.ThrowIfNull(priceOf);
+        var known = new Dictionary<uint, double?>();
+        return Made(itemId, 0) is { } cost ? (long)Math.Ceiling(Math.Round(cost, 3)) : null;
+
+        double? Made(uint id, int depth)
+        {
+            if (depth > 8 || recipeFor(id) is not { } recipe)
+            {
+                return null;
+            }
+
+            double sum = 0;
+            foreach (var (material, amount) in recipe.Ingredients)
+            {
+                if (Got(material, depth + 1) is not { } each)
+                {
+                    return null;
+                }
+
+                sum += each * amount;
+            }
+
+            return sum / Math.Max(1, recipe.Yield);
+        }
+
+        double? Got(uint id, int depth)
+        {
+            if (known.TryGetValue(id, out var each))
+            {
+                return each;
+            }
+
+            // Known before its own recipe is looked at, so one that needs itself ends here.
+            var bought = known[id] = priceOf(id);
+            return known[id] = Made(id, depth) is { } made && (bought is not { } price || made < price) ? made : bought;
+        }
+    }
+
+    /// <summary>
     /// Writes the plan as a Teamcraft-style list ("3x Item"), which Artisan's Teamcraft import reads: one block of
     /// final items and one of precrafts.
     /// </summary>

@@ -10,8 +10,7 @@ public class RetainerCollectionTests
     private static FurnishingStock Stock(string key, StockPlace place, string label = "R") =>
         new() { Key = key, Place = place, Label = label, SeenAt = Now.AddDays(-3) };
 
-    private static (StockLocation, OwnershipState) At(FurnishingStock stock, int count, OwnershipState state = OwnershipState.NeedsRetrieval) =>
-        (new StockLocation(stock, count), state);
+    private static OwnedPlace At(FurnishingStock stock, int count, OwnershipState state = OwnershipState.NeedsRetrieval) => new(new StockLocation(stock, count), state);
 
     [Fact]
     public void TakesOnlyWhatTheListNeedsFromTheFullestRetainer()

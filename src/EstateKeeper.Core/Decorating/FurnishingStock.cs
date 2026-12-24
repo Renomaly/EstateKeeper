@@ -51,6 +51,12 @@ public sealed class FurnishingStock
     /// null when none are dyed. Lets a layout skip dyes for pieces already that colour (Renomaly, 2026-12-21).
     /// </summary>
     public Dictionary<ulong, int>? Dyed { get; set; }
+
+    /// <summary>
+    /// Gets or sets the furnishings the player said are still here though the place hasn't been opened lately, or null
+    /// when there are none. Forgotten as soon as EstateKeeper sees the place again.
+    /// </summary>
+    public List<uint>? Vouched { get; set; }
 }
 
 /// <summary>Where some of one furnishing are kept.</summary>
@@ -61,6 +67,21 @@ public sealed record StockLocation(FurnishingStock Stock, int Count);
 /// <summary>Answers "how many do I own, and where" from the remembered places.</summary>
 public static class FurnishingInventory
 {
+    /// <summary>How long ago a place may have been seen to count as seen lately.</summary>
+    public static readonly TimeSpan SeenLately = TimeSpan.FromDays(14);
+
+    /// <summary>Takes the player's word that a furnishing is still where it was last seen.</summary>
+    /// <param name="stock">The place.</param>
+    /// <param name="itemId">The furnishing's item id.</param>
+    public static void Vouch(FurnishingStock stock, uint itemId)
+    {
+        ArgumentNullException.ThrowIfNull(stock);
+        if (stock.Vouched?.Contains(itemId) != true)
+        {
+            (stock.Vouched ??= []).Add(itemId);
+        }
+    }
+
     /// <summary>
     /// Replaces what a place holds. Returns true when anything changed (new place, other items or counts, or a
     /// new label), so the caller only saves when needed. <see cref="FurnishingStock.SeenAt"/> is always updated.
@@ -93,7 +114,8 @@ public static class FurnishingInventory
             || existing.Items.Count != items.Count
             || items.Any(kv => !existing.Items.TryGetValue(kv.Key, out var n) || n != kv.Value)
             || (existing.Dyed?.Count ?? 0) != (dyed?.Count ?? 0)
-            || (dyed?.Any(kv => existing.Dyed is null || !existing.Dyed.TryGetValue(kv.Key, out var n) || n != kv.Value) ?? false);
+            || (dyed?.Any(kv => existing.Dyed is null || !existing.Dyed.TryGetValue(kv.Key, out var n) || n != kv.Value) ?? false)
+            || existing.Vouched is not null;
         existing.Label = seen.Label;
         existing.Place = seen.Place;
         existing.CharacterId = seen.CharacterId;
@@ -101,6 +123,7 @@ public static class FurnishingInventory
         existing.SeenAt = seen.SeenAt;
         existing.Items = items;
         existing.Dyed = dyed;
+        existing.Vouched = null;
         return changed;
     }
 

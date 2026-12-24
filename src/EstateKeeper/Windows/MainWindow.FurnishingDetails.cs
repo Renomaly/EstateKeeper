@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
 
         // What was seen can't be taken away here; what the player adds counts on top of it, up to what's needed.
         Field("Have");
-        var seen = Availability.Seen(have, plugin.Plans.CountingOf(item));
+        var seen = have.Seen;
         var own = have.Counted;
         if (Widgets.Stepper("have", ref own, seen, have.Required))
         {
@@ -124,7 +124,7 @@ internal sealed partial class MainWindow
             y = part.Fact(y, $"{rest.Count} more place{(rest.Count == 1 ? string.Empty : "s")}", Figure(rest.Sum(p => p.Pieces)), Theme.Muted, string.Join('\n', rest.Select(p => $"{p.Words}: {Figure(p.Pieces)}")));
         }
 
-        var typed = have.Counted - Availability.Seen(have, options);
+        var typed = have.Typed;
         y = typed > 0 ? part.Fact(y, "Added by you", Figure(typed), tip: "EstateKeeper hasn't seen these.") : y;
         y = have.InFlight > 0 ? part.Fact(y, "Being bought", Figure(have.InFlight), Theme.Shop, "Bought or being bought by the shopping run.") : y;
         y = have.Counts.GetValueOrDefault(OwnershipState.Reserved) is > 0 and var kept ? part.Fact(y, "Kept for other projects", Figure(kept), Theme.Muted) : y;

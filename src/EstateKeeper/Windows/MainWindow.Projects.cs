@@ -441,14 +441,14 @@ internal sealed partial class MainWindow
         var at = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X / scale;
         var pen = new Lettering(draw, at);
-        var ready = Math.Max(0, b.Owned - b.PlacedHere - b.ToRetrieve.Pieces);
+        var ready = b.Ready;
         (int Pieces, string Words, Vector4 Ink, string Tip)[] parts =
         [
             (b.Missing, "missing", Theme.Text, "Still to get."),
             (b.InFlight, "being bought", Theme.Of(Meanings.Next), "Bought or being bought by the shopping run."),
             (b.ToRetrieve.Pieces, "to retrieve", Theme.Of(Meanings.Away), "With your retainers or in a storeroom. They count as yours, and need fetching before you place them."),
             (ready, "with you", Theme.Of(Meanings.Here), "They count as yours and aren't placed in this home yet."),
-            (b.PlacedHere, "placed", Theme.Of(Meanings.Done), "Placed in this project's home."),
+            (b.Placed, "placed", Theme.Of(Meanings.Done), "Placed in this project's home."),
         ];
         var shown = parts.Where(p => p.Pieces > 0).ToList();
         var whole = shown.Sum(p => p.Pieces);

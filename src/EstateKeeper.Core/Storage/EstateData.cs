@@ -58,6 +58,12 @@ public sealed class EstateData
     /// </summary>
     public EstateKeeper.Core.Decorating.RunOverrides? UnsortedShopping { get; set; }
 
+    /// <summary>Gets or sets the player's choices for the furnishings that are in no project, or null when there are none.</summary>
+    public List<EstateKeeper.Core.Decorating.ItemOverride>? UnsortedChoices { get; set; }
+
+    /// <summary>Gets or sets what the materials of craftable furnishings last cost, or null before that was looked up.</summary>
+    public List<MaterialPrice>? MaterialPrices { get; set; }
+
     /// <summary>
     /// Gets or sets the purchases and spending limit of the shopping run in progress or last cut off (plan Phase 5),
     /// saved at every change so a purchase is never sent twice after a reload.

@@ -64,6 +64,9 @@ public sealed class DecorProject
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public LayoutSide Side { get; set; }
 
+    /// <summary>Gets or sets what kind of home the layout is for, or null when it isn't known or the project was made by hand.</summary>
+    public LayoutHome? MadeFor { get; set; }
+
     /// <summary>
     /// Gets or sets which furnishings the layout dyes and in which colour, so owned pieces already that colour need no
     /// dye (Renomaly, 2026-12-21). Null for hand-made projects and layouts imported before this was kept.

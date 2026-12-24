@@ -108,5 +108,5 @@ public class RetrievalTests
     private static FurnishingStock Stock(string key, StockPlace place, string label) => new() { Key = key, Place = place, Label = label };
 
     private static RetrievalLine Line(Guid project, uint item, int toRetrieve, int stillNeeded, params (FurnishingStock Stock, int Count, OwnershipState State)[] places) =>
-        new(project, item, $"Item {item}", toRetrieve, stillNeeded, [.. places.Select(p => (new StockLocation(p.Stock, p.Count), p.State))]);
+        new(project, item, $"Item {item}", toRetrieve, stillNeeded, [.. places.Select(p => new OwnedPlace(new StockLocation(p.Stock, p.Count), p.State))]);
 }

@@ -208,13 +208,32 @@ internal sealed class ProjectPlans
 
         // A project's own run preferences win over the defaults (plan Phase 4). An item the list buys instead of
         // collecting doesn't count its retainer pieces.
+        // Only Homes asks what to do about pieces it can't settle, so a Shopping list trusts every place it knows of and buys
+        // what another project keeps.
+        var list = project is { IsShoppingList: true };
         return new AvailabilityOptions
         {
             RetrievalCounts = (overrides?.CountRetrieval ?? config.DecorCountRetrieval)
                 && (ignoreBuyInstead || overrides is null || !overrides.BuyInstead.Contains(item.ItemId)),
             PlacedElsewhereCounts = overrides?.CountPlacedElsewhere ?? config.DecorCountPlacedElsewhere,
             OtherCharactersCount = config.DecorCountOtherCharacters,
+            SureSince = list ? null : DateTimeOffset.UtcNow - FurnishingInventory.SeenLately,
+            GetsOwn = list || ItemChoices.Of(ChoicesOf(project), item.ItemId) is { GetsOwn: true },
         };
+    }
+
+    /// <summary>Gets the player's choices for the furnishings of a project, or of the ones in none; null when there are none.</summary>
+    public IReadOnlyList<ItemOverride>? ChoicesOf(DecorProject? project) => project is null ? plugin.Store.Data.UnsortedChoices : project.Overrides;
+
+    /// <summary>Changes the player's choice for a furnishing of a project, or of the ones in none.</summary>
+    public void Choose(DecorProject? project, uint itemId, Action<ItemOverride> change)
+    {
+        var data = plugin.Store.Data;
+        ItemChoices.Change(project is null ? data.UnsortedChoices ??= [] : project.Overrides, itemId, change);
+        if (data.UnsortedChoices is { Count: 0 })
+        {
+            data.UnsortedChoices = null;
+        }
     }
 
     private ItemAvailability AvailabilityOf(WishlistItem item, DecorProject? project, bool ignoreBuyInstead)
@@ -222,13 +241,13 @@ internal sealed class ProjectPlans
         var options = OptionsFor(item, project, ignoreBuyInstead);
         var me = Plugin.PlayerState.IsLoaded ? Plugin.PlayerState.ContentId : 0;
 
-        // Pieces other lines of this item count are held back from this one, through the same reservations other
-        // projects' own reservations use. In a run of several lists that's every list picked; standing alone, its own
-        // list. Lines that ask for one quality count first, each from its own quality; "Any" and Decorate lines share
-        // what's left, in picked order (MixedQuality.CountsBefore; restructure phase 3, Renomaly 2026-12-19). So no
-        // piece counts twice, and "NQ only" no longer holds back an "HQ only" line's piece.
-        IEnumerable<DecorReservation> reservations = plugin.Store.Data.DecorReservations;
+        // Pieces other lines of this item count aren't there for this one. In a run of several lists that's every list
+        // picked; standing alone, its own list. Lines that ask for one quality count first, each from its own quality;
+        // "Any" and Decorate lines share what's left, in picked order (MixedQuality.CountsBefore; restructure phase 3,
+        // Renomaly 2026-12-19). So no piece counts twice, and "NQ only" no longer holds back an "HQ only" line's piece.
         var alreadyDyed = AlreadyDyed(item);
+        var claimed = 0;
+        var doubted = 0;
         List<Guid?> lists = together.Count > 1 && !standingAlone ? together : [ListOf(item)];
         if (lists.Contains(ListOf(item)))
         {
@@ -241,23 +260,17 @@ internal sealed class ProjectPlans
                 .ToList();
             var place = lines.FindIndex(w => w.Id == item.Id);
             var mine = plugin.ShoppingQuality(item);
-            var claimed = 0;
             for (var j = 0; j < lines.Count; j++)
             {
                 if (j != place && Core.Shopping.MixedQuality.CountsBefore(mine, place, plugin.ShoppingQuality(lines[j]), j))
                 {
                     var other = (standingAlone ? LineAlone(lines[j]) : Line(lines[j])).Availability;
                     claimed += other.SetAside;
+                    doubted += other.InDoubt;
 
                     // A second line of the dye in the same project doesn't get the same dyed pieces again.
                     alreadyDyed -= ListOf(lines[j]) == ListOf(item) ? other.AlreadyDyed : 0;
                 }
-            }
-
-            if (claimed > 0)
-            {
-                // Any id but this list's own: Availability holds back what other projects reserve.
-                reservations = reservations.Append(new DecorReservation { ProjectId = Guid.NewGuid(), ItemId = item.ItemId, Count = claimed });
             }
         }
 
@@ -265,11 +278,16 @@ internal sealed class ProjectPlans
         var stocks = project is { IsShoppingList: true }
             ? HeldQuality.Only(plugin.Store.Data.Furnishings, item.ItemId, item.Quality)
             : plugin.Store.Data.Furnishings;
+
+        // What a run may have bought for a project waits for the player's answer. A list's page asks it as a whole.
+        var inDoubt = project is { IsShoppingList: true } ? 0 : (plugin.Shopping.Ledger?.InDoubt(project?.Id, item.ItemId) ?? 0) - doubted;
         return Availability.ForDye(
             item.Quantity,
             alreadyDyed,
-            need => Availability.For(item.ItemId, need, stocks, me, project?.Id, project?.EstateId, reservations, options));
+            need => Availability.For(item.ItemId, need, stocks, me, project?.Id, project?.EstateId, plugin.Store.Data.DecorReservations, options, 0, claimed, inDoubt, HomeOf));
     }
+
+    private Guid? HomeOf(Guid project) => plugin.Store.Data.DecorProjects.Find(p => p.Id == project)?.EstateId;
 
     // The list an item belongs to: its project while that exists, else the unsorted wishlist.
     private Guid? ListOf(WishlistItem item) =>
@@ -277,8 +295,8 @@ internal sealed class ProjectPlans
 
     /// <summary>Gets whether the player chose the source or the world this item is bought from.</summary>
     public bool ChoosesSource(WishlistItem item) =>
-        ListOf(item) is { } id
-        && plugin.Store.Data.DecorProjects.First(p => p.Id == id).Overrides.Any(o => o.ItemId == item.ItemId && (o.ForceSource is not null || o.ForceWorld is { Length: > 0 }));
+        ItemChoices.Of(ChoicesOf(ListOf(item) is { } id ? plugin.Store.Data.DecorProjects.First(p => p.Id == id) : null), item.ItemId)
+            is { ForceSource: not null } or { ForceWorld.Length: > 0 };
 
     private AcquisitionLine Build(WishlistItem item)
     {
@@ -325,7 +343,8 @@ internal sealed class ProjectPlans
                 vendor?.Label ?? "Merchant",
                 plugin.Furniture.IsMarketable(item.ItemId),
                 recipe is null ? null : $"{recipe.Job} {recipe.Level}",
-                sources.SpecialCost(item.ItemId));
+                sources.SpecialCost(item.ItemId))
+            { CraftPrice = plugin.Prices.CraftPrice(item.ItemId) };
         }
 
         var acquisition = new AcquisitionOptions
@@ -340,12 +359,9 @@ internal sealed class ProjectPlans
             acquisition.AllowedWorlds = new HashSet<string>(shopIn, StringComparer.OrdinalIgnoreCase);
         }
 
-        if (project is not null)
+        if (ItemChoices.Of(ChoicesOf(project), item.ItemId) is { } choice)
         {
-            foreach (var choice in project.Overrides)
-            {
-                acquisition.Overrides[choice.ItemId] = choice;
-            }
+            acquisition.Overrides[choice.ItemId] = choice;
         }
 
         var book = plugin.Prices.Book;

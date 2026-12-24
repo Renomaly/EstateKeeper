@@ -122,7 +122,7 @@ public class PlacedFurnishingsTests
 
         var b = ProjectBreakdown.Of([(new AcquisitionLine(5, "Item", linked, [], null), false)]);
         Assert.Equal(2, b.Owned);
-        Assert.Equal(2, b.PlacedHere);
+        Assert.Equal((2, 0), (b.Placed, b.Ready));
 
         // Without a home, placed pieces are "placed elsewhere" and don't count by default: only the bag piece does.
         Assert.Equal(1, unlinked.Counted);

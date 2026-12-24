@@ -88,6 +88,44 @@ public sealed class ItemOverride
 
     /// <summary>Gets or sets whether the player will get it themselves.</summary>
     public bool Manual { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether the project gets its own pieces when another project keeps the ones the player has: "Get more"
+    /// in Needs review. Not saved while it's off.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GetsOwn { get; set; }
+}
+
+/// <summary>The player's choices for the furnishings of one project.</summary>
+public static class ItemChoices
+{
+    /// <summary>Gets the choice for an item, or null when there's none.</summary>
+    /// <param name="choices">The project's choices, or null when it has none.</param>
+    /// <param name="itemId">The item.</param>
+    /// <returns>The choice.</returns>
+    public static ItemOverride? Of(IEnumerable<ItemOverride>? choices, uint itemId) => choices?.FirstOrDefault(c => c.ItemId == itemId);
+
+    /// <summary>Changes the choice for an item, and drops it when nothing is left of it.</summary>
+    /// <param name="choices">The project's choices.</param>
+    /// <param name="itemId">The item.</param>
+    /// <param name="change">What to change.</param>
+    public static void Change(List<ItemOverride> choices, uint itemId, Action<ItemOverride> change)
+    {
+        ArgumentNullException.ThrowIfNull(choices);
+        ArgumentNullException.ThrowIfNull(change);
+        var choice = Of(choices, itemId);
+        if (choice is null)
+        {
+            choices.Add(choice = new ItemOverride { ItemId = itemId });
+        }
+
+        change(choice);
+        if (choice is { ForceSource: null, ForceWorld: null or "", Exclude: false, Manual: false, GetsOwn: false })
+        {
+            choices.Remove(choice);
+        }
+    }
 }
 
 /// <summary>What EstateKeeper knows about getting one item apart from the market board.</summary>
@@ -98,6 +136,9 @@ public sealed class ItemOverride
 /// <param name="SpecialCurrency">A special shop label such as "Allagan tomestones", or null.</param>
 public sealed record ItemSourceInfo(long? MerchantPrice, string Merchant, bool Marketable, string? Craft, string? SpecialCurrency)
 {
+    /// <summary>Gets what the materials to craft one cost, or null when it has no recipe or a material no price.</summary>
+    public long? CraftPrice { get; init; }
+
     /// <summary>Gets an item with no known source.</summary>
     public static ItemSourceInfo None { get; } = new(null, string.Empty, false, null, null);
 }
@@ -122,6 +163,12 @@ public sealed record AcquisitionLine(uint ItemId, string Name, ItemAvailability 
             return pieces > 0 ? (long)Math.Round((double)Cost / pieces) : null;
         }
     }
+
+    /// <summary>
+    /// Gets what the materials cost for the pieces the player crafts, or null when they craft none or some material has no
+    /// price. It isn't part of <see cref="Cost"/>, which is what a shopping run spends.
+    /// </summary>
+    public long? CraftCost => Lines.FirstOrDefault(l => l.Kind == SourceKind.Craft)?.Cost;
 
     /// <summary>Gets whether some of what must be bought has no price (so totals must say so, never count 0).</summary>
     public bool HasUnpriced => Unresolved is { Reason: UnresolvedReason.Unpriced or UnresolvedReason.NoSource or UnresolvedReason.SourceOff };
@@ -288,7 +335,7 @@ public static class Acquisition
 
         if (Allowed(SourceKind.Craft) && source.Craft is { } craft && (force == SourceKind.Craft || !source.Marketable))
         {
-            lines.Add(Fulfilment.Of(SourceKind.Craft, left, null, craft));
+            lines.Add(Fulfilment.Of(SourceKind.Craft, left, source.CraftPrice * left, craft));
             return new AcquisitionLine(itemId, name, availability, lines, null);
         }
 

@@ -78,14 +78,14 @@ public class AvailabilityTests
     [Fact]
     public void TwoListsInOneRunDoNotBothCountTheSameStock()
     {
-        // Each list needs 2 and 2 are owned. Alone, each would count both. In one run the first list's 2 are held
-        // back from the second, so the run buys the 2 that are really missing.
+        // Each list needs 2 and 2 are owned. Alone, each would count both. In one run the first list's 2 aren't there
+        // for the second, so the run buys the 2 that are really missing.
         var stocks = new[] { Stock(StockPlace.Bags, 2, Me) };
         var first = For(2, stocks);
-        var second = Availability.For(Bed, 2, stocks, Me, OtherProject, null, [new DecorReservation { ProjectId = Guid.NewGuid(), ItemId = Bed, Count = first.Counted }], new AvailabilityOptions());
+        var second = Availability.For(Bed, 2, stocks, Me, OtherProject, null, [], new AvailabilityOptions(), claimed: first.SetAside);
 
         Assert.Equal((2, 0), (first.Counted, first.Missing));
-        Assert.Equal((0, 2), (second.Counted, second.Missing));
+        Assert.Equal((0, 2, 0), (second.Counted, second.Missing, second.ToReview));
     }
 
     [Fact]
@@ -98,10 +98,13 @@ public class AvailabilityTests
             new DecorReservation { ProjectId = Project, ItemId = Bed, Count = 1 },
         };
 
+        // What the other project keeps waits for a choice, and is missing once the player chose to get more.
         var mine = For(3, stocks, reservations: reservations);
         Assert.Equal(1, mine.Counted);
         Assert.Equal(2, mine.Counts[OwnershipState.Reserved]);
-        Assert.Equal(2, mine.Missing);
+        Assert.Equal((2, 0), (mine.Reserved, mine.Missing));
+        var own = For(3, stocks, new AvailabilityOptions { GetsOwn = true }, reservations);
+        Assert.Equal((1, 0, 2), (own.Counted, own.Reserved, own.Missing));
 
         var theirs = Availability.For(Bed, 3, stocks, Me, OtherProject, null, reservations, new AvailabilityOptions());
         Assert.Equal(2, theirs.Counted);

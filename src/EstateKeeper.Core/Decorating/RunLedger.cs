@@ -253,6 +253,27 @@ public sealed class RunLedger
         })];
     }
 
+    /// <summary>
+    /// Gets how many pieces of an item the run may have bought for a list, when it stopped before those purchases were
+    /// confirmed. What a run of several lists buys goes to the first list picked, then the next.
+    /// </summary>
+    /// <param name="list">The list; null for the unsorted wishlist.</param>
+    /// <param name="itemId">The item.</param>
+    /// <returns>The pieces only the player can tell about.</returns>
+    public int InDoubt(Guid? list, uint itemId)
+    {
+        var doubted = Uncertain.Where(e => e.ItemId == itemId).Sum(e => e.Quantity);
+        if (doubted == 0 || Lists.Count < 2)
+        {
+            return doubted > 0 && list == ProjectId ? doubted : 0;
+        }
+
+        var bought = Entries.Where(e => e.ItemId == itemId && e.State == PurchaseState.Confirmed).Sum(e => e.Got);
+        int Given(int pieces) => RunShares.Allocate(Shares.Where(s => s.ItemId == itemId), new Dictionary<uint, int> { [itemId] = pieces })
+            .Where(g => g.ProjectId == list).Sum(g => g.Quantity);
+        return Given(bought + doubted) - Given(bought);
+    }
+
     /// <summary>Gets what counts against the limit: gil that left, plus what planned, in-flight and uncertain purchases may cost.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public long Committed => Entries.Where(e => e.Currency == 0).Sum(e => e.State switch

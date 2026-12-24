@@ -80,9 +80,9 @@ public sealed class FurnishingRowsTests
         var options = new AvailabilityOptions();
         var have = Availability.For(7, 10, [bags, retainer], 1, null, null, [kept], options);
 
-        Assert.Equal(5, Availability.Seen(have, options));
-        Assert.Equal((8, 5), (have.AtLeast(8).Counted, Availability.Seen(have.AtLeast(8), options)));
-        Assert.Equal(3, Availability.Seen(Availability.For(7, 3, [bags, retainer], 1, null, null, [], options), options));
+        Assert.Equal(5, have.Seen);
+        Assert.Equal((8, 5, 3), (have.AtLeast(8).Counted, have.AtLeast(8).Seen, have.AtLeast(8).Typed));
+        Assert.Equal(3, Availability.For(7, 3, [bags, retainer], 1, null, null, [], options).Seen);
     }
 
     private static IEnumerable<string> Names(IEnumerable<FurnishingRow> rows) => rows.Select(r => r.Item.Name);

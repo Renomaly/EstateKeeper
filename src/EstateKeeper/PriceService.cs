@@ -12,7 +12,7 @@ namespace EstateKeeper;
 /// fields filter for "Cheapest in" and runs, at most 4 requests a second with back-off on 429. Answers go into
 /// <see cref="Book"/>; the saved copy on each wishlist item is still EstimatedPrice/PriceWorld/Elsewhere.
 /// </summary>
-internal sealed class PriceService : IDisposable
+internal sealed partial class PriceService : IDisposable
 {
     // Enough listings that another world's cheapest usually shows up even when one world floods the top.
     /// <summary>How many listings per item a region lookup asks for.</summary>
@@ -97,6 +97,7 @@ internal sealed class PriceService : IDisposable
         Status = null;
         Failure = null;
         var names = WorldNames();
+        var materials = MaterialsToPrice();
         _ = Task.Run(async () =>
         {
             var found = new List<AggregatedPrice>();
@@ -122,6 +123,7 @@ internal sealed class PriceService : IDisposable
             }
 
             await Plugin.Framework.RunOnFrameworkThread(() => ApplyWorld(found, names, error, world, region)).ConfigureAwait(false);
+            await RefreshMaterials(world, materials).ConfigureAwait(false);
         });
     }
 
@@ -202,6 +204,7 @@ internal sealed class PriceService : IDisposable
         Status = null;
         Failure = null;
         var names = WorldNames();
+        var materials = MaterialsToPrice();
         _ = Task.Run(async () =>
         {
             var found = new List<ItemMarket>();
@@ -246,6 +249,7 @@ internal sealed class PriceService : IDisposable
                 plugin.Store.Save();
                 Live.Refresh();
             }).ConfigureAwait(false);
+            await RefreshMaterials(region, materials).ConfigureAwait(false);
         });
     }
 
