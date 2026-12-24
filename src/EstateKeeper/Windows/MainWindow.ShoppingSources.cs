@@ -137,7 +137,7 @@ internal sealed partial class MainWindow
     {
         if (source.Source.Kind != ShoppingSourceKind.List)
         {
-            if (ImGui.Selectable("Open in Decorate"))
+            if (ImGui.Selectable("Open in Homes"))
             {
                 OpenFurnishings(source.Project?.Id);
                 sidePicked = true;

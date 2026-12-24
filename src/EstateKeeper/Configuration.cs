@@ -364,8 +364,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the Shopping tab last showed the unsorted wishlist (from Decorate).</summary>
     public bool ShoppingLastUnsorted { get; set; }
 
-    /// <summary>Gets or sets the Decorate project that was open last, so the tab opens on it again. Empty = the unsorted wishlist.</summary>
+    /// <summary>Gets or sets the project that was open last, so its page opens on it again. Empty = the unsorted wishlist, or a home without a project.</summary>
     public Guid DecorLastProject { get; set; }
+
+    /// <summary>Gets or sets the home whose page was open last, or null when it was a project without a home.</summary>
+    public Guid? DecorLastHome { get; set; }
 
     /// <summary>Gets or sets the market data age, in hours, that gets a warning (default 1).</summary>
     public double PriceWarnHours { get; set; } = 1;
@@ -414,6 +417,20 @@ public sealed class Configuration : IPluginConfiguration
 
     /// <summary>Gets or sets a value indicating whether a home's pages take the colours of its district, or one blue everywhere.</summary>
     public bool ColoursFollowHome { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether the player's own picture takes the landscape's place on homes that have one.</summary>
+    public bool HomeOwnPictures { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a home's name stands on its picture.</summary>
+    public bool HomeShowsName { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether a home's address stands on its picture.</summary>
+    public bool HomeShowsAddress { get; set; } = true;
+
+    /// <summary>Gets how the page of a home looks: what was chosen for that home alone, and these settings for the rest.</summary>
+    /// <param name="own">The home's own choices, or null when it has none.</param>
+    public PageLook LookOf(HomeLook? own) =>
+        new PageLook(Display, HomeLight, HomeOwnPictures, HomeShowsName, HomeShowsAddress).For(own);
 
     /// <summary>Gets or sets a value indicating whether the pictures move: the clouds, and day turning into night.</summary>
     public bool MovingPictures { get; set; } = true;

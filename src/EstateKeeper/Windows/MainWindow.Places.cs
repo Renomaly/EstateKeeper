@@ -181,7 +181,7 @@ internal sealed partial class MainWindow
             where character is not null
             select (character, choice));
         waitingForResults = HeroCountdown.Choose(state.Phase, [.. inCycle.Select(e => e.Outcome)], hunting: true).Kind == HeroCountdownKind.ResultsClose;
-        homesWords = HeaderWords.Homes(estates.All.Count, 0, data.DecorProjects.Count(p => !p.IsShoppingList && p.EstateId is null));
+        homesWords = HeaderWords.Homes(estates.All.Count, estates.Shared.Count, LooseProjects().Count);
         addressWords = HeaderWords.AddressBook(SavedHouses.Count);
         savedDistricts = DistrictsOf(SavedHouses.Select(h => h.District)) ?? AllDistricts;
         CountPlots(now);

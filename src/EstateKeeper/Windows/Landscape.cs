@@ -191,7 +191,9 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         var (wide, tall) = (picture.Width * size, picture.Height * size);
         var left = width - wide - inset;
         var from = Math.Max(fadeFrom, left);
-        var start = (from, Math.Max(fadeTo, from + (inset > 0 ? 60 : Math.Clamp(width * 0.13f, 60, 110))));
+
+        // A painting that covers everything, with no words on it, has no soft side at all.
+        (float From, float To)? start = left <= 0 && fadeTo <= left ? null : (from, Math.Max(fadeTo, from + (inset > 0 ? 60 : Math.Clamp(width * 0.13f, 60, 110))));
         (float From, float To)? end = inset > 0 ? (width - inset - 40, width - inset - 8) : null;
         Draw(picture, left, height - tall + lower, wide, tall, 1, start, end);
         if (night is { } after)
@@ -384,18 +386,19 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         }
 
         var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, alpha));
-        // The soft side at the left, the middle, and the soft side at the right.
+        // The soft side at the left, the middle, and the soft side at the right. They meet between two pixels, or a
+        // thin line would show there.
         var (left, right) = (from.X, to.X);
         if (start is { } first)
         {
-            var (none, all) = (Math.Max(from.X, origin.X + (first.From * scale)), origin.X + (first.To * scale));
-            left = Math.Min(to.X, all);
+            var (none, all) = (Math.Max(from.X, origin.X + (first.From * scale)), MathF.Round(origin.X + (first.To * scale)));
+            left = Math.Clamp(all, from.X, to.X);
             Soft(none, left, none, all);
         }
 
         if (end is { } last)
         {
-            var (all, none) = (origin.X + (last.From * scale), origin.X + (last.To * scale));
+            var (all, none) = (MathF.Round(origin.X + (last.From * scale)), origin.X + (last.To * scale));
             right = Math.Clamp(all, left, to.X);
             Soft(right, Math.Min(to.X, none), none, all);
         }

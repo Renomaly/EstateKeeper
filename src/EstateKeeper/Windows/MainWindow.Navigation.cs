@@ -40,6 +40,13 @@ internal sealed partial class MainWindow
             openGoal = goal;
         }
 
+        if (target.HomeId is { } home)
+        {
+            // Its visit timer and chores: what an alert about a home is for.
+            OpenHome(home);
+            upkeepOpen = true;
+        }
+
         if (target.Tab == MainTab.Plots)
         {
             plotsComparing = false;

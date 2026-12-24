@@ -52,14 +52,11 @@ internal sealed partial class MainWindow
         ShowFurnishings(FurnishingFilter.Cheaper);
     }
 
+    /// <summary>Opens what a project still has to get, or what's left of the furnishings that aren't in one.</summary>
     private void OpenFurnishings(Guid? project)
     {
-        OpenDecorate(project ?? UnsortedProject);
-        if (plugin.Configuration.DecorProjectView != 0)
-        {
-            plugin.Configuration.DecorProjectView = 0;
-            plugin.SaveConfiguration();
-        }
+        openSteps[project ?? UnsortedProject] = ProjectStep.Acquire;
+        OpenProjectPage(project ?? UnsortedProject);
     }
 
     /// <summary>

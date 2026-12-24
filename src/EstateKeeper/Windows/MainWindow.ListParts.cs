@@ -254,16 +254,16 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Draws what scrolls between a page's fixed parts, down to a height on the screen. It's as wide as they are, and its
-    /// scrollbar stands in the margin.
+    /// Draws what scrolls between a page's fixed parts, down to a height on the screen. It's as wide as they are, or as one
+    /// of the page's columns, and its scrollbar stands in the margin beside it.
     /// </summary>
-    private static void DrawScroll(string id, float bottom, Action draw)
+    private static void DrawScroll(string id, float bottom, Action draw, float? column = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var reach = 16 * scale;
-        var width = ImGui.GetContentRegionAvail().X;
+        var width = column ?? ImGui.GetContentRegionAvail().X;
         var at = ImGui.GetCursorScreenPos() - new Vector2(reach, 0);
-        var size = new Vector2(ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - at.X, Math.Max(scale, bottom - at.Y));
+        var size = new Vector2(column is null ? ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - at.X : reach + width + reach, Math.Max(scale, bottom - at.Y));
         ImGui.PushClipRect(at, at + size, false);
         ImGui.SetCursorScreenPos(at);
         ImGui.SetNextWindowContentSize(new Vector2(reach + width, 0));

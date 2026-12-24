@@ -256,7 +256,7 @@ internal sealed partial class MainWindow
         var list = sources is [{ Project: { IsShoppingList: true } only }] ? only : null;
         foreach (var source in sources.Where(s => s.Source.FromDecorate))
         {
-            if (ImGui.Selectable(sources.Count == 1 ? "Open in Decorate" : $"Open {source.Name} in Decorate"))
+            if (ImGui.Selectable(sources.Count == 1 ? "Open in Homes" : $"Open {source.Name} in Homes"))
             {
                 OpenFurnishings(source.Project?.Id);
             }
@@ -284,9 +284,9 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(4f);
-        Widgets.CentredText(Theme.Muted, "Make a list of anything from the market board, a merchant or an exchange, or start a project in Decorate. EstateKeeper compares prices across worlds and plans the route.");
+        Widgets.CentredText(Theme.Muted, "Make a list of anything from the market board, a merchant or an exchange, or start a project in Homes. EstateKeeper compares prices across worlds and plans the route.");
         ImGuiHelpers.ScaledDummy(10f);
-        const string go = "Go to Decorate";
+        const string go = "Go to Homes";
         var gap = 18 * ImGuiHelpers.GlobalScale;
         var width = ListLinksWidth + gap + Widgets.LinkWidth(go);
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, (ImGui.GetContentRegionAvail().X - width) / 2));
@@ -294,7 +294,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0, gap);
         if (Widgets.LinkText(go))
         {
-            OpenDecorate(null);
+            OpenPage(Core.Dashboard.MainTab.Estates);
         }
     }
 

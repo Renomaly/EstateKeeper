@@ -7,13 +7,13 @@ using EstateKeeper.Core.Decorating;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// Pieces Decorate projects and Shopping lists share (Decorate and Shopping restructure, phase 2; Renomaly 2026-12-19:
-/// "Consolidate genuinely duplicated UI components ... preserve contextual differences"). Each tab still words them for
-/// what it holds: furnishings in Decorate, any item in Shopping.
+/// Pieces projects and Shopping lists share (Decorate and Shopping restructure, phase 2; Renomaly 2026-12-19:
+/// "Consolidate genuinely duplicated UI components ... preserve contextual differences"). Each place still words them for
+/// what it holds: furnishings in Homes, any item in Shopping.
 /// </summary>
 internal sealed partial class MainWindow
 {
-    // The project or list waiting for the delete confirmation, from either tab.
+    // The project or list waiting for the delete confirmation, from either place.
     private Guid? deletePending;
 
     /// <summary>The "+ New project" or "+ New list" popup: a name box and Create.</summary>
@@ -153,9 +153,14 @@ internal sealed partial class MainWindow
         var ticked = plugin.Planner.ExtrasOf(project.Id).ToList();
         var openId = shoppingOpen?.ProjectId;
         DecorProjects.Delete(data.DecorProjects, data.Wishlist, data.DecorReservations, project, keepItems);
-        if (decorProject == project.Id)
+        if (openProject == project.Id)
         {
-            decorProject = UnsortedProject;
+            // Its home stays open. A project without one leaves nothing here, so the page goes back to all of them.
+            (openHome, openProject) = (homePage.Home?.Id, UnsortedProject);
+            if (openHome is null && page == Core.Dashboard.MainTab.Decorate)
+            {
+                OpenPage(Core.Dashboard.MainTab.Estates);
+            }
         }
 
         // Deleting the open source of a combined selection opens the next ticked one with the rest still ticked,

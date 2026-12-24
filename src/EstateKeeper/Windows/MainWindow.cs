@@ -110,10 +110,10 @@ internal sealed partial class MainWindow : ThemedWindow
     public override void PreDraw()
     {
         WindowOptions.Apply(this, plugin.Configuration, BaseFlags);
-        if (page == MainTab.Decorate)
+        if (page == MainTab.Decorate && !SettleHomePage())
         {
-            // Before the page takes its project's colours.
-            RestoreDecorProject();
+            // Before the page takes its home's colours. With nothing to open, Your homes says how to start.
+            OpenPage(MainTab.Estates);
         }
 
         base.PreDraw();
@@ -181,8 +181,8 @@ internal sealed partial class MainWindow : ThemedWindow
         var side = SmallWindow ? 18 : 32;
         using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(side, 12) * ImGuiHelpers.GlobalScale);
 
-        // House hunt's pages and a page with a list beside it fill the window, and scroll their parts by themselves.
-        var still = page is MainTab.Overview or MainTab.Plots or MainTab.Planner or MainTab.Shopping or MainTab.Decorate ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
+        // These pages fill the window and scroll their parts by themselves.
+        var still = page is MainTab.Overview or MainTab.Plots or MainTab.Planner or MainTab.Shopping or MainTab.Decorate or MainTab.Browse or MainTab.Owned ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
         using var content = Dalamud.Interface.Utility.Raii.ImRaii.Child("##tab-content", ImGui.GetWindowSize() - ImGui.GetCursorPos(), false, ImGuiWindowFlags.AlwaysUseWindowPadding | still);
         padding.Pop();
         if (!content)
@@ -213,8 +213,10 @@ internal sealed partial class MainWindow : ThemedWindow
             case MainTab.Lottery: DrawPastLotteries(now, state); break;
             case MainTab.Plots: DrawPlots(); break;
             case MainTab.Planner: DrawPlan(now, state); break;
-            case MainTab.Estates: DrawYourEstates(now); break;
-            case MainTab.Decorate: DrawDecorate(); break;
+            case MainTab.Estates: DrawYourHomes(now); break;
+            case MainTab.Decorate: DrawHomePage(now); break;
+            case MainTab.Browse: DrawBrowse(); break;
+            case MainTab.Owned: DrawEverythingOwned(); break;
             case MainTab.AddressBook: DrawDirectory(now); break;
             case MainTab.Shopping: DrawShopping(); break;
             default: DrawAllDates(now); break;

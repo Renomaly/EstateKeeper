@@ -24,6 +24,9 @@ internal sealed partial class MainWindow
         _ => 44,
     };
 
+    // The frame it was last drawn in: what lies over the page's end keeps clear of it.
+    private int footFrame = -1;
+
     /// <summary>Draws the bar.</summary>
     /// <param name="page">What DalamudQA calls the page.</param>
     /// <param name="total">The amount, with a coin when it's gil.</param>
@@ -34,6 +37,7 @@ internal sealed partial class MainWindow
     private void DrawPageFoot(string page, string total, string first, string second, string? tip, params ReadOnlySpan<WindowFrame.Button> buttons)
     {
         const string Label = "Estimated total";
+        footFrame = ImGui.GetFrameCount();
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var small = SmallPage;

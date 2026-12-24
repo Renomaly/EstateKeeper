@@ -52,6 +52,18 @@ public class HomeTextTests
         Assert.Equal("Lantern Rest", HomeText.Name(Home(kind, "Lantern Rest")));
     }
 
+    [Theory]
+    [InlineData(EstateKind.PersonalHouse, "Goblet, W3 P9", "Small house")]
+    [InlineData(EstateKind.FreeCompanyHouse, "Goblet, W3 P9", "FC house")]
+    [InlineData(EstateKind.Apartment, "Mist, W3", "Apartment, room 12")]
+    [InlineData(EstateKind.PrivateChamber, "Goblet, W3 P9", "Private chamber, room 12")]
+    public void ACardHasTheAddressInPlaceOfAName(EstateKind kind, string name, string about)
+    {
+        Assert.Equal((name, about), HomeText.Card(Home(kind), PlotSize.Small));
+        Assert.Equal(("Lantern Rest", HomeText.ShortAddress(Home(kind))), HomeText.Card(Home(kind, "Lantern Rest"), PlotSize.Small));
+        Assert.Equal(("Shirogane, W11 P5", "Medium house"), HomeText.Card(SharedHome(Kai), PlotSize.Medium));
+    }
+
     [Fact]
     public void AHomeSaysWhatItIsAndWhose()
     {
@@ -198,6 +210,62 @@ public class HomeTextTests
     }
 
     [Fact]
+    public void TheTimerNamesWhoWasThereAndWhatResetsIt()
+    {
+        var home = Home();
+        home.LastVisitAt = Now.AddDays(-36);
+        var timer = Timer(home);
+        Assert.Equal(("9 days left", 0.8f), (timer.Left, timer.Passed));
+        Assert.Equal("Rho was here 36 days ago. Walking in resets the count. A house its owner hasn't entered for 45 days is demolished.", timer.About);
+        Assert.Contains("Duty > Timers", timer.More);
+
+        // Anyone in a company can visit its house, and the player's own characters are all EstateKeeper sees.
+        var company = Home(EstateKind.FreeCompanyHouse);
+        company.LastVisitAt = Now.AddDays(-1);
+        Assert.StartsWith("One of your characters was here yesterday. Anyone in the company resets the count by walking in", Timer(company).About);
+        Assert.Equal("44 days left", Timer(company).Left);
+    }
+
+    [Fact]
+    public void ATimerThatIsntThePlainCountExplainsItself()
+    {
+        var guess = Home();
+        guess.LastVisitSource = VisitSource.Assumed;
+        guess.AddedAt = guess.LastVisitAt = Now.AddDays(-6);
+        Assert.Equal("visit it once", Timer(guess).Left);
+        Assert.Contains("no visit seen yet", Timer(guess).About);
+        Assert.Contains("when it found the house on 18 Dec", Timer(guess).About);
+
+        var official = Home();
+        official.GameDeadline = Now.AddDays(3);
+        Assert.StartsWith("The game's Timers window shows demolition on 27 Dec, 9:00 AM, 3d 0h left unless Rho Ilsa goes inside. This date is the game's own", Timer(official).About);
+
+        var gone = Home();
+        gone.NotListedSince = Now.AddDays(-2);
+        Assert.Equal(("not listed", null), (Timer(gone).Left, Timer(gone).Passed));
+
+        var held = Home();
+        held.LastVisitAt = Now.AddDays(-5);
+        Assert.Equal("suspended", Timer(held, new DemolitionPause { From = Now.AddDays(-3) }).Left);
+        Assert.StartsWith("Auto-demolition suspended, 43d 0h left on the timer when it resumes.", Timer(held, new DemolitionPause { From = Now.AddDays(-3) }).About);
+    }
+
+    [Fact]
+    public void HomesWithoutATimerSayWhy()
+    {
+        Assert.Equal(new VisitTimer("no visit limit", "An apartment is never demolished for staying away.", null, null), Timer(Home(EstateKind.Apartment)));
+        Assert.Contains("company's house", Timer(Home(EstateKind.PrivateChamber)).About);
+
+        var shared = SharedHome(Kai);
+        Assert.Equal(new VisitTimer("the owner visits", "Only the owner's visits reset this house's timer, so EstateKeeper doesn't count it.", null, null), Timer(shared));
+        shared.LastVisitAt = Now.AddDays(-4);
+        shared.LastVisitSource = VisitSource.Seen;
+        Assert.StartsWith("You were here on Sunday. Only the owner's", Timer(shared).About);
+        shared.NotListedSince = Now.AddDays(-1);
+        Assert.Equal("no longer shared", Timer(shared).Left);
+    }
+
+    [Fact]
     public void DaysAreThePlayersOwn()
     {
         // Eleven at night in UTC is the next morning in Sydney, so a visit then was "yesterday" in one and "today" in the other.
@@ -253,6 +321,9 @@ public class HomeTextTests
         Assert.Equal("{}", JsonSerializer.Serialize(new HomeLook(), options));
         Assert.Equal("""{"display":1}""", JsonSerializer.Serialize(new HomeLook { Display = DisplayOption.Compact }, options));
     }
+
+    private static VisitTimer Timer(Estate home, params DemolitionPause[] pauses) =>
+        HomeText.Timer(DemolitionClock.StatusOf(home, pauses, Now), Now, TimeZoneInfo.Utc, NameOf);
 
     private static VisitText Visit(Estate home, params DemolitionPause[] pauses) =>
         HomeText.Visit(DemolitionClock.StatusOf(home, pauses, Now), Now, TimeZoneInfo.Utc);

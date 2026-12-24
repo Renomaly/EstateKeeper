@@ -1,4 +1,6 @@
+using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
@@ -8,14 +10,14 @@ namespace EstateKeeper.Windows;
 /// <summary>
 /// Importing a Re:MakePlace layout, and keeping its interior and exterior as separate projects (Renomaly approved
 /// Option A of estatekeeper/interior-exterior/interior-exterior-concept.png, 2026-12-22). A layout with both asks what
-/// to bring in; other layouts import straight away. The project ••• menu splits projects that hold both.
+/// to bring in; other layouts import straight away. A project's menu splits projects that hold both.
 /// </summary>
 internal sealed partial class MainWindow
 {
     private const string LayoutImportPopup = "Import layout##layout-import";
 
-    // The layout waiting for the player to say what to bring in.
-    private (string Path, int Interior, int Exterior)? layoutImport;
+    // The layout waiting for the player to say what to bring in, and the home it was asked for from.
+    private (string Path, int Interior, int Exterior, Guid? Into)? layoutImport;
 
     // What's picked in the import window. It's only remembered for next time once the player imports.
     private LayoutImportChoice layoutImportChoice;
@@ -28,7 +30,10 @@ internal sealed partial class MainWindow
     /// <param name="Plan">What goes where.</param>
     private sealed record LayoutFile(List<LayoutLine> Lines, List<string> LeftOut, int DyeCount, List<DyedPiece> Dyed, LayoutPlan Plan);
 
-    private void StartImport(string path)
+    /// <summary>Imports a layout, after asking which side of it when it has both.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="into">The home whose page asked for it, or null.</param>
+    private void StartImport(string path, Guid? into)
     {
         try
         {
@@ -37,7 +42,7 @@ internal sealed partial class MainWindow
             var (interior, exterior) = (Pieces(false), Pieces(true));
             if (interior > 0 && exterior > 0)
             {
-                layoutImport = (path, interior, exterior);
+                layoutImport = (path, interior, exterior, into);
                 layoutImportChoice = plugin.Configuration.DecorImportChoice;
                 return;
             }
@@ -48,7 +53,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        ImportLayout(path, LayoutImportChoice.Together);
+        ImportLayout(path, LayoutImportChoice.Together, into);
     }
 
     private void DrawImportModal()
@@ -107,14 +112,14 @@ internal sealed partial class MainWindow
         {
             config.DecorImportChoice = layoutImportChoice;
             plugin.SaveConfiguration();
-            ImportLayout(pending.Path, layoutImportChoice);
+            ImportLayout(pending.Path, layoutImportChoice, pending.Into);
         }
 
         layoutImport = null;
         ImGui.CloseCurrentPopup();
     }
 
-    private void ImportLayout(string path, LayoutImportChoice choice)
+    private void ImportLayout(string path, LayoutImportChoice choice, Guid? into)
     {
         try
         {
@@ -129,8 +134,10 @@ internal sealed partial class MainWindow
                 parts.Count > 1 ? sides : [LayoutSide.Both],
                 data.DecorProjects.Where(p => !p.IsShoppingList));
 
-            // Imported while standing in one of your homes: the design is for it (approved mock-up, 2026-12-21).
-            var linked = HomeStandingIn();
+            // Imported from a home's page, or while standing in one of your homes: the design is for it (approved mock-up,
+            // 2026-12-21).
+            var asked = into is { } id ? plugin.Store.Estates.Find(id) : null;
+            var linked = asked ?? HomeStandingIn();
             var made = new List<DecorProject>();
             var items = 0;
             foreach (var (side, layout) in parts)
@@ -170,18 +177,49 @@ internal sealed partial class MainWindow
 
             data.DecorProjects.InsertRange(0, made);
             OpenProjectPage(made[0].Id);
-            plugin.Configuration.DecorProjectView = 0;
             plugin.Store.Save();
             var dyes = parts.Sum(p => p.Layout.DyeCount);
             var leftOut = parts.SelectMany(p => p.Layout.LeftOut).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var into = made.Count > 1 ? " into two projects" : string.Empty;
-            var linkNote = linked is null ? string.Empty : $" Linked to {HomeKind(linked)} because you're inside it; change it beside the project's name.";
-            importMessage = $"Imported {items} items{into}{DyeNote(dyes)}.{linkNote}{LeftOutNote(leftOut)}";
+            var two = made.Count > 1 ? " into two projects" : string.Empty;
+            var linkNote = linked is null || asked is not null ? string.Empty : $" It's for {HomeKind(linked)} because you're inside it. The menu under the project's name can change that.";
+            importMessage = $"Imported {items} items{two}{DyeNote(dyes)}.{linkNote}{LeftOutNote(leftOut)}";
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
             importMessage = e is FormatException ? e.Message : "Couldn't read that file.";
         }
+    }
+
+    /// <summary>How the last import went, over the page until it's closed.</summary>
+    private void DrawImportNote()
+    {
+        if (importMessage is not { } message)
+        {
+            return;
+        }
+
+        const float Side = 14, Line = 21;
+        var scale = ImGuiHelpers.GlobalScale;
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X / scale;
+        var close = ImGui.GetFrameHeight() / scale;
+        var draw = ImGui.GetWindowDrawList();
+        var pen = new Lettering(draw, start);
+        var lines = pen.Wrap(plugin.Fonts.Body, message, width - (Side * 2) - close - 8).ToList();
+        var tall = Math.Max(close, lines.Count * Line) + 16;
+        draw.AddRectFilled(start, pen.At(width, tall), ImGui.GetColorU32(Theme.Surface), 12 * scale);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            pen.Write(plugin.Fonts.Body, Side, ((tall - (lines.Count * Line)) / 2) + (i * Line), Line, Theme.Text, lines[i]);
+        }
+
+        ImGui.SetCursorScreenPos(pen.At(width - close - 6, 8));
+        if (Widgets.IconButton("##import-note-close", FontAwesomeIcon.Times))
+        {
+            importMessage = null;
+        }
+
+        ImGui.SetCursorScreenPos(start + new Vector2(0, (tall + 12) * scale));
     }
 
     private bool IsDye(uint itemId) => plugin.Furniture.Find(itemId)?.Category == FurnitureCatalog.DyeCategory;

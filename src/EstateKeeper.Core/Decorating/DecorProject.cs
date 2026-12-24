@@ -87,6 +87,12 @@ public sealed class DecorProject
 
     /// <summary>Gets or sets the player's per-item choices (force a source or world, exclude, get it myself).</summary>
     public List<ItemOverride> Overrides { get; set; } = [];
+
+    /// <summary>Gets or sets the player's notes on a project without a home, or null when there are none. A home has its own.</summary>
+    public string? Notes { get; set; }
+
+    /// <summary>Gets or sets when the notes were last changed, or null when they never were.</summary>
+    public DateTimeOffset? NotesEditedAt { get; set; }
 }
 
 /// <summary>How far along a project (or the unsorted wishlist) is.</summary>

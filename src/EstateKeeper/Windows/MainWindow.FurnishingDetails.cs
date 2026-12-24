@@ -442,7 +442,7 @@ internal sealed partial class MainWindow
         var link = Widgets.LinkWidth("Undo") / scale;
         var text = measure.Fit(fonts.Body, last.Text, page - (Side * 2) - 18 - link);
         var wide = (Side * 2) + measure.Width(fonts.Body, text) + 18 + link;
-        var foot = decorSection == DecorSection.Project && plugin.Configuration.DecorProjectView == 0 ? PageFootHeight : 4;
+        var foot = footFrame == ImGui.GetFrameCount() ? PageFootHeight : 4;
         var at = new Vector2(ImGui.GetWindowPos().X + ImGui.GetCursorStartPos().X, ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - ((foot + 10 + Tall) * scale));
         ImGui.SetCursorScreenPos(at);
         using (ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface2))

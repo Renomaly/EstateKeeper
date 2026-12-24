@@ -60,33 +60,6 @@ internal sealed partial class MainWindow
         plugin.Planner.Invalidate();
     }
 
-    private static string HomeWords(Estate? home) => home is null ? "Not for a home yet" : $"For {HomeKind(home)}";
-
-    /// <summary>Gets how wide <see cref="DrawProjectHome"/> is, in pixels.</summary>
-    private float ProjectHomeWidth(DecorProject project) => Widgets.PlainComboWidth(HomeWords(HomeOf(project)));
-
-    /// <summary>Which home a project is for, beside its name, with a menu to choose another.</summary>
-    private void DrawProjectHome(DecorProject project)
-    {
-        var home = HomeOf(project);
-        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Muted))
-        {
-            if (Widgets.PlainMenu("##project-home", HomeWords(home)))
-            {
-                ImGui.OpenPopup(HomeMenu);
-            }
-        }
-
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("project.home");
-#endif
-        if (ImGui.IsItemHovered())
-        {
-            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip($"{(home is null ? string.Empty : $"{home.Label}\n")}Pieces placed in the home a project is for count as yours.");
-        }
-    }
-
     /// <summary>The homes a project can be for. It's opened by the project's page, its menu or the question about it.</summary>
     private void DrawHomePopup(DecorProject project)
     {

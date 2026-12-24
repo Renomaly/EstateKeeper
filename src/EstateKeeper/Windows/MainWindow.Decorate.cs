@@ -10,25 +10,20 @@ using EstateKeeper.Core.Money;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// What Decorate shares with other pages: a goal's projects, the ways into Decorate and Shopping, what the shopping run's
-/// review shows, a project's menu, and reading a Re:MakePlace layout.
+/// What projects share with other pages: a goal's projects, the ways into a project and Shopping, what the shopping run's
+/// review shows, and reading a Re:MakePlace layout.
 /// </summary>
 internal sealed partial class MainWindow
 {
     private static readonly Guid UnsortedProject = Guid.Empty;
     private readonly FileDialogManager fileDialog = new();
-    private Guid decorProject = UnsortedProject;
-    private bool decorProjectRestored;
-
-    /// <summary>Gets the project open in Decorate, or null for the unsorted wishlist.</summary>
-    internal Guid? OpenDecorProject => decorProject == UnsortedProject ? null : decorProject;
     private string newProjectName = string.Empty;
     private string? importMessage;
     private string renameProject = string.Empty;
 
     /// <summary>
     /// The projects that count towards a goal of the Plan page, with how far each is and what it still costs (Renomaly,
-    /// 2026-12-13: "make it a summary"). All editing happens in Decorate.
+    /// 2026-12-13: "make it a summary"). All editing happens on the project's own page.
     /// </summary>
     private void DrawGoalFurnishings(Budget goal)
     {
@@ -41,12 +36,12 @@ internal sealed partial class MainWindow
             rows.Add((null, loose));
         }
 
-        const string open = "Open Decorate";
+        const string open = "Go to Homes";
         Widgets.GroupName("Projects for this goal");
         Widgets.SameLineRight(Widgets.LinkWidth(open));
         if (Widgets.LinkText(open))
         {
-            OpenDecorate(null);
+            OpenPage(Core.Dashboard.MainTab.Estates);
         }
 
         var total = 0L;
@@ -62,7 +57,7 @@ internal sealed partial class MainWindow
 
         if (rows.Count == 0)
         {
-            Widgets.Hint("No project counts towards this goal yet. Add one below, or make one in Decorate.");
+            Widgets.Hint("No project counts towards this goal yet. Add one below, or make one in Homes.");
         }
         else
         {
@@ -101,7 +96,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>One of a goal's projects: a click opens it in Decorate.</summary>
+    /// <summary>One of a goal's projects: a click opens its page.</summary>
     private void DrawGoalProject(DecorProject? project, DecorProgress progress)
     {
         const float Tall = 46, Side = 32;
@@ -112,7 +107,7 @@ internal sealed partial class MainWindow
         var width = size.X / scale;
         if (ImGui.InvisibleButton($"##goal-project-{project?.Id}", size))
         {
-            OpenDecorate(project?.Id ?? UnsortedProject);
+            OpenProjectPage(project?.Id ?? UnsortedProject);
         }
 
         var hovered = ImGui.IsItemHovered();
@@ -195,17 +190,6 @@ internal sealed partial class MainWindow
         OpenBuyRow(item.Id);
     }
 
-    private void OpenDecorate(Guid? project)
-    {
-        OpenPage(Core.Dashboard.MainTab.Decorate);
-        decorSection = DecorSection.Project;
-        if (project is { } id)
-        {
-            OpenProjectPage(id);
-            decorProjectRestored = true;
-        }
-    }
-
     /// <summary>
     /// Works out the open list's plan and hands the review its preview. Nothing here draws, so the shopping run
     /// window can ask for it when this window isn't showing the planner (Renomaly's report, 2026-12-15: Continue run
@@ -231,7 +215,7 @@ internal sealed partial class MainWindow
         PerfNote("shopping plan (planner)", planStarted);
 #endif
         var plan = view.Run;
-        // Decorate projects with Shopping lists (restructure phase 3) are "sources"; otherwise as before.
+        // Projects with Shopping lists (restructure phase 3) are "sources"; otherwise as before.
         var mixed = allLists.Any(l => l.Project?.IsShoppingList == true) && allLists.Any(l => l.Project?.IsShoppingList != true);
         var runName = others.Count == 0 ? name
             : mixed ? $"{allLists.Count} sources"
@@ -426,57 +410,6 @@ internal sealed partial class MainWindow
             {
                 Plugin.Log.Warning(ex, "Couldn't save the shopping list.");
                 Plugin.ChatGui.PrintError("Couldn't save the shopping list.", "EstateKeeper");
-            }
-        }
-    }
-
-    private void DrawProjectMenu(DecorProject project)
-    {
-        using var menu = Widgets.Popup("##project-menu");
-        if (!menu)
-        {
-            return;
-        }
-
-        var data = plugin.Store.Data;
-        var scale = ImGuiHelpers.GlobalScale;
-        DrawRenameField(project, "Name", ref renameProject);
-        ImGui.TextColored(Theme.Muted, "Counts towards the goal");
-        ImGui.SetNextItemWidth(220 * scale);
-        using (var combo = Widgets.Combo("##project-goal", data.Budgets.FirstOrDefault(b => b.Id == project.GoalId)?.Name ?? "None"))
-        {
-            if (combo)
-            {
-                foreach (var goal in data.Budgets.Select(b => ((Guid?)b.Id, b.Name)).Prepend((null, "None")))
-                {
-                    if (ImGui.Selectable($"{goal.Name}##goal-{goal.Item1}", project.GoalId == goal.Item1))
-                    {
-                        project.GoalId = goal.Item1;
-                        DecorProjects.SyncGoals(data.DecorProjects, data.Wishlist);
-                        plugin.Store.Save();
-                    }
-                }
-            }
-        }
-
-        ImGuiHelpers.ScaledDummy(2f);
-        using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(10, 7) * scale);
-        if (ImGui.Selectable("Choose its home"))
-        {
-            homeAsked = true;
-        }
-
-        if (project.Source == DecorSource.ReMakePlace)
-        {
-            DrawUpdateFromFileItems(project);
-        }
-
-        DrawSplitItem(project);
-        using (ImRaii.PushColor(ImGuiCol.Text, Theme.Bad))
-        {
-            if (ImGui.Selectable("Delete project"))
-            {
-                deletePending = project.Id;
             }
         }
     }

@@ -1,0 +1,429 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Decorating;
+using EstateKeeper.Core.Estates;
+using EstateKeeper.Core.Look;
+using EstateKeeper.Core.Money;
+
+namespace EstateKeeper.Windows;
+
+/// <summary>
+/// The page of a home with one of its projects, or of a project without a home (Renomaly approved the Daylight mock-ups,
+/// 2026-12-23). Decorate has the project's five steps, and Upkeep and notes what the home itself needs. The furnishings that
+/// are in no project have the same page.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    /// <summary>What the page shows. Neither a home nor a project stands for the furnishings that aren't in one.</summary>
+    /// <param name="Home">The home, or null for a project without one.</param>
+    /// <param name="Project">The project, or null for a home that has none yet.</param>
+    private readonly record struct HomePage(Estate? Home, DecorProject? Project);
+
+    private HomePage homePage;
+
+    // What the player opened: a home, a project, or the furnishings that aren't in one.
+    private Guid? openHome;
+    private Guid openProject = UnsortedProject;
+    private bool wishesOpen;
+
+    // Whether the page is back where the player left it.
+    private bool homeRestored;
+
+    // Whether it shows Upkeep and notes. That stays open from one home to the next.
+    private bool upkeepOpen;
+
+    // The project last open in each home, and the step last open in each project.
+    private readonly Dictionary<Guid, Guid> openIn = [];
+    private readonly Dictionary<Guid, ProjectStep> openSteps = [];
+
+    // What the project's menu asked for. The page opens it, because the menu has closed by then.
+    private bool newProjectAsked;
+    private bool importAsked;
+
+    /// <summary>Gets the project whose page is open, or null for the furnishings that aren't in one.</summary>
+    internal Guid? OpenDecorProject => homePage.Project?.Id;
+
+    /// <summary>Gets the projects without a home, in the player's order. Shopping's own lists aren't among them.</summary>
+    private List<DecorProject> LooseProjects() => [.. plugin.Store.Data.DecorProjects.Where(p => !p.IsShoppingList && HomeOf(p) is null)];
+
+    private List<DecorProject> ProjectsOf(Estate home) => [.. plugin.Store.Data.DecorProjects.Where(p => !p.IsShoppingList && p.EstateId == home.Id)];
+
+    private bool HasWishes()
+    {
+        var data = plugin.Store.Data;
+        return DecorProjects.ItemsOf(data.Wishlist, null, data.DecorProjects).Any();
+    }
+
+    /// <summary>Gets the project a home opens on: the one last open there, or its first.</summary>
+    private DecorProject? ProjectIn(Estate home)
+    {
+        var projects = ProjectsOf(home);
+        return (openIn.TryGetValue(home.Id, out var last) ? projects.Find(p => p.Id == last) : null) ?? projects.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Works out what the page shows from what the player opened, because a home or project can be gone or changed by now.
+    /// Starts on what was open last time (Renomaly, 2026-12-14).
+    /// </summary>
+    /// <returns>Whether there's anything to show.</returns>
+    private bool SettleHomePage()
+    {
+        var data = plugin.Store.Data;
+        var estates = plugin.Store.Estates;
+        var config = plugin.Configuration;
+        if (!homeRestored)
+        {
+            homeRestored = true;
+            (openHome, openProject) = (config.DecorLastHome, config.DecorLastProject);
+            wishesOpen = openHome is null && openProject == UnsortedProject && HasWishes();
+        }
+
+        // A project takes the page to its own home, also when the player just gave it one.
+        var project = data.DecorProjects.Find(p => p.Id == openProject && !p.IsShoppingList);
+        var home = project is not null ? HomeOf(project) : openHome is { } id ? estates.Find(id) : null;
+        if (home is null && project is null && !wishesOpen)
+        {
+            home = estates.All.Concat(estates.Shared).FirstOrDefault();
+            project = home is null ? LooseProjects().FirstOrDefault() : null;
+        }
+
+        project ??= home is null ? null : ProjectIn(home);
+        homePage = new HomePage(home, project);
+        (openHome, openProject) = (home?.Id, project?.Id ?? UnsortedProject);
+        if (home is null && project is null && !wishesOpen && !HasWishes())
+        {
+            return false;
+        }
+
+        wishesOpen = home is null && project is null;
+        if (home is not null && project is not null)
+        {
+            openIn[home.Id] = project.Id;
+        }
+
+        if (config.DecorLastHome != openHome || config.DecorLastProject != openProject)
+        {
+            (config.DecorLastHome, config.DecorLastProject) = (openHome, openProject);
+            plugin.SaveConfigurationSoon();
+        }
+
+        return true;
+    }
+
+    /// <summary>Opens a home's page, on the project that was last open there.</summary>
+    private void OpenHome(Guid home)
+    {
+        if (openHome != home)
+        {
+            LeaveRow();
+        }
+
+        (homeRestored, openHome, openProject, wishesOpen) = (true, home, UnsortedProject, false);
+        OpenPage(MainTab.Decorate);
+    }
+
+    /// <summary>Opens a project's page, or the one of the furnishings that aren't in a project.</summary>
+    private void OpenProjectPage(Guid project)
+    {
+        if (openProject != project || upkeepOpen)
+        {
+            LeaveRow();
+        }
+
+        (homeRestored, openHome, openProject, wishesOpen, upkeepOpen) = (true, null, project, project == UnsortedProject, false);
+        OpenPage(MainTab.Decorate);
+    }
+
+    private void LeaveRow()
+    {
+        decorOpenRow = null;
+        furnishingSearch = string.Empty;
+    }
+
+    private void DrawHomePage(DateTimeOffset now)
+    {
+        DrawProjectWindows();
+        var owned = FurnishingInventory.Totals(plugin.Store.Data.Furnishings);
+        DrawBeside(
+            "decorate",
+            DrawHomeList,
+            null,
+            () =>
+            {
+                // The list was drawn before the page, and the player may have opened something else in it.
+                if (!SettleHomePage())
+                {
+                    return;
+                }
+
+                DrawImportNote();
+                DrawProjectPage(homePage.Home, homePage.Project, owned, now);
+                DrawMoveChoice();
+                DrawVendorChoice();
+                DrawUndo();
+            },
+            HomeLinks(),
+            homes: true);
+
+        // A furnishing let go anywhere but over a project stays where it was. The list has taken it by now.
+        if (draggingItem is not null && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            draggingItem = null;
+        }
+
+        DrawDeleteModal();
+        DrawCraftingModal();
+    }
+
+    /// <summary>The file dialog and the questions about a layout, on every page that can import one.</summary>
+    private void DrawProjectWindows()
+    {
+        // Dalamud's file dialog lays out its bottom row for ImGui's normal padding; with EstateKeeper's roomier padding
+        // the Cancel button was cut off (Renomaly, 2026-12-16), so it draws with the normal spacing.
+        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(4, 3) * ImGuiHelpers.GlobalScale)
+            .Push(ImGuiStyleVar.ItemSpacing, new Vector2(8, 4) * ImGuiHelpers.GlobalScale)
+            .Push(ImGuiStyleVar.WindowPadding, new Vector2(8, 8) * ImGuiHelpers.GlobalScale))
+        {
+            fileDialog.Draw();
+        }
+
+        DrawLayoutUpdateModal();
+        DrawImportModal();
+    }
+
+    /// <summary>The page beside the list: the project's name and the two views, then the open one.</summary>
+    private void DrawProjectPage(Estate? home, DecorProject? project, Dictionary<uint, int> owned, DateTimeOffset now)
+    {
+        var data = plugin.Store.Data;
+        var items = home is not null && project is null ? [] : DecorProjects.ItemsOf(data.Wishlist, project?.Id, data.DecorProjects).ToList();
+        if (home is not null || project is not null)
+        {
+            DrawProjectLine(home, project, items.Sum(i => i.Quantity));
+            DrawPageAsks(home, project);
+        }
+
+        if (upkeepOpen && home is not null)
+        {
+            DrawUpkeep(home, now);
+            return;
+        }
+
+        if (upkeepOpen && project is not null)
+        {
+            DrawProjectNotes(project, now);
+            return;
+        }
+
+        if (project is null && home is not null)
+        {
+            DrawNoProject(home);
+            return;
+        }
+
+        // Prices still load while a project is open: the planner fetches missing or old ones for the total, and the live
+        // feed keeps them current. It's the selection Shopping plans for this project, with what is ticked beside it, so
+        // the two never replan each other's.
+        plugin.Prices.Live.Want(items.Select(i => i.ItemId));
+        plugin.Planner.Get(project, items, owned, OthersOf(project));
+
+        var pieces = BreakdownOf(project, items);
+        var id = project?.Id ?? UnsortedProject;
+        var step = ProjectSteps.Open(pieces, home is not null, openSteps.TryGetValue(id, out var last) ? last : null);
+        if (pieces.Required > 0)
+        {
+            step = DrawSteps(home, project, items, pieces, step);
+            openSteps[id] = step;
+        }
+
+        switch (step)
+        {
+            case ProjectStep.Retrieve:
+                DrawRetrieval(project, items);
+                break;
+            default:
+                DrawFurnishings(project, items, owned, pieces);
+                break;
+        }
+    }
+
+    /// <summary>Gets a list's breakdown standing alone: what the list, goals and the page count.</summary>
+    private ProjectBreakdown BreakdownOf(DecorProject? project, List<WishlistItem> items)
+    {
+        var skipped = plugin.Planner.OverridesOf(project)?.SkippedItems;
+        return ProjectBreakdown.Of(items.Select(i => (plugin.Plans.LineAlone(i), skipped?.Contains(i.ItemId) == true && i.ItemId != 0)));
+    }
+
+    /// <summary>
+    /// The project's name with its menu, what it holds, and the two views of the page. A project without a home has its name
+    /// on the picture already.
+    /// </summary>
+    private void DrawProjectLine(Estate? home, DecorProject? project, int pieces)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var small = SmallPage;
+        var at = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X / scale;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), at);
+        string[] views = ["Decorate", home is null ? "Notes" : small ? "Upkeep" : "Upkeep and notes"];
+        float between = small ? 14 : 20;
+        var tabs = Widgets.TabsWidth(views, between) / scale;
+        var room = width - tabs - (small ? 14 : 24);
+
+        var (font, line, gap, icon) = small ? (fonts.Stat, 22.5f, 7f, 10f) : (fonts.Heading, 26.4f, 9f, 12f);
+        var name = project is null ? "No project yet" : home is null ? "Furnishings" : project.Name;
+        var shown = pen.Fit(font, name, Math.Max(40, room - (project is null ? 0 : gap + icon)));
+        var end = pen.Write(font, 0, 0, line, Theme.Text, shown);
+        if (project is not null)
+        {
+            var size = new Vector2(end + gap + icon, line) * scale;
+            var open = ImGui.InvisibleButton("##project-name", size);
+#if TEST_COMMANDS
+            Qa.TestHook.Press("project.menu", ref open);
+#endif
+            if (ImGui.IsItemHovered())
+            {
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                if (shown != name)
+                {
+                    Widgets.Tooltip(name);
+                }
+            }
+
+            pen.Icon(FontAwesomeIcon.ChevronDown, end + gap + (icon / 2), (line / 2) + 1, icon, Theme.Text);
+            Widgets.Outline(at, at + size, 4 * scale);
+            if (open)
+            {
+                renameProject = project.Name;
+                ImGui.OpenPopup(ProjectMenu);
+            }
+
+            end += gap + icon;
+        }
+
+        // What it holds, where there's room beside the name.
+        if (project is not null && ProjectText.Holds(project.Side, pieces) is { Length: > 0 } holds)
+        {
+            var note = small ? fonts.Note : fonts.Body;
+            float after = small ? 9 : 12;
+            if (end + after + pen.Width(note, holds) <= room)
+            {
+                pen.Stand(note, end + after, pen.Foot(font, line), Theme.Muted, holds);
+            }
+        }
+
+        var view = upkeepOpen ? 1 : 0;
+        ImGui.SetCursorScreenPos(pen.At(width - tabs, small ? -3 : -1));
+        if (Widgets.UnderlineTabs("home-views", views, ref view, between: between))
+        {
+            upkeepOpen = view == 1;
+        }
+
+        var full = Theme.Display == DisplayOption.Immersive;
+        ImGui.SetCursorScreenPos(pen.At(0, line + (small ? 9 : full ? 10 : 8) + (upkeepOpen ? 5 : 0)));
+    }
+
+    /// <summary>What the project's menu and the header's button ask for: another home, a new project or a layout to import.</summary>
+    private void DrawPageAsks(Estate? home, DecorProject? project)
+    {
+        if (newProjectAsked)
+        {
+            newProjectAsked = false;
+            newProjectName = string.Empty;
+            ImGui.OpenPopup(NewProjectMenu);
+        }
+
+        if (importAsked)
+        {
+            importAsked = false;
+            ImGui.OpenPopup(ImportMenu);
+        }
+
+        if (project is not null)
+        {
+            DrawProjectMenu(home, project);
+            DrawHomePopup(project);
+        }
+
+        DrawNewProjectPopup(home);
+        DrawImportLayoutPopup(home);
+    }
+
+    /// <summary>What a home shows that has no project yet: the three ways to one.</summary>
+    private void DrawNoProject(Estate home)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGuiHelpers.ScaledDummy(6f);
+        using (plugin.Fonts.Body.Push())
+        {
+            Widgets.WrappedText(Theme.Muted, "A project lists the furnishings you want here, says where the ones you own are, and gets the rest.");
+        }
+
+        ImGuiHelpers.ScaledDummy(8f);
+        if (Widgets.PrimaryButton("Import a layout", icon: FontAwesomeIcon.FolderOpen))
+        {
+            importAsked = true;
+        }
+
+#if QA_BUILD
+        Qa.QaProbe.MarkItem("home.import-layout");
+#endif
+        ImGui.SameLine(0, 10 * scale);
+        if (Widgets.Button("Start an empty project"))
+        {
+            newProjectAsked = true;
+        }
+
+#if QA_BUILD
+        Qa.QaProbe.MarkItem("home.new-project");
+#endif
+        var loose = LooseProjects();
+        if (loose.Count == 0)
+        {
+            return;
+        }
+
+        ImGuiHelpers.ScaledDummy(14f);
+        Widgets.GroupName("Or use one of your projects here");
+        DrawScroll("##loose-projects", ImGui.GetWindowPos().Y + ImGui.GetWindowHeight(), () =>
+        {
+            foreach (var project in loose)
+            {
+                DrawLooseProject(home, project);
+            }
+        });
+    }
+
+    private void DrawLooseProject(Estate home, DecorProject project)
+    {
+        const float Tall = 46, Side = 32;
+        const string Use = "Use it here";
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X / scale;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), start);
+        Widgets.Rule(start, width * scale);
+        DrawProjectPicture(project, pen.At(0, (Tall - Side) / 2), Side * scale);
+        var end = width - (Widgets.LinkWidth(Use) / scale);
+        var room = end - 16 - Side - 12;
+        pen.Write(fonts.Strong, Side + 12, 4, 21, Theme.Text, pen.Fit(fonts.Strong, project.Name, room));
+        pen.Write(fonts.Note, Side + 12, 24, 18, Theme.Muted, pen.Fit(fonts.Note, ProjectText.About(project, ProgressOf(project)), room));
+        ImGui.SetCursorScreenPos(pen.At(end, (Tall - 21) / 2));
+        if (Widgets.LinkText($"{Use}##use-{project.Id}"))
+        {
+            LinkHome(project, home);
+            OpenProjectPage(project.Id);
+        }
+
+#if QA_BUILD
+        Qa.QaProbe.MarkItem($"home.use.{project.Name}");
+#endif
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(width, Tall) * scale);
+    }
+}

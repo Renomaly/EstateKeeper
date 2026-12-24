@@ -17,6 +17,13 @@ public sealed record HomeTitle(string Title, string Line, string About);
 /// <param name="Soon">Whether the player should do something about it.</param>
 public sealed record VisitText(string Line, string Short, string Left, bool Soon);
 
+/// <summary>A home's visit timer, as its Upkeep page explains it.</summary>
+/// <param name="Left">What's left, such as "9 days left", or why nothing is counted.</param>
+/// <param name="About">Who was there last and what resets it.</param>
+/// <param name="More">What else is good to know about the count, or null.</param>
+/// <param name="Passed">How much of the time is over, from 0 to 1, or null when nothing is counted.</param>
+public sealed record VisitTimer(string Left, string About, string? More, float? Passed);
+
 /// <summary>What a home is called and when it's to be visited, in the words of the approved Homes screens (2026-12-23).</summary>
 public static class HomeText
 {
@@ -49,6 +56,25 @@ public static class HomeText
     {
         ArgumentNullException.ThrowIfNull(home);
         return home.Nickname is { Length: > 0 } name ? name : brief ? ShortAddress(home) : Address(home);
+    }
+
+    /// <summary>
+    /// Gets the two lines of a home's card: its name and where it is, or without a name where it is and what kind of home it
+    /// is, such as "Goblet, W3 P9" and "Private chamber, room 27".
+    /// </summary>
+    /// <param name="home">The home.</param>
+    /// <param name="size">The plot's size, or null when it has none or it isn't known.</param>
+    /// <returns>The words.</returns>
+    public static (string Name, string About) Card(Estate home, PlotSize? size)
+    {
+        ArgumentNullException.ThrowIfNull(home);
+        return home switch
+        {
+            { Nickname.Length: > 0 } => (home.Nickname, ShortAddress(home)),
+            { Kind: EstateKind.Apartment } => ($"{HousingInfo.ShortName(home.District)}, W{home.Ward}", $"Apartment, room {home.Room}"),
+            { Kind: EstateKind.PrivateChamber } => (HousingInfo.ShortAddress(home.District, home.Ward, home.Plot), $"Private chamber, room {home.Room}"),
+            _ => (ShortAddress(home), Capital(home.Shared ? House(size) : Brief(home, size))),
+        };
     }
 
     /// <summary>Says what kind of home it is and whose, such as "Small Free Company house" or "Apartment, Kai Vento".</summary>
@@ -158,6 +184,60 @@ public static class HomeText
         };
     }
 
+    /// <summary>Explains a home's visit timer: who was there last, what resets it and what happens without a visit.</summary>
+    /// <param name="status">Its timer.</param>
+    /// <param name="now">The time now.</param>
+    /// <param name="zone">The player's time zone.</param>
+    /// <param name="nameOf">Gets a character's name, or null when it isn't known.</param>
+    /// <returns>The words.</returns>
+    public static VisitTimer Timer(DemolitionStatus status, DateTimeOffset now, TimeZoneInfo zone, Func<ulong, string?> nameOf)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        ArgumentNullException.ThrowIfNull(zone);
+        ArgumentNullException.ThrowIfNull(nameOf);
+        var home = status.Estate;
+        var here = $"here {DaysAgo(home.LastVisitAt, now, zone).Words}";
+        if (home.Shared)
+        {
+            return home.NotListedSince is { } ended
+                ? new VisitTimer("no longer shared", $"The game hasn't listed this house for you since {Day(ended, zone)}. What you noted here stays until you remove it.", null, null)
+                : new VisitTimer("the owner visits", $"{(home.LastVisitSource == VisitSource.Seen ? $"You were {here}. " : string.Empty)}Only the owner's visits reset this house's timer, so EstateKeeper doesn't count it.", null, null);
+        }
+
+        if (status.State == DemolitionState.Exempt)
+        {
+            return new VisitTimer(
+                "no visit limit",
+                home.Kind == EstateKind.PrivateChamber ? "A private chamber has no limit of its own. The company's house has one." : "An apartment is never demolished for staying away.",
+                null,
+                null);
+        }
+
+        var owner = nameOf(home.OwnerCharacterId);
+        var left = Visit(status, now, zone).Left is { Length: > 0 } soon ? LowerFirst(soon)
+            : status.State == DemolitionState.Suspended ? "suspended" : Left(status.Remaining);
+        float? passed = status.State is DemolitionState.NotListed or DemolitionState.NoMembers ? null : (float)Math.Clamp(status.Days / Estate.DemolitionAfter.TotalDays, 0, 1);
+        var caveat = DemolitionText.Caveat(status, zone, owner);
+        if (status.Official || !status.Confirmed || status.State is not (DemolitionState.Counting or DemolitionState.Warning or DemolitionState.Urgent))
+        {
+            // Anything but the plain count needs its own explanation.
+            var summary = DemolitionText.Summary(status, now, zone, owner);
+            return new VisitTimer(left, $"{summary}{(summary.EndsWith('.') ? string.Empty : ".")}{(caveat is null ? string.Empty : $" {caveat}")}", null, passed);
+        }
+
+        var company = home.Kind == EstateKind.FreeCompanyHouse;
+        var last = home.LastVisitSource == VisitSource.Game ? $"By the game's own timer, someone was {here}."
+            : company ? $"One of your characters was {here}."
+            : $"{(owner is { Length: > 0 } ? FirstName(owner) : "Its owner")} was {here}.";
+        return new VisitTimer(
+            left,
+            company
+                ? $"{last} Anyone in the company resets the count by walking in, but EstateKeeper only sees your own characters. A house nobody enters for 45 days is demolished."
+                : $"{last} Walking in resets the count. A house its owner hasn't entered for 45 days is demolished.",
+            caveat,
+            passed);
+    }
+
     /// <summary>Gets what's left in whole days, or in hours on the last one: "9 days left", "5 hours left".</summary>
     public static string Left(TimeSpan left) => left.TotalDays >= 1
         ? Count((int)left.TotalDays, "day")
@@ -168,15 +248,21 @@ public static class HomeText
     // "Visited today", "Visited yesterday", "Visited on Sunday", "Last visit 36 days ago".
     private static string Visited(DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone)
     {
+        var (days, words) = DaysAgo(at, now, zone);
+        return $"{(days < 7 ? "Visited" : "Last visit")} {words}";
+    }
+
+    private static (int Days, string Words) DaysAgo(DateTimeOffset at, DateTimeOffset now, TimeZoneInfo zone)
+    {
         var day = TimeZoneInfo.ConvertTime(at, zone).Date;
         var days = (TimeZoneInfo.ConvertTime(now, zone).Date - day).Days;
-        return days switch
+        return (days, days switch
         {
-            <= 0 => "Visited today",
-            1 => "Visited yesterday",
-            < 7 => $"Visited on {day.ToString("dddd", CultureInfo.InvariantCulture)}",
-            _ => $"Last visit {days} days ago",
-        };
+            <= 0 => "today",
+            1 => "yesterday",
+            < 7 => $"on {day.ToString("dddd", CultureInfo.InvariantCulture)}",
+            _ => $"{days} days ago",
+        });
     }
 
     private static string House(PlotSize? size) => size is { } plot ? $"{plot} house" : "House";
@@ -184,6 +270,8 @@ public static class HomeText
     private static string FirstName(string name) => name.Split(' ')[0];
 
     private static string Day(DateTimeOffset at, TimeZoneInfo zone) => TimeZoneInfo.ConvertTime(at, zone).ToString("d MMM", CultureInfo.InvariantCulture);
+
+    private static string LowerFirst(string text) => char.ToLowerInvariant(text[0]) + text[1..];
 
     private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 }

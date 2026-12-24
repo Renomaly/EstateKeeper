@@ -608,19 +608,21 @@ internal static class Widgets
     /// <summary>Draws text that acts as a link: yellow, underlined on hover. Returns true when clicked.</summary>
     /// <param name="label">The words, and an id after "##" where the same words stand twice.</param>
     /// <param name="tip">What pointing at it says.</param>
-    public static bool LinkText(string label, string? tip = null)
+    /// <param name="quiet">Whether it's in the colour of notes, for something that is hardly ever needed.</param>
+    public static bool LinkText(string label, string? tip = null, bool quiet = false)
     {
         var text = Visible(label);
+        var (ink, lit) = quiet ? (Theme.Muted, Theme.Text) : (Theme.Accent, Theme.AccentHover);
         using var font = Theme.Fonts.Medium.Push();
         var pos = ImGui.GetCursorScreenPos();
         var size = ImGui.CalcTextSize(text);
         var clicked = ImGui.InvisibleButton($"##link-{label}", size);
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
-        draw.AddText(pos, U32(hovered ? Theme.AccentHover : Theme.Accent), text);
+        draw.AddText(pos, U32(hovered ? lit : ink), text);
         if (hovered)
         {
-            draw.AddLine(pos + new Vector2(0, size.Y), pos + size, U32(Theme.AccentHover));
+            draw.AddLine(pos + new Vector2(0, size.Y), pos + size, U32(lit));
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
