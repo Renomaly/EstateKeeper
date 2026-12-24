@@ -4,7 +4,6 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Decorating;
-using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Money;
 using EstateKeeper.Core.Shopping;
 

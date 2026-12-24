@@ -511,8 +511,11 @@ internal sealed partial class MainWindow
     /// </summary>
     private void DrawFurnishingFoot(DecorProject? project, List<FurnishingRow> rows, List<FurnishingRow> shown, int toShop, CraftPlan crafts)
     {
-        var (bought, crafted) = (shown.Pieces(GetBy.Buy), shown.Pieces(GetBy.Craft));
-        var other = shown.Pieces() - bought - crafted;
+        // A row can have pieces to buy and others for tokens: each tab counts its own.
+        var way = furnishingFilter.Way;
+        var pieces = shown.Pieces(way);
+        int Got(GetBy by) => way is null || way == by ? shown.Pieces(by) : 0;
+        var (bought, crafted, other) = (Got(GetBy.Buy), Got(GetBy.Craft), Got(GetBy.Exchange));
         List<(string Words, string Amount)> parts = [];
         if (bought > 0)
         {
@@ -537,9 +540,9 @@ internal sealed partial class MainWindow
             : oldest is { } from && DateTimeOffset.UtcNow - from > TimeSpan.FromDays(1) ? "prices over a day old"
             : null;
         var some = shown.Count > 0 && shown.Count < rows.Count;
-        var label = string.Join(", ", new[] { some ? $"Total of these {Figure(shown.Pieces())}" : $"Total remaining, {Figure(shown.Pieces())} piece{(shown.Pieces() == 1 ? string.Empty : "s")}", state }.OfType<string>());
+        var label = string.Join(", ", new[] { some ? $"Total of these {Figure(pieces)}" : $"Total remaining, {Figure(pieces)} piece{(pieces == 1 ? string.Empty : "s")}", state }.OfType<string>());
         var total = new PageTotal(
-            Figure(shown.Gil()) + Lettering.Coin,
+            Figure(shown.Gil(way)) + Lettering.Coin,
             parts.ElementAtOrDefault(0) is { Words: not null } first ? first : (string.Empty, string.Empty),
             parts.ElementAtOrDefault(1) is { Words: not null } second ? second : (string.Empty, string.Empty),
             label,

@@ -1593,8 +1593,29 @@ internal static class Widgets
         return changed;
     }
 
-    // The number being counted or typed.
-    private static (uint Stepper, int Number)? counting;
+    // The number being counted or typed, and when it was last drawn: one whose page was left doesn't count later.
+    private static (uint Key, int Number, int Frame)? counting;
+
+    private static int? Counted(uint key) => counting is { } now && now.Key == key && ImGui.GetFrameCount() - now.Frame <= 1 ? now.Number : null;
+
+    // Keeps a number for as long as it's being changed, then hands it over. Returns whether it's another one.
+    private static bool HandOver(uint key, int number, bool busy, ref int value)
+    {
+        if (busy)
+        {
+            counting = (key, number, ImGui.GetFrameCount());
+            return false;
+        }
+
+        if (counting?.Key == key)
+        {
+            counting = null;
+        }
+
+        var changed = number != value;
+        value = number;
+        return changed;
+    }
 
     /// <summary>
     /// A number on a pill with a minus and a plus at its sides. Holding one of them down goes on counting, and the number
@@ -1611,7 +1632,7 @@ internal static class Widgets
         using var pushed = ImRaii.PushId(id);
         using var font = Theme.Fonts.Strong.Push();
         var key = ImGui.GetID("number");
-        var number = counting is { } now && now.Stepper == key ? now.Number : value;
+        var number = Counted(key) ?? value;
         var busy = false;
         var at = ImGui.GetCursorScreenPos();
 
@@ -1636,20 +1657,7 @@ internal static class Widgets
         busy |= ImGui.IsItemActive();
         ImGui.SetCursorScreenPos(at);
         ImGui.Dummy(size);
-        if (busy)
-        {
-            counting = (key, number);
-            return false;
-        }
-
-        if (counting?.Stepper == key)
-        {
-            counting = null;
-        }
-
-        var changed = number != value;
-        value = number;
-        return changed;
+        return HandOver(key, number, busy, ref value);
 
         bool Step(string name, Vector2 from, FontAwesomeIcon icon, bool can)
         {
@@ -1684,60 +1692,89 @@ internal static class Widgets
     /// <param name="end">Where it ends.</param>
     public static bool AmountBox(Lettering pen, string id, ref int value, int max, IFontHandle font, in AmountLook look, out float start, out float end)
     {
-        const float Pad = 9;
         var key = ImGui.GetID(id);
-        var number = counting is { } now && now.Stepper == key ? now.Number : value;
+        var number = Counted(key) ?? value;
         var box = $"##{id}";
         var typing = numberBoxId == box;
-        var digits = pen.Width(font, typing ? numberBoxText : Digits(number));
-        var sign = look.Sign.Length > 0 ? pen.Width(font, look.Sign) + 1 : 0;
-        var after = typing || look.After.Length == 0 ? 0 : pen.Width(font, look.After);
-        var wide = Math.Max(look.Wide, sign + digits + after + (2 * Pad));
-        (start, end) = look.FromRight ? (look.X - wide, look.X) : (look.X, look.X + wide);
-        var (from, to) = (pen.At(start, look.Middle - (look.Tall / 2)), pen.At(end, look.Middle + (look.Tall / 2)));
-        var words = start + wide - Pad - after - digits;
-
-        ImGui.SetCursorScreenPos(from);
-        ImGui.SetNextItemWidth(to.X - from.X);
+        var place = PlaceOf(pen, font, typing ? numberBoxText : Digits(number), typing, look);
+        (start, end) = (place.Start, place.End);
+        ImGui.SetCursorScreenPos(place.From);
+        ImGui.SetNextItemWidth(place.To.X - place.From.X);
         using (font.Push())
-        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2((words - start) * Scale, (to.Y - from.Y - ImGui.GetTextLineHeight()) / 2)).Push(ImGuiStyleVar.FrameRounding, 7 * Scale))
-        using (ImRaii.PushColor(ImGuiCol.FrameBg, typing || (ImGui.IsMouseHoveringRect(from, to) && ImGui.IsWindowHovered()) ? Theme.Surface3 : Theme.Surface2).Push(ImGuiCol.Text, Vector4.Zero, !typing))
+        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2((place.Digits - place.Start) * Scale, (place.To.Y - place.From.Y - ImGui.GetTextLineHeight()) / 2)).Push(ImGuiStyleVar.FrameRounding, 7 * Scale))
+        using (ImRaii.PushColor(ImGuiCol.FrameBg, typing || (ImGui.IsMouseHoveringRect(place.From, place.To) && ImGui.IsWindowHovered()) ? Theme.Surface3 : Theme.Surface2).Push(ImGuiCol.Text, Vector4.Zero, !typing))
         {
             NumberBox(box, ref number, 0, max, null, Digits(max).Length, ImGuiInputTextFlags.NoHorizontalScroll);
         }
 
         var active = ImGui.IsItemActive();
-        Outline(from, to, 7 * Scale);
+        Outline(place.From, place.To, 7 * Scale);
         if (typing)
         {
-            ImGui.GetWindowDrawList().AddRect(from, to, U32(Theme.Accent), 7 * Scale, ImDrawFlags.None, 1.5f * Scale);
-        }
-        else
-        {
-            var (top, line) = (look.Middle - (look.Tall / 2), look.Tall);
-            pen.Write(font, words, top, line, look.Ink, Digits(number));
-            pen.Write(font, words + digits, top, line, Theme.Muted, look.After);
+            ImGui.GetWindowDrawList().AddRect(place.From, place.To, U32(Theme.Accent), 7 * Scale, ImDrawFlags.None, 1.5f * Scale);
         }
 
-        if (sign > 0)
+        WriteAmount(pen, font, typing ? null : Digits(number), place, look);
+        return HandOver(key, number, active, ref value);
+    }
+
+    /// <summary>The same field for a number that is changed somewhere else. Returns whether it's clicked.</summary>
+    /// <param name="pen">Where it's drawn.</param>
+    /// <param name="id">Its id, one of its own on the page.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="font">The number's typeface.</param>
+    /// <param name="look">Where it stands and what it shows.</param>
+    /// <param name="start">Where it starts.</param>
+    /// <param name="end">Where it ends.</param>
+    public static bool AmountButton(Lettering pen, string id, int number, IFontHandle font, in AmountLook look, out float start, out float end)
+    {
+        var place = PlaceOf(pen, font, Digits(number), false, look);
+        (start, end) = (place.Start, place.End);
+        ImGui.SetCursorScreenPos(place.From);
+        var clicked = ImGui.InvisibleButton($"##{id}", place.To - place.From);
+        var hovered = ImGui.IsItemHovered();
+        ImGui.GetWindowDrawList().AddRectFilled(place.From, place.To, U32(hovered ? Theme.Surface3 : Theme.Surface2), 7 * Scale);
+        Outline(place.From, place.To, 7 * Scale);
+        WriteAmount(pen, font, Digits(number), place, look);
+        if (hovered)
         {
-            pen.Write(font, words - sign, look.Middle - (look.Tall / 2), look.Tall, Theme.Muted, look.Sign);
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
-        if (active)
+        return clicked;
+    }
+
+    /// <summary>Gets whether a number is being typed into an <see cref="AmountBox"/>.</summary>
+    /// <param name="id">The field's id.</param>
+    public static bool IsTyping(string id) => numberBoxId == $"##{id}";
+
+    // Where a field stands: its two ends, the first digit and its corners.
+    private readonly record struct AmountPlace(float Start, float End, float Digits, Vector2 From, Vector2 To);
+
+    private static AmountPlace PlaceOf(Lettering pen, IFontHandle font, string number, bool typing, in AmountLook look)
+    {
+        const float Pad = 9;
+        var digits = pen.Width(font, number);
+        var sign = look.Sign.Length > 0 ? pen.Width(font, look.Sign) + 1 : 0;
+        var after = typing || look.After.Length == 0 ? 0 : pen.Width(font, look.After);
+        var wide = Math.Max(look.Wide, sign + digits + after + (2 * Pad));
+        var (start, end) = look.FromRight ? (look.X - wide, look.X) : (look.X, look.X + wide);
+        return new AmountPlace(start, end, end - Pad - after - digits, pen.At(start, look.Middle - (look.Tall / 2)), pen.At(end, look.Middle + (look.Tall / 2)));
+    }
+
+    // What stands in a field: while the number is being typed, only what comes before it.
+    private static void WriteAmount(Lettering pen, IFontHandle font, string? number, in AmountPlace place, in AmountLook look)
+    {
+        var (top, line) = (look.Middle - (look.Tall / 2), look.Tall);
+        if (number is not null)
         {
-            counting = (key, number);
-            return false;
+            pen.Write(font, pen.Write(font, place.Digits, top, line, look.Ink, number), top, line, Theme.Muted, look.After);
         }
 
-        if (counting?.Stepper == key)
+        if (look.Sign.Length > 0)
         {
-            counting = null;
+            pen.Write(font, place.Digits - pen.Width(font, look.Sign) - 1, top, line, Theme.Muted, look.Sign);
         }
-
-        var changed = number != value;
-        value = number;
-        return changed;
     }
 
     /// <summary>Gets how wide <see cref="Stepper"/> draws with a number.</summary>

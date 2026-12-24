@@ -190,8 +190,7 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         var shown = Math.Clamp(config.ShoppingListView, 0, ShoppingViews.Length - 1);
         var labels = small ? ShoppingViewsShort : ShoppingViews;
-        var remaining = RemainingPieces(buyRows);
-        string?[] counts = [remaining > 0 ? remaining.ToString("N0", CultureInfo.InvariantCulture) : null, null, runs > 0 && !small ? runs.ToString(CultureInfo.InvariantCulture) : null];
+        string?[] counts = [buyMissing.Buy > 0 ? Figure(buyMissing.Buy) : null, null, runs > 0 && !small ? runs.ToString(CultureInfo.InvariantCulture) : null];
         float gap = small ? 14 : 20;
         var tabs = Widgets.TabsWidth(labels, gap, counts);
 

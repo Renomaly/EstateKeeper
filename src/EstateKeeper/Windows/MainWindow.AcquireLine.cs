@@ -2,7 +2,6 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Decorating;
-using EstateKeeper.Core.Shopping;
 
 namespace EstateKeeper.Windows;
 
@@ -15,16 +14,14 @@ internal sealed partial class MainWindow
     /// <summary>Draws it beside the page's name, or under it in a small window. Returns the height it adds there, at 100% UI scale.</summary>
     private float DrawAcquireLine(List<SourceItems> sources, Vector2 at, float width, bool under, float tall)
     {
-        var rows = buyRows.Where(r => r.Place != BuyPlace.Done).ToList();
-        var buy = RemainingPieces(rows);
-        var all = rows.Sum(r => r.Lines.Sum(l => plugin.Plans.Line(l.Item).Availability.Missing));
+        // Only where not everything is bought.
+        var (buy, craft, other) = buyMissing;
+        var all = buyMissing.All;
         if (all <= buy)
         {
             return 0;
         }
 
-        var craft = rows.SelectMany(r => r.Lines).Sum(l => plugin.Plans.Line(l.Item).Lines.Where(f => f.Kind == SourceKind.Craft).Sum(f => f.Quantity));
-        var other = all - buy - craft;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var pen = new Lettering(ImGui.GetWindowDrawList(), at);
@@ -43,8 +40,11 @@ internal sealed partial class MainWindow
         var end = pen.Write(fonts.Note, x, y, line, Theme.Muted, words);
         if (OnRow(pen.At(x, y), pen.At(end, y + line)))
         {
-            var names = sources is [var one] ? one.Name : "These projects";
-            Widgets.Tooltip($"{names} {(sources.Count == 1 ? "needs" : "need")} {Figure(all)} more pieces, as To acquire in Homes says.\n{Figure(buy)} to buy on trips{(craft > 0 ? $"\n{Figure(craft)} you craft" : string.Empty)}{(other > 0 ? $"\n{Figure(other)} you get another way: nothing sells them for gil" : string.Empty)}");
+            // Homes has the same number where one project is open. Several share what the player has.
+            var who = sources is [var one] ? $"{one.Name} needs" : "These lists need";
+            List<string> lines = [$"{who} {Figure(all)} more piece{(all == 1 ? string.Empty : "s")}{(sources is [{ Source.FromDecorate: true }] ? ", as To acquire in Homes says" : string.Empty)}."];
+            lines.AddRange(new[] { (buy, "to buy on trips"), (craft, "you craft"), (other, "you get another way: nothing sells them for gil") }.Where(p => p.Item1 > 0).Select(p => $"{Figure(p.Item1)} {p.Item2}"));
+            Widgets.Tooltip(string.Join('\n', lines));
         }
 
         return under ? 18.9f : 0;

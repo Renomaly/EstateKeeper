@@ -197,15 +197,15 @@ internal sealed partial class MainWindow
     {
         var data = plugin.Store.Data;
         var target = project is null ? null : data.DecorProjects.FirstOrDefault(p => p.Id == project);
-        var (from, goal, inLayout) = (item.ProjectId, item.GoalId, item.InLayout);
+        var (from, goal, inLayout, trip) = (item.ProjectId, item.GoalId, item.InLayout, item.ThisTrip);
         var reserved = ReservedNow(item.ItemId);
-        (item.ProjectId, item.InLayout) = (project, null);
+        (item.ProjectId, item.InLayout, item.ThisTrip) = (project, null, null);
         item.GoalId = target is null ? goal : target.GoalId;
         FollowBoth();
         SaveListChange();
         OfferUndo($"{item.Name} is in {target?.Name ?? "Unsorted wishlist"} now.", () =>
         {
-            (item.ProjectId, item.GoalId, item.InLayout) = (from, goal, inLayout);
+            (item.ProjectId, item.GoalId, item.InLayout, item.ThisTrip) = (from, goal, inLayout, trip);
             reserved();
         });
 

@@ -170,6 +170,7 @@ public static class LayoutSides
             }
 
             // The interior counts its owned dyes first; what's over goes with the exterior.
+            line.ThisTrip = null;
             var part = Copy(line);
             part.Id = Guid.NewGuid();
             part.ProjectId = exterior.Id;

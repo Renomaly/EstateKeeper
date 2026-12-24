@@ -389,7 +389,7 @@ internal sealed partial class ShoppingRun
                 continue;
             }
 
-            var line = plugin.Plans.Line(item);
+            var line = plugin.Plans.TripLine(item);
             var name = ItemSources.Name(item.ItemId);
             foreach (var part in line.Lines)
             {

@@ -119,6 +119,9 @@ internal sealed partial class MainWindow
         buyWorld = buyRows.Exists(r => r.Parts.Any(p => p.Where == buyWorld)) ? buyWorld : null;
         var search = list is not null && !buyRows.Shown(BuyFilter.All, null, null, buySearch).Any() ? string.Empty : buySearch;
         var rows = BuyRows.Sorted(buyRows.Shown(buyFilter, buyKind, buyWorld, search), buySort, buyDown);
+        var (frame, showing) = (ImGui.GetFrameCount(), (buyFilter, buyKind, buyWorld));
+        buyOrderKept &= buyShown == showing && frame - buyShownFrame <= 1;
+        (buyShown, buyShownFrame) = (showing, frame);
         if (!buyOrderKept && !buyRows.Exists(r => r.Lines.Any(l => l.Item.Id == shoppingOpenRow)))
         {
             buyOrderFor = null;
@@ -294,8 +297,9 @@ internal sealed partial class MainWindow
             ImGui.SetScrollHereY(0.3f);
             shoppingScrollTo = null;
         }
-        else if (!ImGui.IsRectVisible(start, start + size))
+        else if (!ImGui.IsRectVisible(start, start + size) && !Widgets.IsTyping(AmountId(row.Lines[0].Item)))
         {
+            // One whose amount is being typed is still drawn, or the number would be lost.
             ImGui.Dummy(size);
             return;
         }
@@ -337,7 +341,7 @@ internal sealed partial class MainWindow
         }
 
         // An item left out of the trip is dimmed.
-        using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.55f, row.LeftOut))
+        using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.55f, row is { LeftOut: true, Buyable: true }))
         {
             Widgets.PiecePicture(row.Icon, pen.At(shape.PictureAt, (shape.Height - shape.Picture) / 2), shape.Picture * scale);
             if (shape.Narrow)
@@ -379,16 +383,16 @@ internal sealed partial class MainWindow
     }
 
     // A few words after the name: the quality asked for, and that it's cheaper now.
-    private static IEnumerable<(string Text, Vector4 Ink)> NotesOf(BuyRow row)
+    private static IEnumerable<(string Text, Vector4 Ink, string? Tip)> NotesOf(BuyRow row)
     {
         if (row.Quality is { } quality)
         {
-            yield return (quality, Theme.Muted);
+            yield return (quality, Theme.Muted, null);
         }
 
         if (row.Cheaper is { } cheaper)
         {
-            yield return (cheaper, Theme.Good);
+            yield return (cheaper, Theme.Good, row.CheaperTip);
         }
     }
 
@@ -410,17 +414,23 @@ internal sealed partial class MainWindow
         {
             var about = string.Join(", ", new[] { row.Kind, row.Quality, row.Cheaper }.Where(w => !string.IsNullOrEmpty(w)));
             pen.Write(fonts.Strong, shape.Name, 11, 21, Theme.Text, pen.Fit(fonts.Strong, row.Name, nameEnd - shape.Name));
-            pen.Write(fonts.Note, shape.Name, 32, 18.9f, row.Cheaper is null ? Theme.Muted : Theme.Good, pen.Fit(fonts.Note, about, nameEnd - shape.Name));
+            var to = pen.Write(fonts.Note, shape.Name, 32, 18.9f, row.Cheaper is null ? Theme.Muted : Theme.Good, pen.Fit(fonts.Note, about, nameEnd - shape.Name));
+            if (row.CheaperTip is { } cheaper && OnRow(pen.At(shape.Name, 32), pen.At(to, tall)))
+            {
+                Widgets.Tooltip(cheaper);
+            }
         }
 
         var shown = tall > 50 ? string.Empty : pen.Fit(name, row.Name, nameEnd - shape.Name);
         var end = pen.Write(name, shape.Name, 0, tall, Theme.Text, shown);
         List<string> hidden = shown == row.Name || tall > 50 ? [] : [row.Name];
-        foreach (var (text, colour) in tall > 50 ? [] : NotesOf(row))
+        foreach (var (text, colour, tip) in tall > 50 ? [] : NotesOf(row))
         {
             if (hidden.Count == 0 && end + 8 + pen.Width(fonts.Note, text) <= nameEnd)
             {
-                end = pen.Write(fonts.Note, end + 8, 0, tall, colour, text);
+                var from = end + 8;
+                end = pen.Write(fonts.Note, from, 0, tall, colour, text);
+                Tell(pen, from, end, tall, tip);
             }
             else
             {
@@ -470,7 +480,7 @@ internal sealed partial class MainWindow
     {
         var fonts = plugin.Fonts;
         var tall = shape.Height;
-        var amount = row.Place == BuyPlace.Done ? string.Empty : $"×{Figure(row.Amount)}{RestOf(row)}";
+        var amount = row.Place == BuyPlace.Done ? string.Empty : $"×{Figure(row.Amount)}{(row.Later > 0 ? $" of {Figure(row.Amount + row.Later)}" : string.Empty)}";
         var amountWidth = amount.Length > 0 ? 8 + Math.Max(34, pen.Width(fonts.Body, amount) + 19) : 0;
         var end = shape.Width;
         if (row.Total is { } total)
@@ -495,7 +505,8 @@ internal sealed partial class MainWindow
             };
             var about = string.Join(", ", new[] { row.Cheaper, place, row.Quality }.OfType<string>());
             var fits = pen.Fit(fonts.Note, about, end - shape.Name);
-            Tell(pen, shape.Name, pen.Write(fonts.Note, shape.Name, top + First, Second, ink, fits), tall, MoreOf(row, fits == about));
+            var more = string.Join('\n', new[] { row.CheaperTip, MoreOf(row, fits == about) }.OfType<string>());
+            Tell(pen, shape.Name, pen.Write(fonts.Note, shape.Name, top + First, Second, ink, fits), tall, more.Length > 0 ? more : null);
         }
         else
         {

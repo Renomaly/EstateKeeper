@@ -96,12 +96,19 @@ internal sealed partial class MainWindow
         var lines = RetrievalLinesOf(project, items);
         var pieces = new ProjectPieces(
             rows,
-            items.Sum(i => LeftOutOf(project, i.ItemId) ? 0 : PiecesToBuy(project, i, plugin.Plans.LineAlone(i))),
+            items.Sum(ToShopFor),
             ReviewRows.Of(rows.Where(r => r.Item.ItemId != 0).Select(r => (r.Item.ItemId, r.Item.Name, r.Have)), plugin.Store.Data.DecorReservations, project?.Id),
             Retrieval.ByPlace(lines),
             plugin.Configuration.DecorCountOtherCharacters ? 0 : Retrieval.OtherCharacters(lines));
         projectPieces = (now, of, pieces);
         return pieces;
+
+        // What the next trip buys of it.
+        int ToShopFor(WishlistItem item)
+        {
+            var line = plugin.Plans.LineAlone(item);
+            return LeftOutOf(project, item.ItemId) ? 0 : Math.Min(PiecesToBuy(project, item, line), TripAmount.Of(item, line.Availability) ?? int.MaxValue);
+        }
     }
 
     private FurnishingRow RowOf(DecorProject? project, WishlistItem item)

@@ -1,7 +1,6 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
-using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Windows;

@@ -335,7 +335,7 @@ public static class DecorProjects
         {
             if (keepItems)
             {
-                (item.ProjectId, item.InLayout) = (null, null);
+                (item.ProjectId, item.InLayout, item.ThisTrip) = (null, null, null);
                 item.GoalId = project.GoalId;
             }
             else

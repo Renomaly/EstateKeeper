@@ -230,6 +230,9 @@ public sealed class WishlistItem
     /// </summary>
     public int? InLayout { get; set; }
 
+    /// <summary>Gets or sets how many of the missing ones the next shopping trip buys, or null for all of them.</summary>
+    public EstateKeeper.Core.Decorating.TripAmount? ThisTrip { get; set; }
+
     /// <summary>
     /// Gets or sets the price alert target, with tax as the player typed it: alert when the market is at or below it.
     /// Null uses the percentage rule in Settings (price drop alerts, Renomaly 2026-12-18).

@@ -102,13 +102,14 @@ public class ProjectGoalLinkTests
     {
         var s = Make();
         Link(s, s.First.Id);
+        s.Wishlist[0].ThisTrip = new TripAmount { Buy = 1 };
         DecorProjects.Delete(s.Projects, s.Wishlist, [], s.Project, keepItems: true);
         DecorProjects.SyncGoals(s.Projects, s.Wishlist, s.GoalIds);
         HousingGoals.AdoptLooseItems(s.Goals, s.Wishlist);
 
         Assert.Empty(s.Projects);
         Assert.Equal(3, s.Wishlist.Count);
-        Assert.All(s.Wishlist.Take(2), w => Assert.Null(w.ProjectId));
+        Assert.All(s.Wishlist.Take(2), w => Assert.Equal((null, null), (w.ProjectId, w.ThisTrip)));
         Assert.Equal(2_500, s.Planned(s.First));
         Assert.Equal(7, s.Planned(s.Second));
     }

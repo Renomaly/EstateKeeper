@@ -1,0 +1,25 @@
+{
+  "name": "fewer-this-trip",
+  "description": "A project needs 5 and the bags hold 1, so 4 are missing. Type 2 as its amount in Shopping: this trip buys those 2 and leaves the others on the board. The project still needs them, so the next trip offers 2 again.",
+  "owned": {
+    "2997": 1
+  },
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 99,
+          "hq": false
+        },
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 100,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

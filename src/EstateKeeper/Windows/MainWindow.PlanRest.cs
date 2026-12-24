@@ -20,6 +20,7 @@ internal sealed partial class MainWindow
     private enum RestReason
     {
         LeftOut,
+        Later,
         NotRetried,
         TooFar,
         OtherWorld,
@@ -64,7 +65,26 @@ internal sealed partial class MainWindow
         List<RestPiece> rest = [];
         foreach (var row in buyRows)
         {
+            // First what the player doesn't want on this trip or doesn't buy, then what the trip can't bring.
             var missing = row.Lines.Sum(l => plugin.Plans.Left(l.Item)) - brought.GetValueOrDefault(row.ItemId);
+            var on = row.Lines.Where(l => !LeftOutOf(l.Source.Project, l.Item.ItemId)).ToList();
+            var parts = on.Aggregate(default(MissingPieces), (sum, l) => sum + SplitOf(l.Source.Project, plugin.Plans.Line(l.Item)));
+            foreach (var (pieces, why, name) in new[]
+            {
+                (row.Buyable ? row.Lines.Except(on).Sum(l => plugin.Plans.Left(l.Item)) : 0, RestReason.LeftOut, "left out"),
+                (row.LeftOut ? 0 : row.Later, RestReason.Later, "for a later trip"),
+                (parts.Buy > 0 ? parts.Craft : 0, RestReason.ByHand, "you craft it"),
+                (parts.Buy > 0 ? parts.Other : 0, RestReason.ByHand, "you get it yourself"),
+            })
+            {
+                var some = Math.Min(pieces, missing);
+                if (some > 0)
+                {
+                    rest.Add(new RestPiece(row, some, why, name));
+                    missing -= some;
+                }
+            }
+
             if (missing > 0)
             {
                 var (reason, words, more) = Why(row);
@@ -77,8 +97,7 @@ internal sealed partial class MainWindow
         (RestReason, string, string?) Why(BuyRow row)
         {
             var known = notBuyable.GetValueOrDefault(ItemSources.Name(row.ItemId));
-            return row.LeftOut ? (RestReason.LeftOut, "left out", null)
-                : view.Retried is { } only && !only.Contains(row.ItemId) ? (RestReason.NotRetried, "the last run didn't miss it", null)
+            return view.Retried is { } only && !only.Contains(row.ItemId) ? (RestReason.NotRetried, "the last run didn't miss it", null)
                 : tooFar.Contains(row.ItemId) ? (RestReason.TooFar, "a run can't get to who sells it", LifestreamTravel.IsAvailable ? null : "With Lifestream it might.")
                 : otherWorld.TryGetValue(row.ItemId, out var world) ? (RestReason.OtherWorld, $"for sale on {world}", "Install Lifestream and a run can buy on other worlds.")
                 : known is { ShortOfCurrency: true } ? (RestReason.ShortOf, $"not enough {known.ShortOf} for one", $"{char.ToUpperInvariant(known.How[0])}{known.How[1..]}.")
@@ -86,9 +105,9 @@ internal sealed partial class MainWindow
                 : view.SkippedOld.TryGetValue(row.ItemId, out var old) && !brought.ContainsKey(row.ItemId)
                     ? (RestReason.OldPrice, $"last seen at {Figure(MarketRun.WithTax(old.Unit))}{Lettering.Coin} on {old.World}, {PriceAge.Ago(old.Uploaded, DateTimeOffset.UtcNow)}", null)
                 : gaps.TryGetValue(row.ItemId, out var gap) && gap.OnlyLargerStacks ? (RestReason.BiggerStacks, "only in bigger stacks", null)
-                : row.Place == BuyPlace.ByHand ? (RestReason.ByHand, Quietly(row.Where), row.About)
+                : !row.Buyable ? (RestReason.ByHand, Quietly(row.Where), row.About)
                 : row.Place == BuyPlace.NoPrice ? (RestReason.NoPrice, Quietly(row.Where), row.About)
-                : brought.ContainsKey(row.ItemId) || row.Buys < row.Amount ? (RestReason.NoPrice, "not enough for sale", null)
+                : brought.ContainsKey(row.ItemId) ? (RestReason.NoPrice, "not enough for sale", null)
                 : (RestReason.NoPrice, plugin.Prices.IsFetching ? "fetching its price" : "no price right now", null);
         }
 
@@ -100,6 +119,7 @@ internal sealed partial class MainWindow
     private static string CountOf(RestReason reason, int pieces) => reason switch
     {
         RestReason.LeftOut => $"{Figure(pieces)} left out",
+        RestReason.Later => $"{Figure(pieces)} for a later trip",
         RestReason.NotRetried => $"{Figure(pieces)} not in this retry",
         RestReason.TooFar => $"{Figure(pieces)} out of reach",
         RestReason.OtherWorld => $"{Figure(pieces)} on other worlds",
@@ -179,12 +199,11 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var leftOut = piece.Reason == RestReason.LeftOut;
         var toggled = false;
-        if (leftOut)
+        if (Declined(piece))
         {
             ImGui.SetCursorScreenPos(pen.At(tick - 6, 0));
-            toggled = ImGui.InvisibleButton($"##rest-tick-{piece.Row.ItemId}", new Vector2(30, row) * scale);
+            toggled = ImGui.InvisibleButton($"##rest-tick-{piece.Reason}-{piece.Row.ItemId}", new Vector2(30, row) * scale);
 #if TEST_COMMANDS
             Qa.TestHook.Press($"plan.rest.tick.{piece.Row.Name}", ref toggled);
 #endif
@@ -226,10 +245,33 @@ internal sealed partial class MainWindow
 
         if (toggled)
         {
-            TickPiece(sources, view, piece.Row.ItemId, false);
+            BuyAfterAll([piece], view);
         }
 
         ImGui.SetCursorScreenPos(start + new Vector2(0, size.Y));
+    }
+
+    // What isn't on the trip because the player said so.
+    private static bool Declined(RestPiece piece) => piece.Reason is RestReason.LeftOut or RestReason.Later;
+
+    /// <summary>Takes pieces the player didn't want on the trip in again.</summary>
+    private void BuyAfterAll(List<RestPiece> pieces, ShoppingPlanner.View view)
+    {
+        foreach (var (row, reason) in pieces.Select(p => (p.Row, p.Reason)))
+        {
+            if (reason == RestReason.Later)
+            {
+                row.Lines.ToList().ForEach(l => l.Item.ThisTrip = null);
+            }
+
+            foreach (var gone in leftOutAt.Keys.Where(k => k.Selection == view.Key && MixedQuality.ItemOf(k.Need) == row.ItemId).ToList())
+            {
+                leftOutAt.Remove(gone);
+            }
+        }
+
+        LeaveOut(pieces.Where(p => p.Reason == RestReason.LeftOut).SelectMany(p => LinesOf(p.Row)), false);
+        SaveListChange();
     }
 
     /// <summary>What can be done about the pieces the trip leaves, and what would bring more of them.</summary>
@@ -274,17 +316,9 @@ internal sealed partial class MainWindow
         }
 
         List<(string Words, Action Do)> actions = [];
-        if (rest.Count(r => r.Reason == RestReason.LeftOut) > 1)
+        if (rest.Count(Declined) > 1)
         {
-            actions.Add(("Buy them all", () =>
-            {
-                foreach (var gone in leftOutAt.Keys.Where(k => k.Selection == view.Key).ToList())
-                {
-                    leftOutAt.Remove(gone);
-                }
-
-                LeaveOut(rest.Where(r => r.Reason == RestReason.LeftOut).SelectMany(r => LinesOf(r.Row)), false);
-            }));
+            actions.Add(("Buy them all", () => BuyAfterAll([.. rest.Where(Declined)], view)));
         }
 
         if (Any(RestReason.OldPrice, RestReason.NoPrice, RestReason.BiggerStacks) && !prices.IsFetching && view.Region.Length > 0)

@@ -192,8 +192,12 @@ public sealed record AcquisitionLine(uint ItemId, string Name, ItemAvailability 
         : Has(SourceKind.Craft) ? GetBy.Craft
         : Has(SourceKind.SpecialCurrency) ? GetBy.Exchange
         : Has(SourceKind.Manual) ? GetBy.ByHand
-        : Unresolved is { Reason: UnresolvedReason.NoSource } ? GetBy.NotSold
-        : GetBy.Buy;
+        : Unresolved?.Reason switch
+        {
+            UnresolvedReason.NoSource => GetBy.NotSold,
+            UnresolvedReason.SourceOff => GetBy.ByHand,
+            _ => GetBy.Buy,
+        };
 
     /// <summary>
     /// Gets what the materials cost for the pieces the player crafts, or null when they craft none or some material has no
@@ -203,6 +207,20 @@ public sealed record AcquisitionLine(uint ItemId, string Name, ItemAvailability 
 
     /// <summary>Gets whether some of what must be bought has no price (so totals must say so, never count 0).</summary>
     public bool HasUnpriced => Unresolved is { Reason: UnresolvedReason.Unpriced or UnresolvedReason.NoSource or UnresolvedReason.SourceOff };
+
+    /// <summary>Counts the missing pieces by how they're got: what is sold for gil is bought, whether or not a trip can buy it now.</summary>
+    /// <param name="exchanges">Whether trips also pay in scrips and tokens, as those for the player's own lists do.</param>
+    /// <returns>The pieces.</returns>
+    public MissingPieces Split(bool exchanges = false)
+    {
+        int Of(SourceKind kind) => Lines.Where(l => l.Kind == kind).Sum(l => l.Quantity);
+        var missing = Availability.At(ProjectStep.Acquire);
+        var craft = Of(SourceKind.Craft);
+        var other = Of(SourceKind.Manual)
+            + (exchanges ? 0 : Of(SourceKind.SpecialCurrency))
+            + (Unresolved is { Reason: UnresolvedReason.NoSource or UnresolvedReason.SourceOff } none ? none.Quantity : 0);
+        return new MissingPieces(Math.Max(0, missing - craft - other), craft, other);
+    }
 
     private bool Has(SourceKind kind) => Lines.Any(l => l.Kind == kind);
 }

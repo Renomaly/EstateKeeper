@@ -6,7 +6,6 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
-using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Lottery;
 using EstateKeeper.Core.Money;

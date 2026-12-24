@@ -275,7 +275,7 @@ internal sealed partial class MainWindow
             // The same figure as beside To buy on the Shopping page.
             var item = counting[countingAt++];
             var project = DecorProjectOf(item);
-            var pieces = PiecesToBuy(project, item, plugin.Plans.Line(item));
+            var pieces = SplitOf(project, plugin.Plans.Line(item)).Buy;
             if (pieces > 0)
             {
                 countingPieces += pieces;

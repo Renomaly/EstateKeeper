@@ -1182,8 +1182,8 @@ public sealed class Plugin : IDisposable
         foreach (var group in items.GroupBy(w => w.ItemId))
         {
             // What the acquisition plan sends to the market board; owned pieces and merchant purchases are left out.
-            var quantity = group.Sum(w => Plans.Line(w).Lines.Where(l => l.Kind == Core.Decorating.SourceKind.Market).Sum(l => l.Quantity)
-                + (Plans.Line(w).Unresolved is { Reason: Core.Decorating.UnresolvedReason.Unpriced } gap && Furniture.IsMarketable(w.ItemId) ? gap.Quantity : 0));
+            var quantity = group.Sum(w => Plans.TripLine(w).Lines.Where(l => l.Kind == Core.Decorating.SourceKind.Market).Sum(l => l.Quantity)
+                + (Plans.TripLine(w).Unresolved is { Reason: Core.Decorating.UnresolvedReason.Unpriced } gap && Furniture.IsMarketable(w.ItemId) ? gap.Quantity : 0));
             if (quantity <= 0)
             {
                 continue;

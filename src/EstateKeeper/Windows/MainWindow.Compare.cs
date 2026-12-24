@@ -7,7 +7,6 @@ using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
-using EstateKeeper.Core.Prediction;
 using EstateKeeper.Core.Planning;
 using EstateKeeper.Core.Travel;
 using EstateKeeper.Core.Watchlist;

@@ -133,17 +133,26 @@ public sealed record BuyRow
     /// <summary>Gets the qualities asked for, in a few words; null for any.</summary>
     public string? Quality { get; init; }
 
-    /// <summary>Gets how many to buy, or how many are missing when none can be bought.</summary>
+    /// <summary>Gets how all of its missing pieces are got, also those this trip leaves out.</summary>
+    public MissingPieces Split { get; init; }
+
+    /// <summary>Gets the amount it shows: how many to buy, or how many are missing when none are bought.</summary>
     public int Amount { get; init; }
 
-    /// <summary>Gets how many a trip could buy, when the player wants fewer on this one; else null.</summary>
-    public int? Needs { get; init; }
+    /// <summary>Gets how many there are to buy on this trip, or on the next one it's ticked for.</summary>
+    public int ToBuy { get; init; }
 
-    /// <summary>Gets what those would cost, with tax.</summary>
-    public long? Whole { get; init; }
+    /// <summary>Gets how many more a trip could buy, that the player leaves for another one.</summary>
+    public int Later { get; init; }
 
-    /// <summary>Gets how many of them this trip buys.</summary>
+    /// <summary>Gets how many this trip can buy: none while it's left out, or while every price is too old to go by.</summary>
     public int Buys { get; init; }
+
+    /// <summary>Gets how many pieces there are to buy on this trip have no price.</summary>
+    public int Unpriced { get; init; }
+
+    /// <summary>Gets what all pieces there are to buy cost in gil, with tax, also those this trip leaves out.</summary>
+    public long Whole { get; init; }
 
     /// <summary>Gets where it's bought.</summary>
     public BuyPlace Place { get; init; }
@@ -175,11 +184,14 @@ public sealed record BuyRow
     /// <summary>Gets how much cheaper it is than the price in the list, in words; null when it isn't.</summary>
     public string? Cheaper { get; init; }
 
+    /// <summary>Gets where that is, what it costs there and when it was seen.</summary>
+    public string? CheaperTip { get; init; }
+
     /// <summary>Gets a value indicating whether this trip leaves it out.</summary>
     public bool LeftOut { get; init; }
 
-    /// <summary>Gets a value indicating whether a trip can buy it, so it can be left out of one.</summary>
-    public bool Buyable => Place is BuyPlace.Market or BuyPlace.Merchant or BuyPlace.Exchange or BuyPlace.NoPrice;
+    /// <summary>Gets a value indicating whether a trip can buy it, now or once it has a price, so it can be left out of one.</summary>
+    public bool Buyable => Place is BuyPlace.Market or BuyPlace.Merchant or BuyPlace.Exchange || (Place == BuyPlace.NoPrice && Split.Buy > 0);
 
     /// <summary>Gets a value indicating whether its cost counts in the trip's gil.</summary>
     public bool Counts => !LeftOut && Currency is null && Total is not null;
@@ -250,14 +262,14 @@ public static class BuyRows
             && (words.Length == 0 || r.Name.Contains(words, StringComparison.CurrentCultureIgnoreCase)));
     }
 
-    /// <summary>Gets the number beside a filter: the pieces its rows need, or how many rows are done.</summary>
+    /// <summary>Gets the number beside a filter: the pieces its rows miss, or how many rows are done.</summary>
     /// <param name="rows">Every row.</param>
     /// <param name="filter">The filter.</param>
     /// <returns>The number.</returns>
     public static int Count(IEnumerable<BuyRow> rows, BuyFilter filter)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        return rows.Where(r => r.Fits(filter)).Sum(r => filter == BuyFilter.Done ? 1 : r.Place == BuyPlace.Done ? 0 : r.Needs ?? r.Amount);
+        return rows.Where(r => r.Fits(filter)).Sum(r => filter == BuyFilter.Done ? 1 : r.Split.All);
     }
 
     /// <summary>Gets what the trip costs: the totals of the rows it buys for gil.</summary>
@@ -267,6 +279,33 @@ public static class BuyRows
     {
         ArgumentNullException.ThrowIfNull(rows);
         return rows.Where(r => r.Counts).Sum(r => r.Total!.Value);
+    }
+
+    /// <summary>Gets how the rows' missing pieces are got, also those this trip leaves out.</summary>
+    /// <param name="rows">The rows.</param>
+    /// <returns>The pieces.</returns>
+    public static MissingPieces Missing(IEnumerable<BuyRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return rows.Aggregate(default(MissingPieces), (sum, r) => sum + r.Split);
+    }
+
+    /// <summary>Gets how many pieces are ticked for this trip.</summary>
+    /// <param name="rows">The rows.</param>
+    /// <returns>The pieces.</returns>
+    public static int Selected(IEnumerable<BuyRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return rows.Where(r => !r.LeftOut).Sum(r => r.ToBuy);
+    }
+
+    /// <summary>Gets what everything there is to buy costs, also what this trip leaves out.</summary>
+    /// <param name="rows">The rows.</param>
+    /// <returns>The gil, with tax.</returns>
+    public static long Whole(IEnumerable<BuyRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return rows.Sum(r => r.Whole);
     }
 
     /// <summary>Gets how much less the trip costs than on the home world, for the rows with a price there.</summary>
