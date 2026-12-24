@@ -136,6 +136,9 @@ internal sealed partial class ConfigWindow : ThemedWindow
     /// <summary>Opens Settings on the Shopping page, from "Turn it on in Settings".</summary>
     internal void OpenShopping() => Open(Page.Shopping, 0, "Automatic shopping");
 
+    /// <summary>Opens Settings on the Appearance page, from "More in Settings" behind the picture button.</summary>
+    internal void OpenAppearance() => Open(Page.Appearance);
+
     /// <summary>Opens Help and about › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
     internal void OpenPredictionsHelp() => Open(Page.Help, 2, "Reading the numbers", "help-reading");
 
@@ -297,6 +300,7 @@ internal sealed partial class ConfigWindow : ThemedWindow
     {
         var scale = ImGuiHelpers.GlobalScale;
         var (name, _, about, labels) = Pages[(int)page];
+        about = page == Page.Appearance ? "Any home can have its own, from the picture button" : about;
         var fonts = plugin.Fonts;
         var (font, high, below, between) = room switch
         {

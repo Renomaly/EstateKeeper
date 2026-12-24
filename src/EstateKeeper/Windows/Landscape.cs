@@ -202,6 +202,43 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         }
     }
 
+    /// <summary>
+    /// Draws the player's own picture at the right edge, fading into the home's colour under the words. The places' names and
+    /// the window's buttons stand on it, so it's darker at the top.
+    /// </summary>
+    /// <param name="file">The picture's file.</param>
+    /// <param name="end">Where the words end, with the room they need after them.</param>
+    /// <param name="colours">The home's colours.</param>
+    public void Photo(string file, float end, Palette colours)
+    {
+        draw.AddRectFilled(origin, End, ImGui.GetColorU32(Theme.Of(colours.Panel)), Corner * scale, ImDrawFlags.RoundCornersTop);
+        var spot = OwnPicture.Beside(width, height, Paintings.ShapeOf(file) ?? OwnPicture.Usual, end);
+        Draw(Paintings.Photo(file, spot.Width * scale), spot.X, spot.Y, spot.Width, spot.Height, 1, (spot.FadeFrom, spot.FadeTo));
+        Shade(colours.OnBright, 0.85f, 60);
+    }
+
+    /// <summary>Fills a small picture, such as a card's, with the player's own.</summary>
+    /// <param name="file">The picture's file.</param>
+    /// <param name="behind">The colour until it has been read.</param>
+    public void Photo(string file, Vector4 behind)
+    {
+        draw.AddRectFilled(origin, End, ImGui.GetColorU32(behind), Corner * scale, Whole ? ImDrawFlags.RoundCornersAll : ImDrawFlags.RoundCornersTop);
+        var spot = OwnPicture.Filling(width, height, Paintings.ShapeOf(file) ?? OwnPicture.Usual);
+        Draw(Paintings.Photo(file, spot.Width * scale), spot.X, spot.Y, spot.Width, spot.Height, 1);
+    }
+
+    // Darkens the picture from its upper edge down, less and less.
+    private void Shade(Rgb colour, float strength, float tall)
+    {
+        uint At(float y) => ImGui.GetColorU32(Theme.Of(colour, strength * Math.Clamp(1 - (y / tall), 0, 1)));
+        var strip = origin.Y + MathF.Round(Corner * scale);
+        var first = draw.VtxBuffer.Size;
+        draw.AddRectFilled(origin, new Vector2(End.X, strip), 0xFFFFFFFF, Corner * scale, ImDrawFlags.RoundCornersTop);
+        Recolour(first, p => At((p.Y - origin.Y) / scale));
+        var (above, below) = (At((strip - origin.Y) / scale), At(tall));
+        draw.AddRectFilledMultiColor(new Vector2(origin.X, strip), new Vector2(End.X, origin.Y + (Math.Min(tall, height) * scale)), above, above, below, below);
+    }
+
     /// <summary>Draws Minimal's plain band in place of a picture.</summary>
     public void Band()
     {
@@ -371,7 +408,15 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
 
     private void Draw(Picture picture, float x, float y, float wide, float tall, float alpha, (float From, float To)? start = null, (float From, float To)? end = null)
     {
-        if (alpha <= 0 || Paintings.Get(picture, wide * scale) is not { } wrap)
+        if (alpha > 0)
+        {
+            Draw(Paintings.Get(picture, wide * scale), x, y, wide, tall, alpha, start, end);
+        }
+    }
+
+    private void Draw(IDalamudTextureWrap? wrap, float x, float y, float wide, float tall, float alpha, (float From, float To)? start = null, (float From, float To)? end = null)
+    {
+        if (wrap is null)
         {
             return;
         }

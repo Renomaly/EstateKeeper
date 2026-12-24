@@ -44,6 +44,7 @@ internal sealed partial class ConfigWindow
         {
             Bullet("Your characters (name, home world, an account label if you set one), lottery entries, homes, watchlist, budgets, gil and furnishing wishlist.");
             Bullet("Everything is saved in EstateKeeper's own folder inside Dalamud's plugin config folder, and nowhere else. The lottery history has its own file there (lottery-history.json), next to your main data file.");
+            Bullet("A screenshot you add to a plot or choose for a home is copied into that folder too, and only you see it. The screenshot itself isn't changed.");
             Bullet("Diagnostics and history exports (Data and privacy › Diagnostics) are only written when you click Export, into an exports folder there. Diagnostics contain no character names, gil, entries or houses.");
             if (Widgets.LinkText("Open the folder from Storage"))
             {

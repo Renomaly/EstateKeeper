@@ -48,7 +48,8 @@ internal sealed partial class MainWindow
     /// <param name="Picture">The place's painting.</param>
     /// <param name="Sky">How much of the place's painting is empty at the top.</param>
     /// <param name="Isles">The islands with a character's name over them, or null when they stand for nobody.</param>
-    private readonly record struct PageHeader(HeaderKind Kind, HeaderWords Words, Backdrop Backdrop, ResidentialDistrict? District = null, Picture Picture = default, float Sky = 60, IReadOnlyList<HuntIsle>? Isles = null);
+    /// <param name="Own">The file of the player's own picture in place of the painting, or null.</param>
+    private readonly record struct PageHeader(HeaderKind Kind, HeaderWords Words, Backdrop Backdrop, ResidentialDistrict? District = null, Picture Picture = default, float Sky = 60, IReadOnlyList<HuntIsle>? Isles = null, string? Own = null);
 
     /// <summary>Words on the header, in the colour the picture asks for unless they have their own.</summary>
     private readonly record struct Run(IFontHandle Font, float X, float Foot, string Text, Vector4? Ink = null);
@@ -64,7 +65,7 @@ internal sealed partial class MainWindow
 
     // The window's size at 100% UI scale, for the page under the header to lay itself out by.
     private Vector2 mainWindow;
-    private (Backdrop, ResidentialDistrict?) darkOver;
+    private (Backdrop, ResidentialDistrict?, string?) darkOver;
 
     /// <summary>Gets a value indicating whether it's night on the house hunt's pages, as it is while results are out.</summary>
     private bool HuntNight => plugin.Store.Clock.StateAt(DateTimeOffset.UtcNow).Phase == LotteryPhase.Results;
@@ -118,7 +119,14 @@ internal sealed partial class MainWindow
         var end = lines.Count == 0 ? 0 : lines.Max(l => l.End);
         var night = NightOver(header, state, now);
         var flat = Theme.Display == DisplayOption.Minimal;
-        DrawBackdrop(new Landscape(draw, at, width, tall), header, shape, state, width, tall, end, lines, night, home?.Fade);
+        if (header.Own is { } own && header.District is { } place && home is not null && !flat)
+        {
+            new Landscape(draw, at, width, tall).Photo(own, home.End + (shape.Width == WindowWidth.Wide ? 110 : 40), Palette.For(place));
+        }
+        else
+        {
+            DrawBackdrop(new Landscape(draw, at, width, tall), header, shape, state, width, tall, end, lines, night, home?.Fade);
+        }
 
         var ink = flat ? Theme.Text : InkOf(header, night);
         DrawPlaces(pen, shape, width, ink, night, flat);
@@ -159,7 +167,10 @@ internal sealed partial class MainWindow
             case MainTab.Decorate:
                 // Its words are laid out by themselves, with the button and the arrow among them.
                 var home = homePage.Home;
-                return new PageHeader(HeaderKind.Home, new HeaderWords(string.Empty, string.Empty, string.Empty), Backdrop.Home, home?.District, home is null ? Picture.Plot : Picture.Home(home.District, night: false), home is null ? 30 : 60);
+                return new PageHeader(HeaderKind.Home, new HeaderWords(string.Empty, string.Empty, string.Empty), Backdrop.Home, home?.District, home is null ? Picture.Plot : Picture.Home(home.District, night: false), home is null ? 30 : 60)
+                {
+                    Own = home is null ? null : plugin.HomePictures.Shown(HomePageLook()),
+                };
             case MainTab.Browse:
                 return new PageHeader(HeaderKind.Title, new HeaderWords("Browse furnishings", "Every piece in the game, with or without a house", "With or without a house"), Backdrop.Place, null, Picture.Terrace, 37);
             case MainTab.Owned:
@@ -175,16 +186,18 @@ internal sealed partial class MainWindow
         }
     }
 
-    // Moves the night on: it falls while results are out, and over a home as Eorzea's clock or the player says.
+    // Moves the night on: it falls while results are out, and over a home as Eorzea's clock or the player says. On the
+    // player's own picture the words are as light as by night.
     private float NightOver(PageHeader header, LotteryState state, DateTimeOffset now)
     {
         var goal = header.Backdrop switch
         {
+            Backdrop.Home when header.Own is not null => 1,
             Backdrop.Lottery or Backdrop.Plot => state.Phase == LotteryPhase.Results ? 1 : 0,
             Backdrop.Home when header.District is not null => EorzeaTime.IsNight(header.Kind == HeaderKind.Home ? HomePageLook().Light : plugin.Configuration.HomeLight, now) ? 1 : 0,
             _ => 0f,
         };
-        var over = (header.Backdrop, header.District);
+        var over = (header.Backdrop, header.District, header.Own);
         var step = ImGui.GetIO().DeltaTime / NightfallSeconds;
         dark = over != darkOver || !Theme.Moving ? goal : goal > dark ? Math.Min(goal, dark + step) : Math.Max(goal, dark - step);
         darkOver = over;
@@ -594,7 +607,7 @@ internal sealed partial class MainWindow
     {
         ReadOnlySpan<WindowHeader.Button> buttons =
         [
-            new("picture", FontAwesomeIcon.Image, "How much picture to show", narrow ? 13 : 15),
+            new("picture", FontAwesomeIcon.Image, page == MainTab.Decorate && homePage.Home is not null ? "This home's picture, light and name" : "How much picture to show", narrow ? 13 : 15),
             new("settings", FontAwesomeIcon.Cog, "Settings", narrow ? 14 : 15),
             WindowHeader.Close with { Size = narrow ? 15 : 16 },
         ];
@@ -619,7 +632,7 @@ internal sealed partial class MainWindow
                 break;
         }
 
-        DrawPictureMenu(pen.At(edge, top + shape.Tall + 8));
+        DrawPictureMenu(pen.At(edge - (narrow ? 8 : 6), top + shape.Tall + 8), width);
         return start;
     }
 
@@ -676,40 +689,6 @@ internal sealed partial class MainWindow
             }
 
             x += width + PagesGap(shape);
-        }
-    }
-
-    private const string PictureMenu = "##picture-menu";
-
-    /// <summary>What the picture button opens: how much picture to show, and by which light the homes stand.</summary>
-    private void DrawPictureMenu(Vector2 corner)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        ImGui.SetNextWindowPos(corner, ImGuiCond.Always, new Vector2(1, 0));
-        using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(19, 16) * scale);
-        using var border = Dalamud.Interface.Utility.Raii.ImRaii.PushColor(ImGuiCol.Border, Theme.Middle);
-        using var popup = Widgets.Popup(PictureMenu);
-        if (!popup)
-        {
-            return;
-        }
-
-        var config = plugin.Configuration;
-        var changed = LookOptions.Displays(config, new Vector2(114, 68), 8, about: false);
-        ImGuiHelpers.ScaledDummy(4f);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Light");
-        ImGui.SameLine(74 * scale);
-        ImGui.SetNextItemWidth(236 * scale);
-        changed |= LookOptions.Light(config);
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("The light on your homes' pictures");
-        }
-
-        if (changed)
-        {
-            plugin.SaveConfiguration();
         }
     }
 

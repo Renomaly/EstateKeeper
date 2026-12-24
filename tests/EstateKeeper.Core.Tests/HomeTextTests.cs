@@ -286,8 +286,32 @@ public class HomeTextTests
         var own = new HomeLook { Display = DisplayOption.Minimal, ShowAddress = false };
         Assert.Equal(new PageLook(DisplayOption.Minimal, PictureLight.Night, false, true, false), settings.For(own));
         Assert.False(own.IsEmpty);
-        own.FollowSettings();
-        Assert.True(own.IsEmpty);
+    }
+
+    [Fact]
+    public void AHomeKeepsOnlyTheChoicesThatDifferFromSettings()
+    {
+        var settings = Everything with { Light = PictureLight.Night };
+        Assert.Null(HomeLook.For(null, settings, settings));
+
+        var compact = HomeLook.For(null, settings, settings with { Display = DisplayOption.Compact })!;
+        Assert.Equal((DisplayOption.Compact, null, null), (compact.Display, compact.Light, compact.ShowName));
+
+        // Another choice goes on top of the first, and the same one as in Settings takes it back.
+        var both = HomeLook.For(compact, settings, settings.For(compact) with { ShowAddress = false })!;
+        Assert.Equal((DisplayOption.Compact, false), (both.Display, both.ShowAddress));
+        Assert.Null(compact.ShowAddress);
+        Assert.Null(HomeLook.For(compact, settings, settings.For(compact) with { Display = DisplayOption.Immersive }));
+        Assert.Equal(PictureLight.Day, HomeLook.For(null, settings, settings with { Light = PictureLight.Day })!.Light);
+    }
+
+    [Fact]
+    public void AHomeGoesOnFollowingSettingsWhenTheyChange()
+    {
+        var settings = Everything;
+        var own = HomeLook.For(null, settings, settings with { Display = DisplayOption.Compact });
+        var later = settings with { Light = PictureLight.Day, ShowName = false };
+        Assert.Equal(later with { Display = DisplayOption.Compact }, later.For(own));
     }
 
     [Fact]
@@ -304,10 +328,29 @@ public class HomeTextTests
         Assert.Equal("a.jpg", landscape.For(new HomeLook { Picture = "a.jpg", OwnPicture = true }).Shown);
         Assert.Null(own.For(new HomeLook { Picture = "a.jpg", OwnPicture = false }).Shown);
 
-        // Following Settings again keeps the picture, so that switching back to it brings it back.
+        // The picture stays when another home's look is used for every home, so that switching back to it brings it back.
         withPicture.OwnPicture = true;
-        withPicture.FollowSettings();
-        Assert.Equal("a.jpg", withPicture.Picture);
+        withPicture.Display = DisplayOption.Minimal;
+        var same = HomeLook.For(withPicture, landscape, landscape)!;
+        Assert.Equal(("a.jpg", null, null), (same.Picture, same.OwnPicture, same.Display));
+    }
+
+    [Fact]
+    public void ANewPictureShowsAtOnce()
+    {
+        var first = HomeLook.WithPicture(null, Everything, "a.jpg", "ffxiv_1.png");
+        Assert.Equal("a.jpg", Everything.For(first).Shown);
+        Assert.Equal("ffxiv_1.png", first.PictureFrom);
+
+        // It takes the place of the one before, and leaves the home's other choices alone.
+        first.ShowName = false;
+        var second = HomeLook.WithPicture(first, Everything, "b.jpg", "ffxiv_2.png");
+        Assert.Equal(("b.jpg", "ffxiv_2.png", false), (second.Picture, second.PictureFrom, second.ShowName));
+        Assert.Equal("a.jpg", first.Picture);
+
+        // Where every home shows its own picture there's no need to say so again.
+        Assert.Null(HomeLook.WithPicture(null, Everything with { OwnPicture = true }, "a.jpg", "x.png").OwnPicture);
+        Assert.Equal("a.jpg", (Everything with { OwnPicture = true }).For(HomeLook.WithPicture(new HomeLook { OwnPicture = false }, Everything with { OwnPicture = true }, "a.jpg", "x.png")).Shown);
     }
 
     [Fact]

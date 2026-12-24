@@ -1,6 +1,7 @@
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 
 namespace EstateKeeper.Windows;
@@ -20,17 +21,27 @@ internal sealed partial class ConfigWindow
         var wide = room == Room.Wide;
         var gap = wide ? 18 : 12;
         var card = new Vector2(MathF.Floor(Math.Min(220, (width - (2 * gap)) / 3)), wide ? 104 : 74);
-        ImGuiHelpers.ScaledDummy(1f);
-        changed |= LookOptions.Displays(Config, card, gap, about: wide);
-        ImGuiHelpers.ScaledDummy(wide ? 2f : 0f);
+        if (LookOptions.Displays(Config.Display, card, gap, about: wide) is { } display)
+        {
+            Config.Display = display;
+            changed = true;
+        }
+
         FlashEnd(flash);
 
         changed |= PickRow(
+            "Picture",
+            "What stands on top of a home's page and on its card: its district's landscape, or a screenshot of your own.\n\nYou choose the screenshot on the home's own page, with the picture button at the top right. Homes without one keep their landscape.",
+            ["District landscape", "My own, where I've chosen one"],
+            Config.HomeOwnPictures ? 1 : 0,
+            v => Config.HomeOwnPictures = v == 1);
+        changed |= PickRow(
             "Light",
-            "The light on the pictures of your homes. With Eorzea time it gets dark there when it does in the game.",
+            "The light on the landscapes of your homes. With Eorzea time it gets dark there when it does in the game.",
             LookOptions.Lights,
-            LookOptions.LightOf(Config),
-            v => LookOptions.SetLight(Config, v));
+            LookOptions.IndexOf(Config.HomeLight),
+            v => Config.HomeLight = LookOptions.LightAt(v));
+        changed |= DrawPictureWords();
         changed |= SwitchRow(
             "Colours follow the home",
             "A home's pages and its project take the colours of its district: terracotta for the Goblet, green for the Lavender Beds and so on. Off, every page is the blue of the open sea.",
@@ -90,5 +101,26 @@ internal sealed partial class ConfigWindow
         {
             plugin.SaveConfiguration();
         }
+    }
+
+    /// <summary>Which words stand on a home's picture, as two ticks at the row's end. Returns true when the player changes one.</summary>
+    private bool DrawPictureWords()
+    {
+        const string Name = "Estate name";
+        const string Address = "Address";
+        const float Gap = 18;
+        var scale = ImGuiHelpers.GlobalScale;
+        var line = 22 * scale;
+        BeginRow("On the picture", "The words on a home's picture. Without its name the address stands there large, and without both only what kind of home it is.", null, new Vector2(Widgets.CheckboxWidth(Name) + (Gap * scale) + Widgets.CheckboxWidth(Address), line));
+        using var tick = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(0, (line - ImGui.GetTextLineHeight()) / 2));
+        var name = Config.HomeShowsName;
+        var changed = Widgets.Checkbox(Name, ref name);
+        Config.HomeShowsName = name;
+        NextInRow(Gap, line, line);
+        var address = Config.HomeShowsAddress;
+        changed |= Widgets.Checkbox(Address, ref address);
+        Config.HomeShowsAddress = address;
+        EndRow();
+        return changed;
     }
 }

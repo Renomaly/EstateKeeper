@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Look;
 using EstateKeeper.Core.Watchlist;
 
 namespace EstateKeeper.Windows;
@@ -400,7 +401,8 @@ internal sealed partial class MainWindow
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
         var rounding = 6 * scale;
-        if (PlotPhotos.Texture(path) is { } texture && texture.Width > 0 && texture.Height > 0)
+        var shape = Landscape.Paintings.ShapeOf(path) ?? OwnPicture.Usual;
+        if (Landscape.Paintings.Photo(path, Math.Max(size.X, size.Y * shape)) is { Width: > 0, Height: > 0 } texture)
         {
             // Crop the middle so the picture fills the box without stretching.
             var boxRatio = size.X / size.Y;

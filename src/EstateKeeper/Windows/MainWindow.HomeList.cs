@@ -177,6 +177,10 @@ internal sealed partial class MainWindow
             upkeepOpen = true;
             sidePicked = true;
         }
+
+        Widgets.Divider();
+        ImGui.TextColored(Theme.Muted, "Name");
+        DrawHomeName(home, 220);
     }
 
     /// <summary>One of the projects without a home, or the furnishings that are in none. Returns the way it was dragged.</summary>

@@ -1,3 +1,4 @@
+using System.Numerics;
 using Dalamud.Interface.Textures;
 using Dalamud.Interface.Textures.TextureWraps;
 using EstateKeeper.Core.Housing;
@@ -83,15 +84,20 @@ internal readonly record struct Picture(string Name, int Pixels, float Width, fl
 }
 
 /// <summary>
-/// The paintings in memory: read when they are first drawn, away from the game's own work, and let go again once they
-/// haven't been drawn for a while. A picture drawn small is kept small, which also keeps it from flickering as it moves.
+/// The paintings and the player's own pictures in memory: read when they are first drawn, away from the game's own work,
+/// and let go again once they haven't been drawn for a while. A picture drawn small is kept small, which also keeps it
+/// from flickering as it moves.
 /// </summary>
 internal sealed class Paintings : IDisposable
 {
     private const long KeepMs = 10_000;
 
     private readonly string folder = Path.Combine(Plugin.PluginInterface.AssemblyLocation.DirectoryName!, "images", "paintings");
-    private readonly Dictionary<(string Name, int Halvings), Held> all = [];
+    // By name, and by how often a painting is halved, or how wide one of the player's own pictures is made at most.
+    private readonly Dictionary<(string Name, int Size), Held> all = [];
+
+    // The player's own pictures that couldn't be read.
+    private readonly HashSet<string> unreadable = new(StringComparer.OrdinalIgnoreCase);
     private long tidiedAt;
 
     /// <summary>Gets a painting for where it's drawn, or null until it has been read.</summary>
@@ -99,13 +105,56 @@ internal sealed class Paintings : IDisposable
     /// <param name="width">How wide it's drawn, in pixels.</param>
     public IDalamudTextureWrap? Get(Picture picture, float width)
     {
-        var now = Environment.TickCount64;
         var halvings = Painting.HalvingsFor(picture.Pixels, width);
-        if (!all.TryGetValue((picture.Name, halvings), out var held))
+        return Find((picture.Name, halvings), () => LoadAsync(Path.Combine(folder, picture.Name + ".png"), halvings));
+    }
+
+    /// <summary>Gets one of the player's own pictures for where it's drawn, or null until it has been read.</summary>
+    /// <param name="file">The file's full path.</param>
+    /// <param name="width">How wide it's drawn, in pixels.</param>
+    public IDalamudTextureWrap? Photo(string file, float width)
+    {
+        // Every width up to a power of two shares one, so it isn't read again at every step of dragging the window.
+        var across = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(width, 64, 4096));
+        var found = Find((file, across), () => LoadPhotoAsync(file, across));
+        if (found is not null)
         {
-            var file = Path.Combine(folder, picture.Name + ".png");
-            held = new Held(Task.Run(() => LoadAsync(file, halvings)));
-            all[(picture.Name, halvings)] = held;
+            unreadable.Remove(file);
+        }
+        else if (all[(file, across)].Loading.IsCompleted)
+        {
+            unreadable.Add(file);
+        }
+
+        return found;
+    }
+
+    /// <summary>Gets how wide one of the player's own pictures is for its height, or null until it has been read.</summary>
+    /// <param name="file">The file's full path.</param>
+    public float? ShapeOf(string file)
+    {
+        foreach (var ((name, _), held) in all)
+        {
+            if (name == file && held.Ready is { Height: > 0 } ready)
+            {
+                return (float)ready.Width / ready.Height;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Gets a value indicating whether one of the player's own pictures couldn't be read when it was last drawn.</summary>
+    /// <param name="file">The file's full path.</param>
+    public bool CantRead(string file) => unreadable.Contains(file);
+
+    private IDalamudTextureWrap? Find((string Name, int Size) key, Func<Task<IDalamudTextureWrap?>> load)
+    {
+        var now = Environment.TickCount64;
+        if (!all.TryGetValue(key, out var held))
+        {
+            held = new Held(Task.Run(load));
+            all[key] = held;
         }
 
         held.DrawnAt = now;
@@ -117,7 +166,7 @@ internal sealed class Paintings : IDisposable
         // The size it had a moment ago, so it doesn't blink while the window is dragged larger or smaller.
         foreach (var ((name, _), other) in all)
         {
-            if (name == picture.Name && other.Ready is { } instead)
+            if (name == key.Name && other.Ready is { } instead)
             {
                 other.DrawnAt = now;
                 return instead;
@@ -174,6 +223,37 @@ internal sealed class Paintings : IDisposable
             Plugin.Log.Warning(ex, $"The painting {Path.GetFileName(file)} couldn't be loaded");
             return null;
         }
+    }
+
+    // The player's own picture can be any kind of file, so Dalamud reads it, and the graphics card makes it smaller.
+    private static async Task<IDalamudTextureWrap?> LoadPhotoAsync(string file, int across)
+    {
+        try
+        {
+            var photo = await Plugin.TextureProvider.CreateFromImageAsync(await File.ReadAllBytesAsync(file).ConfigureAwait(false), Path.GetFileName(file)).ConfigureAwait(false);
+            return await Smaller(photo, across).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning($"The picture {Path.GetFileName(file)} couldn't be loaded: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Makes a picture smaller, in steps that keep its fine lines, and lets go of the larger one.</summary>
+    /// <param name="photo">The picture.</param>
+    /// <param name="across">How wide it's to be. One that is no wider stays as it is.</param>
+    public static async Task<IDalamudTextureWrap> Smaller(IDalamudTextureWrap photo, int across)
+    {
+        foreach (var (width, height) in OwnPicture.Steps(photo.Width, photo.Height, across))
+        {
+            // Some screenshot tools leave see-through dots in their pictures.
+            photo = await Plugin.TextureProvider
+                .CreateFromExistingTextureAsync(photo, new TextureModificationArgs { NewWidth = width, NewHeight = height, MakeOpaque = true }, leaveWrapOpen: false)
+                .ConfigureAwait(false);
+        }
+
+        return photo;
     }
 
     private sealed class Held(Task<IDalamudTextureWrap?> loading)

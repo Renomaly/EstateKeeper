@@ -35,6 +35,9 @@ internal sealed partial class MainWindow
         /// <summary>Gets or sets where the picture starts to show, and where it shows in full.</summary>
         public (float From, float To) Fade { get; set; }
 
+        /// <summary>Gets or sets where the words end.</summary>
+        public float End { get; set; }
+
         /// <summary>Gets or sets where the name stands, with its arrow.</summary>
         public (float X, float Top, float Width, float Height) Name { get; set; }
 
@@ -171,6 +174,7 @@ internal sealed partial class MainWindow
             var next = end > X ? end + 18 : X;
             var visited = AddVisit(pen, head, fonts.Medium, Visit(next, fonts.Medium) is { Length: > 0 } visit ? visit : says.About, says.Due, next, 91.4f, 21, 13);
             var longest = Math.Max(named, Math.Max(end, visited));
+            head.End = longest;
             head.Fade = (longest - 30, longest + 120);
             return head;
         }
@@ -196,6 +200,7 @@ internal sealed partial class MainWindow
         var from = button > 0 ? X + button + 15 : X;
         last = Math.Max(last, AddVisit(pen, head, fonts.Strong, Visit(from, fonts.Strong), says.Due, from, row, 36, 13) - 30);
         last = Math.Min(Math.Max(last, X + 340), most);
+        head.End = last + 40;
         head.Fade = (last, last + 210);
         return head;
     }
@@ -235,6 +240,7 @@ internal sealed partial class MainWindow
             last = Math.Max(last, AddVisit(pen, head, fonts.NoteStrong, says.ShortVisit, says.Due, from, row, 28, 11));
         }
 
+        head.End = Math.Max(last, X + 200);
         last = Math.Min(last, width - 150);
         head.Fade = tiny ? (width - 176, width - 92) : (last - 26, last + 56);
         return head;

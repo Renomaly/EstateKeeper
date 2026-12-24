@@ -494,6 +494,9 @@ internal static class Widgets
         return clicked;
     }
 
+    /// <summary>Gets how wide <see cref="Checkbox"/> draws, from its square to the end of its words.</summary>
+    public static float CheckboxWidth(string label) => (27 * Scale) + ImGui.CalcTextSize(Visible(label)).X;
+
     /// <summary>Draws a checkbox's square: yellow with a mark when it's on, an outline when it's off.</summary>
     public static void Tick(Vector2 at, float side, bool on, bool hovered)
     {
@@ -1752,11 +1755,15 @@ internal static class Widgets
         }
 
         var count = segment.Count is null ? 0 : (5 * Scale) + ImGui.CalcTextSize(segment.Count).X;
-        return label + count + ((segment.Icon ? 9 : 11) * Scale * 2);
+        return label + count + (SegmentPad(segment) * 2);
     }
 
+    // Small letters where the buttons around it have them.
     private static IFontHandle SegmentFont(Segment segment, bool on) =>
-        segment.Icon ? Plugin.PluginInterface.UiBuilder.IconFontHandle : on ? Theme.Fonts.Strong : Theme.Fonts.Body;
+        segment.Icon ? Plugin.PluginInterface.UiBuilder.IconFontHandle
+        : on ? ButtonFont : smallButtons ? Theme.Fonts.Note : Theme.Fonts.Body;
+
+    private static float SegmentPad(Segment segment) => (segment.Icon ? 9 : smallButtons ? 12 : 11) * Scale;
 
     /// <summary>
     /// A compact joined switch: one rounded track with the chosen part filled in off-white (Renomaly approved
@@ -1781,7 +1788,14 @@ internal static class Widgets
             var min = new Vector2(x, start.Y + inset);
             var max = new Vector2(x + width, start.Y + height - inset);
             ImGui.SetCursorScreenPos(min);
-            if (ImGui.InvisibleButton($"##{id}-seg-{i}", max - min) && selected != i)
+            var clicked = ImGui.InvisibleButton($"##{id}-seg-{i}", max - min);
+#if TEST_COMMANDS
+            if (!segment.Icon)
+            {
+                Qa.TestHook.Press($"{id}.{segment.Label}", ref clicked, selected == i);
+            }
+#endif
+            if (clicked && selected != i)
             {
                 selected = i;
                 changed = true;
@@ -1810,7 +1824,7 @@ internal static class Widgets
                 label = ImGui.CalcTextSize(segment.Label).X;
             }
 
-            var textX = x + ((segment.Icon ? 9 : 11) * Scale);
+            var textX = x + SegmentPad(segment);
             using (SegmentFont(segment, on).Push())
             {
                 var size = ImGui.CalcTextSize(segment.Label);

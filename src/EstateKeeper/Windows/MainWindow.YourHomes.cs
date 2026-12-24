@@ -115,7 +115,7 @@ internal sealed partial class MainWindow
 
     private const string NoHomes = "Log in on a character that owns a house, an apartment or a private chamber, and it shows up here. You can plan and shop without one.";
 
-    /// <summary>A home's picture in small, as its own page has it: its district by day or by night.</summary>
+    /// <summary>A home's picture in small, as its own page has it: the player's own, or its district by day or by night.</summary>
     /// <param name="home">The home.</param>
     /// <param name="at">The picture's upper left corner on the screen.</param>
     /// <param name="size">Its size, at 100% UI scale.</param>
@@ -123,8 +123,15 @@ internal sealed partial class MainWindow
     /// <param name="whole">Whether the lower corners are round too.</param>
     private void DrawSmallPicture(Estate home, Vector2 at, Vector2 size, float corner, bool whole, DateTimeOffset now)
     {
-        var night = EorzeaTime.IsNight(plugin.Configuration.LookOf(home.Look).Light, now) ? 1 : 0;
+        var look = plugin.Configuration.LookOf(home.Look);
         var land = new Landscape(ImGui.GetWindowDrawList(), at, size.X, size.Y) { Corner = corner, Whole = whole };
+        if (plugin.HomePictures.Shown(look) is { } own)
+        {
+            land.Photo(own, Theme.Of(Palette.For(home.District).Raised));
+            return;
+        }
+
+        var night = EorzeaTime.IsNight(look.Light, now) ? 1 : 0;
 
         // A sky can't have round corners at its foot, so the painting covers that.
         land.Sky(Skies.For(home.District), Skies.HomeNight, night, whole ? size.Y - corner : null);

@@ -51,6 +51,7 @@ public sealed class Plugin : IDisposable
     private readonly VisitorAlerts visitors;
     private readonly QuietGate quiet;
     private readonly PlotPhotos photos;
+    private readonly HomePictures homePictures;
     private readonly GilWatcher gil;
     private readonly FurnishingWatcher furnishings;
     private readonly PriceService prices;
@@ -128,6 +129,7 @@ public sealed class Plugin : IDisposable
         priceDrops = new PriceDropWatcher(this);
         friends = new FriendDirectory(this);
         photos = new PlotPhotos(this);
+        homePictures = new HomePictures(this);
 
         mainWindow = new MainWindow(this);
 #if QA_BUILD
@@ -247,6 +249,7 @@ public sealed class Plugin : IDisposable
     [PluginService] internal static ITargetManager TargetManager { get; private set; } = null!;
     [PluginService] internal static IObjectTable ObjectTable { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
+    [PluginService] internal static ITextureReadbackProvider TextureReadback { get; private set; } = null!;
     [PluginService] internal static IPluginLog Log { get; private set; } = null!;
     [PluginService] internal static ISigScanner SigScanner { get; private set; } = null!;
 
@@ -307,6 +310,9 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Gets the photos attached to watched plots.</summary>
     internal PlotPhotos Photos => photos;
+
+    /// <summary>Gets the player's own pictures of their homes.</summary>
+    internal HomePictures HomePictures => homePictures;
 
     internal LivePlotService Live => live;
 
@@ -893,6 +899,9 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Opens Settings on the Shopping page, where automatic shopping (beta) is turned on.</summary>
     internal void OpenShoppingSettings() => configWindow.OpenShopping();
+
+    /// <summary>Opens Settings on the Appearance page.</summary>
+    internal void OpenAppearance() => configWindow.OpenAppearance();
 
     /// <summary>Opens Settings › Help and about › Predictions at "Reading the numbers", from the ? beside a plot's projections.</summary>
     internal void OpenPredictionsHelp() => configWindow.OpenPredictionsHelp();
