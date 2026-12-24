@@ -23,7 +23,7 @@ public enum HuntTone
     Stop,
 }
 
-/// <summary>The words on House hunt's first page.</summary>
+/// <summary>The words on House hunt's first page. An amount has a <see cref="Gil.Coin"/> after it.</summary>
 public static class HuntWords
 {
     /// <summary>Gets the few words beside a character's name, such as "playing now" or "entered, number 4".</summary>
@@ -32,11 +32,11 @@ public static class HuntWords
         ArgumentNullException.ThrowIfNull(row);
         return row.Step switch
         {
-            HuntStep.NoPlot when row.Plot is null => ("nothing fits right now", HuntTone.Ask),
+            HuntStep.NoPlot when row is { Plot: null, News: PlotNews.Known } => ("nothing fits right now", HuntTone.Ask),
             HuntStep.NoPlot => ("no plot chosen", HuntTone.Ask),
-            HuntStep.ToEnter when row.Plot is { Live: null } => ("needs another plot", HuntTone.Ask),
-            HuntStep.ToEnter when row.Short > 0 => ($"needs {Gil.Short(row.Short)} more", HuntTone.Ask),
-            HuntStep.ToEnter when row.Collect > 0 => ($"collect {Gil.Short(row.Collect)} first", HuntTone.Ask),
+            HuntStep.ToEnter when row is { Plot.Live: null, News: PlotNews.Known } => ("needs another plot", HuntTone.Ask),
+            HuntStep.ToEnter when row.Short > 0 => ($"needs {Gil.Coined(row.Short)} more", HuntTone.Ask),
+            HuntStep.ToEnter when row.Collect > 0 => ($"collect {Gil.Coined(row.Collect)} first", HuntTone.Ask),
             HuntStep.ToEnter when row.Playing => ("playing now", HuntTone.Next),
             HuntStep.ToEnter => (row.Elsewhere ? "on another world" : "not entered yet", HuntTone.Ask),
             HuntStep.Entered => (row.Entry?.LotteryNumber is { } number ? $"entered, number {number.ToString(CultureInfo.InvariantCulture)}" : "entered", HuntTone.Done),
@@ -52,8 +52,33 @@ public static class HuntWords
     }
 
     /// <summary>Gets what a character's row says when there is no plot for them to enter for.</summary>
+    /// <param name="row">The character.</param>
     /// <param name="forGoal">Whether they enter for a goal; without one only plots for a house of their own count.</param>
-    public static string NoPlot(bool forGoal) => forGoal ? "Nothing for sale fits this goal" : "No personal plot is for sale";
+    public static string NoPlot(HuntRow row, bool forGoal)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        return Unknown(row.News, row.World) ?? (forGoal ? "Nothing for sale fits this goal" : "No personal plot is for sale");
+    }
+
+    /// <summary>Gets that in a sentence or two, with what comes next.</summary>
+    /// <param name="row">The character.</param>
+    /// <param name="forGoal">Whether they enter for a goal; without one only plots for a house of their own count.</param>
+    public static string NoPlotYet(HuntRow row, bool forGoal) => $"{NoPlot(row, forGoal)}. " + row.News switch
+    {
+        PlotNews.Awaited => $"The plots on {row.World} show here as soon as they arrive.",
+        PlotNews.NotWatched => "Add it in Settings to see its plots here.",
+        _ => "New plots show here as soon as someone sees them.",
+    };
+
+    /// <summary>Gets why nothing can be said about the plots on a world, or null when they are known.</summary>
+    /// <param name="news">Whether they are known.</param>
+    /// <param name="world">The world.</param>
+    public static string? Unknown(PlotNews news, string world) => news switch
+    {
+        PlotNews.Awaited => "Waiting for PaissaDB",
+        PlotNews.NotWatched => $"{world} isn't watched",
+        _ => null,
+    };
 
     /// <summary>Gets the tags beside a plot's address, such as "Kai and Rho entered" or "Best for Ari", the firmest first.</summary>
     /// <param name="on">The characters tied to the plot.</param>
@@ -98,8 +123,8 @@ public static class HuntWords
         {
             EntrantStand.Entered => (who.Number is { } number ? $"entered, number {Figure(number)}" : "entered", HuntTone.Done),
             EntrantStand.EnteredElsewhere => ($"entered at {there}", HuntTone.Plain),
-            _ when who.Short > 0 => ($"needs {Gil.Short(who.Short)} more", HuntTone.Ask),
-            _ when who.Collect > 0 => ($"collect {Gil.Short(who.Collect)} first", HuntTone.Ask),
+            _ when who.Short > 0 => ($"needs {Gil.Coined(who.Short)} more", HuntTone.Ask),
+            _ when who.Collect > 0 => ($"collect {Gil.Coined(who.Collect)} first", HuntTone.Ask),
             EntrantStand.Chosen => ("enters here", HuntTone.Next),
             EntrantStand.ChosenElsewhere => ($"enters at {there}", HuntTone.Plain),
             _ => (who.Playing ? "playing now" : "no plot yet", HuntTone.Plain),
@@ -110,16 +135,16 @@ public static class HuntWords
     public static string ToDo(HuntRow row, TimeZoneInfo zone)
     {
         ArgumentNullException.ThrowIfNull(row);
-        var deposit = Gil.Short(row.Entry?.Deposit ?? 0);
+        var deposit = Gil.Coined(row.Entry?.Deposit ?? 0);
         return row.Step switch
         {
-            HuntStep.Won => $"Claim it at the placard. Miss it and you lose the plot and {Gil.Short(FeeOf(row))}.",
+            HuntStep.Won => $"Claim it at the placard. Miss it and you lose the plot and {Gil.Coined(FeeOf(row))}.",
             HuntStep.NotWon => $"Collect {deposit} back at the placard, any time before {Day(row, zone)}.",
             HuntStep.ToCheck => "Look at the placard and EstateKeeper reads the result.",
             HuntStep.ToRecord => "That lottery is over. Look at the placard, or say how it went yourself.",
             HuntStep.ClaimOver => "The time to claim it is over, and EstateKeeper didn't see it claimed. Say how it went.",
             HuntStep.Claimed => "It's yours, and it's in Homes now.",
-            HuntStep.NotClaimed => $"The time to claim it ran out, and {Gil.Short(FeeOf(row))} went with it.",
+            HuntStep.NotClaimed => $"The time to claim it ran out, and {Gil.Coined(FeeOf(row))} went with it.",
             HuntStep.Refunded => $"The {deposit} is back with {row.First}.",
             HuntStep.RefundGone => $"The 90 days for the {deposit} are over.",
             _ => string.Empty,
@@ -133,7 +158,7 @@ public static class HuntWords
         return row.Step switch
         {
             HuntStep.Won => $"Claim by {Day(row, zone)}",
-            HuntStep.NotWon => $"Collect {Gil.Short(row.Entry?.Deposit ?? 0)} by {Day(row, zone)}",
+            HuntStep.NotWon => $"Collect {Gil.Coined(row.Entry?.Deposit ?? 0)} by {Day(row, zone)}",
             HuntStep.ToCheck => "Look at the placard",
             HuntStep.ToRecord or HuntStep.ClaimOver => "Say how it went",
             HuntStep.Claimed => "In Homes now",

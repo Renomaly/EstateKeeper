@@ -107,7 +107,10 @@ public class PlotAvailabilityTests
         var plot = Plot(LottoPhase.Unavailable, CycleEnds, null, EntryNow.AddHours(-6));
         var now = At(plot, EntryNow);
         Assert.Equal(PlotAvailabilityStatus.Upcoming, now.Status);
-        Assert.Equal(CycleEnds, now.OpensAt);
+
+        // The time every other page has for it, though PaissaDB says a minute later.
+        Assert.Equal(Clock.CycleAt(EntryNow).EndsAt, now.OpensAt);
+        Assert.Equal(CycleEnds.AddMinutes(-1), now.OpensAt);
         Assert.Equal(PlotCycle.Next, now.Cycle());
         Assert.Equal(PlotCycle.Next, At(plot, ResultsNow).Cycle());
 

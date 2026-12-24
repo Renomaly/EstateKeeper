@@ -688,6 +688,13 @@ public sealed class Plugin : IDisposable
         Safely(windowSystem.RemoveAllWindows);
         Safely(Fonts.Dispose);
         Safely(paintings.Dispose);
+        Safely(() =>
+        {
+            if (saveSettingsAt is not null)
+            {
+                SaveConfiguration();
+            }
+        });
         Safely(Store.Dispose);
         Features.Settings = null;
     }
@@ -714,8 +721,18 @@ public sealed class Plugin : IDisposable
         TypeNameHandling = Newtonsoft.Json.TypeNameHandling.Objects,
     };
 
+    // When the settings are written, for a change that can wait.
+    private long? saveSettingsAt;
+
+    /// <summary>
+    /// Saves the settings in a moment, for something that is only remembered, such as the page last open: writing them takes
+    /// long enough to notice in the frame that opens a page.
+    /// </summary>
+    internal void SaveConfigurationSoon() => saveSettingsAt ??= Environment.TickCount64 + 2_000;
+
     internal void SaveConfiguration()
     {
+        saveSettingsAt = null;
         Configuration.KeepOnlyUnknownSettings();
         Configuration.SaveStamp = Guid.NewGuid().ToString("N");
         PluginInterface.SavePluginConfig(Configuration);
@@ -1634,6 +1651,10 @@ public sealed class Plugin : IDisposable
         try
         {
             WatchSaving(now);
+            if (Environment.TickCount64 >= saveSettingsAt)
+            {
+                SaveConfiguration();
+            }
         }
         catch (Exception ex)
         {

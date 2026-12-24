@@ -207,7 +207,7 @@ internal sealed partial class MainWindow
             var read = view.Preview ? ReadPlan(plan, preview: true, now) : ReadHunt(HuntPlot.Of(plot.Plot), who.Character?.ContentId ?? 0, !yours, now);
             var count = read.Count.Length == 0 ? string.Empty : $", {read.Count}{(read.Age.Length > 0 ? $" {read.Age}" : string.Empty)}";
             yield return new WayCard(HousingInfo.ShortAddress(plot.Plot.District, plot.Plot.Ward, plot.Plot.Plot), WayWords.Place(plot), read,
-                $"{plot.Plot.Size}, {Gil.Short(plot.Plot.Price)}{count}.{(who.ShortFor(plot) is > 0 and var missing ? $" {who.First} needs {Gil.Short(missing)} more." : string.Empty)}")
+                $"{plot.Plot.Size}, {Gil.Coined(plot.Plot.Price)}{count}.{(who.ShortFor(plot) is > 0 and var missing ? $" {who.First} needs {Gil.Coined(missing)} more." : string.Empty)}")
             {
                 Yours = yours,
                 Settled = who.Entered is null ? string.Empty : $"{who.First} has entered here",

@@ -44,13 +44,18 @@ public sealed class EntryLedger
     public LotteryEntry Add(LotteryEntry entry, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        return clock.StateAt(now).Phase == LotteryPhase.Entry ? AddMissed(entry, now)
+            : throw new InvalidOperationException("Entries can only be placed during the entry period.");
+    }
 
-        var state = clock.StateAt(now);
-        if (state.Phase != LotteryPhase.Entry)
-        {
-            throw new InvalidOperationException("Entries can only be placed during the entry period.");
-        }
-
+    /// <summary>
+    /// Records an entry the player adds by hand because EstateKeeper missed it. It was made in the current cycle, and can still
+    /// be added once results are out.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entry breaks a game rule.</exception>
+    public LotteryEntry AddMissed(LotteryEntry entry, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
         if (entry.Ward is < 1 or > HousingInfo.Wards)
         {
             throw new InvalidOperationException($"Ward must be between 1 and {HousingInfo.Wards}.");
@@ -66,7 +71,7 @@ public sealed class EntryLedger
             throw new InvalidOperationException("The deposit must be more than 0 gil.");
         }
 
-        var cycleStart = state.Cycle.EntryStartsAt;
+        var cycleStart = clock.StateAt(now).Cycle.EntryStartsAt;
         if (entries.Any(e => e.CharacterId == entry.CharacterId && e.CycleStart == cycleStart))
         {
             throw new InvalidOperationException("This character already has an entry this cycle.");

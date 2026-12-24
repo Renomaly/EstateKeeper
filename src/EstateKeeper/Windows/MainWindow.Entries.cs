@@ -669,7 +669,7 @@ internal sealed partial class MainWindow
 
         try
         {
-            plugin.Store.Entries.Add(
+            plugin.Store.Entries.AddMissed(
                 new LotteryEntry
                 {
                     CharacterId = d.CharacterId,

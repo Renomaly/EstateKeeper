@@ -80,6 +80,23 @@ public class EntryLedgerTests
     }
 
     [Fact]
+    public void AMissedEntryCanStillBeRecordedOnceResultsAreOut()
+    {
+        var ledger = NewLedger(out _);
+        var entry = ledger.AddMissed(Entry(character: 1), InResults);
+        Assert.Equal(EntryOutcome.Entered, entry.Outcome);
+        Assert.Equal([entry], ledger.InCycle(InEntry));
+
+        // By the rules of one that was seen: one for each character, on a plot that exists.
+        Assert.Throws<InvalidOperationException>(() => ledger.AddMissed(Entry(character: 1), InResults));
+        var nowhere = Entry(character: 2);
+        nowhere.Plot = 61;
+        Assert.Throws<InvalidOperationException>(() => ledger.AddMissed(nowhere, InResults));
+        ledger.SetOutcome(entry.Id, EntryOutcome.Lost);
+        Assert.Equal(EntryOutcome.Lost, ledger.InCycle(InResults).Single().Outcome);
+    }
+
+    [Fact]
     public void Outcomes_follow_the_game_flow()
     {
         var ledger = NewLedger(out _);

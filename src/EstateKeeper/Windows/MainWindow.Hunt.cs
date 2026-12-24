@@ -151,10 +151,17 @@ internal sealed partial class MainWindow
             Gil = store.Data.Gil,
             Weight = p => WatchedPlot.WeightOf(store.Watchlist.Find(p.World, ToPlacard(p))?.Want ?? PlotWant.Normal),
             Find = store.FindLive,
+            News = PlotNewsOf,
             Playing = LoggedInCharacter,
             Reached = GoalWins.Before(state.Cycle.EntryStartsAt, store.Data.Budgets, store.Entries, characters, now),
         };
     }
+
+    /// <summary>Gets whether the plots for sale on a world are known.</summary>
+    private PlotNews PlotNewsOf(string world) =>
+        world.Length == 0 || plugin.Store.LiveWorld(world) is not null ? PlotNews.Known
+            : plugin.Configuration.WatchedWorlds.Contains(world, StringComparer.OrdinalIgnoreCase) ? PlotNews.Awaited
+            : PlotNews.NotWatched;
 
     /// <summary>Has the page worked out again, because the player changed something on it.</summary>
     private void HuntChanged()
@@ -284,7 +291,13 @@ internal sealed partial class MainWindow
             var elsewhere = home is null || home.Equals(plot.World, StringComparison.OrdinalIgnoreCase) ? string.Empty : $", {plot.World}";
             if (live is null || !status.ForSale)
             {
-                plain.Add(new HuntWatch(plot, size, "not for sale now" + elsewhere, false, null));
+                var why = PlotNewsOf(plot.World) switch
+                {
+                    PlotNews.Awaited => "waiting for PaissaDB",
+                    PlotNews.NotWatched => "world not watched",
+                    _ => "not for sale now",
+                };
+                plain.Add(new HuntWatch(plot, size, why + elsewhere, false, null));
                 continue;
             }
 
@@ -516,7 +529,7 @@ internal sealed partial class MainWindow
         return left;
     }
 
-    private string AllPlotsWords => openPlots is > 0 and var open ? $"All {Figure(open)} plots" : "All plots";
+    private string AllPlotsWords => openPlots is > 1 and var open ? $"All {Figure(open)} plots" : "All plots";
 
     private void DrawWatchingRows(Lettering pen, float width, float side, int rows, float line)
     {
@@ -653,7 +666,7 @@ internal sealed partial class MainWindow
         }
 
         Link("dates", "All dates", x, "When entries open and close, for the next lotteries.", () => OpenPage(MainTab.Schedule));
-        if (state.Phase == LotteryPhase.Entry && draft is null)
+        if (draft is null)
         {
             const string Record = "Record an entry";
             Link("record", Record, width - side - pen.Width(plugin.Fonts.NoteMedium, Record), "EstateKeeper records your entry when you enter at the placard. If it missed one, add it here.", () =>

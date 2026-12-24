@@ -77,26 +77,24 @@ internal sealed class CodeWarmup : IDisposable
             // The main window, its widgets and colours first: the first open draws them whichever page it opens on.
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var core = typeof(Core.Planning.Opportunities).Assembly;
-            var count = CodeWarmer.Prepare(
+            var warmer = new CodeWarmer(["EstateKeeper.", "Dalamud.Bindings.ImGui.", "Dalamud.Interface.Utility."], stop.Token);
+            warmer.Prepare(
                 CodeWarmer.TypesIn(typeof(CodeWarmup).Assembly, "EstateKeeper.Windows")
                     .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" ? 0 : 1)
-                    .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look")),
-                stop.Token);
+                    .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look")));
             var windows = System.Diagnostics.Stopwatch.GetElapsedTime(started);
             windowsReady = true;
             Thread.CurrentThread.Priority = ThreadPriority.Lowest;
 
             // Then the rest of what the pages work with. The tools for the predictions' own tests aren't used in the game.
-            count += CodeWarmer.Prepare(
+            warmer.Prepare(
                 CodeWarmer.TypesIn(core, "EstateKeeper.Core")
-                    .Where(t => t.Namespace is not ("EstateKeeper.Core.Dashboard" or "EstateKeeper.Core.Hunt" or "EstateKeeper.Core.Look" or "EstateKeeper.Core.Evaluation" or "EstateKeeper.Core.Collector"))
-                    .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore)]),
-                stop.Token);
+                    .Where(t => t.Namespace is not ("EstateKeeper.Core.Evaluation" or "EstateKeeper.Core.Collector"))
+                    .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore)]));
 #if DEV_BUILD || QA_BUILD
             var verb = stop.IsCancellationRequested ? "stopped after" : "compiled";
-            Plugin.Log.Information($"[perf] code warm-up {verb} {count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms, the windows' in {windows.TotalMilliseconds:F0} ms");
+            Plugin.Log.Information($"[perf] code warm-up {verb} {warmer.Count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms, the windows' in {windows.TotalMilliseconds:F0} ms");
 #else
-            _ = count;
             _ = windows;
 #endif
         }

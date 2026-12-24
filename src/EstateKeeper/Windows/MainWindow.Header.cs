@@ -131,7 +131,7 @@ internal sealed partial class MainWindow
         ImGui.SetCursorPos(new Vector2(0, tall * scale));
         if (Places.Remember(plugin.Configuration.RecentPages, page))
         {
-            plugin.SaveConfiguration();
+            plugin.SaveConfigurationSoon();
         }
     }
 
@@ -696,7 +696,7 @@ internal sealed partial class MainWindow
 
     // The name of the list a plot's own page goes back to.
     private string BackToPlots => plotsWatching ? "Watched plots"
-        : openPlots is { } open && plugin.Store.Data.PlotFilter.Cycle == PlotCycle.This && PlotFilterText.Chips(plugin.Store.Data.PlotFilter, plotSearchText).Count == 0 ? $"All {Figure(open)} plots"
+        : plugin.Store.Data.PlotFilter.Cycle == PlotCycle.This && PlotFilterText.Chips(plugin.Store.Data.PlotFilter, plotSearchText).Count == 0 ? AllPlotsWords
         : "All plots";
 
     /// <summary>The way back from a plot's own page to the list, where the pages are on the others.</summary>

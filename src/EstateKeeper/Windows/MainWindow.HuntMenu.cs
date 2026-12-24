@@ -71,7 +71,8 @@ internal sealed partial class MainWindow
         ImGui.Dummy(new Vector2(wide * scale, 2 * scale));
         if (huntPicks.List.Count == 0)
         {
-            Widgets.Note($"{HuntWords.NoPlot(goal is not null)} right now.");
+            using var font = Theme.Fonts.Note.Push();
+            Widgets.WrappedText(Theme.Muted, row.News == PlotNews.Known ? $"{HuntWords.NoPlot(row, goal is not null)} right now." : HuntWords.NoPlotYet(row, goal is not null));
         }
 
         foreach (var (plot, read) in huntPicks.List)
