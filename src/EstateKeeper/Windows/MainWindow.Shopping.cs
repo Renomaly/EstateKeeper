@@ -177,6 +177,10 @@ internal sealed partial class MainWindow
         var (view, name) = PrepareShoppingPreview(first.Project, first.Items, FurnishingInventory.Totals(data.Furnishings));
         plugin.Planner.Viewed(view, name);
         CountBuyRows(sources, view);
+        if (!GoesOn("shopping"))
+        {
+            return;
+        }
 
         var scale = ImGuiHelpers.GlobalScale;
         var small = SmallPage;
@@ -193,7 +197,8 @@ internal sealed partial class MainWindow
         // Past runs are everyone's, so that view has no list's name.
         var room = ((width - tabs) / scale) - (small ? 14 : 24);
         var all = shown == 2;
-        var tall = DrawOpenName(all ? "Every list" : NamesOf([.. sources.Select(s => s.Name)]), all ? room : room - 34, all ? null : string.Join('\n', sources.Select(s => s.Name)));
+        List<string> names = all ? ["Every list"] : [.. sources.Select(s => s.Name)];
+        var tall = DrawOpenName(NamesOf(names), all ? room : room - 34, names.Count > 1 ? string.Join('\n', names) : null);
         if (!all)
         {
             DrawShoppingMenu(sources, view, tall);
@@ -224,14 +229,19 @@ internal sealed partial class MainWindow
     // Whether the page is a small window's: its rows have two lines, and the total stands in a bar of its own.
     private bool SmallPage => !listBeside && ImGui.GetWindowWidth() < 700 * ImGuiHelpers.GlobalScale;
 
-    // "Alderwood S", "Alderwood S and Raid night", "Alderwood S, Raid night and 2 more".
-    private static string NamesOf(List<string> lists) => lists.Count switch
-    {
-        1 => lists[0],
-        2 => $"{lists[0]} and {lists[1]}",
-        3 => $"{lists[0]}, {lists[1]} and {lists[2]}",
-        _ => $"{lists[0]}, {lists[1]} and {lists.Count - 2} more",
-    };
+    // "Alderwood S", "Alderwood S and Raid night", "Alderwood S, Raid night and 2 more". With less room, several are
+    // "Alderwood S and 3 more", then "4 lists".
+    private static string[] NamesOf(List<string> lists) => lists.Count < 2 ? [.. lists] :
+    [
+        lists.Count switch
+        {
+            2 => $"{lists[0]} and {lists[1]}",
+            3 => $"{lists[0]}, {lists[1]} and {lists[2]}",
+            _ => $"{lists[0]}, {lists[1]} and {lists.Count - 2} more",
+        },
+        $"{lists[0]} and {lists.Count - 1} more",
+        $"{lists.Count} lists",
+    ];
 
     /// <summary>The small button after the name: what can be done with the open list, or with everything on the trip.</summary>
     private void DrawShoppingMenu(List<SourceItems> sources, ShoppingPlanner.View view, float tall)
@@ -256,7 +266,7 @@ internal sealed partial class MainWindow
         var list = sources is [{ Project: { IsShoppingList: true } only }] ? only : null;
         foreach (var source in sources.Where(s => s.Source.FromDecorate))
         {
-            if (ImGui.Selectable(sources.Count == 1 ? "Open in Decorate" : $"Open {source.Name} in Decorate"))
+            if (ImGui.Selectable(sources.Count == 1 ? "Open in Homes" : $"Open {source.Name} in Homes"))
             {
                 OpenFurnishings(source.Project?.Id);
             }
@@ -284,9 +294,9 @@ internal sealed partial class MainWindow
         }
 
         ImGuiHelpers.ScaledDummy(4f);
-        Widgets.CentredText(Theme.Muted, "Make a list of anything from the market board, a merchant or an exchange, or start a project in Decorate. EstateKeeper compares prices across worlds and plans the route.");
+        Widgets.CentredText(Theme.Muted, "Make a list of anything from the market board, a merchant or an exchange, or start a project in Homes. EstateKeeper compares prices across worlds and plans the route.");
         ImGuiHelpers.ScaledDummy(10f);
-        const string go = "Go to Decorate";
+        const string go = "Go to Homes";
         var gap = 18 * ImGuiHelpers.GlobalScale;
         var width = ListLinksWidth + gap + Widgets.LinkWidth(go);
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Math.Max(0, (ImGui.GetContentRegionAvail().X - width) / 2));
@@ -294,7 +304,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine(0, gap);
         if (Widgets.LinkText(go))
         {
-            OpenDecorate(null);
+            OpenPage(Core.Dashboard.MainTab.Estates);
         }
     }
 
@@ -302,26 +312,6 @@ internal sealed partial class MainWindow
     private static string ShortGil(long gil) => gil >= 999_500 ? Gil.Short(Math.Max(gil, 1_000_000))
         : gil >= 10_000 ? $"{Math.Round(gil / 1000d).ToString(CultureInfo.InvariantCulture)}k"
         : gil.ToString("N0", CultureInfo.InvariantCulture);
-
-    /// <summary>Shortens text with an ellipsis to fit <paramref name="width"/>.</summary>
-    private static string FitText(string text, float width)
-    {
-        if (ImGui.CalcTextSize(text).X <= width)
-        {
-            return text;
-        }
-
-        for (var length = text.Length - 1; length > 1; length--)
-        {
-            var cut = text[..length].TrimEnd() + "…";
-            if (ImGui.CalcTextSize(cut).X <= width)
-            {
-                return cut;
-            }
-        }
-
-        return "…";
-    }
 
     /// <summary>Why a line has no price, in a few words, with more for when they're pointed at.</summary>
     private (string Text, string? More) NoPriceReason(WishlistItem item)

@@ -17,7 +17,7 @@ internal sealed partial class MainWindow
     private const string LayoutUpdatePopup = "Update from file##layout-update";
 
     // The preview waiting to be shown or applied.
-    private (Guid ProjectId, string Path, LayoutUpdate Update, List<string> LeftOut, List<DyedPiece> Dyed)? layoutUpdate;
+    private (Guid ProjectId, string Path, LayoutUpdate Update, LayoutFile File)? layoutUpdate;
 
     // How tall the preview's list was when it was last drawn.
     private float layoutUpdateTall;
@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
     {
         var path = project.FilePath;
         var known = path is { Length: > 0 } && File.Exists(path);
-        if (known && ImGui.Selectable("Update from file…"))
+        if (known && ProjectLine("Update from file…"))
         {
             StartLayoutUpdate(project, path!);
             ImGui.CloseCurrentPopup();
@@ -41,7 +41,7 @@ internal sealed partial class MainWindow
         }
 
         // Projects imported before the path was kept, or whose file moved, pick the file instead.
-        if (ImGui.Selectable(known ? "Update from another file…" : "Update from file…"))
+        if (ProjectLine(known ? "Update from another file…" : "Update from file…"))
         {
             var id = project.Id;
             fileDialog.OpenFileDialog($"Update {project.Name} from a Re:MakePlace layout", "Layout files{.json},.*", (ok, picked) =>
@@ -59,8 +59,8 @@ internal sealed partial class MainWindow
     {
         try
         {
-            var (lines, leftOut, _, dyed) = ReadLayout(path, project.IncludeFixtures, project.Side);
-            layoutUpdate = (project.Id, path, LayoutUpdate.Compare(plugin.Store.Data.Wishlist, project.Id, lines), leftOut, dyed);
+            var layout = ReadLayout(path, project.IncludeFixtures, project.Side);
+            layoutUpdate = (project.Id, path, LayoutUpdate.Compare(plugin.Store.Data.Wishlist, project.Id, layout.Lines), layout);
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
@@ -108,8 +108,9 @@ internal sealed partial class MainWindow
             : $"From {file}, with {Furnishings(update.FileItems, update.FilePieces)} (was {update.ProjectItems:N0}, {update.ProjectPieces:N0}).");
         if (!update.NoChanges)
         {
-            // Long lists scroll; the buttons stay in view.
-            using (var list = ImRaii.Child("##layout-update-list", new Vector2(ImGui.GetContentRegionAvail().X, Math.Clamp(layoutUpdateTall, 40 * scale, 420 * scale)), false))
+            // Long lists scroll, sooner on a small screen, so the buttons stay in view.
+            var tallest = Math.Clamp(ImGui.GetMainViewport().Size.Y - (260 * scale), 80 * scale, 420 * scale);
+            using (var list = ImRaii.Child("##layout-update-list", new Vector2(ImGui.GetContentRegionAvail().X, Math.Clamp(layoutUpdateTall, 40 * scale, tallest)), false))
             {
                 if (list)
                 {
@@ -127,9 +128,9 @@ internal sealed partial class MainWindow
 
             Widgets.Divider();
             Question.Explain("Kept as they are: the name, home, goal, shopping settings, and your choices on items still in the design.");
-            if (pending.LeftOut.Count > 0)
+            if (pending.File.LeftOut.Count > 0)
             {
-                Question.Explain(LeftOutNote(pending.LeftOut).Trim());
+                Question.Explain(LeftOutNote(pending.File.LeftOut).Trim());
             }
         }
 
@@ -143,9 +144,10 @@ internal sealed partial class MainWindow
         if (update.NoChanges)
         {
             // Remember where the file is even when nothing changed, so the quick Update finds it next time. Which
-            // pieces are dyed is kept too: a project imported before that was remembered gets it here.
+            // pieces are dyed, and where they go, is kept too: a project imported before that was remembered gets it here.
             project.FilePath = pending.Path;
-            project.DyedPieces = pending.Dyed.Count > 0 ? pending.Dyed : null;
+            project.DyedPieces = pending.File.Dyed.Count > 0 ? pending.File.Dyed : null;
+            pending.File.Plan.NoteOn(project, data.Wishlist);
             plugin.Store.Save();
         }
         else if (answer == 1)
@@ -153,7 +155,8 @@ internal sealed partial class MainWindow
             update.Apply(data.Wishlist, project, data.DecorReservations);
             project.FileName = file;
             project.FilePath = pending.Path;
-            project.DyedPieces = pending.Dyed.Count > 0 ? pending.Dyed : null;
+            project.DyedPieces = pending.File.Dyed.Count > 0 ? pending.File.Dyed : null;
+            pending.File.Plan.NoteOn(project, data.Wishlist);
             plugin.Store.Save();
             plugin.Planner.Invalidate();
             var parts = new List<string>();

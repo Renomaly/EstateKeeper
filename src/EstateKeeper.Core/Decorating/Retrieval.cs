@@ -7,7 +7,7 @@ namespace EstateKeeper.Core.Decorating;
 /// <param name="ToRetrieve">The pieces the project counts as owned but that need fetching first.</param>
 /// <param name="StillNeeded">The pieces it still has to get on top of them.</param>
 /// <param name="Places">Where the item is, from its availability.</param>
-public sealed record RetrievalLine(Guid? ProjectId, uint ItemId, string Name, int ToRetrieve, int StillNeeded, IReadOnlyList<(StockLocation Location, OwnershipState State)> Places);
+public sealed record RetrievalLine(Guid? ProjectId, uint ItemId, string Name, int ToRetrieve, int StillNeeded, IReadOnlyList<OwnedPlace> Places);
 
 /// <summary>Pieces of one item to fetch from one place for one project.</summary>
 /// <param name="ProjectId">The project; null for the unsorted wishlist.</param>
@@ -63,8 +63,9 @@ public static class Retrieval
             }
 
             var held = line.Places
-                .Where(p => p.State == OwnershipState.NeedsRetrieval && p.Location.Count > 0)
-                .OrderByDescending(p => p.Location.Count)
+                .Where(p => p is { Counts: true, Sure: true, State: not (OwnershipState.PlacedHere or OwnershipState.AvailableNow) } && p.Location.Count > 0)
+                .OrderBy(p => p.State)
+                .ThenByDescending(p => p.Location.Count)
                 .ThenBy(p => p.Location.Stock.Key, StringComparer.Ordinal);
             foreach (var (location, _) in held)
             {

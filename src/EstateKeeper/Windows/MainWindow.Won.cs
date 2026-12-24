@@ -76,7 +76,7 @@ internal sealed partial class MainWindow
         var at = ImGui.GetWindowPos();
         var draw = ImGui.GetWindowDrawList();
         ImGui.PushClipRect(at, at + ImGui.GetWindowSize(), false);
-        var pen = new Lettering(draw, at);
+        var pen = new Lettering(draw, at) { Written = [] };
         var plot = win.Plot!;
 
         // The words, smaller where there's little room between them and the panel.
@@ -103,11 +103,12 @@ internal sealed partial class MainWindow
         var picture = Picture.Win(plot.District);
         var wordsEnd = winnerAt + (21 * winner.Count);
         var (sea, size) = WinPicture.Fit(width, height, wordsEnd, footTop, picture.Above ?? 0);
-        new Landscape(draw, at, width, height) { Whole = true }.Won(plot.District, sea, size, wordsEnd, Theme.Moving ? ImGui.GetTime() - celebratingSince : null);
+        var land = new Landscape(draw, at, width, height) { Whole = true };
+        land.Won(plot.District, sea, size, wordsEnd, Theme.Moving ? ImGui.GetTime() - celebratingSince : null);
 
         var white = Theme.Text;
         var soft = Theme.Of(Rgb.Parse("#D3E3EA"));
-        pen.Write(fonts.Stat, side, narrow ? 11 : 15, 21.6f, white, "House hunt");
+        pen.Write(fonts.Stat, side, narrow ? 11 : 15, 21.6f, white, "House Hunt");
         var close = narrow ? new WindowHeader.ButtonShape(25, 26, 4) : new WindowHeader.ButtonShape(30, 30, 5);
         if (WindowHeader.Buttons(pen, "won", width - (narrow ? 10 : 22) - close.WidthOf(1), narrow ? 9 : 15, close, white, 1, flat: true, [WindowHeader.Close with { Size = narrow ? 15 : 16 }]) is not null)
         {
@@ -175,6 +176,7 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("It stays on This cycle until it's claimed.");
         }
 
+        land.KeepClear(pen);
         ImGui.PopClipRect();
 
         void Middle(Dalamud.Interface.ManagedFontAtlas.IFontHandle font, float from, float line, Vector4 ink, string text)

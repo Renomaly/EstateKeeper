@@ -29,13 +29,17 @@ internal sealed class Fonts : IDisposable
     private const float Largest = 88;
     private static readonly ushort[] PlainLetters = [0x20, 0x7E, 0x2019, 0x2019, 0];
 
+    // The face for the numbers of a project's steps has nothing but numbers.
+    private const float Steps = 34;
+    private static readonly ushort[] Digits = [0x20, 0x20, 0x2C, 0x39, 0];
+
     /// <summary>Every face, in the order they are made: the file and the size of the letters. The first is the text itself.</summary>
     internal static readonly (string File, float Size)[] Faces =
     [
         (Regular, 15), (HalfBold, 15), (Bold, 15),
         (Regular, 13.5f), (HalfBold, 13.5f), (Bold, 13.5f),
         (Jost, 56), (Jost, 40), (Jost, 28), (Jost, 22), (Jost, 18), (Jost, 17),
-        (Jost, Largest),
+        (Jost, Largest), (Jost, Steps),
     ];
 
     private readonly IFontHandle[] handles = new IFontHandle[Faces.Length];
@@ -93,6 +97,9 @@ internal sealed class Fonts : IDisposable
     /// <summary>Gets the time left over the islands, and the words when somebody won: 88 px.</summary>
     public IFontHandle Banner => handles[12];
 
+    /// <summary>Gets the numbers of a project's steps in a wide window: 34 px.</summary>
+    public IFontHandle Number => handles[13];
+
     public void Dispose()
     {
         foreach (var handle in handles)
@@ -122,7 +129,7 @@ internal sealed class Fonts : IDisposable
                 OversampleH = size < Largest ? 2 : 1,
                 PixelSnapH = false,
                 RasterizerGamma = Gamma,
-                GlyphRanges = size < Largest ? null : PlainLetters,
+                GlyphRanges = size switch { Largest => PlainLetters, Steps => Digits, _ => null },
             };
             tk.Font = tk.AddFontFromStream(Open(file), config, leaveOpen: false, file);
             if (text is null)

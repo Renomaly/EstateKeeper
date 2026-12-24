@@ -15,6 +15,9 @@ public enum NoteTone
     /// <summary>Plain text: there's no deadline, or it's more than three days away.</summary>
     Plain,
 
+    /// <summary>A number in a small badge: how much there is to do.</summary>
+    Count,
+
     /// <summary>Outlined: three days or less are left.</summary>
     Soon,
 
@@ -23,13 +26,13 @@ public enum NoteTone
 }
 
 /// <summary>The short line beside a place's name.</summary>
-/// <param name="Text">The line, such as "2d 4h to enter".</param>
+/// <param name="Text">The line, such as "2d 4h to enter", or the number in a badge.</param>
 /// <param name="Short">The line for a narrow window, such as "2d 4h".</param>
 /// <param name="Tone">How it's drawn.</param>
 /// <param name="Tip">What it's about, in full sentences, one a line.</param>
 public sealed record PlaceNote(string Text, string Short, NoteTone Tone, string Tip);
 
-/// <summary>What is left to enter for in this lottery, for the note beside House hunt.</summary>
+/// <summary>What is left to enter for in this lottery, for the note beside House Hunt.</summary>
 /// <param name="Ready">The house goals whose gil is ready and that have no entry this cycle.</param>
 /// <param name="Watched">The watched plots, when the player has no house goal and hasn't entered; otherwise 0.</param>
 /// <param name="Waiting">The entries waiting for this cycle's draw.</param>
@@ -72,10 +75,11 @@ public sealed record LeftToEnter(IReadOnlyList<Budget> Ready, int Watched, int W
 }
 
 /// <summary>
-/// The short lines beside House hunt, Homes and Shopping. A deadline never moves the player to another place; it shows
+/// The short lines beside House Hunt, Homes and Shopping. A deadline never moves the player to another place; it shows
 /// here instead: as plain text at first, outlined once three days or less are left, and filled in on the last day
 /// (Renomaly, 2026-12-23: "Urgent deadlines can be signalled through the navigation itself, without unexpectedly changing
-/// where the user lands.").
+/// where the user lands."). How much there is to do is only a number in a badge, and the tip says of what (Renomaly,
+/// 2026-12-24: "Replace the plain numbers beside navigation labels with subtle badges.").
 /// </summary>
 public static class PlaceNotes
 {
@@ -102,7 +106,7 @@ public static class PlaceNotes
     };
 
     /// <summary>
-    /// The line beside House hunt: the nearest deadline among what the player still has to do, else what is waiting
+    /// The line beside House Hunt: the nearest deadline among what the player still has to do, else what is waiting
     /// without a deadline in sight, else when the next thing happens in the lottery.
     /// </summary>
     /// <param name="state">The lottery now.</param>
@@ -198,13 +202,13 @@ public static class PlaceNotes
         {
             var (text, brief) = records.Count == 0 ? ($"{Count(refunds.Count, "refund")} to collect", Count(refunds.Count, "refund"))
                 : refunds.Count == 0 ? ($"{Count(records.Count, "result")} to record", Count(records.Count, "result"))
-                : ($"{waiting} to do", $"{waiting}");
+                : ($"{waiting} to do", $"{waiting} to do");
             return new PlaceNote(text, brief, NoteTone.Plain, tip);
         }
 
         var remaining = Left(state.Remaining);
-        var next = state.Phase == LotteryPhase.Results ? $"entries in {remaining}"
-            : toEnter.Waiting > 0 ? $"results in {remaining}"
+        var next = state.Phase == LotteryPhase.Results ? $"Entries open in {remaining}"
+            : toEnter.Waiting > 0 ? $"Results in {remaining}"
             : $"{remaining} to enter";
         return new PlaceNote(next, remaining, NoteTone.Plain, tip);
 
@@ -213,14 +217,15 @@ public static class PlaceNotes
 
     /// <summary>
     /// The line beside Homes: the nearest day a home has to be visited by, else how many homes and chores want a look, else
-    /// nothing.
+    /// how many pieces need review, else nothing.
     /// </summary>
     /// <param name="homes">Where each home stands on its demolition timer.</param>
     /// <param name="choresDue">The chores with a reminder that are due.</param>
+    /// <param name="review">The pieces at Needs review, and how many projects they're in.</param>
     /// <param name="now">The time now.</param>
     /// <param name="zone">The player's time zone, for the dates in the tip.</param>
     /// <param name="ownerName">Gets the name of the character a home belongs to, if known.</param>
-    public static PlaceNote? Homes(IReadOnlyList<DemolitionStatus> homes, int choresDue, DateTimeOffset now, TimeZoneInfo zone, Func<Estate, string?> ownerName)
+    public static PlaceNote? Homes(IReadOnlyList<DemolitionStatus> homes, int choresDue, (int Pieces, int Projects) review, DateTimeOffset now, TimeZoneInfo zone, Func<Estate, string?> ownerName)
     {
         ArgumentNullException.ThrowIfNull(homes);
         ArgumentNullException.ThrowIfNull(zone);
@@ -229,13 +234,13 @@ public static class PlaceNotes
         // While auto-demolition is suspended the timer stands still, so there's no day to visit by.
         var look = homes.Where(h => h.NeedsAttention && h.State != DemolitionState.Suspended).OrderBy(h => h.Rank).ThenBy(h => h.Remaining).ToList();
         var toDo = look.Count + choresDue;
-        if (toDo == 0)
+        if (toDo == 0 && review.Pieces <= 0)
         {
             return null;
         }
 
         var lines = look.Take(look.Count == HomesListed + 1 ? HomesListed + 1 : HomesListed)
-            .Select(h => $"{h.Estate.Label}: {DemolitionText.Summary(h, now, zone, ownerName(h.Estate))}")
+            .Select(h => $"{HomeText.Name(h.Estate, brief: false)}: {DemolitionText.Summary(h, now, zone, ownerName(h.Estate))}")
             .ToList();
         if (look.Count > lines.Count)
         {
@@ -247,18 +252,24 @@ public static class PlaceNotes
             lines.Add(choresDue == 1 ? "1 chore is due." : $"{choresDue} chores are due.");
         }
 
+        var asked = review.Pieces.ToString("N0", CultureInfo.InvariantCulture);
+        if (review.Pieces > 0)
+        {
+            lines.Add($"{asked} {(review.Pieces == 1 ? "piece needs" : "pieces need")} review, in {Count(review.Projects, "project")}.");
+        }
+
         var tip = string.Join("\n", lines);
         var visit = look.Where(h => h.State is DemolitionState.Warning or DemolitionState.Urgent or DemolitionState.PastDeadline).MinBy(h => h.Remaining);
         if (visit is null)
         {
-            return new PlaceNote($"{toDo} to do", $"{toDo}", NoteTone.Plain, tip);
+            return Badge(toDo > 0 ? $"{toDo}" : asked, tip);
         }
 
         // Whole days: visits other people make can only move the date back, so hours would promise too much.
         var left = visit.Remaining;
         if (left <= TimeSpan.Zero)
         {
-            return new PlaceNote("visit now", "visit now", NoteTone.LastDay, tip);
+            return new PlaceNote("Visit now", "Visit now", NoteTone.LastDay, tip);
         }
 
         var days = left.TotalDays >= 1 ? $"{(int)left.TotalDays}d" : Left(left);
@@ -276,8 +287,10 @@ public static class PlaceNotes
         }
 
         var count = pieces.ToString("N0", CultureInfo.InvariantCulture);
-        return new PlaceNote($"{count} to buy", count, NoteTone.Plain, $"{count} {(pieces == 1 ? "piece" : "pieces")} still to buy, for {Count(sources, "project or list", "projects and lists")}.");
+        return Badge(count, $"{count} {(pieces == 1 ? "piece" : "pieces")} still to buy, for {Count(sources, "project or list", "projects and lists")}.");
     }
+
+    private static PlaceNote Badge(string number, string tip) => new(number, number, NoteTone.Count, tip);
 
     private static string Count(int number, string one, string? many = null) => number == 1 ? $"1 {one}" : $"{number} {many ?? one + "s"}";
 

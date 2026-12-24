@@ -12,7 +12,7 @@ using EstateKeeper.Core.Planning;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// What opens under the ways to use the entries, on House hunt's Plan: the player's own mix plot by plot, this goal first
+/// What opens under the ways to use the entries, on House Hunt's Plan: the player's own mix plot by plot, this goal first
 /// against the next one at once, and the odds calculator. The numbers of a mix last until the game closes. What the player
 /// then uses is saved as who enters where.
 /// </summary>

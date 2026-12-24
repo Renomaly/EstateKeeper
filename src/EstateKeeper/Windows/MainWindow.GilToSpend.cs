@@ -11,7 +11,7 @@ using EstateKeeper.Core.Money;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The gil there is for the goals, on House hunt's Plan (Renomaly approved the Daylight mock-ups, 2026-12-23): who has it, what
+/// The gil there is for the goals, on House Hunt's Plan (Renomaly approved the Daylight mock-ups, 2026-12-23): who has it, what
 /// is always kept, and the deposits that come back. A small window has it on one line that opens.
 /// </summary>
 internal sealed partial class MainWindow

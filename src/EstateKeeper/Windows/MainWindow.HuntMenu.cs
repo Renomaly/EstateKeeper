@@ -13,7 +13,7 @@ using EstateKeeper.Core.Money;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// What House hunt's first page opens: the plots a character can pick from, and who enters for a goal (Renomaly approved
+/// What House Hunt's first page opens: the plots a character can pick from, and who enters for a goal (Renomaly approved
 /// the Daylight mock-ups, 2026-12-23).
 /// </summary>
 internal sealed partial class MainWindow

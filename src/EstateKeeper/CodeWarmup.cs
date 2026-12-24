@@ -19,16 +19,22 @@ internal sealed class CodeWarmup : IDisposable
     // waits longer than this.
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(2);
 
+    // Then other threads help too, on cores that have nothing else to do: alone, one took 4.9 s with the game running
+    // (DalamudQA on PR 125).
+    private static readonly int Helpers = Math.Clamp(Environment.ProcessorCount - 2, 0, 3);
+
     private readonly CancellationTokenSource stop = new();
     private readonly ManualResetEventSlim wanted = new();
+    private readonly CodeWarmer warmer;
     private readonly Thread thread;
+    private readonly List<Thread> helpers = [];
     private volatile bool ready;
     private long? askedAt;
 
     public CodeWarmup()
     {
-        thread = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.Lowest, Name = "EstateKeeper code warm-up" };
-        thread.Start();
+        warmer = new CodeWarmer(["EstateKeeper.", "Dalamud.Bindings.ImGui.", "Dalamud.Interface.Utility."], stop.Token);
+        thread = Start(Run, ThreadPriority.Lowest);
     }
 
     /// <summary>Asks whether a window that is open can be drawn now. Until it can, the code is compiled without waiting.</summary>
@@ -52,6 +58,11 @@ internal sealed class CodeWarmup : IDisposable
                 // It has just finished.
             }
 
+            for (var i = 0; i < Helpers; i++)
+            {
+                helpers.Add(Start(Help, ThreadPriority.BelowNormal));
+            }
+
             return false;
         }
 
@@ -61,9 +72,32 @@ internal sealed class CodeWarmup : IDisposable
     public void Dispose()
     {
         stop.Cancel();
-        thread.Join(TimeSpan.FromSeconds(2));
+        foreach (var one in helpers.Append(thread))
+        {
+            one.Join(TimeSpan.FromSeconds(2));
+        }
+
         stop.Dispose();
         wanted.Dispose();
+    }
+
+    private static Thread Start(ThreadStart run, ThreadPriority priority)
+    {
+        var thread = new Thread(run) { IsBackground = true, Priority = priority, Name = "EstateKeeper code warm-up" };
+        thread.Start();
+        return thread;
+    }
+
+    private void Help()
+    {
+        try
+        {
+            warmer.Help();
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "Part of the code warm-up stopped early; the rest goes on.");
+        }
     }
 
     private void Run()
@@ -75,26 +109,14 @@ internal sealed class CodeWarmup : IDisposable
                 return;
             }
 
-            // The main window, its widgets and colours first: the first open draws them whichever page it opens on.
+#if DEV_BUILD || QA_BUILD
             var started = System.Diagnostics.Stopwatch.GetTimestamp();
-            var core = typeof(Core.Planning.Opportunities).Assembly;
-            var warmer = new CodeWarmer(["EstateKeeper.", "Dalamud.Bindings.ImGui.", "Dalamud.Interface.Utility."], stop.Token);
-            warmer.Prepare(
-                CodeWarmer.TypesIn(typeof(CodeWarmup).Assembly, "EstateKeeper.Windows")
-                    .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" ? 0 : 1)
-                    .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look")));
-            var windows = System.Diagnostics.Stopwatch.GetElapsedTime(started);
-
-            // Then the rest of what the pages work with. The tools for the predictions' own tests aren't used in the game.
-            warmer.Prepare(
-                CodeWarmer.TypesIn(core, "EstateKeeper.Core")
-                    .Where(t => t.Namespace is not ("EstateKeeper.Core.Evaluation" or "EstateKeeper.Core.Collector"))
-                    .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore)]));
+#endif
+            warmer.Prepare(Wanted());
 #if DEV_BUILD || QA_BUILD
             var verb = stop.IsCancellationRequested ? "stopped after" : "compiled";
-            Plugin.Log.Information($"[perf] code warm-up {verb} {warmer.Count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms, the windows' in {windows.TotalMilliseconds:F0} ms");
-#else
-            _ = windows;
+            var on = wanted.IsSet && Helpers > 0 ? $"{Helpers + 1} threads" : "one thread";
+            Plugin.Log.Information($"[perf] code warm-up {verb} {warmer.Count} methods in {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms on {on}");
 #endif
         }
         catch (Exception ex)
@@ -105,5 +127,17 @@ internal sealed class CodeWarmup : IDisposable
         {
             ready = true;
         }
+    }
+
+    // The main window, its widgets and colours first: the first open draws them whichever page it opens on. Then the rest of
+    // what the pages work with. The tools for the predictions' own tests aren't used in the game.
+    private static IEnumerable<Type> Wanted()
+    {
+        var core = typeof(Core.Planning.Opportunities).Assembly;
+        return CodeWarmer.TypesIn(typeof(CodeWarmup).Assembly, "EstateKeeper.Windows")
+            .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" ? 0 : 1)
+            .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look"))
+            .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core").Where(t => t.Namespace is not ("EstateKeeper.Core.Evaluation" or "EstateKeeper.Core.Collector")))
+            .Concat([typeof(ProjectPlans), typeof(ShoppingPlanner), typeof(EstateStore)]);
     }
 }

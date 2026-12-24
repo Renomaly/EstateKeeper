@@ -353,10 +353,10 @@ internal sealed partial class MainWindow
             : run.Running ? (made, "A run is under way.")
             : both ? ($"{made} Nothing", "is bought until you start the run.")
             : ($"{made} Nothing is", "bought until you start the run.");
-        var tip = trip is null ? null : AboutTotal(trip);
+        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: trip is null ? null : AboutTotal(trip));
         if (run.Running)
         {
-            DrawPageFoot("shopping", total, first, second, tip,
+            DrawPageFoot("shopping", comes,
                 new("stop", "Stop the run", () => run.Stop()),
                 new("show-run", "Show the run", plugin.ShowShoppingWindow, Main: true));
             return;
@@ -368,7 +368,7 @@ internal sealed partial class MainWindow
             : stops == 0 ? "Nothing here can be bought by a run right now."
             : automatic ? "Shows what the run will buy and the most it may spend. Nothing is bought until you confirm there."
             : "Shows the stops, the pieces and the most it would spend. Starting it needs automatic shopping (beta), in Settings, Shopping.";
-        DrawPageFoot("shopping", total, first, second, tip,
+        DrawPageFoot("shopping", comes,
             new WindowFrame.Button("review", automatic ? "Review the run" : "Review the plan", () =>
             {
                 // The review stays on this selection while it's open, whatever list is opened next.

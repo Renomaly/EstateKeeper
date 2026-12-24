@@ -14,7 +14,7 @@ using EstateKeeper.Core.Money;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// What the player is saving for, on House hunt's Plan (Renomaly approved the Daylight mock-ups, 2026-12-23): a row for every
+/// What the player is saving for, on House Hunt's Plan (Renomaly approved the Daylight mock-ups, 2026-12-23): a row for every
 /// goal, in the order they get their gil, with what it needs and how much of that is there. A click opens a goal under its row
 /// (MainWindow.GoalForm.cs), and a menu has everything else there is to do with one.
 /// </summary>
@@ -144,7 +144,7 @@ internal sealed partial class MainWindow
 #if TEST_COMMANDS
         Qa.TestHook.Press($"plan.goal.{goal.Name}", ref clicked, open ? "open" : null);
 #endif
-        var hovered = ImGui.IsItemHovered();
+        var hovered = RowPointedAt(goal.Id);
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
         {
             ImGui.OpenPopup(menu);
@@ -197,6 +197,7 @@ internal sealed partial class MainWindow
         {
             ImGui.SetCursorScreenPos(pen.At(x + width - Tools + 1, middle - 12));
             var more = ImGui.InvisibleButton($"##goal-more-{goal.Id}", new Vector2(24, 24) * scale);
+            HoldRow(goal.Id);
 #if TEST_COMMANDS
             Qa.TestHook.Press($"plan.goal-menu.{goal.Name}", ref more);
 #endif

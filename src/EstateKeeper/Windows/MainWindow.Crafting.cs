@@ -23,6 +23,9 @@ internal sealed partial class MainWindow
     private bool materialsReveal;
     private (long At, long Plans, Guid Project, CraftPlan Plan)? crafts;
 
+    // "Copy for Artisan" was clicked under the rows. The page opens its menu, or it would close with them.
+    private bool artisanAsked;
+
     private static bool ArtisanLoaded() => Integrations.IsLoaded(Integrations.Artisan);
 
     private static unsafe int BagCount(uint itemId)
@@ -31,13 +34,13 @@ internal sealed partial class MainWindow
         return inventory == null ? 0 : inventory->GetInventoryItemCount(itemId) + inventory->GetInventoryItemCount(itemId, true);
     }
 
-    /// <summary>Gets what a project's missing furnishings take to craft, worked out twice a second.</summary>
+    /// <summary>Gets what the furnishings take that a project gets by crafting, worked out twice a second.</summary>
     private CraftPlan CraftsOf(DecorProject? project, List<WishlistItem> items)
     {
         var (now, plans, id) = (Environment.TickCount64, plugin.Plans.Generation, project?.Id ?? UnsortedProject);
         if (crafts is not { } last || last.Project != id || last.Plans != plans || now - last.At >= StockAgainMs)
         {
-            crafts = last = (now, plans, id, CraftPlanFor(items));
+            crafts = last = (now, plans, id, CraftPlanFor(items.Where(i => plugin.Plans.LineAlone(i).Way == GetBy.Craft)));
         }
 
         return last.Plan;
@@ -46,7 +49,7 @@ internal sealed partial class MainWindow
     private CraftPlan CraftPlanFor(IEnumerable<WishlistItem> items)
     {
         var bags = new Dictionary<uint, int>();
-        return CraftingMaterials.Plan(items.Where(i => i.ItemId != 0).Select(i => (i.ItemId, plugin.Plans.Left(i))), plugin.Sources.Recipe, id =>
+        return CraftingMaterials.Plan(items.Where(i => i.ItemId != 0).Select(i => (i.ItemId, plugin.Plans.LeftAlone(i))), plugin.Sources.Recipe, id =>
         {
             if (!bags.TryGetValue(id, out var count))
             {
@@ -57,7 +60,7 @@ internal sealed partial class MainWindow
         });
     }
 
-    /// <summary>The materials for everything a project can craft, folded under its furnishings.</summary>
+    /// <summary>The materials for everything that is set to Craft, folded under the furnishings.</summary>
     private void DrawCraftingFold(CraftPlan plan)
     {
         if (plan.Final.Count == 0)
@@ -72,18 +75,29 @@ internal sealed partial class MainWindow
             materialsReveal = false;
         }
 
-        if (Widgets.PlainMenu("##materials", "Materials to craft them", materialsOpen))
+        var turn = Widgets.PlainMenu("##materials", "Materials to craft them", materialsOpen);
+#if TEST_COMMANDS
+        Qa.TestHook.Press("decor.materials", ref turn, materialsOpen ? "open" : null);
+#endif
+        if (turn)
         {
             materialsOpen = !materialsOpen;
         }
 
-#if QA_BUILD
-        Qa.QaProbe.MarkItem("decor.materials", materialsOpen ? "open" : null);
-#endif
         ImGui.SameLine(0, 12 * ImGuiHelpers.GlobalScale);
         var about = $"{Figure(plan.Final.Count)} recipe{(plan.Final.Count == 1 ? string.Empty : "s")}";
         ImGui.AlignTextToFramePadding();
         Widgets.Note(SmallPage ? about : $"{about}, less what's in your bags");
+
+        // A small window's foot may have no room for its button.
+        const string Copy = "Copy for Artisan";
+        if (SmallPage && ArtisanLoaded())
+        {
+            ImGui.SameLine(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - Widgets.LinkWidth(Copy));
+            ImGui.AlignTextToFramePadding();
+            artisanAsked |= Widgets.LinkText(Copy);
+        }
+
         if (materialsOpen)
         {
             DrawMaterialRows(plan);
@@ -163,7 +177,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var left = plugin.Plans.Left(item);
+        var left = plugin.Plans.LeftAlone(item);
         var times = left == 0 ? 0 : (left + recipe.Yield - 1) / Math.Max(1, recipe.Yield);
         var at = ImGui.GetCursorScreenPos();
         var pen = new Lettering(ImGui.GetWindowDrawList(), at);
@@ -197,6 +211,12 @@ internal sealed partial class MainWindow
     /// <summary>What "Copy for Artisan" opens: Artisan's Teamcraft import takes two lists, one after the other.</summary>
     private void DrawArtisanPopup(CraftPlan plan)
     {
+        if (artisanAsked)
+        {
+            artisanAsked = false;
+            ImGui.OpenPopup("##artisan");
+        }
+
         using var popup = Widgets.Popup("##artisan");
         if (!popup)
         {

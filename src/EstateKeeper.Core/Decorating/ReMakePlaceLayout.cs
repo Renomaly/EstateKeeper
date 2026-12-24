@@ -1,6 +1,95 @@
 using System.Text.Json;
+using EstateKeeper.Core.Money;
 
 namespace EstateKeeper.Core.Decorating;
+
+/// <summary>The kinds of home a layout is made for.</summary>
+public enum LayoutHome
+{
+    /// <summary>A small house.</summary>
+    Small,
+
+    /// <summary>A medium house.</summary>
+    Medium,
+
+    /// <summary>A large house.</summary>
+    Large,
+
+    /// <summary>An apartment or a private chamber.</summary>
+    Apartment,
+}
+
+/// <summary>A floor of a house, from the bottom up.</summary>
+public enum HouseFloor
+{
+    /// <summary>The basement.</summary>
+    Basement,
+
+    /// <summary>The ground floor, and the only one of an apartment.</summary>
+    Ground,
+
+    /// <summary>The upper floor of a medium or large house.</summary>
+    Upper,
+}
+
+/// <summary>How many pieces of a furnishing a layout puts on one floor.</summary>
+public sealed class FloorPieces
+{
+    /// <summary>Gets or sets the floor.</summary>
+    public HouseFloor Floor { get; set; }
+
+    /// <summary>Gets or sets how many pieces.</summary>
+    public int Count { get; set; }
+}
+
+/// <summary>Where a layout puts one piece.</summary>
+/// <param name="ItemId">The piece's item id, or 0 when the file only names it.</param>
+/// <param name="Outdoor">Whether it goes in the yard.</param>
+/// <param name="Floor">The floor it's on, or null in the yard.</param>
+/// <param name="X">How far east it is from the middle, in yalms.</param>
+/// <param name="Y">How far south it is from the middle, in yalms.</param>
+public readonly record struct LayoutSpot(uint ItemId, bool Outdoor, HouseFloor? Floor, float X, float Y);
+
+/// <summary>A layout as a plan of the home: what goes where.</summary>
+/// <param name="Home">What kind of home it's for, or null when the file doesn't say.</param>
+/// <param name="Spots">Where each piece goes. Pieces the file has no place for aren't among them.</param>
+public sealed record LayoutPlan(LayoutHome? Home, IReadOnlyList<LayoutSpot> Spots)
+{
+    /// <summary>Gets the floor at a height inside, such as the one the player stands on.</summary>
+    /// <param name="height">The height, in yalms.</param>
+    /// <returns>The floor.</returns>
+    public HouseFloor FloorAt(float height) => ReMakePlaceLayout.FloorOf(height, Home);
+
+    /// <summary>Gets how many pieces of a furnishing go on each floor, from the top down, or null when the plan has none indoors.</summary>
+    /// <param name="itemId">The furnishing's item id.</param>
+    /// <returns>The floors that have some.</returns>
+    public List<FloorPieces>? FloorsOf(uint itemId) =>
+        Spots.Where(s => s.ItemId == itemId && s.Floor is not null)
+            .GroupBy(s => s.Floor!.Value)
+            .OrderByDescending(g => g.Key)
+            .Select(g => new FloorPieces { Floor = g.Key, Count = g.Count() })
+            .ToList() is { Count: > 0 } floors ? floors : null;
+
+    /// <summary>Writes down on a project what the plan says about it: the kind of home it's for, and on which floors its furnishings go.</summary>
+    /// <param name="project">The project.</param>
+    /// <param name="wishlist">Every wishlist line; the project's are changed.</param>
+    /// <returns>Whether anything was new.</returns>
+    public bool NoteOn(DecorProject project, IEnumerable<WishlistItem> wishlist)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(wishlist);
+        var isNew = project.MadeFor != Home;
+        project.MadeFor = Home;
+        foreach (var line in wishlist.Where(w => w.ProjectId == project.Id))
+        {
+            var floors = FloorsOf(line.ItemId);
+            isNew |= !(line.Floors ?? []).Select(f => (f.Floor, f.Count)).SequenceEqual((floors ?? []).Select(f => (f.Floor, f.Count)));
+            line.Floors = floors;
+        }
+
+        return isNew;
+    }
+}
 
 /// <summary>One furnishing a layout uses, with how many.</summary>
 /// <param name="ItemId">The game item id, or 0 when the file only names it.</param>
@@ -37,17 +126,7 @@ public static class ReMakePlaceLayout
     /// <exception cref="FormatException">The text isn't a Re:MakePlace layout.</exception>
     public static IReadOnlyList<LayoutItem> Parse(string json, bool includeFixtures = false)
     {
-        JsonDocument doc;
-        try
-        {
-            doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-        }
-        catch (JsonException e)
-        {
-            throw new FormatException("This file isn't a Re:MakePlace layout (it isn't valid JSON).", e);
-        }
-
-        using (doc)
+        using (var doc = Open(json))
         {
             if (doc.RootElement.ValueKind != JsonValueKind.Object)
             {
@@ -77,7 +156,7 @@ public static class ReMakePlaceLayout
                     }
                     else
                     {
-                        Add(entry, outdoor, counts, depth: 0);
+                        Add(entry, outdoor, counts);
                     }
                 }
             }
@@ -130,31 +209,17 @@ public static class ReMakePlaceLayout
     /// <exception cref="FormatException">The text isn't valid JSON.</exception>
     public static IReadOnlyList<LayoutDyedPiece> DyedPieces(string json, LayoutSide side = LayoutSide.Both)
     {
-        JsonDocument doc;
-        try
-        {
-            doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
-        }
-        catch (JsonException e)
-        {
-            throw new FormatException("This file isn't a Re:MakePlace layout (it isn't valid JSON).", e);
-        }
-
-        using (doc)
+        using (var doc = Open(json))
         {
             var counts = new Dictionary<(uint ItemId, uint Rgb), int>();
-            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            foreach (var (piece, _, _) in Furniture(doc.RootElement, side))
             {
-                foreach (var property in doc.RootElement.EnumerateObject())
+                if (piece.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object
+                    && properties.TryGetProperty("color", out var color) && color.ValueKind == JsonValueKind.String
+                    && Colour(color.GetString()) is { } rgb)
                 {
-                    if (property.Value.ValueKind == JsonValueKind.Array && property.Name.Contains("Furniture", StringComparison.OrdinalIgnoreCase)
-                        && side.Includes(IsOutdoor(property.Name)))
-                    {
-                        foreach (var entry in property.Value.EnumerateArray())
-                        {
-                            AddDye(entry, counts, 0);
-                        }
-                    }
+                    var key = (ItemIdOf(piece), rgb);
+                    counts[key] = counts.GetValueOrDefault(key) + 1;
                 }
             }
 
@@ -162,6 +227,122 @@ public static class ReMakePlaceLayout
                 .OrderBy(p => p.ItemId).ThenBy(p => p.Rgb).ToList();
         }
     }
+
+    /// <summary>
+    /// Reads where a layout puts its pieces. Each has <c>"transform": { "location": [ east, south, up ] }</c>, in yalms times the
+    /// file's <c>interiorScale</c> or <c>exteriorScale</c>: Re:MakePlace writes 1, and MakePlace itself writes 100. The floors
+    /// are seven yalms apart, and only medium and large houses have one above the ground floor.
+    /// </summary>
+    /// <param name="json">The file's text.</param>
+    /// <param name="side">Which side's furniture to read.</param>
+    /// <returns>The plan.</returns>
+    /// <exception cref="FormatException">The text isn't valid JSON.</exception>
+    public static LayoutPlan Plan(string json, LayoutSide side = LayoutSide.Both)
+    {
+        using (var doc = Open(json))
+        {
+            var root = doc.RootElement;
+            LayoutHome? home = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("houseSize", out var size) && size.ValueKind == JsonValueKind.String
+                && Enum.TryParse<LayoutHome>(size.GetString(), true, out var known) && Enum.IsDefined(known) ? known : null;
+            var spots = new List<LayoutSpot>();
+            foreach (var (piece, outdoor, at) in Furniture(root, side))
+            {
+                if (at is { } place)
+                {
+                    var scale = ScaleOf(root, outdoor);
+                    spots.Add(new LayoutSpot(ItemIdOf(piece), outdoor, outdoor ? null : FloorOf(place.Up / scale, home), place.East / scale, place.South / scale));
+                }
+            }
+
+            return new LayoutPlan(home, spots);
+        }
+    }
+
+    internal static HouseFloor FloorOf(float height, LayoutHome? home) =>
+        home == LayoutHome.Apartment ? HouseFloor.Ground
+        : height < -0.01f ? HouseFloor.Basement
+        : height > 6.99f && home is LayoutHome.Medium or LayoutHome.Large ? HouseFloor.Upper
+        : HouseFloor.Ground;
+
+    private static float ScaleOf(JsonElement root, bool outdoor) =>
+        root.TryGetProperty(outdoor ? "exteriorScale" : "interiorScale", out var scale) && scale.ValueKind == JsonValueKind.Number && scale.GetSingle() is > 0 and var by ? by : 1;
+
+    private static JsonDocument Open(string json)
+    {
+        try
+        {
+            return JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        }
+        catch (JsonException e)
+        {
+            throw new FormatException("This file isn't a Re:MakePlace layout (it isn't valid JSON).", e);
+        }
+    }
+
+    // Every piece in a layout's furniture lists, with where it stands.
+    private static IEnumerable<(JsonElement Piece, bool Outdoor, (float East, float South, float Up)? At)> Furniture(JsonElement root, LayoutSide side)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            yield break;
+        }
+
+        foreach (var list in root.EnumerateObject())
+        {
+            var outdoor = IsOutdoor(list.Name);
+            if (list.Value.ValueKind != JsonValueKind.Array || !list.Name.Contains("Furniture", StringComparison.OrdinalIgnoreCase) || !side.Includes(outdoor))
+            {
+                continue;
+            }
+
+            foreach (var (piece, at) in list.Value.EnumerateArray().SelectMany(e => PiecesOf(e, null, 0)))
+            {
+                yield return (piece, outdoor, at);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets a piece and everything it carries: a picture frame's painting, <c>"properties": { "material": { "name", "itemId" } }</c>
+    /// (Re:MakePlace file from Renomaly, 2026-12-14), and what's set on top of it or hung from it. What has no place of its
+    /// own is where the piece that carries it is.
+    /// </summary>
+    private static IEnumerable<(JsonElement Piece, (float East, float South, float Up)? At)> PiecesOf(JsonElement entry, (float East, float South, float Up)? holder, int depth)
+    {
+        if (entry.ValueKind != JsonValueKind.Object || depth > 8)
+        {
+            yield break;
+        }
+
+        var at = PlaceOf(entry) ?? holder;
+        yield return (entry, at);
+        if (entry.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object
+            && properties.TryGetProperty("material", out var material) && material.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var carried in PiecesOf(material, at, depth + 1))
+            {
+                yield return carried;
+            }
+        }
+
+        foreach (var field in entry.EnumerateObject())
+        {
+            if (field.Value.ValueKind == JsonValueKind.Array && field.Name.Contains("attach", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var carried in field.Value.EnumerateArray().SelectMany(child => PiecesOf(child, at, depth + 1)))
+                {
+                    yield return carried;
+                }
+            }
+        }
+    }
+
+    private static (float East, float South, float Up)? PlaceOf(JsonElement entry) =>
+        entry.TryGetProperty("transform", out var transform) && transform.ValueKind == JsonValueKind.Object
+        && transform.TryGetProperty("location", out var location) && location.ValueKind == JsonValueKind.Array && location.GetArrayLength() == 3
+        && location.EnumerateArray().All(n => n.ValueKind == JsonValueKind.Number)
+            ? (location[0].GetSingle(), location[1].GetSingle(), location[2].GetSingle())
+            : null;
 
     /// <summary>Reads a Re:MakePlace colour such as "6A4B3700" (RGBA) as 0xRRGGBB.</summary>
     /// <param name="text">The colour.</param>
@@ -171,33 +352,6 @@ public static class ReMakePlaceLayout
 
     private static bool IsOutdoor(string list) =>
         list.StartsWith("exterior", StringComparison.OrdinalIgnoreCase) || list.StartsWith("outdoor", StringComparison.OrdinalIgnoreCase);
-
-    private static void AddDye(JsonElement entry, Dictionary<(uint ItemId, uint Rgb), int> counts, int depth)
-    {
-        if (entry.ValueKind != JsonValueKind.Object || depth > 8)
-        {
-            return;
-        }
-
-        if (entry.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object
-            && properties.TryGetProperty("color", out var color) && color.ValueKind == JsonValueKind.String
-            && Colour(color.GetString()) is { } rgb)
-        {
-            var key = (ItemIdOf(entry), rgb);
-            counts[key] = counts.GetValueOrDefault(key) + 1;
-        }
-
-        foreach (var field in entry.EnumerateObject())
-        {
-            if (field.Value.ValueKind == JsonValueKind.Array && field.Name.Contains("attach", StringComparison.OrdinalIgnoreCase))
-            {
-                foreach (var child in field.Value.EnumerateArray())
-                {
-                    AddDye(child, counts, depth + 1);
-                }
-            }
-        }
-    }
 
     /// <summary>
     /// A fixture row: <c>{ "level": "Ground Floor", "type": "Light", "name": "Wisteria Ceiling Lamp", "itemId": … }</c>.
@@ -213,53 +367,31 @@ public static class ReMakePlaceLayout
         }
 
         var before = counts.Keys.ToHashSet();
-        Add(entry, outdoor, counts, depth: 0);
+        Add(entry, outdoor, counts);
         foreach (var key in counts.Keys.Where(k => !before.Contains(k)))
         {
             fixtures.Add(key);
         }
     }
 
-    private static void Add(JsonElement entry, bool outdoor, Dictionary<(uint, string, bool), int> counts, int depth)
+    private static void Add(JsonElement entry, bool outdoor, Dictionary<(uint, string, bool), int> counts)
     {
-        if (entry.ValueKind != JsonValueKind.Object || depth > 8)
+        foreach (var (piece, _) in PiecesOf(entry, null, 0))
         {
-            return;
-        }
-
-        var id = ItemIdOf(entry);
-        var name = string.Empty;
-        foreach (var field in entry.EnumerateObject())
-        {
-            if ((field.NameEquals("name") || field.NameEquals("Name")) && field.Value.ValueKind == JsonValueKind.String)
+            var id = ItemIdOf(piece);
+            var name = string.Empty;
+            foreach (var field in piece.EnumerateObject())
             {
-                name = field.Value.GetString()?.Trim() ?? string.Empty;
-            }
-        }
-
-        if (id != 0 || name.Length > 0)
-        {
-            var key = (id, name, outdoor);
-            counts[key] = counts.GetValueOrDefault(key) + 1;
-        }
-
-        // A picture frame's painting is its own item: "properties": { "material": { "name", "itemId" } } (Re:MakePlace
-        // file from Renomaly, 2026-12-14).
-        if (entry.TryGetProperty("properties", out var properties) && properties.ValueKind == JsonValueKind.Object
-            && properties.TryGetProperty("material", out var material) && material.ValueKind == JsonValueKind.Object)
-        {
-            Add(material, outdoor, counts, depth + 1);
-        }
-
-        // Items set on top of or hung from this one.
-        foreach (var field in entry.EnumerateObject())
-        {
-            if (field.Value.ValueKind == JsonValueKind.Array && field.Name.Contains("attach", StringComparison.OrdinalIgnoreCase))
-            {
-                foreach (var child in field.Value.EnumerateArray())
+                if ((field.NameEquals("name") || field.NameEquals("Name")) && field.Value.ValueKind == JsonValueKind.String)
                 {
-                    Add(child, outdoor, counts, depth + 1);
+                    name = field.Value.GetString()?.Trim() ?? string.Empty;
                 }
+            }
+
+            if (id != 0 || name.Length > 0)
+            {
+                var key = (id, name, outdoor);
+                counts[key] = counts.GetValueOrDefault(key) + 1;
             }
         }
     }

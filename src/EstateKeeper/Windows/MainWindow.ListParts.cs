@@ -18,6 +18,9 @@ internal sealed partial class MainWindow
     // The open row that has been scrolled into view: after that the list stays where the player scrolls it.
     private Guid? rowRevealed;
 
+    // The last card that was drawn, in pixels. One above the row that opens is drawn once more in the same frame, then it's gone.
+    private (int Frame, float Tall) lastCard;
+
     /// <summary>The tabs over a list: each shows some of its rows, and the first shows them all.</summary>
     /// <param name="Tabs">Their names, how many rows each shows, and what they say when they're pointed at.</param>
     /// <param name="Open">The open one.</param>
@@ -65,7 +68,7 @@ internal sealed partial class MainWindow
         List<string?> counts = [.. tabs.Tabs.Select(t => t.Count)];
         var gap = (narrow ? 14 : 22) * scale;
         var least = Math.Min(find, Least) * scale;
-        var row = labels.Count > 0 ? gap + Widgets.TabsWidth(labels, Between, counts) : 0;
+        var row = labels.Count > 0 ? gap + Widgets.TabsWidth(labels, Between, counts, filter: true) : 0;
         var lists = choices.Sum(c => Widgets.PlainComboWidth(c.Options[c.Chosen])) + (Math.Max(0, choices.Count - 1) * Between * scale);
         var apart = !narrow && least + row + gap + lists <= width;
         var set = apart ? 0 : choices.Count(c => c.Hides && c.Chosen > 0);
@@ -82,7 +85,7 @@ internal sealed partial class MainWindow
         {
             var open = tabs.Open;
             ImGui.SetCursorScreenPos(at + new Vector2(field + gap, (((tall - 30.5f) / 2) - 1.35f) * scale));
-            if (Widgets.UnderlineTabs($"{list}-filter", labels, ref open, counts, between: Between, tips: [.. tabs.Tabs.Select(t => t.Tip)]))
+            if (Widgets.UnderlineTabs($"{list}-filter", labels, ref open, counts, between: Between, tips: [.. tabs.Tabs.Select(t => t.Tip)], filter: true))
             {
                 tabs.Choose(open);
             }
@@ -237,8 +240,8 @@ internal sealed partial class MainWindow
         var left = right ? at - width : at;
         ImGui.SetCursorScreenPos(pen.At(left - 3, 0));
         var clicked = ImGui.InvisibleButton($"##{mark}", new Vector2(width + 6, tall) * scale);
-#if QA_BUILD
-        Qa.QaProbe.MarkItem(mark, on ? "selected" : null);
+#if TEST_COMMANDS
+        NameHeading(mark, on, ref clicked);
 #endif
         var hovered = ImGui.IsItemHovered();
         var ink = on || hovered ? Theme.Text : Theme.Muted;
@@ -254,16 +257,16 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// Draws what scrolls between a page's fixed parts, down to a height on the screen. It's as wide as they are, and its
-    /// scrollbar stands in the margin.
+    /// Draws what scrolls between a page's fixed parts, down to a height on the screen. It's as wide as they are, or as one
+    /// of the page's columns, and its scrollbar stands in the margin beside it.
     /// </summary>
-    private static void DrawScroll(string id, float bottom, Action draw)
+    private static void DrawScroll(string id, float bottom, Action draw, float? column = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var reach = 16 * scale;
-        var width = ImGui.GetContentRegionAvail().X;
+        var width = column ?? ImGui.GetContentRegionAvail().X;
         var at = ImGui.GetCursorScreenPos() - new Vector2(reach, 0);
-        var size = new Vector2(ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - at.X, Math.Max(scale, bottom - at.Y));
+        var size = new Vector2(column is null ? ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - at.X : reach + width + reach, Math.Max(scale, bottom - at.Y));
         ImGui.PushClipRect(at, at + size, false);
         ImGui.SetCursorScreenPos(at);
         ImGui.SetNextWindowContentSize(new Vector2(reach + width, 0));
@@ -313,20 +316,42 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>A larger picture of an item, while its small one is pointed at.</summary>
-    private void DrawPiecePreview(string name, uint icon, string kind)
+    /// <param name="name">The item.</param>
+    /// <param name="icon">Its picture.</param>
+    /// <param name="kind">What kind it is.</param>
+    /// <param name="more">Something else to know about it, such as how many the player owns.</param>
+    /// <param name="beside">What to show it beside, or null to show it at the pointer.</param>
+    private static void DrawPiecePreview(string name, uint icon, string kind, string? more = null, (Vector2 Min, Vector2 Max)? beside = null)
     {
+        const float Side = 180, Around = 16;
         var scale = ImGuiHelpers.GlobalScale;
-        var side = 160 * scale;
-        using var shape = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(16) * scale).Push(ImGuiStyleVar.WindowRounding, 14 * scale).Push(ImGuiStyleVar.PopupBorderSize, scale);
+        var side = Side * scale;
+        using var shape = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(Around, 14) * scale).Push(ImGuiStyleVar.WindowRounding, 14 * scale).Push(ImGuiStyleVar.PopupBorderSize, scale);
+        if (beside is { } box)
+        {
+            // At the right where there's room, and not under the screen's edge.
+            var screen = ImGui.GetWindowViewport();
+            var end = screen.WorkPos + screen.WorkSize;
+            var (gap, wide, tall) = (8 * scale, (Side + (Around * 2)) * scale, (Side + 130) * scale);
+            var right = box.Max.X + gap + wide <= end.X;
+            ImGui.SetNextWindowPos(new Vector2(right ? box.Max.X + gap : box.Min.X - gap, Math.Max(screen.WorkPos.Y, Math.Min(box.Min.Y, end.Y - tall))), ImGuiCond.Always, new Vector2(right ? 0 : 1, 0));
+        }
+
         using var colours = ImRaii.PushColor(ImGuiCol.PopupBg, Theme.Surface).Push(ImGuiCol.Border, Theme.Middle);
         using var tip = ImRaii.Tooltip();
+        using var lines = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(8, 1) * scale);
         Widgets.PiecePicture(icon, ImGui.GetCursorScreenPos(), side);
-        ImGui.Dummy(new Vector2(side, side + (2 * scale)));
+        ImGui.Dummy(new Vector2(side, side + (8 * scale)));
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + side);
         Widgets.Name(name);
         if (kind.Length > 0)
         {
             Widgets.Note(kind);
+        }
+
+        if (more is not null)
+        {
+            Widgets.Note(more);
         }
 
         ImGui.PopTextWrapPos();
@@ -344,9 +369,10 @@ internal sealed partial class MainWindow
     /// <param name="narrow">Whether the window is a small one.</param>
     /// <param name="parts">Each part, with the room it needs. The last one on a line has the rest of it.</param>
     /// <param name="actions">What can be done. What deletes something stands apart, at the right.</param>
-    private void DrawOpenCard(string list, Guid line, uint icon, float wide, float row, bool narrow, List<(float Wide, Func<CardPart, float> Draw)> parts, IReadOnlyList<(string Words, Action Do, bool Deletes)> actions)
+    /// <param name="between">The room between two parts, at 100% UI scale.</param>
+    private void DrawOpenCard(string list, Guid line, uint icon, float wide, float row, bool narrow, List<(float Wide, Func<CardPart, float> Draw)> parts, IReadOnlyList<(string Words, Action Do, bool Deletes)> actions, float between = 22)
     {
-        const float Side = 16, Top = 13, Between = 22, Under = 12;
+        const float Side = 16, Top = 13, Under = 12;
         var picture = narrow ? 72 : 104;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
@@ -361,13 +387,13 @@ internal sealed partial class MainWindow
         Widgets.PiecePicture(icon, pen.At(Side, Top), picture * scale);
 
         // Parts that don't fit beside each other go on under them.
-        float left = Side + picture + (narrow ? 16 : Between), right = width - Side, x = left, y = Top, bottom = Top;
+        float left = Side + picture + (narrow ? 16 : between), right = width - Side, x = left, y = Top, bottom = Top;
         for (var i = 0; i < parts.Count; i++)
         {
             // The last part on a line has the rest of it.
-            var ends = i == parts.Count - 1 || x + parts[i].Wide + Between + parts[i + 1].Wide > right;
+            var ends = i == parts.Count - 1 || x + parts[i].Wide + between + parts[i + 1].Wide > right;
             bottom = Math.Max(bottom, parts[i].Draw(new CardPart(pen, x, y, ends ? right - x : parts[i].Wide)));
-            (x, y) = ends ? (left, bottom + Under) : (x + parts[i].Wide + Between, y);
+            (x, y) = ends ? (left, bottom + Under) : (x + parts[i].Wide + between, y);
         }
 
         bottom = Math.Max(bottom, Top + picture);
@@ -398,16 +424,16 @@ internal sealed partial class MainWindow
 
         // Opened near the foot, the list scrolls just far enough to show it all.
         var end = start.Y + ((tall + 9) * scale);
+        var frame = ImGui.GetFrameCount();
         if (rowRevealed != line)
         {
             rowRevealed = line;
-            var hidden = end - (ImGui.GetWindowPos().Y + ImGui.GetWindowHeight());
-            var above = start.Y - (row * scale) - ImGui.GetWindowPos().Y;
-            if (hidden > 0)
-            {
-                ImGui.SetScrollY(ImGui.GetScrollY() + Math.Min(hidden, above));
-            }
+            var top = ImGui.GetWindowPos().Y;
+            var closing = lastCard.Frame == frame ? lastCard.Tall : 0;
+            ImGui.SetScrollY(OpeningRow.ScrollFor(ImGui.GetScrollY(), start.Y - (row * scale) - top, end - top, ImGui.GetWindowHeight(), closing));
         }
+
+        lastCard = (frame, end - start.Y);
 
         ImGui.SetCursorScreenPos(new Vector2(start.X + (8 * scale), end));
     }
@@ -418,8 +444,8 @@ internal sealed partial class MainWindow
         var (from, to) = (pen.At(x, y), pen.At(x + pen.Width(plugin.Fonts.Medium, words), y + 24));
         ImGui.SetCursorScreenPos(from);
         var clicked = ImGui.InvisibleButton($"##action-{words}", to - from);
-#if QA_BUILD
-        Qa.QaProbe.MarkItem($"{list}-action.{words}");
+#if TEST_COMMANDS
+        NameAction(list, words, ref clicked);
 #endif
         pen.Write(plugin.Fonts.Medium, x, y, 24, ink, words);
         if (ImGui.IsItemHovered())

@@ -24,7 +24,7 @@ public class PlacesTests
     public void AllThreePlacesShowInOrder()
     {
         Assert.Equal([MainPlace.HouseHunt, MainPlace.Homes, MainPlace.Shopping], Places.All);
-        Assert.Equal(["House hunt", "Homes", "Shopping"], Places.All.Select(Places.Name));
+        Assert.Equal(["House Hunt", "Homes", "Shopping"], Places.All.Select(Places.Name));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class PlacesTests
         Assert.All(Enum.GetValues<MainTab>().Except(shown), page => Assert.Equal(MainPlace.HouseHunt, Places.Of(page)));
 
         Assert.Equal(["This cycle", "Plots", "Plan"], Places.Pages(MainPlace.HouseHunt).Select(Places.Name));
-        Assert.Equal(["Your homes", "Decorate", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
+        Assert.Equal(["Your homes", "Decorate", "Browse furnishings", "Everything you own", "Address Book"], Places.Pages(MainPlace.Homes).Select(Places.Name));
         Assert.Equal(["Shopping"], Places.Pages(MainPlace.Shopping).Select(Places.Name));
     }
 
@@ -61,13 +61,32 @@ public class PlacesTests
         Assert.True(Places.Remember(recent, MainTab.Schedule));
         Assert.Equal(["Schedule", "Plots", "Decorate"], recent);
 
-        // All dates has no place in the row, so House hunt goes back to the page under it.
+        // All dates has no place in the row, so House Hunt goes back to the page under it.
         Assert.Equal(MainTab.Plots, Places.LastOpenIn(MainPlace.HouseHunt, recent));
         Assert.Equal(MainTab.Decorate, Places.LastOpenIn(MainPlace.Homes, recent));
         Assert.Equal(MainTab.Shopping, Places.LastOpenIn(MainPlace.Shopping, recent));
 
         Assert.True(Places.Remember(recent, MainTab.Decorate));
         Assert.Equal(["Decorate", "Schedule", "Plots"], recent);
+    }
+
+    [Fact]
+    public void FromOneOfItsPagesHomesLeadsBackToAllTheHomes()
+    {
+        List<string> recent = ["Decorate", "Plots", "Estates"];
+
+        // From another place it opens where the player left off there.
+        Assert.Equal(MainTab.Decorate, Places.OpensFrom(MainPlace.Homes, MainTab.Plots, recent));
+        Assert.Equal(MainTab.Decorate, Places.OpensFrom(MainPlace.Homes, MainTab.Shopping, recent));
+
+        foreach (var page in Places.Pages(MainPlace.Homes))
+        {
+            Assert.Equal(MainTab.Estates, Places.OpensFrom(MainPlace.Homes, page, recent));
+        }
+
+        // House Hunt shows its pages, so its name leaves the open one open.
+        Assert.Equal(MainTab.Plots, Places.OpensFrom(MainPlace.HouseHunt, MainTab.Plots, ["Plots", "Overview"]));
+        Assert.Equal(MainTab.Shopping, Places.OpensFrom(MainPlace.Shopping, MainTab.Shopping, ["Shopping"]));
     }
 
     [Fact]
@@ -135,7 +154,7 @@ public class PlacesTests
 
         // Out of the entry period there's nothing to enter, whatever the gil.
         var results = Hunt(Closes.AddHours(2), [], goals: [(goal, NextStepKind.WaitForEntries)]);
-        Assert.Equal(("entries in 3d 22h", NoteTone.Plain), Brief(results));
+        Assert.Equal(("Entries open in 3d 22h", NoteTone.Plain), Brief(results));
         Assert.Equal("The results period ends Thu 10 Dec, 2:59 PM, and entries open again.", results.Tip);
     }
 
@@ -148,7 +167,7 @@ public class PlacesTests
 
         // With a goal, its gil decides; once something is entered, watching is only watching.
         Assert.Equal(NoteTone.Plain, Hunt(Closes.AddHours(-30), [], goals: [(House("Small house", BuyerType.Personal), NextStepKind.SaveGil)], watched: 3).Tone);
-        Assert.Equal(("results in 1d 6h", NoteTone.Plain), Brief(Hunt(Closes.AddHours(-30), [Entry(Kai)], watched: 3)));
+        Assert.Equal(("Results in 1d 6h", NoteTone.Plain), Brief(Hunt(Closes.AddHours(-30), [Entry(Kai)], watched: 3)));
     }
 
     [Fact]
@@ -166,7 +185,7 @@ public class PlacesTests
         var one = Hunt(at, [Entry(Kai)], choices: choices);
         Assert.Equal(("1d 6h to enter", NoteTone.Soon), Brief(one));
         Assert.EndsWith("Rho hasn't entered for Goblet, Ward 9, Plot 13 yet.", one.Tip, StringComparison.Ordinal);
-        Assert.Equal(("results in 1d 6h", NoteTone.Plain), Brief(Hunt(at, [Entry(Kai), Entry(Rho, plot: 20)], choices: choices)));
+        Assert.Equal(("Results in 1d 6h", NoteTone.Plain), Brief(Hunt(at, [Entry(Kai), Entry(Rho, plot: 20)], choices: choices)));
 
         // A choice says more than the plots being watched.
         Assert.DoesNotContain("You watch", Hunt(at, [], watched: 3, choices: choices).Tip, StringComparison.Ordinal);
@@ -190,7 +209,7 @@ public class PlacesTests
         Assert.Contains("Nothing is entered for A house for Rho yet.", Hunt(at, [companyEntry, Entry(Kai)], goals: goals).Tip, StringComparison.Ordinal);
 
         var done = Hunt(at, [companyEntry, Entry(Rho)], goals: goals);
-        Assert.Equal(("results in 1d 6h", NoteTone.Plain), Brief(done));
+        Assert.Equal(("Results in 1d 6h", NoteTone.Plain), Brief(done));
         Assert.Equal("2 entries waiting for the draw. Results come out Sun 6 Dec, 2:59 PM.", done.Tip);
     }
 
@@ -234,7 +253,7 @@ public class PlacesTests
         var at = Ends.AddHours(10);
         Assert.Equal(("1 result to record", "1 result"), Texts(Hunt(at, [Entry(Kai)])));
         Assert.Equal(("2 results to record", "2 results"), Texts(Hunt(at, [Entry(Kai), Entry(Rho)])));
-        Assert.Equal(("2 to do", "2"), Texts(Hunt(at, [Entry(Kai), Entry(Rho, EntryOutcome.Lost)])));
+        Assert.Equal(("2 to do", "2 to do"), Texts(Hunt(at, [Entry(Kai), Entry(Rho, EntryOutcome.Lost)])));
 
         // Settled entries leave nothing behind.
         Assert.Equal(("4d 14h to enter", "4d 14h"), Texts(Hunt(at, [Entry(Kai, EntryOutcome.Refunded), Entry(Rho, EntryOutcome.Claimed)])));
@@ -256,7 +275,7 @@ public class PlacesTests
 
         Assert.Equal(("2d to visit", NoteTone.Soon), Brief(Note([Home(12, now.AddDays(-42.5))], now)!));
         Assert.Equal(("12h to visit", NoteTone.LastDay), Brief(Note([Home(12, now.AddDays(-44.5))], now)!));
-        Assert.Equal(("visit now", NoteTone.LastDay), Brief(Note([Home(12, now.AddDays(-46))], now)!));
+        Assert.Equal(("Visit now", NoteTone.LastDay), Brief(Note([Home(12, now.AddDays(-46))], now)!));
     }
 
     [Fact]
@@ -265,7 +284,7 @@ public class PlacesTests
         var now = Opens;
         var unseen = Home(34, now.AddDays(-2), VisitSource.Assumed);
         var note = Note([unseen], now, chores: 2)!;
-        Assert.Equal(("3 to do", "3", NoteTone.Plain), (note.Text, note.Short, note.Tone));
+        Assert.Equal(("3", "3", NoteTone.Count), (note.Text, note.Short, note.Tone));
         Assert.StartsWith("Mist, Ward 3, Plot 34: Timer not confirmed", note.Tip, StringComparison.Ordinal);
         Assert.EndsWith("\n2 chores are due.", note.Tip, StringComparison.Ordinal);
         Assert.Equal("1 chore is due.", Note([], now, chores: 1)!.Tip);
@@ -275,7 +294,29 @@ public class PlacesTests
 
         // While Square Enix holds the timers, no day is counting down.
         var pause = new DemolitionPause { From = now.AddDays(-1) };
-        Assert.Null(PlaceNotes.Homes([DemolitionClock.StatusOf(Home(12, now.AddDays(-40)), [pause], now)], 0, now, TimeZoneInfo.Utc, _ => null));
+        Assert.Null(PlaceNotes.Homes([DemolitionClock.StatusOf(Home(12, now.AddDays(-40)), [pause], now)], 0, default, now, TimeZoneInfo.Utc, _ => null));
+    }
+
+    [Fact]
+    public void PiecesToReviewShowBesideHomesWhenNothingElseIsDue()
+    {
+        var now = Opens;
+        var fine = Home(9, now.AddDays(-3));
+        var note = Note([fine], now, review: (26, 2))!;
+        Assert.Equal(("26", "26", NoteTone.Count), (note.Text, note.Short, note.Tone));
+        Assert.Equal("26 pieces need review, in 2 projects.", note.Tip);
+        Assert.Equal("1 piece needs review, in 1 project.", Note([], now, review: (1, 1))!.Tip);
+        Assert.Equal("1,184", Note([], now, review: (1_184, 3))!.Text);
+
+        // A visit and a chore come first, and the tip names them all. A home with a name is called by it.
+        var chore = Note([fine], now, chores: 1, review: (26, 2))!;
+        Assert.Equal(("1", "1 chore is due.\n26 pieces need review, in 2 projects."), (chore.Text, chore.Tip));
+        var named = Home(12, now.AddDays(-35.5));
+        named.Nickname = "Violet Rest";
+        var visit = Note([named], now, review: (26, 2))!;
+        Assert.Equal("9d to visit", visit.Text);
+        Assert.StartsWith("Violet Rest: Last visit seen", visit.Tip, StringComparison.Ordinal);
+        Assert.EndsWith("\n26 pieces need review, in 2 projects.", visit.Tip, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -296,7 +337,7 @@ public class PlacesTests
     {
         Assert.Null(PlaceNotes.Shopping(0, 3));
         var note = PlaceNotes.Shopping(1184, 3)!;
-        Assert.Equal(("1,184 to buy", "1,184", NoteTone.Plain), (note.Text, note.Short, note.Tone));
+        Assert.Equal(("1,184", "1,184", NoteTone.Count), (note.Text, note.Short, note.Tone));
         Assert.Equal("1,184 pieces still to buy, for 3 projects and lists.", note.Tip);
         Assert.Equal("1 piece still to buy, for 1 project or list.", PlaceNotes.Shopping(1, 1)!.Tip);
     }
@@ -337,8 +378,8 @@ public class PlacesTests
         LastVisitSource = source,
     };
 
-    private static PlaceNote? Note(IReadOnlyList<Estate> homes, DateTimeOffset now, int chores = 0) =>
-        PlaceNotes.Homes([.. homes.Select(h => DemolitionClock.StatusOf(h, [], now))], chores, now, TimeZoneInfo.Utc, _ => "Kai Vento");
+    private static PlaceNote? Note(IReadOnlyList<Estate> homes, DateTimeOffset now, int chores = 0, (int Pieces, int Projects) review = default) =>
+        PlaceNotes.Homes([.. homes.Select(h => DemolitionClock.StatusOf(h, [], now))], chores, review, now, TimeZoneInfo.Utc, _ => "Kai Vento");
 
     private static (string Text, NoteTone Tone) Brief(PlaceNote note) => (note.Text, note.Tone);
 

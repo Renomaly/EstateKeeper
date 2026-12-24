@@ -24,6 +24,9 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
 
     private readonly float scale = ImGuiHelpers.GlobalScale;
 
+    // Every star's middle, and its corners in the draw list.
+    private readonly List<(Vector2 At, int First, int End)> stars = [];
+
     /// <summary>Gets how round the two upper corners are: as round as the window's.</summary>
     public float Corner { get; init; } = 12;
 
@@ -191,13 +194,52 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         var (wide, tall) = (picture.Width * size, picture.Height * size);
         var left = width - wide - inset;
         var from = Math.Max(fadeFrom, left);
-        var start = (from, Math.Max(fadeTo, from + (inset > 0 ? 60 : Math.Clamp(width * 0.13f, 60, 110))));
+
+        // A painting that covers everything, with no words on it, has no soft side at all.
+        (float From, float To)? start = left <= 0 && fadeTo <= left ? null : (from, Math.Max(fadeTo, from + (inset > 0 ? 60 : Math.Clamp(width * 0.13f, 60, 110))));
         (float From, float To)? end = inset > 0 ? (width - inset - 40, width - inset - 8) : null;
         Draw(picture, left, height - tall + lower, wide, tall, 1, start, end);
         if (night is { } after)
         {
             Draw(after, left, height - tall + lower, wide, tall, dark, start, end);
         }
+    }
+
+    /// <summary>
+    /// Draws the player's own picture at the right edge, fading into the home's colour under the words. The places' names and
+    /// the window's buttons stand on it, so it's darker at the top.
+    /// </summary>
+    /// <param name="file">The picture's file.</param>
+    /// <param name="end">Where the words end, with the room they need after them.</param>
+    /// <param name="colours">The home's colours.</param>
+    public void Photo(string file, float end, Palette colours)
+    {
+        draw.AddRectFilled(origin, End, ImGui.GetColorU32(Theme.Of(colours.Panel)), Corner * scale, ImDrawFlags.RoundCornersTop);
+        var spot = OwnPicture.Beside(width, height, Paintings.ShapeOf(file) ?? OwnPicture.Usual, end);
+        Draw(Paintings.Photo(file, spot.Width * scale), spot.X, spot.Y, spot.Width, spot.Height, 1, (spot.FadeFrom, spot.FadeTo));
+        Shade(colours.OnBright, 0.85f, 60);
+    }
+
+    /// <summary>Fills a small picture, such as a card's, with the player's own.</summary>
+    /// <param name="file">The picture's file.</param>
+    /// <param name="behind">The colour until it has been read.</param>
+    public void Photo(string file, Vector4 behind)
+    {
+        draw.AddRectFilled(origin, End, ImGui.GetColorU32(behind), Corner * scale, Whole ? ImDrawFlags.RoundCornersAll : ImDrawFlags.RoundCornersTop);
+        var spot = OwnPicture.Filling(width, height, Paintings.ShapeOf(file) ?? OwnPicture.Usual);
+        Draw(Paintings.Photo(file, spot.Width * scale), spot.X, spot.Y, spot.Width, spot.Height, 1);
+    }
+
+    // Darkens the picture from its upper edge down, less and less.
+    private void Shade(Rgb colour, float strength, float tall)
+    {
+        uint At(float y) => ImGui.GetColorU32(Theme.Of(colour, strength * Math.Clamp(1 - (y / tall), 0, 1)));
+        var strip = origin.Y + MathF.Round(Corner * scale);
+        var first = draw.VtxBuffer.Size;
+        draw.AddRectFilled(origin, new Vector2(End.X, strip), 0xFFFFFFFF, Corner * scale, ImDrawFlags.RoundCornersTop);
+        Recolour(first, p => At((p.Y - origin.Y) / scale));
+        var (above, below) = (At((strip - origin.Y) / scale), At(tall));
+        draw.AddRectFilledMultiColor(new Vector2(origin.X, strip), new Vector2(End.X, origin.Y + (Math.Min(tall, height) * scale)), above, above, below, below);
     }
 
     /// <summary>Draws Minimal's plain band in place of a picture.</summary>
@@ -363,13 +405,43 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         for (var i = 0; i < count; i++)
         {
             var at = new Vector2(((i * 197.3f) + 31) % width, ((i * i * 13.7f) + 17) % Math.Max(40, low));
-            draw.AddCircleFilled(origin + (at * scale), sizes[i % 4] * scale, ImGui.GetColorU32(Theme.WithAlpha(colour, lights[i % 4] * dark)));
+            var middle = origin + (at * scale);
+            var first = draw.VtxBuffer.Size;
+            draw.AddCircleFilled(middle, sizes[i % 4] * scale, ImGui.GetColorU32(Theme.WithAlpha(colour, lights[i % 4] * dark)));
+            stars.Add((middle, first, draw.VtxBuffer.Size));
+        }
+    }
+
+    /// <summary>Puts out the stars behind the words, once those are written: one beside a letter looks like a full stop.</summary>
+    /// <param name="pen">What wrote them, with a list of where they stand.</param>
+    public void KeepClear(Lettering pen)
+    {
+        if (pen.Written is not { Count: > 0 } words)
+        {
+            return;
+        }
+
+        var room = new Vector2(8, 3) * scale;
+        foreach (var (at, first, end) in stars)
+        {
+            if (words.Any(w => at.X > w.From.X - room.X && at.Y > w.From.Y - room.Y && at.X < w.To.X + room.X && at.Y < w.To.Y + room.Y))
+            {
+                Recolour(first, _ => 0, end);
+            }
         }
     }
 
     private void Draw(Picture picture, float x, float y, float wide, float tall, float alpha, (float From, float To)? start = null, (float From, float To)? end = null)
     {
-        if (alpha <= 0 || Paintings.Get(picture, wide * scale) is not { } wrap)
+        if (alpha > 0)
+        {
+            Draw(Paintings.Get(picture, wide * scale), x, y, wide, tall, alpha, start, end);
+        }
+    }
+
+    private void Draw(IDalamudTextureWrap? wrap, float x, float y, float wide, float tall, float alpha, (float From, float To)? start = null, (float From, float To)? end = null)
+    {
+        if (wrap is null)
         {
             return;
         }
@@ -384,18 +456,19 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         }
 
         var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, alpha));
-        // The soft side at the left, the middle, and the soft side at the right.
+        // The soft side at the left, the middle, and the soft side at the right. They meet between two pixels, or a
+        // thin line would show there.
         var (left, right) = (from.X, to.X);
         if (start is { } first)
         {
-            var (none, all) = (Math.Max(from.X, origin.X + (first.From * scale)), origin.X + (first.To * scale));
-            left = Math.Min(to.X, all);
+            var (none, all) = (Math.Max(from.X, origin.X + (first.From * scale)), MathF.Round(origin.X + (first.To * scale)));
+            left = Math.Clamp(all, from.X, to.X);
             Soft(none, left, none, all);
         }
 
         if (end is { } last)
         {
-            var (all, none) = (origin.X + (last.From * scale), origin.X + (last.To * scale));
+            var (all, none) = (MathF.Round(origin.X + (last.From * scale)), origin.X + (last.To * scale));
             right = Math.Clamp(all, left, to.X);
             Soft(right, Math.Min(to.X, none), none, all);
         }
@@ -447,12 +520,12 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         }
     }
 
-    // Gives the points added since "first" a colour of their own. The see-through ones, which make a round edge smooth,
-    // stay see-through.
-    private unsafe void Recolour(int first, Func<Vector2, uint> colour)
+    // Gives the points added since "first", up to "end" or all of them, a colour of their own. The see-through ones, which
+    // make a round edge smooth, stay see-through.
+    private unsafe void Recolour(int first, Func<Vector2, uint> colour, int? end = null)
     {
         var points = draw.VtxBuffer;
-        for (var i = first; i < points.Size; i++)
+        for (var i = first; i < (end ?? points.Size); i++)
         {
             ref var point = ref points.Data[i];
             point.Col = point.Col >> 24 == 0 ? colour(point.Pos) & 0x00FFFFFF : colour(point.Pos);

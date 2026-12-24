@@ -11,7 +11,7 @@ using EstateKeeper.Core.Money;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// House hunt's Plan, all on one page (Renomaly approved the Daylight mock-ups, 2026-12-23): what the player is saving for, the
+/// House Hunt's Plan, all on one page (Renomaly approved the Daylight mock-ups, 2026-12-23): what the player is saving for, the
 /// gil there is, and how to use a lottery's entries. Each of the three has a file of its own. Every size here is at 100% UI
 /// scale.
 /// </summary>
@@ -94,7 +94,11 @@ internal sealed partial class MainWindow
                         DrawGilToSpend(pen, side + goals + gap, 18, inner - goals - gap, small: false, now));
                 }
 
-                y = DrawEntries(pen, behind, side, y, inner, small: width < 700, now, state);
+                if (GoesOn("plan's entries"))
+                {
+                    y = DrawEntries(pen, behind, side, y, inner, small: width < 700, now, state);
+                }
+
                 DrawDeleteGoal(now);
                 ImGui.SetCursorScreenPos(pen.At(0, y));
                 ImGui.Dummy(Vector2.Zero);

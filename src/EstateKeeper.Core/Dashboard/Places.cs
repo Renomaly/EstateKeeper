@@ -22,7 +22,7 @@ public enum OpensAt
     /// <summary>The page that was open last.</summary>
     WhereILeftOff,
 
-    /// <summary>The first page of House hunt.</summary>
+    /// <summary>The first page of House Hunt.</summary>
     HouseHunt,
 
     /// <summary>The first page of Homes.</summary>
@@ -36,7 +36,7 @@ public enum OpensAt
 public static class Places
 {
     private static readonly MainTab[] HouseHuntPages = [MainTab.Overview, MainTab.Plots, MainTab.Planner];
-    private static readonly MainTab[] HomesPages = [MainTab.Estates, MainTab.Decorate, MainTab.AddressBook];
+    private static readonly MainTab[] HomesPages = [MainTab.Estates, MainTab.Decorate, MainTab.Browse, MainTab.Owned, MainTab.AddressBook];
     private static readonly MainTab[] ShoppingPages = [MainTab.Shopping];
 
     /// <summary>Gets the places in the order they're shown.</summary>
@@ -59,15 +59,15 @@ public static class Places
     /// <summary>Gets the place a page belongs to.</summary>
     public static MainPlace Of(MainTab page) => page switch
     {
-        MainTab.Estates or MainTab.Decorate or MainTab.AddressBook => MainPlace.Homes,
         MainTab.Shopping => MainPlace.Shopping,
+        _ when HomesPages.Contains(page) => MainPlace.Homes,
         _ => MainPlace.HouseHunt,
     };
 
     /// <summary>Gets a place's name.</summary>
     public static string Name(MainPlace place) => place switch
     {
-        MainPlace.HouseHunt => "House hunt",
+        MainPlace.HouseHunt => "House Hunt",
         MainPlace.Homes => "Homes",
         _ => "Shopping",
     };
@@ -81,6 +81,8 @@ public static class Places
         MainTab.Planner => "Plan",
         MainTab.Estates => "Your homes",
         MainTab.AddressBook => "Address Book",
+        MainTab.Browse => "Browse furnishings",
+        MainTab.Owned => "Everything you own",
         _ => page.ToString(),
     };
 
@@ -105,7 +107,17 @@ public static class Places
         return true;
     }
 
-    /// <summary>Gets the page a place opens on when its name is clicked: the one last open there, else its first.</summary>
+    /// <summary>
+    /// Gets the page a click on a place's name opens: the one last open there. Homes has no row of pages above them, so from
+    /// one of its pages its name leads back to all the homes.
+    /// </summary>
+    /// <param name="place">The place clicked.</param>
+    /// <param name="page">The page that's open.</param>
+    /// <param name="recent">The pages last open, most recent first.</param>
+    public static MainTab OpensFrom(MainPlace place, MainTab page, IReadOnlyList<string> recent) =>
+        place == MainPlace.Homes && Of(page) == place ? HomesPages[0] : LastOpenIn(place, recent);
+
+    /// <summary>Gets the page that was last open in a place, else its first.</summary>
     public static MainTab LastOpenIn(MainPlace place, IReadOnlyList<string> recent)
     {
         ArgumentNullException.ThrowIfNull(recent);

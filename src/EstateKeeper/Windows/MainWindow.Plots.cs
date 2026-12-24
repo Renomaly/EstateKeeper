@@ -196,6 +196,11 @@ internal sealed partial class MainWindow
 #if DEV_BUILD || QA_BUILD
         PerfNote("plots toolbar", perfStarted);
 #endif
+        if (!GoesOn("plots"))
+        {
+            return;
+        }
+
         var open = openPlot ?? (side > 0 && list.Rows.Count > 0 ? list.Rows[0].At : null);
         DrawPlotResults(at + new Vector2(0, tall * scale), new Vector2(wide * scale, room.Y - (tall * scale)), list, open, side > 0, now);
         if (side > 0)

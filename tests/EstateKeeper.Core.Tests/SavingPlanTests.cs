@@ -9,7 +9,7 @@ using Xunit;
 
 namespace EstateKeeper.Core.Tests;
 
-/// <summary>House hunt's Plan: the gil goes to the goals in their order, and none of it counts twice.</summary>
+/// <summary>House Hunt's Plan: the gil goes to the goals in their order, and none of it counts twice.</summary>
 public class SavingPlanTests
 {
     private const ulong Kai = 1;

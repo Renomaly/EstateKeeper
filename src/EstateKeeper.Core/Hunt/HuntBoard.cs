@@ -204,7 +204,7 @@ public sealed record HuntSources
 }
 
 /// <summary>
-/// House hunt's first page: every goal with the characters who enter for it, and where each of them stands (Renomaly
+/// House Hunt's first page: every goal with the characters who enter for it, and where each of them stands (Renomaly
 /// approved the Daylight mock-ups, 2026-12-23). A character enters once in a lottery, so each is on the board once.
 /// </summary>
 /// <param name="Groups">The goals, the primary one first, then the characters who enter without a goal.</param>

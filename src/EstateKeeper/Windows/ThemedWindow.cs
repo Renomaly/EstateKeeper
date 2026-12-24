@@ -19,12 +19,15 @@ internal abstract class ThemedWindow(string name, ImGuiWindowFlags flags = ImGui
     /// <summary>Gets the colours of the page the window shows, or null for the ones every other window has.</summary>
     protected virtual Palette? PageColours => null;
 
+    /// <summary>Gets how much picture the player wants on the page the window shows, or null for what Settings say.</summary>
+    protected virtual DisplayOption? PageDisplay => null;
+
     public override bool DrawConditions() => Ready();
 
     public override void PreDraw()
     {
         RespectCloseHotkey = EscapeKey.ClosesWindows;
-        look = Theme.Push(PageColours, ownHeader: true);
+        look = Theme.Push(PageColours, ownHeader: true, PageDisplay);
     }
 
     public override void PostDraw()

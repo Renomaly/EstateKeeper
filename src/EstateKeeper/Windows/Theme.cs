@@ -17,6 +17,7 @@ internal static class Theme
     private static readonly Vector4 Clear = Vector4.Zero;
 
     private static Palette palette = Palette.Mist;
+    private static DisplayOption? display;
     private static (ImGuiCol Col, Vector4 Value)[] colors = Colors();
 
     /// <summary>Gets or sets the typefaces, made by the plugin once.</summary>
@@ -25,8 +26,8 @@ internal static class Theme
     /// <summary>Gets or sets the player's settings, whose look is used everywhere.</summary>
     public static Configuration Settings { get; set; } = null!;
 
-    /// <summary>Gets how much picture the player wants, which also sets how tall rows are.</summary>
-    public static DisplayOption Display => Settings.Display;
+    /// <summary>Gets how much picture the player wants in the window being drawn, which also sets how tall rows are.</summary>
+    public static DisplayOption Display => display ?? Settings.Display;
 
     /// <summary>Gets a value indicating whether pictures move.</summary>
     public static bool Moving => Settings.MovingPictures;
@@ -142,9 +143,12 @@ internal static class Theme
     /// Whether the window has a painted header in place of the title bar. ImGui cuts off what a window draws within half
     /// its padding of the edge, so such a window has none: its header and scrollbar reach the edge.
     /// </param>
-    public static IDisposable Push(Palette? look = null, bool ownHeader = false)
+    /// <param name="option">How much picture the player wants on this page, when it isn't what Settings say.</param>
+    public static IDisposable Push(Palette? look = null, bool ownHeader = false, DisplayOption? option = null)
     {
         Use(look ?? Palette.Mist);
+        var outer = display;
+        display = option ?? display;
         var s = ImGuiHelpers.GlobalScale;
         foreach (var (col, value) in colors)
         {
@@ -182,7 +186,7 @@ internal static class Theme
             ImGui.PushStyleVar(v, value);
         }
 
-        return new Pop(colors.Length, floats.Length + vectors.Length, Fonts.Body.Push());
+        return new Pop(colors.Length, floats.Length + vectors.Length, Fonts.Body.Push(), () => display = outer);
     }
 
     /// <summary>
@@ -207,6 +211,11 @@ internal static class Theme
 
     /// <summary>Colours the page's main button: yellow, with dark words.</summary>
     public static ImRaii.ColorDisposable MainButton(bool when = true) => Filled(Accent, AccentHover, OnAccent, when);
+
+    /// <summary>Colours a button that stands on a picture: as dark as the words around it, or as light by night.</summary>
+    /// <param name="fill">The button's colour.</param>
+    /// <param name="words">The colour of its words.</param>
+    public static ImRaii.ColorDisposable PictureButton(Vector4 fill, Vector4 words) => Filled(fill, Vector4.Lerp(fill, words, 0.18f), words, when: true);
 
     /// <summary>Colours a button that's on, such as Map while the map shows the plot: off-white, like a chip that's on.</summary>
     public static ImRaii.ColorDisposable OnButton(bool when = true) => Filled(Plain, Text, OnAccent, when);
@@ -275,7 +284,9 @@ internal static class Theme
         (ImGuiCol.TableHeaderBg, Clear),
         (ImGuiCol.NavHighlight, Accent),
         (ImGuiCol.DragDropTarget, Accent),
-        (ImGuiCol.ModalWindowDimBg, new Vector4(0, 0, 0, 0.5f)),
+
+        // What a question lays over the window that asks it. ImGui itself never sees this colour: see Question.
+        (ImGuiCol.ModalWindowDimBg, new Vector4(0, 0, 0, 0.35f)),
 
         // Tabs in the plugin's own colours, not Dalamud's red (Renomaly's screenshots of Settings › Decorate, 2026-12-15).
         (ImGuiCol.Tab, Surface),
@@ -285,7 +296,7 @@ internal static class Theme
         (ImGuiCol.TabUnfocusedActive, Surface2),
     ];
 
-    private sealed class Pop(int colors, int vars, IDisposable? font) : IDisposable
+    private sealed class Pop(int colors, int vars, IDisposable? font, Action? after = null) : IDisposable
     {
         private bool done;
 
@@ -300,6 +311,7 @@ internal static class Theme
             font?.Dispose();
             ImGui.PopStyleVar(vars);
             ImGui.PopStyleColor(colors);
+            after?.Invoke();
         }
     }
 }

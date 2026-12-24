@@ -39,14 +39,26 @@ public sealed class EstateBook
     public const int MissesBeforeGone = 3;
 
     private readonly List<Estate> estates;
+    private readonly List<Estate> shared;
     private readonly List<DemolitionPause> pauses;
     private readonly Dictionary<(ulong Character, EstateKind Kind), int> misses = new();
+    private readonly Dictionary<(ulong Character, Guid Home), int> sharedMisses = new();
 
     /// <summary>Initializes a new instance of the <see cref="EstateBook"/> class.</summary>
-    public EstateBook(List<Estate> estates, List<DemolitionPause>? pauses = null)
+    /// <param name="estates">The homes the player's characters own.</param>
+    /// <param name="pauses">The recorded suspensions of auto-demolition.</param>
+    /// <param name="shared">The homes other people share with them.</param>
+    public EstateBook(List<Estate> estates, List<DemolitionPause>? pauses = null, List<Estate>? shared = null)
     {
         this.estates = estates ?? throw new ArgumentNullException(nameof(estates));
         this.pauses = pauses ?? [];
+        this.shared = shared ?? [];
+        foreach (var home in this.shared)
+        {
+            home.Shared = true;
+            home.Members ??= [];
+        }
+
         foreach (var estate in estates)
         {
             estate.Members ??= [];
@@ -81,23 +93,24 @@ public sealed class EstateBook
     public Estate? HomeAt(string world, HouseAddress address)
     {
         ArgumentNullException.ThrowIfNull(address);
-        return estates.FirstOrDefault(e => string.Equals(e.World, world, StringComparison.OrdinalIgnoreCase)
-            && e.District == address.District && e.Ward == address.Ward && (address.IsApartment
-                ? e.Kind == EstateKind.Apartment && e.Room == address.Room
-                : address.Room == 0
-                    ? e.CanBeDemolished && e.Plot == address.Plot
-                    : e.Kind == EstateKind.PrivateChamber && e.Plot == address.Plot && e.Room == address.Room));
+        return estates.Concat(shared).FirstOrDefault(e => IsAt(e, world, address));
     }
 
-    /// <summary>Gets the estates: houses first, fewest days left first.</summary>
+    /// <summary>Gets the homes other people share with the player's characters, by address.</summary>
+    public IReadOnlyList<Estate> Shared => shared
+        .OrderBy(e => e.World, StringComparer.OrdinalIgnoreCase)
+        .ThenBy(e => e.District).ThenBy(e => e.Ward).ThenBy(e => e.Plot)
+        .ToList();
+
+    /// <summary>Gets the homes the player's characters own: houses first, fewest days left first.</summary>
     public IReadOnlyList<Estate> All => estates
         .OrderBy(e => e.CanBeDemolished ? 0 : 1)
         .ThenBy(e => e.CanBeDemolished ? e.LastVisitAt : DateTimeOffset.MaxValue)
         .ThenBy(e => e.Label, StringComparer.OrdinalIgnoreCase)
         .ToList();
 
-    /// <summary>Finds an estate.</summary>
-    public Estate? Find(Guid id) => estates.FirstOrDefault(e => e.Id == id);
+    /// <summary>Finds a home, one of the player's or one that's shared with them.</summary>
+    public Estate? Find(Guid id) => estates.Concat(shared).FirstOrDefault(e => e.Id == id);
 
     /// <summary>Works out an estate's demolition status.</summary>
     public DemolitionStatus Status(Estate estate, DateTimeOffset now) => DemolitionClock.StatusOf(estate, pauses, now);
@@ -200,23 +213,87 @@ public sealed class EstateBook
             return (existing, false);
         }
 
-        var estate = new Estate
-        {
-            Kind = kind,
-            OwnerCharacterId = characterId,
-            World = world,
-            District = address.District,
-            Ward = address.Ward,
-            Plot = address.Plot,
-            Room = address.Room,
-            AddedAt = now,
-            LastVisitAt = now,
-            LastVisitSource = VisitSource.Assumed,
-            LastListedAt = now,
-        };
+        // One of the player's characters may have shared it with another before EstateKeeper met its owner. It's the same
+        // home, so it keeps its projects, notes and chores.
+        var estate = kind == EstateKind.PersonalHouse && shared.FirstOrDefault(e => IsAt(e, world, address)) is { } known ? known : new Estate();
+        shared.Remove(estate);
+        estate.Shared = false;
+        estate.Members.Clear();
+        estate.Kind = kind;
+        estate.OwnerCharacterId = characterId;
+        estate.World = world;
+        estate.District = address.District;
+        estate.Ward = address.Ward;
+        estate.Plot = address.Plot;
+        estate.Room = address.Room;
+        estate.AddedAt = now;
+        estate.LastVisitAt = now;
+        estate.LastVisitSource = VisitSource.Assumed;
+        estate.LastListedAt = now;
+        estate.NotListedSince = null;
         AddMember(estate, characterId);
         estates.Add(estate);
         return (estate, true);
+    }
+
+    /// <summary>
+    /// Brings the homes shared with a character in line with what the game lists for them. A house that belongs to another
+    /// of the player's characters is theirs already, so it isn't a shared one. One that's missing from
+    /// <see cref="MissesBeforeGone"/> scans in a row is no longer shared with that character.
+    /// </summary>
+    /// <param name="characterId">The character.</param>
+    /// <param name="listed">The houses the game lists as shared with them.</param>
+    /// <param name="now">The time now.</param>
+    /// <returns>The homes found for the first time.</returns>
+    public IReadOnlyList<Estate> ReconcileShared(ulong characterId, IReadOnlyCollection<(string World, HouseAddress Address)> listed, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(listed);
+        var found = new List<Estate>();
+        foreach (var (world, address) in listed.Where(l => !estates.Any(e => IsAt(e, l.World, l.Address))))
+        {
+            var home = shared.FirstOrDefault(e => IsAt(e, world, address));
+            if (home is null)
+            {
+                home = new Estate
+                {
+                    Shared = true,
+                    World = world,
+                    District = address.District,
+                    Ward = address.Ward,
+                    Plot = address.Plot,
+                    AddedAt = now,
+                    LastVisitAt = now,
+                };
+                shared.Add(home);
+                found.Add(home);
+            }
+
+            home.LastListedAt = now;
+            home.NotListedSince = null;
+            sharedMisses.Remove((characterId, home.Id));
+            if (!home.Members.Contains(characterId))
+            {
+                home.Members.Add(characterId);
+            }
+        }
+
+        foreach (var home in shared.Where(e => e.Members.Contains(characterId) && !listed.Any(l => IsAt(e, l.World, l.Address))))
+        {
+            var key = (characterId, home.Id);
+            sharedMisses[key] = sharedMisses.GetValueOrDefault(key) + 1;
+            if (sharedMisses[key] < MissesBeforeGone)
+            {
+                continue;
+            }
+
+            home.Members.Remove(characterId);
+            if (home.Members.Count == 0)
+            {
+                home.NotListedSince = now;
+            }
+        }
+
+        return found;
     }
 
     /// <summary>
@@ -279,8 +356,8 @@ public sealed class EstateBook
         return found;
     }
 
-    /// <summary>Removes an estate.</summary>
-    public bool Remove(Guid id) => estates.RemoveAll(e => e.Id == id) > 0;
+    /// <summary>Removes a home, one of the player's or one that's shared with them.</summary>
+    public bool Remove(Guid id) => estates.RemoveAll(e => e.Id == id) + shared.RemoveAll(e => e.Id == id) > 0;
 
     /// <summary>Finds the house at a visit's address whose timer the visiting character's entry resets.</summary>
     public Estate? HouseFor(HouseVisit visit)
@@ -293,7 +370,10 @@ public sealed class EstateBook
             && e.VisitCounts(visit.CharacterId));
     }
 
-    /// <summary>Records a visit. Returns the house whose timer was reset, if any.</summary>
+    /// <summary>
+    /// Records a visit. Returns the house whose timer was reset, if any: one to a home someone shares resets nothing, and
+    /// is only remembered.
+    /// </summary>
     public Estate? RecordVisit(HouseVisit visit, DateTimeOffset now)
     {
         var house = HouseFor(visit);
@@ -302,6 +382,13 @@ public sealed class EstateBook
             house.LastVisitAt = now;
             house.LastVisitSource = VisitSource.Seen;
             house.GameDeadline = null; // Going inside cancels the game's notice.
+        }
+
+        if (house is null && shared.FirstOrDefault(e => string.Equals(e.World, visit.World, StringComparison.OrdinalIgnoreCase)
+            && e.District == visit.District && e.Ward == visit.Ward && e.Plot == visit.Plot) is { } theirs && now >= theirs.LastVisitAt)
+        {
+            theirs.LastVisitAt = now;
+            theirs.LastVisitSource = VisitSource.Seen;
         }
 
         return house;
@@ -407,7 +494,7 @@ public sealed class EstateBook
 
     /// <summary>Chores with reminders on that became due in (<paramref name="since"/>, <paramref name="now"/>].</summary>
     public IReadOnlyList<(Estate Estate, Chore Chore)> DueChores(DateTimeOffset since, DateTimeOffset now) =>
-        estates
+        estates.Concat(shared)
             .SelectMany(e => e.Chores.Select(c => (Estate: e, Chore: c)))
             .Where(x => x.Chore.Remind && x.Chore.LastDoneAt is not null && x.Chore.DueAt(now) > since && x.Chore.DueAt(now) <= now)
             .ToList();
@@ -419,6 +506,14 @@ public sealed class EstateBook
             estate.Members.Add(characterId);
         }
     }
+
+    private static bool IsAt(Estate home, string world, HouseAddress address) =>
+        string.Equals(home.World, world, StringComparison.OrdinalIgnoreCase) && home.District == address.District && home.Ward == address.Ward
+        && (address.IsApartment
+            ? home.Kind == EstateKind.Apartment && home.Room == address.Room
+            : address.Room == 0
+                ? home.IsHouse && home.Plot == address.Plot
+                : home.Kind == EstateKind.PrivateChamber && home.Plot == address.Plot && home.Room == address.Room);
 
     private static bool SameAddress(Estate a, Estate b) =>
         string.Equals(a.World, b.World, StringComparison.OrdinalIgnoreCase) && a.District == b.District && a.Ward == b.Ward

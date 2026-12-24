@@ -24,7 +24,7 @@ internal sealed class PlotDetailsWindow : ThemedWindow
         WindowOptions.NoMenu(this);
     }
 
-    /// <summary>Gets or sets the colours of the house hunt's pages, which turn to night while results are out.</summary>
+    /// <summary>Gets or sets the colours of House Hunt's pages, which turn to night while results are out.</summary>
     public Func<Core.Look.Palette>? Colours { get; set; }
 
     protected override Core.Look.Palette? PageColours => Colours?.Invoke();

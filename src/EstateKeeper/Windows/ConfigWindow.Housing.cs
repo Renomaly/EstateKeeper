@@ -184,7 +184,7 @@ internal sealed partial class ConfigWindow
         var flash = FlashBegin("Characters");
         Note("Give characters on the same service account the same label, such as \"Main\", so EstateKeeper can spot housing eligibility conflicts.");
         FlashEnd(flash);
-        Widgets.LinkText("Why a label?", "The game doesn't share which characters are on one account. EstateKeeper uses the label to warn when one account would try for more than one private house on the same world. Free Company houses are counted separately. To move a house you already own, name it as the old house in a goal, on House hunt's Plan page.");
+        Widgets.LinkText("Why a label?", "The game doesn't share which characters are on one account. EstateKeeper uses the label to warn when one account would try for more than one private house on the same world. Free Company houses are counted separately. To move a house you already own, name it as the old house in a goal, on House Hunt's Plan page.");
         ImGuiHelpers.ScaledDummy(3f);
 
         var characters = registry.All;
@@ -299,7 +299,7 @@ internal sealed partial class ConfigWindow
         var scale = ImGuiHelpers.GlobalScale;
         var slider = 160 * scale;
         var cycles = Config.ScheduleCycles;
-        BeginRow("Cycles shown", "How many lottery cycles All dates lists.", "under House hunt, This cycle", new Vector2(slider + (30 * scale), ImGui.GetFrameHeight()));
+        BeginRow("Cycles shown", "How many lottery cycles All dates lists.", "under House Hunt, This cycle", new Vector2(slider + (30 * scale), ImGui.GetFrameHeight()));
         ImGui.SetNextItemWidth(slider);
         if (Widgets.Slider("##schedule-cycles", ref cycles, 2, 8))
         {

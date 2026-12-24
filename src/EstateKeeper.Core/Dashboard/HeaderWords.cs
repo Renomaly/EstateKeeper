@@ -177,23 +177,6 @@ public sealed record HeaderWords(string Title, string Line, string Short)
         return new HeaderWords("Everything you own", $"{all} of {different}{(holders.Length > 0 ? $", on {holders}" : string.Empty)}", $"{all}, {different}");
     }
 
-    /// <summary>Gets the words for what the projects have to retrieve, such as "42 pieces for three projects, from two retainers and one storeroom".</summary>
-    /// <param name="pieces">The pieces.</param>
-    /// <param name="projects">The projects they're for.</param>
-    /// <param name="retainers">The retainers who keep some.</param>
-    /// <param name="storerooms">The storerooms with some.</param>
-    public static HeaderWords ToRetrieve(int pieces, int projects, int retainers, int storerooms)
-    {
-        if (pieces <= 0)
-        {
-            return new HeaderWords("To retrieve", "Nothing to take out for any project", "Nothing to take out");
-        }
-
-        var brief = $"{Counted(pieces, "piece")} for {SpelledCount(projects, "project")}";
-        var from = string.Join(" and ", new[] { (retainers, "retainer"), (storerooms, "storeroom") }.Where(p => p.Item1 > 0).Select(p => SpelledCount(p.Item1, p.Item2)));
-        return new HeaderWords("To retrieve", from.Length > 0 ? $"{brief}, from {from}" : brief, brief);
-    }
-
     /// <summary>Gets a small number as a word, and a larger one in digits.</summary>
     public static string Spelled(int number) =>
         number >= 0 && number < Numbers.Length ? Numbers[number] : number.ToString("N0", CultureInfo.InvariantCulture);

@@ -51,6 +51,12 @@ public sealed class FurnishingStock
     /// null when none are dyed. Lets a layout skip dyes for pieces already that colour (Renomaly, 2026-12-21).
     /// </summary>
     public Dictionary<ulong, int>? Dyed { get; set; }
+
+    /// <summary>
+    /// Gets or sets the furnishings the player said are still here though the place hasn't been opened lately, or null
+    /// when there are none. Forgotten as soon as EstateKeeper sees the place again.
+    /// </summary>
+    public List<uint>? Vouched { get; set; }
 }
 
 /// <summary>Where some of one furnishing are kept.</summary>
@@ -61,6 +67,49 @@ public sealed record StockLocation(FurnishingStock Stock, int Count);
 /// <summary>Answers "how many do I own, and where" from the remembered places.</summary>
 public static class FurnishingInventory
 {
+    /// <summary>How long ago a place may have been seen to count as seen lately.</summary>
+    public static readonly TimeSpan SeenLately = TimeSpan.FromDays(14);
+
+    /// <summary>Takes the player's word that a furnishing is still where it was last seen.</summary>
+    /// <param name="stock">The place.</param>
+    /// <param name="itemId">The furnishing's item id.</param>
+    /// <returns>What takes that back.</returns>
+    public static Action Vouch(FurnishingStock stock, uint itemId)
+    {
+        ArgumentNullException.ThrowIfNull(stock);
+        if (stock.Vouched?.Contains(itemId) == true)
+        {
+            return () => { };
+        }
+
+        (stock.Vouched ??= []).Add(itemId);
+        return () =>
+        {
+            stock.Vouched?.Remove(itemId);
+            stock.Vouched = stock.Vouched is { Count: > 0 } ? stock.Vouched : null;
+        };
+    }
+
+    /// <summary>Takes the player's word that a furnishing isn't where it was last seen anymore.</summary>
+    /// <param name="stock">The place.</param>
+    /// <param name="itemId">The furnishing's item id.</param>
+    /// <returns>What takes that back.</returns>
+    public static Action Forget(FurnishingStock stock, uint itemId)
+    {
+        ArgumentNullException.ThrowIfNull(stock);
+        var (items, dyed) = (stock.Items, stock.Dyed);
+        var without = stock.Items = items.Where(i => i.Key != itemId).ToDictionary(i => i.Key, i => i.Value);
+        stock.Dyed = dyed?.Where(d => d.Key >> 32 != itemId).ToDictionary(d => d.Key, d => d.Value) is { Count: > 0 } rest ? rest : null;
+        return () =>
+        {
+            // Not when the place has been seen again since: then that's what is there.
+            if (ReferenceEquals(stock.Items, without))
+            {
+                (stock.Items, stock.Dyed) = (items, dyed);
+            }
+        };
+    }
+
     /// <summary>
     /// Replaces what a place holds. Returns true when anything changed (new place, other items or counts, or a
     /// new label), so the caller only saves when needed. <see cref="FurnishingStock.SeenAt"/> is always updated.
@@ -93,7 +142,8 @@ public static class FurnishingInventory
             || existing.Items.Count != items.Count
             || items.Any(kv => !existing.Items.TryGetValue(kv.Key, out var n) || n != kv.Value)
             || (existing.Dyed?.Count ?? 0) != (dyed?.Count ?? 0)
-            || (dyed?.Any(kv => existing.Dyed is null || !existing.Dyed.TryGetValue(kv.Key, out var n) || n != kv.Value) ?? false);
+            || (dyed?.Any(kv => existing.Dyed is null || !existing.Dyed.TryGetValue(kv.Key, out var n) || n != kv.Value) ?? false)
+            || existing.Vouched is not null;
         existing.Label = seen.Label;
         existing.Place = seen.Place;
         existing.CharacterId = seen.CharacterId;
@@ -101,6 +151,7 @@ public static class FurnishingInventory
         existing.SeenAt = seen.SeenAt;
         existing.Items = items;
         existing.Dyed = dyed;
+        existing.Vouched = null;
         return changed;
     }
 

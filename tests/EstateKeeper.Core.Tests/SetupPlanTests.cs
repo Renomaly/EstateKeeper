@@ -11,7 +11,7 @@ public class SetupPlanTests
         var plan = SetupPlan.For(new SetupAnswers(LookingForHouse: true, OwnsHouse: false, ManagesFcHouse: false, Relocating: false));
 
         Assert.Equal(MainTab.Overview, plan.Start);
-        Assert.StartsWith("House hunt: your goals", plan.Summary[0], StringComparison.Ordinal);
+        Assert.StartsWith("House Hunt: your goals", plan.Summary[0], StringComparison.Ordinal);
         Assert.DoesNotContain(plan.Summary, s => s.StartsWith("Homes", StringComparison.Ordinal));
         Assert.True(plan.Alerts.LotteryReminders);
         Assert.True(plan.Alerts.WatchedPlotOpens);
@@ -26,7 +26,7 @@ public class SetupPlanTests
 
         Assert.Equal(MainTab.Estates, plan.Start);
         Assert.Equal("Homes: your houses and their demolition timers.", plan.Summary[0]);
-        Assert.DoesNotContain(plan.Summary, s => s.StartsWith("House hunt", StringComparison.Ordinal));
+        Assert.DoesNotContain(plan.Summary, s => s.StartsWith("House Hunt", StringComparison.Ordinal));
         Assert.False(plan.Alerts.LotteryReminders);
         Assert.True(plan.Alerts.DemolitionWarnings);
         Assert.False(plan.SuggestGoal);
@@ -46,7 +46,7 @@ public class SetupPlanTests
     public void RelocatingNeedsBothTheHouseAndThePlotSide()
     {
         var plan = SetupPlan.For(new SetupAnswers(false, false, false, Relocating: true), hasGoal: true);
-        Assert.Equal("House hunt: your goals, the best plot for each of your characters, and your lottery entries.", plan.Summary[0]);
+        Assert.Equal("House Hunt: your goals, the best plot for each of your characters, and your lottery entries.", plan.Summary[0]);
         Assert.Contains(plan.Summary, s => s.StartsWith("Homes", StringComparison.Ordinal));
         Assert.True(plan.Alerts.LotteryReminders);
         Assert.True(plan.Alerts.DemolitionWarnings);

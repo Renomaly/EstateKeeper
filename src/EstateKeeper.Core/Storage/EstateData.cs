@@ -31,6 +31,12 @@ public sealed class EstateData
     /// <summary>Gets or sets the player's estates.</summary>
     public List<Estate> Estates { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets the homes other people share with the player's characters, or null before EstateKeeper found one. In a
+    /// list of their own, so that a version that doesn't know them never takes them for the player's.
+    /// </summary>
+    public List<Estate>? SharedHomes { get; set; }
+
     /// <summary>Gets or sets the auto-demolition suspensions the player recorded.</summary>
     public List<DemolitionPause> DemolitionPauses { get; set; } = [];
 
@@ -58,6 +64,12 @@ public sealed class EstateData
     /// </summary>
     public EstateKeeper.Core.Decorating.RunOverrides? UnsortedShopping { get; set; }
 
+    /// <summary>Gets or sets the player's choices for the furnishings that are in no project, or null when there are none.</summary>
+    public List<EstateKeeper.Core.Decorating.ItemOverride>? UnsortedChoices { get; set; }
+
+    /// <summary>Gets or sets what the materials of craftable furnishings last cost, or null before that was looked up.</summary>
+    public List<MaterialPrice>? MaterialPrices { get; set; }
+
     /// <summary>
     /// Gets or sets the purchases and spending limit of the shopping run in progress or last cut off (plan Phase 5),
     /// saved at every change so a purchase is never sent twice after a reload.
@@ -75,6 +87,12 @@ public sealed class EstateData
 
     /// <summary>Gets or sets the furnishings last seen in each house, storeroom, character's bags and retainer.</summary>
     public List<EstateKeeper.Core.Decorating.FurnishingStock> Furnishings { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the furnishings last seen in homes other people share with the player's characters, or null when there
+    /// are none. They aren't the player's: only a project of that home counts them.
+    /// </summary>
+    public List<EstateKeeper.Core.Decorating.FurnishingStock>? SharedFurnishings { get; set; }
 
     /// <summary>Gets or sets pieces held back for one project; pieces are shared between projects when none is set.</summary>
     public List<EstateKeeper.Core.Decorating.DecorReservation> DecorReservations { get; set; } = [];

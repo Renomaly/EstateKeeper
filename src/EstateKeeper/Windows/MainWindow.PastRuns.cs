@@ -17,7 +17,7 @@ namespace EstateKeeper.Windows;
 internal sealed partial class MainWindow
 {
     /// <summary>What a run's card says.</summary>
-    /// <param name="Name">The lists it shopped for.</param>
+    /// <param name="Names">The lists it shopped for, then shorter ways to say that.</param>
     /// <param name="Total">What it spent, or nothing when it only collected.</param>
     /// <param name="Got">How many pieces it got of how many.</param>
     /// <param name="Whole">Whether it ran to its end.</param>
@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
     /// <param name="Pieces">What it got, the dearest first.</param>
     /// <param name="Left">How many pieces it left to buy.</param>
     /// <param name="CanContinue">Whether it can be picked up again.</param>
-    private sealed record PastRun(string Name, string Total, string Got, bool Whole, string Ending, string Tip, IReadOnlyList<(uint ItemId, string Words)> Pieces, int Left, bool CanContinue);
+    private sealed record PastRun(IReadOnlyList<string> Names, string Total, string Got, bool Whole, string Ending, string Tip, IReadOnlyList<(uint ItemId, string Words)> Pieces, int Left, bool CanContinue);
 
     // They're worked out again every second, because a purchase in doubt can still be settled.
     private readonly Dictionary<Guid, (long At, PastRun Run)> pastRuns = [];
@@ -121,7 +121,7 @@ internal sealed partial class MainWindow
         var end = wide - side;
         var costs = run.Total.Length > 0 ? pen.Right(fonts.Stat, end, top, Title, Theme.Text, run.Total) : end;
         var when = ShoppingWindow.When(record.Ended, capital: true, ", ");
-        var named = pen.Write(fonts.Stat, side, top, Title, Theme.Pale, pen.Fit(fonts.Stat, run.Name, costs - side - 16 - (small ? 0 : pen.Width(fonts.Note, when) + 12)));
+        var named = pen.Write(fonts.Stat, side, top, Title, Theme.Pale, pen.Fit(fonts.Stat, run.Names, costs - side - 16 - (small ? 0 : pen.Width(fonts.Note, when) + 12)));
         if (small)
         {
             pen.Write(fonts.Note, side, top + Title, Note, Theme.Muted, pen.Fit(fonts.Note, $"{when}, {run.Ending}", end - side));

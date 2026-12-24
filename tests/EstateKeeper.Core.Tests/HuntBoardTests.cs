@@ -11,7 +11,7 @@ using Xunit;
 
 namespace EstateKeeper.Core.Tests;
 
-/// <summary>House hunt's first page: who enters for which goal, where, and what is left to do once results are out.</summary>
+/// <summary>House Hunt's first page: who enters for which goal, where, and what is left to do once results are out.</summary>
 public partial class OutlookTests
 {
     private const ulong Kai = 1;

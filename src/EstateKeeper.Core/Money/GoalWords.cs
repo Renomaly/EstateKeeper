@@ -8,7 +8,7 @@ using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Core.Money;
 
-/// <summary>The words on House hunt's Plan about the goals and the gil for them.</summary>
+/// <summary>The words on House Hunt's Plan about the goals and the gil for them.</summary>
 public static class GoalWords
 {
     /// <summary>Gets the word at the end of a goal's line, such as "Ready" or "1.5M to go".</summary>

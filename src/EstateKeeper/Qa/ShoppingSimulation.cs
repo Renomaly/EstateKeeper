@@ -16,8 +16,10 @@ namespace EstateKeeper.Qa;
 /// </summary>
 internal static class ShoppingSimulation
 {
-    /// <summary>The key of the one stock the QA build remembers while a scenario is loaded.</summary>
-    public const string StockKey = "qa-simulation:bags";
+    /// <summary>The key of the simulated bags. While a scenario is loaded the QA build remembers them and its retainers.</summary>
+    public const string StockKey = Simulated + "bags";
+
+    private const string Simulated = "qa-simulation:";
 
     private static readonly Dictionary<string, ShoppingScenario> Loaded = new(StringComparer.OrdinalIgnoreCase);
 
@@ -114,8 +116,8 @@ internal static class ShoppingSimulation
 
     /// <summary>
     /// Makes the QA store's remembered stocks match the simulation: while a scenario is loaded they hold only the
-    /// simulated bags, so the planner never counts the real character's inventory, retainers or house; when the
-    /// simulation is turned off the stocks set aside come back. Only the QA build's own store is ever passed here.
+    /// simulated bags and retainers, so the planner never counts the real character's inventory, retainers or house; when
+    /// the simulation is turned off the stocks set aside come back. Only the QA build's own store is ever passed here.
     /// </summary>
     /// <param name="stocks">The QA store's stocks, changed in place.</param>
     /// <param name="characterId">The logged-in character, for the planner's "your bags" grouping.</param>
@@ -127,6 +129,7 @@ internal static class ShoppingSimulation
             setAside ??= [.. stocks];
             stocks.Clear();
             stocks.Add(SimulatedStock(characterId, DateTimeOffset.UtcNow));
+            stocks.AddRange(SimulatedRetainers(characterId, DateTimeOffset.UtcNow));
         }
         else if (setAside is not null)
         {
@@ -144,6 +147,18 @@ internal static class ShoppingSimulation
     {
         Key = StockKey, Place = StockPlace.Bags, Label = "the simulated character", CharacterId = characterId, SeenAt = now, Items = Game.HeldItems(),
     };
+
+    /// <summary>Gets whether a remembered stock belongs to the simulation.</summary>
+    /// <param name="stock">The stock.</param>
+    /// <returns>True for the simulated bags and retainers.</returns>
+    public static bool IsSimulated(FurnishingStock stock) => stock.Key.StartsWith(Simulated, StringComparison.Ordinal);
+
+    // The scenario's retainers, as they were when last opened.
+    private static IEnumerable<FurnishingStock> SimulatedRetainers(ulong characterId, DateTimeOffset now) =>
+        (Game.Scenario?.Retainers ?? []).Select((retainer, at) => new FurnishingStock
+        {
+            Key = $"{Simulated}retainer-{at}", Place = StockPlace.Retainer, Label = retainer.Name, CharacterId = characterId, SeenAt = now.AddDays(-retainer.DaysAgo), Items = new(retainer.Items),
+        });
 
     /// <summary>
     /// Makes the simulated Universalis answer the planner's region lookup for each item the scenario lists with the

@@ -75,8 +75,13 @@ public class LookTests
         {
             for (var height = 0f; height <= down; height += 0.05f)
             {
-                var contrast = Rgb.Contrast(ink, Skies.At(sky, height));
+                var behind = Skies.At(sky, height);
+                var contrast = Rgb.Contrast(ink, behind);
                 Assert.True(contrast >= 4.5, $"{ink} on the {name} sky at {height:P0} reads at {contrast:F1}");
+
+                // The badges beside the places stand 22 px down or more, in a header of 254 px at most.
+                var inBadge = Rgb.Contrast(ink, behind.Mix(ink, Skies.Badge));
+                Assert.True(height < 0.08f || inBadge >= 4.5, $"{ink} in a badge on the {name} sky at {height:P0} reads at {inBadge:F1}");
             }
         }
     }
@@ -97,6 +102,15 @@ public class LookTests
     [InlineData(HeaderKind.PagesAndTitle, DisplayOption.Immersive, 560, 680, 150)]
     [InlineData(HeaderKind.PagesAndTitle, DisplayOption.Minimal, 460, 480, 84)]
     [InlineData(HeaderKind.Settings, DisplayOption.Immersive, 900, 660, 112)]
+    [InlineData(HeaderKind.Home, DisplayOption.Immersive, 1200, 800, 254)]
+    [InlineData(HeaderKind.Home, DisplayOption.Immersive, 560, 680, 172)]
+    [InlineData(HeaderKind.Home, DisplayOption.Immersive, 460, 480, 116)]
+    [InlineData(HeaderKind.Home, DisplayOption.Compact, 1200, 800, 124)]
+    [InlineData(HeaderKind.Home, DisplayOption.Compact, 560, 680, 104)]
+    [InlineData(HeaderKind.Home, DisplayOption.Minimal, 460, 480, 74)]
+    [InlineData(HeaderKind.Homes, DisplayOption.Immersive, 1200, 800, 158)]
+    [InlineData(HeaderKind.Homes, DisplayOption.Immersive, 560, 680, 118)]
+    [InlineData(HeaderKind.Homes, DisplayOption.Compact, 1200, 800, 104)]
     public void The_approved_windows_get_the_approved_heights(HeaderKind kind, DisplayOption option, float width, float height, float expected)
     {
         var shape = HeaderShape.For(kind, option, width, height);

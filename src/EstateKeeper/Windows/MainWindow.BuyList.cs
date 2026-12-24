@@ -365,7 +365,7 @@ internal sealed partial class MainWindow
 
         if (opened)
         {
-            shoppingOpenRow = open ? null : id;
+            (shoppingOpenRow, rowRevealed) = (open ? null : id, null);
         }
 
         DrawBuyRowMenu(row, id);
@@ -537,11 +537,11 @@ internal sealed partial class MainWindow
 
         foreach (var source in row.Lines.Select(l => l.Source).DistinctBy(s => s.Source))
         {
-            // Decorate's quantities are changed in Decorate, a list's in the list itself (DalamudQA on PR 39).
+            // A project's quantities are changed on its own page, a list's in the list itself (DalamudQA on PR 39).
             var one = row.Lines.Count == 1;
             if (source.Source.FromDecorate)
             {
-                actions.Add((one ? "Change how many in Decorate" : $"Change how many in {source.Name}", () => OpenFurnishings(source.Project?.Id), false));
+                actions.Add((one ? "Change how many in Homes" : $"Change how many in {source.Name}", () => OpenFurnishings(source.Project?.Id), false));
             }
             else if (!one)
             {
@@ -573,7 +573,7 @@ internal sealed partial class MainWindow
             ImGuiHelpers.ScaledDummy(22f);
             Widgets.CentredText(Theme.Muted, buyRows.Count > 0 ? "Nothing here matches."
                 : list is not null ? "Search for an item above to add it, or use Paste a list."
-                : "Nothing left to buy: you have everything for this. Raise a quantity in Decorate to shop again.");
+                : "Nothing left to buy: you have everything for this. Raise a quantity in Homes to shop again.");
             if (buyRows.Count > 0)
             {
                 const string all = "Show everything";

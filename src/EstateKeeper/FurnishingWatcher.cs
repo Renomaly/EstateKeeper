@@ -100,11 +100,12 @@ internal sealed unsafe class FurnishingWatcher
         var retainerOpen = RetainerManager.Instance() is var rm && rm != null && rm->IsReady && rm->GetActiveRetainer() is var a && a != null && a->RetainerId != 0;
         next = now + (retainerOpen ? TimeSpan.FromSeconds(1) : Interval);
 #if QA_BUILD
-        // A loaded scenario replaces every real place: remember only the simulated bags, and read nothing from the game.
+        // A loaded scenario replaces every real place: remember only its own bags and retainers, and read nothing from the
+        // game.
         if (Qa.ShoppingSimulation.Active)
         {
             var simulated = plugin.Store.Data.Furnishings;
-            simulated.RemoveAll(s => s.Key != Qa.ShoppingSimulation.StockKey);
+            simulated.RemoveAll(s => !Qa.ShoppingSimulation.IsSimulated(s));
             if (FurnishingInventory.Record(simulated, Qa.ShoppingSimulation.SimulatedStock(Plugin.PlayerState.ContentId, now)))
             {
                 plugin.Store.Save();
@@ -161,37 +162,43 @@ internal sealed unsafe class FurnishingWatcher
         // Going between the yard and the house is a new place, so each settles on its own.
         var yard = home is null && EstateTracker.PlotOutside() is { } outside ? plugin.Store.Estates.HomeAt(outside.World, outside.Address) : null;
         homeGate.At(home is not null ? (home.Id, false) : yard is not null ? (yard.Id, true) : null, now);
-        if ((home ?? yard) is { CanBeDemolished: true } house)
+
+        // What stands in a home that someone else shares isn't the player's. It's remembered in a list of its own, and
+        // counts only for a project that is for that home. A home can turn out to be the player's after all.
+        var theirs = plugin.Store.Data.SharedFurnishings ?? [];
+        var here = stocks;
+        if ((home ?? yard) is { } place)
         {
-            changed |= YardStock.Separate(stocks, house.Id, $"estate:{house.Id}:storeroom", YardLabel(house), id => plugin.Furniture.Find(id)?.Outdoor == true);
+            here = place.Shared ? theirs : stocks;
+            changed |= (place.Shared ? stocks : theirs).RemoveAll(s => s.EstateId == place.Id) > 0;
+        }
+
+        if ((home ?? yard) is { IsHouse: true } house)
+        {
+            changed |= YardStock.Separate(here, house.Id, $"estate:{house.Id}:storeroom", YardLabel(house), id => plugin.Furniture.Find(id)?.Outdoor == true);
         }
 
         if (yard is not null && homeGate.Settled(now))
         {
-            var label = yard.Kind == EstateKind.FreeCompanyHouse ? "your FC house" : "your house";
-            changed |= RecordYard(inventory, stocks, YardPlaced, YardStock.PlacedKey(yard.Id), StockPlace.PlacedOutdoors, $"{label}'s yard", yard.Id, now);
-            changed |= RecordYard(inventory, stocks, YardStoreroom, YardStock.StoreroomKey(yard.Id), StockPlace.Storeroom, YardLabel(yard), yard.Id, now);
-            changed |= RecordExterior(stocks, ReadExterior(), $"estate:{yard.Id}:exterior", $"{label} (exterior)", yard.Id, now);
+            var label = HouseLabel(yard);
+            var yards = stocks.Concat(theirs).ToList();
+            changed |= RecordYard(inventory, here, yards, YardPlaced, YardStock.PlacedKey(yard.Id), StockPlace.PlacedOutdoors, $"{label}'s yard", yard.Id, now);
+            changed |= RecordYard(inventory, here, yards, YardStoreroom, YardStock.StoreroomKey(yard.Id), StockPlace.Storeroom, YardLabel(yard), yard.Id, now);
+            changed |= RecordExterior(here, ReadExterior(), $"estate:{yard.Id}:exterior", $"{label} (exterior)", yard.Id, now);
         }
 
         if (home is not null && homeGate.Settled(now))
         {
-            var label = home.Kind switch
-            {
-                EstateKind.FreeCompanyHouse => "your FC house",
-                EstateKind.Apartment => "your apartment",
-                EstateKind.PrivateChamber => "your private chamber",
-                _ => "your house",
-            };
-            changed |= RecordHome(inventory, stocks, IndoorPlaced, $"estate:{home.Id}:placed", StockPlace.PlacedIndoors, label, home.Id, now);
+            changed |= RecordHome(inventory, here, IndoorPlaced, $"estate:{home.Id}:placed", StockPlace.PlacedIndoors, HouseLabel(home), home.Id, now);
 
             // Storerooms belong to houses only; a chamber's storeroom is its company house's.
-            if (home.CanBeDemolished)
+            if (home.IsHouse)
             {
-                changed |= RecordHome(inventory, stocks, Storeroom, $"estate:{home.Id}:storeroom", StockPlace.Storeroom, label, home.Id, now);
+                changed |= RecordHome(inventory, here, Storeroom, $"estate:{home.Id}:storeroom", StockPlace.Storeroom, HouseLabel(home), home.Id, now);
             }
         }
 
+        plugin.Store.Data.SharedFurnishings = theirs.Count > 0 ? theirs : null;
         NoteSkippedHome(inventory, home is not null, homeGate.Settled(now));
         if (changed)
         {
@@ -199,11 +206,21 @@ internal sealed unsafe class FurnishingWatcher
         }
     }
 
-    private static string YardLabel(Estate house) => house.Kind == EstateKind.FreeCompanyHouse ? "your FC yard" : "your yard";
+    private static string HouseLabel(Estate home) => home switch
+    {
+        { Shared: true } => "the shared house",
+        { Kind: EstateKind.FreeCompanyHouse } => "your FC house",
+        { Kind: EstateKind.Apartment } => "your apartment",
+        { Kind: EstateKind.PrivateChamber } => "your private chamber",
+        _ => "your house",
+    };
 
-    /// <summary>Records a yard, unless the game still holds the player's other house's yard.</summary>
-    private bool RecordYard(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now) =>
-        Read(inventory, types) is { } items && !YardStock.IsAnotherYard(stocks, estateId, place, items.Items)
+    private static string YardLabel(Estate house) =>
+        house.Shared ? "the shared yard" : house.Kind == EstateKind.FreeCompanyHouse ? "your FC yard" : "your yard";
+
+    /// <summary>Records a yard, unless the game still holds the yard of another home the player goes to.</summary>
+    private bool RecordYard(InventoryManager* inventory, List<FurnishingStock> stocks, List<FurnishingStock> yards, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now) =>
+        Read(inventory, types) is { } items && !YardStock.IsAnotherYard(yards, estateId, place, items.Items)
             && RecordHome(inventory, stocks, types, key, place, label, estateId, now);
 
     private bool RecordHome(InventoryManager* inventory, List<FurnishingStock> stocks, InventoryType[] types, string key, StockPlace place, string label, Guid estateId, DateTimeOffset now)

@@ -15,7 +15,7 @@ public enum EntryWayKind
     Mix,
 }
 
-/// <summary>One of the ways to use a lottery's entries, side by side with the others on House hunt's Plan.</summary>
+/// <summary>One of the ways to use a lottery's entries, side by side with the others on House Hunt's Plan.</summary>
 /// <param name="Kind">Which way it is.</param>
 /// <param name="Plan">Who enters where, and the chances that gives; null for a mix that the player hasn't started.</param>
 public sealed record EntryWay(EntryWayKind Kind, StrategyOutcome? Plan)

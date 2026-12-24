@@ -48,10 +48,11 @@ internal sealed partial class MainWindow
     /// <param name="Picture">The place's painting.</param>
     /// <param name="Sky">How much of the place's painting is empty at the top.</param>
     /// <param name="Isles">The islands with a character's name over them, or null when they stand for nobody.</param>
-    private readonly record struct PageHeader(HeaderKind Kind, HeaderWords Words, Backdrop Backdrop, ResidentialDistrict? District = null, Picture Picture = default, float Sky = 60, IReadOnlyList<HuntIsle>? Isles = null);
+    /// <param name="Own">The file of the player's own picture in place of the painting, or null.</param>
+    private readonly record struct PageHeader(HeaderKind Kind, HeaderWords Words, Backdrop Backdrop, ResidentialDistrict? District = null, Picture Picture = default, float Sky = 60, IReadOnlyList<HuntIsle>? Isles = null, string? Own = null);
 
-    /// <summary>Words on the header.</summary>
-    private readonly record struct Run(IFontHandle Font, float X, float Foot, string Text);
+    /// <summary>Words on the header, in the colour the picture asks for unless they have their own.</summary>
+    private readonly record struct Run(IFontHandle Font, float X, float Foot, string Text, Vector4? Ink = null);
 
     private static readonly ResidentialDistrict[] AllDistricts =
         [ResidentialDistrict.Mist, ResidentialDistrict.LavenderBeds, ResidentialDistrict.Goblet, ResidentialDistrict.Shirogane, ResidentialDistrict.Empyreum];
@@ -64,12 +65,12 @@ internal sealed partial class MainWindow
 
     // The window's size at 100% UI scale, for the page under the header to lay itself out by.
     private Vector2 mainWindow;
-    private (Backdrop, ResidentialDistrict?) darkOver;
+    private (Backdrop, ResidentialDistrict?, string?) darkOver;
 
-    /// <summary>Gets a value indicating whether it's night on the house hunt's pages, as it is while results are out.</summary>
+    /// <summary>Gets a value indicating whether it's night on House Hunt's pages, as it is while results are out.</summary>
     private bool HuntNight => plugin.Store.Clock.StateAt(DateTimeOffset.UtcNow).Phase == LotteryPhase.Results;
 
-    /// <summary>Gets the colours of the house hunt's pages.</summary>
+    /// <summary>Gets the colours of House Hunt's pages.</summary>
     private Palette HuntPalette() => HuntNight ? Palette.Night : Palette.Mist;
 
     /// <summary>Gets the colours of the open page: its district's for a home, and the night's while results are out.</summary>
@@ -82,17 +83,21 @@ internal sealed partial class MainWindow
                 return HuntPalette();
             }
 
-            if (page != MainTab.Decorate || !plugin.Configuration.ColoursFollowHome || OpenProject is not { } project)
+            return !plugin.Configuration.ColoursFollowHome ? Palette.Mist : page switch
             {
-                return Palette.Mist;
-            }
-
-            return plugin.Store.Estates.All.FirstOrDefault(e => e.Id == project.EstateId) is { } home ? Palette.For(home.District) : Palette.Project;
+                MainTab.Estates => Palette.For(HomesDistrict),
+                MainTab.Decorate => homePage.Home is { } home ? Palette.For(home.District) : Palette.Project,
+                _ => Palette.Mist,
+            };
         }
     }
 
-    private Core.Decorating.DecorProject? OpenProject =>
-        decorSection == DecorSection.Project && OpenDecorProject is { } id ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == id) : null;
+    /// <summary>Gets how much picture the open page has: a home can have its own choice.</summary>
+    protected override DisplayOption? PageDisplay => page == MainTab.Decorate && homePage.Home is not null ? HomePageLook().Display : null;
+
+    /// <summary>Gets the district over all the homes: the Mist, unless the player has homes and none of them is there.</summary>
+    private ResidentialDistrict HomesDistrict =>
+        plugin.Store.Estates.All is { Count: > 0 } homes && homes.All(h => h.District != ResidentialDistrict.Mist) ? homes[0].District : ResidentialDistrict.Mist;
 
     /// <summary>Draws the header over the window's full width, and leaves the cursor below it.</summary>
     private void DrawHeader(LotteryState state, DateTimeOffset now)
@@ -107,27 +112,37 @@ internal sealed partial class MainWindow
 
         // From edge to edge: the window's own clipping keeps half its padding free.
         ImGui.PushClipRect(at, at + (new Vector2(width, tall) * scale), false);
-        var pen = new Lettering(draw, at);
-        var words = LayOut(pen, header, shape, width, tall);
+        var pen = new Lettering(draw, at) { Written = [] };
+        var home = header.Kind == HeaderKind.Home ? LayOutHome(pen, shape, HomePageLook(), width, now) : null;
+        var words = home?.Runs ?? LayOut(pen, header, shape, width, tall);
         List<(float End, float Foot)> lines = [.. words.Select(r => (r.X + pen.Width(r.Font, r.Text), r.Foot))];
         var end = lines.Count == 0 ? 0 : lines.Max(l => l.End);
-        if (header.Backdrop is Backdrop.Home or Backdrop.Place && header.Kind != HeaderKind.Title)
-        {
-            end = Math.Max(end, PagesEnd(pen, header, shape));
-        }
-
         var night = NightOver(header, state, now);
         var flat = Theme.Display == DisplayOption.Minimal;
-        DrawBackdrop(new Landscape(draw, at, width, tall), header, shape, state, width, tall, end, lines, night);
+        var land = new Landscape(draw, at, width, tall);
+        if (header.Own is { } own && header.District is { } place && home is not null && !flat)
+        {
+            land.Photo(own, home.End + (shape.Width == WindowWidth.Wide ? 110 : 40), Palette.For(place));
+        }
+        else
+        {
+            DrawBackdrop(land, header, shape, state, width, tall, end, lines, night, home?.Fade);
+        }
 
         var ink = flat ? Theme.Text : InkOf(header, night);
         DrawPlaces(pen, shape, width, ink, night, flat);
         DrawPages(pen, header, shape, ink, flat ? Theme.Muted : ink);
         foreach (var run in words)
         {
-            pen.Stand(run.Font, run.X, run.Foot, flat && header.Kind == HeaderKind.Title ? (run.X < words[^1].X || words.Count == 1 ? Theme.Pale : Theme.Muted) : ink, run.Text);
+            pen.Stand(run.Font, run.X, run.Foot, run.Ink ?? (flat && header.Kind is HeaderKind.Title or HeaderKind.Homes ? (run.X < words[^1].X || words.Count == 1 ? Theme.Pale : Theme.Muted) : ink), run.Text);
         }
 
+        if (home is not null)
+        {
+            DrawHomeHead(pen, home, ink, night, flat);
+        }
+
+        land.KeepClear(pen);
         ImGui.PopClipRect();
         ImGui.SetCursorPos(new Vector2(0, tall * scale));
         if (Places.Remember(plugin.Configuration.RecentPages, page))
@@ -150,18 +165,20 @@ internal sealed partial class MainWindow
             case MainTab.Planner:
                 return new PageHeader(HeaderKind.PagesAndTitle, HeaderWords.Plan(state), Backdrop.Dawn);
             case MainTab.Estates:
-                return new PageHeader(HeaderKind.PagesAndTitle, homesWords, Backdrop.Home, ResidentialDistrict.Mist, Picture.Home(ResidentialDistrict.Mist, night: false));
-            case MainTab.Decorate when OpenProject is { } project:
-                var home = plugin.Store.Estates.All.FirstOrDefault(e => e.Id == project.EstateId);
-                var about = home is null ? "Not for a home yet" : home.Label;
-                return new PageHeader(HeaderKind.PagesAndTitle, new HeaderWords(project.Name, about, about), Backdrop.Home, home?.District, home is null ? Picture.Plot : Picture.Home(home.District, night: false));
-            case MainTab.Decorate when decorSection != DecorSection.Project:
-                var have = CurrentStock();
-                return new PageHeader(HeaderKind.PagesAndTitle, decorSection == DecorSection.Everything ? have.Words : have.RetrieveWords, Backdrop.Place, null, Picture.Storeroom, 28);
+                return new PageHeader(HeaderKind.Homes, homesWords, Backdrop.Home, HomesDistrict, Picture.Home(HomesDistrict, night: false));
             case MainTab.Decorate:
-                return new PageHeader(HeaderKind.PagesAndTitle, new HeaderWords("Decorate", "Projects for the homes you have and the ones you plan", "For homes you have or plan"), Backdrop.Place, null, Picture.Terrace, 37);
+                // Its words are laid out by themselves, with the button and the arrow among them.
+                var home = homePage.Home;
+                return new PageHeader(HeaderKind.Home, new HeaderWords(string.Empty, string.Empty, string.Empty), Backdrop.Home, home?.District, home is null ? Picture.Plot : Picture.Home(home.District, night: false), home is null ? 30 : 60)
+                {
+                    Own = home is null ? null : plugin.HomePictures.Shown(HomePageLook()),
+                };
+            case MainTab.Browse:
+                return new PageHeader(HeaderKind.Title, new HeaderWords("Browse furnishings", "Every piece in the game, with or without a house", "With or without a house"), Backdrop.Place, null, Picture.Terrace, 37);
+            case MainTab.Owned:
+                return new PageHeader(HeaderKind.Title, CurrentStock().Words, Backdrop.Place, null, Picture.Storeroom, 28);
             case MainTab.AddressBook:
-                return new PageHeader(HeaderKind.PagesAndTitle, addressWords, Backdrop.Sea);
+                return new PageHeader(HeaderKind.Title, addressWords, Backdrop.Sea);
             case MainTab.Shopping:
                 // A small window has no list beside the page to say what it all costs, so its header does.
                 var left = HeaderWords.Shopping(leftToBuy.Pieces, leftToBuy.Projects, leftToBuy.Lists, leftToBuy.Gil);
@@ -171,16 +188,18 @@ internal sealed partial class MainWindow
         }
     }
 
-    // Moves the night on: it falls while results are out, and over a home as Eorzea's clock or the player says.
+    // Moves the night on: it falls while results are out, and over a home as Eorzea's clock or the player says. On the
+    // player's own picture the words are as light as by night.
     private float NightOver(PageHeader header, LotteryState state, DateTimeOffset now)
     {
         var goal = header.Backdrop switch
         {
+            Backdrop.Home when header.Own is not null => 1,
             Backdrop.Lottery or Backdrop.Plot => state.Phase == LotteryPhase.Results ? 1 : 0,
-            Backdrop.Home when header.District is not null => EorzeaTime.IsNight(plugin.Configuration.HomeLight, now) ? 1 : 0,
+            Backdrop.Home when header.District is not null => EorzeaTime.IsNight(header.Kind == HeaderKind.Home ? HomePageLook().Light : plugin.Configuration.HomeLight, now) ? 1 : 0,
             _ => 0f,
         };
-        var over = (header.Backdrop, header.District);
+        var over = (header.Backdrop, header.District, header.Own);
         var step = ImGui.GetIO().DeltaTime / NightfallSeconds;
         dark = over != darkOver || !Theme.Moving ? goal : goal > dark ? Math.Min(goal, dark + step) : Math.Max(goal, dark - step);
         darkOver = over;
@@ -222,7 +241,7 @@ internal sealed partial class MainWindow
             var (top, line) = (narrow ? 42f : 50f, 32f);
             var name = narrow ? fonts.Stat : fonts.Heading;
             var note = narrow ? fonts.Note : fonts.Body;
-            if (header.Kind == HeaderKind.Title)
+            if (header.Kind is HeaderKind.Title or HeaderKind.Homes)
             {
                 var after = Add(name, x, top + pen.Foot(name, line), pen.Fit(name, words.Title, room));
                 if (after + 60 < width - x)
@@ -250,7 +269,7 @@ internal sealed partial class MainWindow
             return runs;
         }
 
-        if (header.Kind == HeaderKind.Title)
+        if (header.Kind is HeaderKind.Title or HeaderKind.Homes)
         {
             if (shape.Roomy)
             {
@@ -357,8 +376,8 @@ internal sealed partial class MainWindow
     private static float Hanging(string words, float line) => words.AsSpan().IndexOfAny("gjpqyQ") < 0 ? 0 : line * 0.12f;
 
     // Draws the picture. "lines" says where each line of the words ends and how low its letters stand, and "end" where the
-    // longest one ends.
-    private void DrawBackdrop(Landscape land, PageHeader header, HeaderShape shape, LotteryState state, float width, float tall, float end, List<(float End, float Foot)> lines, float night)
+    // longest one ends. "fade" says where the picture starts to show and where it shows in full, when the words know that.
+    private void DrawBackdrop(Landscape land, PageHeader header, HeaderShape shape, LotteryState state, float width, float tall, float end, List<(float End, float Foot)> lines, float night, (float From, float To)? fade)
     {
         var narrow = shape.Width != WindowWidth.Wide;
         var roomy = shape.Roomy;
@@ -384,10 +403,15 @@ internal sealed partial class MainWindow
                 // them, so they stay below it, and the painting starts where the pages under it end.
                 var above = float.Lerp(header.Picture.Above ?? header.Sky, header.Sky, Math.Clamp((width - 980) / 220, 0, 1));
                 var (size, lower) = roomy ? ((tall - (narrow ? 42 : 46)) / (header.Picture.Height - above), 0f)
-                    : home ? (narrow ? 0.29f : 0.43f, narrow ? 16f : 42f)
+                    : header.Kind == HeaderKind.Home ? (narrow ? 0.29f : 0.43f, narrow ? 16f : 42f)
+                    : home ? (narrow ? 0.29f : 0.42f, narrow ? 16f : 40f)
                     : narrow ? (0.42f, 40 - (tall - (header.Picture.Height * 0.42f)) - (header.Sky * 0.42f))
                     : (0.56f, 26f);
-                land.Place(header.Picture, home && header.District is { } at ? Picture.Home(at, night: true) : null, night, size, lower, end - 10, end + Math.Clamp((width - end) * 0.35f, 50, narrow ? 70 : 190));
+                var (from, to) = fade ?? (end - 10, end + Math.Clamp((width - end) * 0.35f, 50, narrow ? 70 : 190));
+
+                // A shallow picture of a home reaches a little over the edge, so the house stands beside the window's buttons.
+                var inset = header.Kind == HeaderKind.Home && !roomy ? narrow ? -6 : -20 : 0;
+                land.Place(header.Picture, home && header.District is { } at ? Picture.Home(at, night: true) : null, night, size, lower, from, to, inset: inset);
                 return;
             case Backdrop.Plot when header.District is { } here:
                 // Its island stands beside the words, or behind their first line in a small window.
@@ -474,7 +498,7 @@ internal sealed partial class MainWindow
         {
             horizon = tall - (header.Backdrop != Backdrop.Lottery ? 26 : roomy ? 22 : 14);
         }
-        else if (roomy && header.Kind == HeaderKind.PagesAndTitle)
+        else if (roomy && header.Kind is HeaderKind.PagesAndTitle or HeaderKind.Title)
         {
             (scale, low) = (0.47f * MathF.Min(1, tall / 212), -6);
             islands = [.. districts.Select((d, i) => (d, width - 132 - ((districts.Count - 1 - i) * 234)))];
@@ -545,7 +569,7 @@ internal sealed partial class MainWindow
 #endif
             if (clicked)
             {
-                OpenPage(Places.LastOpenIn(place, plugin.Configuration.RecentPages));
+                OpenPage(Places.OpensFrom(place, page, plugin.Configuration.RecentPages));
             }
 
 #if QA_BUILD
@@ -585,7 +609,7 @@ internal sealed partial class MainWindow
     {
         ReadOnlySpan<WindowHeader.Button> buttons =
         [
-            new("picture", FontAwesomeIcon.Image, "How much picture to show", narrow ? 13 : 15),
+            new("picture", FontAwesomeIcon.Image, page == MainTab.Decorate && homePage.Home is not null ? "This home's picture, light and name" : "How much picture to show", narrow ? 13 : 15),
             new("settings", FontAwesomeIcon.Cog, "Settings", narrow ? 14 : 15),
             WindowHeader.Close with { Size = narrow ? 15 : 16 },
         ];
@@ -610,14 +634,14 @@ internal sealed partial class MainWindow
                 break;
         }
 
-        DrawPictureMenu(pen.At(edge, top + shape.Tall + 8));
+        DrawPictureMenu(pen.At(edge - (narrow ? 8 : 6), top + shape.Tall + 8), width);
         return start;
     }
 
-    /// <summary>The open place's pages. Shopping is a single page, so it has none.</summary>
+    /// <summary>The open place's pages. Only House Hunt has them: a home's page has the list, and Shopping is a single page.</summary>
     private void DrawPages(Lettering pen, PageHeader header, HeaderShape shape, Vector4 ink, Vector4 quiet)
     {
-        if (header.Kind == HeaderKind.Title)
+        if (header.Kind is HeaderKind.Title or HeaderKind.Home or HeaderKind.Homes)
         {
             return;
         }
@@ -637,7 +661,7 @@ internal sealed partial class MainWindow
             // Past lotteries and All dates open from This cycle, which goes back there.
             var open = at == (Places.Behind(page) ?? page);
             var font = open ? plugin.Fonts.Strong : plugin.Fonts.Body;
-            var width = pen.Width(font, name) + (count is null ? 0 : pen.Width(plugin.Fonts.Body, " " + count));
+            var width = PageWidth(pen, font, name, count);
             ImGui.SetCursorScreenPos(pen.At(x, top - 4));
             var clicked = ImGui.InvisibleButton($"##tabs-tab-{at}", new Vector2(width, 29) * scale);
 #if TEST_COMMANDS
@@ -658,49 +682,15 @@ internal sealed partial class MainWindow
             var after = pen.Write(font, x, top, 20.3f, colour, name);
             if (count is not null)
             {
-                pen.Write(plugin.Fonts.Body, after, top, 20.3f, colour, " " + count);
+                pen.Badge(after + BadgeGap, top + 10.8f, count, colour);
             }
 
             if (open || hovered)
             {
-                draw.AddRectFilled(pen.At(x, top + 23.3f), pen.At(x + width, top + 23.3f + (open ? 2 : 1)), ImGui.GetColorU32(ink));
+                draw.AddRectFilled(pen.At(x, top + 23.3f), pen.At(after, top + 23.3f + (open ? 2 : 1)), ImGui.GetColorU32(ink));
             }
 
             x += width + PagesGap(shape);
-        }
-    }
-
-    private const string PictureMenu = "##picture-menu";
-
-    /// <summary>What the picture button opens: how much picture to show, and by which light the homes stand.</summary>
-    private void DrawPictureMenu(Vector2 corner)
-    {
-        var scale = ImGuiHelpers.GlobalScale;
-        ImGui.SetNextWindowPos(corner, ImGuiCond.Always, new Vector2(1, 0));
-        using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(19, 16) * scale);
-        using var border = Dalamud.Interface.Utility.Raii.ImRaii.PushColor(ImGuiCol.Border, Theme.Middle);
-        using var popup = Widgets.Popup(PictureMenu);
-        if (!popup)
-        {
-            return;
-        }
-
-        var config = plugin.Configuration;
-        var changed = LookOptions.Displays(config, new Vector2(114, 68), 8, about: false);
-        ImGuiHelpers.ScaledDummy(4f);
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Theme.Muted, "Light");
-        ImGui.SameLine(74 * scale);
-        ImGui.SetNextItemWidth(236 * scale);
-        changed |= LookOptions.Light(config);
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip("The light on your homes' pictures");
-        }
-
-        if (changed)
-        {
-            plugin.SaveConfiguration();
         }
     }
 
@@ -714,11 +704,17 @@ internal sealed partial class MainWindow
 
         foreach (var (at, name, count) in PagesShown())
         {
-            x += pen.Width(at == (Places.Behind(page) ?? page) ? plugin.Fonts.Strong : plugin.Fonts.Body, name) + (count is null ? 0 : pen.Width(plugin.Fonts.Body, " " + count)) + PagesGap(shape);
+            x += PageWidth(pen, at == (Places.Behind(page) ?? page) ? plugin.Fonts.Strong : plugin.Fonts.Body, name, count) + PagesGap(shape);
         }
 
         return x - PagesGap(shape);
     }
+
+    // The room between a page's name and its badge.
+    private const float BadgeGap = 6;
+
+    private static float PageWidth(Lettering pen, IFontHandle font, string name, string? count) =>
+        pen.Width(font, name) + (count is null ? 0 : BadgeGap + pen.BadgeWidth(count));
 
     // The room the arrow takes in front of the way back.
     private const float BackArrow = 19;
@@ -780,12 +776,7 @@ internal sealed partial class MainWindow
 
     private IEnumerable<(MainTab Page, string Name, string? Count)> PagesShown() => Places.Pages(Places.Of(page)).Select(p =>
     {
-        var count = p switch
-        {
-            MainTab.AddressBook => SavedHouses.Count,
-            MainTab.Plots => openPlots ?? 0,
-            _ => 0,
-        };
+        var count = p == MainTab.Plots ? openPlots ?? 0 : 0;
         return (p, Places.Name(p), count > 0 ? count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : null);
     });
 }

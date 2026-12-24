@@ -21,12 +21,12 @@ internal sealed partial class ConfigWindow
             "Travel to a plot, and shopping run travel to merchants in housing districts and other worlds",
             "no Travel option, and a shopping run can't change world or reach merchants in housing districts"),
         ("vnavmesh", "vnavmesh",
-            "Walks your character to each merchant on a Decorate shopping run. Comes from the Puni.sh plugin repository.",
-            "walking to merchants on automatic shopping runs",
-            "EstateKeeper teleports and flags the merchant for you to walk to"),
+            "Walks your character to each merchant on a shopping run, and to a summoning bell when you travel to one. Comes from the Puni.sh plugin repository.",
+            "walking to merchants on automatic shopping runs, and to summoning bells",
+            "EstateKeeper still teleports, flags the merchant on your map and says how far the bell is"),
         ("Artisan", Integrations.Artisan,
             "Crafts lists of items. Comes from the Puni.sh plugin repository.",
-            "Copy for Artisan, on a Decorate project's crafted materials",
+            "Copy for Artisan, for the furnishings a project crafts",
             "the Copy for Artisan button stays hidden"),
     ];
 
@@ -128,9 +128,9 @@ internal sealed partial class ConfigWindow
         }
 
         var feed = plugin.Prices.Live;
-        ServiceRow("Universalis", "Furnishing prices from the market boards. Asked only when you check prices or a Decorate project is open.",
+        ServiceRow("Universalis", "Market board prices. Asked when you check prices, open a project, browse furnishings or plan a shopping trip, and every 3 hours for price drops.",
             () => ImGui.TextColored(Theme.Muted, Config.UniversalisLiveFeed
-                ? "The live feed runs while a Decorate project is open. Live price updates are on (Shopping › Pricing)."
+                ? "The live feed runs while a project is open. Live price updates are on (Shopping › Pricing)."
                 : "Live price updates are off (Shopping › Pricing). Prices are fetched when you check them."),
             !Config.UniversalisLiveFeed ? "Live feed off" : feed.Connected ? "Live feed connected" : "Live feed not connected",
             Config.UniversalisLiveFeed && feed.Connected ? Theme.Entry : Theme.Muted,

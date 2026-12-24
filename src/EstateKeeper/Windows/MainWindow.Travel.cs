@@ -58,7 +58,8 @@ internal sealed partial class MainWindow
     /// <param name="tip">What it does, for its tooltip.</param>
     /// <param name="name">What to call the place in chat, or null for its address.</param>
     /// <param name="words">The button's word, when it says why to go.</param>
-    private void DrawTravel(TravelPlace place, string id, TravelLook look, string tip = DoorTip, string? name = null, string words = "Travel")
+    /// <param name="on">Its colours on a picture: the button's and its words'.</param>
+    private void DrawTravel(TravelPlace place, string id, TravelLook look, string tip = DoorTip, string? name = null, string words = "Travel", (Vector4 Fill, Vector4 Words)? on = null)
     {
         var onTheWay = LifestreamTravel.IsTravellingTo(place);
         var blocked = onTheWay ? null : TravelBlocked();
@@ -66,7 +67,7 @@ internal sealed partial class MainWindow
         using (ImRaii.Disabled(blocked is not null))
         using (look == TravelLook.QuietIcon
             ? ImRaii.PushColor(ImGuiCol.Button, Vector4.Zero).Push(ImGuiCol.Text, onTheWay ? Theme.Danger : Theme.Accent)
-            : onTheWay ? Theme.StopButton() : Theme.MainButton(filled))
+            : onTheWay ? Theme.StopButton() : on is { } picture ? Theme.PictureButton(picture.Fill, picture.Words) : Theme.MainButton(filled))
         {
             var clicked = look is TravelLook.Filled or TravelLook.Plain
                 ? Widgets.TravelButton(onTheWay, TravelIcon, id, words)
@@ -88,8 +89,8 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Draws <see cref="DrawTravel"/> as a line of a plot's menu.</summary>
-    private void TravelMenuItem(TravelPlace place)
+    /// <summary>Draws <see cref="DrawTravel"/> as a line of a menu.</summary>
+    private void TravelMenuItem(TravelPlace place, string words = "Travel to this plot")
     {
         if (LifestreamTravel.IsTravellingTo(place))
         {
@@ -104,7 +105,7 @@ internal sealed partial class MainWindow
         var blocked = TravelBlocked();
         using (ImRaii.Disabled(blocked is not null))
         {
-            if (ImGui.MenuItem("Travel to this plot"))
+            if (ImGui.MenuItem(words))
             {
                 LifestreamTravel.Start(place);
             }

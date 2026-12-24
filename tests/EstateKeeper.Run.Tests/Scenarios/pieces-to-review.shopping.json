@@ -1,0 +1,31 @@
+{
+  "name": "pieces-to-review",
+  "description": "A project needs 3 pieces. A retainer who hasn't been opened for 20 days had one, so that one waits in Needs review: the planner leaves it out, and the run buys only the other two until the player says it's gone.",
+  "retainers": [
+    {
+      "name": "Mira",
+      "daysAgo": 20,
+      "items": {
+        "2997": 1
+      }
+    }
+  ],
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 99,
+          "hq": false
+        },
+        {
+          "itemId": 2997,
+          "quantity": 1,
+          "unitPrice": 100,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

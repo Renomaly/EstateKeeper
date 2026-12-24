@@ -21,15 +21,30 @@ internal static class LifestreamTravel
 
 #if QA_BUILD
     private static bool HopActive => false;
+
+    /// <summary>Gets a value indicating whether the trip to a summoning bell is under way.</summary>
+    public static bool IsTravellingToBell => false;
+
+    /// <summary>Gets the teleport fee of the trip to a summoning bell when none is near, or null when it isn't known.</summary>
+    public static uint? BellFee => null;
 #else
     private static bool HopActive => WardHop.Active;
+
+    /// <summary>Gets a value indicating whether the trip to a summoning bell is under way.</summary>
+    public static bool IsTravellingToBell => Bell is { Active: true };
+
+    /// <summary>Gets the teleport fee of the trip to a summoning bell when none is near, or null when it isn't known.</summary>
+    public static uint? BellFee => Bell?.Fee;
+
+    /// <summary>Gets or sets the trip to a summoning bell. The plugin sets it.</summary>
+    internal static BellTrip? Bell { get; set; }
 #endif
 
     /// <summary>
-    /// Gets a value indicating whether a trip is under way, Lifestream's or EstateKeeper's own ward hop, so Travel
+    /// Gets a value indicating whether a trip is under way, Lifestream's or one of EstateKeeper's own, so Travel
     /// buttons show Stop (PR 72 QA: the buttons only asked Lifestream and missed the hop).
     /// </summary>
-    public static bool Travelling => IsBusy || HopActive;
+    public static bool Travelling => IsBusy || HopActive || IsTravellingToBell;
 
     /// <summary>
     /// Gets the end of the "Travelling to …" chat line: " with Lifestream", or nothing when EstateKeeper's own ward hop
@@ -138,6 +153,18 @@ internal static class LifestreamTravel
         Plugin.ChatGui.Print($"Travelling to {name ?? place.Label}{How}.", "EstateKeeper");
     }
 
+    /// <summary>Travels to a summoning bell, or says in chat why it can't start.</summary>
+    public static void StartToBell()
+    {
+#if !QA_BUILD
+        if (CanLeave())
+        {
+            destination = null;
+            Bell?.Start();
+        }
+#endif
+    }
+
     /// <summary>Gets ready for the player's next trip. Returns false (and says why in chat) if it can't start from here.</summary>
     private static bool CanLeave()
     {
@@ -149,6 +176,7 @@ internal static class LifestreamTravel
 
 #if !QA_BUILD
         TripStopper.Forget();
+        Bell?.Stop();
 #endif
         return true;
     }
@@ -410,8 +438,8 @@ internal static class LifestreamTravel
     }
 
     /// <summary>
-    /// Stops a trip in progress, EstateKeeper's own ward hop included. On its own for a shopping run, which goes straight
-    /// on to its next step.
+    /// Stops a trip in progress, EstateKeeper's own included. On its own for a shopping run, which goes straight on to its
+    /// next step.
     /// </summary>
     public static void Abort()
     {
@@ -422,6 +450,7 @@ internal static class LifestreamTravel
 #pragma warning disable CS0162 // Unreachable in QA builds only.
 #if !QA_BUILD
         WardHop.Stop(null);
+        Bell?.Stop();
 #endif
         try
         {

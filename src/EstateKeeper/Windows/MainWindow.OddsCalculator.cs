@@ -9,7 +9,7 @@ using EstateKeeper.Core.Planning;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The odds calculator on House hunt's Plan (Renomaly approved lottery-strategy-concept.png, 2026-12-18): the chance with any
+/// The odds calculator on House Hunt's Plan (Renomaly approved lottery-strategy-concept.png, 2026-12-18): the chance with any
 /// number of entries, all on one plot or spread out. A plot can fill in the others' entries.
 /// </summary>
 internal sealed partial class MainWindow

@@ -111,6 +111,16 @@ internal sealed partial class ShoppingWindow
                 plugin.ShowShoppingPlan();
             }, "Opens the review for just these pieces, with fresh prices.", FontAwesomeIcon.Redo, Main: true)]);
         }
+        else if (missed == 0 && plugin.ReadyAfter(record) is { } ready)
+        {
+            // Nothing left to buy: the next thing is to put the pieces down.
+            frame.Foot([close], [new WindowFrame.Button("ready", $"{ready.Pieces:N0} ready to place", () =>
+            {
+                IsOpen = false;
+                Viewing = null;
+                plugin.OpenReady(ready.Project);
+            }, Icon: FontAwesomeIcon.Home, Main: true)]);
+        }
         else
         {
             frame.Foot([close], [back with { Main = true }]);
@@ -329,9 +339,14 @@ internal sealed partial class ShoppingWindow
             Fact("Left of that", Sum(record.LimitLeft));
         }
 
-        if (record.TeleportFees is { } fees)
+        // Like the figures at the top, it only names fees there were (DalamudQA, 2026-12-24).
+        if (record.TeleportFees is > 0 and var fees)
         {
             Fact("Teleport fees, on top", Sum(fees));
+            if (record.Spent > 0)
+            {
+                Fact("Spent with the fees", Sum(record.Spent + fees));
+            }
         }
 
         // A continued run keeps what was first agreed to and what the runs before it spent (Renomaly, 2026-12-15).

@@ -142,7 +142,7 @@ internal sealed class DeadlineNotifier
             var target = NavTarget.For(alert);
             Show(new AlertToast(AlertTone.Deadline, FontAwesomeIcon.Stopwatch, "Lottery", AlertMessages.Title(alert), Missed(alert.FireAt, now) + AlertMessages.Body(alert, TimeZoneInfo.Local), target)
             {
-                Buttons = [new AlertButton("Open House hunt", () => open(target), Primary: true, Closes: false)],
+                Buttons = [new AlertButton("Open House Hunt", () => open(target), Primary: true, Closes: false)],
                 Snooze = alert.Kind == DeadlineKind.EntryCloses,
                 Due = alert.DueAt,
             }, QuietHours.For(alert));
@@ -185,7 +185,7 @@ internal sealed class DeadlineNotifier
         foreach (var (estate, chore) in chores)
         {
             var target = NavTarget.Estate(estate.Id);
-            Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Your home", chore.Title, $"Due now at {estate.Label}.", target)
+            Show(new AlertToast(AlertTone.Info, FontAwesomeIcon.Tasks, "Your home", chore.Title, $"Due now at {HomeText.Name(estate, brief: false)}.", target)
             {
                 Buttons = WithTravel(plugin, new AlertButton("Open Homes", () => open(target), Primary: true, Closes: false), Trip.For(estate)),
             });

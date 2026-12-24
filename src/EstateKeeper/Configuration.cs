@@ -352,7 +352,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets worlds a shopping run never visits.</summary>
     public List<string> ShoppingExcludedWorlds { get; set; } = [];
 
-    /// <summary>Gets or sets the view a Decorate project opens on: 0 Furnishings, 1 Shopping Planner (2 was Crafting, now in each item's menu).</summary>
+    /// <summary>Gets or sets which of its two pages a project opened on in Release 16's Decorate (no longer used, kept for going back to it).</summary>
     public int DecorProjectView { get; set; }
 
     /// <summary>Gets or sets the view the Shopping tab opens on: 0 To buy, 1 Plan, 2 Past runs.</summary>
@@ -364,8 +364,11 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the Shopping tab last showed the unsorted wishlist (from Decorate).</summary>
     public bool ShoppingLastUnsorted { get; set; }
 
-    /// <summary>Gets or sets the Decorate project that was open last, so the tab opens on it again. Empty = the unsorted wishlist.</summary>
+    /// <summary>Gets or sets the project that was open last, so its page opens on it again. Empty = the unsorted wishlist, or a home without a project.</summary>
     public Guid DecorLastProject { get; set; }
+
+    /// <summary>Gets or sets the home whose page was open last, or null when it was a project without a home.</summary>
+    public Guid? DecorLastHome { get; set; }
 
     /// <summary>Gets or sets the market data age, in hours, that gets a warning (default 1).</summary>
     public double PriceWarnHours { get; set; } = 1;
@@ -415,6 +418,20 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether a home's pages take the colours of its district, or one blue everywhere.</summary>
     public bool ColoursFollowHome { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether the player's own picture takes the landscape's place on homes that have one.</summary>
+    public bool HomeOwnPictures { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether a home's name stands on its picture.</summary>
+    public bool HomeShowsName { get; set; } = true;
+
+    /// <summary>Gets or sets a value indicating whether a home's address stands on its picture.</summary>
+    public bool HomeShowsAddress { get; set; } = true;
+
+    /// <summary>Gets how the page of a home looks: what was chosen for that home alone, and these settings for the rest.</summary>
+    /// <param name="own">The home's own choices, or null when it has none.</param>
+    public PageLook LookOf(HomeLook? own) =>
+        new PageLook(Display, HomeLight, HomeOwnPictures, HomeShowsName, HomeShowsAddress).For(own);
+
     /// <summary>Gets or sets a value indicating whether the pictures move: the clouds, and day turning into night.</summary>
     public bool MovingPictures { get; set; } = true;
 
@@ -433,11 +450,14 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets the old grouping (0 none, 1 cheapest world, 2 data centre, 3 where to get it); kept so older builds still read it.</summary>
     public int DecorGroupBy { get; set; } = 1;
 
-    /// <summary>Gets or sets how a Decorate project's items are grouped: 0 category, 1 status, 2 none.</summary>
+    /// <summary>Gets or sets the old grouping of a project's furnishings; kept so older builds still read it.</summary>
     public int DecorGrouping { get; set; }
 
-    /// <summary>Gets or sets how the Furnishings checklist is sorted: 0 most missing, 1 name, 2 required.</summary>
+    /// <summary>Gets or sets what the old checklist of furnishings was sorted by; kept so older builds still read it.</summary>
     public int DecorChecklistSort { get; set; }
+
+    /// <summary>Gets or sets what the furnishings a project is missing are sorted by.</summary>
+    public Core.Decorating.FurnishingSort MissingSort { get; set; }
 
     /// <summary>Gets or sets the Furnishings checklist's optional columns, all off by default (see MainWindow.ChecklistColumn).</summary>
     public int DecorColumns { get; set; }

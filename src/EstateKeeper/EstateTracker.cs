@@ -19,6 +19,9 @@ internal sealed unsafe class EstateTracker
     private static readonly TimeSpan SaveVisitEvery = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan BoughtInterval = TimeSpan.FromMinutes(1);
 
+    // How many homes the game lets other people share with one character.
+    private const int SharedSlots = 2;
+
     private static readonly (EstateType Type, EstateKind Kind)[] OwnedKinds =
     [
         (EstateType.PersonalEstate, EstateKind.PersonalHouse),
@@ -175,24 +178,15 @@ internal sealed unsafe class EstateTracker
         var estates = plugin.Store.Estates;
         foreach (var estate in estates.Reconcile(characterId, listings, now))
         {
-            var found = $"Found your {Estate.KindName(estate.Kind).ToLowerInvariant()}";
-
             // Only houses have a demolition timer; apartments and private chambers never get one.
-            var hint = estate.CanBeDemolished ? " Go inside once so EstateKeeper can confirm its demolition timer." : string.Empty;
-            if (plugin.Configuration.AlertsInChat || !plugin.Configuration.AlertsAsToast)
-            {
-                Plugin.ChatGui.Print($"{found}: {estate.Label}.{hint}", "EstateKeeper");
-            }
+            Announce(estate, "Your home", $"Found your {Estate.KindName(estate.Kind).ToLowerInvariant()}", estate.CanBeDemolished ? " Go inside once so EstateKeeper can confirm its demolition timer." : string.Empty);
+        }
 
-            if (plugin.Configuration.AlertsAsToast)
+        if (!onlyFound && SharedHomes() is { } theirs)
+        {
+            foreach (var home in estates.ReconcileShared(characterId, theirs, now))
             {
-                var target = Core.Dashboard.NavTarget.Estate(estate.Id);
-                var open = new Windows.AlertButton("Open Homes", () => plugin.OpenAt(target), Primary: true, Closes: false);
-                plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, estate.CanBeDemolished ? Dalamud.Interface.FontAwesomeIcon.Home : Dalamud.Interface.FontAwesomeIcon.Building, "Your home", found, $"{estate.Label}.{hint}", target)
-                {
-                    Buttons = estate.CanBeDemolished ? DeadlineNotifier.WithTravel(plugin, open, Trip.For(estate)) : [open],
-                    Duration = TimeSpan.FromSeconds(20),
-                });
+                Announce(home, "Shared with you", "Found a house someone shares with you", string.Empty);
             }
         }
 
@@ -212,6 +206,49 @@ internal sealed unsafe class EstateTracker
         }
 
         plugin.Store.Save();
+    }
+
+    /// <summary>Gets the houses other people share with the character, or null when one of them can't be read.</summary>
+    private static List<(string World, HouseAddress Address)>? SharedHomes()
+    {
+        var homes = new List<(string World, HouseAddress Address)>();
+        for (var slot = 0; slot < SharedSlots; slot++)
+        {
+            var raw = (ulong)HousingManager.GetOwnedHouseId(EstateType.SharedEstate, slot);
+            if (raw == 0 || raw == ulong.MaxValue)
+            {
+                continue;
+            }
+
+            if (HouseAddress.Decode(raw) is not { IsApartment: false, Room: 0 } address || WorldName(address.WorldId) is not { Length: > 0 } world)
+            {
+                return null;
+            }
+
+            homes.Add((world, address));
+        }
+
+        return homes;
+    }
+
+    /// <summary>Says that a home has been found, in the chat and in a pop-up, as the player wants alerts.</summary>
+    private void Announce(Estate home, string about, string found, string hint)
+    {
+        if (plugin.Configuration.AlertsInChat || !plugin.Configuration.AlertsAsToast)
+        {
+            Plugin.ChatGui.Print($"{found}: {home.Label}.{hint}", "EstateKeeper");
+        }
+
+        if (plugin.Configuration.AlertsAsToast)
+        {
+            var target = Core.Dashboard.NavTarget.Estate(home.Id);
+            var open = new Windows.AlertButton("Open Homes", () => plugin.OpenAt(target), Primary: true, Closes: false);
+            plugin.Toasts.Add(new Windows.AlertToast(Windows.AlertTone.Info, home.IsHouse ? Dalamud.Interface.FontAwesomeIcon.Home : Dalamud.Interface.FontAwesomeIcon.Building, about, found, $"{home.Label}.{hint}", target)
+            {
+                Buttons = home.IsHouse ? DeadlineNotifier.WithTravel(plugin, open, Trip.For(home)) : [open],
+                Duration = TimeSpan.FromSeconds(20),
+            });
+        }
     }
 
     private void ReadGameTimers(ulong characterId, DateTimeOffset now)
@@ -258,9 +295,11 @@ internal sealed unsafe class EstateTracker
             return;
         }
 
+        // A visit to a home someone else shares resets nothing, but it's remembered as well.
         var visit = new HouseVisit(characterId, WorldName(address.WorldId), address.District, address.Ward, address.Plot);
-        var before = plugin.Store.Estates.HouseFor(visit)?.LastVisitSource;
-        var house = plugin.Store.Estates.RecordVisit(visit, now);
+        var house = plugin.Store.Estates.HouseFor(visit) ?? (plugin.Store.Estates.HomeAt(visit.World, address) is { Shared: true } theirs ? theirs : null);
+        var before = house?.LastVisitSource;
+        plugin.Store.Estates.RecordVisit(visit, now);
         if (house is not null && (before == VisitSource.Assumed || now - lastVisitSave >= SaveVisitEvery))
         {
             lastVisitSave = now;

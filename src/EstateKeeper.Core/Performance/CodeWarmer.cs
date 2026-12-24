@@ -7,7 +7,7 @@ namespace EstateKeeper.Core.Performance;
 /// <summary>
 /// Compiles a program's methods ahead of time, so the first open of a page doesn't compile them on the game thread. .NET
 /// compiles each method the first time it's called; compiling the same methods on a background thread takes the same work
-/// off that first call. It never runs the methods, only compiles them.
+/// off that first call. It never runs the methods, only compiles them. Other threads can <see cref="Help"/> it along.
 /// </summary>
 /// <remarks>
 /// .NET's own lists and queries are compiled anew for every kind of value they hold, which this leaves to the first call:
@@ -19,25 +19,18 @@ public sealed class CodeWarmer(IReadOnlyList<string>? follow = null, Cancellatio
 {
     private const BindingFlags Declared = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
 
-    private static readonly OpCode[] Short = new OpCode[256];
-    private static readonly OpCode[] Long = new OpCode[256];
-
+    // What the threads share, all of it under this lock: the types still to look at, the methods found in them, and how many
+    // threads are in the middle of a method, which can name more.
+    private readonly Lock gate = new();
     private readonly HashSet<(nint Method, nint Type)> seen = [];
     private readonly Stack<MethodBase> next = [];
-
-    static CodeWarmer()
-    {
-        foreach (var field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
-        {
-            if (field.GetValue(null) is OpCode code)
-            {
-                (code.Size == 1 ? Short : Long)[code.Value & 0xFF] = code;
-            }
-        }
-    }
+    private IEnumerator<Type>? toLookAt;
+    private bool begun;
+    private int compiling;
+    private int count;
 
     /// <summary>Gets how many methods were compiled so far.</summary>
-    public int Count { get; private set; }
+    public int Count => Volatile.Read(ref count);
 
     /// <summary>Gets the types of an assembly in the given namespaces (and below), nested and compiler-made types included.</summary>
     public static IEnumerable<Type> TypesIn(Assembly assembly, params string[] namespaces)
@@ -60,29 +53,36 @@ public sealed class CodeWarmer(IReadOnlyList<string>? follow = null, Cancellatio
     /// Compiles every method and constructor of the types that can be compiled on its own (not abstract, not generic, not
     /// external), and what they call. A method that can't be prepared is skipped. Stops early when cancelled.
     /// </summary>
-    /// <param name="types">The types.</param>
+    /// <param name="types">The types, in the order they're wanted. Every one is looked at on whichever thread is free.</param>
     public void Prepare(IEnumerable<Type> types)
     {
         ArgumentNullException.ThrowIfNull(types);
-        foreach (var type in types)
+        lock (gate)
         {
-            if (type.ContainsGenericParameters || type.IsInterface)
-            {
-                continue;
-            }
-
-            Add(type);
-            while (next.TryPop(out var method))
-            {
-                if (token.IsCancellationRequested)
-                {
-                    next.Clear();
-                    return;
-                }
-
-                Compile(method);
-            }
+            toLookAt = types.GetEnumerator();
+            begun = true;
         }
+
+        Work();
+    }
+
+    /// <summary>Works along with the thread that prepares, from when it starts until it's done or cancelled.</summary>
+    public void Help()
+    {
+        while (!token.IsCancellationRequested)
+        {
+            lock (gate)
+            {
+                if (begun)
+                {
+                    break;
+                }
+            }
+
+            Thread.Sleep(1);
+        }
+
+        Work();
     }
 
     /// <summary>Gets the methods and constructors a method's code names, as far as they can be found.</summary>
@@ -101,7 +101,7 @@ public sealed class CodeWarmer(IReadOnlyList<string>? follow = null, Cancellatio
         for (var at = 0; at < code.Length;)
         {
             var part = code[at++];
-            var step = part == 0xFE && at < code.Length ? Long[code[at++]] : Short[part];
+            var step = part == 0xFE && at < code.Length ? Steps.Long[code[at++]] : Steps.Short[part];
             if (step.OperandType == OperandType.InlineMethod && at + 4 <= code.Length)
             {
                 try
@@ -131,11 +131,85 @@ public sealed class CodeWarmer(IReadOnlyList<string>? follow = null, Cancellatio
         return found;
     }
 
+    private void Work()
+    {
+        while (!token.IsCancellationRequested)
+        {
+            if (Take(out var method))
+            {
+                List<MethodBase> found = [];
+                try
+                {
+                    Compile(method, found);
+                }
+                finally
+                {
+                    lock (gate)
+                    {
+                        found.ForEach(Add);
+                        compiling--;
+                    }
+                }
+            }
+            else if (Finished())
+            {
+                return;
+            }
+            else
+            {
+                // Another thread is in the middle of the last methods, and they can name more.
+                Thread.Sleep(1);
+            }
+        }
+    }
+
+    /// <summary>Takes the next method, looking at more types until there is one.</summary>
+    private bool Take([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out MethodBase? method)
+    {
+        lock (gate)
+        {
+            while (!next.TryPop(out method))
+            {
+                if (toLookAt?.MoveNext() != true)
+                {
+                    toLookAt?.Dispose();
+                    toLookAt = null;
+                    return false;
+                }
+
+                Add(toLookAt.Current);
+            }
+
+            compiling++;
+            return true;
+        }
+    }
+
+    private bool Finished()
+    {
+        lock (gate)
+        {
+            return next.Count == 0 && toLookAt is null && compiling == 0;
+        }
+    }
+
     private void Add(Type type)
     {
-        foreach (var method in type.GetMethods(Declared).Cast<MethodBase>().Concat(type.GetConstructors(Declared)))
+        if (type.ContainsGenericParameters || type.IsInterface)
         {
-            Add(method);
+            return;
+        }
+
+        try
+        {
+            foreach (var method in type.GetMethods(Declared).Cast<MethodBase>().Concat(type.GetConstructors(Declared)))
+            {
+                Add(method);
+            }
+        }
+        catch (Exception)
+        {
+            // It names something of an optional assembly, say. Its methods compile on first call.
         }
     }
 
@@ -154,7 +228,7 @@ public sealed class CodeWarmer(IReadOnlyList<string>? follow = null, Cancellatio
         }
     }
 
-    private void Compile(MethodBase method)
+    private void Compile(MethodBase method, List<MethodBase> found)
     {
         try
         {
@@ -169,11 +243,8 @@ public sealed class CodeWarmer(IReadOnlyList<string>? follow = null, Cancellatio
                 RuntimeHelpers.PrepareMethod(method.MethodHandle, [.. ofType.Concat(ofMethod).Select(t => t.TypeHandle)]);
             }
 
-            Count++;
-            foreach (var called in CalledBy(method))
-            {
-                Follow(called);
-            }
+            Interlocked.Increment(ref count);
+            found.AddRange(CalledBy(method).Where(IsFollowed));
         }
         catch (Exception)
         {
@@ -182,11 +253,24 @@ public sealed class CodeWarmer(IReadOnlyList<string>? follow = null, Cancellatio
         }
     }
 
-    private void Follow(MethodBase called)
+    private bool IsFollowed(MethodBase called) =>
+        called.DeclaringType is { IsArray: false, FullName: { } name } && follow?.Any(f => name.StartsWith(f, StringComparison.Ordinal)) == true;
+
+    // What each step of compiled code is, by its number. Made by the first thread that reads code.
+    private static class Steps
     {
-        if (called.DeclaringType is { IsArray: false, FullName: { } name } && follow?.Any(f => name.StartsWith(f, StringComparison.Ordinal)) == true)
+        public static readonly OpCode[] Short = new OpCode[256];
+        public static readonly OpCode[] Long = new OpCode[256];
+
+        static Steps()
         {
-            Add(called);
+            foreach (var field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+            {
+                if (field.GetValue(null) is OpCode code)
+                {
+                    (code.Size == 1 ? Short : Long)[code.Value & 0xFF] = code;
+                }
+            }
         }
     }
 }

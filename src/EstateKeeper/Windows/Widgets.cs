@@ -5,6 +5,7 @@ using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Windows;
 
@@ -267,6 +268,10 @@ internal static class Widgets
         var draw = ImGui.GetWindowDrawList();
         ImGui.SetNextItemWidth(PlainComboWidth(preview));
         bool open;
+
+        // The list keeps its margin where the words have none, such as beside tabs.
+        var pad = ImGui.GetStyle().FramePadding;
+        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, pad with { X = Math.Max(pad.X, 13 * Scale) }))
         using (ImRaii.PushColor(ImGuiCol.FrameBg, Vector4.Zero).Push(ImGuiCol.FrameBgHovered, Vector4.Zero).Push(ImGuiCol.FrameBgActive, Vector4.Zero))
         {
             open = Closable(ImGui.BeginCombo(label, string.Empty, ImGuiComboFlags.NoArrowButton | ImGuiComboFlags.PopupAlignLeft | flags));
@@ -489,6 +494,9 @@ internal static class Widgets
         return clicked;
     }
 
+    /// <summary>Gets how wide <see cref="Checkbox"/> draws, from its square to the end of its words.</summary>
+    public static float CheckboxWidth(string label) => (27 * Scale) + ImGui.CalcTextSize(Visible(label)).X;
+
     /// <summary>Draws a checkbox's square: yellow with a mark when it's on, an outline when it's off.</summary>
     public static void Tick(Vector2 at, float side, bool on, bool hovered)
     {
@@ -608,19 +616,21 @@ internal static class Widgets
     /// <summary>Draws text that acts as a link: yellow, underlined on hover. Returns true when clicked.</summary>
     /// <param name="label">The words, and an id after "##" where the same words stand twice.</param>
     /// <param name="tip">What pointing at it says.</param>
-    public static bool LinkText(string label, string? tip = null)
+    /// <param name="quiet">Whether it's in the colour of notes, for something that is hardly ever needed.</param>
+    public static bool LinkText(string label, string? tip = null, bool quiet = false)
     {
         var text = Visible(label);
+        var (ink, lit) = quiet ? (Theme.Muted, Theme.Text) : (Theme.Accent, Theme.AccentHover);
         using var font = Theme.Fonts.Medium.Push();
         var pos = ImGui.GetCursorScreenPos();
         var size = ImGui.CalcTextSize(text);
         var clicked = ImGui.InvisibleButton($"##link-{label}", size);
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
-        draw.AddText(pos, U32(hovered ? Theme.AccentHover : Theme.Accent), text);
+        draw.AddText(pos, U32(hovered ? lit : ink), text);
         if (hovered)
         {
-            draw.AddLine(pos + new Vector2(0, size.Y), pos + size, U32(Theme.AccentHover));
+            draw.AddLine(pos + new Vector2(0, size.Y), pos + size, U32(lit));
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
 
@@ -757,24 +767,6 @@ internal static class Widgets
         return ImGui.CalcTextSize(text).X + (18 * Scale);
     }
 
-    /// <summary>Draws a thin rounded progress line across the available width.</summary>
-    public static void ProgressLine(float fraction, Vector4 color)
-    {
-        var height = 6 * Scale;
-        var width = ImGui.GetContentRegionAvail().X;
-        var pos = ImGui.GetCursorScreenPos();
-        var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(pos, pos + new Vector2(width, height), U32(Theme.Surface3), height / 2);
-
-        var fill = Math.Clamp(fraction, 0f, 1f) * width;
-        if (fill > height)
-        {
-            draw.AddRectFilled(pos, pos + new Vector2(fill, height), U32(color), height / 2);
-        }
-
-        ImGui.Dummy(new Vector2(width, height));
-    }
-
     /// <summary>Draws an on/off switch. Returns true when it was clicked.</summary>
     public static bool Toggle(string id, ref bool value)
     {
@@ -811,18 +803,20 @@ internal static class Widgets
 
     /// <summary>
     /// Tabs as plain text, the open one bold with a line under it (Renomaly approved underline-tabs-concept.png,
-    /// 2026-12-15: one tab style everywhere, and the Daylight mock-ups, 2026-12-23). An optional count follows a label.
-    /// Wraps onto another row when narrow. Returns true when the player picks another tab.
+    /// 2026-12-15: one tab style everywhere, and the Daylight mock-ups, 2026-12-23). An optional count follows a label, in
+    /// a badge (Renomaly's choice, 2026-12-24). Wraps onto another row when narrow. Returns true when the player picks
+    /// another tab.
     /// </summary>
     /// <param name="id">The row's id, and what DalamudQA calls it.</param>
     /// <param name="labels">The tabs' names.</param>
     /// <param name="selected">The open tab.</param>
-    /// <param name="counts">A number after each name.</param>
+    /// <param name="counts">A number after each name. There's no badge for a 0.</param>
     /// <param name="pills">A small pill after each name.</param>
     /// <param name="between">The room between two tabs, at 100% UI scale.</param>
     /// <param name="tips">What each tab says when it's pointed at.</param>
     /// <param name="closes">Whether clicking the open tab closes it; then none is open, and <paramref name="selected"/> is -1.</param>
-    public static bool UnderlineTabs(string id, IReadOnlyList<string> labels, ref int selected, IReadOnlyList<string?>? counts = null, IReadOnlyList<string?>? pills = null, float between = 21, IReadOnlyList<string>? tips = null, bool closes = false)
+    /// <param name="filter">Whether the tabs only filter a list. Their numbers are plain.</param>
+    public static bool UnderlineTabs(string id, IReadOnlyList<string> labels, ref int selected, IReadOnlyList<string?>? counts = null, IReadOnlyList<string?>? pills = null, float between = 21, IReadOnlyList<string>? tips = null, bool closes = false, bool filter = false)
     {
         // A small pill after a label, such as Shopping's BETA (Renomaly approved estatekeeper/general-shopping-list-concept.png, 2026-12-17).
         var fonts = Theme.Fonts;
@@ -843,7 +837,7 @@ internal static class Widgets
             }
 
             return width
-                + (CountOf(i) is { } count ? (5 * Scale) + ImGui.CalcTextSize(count).X : 0)
+                + CountWidth(CountOf(i), filter)
                 + (PillOf(i) is { } pill ? (7 * Scale) + PillWidth(pill) : 0);
         }
 
@@ -899,10 +893,19 @@ internal static class Widgets
                 after = x + ImGui.CalcTextSize(labels[i]).X;
             }
 
-            if (CountOf(i) is { } count)
+            var named = after;
+            if (CountOf(i) is { } count && CountWidth(count, filter) is > 0 and var wide)
             {
-                draw.AddText(new Vector2(after + (5 * Scale), y + padY), colour, count);
-                after += (5 * Scale) + ImGui.CalcTextSize(count).X;
+                if (filter)
+                {
+                    draw.AddText(new Vector2(after + (CountGap * Scale), y + padY), colour, count);
+                }
+                else
+                {
+                    Badge(draw, new Vector2(after + (BadgeGap * Scale), y + padY + ((line + Scale) / 2)), count, Theme.Surface2, active || hovered ? Theme.Text : Theme.Muted);
+                }
+
+                after += wide;
             }
 
             if (PillOf(i) is { } pill)
@@ -915,7 +918,7 @@ internal static class Widgets
 
             if (active)
             {
-                draw.AddRectFilled(new Vector2(x, y + height - (2 * Scale)), new Vector2(after, y + height), colour);
+                draw.AddRectFilled(new Vector2(x, y + height - (2 * Scale)), new Vector2(filter ? after : named, y + height), colour);
             }
 
             Outline(new Vector2(x, y), new Vector2(x + width, y + height), 4 * Scale);
@@ -927,10 +930,48 @@ internal static class Widgets
         return changed;
     }
 
-    /// <summary>Gets how wide <see cref="UnderlineTabs"/> draws on one row.</summary>
-    public static float TabsWidth(IReadOnlyList<string> labels, float between = 21, IReadOnlyList<string?>? counts = null)
+    // The room between a tab's name and its number, and its badge.
+    private const float CountGap = 5;
+    private const float BadgeGap = 7;
+
+    private static float CountWidth(string? count, bool filter) =>
+        count is null || (count == "0" && !filter) ? 0
+        : filter ? (CountGap * Scale) + ImGui.CalcTextSize(count).X
+        : (BadgeGap * Scale) + BadgeWidth(count);
+
+    /// <summary>Gets how wide the badge around a number is.</summary>
+    public static float BadgeWidth(string number)
     {
-        var numbers = counts?.OfType<string>().Sum(c => ImGui.CalcTextSize(c).X + (5 * Scale)) ?? 0;
+        using var font = Theme.Fonts.NoteMedium.Push();
+        return MathF.Round(MathF.Max(BadgeTall * Scale, ImGui.CalcTextSize(number).X + (13 * Scale)));
+    }
+
+    private const float BadgeTall = 19;
+
+    /// <summary>
+    /// Draws a number in a small round badge, for how much there is behind a name (Renomaly, 2026-12-24: "Replace the plain
+    /// numbers beside navigation labels with subtle badges."). Returns its corners.
+    /// </summary>
+    /// <param name="draw">What to draw on.</param>
+    /// <param name="at">Where its left end has its middle.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="fill">The badge's colour.</param>
+    /// <param name="ink">The number's colour.</param>
+    public static (Vector2 From, Vector2 To) Badge(ImDrawListPtr draw, Vector2 at, string number, Vector4 fill, Vector4 ink)
+    {
+        var size = new Vector2(BadgeWidth(number), MathF.Round(BadgeTall * Scale));
+        var from = new Vector2(MathF.Round(at.X), MathF.Round(at.Y - (size.Y / 2)));
+        draw.AddRectFilled(from, from + size, U32(fill), size.Y / 2);
+        using var font = Theme.Fonts.NoteMedium.Push();
+        var inside = from + ((size - ImGui.CalcTextSize(number)) / 2);
+        draw.AddText(new Vector2(MathF.Round(inside.X), MathF.Round(inside.Y)), U32(ink), number);
+        return (from, from + size);
+    }
+
+    /// <summary>Gets how wide <see cref="UnderlineTabs"/> draws on one row.</summary>
+    public static float TabsWidth(IReadOnlyList<string> labels, float between = 21, IReadOnlyList<string?>? counts = null, bool filter = false)
+    {
+        var numbers = counts?.Sum(c => CountWidth(c, filter)) ?? 0;
         using var font = Theme.Fonts.Strong.Push();
         return numbers + labels.Sum(l => ImGui.CalcTextSize(l).X) + (between * Scale * (labels.Count - 1));
     }
@@ -1055,6 +1096,51 @@ internal static class Widgets
         draw.AddImageRounded(wrap.Handle, at, at + new Vector2(side), uvFrom, uvTo, U32(Vector4.One), round);
     }
 
+    /// <summary>Draws the ground a piece's picture stands on in a tile: the warm grey of the game's own pictures, lighter in the middle.</summary>
+    /// <param name="min">Its top left corner on the screen. Its two top corners are the tile's.</param>
+    /// <param name="max">Its bottom right corner on the screen.</param>
+    /// <param name="round">How round the tile's corners are, in pixels.</param>
+    public static void PieceBackdrop(Vector2 min, Vector2 max, float round)
+    {
+        const int Spokes = 40;
+        const float Middle = 0.58f;
+        var draw = ImGui.GetWindowDrawList();
+        draw.AddRectFilled(min, max, U32(Theme.Of(Rgb.Parse("#5F574E"))), round, ImDrawFlags.RoundCornersTop);
+
+        // The light ends where the round corners begin, or it would fill them.
+        var centre = min + ((max - min) * new Vector2(0.5f, 0.38f));
+        var reach = (centre - min - new Vector2(round * 0.3f)).Length();
+        var uv = ImGui.GetFontTexUvWhitePixel();
+        var (inner, outer) = (Theme.Of(Rgb.Parse("#857C70")), Theme.Of(Rgb.Parse("#857C70"), 0));
+        draw.PushClipRect(min, max, true);
+        draw.PrimReserve(Spokes * 9, 1 + (Spokes * 2));
+        var first = draw.VtxCurrentIdx;
+        draw.PrimWriteVtx(centre, uv, U32(Theme.Of(Rgb.Parse("#B3AA9B"))));
+        for (var i = 0; i < Spokes; i++)
+        {
+            var (sin, cos) = MathF.SinCos(i * MathF.Tau / Spokes);
+            draw.PrimWriteVtx(centre + (new Vector2(cos, sin) * reach * Middle), uv, U32(inner));
+            draw.PrimWriteVtx(centre + (new Vector2(cos, sin) * reach), uv, U32(outer));
+        }
+
+        for (var i = 0; i < Spokes; i++)
+        {
+            var (here, next) = (1 + (i * 2), 1 + ((i + 1) % Spokes * 2));
+            Triangle(0, here, next);
+            Triangle(here, here + 1, next + 1);
+            Triangle(here, next + 1, next);
+        }
+
+        draw.PopClipRect();
+
+        void Triangle(int a, int b, int c)
+        {
+            draw.PrimWriteIdx((ushort)(first + a));
+            draw.PrimWriteIdx((ushort)(first + b));
+            draw.PrimWriteIdx((ushort)(first + c));
+        }
+    }
+
     /// <summary>
     /// Keeps a part of a picture half a dot inside its edges. Past an edge the game goes on with the other side of the
     /// picture, so one that's drawn larger than it is would start with a line in the colours of its foot, as the sea did.
@@ -1118,13 +1204,6 @@ internal static class Widgets
         using var font = Theme.Fonts.Strong.Push();
         draw.AddText(at, U32(colour ?? Theme.Text), text);
         return at.X + ImGui.CalcTextSize(text).X;
-    }
-
-    /// <summary>Draws the name of a group with a little room above it.</summary>
-    public static void Eyebrow(string text)
-    {
-        ImGuiHelpers.ScaledDummy(2f);
-        GroupName(text);
     }
 
     /// <summary>Coloured text that wraps at the right edge of the space left, so a card never cuts it off.</summary>
@@ -1211,19 +1290,6 @@ internal static class Widgets
         if (FreeAfterLastItem() + ImGui.GetStyle().ItemSpacing.X - room >= width)
         {
             ImGui.SameLine(0, room);
-        }
-    }
-
-    /// <summary>Goes on beside the last item for a small button, or on a line of its own when it doesn't fit there.</summary>
-    public static void BesideSmallButton(string label)
-    {
-        if (FreeAfterLastItem() >= SmallButtonWidth(label))
-        {
-            ImGui.SameLine();
-        }
-        else
-        {
-            SmallButtonLine();
         }
     }
 
@@ -1700,11 +1766,15 @@ internal static class Widgets
         }
 
         var count = segment.Count is null ? 0 : (5 * Scale) + ImGui.CalcTextSize(segment.Count).X;
-        return label + count + ((segment.Icon ? 9 : 11) * Scale * 2);
+        return label + count + (SegmentPad(segment) * 2);
     }
 
+    // Small letters where the buttons around it have them.
     private static IFontHandle SegmentFont(Segment segment, bool on) =>
-        segment.Icon ? Plugin.PluginInterface.UiBuilder.IconFontHandle : on ? Theme.Fonts.Strong : Theme.Fonts.Body;
+        segment.Icon ? Plugin.PluginInterface.UiBuilder.IconFontHandle
+        : on ? ButtonFont : smallButtons ? Theme.Fonts.Note : Theme.Fonts.Body;
+
+    private static float SegmentPad(Segment segment) => (segment.Icon ? 9 : smallButtons ? 12 : 11) * Scale;
 
     /// <summary>
     /// A compact joined switch: one rounded track with the chosen part filled in off-white (Renomaly approved
@@ -1729,7 +1799,14 @@ internal static class Widgets
             var min = new Vector2(x, start.Y + inset);
             var max = new Vector2(x + width, start.Y + height - inset);
             ImGui.SetCursorScreenPos(min);
-            if (ImGui.InvisibleButton($"##{id}-seg-{i}", max - min) && selected != i)
+            var clicked = ImGui.InvisibleButton($"##{id}-seg-{i}", max - min);
+#if TEST_COMMANDS
+            if (!segment.Icon)
+            {
+                Qa.TestHook.Press($"{id}.{segment.Label}", ref clicked, selected == i);
+            }
+#endif
+            if (clicked && selected != i)
             {
                 selected = i;
                 changed = true;
@@ -1758,7 +1835,7 @@ internal static class Widgets
                 label = ImGui.CalcTextSize(segment.Label).X;
             }
 
-            var textX = x + ((segment.Icon ? 9 : 11) * Scale);
+            var textX = x + SegmentPad(segment);
             using (SegmentFont(segment, on).Push())
             {
                 var size = ImGui.CalcTextSize(segment.Label);

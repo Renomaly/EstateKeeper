@@ -221,6 +221,9 @@ public sealed class WishlistItem
     /// <summary>Gets or sets the decorating project it belongs to, or null for the unsorted wishlist.</summary>
     public Guid? ProjectId { get; set; }
 
+    /// <summary>Gets or sets which floors the project's layout puts it on, from the top down, or null when that isn't known.</summary>
+    public List<EstateKeeper.Core.Decorating.FloorPieces>? Floors { get; set; }
+
     /// <summary>
     /// Gets or sets the price alert target, with tax as the player typed it: alert when the market is at or below it.
     /// Null uses the percentage rule in Settings (price drop alerts, Renomaly 2026-12-18).
@@ -275,6 +278,19 @@ public static class HousingCosts
 
     /// <summary>An apartment's price.</summary>
     public const long Apartment = 500_000;
+}
+
+/// <summary>What a crafting material last cost, for estimates of what a piece costs to craft.</summary>
+public sealed class MaterialPrice
+{
+    /// <summary>Gets or sets the material's item id.</summary>
+    public uint ItemId { get; set; }
+
+    /// <summary>Gets or sets the cheapest price for one in the region, in gil with tax.</summary>
+    public long Price { get; set; }
+
+    /// <summary>Gets or sets when it was looked up.</summary>
+    public DateTimeOffset At { get; set; }
 }
 
 /// <summary>The cheapest listing for an item on one world.</summary>

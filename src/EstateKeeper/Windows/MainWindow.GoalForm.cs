@@ -14,7 +14,7 @@ using EstateKeeper.Core.Planning;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// An opened goal on House hunt's Plan, under its row: what to do next for it, what it costs part by part, and what it's for.
+/// An opened goal on House Hunt's Plan, under its row: what to do next for it, what it costs part by part, and what it's for.
 /// All of it is changed right there.
 /// </summary>
 internal sealed partial class MainWindow
@@ -211,7 +211,7 @@ internal sealed partial class MainWindow
         var houses = plugin.Store.Estates.All.Where(e => e.Kind is EstateKind.PersonalHouse or EstateKind.FreeCompanyHouse).ToList();
         var old = houses.FirstOrDefault(h => h.Id == goal.ReplacesEstateId);
         var before = stand.Moves && goal.ReplacesEstateId is null ? HousingGoals.LeadingTo(data.Budgets, goal) : null;
-        var words = goal.ReplacesEstateId is not null ? old?.Label ?? "One you no longer own" : before is not null ? $"The one from {before.Name}" : "None";
+        var words = goal.ReplacesEstateId is not null ? old is null ? "One you no longer own" : HomeText.Name(old, brief: false) : before is not null ? $"The one from {before.Name}" : "None";
         var back = stand.Cost.Back > 0 ? $"-{Figure(stand.Cost.Back)}{Lettering.Coin}" : string.Empty;
         form.Name("Old house");
         using (var list = form.List("old-house", form.Fit(words, back)))
@@ -226,7 +226,7 @@ internal sealed partial class MainWindow
 
                 foreach (var house in houses)
                 {
-                    if (ImGui.Selectable($"{house.Label}##{house.Id}", house.Id == goal.ReplacesEstateId))
+                    if (ImGui.Selectable($"{HomeText.Name(house, brief: false)}##{house.Id}", house.Id == goal.ReplacesEstateId))
                     {
                         goal.ReplacesEstateId = house.Id;
                         MoveOf(data.Relocations, house.Id, goal);

@@ -198,11 +198,7 @@ internal sealed partial class MainWindow
     private bool DrawQuickDirectory(Vector2 button, Vector2 buttonSize, Vector2 min, Vector2 max, float scale)
     {
         var now = DateTimeOffset.UtcNow;
-        if (Core.Estates.DirectoryBook.SyncOwned(plugin.Store.Data, now))
-        {
-            plugin.Store.Save();
-        }
-
+        ListOwnHouses(now);
         var style = ImGui.GetStyle();
         var line = ImGui.GetTextLineHeight();
         var frame = ImGui.GetFrameHeight();
@@ -243,6 +239,12 @@ internal sealed partial class MainWindow
         {
             if (ImGui.Begin("##estatekeeper-quick-directory", FloatingFlags))
             {
+                if (ImGui.IsWindowAppearing())
+                {
+                    // In front of EstateKeeper's own window where they overlap (DalamudQA, 2026-12-24).
+                    ImGui.SetWindowFocus();
+                }
+
                 hovered = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows);
                 using (Theme.PushContent())
                 {

@@ -307,9 +307,11 @@ public class SourceGuardTests
         // These act outside the plugin: a browser would open in front of whatever the player is doing, and the
         // clipboard is theirs. No control named for tests may lead to one.
         // What a control does is the first "if" after the hook that asks about the hook's own value.
-        const string outside = "OpenLink|SetClipboardText";
+        const string outside = "OpenLink|OpenOnUniversalis|SetClipboardText";
         var checkedHooks = 0;
         var buttons = 0;
+        var lines = 0;
+        var actions = 0;
         foreach (var (file, source) in QaSources())
         {
             var code = StripComments(source);
@@ -331,12 +333,28 @@ public class SourceGuardTests
                 Assert.False(Regex.IsMatch(Balanced(code, button.Index + button.Length - 1), outside), $"{file}: a window's button opens a link or uses the clipboard");
                 buttons++;
             }
+
+            // So do the lines of a project's menu (ProjectLine), and what can be done with a furnishing (NameAction),
+            // which leaves out the one that opens Universalis.
+            foreach (Match line in Regex.Matches(code, @"\bif \([^\n]*\bProjectLine\([^\n]*\)\s*\{"))
+            {
+                Assert.False(Regex.IsMatch(Balanced(code, line.Index + line.Length - 1), outside), $"{file}: a line of the project's menu opens a link or uses the clipboard");
+                lines++;
+            }
+
+            foreach (Match action in Regex.Matches(code, @"\bactions\.Add\("))
+            {
+                var does = Balanced(code, action.Index + action.Length - 1);
+                Assert.True(!Regex.IsMatch(does, outside) || does.StartsWith("((OnUniversalis,", StringComparison.Ordinal), $"{file}: something tests can do with a furnishing opens a link or uses the clipboard");
+                actions++;
+            }
         }
 
         Assert.True(checkedHooks >= 20, $"only {checkedHooks} named controls were checked");
         Assert.True(buttons >= 15, $"only {buttons} window buttons were checked");
-
-        // The words that do something with an item share one hook place too, and one of them opens Universalis.
+        Assert.True(lines >= 10, $"only {lines} lines of the project's menu were checked");
+        Assert.True(actions >= 10, $"only {actions} things to do with a furnishing were checked");
+        Assert.Matches(@"if \(words != OnUniversalis\)\s*\{\s*Qa\.TestHook\.Press\(", StripComments(QaSources()["Windows/MainWindow.FurnishingDetails.cs"]));
         Assert.DoesNotContain("TestHook", QaSources()["Windows/MainWindow.ListParts.cs"], StringComparison.Ordinal);
     }
 

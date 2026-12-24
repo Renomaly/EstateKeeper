@@ -504,8 +504,10 @@ internal sealed class ShoppingPlanner
                 return (i.ItemId, line.Name, buyInstead.Contains(i.ItemId) ? plugin.Plans.Retrievable(i) : line.Availability.ToRetrieve, line.Availability.Places);
             }));
 
+        // What a list crafts isn't bought for it, so another list's purchases don't count towards it.
+        int ToBring(WishlistItem w) => plugin.Plans.Left(w) - plugin.Plans.Line(w).Lines.Where(l => l.Kind == SourceKind.Craft).Sum(l => l.Quantity);
         var shares = perList.Count > 1
-            ? perList.SelectMany(l => l.Items.Select(i => new RunShare(l.Id, i.ItemId, plugin.Plans.Left(i)))).Where(s => s.Quantity > 0).ToList()
+            ? perList.SelectMany(l => l.Items.Select(i => new RunShare(l.Id, i.ItemId, ToBring(i)))).Where(s => s.Quantity > 0).ToList()
             : [];
         var listOf = perList.SelectMany(l => l.Items.Select(i => (i.Id, l.Id))).GroupBy(x => x.Item1).ToDictionary(g => g.Key, g => g.First().Item2);
         var basePlan = plugin.Shopping.Plan(included, owned);
@@ -646,7 +648,7 @@ internal sealed class ShoppingPlanner
 
                 // Purchases go to "NQ only" and "HQ only" lines of their own quality first, then to "Any" lines.
                 keyedShares.AddRange(Core.Shopping.MixedQuality.Shares(
-                    [.. group.Select(w => (listOf.GetValueOrDefault(w.Id), plugin.ShoppingQuality(w), plugin.Plans.Left(w)))],
+                    [.. group.Select(w => (listOf.GetValueOrDefault(w.Id), plugin.ShoppingQuality(w), ToBring(w)))],
                     group.Key,
                     nqPieces - strictNq));
                 continue;

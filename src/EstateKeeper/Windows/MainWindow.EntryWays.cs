@@ -14,7 +14,7 @@ using EstateKeeper.Core.Prediction;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// How to use a lottery's entries, on House hunt's Plan (Renomaly approved the Daylight mock-ups, 2026-12-23): a plot each, all
+/// How to use a lottery's entries, on House Hunt's Plan (Renomaly approved the Daylight mock-ups, 2026-12-23): a plot each, all
 /// on one plot, or the player's own mix, side by side with the chance each of them gives. "Use this" writes a way down as who
 /// enters where, which is what This cycle then shows. While results are out it's about the next lottery, and the chances are
 /// rough ones from past lotteries.

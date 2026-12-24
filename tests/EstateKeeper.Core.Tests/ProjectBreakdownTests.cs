@@ -40,6 +40,9 @@ public class ProjectBreakdownTests
         Assert.Equal(1, b.BuyableItems);
         Assert.Equal(30, b.NotBought);
         Assert.Equal(500, b.Cost);
+
+        // Homes counts what is bought for gil whether or not a trip can buy it yet, and what is crafted.
+        Assert.Equal((6 + 6 + 7 + 8, 3), (b.ToBuy, b.ToCraft));
     }
 
     [Fact]

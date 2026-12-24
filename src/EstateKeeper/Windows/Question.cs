@@ -20,11 +20,17 @@ internal enum Answer
 
 /// <summary>
 /// A question over the page that has to be answered first: its title with a cross, what it's about, and its answers at
-/// the bottom right. The cross and Escape close it without an answer, and the window behind it stays open.
+/// the bottom right. The cross and Escape close it without an answer, and the window behind it stays open, a little darker.
 /// </summary>
 internal static class Question
 {
-    /// <summary>Starts a question that ImGui.OpenPopup opened.</summary>
+    // How tall the question was when it was last drawn, and whether that was new.
+    private static (float Tall, bool Grew) last;
+
+    /// <summary>
+    /// Starts a question that ImGui.OpenPopup opened. It stands in the middle of the screen, and moves back there when it
+    /// grows: some measure a list in their first frame.
+    /// </summary>
     /// <param name="id">The name it was opened with.</param>
     /// <param name="title">Its title.</param>
     /// <param name="width">Its width before the interface scale.</param>
@@ -33,12 +39,20 @@ internal static class Question
     public static Widgets.OpenPanel Ask(string id, string title, float width, ref bool open, float tallest = 640)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0) * scale, new Vector2(width, tallest) * scale);
+        var screen = ImGui.GetMainViewport();
+        var room = screen.Size - new Vector2(24 * scale);
+        var size = Vector2.Min(new Vector2(width, tallest) * scale, room);
+        var asking = ImGuiP.GetCurrentWindow().RootWindow;
+        ImGui.SetNextWindowSizeConstraints(size with { Y = 0 }, size);
+        ImGui.SetNextWindowPos(screen.GetCenter(), last.Grew ? ImGuiCond.Always : ImGuiCond.Appearing, new Vector2(0.5f));
         if (!ImGui.BeginPopupModal(id, ref open, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings))
         {
             return default;
         }
 
+        Darken(asking);
+        var tall = ImGui.GetWindowHeight();
+        last = (tall, tall != last.Tall);
         var panel = new Widgets.OpenPanel(true);
         var at = ImGui.GetCursorPos();
         var cross = ImGui.GetFrameHeight();
@@ -58,6 +72,32 @@ internal static class Question
         }
 
         return panel;
+    }
+
+    /// <summary>
+    /// Darkens the window that asks, under the question. ImGui would veil every window instead: in light grey, because it
+    /// takes its colour once EstateKeeper's are gone, and over the question as well, because Dalamud's ImGui puts the veil
+    /// in the wrong place when a window has a typeface of its own (Renomaly's screenshot, 2026-12-24).
+    /// </summary>
+    private static void Darken(ImGuiWindowPtr asking)
+    {
+        // How far ImGui's veil has faded in. It grows again every frame.
+        ImGui.GetCurrentContext().DimBgRatio = 0;
+
+        // Half a pixel more than the window: no other command has that, so the veil gets one of its own.
+        var draw = ImGui.GetWindowDrawList();
+        var (from, to) = (asking.Pos, asking.Pos + asking.Size);
+        draw.PushClipRect(from - new Vector2(0.5f), to + new Vector2(0.5f), false);
+        draw.AddRectFilled(from, to, ImGui.GetColorU32(ImGuiCol.ModalWindowDimBg), asking.WindowRounding);
+        var last = draw.CmdBuffer.Size - 1;
+        draw.PopClipRect();
+
+        // The question's background is drawn by now, and its scrollbar. What comes first in the list lies under them.
+        ref var commands = ref draw.CmdBuffer;
+        for (var i = last; i > 0; i--)
+        {
+            (commands[i - 1], commands[i]) = (commands[i], commands[i - 1]);
+        }
     }
 
     /// <summary>Writes what the question is about, on as many lines as it takes.</summary>

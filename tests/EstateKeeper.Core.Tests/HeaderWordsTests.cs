@@ -70,16 +70,6 @@ public sealed class HeaderWordsTests
     }
 
     [Fact]
-    public void To_retrieve_says_for_what_and_from_where()
-    {
-        var words = HeaderWords.ToRetrieve(42, 3, 2, 1);
-        Assert.Equal("42 pieces for three projects, from two retainers and one storeroom", words.Line);
-        Assert.Equal("42 pieces for three projects", words.Short);
-        Assert.Equal("1 piece for one project, from one storeroom", HeaderWords.ToRetrieve(1, 1, 0, 1).Line);
-        Assert.Equal("Nothing to take out", HeaderWords.ToRetrieve(0, 0, 0, 0).Short);
-    }
-
-    [Fact]
     public void The_address_book_counts_in_words()
     {
         Assert.Equal("Three homes and venues to visit", HeaderWords.AddressBook(3).Line);

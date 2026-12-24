@@ -25,7 +25,7 @@ public static class RetainerCollection
     /// <param name="skipped">Items the player unticked.</param>
     /// <returns>What to take, in the order of the lines, the retainer holding the most first.</returns>
     public static IReadOnlyList<CollectNeed> Plan(
-        IEnumerable<(uint ItemId, string Name, int ToRetrieve, IReadOnlyList<(StockLocation Location, OwnershipState State)> Places)> wanted,
+        IEnumerable<(uint ItemId, string Name, int ToRetrieve, IReadOnlyList<OwnedPlace> Places)> wanted,
         IReadOnlySet<uint>? skipped = null)
     {
         ArgumentNullException.ThrowIfNull(wanted);
@@ -40,7 +40,7 @@ public static class RetainerCollection
             }
 
             var held = places
-                .Where(p => p.State == OwnershipState.NeedsRetrieval && p.Location.Stock.Place == StockPlace.Retainer && IdOf(p.Location.Stock) != 0)
+                .Where(p => p is { Sure: true, State: OwnershipState.NeedsRetrieval, Location.Stock.Place: StockPlace.Retainer } && IdOf(p.Location.Stock) != 0)
                 .OrderByDescending(p => p.Location.Count)
                 .ThenBy(p => p.Location.Stock.Key, StringComparer.Ordinal);
             foreach (var (location, _) in held)

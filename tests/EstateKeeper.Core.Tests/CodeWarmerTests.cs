@@ -39,6 +39,31 @@ public class CodeWarmerTests
     }
 
     [Fact]
+    public async Task OtherThreadsHelpWithoutCompilingAnythingTwice()
+    {
+        var types = CodeWarmer.TypesIn(typeof(Opportunities).Assembly, "EstateKeeper.Core.Planning", "EstateKeeper.Core.Live", "EstateKeeper.Core.Housing").ToList();
+        var alone = new CodeWarmer(["EstateKeeper."]);
+        alone.Prepare(types);
+
+        // They wait for the work to begin, and end with it.
+        var warmer = new CodeWarmer(["EstateKeeper."]);
+        var helpers = Enumerable.Range(0, 3).Select(_ => Task.Factory.StartNew(warmer.Help, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+        Assert.Equal(0, warmer.Count);
+        warmer.Prepare(types);
+        await Task.WhenAll(helpers).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(alone.Count, warmer.Count);
+    }
+
+    [Fact]
+    public async Task HelpersStopWhenCancelledBeforeTheWorkBegins()
+    {
+        using var cancelled = new CancellationTokenSource();
+        var helper = Task.Run(new CodeWarmer(token: cancelled.Token).Help);
+        await cancelled.CancelAsync();
+        await helper.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
+    [Fact]
     public void FindsWhatAMethodCalls()
     {
         var called = CodeWarmer.CalledBy(typeof(Page).GetMethod(nameof(Page.Draw))!);

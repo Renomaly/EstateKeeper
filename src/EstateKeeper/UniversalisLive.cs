@@ -55,7 +55,7 @@ internal sealed class UniversalisLive : IDisposable
     public string Describe() =>
         !plugin.Configuration.UniversalisLiveFeed ? "live feed off"
         : Connected ? $"live feed connected, watching {Watching} items, {Totals.Received} messages, {Totals.Applied} price changes since start"
-        : $"live feed not connected (connects while a Decorate project is open; {failures} failed tries), {Totals.Received} messages, {Totals.Applied} price changes since start";
+        : $"live feed not connected (connects while a project is open; {failures} failed tries), {Totals.Received} messages, {Totals.Applied} price changes since start";
 
     /// <summary>
     /// Says which items are on screen or in a run. Call every frame they are shown; with nothing asked for 30

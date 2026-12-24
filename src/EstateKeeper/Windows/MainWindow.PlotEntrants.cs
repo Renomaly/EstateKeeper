@@ -2,6 +2,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Estates;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Planning;
@@ -163,7 +164,7 @@ internal sealed partial class MainWindow
 
             if (who.Moves is { } home)
             {
-                about.Add($"A win moves {who.First}'s house here from {HomeName(home)}.");
+                about.Add($"A win moves {who.First}'s house here from {HomeText.Name(home)}.");
             }
 
             if (about.Count > 0)

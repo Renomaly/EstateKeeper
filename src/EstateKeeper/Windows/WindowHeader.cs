@@ -89,7 +89,7 @@ internal static class WindowHeader
     /// <param name="window">What DalamudQA calls the window.</param>
     /// <param name="place">The plot.</param>
     /// <param name="line">What it is: its size, its price and who can buy it.</param>
-    /// <param name="night">Whether it's night on the house hunt's pages.</param>
+    /// <param name="night">Whether it's night on House Hunt's pages.</param>
     /// <param name="buttons">The window's buttons.</param>
     /// <param name="low">Whether it stays low in a tall window, one with a picture of its own.</param>
     /// <returns>The id of the button that was clicked, or null.</returns>
@@ -168,6 +168,7 @@ internal static class WindowHeader
         }
 
         var clicked = Buttons(pen, window, start, tall > 90 ? 16 : tall > 50 ? 16 : 8, Shape, ink, dark, flat, buttons);
+        land.KeepClear(pen);
         End(tall);
         return clicked;
     }
@@ -311,7 +312,7 @@ internal static class WindowHeader
         var at = ImGui.GetWindowPos();
         var draw = ImGui.GetWindowDrawList();
         ImGui.PushClipRect(at, at + (new Vector2(width, tall) * ImGuiHelpers.GlobalScale), false);
-        return (new Lettering(draw, at), new Landscape(draw, at, width, tall));
+        return (new Lettering(draw, at) { Written = [] }, new Landscape(draw, at, width, tall));
     }
 
     private static void End(float tall)

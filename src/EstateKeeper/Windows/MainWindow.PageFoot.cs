@@ -24,16 +24,30 @@ internal sealed partial class MainWindow
         _ => 44,
     };
 
+    // The frame it was last drawn in: what lies over the page's end keeps clear of it.
+    private int footFrame = -1;
+
+    /// <summary>What a page comes to.</summary>
+    /// <param name="Amount">The amount, with a coin when it's gil.</param>
+    /// <param name="First">A few words beside it when there's room, and an amount of their own.</param>
+    /// <param name="Second">The line under those words, and its amount.</param>
+    /// <param name="Label">What the amount is, when that needs more words than "Estimated total".</param>
+    /// <param name="Tip">What it says when it's pointed at.</param>
+    /// <param name="Brief">Fewer words for both lines, for where the others don't fit.</param>
+    private readonly record struct PageTotal(string Amount, (string Words, string Amount) First, (string Words, string Amount) Second, string? Label = null, string? Tip = null, (string First, string Second)? Brief = null)
+    {
+        /// <summary>Gets the words on one line. Words with amounts of their own are parts of the total, and those stay out of it.</summary>
+        public string Line => First.Amount.Length > 0 && Second.Words.Length > 0 ? $"{First.Words}, {Second.Words}" : $"{First.Words} {Second.Words}".Trim();
+    }
+
     /// <summary>Draws the bar.</summary>
     /// <param name="page">What DalamudQA calls the page.</param>
-    /// <param name="total">The amount, with a coin when it's gil.</param>
-    /// <param name="first">A few words beside it, when there's room.</param>
-    /// <param name="second">The line under those words.</param>
-    /// <param name="tip">What the amount says when it's pointed at.</param>
+    /// <param name="total">What it comes to.</param>
     /// <param name="buttons">The buttons, from left to right. The main one always shows, the others when they fit.</param>
-    private void DrawPageFoot(string page, string total, string first, string second, string? tip, params ReadOnlySpan<WindowFrame.Button> buttons)
+    private void DrawPageFoot(string page, in PageTotal total, params ReadOnlySpan<WindowFrame.Button> buttons)
     {
-        const string Label = "Estimated total";
+        const string Short = "Estimated total";
+        footFrame = ImGui.GetFrameCount();
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var small = SmallPage;
@@ -60,27 +74,33 @@ internal sealed partial class MainWindow
         var pen = new Lettering(draw, at);
         var (figure, line) = big ? (fonts.Hero, 30.8f) : small && tall < 50 ? (fonts.Stat, 22.5f) : (fonts.Heading, 26.4f);
         var gap = big ? 24 : 18;
+
+        var frame = new WindowFrame(page, Low: !big);
+        using var shape = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, frame.ButtonPad);
+
+        // The longer label where the main button leaves room for it.
+        var over = big || (small && tall > 50);
+        var room = width - gap - (buttons.Length > 0 ? WindowFrame.WidthOf(buttons[^1]) / scale : 0) - (over ? 0 : pen.Width(figure, total.Amount) + 12);
+        var label = total.Label is { } longer && pen.Width(fonts.Note, longer) <= room ? longer : Short;
         float after;
-        if (big || (small && tall > 50))
+        if (over)
         {
             // The label over the amount.
             var top = (tall - 18.9f - line) / 2;
-            after = Math.Max(pen.Write(fonts.Note, 0, top, 18.9f, Theme.Muted, Label), pen.Write(figure, 0, top + 18.9f - (big ? 0 : 1), line, Theme.Text, total));
+            after = Math.Max(pen.Write(fonts.Note, 0, top, 18.9f, Theme.Muted, label), pen.Write(figure, 0, top + 18.9f - (big ? 0 : 1), line, Theme.Text, total.Amount));
         }
         else
         {
             var foot = pen.Foot(fonts.Note, tall);
-            after = pen.Stand(figure, pen.Stand(fonts.Note, 0, foot, Theme.Muted, Label) + (small ? 12 : 10), foot + 1, Theme.Text, total);
+            after = pen.Stand(figure, pen.Stand(fonts.Note, 0, foot, Theme.Muted, label) + (small ? 12 : 10), foot + 1, Theme.Text, total.Amount);
         }
 
-        if (tip is not null && OnRow(pen.At(0, 4), pen.At(after, tall - 4)))
+        if (total.Tip is { } tip && OnRow(pen.At(0, 4), pen.At(after, tall - 4)))
         {
             Widgets.Tooltip(tip);
         }
 
         // The buttons, from the right.
-        var frame = new WindowFrame(page, Low: !big);
-        using var shape = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, frame.ButtonPad);
         using var onBar = Theme.OnPanel(small);
         var to = width;
         for (var i = buttons.Length - 1; i >= 0; i--)
@@ -97,27 +117,45 @@ internal sealed partial class MainWindow
         }
 
         // What there is to say about the total, in the room between.
-        if (small || first.Length + second.Length == 0)
+        if (small || total.Line.Length == 0)
         {
             return;
         }
 
-        if (big)
+        if (!big)
         {
-            var x = after + gap;
-            var room = to - x - 30;
-            var (above, below) = (pen.FitParts(fonts.Note, first, room), pen.FitParts(fonts.Note, second, room));
-            if (room > 60)
+            if (after + 28 + pen.Width(fonts.Note, total.Line) < to)
             {
-                draw.AddLine(pen.At(x, (tall - 37.8f) / 2), pen.At(x, (tall + 37.8f) / 2), ImGui.GetColorU32(Theme.Border), scale);
-                var lines = second.Length == 0 ? 18.9f : 37.8f;
-                pen.Write(fonts.Note, x + 20, (tall - lines) / 2, 18.9f, Theme.Muted, above);
-                pen.Write(fonts.Note, x + 20, tall / 2, 18.9f, Theme.Muted, below);
+                pen.Write(fonts.Note, after + 28, 0, tall, Theme.Muted, total.Line);
             }
+
+            return;
         }
-        else if ($"{first} {second}".Trim() is var both && after + 28 + pen.Width(fonts.Note, both) < to)
+
+        // Two lines after a rule, with their amounts under each other. Those give way first.
+        var x = after + gap;
+        room = to - x - 30;
+        if (room <= 60)
         {
-            pen.Write(fonts.Note, after + 28, 0, tall, Theme.Muted, both);
+            return;
+        }
+
+        draw.AddLine(pen.At(x, (tall - 37.8f) / 2), pen.At(x, (tall + 37.8f) / 2), ImGui.GetColorU32(Theme.Border), scale);
+        var (first, second) = (total.First, total.Second);
+        if (total.Brief is { } brief && Math.Max(pen.Width(fonts.Note, first.Words), pen.Width(fonts.Note, second.Words)) > room)
+        {
+            (first.Words, second.Words) = brief;
+        }
+
+        var column = Math.Max(pen.Width(fonts.Note, first.Words), pen.Width(fonts.Note, second.Words)) + 12;
+        var amounts = column + Math.Max(pen.Width(fonts.Note, first.Amount), pen.Width(fonts.Note, second.Amount)) <= room;
+        Say(first, second.Words.Length == 0 ? (tall - 18.9f) / 2 : (tall / 2) - 18.9f);
+        Say(second, tall / 2);
+
+        void Say((string Words, string Amount) part, float y)
+        {
+            pen.Write(fonts.Note, x + 20, y, 18.9f, Theme.Muted, pen.FitParts(fonts.Note, part.Words, room));
+            pen.Write(fonts.Note, x + 20 + column, y, 18.9f, Theme.Muted, amounts ? part.Amount : string.Empty);
         }
     }
 
@@ -135,32 +173,35 @@ internal sealed partial class MainWindow
             .Select(r => (r.Buys, plugin.Market.Find(r.ItemId)?.StackSize ?? 1, 0)));
         var needs = $"{Figure(slots)} bag slot{(slots == 1 ? string.Empty : "s")} needed";
 
-        // Pieces nobody has a price for aren't in the total, so it says so.
+        // Pieces nobody has a price for aren't in the total, so it says so, in fewer words where there's little room.
         var unpriced = buyRows.Where(r => !r.LeftOut).SelectMany(r => r.Lines)
             .Sum(l => plugin.Plans.Line(l.Item).Unresolved is { Reason: not UnresolvedReason.Excluded } u ? u.Quantity : 0);
         var without = unpriced > 0 ? $"without {Figure(unpriced)} piece{(unpriced == 1 ? " that has" : "s that have")} no price" : null;
+        var both = gil > 0 && other.Length > 0;
         var (first, second) = plugin.Prices.IsFetching ? ("Fetching prices", needs)
-            : gil > 0 && other.Length > 0 ? ($"and {other}", without ?? needs)
+            : both ? ($"and {other}", without ?? needs)
             : saved > 0 && without is not null ? ($"{Figure(saved)}{Lettering.Coin} less than at home,", without)
             : saved > 0 ? ($"{Figure(saved)}{Lettering.Coin}", $"less than at home, on {view.Home}")
             : buyPieces > 0 ? ($"{Figure(buyPieces)} piece{(buyPieces == 1 ? string.Empty : "s")} to buy,", without ?? needs)
             : (string.Empty, without ?? string.Empty);
+        (string, string)? brief = without is null || plugin.Prices.IsFetching ? null : (saved > 0 && !both ? $"{Figure(saved)}{Lettering.Coin} saved," : first, $"{Figure(unpriced)} without a price");
         var tip = $"The cheapest price for each item, with the market's 5% tax{(without is null ? string.Empty : $", {without}")}. The plan weighs that against visiting fewer worlds.\n{needs}.\n{PricesText(view)}.";
         if (saved > 0)
         {
             tip += $"\nItems that aren't for sale on {view.Home} don't count in what you save.";
         }
 
+        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: tip, Brief: brief);
         if (run.Running)
         {
-            DrawPageFoot("shopping", total, first, second, tip,
+            DrawPageFoot("shopping", comes,
                 new("stop", "Stop the run", () => run.Stop()),
                 new("show-run", "Show the run", plugin.ShowShoppingWindow, Main: true));
         }
         else
         {
             var plans = buyPieces > 0;
-            DrawPageFoot("shopping", total, first, second, tip,
+            DrawPageFoot("shopping", comes,
                 new("copy-list", "Copy list", () => ImGui.OpenPopup("##shopping-export"), On: view.Run.ExportLines().Any()),
                 new("plan-trip", "Plan the trip", () => ShowShoppingView(1), plans ? null : "Nothing here can be bought on a trip right now.", FontAwesomeIcon.Route, Main: true, On: plans));
         }

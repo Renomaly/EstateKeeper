@@ -5,7 +5,7 @@ using EstateKeeper.Core.Planning;
 
 namespace EstateKeeper.Core.Hunt;
 
-/// <summary>The words about the ways to use a lottery's entries, on House hunt's Plan.</summary>
+/// <summary>The words about the ways to use a lottery's entries, on House Hunt's Plan.</summary>
 public static class WayWords
 {
     // The plots a card names before it only counts the rest.

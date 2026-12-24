@@ -1,0 +1,25 @@
+{
+  "name": "two-projects",
+  "description": "Two projects in one trip need the same piece: the first 2, the second 3. The bags hold 3. With the 2 reserved for the first, the second has 1 and asks about the others in Needs review, so nothing is bought until the player picks Get more, which buys 2.",
+  "owned": {
+    "2997": 3
+  },
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 2,
+          "unitPrice": 99,
+          "hq": false
+        },
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 100,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

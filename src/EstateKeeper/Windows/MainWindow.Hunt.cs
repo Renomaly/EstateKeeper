@@ -18,7 +18,7 @@ using EstateKeeper.Core.Watchlist;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// House hunt's first page, This cycle (Renomaly approved the Daylight mock-ups, 2026-12-23): every goal with the characters
+/// House Hunt's first page, This cycle (Renomaly approved the Daylight mock-ups, 2026-12-23): every goal with the characters
 /// who enter for it and the next thing to do for each, then what changed on the watchlist. Once results are out it's a to-do
 /// list by character. Every size here is at 100% UI scale.
 /// </summary>

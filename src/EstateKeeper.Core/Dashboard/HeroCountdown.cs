@@ -3,7 +3,7 @@ using EstateKeeper.Core.Lottery;
 
 namespace EstateKeeper.Core.Dashboard;
 
-/// <summary>Which countdown House hunt's header shows.</summary>
+/// <summary>Which countdown House Hunt's header shows.</summary>
 public enum HeroCountdownKind
 {
     /// <summary>No countdown: nothing in this cycle matters to the player.</summary>

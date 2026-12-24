@@ -17,6 +17,7 @@ internal sealed class PlotPhotos : IDisposable
 {
     private static readonly string[] Extensions = [".png", ".jpg", ".jpeg", ".bmp"];
     private static readonly TimeSpan OfferWindow = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan WritingTime = TimeSpan.FromSeconds(1.5);
 
     private readonly Plugin plugin;
     private readonly ConcurrentQueue<(string Path, DateTimeOffset At)> pending = new();
@@ -74,8 +75,23 @@ internal sealed class PlotPhotos : IDisposable
     public static IDalamudTextureWrap? Texture(string path) =>
         File.Exists(path) ? Plugin.TextureProvider.GetFromFile(path).GetWrapOrDefault() : null;
 
+    // The newest screenshots as of a moment ago: a menu that shows them asks in every frame, and there can be thousands.
+    private const long LookAgainMs = 2_000;
+    private static (long At, int Count, IReadOnlyList<FileInfo> Files) recent = (-LookAgainMs, 0, []);
+
     /// <summary>Gets the newest game screenshots, newest first.</summary>
     public static IReadOnlyList<FileInfo> Recent(int count)
+    {
+        var now = Environment.TickCount64;
+        if (recent.Count != count || now - recent.At >= LookAgainMs)
+        {
+            recent = (now, count, Newest(count));
+        }
+
+        return recent.Files;
+    }
+
+    private static IReadOnlyList<FileInfo> Newest(int count)
     {
         if (ScreenshotFolder is not { } folder)
         {
@@ -84,8 +100,10 @@ internal sealed class PlotPhotos : IDisposable
 
         try
         {
+            // The game needs a moment to finish writing the file.
+            var written = DateTime.UtcNow - WritingTime;
             return new DirectoryInfo(folder).EnumerateFiles()
-                .Where(f => Extensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase))
+                .Where(f => Extensions.Contains(f.Extension, StringComparer.OrdinalIgnoreCase) && f.LastWriteTimeUtc <= written)
                 .OrderByDescending(f => f.LastWriteTimeUtc)
                 .Take(count)
                 .ToList();
@@ -114,7 +132,7 @@ internal sealed class PlotPhotos : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Plugin.Log.Warning($"Couldn't attach a photo: {ex.Message}");
+            Plugin.Log.Warning($"Couldn't attach a photo: {ex.GetType().Name} {ex.HResult:X8}");
             return null;
         }
     }
@@ -147,7 +165,7 @@ internal sealed class PlotPhotos : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Plugin.Log.Warning($"Couldn't tidy the photos folder: {ex.Message}");
+            Plugin.Log.Warning($"Couldn't tidy the photos folder: {ex.GetType().Name} {ex.HResult:X8}");
         }
     }
 
@@ -159,7 +177,7 @@ internal sealed class PlotPhotos : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Plugin.Log.Warning($"Couldn't delete a photo: {ex.Message}");
+            Plugin.Log.Warning($"Couldn't delete a photo: {ex.GetType().Name} {ex.HResult:X8}");
         }
     }
 
@@ -175,7 +193,7 @@ internal sealed class PlotPhotos : IDisposable
         }
 
         // Give the game a moment to finish writing the file.
-        while (pending.TryPeek(out var next) && now - next.At > TimeSpan.FromSeconds(1.5))
+        while (pending.TryPeek(out var next) && now - next.At > WritingTime)
         {
             pending.TryDequeue(out _);
             Offer(next.Path, now);
@@ -204,7 +222,7 @@ internal sealed class PlotPhotos : IDisposable
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            Plugin.Log.Warning($"Couldn't watch the screenshots folder: {ex.Message}");
+            Plugin.Log.Warning($"Couldn't watch the screenshots folder: {ex.GetType().Name} {ex.HResult:X8}");
         }
     }
 

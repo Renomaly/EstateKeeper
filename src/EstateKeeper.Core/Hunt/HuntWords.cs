@@ -23,7 +23,7 @@ public enum HuntTone
     Stop,
 }
 
-/// <summary>The words on House hunt's first page. An amount has a <see cref="Gil.Coin"/> after it.</summary>
+/// <summary>The words on House Hunt's first page. An amount has a <see cref="Gil.Coin"/> after it.</summary>
 public static class HuntWords
 {
     /// <summary>Gets the few words beside a character's name, such as "playing now" or "entered, number 4".</summary>

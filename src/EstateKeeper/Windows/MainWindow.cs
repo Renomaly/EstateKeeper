@@ -8,7 +8,7 @@ using EstateKeeper.Core.Look;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The main EstateKeeper window: three places (House hunt, Homes, Shopping) and their pages, pinned over scrolling content.
+/// The main EstateKeeper window: three places (House Hunt, Homes, Shopping) and their pages, pinned over scrolling content.
 /// </summary>
 internal sealed partial class MainWindow : ThemedWindow
 {
@@ -42,11 +42,13 @@ internal sealed partial class MainWindow : ThemedWindow
         : base("EstateKeeper###EstateKeeperMain")
     {
         this.plugin = plugin;
+        browsePrices = new BrowsePrices(plugin);
         BgAlpha = 0.98f;
 
         // No Dalamud ≡ window menu: its options live in Settings › Appearance (Renomaly, 2026-12-14).
         WindowOptions.NoMenu(this);
         Details = new PlotDetailsWindow(DrawDetailsWindow) { Colours = HuntPalette };
+        Layout = new LayoutWindow(DrawLayoutWindow) { Colours = LayoutColours };
         GoToOpeningPage();
 
         // Only the page scrolls; the places and pages stay put.
@@ -84,6 +86,9 @@ internal sealed partial class MainWindow : ThemedWindow
             return true;
         }
 
+#if DEV_BUILD || QA_BUILD
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
         switch (--toPrepare)
@@ -104,16 +109,43 @@ internal sealed partial class MainWindow : ThemedWindow
                 break;
         }
 
+#if DEV_BUILD || QA_BUILD
+        PerfNote($"main window first opening, part {3 - toPrepare}", started);
+#endif
+        return false;
+    }
+
+    // The places where a page has stopped already, whether one stopped in this frame, and whether the window has shown a whole
+    // page yet.
+    private readonly HashSet<string> stops = [];
+    private bool stopped;
+    private bool pageReady;
+
+    /// <summary>
+    /// A place where a page stops the first time it's drawn, to go on from there a frame later. .NET compiles what a page uses
+    /// the first time it runs, which for a whole page at once held the game up for more than 100 ms. A few shorter frames
+    /// aren't felt.
+    /// </summary>
+    /// <param name="place">The place's own name.</param>
+    /// <returns>Whether the page goes on.</returns>
+    private bool GoesOn(string place)
+    {
+        if (!stops.Add(place))
+        {
+            return true;
+        }
+
+        stopped = true;
         return false;
     }
 
     public override void PreDraw()
     {
         WindowOptions.Apply(this, plugin.Configuration, BaseFlags);
-        if (page == MainTab.Decorate)
+        if (page == MainTab.Decorate && !SettleHomePage())
         {
-            // Before the page takes its project's colours.
-            RestoreDecorProject();
+            // Before the page takes its home's colours. With nothing to open, Your homes says how to start.
+            OpenPage(MainTab.Estates);
         }
 
         base.PreDraw();
@@ -163,7 +195,7 @@ internal sealed partial class MainWindow : ThemedWindow
         if (WinToShow(now) is { } win)
         {
             // The window is up already when this closes, and stays up.
-            headerReady = true;
+            (headerReady, pageReady) = (true, true);
             DrawWin(win, now);
             return;
         }
@@ -172,17 +204,23 @@ internal sealed partial class MainWindow : ThemedWindow
         DrawHeader(state, now);
         if (!headerReady)
         {
-            // The first time the header has a frame to itself too. Nothing shows yet: the next frame has all of it.
+            // The first time the header has a frame to itself too. Nothing shows until the page is whole.
             headerReady = true;
             ImGuiP.GetCurrentWindow().Hidden = true;
+#if DEV_BUILD || QA_BUILD
+            PerfNote("main window first header", headerStarted);
+#endif
             return;
         }
+
+        var window = ImGuiP.GetCurrentWindow();
+        stopped = false;
 
         var side = SmallWindow ? 18 : 32;
         using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(side, 12) * ImGuiHelpers.GlobalScale);
 
-        // House hunt's pages and a page with a list beside it fill the window, and scroll their parts by themselves.
-        var still = page is MainTab.Overview or MainTab.Plots or MainTab.Planner or MainTab.Shopping or MainTab.Decorate ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
+        // These pages fill the window and scroll their parts by themselves.
+        var still = page is MainTab.Overview or MainTab.Plots or MainTab.Planner or MainTab.Shopping or MainTab.Decorate or MainTab.Browse or MainTab.Owned ? ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse : ImGuiWindowFlags.None;
         using var content = Dalamud.Interface.Utility.Raii.ImRaii.Child("##tab-content", ImGui.GetWindowSize() - ImGui.GetCursorPos(), false, ImGuiWindowFlags.AlwaysUseWindowPadding | still);
         padding.Pop();
         if (!content)
@@ -213,8 +251,10 @@ internal sealed partial class MainWindow : ThemedWindow
             case MainTab.Lottery: DrawPastLotteries(now, state); break;
             case MainTab.Plots: DrawPlots(); break;
             case MainTab.Planner: DrawPlan(now, state); break;
-            case MainTab.Estates: DrawYourEstates(now); break;
-            case MainTab.Decorate: DrawDecorate(); break;
+            case MainTab.Estates: DrawYourHomes(now); break;
+            case MainTab.Decorate: DrawHomePage(now); break;
+            case MainTab.Browse: DrawBrowse(); break;
+            case MainTab.Owned: DrawEverythingOwned(); break;
             case MainTab.AddressBook: DrawDirectory(now); break;
             case MainTab.Shopping: DrawShopping(); break;
             default: DrawAllDates(now); break;
@@ -230,6 +270,8 @@ internal sealed partial class MainWindow : ThemedWindow
 
         DrawPlotHistory(now);
         ExpireFocus();
+        pageReady |= !stopped;
+        window.Hidden |= !pageReady;
     }
 
     private static string LongLocal(DateTimeOffset instant)

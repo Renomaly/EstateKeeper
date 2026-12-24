@@ -65,6 +65,12 @@ internal sealed class ShoppingScenario
     /// </summary>
     public Dictionary<uint, int> Owned { get; set; } = [];
 
+    /// <summary>
+    /// Gets or sets the character's retainers, with what each held when last opened. Pieces with one who hasn't been
+    /// opened for two weeks wait in Needs review, so nothing buys them. The run itself is told there are no retainers.
+    /// </summary>
+    public List<SimulatedRetainer> Retainers { get; set; } = [];
+
     /// <summary>Gets or sets whether world travel is available (Lifestream loaded).</summary>
     public bool CanChangeWorld { get; set; } = true;
 
@@ -150,6 +156,19 @@ internal sealed class ShoppingScenario
 
         return scenario;
     }
+}
+
+/// <summary>A retainer in a scenario, as EstateKeeper remembers them.</summary>
+internal sealed class SimulatedRetainer
+{
+    /// <summary>Gets or sets the retainer's name.</summary>
+    public string Name { get; set; } = "Retainer";
+
+    /// <summary>Gets or sets how many days ago the retainer was last opened.</summary>
+    public int DaysAgo { get; set; }
+
+    /// <summary>Gets or sets what the retainer held then, by item id.</summary>
+    public Dictionary<uint, int> Items { get; set; } = [];
 }
 
 /// <summary>A housing district in a scenario.</summary>

@@ -495,6 +495,82 @@ public sealed class SimulatedRunTests
     }
 
     [Fact]
+    public void A_piece_that_waits_for_review_is_not_bought_until_the_player_says_it_is_gone()
+    {
+        // The project needs 3. A retainer may still have one, so only the other two are missing.
+        var stocks = StocksOf("pieces-to-review");
+        var retainer = Assert.Single(stocks, s => s.Place == StockPlace.Retainer);
+        Assert.All(stocks, s => Assert.True(ShoppingSimulation.IsSimulated(s)));
+        var needed = Needed();
+        Assert.Equal((1, 2), (needed.ToReview, needed.Missing));
+
+        var t = Run("pieces-to-review", wanted: needed.Missing);
+        Assert.Equal(["2x 2997 at 99 on Adamantoise: Taken"], t.Buys);
+        var line = Assert.Single(t.Run.Report!);
+        Assert.Equal((2, 2, (string?)null), (line.Wanted, line.Bought, line.Problem));
+
+        // With those two in the bags there's nothing left to buy, but the question stays.
+        stocks.Single(s => s.Place == StockPlace.Bags).Items = t.Sim.HeldItems();
+        needed = Needed();
+        Assert.Equal((1, 0, 2), (needed.ToReview, needed.Missing, needed.At(ProjectStep.Ready)));
+
+        // "I have it" counts the piece, to collect from the retainer. "I don't" makes it one to buy.
+        var takeBack = FurnishingInventory.Vouch(retainer, Camise);
+        needed = Needed();
+        Assert.Equal((0, 0, 1), (needed.ToReview, needed.Missing, needed.ToRetrieve));
+        takeBack();
+        FurnishingInventory.Forget(retainer, Camise);
+        needed = Needed();
+        Assert.Equal((0, 1, 0), (needed.ToReview, needed.Missing, needed.ToRetrieve));
+
+        ItemAvailability Needed() => Availability.For(Camise, 3, stocks, 1, Guid.NewGuid(), null, [], new AvailabilityOptions { SureSince = DateTimeOffset.UtcNow - FurnishingInventory.SeenLately });
+    }
+
+    [Fact]
+    public void Pieces_kept_for_one_project_of_a_trip_are_bought_for_the_other_only_when_the_player_wants_more()
+    {
+        var stocks = StocksOf("two-projects");
+        var first = Guid.NewGuid();
+        DecorReservation[] kept = [new() { ProjectId = first, ItemId = Camise, Count = 2 }];
+        var theirs = Availability.For(Camise, 2, stocks, 1, first, null, kept, new AvailabilityOptions());
+        Assert.Equal((2, 0), (theirs.Counted, theirs.Missing));
+
+        // The second project needs 3. One is left in the bags, and it asks about the two that are kept for the first.
+        var needed = Needed(more: false);
+        Assert.Equal((1, 2, 0), (needed.Counted, needed.ToReview, needed.Missing));
+
+        // "Get more" leaves those where they are.
+        needed = Needed(more: true);
+        Assert.Equal((1, 0, 2), (needed.Counted, needed.ToReview, needed.Missing));
+        var t = Run("two-projects", wanted: needed.Missing);
+        Assert.Equal(["2x 2997 at 99 on Adamantoise: Taken"], t.Buys);
+        Assert.Equal(5, t.Sim.HeldItems()[Camise]);
+
+        ItemAvailability Needed(bool more) => Availability.For(Camise, 3, stocks, 1, Guid.NewGuid(), null, kept, new AvailabilityOptions { GetsOwn = more }, before: [new UsedPieces(first, theirs.Used)]);
+    }
+
+    /// <summary>Gets what the planner counts while a scenario is loaded.</summary>
+    private static List<FurnishingStock> StocksOf(string scenario)
+    {
+        List<FurnishingStock> remembered = [], stocks;
+        ShoppingSimulation.ReadFolder(Path.Combine(AppContext.BaseDirectory, "Scenarios"));
+        try
+        {
+            ShoppingSimulation.Use(scenario, running: false);
+            ShoppingSimulation.IsolateStocks(remembered, 1);
+            stocks = [.. remembered];
+        }
+        finally
+        {
+            ShoppingSimulation.Use("off", running: false);
+            ShoppingSimulation.IsolateStocks(remembered, 1);
+        }
+
+        Assert.Empty(remembered);
+        return stocks;
+    }
+
+    [Fact]
     public void A_loaded_scenario_answers_the_planners_price_lookup_and_travel_question_then_puts_them_back()
     {
         var url = "https://universalis.app/api/v2/" + UniversalisMarket.ListingsPath("North-America", [Camise], PriceService.RegionListings);
@@ -590,31 +666,31 @@ public sealed class SimulatedRunTests
         Assert.Equal(new TeleportFees(trips, gil), trial.Run.FeesFor(plan));
     }
 
-    private static ShoppingRun.RunPlan Plan(string world) => new(
+    private static ShoppingRun.RunPlan Plan(string world, int wanted = 3) => new(
         new Dictionary<uint, IReadOnlyList<WorldPrice>>(),
         new ShoppingRoute<ShoppingRun.Merchant>([], []),
-        [new MarketStop(world, world == "Famfrit" ? "Primal" : "Aether", [new MarketNeed(Camise, "Hempen Camise", 3, 100, world)])],
+        [new MarketStop(world, world == "Famfrit" ? "Primal" : "Aether", [new MarketNeed(Camise, "Hempen Camise", wanted, 100, world)])],
         [],
         false,
         [],
         [],
-        MarketListing.TaxOn(300) + 300);
+        MarketListing.TaxOn(wanted * 100) + (wanted * 100));
 
     private static ShoppingScenario Scenario(string name) =>
         ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", name + ShoppingScenario.FileSuffix)));
 
-    private static Trial Begin(string scenario, string world = "Adamantoise")
+    private static Trial Begin(string scenario, string world = "Adamantoise", int wanted = 3)
     {
         var trial = new Trial();
         trial.Sim.Load(ShoppingScenario.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Scenarios", scenario + ShoppingScenario.FileSuffix))));
         trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
-        trial.Run.Start(Plan(world), cap: 10, goHome: true, keepAtLeast: 100_000);
+        trial.Run.Start(Plan(world, wanted), cap: 10, goHome: true, keepAtLeast: 100_000);
         return trial;
     }
 
-    private static Trial Run(string scenario, string world = "Adamantoise")
+    private static Trial Run(string scenario, string world = "Adamantoise", int wanted = 3)
     {
-        var trial = Begin(scenario, world);
+        var trial = Begin(scenario, world, wanted);
         trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused, 600_000);
         return trial;
     }

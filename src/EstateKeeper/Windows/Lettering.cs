@@ -4,6 +4,7 @@ using Dalamud.Interface;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Look;
 
 namespace EstateKeeper.Windows;
 
@@ -19,6 +20,9 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
     public const char Coin = Gil.Coin;
 
     private readonly float scale = ImGuiHelpers.GlobalScale;
+
+    /// <summary>Gets a list that takes down where words are written, on the screen, or null.</summary>
+    public List<(Vector2 From, Vector2 To)>? Written { get; init; }
 
     /// <summary>Gets a place on the header as one on the screen.</summary>
     public Vector2 At(float x, float y) => origin + (new Vector2(x, y) * scale);
@@ -67,6 +71,7 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
         {
             var (size, gap) = CoinOf(font);
             var top = foot - Ascent;
+            var start = At(x, top);
             foreach (var part in new Parts(text))
             {
                 if (part.Words.Length > 0)
@@ -84,6 +89,7 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
                 }
             }
 
+            Written?.Add((start, new Vector2(At(x, top).X, start.Y + ImGui.GetTextLineHeight())));
             return x;
         }
     }
@@ -111,6 +117,20 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
         return start;
     }
 
+    /// <summary>Gets how wide the badge around a number is.</summary>
+    public float BadgeWidth(string number) => Widgets.BadgeWidth(number) / scale;
+
+    /// <summary>Draws a number in a badge that lets a little less of the picture through.</summary>
+    /// <param name="x">Where it starts.</param>
+    /// <param name="middle">The height of its middle.</param>
+    /// <param name="number">The number.</param>
+    /// <param name="ink">The number's colour.</param>
+    public void Badge(float x, float middle, string number, Vector4 ink)
+    {
+        var (from, to) = Widgets.Badge(draw, At(x, middle), number, Theme.WithAlpha(ink, Skies.Badge), ink);
+        Written?.Add((from, to));
+    }
+
     /// <summary>Shortens words that don't fit, with three dots.</summary>
     public string Fit(IFontHandle font, string text, float width)
     {
@@ -130,6 +150,10 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
             return text[..kept].TrimEnd() + "…";
         }
     }
+
+    /// <summary>Gets the first of several ways to say something that fits, or the last one shortened.</summary>
+    public string Fit(IFontHandle font, IReadOnlyList<string> ways, float width) =>
+        ways.FirstOrDefault(w => Width(font, w) <= width) ?? Fit(font, ways[^1], width);
 
     /// <summary>Leaves out what comes after the last comma, and the one before it, until words fit.</summary>
     public string FitParts(IFontHandle font, string text, float width)

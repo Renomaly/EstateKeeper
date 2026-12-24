@@ -64,6 +64,9 @@ public sealed class DecorProject
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public LayoutSide Side { get; set; }
 
+    /// <summary>Gets or sets what kind of home the layout is for, or null when it isn't known or the project was made by hand.</summary>
+    public LayoutHome? MadeFor { get; set; }
+
     /// <summary>
     /// Gets or sets which furnishings the layout dyes and in which colour, so owned pieces already that colour need no
     /// dye (Renomaly, 2026-12-21). Null for hand-made projects and layouts imported before this was kept.
@@ -84,6 +87,12 @@ public sealed class DecorProject
 
     /// <summary>Gets or sets the player's per-item choices (force a source or world, exclude, get it myself).</summary>
     public List<ItemOverride> Overrides { get; set; } = [];
+
+    /// <summary>Gets or sets the player's notes on a project without a home, or null when there are none. A home has its own.</summary>
+    public string? Notes { get; set; }
+
+    /// <summary>Gets or sets when the notes were last changed, or null when they never were.</summary>
+    public DateTimeOffset? NotesEditedAt { get; set; }
 }
 
 /// <summary>How far along a project (or the unsorted wishlist) is.</summary>
@@ -169,6 +178,38 @@ public static class DecorProjects
 
         var ids = projects.Select(p => p.Id).ToHashSet();
         return wishlist.Where(w => w.ProjectId is not { } p || !ids.Contains(p));
+    }
+
+    /// <summary>Adds one more piece to a project, or to the unsorted wishlist. What asks for it already asks for one more.</summary>
+    /// <param name="wishlist">The whole wishlist.</param>
+    /// <param name="projects">Every project.</param>
+    /// <param name="piece">The piece, with the project it's for. It joins the wishlist when nothing there asks for it yet.</param>
+    /// <param name="count">How many pieces.</param>
+    /// <returns>What asks for it now, and what takes these pieces back.</returns>
+    public static (WishlistItem Line, Action Back) Add(List<WishlistItem> wishlist, IReadOnlyCollection<DecorProject> projects, WishlistItem piece, int count)
+    {
+        ArgumentNullException.ThrowIfNull(wishlist);
+        ArgumentNullException.ThrowIfNull(piece);
+        var line = ItemsOf(wishlist, piece.ProjectId, projects).FirstOrDefault(w => w.ItemId == piece.ItemId);
+        var before = line?.Quantity ?? 0;
+        if (line is null)
+        {
+            line = piece;
+            wishlist.Add(line);
+        }
+
+        line.Quantity = Math.Clamp(before + count, 1, EstateKeeper.Core.Shopping.ShoppingLists.MaxQuantity);
+        var added = line.Quantity - before;
+        return (line, () =>
+        {
+            // The player may have asked for more or fewer of them since.
+            line.Quantity -= added;
+            if (line.Quantity <= 0)
+            {
+                line.Quantity = 1;
+                wishlist.Remove(line);
+            }
+        });
     }
 
     /// <summary>Gets how many of an item the player has: the larger of what they typed and what EstateKeeper has seen.</summary>
@@ -281,11 +322,15 @@ public static class DecorProjects
     /// <param name="wishlist">The whole wishlist.</param>
     /// <param name="project">The project to delete.</param>
     /// <param name="keepItems">Whether to keep its items.</param>
-    public static void Delete(List<DecorProject> projects, List<WishlistItem> wishlist, DecorProject project, bool keepItems)
+    public static void Delete(List<DecorProject> projects, List<WishlistItem> wishlist, List<DecorReservation> reservations, DecorProject project, bool keepItems)
     {
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentNullException.ThrowIfNull(wishlist);
+        ArgumentNullException.ThrowIfNull(reservations);
         ArgumentNullException.ThrowIfNull(project);
+
+        // What it kept for itself is free for the other projects again, wherever its furnishings go.
+        reservations.RemoveAll(r => r.ProjectId == project.Id);
         foreach (var item in wishlist.Where(w => w.ProjectId == project.Id).ToList())
         {
             if (keepItems)
