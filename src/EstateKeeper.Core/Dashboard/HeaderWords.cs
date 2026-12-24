@@ -10,6 +10,28 @@ namespace EstateKeeper.Core.Dashboard;
 /// <param name="Short">The line for a narrow window.</param>
 public sealed record HeaderWords(string Title, string Line, string Short)
 {
+    /// <summary>
+    /// Gets a value indicating whether the title is a number or the time left, which stands large beside the line about it
+    /// (Renomaly chose "A. Large number", 2026-12-25).
+    /// </summary>
+    public bool Counts => Title.Length > 0 && char.IsAsciiDigit(Title[0]);
+
+    /// <summary>Gets the names of the two ends of the lottery's period, such as "Results out" and "Entries open in 15h".</summary>
+    /// <param name="state">The lottery now.</param>
+    /// <param name="waiting">Whether an entry of the player's waits for a result, or for something to be done about one.</param>
+    /// <param name="counts">Whether the end says how long it is until then, or only what happens.</param>
+    public static (string From, string To) Ends(LotteryState state, bool waiting, bool counts)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var (from, to) = (state.Phase, waiting) switch
+        {
+            (LotteryPhase.Entry, _) => ("Entries opened", "Entries close"),
+            (_, true) => ("Results out", "Results close"),
+            _ => ("Results out", "Entries open"),
+        };
+        return (from, counts ? $"{to} in {PlaceNotes.Left(state.Remaining)}" : to);
+    }
+
     private static readonly string[] Numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
     /// <summary>Gets the time left in the lottery's period, such as "2d 4h" and "until entries close, Thu 31 Dec at 1:59 AM".</summary>
@@ -52,8 +74,8 @@ public sealed record HeaderWords(string Title, string Line, string Short)
     }
 
     /// <summary>
-    /// Gets the words for the plots for sale, such as "63 plots taking entries, until Thu 31 Dec at 1:59 AM". Plots nobody has
-    /// seen in this lottery are counted apart: "58 plots taking entries, 2 expected, 3 unconfirmed".
+    /// Gets the words for the plots for sale, such as "63 plots taking entries, until Thu 31 Dec at 1:59 AM", or "36 plots
+    /// expected, Sat 26 Dec at 1:59 AM" while results are out. Those nobody has seen in this lottery come at the end.
     /// </summary>
     /// <param name="world">The world they're on, or null before the player has picked one.</param>
     /// <param name="open">The plots seen taking entries, or null while nothing is known about that world.</param>
@@ -77,24 +99,22 @@ public sealed record HeaderWords(string Title, string Line, string Short)
 
         var date = TimeZoneInfo.ConvertTime(state.PhaseEndsAt, zone).ToString("ddd d MMM 'at' h:mm tt", CultureInfo.InvariantCulture);
         var entries = state.Phase == LotteryPhase.Entry;
-        var count = entries ? taking : next;
+
+        // While nothing was seen taking entries, the ones that should be are the number to give.
+        var guessed = entries ? taking == 0 && expected > 0 : expected > 0;
+        var count = !entries ? next + expected : guessed ? expected : taking;
         var plots = count == 1 ? "plot" : "plots";
+        var rest = (!entries || guessed ? string.Empty : expected > 0 ? $", {expected} expected" : string.Empty) + (unconfirmed > 0 ? $", {unconfirmed} unconfirmed" : string.Empty);
         var title = count == 0 ? "No" : count.ToString("N0", CultureInfo.InvariantCulture);
         return (entries, count) switch
         {
             (true, 0) => new HeaderWords(title, "plots taking entries right now", "plots taking entries"),
-            (true, _) => new HeaderWords(title, $"{plots} taking entries, {Rest(expected, unconfirmed) ?? $"until {date}"}", $"{plots} taking entries"),
+            (true, _) => Said(guessed ? "expected" : "taking entries", $"until {date}"),
             (false, 0) => new HeaderWords(title, "plots known yet for the next lottery", "plots known yet"),
-            _ => new HeaderWords(title, $"{plots} {(count == 1 ? "opens" : "open")} next cycle, {Rest(expected, unconfirmed) ?? date}", $"{plots} {(count == 1 ? "opens" : "open")} next cycle"),
+            _ => Said(guessed ? "expected" : count == 1 ? "opens next cycle" : "open next cycle", date),
         };
 
-        static string? Rest(int expected, int unconfirmed) => (expected, unconfirmed) switch
-        {
-            (0, 0) => null,
-            (> 0, 0) => $"{expected} expected",
-            (0, > 0) => $"{unconfirmed} unconfirmed",
-            _ => $"{expected} expected, {unconfirmed} unconfirmed",
-        };
+        HeaderWords Said(string what, string when) => new(title, $"{plots} {what}, {when}{rest}", $"{plots} {what}");
     }
 
     /// <summary>Gets the words for what the player is saving for and the entries to come.</summary>

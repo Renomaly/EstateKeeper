@@ -364,6 +364,16 @@ public class PlacesTests
         Outcome = outcome,
     };
 
+    // Renomaly, 2026-12-25: "Address book needs a back button".
+    [Theory]
+    [InlineData(MainTab.AddressBook, "AddressBook,Shopping,Estates", MainTab.Shopping)]
+    [InlineData(MainTab.AddressBook, "Plots,AddressBook", MainTab.Plots)]
+    [InlineData(MainTab.AddressBook, "AddressBook,Owned,Browse,Decorate", MainTab.Decorate)]
+    [InlineData(MainTab.Owned, "Owned,AddressBook", MainTab.Estates)]
+    [InlineData(MainTab.AddressBook, "", MainTab.Estates)]
+    public void ThePagesOpenedFromAnywhereGoBackToTheOneBefore(MainTab page, string recent, MainTab before) =>
+        Assert.Equal(before, Places.Before(page, recent.Split(',')));
+
     private static Budget House(string name, BuyerType buyer) => new() { Name = name, Size = PlotSize.Small, Buyer = buyer };
 
     private static Estate Home(int plot, DateTimeOffset lastVisit, VisitSource source = VisitSource.Seen) => new()

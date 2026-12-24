@@ -95,11 +95,14 @@ public class LookTests
     [InlineData(HeaderKind.Countdown, DisplayOption.Immersive, 860, 800, 300)]
     [InlineData(HeaderKind.Countdown, DisplayOption.Immersive, 560, 680, 246)]
     [InlineData(HeaderKind.Countdown, DisplayOption.Immersive, 460, 480, 128)]
-    [InlineData(HeaderKind.Countdown, DisplayOption.Compact, 1200, 800, 128)]
+    [InlineData(HeaderKind.Countdown, DisplayOption.Compact, 1200, 800, 118)]
     [InlineData(HeaderKind.Islands, DisplayOption.Immersive, 1200, 800, 446)]
     [InlineData(HeaderKind.LowCountdown, DisplayOption.Immersive, 1200, 800, 246)]
-    [InlineData(HeaderKind.PagesAndLine, DisplayOption.Immersive, 1200, 800, 148)]
-    [InlineData(HeaderKind.PagesAndTitle, DisplayOption.Immersive, 560, 680, 150)]
+    [InlineData(HeaderKind.PagesAndLine, DisplayOption.Immersive, 1200, 800, 166)]
+    [InlineData(HeaderKind.PagesAndLine, DisplayOption.Immersive, 560, 680, 146)]
+    [InlineData(HeaderKind.Behind, DisplayOption.Immersive, 1200, 800, 212)]
+    [InlineData(HeaderKind.Behind, DisplayOption.Immersive, 560, 680, 150)]
+    [InlineData(HeaderKind.PagesAndTitle, DisplayOption.Immersive, 560, 680, 146)]
     [InlineData(HeaderKind.PagesAndTitle, DisplayOption.Minimal, 460, 480, 84)]
     [InlineData(HeaderKind.Settings, DisplayOption.Immersive, 900, 660, 112)]
     [InlineData(HeaderKind.Home, DisplayOption.Immersive, 1200, 800, 254)]
@@ -116,6 +119,23 @@ public class LookTests
         var shape = HeaderShape.For(kind, option, width, height);
         Assert.Equal(expected, shape.Height, 0.01);
         Assert.Equal(option == DisplayOption.Immersive, shape.Roomy);
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void House_hunts_pages_stand_on_a_strip_under_the_picture(HeaderKind kind)
+    {
+        // Renomaly chose "1. Pages on their own strip", 2026-12-25. The pages behind another have their way back instead.
+        var pages = kind is HeaderKind.PagesAndTitle or HeaderKind.PagesAndLine or HeaderKind.Countdown or HeaderKind.LowCountdown or HeaderKind.Islands;
+        foreach (var (width, height) in new[] { (460f, 480f), (560, 680), (1200, 480), (1200, 800) })
+        {
+            var full = HeaderShape.For(kind, DisplayOption.Immersive, width, height);
+            Assert.Equal(pages ? 40 : 0, full.Strip);
+            Assert.Equal(full.Height, full.Picture + full.Strip);
+            Assert.True(!pages || full.Picture >= 64, $"{kind} leaves {full.Picture} px at {width}");
+            Assert.Equal(pages ? 34 : 0, HeaderShape.For(kind, DisplayOption.Compact, width, height).Strip);
+            Assert.Equal(0, HeaderShape.For(kind, DisplayOption.Minimal, width, height).Strip);
+        }
     }
 
     [Fact]

@@ -24,12 +24,16 @@ public sealed class HeaderWordsTests
     [Theory]
     [InlineData("2026-08-24T10:59:00Z", 63, 10, 0, 0, "63", "plots taking entries, until Thu 27 Aug at 12:59 AM", "plots taking entries")]
     [InlineData("2026-08-24T10:59:00Z", 1, 10, 0, 0, "1", "plot taking entries, until Thu 27 Aug at 12:59 AM", "plot taking entries")]
-    [InlineData("2026-08-24T10:59:00Z", 63, 10, 2, 0, "63", "plots taking entries, 2 expected", "plots taking entries")]
-    [InlineData("2026-08-24T10:59:00Z", 63, 10, 2, 3, "63", "plots taking entries, 2 expected, 3 unconfirmed", "plots taking entries")]
+    [InlineData("2026-08-24T10:59:00Z", 63, 10, 2, 0, "63", "plots taking entries, until Thu 27 Aug at 12:59 AM, 2 expected", "plots taking entries")]
+    [InlineData("2026-08-24T10:59:00Z", 63, 10, 2, 3, "63", "plots taking entries, until Thu 27 Aug at 12:59 AM, 2 expected, 3 unconfirmed", "plots taking entries")]
+    [InlineData("2026-08-24T10:59:00Z", 0, 10, 5, 3, "5", "plots expected, until Thu 27 Aug at 12:59 AM, 3 unconfirmed", "plots expected")]
     [InlineData("2026-08-24T10:59:00Z", 0, 10, 0, 0, "No", "plots taking entries right now", "plots taking entries")]
     [InlineData("2026-08-24T10:59:00Z", null, 0, 0, 0, "Looking", "for plots on Gilgamesh", "for plots on Gilgamesh")]
     [InlineData("2026-08-30T09:59:00Z", 40, 10, 0, 0, "10", "plots open next cycle, Mon 31 Aug at 12:59 AM", "plots open next cycle")]
-    [InlineData("2026-08-30T09:59:00Z", 40, 10, 0, 3, "10", "plots open next cycle, 3 unconfirmed", "plots open next cycle")]
+    [InlineData("2026-08-30T09:59:00Z", 40, 10, 0, 3, "10", "plots open next cycle, Mon 31 Aug at 12:59 AM, 3 unconfirmed", "plots open next cycle")]
+    [InlineData("2026-08-30T09:59:00Z", 40, 0, 36, 0, "36", "plots expected, Mon 31 Aug at 12:59 AM", "plots expected")]
+    [InlineData("2026-08-30T09:59:00Z", 40, 4, 36, 2, "40", "plots expected, Mon 31 Aug at 12:59 AM, 2 unconfirmed", "plots expected")]
+    [InlineData("2026-08-30T09:59:00Z", 40, 0, 1, 0, "1", "plot expected, Mon 31 Aug at 12:59 AM", "plot expected")]
     [InlineData("2026-08-30T09:59:00Z", 40, 0, 0, 0, "No", "plots known yet for the next lottery", "plots known yet")]
     [InlineData("2026-08-30T09:59:00Z", 40, 1, 0, 0, "1", "plot opens next cycle, Mon 31 Aug at 12:59 AM", "plot opens next cycle")]
     public void The_plots_say_how_many_there_are_to_enter(string at, int? open, int next, int expected, int unconfirmed, string title, string line, string brief)
@@ -38,6 +42,26 @@ public sealed class HeaderWordsTests
         var state = new LotteryClock().StateAt(DateTimeOffset.Parse(at, CultureInfo.InvariantCulture));
         Assert.Equal(new HeaderWords(title, line, brief), HeaderWords.Plots("Gilgamesh", open, next, expected, unconfirmed, state, sydney));
         Assert.Equal("Choose a world to see its plots", HeaderWords.Plots(null, null, 0, 0, 0, state, sydney) is var none ? $"{none.Title} {none.Line}" : string.Empty);
+    }
+
+    [Theory]
+    [InlineData("2026-08-24T10:59:00Z", true, "Entries opened", "Entries close")]
+    [InlineData("2026-08-30T09:59:00Z", true, "Results out", "Results close")]
+    [InlineData("2026-08-30T09:59:00Z", false, "Results out", "Entries open")]
+    public void The_lotterys_days_say_what_they_count_from_and_to(string at, bool waiting, string from, string to)
+    {
+        var state = new LotteryClock().StateAt(DateTimeOffset.Parse(at, CultureInfo.InvariantCulture));
+        Assert.Equal((from, to), HeaderWords.Ends(state, waiting, counts: false));
+        Assert.Equal((from, $"{to} in {PlaceNotes.Left(state.Remaining)}"), HeaderWords.Ends(state, waiting, counts: true));
+    }
+
+    [Fact]
+    public void Only_a_number_stands_large()
+    {
+        Assert.True(new HeaderWords("36", "plots expected", string.Empty).Counts);
+        Assert.True(new HeaderWords("1d 1h", "until results close", string.Empty).Counts);
+        Assert.False(new HeaderWords("No", "plots known yet", string.Empty).Counts);
+        Assert.False(new HeaderWords(string.Empty, string.Empty, string.Empty).Counts);
     }
 
     [Fact]

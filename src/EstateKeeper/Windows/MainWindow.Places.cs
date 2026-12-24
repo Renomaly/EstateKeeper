@@ -111,7 +111,10 @@ internal sealed partial class MainWindow
     private static string PlaceLabel(MainPlace place, PlacesLook look) =>
         look.ShortNames && place == MainPlace.HouseHunt ? "Hunt" : Places.Name(place);
 
-    private string? NoteText(int index, PlacesLook look) => placeNotes[index] is not { } note ? null : look.Notes switch
+    // House Hunt's countdown stands in the strip under the picture while its pages are open, so not beside its name as well.
+    private bool noteInStrip;
+
+    private string? NoteText(int index, PlacesLook look) => placeNotes[index] is not { } note || (noteInStrip && index == (int)MainPlace.HouseHunt && note.IsTime) ? null : look.Notes switch
     {
         NoteRoom.Full => note.Text,
         NoteRoom.Countdown => Places.All[index] == MainPlace.HouseHunt ? note.Text : note.Short,

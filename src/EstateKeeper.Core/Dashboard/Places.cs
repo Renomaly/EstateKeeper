@@ -56,6 +56,21 @@ public static class Places
     /// </summary>
     public static MainTab? Behind(MainTab page) => page is MainTab.Lottery or MainTab.Schedule ? MainTab.Overview : null;
 
+    /// <summary>
+    /// Gets the page that was open before this one, for the way back of a page that other places open too, such as the
+    /// Address Book (Renomaly, 2026-12-25: "Address book needs a back button").
+    /// </summary>
+    /// <param name="page">The page to go back from.</param>
+    /// <param name="recent">The pages last open, the latest first.</param>
+    public static MainTab Before(MainTab page, IReadOnlyList<string> recent)
+    {
+        ArgumentNullException.ThrowIfNull(recent);
+        return Known(recent).Where(p => p != page && !OpensBehind(p)).Cast<MainTab?>().FirstOrDefault() ?? HomesPages[0];
+    }
+
+    /// <summary>Gets a value indicating whether a page has a way back to the one that was open before it.</summary>
+    public static bool OpensBehind(MainTab page) => page is MainTab.AddressBook or MainTab.Owned or MainTab.Browse;
+
     /// <summary>Gets the place a page belongs to.</summary>
     public static MainPlace Of(MainTab page) => page switch
     {

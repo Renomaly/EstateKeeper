@@ -265,11 +265,12 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
     /// <param name="marks">Where the days are, as shares of the period.</param>
     /// <param name="ink">The line's colour.</param>
     /// <param name="dark">How far night has come, 0 to 1: the sun turns into the moon.</param>
-    public void SunLine(float y, float share, IReadOnlyList<float> marks, Vector4 ink, float dark)
+    /// <param name="left">Where it starts.</param>
+    /// <param name="right">Where it ends.</param>
+    public void SunLine(float y, float share, IReadOnlyList<float> marks, Vector4 ink, float dark, float left, float right)
     {
-        const float inset = 32;
-        var from = origin + (new Vector2(inset, y) * scale);
-        var full = (width - (2 * inset)) * scale;
+        var from = origin + (new Vector2(left, y) * scale);
+        var full = (right - left) * scale;
         var now = from + new Vector2(full * Math.Clamp(share, 0, 1), 0);
         var line = ImGui.GetColorU32(ink);
         var faint = ImGui.GetColorU32(Theme.WithAlpha(ink, ink.W * 0.55f));

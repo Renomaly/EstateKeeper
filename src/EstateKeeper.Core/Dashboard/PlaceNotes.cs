@@ -30,7 +30,11 @@ public enum NoteTone
 /// <param name="Short">The line for a narrow window, such as "2d 4h".</param>
 /// <param name="Tone">How it's drawn.</param>
 /// <param name="Tip">What it's about, in full sentences, one a line.</param>
-public sealed record PlaceNote(string Text, string Short, NoteTone Tone, string Tip);
+public sealed record PlaceNote(string Text, string Short, NoteTone Tone, string Tip)
+{
+    /// <summary>Gets a value indicating whether the line says how long is left, not how much there is to do.</summary>
+    public bool IsTime { get; init; }
+}
 
 /// <summary>What is left to enter for in this lottery, for the note beside House Hunt.</summary>
 /// <param name="Ready">The house goals whose gil is ready and that have no entry this cycle.</param>
@@ -195,7 +199,7 @@ public static class PlaceNotes
         {
             var (at, what) = due.OrderBy(d => d.At).First();
             var left = at - now;
-            return new PlaceNote($"{Left(left)} {what}", Left(left), ToneOf(left), tip);
+            return new PlaceNote($"{Left(left)} {what}", Left(left), ToneOf(left), tip) { IsTime = true };
         }
 
         if (refunds.Count + records.Count is > 0 and var waiting)
@@ -210,7 +214,7 @@ public static class PlaceNotes
         var next = state.Phase == LotteryPhase.Results ? $"Entries open in {remaining}"
             : toEnter.Waiting > 0 ? $"Results in {remaining}"
             : $"{remaining} to enter";
-        return new PlaceNote(next, remaining, NoteTone.Plain, tip);
+        return new PlaceNote(next, remaining, NoteTone.Plain, tip) { IsTime = true };
 
         List<ActionItem> Of(ActionKind kind) => actions.Where(a => a.Kind == kind).OrderBy(a => a.DueAt).ToList();
     }
