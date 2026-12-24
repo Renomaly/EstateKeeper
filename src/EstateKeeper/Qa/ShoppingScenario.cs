@@ -47,6 +47,12 @@ internal sealed class ShoppingScenario
     /// <summary>Gets or sets how long a teleport's cast takes to start (server lag); nothing is casting until then.</summary>
     public long TeleportLagMs { get; set; }
 
+    /// <summary>
+    /// Gets or sets the game's teleport fees by aetheryte row (Limsa Lominsa is 8, Ul'dah 9). A teleport costs its fee
+    /// here as in the game; one that isn't listed is free and the run doesn't know its fee.
+    /// </summary>
+    public Dictionary<uint, uint> TeleportFees { get; set; } = [];
+
     /// <summary>Gets or sets the gil on hand.</summary>
     public uint Gil { get; set; } = 1_000_000;
 
