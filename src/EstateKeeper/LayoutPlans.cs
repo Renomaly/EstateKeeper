@@ -13,6 +13,9 @@ internal sealed class LayoutPlans(Plugin plugin)
     private readonly Dictionary<(string Path, LayoutSide Side), Known> files = [];
     private readonly HashSet<Guid> noted = [];
 
+    /// <summary>What a file said when it was read. It never changes, so a page can use it while the file is read again.</summary>
+    private sealed record Contents(LayoutPlan Plan, DateTime Written);
+
     /// <summary>What is known of a file's plan. Only one task at a time looks at the file.</summary>
     private sealed class Known
     {
@@ -22,7 +25,7 @@ internal sealed class LayoutPlans(Plugin plugin)
 
         public DateTime Written { get; set; }
 
-        public (LayoutPlan Plan, DateTime Written)? Read { get; set; }
+        public Contents? Read { get; set; }
     }
 
     /// <summary>Gets a project's plan and when its file was last changed. It's null while the file is read for the first time, and without a file that says where anything goes.</summary>
@@ -40,43 +43,48 @@ internal sealed class LayoutPlans(Plugin plugin)
             files[key] = known = new Known();
         }
 
-        if (!known.Looking.IsCompleted)
-        {
-            return known.Read;
-        }
-
         var now = Environment.TickCount64;
-        if (now - known.LookedAt >= LookAgainMs)
+        if (known.Looking.IsCompleted && now - known.LookedAt >= LookAgainMs)
         {
             known.LookedAt = now;
             known.Looking = Task.Run(() => Look(known, path, project.Side));
         }
 
-        if (known.Read is { } read && noted.Add(project.Id))
+        if (known.Read is not { } read)
+        {
+            return null;
+        }
+
+        if (noted.Add(project.Id))
         {
             NoteOn(project, read.Plan);
         }
 
-        return known.Read;
+        return (read.Plan, read.Written);
     }
 
     private static void Look(Known known, string path, LayoutSide side)
     {
+        DateTime written = default;
         try
         {
-            var written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default;
+            written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default;
             if (written == known.Written)
             {
                 return;
             }
 
-            known.Written = written;
             var plan = written == default ? null : ReMakePlaceLayout.Plan(File.ReadAllText(path), side);
-            known.Read = plan is { Spots.Count: > 0 } ? (plan, written) : null;
+            known.Read = plan is { Spots.Count: > 0 } ? new Contents(plan, written) : null;
+            known.Written = written;
         }
-        catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
+        catch (FormatException)
         {
-            known.Read = null;
+            (known.Read, known.Written) = (null, written);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Another program has it open, such as Re:MakePlace while it saves the layout. The next look reads it.
         }
     }
 
