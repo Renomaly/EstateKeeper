@@ -44,7 +44,17 @@ internal sealed partial class MainWindow
         var full = Theme.Display == DisplayOption.Immersive;
         float y = SmallWindow ? -3 : full ? 5 : 1;
         y = SmallWindow || Theme.Display == DisplayOption.Minimal ? DrawHomeLines(pen, y, width, now) : DrawHomeCards(pen, y, width, now);
+        if (!GoesOn("projects"))
+        {
+            return;
+        }
+
         y = DrawPaperProjects(pen, y + (SmallWindow ? 7 : full ? 20 : 15), width);
+        if (!GoesOn("homes' tiles"))
+        {
+            return;
+        }
+
         y = DrawHomeTiles(pen, y + (SmallWindow ? 12 : full ? 18 : 14), width);
 
         ImGui.SetCursorScreenPos(start);

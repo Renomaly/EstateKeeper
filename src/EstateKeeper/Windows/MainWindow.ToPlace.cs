@@ -20,6 +20,33 @@ internal sealed partial class MainWindow
     // What nobody walks to a place to put down.
     private static readonly string[] PlacedAnywhere = [FurnitureCatalog.DyeCategory, FurnitureCatalog.FixtureCategory];
 
+    /// <summary>
+    /// Gets the first project of a shopping run that has pieces in the player's bags, and how many of its pieces that is.
+    /// Null when nothing of the run's projects is ready to place.
+    /// </summary>
+    internal (Guid Project, int Pieces)? ReadyAfter(ShoppingRunRecord record)
+    {
+        var data = plugin.Store.Data;
+        IEnumerable<Guid?> ids = record.Projects.Count > 1 ? record.Projects.Select(p => p.ProjectId) : [record.ProjectId];
+        foreach (var id in ids)
+        {
+            if (data.DecorProjects.Find(p => p.Id == id && !p.IsShoppingList) is { } project
+                && BreakdownOf(project, [.. DecorProjects.ItemsOf(data.Wishlist, id, data.DecorProjects)]).At(ProjectStep.Ready) is > 0 and var ready)
+            {
+                return (project.Id, ready);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Opens a project on what's ready to place.</summary>
+    internal void OpenReady(Guid project)
+    {
+        openSteps[project] = ProjectStep.Ready;
+        OpenProjectPage(project);
+    }
+
     private void DrawReadyToPlace(Estate? home, DecorProject? project, List<WishlistItem> items)
     {
         const string Layout = "Open the layout";

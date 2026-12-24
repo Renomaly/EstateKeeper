@@ -160,6 +160,11 @@ internal sealed partial class MainWindow
                     return;
                 }
 
+                if (!GoesOn("home page"))
+                {
+                    return;
+                }
+
                 DrawImportNote();
                 DrawProjectPage(homePage.Home, homePage.Project, owned, now);
                 DrawMoveChoice();
@@ -229,6 +234,10 @@ internal sealed partial class MainWindow
         // the two never replan each other's.
         plugin.Prices.Live.Want(items.Select(i => i.ItemId));
         plugin.Planner.Get(project, items, owned, OthersOf(project));
+        if (!GoesOn("project steps"))
+        {
+            return;
+        }
 
         var pieces = BreakdownOf(project, items);
         var id = project?.Id ?? UnsortedProject;
@@ -241,6 +250,10 @@ internal sealed partial class MainWindow
         {
             step = DrawSteps(home, project, items, pieces, step, held);
             openSteps[id] = step;
+            if (!GoesOn("project step"))
+            {
+                return;
+            }
         }
 
         switch (step)

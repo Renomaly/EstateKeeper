@@ -198,6 +198,7 @@ public sealed class Plugin : IDisposable
         TripStopper.Init(travelGame);
         LifestreamTravel.Bell = new BellTrip(travelGame);
 #endif
+        everyFrame = EveryFrame();
         Framework.Update += OnFrameworkUpdate;
         ClientState.Logout += OnLogout;
 #if DEV_BUILD
@@ -546,6 +547,16 @@ public sealed class Plugin : IDisposable
     internal void OpenShoppingPlanner(Guid? projectId)
     {
         mainWindow.OpenShoppingPlanner(projectId);
+        ShowMainWindow();
+    }
+
+    /// <summary>Gets the first project of a shopping run that has pieces in the player's bags, and how many, or null.</summary>
+    internal (Guid Project, int Pieces)? ReadyAfter(Core.Decorating.ShoppingRunRecord record) => mainWindow.ReadyAfter(record);
+
+    /// <summary>Opens the main window on what a project has ready to place.</summary>
+    internal void OpenReady(Guid project)
+    {
+        mainWindow.OpenReady(project);
         ShowMainWindow();
     }
 
@@ -1466,6 +1477,75 @@ public sealed class Plugin : IDisposable
     };
 
 #endif
+    /// <summary>
+    /// What EstateKeeper does every frame, in this order. Each service's first tick is a lot of first-time work, ~150 ms for
+    /// all of them in one frame (DalamudQA on PR 57), so they start a frame apart.
+    /// </summary>
+    private Core.Performance.FrameParts EveryFrame() => new(
+    [
+        // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
+        new("shopping", 2, _ => (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick()),
+#if !QA_BUILD
+        new("trips", 0, _ =>
+        {
+            WardHop.Tick();
+            LifestreamTravel.Bell?.Tick();
+            TripStopper.Tick();
+        }),
+#endif
+        new("prices", 0, _ =>
+        {
+            if (Environment.TickCount64 >= liveTickAt)
+            {
+                liveTickAt = Environment.TickCount64 + 1_000;
+                prices.Live.Tick();
+            }
+        }),
+        new("character and worlds", 0, now =>
+        {
+            // With one character, "Assuming you enter once" goes without saying.
+            Core.Planning.PlotOutlook.AssumptionIsObvious = Store.Characters.All.Count <= 1;
+            RefreshTimeZone(now);
+            ObserveCurrentCharacter(now);
+            SeedWatchedWorlds();
+        }),
+        new("setup", 0, _ => OfferSetup()),
+        new("notifier", 3, WhenLoggedIn(notifier.Tick)),
+        new("price drops", 8, WhenLoggedIn(now => priceDrops.Tick(now, notifier.SummaryPending, notifier.Present))),
+        new("quiet hours", 9, WhenLoggedIn(quiet.Tick)),
+        new("live plots", 1, now => live.Tick(now, mainWindow.IsOpen)),
+        new("estates", 4, estates.Tick),
+        new("visitors", 5, WhenLoggedIn(now =>
+        {
+            if (Features.VisitorAlerts)
+            {
+                visitors.Tick(now);
+            }
+        })),
+        new("gil", 6, gil.Tick),
+        new("furnishings", 7, furnishings.Tick),
+        new("performance check", 0, MaybeMeasurePerformance),
+        new("history save", 0, Store.MaybeSaveHistory),
+        new("saving", 0, now =>
+        {
+            WatchSaving(now);
+            if (Environment.TickCount64 >= saveSettingsAt)
+            {
+                SaveConfiguration();
+            }
+        }),
+    ],
+    PartFailed,
+    PartTookLong);
+
+    private static Action<DateTimeOffset> WhenLoggedIn(Action<DateTimeOffset> tick) => now =>
+    {
+        if (ClientState.IsLoggedIn)
+        {
+            tick(now);
+        }
+    };
+
     private void OnFrameworkUpdate(IFramework framework)
     {
 #if QA_BUILD
@@ -1475,302 +1555,89 @@ public sealed class Plugin : IDisposable
         }
 
 #endif
-        FrameStart();
-
-        // The first update after loading ran every service's first tick at once, ~150 ms of first-time work (DalamudQA on
-        // PR 57: notifier 49-61 ms, shopping 22-31, estates 20-36, character 12-26, furnishings 11-47). Each service now
-        // starts on its own frame, a frame apart, so no single frame carries more than one of them. They also wait for the
-        // shopping catalogs (DalamudQA recheck: a service touching them while they built in the background waited on
-        // the build, 490-1,727 ms), or 15 s if building them is slow or failed.
+        // The services wait for the shopping catalogs (DalamudQA recheck: a service touching them while they built in the
+        // background waited on the build, 490-1,727 ms), or 15 s if building them is slow or failed.
         var frame = startupFrame;
         if (startupFrame < StartupFrames && (catalogsReady || Environment.TickCount64 - loadedAtTicks > 15_000))
         {
             startupFrame++;
         }
 
-        // Each part runs on its own: one that throws is logged (see StepFailed) and the others still run this frame, so a
-        // fault in one service doesn't stop saving, alerts or the live feed.
-        try
-        {
-            // A saved run that was cut off is looked at once after login, even if the run hasn't been used this session.
-            if (frame >= 2)
-            {
-                (shopping ?? (Store.Data.ActiveRun is not null ? Shopping : null))?.Tick();
-            }
+        everyFrame.Run(frame, DateTimeOffset.UtcNow);
+    }
 
-#if !QA_BUILD
-            WardHop.Tick();
-            LifestreamTravel.Bell?.Tick();
-            TripStopper.Tick();
-#endif
-        }
-        catch (Exception ex)
+    private void OfferSetup()
+    {
+        if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
         {
-            StepFailed("shopping", ex);
+            // First use: offer the setup wizard once per session until it's finished or closed.
+            setupOffered = true;
+            setup.Open();
         }
 
-        FrameStep("shopping");
-        try
+        // Once after the update or a fresh install (after the setup wizard), so everyone knows the beta is there
+        // (Renomaly, 2026-12-16). It stays off unless they tick the box and turn it on.
+        if (!Configuration.AutomaticShoppingIntroduced && ClientState.IsLoggedIn && PlayerState.IsLoaded && !setup.IsOpen && !shoppingBeta.IsOpen)
         {
-            if (Environment.TickCount64 >= liveTickAt)
+            Configuration.AutomaticShoppingIntroduced = true;
+            SaveConfiguration();
+            if (Configuration.AutomaticShoppingAcknowledgedAt is null)
             {
-                liveTickAt = Environment.TickCount64 + 1_000;
-                prices.Live.Tick();
+                shoppingBeta.Show(fromSwitch: false);
             }
         }
-        catch (Exception ex)
-        {
-            StepFailed("prices", ex);
-        }
-
-        FrameStep("prices");
-        var now = DateTimeOffset.UtcNow;
-        try
-        {
-            // With one character, "Assuming you enter once" goes without saying.
-            Core.Planning.PlotOutlook.AssumptionIsObvious = Store.Characters.All.Count <= 1;
-            RefreshTimeZone(now);
-            ObserveCurrentCharacter(now);
-            SeedWatchedWorlds();
-        }
-        catch (Exception ex)
-        {
-            StepFailed("character and worlds", ex);
-        }
-
-        FrameStep("character and worlds");
-        try
-        {
-            if (ClientState.IsLoggedIn && !setupOffered && !Configuration.SetupDone && PlayerState.IsLoaded)
-            {
-                // First use: offer the setup wizard once per session until it's finished or closed.
-                setupOffered = true;
-                setup.Open();
-            }
-
-            // Once after the update or a fresh install (after the setup wizard), so everyone knows the beta is there
-            // (Renomaly, 2026-12-16). It stays off unless they tick the box and turn it on.
-            if (!Configuration.AutomaticShoppingIntroduced && ClientState.IsLoggedIn && PlayerState.IsLoaded && !setup.IsOpen && !shoppingBeta.IsOpen)
-            {
-                Configuration.AutomaticShoppingIntroduced = true;
-                SaveConfiguration();
-                if (Configuration.AutomaticShoppingAcknowledgedAt is null)
-                {
-                    shoppingBeta.Show(fromSwitch: false);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            StepFailed("setup", ex);
-        }
-
-        if (ClientState.IsLoggedIn && frame >= 3)
-        {
-            try
-            {
-                notifier.Tick(now);
-            }
-            catch (Exception ex)
-            {
-                StepFailed("notifier", ex);
-            }
-        }
-
-        FrameStep("setup, notifier");
-        if (ClientState.IsLoggedIn && frame >= 7)
-        {
-            try
-            {
-                priceDrops.Tick(now, notifier.SummaryPending, notifier.Present);
-            }
-            catch (Exception ex)
-            {
-                StepFailed("price drops", ex);
-            }
-        }
-
-        FrameStep("price drops");
-        if (ClientState.IsLoggedIn && frame >= 8)
-        {
-            try
-            {
-                quiet.Tick(now);
-            }
-            catch (Exception ex)
-            {
-                StepFailed("quiet hours", ex);
-            }
-        }
-
-        FrameStep("quiet hours");
-        try
-        {
-            if (frame >= 1)
-            {
-                live.Tick(now, mainWindow.IsOpen);
-            }
-        }
-        catch (Exception ex)
-        {
-            StepFailed("live plots", ex);
-        }
-
-        FrameStep("live plots");
-        try
-        {
-            if (frame >= 4)
-            {
-                estates.Tick(now);
-            }
-        }
-        catch (Exception ex)
-        {
-            StepFailed("estates", ex);
-        }
-
-        FrameStep("estates");
-        try
-        {
-            if (ClientState.IsLoggedIn && Features.VisitorAlerts && frame >= 5)
-            {
-                visitors.Tick(now);
-            }
-        }
-        catch (Exception ex)
-        {
-            StepFailed("visitors", ex);
-        }
-
-        FrameStep("visitors");
-        try
-        {
-            if (frame >= 5)
-            {
-                gil.Tick(now);
-            }
-        }
-        catch (Exception ex)
-        {
-            StepFailed("gil", ex);
-        }
-
-        FrameStep("gil");
-        try
-        {
-            if (frame >= 6)
-            {
-                furnishings.Tick(now);
-            }
-        }
-        catch (Exception ex)
-        {
-            StepFailed("furnishings", ex);
-        }
-
-        FrameStep("furnishings");
-        try
-        {
-            MaybeMeasurePerformance(now);
-        }
-        catch (Exception ex)
-        {
-            StepFailed("performance check", ex);
-        }
-
-        FrameStep("performance check");
-        try
-        {
-            Store.MaybeSaveHistory(now);
-        }
-        catch (Exception ex)
-        {
-            StepFailed("history save", ex);
-        }
-
-        FrameStep("history save");
-        try
-        {
-            WatchSaving(now);
-            if (Environment.TickCount64 >= saveSettingsAt)
-            {
-                SaveConfiguration();
-            }
-        }
-        catch (Exception ex)
-        {
-            StepFailed("saving", ex);
-        }
-
-        FrameStep("saving");
     }
 
     // When each part of the framework update last logged a failure, and how many failures since.
-    private readonly Dictionary<string, (long LoggedAt, int Since)> stepFailures = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long LoggedAt, int Since)> partFailures = new(StringComparer.Ordinal);
+
+    // Dev and QA builds only: for the first minute after loading, names each part of a framework update that takes 10 ms or
+    // more, to find the ~150 ms update DalamudQA saw at every load (PR 55).
+    private void PartTookLong(string part, TimeSpan took)
+    {
+#if DEV_BUILD || QA_BUILD
+        if (took.TotalMilliseconds >= 10 && Environment.TickCount64 - loadedAtTicks < 60_000)
+        {
+            Log.Information($"[perf] framework update: {part} took {took.TotalMilliseconds:F0} ms");
+        }
+#endif
+    }
 
     // Logs a part of the framework update that threw: with its stack trace the first time, then at most once a minute with a count,
     // so a part that fails every frame doesn't flood the log.
-    private void StepFailed(string step, Exception ex)
+    private void PartFailed(string part, Exception ex)
     {
         var at = Environment.TickCount64;
-        if (!stepFailures.TryGetValue(step, out var last))
+        if (!partFailures.TryGetValue(part, out var last))
         {
-            stepFailures[step] = (at, 0);
+            partFailures[part] = (at, 0);
             // No exception message: a file error's message holds the full path, which holds the local user name.
-            Log.Error($"EstateKeeper's {step} update failed; the rest carries on. {ex.GetType().Name}\n{ex.StackTrace}");
+            Log.Error($"EstateKeeper's {part} update failed; the rest carries on. {ex.GetType().Name}\n{ex.StackTrace}");
             return;
         }
 
         if (at - last.LoggedAt < 60_000)
         {
-            stepFailures[step] = (last.LoggedAt, last.Since + 1);
+            partFailures[part] = (last.LoggedAt, last.Since + 1);
             return;
         }
 
-        stepFailures[step] = (at, 0);
-        Log.Error($"EstateKeeper's {step} update failed again ({last.Since + 1} times in the last minute or more): {ex.GetType().Name}");
+        partFailures[part] = (at, 0);
+        Log.Error($"EstateKeeper's {part} update failed again ({last.Since + 1} times in the last minute or more): {ex.GetType().Name}");
     }
 
-#if DEV_BUILD || QA_BUILD
-    private long frameMark;
-#endif
-
     // Frames since the shopping catalogs were ready, counted up to StartupFrames: services start one per frame then
-    // (see OnFrameworkUpdate).
-    private const int StartupFrames = 8;
+    // (see EveryFrame).
+    private const int StartupFrames = 9;
     private int startupFrame;
+
+    private readonly Core.Performance.FrameParts everyFrame;
 
     // Set by WarmCatalogs once the shopping catalogs are built (or building them failed).
     private volatile bool catalogsReady;
 
     /// <summary>Gets a value indicating whether the shopping catalogs are built, so asking for prices and sources is quick.</summary>
     internal bool CatalogsReady => catalogsReady;
-
-    // Dev and QA builds only (empty elsewhere): for the first minute after loading, names each part of a framework update
-    // that takes 10 ms or more, to find the ~150 ms update DalamudQA sees at every load (PR 55).
-    private void FrameStart()
-    {
-#if DEV_BUILD || QA_BUILD
-        frameMark = System.Diagnostics.Stopwatch.GetTimestamp();
-#endif
-    }
-
-    private void FrameStep(string what)
-    {
-#if DEV_BUILD || QA_BUILD
-        var at = System.Diagnostics.Stopwatch.GetTimestamp();
-        var ms = System.Diagnostics.Stopwatch.GetElapsedTime(frameMark, at).TotalMilliseconds;
-        if (ms >= 10 && Environment.TickCount64 - loadedAtTicks < 60_000)
-        {
-            Log.Information($"[perf] framework update: {what} took {ms:F0} ms");
-        }
-
-        frameMark = at;
-#else
-        _ = what;
-        _ = loadedAtTicks;
-#endif
-    }
 
     // Saving can fail (a full disk, the file open in another program, no permission). Tell the player straight away,
     // keep retrying, remind them while it lasts, and say when it works again: unsaved entries and visits would be lost.

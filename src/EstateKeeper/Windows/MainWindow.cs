@@ -86,6 +86,9 @@ internal sealed partial class MainWindow : ThemedWindow
             return true;
         }
 
+#if DEV_BUILD || QA_BUILD
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+#endif
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
         switch (--toPrepare)
@@ -106,6 +109,33 @@ internal sealed partial class MainWindow : ThemedWindow
                 break;
         }
 
+#if DEV_BUILD || QA_BUILD
+        PerfNote($"main window first opening, part {3 - toPrepare}", started);
+#endif
+        return false;
+    }
+
+    // The places where a page has stopped already, whether one stopped in this frame, and whether the window has shown a whole
+    // page yet.
+    private readonly HashSet<string> stops = [];
+    private bool stopped;
+    private bool pageReady;
+
+    /// <summary>
+    /// A place where a page stops the first time it's drawn, to go on from there a frame later. .NET compiles what a page uses
+    /// the first time it runs, which for a whole page at once held the game up for more than 100 ms. A few shorter frames
+    /// aren't felt.
+    /// </summary>
+    /// <param name="place">The place's own name.</param>
+    /// <returns>Whether the page goes on.</returns>
+    private bool GoesOn(string place)
+    {
+        if (!stops.Add(place))
+        {
+            return true;
+        }
+
+        stopped = true;
         return false;
     }
 
@@ -165,7 +195,7 @@ internal sealed partial class MainWindow : ThemedWindow
         if (WinToShow(now) is { } win)
         {
             // The window is up already when this closes, and stays up.
-            headerReady = true;
+            (headerReady, pageReady) = (true, true);
             DrawWin(win, now);
             return;
         }
@@ -174,11 +204,17 @@ internal sealed partial class MainWindow : ThemedWindow
         DrawHeader(state, now);
         if (!headerReady)
         {
-            // The first time the header has a frame to itself too. Nothing shows yet: the next frame has all of it.
+            // The first time the header has a frame to itself too. Nothing shows until the page is whole.
             headerReady = true;
             ImGuiP.GetCurrentWindow().Hidden = true;
+#if DEV_BUILD || QA_BUILD
+            PerfNote("main window first header", headerStarted);
+#endif
             return;
         }
+
+        var window = ImGuiP.GetCurrentWindow();
+        stopped = false;
 
         var side = SmallWindow ? 18 : 32;
         using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(side, 12) * ImGuiHelpers.GlobalScale);
@@ -234,6 +270,8 @@ internal sealed partial class MainWindow : ThemedWindow
 
         DrawPlotHistory(now);
         ExpireFocus();
+        pageReady |= !stopped;
+        window.Hidden |= !pageReady;
     }
 
     private static string LongLocal(DateTimeOffset instant)

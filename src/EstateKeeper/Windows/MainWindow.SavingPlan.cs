@@ -94,7 +94,11 @@ internal sealed partial class MainWindow
                         DrawGilToSpend(pen, side + goals + gap, 18, inner - goals - gap, small: false, now));
                 }
 
-                y = DrawEntries(pen, behind, side, y, inner, small: width < 700, now, state);
+                if (GoesOn("plan's entries"))
+                {
+                    y = DrawEntries(pen, behind, side, y, inner, small: width < 700, now, state);
+                }
+
                 DrawDeleteGoal(now);
                 ImGui.SetCursorScreenPos(pen.At(0, y));
                 ImGui.Dummy(Vector2.Zero);

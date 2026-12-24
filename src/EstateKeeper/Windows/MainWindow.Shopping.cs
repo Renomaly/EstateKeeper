@@ -177,6 +177,10 @@ internal sealed partial class MainWindow
         var (view, name) = PrepareShoppingPreview(first.Project, first.Items, FurnishingInventory.Totals(data.Furnishings));
         plugin.Planner.Viewed(view, name);
         CountBuyRows(sources, view);
+        if (!GoesOn("shopping"))
+        {
+            return;
+        }
 
         var scale = ImGuiHelpers.GlobalScale;
         var small = SmallPage;
