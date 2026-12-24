@@ -106,6 +106,7 @@ public sealed class Plugin : IDisposable
         Store.StartPredictions();
         loadedAtTicks = Environment.TickCount64;
         codeWarmup = new CodeWarmup();
+        ThemedWindow.Ready = codeWarmup.WindowsReady;
 
         // Both are made a few lines below; these run only later, once they are.
         notifier = new DeadlineNotifier(this, target => mainWindow!.Navigate(target), toast => toasts!.Add(toast));

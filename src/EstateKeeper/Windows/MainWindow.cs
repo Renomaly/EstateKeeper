@@ -63,6 +63,40 @@ internal sealed partial class MainWindow : ThemedWindow
     // The header stands where the title bar was. Only the page under it scrolls.
     private const ImGuiWindowFlags BaseFlags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
 
+    // What is still worked out before the window first shows.
+    private int toPrepare = 2;
+
+    /// <summary>
+    /// Whether the window shows in this frame. The first time, what the pages show is worked out before that, a part in
+    /// each frame: .NET compiles much of it as it runs, and everything in one frame held the game up for longer (DalamudQA
+    /// saw 113 to 120 ms on PR 119).
+    /// </summary>
+    public override bool DrawConditions()
+    {
+        if (!base.DrawConditions())
+        {
+            return false;
+        }
+
+        if (toPrepare == 0)
+        {
+            return true;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var state = plugin.Store.Clock.StateAt(now);
+        if (--toPrepare == 1)
+        {
+            RefreshPlaceNotes(state, now);
+        }
+        else
+        {
+            WorkOutHunt(state, now);
+        }
+
+        return false;
+    }
+
     public override void PreDraw()
     {
         WindowOptions.Apply(this, plugin.Configuration, BaseFlags);

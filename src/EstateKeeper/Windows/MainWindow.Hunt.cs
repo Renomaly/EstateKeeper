@@ -84,13 +84,15 @@ internal sealed partial class MainWindow
     /// <summary>Works out who enters for what again, once a second while a page shows it.</summary>
     private void RefreshHunt(LotteryState state, DateTimeOffset now)
     {
-        var ticks = Environment.TickCount64;
-        if ((page is not (MainTab.Overview or MainTab.Plots or MainTab.Planner) && !Details.IsOpen) || ticks < huntAt + HuntRefreshMs)
+        if ((page is MainTab.Overview or MainTab.Plots or MainTab.Planner || Details.IsOpen) && Environment.TickCount64 >= huntAt + HuntRefreshMs)
         {
-            return;
+            WorkOutHunt(state, now);
         }
+    }
 
-        huntAt = ticks;
+    private void WorkOutHunt(LotteryState state, DateTimeOffset now)
+    {
+        huntAt = Environment.TickCount64;
         var store = plugin.Store;
         var entering = state.Phase == LotteryPhase.Entry;
         huntFrom = HuntSourcesFor(state, now) with
