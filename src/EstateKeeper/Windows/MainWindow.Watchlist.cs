@@ -81,7 +81,7 @@ internal sealed partial class MainWindow
         {
             if (Link("plots.compare", FontAwesomeIcon.BalanceScale, Compare, CompareTip))
             {
-                plotsComparing = true;
+                StartCompare();
             }
         }
 

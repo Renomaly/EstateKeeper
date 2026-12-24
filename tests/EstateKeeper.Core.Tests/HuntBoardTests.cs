@@ -223,8 +223,29 @@ public partial class OutlookTests
         var none = HuntBoard.Build(Sources([], plots: [(FcPlot(12), 2)]));
         Assert.Null(none.Groups.Single().Goal);
         Assert.Equal((HuntStep.NoPlot, "nothing fits right now"), (none.Rows.Single().Step, HuntWords.Status(none.Rows.Single()).Text));
-        Assert.Equal("No personal plot is for sale", HuntWords.NoPlot(none.Groups.Single().Goal is not null));
-        Assert.Equal("Nothing for sale fits this goal", HuntWords.NoPlot(forGoal: true));
+        var row = none.Rows.Single();
+        Assert.Equal("No personal plot is for sale", HuntWords.NoPlot(row, none.Groups.Single().Goal is not null));
+        Assert.Equal("Nothing for sale fits this goal. New plots show here as soon as someone sees them.", HuntWords.NoPlotYet(row, forGoal: true));
+    }
+
+    [Theory]
+    [InlineData(PlotNews.Awaited, "Waiting for PaissaDB", "Waiting for PaissaDB. The plots on Alpha show here as soon as they arrive.")]
+    [InlineData(PlotNews.NotWatched, "Alpha isn't watched", "Alpha isn't watched. Add it in Settings to see its plots here.")]
+    public void NothingIsForSaleOnlyOnceThePlotsAreKnown(PlotNews news, string brief, string full)
+    {
+        var goal = ForFc();
+        var choices = new PlotChoices([]);
+        choices.Choose(Rho, FcPlot(12), goal.Id, Current.EntryStartsAt, Moment);
+        HuntSources from = Sources([goal], choices: choices) with { News = world => world == "Alpha" ? news : PlotNews.Known };
+        var (rho, kai) = (HuntBoard.Build(from).Rows.Single(r => r.CharacterId == Rho), HuntBoard.Build(from).Rows.Single(r => r.CharacterId == Kai));
+        Assert.Equal((HuntStep.NoPlot, "no plot chosen"), (kai.Step, HuntWords.Status(kai).Text));
+        Assert.Equal((brief, full), (HuntWords.NoPlot(kai, forGoal: true), HuntWords.NoPlotYet(kai, forGoal: true)));
+
+        // A chosen plot isn't called sold for that either.
+        Assert.Equal((HuntStep.ToEnter, "not entered yet"), (rho.Step, HuntWords.Status(rho).Text));
+        var known = HuntBoard.Build(Sources([goal], choices: choices)).Rows.Single(r => r.CharacterId == Rho);
+        Assert.Equal("needs another plot", HuntWords.Status(known).Text);
+        Assert.Null(HuntWords.Unknown(known.News, known.World));
     }
 
     [Theory]
@@ -253,12 +274,12 @@ public partial class OutlookTests
         choices.Choose(Ari, dear, goal.Id, Current.EntryStartsAt, Moment);
         var row = HuntBoard.Build(Sources([goal], plots: [(dear, 4), (cheap, 12)], gil: gil, choices: choices)).Rows.Single();
         Assert.Equal(1_500_000, row.Short);
-        Assert.Equal(("needs 1.5M more", HuntTone.Ask), HuntWords.Status(row));
+        Assert.Equal(("needs 1.5M¤ more", HuntTone.Ask), HuntWords.Status(row));
     }
 
     [Theory]
-    [InlineData(2_000_000, 16_000_000, 0, 16_000_000, "collect 16M first")]
-    [InlineData(2_000_000, 40_000_000, 22_000_000, 0, "needs 22M more")]
+    [InlineData(2_000_000, 16_000_000, 0, 16_000_000, "collect 16M¤ first")]
+    [InlineData(2_000_000, 40_000_000, 22_000_000, 0, "needs 22M¤ more")]
     [InlineData(17_000_000, 16_000_000, 0, 0, "not entered yet")]
     public void SomeoneWhoseDepositWaitsIsToldToCollectItFirst(long carries, long price, long missing, long collect, string words)
     {
@@ -339,9 +360,9 @@ public partial class OutlookTests
 
         Assert.Equal([HuntStep.Won, HuntStep.NotWon, HuntStep.ToCheck], rows.Select(r => r.Step));
         Assert.Equal(["won", "not this time", "result not checked"], rows.Select(r => HuntWords.Status(r).Text));
-        Assert.Equal("Claim it at the placard. Miss it and you lose the plot and 8M.", HuntWords.ToDo(rows[0], utc));
-        Assert.StartsWith("Collect 16M back at the placard, any time before ", HuntWords.ToDo(rows[1], utc), StringComparison.Ordinal);
-        Assert.StartsWith("Collect 16M by ", HuntWords.ToDoShort(rows[1], utc), StringComparison.Ordinal);
+        Assert.Equal("Claim it at the placard. Miss it and you lose the plot and 8M¤.", HuntWords.ToDo(rows[0], utc));
+        Assert.StartsWith("Collect 16M¤ back at the placard, any time before ", HuntWords.ToDo(rows[1], utc), StringComparison.Ordinal);
+        Assert.StartsWith("Collect 16M¤ by ", HuntWords.ToDoShort(rows[1], utc), StringComparison.Ordinal);
         Assert.Equal(Current.EndsAt, rows[0].DueAt);
         Assert.Equal(Current.EndsAt.AddDays(90), rows[1].DueAt);
         Assert.Equal("Kai won it", HuntWords.Note(board.Groups[0], null, brief: false));

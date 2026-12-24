@@ -83,6 +83,30 @@ public class PlotWatchlistTests
     }
 
     [Fact]
+    public void CompareOpensWithSomethingToCompare()
+    {
+        Guid[] ids = [.. Enumerable.Range(0, 5).Select(_ => Guid.NewGuid())];
+        var gone = Guid.NewGuid();
+
+        // Nothing picked yet: the first ones on the watchlist, or both when there are only two.
+        Assert.Equal(ids[..3], ComparePicks.Open(null, ids));
+        Assert.Equal(ids[..2], ComparePicks.Open(null, ids[..2]));
+
+        // The picks stay as they were, without those that lost their star.
+        Assert.Equal([ids[4], ids[1]], ComparePicks.Open([ids[4], ids[1]], ids));
+        Assert.Equal([ids[4], ids[1]], ComparePicks.Open([ids[4], gone, ids[1]], ids));
+
+        // Fewer than two left compare with nothing, so others join them.
+        Assert.Equal(ids[..2], ComparePicks.Open([gone, Guid.NewGuid()], ids[..2]));
+        Assert.Equal([ids[1], ids[0]], ComparePicks.Open([gone, ids[1]], ids[..2]));
+
+        // The plot the player asked for is always one of them.
+        Assert.Equal([ids[4], ids[0], ids[1]], ComparePicks.Open([ids[0], ids[1], ids[2]], ids, ids[4]));
+        Assert.Equal([ids[0], ids[1]], ComparePicks.Open([ids[0], ids[1]], ids, ids[1]));
+        Assert.Equal([ids[3], ids[0], ids[1]], ComparePicks.Open([gone], ids, ids[3]));
+    }
+
+    [Fact]
     public void UnwatchingAnEmptyPlotKeepsNothing()
     {
         var kept = new List<WatchedPlot>();

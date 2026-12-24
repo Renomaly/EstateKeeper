@@ -47,13 +47,13 @@ public class WinTests
     [Fact]
     public void ClaimSaysByWhenAndWhatMissingItCosts()
     {
-        Assert.Equal(new WinStep("Claim it by Sat 26 Dec", "2d 6h left. Miss it and you lose the plot and 8M."), WinWords.Claim(Win(), Now, TimeZoneInfo.Utc, brief: false));
-        Assert.Equal(new WinStep("2d 6h left to claim it", "by Sat 26 Dec at 3:00 PM, or you lose the plot and 8M"), WinWords.Claim(Win(), Now, TimeZoneInfo.Utc, brief: true));
+        Assert.Equal(new WinStep("Claim it by Sat 26 Dec", "2d 6h left. Miss it and you lose the plot and 8M¤."), WinWords.Claim(Win(), Now, TimeZoneInfo.Utc, brief: false));
+        Assert.Equal(new WinStep("2d 6h left to claim it", "by Sat 26 Dec at 3:00 PM, or you lose the plot and 8M¤"), WinWords.Claim(Win(), Now, TimeZoneInfo.Utc, brief: true));
     }
 
     [Fact]
     public void AFirstHouseNeedsAPermit() =>
-        Assert.Equal(new WinStep("Build a house on it", "The permit for a small house costs 450,000."), WinWords.House(Win(size: PlotSize.Small, buyer: BuyerType.Personal), null, [], [], []));
+        Assert.Equal(new WinStep("Build a house on it", "The permit for a small house costs 450,000¤."), WinWords.House(Win(size: PlotSize.Small, buyer: BuyerType.Personal), null, [], [], []));
 
     [Fact]
     public void TheHouseTheGoalReplacesMovesOver()
@@ -61,7 +61,7 @@ public class WinTests
         var old = new Estate { Kind = EstateKind.FreeCompanyHouse, Nickname = "Amberdome" };
         var goal = new Budget { Size = PlotSize.Medium, Buyer = BuyerType.FreeCompany, ReplacesEstateId = old.Id };
         Assert.Equal(
-            new WinStep("Move the house over", "No new permit, and about 495,000 back for Amberdome."),
+            new WinStep("Move the house over", "No new permit, and about 495,000¤ back for Amberdome."),
             WinWords.House(Win(), goal, [goal], [old], [new RelocationPlan { EstateId = old.Id, FromPrice = 3_300_000 }]));
 
         // Without a price there's still some gil back.
@@ -92,7 +92,7 @@ public class WinTests
         var goal = new Budget { Size = PlotSize.Medium, Buyer = BuyerType.Personal };
         before.NextGoalId = goal.Id;
         var own = new Estate { Kind = EstateKind.PersonalHouse, OwnerCharacterId = Kai };
-        Assert.Equal("No new permit, and about 450,000 back for the old plot.", WinWords.House(Win(buyer: BuyerType.Personal), goal, [before, goal], [own], []).Note);
+        Assert.Equal("No new permit, and about 450,000¤ back for the old plot.", WinWords.House(Win(buyer: BuyerType.Personal), goal, [before, goal], [own], []).Note);
     }
 
     [Fact]

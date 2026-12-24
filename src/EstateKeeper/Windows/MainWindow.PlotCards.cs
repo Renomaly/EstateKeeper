@@ -64,19 +64,15 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(5f);
         ImGui.Indent(side * scale);
 
-        // Said once above the cards rather than on each: the one-entry default, and what "~" means.
-        Widgets.WrappedText(Theme.Faint, "Chances assume one entry until you enter or plan entries.");
-        if (shown.Any(IsRough))
+        // Said once above the cards rather than on each: the one-entry default, and what "~" means. Once entries have
+        // closed, only the plots someone entered have a chance.
+        if (shown.Any(o => o.Open))
         {
-            // The same drawn "~" as on the cards.
-            const string Rough = "is a rough estimate, little data so far";
-            Widgets.Beside(Widgets.TildeWidth() + ImGui.CalcTextSize(Rough).X + (4 * scale), 8 * scale);
-            Widgets.Tilde(Theme.Faint);
-            ImGui.SameLine(0, 4 * scale);
-            ImGui.TextColored(Theme.Faint, Rough);
+            Widgets.WrappedText(Theme.Faint, "Chances assume one entry until you enter or plan entries.");
+            DrawRoughNote(shown.Any(IsRough), "is a rough estimate, little data so far");
+            ImGuiHelpers.ScaledDummy(2f);
         }
 
-        ImGuiHelpers.ScaledDummy(2f);
         var spacing = ImGui.GetStyle().ItemSpacing.X;
 
         // The cards end where the toolbar over them does.
@@ -109,6 +105,21 @@ internal sealed partial class MainWindow
 
         ImGui.Unindent(side * scale);
         ImGuiHelpers.ScaledDummy(6f);
+    }
+
+    /// <summary>What the drawn "~" before a chance means, after the line above or under it where there's no room.</summary>
+    private static void DrawRoughNote(bool any, string means)
+    {
+        if (!any)
+        {
+            return;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        Widgets.Beside(Widgets.TildeWidth() + ImGui.CalcTextSize(means).X + (4 * scale), 8 * scale);
+        Widgets.Tilde(Theme.Faint);
+        ImGui.SameLine(0, 4 * scale);
+        ImGui.TextColored(Theme.Faint, means);
     }
 
     /// <summary>The narrowest a plot card gets, in font sizes: room for the two columns and the three action buttons.</summary>
@@ -265,10 +276,7 @@ internal sealed partial class MainWindow
         var low = projected is not null ? outlook!.ProjectedChanceLow : null;
         var high = projected is not null ? outlook!.ProjectedChanceHigh : null;
         ChanceBar(low, high, chance, width, cardChanceScale);
-        var range = low is { } l && high is { } h
-            ? $"Likely {OddsFormat.Between(l, h)}"
-            : chance is not null ? "At the current count" : "No entry count yet";
-        ImGui.TextColored(Theme.Muted, range);
+        ImGui.TextColored(Theme.Muted, PlotOutlook.ChanceNote(outlook));
         var end = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{cardChanceScale * 100:0}%");
         Widgets.SameLineRight(ImGui.CalcTextSize(end).X);
         ImGui.TextColored(Theme.Faint, end);
@@ -278,13 +286,16 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>"1 hypothetical entry", or "✓ 2 submitted entries" / "1 planned entry" once the player has entered or plans to.</summary>
+    /// <summary>
+    /// "1 hypothetical entry", or "✓ 2 submitted entries" / "1 planned entry" once the player has entered or plans to. Once
+    /// entries have closed there's nothing left to suppose.
+    /// </summary>
     private static void DrawEntriesAssumption(PlotOutlook? outlook)
     {
         static string Of(int n, string kind) => n == 1 ? $"1 {kind} entry" : $"{n} {kind} entries";
         if (outlook is null || outlook.Hypothetical)
         {
-            ImGui.TextColored(Theme.Faint, "With 1 hypothetical entry");
+            ImGui.TextColored(Theme.Faint, outlook is { Count.EntriesOpen: false } ? "You didn't enter" : "With 1 hypothetical entry");
             return;
         }
 

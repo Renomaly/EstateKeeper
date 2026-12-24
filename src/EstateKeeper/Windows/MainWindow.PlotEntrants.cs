@@ -75,9 +75,9 @@ internal sealed partial class MainWindow
             else
             {
                 store.Choices.Choose(who.CharacterId, live, who.Goal?.Id, start, now);
-                if (who.Goal is { } goal)
+                if (who.Goal is { } enters)
                 {
-                    HuntBoard.SetEntering(store.Data.Budgets, goal, who.CharacterId, true);
+                    HuntBoard.SetEntering(store.Data.Budgets, enters, who.CharacterId, true);
                 }
             }
 
@@ -89,9 +89,14 @@ internal sealed partial class MainWindow
             DrawOtherEntrants(live, list, wide, now);
         }
 
-        ImGuiHelpers.ScaledDummy(2f);
-        Widgets.Divider();
-        ImGuiHelpers.ScaledDummy(2f);
+        var goal = list.Select(e => e.Who.Goal).FirstOrDefault(g => g is not null);
+        if (thisLottery || goal is not null)
+        {
+            ImGuiHelpers.ScaledDummy(2f);
+            Widgets.Divider();
+            ImGuiHelpers.ScaledDummy(2f);
+        }
+
         if (thisLottery && ImGui.Selectable("Record an entry"))
         {
             // EstateKeeper records the ones made at the placard by itself, so this is for one that it missed.
@@ -102,9 +107,9 @@ internal sealed partial class MainWindow
             Navigate(NavTarget.Open(MainTab.Overview));
         }
 
-        if (list.Select(e => e.Who.Goal).FirstOrDefault(g => g is not null) is { } asked && ImGui.Selectable("Open the goal in Plan"))
+        if (goal is not null && ImGui.Selectable("Open the goal in Plan"))
         {
-            Navigate(NavTarget.Goal(asked.Id));
+            Navigate(NavTarget.Goal(goal.Id));
         }
     }
 

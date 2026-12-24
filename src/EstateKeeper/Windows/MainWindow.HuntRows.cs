@@ -372,10 +372,10 @@ internal sealed partial class MainWindow
             if (row.Plot is { } plot)
             {
                 on = DrawHuntAddress(plot, pen, fonts.Strong, shape.Address, 0, tall, end, out var next);
-                var about = HuntAbout(plot, best: false);
+                var (about, aboutInk) = HuntAbout(plot, row, brief: true);
                 if (next + 10 + pen.Width(fonts.Note, about) <= end)
                 {
-                    pen.Write(fonts.Note, next + 10, 0, tall, Theme.Muted, about);
+                    pen.Write(fonts.Note, next + 10, 0, tall, aboutInk, about);
                 }
             }
         }
@@ -388,13 +388,14 @@ internal sealed partial class MainWindow
             {
                 top = (tall - 39.9f) / 2;
                 on = DrawHuntAddress(plot, pen, fonts.Strong, shape.Address, top, 21, end, out _);
-                pen.Write(fonts.Note, shape.Address, top + 21, 18.9f, plot.Size is null ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, HuntAbout(plot, row.Suggested), end - shape.Address));
+                var (about, aboutInk) = HuntAbout(plot, row);
+                pen.Write(fonts.Note, shape.Address, top + 21, 18.9f, aboutInk, pen.Fit(fonts.Note, about, end - shape.Address));
             }
         }
 
         if (row.Plot is null)
         {
-            pen.Write(fonts.Note, shape.Address, 0, tall, Theme.Muted, pen.Fit(fonts.Note, HuntWords.NoPlot(cell.Group.Goal is not null), left - 14 - shape.Address));
+            pen.Write(fonts.Note, shape.Address, 0, tall, Theme.Muted, pen.Fit(fonts.Note, HuntWords.NoPlot(row, cell.Group.Goal is not null), left - 14 - shape.Address));
             return false;
         }
 
@@ -466,18 +467,23 @@ internal sealed partial class MainWindow
         pen.Stand(fonts.Note, next, foot, HuntInk(tone), pen.Fit(fonts.Note, status, end - next));
         if (row.Plot is not { } plot)
         {
-            pen.Write(fonts.Note, shape.Name, top + 21, 18.9f, Theme.Muted, pen.Fit(fonts.Note, HuntWords.NoPlot(cell.Group.Goal is not null), room));
+            pen.Write(fonts.Note, shape.Name, top + 21, 18.9f, Theme.Muted, pen.Fit(fonts.Note, HuntWords.NoPlot(row, cell.Group.Goal is not null), room));
             return false;
         }
 
         var on = DrawHuntAddress(plot, pen, fonts.Note, shape.Name, top + 21, 18.9f, end, out next, shortForm: true);
         var size = plot.Size is { } s ? row.Suggested ? s.ToString().ToLowerInvariant() : s.ToString() : null;
         var dueWords = after && acts && row.Step == HuntStep.NotWon ? HuntWords.ToDoShort(row, TimeZoneInfo.Local) : string.Empty;
-        string[] about = size is null ? [", not for sale now", ", gone"]
+        string[] about = size is null ? row.News switch
+            {
+                PlotNews.Awaited => [", waiting for PaissaDB", ", waiting"],
+                PlotNews.NotWatched => [$", {row.World} isn't watched", ", not watched"],
+                _ => [", not for sale now", ", gone"],
+            }
             : dueWords.Length > 0 ? [", " + char.ToLowerInvariant(dueWords[0]) + dueWords[1..], string.Empty]
             : [$", {size}, {Gil.Short(plot.Price)}{Lettering.Coin}", ", " + size, string.Empty];
         var words = about.FirstOrDefault(a => next + pen.Width(fonts.Note, a) <= end, about[^1]);
-        pen.Write(fonts.Note, next, top + 21, 18.9f, size is null ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, words, end - next));
+        pen.Write(fonts.Note, next, top + 21, 18.9f, HuntAbout(plot, row).Ink, pen.Fit(fonts.Note, words, end - next));
         return on;
     }
 
@@ -485,16 +491,16 @@ internal sealed partial class MainWindow
     private static string HuntName(Lettering pen, IFontHandle font, HuntRow row, float room) =>
         pen.Width(font, row.Name) <= room ? row.Name : pen.Fit(font, row.First, room);
 
-    /// <summary>Gets the words about a plot's size and price, such as "Medium, 16M" or "Best small plot left, 3.2M".</summary>
-    private static string HuntAbout(HuntPlot plot, bool best)
+    /// <summary>Gets the words about the size and price of a character's plot, such as "Medium, 16M" or "Best small plot left, 3.2M".</summary>
+    private static (string Words, Vector4 Ink) HuntAbout(HuntPlot plot, HuntRow row, bool brief = false)
     {
         if (plot.Size is not { } size)
         {
-            return "Not for sale now";
+            return HuntWords.Unknown(row.News, row.World) is { } why ? (why, Theme.Muted) : ("Not for sale now", Theme.Caution);
         }
 
         var price = plot.Price > 0 ? $", {Gil.Short(plot.Price)}{Lettering.Coin}" : string.Empty;
-        return best ? $"Best {size.ToString().ToLowerInvariant()} plot left{price}" : size + price;
+        return (row.Suggested && !brief ? $"Best {size.ToString().ToLowerInvariant()} plot left{price}" : size + price, Theme.Muted);
     }
 
     /// <summary>Writes a plot's address, shorter when there's little room. A click copies it. Returns whether the pointer is on it.</summary>
@@ -544,8 +550,9 @@ internal sealed partial class MainWindow
                 new(HuntDeedKind.Use, "use", "Use this plot", "Use it", () => ChooseHuntPlot(cell.Group.Goal, row.CharacterId, live), Tip: $"Enter here with {row.First}"),
                 new(HuntDeedKind.Button, "choose", "Choose", Do: Open),
             ],
+            HuntStep.NoPlot when row.News == PlotNews.NotWatched => [new(HuntDeedKind.Button, "add-world", "Add a world", "Add", plugin.OpenWorldSettings)],
             HuntStep.NoPlot => [new(HuntDeedKind.Button, "choose", "Choose", Do: Open)],
-            HuntStep.ToEnter when row.Plot is { Live: null } => [new(HuntDeedKind.Button, "choose", "Choose another", "Choose", Open)],
+            HuntStep.ToEnter when row is { Plot.Live: null, News: PlotNews.Known } => [new(HuntDeedKind.Button, "choose", "Choose another", "Choose", Open)],
             HuntStep.ToEnter when row.Playing && row.Plot is { } plot =>
             [
                 new(HuntDeedKind.Travel, "travel", "Travel", Place: new TravelPlace(plot.World, plot.District, plot.Ward, plot.Number), Tip: "Travel to the plot and enter at its placard"),
@@ -756,7 +763,8 @@ internal sealed partial class MainWindow
         if (row.Plot is { } plot)
         {
             onAddress = DrawHuntAddress(plot, pen, fonts.Strong, 0, 43.4f, 21, room, out _);
-            pen.Write(fonts.Note, 0, 64.4f, 18.9f, plot.Size is null ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, HuntAbout(plot, row.Suggested), room));
+            var (about, ink) = HuntAbout(plot, row);
+            pen.Write(fonts.Note, 0, 64.4f, 18.9f, ink, pen.Fit(fonts.Note, about, room));
             var lines = HuntLinesOf(pen, cell, room);
             for (var i = 0; i < lines.Count; i++)
             {
@@ -782,7 +790,7 @@ internal sealed partial class MainWindow
         else
         {
             var y = 43.4f;
-            foreach (var part in pen.Wrap(fonts.Body, $"{HuntWords.NoPlot(cell.Group.Goal is not null)}. New plots show here as soon as someone sees them.", room))
+            foreach (var part in pen.Wrap(fonts.Body, HuntWords.NoPlotYet(row, cell.Group.Goal is not null), room))
             {
                 pen.Write(fonts.Body, 0, y, 21, Theme.Muted, part);
                 y += 21;

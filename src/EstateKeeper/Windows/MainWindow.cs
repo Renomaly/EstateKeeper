@@ -63,13 +63,14 @@ internal sealed partial class MainWindow : ThemedWindow
     // The header stands where the title bar was. Only the page under it scrolls.
     private const ImGuiWindowFlags BaseFlags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
 
-    // What is still worked out before the window first shows.
-    private int toPrepare = 2;
+    // What is still worked out before the window first shows, and whether its header has been drawn once.
+    private int toPrepare = 3;
+    private bool headerReady;
 
     /// <summary>
     /// Whether the window shows in this frame. The first time, what the pages show is worked out before that, a part in
     /// each frame: .NET compiles much of it as it runs, and everything in one frame held the game up for longer (DalamudQA
-    /// saw 113 to 120 ms on PR 119).
+    /// saw 113 to 122 ms on PRs 119 and 123).
     /// </summary>
     public override bool DrawConditions()
     {
@@ -85,13 +86,22 @@ internal sealed partial class MainWindow : ThemedWindow
 
         var now = DateTimeOffset.UtcNow;
         var state = plugin.Store.Clock.StateAt(now);
-        if (--toPrepare == 1)
+        switch (--toPrepare)
         {
-            RefreshPlaceNotes(state, now);
-        }
-        else
-        {
-            WorkOutHunt(state, now);
+            case 2:
+                RefreshPlaceNotes(state, now);
+                break;
+            case 1:
+                WorkOutHunt(state, now);
+                break;
+            default:
+                if (page == MainTab.Shopping)
+                {
+                    // Its plan, a third of what the page takes.
+                    RefreshShoppingListPreview();
+                }
+
+                break;
         }
 
         return false;
@@ -152,12 +162,22 @@ internal sealed partial class MainWindow : ThemedWindow
         mainWindow = ImGui.GetWindowSize() / ImGuiHelpers.GlobalScale;
         if (WinToShow(now) is { } win)
         {
+            // The window is up already when this closes, and stays up.
+            headerReady = true;
             DrawWin(win, now);
             return;
         }
 
         // The page scrolls under the header, over the window's full width.
         DrawHeader(state, now);
+        if (!headerReady)
+        {
+            // The first time the header has a frame to itself too. Nothing shows yet: the next frame has all of it.
+            headerReady = true;
+            ImGuiP.GetCurrentWindow().Hidden = true;
+            return;
+        }
+
         var side = SmallWindow ? 18 : 32;
         using var padding = Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(side, 12) * ImGuiHelpers.GlobalScale);
 

@@ -20,14 +20,8 @@ internal sealed partial class MainWindow
     internal void OpenCompare(Guid watchId)
     {
         Navigate(NavTarget.Open(MainTab.Plots));
-        (plotsWatching, plotsComparing) = (true, true);
-        var config = plugin.Configuration;
-        var chosen = config.ComparePlots ?? plugin.Store.Watchlist.All.Take(CompareSlots).Select(p => p.Id).ToList();
-        if (!chosen.Contains(watchId))
-        {
-            config.ComparePlots = [watchId, .. chosen.Take(CompareSlots - 1)];
-            plugin.SaveConfiguration();
-        }
+        plotsWatching = true;
+        StartCompare(watchId);
     }
 
     /// <summary>Opens the window at a target: its tab, and the item to bring into view.</summary>

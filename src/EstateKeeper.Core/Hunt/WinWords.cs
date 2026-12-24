@@ -15,7 +15,7 @@ public readonly record struct WinStep(string Title, string Note);
 
 /// <summary>
 /// The words on the screen that celebrates a win (Renomaly approved the Daylight mock-ups, 2026-12-23): who won the plot, and
-/// the three things to do with it.
+/// the three things to do with it. An amount has a <see cref="Gil.Coin"/> after it.
 /// </summary>
 public static class WinWords
 {
@@ -49,7 +49,7 @@ public static class WinWords
         var until = row.DueAt ?? now;
         var left = $"{PlaceNotes.Left(until - now)} left";
         var at = TimeZoneInfo.ConvertTime(until, zone);
-        var fee = Gil.Short(HuntWords.FeeOf(row));
+        var fee = Gil.Coined(HuntWords.FeeOf(row));
         return brief
             ? new WinStep($"{left} to claim it", $"by {at.ToString("ddd d MMM 'at' h:mm tt", CultureInfo.InvariantCulture)}, or you lose the plot and {fee}")
             : new WinStep($"Claim it by {at.ToString("ddd d MMM", CultureInfo.InvariantCulture)}", $"{left}. Miss it and you lose the plot and {fee}.");
@@ -76,13 +76,13 @@ public static class WinWords
         if (old is null)
         {
             var size = row.Plot?.Size ?? row.Entry?.Size ?? PlotSize.Small;
-            return new WinStep("Build a house on it", $"The permit for a {size.ToString().ToLowerInvariant()} house costs {Gil.Short(HousingCosts.Permit(size))}.");
+            return new WinStep("Build a house on it", $"The permit for a {size.ToString().ToLowerInvariant()} house costs {Gil.Coined(HousingCosts.Permit(size))}.");
         }
 
         var paid = moves.FirstOrDefault(m => m.EstateId == old.Id)?.FromPrice
             ?? (goal is not null && HousingGoals.LeadingTo(goals, goal) is { IsHouse: true } before && before.Buyer == goal.Buyer ? before.GoalGil : 0);
         var back = Math.Min(row.Entry?.Deposit ?? 0, GoalPathMath.RelocationCredit(paid));
-        return new WinStep("Move the house over", $"No new permit, and {(back > 0 ? $"about {Gil.Short(back)}" : "some gil")} back for {(old.Nickname.Length > 0 ? old.Nickname : "the old plot")}.");
+        return new WinStep("Move the house over", $"No new permit, and {(back > 0 ? $"about {Gil.Coined(back)}" : "some gil")} back for {(old.Nickname.Length > 0 ? old.Nickname : "the old plot")}.");
     }
 
     /// <summary>Gets the third thing to do: the project that goes into the house, or a new one.</summary>

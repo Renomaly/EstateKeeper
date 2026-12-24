@@ -94,7 +94,9 @@ internal sealed partial class MainWindow
     }
 
     // Whether a plot's chance is only a rough one, with little data behind it so far.
-    private static bool IsRough(Opportunity? o) => o?.Outlook is { Count.EntriesOpen: true, Confidence.Level: ConfidenceLevel.Low or ConfidenceLevel.InsufficientData };
+    private static bool IsRough(Opportunity? o) => IsRough(o?.Outlook);
+
+    private static bool IsRough(PlotOutlook? outlook) => outlook is { Count.EntriesOpen: true, Confidence.Level: ConfidenceLevel.Low or ConfidenceLevel.InsufficientData };
 
     // What a plot's entries may end at, while they're still coming in.
     private static ProjectedEntries? AtClose(Opportunity? o) => o?.Outlook is { Count.EntriesOpen: true } outlook ? outlook.Projected : null;

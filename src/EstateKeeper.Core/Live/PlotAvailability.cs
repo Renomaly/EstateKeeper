@@ -198,7 +198,8 @@ public static class PlotAvailability
                 return Status(PlotAvailabilityStatus.InDraw, AvailabilityReason.SeenInDraw, count: true);
             case LottoPhase.Unavailable when live:
                 return Near(until!.Value, cycle.EndsAt)
-                    ? Status(PlotAvailabilityStatus.Upcoming, AvailabilityReason.SeenUnavailable, opens: until)
+                    // By the schedule, which every other date goes by: PaissaDB's own time is a minute later.
+                    ? Status(PlotAvailabilityStatus.Upcoming, AvailabilityReason.SeenUnavailable, opens: cycle.EndsAt)
                     : Status(PlotAvailabilityStatus.Unavailable, AvailabilityReason.SeenUnavailable, opens: until);
         }
 

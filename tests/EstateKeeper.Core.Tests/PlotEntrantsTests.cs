@@ -93,7 +93,7 @@ public partial class OutlookTests
         var who = PlotEntrants.For(from, here, Current.EntryStartsAt);
         Assert.Equal([Kai, Rho, Ari], who.Select(w => w.CharacterId));
         Assert.Equal([EntrantStand.Free, EntrantStand.Entered, EntrantStand.ChosenElsewhere], who.Select(w => w.Stand));
-        Assert.Equal([("needs 2M more", HuntTone.Ask), ("entered, number 4", HuntTone.Done), ("enters at Mist, W1 P13", HuntTone.Plain)], who.Select(HuntWords.Stand));
+        Assert.Equal([("needs 2M¤ more", HuntTone.Ask), ("entered, number 4", HuntTone.Done), ("enters at Mist, W1 P13", HuntTone.Plain)], who.Select(HuntWords.Stand));
         Assert.All(who, w => Assert.Equal(goal.Id, w.Goal!.Id));
         Assert.Equal([false, true, false], who.Select(w => w.Settled));
 

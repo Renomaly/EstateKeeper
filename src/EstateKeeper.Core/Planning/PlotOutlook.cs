@@ -282,6 +282,17 @@ public sealed record PlotOutlook
         _ => "Insufficient data",
     };
 
+    /// <summary>Gets what a chance rests on in a few words, such as "Likely 9–15%" or "At the final count", or why there is none.</summary>
+    /// <param name="outlook">The plot's outlook, or null for a plot that isn't in this lottery.</param>
+    public static string ChanceNote(PlotOutlook? outlook) => outlook switch
+    {
+        { Count.EntriesOpen: true, ProjectedChance: not null, ProjectedChanceLow: { } low, ProjectedChanceHigh: { } high } => $"Likely {OddsFormat.Between(low, high)}",
+        { Count.EntriesOpen: true, ProjectedChance: not null } or { Count.EntriesOpen: true, CurrentChance: not null } => "At the current count",
+        { Count.EntriesOpen: false, CurrentChance: not null } => "At the final count",
+        { Count: { EntriesOpen: false, Reported: not null } } => "Entries have closed",
+        _ => "No entry count yet",
+    };
+
     /// <summary>
     /// Gets the one thing most worth knowing about this plot's prediction, in a sentence, such as a late surge,
     /// unusual pace, a stale count or thin data. Falls back to what the prediction is based on.

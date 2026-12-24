@@ -313,7 +313,7 @@ internal sealed partial class MainWindow
 
                 if (ImGui.IsItemHovered())
                 {
-                    Widgets.Tooltip(about);
+                    Widgets.RowTooltip(about);
                 }
 
                 x += Wide(named);
@@ -373,7 +373,7 @@ internal sealed partial class MainWindow
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip(tip);
+            Widgets.RowTooltip(tip);
         }
 
         return clicked;
@@ -439,7 +439,7 @@ internal sealed partial class MainWindow
 #endif
         if (!combo && ImGui.IsItemHovered())
         {
-            Widgets.Tooltip(which switch { 0 => "Districts", 1 => "Size", _ => "Buyer: plots open to personal buyers or to Free Companies" });
+            Widgets.RowTooltip(which switch { 0 => "Districts", 1 => "Size", _ => "Buyer: plots open to personal buyers or to Free Companies" });
         }
 
         return combo && FilterChoices(which, filter);
@@ -584,7 +584,7 @@ internal sealed partial class MainWindow
         {
             if (ImGui.IsItemHovered())
             {
-                Widgets.Tooltip($"Sorted by {LowerFirst(Opportunities.SortName(filter.Sort))}\n{Opportunities.SortHelp(filter.Sort)}");
+                Widgets.RowTooltip($"Sorted by {LowerFirst(Opportunities.SortName(filter.Sort))}\n{Opportunities.SortHelp(filter.Sort)}");
             }
 
             return false;

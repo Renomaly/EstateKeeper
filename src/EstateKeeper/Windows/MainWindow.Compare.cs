@@ -19,7 +19,27 @@ namespace EstateKeeper.Windows;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private const int CompareSlots = 3;
+    private const int CompareSlots = ComparePicks.Slots;
+
+    // The plots side by side. Those the player picked are remembered for the next time.
+    private IReadOnlyList<Guid> compared = [];
+
+    /// <summary>Opens the page, with a plot among the others when the player asked for one.</summary>
+    private void StartCompare(Guid? first = null)
+    {
+        plotsComparing = true;
+        compared = ComparePicks.Open(plugin.Configuration.ComparePlots, [.. plugin.Store.Watchlist.All.Select(p => p.Id)], first);
+        if (first is not null)
+        {
+            RememberCompared();
+        }
+    }
+
+    private void RememberCompared()
+    {
+        plugin.Configuration.ComparePlots = [.. compared];
+        plugin.SaveConfiguration();
+    }
 
     private void DrawCompare(Vector2 at, Vector2 room, DateTimeOffset now)
     {
@@ -51,7 +71,6 @@ internal sealed partial class MainWindow
 
     private void DrawCompared(DateTimeOffset now)
     {
-        var config = plugin.Configuration;
         var watched = plugin.Store.Watchlist.All;
         if (watched.Count == 0)
         {
@@ -59,23 +78,20 @@ internal sealed partial class MainWindow
             return;
         }
 
-        // The chosen plots, in order, skipping any no longer watched. Until the player picks, the first three watched.
-        var chosen = (config.ComparePlots ?? watched.Take(CompareSlots).Select(p => p.Id).ToList())
+        // In order, skipping any that lost its star since the page opened.
+        var chosen = compared
             .Select(id => watched.FirstOrDefault(p => p.Id == id))
             .OfType<WatchedPlot>()
             .Distinct()
             .Take(CompareSlots)
             .ToList();
 
-        Widgets.WrappedText(Theme.Faint, $"Up to {CompareSlots} of the plots you watch. Chances assume one entry until you enter.");
-        const string Rough = "is a rough estimate";
-        Widgets.Beside(Widgets.TildeWidth() + ImGui.CalcTextSize(Rough).X + (4 * ImGuiHelpers.GlobalScale), 8 * ImGuiHelpers.GlobalScale);
-        Widgets.Tilde(Theme.Faint);
-        ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
-        ImGui.TextColored(Theme.Faint, Rough);
+        var rows = chosen.Select(p => CompareColumn.Of(this, p, now)).ToList();
+        var open = rows.Any(r => r.Outlook is { Count.EntriesOpen: true });
+        Widgets.WrappedText(Theme.Faint, $"Up to {CompareSlots} of the plots you watch.{(open ? " Chances assume one entry until you enter." : string.Empty)}");
+        DrawRoughNote(rows.Any(r => IsRough(r.Outlook)), "is a rough estimate");
         ImGuiHelpers.ScaledDummy(2f);
 
-        var rows = chosen.Select(p => CompareColumn.Of(this, p, now)).ToList();
         var best = CompareBest.Of(rows, Checklist);
         var addSlot = chosen.Count < CompareSlots && watched.Count > chosen.Count;
         var slots = rows.Count + (addSlot ? 1 : 0);
@@ -123,8 +139,8 @@ internal sealed partial class MainWindow
 
         if (changed is not null)
         {
-            config.ComparePlots = changed.Select(p => p.Id).ToList();
-            plugin.SaveConfiguration();
+            compared = [.. changed.Select(p => p.Id)];
+            RememberCompared();
         }
     }
 
@@ -216,7 +232,7 @@ internal sealed partial class MainWindow
             {
                 var projected = outlook is { Count.EntriesOpen: true } ? outlook.ProjectedChance : null;
                 var chance = projected ?? outlook?.CurrentChance;
-                var rough = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
+                var rough = IsRough(outlook);
                 using (plugin.Fonts.Hero.Push())
                 {
                     if (rough && chance is not null)
@@ -235,11 +251,7 @@ internal sealed partial class MainWindow
                     BestPill();
                 }
 
-                var low = projected is not null ? outlook!.ProjectedChanceLow : null;
-                var high = projected is not null ? outlook!.ProjectedChanceHigh : null;
-                ImGui.TextColored(Theme.Faint, low is { } l && high is { } h
-                    ? $"Likely {OddsFormat.Between(l, h)}"
-                    : chance is not null ? "At the final count" : "No entry count yet");
+                ImGui.TextColored(Theme.Faint, PlotOutlook.ChanceNote(outlook));
             }
 
             // Competition.

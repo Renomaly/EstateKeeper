@@ -50,13 +50,13 @@ public static class PlotFacts
         var what = o.Plot.IsLottery ? "deposit" : "price";
         if (paid && payer is not null)
         {
-            facts.Add(new PlotFact(FactKind.Gil, HuntTone.Done, $"{payer} paid the deposit", $"{price}¤"));
+            facts.Add(new PlotFact(FactKind.Gil, HuntTone.Done, $"{payer} paid the deposit", $"{price}{Gil.Coin}"));
         }
         else if (payer is not null && gil is { } have)
         {
             facts.Add(have >= o.Plot.Price
-                ? new PlotFact(FactKind.Gil, HuntTone.Done, $"{payer} can spend {Gil.Short(have)}¤", $"the {price} {what} fits")
-                : new PlotFact(FactKind.Gil, HuntTone.Ask, $"{payer} has {Gil.Short(have)}¤", $"{Gil.Short(o.Plot.Price - have)} short of the {price} {what}"));
+                ? new PlotFact(FactKind.Gil, HuntTone.Done, $"{payer} can spend {Gil.Coined(have)}", $"the {price} {what} fits")
+                : new PlotFact(FactKind.Gil, HuntTone.Ask, $"{payer} has {Gil.Coined(have)}", $"{Gil.Short(o.Plot.Price - have)} short of the {price} {what}"));
         }
 
         if (o.Relocation is { } move)

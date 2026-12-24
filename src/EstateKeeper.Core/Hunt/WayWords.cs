@@ -87,7 +87,7 @@ public static class WayWords
             return both ? "If both win, you keep both." : "Every plot you win is yours to keep.";
         }
 
-        var cost = $"{(plan.Plots.Select(p => p.Plot.Price).Distinct().Count() > 1 ? "up to " : string.Empty)}{Gil.Short(plan.FeeAtRisk)}";
+        var cost = $"{(plan.Plots.Select(p => p.Plot.Price).Distinct().Count() > 1 ? "up to " : string.Empty)}{Gil.Coined(plan.FeeAtRisk)}";
         return freeCompany
             ? $"If {(both ? "both" : "two")} win, the Free Company keeps one and the other costs {cost}."
             : $"If {(both ? "both" : "two on one account")} win, only one can be kept and the other costs {cost}.";
@@ -167,7 +167,7 @@ public static class WayWords
         return missing.Count switch
         {
             0 => null,
-            1 => $"{missing[0].Who.First} needs {Gil.Short(missing[0].Gil)} more.",
+            1 => $"{missing[0].Who.First} needs {Gil.Coined(missing[0].Gil)} more.",
             _ => $"{Who([.. missing.Select(m => m.Who)])} need more gil.",
         };
     }

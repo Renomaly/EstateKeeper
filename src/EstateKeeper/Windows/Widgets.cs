@@ -887,7 +887,7 @@ internal static class Widgets
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 if (tips is not null)
                 {
-                    Tooltip(active && closes ? $"{tips[i]}\nClick to close." : tips[i]);
+                    RowTooltip(active && closes ? $"{tips[i]}\nClick to close." : tips[i]);
                 }
             }
 
@@ -1298,17 +1298,28 @@ internal static class Widgets
     /// <param name="text">Its words.</param>
     /// <param name="left">Where the button starts, on the screen.</param>
     /// <param name="under">Where the rows of buttons end, on the screen.</param>
-    public static void HeaderTooltip(string text, float left, float under)
+    public static void HeaderTooltip(string text, float left, float under) => TooltipBeside(text, left, ImGui.GetWindowPos().Y, under, over: true);
+
+    /// <summary>
+    /// Shows the tooltip of the last thing that was drawn under it, for something that stands in a row: one at the mouse
+    /// covers its neighbours. Without room on the screen it goes over the row.
+    /// </summary>
+    /// <param name="text">Its words.</param>
+    public static void RowTooltip(string text) => TooltipBeside(text, ImGui.GetItemRectMin().X, ImGui.GetItemRectMin().Y, ImGui.GetItemRectMax().Y, over: false);
+
+    // Over or under something on the screen, whichever has room, with its words in line with it.
+    private static void TooltipBeside(string text, float left, float top, float bottom, bool over)
     {
         var pad = ImGui.GetStyle().WindowPadding;
         var room = TooltipWide - pad.X;
         var size = ImGui.CalcTextSize(WholeNumbers(text, room), false, room) + (pad * 2);
         var screen = ImGui.GetWindowViewport();
+        var end = screen.WorkPos + screen.WorkSize;
         var gap = 6 * Scale;
-        var over = ImGui.GetWindowPos().Y - gap;
-        var fits = over - size.Y >= screen.WorkPos.Y;
-        var x = Math.Max(screen.WorkPos.X, Math.Min(left - pad.X, screen.WorkPos.X + screen.WorkSize.X - size.X));
-        ImGui.SetNextWindowPos(new Vector2(x, fits ? over : under + gap), ImGuiCond.Always, new Vector2(0, fits ? 1 : 0));
+        var above = top - gap - size.Y >= screen.WorkPos.Y;
+        over = above && (over || bottom + gap + size.Y > end.Y);
+        var x = Math.Max(screen.WorkPos.X, Math.Min(left - pad.X, end.X - size.X));
+        ImGui.SetNextWindowPos(new Vector2(x, over ? top - gap : bottom + gap), ImGuiCond.Always, new Vector2(0, over ? 1 : 0));
         Tooltip(text);
     }
 
@@ -1485,7 +1496,7 @@ internal static class Widgets
     }
 
     /// <summary>
-    /// Gets the logo for Settings › Help and about: the plugin icon's house and clock without its dark tile, 64 px
+    /// Gets the logo for Settings › Help and about: the plugin icon at 128 px
     /// (images/title-logo.png). icon.png itself isn't in the release zip, because the packager takes it out for the installer.
     /// </summary>
     public static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap? Logo()

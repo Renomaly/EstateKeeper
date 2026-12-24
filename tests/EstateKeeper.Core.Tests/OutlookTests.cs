@@ -204,6 +204,14 @@ public partial class OutlookTests
         Assert.Equal(0.1, outlook.CurrentChance!.Value, 9);
         Assert.Equal(0, outlook.Yours.Planned);
         Assert.Null(outlook.Projected);
+
+        // What a card says under the chance goes with it: a count that's known isn't called unknown.
+        Assert.Equal("At the final count", PlotOutlook.ChanceNote(outlook));
+        var nobody = PlotOutlook.Build(model, plot, new CountReport(9, Left(-5), false), Current, Left(-10));
+        Assert.Equal((null, "Entries have closed"), (nobody.CurrentChance, PlotOutlook.ChanceNote(nobody)));
+        Assert.Equal("No entry count yet", PlotOutlook.ChanceNote(PlotOutlook.Build(model, plot, new CountReport(null, null, false), Current, Left(-10))));
+        Assert.Equal("No entry count yet", PlotOutlook.ChanceNote(null));
+        Assert.StartsWith("Likely ", PlotOutlook.ChanceNote(Outlook(new Builder().Neighbourhood().Periods(plot, 40, Normal).Model(60), plot, 12, 60)), StringComparison.Ordinal);
         Assert.Equal("Your chance in the draw", PlotHeadline.Of(outlook, []).Whose);
     }
 

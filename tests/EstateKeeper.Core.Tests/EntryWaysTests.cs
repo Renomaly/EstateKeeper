@@ -85,7 +85,7 @@ public class EntryWaysTests
         var each = Way(ways, EntryWayKind.OneEach);
         Assert.True(each.Yours);
         Assert.Equal("One plot each", WayWords.Title(each, two));
-        Assert.Equal("Kai at Goblet W9 P12, Rho at Mist W14 P7. If both win, the Free Company keeps one and the other costs 8M.", WayWords.Text(each, two, freeCompany: true));
+        Assert.Equal("Kai at Goblet W9 P12, Rho at Mist W14 P7. If both win, the Free Company keeps one and the other costs 8M¤.", WayWords.Text(each, two, freeCompany: true));
         Assert.Equal("18%", OddsFormat.Percent(each.Plan!.Win));
 
         // Kai can still go where Rho has entered.
@@ -187,7 +187,7 @@ public class EntryWaysTests
 
         // With nothing in reach, the card says what is missing.
         two = [two[0], two[1] with { Gil = 1_000_000 }];
-        Assert.Equal("Aria at Mist W5 P1, Kit at Mist W5 P2. Kit needs 2M more.", WayWords.Text(EntryWays.Compare(two, [dear, cheap], freeCompany: true)[0], two, freeCompany: true));
+        Assert.Equal("Aria at Mist W5 P1, Kit at Mist W5 P2. Kit needs 2M¤ more.", WayWords.Text(EntryWays.Compare(two, [dear, cheap], freeCompany: true)[0], two, freeCompany: true));
     }
 
     [Fact]
@@ -303,7 +303,7 @@ public class EntryWaysTests
         List<StrategyEntrant> three = [Character("Aria") with { Chosen = plots[0] }, Character("Kit") with { Chosen = plots[0] }, Character("Rho") with { Chosen = plots[1] }];
         var mix = Way(EntryWays.Compare(three, plots, freeCompany: true), EntryWayKind.Mix);
         Assert.True(mix is { Yours: true, Own: true });
-        Assert.Equal("Aria and Kit at Mist W5 P8, Rho at Mist W5 P30. If two win, the Free Company keeps one and the other costs 8M.", WayWords.Text(mix, three, freeCompany: true));
+        Assert.Equal("Aria and Kit at Mist W5 P8, Rho at Mist W5 P30. If two win, the Free Company keeps one and the other costs 8M¤.", WayWords.Text(mix, three, freeCompany: true));
 
         // The player tries other numbers, then goes back.
         mix = Way(EntryWays.Compare(three, plots, freeCompany: true, new Dictionary<StrategyPlot, int> { [plots[0]] = 1, [plots[1]] = 2 }), EntryWayKind.Mix);
@@ -343,9 +343,9 @@ public class EntryWaysTests
     }
 
     [Theory]
-    [InlineData(false, "A", "A", "If both win, only one can be kept and the other costs 8M.")]
+    [InlineData(false, "A", "A", "If both win, only one can be kept and the other costs 8M¤.")]
     [InlineData(false, "A", "B", "If both win, you keep both.")]
-    [InlineData(true, "A", "B", "If both win, the Free Company keeps one and the other costs 8M.")]
+    [InlineData(true, "A", "B", "If both win, the Free Company keeps one and the other costs 8M¤.")]
     public void SaysWhatTwoWinsMean(bool freeCompany, string first, string second, string words)
     {
         var plan = LotteryStrategy.Evaluate([new(Character("Aria", account: first), Plot(1, 10)), new(Character("Kit", account: second), Plot(2, 10))], freeCompany);
@@ -356,7 +356,7 @@ public class EntryWaysTests
     public void SaysUpToWhenThePricesDiffer()
     {
         var plan = LotteryStrategy.Evaluate([new(Character("Aria"), Plot(1, 10)), new(Character("Kit"), Plot(2, 10, price: 14_000_000)), new(Member(), Plot(3, 10))], freeCompany: true);
-        Assert.Equal("If two win, the Free Company keeps one and the other costs up to 8M.", WayWords.TwoWins(plan, freeCompany: true));
+        Assert.Equal("If two win, the Free Company keeps one and the other costs up to 8M¤.", WayWords.TwoWins(plan, freeCompany: true));
         Assert.Equal("Aria at Mist W5 P1, Kit at Mist W5 P2, a member at Mist W5 P3.", WayWords.Where(plan));
 
         // Only so many are named.

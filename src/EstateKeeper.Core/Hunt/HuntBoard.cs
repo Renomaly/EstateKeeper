@@ -49,6 +49,19 @@ public enum HuntStep
     RefundGone,
 }
 
+/// <summary>Whether the plots for sale on a world are known.</summary>
+public enum PlotNews
+{
+    /// <summary>They are.</summary>
+    Known,
+
+    /// <summary>They haven't arrived from PaissaDB yet.</summary>
+    Awaited,
+
+    /// <summary>The player doesn't watch the world, so they never arrive.</summary>
+    NotWatched,
+}
+
 /// <summary>A plot on the board, with what's known about it now.</summary>
 /// <param name="World">Its world.</param>
 /// <param name="District">Its district.</param>
@@ -81,6 +94,12 @@ public sealed record HuntRow
 
     /// <summary>Gets the character's name.</summary>
     public required string Name { get; init; }
+
+    /// <summary>Gets the world they live on, the only one they can enter on.</summary>
+    public string World { get; init; } = string.Empty;
+
+    /// <summary>Gets whether the plots for sale on that world are known.</summary>
+    public PlotNews News { get; init; }
 
     /// <summary>Gets where they stand.</summary>
     public required HuntStep Step { get; init; }
@@ -151,6 +170,9 @@ public sealed record HuntSources
 
     /// <summary>Gets the plot PaissaDB has at an address, if any.</summary>
     public Func<string, ResidentialDistrict, int, int, LivePlot?> Find { get; init; } = (_, _, _, _) => null;
+
+    /// <summary>Gets whether the plots for sale on a world are known.</summary>
+    public Func<string, PlotNews> News { get; init; } = _ => PlotNews.Known;
 
     /// <summary>Gets the content id of the character being played, or 0.</summary>
     public ulong Playing { get; init; }
@@ -441,6 +463,8 @@ public sealed record HuntBoard(IReadOnlyList<HuntGroup> Groups, IReadOnlyList<Hu
             {
                 CharacterId = character.ContentId,
                 Name = character.Name,
+                World = character.HomeWorldName,
+                News = from.News(character.HomeWorldName),
                 Step = step,
                 Plot = plot,
                 Playing = character.ContentId == from.Playing,

@@ -16,7 +16,7 @@ namespace EstateKeeper.Windows;
 internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
 {
     /// <summary>The mark that stands for a gil coin after an amount.</summary>
-    public const char Coin = '¤';
+    public const char Coin = Gil.Coin;
 
     private readonly float scale = ImGuiHelpers.GlobalScale;
 
