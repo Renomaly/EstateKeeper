@@ -19,7 +19,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
     {
         Housing,
         Notifications,
-        Decorate,
+        Homes,
         Shopping,
         Appearance,
         Integrations,
@@ -45,7 +45,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
     [
         ("Housing", FontAwesomeIcon.Home, "Your worlds, your characters and the lottery's schedule", ["Worlds", "Characters", "Schedule"]),
         ("Notifications", FontAwesomeIcon.Bell, "What EstateKeeper tells you about, and how", ["Lottery", "Homes", "Delivery"]),
-        ("Decorate", FontAwesomeIcon.Couch, "How projects count what you own", []),
+        ("Homes", FontAwesomeIcon.Couch, "How projects count what you own", []),
         ("Shopping", FontAwesomeIcon.ShoppingCart, "What every shopping run starts with. A run's own plan can change some of it.", ["Purchasing", "Travel", "Retainers", "Pricing"]),
         ("Appearance", FontAwesomeIcon.Image, "How EstateKeeper's windows look and behave", []),
         ("Integrations", FontAwesomeIcon.Plug, "Services EstateKeeper reads from, and plugins it works with", ["Data services", "Companion plugins"]),
@@ -189,7 +189,7 @@ internal sealed partial class ConfigWindow : FoldingWindow
         {
             case Page.Housing: DrawHousing(); break;
             case Page.Notifications: DrawAlerts(); break;
-            case Page.Decorate: DrawDecorate(); break;
+            case Page.Homes: DrawHomes(); break;
             case Page.Shopping: DrawShopping(); break;
             case Page.Appearance: DrawAppearance(); break;
             case Page.Integrations: DrawIntegrations(); break;

@@ -48,6 +48,25 @@ public static class FloorPlan
     }
 
     /// <summary>
+    /// Gets the part a layout opens on: the floor the player is on, or the next one on the way through the house, that has
+    /// something ready to place. Without any it's the floor the player is on, or the one they come in by.
+    /// </summary>
+    /// <param name="plan">The plan, with at least one piece.</param>
+    /// <param name="ready">The furnishings that are ready to place.</param>
+    /// <param name="stands">The floor the player is on, or null while they're somewhere else.</param>
+    /// <returns>The part.</returns>
+    public static PlanPart OpensOn(LayoutPlan plan, IReadOnlySet<uint> ready, HouseFloor? stands = null)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(ready);
+        int Turn(HouseFloor? part) => part is not { } floor ? int.MaxValue : floor == stands ? -1 : Array.IndexOf(PlacingRows.Way, floor);
+        return Parts(plan)
+            .OrderByDescending(p => plan.Spots.Any(s => s.Floor == p.Floor && ready.Contains(s.ItemId)))
+            .ThenBy(p => Turn(p.Floor))
+            .First();
+    }
+
+    /// <summary>
     /// Fits a part of the home into a picture. The floors share one, so a staircase stays where it is from floor to floor.
     /// </summary>
     /// <param name="plan">The plan.</param>

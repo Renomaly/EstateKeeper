@@ -45,6 +45,9 @@ internal abstract class FoldingWindow(string name, string title, ImGuiWindowFlag
     /// <summary>Gets a value indicating whether the window is minimised: only its bar shows.</summary>
     public bool Folded { get; private set; }
 
+    /// <summary>Gets where the window or its bar was last drawn, and how large the window was.</summary>
+    protected (Vector2 At, Vector2 Size) Bounds => (at, size);
+
     /// <summary>Gets a value indicating whether the window can be minimised. One docked with others is as tall as they are.</summary>
     protected static bool CanFold => !ImGui.IsWindowDocked();
 

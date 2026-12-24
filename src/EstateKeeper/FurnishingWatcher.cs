@@ -16,6 +16,10 @@ namespace EstateKeeper;
 internal sealed unsafe class FurnishingWatcher
 {
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan Often = TimeSpan.FromSeconds(1);
+
+    // How long the bags are read often after a shopping run, for purchases the game brings a little later.
+    private static readonly TimeSpan AfterRun = TimeSpan.FromSeconds(10);
 
     // Where a placed piece's SharedGroupStainInfo (0xE0 bytes) keeps the key of the design applied to it.
     private const int DecorationKeyOffset = 0xCC;
@@ -68,6 +72,7 @@ internal sealed unsafe class FurnishingWatcher
     private readonly Plugin plugin;
     private readonly PlaceReadGate homeGate = new();
     private DateTimeOffset next = DateTimeOffset.MinValue;
+    private DateTimeOffset? countedFor;
     private HashSet<uint>? furnishingIds;
 
     // Why the home the player is in was last left unread, so the log says it once and not every few seconds.
@@ -89,16 +94,21 @@ internal sealed unsafe class FurnishingWatcher
 
     public void Tick(DateTimeOffset now)
     {
-        if (now < next || !Plugin.PlayerState.IsLoaded || Plugin.PlayerState.ContentId == 0)
+        // A run that has just ended says how many of its pieces are ready to place, so they're counted at once.
+        var ended = plugin.RunEndedAt;
+        if ((now < next && ended == countedFor) || !Plugin.PlayerState.IsLoaded || Plugin.PlayerState.ContentId == 0)
         {
             return;
         }
+
+        var justEnded = ended != countedFor;
+        countedFor = ended;
 
         // While a retainer is called, read often: a collection run takes pieces and dismisses the retainer within a
         // few seconds, and a slower read could keep the retainer's old contents, so those pieces would count twice and then
         // stay "with the retainer" after they were placed.
         var retainerOpen = RetainerManager.Instance() is var rm && rm != null && rm->IsReady && rm->GetActiveRetainer() is var a && a != null && a->RetainerId != 0;
-        next = now + (retainerOpen ? TimeSpan.FromSeconds(1) : Interval);
+        next = now + (retainerOpen || plugin.ShoppingBusy || now - ended < AfterRun ? Often : Interval);
 #if QA_BUILD
         // A loaded scenario replaces every real place: remember only its own bags and retainers, and read nothing from the
         // game.
@@ -108,7 +118,7 @@ internal sealed unsafe class FurnishingWatcher
             simulated.RemoveAll(s => !Qa.ShoppingSimulation.IsSimulated(s));
             if (FurnishingInventory.Record(simulated, Qa.ShoppingSimulation.SimulatedStock(Plugin.PlayerState.ContentId, now)))
             {
-                plugin.Store.Save();
+                Keep();
             }
 
             return;
@@ -202,7 +212,16 @@ internal sealed unsafe class FurnishingWatcher
         NoteSkippedHome(inventory, home is not null, homeGate.Settled(now));
         if (changed)
         {
+            Keep();
+        }
+
+        void Keep()
+        {
             plugin.Store.Save();
+            if (justEnded)
+            {
+                plugin.Plans.Invalidate();
+            }
         }
     }
 

@@ -64,7 +64,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
-            importMessage = e is FormatException ? e.Message : "Couldn't read that file.";
+            SayImported(e is FormatException ? e.Message : "Couldn't read that file.");
         }
     }
 
@@ -175,7 +175,7 @@ internal sealed partial class MainWindow
                 parts.Add($"{update.Removed.Count} removed");
             }
 
-            importMessage = $"Updated {project.Name} from {file}: {string.Join(", ", parts)}.";
+            SayImported($"Updated {project.Name} from {file}: {string.Join(", ", parts)}.");
         }
 
         layoutUpdate = null;

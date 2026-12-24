@@ -13,7 +13,7 @@ public sealed record PlacingRow(FurnishingRow Row, int Pieces, string Note);
 public static class PlacingRows
 {
     // The way through a house: in by the ground floor, then up, then down.
-    private static readonly HouseFloor[] Way = [HouseFloor.Ground, HouseFloor.Upper, HouseFloor.Basement];
+    internal static readonly HouseFloor[] Way = [HouseFloor.Ground, HouseFloor.Upper, HouseFloor.Basement];
 
     /// <summary>Gets what is ready to place, one floor after the other.</summary>
     /// <param name="rows">The project's furnishings.</param>

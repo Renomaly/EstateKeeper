@@ -44,13 +44,10 @@ internal sealed partial class MainWindow
             return;
         }
 
+        layoutStoodOn = StandsOn(project, layout.Plan)?.Floor;
         var part = item is { } wanted ? FloorPlan.PartWith(layout.Plan, wanted) : null;
-        var parts = FloorPlan.Parts(layout.Plan);
-
-        // The ground floor is where the player comes in.
-        part ??= parts.FirstOrDefault(p => p.Floor == HouseFloor.Ground, parts[0]);
-        layoutStoodOn = null;
-        Layout.Open(project.Id, item ?? 0, part.Value.Floor);
+        part ??= FloorPlan.OpensOn(layout.Plan, LayoutRows(project).Where(r => r.Value.Have.At(ProjectStep.Ready) > 0).Select(r => r.Key).ToHashSet(), layoutStoodOn);
+        Layout.Open(project.Id, item ?? 0, part.Value.Floor, Bounds);
     }
 
     private Palette LayoutColours(Guid project) =>
@@ -112,7 +109,7 @@ internal sealed partial class MainWindow
         DrawLayoutList(window, project, read.Written, pieces, pointed, beside ? List : width);
     }
 
-    // Shows the floor the player is on once they come in or take the stairs. In between it stays on the one they chose.
+    // Shows the floor the player is on once they come in or take the stairs. In between it stays on the one that's open.
     private void FollowPlayer(LayoutWindow window, DecorProject project, LayoutPlan plan, IReadOnlyList<PlanPart> parts)
     {
         var stands = StandsOn(project, plan)?.Floor;
@@ -121,9 +118,8 @@ internal sealed partial class MainWindow
             return;
         }
 
-        var opened = layoutStoodOn is null && window.Chosen != 0;
         layoutStoodOn = stands;
-        if (stands is not null && !opened && parts.Any(p => p.Floor == stands))
+        if (stands is not null && parts.Any(p => p.Floor == stands))
         {
             window.Floor = stands;
         }
@@ -133,8 +129,8 @@ internal sealed partial class MainWindow
     private (HouseFloor Floor, float East, float South)? StandsOn(DecorProject project, LayoutPlan plan) =>
         project.EstateId is { } home && HomeStandingIn()?.Id == home && Plugin.ObjectTable.LocalPlayer?.Position is { } at ? (plan.FloorAt(at.Y), at.X, at.Z) : null;
 
-    /// <summary>Gets the furnishings that go on a floor: what's ready to place first, then the others by name.</summary>
-    private List<LayoutPiece> LayoutPieces(DecorProject project, LayoutPlan plan, HouseFloor? floor)
+    // The furnishings of a project, by their item.
+    private Dictionary<uint, FurnishingRow> LayoutRows(DecorProject project)
     {
         var (now, plans) = (Environment.TickCount64, plugin.Plans.Generation);
         if (layoutRows is not { } last || last.Project != project.Id || last.Plans != plans || now - last.At >= StockAgainMs)
@@ -148,10 +144,17 @@ internal sealed partial class MainWindow
             layoutRows = last = (now, plans, project.Id, rows);
         }
 
+        return last.Rows;
+    }
+
+    /// <summary>Gets the furnishings that go on a floor: what's ready to place first, then the others by name.</summary>
+    private List<LayoutPiece> LayoutPieces(DecorProject project, LayoutPlan plan, HouseFloor? floor)
+    {
+        var rows = LayoutRows(project);
         return
         [
             .. plan.Spots.Where(s => s.Floor == floor && s.ItemId != 0).GroupBy(s => s.ItemId)
-                .Select(g => (g.Key, Pieces: g.Count(), Row: last.Rows.GetValueOrDefault(g.Key), Known: plugin.Furniture.Find(g.Key)))
+                .Select(g => (g.Key, Pieces: g.Count(), Row: rows.GetValueOrDefault(g.Key), Known: plugin.Furniture.Find(g.Key)))
                 .Select(p => new LayoutPiece(p.Key, p.Row?.Item.Name ?? p.Known?.Name ?? "Another piece", p.Known?.Icon ?? 0, p.Pieces, p.Row))
                 .OrderByDescending(p => p.Ready).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase),
         ];
@@ -330,7 +333,7 @@ internal sealed partial class MainWindow
         }
 
         (ProjectStep Step, string Words)[] steps =
-            [(ProjectStep.Ready, "in your bags"), (ProjectStep.Retrieve, "to retrieve"), (ProjectStep.Review, "to review"), (ProjectStep.Acquire, "to acquire")];
+            [(ProjectStep.Ready, have.Typed == 0 ? "in your bags" : "ready to place"), (ProjectStep.Retrieve, "to retrieve"), (ProjectStep.Review, "to review"), (ProjectStep.Acquire, "to acquire")];
         foreach (var (step, words) in steps)
         {
             if (have.At(step) is > 0 and var some)

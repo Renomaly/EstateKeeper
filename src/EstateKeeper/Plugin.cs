@@ -452,7 +452,7 @@ public sealed class Plugin : IDisposable
 
     /// <summary>
     /// Gets how many of a craft material count as owned: what the current character carries now, plus what the
-    /// remembered places hold that the Decorate settings count (retainers by default; other characters only when
+    /// remembered places hold that Settings › Homes counts (retainers by default; other characters only when
     /// switched on).
     /// </summary>
     internal int MaterialHave(uint itemId, int inBagsNow)
@@ -614,6 +614,9 @@ public sealed class Plugin : IDisposable
 
     /// <summary>Gets a value indicating whether a shopping run is under way (its data centre trips log out and in).</summary>
     internal bool ShoppingBusy => shopping is { Running: true } || shopping is { TravelLogout: true };
+
+    /// <summary>Gets when the last shopping run ended, or null before the first one.</summary>
+    internal DateTimeOffset? RunEndedAt => shopping?.ReportAt;
 
     /// <summary>
     /// Gets why Travel can't start a trip now, or null when it can. One trip at a time, and none during a shopping run,

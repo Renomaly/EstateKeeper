@@ -6,13 +6,13 @@ using Dalamud.Interface.Utility.Raii;
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// Settings › Decorate and Settings › Shopping (Renomaly approved the split, estatekeeper/restructure/E-settings-split.png,
-/// 2026-12-19): Decorate keeps what counts as owned; Shopping has every run default once. A run's own plan can change
-/// some of them for its runs.
+/// Settings › Homes and Settings › Shopping (Renomaly approved the split, estatekeeper/restructure/E-settings-split.png,
+/// 2026-12-19): Homes keeps what counts as owned; Shopping has every run default once. A run's own plan can change some of
+/// them for its runs.
 /// </summary>
 internal sealed partial class ConfigWindow
 {
-    private void DrawDecorate()
+    private void DrawHomes()
     {
         var replan = SwitchRow(
             "Pieces in retainers and storerooms",
@@ -231,7 +231,7 @@ internal sealed partial class ConfigWindow
             }
         }
 
-        LeadRow("What counts as owned", null, "retainers, storerooms and other houses", "Decorate settings", () => Open(Page.Decorate));
+        LeadRow("What counts as owned", null, "retainers, storerooms and other houses", "Homes settings", () => Open(Page.Homes));
         return changed;
     }
 

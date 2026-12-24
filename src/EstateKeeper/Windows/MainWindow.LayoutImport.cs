@@ -3,6 +3,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
+using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Decorating;
 
 namespace EstateKeeper.Windows;
@@ -21,6 +22,9 @@ internal sealed partial class MainWindow
 
     // What's picked in the import window. It's only remembered for next time once the player imports.
     private LayoutImportChoice layoutImportChoice;
+
+    // How the last import or update of a layout went, and the page that says it: the next one that's drawn while it's null.
+    private (string Words, (MainTab Tab, Guid Of)? Page)? importNote;
 
     /// <summary>What one side of a layout file holds.</summary>
     /// <param name="Lines">Its furnishings and dyes.</param>
@@ -49,7 +53,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
-            importMessage = e is FormatException ? e.Message : "Couldn't read that file.";
+            SayImported(e is FormatException ? e.Message : "Couldn't read that file.");
             return;
         }
 
@@ -171,7 +175,7 @@ internal sealed partial class MainWindow
 
             if (made.Count == 0)
             {
-                importMessage = "That layout has no furnishings EstateKeeper recognises.";
+                SayImported("That layout has no furnishings EstateKeeper recognises.");
                 return;
             }
 
@@ -182,18 +186,31 @@ internal sealed partial class MainWindow
             var leftOut = parts.SelectMany(p => p.Layout.LeftOut).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var two = made.Count > 1 ? " into two projects" : string.Empty;
             var linkNote = linked is null || asked is not null ? string.Empty : $" It's for {(linked.Nickname.Length > 0 ? linked.Nickname : HomeKind(linked))} because you're inside it. The menu under the project's name can change that.";
-            importMessage = $"Imported {items} items{two}{DyeNote(dyes)}.{linkNote}{LeftOutNote(leftOut)}";
+            SayImported($"Imported {items} items{two}{DyeNote(dyes)}.{linkNote}{LeftOutNote(leftOut)}", (MainTab.Decorate, made[0].Id));
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)
         {
-            importMessage = e is FormatException ? e.Message : "Couldn't read that file.";
+            SayImported(e is FormatException ? e.Message : "Couldn't read that file.");
         }
     }
 
-    /// <summary>How the last import went, over the page until it's closed.</summary>
-    private void DrawImportNote()
+    // Says how an import went, on a page that's about to open or on the one that's open.
+    private void SayImported(string words, (MainTab Tab, Guid Of)? page = null) => importNote = (words, page);
+
+    /// <summary>
+    /// How the last import went, over the page until it's closed. Another page isn't what it's about, so opening one closes
+    /// it too (DalamudQA on PR 126, 2026-12-24).
+    /// </summary>
+    /// <param name="page">The page that is drawn.</param>
+    private void DrawImportNote((MainTab Tab, Guid Of) page)
     {
-        if (importMessage is not { } message)
+        if (importNote is not { Words: var message } note)
+        {
+            return;
+        }
+
+        importNote = note.Page is { } its && its != page ? null : (message, page);
+        if (importNote is null)
         {
             return;
         }
@@ -216,7 +233,7 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(pen.At(width - close - 6, 8));
         if (Widgets.IconButton("##import-note-close", FontAwesomeIcon.Times))
         {
-            importMessage = null;
+            importNote = null;
         }
 
         ImGui.SetCursorScreenPos(start + new Vector2(0, (tall + 12) * scale));
@@ -286,6 +303,6 @@ internal sealed partial class MainWindow
         var dyeNote = !hasDyes || sorted ? string.Empty
             : project.Source == DecorSource.ReMakePlace ? " Its dyes stayed with the interior; Update from file on each project sorts them."
             : " Its dyes stayed with the interior.";
-        importMessage = $"Split {name} into an interior and an exterior project.{dyeNote}";
+        SayImported($"Split {name} into an interior and an exterior project.{dyeNote}");
     }
 }

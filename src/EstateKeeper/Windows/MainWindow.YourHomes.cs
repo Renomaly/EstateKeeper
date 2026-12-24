@@ -36,7 +36,7 @@ internal sealed partial class MainWindow
     private void DrawYourHomes(DateTimeOffset now)
     {
         DrawProjectWindows();
-        DrawImportNote();
+        DrawImportNote((MainTab.Estates, default));
         var scale = ImGuiHelpers.GlobalScale;
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X / scale;

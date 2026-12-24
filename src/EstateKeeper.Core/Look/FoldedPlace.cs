@@ -27,7 +27,7 @@ public sealed class FoldedPlace
         if (window != last)
         {
             corner = bar.At - window.At;
-            offset = OnScreen(bar, screen) - window.At;
+            offset = WindowPlace.OnScreen(bar, screen) - window.At;
         }
 
         return Leave(window.At + offset, window.Size);
@@ -42,7 +42,7 @@ public sealed class FoldedPlace
     {
         if ((bar, size) != last)
         {
-            offset = bar - OnScreen((bar - corner, size), screen);
+            offset = bar - WindowPlace.OnScreen((bar - corner, size), screen);
         }
 
         return Leave(bar - offset, size);
@@ -52,12 +52,5 @@ public sealed class FoldedPlace
     {
         last = (at, size);
         return at;
-    }
-
-    // The upper left corner counts most when there's no room for all of it. ImGui puts windows on whole pixels.
-    private static Vector2 OnScreen((Vector2 At, Vector2 Size) it, (Vector2 At, Vector2 Size)? screen)
-    {
-        var at = screen is { } on ? Vector2.Max(on.At, Vector2.Min(it.At, on.At + on.Size - it.Size)) : it.At;
-        return Vector2.Round(at);
     }
 }

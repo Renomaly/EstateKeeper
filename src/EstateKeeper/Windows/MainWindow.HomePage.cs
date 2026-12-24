@@ -165,7 +165,7 @@ internal sealed partial class MainWindow
                     return;
                 }
 
-                DrawImportNote();
+                DrawImportNote((MainTab.Decorate, homePage.Project?.Id ?? homePage.Home?.Id ?? UnsortedProject));
                 DrawProjectPage(homePage.Home, homePage.Project, owned, now);
                 DrawMoveChoice();
                 DrawVendorChoice();

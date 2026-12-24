@@ -44,6 +44,9 @@ public sealed record ProjectBreakdown
     /// <summary>Gets the pieces in the player's bags.</summary>
     public int Ready { get; init; }
 
+    /// <summary>Gets whether EstateKeeper has seen all of those there. The player can say that they have some.</summary>
+    public bool ReadySeen { get; init; } = true;
+
     /// <summary>Gets the owned pieces that must first be fetched from a retainer or storeroom.</summary>
     public BreakdownPart ToRetrieve { get; init; }
 
@@ -155,6 +158,7 @@ public sealed record ProjectBreakdown
         var statuses = Enum.GetValues<ChecklistStatus>().ToDictionary(s => s, _ => 0);
         int required = 0, owned = 0, placed = 0, ready = 0, elsewhere = 0, reserved = 0, unsure = 0, inFlight = 0, missing = 0, toBuy = 0, toCraft = 0, items = 0, unpriced = 0, notSold = 0, buyableItems = 0;
         long cost = 0, craftCost = 0;
+        var readySeen = true;
         BreakdownPart retrieve = default, market = default, merchant = default, craft = default, special = default, manual = default, leftOut = default, unresolved = default;
         foreach (var (line, left) in lines)
         {
@@ -165,6 +169,7 @@ public sealed record ProjectBreakdown
             owned += a.Counted;
             placed += a.At(ProjectStep.Placed);
             ready += a.At(ProjectStep.Ready);
+            readySeen &= a.Typed == 0 || a.At(ProjectStep.Ready) == 0;
             elsewhere += a.Elsewhere;
             reserved += a.Reserved;
             unsure += a.Unsure + a.InDoubt;
@@ -228,6 +233,7 @@ public sealed record ProjectBreakdown
             Owned = owned,
             Placed = placed,
             Ready = ready,
+            ReadySeen = readySeen,
             Elsewhere = elsewhere,
             Reserved = reserved,
             Unsure = unsure,

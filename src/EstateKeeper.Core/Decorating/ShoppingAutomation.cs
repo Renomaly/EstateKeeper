@@ -39,7 +39,7 @@ public enum AutomatedAction
 
 /// <summary>
 /// Automatic shopping (purchasing, shopping travel and retainer handling) is an opt-in beta in every build (Renomaly,
-/// 2026-12-16): off until the player turns it on in Settings › Decorate and accepts a one-time warning. The planning side
+/// 2026-12-16): off until the player turns it on in Settings › Shopping and accepts a one-time warning. The planning side
 /// (decoration projects, Re:MakePlace import, furnishing inventory, acquisition recommendations, the Shopping Planner,
 /// strategies and manual help) is always there. Every place that would act in the game asks <see cref="Refuse"/> first,
 /// so a command, a retry or a continuation can't get round a hidden button, and a run under way stops at its next step

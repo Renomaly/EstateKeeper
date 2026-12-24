@@ -51,7 +51,7 @@ This file is test documentation only. It doesn't ship.
 5. Past runs shows one record per combined run, with each source's lines. The login summary skips runs whose lists are all deleted.
 
 ## F. Settings
-1. Settings › Decorate shows only "What counts as owned" and "Open Shopping settings ›".
+1. Settings › Homes shows only "What counts as owned" and "Open Shopping settings ›".
 2. Settings › Shopping has the beta switch, then Purchasing, Travel, Retainers and Pricing. All values are kept from before the update.
 3. Search for "Pay up to", "Retainers to use", "Pieces on other characters" and "Live price updates". Each lands on its row and flashes it.
 4. At the narrowest Settings width, the beta switch stays on screen.

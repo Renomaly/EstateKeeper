@@ -398,7 +398,7 @@ public sealed class Configuration : IPluginConfiguration
     public int ShopCallbackArgs { get; set; } = 4;
 
     /// <summary>
-    /// Gets or sets a value indicating whether automatic shopping (beta) is switched on in Settings › Decorate. Off for
+    /// Gets or sets a value indicating whether automatic shopping (beta) is switched on in Settings › Shopping. Off for
     /// everyone until they turn it on (Renomaly, 2026-12-16); it only counts once <see cref="AutomaticShoppingAcknowledgedAt"/> is set.
     /// </summary>
     public bool AutomaticShoppingOn { get; set; }

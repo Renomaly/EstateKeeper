@@ -45,7 +45,7 @@ internal sealed partial class MainWindow
                 ImGuiHelpers.ScaledDummy(22f);
                 Widgets.CentredText(Theme.Muted, plugin.Configuration.DecorCountRetrieval
                     ? "Nothing to take out. Pieces that count as yours but are with a retainer or in a storeroom show here."
-                    : "Pieces with your retainers and in storerooms don't count as yours, so there's nothing to take out. Settings, Decorate says what counts.");
+                    : "Pieces with your retainers and in storerooms don't count as yours, so there's nothing to take out. Settings, Homes says what counts.");
             }
             else if (all && retrieveByItem)
             {
@@ -317,7 +317,7 @@ internal sealed partial class MainWindow
 
             if (others > 0)
             {
-                Widgets.WrappedText(Theme.Muted, $"{Figure(others)} more {(others == 1 ? "is" : "are")} with other characters' retainers and {(others == 1 ? "doesn't" : "don't")} count. Settings, Decorate says what counts.");
+                Widgets.WrappedText(Theme.Muted, $"{Figure(others)} more {(others == 1 ? "is" : "are")} with other characters' retainers and {(others == 1 ? "doesn't" : "don't")} count. Settings, Homes says what counts.");
             }
         }
 
