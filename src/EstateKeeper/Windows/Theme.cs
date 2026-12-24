@@ -284,7 +284,9 @@ internal static class Theme
         (ImGuiCol.TableHeaderBg, Clear),
         (ImGuiCol.NavHighlight, Accent),
         (ImGuiCol.DragDropTarget, Accent),
-        (ImGuiCol.ModalWindowDimBg, new Vector4(0, 0, 0, 0.5f)),
+
+        // What a question lays over the window that asks it. ImGui itself never sees this colour: see Question.
+        (ImGuiCol.ModalWindowDimBg, new Vector4(0, 0, 0, 0.35f)),
 
         // Tabs in the plugin's own colours, not Dalamud's red (Renomaly's screenshots of Settings › Decorate, 2026-12-15).
         (ImGuiCol.Tab, Surface),
