@@ -337,7 +337,9 @@ def main():
         # After moving to a new bot: remove the old bot's copy of this post.
         if OLD_BOT and msg:
             for m in history:
-                if m["author"]["id"] == OLD_BOT and m.get("content", "").splitlines()[:1] == [first]:
+                titles = [e.get("title", "") for e in m.get("embeds", [])]
+                if m["author"]["id"] == OLD_BOT and (m.get("content", "").splitlines()[:1] == [first]
+                                                     or first.lstrip("#* ").rstrip("* ") in titles):
                     try:
                         call("DELETE", f"/channels/{ch['id']}/messages/{m['id']}")
                         say(f"Post in #{name} ({first[:40]}): old bot's copy removed")
