@@ -38,7 +38,10 @@ public static class ProjectSteps
         return [.. All.Where(s => project.At(s) > 0 || s == held || (s == ProjectStep.Placed && home))];
     }
 
-    /// <summary>Gets the step a project opens on: the one that was open, while it still has pieces, or the first with something to do.</summary>
+    /// <summary>
+    /// Gets the step a project opens on: the one that was open, while it still has pieces, or the first with something to do.
+    /// A project with nothing in it opens where furnishings are added.
+    /// </summary>
     /// <param name="project">The project's pieces.</param>
     /// <param name="home">Whether it has a home.</param>
     /// <param name="last">The step that was open, or null.</param>
@@ -46,6 +49,11 @@ public static class ProjectSteps
     /// <returns>The step.</returns>
     public static ProjectStep Open(ProjectBreakdown project, bool home, ProjectStep? last, ProjectStep? held = null)
     {
+        if (project is { Required: 0 })
+        {
+            return ProjectStep.Acquire;
+        }
+
         var shown = Shown(project, home, held);
         return last is { } open && shown.Contains(open) ? open : OpenFirst.Where(shown.Contains).DefaultIfEmpty(ProjectStep.Acquire).First();
     }

@@ -198,11 +198,7 @@ internal sealed partial class MainWindow
     private bool DrawQuickDirectory(Vector2 button, Vector2 buttonSize, Vector2 min, Vector2 max, float scale)
     {
         var now = DateTimeOffset.UtcNow;
-        if (Core.Estates.DirectoryBook.SyncOwned(plugin.Store.Data, now))
-        {
-            plugin.Store.Save();
-        }
-
+        ListOwnHouses(now);
         var style = ImGui.GetStyle();
         var line = ImGui.GetTextLineHeight();
         var frame = ImGui.GetFrameHeight();

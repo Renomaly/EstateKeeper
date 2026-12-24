@@ -38,6 +38,15 @@ internal sealed partial class MainWindow
 
     private List<DirectoryHouse> SavedHouses => plugin.Store.Data.Directory;
 
+    // The Free Company's house stands in it from the start, so it's there before the houses are counted or listed.
+    private void ListOwnHouses(DateTimeOffset now)
+    {
+        if (Core.Estates.DirectoryBook.SyncOwned(plugin.Store.Data, now))
+        {
+            plugin.Store.Save();
+        }
+    }
+
     /// <summary>Opens EstateKeeper on the Address Book.</summary>
     internal void OpenDirectory()
     {
@@ -50,11 +59,6 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
 
         // Toolbar: search and group. Houses come from the Friend List, placards and your Free Company, never typed in.
-        if (Core.Estates.DirectoryBook.SyncOwned(plugin.Store.Data, now))
-        {
-            plugin.Store.Save();
-        }
-
         // The floating button's switch lives here, by the list it opens (Renomaly, 2026-12-12), not in Settings.
         const string buttonLabel = "Floating button";
         var toggleWidth = ImGui.GetFrameHeight() * 0.8f * 1.8f;

@@ -378,7 +378,7 @@ public static class LoginSummaries
         {
             foreach (var chore in estate.Chores.Where(c => c.Remind && c.IsDue(now)))
             {
-                yield return new SummaryRow(SummaryRowKind.Chore, DigestTone.Chore, chore.Title, estate.Label, null, chore.DueAt(now))
+                yield return new SummaryRow(SummaryRowKind.Chore, DigestTone.Chore, chore.Title, HomeText.Name(estate, brief: false), null, chore.DueAt(now))
                 {
                     Target = NavTarget.Estate(estate.Id),
                 };

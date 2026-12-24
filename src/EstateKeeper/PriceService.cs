@@ -45,9 +45,6 @@ internal sealed partial class PriceService : IDisposable
 
     public bool IsFetching { get; private set; }
 
-    /// <summary>Gets a value indicating whether the fetch going on is "Cheapest in" a whole region, not one world.</summary>
-    public bool FetchingRegion { get; private set; }
-
     public string? Status { get; private set; }
 
     /// <summary>Gets why the last fetch failed, or null when it worked or one is running.</summary>
@@ -78,53 +75,6 @@ internal sealed partial class PriceService : IDisposable
         TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceWarnHours)),
         TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceStaleHours)),
         TimeSpan.FromHours(Math.Max(0.1, plugin.Configuration.PriceHistoricalHours)));
-
-    /// <summary>
-    /// Updates every wishlist item with the lowest price on <paramref name="world"/> from Universalis' aggregated prices
-    /// (cached on their side, 100 items a call), and the region's cheapest other world for comparison.
-    /// </summary>
-    public void Refresh(string world, string? region)
-    {
-        var ids = MarketIds();
-        if (IsFetching || ids.Count == 0 || world.Length == 0)
-        {
-            return;
-        }
-
-        IsFetching = true;
-        FetchingRegion = false;
-        Status = null;
-        Failure = null;
-        var names = WorldNames();
-        var materials = MaterialsToPrice();
-        _ = Task.Run(async () =>
-        {
-            var found = new List<AggregatedPrice>();
-            string? error = null;
-            foreach (var batch in ids.Chunk(UniversalisPrices.MaxIdsPerRequest))
-            {
-                try
-                {
-                    var json = await Get(UniversalisMarket.AggregatedPath(world, batch)).ConfigureAwait(false);
-                    found.AddRange(UniversalisMarket.ParseAggregated(json).Prices.Values);
-                }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
-                {
-                    error = $"Universalis could not be reached ({ex.GetType().Name})";
-                }
-                catch (Exception ex)
-                {
-                    // Anything else must still end the fetch, or "Cheapest in" stays busy until a reload (release audit, 2026-12-16).
-                    Plugin.Log.Warning(ex, "[prices] fetch failed");
-                    error = $"Prices couldn't be read ({ex.GetType().Name}). Try again; details are in /xllog.";
-                    break;
-                }
-            }
-
-            await Plugin.Framework.RunOnFrameworkThread(() => ApplyWorld(found, names, error, world, region)).ConfigureAwait(false);
-            await RefreshMaterials(world, materials).ConfigureAwait(false);
-        });
-    }
 
     /// <summary>
     /// Fetches Universalis' cached summary prices for <paramref name="ids"/> as seen from <paramref name="world"/> (its
@@ -198,7 +148,6 @@ internal sealed partial class PriceService : IDisposable
         }
 
         IsFetching = true;
-        FetchingRegion = true;
         LastRegion = region;
         Status = null;
         Failure = null;
@@ -351,59 +300,4 @@ internal sealed partial class PriceService : IDisposable
         plugin.Store.Data.Wishlist.Where(w => w.ItemId != 0 && plugin.Furniture.IsMarketable(w.ItemId)).Select(w => w.ItemId).Distinct().ToList();
 
     private Dictionary<uint, string> WorldNames() => plugin.Worlds.Worlds.ToDictionary(w => w.Id, w => w.Name);
-
-    private void ApplyWorld(List<AggregatedPrice> found, Dictionary<uint, string> names, string? error, string world, string? region)
-    {
-        Book.WorldName = id => names.GetValueOrDefault(id);
-        Book.Add(found);
-        var byId = found.ToDictionary(f => f.ItemId);
-        var now = DateTimeOffset.UtcNow;
-        var homeId = names.FirstOrDefault(n => n.Value.Equals(world, StringComparison.OrdinalIgnoreCase)).Key;
-        var priced = 0;
-        foreach (var item in plugin.Store.Data.Wishlist)
-        {
-            if (!byId.TryGetValue(item.ItemId, out var price))
-            {
-                if (error is null && plugin.Furniture.IsMarketable(item.ItemId))
-                {
-                    // Nobody sells it on the chosen world: keep the old price, but it no longer belongs to a world.
-                    item.PriceWorld = null;
-                    item.CheckedWorld = world;
-                    item.Elsewhere = [];
-                }
-
-                continue;
-            }
-
-            if (price.MinWorld is { } here)
-            {
-                item.EstimatedPrice = here.Price;
-                item.PriceFetchedAt = now;
-                item.PriceUploadedAt = price.WorldUploads.TryGetValue(homeId, out var at) ? at : null;
-                item.PriceWorld = world;
-                item.PriceDataCentre = null;
-                priced++;
-            }
-            else
-            {
-                item.PriceWorld = null;
-            }
-
-            item.CheckedWorld = world;
-            var cheaper = new[] { price.MinRegion, price.MinDataCentre }
-                .Where(e => e is { WorldId: { } id } && id != homeId)
-                .Select(e => new WorldPrice { World = names.GetValueOrDefault(e!.WorldId!.Value, string.Empty), Price = e.Price })
-                .Where(w => w.World.Length > 0)
-                .DistinctBy(w => w.World)
-                .OrderBy(w => w.Price)
-                .ToList();
-            item.Elsewhere = region is null ? [] : cheaper;
-        }
-
-        IsFetching = false;
-        Failure = error;
-        Status = error ?? $"Lowest {world} prices for {priced} of the items. Items nobody sells on {world} keep their old price.";
-        plugin.Planner.Invalidate();
-        plugin.Store.Save();
-    }
 }

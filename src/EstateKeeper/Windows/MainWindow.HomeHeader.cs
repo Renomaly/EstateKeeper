@@ -18,13 +18,13 @@ namespace EstateKeeper.Windows;
 internal sealed partial class MainWindow
 {
     /// <summary>What a home's picture says.</summary>
-    /// <param name="Title">Its name.</param>
+    /// <param name="Names">Its name, and shorter ways to say it when it's an address.</param>
     /// <param name="Line">Where it is.</param>
     /// <param name="About">What kind of home it is.</param>
     /// <param name="Visit">When it was visited, and until when it has to be again.</param>
     /// <param name="ShortVisit">The same in a few words.</param>
     /// <param name="Due">Whether somebody has to go there soon.</param>
-    private sealed record HomeSays(string Title, string Line, string About, string Visit, string ShortVisit, bool Due);
+    private sealed record HomeSays(IReadOnlyList<string> Names, string Line, string About, string Visit, string ShortVisit, bool Due);
 
     /// <summary>Where everything on a home's picture goes, at 100% UI scale from its corner.</summary>
     private sealed class HomeHead
@@ -71,20 +71,20 @@ internal sealed partial class MainWindow
         {
             var title = HomeText.Title(home, HouseSize(home), look, brief, NameOf);
             var visit = HomeText.Visit(plugin.Store.Estates.Status(home, now), now, TimeZoneInfo.Local);
-            return new HomeSays(title.Title, title.Line, title.About, visit.Line, visit.Short, visit.Soon);
+            return new HomeSays(HomeText.Shorter(home, title.Title), title.Line, title.About, visit.Line, visit.Short, visit.Soon);
         }
 
         var progress = ProgressOf(homePage.Project);
         var pieces = progress.Needed > 0 ? ProjectText.Pieces(progress.Needed) : "Nothing in it yet";
         return homePage.Project is { } project
             ? new HomeSays(
-                project.Name,
+                [project.Name],
                 brief ? "No home yet" : "No home chosen yet",
                 brief ? ProjectText.For(project.MadeFor) : ProjectText.About(project, progress),
                 "Everything but placing works without one",
                 pieces,
                 false)
-            : new HomeSays("Unsorted wishlist", brief ? "Not in a project" : "Wishes that aren't in a project", pieces, string.Empty, string.Empty, false);
+            : new HomeSays(["Unsorted wishlist"], brief ? "Not in a project" : "Wishes that aren't in a project", pieces, string.Empty, string.Empty, false);
     }
 
     // How wide the button on the picture is, or 0 without one.
@@ -109,10 +109,10 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Puts a name on the header, with an arrow after it where the list isn't beside the page. Returns where they end.</summary>
-    private static float AddName(Lettering pen, HomeHead head, IFontHandle font, string name, float x, float top, float line, float room, (float Gap, float Size) arrow, bool opens, Vector4? ink = null)
+    private static float AddName(Lettering pen, HomeHead head, IFontHandle font, IReadOnlyList<string> names, float x, float top, float line, float room, (float Gap, float Size) arrow, bool opens, Vector4? ink = null)
     {
         var after = opens ? arrow.Gap + arrow.Size : 0;
-        var shown = pen.Fit(font, name, Math.Max(60, room - after));
+        var shown = pen.Fit(font, names, Math.Max(60, room - after));
         head.Runs.Add(new Run(font, x, top + pen.Foot(font, line), shown, ink));
         var end = x + pen.Width(font, shown);
         if (opens)
@@ -121,7 +121,7 @@ internal sealed partial class MainWindow
         }
 
         head.Name = (x, top, end + after - x, line);
-        head.Whole = shown == name ? null : name;
+        head.Whole = shown == names[0] ? null : names[0];
         return end + after;
     }
 
@@ -163,7 +163,7 @@ internal sealed partial class MainWindow
         string Visit(float from, IFontHandle font) => from + clock + pen.Width(font, says.Visit) <= most ? says.Visit : says.ShortVisit;
         if (!roomy)
         {
-            var named = AddName(pen, head, fonts.Hero, says.Title, X, 57, 31.4f, most - X - (button > 0 ? button + 14 : 0), (10, 13), opens);
+            var named = AddName(pen, head, fonts.Hero, says.Names, X, 57, 31.4f, most - X - (button > 0 ? button + 14 : 0), (10, 13), opens);
             if (button > 0)
             {
                 head.Button = (named + 14, 58.7f);
@@ -179,7 +179,7 @@ internal sealed partial class MainWindow
             return head;
         }
 
-        var last = AddName(pen, head, fonts.Title, says.Title, X, 78, 42, most - X, (12, 16), opens) - 40;
+        var last = AddName(pen, head, fonts.Title, says.Names, X, 78, 42, most - X, (12, 16), opens) - 40;
         var row = 160f;
         if (says.Line.Length + says.About.Length > 0)
         {
@@ -216,7 +216,7 @@ internal sealed partial class MainWindow
         var room = width - (2 * X);
         var (font, top, line) = !roomy ? (fonts.Heading, tiny ? 41f : 43f, 28f) : tiny ? (fonts.Heading, 52f, 28f) : (fonts.Hero, 52f, 31.4f);
         var gap = roomy ? 12f : 10f;
-        var last = AddName(pen, head, font, says.Title, X, top, line, room - (beside ? button + gap : 0), roomy ? (9, tiny ? 12 : 14) : (8, 12), opens: true);
+        var last = AddName(pen, head, font, says.Names, X, top, line, room - (beside ? button + gap : 0), roomy ? (9, tiny ? 12 : 14) : (8, 12), opens: true);
         if (beside)
         {
             head.Button = (last + gap, top);
@@ -263,7 +263,7 @@ internal sealed partial class MainWindow
         }
 
         x += side + gap;
-        x = AddName(pen, head, narrow ? fonts.Stat : fonts.Heading, says.Title, x, top, Line, end - x, (8, 11), opens: width < BesideFrom, Theme.Pale);
+        x = AddName(pen, head, narrow ? fonts.Stat : fonts.Heading, says.Names, x, top, Line, end - x, (8, 11), opens: width < BesideFrom, Theme.Pale);
         var note = narrow ? fonts.Note : fonts.Body;
         if (says.Line.Length > 0 && x + gap + 60 <= end)
         {

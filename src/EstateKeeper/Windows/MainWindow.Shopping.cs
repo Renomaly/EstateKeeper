@@ -307,26 +307,6 @@ internal sealed partial class MainWindow
         : gil >= 10_000 ? $"{Math.Round(gil / 1000d).ToString(CultureInfo.InvariantCulture)}k"
         : gil.ToString("N0", CultureInfo.InvariantCulture);
 
-    /// <summary>Shortens text with an ellipsis to fit <paramref name="width"/>.</summary>
-    private static string FitText(string text, float width)
-    {
-        if (ImGui.CalcTextSize(text).X <= width)
-        {
-            return text;
-        }
-
-        for (var length = text.Length - 1; length > 1; length--)
-        {
-            var cut = text[..length].TrimEnd() + "…";
-            if (ImGui.CalcTextSize(cut).X <= width)
-            {
-                return cut;
-            }
-        }
-
-        return "…";
-    }
-
     /// <summary>Why a line has no price, in a few words, with more for when they're pointed at.</summary>
     private (string Text, string? More) NoPriceReason(WishlistItem item)
     {

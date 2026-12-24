@@ -365,7 +365,7 @@ internal sealed partial class MainWindow
 
         if (opened)
         {
-            shoppingOpenRow = open ? null : id;
+            (shoppingOpenRow, rowRevealed) = (open ? null : id, null);
         }
 
         DrawBuyRowMenu(row, id);

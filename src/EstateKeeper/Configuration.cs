@@ -352,7 +352,7 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets worlds a shopping run never visits.</summary>
     public List<string> ShoppingExcludedWorlds { get; set; } = [];
 
-    /// <summary>Gets or sets the view a Decorate project opens on: 0 Furnishings, 1 Shopping Planner (2 was Crafting, now in each item's menu).</summary>
+    /// <summary>Gets or sets which of its two pages a project opened on in Release 16's Decorate (no longer used, kept for going back to it).</summary>
     public int DecorProjectView { get; set; }
 
     /// <summary>Gets or sets the view the Shopping tab opens on: 0 To buy, 1 Plan, 2 Past runs.</summary>

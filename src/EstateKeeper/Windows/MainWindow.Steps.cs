@@ -72,10 +72,12 @@ internal sealed partial class MainWindow
             cells.ForEach(c => c.Width = Math.Max(pen.Width(number, c.Number), pen.Width(fonts.NoteStrong, c.Name)));
         }
 
-        // A wide page has a few words under each, shortened where they need more room than there is.
+        // A wide page has a few words under each. The steps stand closer for them, and they're shortened where that isn't
+        // enough.
         var noted = big && !stacked;
         if (noted)
         {
+            gap = 12;
             var free = Math.Max(0, width - cells.Sum(c => c.Width) - (gap * (cells.Count - 1)));
             foreach (var cell in cells.OrderBy(c => pen.Width(fonts.Note, c.Note) - c.Width))
             {

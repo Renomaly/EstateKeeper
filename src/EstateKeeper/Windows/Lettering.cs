@@ -131,6 +131,10 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
         }
     }
 
+    /// <summary>Gets the first of several ways to say something that fits, or the last one shortened.</summary>
+    public string Fit(IFontHandle font, IReadOnlyList<string> ways, float width) =>
+        ways.FirstOrDefault(w => Width(font, w) <= width) ?? Fit(font, ways[^1], width);
+
     /// <summary>Leaves out what comes after the last comma, and the one before it, until words fit.</summary>
     public string FitParts(IFontHandle font, string text, float width)
     {

@@ -113,10 +113,11 @@ public static class DemolitionText
         ArgumentNullException.ThrowIfNull(warning);
         ArgumentNullException.ThrowIfNull(status);
         var estate = warning.Estate;
+        var home = HomeText.Name(estate, brief: false);
         var time = status.Remaining > TimeSpan.Zero ? AlertMessages.Duration(status.Remaining) : null;
         if (status.Official)
         {
-            return ("The game has scheduled demolition", $"{estate.Label} will be demolished {(time is null ? AnyTime : $"in {time}")} unless {Who(estate, ownerName)} goes inside. This is the game's own notice.");
+            return ("The game has scheduled demolition", $"{home} will be demolished {(time is null ? AnyTime : $"in {time}")} unless {Who(estate, ownerName)} goes inside. This is the game's own notice.");
         }
 
         var left = time is null ? AnyTime : $"in as little as {time}";
@@ -125,7 +126,7 @@ public static class DemolitionText
             ? $"No visit seen for {warning.Days} days"
             : $"House timer not confirmed: {warning.Days} days counted";
         var others = status.OthersMayReset ? " Another member may have visited, but EstateKeeper can't tell." : string.Empty;
-        return (title, $"{estate.Label} could be demolished {left} unless {Who(estate, ownerName)} goes inside.{others}");
+        return (title, $"{home} could be demolished {left} unless {Who(estate, ownerName)} goes inside.{others}");
     }
 
     private static string When(DateTimeOffset at, TimeZoneInfo zone) =>

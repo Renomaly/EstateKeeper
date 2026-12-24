@@ -213,14 +213,15 @@ public static class PlaceNotes
 
     /// <summary>
     /// The line beside Homes: the nearest day a home has to be visited by, else how many homes and chores want a look, else
-    /// nothing.
+    /// how many pieces need review, else nothing.
     /// </summary>
     /// <param name="homes">Where each home stands on its demolition timer.</param>
     /// <param name="choresDue">The chores with a reminder that are due.</param>
+    /// <param name="review">The pieces at Needs review, and how many projects they're in.</param>
     /// <param name="now">The time now.</param>
     /// <param name="zone">The player's time zone, for the dates in the tip.</param>
     /// <param name="ownerName">Gets the name of the character a home belongs to, if known.</param>
-    public static PlaceNote? Homes(IReadOnlyList<DemolitionStatus> homes, int choresDue, DateTimeOffset now, TimeZoneInfo zone, Func<Estate, string?> ownerName)
+    public static PlaceNote? Homes(IReadOnlyList<DemolitionStatus> homes, int choresDue, (int Pieces, int Projects) review, DateTimeOffset now, TimeZoneInfo zone, Func<Estate, string?> ownerName)
     {
         ArgumentNullException.ThrowIfNull(homes);
         ArgumentNullException.ThrowIfNull(zone);
@@ -229,13 +230,13 @@ public static class PlaceNotes
         // While auto-demolition is suspended the timer stands still, so there's no day to visit by.
         var look = homes.Where(h => h.NeedsAttention && h.State != DemolitionState.Suspended).OrderBy(h => h.Rank).ThenBy(h => h.Remaining).ToList();
         var toDo = look.Count + choresDue;
-        if (toDo == 0)
+        if (toDo == 0 && review.Pieces <= 0)
         {
             return null;
         }
 
         var lines = look.Take(look.Count == HomesListed + 1 ? HomesListed + 1 : HomesListed)
-            .Select(h => $"{h.Estate.Label}: {DemolitionText.Summary(h, now, zone, ownerName(h.Estate))}")
+            .Select(h => $"{HomeText.Name(h.Estate, brief: false)}: {DemolitionText.Summary(h, now, zone, ownerName(h.Estate))}")
             .ToList();
         if (look.Count > lines.Count)
         {
@@ -247,11 +248,17 @@ public static class PlaceNotes
             lines.Add(choresDue == 1 ? "1 chore is due." : $"{choresDue} chores are due.");
         }
 
+        var asked = review.Pieces.ToString("N0", CultureInfo.InvariantCulture);
+        if (review.Pieces > 0)
+        {
+            lines.Add($"{asked} {(review.Pieces == 1 ? "piece needs" : "pieces need")} review, in {Count(review.Projects, "project")}.");
+        }
+
         var tip = string.Join("\n", lines);
         var visit = look.Where(h => h.State is DemolitionState.Warning or DemolitionState.Urgent or DemolitionState.PastDeadline).MinBy(h => h.Remaining);
         if (visit is null)
         {
-            return new PlaceNote($"{toDo} to do", $"{toDo}", NoteTone.Plain, tip);
+            return toDo > 0 ? new PlaceNote($"{toDo} to do", $"{toDo}", NoteTone.Plain, tip) : new PlaceNote($"{asked} to review", asked, NoteTone.Plain, tip);
         }
 
         // Whole days: visits other people make can only move the date back, so hours would promise too much.

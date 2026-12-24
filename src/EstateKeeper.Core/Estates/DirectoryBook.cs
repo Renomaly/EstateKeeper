@@ -84,7 +84,7 @@ public static class DirectoryBook
             {
                 data.Directory.Add(new DirectoryHouse
                 {
-                    Name = estate.Nickname.Length > 0 ? estate.Nickname : "Your Free Company house",
+                    Name = NameOf(estate),
                     Group = DirectoryGroup.FreeCompany,
                     World = estate.World,
                     District = estate.District,
@@ -100,6 +100,24 @@ public static class DirectoryBook
 
         return changed;
     }
+
+    /// <summary>Gives the player's own house its new name here as well, unless they call it something else in the Address Book.</summary>
+    /// <param name="data">The player's data.</param>
+    /// <param name="estate">The home, with its new name.</param>
+    /// <param name="was">What it was called before.</param>
+    public static void Rename(EstateData data, Estate estate, string was)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentNullException.ThrowIfNull(estate);
+        if (data.Directory.Find(h => h.EstateId == estate.Id) is { } house && house.Name == (was.Length > 0 ? was : Unnamed))
+        {
+            house.Name = NameOf(estate);
+        }
+    }
+
+    private const string Unnamed = "Your Free Company house";
+
+    private static string NameOf(Estate estate) => estate.Nickname.Length > 0 ? estate.Nickname : Unnamed;
 
     /// <summary>The name a friend's house gets: "Lyra's house", "Lyra's Free Company".</summary>
     public static string FriendHouseName(string friendName, bool freeCompany)

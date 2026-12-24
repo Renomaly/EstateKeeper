@@ -297,7 +297,9 @@ internal sealed partial class MainWindow
         var named = pen.Write(strong, shape.Name, 0, tall, Theme.Text, pen.Fit(strong, row.Name, shape.Own - 70 - shape.Name));
         pen.Right(strong, shape.Own, 0, tall, Theme.Text, Figure(OwnedRows.Figure(row, ownedView)));
         var places = InPlaces(row);
-        var where = pen.Fit(fonts.Note, row.Where(LoggedInCharacter), shape.Reserved - 14 - shape.Where);
+
+        // The places may use the next column where nothing stands in it.
+        var where = pen.Fit(fonts.Note, row.Where(LoggedInCharacter), (row.Reserved > 0 ? shape.Reserved : shape.Seen) - 14 - shape.Where);
         Tell(pen, shape.Where, pen.Write(fonts.Note, shape.Where, 0, tall, Theme.Muted, where), tall, places);
         if (row.Reserved > 0)
         {

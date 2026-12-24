@@ -32,10 +32,6 @@ internal sealed partial class MainWindow
         _ => "your house",
     };
 
-    /// <summary>Where a home is, such as "Mist, W12 P19" or "Goblet, Ward 3, Apartment 42".</summary>
-    private static string HomeAddress(Estate estate) =>
-        estate.Kind is EstateKind.Apartment or EstateKind.PrivateChamber ? estate.Label : HousingInfo.ShortAddress(estate.District, estate.Ward, estate.Plot);
-
     internal static string Capitalised(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     /// <summary>The project's home, or null when unset or the home was removed from Estates.</summary>
@@ -75,24 +71,45 @@ internal sealed partial class MainWindow
             return;
         }
 
-        const float Side = 28, Tall = 40;
+        const float Wide = 300, Side = 28, Tall = 40;
         var scale = ImGuiHelpers.GlobalScale;
-        var width = 300 * scale;
+        var width = Wide * scale;
         var homes = plugin.Store.Estates.All;
+        var shared = plugin.Store.Estates.Shared;
+        void Home(Estate home)
+        {
+            var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+            if (ImGui.Selectable($"##home-{home.Id}", project.EstateId == home.Id, ImGuiSelectableFlags.None, new Vector2(width, Tall * scale)))
+            {
+                LinkHome(project, home);
+            }
+
+            var (name, about) = HomeText.Card(home, HouseSize(home));
+            Widgets.Disc(home.District, pen.At(4, (Tall - Side) / 2), Side * scale);
+            pen.Write(plugin.Fonts.Strong, Side + 14, 1, 20, Theme.Text, pen.Fit(plugin.Fonts.Strong, HomeText.Shorter(home, name), Wide - Side - 20));
+            pen.Write(plugin.Fonts.Note, Side + 14, 20, 17.6f, Theme.Muted, pen.Fit(plugin.Fonts.Note, about, Wide - Side - 20));
+        }
+
         Widgets.GroupName("Which home is it for?");
         using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero))
         {
-            foreach (var estate in homes)
+            foreach (var home in homes)
             {
-                var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
-                if (ImGui.Selectable($"##home-{estate.Id}", project.EstateId == estate.Id, ImGuiSelectableFlags.None, new Vector2(width, Tall * scale)))
+                Home(home);
+            }
+
+            if (shared.Count > 0)
+            {
+                using (ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(0, 4 * scale)))
                 {
-                    LinkHome(project, estate);
+                    ImGuiHelpers.ScaledDummy(2f);
+                    Widgets.GroupName("Shared with you");
                 }
 
-                Widgets.Disc(estate.District, pen.At(4, (Tall - Side) / 2), Side * scale);
-                pen.Write(plugin.Fonts.Strong, Side + 14, 1, 20, Theme.Text, Capitalised(HomeKind(estate)));
-                pen.Write(plugin.Fonts.Note, Side + 14, 20, 17.6f, Theme.Muted, pen.Fit(plugin.Fonts.Note, estate.Label, 300 - Side - 20));
+                foreach (var home in shared)
+                {
+                    Home(home);
+                }
             }
 
             if (ImGui.Selectable("##home-none", HomeOf(project) is null, ImGuiSelectableFlags.None, new Vector2(width, 32 * scale)))
@@ -101,12 +118,12 @@ internal sealed partial class MainWindow
             }
 
             var min = ImGui.GetItemRectMin();
-            new Lettering(ImGui.GetWindowDrawList(), min).Write(plugin.Fonts.Body, homes.Count > 0 ? Side + 14 : 6, 0, 32, Theme.Text, "Not for a home yet");
+            new Lettering(ImGui.GetWindowDrawList(), min).Write(plugin.Fonts.Body, homes.Count + shared.Count > 0 ? Side + 14 : 6, 0, 32, Theme.Text, "Not for a home yet");
         }
 
         ImGuiHelpers.ScaledDummy(2f);
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
-        Widgets.Note(homes.Count == 0
+        Widgets.Note(homes.Count + shared.Count == 0
             ? "EstateKeeper hasn't seen any of your homes yet. Go to one, and it shows here."
             : "Pieces placed in that home count as yours. Settings, Decorate says if those in your other homes do.");
         ImGui.PopTextWrapPos();
@@ -146,7 +163,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var several = plugin.Store.Estates.All.Count > 1;
-        var question = $"Is this for {HomeKind(suggested)}, {HomeAddress(suggested)}?";
+        var question = $"Is this for {(suggested.Nickname.Length > 0 ? suggested.Nickname : $"{HomeKind(suggested)}, {HomeText.ShortAddress(suggested)}")}?";
         const string why = "Pieces placed there then count as yours.";
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X / scale;

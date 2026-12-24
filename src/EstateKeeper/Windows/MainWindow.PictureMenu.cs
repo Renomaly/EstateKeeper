@@ -27,10 +27,9 @@ internal sealed partial class MainWindow
     // The home that is to have a picture of the player's own but has none yet: the landscape stays until one is chosen.
     private Guid? wantsPicture;
 
-    // Whether a home's new name still has to be saved, the name it had before, when its box was last there and whether the
-    // box is to take the keyboard.
-    private bool homeRenamed;
-    private string homeWasNamed = string.Empty;
+    // A home whose new name still has to be saved with the name it had before, when its box was last there and whether the box
+    // is to take the keyboard.
+    private (Estate Home, string Name)? homeRenamed;
     private int homeNameDrawn;
     private bool homeNaming;
 
@@ -360,25 +359,20 @@ internal sealed partial class MainWindow
         }
 
         homeNameDrawn = ImGui.GetFrameCount();
-        if (ImGui.IsItemActivated())
-        {
-            homeWasNamed = home.Nickname;
-        }
-
 #if TEST_COMMANDS
         var entered = false;
         var shown = text;
         Qa.TestHook.Text("home-picture.name", ref text, ref entered, 40);
         typed |= text != shown;
 #endif
-        if (homeRenamed && ImGui.IsItemActive() && Plugin.KeyState[VirtualKey.ESCAPE])
+        if (homeRenamed is { } was && ImGui.IsItemActive() && Plugin.KeyState[VirtualKey.ESCAPE])
         {
-            home.Nickname = homeWasNamed;
+            home.Nickname = was.Name;
         }
         else if (typed)
         {
+            homeRenamed ??= (home, home.Nickname);
             home.Nickname = text.Trim();
-            homeRenamed = true;
         }
 
         ImGui.SetCursorScreenPos(at + new Vector2(size.X - (Pen * scale), 0));
@@ -395,9 +389,10 @@ internal sealed partial class MainWindow
     /// <summary>Saves a home's new name once nobody types in its box any more.</summary>
     private void SaveHomeName()
     {
-        if (homeRenamed && (!ImGui.IsAnyItemActive() || ImGui.GetFrameCount() > homeNameDrawn + 1))
+        if (homeRenamed is { } was && (!ImGui.IsAnyItemActive() || ImGui.GetFrameCount() > homeNameDrawn + 1))
         {
-            homeRenamed = false;
+            homeRenamed = null;
+            DirectoryBook.Rename(plugin.Store.Data, was.Home, was.Name);
             plugin.Store.Save();
         }
     }

@@ -563,11 +563,8 @@ internal sealed partial class MainWindow
     }
 
     private static string AboutMove(RelocationMatch move) =>
-        $"A win moves the house from {HousingInfo.Address(move.Estate.District, move.Estate.Ward, move.Estate.Plot)} to this plot.\n"
+        $"A win moves the house from {HomeText.Name(move.Estate, brief: false)} to this plot.\n"
         + $"About {Math.Round(RelocationMath.RefundShare * 100):0}% of the old plot's price comes off the new one.";
-
-    // The name the player gave a home, or where it is.
-    private static string HomeName(Estate home) => home.Nickname.Length > 0 ? home.Nickname : HousingInfo.ShortAddress(home.District, home.Ward, home.Plot);
 
     // The watched plot whose note is being written in its details.
     private Guid? plotNoteEditing;

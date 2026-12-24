@@ -59,6 +59,26 @@ public static class HomeText
     }
 
     /// <summary>
+    /// Gets what a home is called, and shorter ways to say it where that doesn't fit: "Lavender Beds, Ward 9, Plot 16",
+    /// "Lavender Beds, W9 P16" and "Lavender, W9 P16". A name the player gave it has none.
+    /// </summary>
+    /// <param name="home">The home.</param>
+    /// <param name="words">What it's called there: its name or some form of its address.</param>
+    /// <returns>The words, and what to write instead, longest first.</returns>
+    public static IReadOnlyList<string> Shorter(Estate home, string words)
+    {
+        ArgumentNullException.ThrowIfNull(home);
+        ArgumentNullException.ThrowIfNull(words);
+        if (words == home.Nickname)
+        {
+            return [words];
+        }
+
+        var brief = words == Address(home) ? ShortAddress(home) : words;
+        return [.. new[] { words, brief, brief.Replace(" Beds", string.Empty, StringComparison.Ordinal) }.Distinct()];
+    }
+
+    /// <summary>
     /// Gets the two lines of a home's card: its name and where it is, or without a name where it is and what kind of home it
     /// is, such as "Goblet, W3 P9" and "Private chamber, room 27".
     /// </summary>

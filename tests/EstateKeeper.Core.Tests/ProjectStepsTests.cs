@@ -285,6 +285,10 @@ public class ProjectStepsTests
         Assert.Equal(ProjectStep.Placed, ProjectSteps.Open(new ProjectBreakdown { Required = 4, Placed = 4 }, true, ProjectStep.Ready));
         Assert.Equal(ProjectStep.Acquire, ProjectSteps.Open(new ProjectBreakdown(), false, null));
 
+        // Nothing in it yet: where furnishings are added, also for a project that has a home.
+        Assert.Equal(ProjectStep.Acquire, ProjectSteps.Open(new ProjectBreakdown(), true, null));
+        Assert.Equal(ProjectStep.Acquire, ProjectSteps.Open(new ProjectBreakdown(), true, ProjectStep.Placed));
+
         // The player just said they have the last missing piece, in the row that's still open.
         Assert.Equal(ProjectStep.Acquire, ProjectSteps.Open(project with { Missing = 0 }, true, ProjectStep.Acquire, held: ProjectStep.Acquire));
         Assert.Equal(ProjectStep.Review, ProjectSteps.Open(project with { Missing = 0 }, true, ProjectStep.Acquire));

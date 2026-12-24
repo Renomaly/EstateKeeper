@@ -205,7 +205,7 @@ internal sealed partial class MainWindow
         }
         else if (clicked)
         {
-            (decorOpenRow, decorOpenAt) = (open ? null : item.Id, at);
+            (decorOpenRow, decorOpenAt, rowRevealed) = (open ? null : item.Id, at, null);
         }
 
         DrawFurnishingMenu(project, row);

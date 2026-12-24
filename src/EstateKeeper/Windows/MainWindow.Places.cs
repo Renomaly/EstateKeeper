@@ -4,6 +4,7 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
 using EstateKeeper.Core.Dashboard;
+using EstateKeeper.Core.Decorating;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
@@ -58,17 +59,20 @@ internal sealed partial class MainWindow
     private (int Plots, int Watched) nextPlots;
 
     // What the plans say, counted a few items a frame because a big wishlist takes too long for one: the pieces left to
-    // buy, and what each house goal's Next step card would say with entries open.
+    // buy and to review, and what each house goal's Next step card would say with entries open.
     private const double CountingMs = 1;
     private const long CountAgainMs = 15_000;
     private readonly HashSet<Guid> countingSources = [];
+    private readonly HashSet<Guid> countingAsked = [];
     private List<WishlistItem>? counting;
     private int countingAt;
     private int countingPieces;
+    private int countingReview;
     private long countingGil;
     private long countedAt;
     private long countedPlans = -1;
     private (int Pieces, int Projects, int Lists, long Gil) leftToBuy;
+    private (int Pieces, int Projects) toReview;
     private Dictionary<Guid, NextStepKind> goalSteps = [];
 
     /// <summary>
@@ -182,6 +186,7 @@ internal sealed partial class MainWindow
             select (character, choice));
         waitingForResults = HeroCountdown.Choose(state.Phase, [.. inCycle.Select(e => e.Outcome)], hunting: true).Kind == HeroCountdownKind.ResultsClose;
         homesWords = HeaderWords.Homes(estates.All.Count, estates.Shared.Count, LooseProjects().Count);
+        ListOwnHouses(now);
         addressWords = HeaderWords.AddressBook(SavedHouses.Count);
         savedDistricts = DistrictsOf(SavedHouses.Select(h => h.District)) ?? AllDistricts;
         CountPlots(now);
@@ -193,6 +198,7 @@ internal sealed partial class MainWindow
                 MainPlace.Homes => PlaceNotes.Homes(
                     estates.Statuses(now),
                     estates.All.Sum(e => e.Chores.Count(c => c.Remind && c.IsDue(now))),
+                    toReview,
                     now,
                     TimeZoneInfo.Local,
                     e => plugin.Store.Characters.Find(e.OwnerCharacterId)?.Name),
@@ -234,8 +240,10 @@ internal sealed partial class MainWindow
             counting = [.. data.Wishlist];
             countingAt = 0;
             countingPieces = 0;
+            countingReview = 0;
             countingGil = 0;
             countingSources.Clear();
+            countingAsked.Clear();
         }
 
         var started = Stopwatch.GetTimestamp();
@@ -256,15 +264,22 @@ internal sealed partial class MainWindow
                 countingSources.Add(project?.Id ?? Guid.Empty);
             }
 
-            // Its line standing alone also makes the ones ready that the goals below add up.
-            var gil = plugin.Plans.LineAlone(item).Cost;
-            countingGil += pieces > 0 ? gil : 0;
+            // Its line standing alone also makes the ones ready that the goals below add up. A project's page counts the
+            // same pieces at Needs review, and a shopping list has no such page.
+            var alone = plugin.Plans.LineAlone(item);
+            countingGil += pieces > 0 ? alone.Cost : 0;
+            if (project is not { IsShoppingList: true } && alone.Availability.At(ProjectStep.Review) is > 0 and var asked)
+            {
+                countingReview += asked;
+                countingAsked.Add(project?.Id ?? Guid.Empty);
+            }
         }
 
         counting = null;
         countedAt = Environment.TickCount64;
         var lists = data.DecorProjects.Count(p => p.IsShoppingList && countingSources.Contains(p.Id));
         leftToBuy = (countingPieces, countingSources.Count - lists, lists, countingGil);
+        toReview = (countingReview, countingAsked.Count);
         var now = DateTimeOffset.UtcNow;
         var board = HuntBoard.Build(HuntSourcesFor(plugin.Store.Clock.StateAt(now), now));
         goalSteps = SavingFor(board, now).Goals.Where(g => g.Goal.IsHouse).ToDictionary(g => g.Goal.Id, g => GoalNextStep.For(g, LotteryPhase.Entry));

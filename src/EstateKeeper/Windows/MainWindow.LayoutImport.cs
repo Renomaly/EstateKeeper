@@ -181,7 +181,7 @@ internal sealed partial class MainWindow
             var dyes = parts.Sum(p => p.Layout.DyeCount);
             var leftOut = parts.SelectMany(p => p.Layout.LeftOut).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var two = made.Count > 1 ? " into two projects" : string.Empty;
-            var linkNote = linked is null || asked is not null ? string.Empty : $" It's for {HomeKind(linked)} because you're inside it. The menu under the project's name can change that.";
+            var linkNote = linked is null || asked is not null ? string.Empty : $" It's for {(linked.Nickname.Length > 0 ? linked.Nickname : HomeKind(linked))} because you're inside it. The menu under the project's name can change that.";
             importMessage = $"Imported {items} items{two}{DyeNote(dyes)}.{linkNote}{LeftOutNote(leftOut)}";
         }
         catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException)

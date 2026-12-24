@@ -18,6 +18,9 @@ internal sealed partial class MainWindow
     // The open row that has been scrolled into view: after that the list stays where the player scrolls it.
     private Guid? rowRevealed;
 
+    // The last card that was drawn, in pixels. One above the row that opens is drawn once more in the same frame, then it's gone.
+    private (int Frame, float Tall) lastCard;
+
     /// <summary>The tabs over a list: each shows some of its rows, and the first shows them all.</summary>
     /// <param name="Tabs">Their names, how many rows each shows, and what they say when they're pointed at.</param>
     /// <param name="Open">The open one.</param>
@@ -421,16 +424,16 @@ internal sealed partial class MainWindow
 
         // Opened near the foot, the list scrolls just far enough to show it all.
         var end = start.Y + ((tall + 9) * scale);
+        var frame = ImGui.GetFrameCount();
         if (rowRevealed != line)
         {
             rowRevealed = line;
-            var hidden = end - (ImGui.GetWindowPos().Y + ImGui.GetWindowHeight());
-            var above = start.Y - (row * scale) - ImGui.GetWindowPos().Y;
-            if (hidden > 0)
-            {
-                ImGui.SetScrollY(ImGui.GetScrollY() + Math.Min(hidden, above));
-            }
+            var top = ImGui.GetWindowPos().Y;
+            var closing = lastCard.Frame == frame ? lastCard.Tall : 0;
+            ImGui.SetScrollY(OpeningRow.ScrollFor(ImGui.GetScrollY(), start.Y - (row * scale) - top, end - top, ImGui.GetWindowHeight(), closing));
         }
+
+        lastCard = (frame, end - start.Y);
 
         ImGui.SetCursorScreenPos(new Vector2(start.X + (8 * scale), end));
     }

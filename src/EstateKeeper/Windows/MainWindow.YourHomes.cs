@@ -259,7 +259,7 @@ internal sealed partial class MainWindow
         var top = y + picture + 10;
         var left = x + Inset;
         var (name, where) = HomeText.Card(home, HouseSize(home));
-        pen.Write(fonts.Stat, left, top, 22.5f, Theme.Of(colours.Pale), pen.Fit(fonts.Stat, name, room));
+        pen.Write(fonts.Stat, left, top, 22.5f, Theme.Of(colours.Pale), pen.Fit(fonts.Stat, HomeText.Shorter(home, name), room));
         pen.Write(fonts.Note, left, top + 22.5f, 18.9f, quiet, pen.Fit(fonts.Note, where, room));
 
         var decor = DecorOf(home);
@@ -400,7 +400,7 @@ internal sealed partial class MainWindow
         var card = HomeText.Card(home, HouseSize(home));
         var (words, ink) = visit.Soon ? (visit.Short, Theme.Caution) : (card.About, Theme.Muted);
         var room = end - x - 12;
-        var name = pen.Fit(fonts.Strong, card.Name, room);
+        var name = pen.Fit(fonts.Strong, HomeText.Shorter(home, card.Name), room);
         if (two)
         {
             var top = y + ((tall - 21 - 18.9f) / 2);
@@ -484,7 +484,7 @@ internal sealed partial class MainWindow
         end -= Gap;
         var x = 26 + Gap;
         var named = withAddress ? 150 : end - x;
-        pen.Write(fonts.Strong, x, y, Tall, Theme.Text, pen.Fit(fonts.Strong, HomeText.Card(home, HouseSize(home)).Name, named));
+        pen.Write(fonts.Strong, x, y, Tall, Theme.Text, pen.Fit(fonts.Strong, HomeText.Shorter(home, HomeText.Card(home, HouseSize(home)).Name), named));
         if (withAddress)
         {
             var from = x + named + Gap;

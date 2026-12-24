@@ -93,8 +93,12 @@ internal sealed partial class MainWindow
 
         if (pointed)
         {
+            var spare = DecorProjects.Surplus(item, plugin.OwnedFurnishings, have.AlreadyDyed);
+            var more = have.Counted < have.Required ? "\nIf you have more, set how many you have in all."
+                : spare > 0 ? $"\nYou own {Figure(spare)} more than this project needs."
+                : string.Empty;
             Widgets.Tooltip(seen == 0 ? "If you have some that EstateKeeper hasn't seen, set how many."
-                : $"EstateKeeper has seen {Figure(seen)}: {string.Join(", ", PlacesOf(row).Where(p => p.Counts).Select(p => $"{Figure(p.Pieces)} {LowerFirst(p.Words)}"))}.\nIf you have more, set how many you have in all.");
+                : $"EstateKeeper has seen {Figure(seen)}: {string.Join(", ", PlacesOf(row).Where(p => p.Counts).Select(p => $"{Figure(p.Pieces)} {LowerFirst(p.Words)}"))}.{more}");
         }
 
         if (alert)

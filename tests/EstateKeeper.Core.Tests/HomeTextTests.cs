@@ -65,6 +65,25 @@ public class HomeTextTests
     }
 
     [Fact]
+    public void AnAddressHasShorterFormsAndANameHasNone()
+    {
+        var house = Home();
+        Assert.Equal(["Goblet, Ward 3, Plot 9", "Goblet, W3 P9"], HomeText.Shorter(house, HomeText.Address(house)));
+        Assert.Equal(["Goblet, W3 P9"], HomeText.Shorter(house, HomeText.ShortAddress(house)));
+
+        house.District = ResidentialDistrict.LavenderBeds;
+        Assert.Equal(["Lavender Beds, Ward 3, Plot 9", "Lavender Beds, W3 P9", "Lavender, W3 P9"], HomeText.Shorter(house, HomeText.Address(house)));
+        Assert.Equal(["Lavender Beds, W3 P9", "Lavender, W3 P9"], HomeText.Shorter(house, HomeText.Card(house, PlotSize.Small).Name));
+
+        var apartment = Home(EstateKind.Apartment);
+        apartment.District = ResidentialDistrict.LavenderBeds;
+        Assert.Equal("Lavender, W3", HomeText.Shorter(apartment, HomeText.Card(apartment, null).Name)[^1]);
+
+        house.Nickname = "Lavender Beds";
+        Assert.Equal(["Lavender Beds"], HomeText.Shorter(house, HomeText.Name(house)));
+    }
+
+    [Fact]
     public void AHomeSaysWhatItIsAndWhose()
     {
         Assert.Equal("Small Free Company house", HomeText.About(Home(EstateKind.FreeCompanyHouse), PlotSize.Small, NameOf));

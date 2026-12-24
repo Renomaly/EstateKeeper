@@ -269,27 +269,34 @@ internal sealed partial class MainWindow
             return;
         }
 
-        const float Tall = 38, Side = 14;
+        const float Line = 20, Side = 14, Gap = 18;
         var scale = ImGuiHelpers.GlobalScale;
         var fonts = plugin.Fonts;
         var page = ImGui.GetContentRegionAvail().X / scale;
         var back = ImGui.GetCursorScreenPos();
         var measure = new Lettering(ImGui.GetWindowDrawList(), back);
         var link = Widgets.LinkWidth("Undo") / scale;
-        var text = measure.Fit(fonts.Body, last.Text, page - (Side * 2) - 18 - link);
-        var wide = (Side * 2) + measure.Width(fonts.Body, text) + 18 + link;
+
+        // On two lines in a small window, where it doesn't fit beside "Undo".
+        var lines = measure.Wrap(fonts.Body, last.Text, page - (Side * 2) - Gap - link);
+        var words = lines.Max(l => measure.Width(fonts.Body, l));
+        var (wide, tall) = ((Side * 2) + words + Gap + link, 18 + (lines.Count * Line));
         var foot = footFrame == ImGui.GetFrameCount() ? PageFootHeight : 4;
-        var at = new Vector2(ImGui.GetWindowPos().X + ImGui.GetCursorStartPos().X, ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - ((foot + 10 + Tall) * scale));
+        var at = new Vector2(ImGui.GetWindowPos().X + ImGui.GetCursorStartPos().X, ImGui.GetWindowPos().Y + ImGui.GetWindowHeight() - ((foot + 10 + tall) * scale));
         ImGui.SetCursorScreenPos(at);
         using (ImRaii.PushColor(ImGuiCol.ChildBg, Theme.Surface2))
         using (ImRaii.PushStyle(ImGuiStyleVar.ChildRounding, 12 * scale))
-        using (var toast = ImRaii.Child("##decor-undo", new Vector2(wide, Tall) * scale, false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
+        using (var toast = ImRaii.Child("##decor-undo", new Vector2(wide, tall) * scale, false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
         {
             if (toast)
             {
                 var pen = new Lettering(ImGui.GetWindowDrawList(), at);
-                var end = pen.Write(fonts.Body, Side, 0, Tall, Theme.Text, text);
-                ImGui.SetCursorScreenPos(pen.At(end + 18, (Tall - (ImGui.GetTextLineHeight() / scale)) / 2));
+                for (var i = 0; i < lines.Count; i++)
+                {
+                    pen.Write(fonts.Body, Side, 9 + (i * Line), Line, Theme.Text, lines[i]);
+                }
+
+                ImGui.SetCursorScreenPos(pen.At(Side + words + Gap, (tall - (ImGui.GetTextLineHeight() / scale)) / 2));
                 var clicked = Widgets.LinkText("Undo");
 #if TEST_COMMANDS
                 Qa.TestHook.Press("decor.undo", ref clicked);

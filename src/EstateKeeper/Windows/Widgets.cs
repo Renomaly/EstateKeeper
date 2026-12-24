@@ -767,24 +767,6 @@ internal static class Widgets
         return ImGui.CalcTextSize(text).X + (18 * Scale);
     }
 
-    /// <summary>Draws a thin rounded progress line across the available width.</summary>
-    public static void ProgressLine(float fraction, Vector4 color)
-    {
-        var height = 6 * Scale;
-        var width = ImGui.GetContentRegionAvail().X;
-        var pos = ImGui.GetCursorScreenPos();
-        var draw = ImGui.GetWindowDrawList();
-        draw.AddRectFilled(pos, pos + new Vector2(width, height), U32(Theme.Surface3), height / 2);
-
-        var fill = Math.Clamp(fraction, 0f, 1f) * width;
-        if (fill > height)
-        {
-            draw.AddRectFilled(pos, pos + new Vector2(fill, height), U32(color), height / 2);
-        }
-
-        ImGui.Dummy(new Vector2(width, height));
-    }
-
     /// <summary>Draws an on/off switch. Returns true when it was clicked.</summary>
     public static bool Toggle(string id, ref bool value)
     {
@@ -1175,13 +1157,6 @@ internal static class Widgets
         return at.X + ImGui.CalcTextSize(text).X;
     }
 
-    /// <summary>Draws the name of a group with a little room above it.</summary>
-    public static void Eyebrow(string text)
-    {
-        ImGuiHelpers.ScaledDummy(2f);
-        GroupName(text);
-    }
-
     /// <summary>Coloured text that wraps at the right edge of the space left, so a card never cuts it off.</summary>
     public static void WrappedText(Vector4 colour, string text)
     {
@@ -1266,19 +1241,6 @@ internal static class Widgets
         if (FreeAfterLastItem() + ImGui.GetStyle().ItemSpacing.X - room >= width)
         {
             ImGui.SameLine(0, room);
-        }
-    }
-
-    /// <summary>Goes on beside the last item for a small button, or on a line of its own when it doesn't fit there.</summary>
-    public static void BesideSmallButton(string label)
-    {
-        if (FreeAfterLastItem() >= SmallButtonWidth(label))
-        {
-            ImGui.SameLine();
-        }
-        else
-        {
-            SmallButtonLine();
         }
     }
 

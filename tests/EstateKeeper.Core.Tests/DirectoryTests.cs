@@ -63,6 +63,28 @@ public class DirectoryTests
     }
 
     [Fact]
+    public void CompanyHouseTakesTheHomesNewName()
+    {
+        var data = WithCompanyHouse(out var fc);
+        DirectoryBook.SyncOwned(data, DateTimeOffset.UnixEpoch);
+        var house = Assert.Single(data.Directory);
+        Assert.Equal("Your Free Company house", house.Name);
+
+        fc.Nickname = "Amberdome";
+        DirectoryBook.Rename(data, fc, string.Empty);
+        Assert.Equal("Amberdome", house.Name);
+        fc.Nickname = string.Empty;
+        DirectoryBook.Rename(data, fc, "Amberdome");
+        Assert.Equal("Your Free Company house", house.Name);
+
+        // The player's own words for it in the Address Book stay.
+        house.Name = "Guild hall";
+        fc.Nickname = "Amberdome";
+        DirectoryBook.Rename(data, fc, string.Empty);
+        Assert.Equal("Guild hall", house.Name);
+    }
+
+    [Fact]
     public void RemovedCompanyHouseStaysOutUntilRestored()
     {
         var data = WithCompanyHouse(out var fc);

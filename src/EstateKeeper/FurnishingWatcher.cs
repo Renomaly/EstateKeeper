@@ -100,11 +100,12 @@ internal sealed unsafe class FurnishingWatcher
         var retainerOpen = RetainerManager.Instance() is var rm && rm != null && rm->IsReady && rm->GetActiveRetainer() is var a && a != null && a->RetainerId != 0;
         next = now + (retainerOpen ? TimeSpan.FromSeconds(1) : Interval);
 #if QA_BUILD
-        // A loaded scenario replaces every real place: remember only the simulated bags, and read nothing from the game.
+        // A loaded scenario replaces every real place: remember only its own bags and retainers, and read nothing from the
+        // game.
         if (Qa.ShoppingSimulation.Active)
         {
             var simulated = plugin.Store.Data.Furnishings;
-            simulated.RemoveAll(s => s.Key != Qa.ShoppingSimulation.StockKey);
+            simulated.RemoveAll(s => !Qa.ShoppingSimulation.IsSimulated(s));
             if (FurnishingInventory.Record(simulated, Qa.ShoppingSimulation.SimulatedStock(Plugin.PlayerState.ContentId, now)))
             {
                 plugin.Store.Save();

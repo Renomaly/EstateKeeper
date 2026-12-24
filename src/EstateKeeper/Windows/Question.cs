@@ -24,7 +24,13 @@ internal enum Answer
 /// </summary>
 internal static class Question
 {
-    /// <summary>Starts a question that ImGui.OpenPopup opened.</summary>
+    // How tall the question was when it was last drawn, and whether that was new.
+    private static (float Tall, bool Grew) last;
+
+    /// <summary>
+    /// Starts a question that ImGui.OpenPopup opened. It stands in the middle of the screen, and moves back there when it
+    /// grows: some measure a list in their first frame.
+    /// </summary>
     /// <param name="id">The name it was opened with.</param>
     /// <param name="title">Its title.</param>
     /// <param name="width">Its width before the interface scale.</param>
@@ -33,12 +39,18 @@ internal static class Question
     public static Widgets.OpenPanel Ask(string id, string title, float width, ref bool open, float tallest = 640)
     {
         var scale = ImGuiHelpers.GlobalScale;
-        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0) * scale, new Vector2(width, tallest) * scale);
+        var screen = ImGui.GetMainViewport();
+        var room = screen.Size - new Vector2(24 * scale);
+        var size = Vector2.Min(new Vector2(width, tallest) * scale, room);
+        ImGui.SetNextWindowSizeConstraints(size with { Y = 0 }, size);
+        ImGui.SetNextWindowPos(screen.GetCenter(), last.Grew ? ImGuiCond.Always : ImGuiCond.Appearing, new Vector2(0.5f));
         if (!ImGui.BeginPopupModal(id, ref open, ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoSavedSettings))
         {
             return default;
         }
 
+        var tall = ImGui.GetWindowHeight();
+        last = (tall, tall != last.Tall);
         var panel = new Widgets.OpenPanel(true);
         var at = ImGui.GetCursorPos();
         var cross = ImGui.GetFrameHeight();

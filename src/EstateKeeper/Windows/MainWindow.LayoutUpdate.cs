@@ -108,8 +108,9 @@ internal sealed partial class MainWindow
             : $"From {file}, with {Furnishings(update.FileItems, update.FilePieces)} (was {update.ProjectItems:N0}, {update.ProjectPieces:N0}).");
         if (!update.NoChanges)
         {
-            // Long lists scroll; the buttons stay in view.
-            using (var list = ImRaii.Child("##layout-update-list", new Vector2(ImGui.GetContentRegionAvail().X, Math.Clamp(layoutUpdateTall, 40 * scale, 420 * scale)), false))
+            // Long lists scroll, sooner on a small screen, so the buttons stay in view.
+            var tallest = Math.Clamp(ImGui.GetMainViewport().Size.Y - (260 * scale), 80 * scale, 420 * scale);
+            using (var list = ImRaii.Child("##layout-update-list", new Vector2(ImGui.GetContentRegionAvail().X, Math.Clamp(layoutUpdateTall, 40 * scale, tallest)), false))
             {
                 if (list)
                 {

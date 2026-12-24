@@ -203,6 +203,10 @@ public class DemolitionTests
         var (title, body) = DemolitionText.Warning(warning, book.Status(house, Now.AddDays(30)), null);
         Assert.Contains("not confirmed", title, StringComparison.Ordinal);
         Assert.Contains("in as little as 15d 0h unless", body, StringComparison.Ordinal);
+
+        // A home with a name is called by it.
+        house.Nickname = "Violet Rest";
+        Assert.StartsWith("Violet Rest could be demolished", DemolitionText.Warning(warning, book.Status(house, Now.AddDays(30)), null).Body, StringComparison.Ordinal);
     }
 
     [Theory]

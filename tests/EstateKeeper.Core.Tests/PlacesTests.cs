@@ -294,7 +294,29 @@ public class PlacesTests
 
         // While Square Enix holds the timers, no day is counting down.
         var pause = new DemolitionPause { From = now.AddDays(-1) };
-        Assert.Null(PlaceNotes.Homes([DemolitionClock.StatusOf(Home(12, now.AddDays(-40)), [pause], now)], 0, now, TimeZoneInfo.Utc, _ => null));
+        Assert.Null(PlaceNotes.Homes([DemolitionClock.StatusOf(Home(12, now.AddDays(-40)), [pause], now)], 0, default, now, TimeZoneInfo.Utc, _ => null));
+    }
+
+    [Fact]
+    public void PiecesToReviewShowBesideHomesWhenNothingElseIsDue()
+    {
+        var now = Opens;
+        var fine = Home(9, now.AddDays(-3));
+        var note = Note([fine], now, review: (26, 2))!;
+        Assert.Equal(("26 to review", "26", NoteTone.Plain), (note.Text, note.Short, note.Tone));
+        Assert.Equal("26 pieces need review, in 2 projects.", note.Tip);
+        Assert.Equal("1 piece needs review, in 1 project.", Note([], now, review: (1, 1))!.Tip);
+        Assert.Equal("1,184 to review", Note([], now, review: (1_184, 3))!.Text);
+
+        // A visit and a chore come first, and the tip names them all. A home with a name is called by it.
+        var chore = Note([fine], now, chores: 1, review: (26, 2))!;
+        Assert.Equal(("1 to do", "1 chore is due.\n26 pieces need review, in 2 projects."), (chore.Text, chore.Tip));
+        var named = Home(12, now.AddDays(-35.5));
+        named.Nickname = "Violet Rest";
+        var visit = Note([named], now, review: (26, 2))!;
+        Assert.Equal("9d to visit", visit.Text);
+        Assert.StartsWith("Violet Rest: Last visit seen", visit.Tip, StringComparison.Ordinal);
+        Assert.EndsWith("\n26 pieces need review, in 2 projects.", visit.Tip, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -356,8 +378,8 @@ public class PlacesTests
         LastVisitSource = source,
     };
 
-    private static PlaceNote? Note(IReadOnlyList<Estate> homes, DateTimeOffset now, int chores = 0) =>
-        PlaceNotes.Homes([.. homes.Select(h => DemolitionClock.StatusOf(h, [], now))], chores, now, TimeZoneInfo.Utc, _ => "Kai Vento");
+    private static PlaceNote? Note(IReadOnlyList<Estate> homes, DateTimeOffset now, int chores = 0, (int Pieces, int Projects) review = default) =>
+        PlaceNotes.Homes([.. homes.Select(h => DemolitionClock.StatusOf(h, [], now))], chores, review, now, TimeZoneInfo.Utc, _ => "Kai Vento");
 
     private static (string Text, NoteTone Tone) Brief(PlaceNote note) => (note.Text, note.Tone);
 
