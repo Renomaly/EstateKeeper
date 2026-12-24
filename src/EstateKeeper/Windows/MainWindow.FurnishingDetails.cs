@@ -319,6 +319,12 @@ internal sealed partial class MainWindow
             Qa.TestHook.Press($"{list}-action.{words}", ref clicked);
         }
     }
+
+    /// <summary>Names a column's heading for the tests. All it does is sort.</summary>
+    /// <param name="mark">Its name.</param>
+    /// <param name="on">Whether the list is sorted by it.</param>
+    /// <param name="clicked">Set to true when a test presses it.</param>
+    private static void NameHeading(string mark, bool on, ref bool clicked) => Qa.TestHook.Press(mark, ref clicked, on);
 #endif
 
     /// <summary>What can be done with a furnishing, in its menu or under its open row.</summary>

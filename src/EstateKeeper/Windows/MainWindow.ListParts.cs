@@ -240,8 +240,8 @@ internal sealed partial class MainWindow
         var left = right ? at - width : at;
         ImGui.SetCursorScreenPos(pen.At(left - 3, 0));
         var clicked = ImGui.InvisibleButton($"##{mark}", new Vector2(width + 6, tall) * scale);
-#if QA_BUILD
-        Qa.QaProbe.MarkItem(mark, on ? "selected" : null);
+#if TEST_COMMANDS
+        NameHeading(mark, on, ref clicked);
 #endif
         var hovered = ImGui.IsItemHovered();
         var ink = on || hovered ? Theme.Text : Theme.Muted;
