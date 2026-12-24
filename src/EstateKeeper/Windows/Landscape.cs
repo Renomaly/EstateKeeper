@@ -414,7 +414,8 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
             }
 
             var before = draw.VtxBuffer.Size;
-            draw.AddImage(wrap.Handle, new Vector2(a, from.Y), new Vector2(b, to.Y), (new Vector2(a, from.Y) - min) / size, (new Vector2(b, to.Y) - min) / size, tint);
+            var (uvFrom, uvTo) = Widgets.WithoutEdge(wrap, (new Vector2(a, from.Y) - min) / size, (new Vector2(b, to.Y) - min) / size);
+            draw.AddImage(wrap.Handle, new Vector2(a, from.Y), new Vector2(b, to.Y), uvFrom, uvTo, tint);
             Recolour(before, p => ImGui.GetColorU32(new Vector4(1, 1, 1, alpha * Math.Clamp((p.X - none) / (all - none), 0, 1))));
         }
     }
@@ -435,7 +436,7 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
             corners |= to.X >= End.X ? ImDrawFlags.RoundCornersBottomRight : ImDrawFlags.None;
         }
 
-        var (uvFrom, uvTo) = ((from - min) / size, (to - min) / size);
+        var (uvFrom, uvTo) = Widgets.WithoutEdge(wrap, (from - min) / size, (to - min) / size);
         if (corners == ImDrawFlags.None)
         {
             draw.AddImage(wrap.Handle, from, to, uvFrom, uvTo, tint);

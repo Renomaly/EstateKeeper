@@ -14,14 +14,15 @@ internal sealed class CodeWarmup : IDisposable
     // priority and only compiles, so it doesn't hold the game thread up (QA on PR 52: no stall while it ran).
     private static readonly TimeSpan Delay = TimeSpan.FromSeconds(3);
 
-    // A window opened before that waits for its code instead, which then goes first and faster: drawing it at once held
-    // the game up for 591 ms (DalamudQA on PR 119). It never waits longer than this.
+    // A window opened before all of it is compiled waits for the rest, which then goes faster: drawing it at once held the
+    // game up for 591 ms (DalamudQA on PR 119), and with only the windows' own code compiled for 107 ms (on PR 123). It never
+    // waits longer than this.
     private static readonly TimeSpan LongestWait = TimeSpan.FromSeconds(2);
 
     private readonly CancellationTokenSource stop = new();
     private readonly ManualResetEventSlim wanted = new();
     private readonly Thread thread;
-    private volatile bool windowsReady;
+    private volatile bool ready;
     private long? askedAt;
 
     public CodeWarmup()
@@ -30,10 +31,10 @@ internal sealed class CodeWarmup : IDisposable
         thread.Start();
     }
 
-    /// <summary>Asks whether a window that is open can be drawn now. Until it can, its code is compiled without waiting.</summary>
+    /// <summary>Asks whether a window that is open can be drawn now. Until it can, the code is compiled without waiting.</summary>
     public bool WindowsReady()
     {
-        if (windowsReady)
+        if (ready)
         {
             return true;
         }
@@ -83,8 +84,6 @@ internal sealed class CodeWarmup : IDisposable
                     .OrderBy(t => (t.FullName ?? string.Empty).StartsWith("EstateKeeper.Windows.MainWindow", StringComparison.Ordinal) || t.Name is "Widgets" or "Theme" ? 0 : 1)
                     .Concat(CodeWarmer.TypesIn(core, "EstateKeeper.Core.Dashboard", "EstateKeeper.Core.Hunt", "EstateKeeper.Core.Look")));
             var windows = System.Diagnostics.Stopwatch.GetElapsedTime(started);
-            windowsReady = true;
-            Thread.CurrentThread.Priority = ThreadPriority.Lowest;
 
             // Then the rest of what the pages work with. The tools for the predictions' own tests aren't used in the game.
             warmer.Prepare(
@@ -104,7 +103,7 @@ internal sealed class CodeWarmup : IDisposable
         }
         finally
         {
-            windowsReady = true;
+            ready = true;
         }
     }
 }

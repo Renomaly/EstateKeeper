@@ -52,9 +52,7 @@ public static class GoalWins
 
     private static bool Reaches(Budget goal, LotteryEntry entry, IReadOnlyList<TrackedCharacter> characters) =>
         entry.Buyer == goal.Buyer
-        && entry.Size == goal.Size
-        && (goal.Districts.Count == 0 || goal.Districts.Contains(entry.District))
-        && (goal.World.Length == 0 || string.Equals(goal.World, entry.World, StringComparison.OrdinalIgnoreCase))
+        && HousingGoals.Fits(goal, entry.World, entry.District, entry.Size)
         && (goal.Buyer == BuyerType.FreeCompany || BudgetMath.CharactersIn(goal, characters).Any(c => c.ContentId == entry.CharacterId));
 
     // A goal has a reading of its gil from its first day on. Without one, only a win of this lottery is sure to be newer.

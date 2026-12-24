@@ -1542,7 +1542,11 @@ public sealed class Plugin : IDisposable
             {
                 StepFailed("notifier", ex);
             }
+        }
 
+        FrameStep("setup, notifier");
+        if (ClientState.IsLoggedIn && frame >= 7)
+        {
             try
             {
                 priceDrops.Tick(now, notifier.SummaryPending, notifier.Present);
@@ -1551,7 +1555,11 @@ public sealed class Plugin : IDisposable
             {
                 StepFailed("price drops", ex);
             }
+        }
 
+        FrameStep("price drops");
+        if (ClientState.IsLoggedIn && frame >= 8)
+        {
             try
             {
                 quiet.Tick(now);
@@ -1562,7 +1570,7 @@ public sealed class Plugin : IDisposable
             }
         }
 
-        FrameStep("setup, notifier, price drops, quiet hours");
+        FrameStep("quiet hours");
         try
         {
             if (frame >= 1)
@@ -1696,7 +1704,7 @@ public sealed class Plugin : IDisposable
 
     // Frames since the shopping catalogs were ready, counted up to StartupFrames: services start one per frame then
     // (see OnFrameworkUpdate).
-    private const int StartupFrames = 6;
+    private const int StartupFrames = 8;
     private int startupFrame;
 
     // Set by WarmCatalogs once the shopping catalogs are built (or building them failed).
