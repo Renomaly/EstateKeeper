@@ -53,24 +53,44 @@ internal sealed partial class ConfigWindow
         ValueRow("Release notes in this build", $"Release {latest.Release}, {latest.Date.ToString("d MMM yyyy", CultureInfo.CurrentCulture)}");
         ValueRow("Developer", "Renomaly");
         ValueRow("Licence", "AGPL-3.0");
-        ImGuiHelpers.ScaledDummy(3f);
-        LinkButton("Website", WebsiteUrl);
-        ImGui.SameLine();
-        LinkButton("GitHub", GitHubUrl);
-        ImGui.SameLine();
-        LinkButton("Discord", DiscordUrl);
+        ImGuiHelpers.ScaledDummy(6f);
+        DrawLinks();
     }
 
-    private static void LinkButton(string label, string url)
+    // Off-white on the dark page and all as wide as each other, so they're seen at once (Renomaly, 2026-12-24: "Make these
+    // buttons more prominent").
+    private static void DrawLinks()
     {
-        if (Widgets.Button(label))
+        ReadOnlySpan<(FontAwesomeIcon Icon, string Name, string Url)> links =
+        [
+            (FontAwesomeIcon.Globe, "Website", WebsiteUrl),
+            (FontAwesomeIcon.Code, "GitHub", GitHubUrl),
+            (FontAwesomeIcon.Comments, "Discord", DiscordUrl),
+        ];
+        var scale = ImGuiHelpers.GlobalScale;
+        var gap = 10 * scale;
+        var width = Math.Min(170 * scale, (ImGui.GetContentRegionAvail().X - (gap * (links.Length - 1))) / links.Length);
+        using var shape = new Widgets.Buttons(tall: 36);
+        for (var i = 0; i < links.Length; i++)
         {
-            Dalamud.Utility.Util.OpenLink(url);
-        }
+            var (icon, name, url) = links[i];
+            if (i > 0)
+            {
+                ImGui.SameLine(0, gap);
+            }
 
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip(url);
+            using (Theme.OnButton())
+            {
+                if (Widgets.IconTextButton(icon, name, new Vector2(width, 0)))
+                {
+                    Dalamud.Utility.Util.OpenLink(url);
+                }
+            }
+
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.RowTooltip(url);
+            }
         }
     }
 
