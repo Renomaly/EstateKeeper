@@ -20,6 +20,7 @@ internal sealed class ProjectPlans
     private readonly Dictionary<Guid, Entry> cache = [];
     private readonly Dictionary<Guid, Entry> alone = [];
     private readonly Dictionary<Guid, Entry> bought = [];
+    private readonly Dictionary<Guid, Entry> trips = [];
 
     // Invalidate bumps this: every line built before it is rebuilt when next asked for, whatever the budget.
     private long generation;
@@ -79,6 +80,24 @@ internal sealed class ProjectPlans
     public AcquisitionLine LineAlone(WishlistItem item)
     {
         return together.Count <= 1 ? Line(item) : Get(alone, item, i => Alone(() => Build(i)));
+    }
+
+    /// <summary>
+    /// Gets an item's plan line for the next trip: the same line, unless the player wants fewer pieces on it than are missing.
+    /// </summary>
+    public AcquisitionLine TripLine(WishlistItem item)
+    {
+        var line = Line(item);
+        return HeldBack(item, line) > 0 ? Get(trips, item, i => Build(i, crafts: true, HeldBack(i, line))) : line;
+    }
+
+    // How many of an item's missing pieces the next trip leaves for later.
+    private int HeldBack(WishlistItem item, AcquisitionLine line)
+    {
+        var project = ListOf(item) is { } id ? plugin.Store.Data.DecorProjects.Find(p => p.Id == id) : null;
+        return plugin.Planner.OverridesOf(project)?.Amounts?.Find(a => a.ItemId == item.ItemId) is { } amount && amount.Left(LeftAlone(item)) is { } left
+            ? Math.Max(0, line.Availability.Missing - left)
+            : 0;
     }
 
     /// <summary>Gets what one piece of an item costs to buy, also while the player crafts it, or null when no price is known.</summary>
@@ -154,7 +173,7 @@ internal sealed class ProjectPlans
         }
 
         prunedAt = now;
-        foreach (var lines in new[] { cache, alone, bought })
+        foreach (var lines in new[] { cache, alone, bought, trips })
         {
             foreach (var id in lines.Where(p => now - p.Value.UsedAt > 10_000).Select(p => p.Key).ToList())
             {
@@ -339,7 +358,8 @@ internal sealed class ProjectPlans
     /// <summary>Plans an item.</summary>
     /// <param name="item">The item.</param>
     /// <param name="crafts">Whether the player may have chosen to craft it. Without that, it says what buying it takes.</param>
-    private AcquisitionLine Build(WishlistItem item, bool crafts)
+    /// <param name="later">How many of the missing pieces it leaves out.</param>
+    private AcquisitionLine Build(WishlistItem item, bool crafts, int later = 0)
     {
         var config = plugin.Configuration;
         var project = item.ProjectId is { } pid ? plugin.Store.Data.DecorProjects.FirstOrDefault(p => p.Id == pid) : null;
@@ -349,6 +369,7 @@ internal sealed class ProjectPlans
 
         // Pieces the player marked as got by hand still count, as they always have.
         availability = availability.AtLeast(item.Acquired);
+        availability = later > 0 ? availability with { Required = availability.Required - later } : availability;
 
         var name = item.ItemId != 0 ? ItemSources.Name(item.ItemId) : item.Name;
         if (item.ItemId == 0)

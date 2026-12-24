@@ -43,13 +43,13 @@ internal sealed partial class MainWindow
 
     /// <summary>What is known about a plot's lottery, for one of the player's characters.</summary>
     /// <param name="Count">Its entries, such as "5 entries", or why there's no count.</param>
-    /// <param name="Age">How old the count is, such as "18m ago", or nothing.</param>
-    /// <param name="AgeTone">Whether that's too old to rely on.</param>
+    /// <param name="Age">When somebody saw it, such as "observed 18m ago", in fewer and fewer words, or nothing.</param>
+    /// <param name="AgeTone">Whether that's too long ago to rely on.</param>
     /// <param name="Chance">The character's own chance to win it, if it's known.</param>
     /// <param name="Any">The chance that one of the player's characters wins it, if it's known.</param>
     /// <param name="Rough">Whether the chance is only a rough one, with little data behind it so far.</param>
     /// <param name="About">What there is to say about the chance when it's pointed at.</param>
-    private sealed record HuntRead(string Count, string Age, HuntTone AgeTone, double? Chance, double? Any, bool Rough, string? About);
+    private sealed record HuntRead(string Count, IReadOnlyList<string> Age, HuntTone AgeTone, double? Chance, double? Any, bool Rough, string? About);
 
     /// <summary>A plot the player follows, on the strip under the goals.</summary>
     /// <param name="Plot">The plot.</param>
@@ -182,28 +182,25 @@ internal sealed partial class MainWindow
     {
         if (plot.Live is not { } live)
         {
-            return new HuntRead("no count", string.Empty, HuntTone.Plain, null, null, false, null);
-        }
-
-        if (!live.IsLottery)
-        {
-            return new HuntRead("first come, first served", string.Empty, HuntTone.Plain, null, null, false, null);
+            return new HuntRead("no count", [], HuntTone.Plain, null, null, false, null);
         }
 
         var outlook = OutlookOf(live, now);
-        var (count, age, tone) = ("no count yet", string.Empty, HuntTone.Plain);
+        var (count, tone) = ("no count yet", HuntTone.Plain);
+        IReadOnlyList<string> age = [];
         if ((outlook?.Count.Reported ?? (outlook is null ? live.Entries : null)) is { } entries)
         {
             count = EntriesText(entries);
             if (outlook?.CountAge is { } old)
             {
-                age = ShortAge(old);
-                tone = old > TimeSpan.FromDays(1) ? HuntTone.Stop : outlook.Freshness == CountFreshness.Stale ? HuntTone.Ask : HuntTone.Plain;
+                age = OddsFormat.Observed(old);
+                tone = PlotCard.IsOld(live, outlook) ? HuntTone.Ask : HuntTone.Plain;
             }
         }
         else if (plugin.Store.Status(live, now) is { InCurrentLottery: false } status)
         {
-            (count, age) = (status.ShortLabel.ToLowerInvariant(), LastSeenAge(live) ?? string.Empty);
+            count = status.ShortLabel.ToLowerInvariant();
+            age = status.ObservedAt is { } seen ? OddsFormat.Observed(now - seen, last: true) : [];
             tone = status.Status == PlotAvailabilityStatus.AwaitingConfirmation ? HuntTone.Ask : HuntTone.Plain;
         }
 
@@ -335,7 +332,13 @@ internal sealed partial class MainWindow
                 continue;
             }
 
-            var isle = new HuntIsle(plot.District, (i + 0.5f) / huntCells.Count, row.First, Theme.Text, light, false);
+            var others = OtherPlots(mainWindow.X, HuntPhase);
+            var isle = new HuntIsle(plot.District, others.Count > 0 ? OneColumn / 2 : (i + 0.5f) / huntCells.Count, row.First, Theme.Text, light, false);
+            if (others.Count > 0)
+            {
+                isles.Add(new HuntIsle(others[0].Offer.Plot.District, OneColumn + ((1 - OneColumn) / 2), string.Empty, default, default, false));
+            }
+
             isles.Add(row.Step switch
             {
                 HuntStep.Won => isle with { Name = $"{row.First} won", Fill = Theme.Accent, Won = true },
@@ -438,6 +441,8 @@ internal sealed partial class MainWindow
         }
 
         y += 14;
+        var best = entering && width >= 1000 ? DrawBestNow(pen, width - side - 480, width - side, 18) + 12 : 0;
+
         if (entering)
         {
             using var shape = new Widgets.Buttons(tall: 36);
@@ -460,6 +465,7 @@ internal sealed partial class MainWindow
             y += 36 + 20;
         }
 
+        y = Math.Max(y, best);
         DrawNewGoalMenu(plugin.Store.Data.Budgets);
         ImGui.SetCursorScreenPos(start + new Vector2(0, y * scale));
     }
@@ -508,7 +514,77 @@ internal sealed partial class MainWindow
             DrawWatchingRows(pen, width, side, rows, line);
         }
 
+        if (!beside)
+        {
+            footView?.Invoke(start + new Vector2(0, needed * scale), start + (new Vector2(width, tall) * scale));
+        }
+
         ImGui.SetCursorScreenPos(start + new Vector2(0, tall * scale));
+    }
+
+    // The plots with the best chances now, beside the question what the player is looking for.
+    private float DrawBestNow(Lettering pen, float left, float right, float top)
+    {
+        var fonts = plugin.Fonts;
+        var best = BestPlots(null, null, 4);
+        if (best.Count == 0)
+        {
+            return 0;
+        }
+
+        pen.Write(fonts.Heading, left, top, 26.4f, Theme.Pale, "Best chances now");
+        return DrawBestRows(pen, best, left, right, top + 34, 33);
+    }
+
+    private const float OneColumn = 0.46f;
+
+    private LotteryPhase HuntPhase => plugin.Store.Clock.StateAt(DateTimeOffset.UtcNow).Phase;
+
+    // The plots with the best chances now that fit a goal, but for one that shows already.
+    private List<(Opportunity Offer, HuntRead Read)> BestPlots(Budget? goal, HuntPlot? but, int most)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var fit = OpportunitiesOf(PlotsWorld ?? string.Empty, now)
+            .Where(o => (goal is null || HousingGoals.Wants(goal, o.Plot)) && (but is null || HuntPlot.Of(o.Plot).Key != but.Key))
+            .Select(o => (Offer: o, Read: ReadHunt(HuntPlot.Of(o.Plot), 0, idea: true, now))).ToList();
+
+        // Those that may open in the next lottery follow where fewer take entries now.
+        return [.. fit.Where(p => p.Read.Chance is not null).OrderByDescending(p => p.Read.Chance)
+            .Concat(fit.Where(p => plugin.Store.Status(p.Offer.Plot, now)?.Status is PlotAvailabilityStatus.Upcoming or PlotAvailabilityStatus.ExpectedRelist)).Take(most)];
+    }
+
+    // What stands beside the only character, while they still have a plot to choose and there's room.
+    private List<(Opportunity Offer, HuntRead Read)> OtherPlots(float width, LotteryPhase phase) =>
+        width >= 1000 && phase == LotteryPhase.Entry && huntCells.Count == 1 && huntCells[0].Row is { Step: HuntStep.NoPlot or HuntStep.ToEnter, Plot: { } plot }
+            ? BestPlots(huntCells[0].Group.Goal, plot, 4) : [];
+
+    private float DrawBestRows(Lettering pen, List<(Opportunity Offer, HuntRead Read)> best, float left, float right, float y, float tall)
+    {
+        var fonts = plugin.Fonts;
+        foreach (var (offer, read) in best)
+        {
+            var plot = offer.Plot;
+            var (from, to) = (pen.At(left - 8, y), pen.At(right + 8, y + tall));
+            var hovered = HuntHovered(from, to);
+            if (hovered)
+            {
+                ImGui.GetWindowDrawList().AddRectFilled(from, to, ImGui.GetColorU32(Theme.WithAlpha(Theme.Surface2, 0.6f)), 8 * ImGuiHelpers.GlobalScale);
+            }
+
+            if (y > 0)
+            {
+                Widgets.Rule(pen.At(left, y), (right - left) * ImGuiHelpers.GlobalScale);
+            }
+
+            var chance = DrawHuntChance(pen, fonts.Stat, right, y, tall, read, HuntAlign.Right);
+            Widgets.Disc(plot.District, pen.At(left, y + ((tall - 26) / 2)), 26 * ImGuiHelpers.GlobalScale);
+            var after = pen.Write(fonts.Strong, left + 36, y, tall, Theme.Text, HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot)) + 11;
+            AddressTip(pen.At(left, y), pen.At(after, y + tall), plot.District, plot.Ward, plot.Plot);
+            pen.Write(fonts.Note, after, y + 0.5f, tall, Theme.Muted, pen.Fit(fonts.Note, $"{plot.Size}, {read.Count}", chance - 12 - after));
+            y += tall;
+        }
+
+        return y;
     }
 
     /// <summary>The strip's name, and the link at its other end. Returns where the link starts.</summary>
@@ -555,6 +631,7 @@ internal sealed partial class MainWindow
             var chance = DrawHuntChance(pen, fonts.Stat, width - side, y, line, watch.Read, HuntAlign.Right);
             var address = HousingInfo.ShortAddress(watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot);
             var after = pen.Write(fonts.Strong, side, y, line, Theme.Text, address) + 11;
+            AddressTip(pen.At(side, y), pen.At(after, y + line), watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot);
             var words = width >= 700 ? watch.Size + watch.Note : watch.Note;
             pen.Write(fonts.Note, after, y + 0.5f, line, watch.Rising ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, words, chance - 12 - after));
             OpenWatched(watch, hovered);
@@ -592,7 +669,8 @@ internal sealed partial class MainWindow
             DrawHuntChance(pen, fonts.Heading, x + figures, middle - 20, 40, watch.Read, HuntAlign.Right);
             var words = x + figures + 12;
             var room = wide - figures - 12;
-            pen.Write(fonts.Strong, words, middle - 20.5f, 21, Theme.Text, pen.FitAddress(fonts.Strong, watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot, room, shortForm: true));
+            var after = pen.Write(fonts.Strong, words, middle - 20.5f, 21, Theme.Text, pen.FitAddress(fonts.Strong, watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot, room, shortForm: true));
+            AddressTip(pen.At(words, middle - 20.5f), pen.At(after, middle + 0.5f), watch.Plot.District, watch.Plot.Ward, watch.Plot.Plot);
             var note = pen.Width(fonts.Note, watch.Size + watch.Note) <= room ? watch.Size + watch.Note : watch.Note;
             pen.Write(fonts.Note, words, middle + 1.5f, 18.9f, watch.Rising ? Theme.Caution : Theme.Muted, pen.Fit(fonts.Note, note, room));
             OpenWatched(watch, hovered);
@@ -769,6 +847,10 @@ internal sealed partial class MainWindow
         HuntTone.Done => Theme.Good,
         HuntTone.Ask => Theme.Caution,
         HuntTone.Stop => Theme.Bad,
+        HuntTone.Guess => Theme.Prediction,
         _ => Theme.Plain,
     };
+
+    // The same for small print, which is quiet when there's nothing to do about it.
+    private static Vector4 QuietInk(HuntTone tone) => tone == HuntTone.Plain ? Theme.Muted : HuntInk(tone);
 }

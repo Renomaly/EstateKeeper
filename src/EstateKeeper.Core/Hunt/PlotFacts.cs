@@ -16,7 +16,10 @@ public enum FactKind
     Move,
 }
 
-/// <summary>A line under a plot's chance, such as "Kai can spend 17M" and "the 16M deposit fits". A "¤" is a coin.</summary>
+/// <summary>
+/// A line under a plot's chance, such as "Kai can spend 17M" and "the 16M deposit fits". A "¤" is a coin, which only the
+/// player's own gil has.
+/// </summary>
 /// <param name="Kind">What it's about.</param>
 /// <param name="Tone">Whether it's good news, or something the player has to see to.</param>
 /// <param name="Text">What it says.</param>
@@ -47,16 +50,15 @@ public static class PlotFacts
         }
 
         var price = Gil.Short(o.Plot.Price);
-        var what = o.Plot.IsLottery ? "deposit" : "price";
         if (paid && payer is not null)
         {
-            facts.Add(new PlotFact(FactKind.Gil, HuntTone.Done, $"{payer} paid the deposit", $"{price}{Gil.Coin}"));
+            facts.Add(new PlotFact(FactKind.Gil, HuntTone.Done, $"{payer} paid the deposit", price));
         }
         else if (payer is not null && gil is { } have)
         {
             facts.Add(have >= o.Plot.Price
-                ? new PlotFact(FactKind.Gil, HuntTone.Done, $"{payer} can spend {Gil.Coined(have)}", $"the {price} {what} fits")
-                : new PlotFact(FactKind.Gil, HuntTone.Ask, $"{payer} has {Gil.Coined(have)}", $"{Gil.Short(o.Plot.Price - have)} short of the {price} {what}"));
+                ? new PlotFact(FactKind.Gil, HuntTone.Done, $"{payer} can spend {Gil.Coined(have)}", $"the {price} {(o.Plot.IsLottery ? "deposit" : "price")} fits")
+                : new PlotFact(FactKind.Gil, HuntTone.Ask, $"{payer} has {Gil.Coined(have)}", $"needs {Gil.Short(o.Plot.Price - have)} more"));
         }
 
         if (o.Relocation is { } move)

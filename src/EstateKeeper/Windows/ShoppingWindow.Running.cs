@@ -113,10 +113,12 @@ internal sealed partial class ShoppingWindow
             var name = stops[i] == "Home" ? plugin.Shopping.HomeWorld : stops[i];
             var side = i == here ? now : bead;
             var reached = i <= here;
+            var across = string.Empty;
             if (i > 0)
             {
                 var there = plugin.Worlds.DataCenterOf(name) is { Length: > 0 } other ? other : centre;
-                if (there != centre && there.Length > 0 && centre.Length > 0 && between >= 16)
+                across = there != centre && there.Length > 0 && centre.Length > 0 ? $", on {there}" : string.Empty;
+                if (across.Length > 0 && between >= 16)
                 {
                     pen.Icon(FontAwesomeIcon.Ship, x + (between / 2), tall / 2, 13, reached ? Theme.Good : Theme.Muted);
                 }
@@ -144,7 +146,7 @@ internal sealed partial class ShoppingWindow
             var reach = new Vector2(Math.Max(side, side + between) / 2, tall / 2) * Scale;
             if (ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(middle - reach, middle + reach))
             {
-                Widgets.Tooltip($"Stop {i + 1} of {stops.Count}: {name}{(i < here ? ", done" : i == here ? ", here now" : string.Empty)}");
+                Widgets.Tooltip($"Stop {i + 1} of {stops.Count}: {name}{across}{(i < here ? ", done" : i == here ? ", here now" : string.Empty)}");
             }
 
             x += side;

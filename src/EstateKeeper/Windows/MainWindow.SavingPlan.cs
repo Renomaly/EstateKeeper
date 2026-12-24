@@ -102,6 +102,10 @@ internal sealed partial class MainWindow
                 DrawDeleteGoal(now);
                 ImGui.SetCursorScreenPos(pen.At(0, y));
                 ImGui.Dummy(Vector2.Zero);
+                if (ImGui.GetScrollMaxY() <= 0)
+                {
+                    footView?.Invoke(pen.At(0, y), at + room);
+                }
             }
         }
 

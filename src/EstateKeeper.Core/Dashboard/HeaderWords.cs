@@ -51,13 +51,18 @@ public sealed record HeaderWords(string Title, string Line, string Short)
         return new HeaderWords(title, $"{brief}, by {date}", brief);
     }
 
-    /// <summary>Gets the words for the plots for sale, such as "63 plots taking entries, until Thu 31 Dec at 1:59 AM".</summary>
+    /// <summary>
+    /// Gets the words for the plots for sale, such as "63 plots taking entries, until Thu 31 Dec at 1:59 AM". Plots nobody has
+    /// seen in this lottery are counted apart: "58 plots taking entries, 2 expected, 3 unconfirmed".
+    /// </summary>
     /// <param name="world">The world they're on, or null before the player has picked one.</param>
-    /// <param name="open">The plots taking entries, or null while nothing is known about that world.</param>
-    /// <param name="next">The plots expected in the next lottery.</param>
+    /// <param name="open">The plots seen taking entries, or null while nothing is known about that world.</param>
+    /// <param name="next">The plots seen that join the next lottery.</param>
+    /// <param name="expected">The plots that should be taking entries.</param>
+    /// <param name="unconfirmed">The plots that may have been claimed.</param>
     /// <param name="state">The lottery now.</param>
     /// <param name="zone">The player's time zone.</param>
-    public static HeaderWords Plots(string? world, int? open, int next, LotteryState state, TimeZoneInfo zone)
+    public static HeaderWords Plots(string? world, int? open, int next, int expected, int unconfirmed, LotteryState state, TimeZoneInfo zone)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (world is null)
@@ -78,9 +83,17 @@ public sealed record HeaderWords(string Title, string Line, string Short)
         return (entries, count) switch
         {
             (true, 0) => new HeaderWords(title, "plots taking entries right now", "plots taking entries"),
-            (true, _) => new HeaderWords(title, $"{plots} taking entries, until {date}", $"{plots} taking entries"),
+            (true, _) => new HeaderWords(title, $"{plots} taking entries, {Rest(expected, unconfirmed) ?? $"until {date}"}", $"{plots} taking entries"),
             (false, 0) => new HeaderWords(title, "plots known yet for the next lottery", "plots known yet"),
-            _ => new HeaderWords(title, $"{plots} expected when entries open again, {date}", $"{plots} expected next"),
+            _ => new HeaderWords(title, $"{plots} {(count == 1 ? "opens" : "open")} next cycle, {Rest(expected, unconfirmed) ?? date}", $"{plots} {(count == 1 ? "opens" : "open")} next cycle"),
+        };
+
+        static string? Rest(int expected, int unconfirmed) => (expected, unconfirmed) switch
+        {
+            (0, 0) => null,
+            (> 0, 0) => $"{expected} expected",
+            (0, > 0) => $"{unconfirmed} unconfirmed",
+            _ => $"{expected} expected, {unconfirmed} unconfirmed",
         };
     }
 

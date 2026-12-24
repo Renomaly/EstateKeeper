@@ -82,38 +82,34 @@ internal static class Theme
     /// <summary>Gets the deep red behind white words: the last day in the navigation, and buttons that delete.</summary>
     public static Vector4 StopFill => Of(Meanings.StopFill);
 
-    /// <summary>Gets the colour of the entry period.</summary>
-    public static Vector4 Entry => Good;
-
-    /// <summary>Gets the colour of the results period.</summary>
-    public static Vector4 Results => Caution;
-
     /// <summary>Gets the colour of critical problems.</summary>
     public static Vector4 Danger => Bad;
 
-    /// <summary>Gets the colour of what is somewhere else, such as a shop or another world.</summary>
+    /// <summary>Gets the colour of what is somewhere else, such as a shop or another world, or comes later.</summary>
     public static Vector4 Shop => Of(Meanings.Away);
 
-    // What colours mean, everywhere in EstateKeeper: green = done, favourable, eligible, affordable; orange = asks for the
-    // player, uncertain, old; red = went wrong, ineligible, unaffordable; lilac = a guess; light blue = somewhere else;
-    // yellow = the next thing to do and what is chosen; grey = neutral or unavailable. Always with a word or a mark.
+    // What colours mean, everywhere in EstateKeeper (Renomaly, 2026-12-24: "Use consistent colours and terminology across all
+    // pages"): green = open to the player now, or done; light blue = later, or somewhere else for now; lilac = an estimate,
+    // not seen yet; orange = needs a look, or may be out of date; red = lost, or not possible; yellow = the next step, or the
+    // player's own choice, with one yellow button on a page; no colour = nothing to do but wait. Always with a word or a mark.
 
-    /// <summary>Gets the colour of favourable conditions, eligible, affordable.</summary>
+    /// <summary>Gets the colour of what is open to the player now, and of what is done.</summary>
     public static Vector4 Good => Of(Meanings.Done);
 
-    /// <summary>Gets the colour of uncertainty, stale data, low confidence.</summary>
+    /// <summary>Gets the colour of what needs a look from the player, or may be out of date.</summary>
     public static Vector4 Caution => Of(Meanings.Ask);
 
-    /// <summary>Gets the colour of ineligible, unaffordable, critical problems.</summary>
+    /// <summary>Gets the colour of what is lost or about to be, or isn't possible.</summary>
     public static Vector4 Bad => Of(Meanings.Stop);
 
-    /// <summary>Gets the colour of predictions and projections.</summary>
+    /// <summary>Gets the colour of estimates: what EstateKeeper expects and nobody has seen.</summary>
     public static Vector4 Prediction => Of(Meanings.Guess);
 
     /// <summary>Gets the colour of neutral or unavailable information.</summary>
     public static Vector4 Neutral => Muted;
 
-    public static Vector4 PhaseColor(LotteryPhase phase) => phase == LotteryPhase.Entry ? Entry : Results;
+    /// <summary>Gets the colour of a part of the lottery cycle. In the results period there's nothing to do but wait.</summary>
+    public static Vector4 PhaseColor(LotteryPhase phase) => phase == LotteryPhase.Entry ? Good : Neutral;
 
     public static Vector4 WithAlpha(Vector4 color, float alpha) => new(color.X, color.Y, color.Z, alpha);
 

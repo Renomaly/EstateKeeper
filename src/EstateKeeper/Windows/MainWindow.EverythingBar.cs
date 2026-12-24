@@ -42,7 +42,7 @@ internal sealed partial class MainWindow
 
         DrawSideGroup("Needs review", above: above);
         Row(OwnedView.NotSeenLately, Theme.Caution, "With a retainer you haven't opened for two weeks, or from a shopping run that stopped before it was confirmed.");
-        Row(OwnedView.Reserved, Theme.Prediction, "Kept for one project, so the others don't count them.");
+        Row(OwnedView.Reserved, Theme.Shop, "Kept for one project, so the others don't count them.");
 
         void Row(OwnedView view, Vector4? ink, string? tip)
         {
@@ -289,7 +289,7 @@ internal sealed partial class MainWindow
         foreach (var holder in row.Holders)
         {
             using var font = plugin.Fonts.Note.Push();
-            ImGui.TextColored(Theme.Prediction, $"{HeldFor(holder)}, reserved");
+            ImGui.TextColored(Theme.Shop, $"{HeldFor(holder)}, reserved");
         }
 
         ImGui.PopTextWrapPos();

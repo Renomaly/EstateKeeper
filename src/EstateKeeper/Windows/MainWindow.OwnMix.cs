@@ -195,15 +195,15 @@ internal sealed partial class MainWindow
             : outlook is { Count.EntriesOpen: true, Projected: { } final } ? (final.Low == final.High ? Figure(final.Likely) : $"{Figure(final.Low)} to {Figure(final.High)}")
             : "–";
         var count = view.Preview || live.Entries is not { } entries ? null : Figure(entries);
-        var tall = rows.Row(y, HousingInfo.ShortAddress(live.District, live.Ward, live.Plot), Gil.Short(live.Price) + Lettering.Coin, plot.Weight > 1, count, close, there.Count > 0 ? WayWords.Who(there) : "–", there.Count > 0);
+        var tall = rows.Row(y, HousingInfo.ShortAddress(live.District, live.Ward, live.Plot), Gil.Short(live.Price), plot.Weight > 1, count, close, there.Count > 0 ? WayWords.Who(there) : "–", there.Count > 0);
         double? chance = there.Count > 0 ? plan.ChanceOn(plot) : null;
-        var read = new HuntRead(string.Empty, string.Empty, HuntTone.Plain, chance, chance, chance is not null && IsRoughGuess(plot, view.Preview, now), null);
+        var read = new HuntRead(string.Empty, [], HuntTone.Plain, chance, chance, chance is not null && IsRoughGuess(plot, view.Preview, now), null);
         DrawHuntChance(pen, plugin.Fonts.Strong, x + width, y, tall, read, HuntAlign.Right);
         if (OnRow(rows.At(0, y), rows.At(rows.StepperAt - 8, y + tall)))
         {
-            Widgets.Tooltip($"{HousingInfo.Address(live.District, live.Ward, live.Plot)}, {live.World}. {live.Size}."
+            Widgets.Tooltip($"{HousingInfo.Address(live.District, live.Ward, live.Plot)}, {live.World}. {live.Size}.{(plot.Weight > 1 ? " A favourite on your watchlist." : string.Empty)}"
                 + (there.Count > 0 ? $"\n{WayWords.Who(there)} {(there.Count == 1 ? "enters" : "enter")} here." : string.Empty)
-                + (count is not null && CountAge(live) is { } age ? $"\n{age}" : string.Empty));
+                + (count is not null && live.LastUpdated != default ? $"\nIts entries were observed {OddsFormat.Ago(now - live.LastUpdated)}." : string.Empty));
         }
 
         var number = there.Count;
@@ -334,7 +334,7 @@ internal sealed partial class MainWindow
             var end = pen.Write(fonts.Strong, x, top, line, ink, address);
             if (favourite)
             {
-                pen.Icon(Dalamud.Interface.FontAwesomeIcon.Star, x + (end - x) + 13, top + (line / 2), 11, Theme.Accent);
+                pen.Icon(Dalamud.Interface.FontAwesomeIcon.Heart, end + 13, top + (line / 2), 11, Theme.Accent);
                 end += 18;
             }
 

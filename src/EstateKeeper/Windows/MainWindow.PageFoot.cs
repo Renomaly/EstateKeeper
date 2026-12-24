@@ -34,7 +34,7 @@ internal sealed partial class MainWindow
     /// <param name="Label">What the amount is, when that needs more words than "Estimated total".</param>
     /// <param name="Tip">What it says when it's pointed at.</param>
     /// <param name="Brief">Fewer words for both lines, for where the others don't fit.</param>
-    private readonly record struct PageTotal(string Amount, (string Words, string Amount) First, (string Words, string Amount) Second, string? Label = null, string? Tip = null, (string First, string Second)? Brief = null)
+    private readonly record struct PageTotal(string Amount, (string Words, string Amount) First, (string Words, string Amount) Second, string? Label = null, string? Tip = null, (string First, string Second)? Brief = null, (string[] Labels, string Amount)? Beside = null, string[]? Labels = null, bool Ticked = false)
     {
         /// <summary>Gets the words on one line. Words with amounts of their own are parts of the total, and those stay out of it.</summary>
         public string Line => First.Amount.Length > 0 && Second.Words.Length > 0 ? $"{First.Words}, {Second.Words}" : $"{First.Words} {Second.Words}".Trim();
@@ -82,6 +82,11 @@ internal sealed partial class MainWindow
         var over = big || (small && tall > 50);
         var room = width - gap - (buttons.Length > 0 ? WindowFrame.WidthOf(buttons[^1]) / scale : 0) - (over ? 0 : pen.Width(figure, total.Amount) + 12);
         var label = total.Label is { } longer && pen.Width(fonts.Note, longer) <= room ? longer : Short;
+        if (total.Labels is { } ways)
+        {
+            label = pen.Fit(fonts.Note, ways, total.Beside is null ? room : over ? (room - (small ? 34 : 60)) / 2 : (room - 200) / 2);
+        }
+
         float after;
         if (over)
         {
@@ -98,6 +103,30 @@ internal sealed partial class MainWindow
         if (total.Tip is { } tip && OnRow(pen.At(0, 4), pen.At(after, tall - 4)))
         {
             Widgets.Tooltip(tip);
+        }
+
+        // A second amount, smaller and quieter: what everything left would cost, beside what's selected.
+        if (total.Beside is { } rest)
+        {
+            var end = width - (buttons.Length > 0 ? WindowFrame.WidthOf(buttons[^1]) / scale : 0) - gap;
+            var side = after + (small ? 18 : gap);
+            var inner = small ? 16 : 20;
+            var font = big ? fonts.Stat : fonts.Strong;
+            var foot = over ? ((tall - 18.9f - line) / 2) + 18.9f - (big ? 0 : 1) + pen.Foot(figure, line) : pen.Foot(fonts.Note, tall) + 1;
+            var free = end - side - inner;
+            if (over)
+            {
+                draw.AddLine(pen.At(side, (tall - 37.8f) / 2), pen.At(side, (tall + 37.8f) / 2), ImGui.GetColorU32(Theme.Border), scale);
+                var words = pen.Fit(fonts.Note, rest.Labels, free);
+                after = Math.Max(
+                    pen.Write(fonts.Note, side + inner, (tall - 18.9f - line) / 2, 18.9f, Theme.Muted, words),
+                    pen.Stand(font, side + inner, foot, Theme.Muted, rest.Amount));
+            }
+            else if (rest.Labels.FirstOrDefault(w => pen.Width(fonts.Note, w) + 8 + pen.Width(font, rest.Amount) <= free) is { } words)
+            {
+                draw.AddLine(pen.At(side, (tall - 20) / 2), pen.At(side, (tall + 20) / 2), ImGui.GetColorU32(Theme.Border), scale);
+                after = pen.Stand(font, pen.Stand(fonts.Note, side + inner, foot - 1, Theme.Muted, words) + 8, foot, Theme.Muted, rest.Amount);
+            }
         }
 
         // The buttons, from the right.
@@ -159,6 +188,9 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>Counts the pieces a trip could buy, selected or not.</summary>
+    private static int RemainingPieces(IEnumerable<BuyRow> rows) => rows.Sum(r => !r.Buyable ? 0 : r.LeftOut ? r.Amount : r.Needs ?? r.Buys);
+
     /// <summary>The To buy list's total, with "Copy list" and "Plan the trip".</summary>
     private void DrawBuyFoot(List<SourceItems> sources, ShoppingPlanner.View view)
     {
@@ -175,7 +207,7 @@ internal sealed partial class MainWindow
 
         // Pieces nobody has a price for aren't in the total, so it says so, in fewer words where there's little room.
         var unpriced = buyRows.Where(r => !r.LeftOut).SelectMany(r => r.Lines)
-            .Sum(l => plugin.Plans.Line(l.Item).Unresolved is { Reason: not UnresolvedReason.Excluded } u ? u.Quantity : 0);
+            .Sum(l => plugin.Plans.Line(l.Item).Unresolved is { Reason: not (UnresolvedReason.Excluded or UnresolvedReason.NoSource) } u ? u.Quantity : 0);
         var without = unpriced > 0 ? $"without {Figure(unpriced)} piece{(unpriced == 1 ? " that has" : "s that have")} no price" : null;
         var both = gil > 0 && other.Length > 0;
         var (first, second) = plugin.Prices.IsFetching ? ("Fetching prices", needs)
@@ -191,7 +223,14 @@ internal sealed partial class MainWindow
             tip += $"\nItems that aren't for sale on {view.Home} don't count in what you save.";
         }
 
-        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: tip, Brief: brief);
+        // What a trip buys and what everything left would cost are two amounts, unless everything is selected.
+        var left = buyRows.Where(r => r is { Buyable: true } && (r.LeftOut || r.Needs is not null)).ToList();
+        var remaining = RemainingPieces(buyRows);
+        string[] ofAll = [$"Total remaining, {Figure(remaining)} piece{(remaining == 1 ? string.Empty : "s")}", $"Total remaining, {Figure(remaining)}", "Total remaining", "Remaining"];
+        string[] ofTrip = buyPieces > 0 ? [$"Selected, {Figure(buyPieces)} piece{(buyPieces == 1 ? string.Empty : "s")}", $"Selected, {Figure(buyPieces)}", "Selected"] : ["Nothing selected"];
+        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: tip, Brief: brief,
+            Labels: left.Count > 0 ? ofTrip : ofAll,
+            Beside: left.Count > 0 ? (ofAll, Figure(gil + left.Where(r => r.Currency is null).Sum(r => r.LeftOut ? r.Total ?? 0 : Math.Max(0, (r.Whole ?? 0) - (r.Total ?? 0)))) + Lettering.Coin) : null);
         if (run.Running)
         {
             DrawPageFoot("shopping", comes,

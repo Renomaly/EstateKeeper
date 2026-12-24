@@ -149,16 +149,18 @@ internal sealed partial class MainWindow
         }
 
         var (size, price, live) = PlotAt(plot);
-        var what = price > 0 ? $"{size}, {Gil.Short(price)}{Lettering.Coin}" : size.ToString();
+        var what = price > 0 ? $"{size}, {Gil.Short(price)}" : size.ToString();
         var world = plugin.Configuration.WatchedWorlds.Count > 1 ? plot.World : null;
         top += 3;
 
         // A shallow picture has it all in one line, unless that would run into the island.
-        var who = string.Join(", ", new[] { live is null ? null : WhoFor(live, brief: !big), world }.OfType<string>());
-        var all = who.Length == 0 ? what : $"{what}, {who}";
-        var together = !big && pen.Width(fonts.NoteStrong, all) <= width - (460 * isle) - 6 - pad;
-        pen.Write(fonts.NoteStrong, pad, top, 18.9f, ink, together ? all : what);
-        pen.Write(fonts.NoteStrong, pad, top + 18.9f, 18.9f, ink, together || who.Length == 0 ? string.Empty : Capitalised(who));
+        var all = world is null ? what : $"{what}, {world}";
+        var after = pen.Write(fonts.NoteStrong, pad, top, 18.9f, ink, all);
+        if (live is not null)
+        {
+            Buyers.Draw(pen, after + 11, top + 9.5f, live, ink);
+        }
+
         land.KeepClear(pen);
 
         var own = Details.Shows(plot.World, plot.District, plot.Ward, plot.Plot);
@@ -191,14 +193,6 @@ internal sealed partial class MainWindow
         return WatchedAt(plot) is { } watched ? (watched.Size, watched.LastPrice, null) : (default, 0, null);
     }
 
-    // Who can buy a plot, in the middle of a sentence.
-    private static string WhoFor(LivePlot plot, bool brief = false) => (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
-    {
-        (true, false) => "personal only",
-        (false, true) => brief ? "FC only" : "Free Company only",
-        _ => "open to anyone",
-    };
-
     // Room between two parts, at 100% UI scale. Unlike a dummy it doesn't add the spacing between items.
     private static void Space(float tall, float wide = 0)
     {
@@ -223,15 +217,35 @@ internal sealed partial class MainWindow
         using var id = ImRaii.PushId(scope);
         DrawPlotActions(spot, live, ties, watched, width, big ? 36 : 28, now);
         Space(13);
+        if (live is not null)
+        {
+            var draw = ImGui.GetWindowDrawList();
+            var pen = new Lettering(draw, ImGui.GetCursorScreenPos());
+            var y = 0f;
+            if (BadgesOf(spot, offer) is { Count: > 0 } badges)
+            {
+                var x = 0f;
+                foreach (var badge in badges)
+                {
+                    x = DrawPlotBadge(pen, x, 11, badge, true) + 7;
+                }
+
+                y += 22 + 9;
+            }
+
+            DrawStatusStrip(draw, pen, 0, y, width, store.Status(live, now));
+            Space(y + CardStrip + 12);
+        }
+
         if (live is null)
         {
             DrawPlotWords("Not for sale right now", watched is { LastSeenAt: var seen } && seen != default
-                ? $"PaissaDB last had it {OddsFormat.Ago(now - seen)}. It shows its entries and chance here once it's for sale again."
+                ? $"It was last observed {OddsFormat.Ago(now - seen)}. It shows its entries and chance here once it's for sale again."
                 : "It shows its entries and chance here once it's for sale again.", width);
         }
         else if (!live.IsLottery)
         {
-            DrawPlotWords("First come, first served", "There's no lottery for this plot: whoever buys it first has it.", width);
+            DrawPlotWords("No lottery", "PaissaDB lists this plot without a lottery. Check placard to confirm.", width);
         }
         else if (outlook is not null)
         {
@@ -247,10 +261,13 @@ internal sealed partial class MainWindow
         else
         {
             var status = store.Status(live, now);
-            var dates = string.Concat(
-                status.OpensAt is { } opens ? $" Entries open {LongLocal(opens)}." : string.Empty,
-                status.ObservedAt is { } last ? $" PaissaDB last saw it {OddsFormat.Ago(now - last)}." : string.Empty);
-            DrawPlotWords(status.Label, status.Explanation + dates, width, status.Confirmed ? null : Theme.Caution);
+            var age = now - (status.ObservedAt ?? now);
+            var seen = OddsFormat.Observed(age, status.Status == PlotAvailabilityStatus.AwaitingConfirmation)[0];
+            DrawPlotWords(
+                status.OpensAt is null ? "Competition unknown" : "No entries yet",
+                status.OpensAt is { } from ? $"Entry count available when lottery opens, in {Core.Dashboard.PlaceNotes.Left(from - now)} ({LongLocal(from)})." : $"{status.Brief}. Check placard to confirm.",
+                width,
+                under: (seen, age > TimeSpan.FromDays(1) ? Theme.Caution : Theme.Muted));
         }
 
         Space(11.5f);
@@ -271,11 +288,12 @@ internal sealed partial class MainWindow
         var left = 0f;
         if (LifestreamTravel.IsAvailable)
         {
-            DrawTravel(new TravelPlace(spot.World, spot.District, spot.Ward, spot.Plot), "##travel", TravelLook.Filled, PlotTip);
+            var look = live is not null && NeedsALook(plugin.Store.Status(live, now));
+            DrawTravel(new TravelPlace(spot.World, spot.District, spot.Ward, spot.Plot), "##travel", TravelLook.Filled, look ? CheckPlacardTip : PlotTip, words: look ? CheckPlacard : "Travel");
 #if QA_BUILD
             Qa.QaProbe.MarkItem("plots.travel");
 #endif
-            left = (Widgets.TravelButtonWidth(TravelIcon) / scale) + 10;
+            left = ((ImGui.GetItemRectMax().X - start.X) / scale) + 10;
         }
 
         // Who enters can only change while the plot can be entered for: in this lottery, or the next one for a plot that joins then.
@@ -397,7 +415,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>A few large words with an explanation, where a plot has no chance to show.</summary>
-    private void DrawPlotWords(string title, string words, float width, Vector4? colour = null)
+    private void DrawPlotWords(string title, string words, float width, Vector4? colour = null, (string Text, Vector4 Ink)? under = null)
     {
         var fonts = plugin.Fonts;
         var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
@@ -409,6 +427,12 @@ internal sealed partial class MainWindow
         }
 
         top += 3;
+        if (under is { } note)
+        {
+            pen.Write(fonts.Note, 0, top - 1, 18.9f, note.Ink, note.Text);
+            top += 24;
+        }
+
         foreach (var line in pen.Wrap(fonts.Body, words, width))
         {
             pen.Write(fonts.Body, 0, top, 21, Theme.Muted, line);
@@ -441,7 +465,7 @@ internal sealed partial class MainWindow
         {
             Widgets.Tooltip($"The chance when entries close, averaged over every count they may end at.\nIf they closed now: {outlook.CurrentOddsText}.\n"
                 + (words.Rough ? "A rough estimate, little data so far." : "An estimate, not a promise.")
-                + (outlook.Freshness == CountFreshness.Stale ? "\nThe count may be out of date, so this is likely a best case." : string.Empty));
+                + (outlook.Freshness == CountFreshness.Stale ? "\nThe entry count may be outdated, so this is likely a best case." : string.Empty));
         }
 
         var left = end + 18;
@@ -451,7 +475,7 @@ internal sealed partial class MainWindow
         List<(string Text, Vector4 Ink)> lines =
         [
             .. (Fits(whose) ? [whose] : words.Likely.Length == 0 ? pen.Wrap(fonts.Note, whose, width - left) : [words.Whose + ",", words.Likely]).Select(l => (l, Theme.Muted)),
-            .. pen.Wrap(fonts.Note, count, width - left).Select(l => (l, words.Tone == HuntTone.Plain ? Theme.Muted : HuntInk(words.Tone))),
+            .. pen.Wrap(fonts.Note, count, width - left).Select(l => (l, QuietInk(words.Tone))),
         ];
         var top = (tall - (lines.Count * line)) / 2;
         foreach (var (text, ink) in lines)
@@ -530,18 +554,18 @@ internal sealed partial class MainWindow
         var fit = offer.Eligibility;
         if (fit.Status == EligibilityStatus.Ineligible)
         {
-            Row(FontAwesomeIcon.Ban, Theme.Bad, "Not for your characters", string.Empty, fit.Reason + ".");
+            Row(FontAwesomeIcon.Ban, Theme.Bad, EntryWords(fit.Status).Text, string.Empty, fit.Reason + ".");
         }
         else if (fit.Status == EligibilityStatus.Unknown && offer.Goals.Count == 0 && !ties.Any(t => t.Tie != PlotTie.Suggested))
         {
-            Row(FontAwesomeIcon.QuestionCircle, Theme.Caution, "Not sure you can enter", string.Empty, fit.Reason + ".");
+            Row(FontAwesomeIcon.QuestionCircle, Theme.Caution, EntryWords(fit.Status).Text, string.Empty, fit.Reason + ".");
         }
 
         foreach (var fact in PlotFactsOf(offer, ties))
         {
             var (icon, ink) = (fact.Kind, fact.Tone) switch
             {
-                (FactKind.Move, _) => (FontAwesomeIcon.ExchangeAlt, Theme.Prediction),
+                (FactKind.Move, _) => (FontAwesomeIcon.ExchangeAlt, Theme.Muted),
                 (_, HuntTone.Done) => (FontAwesomeIcon.Check, Theme.Good),
                 _ => (FontAwesomeIcon.ExclamationTriangle, Theme.Caution),
             };

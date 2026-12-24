@@ -426,20 +426,20 @@ internal sealed partial class MainWindow
             return on;
         }
 
-        var ink = read.AgeTone == HuntTone.Plain ? Theme.Muted : HuntInk(read.AgeTone);
-        if (read.Age.Length == 0)
+        var ink = QuietInk(read.AgeTone);
+        if (read.Age.Count == 0)
         {
             pen.Write(fonts.Note, shape.Count, 0, tall, ink, pen.Fit(fonts.Note, read.Count, left - 10 - shape.Count));
         }
         else if (shape.OneLine)
         {
             var next = pen.Write(fonts.Note, shape.Count, 0, tall, Theme.Muted, read.Count + ", ");
-            pen.Write(fonts.Note, next, 0, tall, ink, read.Age);
+            pen.Write(fonts.Note, next, 0, tall, ink, pen.Fit(fonts.Note, read.Age, left - 10 - next));
         }
         else
         {
             pen.Write(fonts.Note, shape.Count, (tall / 2) - 18.4f, 18.9f, Theme.Muted, read.Count);
-            pen.Write(fonts.Note, shape.Count, (tall / 2) - 0.5f, 18.9f, ink, read.Age);
+            pen.Write(fonts.Note, shape.Count, (tall / 2) - 0.5f, 18.9f, ink, pen.Fit(fonts.Note, read.Age, left - 10 - shape.Count));
         }
 
         return on;
@@ -495,7 +495,7 @@ internal sealed partial class MainWindow
                 _ => [", not for sale now", ", gone"],
             }
             : dueWords.Length > 0 ? [", " + char.ToLowerInvariant(dueWords[0]) + dueWords[1..], string.Empty]
-            : [$", {size}, {Gil.Short(plot.Price)}{Lettering.Coin}", ", " + size, string.Empty];
+            : [$", {size}, {Gil.Short(plot.Price)}", ", " + size, string.Empty];
         var words = about.FirstOrDefault(a => next + pen.Width(fonts.Note, a) <= end, about[^1]);
         pen.Write(fonts.Note, next, top + 21, 18.9f, HuntAbout(plot, row).Ink, pen.Fit(fonts.Note, words, end - next));
         return on;
@@ -510,10 +510,10 @@ internal sealed partial class MainWindow
     {
         if (plot.Size is not { } size)
         {
-            return HuntWords.Unknown(row.News, row.World) is { } why ? (why, Theme.Muted) : ("Not for sale now", Theme.Caution);
+            return HuntWords.Unknown(row.News, row.World) is { } why ? (why, Theme.Muted) : ("Not for sale", Theme.Caution);
         }
 
-        var price = plot.Price > 0 ? $", {Gil.Short(plot.Price)}{Lettering.Coin}" : string.Empty;
+        var price = plot.Price > 0 ? $", {Gil.Short(plot.Price)}" : string.Empty;
         return (row.Suggested && !brief ? $"Best {size.ToString().ToLowerInvariant()} plot left{price}" : size + price, Theme.Muted);
     }
 
@@ -531,7 +531,7 @@ internal sealed partial class MainWindow
         }
 
         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        Widgets.Tooltip("Click to copy the address.");
+        CopyTip(plot.District, plot.Ward, plot.Number, words);
         if (RowClick())
         {
             CopyAddress(plot.District, plot.Ward, plot.Number);
@@ -690,9 +690,10 @@ internal sealed partial class MainWindow
     {
         const float heading = 42;
         var count = huntCells.Count;
-        var column = width / count;
-        var inset = 32 + Math.Max(0, (column - HuntColumn) / 2);
-        var room = Math.Min(column, HuntColumn) - 56;
+        var others = OtherPlots(mainWindow.X, state.Phase);
+        var column = others.Count > 0 ? width * OneColumn : width / count;
+        var inset = 32 + Math.Max(0, others.Count > 0 ? 0 : (column - HuntColumn) / 2);
+        var room = others.Count > 0 ? column - 64 : Math.Min(column, HuntColumn) - 56;
         var scale = ImGuiHelpers.GlobalScale;
         var start = ImGui.GetCursorScreenPos();
         var draw = ImGui.GetWindowDrawList();
@@ -725,6 +726,13 @@ internal sealed partial class MainWindow
             {
                 draw.AddLine(pen.At(i * column, heading), pen.At(i * column, heading + tall), line, scale);
             }
+        }
+
+        if (others.Count > 0)
+        {
+            draw.AddLine(pen.At(column, 0), pen.At(column, heading + tall), line, scale);
+            pen.Write(plugin.Fonts.Stat, column + 32, 0, heading, Theme.Text, huntCells[0].Group.Goal is null ? "Best chances now" : "More plots that fit");
+            DrawBestRows(new Lettering(draw, pen.At(0, heading)), others, column + 32, width - 32, 0, 42);
         }
 
         ImGui.SetCursorScreenPos(start + new Vector2(0, (heading + tall) * scale));
@@ -790,14 +798,14 @@ internal sealed partial class MainWindow
                 var read = huntReads.GetValueOrDefault(row.CharacterId);
                 var x = DrawHuntChance(pen, fonts.Title, 0, 91.3f, 42, read, HuntAlign.Left) + 13;
                 pen.Write(fonts.Note, x, 93.4f, 18.9f, Theme.Muted, "chance to win");
-                if (read is { Age.Length: 0 })
+                if (read is { Age.Count: 0 })
                 {
-                    pen.Write(fonts.Note, x, 112.3f, 18.9f, read.AgeTone == HuntTone.Plain ? Theme.Muted : HuntInk(read.AgeTone), pen.Fit(fonts.Note, read.Count, room - x));
+                    pen.Write(fonts.Note, x, 112.3f, 18.9f, QuietInk(read.AgeTone), pen.Fit(fonts.Note, read.Count, room - x));
                 }
                 else if (read is not null)
                 {
                     x = pen.Write(fonts.Note, x, 112.3f, 18.9f, Theme.Muted, read.Count + ", ");
-                    pen.Write(fonts.Note, x, 112.3f, 18.9f, read.AgeTone == HuntTone.Plain ? Theme.Muted : HuntInk(read.AgeTone), read.Age);
+                    pen.Write(fonts.Note, x, 112.3f, 18.9f, QuietInk(read.AgeTone), pen.Fit(fonts.Note, read.Age, room - x));
                 }
             }
         }

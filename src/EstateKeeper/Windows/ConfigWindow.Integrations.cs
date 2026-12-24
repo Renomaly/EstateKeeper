@@ -98,9 +98,6 @@ internal sealed partial class ConfigWindow
     {
         var now = DateTimeOffset.UtcNow;
         var live = plugin.Live;
-        var (status, colour) = live.IsConnected ? ("Connected", Theme.Entry)
-            : live.IsFetching ? ("Connecting", Theme.Results)
-            : ("Not connected", Theme.Muted);
         ServiceRow("PaissaDB", "Open plots and lottery entry counts for your watched worlds, from the service behind PaissaHouse. Read only: EstateKeeper never uploads to it.",
             () =>
             {
@@ -117,8 +114,8 @@ internal sealed partial class ConfigWindow
                     ImGui.TextColored(Theme.Danger, error);
                 }
             },
-            status,
-            colour,
+            live.Status,
+            MainWindow.InkOf(live),
             ("Reconnect##paissa", false, !live.CanRefreshNow(now), () => live.RefreshNow(now)));
 
         if (Fold("paissa-how", "How the live connection works"))
@@ -133,7 +130,7 @@ internal sealed partial class ConfigWindow
                 ? "The live feed runs while a project is open. Live price updates are on (Shopping › Pricing)."
                 : "Live price updates are off (Shopping › Pricing). Prices are fetched when you check them."),
             !Config.UniversalisLiveFeed ? "Live feed off" : feed.Connected ? "Live feed connected" : "Live feed not connected",
-            Config.UniversalisLiveFeed && feed.Connected ? Theme.Entry : Theme.Muted,
+            Config.UniversalisLiveFeed && feed.Connected ? Theme.Good : Theme.Muted,
             null);
         Note("Lottery history counts and connection details are under Data and privacy › Diagnostics.");
     }
@@ -152,8 +149,8 @@ internal sealed partial class ConfigWindow
                 .OrderByDescending(p => p.IsLoaded)
                 .FirstOrDefault();
             var (status, colour) = found is null ? ("Not installed", Theme.Muted)
-                : found.IsLoaded ? ("Ready", Theme.Entry)
-                : ("Installed, turned off", Theme.Results);
+                : found.IsLoaded ? ("Ready", Theme.Good)
+                : ("Installed, turned off", Theme.Caution);
             Action open = () => Plugin.PluginInterface.OpenPluginInstallerTo(
                 found is null ? PluginInstallerOpenKind.AllPlugins : PluginInstallerOpenKind.InstalledPlugins,
                 name);

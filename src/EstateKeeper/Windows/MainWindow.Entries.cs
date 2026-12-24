@@ -51,30 +51,8 @@ internal sealed partial class MainWindow
         ImGuiHelpers.ScaledDummy(4f);
     }
 
-    /// <summary>What happened to the deposit, in words.</summary>
-    private static string DepositNote(DepositState state, bool forThisCycle) => state switch
-    {
-        DepositState.Held => forThisCycle ? "refunded if not won" : "held",
-        DepositState.ClaimDue => forThisCycle ? "paid when you claim" : "Not marked claimed",
-        DepositState.PaidForPlot => forThisCycle ? "paid for the plot" : "Paid for plot",
-        DepositState.HalfKept => forThisCycle ? "half kept as a fee" : "Half kept as a fee",
-        DepositState.RefundDue => forThisCycle ? "refund waiting" : "Not collected yet",
-        DepositState.Refunded => forThisCycle ? "refunded" : "✓ Refunded",
-        DepositState.RefundExpired => forThisCycle ? "refund expired" : "Refund expired",
-        _ => string.Empty,
-    };
-
-    private static Vector4 DepositColour(DepositState state) => state switch
-    {
-        DepositState.Refunded => Theme.Good,
-        DepositState.RefundDue or DepositState.ClaimDue => Theme.Caution,
-        DepositState.HalfKept => Theme.Danger,
-        DepositState.RefundExpired => Theme.Faint,
-        _ => Theme.Text,
-    };
-
     /// <summary>
-    /// The ••• menu (and right-click menu in History): the next step when one is due (mark claimed, mark refunded), open
+    /// The ••• menu (and right-click menu in History): the next step when one is due (mark claimed, mark collected), open
     /// the plot, correct the result to anything else, or delete the record.
     /// </summary>
     private void DrawEntryMenu(LotteryEntry entry)
@@ -90,7 +68,7 @@ internal sealed partial class MainWindow
         {
             EntryOutcome.Entered when EntryStage.CanMarkResult(entry, ledger.CycleOf(entry), DateTimeOffset.UtcNow) => [(EntryOutcome.Won, "Mark won"), (EntryOutcome.Lost, "Mark not won")],
             EntryOutcome.Won => new[] { (EntryOutcome.Claimed, "Mark claimed"), (EntryOutcome.Forfeited, "Mark not claimed in time") },
-            EntryOutcome.Lost => [(EntryOutcome.Refunded, "Mark refunded")],
+            EntryOutcome.Lost => [(EntryOutcome.Refunded, "Mark collected")],
             _ => [],
         };
         foreach (var (outcome, label) in steps)
@@ -150,10 +128,10 @@ internal sealed partial class MainWindow
     {
         EntryOutcome.Entered => "Waiting for the draw",
         EntryOutcome.Won => "Won, not claimed yet",
-        EntryOutcome.Lost => "Not won, refund not collected",
+        EntryOutcome.Lost => "Not won, still to collect",
         EntryOutcome.Claimed => "Won and claimed",
         EntryOutcome.Forfeited => "Won, not claimed in time",
-        EntryOutcome.Refunded => "Not won, refunded",
+        EntryOutcome.Refunded => "Not won, collected",
         _ => outcome.ToString(),
     };
 
@@ -389,20 +367,15 @@ internal sealed partial class MainWindow
         public static PastEntry Of(MainWindow window, LotteryEntry entry, DateTimeOffset now)
         {
             var cycle = window.plugin.Store.Entries.CycleOf(entry);
-            var (result, colour) = EntryStage.ResultOf(entry.Outcome) switch
-            {
-                DrawResult.Won => ("Won", Theme.Good),
-                DrawResult.NotWon => ("Not won", Theme.Text),
-                _ => ("No result", Theme.Muted),
-            };
-            var deposit = EntryStage.DepositOf(entry.Outcome, cycle, now);
+            var (result, went) = HuntWords.Past(EntryStage.ResultOf(entry.Outcome));
+            var (deposit, stands) = HuntWords.Past(EntryStage.DepositOf(entry.Outcome, cycle, now));
             return new PastEntry(
                 TimeZoneInfo.ConvertTime(cycle.ResultsStartAt, TimeZoneInfo.Local),
                 window.plugin.Store.Characters.Find(entry.CharacterId)?.Name ?? "Unknown character",
                 result,
-                colour,
-                deposit == DepositState.Held ? "Result not recorded" : DepositNote(deposit, forThisCycle: false),
-                MainWindow.DepositColour(deposit));
+                HuntInk(went),
+                deposit,
+                QuietInk(stands));
         }
     }
 
@@ -457,7 +430,7 @@ internal sealed partial class MainWindow
 
     /// <summary>
     /// Lifetime stats as one quiet row (mock-up B): entries and cycles, won, not won, win rate of decided entries, entries
-    /// still awaiting a result, and gil refunded. The per-character split is in the ⓘ.
+    /// without a result yet, and the deposits that came back. The per-character split is in the ⓘ.
     /// </summary>
     private void DrawLifetime(IReadOnlyList<LotteryEntry> all)
     {
@@ -516,8 +489,8 @@ internal sealed partial class MainWindow
                 ("Won", record.Won.ToString(invariant), null, Theme.Good),
                 ("Not won", record.Lost.ToString(invariant), null, Theme.Text),
                 ("Win rate", record.WinRate is { } rate ? $"{rate * 100:0}%" : "—", record.Decided > 0 ? $"of {record.Decided} decided" : null, Theme.Text),
-                ("Awaiting result", record.Pending.ToString(invariant), null, Theme.Text),
-                ("Gil refunded", Gil.Short(record.GilRefunded), null, Theme.Text),
+                ("No result yet", record.Pending.ToString(invariant), null, Theme.Text),
+                ("Deposits collected", Gil.Short(record.GilRefunded), null, Theme.Text),
             };
             var gap = 30 * scale;
             for (var i = 0; i < figures.Count; i++)

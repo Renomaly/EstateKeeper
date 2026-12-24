@@ -138,12 +138,12 @@ internal sealed class LivePlotService : IDisposable
     /// <summary>Gets a value indicating whether PaissaDB asked for a pause, so the next try has to wait.</summary>
     public bool MustWait(DateTimeOffset now) => RateLimited(now);
 
-    /// <summary>Gets a short status for Settings.</summary>
+    /// <summary>Gets how the connection stands, in the words every page has for it.</summary>
     public string Status => socketState switch
     {
-        2 => "Connected: updates arrive as PaissaDB receives them",
-        1 => "Connecting…",
-        _ => gaveUp ? "Disconnected" : "Not connected",
+        2 => "Connected",
+        1 => "Connecting",
+        _ => "Not connected",
     };
 
     /// <summary>Gets what the last batch added to the lottery history.</summary>

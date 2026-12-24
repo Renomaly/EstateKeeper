@@ -154,8 +154,8 @@ public partial class OutlookTests
             PlotFacts.Of(o, "Kai", 17_000_000, paid: false, _ => "Amberdome"));
 
         // The bar for "can spend" is the whole deposit, which the character pays at the placard.
-        Assert.Equal(new PlotFact(FactKind.Gil, HuntTone.Ask, "Kai has 14M¤", "2M short of the 16M deposit"), PlotFacts.Of(o, "Kai", 14_000_000, false, _ => "Amberdome")[1]);
-        Assert.Equal(new PlotFact(FactKind.Gil, HuntTone.Done, "Rho paid the deposit", "16M¤"), PlotFacts.Of(o, "Rho", 1, paid: true, _ => "Amberdome")[1]);
+        Assert.Equal(new PlotFact(FactKind.Gil, HuntTone.Ask, "Kai has 14M¤", "needs 2M more"), PlotFacts.Of(o, "Kai", 14_000_000, false, _ => "Amberdome")[1]);
+        Assert.Equal(new PlotFact(FactKind.Gil, HuntTone.Done, "Rho paid the deposit", "16M"), PlotFacts.Of(o, "Rho", 1, paid: true, _ => "Amberdome")[1]);
 
         // Nothing is said about gil nobody has seen.
         Assert.DoesNotContain(PlotFacts.Of(o, "Kai", null, false, _ => "Amberdome"), f => f.Kind == FactKind.Gil);
@@ -205,7 +205,7 @@ public partial class OutlookTests
         var o = Synth(8) with { Yours = Mine(1), ProjectedChance = 0.11, ProjectedChanceLow = 0.08, ProjectedChanceHigh = 0.14, Count = new CountReport(5, Moment, true), CountAge = TimeSpan.FromMinutes(18) };
 
         var one = PlotHeadline.Of(o, [Who("Kai")]);
-        Assert.Equal(("11%", "Kai's chance", "likely 8 to 14%", "5 entries, read 18 minutes ago", "5 entries, 18m ago", HuntTone.Plain), (one.Figure, one.Whose, one.Likely, one.Count, one.Brief, one.Tone));
+        Assert.Equal(("11%", "Kai's chance", "likely 8 to 14%", "5 entries, observed 18 minutes ago", "5 entries, 18m ago", HuntTone.Plain), (one.Figure, one.Whose, one.Likely, one.Count, one.Brief, one.Tone));
 
         // The chance is for all of them, so nobody is left out.
         Assert.Equal("Kai and Rho together", PlotHeadline.Of(o with { Yours = Mine(2) }, [Who("Kai"), Who("Rho", PlotTie.Entered)]).Whose);
@@ -223,8 +223,8 @@ public partial class OutlookTests
     public void AnOldCountStandsOut()
     {
         var o = Synth(8) with { Count = new CountReport(1, Moment, true), CountAge = TimeSpan.FromHours(20), Freshness = CountFreshness.Stale };
-        Assert.Equal(("1 entry, read 20 hours ago", HuntTone.Ask), (PlotHeadline.Of(o, []).Count, PlotHeadline.Of(o, []).Tone));
-        Assert.Equal(("1 entry, read 3 days ago", HuntTone.Stop), (PlotHeadline.Of(o with { CountAge = TimeSpan.FromDays(3) }, []).Count, PlotHeadline.Of(o with { CountAge = TimeSpan.FromDays(3) }, []).Tone));
+        Assert.Equal(("1 entry, observed 20 hours ago", HuntTone.Ask), (PlotHeadline.Of(o, []).Count, PlotHeadline.Of(o, []).Tone));
+        Assert.Equal(("1 entry, observed 3 days ago", HuntTone.Ask), (PlotHeadline.Of(o with { CountAge = TimeSpan.FromDays(3) }, []).Count, PlotHeadline.Of(o with { CountAge = TimeSpan.FromDays(3) }, []).Tone));
         Assert.Equal("No count yet in this lottery", PlotHeadline.Of(o with { Count = new CountReport(null, null, true) }, []).Count);
     }
 

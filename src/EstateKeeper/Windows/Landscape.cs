@@ -446,6 +446,42 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         }
     }
 
+    private Vector4 shade = Vector4.One;
+
+    /// <summary>Draws a quiet view: a painting at the right, or the five islands on the sea, in a light of their own.</summary>
+    public void View(Picture? picture, float strength, Vector4 light)
+    {
+        shade = light;
+        if (picture is { } home)
+        {
+            var size = height / (home.Height - 2);
+            var (wide, tall) = (home.Width * size, home.Height * size);
+            var left = width - wide;
+            Draw(home, left, height - tall, wide, tall, strength, (Math.Max(0, left), Math.Max(0, left) + (width * 0.35f)));
+        }
+        else
+        {
+            var sea = 46f;
+            Draw(Picture.Sea("night"), 0, height - sea, Math.Max(width, 900), sea, strength);
+            var size = Math.Min(0.52f, (height - 20) / 200);
+            ReadOnlySpan<ResidentialDistrict> row = (width / (405 * size)) switch
+            {
+                >= 4.6f => [ResidentialDistrict.Mist, ResidentialDistrict.LavenderBeds, ResidentialDistrict.Goblet, ResidentialDistrict.Shirogane, ResidentialDistrict.Empyreum],
+                >= 3.7f => [ResidentialDistrict.Mist, ResidentialDistrict.LavenderBeds, ResidentialDistrict.Goblet, ResidentialDistrict.Empyreum],
+                >= 2.7f => [ResidentialDistrict.Mist, ResidentialDistrict.Goblet, ResidentialDistrict.Empyreum],
+                _ => [ResidentialDistrict.Mist, ResidentialDistrict.Goblet],
+            };
+            for (var i = 0; i < row.Length; i++)
+            {
+                var isle = Picture.Island(row[i], night: true);
+                var middle = width * (0.04f + (0.92f * (i + 0.5f) / row.Length));
+                Draw(isle, middle - (isle.Width * size / 2), height - 14 - (isle.Height * size * 0.86f), isle.Width * size, isle.Height * size, strength);
+            }
+        }
+
+        shade = Vector4.One;
+    }
+
     private void Draw(Picture picture, float x, float y, float wide, float tall, float alpha, (float From, float To)? start = null, (float From, float To)? end = null)
     {
         if (alpha > 0)
@@ -470,7 +506,7 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
             return;
         }
 
-        var tint = ImGui.GetColorU32(new Vector4(1, 1, 1, alpha));
+        var tint = ImGui.GetColorU32(shade with { W = alpha });
         // The soft side at the left, the middle, and the soft side at the right. They meet between two pixels, or a
         // thin line would show there.
         var (left, right) = (from.X, to.X);
@@ -504,7 +540,7 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
             var before = draw.VtxBuffer.Size;
             var (uvFrom, uvTo) = Widgets.WithoutEdge(wrap, (new Vector2(a, from.Y) - min) / size, (new Vector2(b, to.Y) - min) / size);
             draw.AddImage(wrap.Handle, new Vector2(a, from.Y), new Vector2(b, to.Y), uvFrom, uvTo, tint);
-            Recolour(before, p => ImGui.GetColorU32(new Vector4(1, 1, 1, alpha * Math.Clamp((p.X - none) / (all - none), 0, 1))));
+            Recolour(before, p => ImGui.GetColorU32(shade with { W = alpha * Math.Clamp((p.X - none) / (all - none), 0, 1) }));
         }
     }
 

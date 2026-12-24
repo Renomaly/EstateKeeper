@@ -289,7 +289,7 @@ internal sealed partial class MainWindow
         form.Next(3);
         foreach (var (about, tone) in MoveWords.Before(move, goal.Size ?? move.TargetSize, goal.Buyer == BuyerType.FreeCompany))
         {
-            form.Note(about, tone == HuntTone.Plain ? Theme.Muted : HuntInk(tone));
+            form.Note(about, QuietInk(tone));
         }
 
         form.Y += 3;

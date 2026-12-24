@@ -136,6 +136,12 @@ public sealed record BuyRow
     /// <summary>Gets how many to buy, or how many are missing when none can be bought.</summary>
     public int Amount { get; init; }
 
+    /// <summary>Gets how many a trip could buy, when the player wants fewer on this one; else null.</summary>
+    public int? Needs { get; init; }
+
+    /// <summary>Gets what those would cost, with tax.</summary>
+    public long? Whole { get; init; }
+
     /// <summary>Gets how many of them this trip buys.</summary>
     public int Buys { get; init; }
 
@@ -251,7 +257,7 @@ public static class BuyRows
     public static int Count(IEnumerable<BuyRow> rows, BuyFilter filter)
     {
         ArgumentNullException.ThrowIfNull(rows);
-        return rows.Where(r => r.Fits(filter)).Sum(r => filter == BuyFilter.Done ? 1 : r.Place == BuyPlace.Done ? 0 : r.Amount);
+        return rows.Where(r => r.Fits(filter)).Sum(r => filter == BuyFilter.Done ? 1 : r.Place == BuyPlace.Done ? 0 : r.Needs ?? r.Amount);
     }
 
     /// <summary>Gets what the trip costs: the totals of the rows it buys for gil.</summary>

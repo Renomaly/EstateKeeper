@@ -56,7 +56,8 @@ internal sealed partial class MainWindow
     /// <param name="Moves">Whether it can be dragged up and down.</param>
     /// <param name="Aside">A few words at its right in place of the number. Two-line rows only have room for one that's due.</param>
     /// <param name="Due">Whether those words say that something is due.</param>
-    private readonly record struct SideRow(string Key, string Name, string About, string? Brief, string Figure, string? Gil, bool Chosen, bool? Ticked = null, bool Moves = false, string? Aside = null, bool Due = false);
+    /// <param name="Tip">What it says when it's pointed at, or null for what doesn't fit on it.</param>
+    private readonly record struct SideRow(string Key, string Name, string About, string? Brief, string Figure, string? Gil, bool Chosen, bool? Ticked = null, bool Moves = false, string? Aside = null, bool Due = false, string? Tip = null);
 
     /// <summary>A row with only a name and a number, such as a page at the end of the list.</summary>
     /// <param name="Name">What it's called.</param>
@@ -496,6 +497,10 @@ internal sealed partial class MainWindow
         if (onTick)
         {
             Widgets.Tooltip(row.Ticked == true ? "Take this out of the trip." : "Shop for this on the same trip.");
+        }
+        else if (hovered && row.Tip is { } tip)
+        {
+            Widgets.Tooltip(tip);
         }
         else if (hovered && !two)
         {

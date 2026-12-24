@@ -181,7 +181,7 @@ internal sealed partial class MainWindow
 
         y = have.Typed > 0 ? part.Fact(y, "Added by you", Figure(have.Typed), tip: "EstateKeeper hasn't seen these.") : y;
         y = have.InFlight > 0 ? part.Fact(y, "Being bought", Figure(have.InFlight), Theme.Shop, "Bought or being bought by the shopping run.") : y;
-        y = have.Reserved > 0 ? part.Fact(y, "Reserved for another project", Figure(have.Reserved), Theme.Caution, "Needs review asks what to do about these.") : y;
+        y = have.Reserved > 0 ? part.Fact(y, "Reserved for another project", Figure(have.Reserved), Theme.Shop, "Needs review asks what to do about these.") : y;
         return have.AlreadyDyed > 0 ? part.Fact(y, "Dyed already", Figure(have.AlreadyDyed), tip: "Furnishings you own in the right colour need no dye.") : y;
     }
 

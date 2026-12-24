@@ -12,7 +12,7 @@ A game patch can change this wording, so check these again after every major pat
 | 1.1 | Open a lottery plot's placard | The plot card shows the game's participant count and "just now" | 2026-12-23 (PR 91) |
 | 1.2 | Enter a lottery | The entry is recorded by itself, with its lottery number | |
 | 1.3 | Enter on a plot open to both personal and Free Company buyers | The entry is recorded for the buyer that was picked | |
-| 1.4 | Open the placard after a loss and collect the deposit | The entry becomes Not won, then Refunded | |
+| 1.4 | Open the placard after a loss and collect the deposit | The entry says "Not won", then "Collected" | |
 | 1.5 | Open the placard after a win and claim the plot | The entry becomes Won, then Claimed | |
 
 ## 2. Never confirmed in game

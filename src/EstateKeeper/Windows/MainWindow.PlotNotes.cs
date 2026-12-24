@@ -630,6 +630,7 @@ internal sealed partial class MainWindow
                 OpenPhoto(plot, (viewerIndex + plot.Photos.Count - 1) % plot.Photos.Count);
             }
 
+            Widgets.HoverTip("The photo before this one");
             ImGui.SameLine();
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Theme.Muted, $"{viewerIndex + 1} of {plot.Photos.Count}");
@@ -639,6 +640,7 @@ internal sealed partial class MainWindow
                 OpenPhoto(plot, (viewerIndex + 1) % plot.Photos.Count);
             }
 
+            Widgets.HoverTip("The next photo");
             ImGui.SameLine(0, 14 * scale);
         }
 

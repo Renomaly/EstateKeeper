@@ -273,7 +273,7 @@ internal sealed partial class MainWindow
         var read = ReadHunt(HuntPlot.Of(other.Plot), 0, false, now);
         var end = DrawHuntChance(pen, fonts.Strong, width, 0, tall, read, HuntAlign.Right) - 12;
         var x = pen.Write(fonts.Medium, 31, 0, tall, Theme.Text, AddressOf(plot, shortForm: true));
-        var about = $"{Gil.Short(other.Plot.Price)}{Lettering.Coin}, {read.Count}";
+        var about = $"{Gil.Short(other.Plot.Price)}, {read.Count}";
         if (x + 10 + pen.Width(fonts.Note, about) <= end)
         {
             pen.Write(fonts.Note, x + 10, 0, tall, Theme.Muted, about);

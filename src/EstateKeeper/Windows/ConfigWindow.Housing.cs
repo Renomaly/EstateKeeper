@@ -321,7 +321,7 @@ internal sealed partial class ConfigWindow
         Note($"Counted from the entry period that opened {TimeZoneInfo.ConvertTime(clock.Anchor, TimeZoneInfo.Local):d MMM yyyy, h:mm tt}.");
         if (clock.Anchor != LotteryClock.DefaultAnchor)
         {
-            Widgets.Pill("Corrected from live data", Theme.Results);
+            Widgets.Pill("Corrected from live data", Theme.Neutral);
         }
     }
 }

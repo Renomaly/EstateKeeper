@@ -34,13 +34,6 @@ internal sealed partial class MainWindow
     private Opportunity? OpportunityOf(LivePlot live, DateTimeOffset now) =>
         OpportunitiesOf(live.World, now).FirstOrDefault(o => ReferenceEquals(o.Plot, live) || o.Plot.IsAt(live.World, live.District, live.Ward, live.Plot));
 
-    private static Vector4 ToneColour(OpportunityTone tone) => tone switch
-    {
-        OpportunityTone.Good => Theme.Entry,
-        OpportunityTone.Caution => Theme.Results,
-        _ => Theme.Muted,
-    };
-
     /// <summary>Text pushed to the right edge of the current column.</summary>
     private static void RightText(string text, Vector4 colour)
     {
@@ -53,46 +46,23 @@ internal sealed partial class MainWindow
         ImGui.TextColored(colour, text);
     }
 
-    /// <summary>
-    /// "last 3d ago" for a lottery plot that isn't in the current lottery (unconfirmed, expected or next cycle), from
-    /// when PaissaDB last saw it; null otherwise. Every list uses it, so an unconfirmed plot never reads "No count yet" in one
-    /// place and "Unconfirmed" in another.
-    /// </summary>
-    private string? LastSeenAge(LivePlot plot)
-    {
-        var now = DateTimeOffset.UtcNow;
-        return plot.IsLottery && plugin.Store.Status(plot, now) is { InCurrentLottery: false, ObservedAt: { } seen } ? "last " + ShortAge(now - seen) : null;
-    }
-
-    /// <summary>"25m ago", "9h ago", "3d ago": always says "ago", so it can't be read as time left.</summary>
-    private static string ShortAge(TimeSpan age) =>
-        age.TotalHours < 1 ? $"{Math.Max(1, (int)age.TotalMinutes)}m ago"
-        : age.TotalDays < 1 ? $"{(int)age.TotalHours}h ago"
-        : $"{(int)age.TotalDays}d ago";
-
-    /// <summary>The plot's one tag, in priority order (Renomaly 2026-12-11). Favourites on the watchlist count as dream plots.</summary>
+    /// <summary>The plot's one tag, in priority order (Renomaly 2026-12-11). That it's right for a goal, or a favourite, are badges.</summary>
     private PlotTag? TagOf(Opportunity o) =>
-        PlotTags.Pick(
-            o,
-            plugin.Store.Watchlist.Find(o.Plot.World, ToPlacard(o.Plot))?.Want == Core.Watchlist.PlotWant.Favourite,
-            MustHavesOf(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot).Missing.FirstOrDefault()?.Name);
+        PlotTags.Pick(o, MustHavesOf(o.Plot.World, o.Plot.District, o.Plot.Ward, o.Plot.Plot).Missing.FirstOrDefault()?.Name);
 
     private static Vector4 TagColour(PlotTag tag) => tag.Kind switch
     {
-        PlotTagKind.EntrySubmitted or PlotTagKind.LowCompetition => Theme.Good,
-        PlotTagKind.DreamPlot or PlotTagKind.MatchesGoal => Theme.Accent,
-        PlotTagKind.CantBuy or PlotTagKind.MissingMustHave => Theme.Bad,
+        PlotTagKind.Entered or PlotTagKind.LowCompetition => Theme.Good,
+        PlotTagKind.CantEnter or PlotTagKind.MissingMustHave => Theme.Bad,
         _ => Theme.Caution,
     };
 
     private static FontAwesomeIcon TagIcon(PlotTagKind kind) => kind switch
     {
-        PlotTagKind.EntrySubmitted => FontAwesomeIcon.CheckCircle,
-        PlotTagKind.DreamPlot => FontAwesomeIcon.Heart,
-        PlotTagKind.MatchesGoal => FontAwesomeIcon.Bullseye,
+        PlotTagKind.Entered => FontAwesomeIcon.CheckCircle,
         PlotTagKind.LowCompetition => FontAwesomeIcon.ArrowTrendDown,
         PlotTagKind.HighDemand => FontAwesomeIcon.ArrowTrendUp,
-        PlotTagKind.CantBuy => FontAwesomeIcon.Ban,
+        PlotTagKind.CantEnter => FontAwesomeIcon.Ban,
         PlotTagKind.MissingMustHave => FontAwesomeIcon.TimesCircle,
         _ => FontAwesomeIcon.ExclamationTriangle,
     };

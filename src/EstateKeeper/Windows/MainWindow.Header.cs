@@ -71,7 +71,7 @@ internal sealed partial class MainWindow
     private bool HuntNight => plugin.Store.Clock.StateAt(DateTimeOffset.UtcNow).Phase == LotteryPhase.Results;
 
     /// <summary>Gets the colours of House Hunt's pages.</summary>
-    private Palette HuntPalette() => HuntNight ? Palette.Night : Palette.Mist;
+    internal Palette HuntPalette() => HuntNight ? Palette.Night : Palette.Mist;
 
     /// <summary>Gets the colours of the open page: its district's for a home, and the night's while results are out.</summary>
     protected override Palette? PageColours
@@ -118,6 +118,7 @@ internal sealed partial class MainWindow
         List<(float End, float Foot)> lines = [.. words.Select(r => (r.X + pen.Width(r.Font, r.Text), r.Foot))];
         var end = lines.Count == 0 ? 0 : lines.Max(l => l.End);
         var night = NightOver(header, state, now);
+        SetFootView(header, night);
         var flat = Theme.Display == DisplayOption.Minimal;
         var land = new Landscape(draw, at, width, tall);
         if (header.Own is { } own && header.District is { } place && home is not null && !flat)
@@ -162,7 +163,7 @@ internal sealed partial class MainWindow
             case MainTab.Plots when PlotOnItsOwn is { } plot:
                 return new PageHeader(HeaderKind.Plot, PlotWords(plot), Backdrop.Plot, plot.District);
             case MainTab.Plots:
-                return new PageHeader(HeaderKind.PagesAndLine, HeaderWords.Plots(PlotsWorld, openPlots, nextPlots.Plots, state, TimeZoneInfo.Local), Backdrop.Lottery);
+                return new PageHeader(HeaderKind.PagesAndLine, HeaderWords.Plots(PlotsWorld, surePlots.Open, surePlots.Next, surePlots.Expected, surePlots.Unconfirmed, state, TimeZoneInfo.Local), Backdrop.Lottery);
             case MainTab.Planner:
                 return new PageHeader(HeaderKind.PagesAndTitle, HeaderWords.Plan(state), Backdrop.Dawn);
             case MainTab.Estates:
@@ -324,7 +325,7 @@ internal sealed partial class MainWindow
             var lines = words.Title.Split(", ", 2);
             Add(fonts.Hero, x, foot, lines[0] + ",");
             Add(fonts.Hero, x, foot + 31.4f, lines[1]);
-            Add(fonts.NoteStrong, x, 80 + 62.8f + 3 + pen.Foot(fonts.NoteStrong, 18.9f), words.Short);
+            Add(fonts.NoteStrong, x, 80 + 62.8f + 3 + pen.Foot(fonts.NoteStrong, 18.9f), Pick(fonts.NoteStrong, room / 2));
         }
         else if (header.Kind is HeaderKind.PagesAndTitle or HeaderKind.Plot)
         {
@@ -518,7 +519,10 @@ internal sealed partial class MainWindow
         land.Isles(header.Backdrop == Backdrop.Dawn ? "dawn" : "day", night, scale, low, horizon, islands, arc: arc);
         for (var i = 0; i < tagged.Count; i++)
         {
-            land.Tag(islands[i], scale, low, tagged[i].Name, tagged[i].Fill, tagged[i].Ink, tagged[i].Done);
+            if (tagged[i].Name.Length > 0)
+            {
+                land.Tag(islands[i], scale, low, tagged[i].Name, tagged[i].Fill, tagged[i].Ink, tagged[i].Done);
+            }
         }
 
         if (header.Backdrop == Backdrop.Lottery && arc is null)
@@ -622,6 +626,7 @@ internal sealed partial class MainWindow
             new("picture", FontAwesomeIcon.Image, page == MainTab.Decorate && homePage.Home is not null ? "This home's picture, light and name" : "How much picture to show", narrow ? 13 : 15),
             new("settings", FontAwesomeIcon.Cog, "Settings", narrow ? 14 : 15),
         ];
+        buttons.Add(new("mini", FontAwesomeIcon.CompressAlt, "Mini window, for while you play", narrow ? 12 : 13));
         if (CanFold)
         {
             buttons.Add(MinimiseButton);
@@ -771,8 +776,8 @@ internal sealed partial class MainWindow
     private HeaderWords PlotWords(PlotSpot plot)
     {
         var (size, price, live) = PlotAt(plot);
-        var what = price > 0 ? $"{size}, {Gil.Short(price)}{Lettering.Coin}" : $"{size}";
-        return new HeaderWords(AddressOf(plot, shortForm: false), live is null ? what : $"{what}, {WhoFor(live)}", what);
+        var what = price > 0 ? $"{size}, {Gil.Short(price)}" : $"{size}";
+        return new HeaderWords(AddressOf(plot, shortForm: false), live is null ? what : what + Buyers.MarkOf(live), what);
     }
 
     // "Goblet, W9 P12" for an address written in full.

@@ -84,7 +84,7 @@ public sealed record PlotHeadline(string Figure, bool Known, bool Rough, string 
         }
 
         return outlook.CountAge is not { } age ? (count, count, HuntTone.Plain)
-            : ($"{count}, read {OddsFormat.Ago(age)}", $"{count}, {OddsFormat.Short(age)}", age > TimeSpan.FromDays(1) ? HuntTone.Stop : outlook.Freshness == CountFreshness.Stale ? HuntTone.Ask : HuntTone.Plain);
+            : ($"{count}, observed {OddsFormat.Ago(age)}", $"{count}, {OddsFormat.Short(age)}", outlook.Freshness == CountFreshness.Stale ? HuntTone.Ask : HuntTone.Plain);
     }
 
     private static string Number(int number) => number.ToString("N0", CultureInfo.InvariantCulture);

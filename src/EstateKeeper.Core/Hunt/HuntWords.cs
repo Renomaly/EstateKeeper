@@ -1,4 +1,5 @@
 using System.Globalization;
+using EstateKeeper.Core.Entries;
 using EstateKeeper.Core.Housing;
 using EstateKeeper.Core.Planning;
 
@@ -21,6 +22,9 @@ public enum HuntTone
 
     /// <summary>It's lost.</summary>
     Stop,
+
+    /// <summary>An estimate, which nobody has seen yet.</summary>
+    Guess,
 }
 
 /// <summary>The words on House Hunt's first page. An amount has a <see cref="Gil.Coin"/> after it.</summary>
@@ -40,14 +44,13 @@ public static class HuntWords
             HuntStep.ToEnter when row.Playing => ("playing now", HuntTone.Next),
             HuntStep.ToEnter => (row.Elsewhere ? "on another world" : "not entered yet", HuntTone.Ask),
             HuntStep.Entered => (row.Entry?.LotteryNumber is { } number ? $"entered, number {number.ToString(CultureInfo.InvariantCulture)}" : "entered", HuntTone.Done),
-            HuntStep.ToCheck => ("result not checked", HuntTone.Ask),
-            HuntStep.ToRecord => ("result not recorded", HuntTone.Ask),
+            HuntStep.ToCheck or HuntStep.ToRecord => ("result not checked", HuntTone.Ask),
             HuntStep.Won => ("won", HuntTone.Next),
             HuntStep.ClaimOver => ("won, claim not seen", HuntTone.Ask),
             HuntStep.Claimed => ("claimed", HuntTone.Done),
             HuntStep.NotClaimed => ("not claimed in time", HuntTone.Stop),
-            HuntStep.RefundGone => ("gil not collected", HuntTone.Stop),
-            _ => ("not this time", HuntTone.Plain),
+            HuntStep.RefundGone => ("not collected in time", HuntTone.Stop),
+            _ => ("not won", HuntTone.Plain),
         };
     }
 
@@ -166,6 +169,28 @@ public static class HuntWords
         };
     }
 
+    /// <summary>Gets how an entry of an earlier lottery went, such as "Not won".</summary>
+    /// <param name="result">Its result.</param>
+    public static (string Text, HuntTone Tone) Past(DrawResult result) => result switch
+    {
+        DrawResult.Won => ("Won", HuntTone.Done),
+        DrawResult.NotWon => ("Not won", HuntTone.Plain),
+        _ => ("Result not checked", HuntTone.Ask),
+    };
+
+    /// <summary>Gets what became of the deposit of an entry of an earlier lottery, such as "To collect".</summary>
+    /// <param name="state">Where the deposit is.</param>
+    public static (string Text, HuntTone Tone) Past(DepositState state) => state switch
+    {
+        DepositState.ClaimDue => ("Claim not seen", HuntTone.Ask),
+        DepositState.PaidForPlot => ("Paid for the plot", HuntTone.Plain),
+        DepositState.HalfKept => ("Half kept as a fee", HuntTone.Stop),
+        DepositState.RefundDue => ("To collect", HuntTone.Ask),
+        DepositState.Refunded => ("Collected", HuntTone.Done),
+        DepositState.RefundExpired => ("Not collected in time", HuntTone.Stop),
+        _ => ("Depends on the result", HuntTone.Plain),
+    };
+
     /// <summary>Gets what a win that isn't claimed costs: half its deposit.</summary>
     public static long FeeOf(HuntRow row)
     {
@@ -242,7 +267,7 @@ public static class HuntWords
         }
 
         var open = rows.Count(r => r.Step is HuntStep.ToCheck or HuntStep.ToRecord);
-        return open == 0 ? rows.Count == 1 ? "not this time" : "nobody won"
+        return open == 0 ? rows.Count == 1 ? "not won" : "nobody won"
             : open < rows.Count ? $"{rows.Count - open} of {rows.Count} checked"
             : brief ? "not checked"
             : rows.Count == 1 ? "result not checked" : "results not checked";

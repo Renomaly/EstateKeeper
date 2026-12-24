@@ -242,7 +242,12 @@ internal sealed partial class MainWindow
         void Heading(OwnedSort by, float at, bool right)
         {
             var name = OwnedSorts[(int)by];
-            if (DrawSortHeading(pen, $"owned.sort.{name}", name, at, right, tall, ownedSort == by, ownedDown))
+            if (DrawSortHeading(pen, $"owned.sort.{name}", name, at, right, tall, ownedSort == by, ownedDown, by switch
+                {
+                    OwnedSort.Reserved => "How many are kept for one of your projects.",
+                    OwnedSort.Seen => "When EstateKeeper last saw them: it counts as you open your bags, retainers and storerooms.",
+                    _ => null,
+                }))
             {
                 SortOwned(by);
             }
@@ -304,7 +309,7 @@ internal sealed partial class MainWindow
         if (row.Reserved > 0)
         {
             var kept = pen.Fit(fonts.Note, shape.Brief ? $"{Figure(row.Reserved)} reserved" : ReservedFor(row), shape.Seen - 14 - shape.Reserved);
-            var end = pen.Write(fonts.Note, shape.Reserved, 0, tall, Theme.Prediction, kept);
+            var end = pen.Write(fonts.Note, shape.Reserved, 0, tall, Theme.Shop, kept);
             Tell(pen, shape.Reserved, end, tall, row.Holders.Count > 1 || kept != ReservedFor(row) ? string.Join('\n', row.Holders.Select(HeldFor)) : null);
         }
 
@@ -325,7 +330,7 @@ internal sealed partial class MainWindow
         var (seen, old) = SeenWords(row);
         if (old || row.Reserved > 0)
         {
-            end = pen.Right(fonts.Note, end, 0, tall, old ? Theme.Caution : Theme.Prediction, old ? seen : $"{Figure(row.Reserved)} reserved") - 9;
+            end = pen.Right(fonts.Note, end, 0, tall, old ? Theme.Caution : Theme.Shop, old ? seen : $"{Figure(row.Reserved)} reserved") - 9;
         }
 
         var under = tall >= 50;

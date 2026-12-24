@@ -285,8 +285,8 @@ public partial class OutlookTests
     }
 
     [Theory]
-    [InlineData(EntryOutcome.Refunded, "not this time", HuntTone.Plain)]
-    [InlineData(EntryOutcome.Lost, "not this time", HuntTone.Plain)]
+    [InlineData(EntryOutcome.Refunded, "not won", HuntTone.Plain)]
+    [InlineData(EntryOutcome.Lost, "not won", HuntTone.Plain)]
     [InlineData(EntryOutcome.Claimed, "claimed", HuntTone.Done)]
     public void ARowSaysHowItWentInAFewWords(EntryOutcome outcome, string words, HuntTone tone)
     {
@@ -395,7 +395,7 @@ public partial class OutlookTests
         var utc = TimeZoneInfo.Utc;
 
         Assert.Equal([HuntStep.Won, HuntStep.NotWon, HuntStep.ToCheck], rows.Select(r => r.Step));
-        Assert.Equal(["won", "not this time", "result not checked"], rows.Select(r => HuntWords.Status(r).Text));
+        Assert.Equal(["won", "not won", "result not checked"], rows.Select(r => HuntWords.Status(r).Text));
         Assert.Equal("Claim it at the placard. Miss it and you lose the plot and 8M¤.", HuntWords.ToDo(rows[0], utc));
         Assert.StartsWith("Collect 16M¤ back at the placard, any time before ", HuntWords.ToDo(rows[1], utc), StringComparison.Ordinal);
         Assert.StartsWith("Collect 16M¤ by ", HuntWords.ToDoShort(rows[1], utc), StringComparison.Ordinal);

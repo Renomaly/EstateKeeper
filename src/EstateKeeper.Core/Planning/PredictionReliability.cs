@@ -80,14 +80,13 @@ public static class PredictionReliability
 
     private static ReliabilityRow Freshness(PlotOutlook o)
     {
-        const string tip = "When the entry count was last read. It only changes when someone with PaissaHouse opens the placard.";
+        const string tip = "When somebody last saw the entry count. It only changes when someone with PaissaHouse opens the placard.";
         if (o.CountAge is not { } age || o.Freshness == CountFreshness.Unavailable)
         {
             return new("Entry count", "None yet", ReliabilityTone.Caution, tip);
         }
 
-        var text = OddsFormat.Updated(age);
-        return new("Entry count", text, o.Freshness == CountFreshness.Stale ? ReliabilityTone.Caution : ReliabilityTone.Good, tip);
+        return new("Entry count", $"Observed {OddsFormat.Ago(age)}", o.Freshness == CountFreshness.Stale ? ReliabilityTone.Caution : ReliabilityTone.Good, tip);
     }
 
     private static ReliabilityRow History(ProjectedEntries? p)

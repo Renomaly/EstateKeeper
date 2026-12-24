@@ -150,7 +150,8 @@ internal sealed partial class MainWindow
             null,
             Chosen: homePage.Home?.Id == home.Id,
             Aside: visit.Left.Length > 0 ? visit.Left : company ? "FC" : named ? HousingInfo.ShortName(home.District) : HomeText.Brief(home, size),
-            Due: visit.Left.Length > 0);
+            Due: visit.Left.Length > 0,
+            Tip: string.Join('\n', new[] { named ? card.Name : null, HomeText.Address(home), HomeText.About(home, size, NameOf) }.OfType<string>()));
         var (opened, _, _) = DrawSideRow(row, (at, side) => Widgets.Disc(home.District, at, side), () => DrawHomeRowMenu(home));
         if (opened)
         {

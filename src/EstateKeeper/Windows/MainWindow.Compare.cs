@@ -5,6 +5,7 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Prediction;
 using EstateKeeper.Core.Planning;
@@ -20,6 +21,9 @@ namespace EstateKeeper.Windows;
 internal sealed partial class MainWindow
 {
     private const int CompareSlots = ComparePicks.Slots;
+
+    // What isn't known is said in words here too, as on the plots' cards.
+    private static readonly (string Text, Vector4 Colour) CompareUnknown = ("Not known", Theme.Faint);
 
     // The plots side by side. Those the player picked are remembered for the next time.
     private IReadOnlyList<Guid> compared = [];
@@ -118,7 +122,7 @@ internal sealed partial class MainWindow
                 var slot = i + j;
                 if (slot < rows.Count)
                 {
-                    DrawCompareCard(slot, rows[slot], best, chosen, watched, width, height, ref changed);
+                    DrawCompareCard(slot, rows[slot], best, open, chosen, watched, width, height, ref changed);
                 }
                 else
                 {
@@ -150,10 +154,9 @@ internal sealed partial class MainWindow
     /// One plot's Compare card (Renomaly's concept, 2026-12-11): identity, then the same sections in every card:
     /// estimated chance, competition, fit for you and how sure the estimate is, then Details, Map and Travel.
     /// </summary>
-    private void DrawCompareCard(int slot, CompareColumn row, CompareBest best, List<WatchedPlot> chosen, IReadOnlyList<WatchedPlot> watched, float width, float height, ref List<WatchedPlot>? changed)
+    private void DrawCompareCard(int slot, CompareColumn row, CompareBest best, bool open, List<WatchedPlot> chosen, IReadOnlyList<WatchedPlot> watched, float width, float height, ref List<WatchedPlot>? changed)
     {
         var plot = row.Plot;
-        var live = row.Live;
         var outlook = row.Outlook;
         var picked = changed;
         AutoCard(CompareCardId(slot), Details.Shows(plot.World, plot.District, plot.Ward, plot.Plot) ? Theme.Surface2 : Theme.Surface, () =>
@@ -195,106 +198,16 @@ internal sealed partial class MainWindow
 
             CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
 
-            // One tag line, kept even when empty so the sections line up across cards.
-            if (row.Opportunity is { } o && TagOf(o) is { } tag)
-            {
-                Widgets.Icon(TagIcon(tag.Kind), TagColour(tag));
-
-                ImGui.SameLine(0, 5 * scale);
-                ImGui.TextColored(TagColour(tag), tag.Text);
-            }
-            else
-            {
-                ImGui.TextUnformatted(" ");
-            }
-
-            // Estimated chance.
-            CompareSection("Estimated chance");
-            if (live is null)
-            {
-                using (plugin.Fonts.Hero.Push())
-                {
-                    ImGui.TextColored(Theme.Neutral, "—");
-                }
-
-                ImGui.TextColored(Theme.Faint, "Not for sale right now");
-            }
-            else if (!live.IsLottery)
-            {
-                using (plugin.Fonts.Hero.Push())
-                {
-                    ImGui.TextColored(Theme.Neutral, "First come");
-                }
-
-                ImGui.TextColored(Theme.Faint, "No lottery: first buyer wins");
-            }
-            else
-            {
-                var projected = outlook is { Count.EntriesOpen: true } ? outlook.ProjectedChance : null;
-                var chance = projected ?? outlook?.CurrentChance;
-                var rough = IsRough(outlook);
-                using (plugin.Fonts.Hero.Push())
-                {
-                    if (rough && chance is not null)
-                    {
-                        Widgets.Tilde(Theme.Faint);
-                        ImGui.SameLine(0, 0);
-                    }
-
-                    ImGui.TextColored(chance is null ? Theme.Neutral : Theme.Text, chance is { } c ? OddsFormat.Percent(c) : "—");
-                }
-
-                if (best.Chance == slot)
-                {
-                    ImGui.SameLine();
-                    ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
-                    BestPill();
-                }
-
-                ImGui.TextColored(Theme.Faint, PlotOutlook.ChanceNote(outlook));
-            }
-
-            // Competition.
-            CompareSection("Competition");
-            var reported = live is { IsLottery: true } ? outlook?.Count.Reported : null;
-            using (plugin.Fonts.Stat.Push())
-            {
-                ImGui.TextColored(reported is null ? Theme.Neutral : Theme.Text, reported is { } n ? n.ToString(CultureInfo.InvariantCulture) : "—");
-            }
-
-            var numberHeight = ImGui.GetItemRectSize().Y;
-            ImGui.SameLine();
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, numberHeight - ImGui.GetTextLineHeight() - (2 * scale)));
-            ImGui.TextColored(Theme.Muted, reported == 1 ? "entry" : "entries");
-            if (best.Entries == slot)
-            {
-                ImGui.SameLine();
-                BestPill();
-            }
-
-            if (reported is not null && outlook?.CountAge is { } age)
-            {
-                var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
-                Widgets.Note(ShortAge(age), colour);
-            }
-            else if (live is not null && LastSeenAge(live) is { } lastSeen)
-            {
-                ImGui.TextColored(Theme.Caution, plugin.Store.Status(live, DateTimeOffset.UtcNow).Label);
-                Widgets.Note(lastSeen, Theme.Caution);
-            }
-            else
-            {
-                ImGui.TextColored(Theme.Faint, live is null ? "Not for sale" : live.IsLottery ? "No count yet" : "First come, first served");
-            }
-
-            CompareValue("Expected at close", outlook is { Count.EntriesOpen: true, ExpectedTotal: not null } ? (outlook.ProjectedText, Theme.Text) : ("—", Theme.Faint));
+            CompareMarks(row);
+            CompareChance(row, best.Chance == slot);
+            CompareEntries(row, best.Entries == slot, open);
 
             // Fit for you.
             CompareSection("Fit for you");
             ComparePrice(row.Price, best.Price == slot);
-            CompareValue("Open to", (Buyers(row), Theme.Text));
-            CompareValue("Can you enter", row.Opportunity is { } e ? EligibilityShort(e.Eligibility.Status) : ("—", Theme.Faint), row.Opportunity?.Eligibility.Reason);
-            CompareValue("Budget", row.Opportunity is { } b ? BudgetShort(b.Budget) : ("—", Theme.Faint), row.Opportunity is { } bt ? BudgetTip(bt.Budget) : null);
+            CompareBuyers(row);
+            CompareValue("Can you enter", row.Opportunity is { } e ? EntryWords(e.Eligibility.Status) : CompareUnknown, row.Opportunity?.Eligibility.Reason);
+            CompareValue("Budget", row.Opportunity is { } b ? GilWords(b.Budget) : CompareUnknown, row.Opportunity is { } bt ? BudgetTip(bt.Budget) : null);
             CompareValue("Your rating", (WatchedPlot.NameOf(plot.Want), Theme.Text));
 
             // Your checklist: the same criteria in the same order on every card, so rows line up across plots.
@@ -302,17 +215,158 @@ internal sealed partial class MainWindow
 
             // How sure.
             CompareSection("How sure");
-            CompareValue("Confidence", outlook is { Count.EntriesOpen: true } ? (PlotOutlook.Label(outlook.Confidence.Level), Theme.Muted) : ("—", Theme.Faint));
-            CompareValue("Popularity", outlook is not null ? (PlotOutlook.Label(outlook.Popularity), Theme.Muted) : ("—", Theme.Faint));
+            CompareValue("Confidence", outlook is { Count.EntriesOpen: true } ? (PlotOutlook.Label(outlook.Confidence.Level), Theme.Muted) : CompareUnknown);
+            CompareValue("Popularity", outlook is not null ? (PlotOutlook.Label(outlook.Popularity), Theme.Muted) : CompareUnknown);
 
             ImGuiHelpers.ScaledDummy(6f);
             DrawCompareActions(row);
         }, height: height, width: width);
         changed = picked;
-        if (live is not null)
+        if (row.Live is not null)
         {
             PlotMenu($"compare-{plot.Id}", plot.World, plot.District, plot.Ward, plot.Plot, plot.Label);
         }
+    }
+
+    /// <summary>
+    /// What sets the plot apart: its badges, and its tag in words where there's room. The line stays when it's empty, so the
+    /// sections line up across the cards.
+    /// </summary>
+    private void CompareMarks(CompareColumn row)
+    {
+        const float Tall = 24;
+        var scale = ImGuiHelpers.GlobalScale;
+        var fonts = plugin.Fonts;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        var wide = ImGui.GetContentRegionAvail().X / scale;
+        var tag = row.Opportunity is { } offer ? TagOf(offer) : null;
+        var badges = BadgesOf(PlotSpot.Of(row.Plot), row.Opportunity);
+        var x = 0f;
+        for (var i = 0; i < badges.Count; i++)
+        {
+            // The rest, and the tag, need at least their icons.
+            var rest = ((badges.Count - 1 - i) * 28) + (tag is null ? 0 : 24);
+            x = DrawPlotBadge(pen, x, Tall / 2, badges[i], x + PlotBadgeWidth(pen, badges[i], true) + rest <= wide) + 6;
+        }
+
+        if (tag is not null)
+        {
+            var ink = TagColour(tag);
+            var from = x + (x > 0 ? 4 : 0);
+            pen.Icon(TagIcon(tag.Kind), from + 7, Tall / 2, 14, ink);
+            var end = from + 20 + pen.Width(fonts.Body, tag.Text) <= wide ? pen.Write(fonts.Body, from + 20, 0, Tall, ink, tag.Text) : from + 14;
+            if (OnRow(pen.At(from - 4, 0), pen.At(end + 4, Tall)))
+            {
+                Widgets.Tooltip($"{tag.Text}\n{tag.Description}");
+            }
+        }
+
+        ImGui.Dummy(new Vector2(1, Tall * scale));
+    }
+
+    /// <summary>The plot's chance, or how it stands when it isn't in this lottery.</summary>
+    private void CompareChance(CompareColumn row, bool best)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        CompareSection("Estimated chance");
+        var outlook = row.Status is { InCurrentLottery: true } ? row.Outlook : null;
+        var chance = (outlook is { Count.EntriesOpen: true } ? outlook.ProjectedChance : null) ?? outlook?.CurrentChance;
+        using (plugin.Fonts.Hero.Push())
+        {
+            if (chance is not null && IsRough(outlook))
+            {
+                Widgets.Tilde(Theme.Faint);
+                ImGui.SameLine(0, 0);
+            }
+
+            ImGui.TextColored(chance is null ? Theme.Neutral : Theme.Text, chance is { } known ? OddsFormat.Percent(known) : CompareUnknown.Text);
+        }
+
+        if (best)
+        {
+            ImGui.SameLine();
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + ((ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight()) / 2));
+            BestPill();
+        }
+
+        if (row.Status is not { } status)
+        {
+            ImGui.TextColored(Theme.Faint, "Not for sale right now");
+        }
+        else if (status.InCurrentLottery)
+        {
+            ImGui.TextColored(Theme.Faint, PlotOutlook.ChanceNote(outlook));
+        }
+        else
+        {
+            var (icon, ink) = LookOf(status);
+            Widgets.Icon(icon, ink);
+            ImGui.SameLine(0, 5 * scale);
+            ImGui.TextColored(ink, status.Label);
+            if (ImGui.IsItemHovered())
+            {
+                Widgets.Tooltip(status.Explanation);
+            }
+        }
+    }
+
+    /// <summary>The plot's entries, when somebody last saw it, and how many are expected while any of the plots takes entries.</summary>
+    private void CompareEntries(CompareColumn row, bool best, bool open)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        CompareSection("Competition");
+        var outlook = row.Status is { InCurrentLottery: true } ? row.Outlook : null;
+        var reported = outlook?.Count.Reported;
+        using (plugin.Fonts.Stat.Push())
+        {
+            ImGui.TextColored(reported is null ? Theme.Neutral : Theme.Text, reported is { } n ? n.ToString("N0", CultureInfo.InvariantCulture) : PlotCard.WithoutCount(row.Status));
+        }
+
+        if (reported is not null)
+        {
+            var numberHeight = ImGui.GetItemRectSize().Y;
+            ImGui.SameLine();
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, numberHeight - ImGui.GetTextLineHeight() - (2 * scale)));
+            ImGui.TextColored(Theme.Muted, reported == 1 ? "entry" : "entries");
+        }
+
+        if (best)
+        {
+            ImGui.SameLine();
+            BestPill();
+        }
+
+        var (_, seen, _, ink) = CountText(row.Live, row.Plot, row.Status, outlook);
+        Widgets.Note(seen.Count > 0 ? seen[0] : row.Live is null ? "Not for sale right now" : "No count yet", ink);
+        if (ImGui.IsItemHovered() && seen.Count > 0 && row.Live is not null)
+        {
+            Widgets.Tooltip(reported is null ? PlotCard.AboutSeen : PlotCard.AboutCount);
+        }
+
+        if (open)
+        {
+            CompareValue("Expected at close", outlook is { Count.EntriesOpen: true, ExpectedTotal: not null } ? (outlook.ProjectedText, Theme.Prediction) : CompareUnknown);
+        }
+    }
+
+    /// <summary>Who can buy the plot, with the icons the cards and the list have for it.</summary>
+    private void CompareBuyers(CompareColumn row)
+    {
+        ImGui.TextColored(Theme.Muted, "Open to");
+        var (personal, company) = (row.Live?.AllowsPersonal ?? row.Plot.AllowsPersonal, row.Live?.AllowsFreeCompany ?? row.Plot.AllowsFreeCompany);
+        ImGui.SameLine();
+        if (!personal && !company)
+        {
+            RightText(CompareUnknown.Text, CompareUnknown.Colour);
+            return;
+        }
+
+        var scale = ImGuiHelpers.GlobalScale;
+        var line = ImGui.GetTextLineHeight();
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        var end = ImGui.GetContentRegionAvail().X / scale;
+        Buyers.Draw(pen, end - Buyers.Width(personal, company), line / scale / 2, personal, company, Theme.Text);
+        ImGui.Dummy(new Vector2(1, line));
     }
 
     /// <summary>A section's name with a thin rule above it.</summary>
@@ -330,17 +384,14 @@ internal sealed partial class MainWindow
     {
         if (price <= 0)
         {
-            CompareValue("Price", ("—", Theme.Faint));
+            CompareValue("Price", CompareUnknown);
             return;
         }
 
         ImGui.TextColored(Theme.Muted, "Price");
-        var line = ImGui.GetTextLineHeight();
-        var coin = line * 0.72f;
-        var gap = 5 * ImGuiHelpers.GlobalScale;
         var text = Gil.Short(price);
         var mark = best ? BestWidth + ImGui.GetStyle().ItemSpacing.X : 0;
-        Widgets.SameLineRight(mark + ImGui.CalcTextSize(text).X + gap + coin);
+        Widgets.SameLineRight(mark + ImGui.CalcTextSize(text).X);
         if (best)
         {
             BestPill();
@@ -348,31 +399,14 @@ internal sealed partial class MainWindow
         }
 
         ImGui.TextColored(Theme.Text, text);
-        var end = new Vector2(ImGui.GetItemRectMax().X + gap, ImGui.GetItemRectMin().Y + ((line - coin) / 2));
-        Widgets.Coin(ImGui.GetWindowDrawList(), end, coin);
     }
 
     /// <summary>A label on the left and its value right-aligned, with an optional hover explanation.</summary>
     private static void CompareValue(string label, (string Text, Vector4 Colour) value, string? tip = null)
     {
         ImGui.TextColored(Theme.Muted, label);
-        const string tick = "✓ ";
-        if (value.Text.StartsWith(tick, StringComparison.Ordinal))
-        {
-            // The game font has no tick, so it comes from the icon font.
-            var text = value.Text[tick.Length..];
-            var gap = 4 * ImGuiHelpers.GlobalScale;
-            Widgets.SameLineRight(Widgets.IconWidth(FontAwesomeIcon.Check) + gap + ImGui.CalcTextSize(text).X);
-            Widgets.Icon(FontAwesomeIcon.Check, value.Colour);
-            ImGui.SameLine(0, gap);
-            ImGui.TextColored(value.Colour, text);
-        }
-        else
-        {
-            ImGui.SameLine();
-            RightText(value.Text, value.Colour);
-        }
-
+        ImGui.SameLine();
+        RightText(value.Text, value.Colour);
         if (tip is { Length: > 0 } && ImGui.IsItemHovered())
         {
             Widgets.Tooltip(tip);
@@ -492,20 +526,6 @@ internal sealed partial class MainWindow
         }
     }
 
-    private static (string Text, Vector4 Colour) EligibilityShort(EligibilityStatus status) => status switch
-    {
-        EligibilityStatus.Eligible => ("✓ Eligible", Theme.Good),
-        EligibilityStatus.Ineligible => ("Not eligible", Theme.Bad),
-        _ => ("Unknown", Theme.Caution),
-    };
-
-    private static (string Text, Vector4 Colour) BudgetShort(BudgetFit fit) => fit switch
-    {
-        { Fits: true } => ("✓ Within budget", Theme.Good),
-        { Fits: false } => ("Over budget", Theme.Bad),
-        _ => ("Gil not known yet", Theme.Muted),
-    };
-
     /// <summary>Which card is best on chance, entries and price. Only marked with two or more plots and a clear winner.</summary>
     private sealed record CompareBest(int? Chance, int? Entries, int? Price, int? Checklist = null)
     {
@@ -540,21 +560,8 @@ internal sealed partial class MainWindow
         }
     }
 
-    private static string Buyers(CompareColumn row)
-    {
-        var fc = row.Live?.AllowsFreeCompany ?? row.Plot.AllowsFreeCompany;
-        var personal = row.Live?.AllowsPersonal ?? row.Plot.AllowsPersonal;
-        return (fc, personal) switch
-        {
-            (true, true) => "Anyone",
-            (true, false) => "Free Company",
-            (false, true) => "Personal",
-            _ => "—",
-        };
-    }
-
-    /// <summary>One plot's column: its watch entry and, while it's for sale, its live data, outlook and fit.</summary>
-    private sealed record CompareColumn(WatchedPlot Plot, LivePlot? Live, PlotOutlook? Outlook, Opportunity? Opportunity)
+    /// <summary>One plot's column: its watch entry and, while it's for sale, its live data, status, outlook and fit.</summary>
+    private sealed record CompareColumn(WatchedPlot Plot, LivePlot? Live, PlotStatus? Status, PlotOutlook? Outlook, Opportunity? Opportunity)
     {
         public long Price => Live?.Price ?? Plot.LastPrice;
 
@@ -564,7 +571,8 @@ internal sealed partial class MainWindow
         {
             var live = window.plugin.Store.FindLive(plot.World, plot.District, plot.Ward, plot.Plot);
             var opportunity = live is null ? null : window.OpportunityOf(live, now);
-            return new CompareColumn(plot, live, opportunity?.Outlook ?? (live is null ? null : window.OutlookOf(live, now)), opportunity);
+            var status = live is null ? null : opportunity?.Status ?? window.plugin.Store.Status(live, now);
+            return new CompareColumn(plot, live, status, opportunity?.Outlook ?? (live is null ? null : window.OutlookOf(live, now)), opportunity);
         }
     }
 }

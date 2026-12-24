@@ -250,7 +250,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         var width = room.X / scale;
         var cards = !plotsWatching && CurrentPlotsView == PlotsView.Comfortable;
-        var shape = PlotRowShape.For(width, list.Rows.Any(r => AtClose(r.Offer) is not null), list.Rows.Any(r => IsRough(r.Offer)), plotsWatching && LifestreamTravel.IsAvailable);
+        var shape = PlotRowShape.For(width, list.Rows.Any(r => AtClose(r.Offer) is not null), list.Rows.Any(r => IsRough(r.Offer)), plotsWatching && LifestreamTravel.IsAvailable, list.Rows.Any(r => r.Offer?.Outlook is not null));
         var top = cards || list.Rows.Count == 0 ? 0 : DrawPlotHeadings(at, width, shape) * scale;
         Widgets.Rule(at + new Vector2(0, top), room.X);
         ImGui.SetCursorScreenPos(at + new Vector2(0, top));
@@ -271,20 +271,74 @@ internal sealed partial class MainWindow
                 else
                 {
                     using var spacing = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-                    for (var i = 0; i < list.Rows.Count; i++)
+                    var rows = list.Rows.OrderBy(r => r.Offer is { } o && IsUnsure(o) ? 1 : 0).ToList();
+                    var from = plotsWatching ? -1 : rows.FindIndex(r => r.Offer is { } o && IsUnsure(o));
+                    for (var i = 0; i < rows.Count; i++)
                     {
-                        var row = list.Rows[i];
+                        var row = rows[i];
+                        if (i == from)
+                        {
+                            var line = ImGui.GetCursorScreenPos();
+                            Widgets.Rule(line, room.X);
+                            ImGui.SetCursorScreenPos(line + (new Vector2(shape.Left, 4) * scale));
+                            DrawUnconfirmedHeading(rows.Count - from, width - shape.Left - 24, first: from == 0);
+                            ImGui.SetCursorScreenPos(line + new Vector2(0, (from == 0 ? 40 : 50) * scale));
+                        }
+
                         if (DrawPlotRow(row, shape, width, i > 0, open is { } shown && row.At.Is(shown), now))
                         {
                             // Beside the list another click on the open row closes it, unless its details always show there.
                             openPlot = beside && CurrentPlotsView != PlotsView.Split && openPlot is { } already && already.Is(row.At) ? null : row.At;
                         }
                     }
+
+                    DrawNextInstead(list, shape, width, open, now);
+                }
+
+                if (ImGui.GetScrollMaxY() <= 0)
+                {
+                    var corner = ImGui.GetWindowPos();
+                    footView?.Invoke(new Vector2(corner.X, ImGui.GetCursorScreenPos().Y), corner + ImGui.GetWindowSize());
                 }
             }
         }
 
         DrawPlotsFoot(at + new Vector2(0, room.Y - (PlotsFootTall * scale)), width, list, beside);
+    }
+
+    // With a few plots only, those that may open in the next lottery follow them: there's room, and they're what comes next.
+    private void DrawNextInstead(PlotsList list, in PlotRowShape shape, float width, PlotSpot? open, DateTimeOffset now)
+    {
+        const float Heading = 50, Row = 50;
+        var scale = ImGuiHelpers.GlobalScale;
+        var filter = plugin.Store.Data.PlotFilter;
+        var fits = (int)(((ImGui.GetWindowHeight() - ImGui.GetCursorPosY()) / scale) - Heading) / (int)Row;
+        if (plotsWatching || filter.Cycle != PlotCycle.This || !list.Search.IsEmpty || list.Rows.Count > 5 || fits < 1)
+        {
+            return;
+        }
+
+        filter.Cycle = PlotCycle.Next;
+        var next = ListPlots(now).Rows.Where(r => !list.Rows.Any(l => l.At.Is(r.At))).ToList();
+        filter.Cycle = PlotCycle.This;
+        if (next.Count == 0)
+        {
+            return;
+        }
+
+        var at = ImGui.GetCursorScreenPos();
+        Widgets.Rule(at, width * scale);
+        var pen = new Lettering(ImGui.GetWindowDrawList(), at);
+        var end = pen.Write(plugin.Fonts.Lead, shape.Left, 14, 26, Theme.Pale, "May open next cycle");
+        pen.Write(plugin.Fonts.Note, end + 12, 15.5f, 26, Theme.Muted, $"{Figure(next.Count)} plot{(next.Count == 1 ? string.Empty : "s")}");
+        ImGui.SetCursorScreenPos(at + new Vector2(0, Heading * scale));
+        for (var i = 0; i < Math.Min(next.Count, fits); i++)
+        {
+            if (DrawPlotRow(next[i], shape, width, i > 0, open is { } shown && next[i].At.Is(shown), now))
+            {
+                openPlot = next[i].At;
+            }
+        }
     }
 
     /// <summary>Says why the list is empty, and what to do about it.</summary>
@@ -359,19 +413,18 @@ internal sealed partial class MainWindow
         {
             var link = showUnbuyable ? "Hide" : "Show";
             end -= pen.Width(plugin.Fonts.NoteMedium, link);
-            if (FootLink(pen, "unbuyable", link, end, showUnbuyable ? "Leave out the plots your characters can't buy" : "Show the plots your characters can't buy too"))
+            if (FootLink(pen, "unbuyable", link, end, showUnbuyable ? "Leave out the plots your characters can't enter for" : "Show the plots your characters can't enter for too"))
             {
                 showUnbuyable = !showUnbuyable;
             }
 
-            var plots = $"{list.CantBuy} {(list.CantBuy == 1 ? "plot" : "plots")}";
-            var words = width < 700 ? $"{list.CantBuy} not for you" : showUnbuyable ? $"{plots} your characters can't buy" : $"{plots} hidden your characters can't buy";
+            var words = width < 700 ? $"{list.CantBuy} you can't enter" : $"{list.CantBuy} {(showUnbuyable ? string.Empty : "hidden ")}{(list.CantBuy == 1 ? "plot" : "plots")} your characters can't enter";
             end = pen.Right(font, end - 8, 3, 19, Theme.Muted, words) - 18;
         }
 
         if (!plotsWatching && list.OverBudget > 0)
         {
-            var words = width < 700 ? $"{list.OverBudget} over budget" : $"{list.OverBudget} over your budget hidden";
+            var words = width < 700 ? $"{list.OverBudget} cost too much" : $"{list.OverBudget} hidden {(list.OverBudget == 1 ? "plot needs" : "plots need")} more gil";
             var from = pen.Right(font, end, 3, 19, Theme.Muted, words);
             if (OnRow(pen.At(from, 0), pen.At(end, PlotsFootTall)))
             {
@@ -382,15 +435,14 @@ internal sealed partial class MainWindow
         }
 
         var live = plugin.Live;
-        var (about, ink) = live.IsConnected ? (list.Data is { } data ? $"PaissaDB, live, last change {OddsFormat.Ago(DateTimeOffset.UtcNow - data.FetchedAt)}" : "PaissaDB, live", Theme.Muted)
-            : live.IsFetching ? ("PaissaDB, connecting", Theme.Muted)
-            : ("PaissaDB isn't connected", Theme.Caution);
+        var about = $"PaissaDB {live.Status.ToLowerInvariant()}{(live.IsConnected && list.Data is { } data ? $", last change {OddsFormat.Ago(DateTimeOffset.UtcNow - data.FetchedAt)}" : string.Empty)}";
+        var ink = live.IsConnected ? Theme.Muted : InkOf(live);
         var after = pen.Write(font, left, 3, 19, ink, pen.Fit(font, about, end - left));
         if (OnRow(at, pen.At(after, PlotsFootTall)))
         {
             Widgets.Tooltip(live.IsConnected
                 ? "New plots and entry counts arrive as players see them in the game."
-                : $"{live.Status}. Settings › Integrations can reconnect.");
+                : "Settings › Integrations can reconnect.");
         }
     }
 
@@ -417,20 +469,6 @@ internal sealed partial class MainWindow
         }
 
         return clicked;
-    }
-
-    /// <summary>
-    /// "Read 3 hours ago" when PaissaDB's count is more than half an hour old, or null. Counts only change when
-    /// someone running PaissaHouse opens the placard, so an old count can be lower than the real one.
-    /// </summary>
-    private static string? CountAge(LivePlot live)
-    {
-        var age = DateTimeOffset.UtcNow - live.LastUpdated;
-        return live.LastUpdated == default || age < TimeSpan.FromMinutes(30) || age > TimeSpan.FromDays(30)
-            ? null
-            : age > TimeSpan.FromDays(1)
-                ? $"Read {OddsFormat.Ago(age)}, may be out of date."
-                : $"Read {OddsFormat.Ago(age)}.";
     }
 
     /// <summary>Right-click menu on a plot row: show it on the map, travel there with Lifestream, or see its lottery history.</summary>
@@ -485,17 +523,60 @@ internal sealed partial class MainWindow
     /// Makes the text just drawn a copy-the-address link (Renomaly, 2026-12-11): a hand cursor on hover, and a click copies
     /// "District · W11 P26" with a small "Copied" notice, the same as clicking the address on a placard.
     /// </summary>
-    private static void CopyAddressOnClick(ResidentialDistrict district, int ward, int plot)
+    /// <param name="shown">The words, when they may be a shorter way to say it.</param>
+    private static void CopyAddressOnClick(ResidentialDistrict district, int ward, int plot, string? shown = null)
     {
         if (ImGui.IsItemHovered())
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-            Widgets.Tooltip("Click to copy the address.");
+            CopyTip(district, ward, plot, shown);
         }
 
         if (ImGui.IsItemClicked())
         {
             CopyAddress(district, ward, plot);
+        }
+    }
+
+    /// <summary>The same for words drawn between two places on the screen.</summary>
+    private static void CopyAddressAt(Vector2 from, Vector2 to, LivePlot plot)
+    {
+        if (!OnRow(from, to))
+        {
+            return;
+        }
+
+        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        CopyTip(plot.District, plot.Ward, plot.Plot);
+        if (RowClick())
+        {
+            CopyAddress(plot.District, plot.Ward, plot.Plot);
+        }
+    }
+
+    // What a click on an address does, under the whole address when it's shortened, such as "Goblet, W9 P12".
+    private static void CopyTip(ResidentialDistrict district, int ward, int plot, string? shown = null)
+    {
+        const string Copies = "Click to copy the address.";
+        var whole = HousingInfo.Address(district, ward, plot);
+        Widgets.Tooltip(shown is null || shown == whole ? Copies : $"{whole}\n{Copies}");
+    }
+
+    /// <summary>Says an address in full while its short form between two places on the screen is pointed at.</summary>
+    private static void AddressTip(Vector2 from, Vector2 to, ResidentialDistrict district, int ward, int plot)
+    {
+        if (OnRow(from, to))
+        {
+            Widgets.Tooltip(HousingInfo.Address(district, ward, plot));
+        }
+    }
+
+    /// <summary>Says a plot's price in full while the short one between two places on the screen is pointed at.</summary>
+    private static void PriceTip(Vector2 from, Vector2 to, long price)
+    {
+        if (OnRow(from, to))
+        {
+            Widgets.Tooltip(Gil.Full(price));
         }
     }
 

@@ -537,7 +537,7 @@ internal sealed partial class MainWindow
             : oldest is { } from && DateTimeOffset.UtcNow - from > TimeSpan.FromDays(1) ? "prices over a day old"
             : null;
         var some = shown.Count > 0 && shown.Count < rows.Count;
-        var label = string.Join(", ", new[] { some ? $"Estimated total of these {Figure(shown.Pieces())}" : "Estimated total", state }.OfType<string>());
+        var label = string.Join(", ", new[] { some ? $"Total of these {Figure(shown.Pieces())}" : $"Total remaining, {Figure(shown.Pieces())} piece{(shown.Pieces() == 1 ? string.Empty : "s")}", state }.OfType<string>());
         var total = new PageTotal(
             Figure(shown.Gil()) + Lettering.Coin,
             parts.ElementAtOrDefault(0) is { Words: not null } first ? first : (string.Empty, string.Empty),

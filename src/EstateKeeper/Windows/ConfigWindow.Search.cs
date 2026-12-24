@@ -98,6 +98,7 @@ internal sealed partial class ConfigWindow
         new("Lottery schedule reference", Page.DataPrivacy, 2, "schedule anchor reference date corrected", "diag-schedule"),
         new("Version", Page.Help, 0, "about version channel testing stable release licence developer"),
         new("Run setup again", Page.Help, 1, "setup wizard getting started"),
+        new("What the colours mean", Page.Help, 1, "color green blue lilac orange red yellow status legend"),
         new("Reading the numbers", Page.Help, 2, "predictions odds chance confidence competing entries", "help-reading"),
         new("Early vs late in the lottery", Page.Help, 2, "predictions early late", "help-early"),
         new("Choosing a plot", Page.Help, 2, "predictions opportunities ranking sort icons rating favourite backup odds calculator plan", "help-opportunities"),

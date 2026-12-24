@@ -108,6 +108,24 @@ public sealed record ShoppingPreferences
 /// <summary>What one project changes from the defaults. Null means "use my default".</summary>
 public sealed class RunOverrides
 {
+    /// <summary>Changes how many of an item the next trip buys.</summary>
+    /// <param name="itemId">The item.</param>
+    /// <param name="buy">How many; all that are missing, or more, takes the choice back.</param>
+    /// <param name="missing">How many are missing.</param>
+    public void BuyOnly(uint itemId, int buy, int missing)
+    {
+        Amounts?.RemoveAll(a => a.ItemId == itemId);
+        if (buy > 0 && buy < missing)
+        {
+            (Amounts ??= []).Add(new TripAmount { ItemId = itemId, Buy = buy, Missing = missing });
+        }
+
+        if (Amounts is { Count: 0 })
+        {
+            Amounts = null;
+        }
+    }
+
     /// <summary>Gets or sets the strategy.</summary>
     public RouteStrategy? Strategy { get; set; }
 
@@ -162,11 +180,15 @@ public sealed class RunOverrides
     /// </summary>
     public List<uint> BuyInstead { get; set; } = [];
 
+    /// <summary>Gets or sets the items the next trip buys fewer of than are missing. Null while there are none.</summary>
+    public List<TripAmount>? Amounts { get; set; }
+
     /// <summary>Gets a value indicating whether nothing is changed.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsEmpty => Strategy is null && Scope is null && WorldThreshold is null && TransferThreshold is null && TolerancePercent is null
         && KeepGil is null && MaxExcess is null && ReturnHome is null && CountRetrieval is null && CountPlacedElsewhere is null && MaxPriceAgeHours is null
-        && Fallback is null && FallbackPercent is null && ExcludedWorlds.Count == 0 && SkippedItems.Count == 0 && NotCollected.Count == 0 && BuyInstead.Count == 0;
+        && Fallback is null && FallbackPercent is null && ExcludedWorlds.Count == 0 && SkippedItems.Count == 0 && NotCollected.Count == 0 && BuyInstead.Count == 0
+        && Amounts is not { Count: > 0 };
 }
 
 /// <summary>

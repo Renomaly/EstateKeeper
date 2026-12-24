@@ -27,6 +27,11 @@ internal sealed partial class MainWindow
     private const float RowNoteTall = 20;
     private const float RowNoteBoxTall = 35;
 
+    // "observed 42m ago" is as wide as this column. The letters are a little wider or narrower at other sizes, so it may take
+    // some of the gap after it.
+    private const float SeenWide = 118;
+    private const float SeenRoom = SeenWide + 6;
+
     /// <summary>
     /// Where a row's parts go, at 100% UI scale and counted from the window's edge. Amounts stand against their right edge,
     /// words start at their left one. A part without a place isn't shown.
@@ -39,7 +44,8 @@ internal sealed partial class MainWindow
         /// <param name="closes">Whether any row says what its entries may end at.</param>
         /// <param name="rough">Whether any row's chance is a rough one, which stands behind a wave.</param>
         /// <param name="travel">Whether the rows have a way to travel there.</param>
-        public static PlotRowShape For(float width, bool closes, bool rough, bool travel)
+        /// <param name="chances">Whether any row has a chance. Without one its column isn't there.</param>
+        public static PlotRowShape For(float width, bool closes, bool rough, bool travel, bool chances = true)
         {
             var narrow = width < PlotColumnsFrom;
             var minimal = Theme.Display == DisplayOption.Minimal;
@@ -50,10 +56,10 @@ internal sealed partial class MainWindow
                 var small = width < 480;
                 var (left, right) = narrow ? (18f, 18f) : (32f, 24f);
                 var (disc, gap, star) = narrow ? (small ? 32f : 36f, small ? 9f : 11f, 14f) : (36f, 14f, 16f);
-                var room = Math.Max(narrow ? 52 : 62, rough ? 70 : 0);
+                var room = chances ? Math.Max(narrow ? 52 : 62, rough ? 70 : 0) : narrow ? 0 : 20;
                 var chance = width - right - star - gap - go;
                 float? close = closes && !narrow ? chance - room - gap - 92 : null;
-                var entries = narrow ? chance - room - gap : (close ?? chance - room) - gap - 88;
+                var entries = narrow ? chance - room - gap : (close ?? chance - room) - gap - SeenWide;
                 return new PlotRowShape(
                     narrow, 2, narrow && Theme.Display == DisplayOption.Immersive ? 54 : 48, left, disc, left + disc + gap, entries - gap,
                     null, null, null, entries, null, close, chance, travel ? chance + 21 : null, width - right - (star / 2));
@@ -121,7 +127,7 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         var filter = plugin.Store.Data.PlotFilter;
 
-        void Heading(string text, float x, bool right, PlotSort? by, WatchlistSort? watched = null)
+        void Heading(string text, float x, bool right, PlotSort? by, WatchlistSort? watched = null, string? about = null)
         {
             var sorts = plotsWatching ? watched is not null : by is not null;
             var sorted = plotsWatching ? config.WatchlistSort == watched : by == filter.Sort || (by == PlotSort.BestOdds && filter.Sort == PlotSort.BestOddsInBudget);
@@ -129,7 +135,8 @@ internal sealed partial class MainWindow
             var left = right ? x - wide : x;
             ImGui.SetCursorScreenPos(pen.At(left - 3, 0));
             var clicked = ImGui.InvisibleButton($"##plots-by-{text}", new Vector2(wide + 6, tall) * scale);
-            var hovered = sorts && ImGui.IsItemHovered();
+            var pointed = ImGui.IsItemHovered();
+            var hovered = sorts && pointed;
             var colour = sorted ? Theme.Accent : hovered ? Theme.Text : Theme.Muted;
             pen.Write(font, left, 0, tall, colour, text);
             if (sorted)
@@ -142,6 +149,10 @@ internal sealed partial class MainWindow
             {
                 ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 Widgets.Tooltip("Sort by " + (plotsWatching ? WatchlistSortNames[(int)watched!] : Opportunities.SortName(by!.Value)).ToLowerInvariant());
+            }
+            else if (pointed && about is not null)
+            {
+                Widgets.Tooltip(about);
             }
 
             if (!clicked || !sorts || sorted)
@@ -174,18 +185,18 @@ internal sealed partial class MainWindow
 
         if (shape.OpenTo is { } openTo)
         {
-            Heading("Open to", openTo, false, null);
+            Heading("Open to", openTo, false, null, about: "Who can buy the plot: one person for a personal house, two for a Free Company's.");
         }
 
         Heading(shape.Narrow ? "Now" : "Entries", shape.Entries, true, PlotSort.LowestCurrent, WatchlistSort.Competition);
         if (shape.Read is { } read)
         {
-            Heading("Read", read, true, null);
+            Heading("Observed", read, true, null, about: PlotCard.AboutCount);
         }
 
         if (shape.Close is { } close)
         {
-            Heading(shape.Narrow ? "Close" : "At close", close, true, null);
+            Heading(shape.Narrow ? "Close" : "At close", close, true, null, about: "How many entries EstateKeeper expects once entries close, yours included.");
         }
 
         Heading("Chance", shape.Chance, true, PlotSort.BestOdds, WatchlistSort.WinningChance);
@@ -276,7 +287,7 @@ internal sealed partial class MainWindow
     private bool DrawPlotTwoLines(PlotLine row, Lettering pen, PlotRowShape shape, bool hovered, DateTimeOffset now)
     {
         var fonts = plugin.Fonts;
-        var (count, age, countColour, ageColour) = CountText(row);
+        var (count, seen, countColour, ageColour) = CountText(row);
 
         // The two lines stand in the middle of the row: 21 and 18.9 px high.
         var top = (shape.Height - 39.9f) / 2;
@@ -284,6 +295,7 @@ internal sealed partial class MainWindow
         var end = shape.NameEnd;
         if (shape.Narrow)
         {
+            var age = pen.Fit(fonts.Note, seen, SeenRoom);
             var (countWidth, ageWidth) = (pen.Width(fonts.Body, count), pen.Width(fonts.Note, age));
             pen.Write(fonts.Body, shape.Entries - countWidth, top, 21, countColour, count);
             pen.Write(fonts.Note, shape.Entries - ageWidth, second, 18.9f, ageColour, age);
@@ -292,7 +304,7 @@ internal sealed partial class MainWindow
         else
         {
             pen.Write(fonts.Body, shape.Entries, top, 21, countColour, count);
-            pen.Write(fonts.Note, shape.Entries, second, 18.9f, ageColour, age);
+            pen.Write(fonts.Note, shape.Entries, second, 18.9f, ageColour, pen.Fit(fonts.Note, seen, SeenRoom));
             if (shape.Close is { } close && AtClose(row.Offer) is { } final)
             {
                 pen.Write(fonts.Note, close, 0, shape.Height, Theme.Prediction, $"{Figure(final.Likely)} at close");
@@ -341,7 +353,7 @@ internal sealed partial class MainWindow
         var fonts = plugin.Fonts;
         var tall = shape.Height;
         var counted = row.Live is { IsLottery: true } && row.Offer?.Outlook?.Count.Reported is not null;
-        var (count, age, countColour, ageColour) = CountText(row);
+        var (count, seen, countColour, ageColour) = CountText(row);
         if (shape.Narrow)
         {
             if (counted)
@@ -372,7 +384,7 @@ internal sealed partial class MainWindow
         if (counted)
         {
             pen.Right(fonts.Note, shape.Entries, 0, tall, countColour, count.Split(' ')[0]);
-            pen.Right(fonts.Note, shape.Read!.Value, 0, tall, ageColour, age);
+            pen.Right(fonts.Note, shape.Read!.Value, 0, tall, ageColour, seen.Count > 0 ? seen[^1] : string.Empty);
         }
         else
         {
@@ -391,12 +403,12 @@ internal sealed partial class MainWindow
 
         if (row.Price > 0)
         {
-            pen.Right(fonts.Note, shape.Price!.Value, 0, tall, Theme.Text, Gil.Short(row.Price) + Lettering.Coin);
+            pen.Right(fonts.Note, shape.Price!.Value, 0, tall, Theme.Text, Gil.Short(row.Price));
         }
 
         if (shape.OpenTo is { } openTo && row.Live is { } live)
         {
-            pen.Write(fonts.Note, openTo, 0, tall, Theme.Muted, OpenToText(live, "FC"));
+            Buyers.Draw(pen, openTo, tall / 2, live, Theme.Muted);
         }
 
         return DrawPlotAddress(row, pen, fonts.NoteStrong, shape.Name, 0, tall, shape.NameEnd, shortForm: true, oneLine: true, now);
@@ -424,13 +436,6 @@ internal sealed partial class MainWindow
     private static string AddressOf(PlotSpot plot, bool shortForm) =>
         shortForm ? HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot) : HousingInfo.Address(plot.District, plot.Ward, plot.Plot);
 
-    private static string OpenToText(LivePlot plot, string company) => (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
-    {
-        (true, false) => "Personal",
-        (false, true) => company,
-        _ => "Anyone",
-    };
-
     /// <summary>What a row says after its address: who enters there first, then what stands out about the plot.</summary>
     private IEnumerable<(string Text, Vector4 Ink, FontAwesomeIcon Icon, string About)> TagsOf(PlotLine row, bool oneLine, DateTimeOffset now)
     {
@@ -445,9 +450,8 @@ internal sealed partial class MainWindow
             });
         }
 
-        // Who enters is what stands out in the list, so the rest is only an icon there. That a plot is right for a goal isn't said
-        // at all, because it can be true for most of them: its details say which goal, and each goal has a preset for its plots.
-        if (row.Offer is { } offer && TagOf(offer) is { Kind: not PlotTagKind.MatchesGoal } tag && !(ties.Count > 0 && tag.Kind == PlotTagKind.EntrySubmitted))
+        // Who enters is what stands out in the list, so the rest is only an icon there.
+        if (row.Offer is { } offer && TagOf(offer) is { } tag && !(ties.Count > 0 && tag.Kind == PlotTagKind.Entered))
         {
             yield return (plotsWatching ? tag.Text : string.Empty, TagColour(tag), TagIcon(tag.Kind), plotsWatching ? tag.Description : $"{tag.Text}\n{tag.Description}");
         }
@@ -457,11 +461,7 @@ internal sealed partial class MainWindow
             yield break;
         }
 
-        if (watched.Want == PlotWant.Favourite && row.Offer is null)
-        {
-            yield return ("Dream plot", Theme.Accent, FontAwesomeIcon.Heart, "A favourite on your watchlist.");
-        }
-        else if (watched.Want == PlotWant.Backup)
+        if (watched.Want == PlotWant.Backup)
         {
             yield return ("Backup", Theme.Muted, FontAwesomeIcon.LifeRing, "Only worth it when the chance is clearly better.");
         }
@@ -487,6 +487,23 @@ internal sealed partial class MainWindow
         var address = pen.FitAddress(font, row.At.District, row.At.Ward, row.At.Plot, end - x, shortForm);
         var after = pen.Write(font, x, top, line, Theme.Text, address);
         var addressEnd = after;
+        if (tags)
+        {
+            // The player's own marks come first, as badges.
+            var badges = BadgesOf(row.At, row.Offer);
+            for (var i = 0; i < badges.Count; i++)
+            {
+                var rest = badges.Skip(i + 1).Sum(_ => 26f);
+                var worded = PlotBadgeWidth(pen, badges[i], true) + 9 + rest <= end - after;
+                if (!worded && after + 9 + 18 > end)
+                {
+                    break;
+                }
+
+                after = DrawPlotBadge(pen, after + 9, top + (line / 2), badges[i], worded, 19);
+            }
+        }
+
         foreach (var (text, ink, icon, about) in tags ? TagsOf(row, oneLine, now) : [])
         {
             after += 9;
@@ -519,7 +536,7 @@ internal sealed partial class MainWindow
 
         // Only the address copies itself (Renomaly, 2026-12-11): the rest of the row opens the plot.
         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        Widgets.Tooltip("Click to copy the address.");
+        CopyTip(row.At.District, row.At.Ward, row.At.Plot, address);
         if (RowClick())
         {
             CopyAddress(row.At.District, row.At.Ward, row.At.Plot);
@@ -553,7 +570,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Writes "Medium, 16M" with a coin, and who can buy it when that fits too. Returns where it ends.</summary>
+    /// <summary>Writes "Medium, 16M", and who can buy it when that fits too. Returns where it ends.</summary>
     /// <param name="pen">What to write with.</param>
     /// <param name="x">Where it starts.</param>
     /// <param name="top">The line's top.</param>
@@ -565,7 +582,7 @@ internal sealed partial class MainWindow
     private float DrawPlotAbout(Lettering pen, float x, float top, float line, float end, PlotSize size, long price, LivePlot? buyers)
     {
         var note = plugin.Fonts.Note;
-        var words = $"{size}, {Gil.Short(price)}{Lettering.Coin}";
+        var words = $"{size}, {Gil.Short(price)}";
         if (price <= 0 || x + pen.Width(note, words) > end)
         {
             return x + pen.Width(note, size.ToString()) <= end ? pen.Write(note, x, top, line, Theme.Muted, size.ToString()) : x;
@@ -577,39 +594,38 @@ internal sealed partial class MainWindow
             return after;
         }
 
-        var who = new[] { "Free Company", "FC" }.Select(c => ", " + OpenToText(buyers, c)).FirstOrDefault(w => after + pen.Width(note, w) <= end);
-        return who is null ? after : pen.Write(note, after, top, line, Theme.Muted, who);
+        // One person, two for a Free Company, as on the cards.
+        return after + 11 + 38 <= end ? Buyers.Draw(pen, after + 11, top + (line / 2), buyers, Theme.Muted) : after;
     }
 
-    /// <summary>Gets the words for a plot's entries and for how old they are, with their colours.</summary>
-    private (string Count, string Age, Vector4 CountColour, Vector4 AgeColour) CountText(PlotLine row)
+    /// <summary>
+    /// Gets the words for a plot's entries, or its status where it has none, and under them when somebody last saw it, in fewer
+    /// and fewer words, with their colours.
+    /// </summary>
+    private (string Count, IReadOnlyList<string> Seen, Vector4 CountInk, Vector4 SeenInk) CountText(PlotLine row) =>
+        CountText(row.Live, row.Watched, row.Live is { } plot ? row.Offer?.Status ?? plugin.Store.Status(plot, DateTimeOffset.UtcNow) : null, row.Offer?.Outlook);
+
+    private (string Count, IReadOnlyList<string> Seen, Vector4 CountInk, Vector4 SeenInk) CountText(LivePlot? live, WatchedPlot? watched, PlotStatus? status, PlotOutlook? outlook)
     {
-        if (row.Live is not { } plot)
+        if (live is not { } plot)
         {
-            var sold = row.Watched is { } watched && watched.LastSeenAt != default && plugin.Store.LiveWorld(watched.World)?.FetchedAt > watched.LastSeenAt;
-            return ("Not for sale", sold ? "may have sold" : "right now", Theme.Muted, Theme.Muted);
+            var sold = watched is not null && watched.LastSeenAt != default && plugin.Store.LiveWorld(watched.World)?.FetchedAt > watched.LastSeenAt;
+            return ("Not for sale", [sold ? "may have sold" : "right now"], Theme.Muted, Theme.Muted);
         }
 
-        if (!plot.IsLottery)
+        if (outlook is { Count.Reported: { } entries })
         {
-            return ("First come", "no lottery", Theme.Text, Theme.Muted);
+            return (PlotCard.EntriesOf(entries), outlook.CountAge is { } seen ? OddsFormat.Observed(seen) : [], Theme.Text, PlotCard.IsOld(plot, outlook) ? Theme.Caution : Theme.Muted);
         }
 
-        if (row.Offer?.Outlook is { Count.Reported: { } n } outlook)
+        // Not seen in this lottery, or without one: the words its card and details use.
+        if (status is { InCurrentLottery: false })
         {
-            var colour = outlook.CountAge is not { } old ? Theme.Muted
-                : old > TimeSpan.FromDays(1) ? Theme.Bad
-                : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
-            return ($"{Figure(n)} {(n == 1 ? "entry" : "entries")}", outlook.CountAge is { } age ? ShortAge(age) : string.Empty, Theme.Text, colour);
+            var age = DateTimeOffset.UtcNow - status.ObservedAt;
+            return (status.ShortLabel, age is { } known ? OddsFormat.Observed(known) : [], LookOf(status).Ink, age > TimeSpan.FromDays(1) ? Theme.Caution : Theme.Muted);
         }
 
-        // Not seen in this lottery: the words its card and details use, and when PaissaDB last saw it.
-        if (plugin.Store.Status(plot, DateTimeOffset.UtcNow) is { InCurrentLottery: false } status)
-        {
-            return (status.ShortLabel, LastSeenAge(plot) ?? string.Empty, status.Status == PlotAvailabilityStatus.AwaitingConfirmation ? Theme.Caution : Theme.Muted, Theme.Caution);
-        }
-
-        return ("No count yet", string.Empty, Theme.Muted, Theme.Muted);
+        return ("No count yet", [], Theme.Muted, Theme.Muted);
     }
 
     /// <summary>Writes the chance, the row's largest number, with a wave before it when it's only a rough one.</summary>
@@ -620,7 +636,7 @@ internal sealed partial class MainWindow
         var outlook = o?.Outlook;
         var open = outlook is { Count.EntriesOpen: true };
         var chance = o is not { Plot.IsLottery: true } ? null : (open ? outlook!.ProjectedChance : null) ?? outlook?.CurrentChance;
-        var text = chance is { } c ? OddsFormat.Percent(c) : "–";
+        var text = chance is { } c ? OddsFormat.Percent(c) : string.Empty;
         var left = pen.Right(font, shape.Chance, 0, shape.Height, chance is null ? Theme.Muted : Theme.Text, text);
         if (chance is null)
         {

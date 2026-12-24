@@ -4,16 +4,16 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
 using EstateKeeper.Core.Live;
 using EstateKeeper.Core.Planning;
-using EstateKeeper.Core.Prediction;
 using EstateKeeper.Core.Travel;
 
 namespace EstateKeeper.Windows;
 
 /// <summary>
-/// The Plots page's Cards layout (Renomaly's concept, 2026-12-11): one card per plot with its chance, its competition and what
-/// can be done about it.
+/// The Plots page's Cards layout (Renomaly's concept, 2026-12-11, and the approved mock-up of 2026-12-24): one card per plot with
+/// its status, its chance, its competition and what can be done about it.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -55,8 +55,8 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// The card grid. Columns follow the space: as many as fit at a minimum usable card width (set in font sizes,
-    /// so it grows with the player's font), one in a narrow window, three or more in a wide one.
+    /// The card grid. Columns follow the space: as many as fit at a minimum usable card width, one in a narrow window, three
+    /// or more in a wide one. Plots nobody has seen in this lottery come last, under a heading of their own.
     /// </summary>
     private void DrawOpportunityCards(List<Opportunity> shown, float side, PlotSort sort, DateTimeOffset now)
     {
@@ -77,34 +77,57 @@ internal sealed partial class MainWindow
 
         // The cards end where the toolbar over them does.
         var available = ImGui.GetContentRegionAvail().X - ((side > 18 ? 6 : 0) * scale);
-        var minimum = ImGui.GetFontSize() * CardMinWidthEms;
+        var minimum = CardMinWidth * scale;
         var columns = Math.Clamp((int)((available + spacing) / (minimum + spacing)), 1, 4);
         var width = (available - (spacing * (columns - 1))) / columns;
+        var half = MathF.Floor(((width / scale) - 32) / 2) - 16;
         cardChanceScale = ChanceScaleFor(shown);
         DrawTagLegend(shown.Select(TagOf).OfType<PlotTag>(), "Tags");
-        for (var i = 0; i < shown.Count; i += columns)
+        var sure = shown.Where(o => !IsUnsure(o)).ToList();
+        var unsure = shown.Where(IsUnsure).ToList();
+        foreach (var (group, last) in new[] { (sure, false), (unsure, true) })
         {
-            var row = shown.Skip(i).Take(columns).ToList();
-
-            // Cards in a row share the tallest one's height, so the grid stays even.
-            var height = row.Max(o => MeasuredHeight(CardId(o), ImGui.GetFontSize() * 14));
-            var x = ImGui.GetCursorPosX();
-            for (var j = 0; j < row.Count; j++)
+            if (last && group.Count > 0)
             {
-                if (j > 0)
-                {
-                    ImGui.SameLine(x + ((width + spacing) * j));
-                }
-
-                var o = row[j];
-                DrawOpportunityCard(o, sort, now, width, height);
+                DrawUnconfirmedHeading(group.Count, available / scale, first: sure.Count == 0);
             }
 
-            ImGui.Dummy(new Vector2(0, spacing * 0.25f));
+            for (var i = 0; i < group.Count; i += columns)
+            {
+                var row = group.Skip(i).Take(columns).ToList();
+
+                // Cards in a row are as tall as the one with the most to say (Renomaly, 2026-12-24).
+                var tall = row.Max(o => CardOf(o, sort, half, now).Tall);
+                var height = (CardBody + tall + 12 + CardFoot) * scale;
+                var x = ImGui.GetCursorPosX();
+                for (var j = 0; j < row.Count; j++)
+                {
+                    if (j > 0)
+                    {
+                        ImGui.SameLine(x + ((width + spacing) * j));
+                    }
+
+                    DrawOpportunityCard(row[j], CardOf(row[j], sort, half, now).Words, now, width, height, half, tall);
+                }
+
+                ImGui.Dummy(new Vector2(0, spacing * 0.25f));
+            }
         }
 
         ImGui.Unindent(side * scale);
         ImGuiHelpers.ScaledDummy(6f);
+    }
+
+    /// <summary>The heading over the plots nobody has seen since the last lottery.</summary>
+    private void DrawUnconfirmedHeading(int count, float width, bool first)
+    {
+        var scale = ImGuiHelpers.GlobalScale;
+        var pen = new Lettering(ImGui.GetWindowDrawList(), ImGui.GetCursorScreenPos());
+        var top = first ? 2 : 14f;
+        pen.Icon(FontAwesomeIcon.QuestionCircle, 8, top + 13, 15, Theme.Caution);
+        var after = pen.Write(plugin.Fonts.Lead, 24, top, 26, Theme.Caution, $"{count} unconfirmed");
+        pen.Write(plugin.Fonts.Note, after + 12, top + 1.5f, 26, Theme.Muted, pen.Fit(plugin.Fonts.Note, ["Nobody has seen these since the last lottery, so they may have been claimed. Check a placard to confirm.", "They may have been claimed. Check a placard to confirm.", "They may have been claimed."], width - after - 12));
+        ImGui.Dummy(new Vector2(1, (top + 32) * scale));
     }
 
     /// <summary>What the drawn "~" before a chance means, after the line above or under it where there's no room.</summary>
@@ -122,8 +145,8 @@ internal sealed partial class MainWindow
         ImGui.TextColored(Theme.Faint, means);
     }
 
-    /// <summary>The narrowest a plot card gets, in font sizes: room for the two columns and the three action buttons.</summary>
-    private const float CardMinWidthEms = 24f;
+    /// <summary>The narrowest a plot card gets, at 100% UI scale: room for the two halves and the buttons.</summary>
+    private const float CardMinWidth = 396;
 
     private static string CardId(Opportunity o) => "##plot-card-" + PlotKey(o.Plot);
 
@@ -142,94 +165,87 @@ internal sealed partial class MainWindow
         return new[] { 0.1, 0.2, 0.3, 0.5, 0.75 }.FirstOrDefault(step => top <= step, 1.0);
     }
 
+    // Where a card's parts start: its status under which plot it is, and what is known about it under that. The buttons stand
+    // at its foot.
+    private const float CardStatus = 70;
+    private const float CardStrip = 30;
+    private const float CardBody = CardStatus + CardStrip + 11;
+    private const float CardFoot = 65;
+
     /// <summary>
-    /// One plot card (Renomaly's concept, 2026-12-11), in four parts: identity (ward and plot, then district, size and
-    /// price, one tag), estimated chance with its forecast range on a bar every card shares, competition (entries, scan
-    /// age, one line against the usual count) and actions (Details, Map, Travel, star). Every card has the same
-    /// rows, so they are all the same height.
+    /// One plot card: which plot it is, a strip with its status, what is known about it in that status, and the buttons. The
+    /// parts stand in the same places on every card.
     /// </summary>
-    private void DrawOpportunityCard(Opportunity o, PlotSort sort, DateTimeOffset now, float width, float height)
+    /// <param name="o">The plot.</param>
+    /// <param name="words">What the card says.</param>
+    /// <param name="now">The time.</param>
+    /// <param name="width">How wide the card is, in pixels.</param>
+    /// <param name="height">How tall it is, in pixels.</param>
+    /// <param name="half">How wide each half of what it says is, at 100% UI scale.</param>
+    /// <param name="tall">How tall that is.</param>
+    private void DrawOpportunityCard(Opportunity o, PlotCard words, DateTimeOffset now, float width, float height, float half, float tall)
     {
         var plot = o.Plot;
         var key = PlotKey(plot);
         var focused = BeginFocus(key);
+        var scale = ImGuiHelpers.GlobalScale;
         var dim = o.Eligibility.Status == EligibilityStatus.Ineligible;
-        var start = ImGui.GetCursorScreenPos();
         var shown = openPlot is { } open && open.Is(PlotSpot.Of(plot));
-
+        var unsure = IsUnsure(o);
+        var goal = FitsGoalWords(o);
         using (ImRaii.PushStyle(ImGuiStyleVar.Alpha, dim ? 0.55f : 1f))
+        using (var background = ImRaii.PushColor(ImGuiCol.ChildBg, unsure && !shown ? Vector4.Zero : shown ? Theme.Surface2 : Theme.Surface))
+        using (var card = ImRaii.Child(CardId(o), new Vector2(width, height), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
         {
-            AutoCard(CardId(o), shown ? Theme.Surface2 : Theme.Surface, () =>
+            background.Pop();
+            if (card)
             {
-                var usual = ImGui.GetStyle().ItemSpacing;
-                using var tight = ImRaii.PushStyle(ImGuiStyleVar.ItemSpacing, new Vector2(usual.X, 3 * ImGuiHelpers.GlobalScale));
-                // 1. Identity: the plot leads, the district sits under it with size and price. One tag on the right.
-                Widgets.DistrictTile(plot.District);
-                ImGui.SameLine();
-                using (ImRaii.Group())
+                var draw = ImGui.GetWindowDrawList();
+                var at = ImGui.GetWindowPos();
+                var pen = new Lettering(draw, at);
+                var fonts = plugin.Fonts;
+                var (w, h) = (width / scale, height / scale);
+                var round = ImGui.GetStyle().ChildRounding;
+
+                // Which plot it is, what it costs and who can have it. Only its name copies the address (Renomaly, 2026-12-11).
+                Widgets.Disc(plot.District, pen.At(16, 14), 44 * scale);
+                var titled = pen.Write(fonts.Stat, 72, 13, 24, Theme.Text, $"Ward {plot.Ward}, Plot {plot.Plot}");
+                var priced = pen.Write(fonts.Note, 72, 38, 19, Theme.Muted, $"{HousingInfo.ShortName(plot.District)}, {plot.Size}, ");
+                var after = pen.Write(fonts.Note, priced, 38, 19, Theme.Muted, Gil.Short(plot.Price));
+                PriceTip(pen.At(priced, 38), pen.At(after, 57), plot.Price);
+                Buyers.Draw(pen, after + 11, 47.5f, plot, Theme.Muted);
+                CopyAddressAt(pen.At(72, 14), pen.At(titled, 37), plot);
+
+                // What sets it apart for the player, in the same corner on every card.
+                var corner = DrawPlotBadgesTo(pen, titled + 14, w - 14, 25, BadgesOf(PlotSpot.Of(plot), o));
+                if (TagOf(o) is { } tag && corner - 20 > titled + 8)
                 {
-                    using (plugin.Fonts.Stat.Push())
-                    {
-                        ImGui.TextColored(Theme.Text, $"Ward {plot.Ward}, Plot {plot.Plot}");
-                    }
-
-                    ImGui.TextColored(Theme.Muted, $"{HousingInfo.ShortName(plot.District)}, {plot.Size}, {Gil.Short(plot.Price)}");
-                    ImGui.SameLine(0, 7 * ImGuiHelpers.GlobalScale);
-                    Widgets.BuyerIcons(plot.AllowsPersonal, plot.AllowsFreeCompany, Theme.Muted);
-                }
-
-                // The plot name and the line under it only copy the address (Renomaly, 2026-12-11); they don't open details.
-                CopyAddressOnClick(plot.District, plot.Ward, plot.Plot);
-
-                if (TagOf(o) is { } tag)
-                {
-                    // Only the icon, so it never runs off the card; the legend above names it (Renomaly approved
-                    // estatekeeper/plot-tag-legend-concept.png, 2026-12-17).
-                    // Centred in a button-wide box at the right edge, so it lines up with the watch star below
-                    // (Renomaly, 2026-12-17).
-                    var box = ImGui.GetFrameHeight();
-                    Widgets.SameLineRight(box);
-                    ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ((box - Widgets.IconWidth(TagIcon(tag.Kind))) / 2));
-                    Widgets.Icon(TagIcon(tag.Kind), TagColour(tag));
-                    if (ImGui.IsItemHovered())
+                    pen.Icon(TagIcon(tag.Kind), corner - (corner < w - 14 ? 14 : 16), 25, 15, TagColour(tag));
+                    if (OnRow(pen.At(corner - 26, 14), pen.At(corner - 2, 36)))
                     {
                         Widgets.Tooltip($"{tag.Text}\n{tag.Description}");
                     }
                 }
 
-                ImGuiHelpers.ScaledDummy(4f);
-
-                // 2 and 3 side by side: chance on the left, competition on the right, a thin rule between.
-                // A table keeps each column to its own width, so right-aligned text stays inside it.
-                using (var body = ImRaii.Table($"##card-body-{key}", 2, ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.SizingStretchSame))
+                DrawStatusStrip(draw, pen, 12, CardStatus, w - 24, StatusOf(o, now));
+                DrawCardBody(o, words, pen, 16, CardBody, half, tall);
+                Widgets.Rule(pen.At(16, h - CardFoot), (w - 32) * scale);
+                ImGui.SetCursorScreenPos(pen.At(16, h - CardFoot + 16));
+                using (unsure ? null : Theme.OnPanel())
+                using (ImRaii.Child($"{CardId(o)}-foot", new Vector2((w - 32) * scale, 48 * scale), false, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
                 {
-                    if (body)
-                    {
-                        ImGui.TableNextRow();
-                        ImGui.TableNextColumn();
-                        DrawCardChance(o, ImGui.GetContentRegionAvail().X - ImGui.GetStyle().CellPadding.X);
-                        ImGui.TableNextColumn();
-                        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (6 * ImGuiHelpers.GlobalScale));
-                        using (ImRaii.Group())
-                        {
-                            DrawCardCompetition(o, sort, ImGui.GetContentRegionAvail().X);
-                        }
-                    }
+                    DrawCardActions(o, key, shown, now);
                 }
 
-                // 4. Actions, under a rule. The star sits at the far right. A card shorter than the tallest in its row moves
-                // the rule and the buttons down to its foot, so every card's buttons line up; the measured height stays the
-                // natural one. The buttons are centred between the rule and the card's foot (Renomaly, 2026-12-17): what is
-                // over them, less what the card leaves under its last line.
-                var lower = Math.Max(0, height - MeasuredHeight(CardId(o), height));
-                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + lower);
-                ImGuiHelpers.ScaledDummy(3f);
-                Widgets.Rule(ImGui.GetCursorScreenPos(), ImGui.GetContentRegionAvail().X);
-                ImGuiHelpers.ScaledDummy(16f);
-                DrawCardActions(o, key, shown, now);
-                var foot = (19 * ImGuiHelpers.GlobalScale) - Widgets.CardPadding.Y + usual.Y - ImGui.GetStyle().ItemSpacing.Y;
-                ImGui.SetCursorPosY(ImGui.GetCursorPosY() - lower + foot);
-            }, height: height, width: width);
+                if (unsure)
+                {
+                    Dashes(draw, at + new Vector2(scale), at + new Vector2(width, height) - new Vector2(scale), round, goal is null ? Theme.WithAlpha(Theme.Muted, 0.55f) : Theme.WithAlpha(Theme.Accent, 0.6f), scale);
+                }
+                else if (goal is not null)
+                {
+                    draw.AddRect(at + new Vector2(0.5f * scale), at + new Vector2(width, height) - new Vector2(0.5f * scale), ImGui.GetColorU32(Theme.WithAlpha(Theme.Accent, 0.6f)), round, ImDrawFlags.None, scale);
+                }
+            }
         }
 
         // Only the Details button opens the details; a click elsewhere on the card does nothing (Renomaly, 2026-12-12).
@@ -237,91 +253,110 @@ internal sealed partial class MainWindow
         EndFocus(focused);
     }
 
-    /// <summary>"Estimated chance", the % (a faint ~ when it's a rough estimate), the range bar and "Likely 9–15%".</summary>
-    private void DrawCardChance(Opportunity o, float width)
+    private PlotStatus StatusOf(Opportunity o, DateTimeOffset now) => o.Status ?? plugin.Store.Status(o.Plot, now);
+
+    // Where the lines under a half's figure start, and how far apart they are.
+    private const float PartLines = 51;
+    private const float PartLine = 18.5f;
+
+    // What the cards say and how much room that takes, worked out once a second: a world can have more than a hundred plots
+    // for sale, and from one frame to the next nothing about them changes.
+    private readonly Dictionary<Opportunity, (PlotCard Words, float Tall)> plotCards = new(ReferenceEqualityComparer.Instance);
+    private (PlotSort Sort, float Half, long Second) plotCardsFor;
+
+    private (PlotCard Words, float Tall) CardOf(Opportunity o, PlotSort sort, float half, DateTimeOffset now)
     {
-        var plot = o.Plot;
-        var outlook = o.Outlook;
-        ImGui.TextColored(Theme.Faint, "Estimated chance");
-        if (!plot.IsLottery)
+        var wanted = (sort, half, now.ToUnixTimeSeconds());
+        if (plotCardsFor != wanted)
         {
-            using (plugin.Fonts.Stat.Push())
-            {
-                ImGui.TextColored(Theme.Neutral, "First come");
-            }
+            plotCardsFor = wanted;
+            plotCards.Clear();
+        }
 
-            ImGui.TextColored(Theme.Faint, "No lottery: first buyer wins");
-            ChanceBar(null, null, null, width, cardChanceScale);
+        if (!plotCards.TryGetValue(o, out var card))
+        {
+            var words = PlotCard.Of(o, StatusOf(o, now), sort, now, TimeZoneInfo.Local);
+            var pen = new Lettering(ImGui.GetWindowDrawList(), Vector2.Zero);
+            var lines = new[] { words.Left, words.Right }.Max(p => p.Lines.Sum(l => CardLines(pen, l, half).Count));
+            card = plotCards[o] = (words, Math.Max(words.HasRange ? 104 : 0, PartLines + (lines * PartLine) + 1));
+        }
+
+        return card;
+    }
+
+    // Shorter words where there are some, else a second line.
+    private IReadOnlyList<string> CardLines(Lettering pen, PlotCardLine line, float room)
+    {
+        var font = plugin.Fonts.Note;
+        if (line.Ways.Count > 1)
+        {
+            return [pen.Fit(font, line.Ways, room)];
+        }
+
+        var lines = pen.Wrap(font, line.Ways[0], room);
+        return lines.Count <= 2 ? lines : [lines[0], pen.Fit(font, string.Join(' ', lines.Skip(1)), room)];
+    }
+
+    /// <summary>Writes what is known about a plot, in two halves with a thin rule between them.</summary>
+    private void DrawCardBody(Opportunity o, PlotCard card, Lettering pen, float x, float top, float half, float tall)
+    {
+        var fonts = plugin.Fonts;
+        var scale = ImGuiHelpers.GlobalScale;
+        ImGui.GetWindowDrawList().AddLine(pen.At(x + half + 16, top + 3), pen.At(x + half + 16, top + tall - 2), ImGui.GetColorU32(Theme.Border), scale);
+        Part(card.Left, x, card.Left.Large && card.HasRange && IsRough(o));
+        Part(card.Right, x + half + 32, false);
+        if (!card.HasRange || o.Outlook is not { } outlook)
+        {
             return;
         }
 
-        var projected = outlook is { Count.EntriesOpen: true } ? outlook.ProjectedChance : null;
-        var chance = projected ?? outlook?.CurrentChance;
-        var rough = outlook is { Count.EntriesOpen: true } && outlook.Confidence.Level is ConfidenceLevel.Low or ConfidenceLevel.InsufficientData;
-        using (plugin.Fonts.Hero.Push())
+        ImGui.SetCursorScreenPos(pen.At(x, top + 73));
+        ChanceBar(outlook.ProjectedChanceLow, outlook.ProjectedChanceHigh, outlook.ProjectedChance ?? outlook.CurrentChance, half * scale, cardChanceScale);
+        pen.Write(fonts.Note, x, top + 85, 19, Theme.Muted, PlotOutlook.ChanceNote(outlook));
+        var end = $"{cardChanceScale * 100:0}%";
+        pen.Right(fonts.Note, x + half, top + 85, 19, Theme.Faint, end);
+        if (OnRow(pen.At(x, top + 70), pen.At(x + half, top + 104)))
         {
-            if (rough && chance is not null)
+            Widgets.Tooltip($"The chance once entries close, and where it's likely to end up.\nEvery card's bar runs from 0% to {end}, so bars compare fairly.");
+        }
+
+        void Part(PlotCardPart part, float at, bool rough)
+        {
+            pen.Write(fonts.Note, at, top, 19, Theme.Faint, part.Label);
+            var from = at;
+            if (rough)
             {
-                Widgets.Tilde(Theme.Faint);
-                ImGui.SameLine(0, 0);
+                using var hero = fonts.Hero.Push();
+                Widgets.DrawTilde(pen.At(at, top + 35) - new Vector2(0, ImGui.GetTextLineHeight() / 2), Theme.Faint);
+                from += Widgets.TildeWidth() / scale;
             }
 
-            ImGui.TextColored(chance is null || o.Tier == OddsTier.Unknown ? Theme.Neutral : Theme.Text, chance is { } c ? OddsFormat.Percent(c) : "—");
-        }
+            // The figures of both halves stand on one line.
+            var font = part.Large ? fonts.Hero : fonts.Stat;
+            pen.Stand(font, from, top + 19 + pen.Foot(fonts.Hero, 32), Theme.Text, pen.Fit(font, part.Figure, half - (from - at)));
+            var y = top + PartLines;
+            foreach (var line in part.Lines)
+            {
+                var ink = QuietInk(line.Tone);
+                var (start, end, words) = (y, at, CardLines(pen, line, half));
+                foreach (var said in words)
+                {
+                    end = Math.Max(end, pen.Write(fonts.Note, at, y, PartLine, ink, said));
+                    y += PartLine;
+                }
 
-        // What the chance assumes about the player's own entries, on every card: one hypothetical entry until they
-        // enter, then their real submitted (and planned) entries.
-        DrawEntriesAssumption(outlook);
-
-        var low = projected is not null ? outlook!.ProjectedChanceLow : null;
-        var high = projected is not null ? outlook!.ProjectedChanceHigh : null;
-        ChanceBar(low, high, chance, width, cardChanceScale);
-        ImGui.TextColored(Theme.Muted, PlotOutlook.ChanceNote(outlook));
-        if (chance is null)
-        {
-            return;
-        }
-
-        var end = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{cardChanceScale * 100:0}%");
-        Widgets.SameLineRight(ImGui.CalcTextSize(end).X);
-        ImGui.TextColored(Theme.Faint, end);
-        if (ImGui.IsItemHovered())
-        {
-            Widgets.Tooltip($"Every card's bar runs from 0% to {end}, so bars compare fairly.");
+                // What didn't fit comes first, then what it means.
+                var cut = words[^1].EndsWith('…') ? line.Ways[0] : null;
+                if ((cut ?? line.About) is not null && OnRow(pen.At(at, start), pen.At(end, y)))
+                {
+                    Widgets.Tooltip(string.Join('\n', new[] { cut, line.About }.OfType<string>()));
+                }
+            }
         }
     }
 
-    /// <summary>
-    /// "1 hypothetical entry", or "✓ 2 submitted entries" / "1 planned entry" once the player has entered or plans to. Once
-    /// entries have closed there's nothing left to suppose.
-    /// </summary>
-    private static void DrawEntriesAssumption(PlotOutlook? outlook)
-    {
-        static string Of(int n, string kind) => n == 1 ? $"1 {kind} entry" : $"{n} {kind} entries";
-        if (outlook is null || outlook.Hypothetical)
-        {
-            ImGui.TextColored(Theme.Faint, outlook is { Count.EntriesOpen: false } ? "You didn't enter" : "With 1 hypothetical entry");
-            return;
-        }
-
-        var yours = outlook.Yours;
-        if (yours.Submitted > 0)
-        {
-            Widgets.Icon(FontAwesomeIcon.CheckCircle, Theme.Good);
-
-            ImGui.SameLine(0, 4 * ImGuiHelpers.GlobalScale);
-            ImGui.TextColored(Theme.Good, Of(yours.Submitted, "submitted"));
-            if (yours.Planned > 0)
-            {
-                ImGui.SameLine(0, 0);
-                ImGui.TextColored(Theme.Muted, $", {yours.Planned} planned");
-            }
-
-            return;
-        }
-
-        ImGui.TextColored(Theme.Accent, "With " + Of(yours.Planned, "planned"));
-    }
+    /// <summary>Gets whether a plot's status needs a look at its placard: nobody has seen it in this lottery.</summary>
+    private static bool NeedsALook(PlotStatus? status) => status is { Confirmed: false };
 
     /// <summary>
     /// A track from 0 to the list's shared top with the forecast range shaded and a dot at the estimate. Without an estimate
@@ -360,122 +395,6 @@ internal sealed partial class MainWindow
         draw.AddCircleFilled(new Vector2(dot, pos.Y + (height / 2)), height * 0.85f, ImGui.GetColorU32(Theme.Plain));
     }
 
-    /// <summary>"Competition": the entries, the scan age on its own line, then one line against the typical count.</summary>
-    private void DrawCardCompetition(Opportunity o, PlotSort sort, float width)
-    {
-        var plot = o.Plot;
-        var outlook = o.Outlook;
-        ImGui.TextColored(Theme.Faint, "Competition");
-        var reported = plot.IsLottery ? outlook?.Count.Reported : null;
-        using (plugin.Fonts.Stat.Push())
-        {
-            ImGui.TextColored(reported is null ? Theme.Neutral : Theme.Text, reported is { } n ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—");
-        }
-
-        ImGui.SameLine();
-        ImGui.SetCursorPosY(ImGui.GetCursorPosY() + Math.Max(0, ImGui.GetItemRectSize().Y - ImGui.GetTextLineHeight() - (2 * ImGuiHelpers.GlobalScale)));
-        ImGui.TextColored(Theme.Muted, reported == 1 ? "entry" : "entries");
-
-        // Scan age on its own line: amber when stale, red after a day.
-        if (reported is not null && outlook?.CountAge is { } age)
-        {
-            var colour = age > TimeSpan.FromDays(1) ? Theme.Bad : outlook.Freshness == CountFreshness.Stale ? Theme.Caution : Theme.Muted;
-            Widgets.Note(ShortAge(age), colour);
-        }
-        else if (plot.IsLottery && o.Status is { InCurrentLottery: false, ObservedAt: { } seen })
-        {
-            // Inferred status: when PaissaDB last saw the plot, so the player can judge how old the evidence is.
-            Widgets.Note(LastSeenAge(plot) ?? "last " + ShortAge(DateTimeOffset.UtcNow - seen), Theme.Caution);
-            if (ImGui.IsItemHovered())
-            {
-                Widgets.Tooltip($"PaissaDB last saw this plot {OddsFormat.Ago(DateTimeOffset.UtcNow - seen)}.");
-            }
-        }
-        else
-        {
-            ImGui.TextColored(Theme.Faint, plot.IsLottery ? "No count yet" : "First come, first served");
-        }
-
-        // One line, always there, so every card is the same height.
-        var (text, tone) = CompetitionLine(o, sort);
-        var clipped = text;
-        if (ImGui.CalcTextSize(text).X > width)
-        {
-            var cut = text;
-            while (cut.Length > 1 && ImGui.CalcTextSize(cut + "…").X > width)
-            {
-                cut = cut[..^1];
-            }
-
-            clipped = cut.TrimEnd() + "…";
-        }
-
-        ImGui.TextColored(tone, clipped);
-        if (ImGui.IsItemHovered() && CompetitionHelp(o) is { } help)
-        {
-            Widgets.Tooltip((clipped != text ? text + "\n\n" : string.Empty) + help);
-        }
-    }
-
-    /// <summary>What the typical-competition line compares, with the expected final count it doesn't show.</summary>
-    private static string? CompetitionHelp(Opportunity o)
-    {
-        if (o.Outlook is null && o.Plot.IsLottery && o.Status is { } status)
-        {
-            return status.Explanation;
-        }
-
-        if (o.Outlook is not { OthersAtClose.History: { Confidence: >= 0.3 } history } outlook)
-        {
-            return null;
-        }
-
-        var usual = (int)Math.Round(history.Typical);
-        return outlook.Count.EntriesOpen
-            ? outlook.OthersAtClose?.Likely is { } likely
-                ? $"Compares the expected count when entries close (about {likely}) with this plot's usual final count (about {usual}), not today's count."
-                : $"This plot usually ends with about {usual} entries."
-            : $"Compares this lottery's final count with this plot's usual final count (about {usual}).";
-    }
-
-    /// <summary>The competition line when there isn't enough history to compare with.</summary>
-    private const string LimitedHistory = "Limited history";
-
-    /// <summary>How this lottery compares with the plot's usual count, or the relocation summary when sorting by it.</summary>
-    private static (string Text, Vector4 Tone) CompetitionLine(Opportunity o, PlotSort sort)
-    {
-        if (sort == PlotSort.Relocation && o.Relocation is { } move)
-        {
-            return ($"{move.Describe(o.Plot.Size)}, about {Gil.Short(o.Budget.Cost)}", Theme.Muted);
-        }
-
-        var outlook = o.Outlook;
-        if (!o.Plot.IsLottery || outlook is null)
-        {
-            return (o.Reason, ToneColour(o.Tone));
-        }
-
-        if (outlook.OthersAtClose?.History is not { Confidence: >= 0.3 } history)
-        {
-            return (LimitedHistory, Theme.Faint);
-        }
-
-        // Final against final: the projected count at the close (or the closed count) against the usual final count.
-        // A half-way count is never compared with a finished one.
-        var usual = (int)Math.Round(history.Typical);
-        double? expected = outlook.Count.EntriesOpen ? outlook.OthersAtClose?.Likely : outlook.Count.Reported;
-        if (expected is not { } final || usual <= 0)
-        {
-            return ($"Usually {usual} entries", Theme.Muted);
-        }
-
-        // Short enough for a plot card's Competition column even with a three-digit count. No "~": it sits high beside the number.
-        var ratio = final / usual;
-        return ratio < 0.8 ? ($"Quieter than usual ({usual})", Theme.Good)
-            : ratio > 1.25 ? ($"Busier than usual ({usual})", Theme.Caution)
-            : ($"About usual ({usual})", Theme.Muted);
-    }
-
     /// <summary>Details (accent while open), Map, Travel and the watch star.</summary>
     private void DrawCardActions(Opportunity o, string key, bool shown, DateTimeOffset now)
     {
@@ -501,12 +420,43 @@ internal sealed partial class MainWindow
             }
         }
 
-        Next(FontAwesomeIcon.MapMarkedAlt, "Map");
-        DrawMapButton(plot.District, plot.Plot, $"##card-map-{key}");
+        // Where nobody knows how a plot stands, the way there is to look at its placard, which EstateKeeper then reads.
+        var look = NeedsALook(o.Status);
+        var place = new TravelPlace(plot.World, plot.District, plot.Ward, plot.Plot);
+        if (!look || LifestreamTravel.IsAvailable)
+        {
+            // The map's word gives way where all three don't fit beside the star.
+            var gap = ImGui.GetStyle().ItemSpacing.X;
+            var go = LifestreamTravel.IsAvailable ? Widgets.IconTextButtonWidth(TravelIcon, look ? CheckPlacard : "Travel") + gap : 0;
+            ImGui.SameLine();
+            if (ImGui.GetCursorPosX() + Widgets.IconTextButtonWidth(FontAwesomeIcon.MapMarkedAlt, "Map") + gap + go + ImGui.GetFrameHeight() > ImGui.GetWindowContentRegionMax().X)
+            {
+                var tall = ImGui.GetFrameHeight() / ImGuiHelpers.GlobalScale;
+                var at = ImGui.GetCursorScreenPos();
+                var open = PlotMap.IsShowing(plot.District, plot.Plot);
+                if (DrawPlotIcon(at, $"card-map-{key}", FontAwesomeIcon.MapMarkedAlt, new Vector2(tall + 4, tall), open ? Theme.OnAccent : Theme.Text, open))
+                {
+                    PlotMap.Toggle(plot.District, plot.Plot);
+                }
+
+                Widgets.HoverTip(open ? "Close the map" : "Open the game's map of the district with a flag on this plot");
+            }
+            else
+            {
+                DrawMapButton(plot.District, plot.Plot, $"##card-map-{key}");
+            }
+        }
+
         if (LifestreamTravel.IsAvailable)
         {
-            Next(TravelIcon, "Travel");
-            DrawTravel(new TravelPlace(plot.World, plot.District, plot.Ward, plot.Plot), $"##card-travel-{key}", TravelLook.Plain, PlotTip);
+            var words = look ? CheckPlacard : "Travel";
+            Next(TravelIcon, words);
+            DrawTravel(place, $"##card-travel-{key}", TravelLook.Plain, look ? CheckPlacardTip : PlotTip, words: words);
+        }
+        else if (look)
+        {
+            Next(FontAwesomeIcon.MapMarkedAlt, CheckPlacard);
+            DrawMapButton(plot.District, plot.Plot, $"##card-map-{key}", CheckPlacard, "Opens the district's map with a flag on this plot. Open its placard there, and EstateKeeper reads it.");
         }
 
         Widgets.SameLineRight(ImGui.GetFrameHeight());
@@ -525,13 +475,16 @@ internal sealed partial class MainWindow
         }
     }
 
+    private const string CheckPlacard = "Check placard";
+    private const string CheckPlacardTip = "Travel to the plot. Open its placard there, and EstateKeeper reads whether it's still for sale.";
+
     /// <summary>The Map button (Renomaly, 2026-12-11): filled while the map shows this plot, and a second click closes it.</summary>
-    private static void DrawMapButton(ResidentialDistrict district, int plot, string id)
+    private static void DrawMapButton(ResidentialDistrict district, int plot, string id, string words = "Map", string? tip = null)
     {
         var shown = PlotMap.IsShowing(district, plot);
         using (Theme.OnButton(shown))
         {
-            if (Widgets.IconTextButton(FontAwesomeIcon.MapMarkedAlt, $"Map{id}"))
+            if (Widgets.IconTextButton(FontAwesomeIcon.MapMarkedAlt, $"{words}{id}"))
             {
                 PlotMap.Toggle(district, plot);
             }
@@ -539,7 +492,7 @@ internal sealed partial class MainWindow
 
         if (ImGui.IsItemHovered())
         {
-            Widgets.Tooltip(shown ? "Close the map" : "Open the game's map of the district with a flag on this plot");
+            Widgets.Tooltip(shown ? "Close the map" : tip ?? "Open the game's map of the district with a flag on this plot");
         }
     }
 }

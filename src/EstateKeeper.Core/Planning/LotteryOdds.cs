@@ -177,8 +177,19 @@ public static class OddsFormat
             : $"{Unit((int)(age.TotalDays + 1e-6), "day")} ago";
     }
 
-    /// <summary>Formats a count's age: "Read just now", "Read 4 minutes ago", "Read 2 hours ago".</summary>
-    public static string Updated(TimeSpan age) => "Read " + Ago(age);
+    /// <summary>
+    /// Formats when somebody last saw a plot at its placard, in fewer and fewer words: "observed 2 days ago", "observed 2d
+    /// ago", "2d ago". It is "observed" on every page (Renomaly, 2026-12-24); the player's own things are "seen", and prices
+    /// "updated".
+    /// </summary>
+    /// <param name="age">How long ago it was.</param>
+    /// <param name="last">Whether that was before this lottery, so it's the last anybody knows: "last observed 2 days ago".</param>
+    public static IReadOnlyList<string> Observed(TimeSpan age, bool last = false)
+    {
+        var brief = Short(age);
+        string[] ways = [.. age.TotalDays >= 2 ? [$"observed {Ago(age)}"] : Array.Empty<string>(), $"observed {brief}"];
+        return [.. last ? ways.Select(w => "last " + w) : [], .. last ? ways.TakeLast(1) : ways, brief];
+    }
 
     /// <summary>Formats a count's age briefly for compact rows: "4m ago", "2h ago", "3d ago".</summary>
     public static string Short(TimeSpan age) =>

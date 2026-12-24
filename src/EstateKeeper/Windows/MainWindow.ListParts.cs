@@ -232,7 +232,8 @@ internal sealed partial class MainWindow
     /// <param name="tall">How tall the line is.</param>
     /// <param name="on">Whether the list is sorted by it.</param>
     /// <param name="down">Whether the largest comes first.</param>
-    private bool DrawSortHeading(Lettering pen, string mark, string text, float at, bool right, float tall, bool on, bool down)
+    /// <param name="about">What the column holds, for a heading that doesn't say it by itself.</param>
+    private bool DrawSortHeading(Lettering pen, string mark, string text, float at, bool right, float tall, bool on, bool down, string? about = null)
     {
         var scale = ImGuiHelpers.GlobalScale;
         var font = on ? plugin.Fonts.NoteStrong : plugin.Fonts.Note;
@@ -251,6 +252,10 @@ internal sealed partial class MainWindow
         if (hovered)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            if (about is not null)
+            {
+                Widgets.Tooltip(about);
+            }
         }
 
         return clicked;
@@ -270,6 +275,7 @@ internal sealed partial class MainWindow
         ImGui.PushClipRect(at, at + size, false);
         ImGui.SetCursorScreenPos(at);
         ImGui.SetNextWindowContentSize(new Vector2(reach + width, 0));
+        float? free = null;
         using (var rows = ImRaii.Child(id, size))
         {
             if (rows)
@@ -285,10 +291,19 @@ internal sealed partial class MainWindow
                 {
                     Widgets.Rule(at + new Vector2(reach, 0), width);
                 }
+                else if (ImGui.GetScrollMaxY() <= 0)
+                {
+                    free = ImGui.GetCursorScreenPos().Y;
+                }
             }
         }
 
         ImGui.PopClipRect();
+        if (free is { } from && column is null)
+        {
+            var left = ImGui.GetWindowPos().X;
+            footView?.Invoke(new Vector2(left, from), new Vector2(left + ImGui.GetWindowWidth(), at.Y + size.Y));
+        }
     }
 
     // Says more about a part of a row while it's pointed at.

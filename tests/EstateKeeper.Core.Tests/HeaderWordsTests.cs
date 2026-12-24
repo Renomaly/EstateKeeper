@@ -22,19 +22,22 @@ public sealed class HeaderWordsTests
     }
 
     [Theory]
-    [InlineData("2026-08-24T10:59:00Z", 63, 10, "63", "plots taking entries, until Thu 27 Aug at 12:59 AM", "plots taking entries")]
-    [InlineData("2026-08-24T10:59:00Z", 1, 10, "1", "plot taking entries, until Thu 27 Aug at 12:59 AM", "plot taking entries")]
-    [InlineData("2026-08-24T10:59:00Z", 0, 10, "No", "plots taking entries right now", "plots taking entries")]
-    [InlineData("2026-08-24T10:59:00Z", null, 0, "Looking", "for plots on Gilgamesh", "for plots on Gilgamesh")]
-    [InlineData("2026-08-30T09:59:00Z", 40, 10, "10", "plots expected when entries open again, Mon 31 Aug at 12:59 AM", "plots expected next")]
-    [InlineData("2026-08-30T09:59:00Z", 40, 0, "No", "plots known yet for the next lottery", "plots known yet")]
-    [InlineData("2026-08-30T09:59:00Z", 40, 1, "1", "plot expected when entries open again, Mon 31 Aug at 12:59 AM", "plot expected next")]
-    public void The_plots_say_how_many_there_are_to_enter(string at, int? open, int next, string title, string line, string brief)
+    [InlineData("2026-08-24T10:59:00Z", 63, 10, 0, 0, "63", "plots taking entries, until Thu 27 Aug at 12:59 AM", "plots taking entries")]
+    [InlineData("2026-08-24T10:59:00Z", 1, 10, 0, 0, "1", "plot taking entries, until Thu 27 Aug at 12:59 AM", "plot taking entries")]
+    [InlineData("2026-08-24T10:59:00Z", 63, 10, 2, 0, "63", "plots taking entries, 2 expected", "plots taking entries")]
+    [InlineData("2026-08-24T10:59:00Z", 63, 10, 2, 3, "63", "plots taking entries, 2 expected, 3 unconfirmed", "plots taking entries")]
+    [InlineData("2026-08-24T10:59:00Z", 0, 10, 0, 0, "No", "plots taking entries right now", "plots taking entries")]
+    [InlineData("2026-08-24T10:59:00Z", null, 0, 0, 0, "Looking", "for plots on Gilgamesh", "for plots on Gilgamesh")]
+    [InlineData("2026-08-30T09:59:00Z", 40, 10, 0, 0, "10", "plots open next cycle, Mon 31 Aug at 12:59 AM", "plots open next cycle")]
+    [InlineData("2026-08-30T09:59:00Z", 40, 10, 0, 3, "10", "plots open next cycle, 3 unconfirmed", "plots open next cycle")]
+    [InlineData("2026-08-30T09:59:00Z", 40, 0, 0, 0, "No", "plots known yet for the next lottery", "plots known yet")]
+    [InlineData("2026-08-30T09:59:00Z", 40, 1, 0, 0, "1", "plot opens next cycle, Mon 31 Aug at 12:59 AM", "plot opens next cycle")]
+    public void The_plots_say_how_many_there_are_to_enter(string at, int? open, int next, int expected, int unconfirmed, string title, string line, string brief)
     {
         var sydney = TimeZoneInfo.CreateCustomTimeZone("ten ahead", TimeSpan.FromHours(10), "ten ahead", "ten ahead");
         var state = new LotteryClock().StateAt(DateTimeOffset.Parse(at, CultureInfo.InvariantCulture));
-        Assert.Equal(new HeaderWords(title, line, brief), HeaderWords.Plots("Gilgamesh", open, next, state, sydney));
-        Assert.Equal("Choose a world to see its plots", HeaderWords.Plots(null, null, 0, state, sydney) is var none ? $"{none.Title} {none.Line}" : string.Empty);
+        Assert.Equal(new HeaderWords(title, line, brief), HeaderWords.Plots("Gilgamesh", open, next, expected, unconfirmed, state, sydney));
+        Assert.Equal("Choose a world to see its plots", HeaderWords.Plots(null, null, 0, 0, 0, state, sydney) is var none ? $"{none.Title} {none.Line}" : string.Empty);
     }
 
     [Fact]

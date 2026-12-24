@@ -280,12 +280,14 @@ internal static class WindowHeader
     /// <param name="night">Whether it's night on House Hunt's pages.</param>
     /// <param name="buttons">The two buttons.</param>
     /// <returns>The button that was clicked, or null.</returns>
-    public static Click? DrawBar(string window, string name, bool night, ReadOnlySpan<Button> buttons)
+    public static Click? DrawBar(string window, string name, bool night, ReadOnlySpan<Button> buttons, float? tall = null)
     {
-        var (width, tall) = Size();
+        var whole = tall is null;
+        var (width, height) = Size();
+        var high = tall ?? height;
         var dark = night ? 1 : 0;
         var flat = Theme.Display == DisplayOption.Minimal;
-        var (pen, land) = Begin(width, tall, whole: true);
+        var (pen, land) = Begin(width, high, whole);
         if (flat)
         {
             land.Band();
@@ -293,15 +295,15 @@ internal static class WindowHeader
         else
         {
             land.Sky(Skies.Sea, Skies.Night, dark, land.AboveFoot);
-            land.Isles("day", dark, 0, 0, tall - 16, [], clouds: false);
+            land.Isles("day", dark, 0, 0, high - 16, [], clouds: false);
         }
 
-        Widgets.Logo(pen.At(8, (tall - BarLogo) / 2), BarLogo * ImGuiHelpers.GlobalScale);
+        Widgets.Logo(pen.At(8, (high - BarLogo) / 2), BarLogo * ImGuiHelpers.GlobalScale);
         var ink = flat ? Theme.Text : Theme.Of(Palette.Mist.Ink.Mix(new Rgb(255, 255, 255), dark));
-        pen.Write(Theme.Fonts.Heading, BarName, (tall - 26.4f) / 2, 26.4f, ink, name);
-        var clicked = Buttons(pen, window, width - BarMargin - SmallShape.WidthOf(buttons.Length), (tall - SmallShape.Tall) / 2, SmallShape, ink, dark, flat, buttons);
+        pen.Write(Theme.Fonts.Heading, BarName, (high - 26.4f) / 2, 26.4f, ink, name);
+        var clicked = Buttons(pen, window, width - BarMargin - SmallShape.WidthOf(buttons.Length), (high - SmallShape.Tall) / 2, SmallShape, ink, dark, flat, buttons);
         land.KeepClear(pen);
-        End(tall);
+        End(high);
         return clicked;
     }
 

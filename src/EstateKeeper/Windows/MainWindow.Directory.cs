@@ -224,9 +224,9 @@ internal sealed partial class MainWindow
         var width = ImGui.GetContentRegionAvail().X;
         var removed = false;
 
-        // Actions on the right: Travel to the door (accent, the one main button; Renomaly, 2026-12-12), then •••.
+        // Actions on the right: Travel to the door, as on every list of homes, then •••.
         var frame = ImGui.GetFrameHeight();
-        var look = compact ? TravelLook.FilledIcon : TravelLook.Filled;
+        var look = compact ? TravelLook.PlainIcon : TravelLook.Plain;
         var spacing = ImGui.GetStyle().ItemSpacing.X;
         var actionsWidth = TravelWidth(look) + frame + spacing;
         var buttonsY = start.Y + ((twoLines - frame) / 2);
@@ -305,7 +305,7 @@ internal sealed partial class MainWindow
         var addressWidth = Math.Max(1, ImGui.CalcTextSize(address).X);
         ImGui.SetCursorScreenPos(new Vector2(textX, y2));
         ImGui.InvisibleButton($"##dir-copy-{house.Id}", new Vector2(addressWidth, line));
-        CopyAddressOnClick(house.District, house.Ward, house.Plot);
+        CopyAddressOnClick(house.District, house.Ward, house.Plot, address);
 
         // The note: a third line, click it to edit in place. With no note, "+ Add a note" shows beside the address on hover.
         var y3 = y2 + line + (2 * scale);

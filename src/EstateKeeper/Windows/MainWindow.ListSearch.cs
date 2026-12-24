@@ -92,7 +92,7 @@ internal sealed partial class MainWindow
             text = string.Empty;
         }
 
-        var ink = Theme.Of(Rgb.Parse(ImGui.IsItemHovered() ? "#14252C" : "#4A6A72"));
+        var ink = ImGui.IsItemHovered() ? Theme.Text : Theme.Muted;
         Widgets.DrawIcon(FontAwesomeIcon.Times, at + new Vector2(width - (side / 2) - (2 * ImGuiHelpers.GlobalScale), side / 2), 13 * ImGuiHelpers.GlobalScale, ImGui.GetColorU32(ink));
         if (ImGui.IsItemHovered())
         {

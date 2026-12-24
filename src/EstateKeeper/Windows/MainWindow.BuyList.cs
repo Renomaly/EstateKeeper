@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
         (BuyFilter.Market, "Market", "From the market board."),
         (BuyFilter.Merchants, "Merchants", "From a merchant, for gil."),
         (BuyFilter.Exchanges, "Exchanges", "At an exchange, for Poetics or scrips."),
-        (BuyFilter.NotBought, "Can't buy", "No price right now, or you get them yourself."),
+        (BuyFilter.NotBought, "Not bought", "You craft them, get them another way, or they have no price right now."),
         (BuyFilter.Cheaper, "Cheaper", "Cheaper now than the price in your list."),
         (BuyFilter.Done, "Done", "You have them all."),
     ];
@@ -56,7 +56,8 @@ internal sealed partial class MainWindow
         /// <param name="width">The row's width.</param>
         /// <param name="narrow">Whether the window is a small one.</param>
         /// <param name="places">The room the longest name of a world needs.</param>
-        public static BuyShape For(float width, bool narrow, float places)
+        /// <param name="roomy">Whether there are so few rows that each can have more room.</param>
+        public static BuyShape For(float width, bool narrow, float places, bool roomy)
         {
             const float Gap = 12;
             if (narrow)
@@ -65,7 +66,7 @@ internal sealed partial class MainWindow
                 return new BuyShape(true, row >= 50, width, row, side, 28, 28 + side + 10, width - 106, 0, 0, 0, null, null);
             }
 
-            var (tall, picture) = Theme.Display switch { DisplayOption.Immersive => (42f, 34f), DisplayOption.Compact => (36f, 28f), _ => (28f, 22f) };
+            var (tall, picture) = Theme.Display switch { DisplayOption.Immersive when roomy => (62f, 48f), DisplayOption.Immersive => (42f, 34f), DisplayOption.Compact => (36f, 28f), _ => (28f, 22f) };
             var name = 30 + picture + Gap;
 
             // The total takes 106 px at the right, and the two prices 88 each. They give way before the names do.
@@ -118,7 +119,7 @@ internal sealed partial class MainWindow
         buyWorld = buyRows.Exists(r => r.Parts.Any(p => p.Where == buyWorld)) ? buyWorld : null;
         var search = list is not null && !buyRows.Shown(BuyFilter.All, null, null, buySearch).Any() ? string.Empty : buySearch;
         var rows = BuyRows.Sorted(buyRows.Shown(buyFilter, buyKind, buyWorld, search), buySort, buyDown);
-        if (!buyRows.Exists(r => r.Lines.Any(l => l.Item.Id == shoppingOpenRow)))
+        if (!buyOrderKept && !buyRows.Exists(r => r.Lines.Any(l => l.Item.Id == shoppingOpenRow)))
         {
             buyOrderFor = null;
         }
@@ -131,7 +132,9 @@ internal sealed partial class MainWindow
             rows = [.. rows.OrderBy(r => buyOrder.IndexOf(r.ItemId) is var at && at < 0 ? int.MaxValue : at)];
         }
 
-        var shape = BuyShape.For(ImGui.GetContentRegionAvail().X / scale, SmallPage, PlacesWidth(rows));
+        var shape = BuyShape.For(ImGui.GetContentRegionAvail().X / scale, SmallPage, PlacesWidth(rows), buyRows.Count * 62 <= ((ImGui.GetWindowHeight() - ImGui.GetCursorPosY()) / scale) - PageFootHeight - 72);
+        var ruler = new Lettering(ImGui.GetWindowDrawList(), Vector2.Zero);
+        buyAmountWide = Math.Max(40, 18 + rows.Select(r => ruler.Width(shape.Height < 30 ? plugin.Fonts.Note : plugin.Fonts.Body, Figure(r.Amount))).DefaultIfEmpty(0).Max());
         var goods = sources.TrueForAll(s => s.Source.FromDecorate) ? "furnishings" : "items";
         DrawBuyBar(list, goods, shape);
         if (rows.Count > 0 && !shape.Narrow)
@@ -155,6 +158,7 @@ internal sealed partial class MainWindow
             DrawBuyNotes(sources, list, rows.Count);
         });
         DrawBuyFoot(sources, view);
+        DrawUndo();
     }
 
     // As much room as the longest name of a world needs, from 96 px to 124.
@@ -217,6 +221,7 @@ internal sealed partial class MainWindow
     // A second click on the same column turns it around.
     private void SortBuyRows(BuySort sort)
     {
+        buyOrderKept = false;
         buyDown = buySort == sort ? !buyDown : BuyRows.StartsDown(sort);
         buySort = sort;
     }
@@ -237,7 +242,7 @@ internal sealed partial class MainWindow
             Qa.TestHook.Press("buy.tick-all", ref clicked, all ? "ticked" : null);
 #endif
             var hovered = ImGui.IsItemHovered();
-            Widgets.Tick(pen.At(0, (tall - 18) / 2), 18 * scale, all, hovered);
+            Widgets.Tick(pen.At(0, (tall - 18) / 2), 18 * scale, all, hovered, tickable.Exists(r => !r.LeftOut));
             Widgets.Outline(pen.At(0, (tall - 18) / 2), pen.At(18, (tall + 18) / 2), 5 * scale);
             if (hovered)
             {
@@ -252,7 +257,7 @@ internal sealed partial class MainWindow
         }
 
         Heading(thing, shape.Name, false, BuySort.Name);
-        Heading("Amount", shape.Amount, true, BuySort.Amount);
+        Heading("Amount", shape.Amount - 9, true, BuySort.Amount);
         Heading("Cheapest on", shape.Place, false, BuySort.Place);
         if (shape.Each is { } each)
         {
@@ -261,15 +266,15 @@ internal sealed partial class MainWindow
 
         if (shape.AtHome is { } home)
         {
-            Heading("At home", home, true, BuySort.AtHome);
+            Heading("At home", home, true, BuySort.AtHome, "What one costs on your home world.");
         }
 
         Heading("Total", shape.Width, true, BuySort.Total);
         ImGui.SetCursorScreenPos(start + new Vector2(0, tall * scale));
 
-        void Heading(string text, float at, bool right, BuySort sort)
+        void Heading(string text, float at, bool right, BuySort sort, string? about = null)
         {
-            if (DrawSortHeading(pen, $"buy.sort.{sort}", text, at, right, tall, buySort == sort, buyDown))
+            if (DrawSortHeading(pen, $"buy.sort.{sort}", text, at, right, tall, buySort == sort, buyDown, about))
             {
                 SortBuyRows(sort);
             }
@@ -309,6 +314,7 @@ internal sealed partial class MainWindow
 
         ImGui.SetCursorScreenPos(start + new Vector2(25 * scale, 0));
         var opened = ImGui.InvisibleButton($"##buy-row-{id}", new Vector2(shape.Width - 25, shape.Height) * scale);
+        ImGui.SetItemAllowOverlap();
         var open = row.Lines.Any(l => l.Item.Id == shoppingOpenRow);
 #if TEST_COMMANDS
         Qa.TestHook.Press($"buy.row.{row.Name}", ref opened, open ? "open" : null);
@@ -392,12 +398,27 @@ internal sealed partial class MainWindow
         var dense = shape.Height < 30;
         var tall = shape.Height;
         var (name, body, strong) = dense ? (fonts.NoteStrong, fonts.Note, fonts.NoteStrong) : (fonts.Medium, fonts.Body, fonts.Strong);
-        var shown = pen.Fit(name, row.Name, shape.NameEnd - shape.Name);
-        var end = pen.Write(name, shape.Name, 0, tall, Theme.Text, shown);
-        List<string> hidden = shown == row.Name ? [] : [row.Name];
-        foreach (var (text, colour) in NotesOf(row))
+        var nameEnd = shape.NameEnd;
+        if (row.Place != BuyPlace.Done)
         {
-            if (hidden.Count == 0 && end + 8 + pen.Width(fonts.Note, text) <= shape.NameEnd)
+            var amount = DrawBuyAmount(row, pen, body, new(shape.Amount, true, tall / 2, dense ? 21 : 26, buyAmountWide, Theme.Text));
+            nameEnd = Math.Min(nameEnd, amount.Start - 12);
+        }
+
+        // With more room there's a second line: what sort of item it is, and the few words that otherwise follow the name.
+        if (tall > 50)
+        {
+            var about = string.Join(", ", new[] { row.Kind, row.Quality, row.Cheaper }.Where(w => !string.IsNullOrEmpty(w)));
+            pen.Write(fonts.Strong, shape.Name, 11, 21, Theme.Text, pen.Fit(fonts.Strong, row.Name, nameEnd - shape.Name));
+            pen.Write(fonts.Note, shape.Name, 32, 18.9f, row.Cheaper is null ? Theme.Muted : Theme.Good, pen.Fit(fonts.Note, about, nameEnd - shape.Name));
+        }
+
+        var shown = tall > 50 ? string.Empty : pen.Fit(name, row.Name, nameEnd - shape.Name);
+        var end = pen.Write(name, shape.Name, 0, tall, Theme.Text, shown);
+        List<string> hidden = shown == row.Name || tall > 50 ? [] : [row.Name];
+        foreach (var (text, colour) in tall > 50 ? [] : NotesOf(row))
+        {
+            if (hidden.Count == 0 && end + 8 + pen.Width(fonts.Note, text) <= nameEnd)
             {
                 end = pen.Write(fonts.Note, end + 8, 0, tall, colour, text);
             }
@@ -407,7 +428,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        if (hidden.Count > 0 && OnRow(pen.At(shape.Name, 0), pen.At(shape.NameEnd, tall)))
+        if (hidden.Count > 0 && OnRow(pen.At(shape.Name, 0), pen.At(nameEnd, tall)))
         {
             Widgets.Tooltip(string.Join('\n', hidden));
         }
@@ -419,7 +440,6 @@ internal sealed partial class MainWindow
             return;
         }
 
-        pen.Right(body, shape.Amount, 0, tall, Theme.Text, Figure(row.Amount));
         if (row.Total is not { } total)
         {
             // Why the trip doesn't buy it, over the columns it leaves empty.
@@ -442,10 +462,7 @@ internal sealed partial class MainWindow
             pen.Right(body, home, 0, tall, Theme.Muted, Priced(pen, body, there, null, 88));
         }
 
-        if (!row.LeftOut)
-        {
-            pen.Right(strong, shape.Width, 0, tall, ink, Priced(pen, strong, total, row.Currency, 106));
-        }
+        pen.Right(strong, shape.Width, 0, tall, ink, Priced(pen, strong, total, row.Currency, 106));
     }
 
     /// <summary>A small window's row: the name with how many, where it's bought, and the total.</summary>
@@ -453,10 +470,10 @@ internal sealed partial class MainWindow
     {
         var fonts = plugin.Fonts;
         var tall = shape.Height;
-        var amount = row.Place == BuyPlace.Done ? string.Empty : $"×{Figure(row.Amount)}";
-        var amountWidth = amount.Length > 0 ? 8 + pen.Width(fonts.Body, amount) : 0;
+        var amount = row.Place == BuyPlace.Done ? string.Empty : $"×{Figure(row.Amount)}{RestOf(row)}";
+        var amountWidth = amount.Length > 0 ? 8 + Math.Max(34, pen.Width(fonts.Body, amount) + 19) : 0;
         var end = shape.Width;
-        if (row.Total is { } total && !row.LeftOut)
+        if (row.Total is { } total)
         {
             end = pen.Right(fonts.Strong, end, 0, tall, row.Currency is null ? Theme.Text : CurrencyBlue, Priced(pen, fonts.Strong, total, row.Currency, 106)) - 10;
         }
@@ -468,7 +485,7 @@ internal sealed partial class MainWindow
             const float First = 21, Second = 18.9f;
             var top = (tall - First - Second) / 2;
             shown = pen.Fit(fonts.Strong, row.Name, end - shape.Name - amountWidth);
-            pen.Write(fonts.Body, pen.Write(fonts.Strong, shape.Name, top, First, Theme.Text, shown) + 8, top, First, Theme.Muted, amount);
+            Amount(pen.Write(fonts.Strong, shape.Name, top, First, Theme.Text, shown) + 8, top + (First / 2));
             var place = row.Place switch
             {
                 BuyPlace.Market => $"on {WhereOf(row)}",
@@ -489,12 +506,20 @@ internal sealed partial class MainWindow
             var left = pen.Right(fonts.Note, right, 0, tall, ink, fits);
             Tell(pen, left, right, tall, MoreOf(row, fits == place));
             shown = pen.Fit(fonts.Strong, row.Name, left - 10 - shape.Name - amountWidth);
-            pen.Write(fonts.Body, pen.Write(fonts.Strong, shape.Name, 0, tall, Theme.Text, shown) + 8, 0, tall, Theme.Muted, amount);
+            Amount(pen.Write(fonts.Strong, shape.Name, 0, tall, Theme.Text, shown) + 8, tall / 2);
         }
 
         if (shown != row.Name)
         {
             Tell(pen, shape.Name, shape.Name + pen.Width(fonts.Strong, shown), shape.TwoLines ? tall / 2 : tall, row.Name);
+        }
+
+        void Amount(float x, float middle)
+        {
+            if (row.Place != BuyPlace.Done)
+            {
+                DrawBuyAmount(row, pen, fonts.Body, new(x, false, middle, 21, 34, Theme.Text, "×"));
+            }
         }
     }
 

@@ -263,7 +263,7 @@ internal sealed partial class MainWindow
 
         var started = Stopwatch.GetTimestamp();
         var (pieces, gil) = (0, 0L);
-        foreach (var item in source.Items.Where(i => i.ItemId != 0 && !LeftOutOf(source.Project, i.ItemId)))
+        foreach (var item in source.Items.Where(i => i.ItemId != 0))
         {
             var line = plugin.Plans.LineAlone(item);
             pieces += PiecesToBuy(source.Project, item, line);
@@ -354,7 +354,7 @@ internal sealed partial class MainWindow
     /// </summary>
     private int PiecesToBuy(DecorProject? project, WishlistItem item, AcquisitionLine line)
     {
-        var missing = line.Availability.Missing;
+        var missing = line.Availability.Missing - (line.Unresolved is { Reason: UnresolvedReason.NoSource } none ? none.Quantity : 0);
         return project is { IsShoppingList: true } ? missing
             : OnlyOldListing(project, item, line) is not null ? 0
             : Math.Max(0, missing - line.Lines.Where(IsByHand).Sum(l => l.Quantity));

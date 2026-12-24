@@ -4,35 +4,6 @@ using EstateKeeper.Core.Prediction;
 
 namespace EstateKeeper.Core.Planning;
 
-/// <summary>How a reason line reads for the player: good news, a caution, or neutral.</summary>
-public enum OpportunityTone
-{
-    /// <summary>Neutral information.</summary>
-    Neutral,
-
-    /// <summary>Points to better odds.</summary>
-    Good,
-
-    /// <summary>Points to more competition, or less reliable numbers.</summary>
-    Caution,
-}
-
-/// <summary>How good a plot's projected odds are, for colouring (the odds text always says the number).</summary>
-public enum OddsTier
-{
-    /// <summary>No projection.</summary>
-    Unknown,
-
-    /// <summary>Under 5%.</summary>
-    Low,
-
-    /// <summary>5% to under 8%.</summary>
-    Fair,
-
-    /// <summary>8% or more.</summary>
-    Good,
-}
-
 /// <summary>The opportunity indicators from the Phase 7 spec. A plot can have several; rows show at most one.</summary>
 [Flags]
 public enum OpportunityIndicators
@@ -99,16 +70,10 @@ public sealed record Opportunity
     /// <summary>Gets the single most useful reason line, such as "Lower competition than comparable plots".</summary>
     public required string Reason { get; init; }
 
-    /// <summary>Gets how the reason reads.</summary>
-    public OpportunityTone Tone { get; init; }
-
-    /// <summary>Gets how good the projected odds are.</summary>
-    public OddsTier Tier { get; init; }
-
-    /// <summary>Gets the odds shown on the right, such as "20–33%", or "—".</summary>
+    /// <summary>Gets the odds, such as "20–33%", or "—".</summary>
     public required string Odds { get; init; }
 
-    /// <summary>Gets the label under the odds: "Estimated winning chance", "Chance at last reported count", "First come" or "Not enough data".</summary>
+    /// <summary>Gets what the odds are: "Estimated winning chance", "Chance if entries closed now", "No lottery" or "Not enough data".</summary>
     public required string OddsLabel { get; init; }
 
     /// <summary>Gets whether the player can buy the plot.</summary>
@@ -133,13 +98,6 @@ public sealed record Opportunity
     public double? RankingChance => Outlook is not { ProjectedChance: { } c } o ? null
         : Evidence == Evidence.Limited && o.ProjectedChanceLow is { } low ? low
         : c;
-
-    /// <summary>Gets the single badge a row shows, or null. Keeps rows to one badge at most.</summary>
-    public (string Text, OpportunityTone Tone)? Badge =>
-        Eligibility.Status == EligibilityStatus.Ineligible ? ("Can't buy", OpportunityTone.Caution)
-        : Indicators.HasFlag(OpportunityIndicators.Favourable) ? Evidence == Evidence.Reliable ? ("Favourable opportunity", OpportunityTone.Good) : ("Possible opportunity", OpportunityTone.Neutral)
-        : Indicators.HasFlag(OpportunityIndicators.UnusuallyHigh) && Evidence == Evidence.Reliable ? ("Unusually high competition", OpportunityTone.Caution)
-        : null;
 }
 
 /// <summary>
@@ -210,17 +168,11 @@ public static class Opportunities
 
         var evidence = EvidenceOf(outlook);
         var indicators = IndicatorsOf(outlook, relative, evidence);
-        var (reason, tone) = !plot.IsLottery ? ("First come, first served", OpportunityTone.Neutral)
-            : outlook is null ? (status?.Label ?? "Not taking entries right now", status?.Status == PlotAvailabilityStatus.AwaitingConfirmation ? OpportunityTone.Caution : OpportunityTone.Neutral)
+        var reason = eligibility.Status == EligibilityStatus.Ineligible ? eligibility.Reason
+            : !plot.IsLottery ? "No lottery"
+            : outlook is null ? status?.Label ?? "Not taking entries right now"
             : ReasonFor(outlook, relative);
-        if (eligibility.Status == EligibilityStatus.Ineligible)
-        {
-            (reason, tone) = (eligibility.Reason, OpportunityTone.Caution);
-        }
-
-        var chance = outlook?.ProjectedChance;
-        var tier = chance is not { } c ? OddsTier.Unknown : c >= GoodOdds ? OddsTier.Good : c >= FairOdds ? OddsTier.Fair : OddsTier.Low;
-        var (odds, label) = !plot.IsLottery ? ("—", "First come")
+        var (odds, label) = !plot.IsLottery ? ("—", "No lottery")
             : outlook?.ProjectedChanceLow is not null ? (outlook.ProjectedOddsText, "Estimated winning chance")
             : outlook?.CurrentChance is not null ? (outlook.CurrentOddsText, "Chance if entries closed now")
             : ("—", "Not enough data");
@@ -234,8 +186,6 @@ public static class Opportunities
             Indicators = indicators,
             Evidence = evidence,
             Reason = reason,
-            Tone = tone,
-            Tier = tier,
             Odds = odds,
             OddsLabel = label,
             Eligibility = eligibility,
@@ -313,60 +263,60 @@ public static class Opportunities
     /// Picks one reason line: unreliable data first (so a good number isn't trusted blindly), then this lottery's
     /// competition compared with similar plots, bidding pace, this plot's usual demand, scarcity, then history.
     /// </summary>
-    public static (string Reason, OpportunityTone Tone) ReasonFor(PlotOutlook outlook, double? relativeCompetition)
+    public static string ReasonFor(PlotOutlook outlook, double? relativeCompetition)
     {
         ArgumentNullException.ThrowIfNull(outlook);
         if (!outlook.Count.EntriesOpen)
         {
-            return ("Entries are closed", OpportunityTone.Neutral);
+            return "Entries are closed";
         }
 
         if (outlook.Count.Reported is null)
         {
-            return ("Entry count unavailable", OpportunityTone.Neutral);
+            return "Entry count unavailable";
         }
 
         if (outlook.Freshness == CountFreshness.Stale)
         {
-            return ("Entry count may be out of date", OpportunityTone.Caution);
+            return "Entry count may be outdated";
         }
 
         if (outlook.Confidence.Level == ConfidenceLevel.InsufficientData || outlook.OthersAtClose is null)
         {
-            return ("Not enough data to project yet", OpportunityTone.Neutral);
+            return "Not enough data to project yet";
         }
 
         if (relativeCompetition is <= ClearlyLower)
         {
-            return ("Lower competition than comparable plots", OpportunityTone.Good);
+            return "Lower competition than comparable plots";
         }
 
         switch (outlook.Trend)
         {
             case BiddingTrend.Accelerating:
-                return ("Accelerating bidding activity", OpportunityTone.Caution);
+                return "Accelerating bidding activity";
             case BiddingTrend.LateSurgeExpected:
-                return ("Late surge in bidding expected", OpportunityTone.Caution);
+                return "Late surge in bidding expected";
             case BiddingTrend.SlowerThanExpected:
-                return ("Slower bidding than usual", OpportunityTone.Good);
+                return "Slower bidding than usual";
         }
 
         if (relativeCompetition is >= ClearlyHigher)
         {
-            return ("Higher competition than comparable plots", OpportunityTone.Caution);
+            return "Higher competition than comparable plots";
         }
 
         if (outlook.Supply is { Known: true, UsualComparable: { } usual } s && usual >= 1.5 && s.Comparable <= usual / 3)
         {
-            return ("Few comparable plots open this lottery", OpportunityTone.Caution);
+            return "Few comparable plots open this lottery";
         }
 
         return outlook.Popularity switch
         {
-            Popularity.VeryQuiet or Popularity.Quiet => ("Below-average historical demand", OpportunityTone.Good),
-            Popularity.HighlySought or Popularity.Popular => ("Historically sought-after location", OpportunityTone.Neutral),
-            Popularity.Average => ("Typical demand for plots like this", OpportunityTone.Neutral),
-            _ => (outlook.OthersAtClose.History is { Confidence: >= 0.3 } ? "Typical demand for plots like this" : "Little history for this plot yet", OpportunityTone.Neutral),
+            Popularity.VeryQuiet or Popularity.Quiet => "Below-average historical demand",
+            Popularity.HighlySought or Popularity.Popular => "Historically sought-after location",
+            Popularity.Average => "Typical demand for plots like this",
+            _ => outlook.OthersAtClose.History is { Confidence: >= 0.3 } ? "Typical demand for plots like this" : "Little history for this plot yet",
         };
     }
 

@@ -55,7 +55,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        const string Detail = "Entry counts may be out of date.";
+        const string Detail = "Entry counts may be outdated.";
         AutoCard("##live-paused", Theme.Surface, () =>
         {
             var button = live.CanReconnect || live.MustWait(now) ? "Reconnect" : "Connecting…";
@@ -63,12 +63,12 @@ internal sealed partial class MainWindow
             using (ImRaii.Group())
             {
                 ImGui.AlignTextToFramePadding();
-                Widgets.Dot(Theme.Results, besideButton: true);
+                Widgets.Dot(Theme.Caution, besideButton: true);
                 ImGui.SameLine();
-                ImGui.TextColored(Theme.Results, LivePause.Text(TimeZoneInfo.ConvertTime(since, TimeZoneInfo.Local), TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local)));
+                ImGui.TextColored(Theme.Caution, LivePause.Text(TimeZoneInfo.ConvertTime(since, TimeZoneInfo.Local), TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local)));
 
                 // The grey part gives way first in a narrow window; the hover always has it.
-                const string Short = "Entry counts may be out of date";
+                const string Short = "Entry counts may be outdated";
                 if (Widgets.FreeAfterLastItem() >= ImGui.CalcTextSize(Short).X + buttonWidth + (ImGui.GetStyle().ItemSpacing.X * 2))
                 {
                     ImGui.SameLine();

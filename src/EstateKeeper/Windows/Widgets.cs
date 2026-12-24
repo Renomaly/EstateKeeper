@@ -359,14 +359,19 @@ internal static class Widgets
         var pad = ImGui.GetStyle().FramePadding;
         bool changed;
         using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(35 * Scale, pad.Y)))
-        using (ImRaii.PushColor(ImGuiCol.FrameBg, Theme.Text).Push(ImGuiCol.FrameBgHovered, Theme.Text).Push(ImGuiCol.FrameBgActive, Theme.Text)
-            .Push(ImGuiCol.Text, Theme.Of(Core.Look.Rgb.Parse("#14252C"))).Push(ImGuiCol.TextDisabled, Theme.Of(Core.Look.Rgb.Parse("#4A6A72"))))
+        using (ImRaii.PushColor(ImGuiCol.FrameBg, Theme.Surface2).Push(ImGuiCol.FrameBgHovered, Theme.Surface3).Push(ImGuiCol.FrameBgActive, Theme.Surface2)
+            .Push(ImGuiCol.Text, Theme.Text).Push(ImGuiCol.TextDisabled, Theme.Muted))
         {
             changed = ImGui.InputTextWithHint(id, hint, ref text, length, flags);
         }
 
         var min = ImGui.GetItemRectMin();
-        DrawIcon(FontAwesomeIcon.Search, new Vector2(min.X + (20 * Scale), min.Y + (ImGui.GetFrameHeight() / 2)), 13 * Scale, U32(Theme.Of(Core.Look.Rgb.Parse("#4A6A72"))));
+        DrawIcon(FontAwesomeIcon.Search, new Vector2(min.X + (20 * Scale), min.Y + (ImGui.GetFrameHeight() / 2)), 13 * Scale, U32(Theme.Muted));
+        if (ImGui.IsItemActive())
+        {
+            ImGui.GetWindowDrawList().AddRect(min, ImGui.GetItemRectMax(), U32(Theme.Accent), ImGui.GetFrameHeight() / 2, ImDrawFlags.None, 1.5f * Scale);
+        }
+
         return changed;
     }
 
@@ -498,11 +503,11 @@ internal static class Widgets
     public static float CheckboxWidth(string label) => (27 * Scale) + ImGui.CalcTextSize(Visible(label)).X;
 
     /// <summary>Draws a checkbox's square: yellow with a mark when it's on, an outline when it's off.</summary>
-    public static void Tick(Vector2 at, float side, bool on, bool hovered)
+    public static void Tick(Vector2 at, float side, bool on, bool hovered, bool some = false)
     {
         var draw = ImGui.GetWindowDrawList();
         var end = at + new Vector2(side);
-        if (!on)
+        if (!on && !some)
         {
             var inset = new Vector2(Scale);
             draw.AddRect(at + inset, end - inset, U32(hovered ? Theme.Text : Theme.Muted), 4 * Scale, ImDrawFlags.None, 2 * Scale);
@@ -512,6 +517,15 @@ internal static class Widgets
         draw.AddRectFilled(at, end, U32(hovered ? Theme.AccentHover : Theme.Accent), 5 * Scale);
         var ink = U32(Theme.OnAccent);
         var thick = 2.2f * Scale;
+        if (!on)
+        {
+            // Some of them: a dash.
+            draw.PathLineTo(at + (new Vector2(0.28f, 0.5f) * side));
+            draw.PathLineTo(at + (new Vector2(0.72f, 0.5f) * side));
+            draw.PathStroke(ink, ImDrawFlags.None, thick);
+            return;
+        }
+
         draw.PathLineTo(at + (new Vector2(0.25f, 0.53f) * side));
         draw.PathLineTo(at + (new Vector2(0.43f, 0.70f) * side));
         draw.PathLineTo(at + (new Vector2(0.76f, 0.32f) * side));
@@ -1489,92 +1503,6 @@ internal static class Widgets
         draw.PathStroke(col, ImDrawFlags.None, thickness);
     }
 
-    /// <summary>"FC only", "Personal only" or "FC or personal": what <see cref="BuyerIcons"/> shows, for its hover.</summary>
-    public static string BuyersText(bool personal, bool freeCompany) => (personal, freeCompany) switch
-    {
-        (true, true) => "FC or personal",
-        (false, true) => "FC only",
-        (true, false) => "Personal only",
-        _ => string.Empty,
-    };
-
-    private static float BuyerIconSize => ImGui.GetTextLineHeight() * 0.78f;
-
-    // Gap between the personal and FC icons, widened from 3 (Renomaly, 2026-12-17).
-    private const float BuyerIconGap = 5f;
-
-    // The single person glyph is drawn larger than each figure in the two-person glyph, so it is scaled down to match
-    // the front figure of the pair (Renomaly, 2026-12-12), bottoms lined up.
-    private static float BuyerIconScale(FontAwesomeIcon icon) => icon == FontAwesomeIcon.User ? 0.8f : 1f;
-
-    private static float BuyerIconWidth(FontAwesomeIcon icon)
-    {
-        using (ImRaii.PushFont(UiBuilder.IconFont))
-        {
-            return ImGui.CalcTextSize(icon.ToIconString()).X * (BuyerIconSize * BuyerIconScale(icon) / ImGui.GetFontSize());
-        }
-    }
-
-    /// <summary>Width of <see cref="DrawBuyerIcons"/>.</summary>
-    public static float BuyerIconsWidth(bool personal, bool freeCompany)
-    {
-        var width = (personal ? BuyerIconWidth(FontAwesomeIcon.User) : 0) + (freeCompany ? BuyerIconWidth(FontAwesomeIcon.Users) : 0);
-        return personal && freeCompany ? width + (BuyerIconGap * Scale) : width;
-    }
-
-    /// <summary>
-    /// Who can buy a plot, as small icons (Renomaly's approved concept, 2026-12-12): one person for personal buyers,
-    /// two for free companies, personal first when both can. Top-left is the text line's top-left, in screen space.
-    /// Shows the words on hover. Returns the width drawn.
-    /// </summary>
-    public static unsafe float DrawBuyerIcons(Vector2 topLeft, bool personal, bool freeCompany, Vector4 colour)
-    {
-        if (!personal && !freeCompany)
-        {
-            return 0;
-        }
-
-        // The icons stand on the text's baseline, like the letters and numbers beside them. Centring them in the line
-        // put them lower than the text, because the line keeps room below for descenders (Renomaly, 2026-12-14).
-        var size = BuyerIconSize;
-        var y = topLeft.Y + ((ImGui.GetTextLineHeight() - size) / 2) + (0.5f * Scale);
-        var textFont = ImGui.GetFont();
-        var baseline = topLeft.Y + (textFont.Ascent * (ImGui.GetFontSize() / textFont.FontSize));
-        var iconFont = UiBuilder.IconFont;
-        var x = topLeft.X;
-        var draw = ImGui.GetWindowDrawList();
-        var col = ImGui.GetColorU32(colour);
-        foreach (var (shown, icon) in new[] { (personal, FontAwesomeIcon.User), (freeCompany, FontAwesomeIcon.Users) })
-        {
-            if (!shown)
-            {
-                continue;
-            }
-
-            var iconSize = size * BuyerIconScale(icon);
-            ImFontGlyph* glyph = iconFont.FindGlyphNoFallback((ushort)icon);
-            var top = glyph == null ? y + (size - iconSize) : MathF.Round(baseline - (glyph->Y1 * (iconSize / iconFont.FontSize)));
-            draw.AddText(iconFont, iconSize, new Vector2(x, top), col, icon.ToIconString());
-            x += BuyerIconWidth(icon) + (BuyerIconGap * Scale);
-        }
-
-        var width = BuyerIconsWidth(personal, freeCompany);
-        if (ImGui.IsMouseHoveringRect(topLeft, topLeft + new Vector2(width, ImGui.GetTextLineHeight())) && ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
-        {
-            Tooltip(BuyersText(personal, freeCompany));
-        }
-
-        return width;
-    }
-
-    /// <summary><see cref="DrawBuyerIcons"/> as a layout item at the cursor, after SameLine.</summary>
-    public static void BuyerIcons(bool personal, bool freeCompany, Vector4 colour)
-    {
-        var at = ImGui.GetCursorScreenPos();
-        DrawBuyerIcons(at, personal, freeCompany, colour);
-        ImGui.Dummy(new Vector2(Math.Max(1, BuyerIconsWidth(personal, freeCompany)), ImGui.GetTextLineHeight()));
-    }
-
     /// <summary><see cref="DrawTilde"/> as a layout item at the cursor; follow it with SameLine(0, 0).</summary>
     public static void Tilde(Vector4 colour)
     {
@@ -1742,6 +1670,76 @@ internal static class Widgets
         }
     }
 
+    /// <summary>
+    /// A number in a soft field that opens for a new one when it's clicked (Renomaly, 2026-12-24). Returns whether another
+    /// one was typed: on Enter, or when the field is left. Escape keeps the old one.
+    /// </summary>
+    /// <param name="pen">Where it's drawn.</param>
+    /// <param name="id">Its id, one of its own on the page.</param>
+    /// <param name="value">The number.</param>
+    /// <param name="max">The most it can be.</param>
+    /// <param name="font">The number's typeface.</param>
+    /// <param name="look">Where it stands and what it shows.</param>
+    /// <param name="start">Where it starts.</param>
+    /// <param name="end">Where it ends.</param>
+    public static bool AmountBox(Lettering pen, string id, ref int value, int max, IFontHandle font, in AmountLook look, out float start, out float end)
+    {
+        const float Pad = 9;
+        var key = ImGui.GetID(id);
+        var number = counting is { } now && now.Stepper == key ? now.Number : value;
+        var box = $"##{id}";
+        var typing = numberBoxId == box;
+        var digits = pen.Width(font, typing ? numberBoxText : Digits(number));
+        var sign = look.Sign.Length > 0 ? pen.Width(font, look.Sign) + 1 : 0;
+        var after = typing || look.After.Length == 0 ? 0 : pen.Width(font, look.After);
+        var wide = Math.Max(look.Wide, sign + digits + after + (2 * Pad));
+        (start, end) = look.FromRight ? (look.X - wide, look.X) : (look.X, look.X + wide);
+        var (from, to) = (pen.At(start, look.Middle - (look.Tall / 2)), pen.At(end, look.Middle + (look.Tall / 2)));
+        var words = start + wide - Pad - after - digits;
+
+        ImGui.SetCursorScreenPos(from);
+        ImGui.SetNextItemWidth(to.X - from.X);
+        using (font.Push())
+        using (ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2((words - start) * Scale, (to.Y - from.Y - ImGui.GetTextLineHeight()) / 2)).Push(ImGuiStyleVar.FrameRounding, 7 * Scale))
+        using (ImRaii.PushColor(ImGuiCol.FrameBg, typing || (ImGui.IsMouseHoveringRect(from, to) && ImGui.IsWindowHovered()) ? Theme.Surface3 : Theme.Surface2).Push(ImGuiCol.Text, Vector4.Zero, !typing))
+        {
+            NumberBox(box, ref number, 0, max, null, Digits(max).Length, ImGuiInputTextFlags.NoHorizontalScroll);
+        }
+
+        var active = ImGui.IsItemActive();
+        Outline(from, to, 7 * Scale);
+        if (typing)
+        {
+            ImGui.GetWindowDrawList().AddRect(from, to, U32(Theme.Accent), 7 * Scale, ImDrawFlags.None, 1.5f * Scale);
+        }
+        else
+        {
+            var (top, line) = (look.Middle - (look.Tall / 2), look.Tall);
+            pen.Write(font, words, top, line, look.Ink, Digits(number));
+            pen.Write(font, words + digits, top, line, Theme.Muted, look.After);
+        }
+
+        if (sign > 0)
+        {
+            pen.Write(font, words - sign, look.Middle - (look.Tall / 2), look.Tall, Theme.Muted, look.Sign);
+        }
+
+        if (active)
+        {
+            counting = (key, number);
+            return false;
+        }
+
+        if (counting?.Stepper == key)
+        {
+            counting = null;
+        }
+
+        var changed = number != value;
+        value = number;
+        return changed;
+    }
+
     /// <summary>Gets how wide <see cref="Stepper"/> draws with a number.</summary>
     public static float StepperWidth(int value)
     {
@@ -1755,6 +1753,17 @@ internal static class Widgets
     private static float StepMiddle(float digits) => Math.Max(digits, 18 * Scale) + (2 * Scale);
 
     private static string Digits(int number) => number.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>How an <see cref="AmountBox"/> looks.</summary>
+    /// <param name="X">Its left end, or its right one.</param>
+    /// <param name="FromRight">Whether <paramref name="X"/> is its right end.</param>
+    /// <param name="Middle">The height of its middle.</param>
+    /// <param name="Tall">How tall it is.</param>
+    /// <param name="Wide">How wide it is at least.</param>
+    /// <param name="Ink">The number's colour.</param>
+    /// <param name="Sign">What stands before the number.</param>
+    /// <param name="After">What stands after it while nothing is typed.</param>
+    public readonly record struct AmountLook(float X, bool FromRight, float Middle, float Tall, float Wide, Vector4 Ink, string Sign = "", string After = "");
 
     /// <summary>One part of a <see cref="SegmentSwitch"/>: text (or a FontAwesome icon string), an optional grey count and a hover.</summary>
     /// <param name="Label">The text, or an icon's string when <paramref name="Icon"/> is true.</param>

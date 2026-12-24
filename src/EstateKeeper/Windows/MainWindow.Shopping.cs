@@ -190,7 +190,8 @@ internal sealed partial class MainWindow
         var config = plugin.Configuration;
         var shown = Math.Clamp(config.ShoppingListView, 0, ShoppingViews.Length - 1);
         var labels = small ? ShoppingViewsShort : ShoppingViews;
-        string?[] counts = [buyPieces > 0 ? buyPieces.ToString("N0", CultureInfo.InvariantCulture) : null, null, runs > 0 && !small ? runs.ToString(CultureInfo.InvariantCulture) : null];
+        var remaining = RemainingPieces(buyRows);
+        string?[] counts = [remaining > 0 ? remaining.ToString("N0", CultureInfo.InvariantCulture) : null, null, runs > 0 && !small ? runs.ToString(CultureInfo.InvariantCulture) : null];
         float gap = small ? 14 : 20;
         var tabs = Widgets.TabsWidth(labels, gap, counts);
 
@@ -204,6 +205,9 @@ internal sealed partial class MainWindow
             DrawShoppingMenu(sources, view, tall);
         }
 
+        // Why there's less to buy here than Homes says is missing.
+        var explained = all ? 0 : DrawAcquireLine(sources, at, small ? width : width - tabs - (20 * scale), small, tall);
+
         ImGui.SetCursorScreenPos(at + new Vector2(width - tabs, (small ? -3 : -1) * scale));
         if (Widgets.UnderlineTabs("list-views", labels, ref shown, counts, between: gap))
         {
@@ -211,7 +215,7 @@ internal sealed partial class MainWindow
         }
 
         var plain = Theme.Display == DisplayOption.Immersive;
-        ImGui.SetCursorScreenPos(at + new Vector2(0, (small ? 25.25f + 9 : tall + (plain ? 11 : 8)) * scale));
+        ImGui.SetCursorScreenPos(at + new Vector2(0, ((small ? 25.25f + 9 : tall + (plain ? 11 : 8)) + explained) * scale));
         switch (shown)
         {
             case 1:

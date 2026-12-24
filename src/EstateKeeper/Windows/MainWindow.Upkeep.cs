@@ -224,12 +224,14 @@ internal sealed partial class MainWindow
                 after = pen.Write(fonts.Note, after, 0, tall, Theme.Muted, every) + 8;
             }
 
+            var whole = name == chore.Title && after <= end;
             if (chore.Remind && after + 12 <= end)
             {
                 pen.Icon(FontAwesomeIcon.Bell, after + 6, tall / 2, 11, Theme.Muted);
+                Tell(pen, after - 2, after + 14, tall, whole ? "EstateKeeper reminds you when it's due." : null);
             }
 
-            Tell(pen, from, end, tall, name == chore.Title && after <= end ? null : $"{chore.Title}, {every}{(chore.Remind ? ", with a reminder" : string.Empty)}");
+            Tell(pen, from, end, tall, whole ? null : $"{chore.Title}, {every}{(chore.Remind ? ", with a reminder" : string.Empty)}");
             if (tick)
             {
                 TickChore(chore, !ticked, now);

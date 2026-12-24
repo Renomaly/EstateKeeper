@@ -1,3 +1,4 @@
+using System.Globalization;
 using EstateKeeper.Core.History;
 using EstateKeeper.Core.Lottery;
 
@@ -6,7 +7,7 @@ namespace EstateKeeper.Core.Live;
 /// <summary>What EstateKeeper believes about a listed plot right now, from PaissaDB's last observation and the lottery schedule.</summary>
 public enum PlotAvailabilityStatus
 {
-    /// <summary>First come, first served: for sale while PaissaDB lists it.</summary>
+    /// <summary>For sale without a lottery. Nobody can say whether another player is faster, so that isn't promised.</summary>
     ForSale,
 
     /// <summary>Confirmed: PaissaDB saw it taking entries in this entry period.</summary>
@@ -31,7 +32,7 @@ public enum PlotAvailabilityStatus
 /// <summary>Why EstateKeeper reached an <see cref="PlotAvailabilityStatus"/>, so the plot can explain itself.</summary>
 public enum AvailabilityReason
 {
-    /// <summary>First come, first served.</summary>
+    /// <summary>PaissaDB lists it without a lottery.</summary>
     FirstCome,
 
     /// <summary>A scan this entry period showed it taking entries.</summary>
@@ -107,7 +108,7 @@ public sealed record PlotStatus(
     /// </summary>
     public string Label => Status switch
     {
-        PlotAvailabilityStatus.ForSale => "First come, first served",
+        PlotAvailabilityStatus.ForSale => "No lottery",
         PlotAvailabilityStatus.TakingEntries => "Taking entries",
         PlotAvailabilityStatus.InDraw => "In this draw",
         PlotAvailabilityStatus.ExpectedRelist => EntryPeriod ? "Expected to take entries" : "Expected next cycle",
@@ -119,7 +120,7 @@ public sealed record PlotStatus(
     /// <summary>Gets a one-word status for narrow columns, such as "Expected" or "Unconfirmed".</summary>
     public string ShortLabel => Status switch
     {
-        PlotAvailabilityStatus.ForSale => "First come",
+        PlotAvailabilityStatus.ForSale => "No lottery",
         PlotAvailabilityStatus.TakingEntries => "Taking entries",
         PlotAvailabilityStatus.InDraw => "In draw",
         PlotAvailabilityStatus.ExpectedRelist => "Expected",
@@ -131,18 +132,32 @@ public sealed record PlotStatus(
     /// <summary>Gets one plain sentence on why the plot has this status.</summary>
     public string Explanation => Reason switch
     {
-        AvailabilityReason.FirstCome => "For sale to the first buyer while it's listed.",
-        AvailabilityReason.SeenTakingEntries => "A placard scan this entry period showed it taking entries.",
-        AvailabilityReason.SeenInDraw => "A placard scan showed it in the lottery being drawn now.",
-        AvailabilityReason.SeenUnavailable => "A scan this cycle showed it unavailable. It joins the lottery when entries reopen.",
-        AvailabilityReason.UnavailableEnded => "It was unavailable until entries opened, so it should be taking entries now. Nobody has scanned its placard this period to confirm.",
-        AvailabilityReason.NoEntriesLastDraw => "Nobody entered it in the last lottery, so it should be taking entries again. Nobody has scanned its placard this period to confirm.",
-        AvailabilityReason.StillForSale => "It was for sale before entries opened and still was afterwards, so it should be in this lottery. Nobody has scanned its placard this period to confirm.",
+        AvailabilityReason.FirstCome => "PaissaDB lists it without a lottery. Its placard says how it's sold.",
+        AvailabilityReason.SeenTakingEntries => "Its placard was opened since entries opened, and it was taking entries.",
+        AvailabilityReason.SeenInDraw => "Its placard showed it in the lottery being drawn now.",
+        AvailabilityReason.SeenUnavailable => "Its placard said it isn't for sale yet. It joins the lottery when entries open again.",
+        AvailabilityReason.UnavailableEnded => "It wasn't for sale until entries opened, so it should be taking entries now. Nobody has opened its placard since then to confirm.",
+        AvailabilityReason.NoEntriesLastDraw => "Nobody entered for it in the last lottery, so it should be taking entries again. Nobody has opened its placard since entries opened to confirm.",
+        AvailabilityReason.StillForSale => "It was for sale before entries opened and still was afterwards, so it should be in this lottery. Nobody has opened its placard since then to confirm.",
         AvailabilityReason.ProbablyWon => LastEntries is { } n
-            ? $"It had {n} {(n == 1 ? "entry" : "entries")} in a lottery that has finished, so it was probably won. It stays here until a newer scan shows whether the winner claimed it."
-            : "It was in a lottery that has finished, so it may have been won. It stays here until a newer scan shows whether the winner claimed it.",
-        AvailabilityReason.DrawUnscanned => "It was in this lottery, but nobody scanned its placard, so it isn't known whether it had entries.",
-        _ => "Nobody has scanned its placard this cycle, so it isn't known whether it's taking entries.",
+            ? $"It had {n} {(n == 1 ? "entry" : "entries")} in a lottery that has finished, so it was probably won. It stays here until somebody sees whether the winner claimed it."
+            : "It was in a lottery that has finished, so it may have been won. It stays here until somebody sees whether the winner claimed it.",
+        AvailabilityReason.DrawUnscanned => "It was in this lottery, but nobody opened its placard, so nobody knows whether it had entries.",
+        _ => "Nobody has opened its placard in this lottery, so nobody knows whether it's taking entries.",
+    };
+
+    /// <summary>
+    /// Gets what is known about a plot that isn't in this lottery, in one line, such as "61 previous entries · May have been
+    /// claimed" (Renomaly's words, 2026-12-24).
+    /// </summary>
+    public string Brief => Reason switch
+    {
+        AvailabilityReason.UnavailableEnded => "Unavailable in the last lottery · Likely taking entries now",
+        AvailabilityReason.NoEntriesLastDraw => "No previous entries · Likely taking entries again",
+        AvailabilityReason.StillForSale => "Not claimed after the last lottery · Likely taking entries again",
+        AvailabilityReason.ProbablyWon when LastEntries is { } n => $"{n.ToString("N0", CultureInfo.InvariantCulture)} previous {(n == 1 ? "entry" : "entries")} · May have been claimed",
+        AvailabilityReason.DrawUnscanned => "Not seen in this lottery · May have been claimed",
+        _ => "Not seen since the last lottery · May have been claimed",
     };
 }
 

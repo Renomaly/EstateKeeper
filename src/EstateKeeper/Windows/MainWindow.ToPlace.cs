@@ -150,12 +150,12 @@ internal sealed partial class MainWindow
         DrawScroll($"##{mark}-rows", ImGui.GetWindowPos().Y + ImGui.GetWindowHeight(), () =>
         {
             first();
-            var shape = PieceShape.For(ImGui.GetContentRegionAvail().X / ImGuiHelpers.GlobalScale, SmallPage);
+            var shape = PieceShape.For(ImGui.GetContentRegionAvail().X / ImGuiHelpers.GlobalScale, SmallPage, furnishingSearch.Length > 0 ? int.MaxValue : rows.Count);
             foreach (var row in rows)
             {
                 var all = row.Row.Have.Required;
                 var amount = row.Pieces < all && mark == "placed" ? $"×{Figure(row.Pieces)} of {Figure(all)}" : $"×{Figure(row.Pieces)}";
-                DrawPieceRow(project, row.Row, shape, $"{mark}.row", string.Empty, (pen, look) => DrawPiece(pen, shape, row.Row.Icon, row.Row.Item.Name, amount, row.Note, null, look.Tips));
+                DrawPieceRow(project, row.Row, shape, $"{mark}.row", string.Empty, (pen, look) => DrawPiece(pen, shape, row.Row.Icon, row.Row.Item.Name, amount, row.Note.Length == 0 && shape.Height > 50 ? AboutKind(row.Row) : row.Note, null, look.Tips));
             }
 
             ImGuiHelpers.ScaledDummy(12f);

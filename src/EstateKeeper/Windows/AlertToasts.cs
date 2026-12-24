@@ -6,6 +6,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using EstateKeeper.Core.Dashboard;
 using EstateKeeper.Core.Housing;
+using EstateKeeper.Core.Hunt;
 
 namespace EstateKeeper.Windows;
 
@@ -35,17 +36,17 @@ internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plo
     /// <summary>Gets its price, said after <see cref="Detail"/> when there's room.</summary>
     public string? Price { get; init; }
 
-    /// <summary>Gets who can buy it, said after its price when there's room.</summary>
-    public string? Buyers { get; init; }
+    /// <summary>Gets who can buy it, shown after its price when there's room.</summary>
+    public (bool Personal, bool Company) Buyers { get; init; }
 
     /// <summary>Gets its entries.</summary>
     public int? Entries { get; init; }
 
-    /// <summary>Gets how long ago its entries were read ("2h ago"), or null.</summary>
-    public string? Age { get; init; }
+    /// <summary>Gets when its entries were observed, in fewer and fewer words, or nothing.</summary>
+    public IReadOnlyList<string> Seen { get; init; } = [];
 
-    /// <summary>Gets the colour of <see cref="Age"/> when that's too long ago, or null.</summary>
-    public Vector4? AgeColour { get; init; }
+    /// <summary>Gets a value indicating whether that's too long ago to go by.</summary>
+    public bool Old { get; init; }
 
     /// <summary>Gets the figure at the right (a chance, a time left), or null for none.</summary>
     public string? Value { get; init; }
@@ -62,13 +63,8 @@ internal sealed record AlertPlot(ResidentialDistrict District, int Ward, int Plo
     /// <summary>Gets a plot that's for sale, with its size, its price and who can buy it.</summary>
     public static AlertPlot ForSale(PlacardInfo plot) => new(plot.District, plot.Ward, plot.Plot, plot.Size.ToString())
     {
-        Price = $"{Gil.Short(plot.Price)}{Lettering.Coin}",
-        Buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany) switch
-        {
-            (true, false) => "Personal",
-            (false, true) => "Free Company",
-            _ => "Anyone",
-        },
+        Price = Gil.Short(plot.Price),
+        Buyers = (plot.AllowsPersonal, plot.AllowsFreeCompany),
     };
 }
 
@@ -455,34 +451,44 @@ internal sealed class AlertToasts
         var address = HousingInfo.Address(plot.District, plot.Ward, plot.Plot);
         address = pen.Width(fonts.Strong, address) <= above - words ? address : HousingInfo.ShortAddress(plot.District, plot.Ward, plot.Plot);
         pen.Stand(fonts.Strong, words, first, Theme.Text, pen.Fit(fonts.Strong, address, above - words));
-        pen.Stand(words, second, DetailOf(pen, plot, under - words));
+        DrawDetail(pen, plot, words, second, under - words);
     }
 
-    /// <summary>Gets what a plot is and its entries. Who can buy it and its price are left out first when they don't fit.</summary>
-    private Lettering.Words[] DetailOf(Lettering pen, AlertPlot plot, float room)
+    /// <summary>
+    /// Writes what a plot is, who can buy it and its entries. Who can buy it and its price are left out first when they don't
+    /// fit, after the longer words for when its entries were observed.
+    /// </summary>
+    private void DrawDetail(Lettering pen, AlertPlot plot, float x, float foot, float room)
     {
-        var font = plugin.Fonts.Note;
-        foreach (var kept in new[] { new[] { plot.Price, plot.Buyers }, [plot.Price], [] })
+        const float Beside = 9, Line = 18.9f;
+        var fonts = plugin.Fonts;
+        var font = fonts.Note;
+        var count = plot.Entries is { } entries ? PlotCard.EntriesOf(entries) : null;
+        foreach (var (price, buyers) in new[] { (true, true), (true, false), (false, false) })
         {
-            List<Lettering.Words> line = [new(font, Theme.Muted, string.Join(", ", kept.Prepend(plot.Detail).Where(w => w is not null)))];
-            if (plot.Entries is { } entries)
+            var what = price && plot.Price is { } costs ? $"{plot.Detail}, {costs}" : plot.Detail;
+            var icons = buyers ? Buyers.Width(plot.Buyers.Personal, plot.Buyers.Company) : 0;
+            foreach (var seen in plot.Seen.Count > 0 ? plot.Seen : [string.Empty])
             {
-                line.Add(new(font, Theme.Muted, ", "));
-                line.Add(new(plugin.Fonts.NoteStrong, Theme.Text, entries == 1 ? "1 entry" : $"{entries.ToString(CultureInfo.InvariantCulture)} entries"));
-            }
+                Lettering.Words[] rest = count is null ? []
+                    : [new(font, Theme.Muted, icons > 0 ? string.Empty : ", "), new(fonts.NoteStrong, Theme.Text, count), new(font, plot.Old ? Theme.Caution : Theme.Muted, seen.Length > 0 ? $", {seen}" : string.Empty)];
+                if (pen.Width(font, what) + (icons > 0 ? icons + (Beside * (count is null ? 1 : 2)) : 0) + pen.Width(rest) > room)
+                {
+                    continue;
+                }
 
-            if (plot.Age is { } age)
-            {
-                line.Add(new(font, plot.AgeColour ?? Theme.Muted, $", {age}"));
-            }
+                x = pen.Stand(font, x, foot, Theme.Muted, what);
+                if (icons > 0)
+                {
+                    x = Buyers.Draw(pen, x + Beside, foot - pen.Foot(font, Line) + (Line / 2), plot.Buyers.Personal, plot.Buyers.Company, Theme.Muted) + Beside;
+                }
 
-            if (pen.Width([.. line]) <= room)
-            {
-                return [.. line];
+                pen.Stand(x, foot, rest);
+                return;
             }
         }
 
-        return [new(font, Theme.Muted, pen.Fit(font, plot.Detail, room))];
+        pen.Stand(font, x, foot, Theme.Muted, pen.Fit(font, plot.Detail, room));
     }
 
     /// <summary>A piece: its picture, its title over its details, and the figure over its note at the right.</summary>
@@ -592,9 +598,9 @@ internal sealed class AlertToasts
     private static Vector4 SummaryColour(DigestTone tone) => tone switch
     {
         DigestTone.Urgent => Theme.Danger,
-        DigestTone.Soon => Theme.Results,
+        DigestTone.Soon => Theme.Caution,
         DigestTone.Shopping => Theme.Shop,
-        DigestTone.Chore => Theme.Results,
+        DigestTone.Chore => Theme.Caution,
         _ => Theme.Accent,
     };
 

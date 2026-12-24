@@ -217,7 +217,7 @@ public sealed record PlotOutlook
         }
         else if (freshness == CountFreshness.Stale && age is { } a)
         {
-            notes.Add($"Recent observations are unavailable: the latest count was read {OddsFormat.Ago(a)}.");
+            notes.Add($"Recent observations are unavailable: the latest count is from {OddsFormat.Ago(a)}.");
         }
 
         if (p is null)
@@ -313,7 +313,7 @@ public sealed record PlotOutlook
 
             if (Freshness == CountFreshness.Stale && CountAge is { } age)
             {
-                return $"The last count was read {OddsFormat.Ago(age)}. The real count is probably higher, so the current chance is likely a best case.";
+                return $"The last count was observed {OddsFormat.Ago(age)}. The real count is probably higher, so the current chance is likely a best case.";
             }
 
             return Trend switch

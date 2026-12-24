@@ -23,6 +23,7 @@ public sealed class Plugin : IDisposable
 
     private readonly WindowSystem windowSystem = new("EstateKeeper");
     private readonly MainWindow mainWindow;
+    private readonly MiniWindow miniWindow;
 #if QA_BUILD
     private readonly Qa.QaIpc? qaIpc;
     private readonly Qa.QaLottery qaLottery;
@@ -142,6 +143,8 @@ public sealed class Plugin : IDisposable
         configWindow = new ConfigWindow(this);
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(mainWindow.Details);
+        miniWindow = new MiniWindow(mainWindow.DrawMini) { Colours = mainWindow.HuntPalette };
+        windowSystem.AddWindow(miniWindow);
         windowSystem.AddWindow(mainWindow.Layout);
         windowSystem.AddWindow(configWindow);
         whatsNew = new WhatsNewWindow(this);

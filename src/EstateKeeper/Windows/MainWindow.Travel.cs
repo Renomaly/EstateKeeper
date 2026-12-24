@@ -30,6 +30,9 @@ internal sealed partial class MainWindow
         /// <summary>Filled, the icon alone: the main action where the word doesn't fit.</summary>
         FilledIcon,
 
+        /// <summary>A plain button, the icon alone, in a list where the word doesn't fit.</summary>
+        PlainIcon,
+
         /// <summary>The icon alone with no button around it, for summary lists.</summary>
         QuietIcon,
     }

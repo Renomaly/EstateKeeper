@@ -236,6 +236,11 @@ internal sealed partial class MainWindow
             lines.Add($"{Figure(saved)} gil less than on {view.Home}{some}.");
         }
 
+        if (result?.Plan.Worlds > 0 && Theme.Display != DisplayOption.Minimal)
+        {
+            lines.Add("A dot is a world to visit, and a ship is a data centre transfer.");
+        }
+
         return string.Join('\n', lines);
     }
 
@@ -353,7 +358,7 @@ internal sealed partial class MainWindow
             : run.Running ? (made, "A run is under way.")
             : both ? ($"{made} Nothing", "is bought until you start the run.")
             : ($"{made} Nothing is", "bought until you start the run.");
-        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: trip is null ? null : AboutTotal(trip));
+        var comes = new PageTotal(total, (first, string.Empty), (second, string.Empty), Tip: trip is null ? null : AboutTotal(trip), Labels: trip is null ? null : [$"This trip, {Figure(view.Pieces)} piece{(view.Pieces == 1 ? string.Empty : "s")}", "This trip"]);
         if (run.Running)
         {
             DrawPageFoot("shopping", comes,

@@ -54,15 +54,17 @@ internal sealed partial class MainWindow
         public bool Dense => Height < 30;
 
         /// <summary>Gets whether a small window's row has its note under the name.</summary>
-        public bool Stacked => Narrow && Height >= TwoLines;
+        public bool Stacked => (Narrow && Height >= TwoLines) || Height > 50;
 
         /// <summary>Gets the shape for the room there is and the player's display option.</summary>
         /// <param name="width">The row's width.</param>
         /// <param name="narrow">Whether the window is a small one.</param>
-        public static PieceShape For(float width, bool narrow)
+        /// <param name="rows">How many rows there are.</param>
+        public static PieceShape For(float width, bool narrow, int rows = int.MaxValue)
         {
             var (tall, picture) = (Theme.Display, narrow) switch
             {
+                (DisplayOption.Immersive, false) when rows <= 6 => (62f, 48f),
                 (DisplayOption.Immersive, true) => (50f, 36f),
                 (DisplayOption.Immersive, false) => (42f, 34f),
                 (DisplayOption.Compact, true) => (42f, 28f),

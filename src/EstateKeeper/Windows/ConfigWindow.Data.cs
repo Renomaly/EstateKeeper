@@ -263,7 +263,7 @@ internal sealed partial class ConfigWindow
         var live = plugin.Live;
         if (Fold("diag-connection", "Connection diagnostics", live.IsConnected ? "PaissaDB connected" : "PaissaDB not connected"))
         {
-            ValueRow("PaissaDB", live.Status, null, live.IsConnected ? Theme.Entry : Theme.Muted);
+            ValueRow("PaissaDB", live.Status, "Updates arrive as PaissaDB receives them.", MainWindow.InkOf(live));
             if (live.LastError is { } error)
             {
                 ValueRow("Last error", error, null, Theme.Danger);

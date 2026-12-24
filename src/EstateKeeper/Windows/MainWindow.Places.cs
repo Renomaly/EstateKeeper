@@ -63,6 +63,7 @@ internal sealed partial class MainWindow
     // How many plots take entries on the Plots page's world, once that's known, and how many the next lottery brings.
     private int? openPlots;
     private (int Plots, int Watched) nextPlots;
+    private (int? Open, int Next, int Expected, int Unconfirmed) surePlots;
 
     // What the plans say, counted a few items a frame because a big wishlist takes too long for one: the pieces left to
     // buy and to review, and what each house goal's Next step card would say with entries open.
@@ -227,6 +228,9 @@ internal sealed partial class MainWindow
         var cycles = (data?.Plots ?? []).Select(p => (Plot: p, Cycle: plugin.Store.Status(p, now).Cycle(includeUnconfirmed: true))).ToList();
         openPlots = data is null ? null : cycles.Count(p => p.Cycle == PlotCycle.This);
         var next = cycles.Where(p => p.Cycle == PlotCycle.Next).Select(p => p.Plot).ToList();
+        var statuses = (data?.Plots ?? []).Select(p => plugin.Store.Status(p, now).Status).ToList();
+        int Of(Core.Live.PlotAvailabilityStatus status) => statuses.Count(s => s == status);
+        surePlots = (data is null ? null : Of(Core.Live.PlotAvailabilityStatus.TakingEntries), Of(Core.Live.PlotAvailabilityStatus.Upcoming), Of(Core.Live.PlotAvailabilityStatus.ExpectedRelist), Of(Core.Live.PlotAvailabilityStatus.AwaitingConfirmation));
         nextPlots = (next.Count, next.Count(p => plugin.Store.Watchlist.Contains(p.World, ToPlacard(p))));
     }
 
@@ -271,7 +275,7 @@ internal sealed partial class MainWindow
             // The same figure as beside To buy on the Shopping page.
             var item = counting[countingAt++];
             var project = DecorProjectOf(item);
-            var pieces = LeftOutOf(project, item.ItemId) ? 0 : PiecesToBuy(project, item, plugin.Plans.Line(item));
+            var pieces = PiecesToBuy(project, item, plugin.Plans.Line(item));
             if (pieces > 0)
             {
                 countingPieces += pieces;

@@ -85,7 +85,7 @@ internal sealed partial class MainWindow
         var itemId = lines[0].Item.ItemId;
         var market = plugin.Market.Find(itemId);
         var leftOut = lines.TrueForAll(l => LeftOutOf(l.Source.Project, itemId));
-        var plans = lines.Where(l => leftOut || !LeftOutOf(l.Source.Project, itemId)).Select(l => (l.Source, l.Item, Line: plugin.Plans.Line(l.Item))).ToList();
+        var plans = lines.Where(l => leftOut || !LeftOutOf(l.Source.Project, itemId)).Select(l => (l.Source, l.Item, Line: plugin.Plans.TripLine(l.Item))).ToList();
         var missing = plans.Sum(p => p.Line.Availability.Missing);
         var buys = plans.Sum(p => PiecesToBuy(p.Source.Project, p.Item, p.Line));
 
@@ -111,6 +111,13 @@ internal sealed partial class MainWindow
             return row with { Place = BuyPlace.Done, Where = "You have them all" };
         }
 
+        // The player wants fewer on this trip: the whole need and its cost stay known.
+        var all = plans.Sum(p => plugin.Plans.Line(p.Item).Availability.Missing);
+        if (all > missing)
+        {
+            row = row with { Needs = row.Amount + all - missing, Whole = plans.Sum(p => plugin.Plans.Line(p.Item).Cost) };
+        }
+
         // Every listing is too old for the planner to use: say so (DalamudQA recheck 2 of PR 35).
         if (plans.TrueForAll(p => p.Line.Availability.Missing == 0 || OnlyOldListing(p.Source.Project, p.Item, p.Line) is not null)
             && plans.Select(p => OnlyOldListing(p.Source.Project, p.Item, p.Line)).FirstOrDefault(o => o is not null) is { } old)
@@ -130,7 +137,9 @@ internal sealed partial class MainWindow
 
             // The confirmed cheaper price, so the row agrees with its tag (Renomaly's QA check, 2026-12-18).
             var now = MarketRun.WithTax(drop.Price);
-            if (price is null || now < price.Each)
+            // Unless the plan already buys at it: then its figures also have the pieces that cost more.
+            var known = plans.SelectMany(p => p.Line.Lines).SelectMany(l => l.Listings).Any(l => MarketRun.WithTax(l.Unit) <= now);
+            if (price is null || (!known && now < price.Each))
             {
                 var world = drop.World ?? "the market board";
                 return AtHome(row with

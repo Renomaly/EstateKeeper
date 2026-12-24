@@ -45,7 +45,7 @@ internal sealed partial class MainWindow
         Widgets.SameLineRight(badgeWidth + ImGui.GetFrameHeight());
         if (isCurrent)
         {
-            Widgets.Pill("In progress", Theme.Entry);
+            Widgets.Pill("In progress", Theme.PhaseColor(cycle.PhaseAt(now)));
             ImGui.SameLine();
         }
 
@@ -67,9 +67,11 @@ internal sealed partial class MainWindow
         var entryWidth = width * (float)(cycle.ResultsStartAt - cycle.EntryStartsAt).TotalHours / total;
         var height = BlockHeight;
 
-        Widgets.Block(new Vector2(entryWidth, height), Theme.Entry, "Entry period", Range(cycle.EntryStartsAt, cycle.ResultsStartAt));
+        // Green while entries are open, and light blue for the ones that open later.
+        var entry = now < cycle.EntryStartsAt ? Theme.Shop : Theme.PhaseColor(cycle.PhaseAt(now));
+        Widgets.Block(new Vector2(entryWidth, height), entry, "Entry period", Range(cycle.EntryStartsAt, cycle.ResultsStartAt));
         ImGui.SameLine(0, spacing);
-        Widgets.Block(new Vector2(width - entryWidth, height), Theme.Results, "Results period", Range(cycle.ResultsStartAt, cycle.EndsAt));
+        Widgets.Block(new Vector2(width - entryWidth, height), Theme.PhaseColor(LotteryPhase.Results), "Results period", Range(cycle.ResultsStartAt, cycle.EndsAt));
 
         if (isCurrent)
         {
