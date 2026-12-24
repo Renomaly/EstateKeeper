@@ -311,6 +311,46 @@ internal sealed partial class ShoppingRun
         return 2_000;
     }
 
+    /// <summary>Estimates the teleport fees of a plan from where the player is now: merchants, exchanges, then market boards.</summary>
+    /// <param name="plan">The plan.</param>
+    /// <returns>The teleports and their cost, which the run's spending limit doesn't include.</returns>
+    public TeleportFees FeesFor(RunPlan plan)
+    {
+        var here = game.Territory;
+        var legs = new List<RunLeg>();
+
+        // The aethernet is free, but the run only takes it from beside the city's aetheryte, and teleports there first
+        // from anywhere else (Travel). Later stops start at a merchant, so only the first can be free (DalamudQA on PR 120).
+        bool Beside() => legs.Count == 0 && game.CanChangeWorld && NearAetheryte();
+        foreach (var stop in plan.Merchants.Stops.Concat(plan.Exchanges.Stops))
+        {
+            var zone = stop.Vendor.Vendor.Territory;
+            if (PaissaMapping.DistrictWithId((int)zone) is not null)
+            {
+                // A ward is reached through the city beside it.
+                var city = DistrictCity.GetValueOrDefault(zone);
+                legs.Add(new RunLeg(zone, mainAetheryte.GetValueOrDefault(city), here == city && Beside()));
+                continue;
+            }
+
+            var aetheryte = mainAetheryte.TryGetValue(zone, out var main) ? main
+                : shardAetheryte.TryGetValue(zone, out var shard) ? shard.Main : 0u;
+            legs.Add(new RunLeg(zone, aetheryte, InShardsCity(stop.Vendor.Vendor, here) && Beside()));
+        }
+
+        // Worlds are changed from Limsa Lominsa, and the run goes there for a market board unless one is beside it.
+        if (plan.Market.Count > 0)
+        {
+            var beside = legs.Count == 0 && Arrived(plan.Market[0].World) && FindBoard() is not null;
+            if (!beside)
+            {
+                legs.Add(new RunLeg(LimsaLowerDecks, mainAetheryte.GetValueOrDefault(LimsaLowerDecks)));
+            }
+        }
+
+        return TeleportFees.Of(here, legs, id => id == 0 ? null : game.TeleportCost(id));
+    }
+
     /// <summary>Gets the last run's report: what it bought, and what it couldn't and why.</summary>
     public IReadOnlyList<ShoppingResult>? Report { get; private set; }
 

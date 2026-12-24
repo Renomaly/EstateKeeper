@@ -153,8 +153,9 @@ internal sealed partial class ShoppingWindow : Window
             return;
         }
 
-        DrawHeader("Nothing planned yet", "Open a project or list in Shopping and click Review in its plan", string.Empty);
-        frame.Body(() => { });
+        // The header has one short line and leaves it out when it's small, so what to do is in the window itself.
+        DrawHeader("Nothing planned", "Pick a list in Shopping first", string.Empty);
+        frame.Body(() => Quiet("Open a project or list in Shopping, then click Review in its plan."));
         frame.Foot(
             [new WindowFrame.Button("close", "Close", () => IsOpen = false)],
             [new WindowFrame.Button("shopping", "Open Shopping", () => plugin.OpenMain(NavTarget.Open(MainTab.Shopping)), Icon: FontAwesomeIcon.ShoppingCart, Main: true)]);

@@ -160,6 +160,16 @@ internal sealed partial class ShoppingWindow
                 tolerance);
         }
 
+        // In words, not only when pointed at: a run with a limit of 10 gil cost 79 (DalamudQA, 2026-12-23).
+        var fees = plugin.Shopping.FeesFor(plan);
+        if (fees.Trips > 0)
+        {
+            Fact(
+                "Teleport fees, on top",
+                fees.Gil is { } fee ? $"About {Sum(fee)}" : "Not known yet",
+                tip: $"{fees.Trips} teleport{(fees.Trips == 1 ? string.Empty : "s")}, at the fees from where you are now. The spending limit doesn't include them. Trips to retainers and detours can add more.");
+        }
+
         Fact(
             "Always left in your bags",
             Sum(prefs.KeepGil),
