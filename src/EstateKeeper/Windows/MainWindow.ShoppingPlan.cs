@@ -86,7 +86,7 @@ internal sealed partial class MainWindow
             var min = at + new Vector2(i * (wide + gap) * scale, 0);
             ImGui.SetCursorScreenPos(min);
             var clicked = ImGui.InvisibleButton($"##way-{way}", size);
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press($"plan.way.{way}", ref clicked, chosen ? "on" : null);
 #endif
             if (clicked && !chosen)

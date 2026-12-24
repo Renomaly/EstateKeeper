@@ -195,7 +195,7 @@ internal sealed partial class ShoppingRun
         dropHomeSent = true;
         travel.Sent();
         Plugin.Log.Information($"{Tag} retainers: going home to {homeWorld}");
-        if (!game.ChangeWorldViaLimsa(homeWorld))
+        if (!StartWorldChange(homeWorld))
         {
             Stop(AtBell($"your inventory is full, and Lifestream couldn't start the trip home to {homeWorld} for your retainers."));
         }

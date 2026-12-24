@@ -408,7 +408,7 @@ internal sealed partial class MainWindow
         }
 
         var clicked = ImGui.InvisibleButton($"##stop-{key}", new Vector2(shape.Width - kept, shape.Height) * scale);
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press(mark, ref clicked, open ? "open" : null);
 #endif
         if (clicked)
@@ -517,7 +517,7 @@ internal sealed partial class MainWindow
         // The tick is as easy to hit as the row is tall.
         ImGui.SetCursorScreenPos(pen.At(tick - 6, 0));
         var toggled = ImGui.InvisibleButton($"##piece-tick-{stop.Key}-{piece.Need}", new Vector2(30, row) * scale);
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press($"plan.piece.tick.{piece.Name}", ref toggled, leftOut ? null : "ticked");
 #endif
         var onTick = ImGui.IsItemHovered();
@@ -680,7 +680,7 @@ internal sealed partial class MainWindow
             collect = Widgets.LinkText(words);
         }
 
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press("plan.collect-now", ref collect);
 #endif
         if (collect)
@@ -794,7 +794,7 @@ internal sealed partial class MainWindow
             toggled = ImGui.InvisibleButton("##collect-tick", new Vector2(30, row) * scale);
         }
 
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press($"plan.collect.tick.{need.Name}", ref toggled, taken ? "ticked" : null);
 #endif
         var onTick = ImGui.IsItemHovered();

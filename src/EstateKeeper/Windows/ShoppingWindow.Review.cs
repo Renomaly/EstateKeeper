@@ -313,7 +313,7 @@ internal sealed partial class ShoppingWindow
         Gap(7);
         var confirmed = confirmedStamp == stamp;
         var ticked = WrappedCheckbox("review-checked", "I've checked the route and the spending limit", ref confirmed);
-#if QA_BUILD
+#if TEST_COMMANDS
         var asked = false;
         Qa.TestHook.Press("shopping-run.checked", ref asked, confirmed ? "on" : null);
         if (asked)

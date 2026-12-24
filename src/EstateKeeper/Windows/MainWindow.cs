@@ -19,7 +19,7 @@ internal sealed partial class MainWindow : Window
 
     private readonly Plugin plugin;
     private IDisposable? style;
-#if QA_BUILD
+#if TEST_COMMANDS
 
     /// <summary>Gets the open page's name, for DalamudQA's state snapshot.</summary>
     internal string QaTabName => page.ToString();

@@ -96,7 +96,7 @@ internal sealed partial class MainWindow
         using var id = ImRaii.PushId(index);
         var run = PastRunOf(record);
         var clicked = ImGui.InvisibleButton("##report", size);
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press($"past-runs.run-{index + 1}", ref clicked, run.Whole ? "whole" : "early");
 #endif
         if (clicked)

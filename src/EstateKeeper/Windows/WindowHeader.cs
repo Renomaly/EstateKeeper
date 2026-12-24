@@ -275,7 +275,7 @@ internal static class WindowHeader
             var x = start + pad + (i * cell);
             ImGui.SetCursorScreenPos(pen.At(x, top));
             var pressed = ImGui.InvisibleButton($"##{id}", new Vector2(cell, tall) * scale);
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press($"{window}.{id}", ref pressed, on);
 #endif
             if (pressed)

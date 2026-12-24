@@ -38,14 +38,14 @@ internal sealed partial class MainWindow
 
         ImGui.SetNextItemWidth(220 * ImGuiHelpers.GlobalScale);
         var enter = ImGui.InputTextWithHint($"{popupId}-name", hint, ref name, 60, ImGuiInputTextFlags.EnterReturnsTrue);
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Text($"{popupId.TrimStart('#')}.name", ref name, ref enter, 60);
 #endif
         ImGui.SameLine();
         using (ImRaii.Disabled(name.Trim().Length == 0))
         {
             enter |= Widgets.PrimaryButton("Create");
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press($"{popupId.TrimStart('#')}.create", ref enter);
 #endif
         }

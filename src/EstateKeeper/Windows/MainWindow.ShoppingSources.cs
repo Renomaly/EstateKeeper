@@ -164,7 +164,7 @@ internal sealed partial class MainWindow
     {
         using var red = ImRaii.PushColor(ImGuiCol.Text, Theme.Bad);
         var delete = ImGui.Selectable("Delete list");
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.MenuLine("list-menu.delete", ref delete);
 #endif
         if (delete)
@@ -182,7 +182,7 @@ internal sealed partial class MainWindow
     {
         ImGui.BeginGroup();
         var add = Widgets.LinkText("New list");
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press("side-list.new-list", ref add);
 #endif
         if (add)
@@ -193,7 +193,7 @@ internal sealed partial class MainWindow
 
         ImGui.SameLine(0, 18 * ImGuiHelpers.GlobalScale);
         var paste = Widgets.LinkText("Paste a list");
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press("side-list.paste-list", ref paste);
 #endif
         if (paste)

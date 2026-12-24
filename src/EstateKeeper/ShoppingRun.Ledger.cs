@@ -381,6 +381,9 @@ internal sealed partial class ShoppingRun
         route = null;
         market = [];
         Status = null;
+#if DEV_BUILD
+        TestLimit?.End();
+#endif
         Finished?.Invoke();
     }
 
@@ -524,6 +527,15 @@ internal sealed partial class ShoppingRun
             return $"it would take the run over its limit of {ledger.Limit:N0} gil";
         }
 
+#if DEV_BUILD
+        // Last, so only a purchase that is really sent counts against a test run's limit.
+        if (TestLimit?.Buy(price, currency, game.Gil) is { } overLimit)
+        {
+            ledger.Drop(entry);
+            return overLimit;
+        }
+
+#endif
         if (!ledger.Send(entry, game.ItemCount(itemId), Purse(currency), now))
         {
             ledger.Drop(entry);

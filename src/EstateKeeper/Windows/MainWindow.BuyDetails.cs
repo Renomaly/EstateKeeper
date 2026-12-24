@@ -54,7 +54,7 @@ internal sealed partial class MainWindow
             SaveListChange();
         }
 
-#if QA_BUILD
+#if TEST_COMMANDS
         var typed = quantity;
         Qa.TestHook.Number("buy.want", ref typed);
         if (typed != quantity)

@@ -1,5 +1,5 @@
-// Compiled only into QA builds (Configuration=QA). See EstateKeeper.csproj and docs in src/EstateKeeper.QA.
-#if QA_BUILD
+// Compiled only into QA and Dev builds, which are never published. See EstateKeeper.csproj.
+#if TEST_COMMANDS
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility;
@@ -52,7 +52,12 @@ internal static class QaWindows
         if (width is { } w && height is { } h)
         {
             // Dalamud multiplies Size by the interface scale; divide so the window is exactly this many pixels.
-            window.Size = new Vector2(w, h) / (QaStage.Scale ?? ImGuiHelpers.GlobalScale);
+#if QA_BUILD
+            var scale = QaStage.Scale ?? ImGuiHelpers.GlobalScale;
+#else
+            var scale = ImGuiHelpers.GlobalScale;
+#endif
+            window.Size = new Vector2(w, h) / scale;
             window.SizeCondition = ImGuiCond.Always;
         }
     }

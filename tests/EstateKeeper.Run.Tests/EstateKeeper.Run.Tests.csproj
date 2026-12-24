@@ -22,6 +22,11 @@
     <DefineConstants>$(DefineConstants);QA_BUILD</DefineConstants>
   </PropertyGroup>
 
+  <!-- dotnet test -c Dev adds the tests of the limits on real shopping runs started by command. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Dev'">
+    <DefineConstants>$(DefineConstants);DEV_BUILD</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(Configuration)' == 'QA'">
     <None Include="Scenarios\*.shopping.json" CopyToOutputDirectory="PreserveNewest" LinkBase="Scenarios" />
   </ItemGroup>

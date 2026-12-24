@@ -239,7 +239,7 @@ internal sealed partial class MainWindow
         var scale = ImGuiHelpers.GlobalScale;
         ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(0, ((tall * scale) - ImGui.GetFrameHeight()) / 2));
         var more = Widgets.IconButton("##shopping-more", FontAwesomeIcon.EllipsisH);
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press("shopping.more", ref more);
 #endif
         if (more)

@@ -89,7 +89,7 @@ internal sealed partial class MainWindow
 
         Next(words.More);
         var opens = Widgets.PlainMenu("##plan-more", words.More);
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press("plan.more", ref opens);
 #endif
         if (opens)
@@ -314,7 +314,7 @@ internal sealed partial class MainWindow
     private void DrawRefreshLink(ShoppingPlanner.View view, string words, string? about = null)
     {
         var refresh = Widgets.LinkText(words);
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press("plan.refresh", ref refresh);
 #endif
         if (refresh)

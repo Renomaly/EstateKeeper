@@ -73,7 +73,7 @@ internal sealed partial class MainWindow
         ImGui.SetNextItemWidth(width);
         var enter = Widgets.SearchField(id, hint, ref search, 80, ImGuiInputTextFlags.EnterReturnsTrue);
         var active = ImGui.IsItemActive();
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Text($"{id.TrimStart('#')}.text", ref search, ref enter, 80, ref active);
 #endif
         var below = new Vector2(ImGui.GetItemRectMin().X, ImGui.GetItemRectMax().Y + (4 * scale));

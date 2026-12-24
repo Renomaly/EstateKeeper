@@ -850,6 +850,15 @@ internal sealed partial class ShoppingRun
             return;
         }
 
+#if DEV_BUILD
+        if (TestLimit?.Begin(cheapest, carry?.SpentBefore ?? 0, gil) is { } overLimit)
+        {
+            Plugin.Log.Information($"{Tag} not started: {overLimit}");
+            game.PrintError($"Test run not started: {overLimit}.", "EstateKeeper");
+            return;
+        }
+
+#endif
         route = stops;
         merchantCount = stops.Stops.Count;
         ProjectName = projectName;
@@ -876,6 +885,9 @@ internal sealed partial class ShoppingRun
         // A run that continues an interrupted one may spend what that run left of its limit, and no more.
         // Its price ceilings count from the prices first authorised, so they can't climb from run to run.
         spendLimit = carry is not null ? Math.Max(0, carry.Limit) : SpendGuard.Limit(cheapest, cap);
+#if DEV_BUILD
+        spendLimit = TestLimit?.Lower(spendLimit) ?? spendLimit;
+#endif
         originalLimit = carry?.FirstLimit ?? 0;
         spentBefore = carry?.SpentBefore ?? 0;
         limitRaised = carry?.Raised ?? false;
@@ -1075,6 +1087,9 @@ internal sealed partial class ShoppingRun
             game.Print($"{HandedToRetainers} of those pieces {(HandedToRetainers == 1 ? "is" : "are")} with your retainers.", "EstateKeeper");
         }
 
+#if DEV_BUILD
+        TestLimit?.End();
+#endif
         Finished?.Invoke();
     }
 
@@ -1489,7 +1504,7 @@ internal sealed partial class ShoppingRun
         {
             var world = game.CurrentWorld;
             Plugin.Log.Information($"{Tag} Lifestream to {district} ward 1, {world}");
-            if (world.Length == 0 || !game.GoToWard(world, district, 1))
+            if (world.Length == 0 || !StartWardTrip(world, district, stop.Vendor.Vendor.Territory))
             {
                 Stop($"couldn't start the trip to {stop.Vendor.Vendor.Place}.");
             }
@@ -1506,7 +1521,7 @@ internal sealed partial class ShoppingRun
         }
 
         Plugin.Log.Information($"{Tag} teleport to aetheryte {aetheryte}");
-        if (!game.Teleport(aetheryte))
+        if (!StartTeleport(aetheryte))
         {
             Stop($"the teleport to {stop.Vendor.Vendor.Place} didn't start.");
         }
@@ -2700,7 +2715,7 @@ internal sealed partial class ShoppingRun
                 return;
             }
 
-            if (!game.ChangeWorldViaLimsa(stop.World))
+            if (!StartWorldChange(stop.World))
             {
                 SkipWorld($"Lifestream couldn't go to {stop.World} (busy, or travel there isn't allowed right now).");
             }
@@ -2779,7 +2794,7 @@ internal sealed partial class ShoppingRun
 
         limsaSentAt = game.Now;
         Plugin.Log.Information($"{Tag} teleport to Limsa Lominsa (aetheryte {aetheryte}) for the market board, from territory {here}");
-        if (!game.Teleport(aetheryte))
+        if (!StartTeleport(aetheryte))
         {
             Plugin.Log.Information($"{Tag} the teleport to Limsa Lominsa didn't start");
             limsaSentAt = game.Now - 30_000;
@@ -3425,7 +3440,7 @@ internal sealed partial class ShoppingRun
             worldStarted = true;
             travel.Sent();
             Status = $"Travelling home to {homeWorld}";
-            if (!game.ChangeWorldViaLimsa(homeWorld))
+            if (!StartWorldChange(homeWorld))
             {
                 Finish($"Shopping run finished, but Lifestream couldn't start the trip home to {homeWorld}.");
             }

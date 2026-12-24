@@ -106,7 +106,7 @@ internal static class Question
 
                 var (words, does) = answers[i];
                 var clicked = does switch { Answer.Next => Widgets.PrimaryButton(words), Answer.Stop => Widgets.StopButton(words), _ => Widgets.Button(words) };
-#if QA_BUILD
+#if TEST_COMMANDS
                 Qa.TestHook.Press($"question.{words}", ref clicked);
 #endif
                 if (clicked)

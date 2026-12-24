@@ -430,7 +430,7 @@ internal sealed partial class MainWindow
             var noteWidth = note is null ? 0 : look.NoteGap + NoteWidth(pen, note, tone);
             ImGui.SetCursorScreenPos(pen.At(x, top - 4));
             var clicked = ImGui.InvisibleButton($"##place-{place}", new Vector2(nameWidth + noteWidth, line + 12) * scale);
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press($"places.{Places.Name(place)}", ref clicked, place == open);
 #endif
             if (clicked)
@@ -529,7 +529,7 @@ internal sealed partial class MainWindow
             var width = pen.Width(font, name) + (count is null ? 0 : pen.Width(plugin.Fonts.Body, " " + count));
             ImGui.SetCursorScreenPos(pen.At(x, top - 4));
             var clicked = ImGui.InvisibleButton($"##tabs-tab-{at}", new Vector2(width, 29) * scale);
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press($"tabs.{name}", ref clicked, open);
 #endif
             if (clicked && !open)

@@ -234,6 +234,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Bundling the collected counts failed" }
       - name: Build Dev
         run: dotnet build src/EstateKeeper/EstateKeeper.csproj --configuration Dev -p:Version=0.1.0.${{ github.run_number }}
+      - name: Real shopping run limit tests
+        run: dotnet test tests/EstateKeeper.Run.Tests --configuration Dev
       - name: Check the Dev build's identity and record where it came from
         shell: pwsh
         run: |

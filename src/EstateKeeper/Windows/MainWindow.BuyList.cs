@@ -233,7 +233,7 @@ internal sealed partial class MainWindow
         {
             var all = tickable.TrueForAll(r => !r.LeftOut);
             var clicked = ImGui.InvisibleButton("##buy-tick-all", new Vector2(24, tall) * scale);
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press("buy.tick-all", ref clicked, all ? "ticked" : null);
 #endif
             var hovered = ImGui.IsItemHovered();
@@ -301,7 +301,7 @@ internal sealed partial class MainWindow
         {
             ImGui.SetCursorScreenPos(start - new Vector2(6 * scale, 0));
             toggled = ImGui.InvisibleButton($"##buy-tick-{id}", new Vector2(31, shape.Height) * scale);
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press($"buy.tick.{row.Name}", ref toggled, row.LeftOut ? null : "ticked");
 #endif
             onTick = ImGui.IsItemHovered();
@@ -310,7 +310,7 @@ internal sealed partial class MainWindow
         ImGui.SetCursorScreenPos(start + new Vector2(25 * scale, 0));
         var opened = ImGui.InvisibleButton($"##buy-row-{id}", new Vector2(shape.Width - 25, shape.Height) * scale);
         var open = row.Lines.Any(l => l.Item.Id == shoppingOpenRow);
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press($"buy.row.{row.Name}", ref opened, open ? "open" : null);
 #endif
         var hovered = ImGui.IsItemHovered();

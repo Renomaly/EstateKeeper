@@ -417,7 +417,7 @@ internal sealed partial class ShoppingWindow
                 Gap(low ? 7 : 13);
                 using var shape = ImRaii.PushStyle(ImGuiStyleVar.FramePadding, frame.ButtonPad);
                 var bought = Widgets.PrimaryButton($"Yes, it's in my bags##yes-{entry.Id}", default, FontAwesomeIcon.Check);
-#if QA_BUILD
+#if TEST_COMMANDS
                 Qa.TestHook.Press("shopping-run.yes", ref bought);
 #endif
                 if (bought)
@@ -444,7 +444,7 @@ internal sealed partial class ShoppingWindow
                     missing = Widgets.Button($"{no}##no-{entry.Id}");
                 }
 
-#if QA_BUILD
+#if TEST_COMMANDS
                 Qa.TestHook.Press("shopping-run.no", ref missing);
 #endif
                 if (missing)

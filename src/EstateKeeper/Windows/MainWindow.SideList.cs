@@ -146,7 +146,7 @@ internal sealed partial class MainWindow
         {
             ImGui.SetCursorScreenPos(at);
             var clicked = ImGui.InvisibleButton($"##side-link-{link.Name}", size);
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press($"side-list.{link.Name}", ref clicked, link.Chosen);
 #endif
             if (clicked)
@@ -196,7 +196,7 @@ internal sealed partial class MainWindow
         var end = pen.Write(font, 0, 0, tall, Theme.Pale, shown);
         var size = new Vector2(end + arrow, tall) * scale;
         var open = ImGui.InvisibleButton("##open-name", size) && !listBeside;
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press("side-list.name", ref open);
 #endif
         if (ImGui.IsItemHovered())
@@ -320,7 +320,7 @@ internal sealed partial class MainWindow
         {
             // The row's left end belongs to the tick box, the rest of it opens the row.
             toggled = ImGui.InvisibleButton($"##side-tick-{row.Key}", new Vector2(31, tall) * scale);
-#if QA_BUILD
+#if TEST_COMMANDS
             Qa.TestHook.Press($"side-list.tick.{row.Name}", ref toggled, ticked ? "ticked" : null);
 #endif
             onTick = ImGui.IsItemHovered();
@@ -330,7 +330,7 @@ internal sealed partial class MainWindow
         }
 
         var opened = ImGui.InvisibleButton($"##side-{row.Key}", new Vector2(ImGui.GetContentRegionAvail().X, size.Y));
-#if QA_BUILD
+#if TEST_COMMANDS
         Qa.TestHook.Press($"side-list.{row.Name}", ref opened, row.Chosen);
 #endif
         var hovered = ImGui.IsItemHovered();
