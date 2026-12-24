@@ -16,7 +16,7 @@ BUG_FORUMS = {"bug-reports": {}, "testing-bug-reports": {}}
 BUG_STATUS = ["Reported", "Investigating", "More info needed", "Confirmed", "Fix in progress",
               "Resolved", "Unable to reproduce", "Duplicate", "Intended behaviour"]
 IDEA_STATUS = ["Submitted", "Planned", "In development", "Implemented", "On hold", "Not planned"]
-CATEGORY_TAGS = ["Overview", "Lottery", "Plots", "Estates", "Planner", "Decorate", "Address Book",
+CATEGORY_TAGS = ["This cycle", "Plots", "Plan", "Homes", "Decorating", "Shopping", "Address Book",
                  "Alerts", "Settings", "Other"]
 FORUM_STATUS = {"bug-reports": BUG_STATUS, "testing-bug-reports": BUG_STATUS,
                 "suggestions": IDEA_STATUS}
@@ -27,6 +27,9 @@ STATUS_TAGS = sorted(set(BUG_STATUS) | set(IDEA_STATUS))
 TAG_RENAMES = {"New": None, "Awaiting review": None,  # -> the forum's default status
                "Can't reproduce": "Unable to reproduce", "Fixed": "Resolved",
                "Fixed in testing": "Resolved", "Fixed in stable": "Resolved", "Done": "Implemented"}
+# The same for the pages Release 17 renamed. Two became one, so posts with either get that tag.
+CATEGORY_RENAMES = {"Overview": "This cycle", "Lottery": "This cycle", "Estates": "Homes",
+                    "Planner": "Plan", "Decorate": "Decorating"}
 
 # Roles, top to bottom. "perms" lists what the role should have; anything the
 # bot isn't allowed to grant is reported so it can be set by hand.
@@ -51,8 +54,8 @@ EVERYONE_REMOVE = ["SEND_MESSAGES", "SEND_MESSAGES_IN_THREADS", "CREATE_PUBLIC_T
 # Emoji shown on each forum tag.
 TAG_EMOJI = {
     # categories (also #help)
-    "Install": "\U0001F4E6", "Overview": "\U0001F4CB", "Lottery": "\U0001F39F", "Plots": "\U0001F5FA",
-    "Estates": "\U0001F3E0", "Planner": "\U0001F4B0", "Decorate": "\U0001F6CB", "Address Book": "\U0001F4D2",
+    "Install": "\U0001F4E6", "This cycle": "\U0001F39F", "Plots": "\U0001F5FA", "Plan": "\U0001F4B0",
+    "Homes": "\U0001F3E0", "Decorating": "\U0001F6CB", "Shopping": "\U0001F6D2", "Address Book": "\U0001F4D2",
     "Alerts": "\U0001F514", "Settings": "\u2699", "Other": "\U0001F9E9", "Solved": "\u2705",
     # bug status
     "Reported": "\U0001F4E5", "Investigating": "\U0001F50D", "More info needed": "\u2753",
@@ -82,7 +85,7 @@ CATEGORIES = [
         {"name": "roadmap", "type": "text", "access": "readonly",
          "topic": "What's planned for EstateKeeper. Updated as features ship."},
         {"name": "help", "type": "forum", "access": "public",
-         "tags": ["Install", "Lottery", "Plots", "Estates", "Address Book", "Alerts", "Solved"],
+         "tags": ["Install", "This cycle", "Plots", "Homes", "Shopping", "Address Book", "Alerts", "Solved"],
          "topic": "One question per post. Pick a tag, tell us your EstateKeeper version and whether "
                   "you're on stable or testing, and add a screenshot if you can. When it's answered, "
                   "add the Solved tag."},
@@ -162,24 +165,25 @@ Breaking a rule gets a warning, then a timeout, then a ban, depending on how ser
 **How do I install EstateKeeper?**
 EstateKeeper is in a custom plugin repository, not Dalamud's official list.
 1. In game, type `/xlsettings` and open the **Experimental** tab.
-2. Under **Custom Plugin Repositories**, paste this URL, tick **Enabled** and click the **+** button:
+2. Under **Custom Plugin Repositories**, paste this address into the empty line at the end of the list. If it's your first custom repository, Dalamud asks you to read a warning before that.
 `{INSTALL_URL}`
-3. Click **Save and Close**, then type `/xlplugins`, search for **EstateKeeper** and install it.
-4. Type `/estate` to open it.
+3. Press the **+** that appears beside it, then **Save** at the foot of the window.
+4. Type `/xlplugins`, search for **EstateKeeper** and install it.
+5. Type `/estate` to open it. The setup asks what you're doing with housing.
 
 **How do I try testing builds?**
-Turn on **Get plugin testing builds** in the same Experimental tab, then pick the testing version of EstateKeeper in the plugin installer. Testing builds get new features first and may have rough edges. Feedback goes in #testing-feedback.
+Turn on **Get plugin testing builds** in the same Experimental tab, then right-click EstateKeeper in the plugin installer and choose **Receive plugin testing versions**. Testing builds get new features first and may have rough edges. Feedback goes in #testing-feedback.
 
 **Does EstateKeeper update PaissaDB?**
 **EstateKeeper never updates PaissaDB.** It reads placards and wards for you only, and never uploads anything. It just downloads the public plot list. Entry counts come from players using the separate PaissaHouse plugin, so install that if you want to help keep them up to date.
 
 **Why is a plot's entry count old?**
-Every plot shows its entries and when they were scanned, for example "140 entries" and "25m ago". The count turns amber when it may be out of date and red after a day. It updates when a PaissaHouse user next visits that ward."""),
+Every plot shows its entries and when they were observed, for example "140 entries" and "observed 25m ago". The time turns orange when the count may be out of date. It updates when a PaissaHouse user next visits that ward."""),
     ("ESTATEKEEPER", "faq", """**How accurate are the winning chances?**
-They're estimates, learned from the plot itself, the same spot in other wards, similar plots, your world and your data centre. Settings > Help & About > Predictions explains the method in plain words. After a lottery, `/estate backtest` shows how the estimates compared with the real counts.
+They're estimates, learned from the plot itself, the same spot in other wards, similar plots, your world and your data centre. Settings › Help and about › Predictions explains the method in plain words. After a lottery, `/estate backtest` shows how the estimates compared with the real counts.
 
 **Where is my data kept?**
-Settings and tracked data stay on your computer, in Dalamud's plugin config folder. Settings > Data & Privacy lists everything EstateKeeper stores, reads and fetches.
+Settings and tracked data stay on your computer, in Dalamud's plugin config folder. Settings › Data and privacy lists everything EstateKeeper stores, reads and fetches.
 
 **Why isn't EstateKeeper in Dalamud's official plugin list?**
 It's distributed through its own custom repository only. Install it with the URL above.
@@ -215,7 +219,6 @@ What's coming, roughly in order. Plans can change, and nothing here has a date y
 
 **Planned**
 - Plant, water and harvest for you (optional, off by default)
-- Your own recurring upkeep tasks for each home
 - Full backup and restore, for moving to a new PC
 - A backup of your furniture layout
 - Shopping extras: buy with other tomestones, seals and tokens, and craft with Artisan

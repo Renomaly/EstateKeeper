@@ -10,8 +10,8 @@
     <!-- Plugin manifest fields, read by DalamudPackager. -->
     <Author>Renomaly</Author>
     <Name>EstateKeeper</Name>
-    <Punchline>Plan housing lotteries, entries and estate upkeep across all your characters.</Punchline>
-    <Description>Your FFXIV housing companion. Browse open plots by your estimated winning chance, keep a watchlist, and track lottery entries, results and refunds across all your characters. Demolition reminders, visitor alerts and an Address Book. Plan decoration projects and shopping lists for any item with a Shopping Planner, and try automatic shopping as an opt-in beta. Plot data comes live from PaissaDB. EstateKeeper never updates PaissaDB or uploads anything: entry counts come from players using the separate PaissaHouse plugin.</Description>
+    <Punchline>Hunt for a house, look after your homes and shop for them, on all your characters.</Punchline>
+    <Description>Your FFXIV housing companion, with three places in one window. House Hunt: open plots with live entry counts and your estimated chance, a watchlist, and lottery entries, results and refunds on all your characters. Homes: a page for each home and project, with demolition reminders, visitor alerts, decorating in five steps from a Re:MakePlace layout or any furnishing, and an Address Book. Shopping: what you still need and lists for any item, planned as one trip, with automatic shopping as an opt-in beta. A mini window keeps what's next beside the game. Plot data comes live from PaissaDB. EstateKeeper never updates PaissaDB or uploads anything: entry counts come from players using the separate PaissaHouse plugin.</Description>
     <RepoUrl>https://github.com/Renomaly/EstateKeeper</RepoUrl>
     <!-- Installed plugins take their icon from the packaged manifest, not the repo listing. -->
     <IconUrl>https://raw.githubusercontent.com/Renomaly/Renomaly-Plugins/main/icons/estatekeeper.png</IconUrl>
