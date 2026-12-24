@@ -128,7 +128,7 @@ internal sealed partial class MainWindow
         land.Sky(Skies.For(plot.District), Skies.HomeNight, night);
         land.Isles("day", night, isle, 2, null, [(plot.District, width - (230 * isle) - 6)], near: true);
 
-        var pen = new Lettering(draw, at);
+        var pen = new Lettering(draw, at) { Written = [] };
         var ink = Theme.Of(Palette.For(plot.District).Ink.Mix(new Rgb(255, 255, 255), night));
         var top = 14f;
         var end = pad;
@@ -159,6 +159,7 @@ internal sealed partial class MainWindow
         var together = !big && pen.Width(fonts.NoteStrong, all) <= width - (460 * isle) - 6 - pad;
         pen.Write(fonts.NoteStrong, pad, top, 18.9f, ink, together ? all : what);
         pen.Write(fonts.NoteStrong, pad, top + 18.9f, 18.9f, ink, together || who.Length == 0 ? string.Empty : Capitalised(who));
+        land.KeepClear(pen);
 
         var own = Details.Shows(plot.World, plot.District, plot.Ward, plot.Plot);
         List<WindowHeader.Button> buttons = [new("window", FontAwesomeIcon.ExternalLinkAlt, own ? "Close its own window" : "Open in a window of its own", 12, own)];

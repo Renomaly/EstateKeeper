@@ -76,7 +76,7 @@ internal sealed partial class MainWindow
         var at = ImGui.GetWindowPos();
         var draw = ImGui.GetWindowDrawList();
         ImGui.PushClipRect(at, at + ImGui.GetWindowSize(), false);
-        var pen = new Lettering(draw, at);
+        var pen = new Lettering(draw, at) { Written = [] };
         var plot = win.Plot!;
 
         // The words, smaller where there's little room between them and the panel.
@@ -103,7 +103,8 @@ internal sealed partial class MainWindow
         var picture = Picture.Win(plot.District);
         var wordsEnd = winnerAt + (21 * winner.Count);
         var (sea, size) = WinPicture.Fit(width, height, wordsEnd, footTop, picture.Above ?? 0);
-        new Landscape(draw, at, width, height) { Whole = true }.Won(plot.District, sea, size, wordsEnd, Theme.Moving ? ImGui.GetTime() - celebratingSince : null);
+        var land = new Landscape(draw, at, width, height) { Whole = true };
+        land.Won(plot.District, sea, size, wordsEnd, Theme.Moving ? ImGui.GetTime() - celebratingSince : null);
 
         var white = Theme.Text;
         var soft = Theme.Of(Rgb.Parse("#D3E3EA"));
@@ -175,6 +176,7 @@ internal sealed partial class MainWindow
             Widgets.Tooltip("It stays on This cycle until it's claimed.");
         }
 
+        land.KeepClear(pen);
         ImGui.PopClipRect();
 
         void Middle(Dalamud.Interface.ManagedFontAtlas.IFontHandle font, float from, float line, Vector4 ink, string text)

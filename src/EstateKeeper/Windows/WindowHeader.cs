@@ -168,6 +168,7 @@ internal static class WindowHeader
         }
 
         var clicked = Buttons(pen, window, start, tall > 90 ? 16 : tall > 50 ? 16 : 8, Shape, ink, dark, flat, buttons);
+        land.KeepClear(pen);
         End(tall);
         return clicked;
     }
@@ -311,7 +312,7 @@ internal static class WindowHeader
         var at = ImGui.GetWindowPos();
         var draw = ImGui.GetWindowDrawList();
         ImGui.PushClipRect(at, at + (new Vector2(width, tall) * ImGuiHelpers.GlobalScale), false);
-        return (new Lettering(draw, at), new Landscape(draw, at, width, tall));
+        return (new Lettering(draw, at) { Written = [] }, new Landscape(draw, at, width, tall));
     }
 
     private static void End(float tall)

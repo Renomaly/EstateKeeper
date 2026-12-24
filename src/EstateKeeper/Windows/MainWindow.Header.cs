@@ -112,20 +112,21 @@ internal sealed partial class MainWindow
 
         // From edge to edge: the window's own clipping keeps half its padding free.
         ImGui.PushClipRect(at, at + (new Vector2(width, tall) * scale), false);
-        var pen = new Lettering(draw, at);
+        var pen = new Lettering(draw, at) { Written = [] };
         var home = header.Kind == HeaderKind.Home ? LayOutHome(pen, shape, HomePageLook(), width, now) : null;
         var words = home?.Runs ?? LayOut(pen, header, shape, width, tall);
         List<(float End, float Foot)> lines = [.. words.Select(r => (r.X + pen.Width(r.Font, r.Text), r.Foot))];
         var end = lines.Count == 0 ? 0 : lines.Max(l => l.End);
         var night = NightOver(header, state, now);
         var flat = Theme.Display == DisplayOption.Minimal;
+        var land = new Landscape(draw, at, width, tall);
         if (header.Own is { } own && header.District is { } place && home is not null && !flat)
         {
-            new Landscape(draw, at, width, tall).Photo(own, home.End + (shape.Width == WindowWidth.Wide ? 110 : 40), Palette.For(place));
+            land.Photo(own, home.End + (shape.Width == WindowWidth.Wide ? 110 : 40), Palette.For(place));
         }
         else
         {
-            DrawBackdrop(new Landscape(draw, at, width, tall), header, shape, state, width, tall, end, lines, night, home?.Fade);
+            DrawBackdrop(land, header, shape, state, width, tall, end, lines, night, home?.Fade);
         }
 
         var ink = flat ? Theme.Text : InkOf(header, night);
@@ -141,6 +142,7 @@ internal sealed partial class MainWindow
             DrawHomeHead(pen, home, ink, night, flat);
         }
 
+        land.KeepClear(pen);
         ImGui.PopClipRect();
         ImGui.SetCursorPos(new Vector2(0, tall * scale));
         if (Places.Remember(plugin.Configuration.RecentPages, page))

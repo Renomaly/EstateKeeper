@@ -24,6 +24,9 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
 
     private readonly float scale = ImGuiHelpers.GlobalScale;
 
+    // Every star's middle, and its corners in the draw list.
+    private readonly List<(Vector2 At, int First, int End)> stars = [];
+
     /// <summary>Gets how round the two upper corners are: as round as the window's.</summary>
     public float Corner { get; init; } = 12;
 
@@ -402,7 +405,29 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         for (var i = 0; i < count; i++)
         {
             var at = new Vector2(((i * 197.3f) + 31) % width, ((i * i * 13.7f) + 17) % Math.Max(40, low));
-            draw.AddCircleFilled(origin + (at * scale), sizes[i % 4] * scale, ImGui.GetColorU32(Theme.WithAlpha(colour, lights[i % 4] * dark)));
+            var middle = origin + (at * scale);
+            var first = draw.VtxBuffer.Size;
+            draw.AddCircleFilled(middle, sizes[i % 4] * scale, ImGui.GetColorU32(Theme.WithAlpha(colour, lights[i % 4] * dark)));
+            stars.Add((middle, first, draw.VtxBuffer.Size));
+        }
+    }
+
+    /// <summary>Puts out the stars behind the words, once those are written: one beside a letter looks like a full stop.</summary>
+    /// <param name="pen">What wrote them, with a list of where they stand.</param>
+    public void KeepClear(Lettering pen)
+    {
+        if (pen.Written is not { Count: > 0 } words)
+        {
+            return;
+        }
+
+        var room = new Vector2(8, 3) * scale;
+        foreach (var (at, first, end) in stars)
+        {
+            if (words.Any(w => at.X > w.From.X - room.X && at.Y > w.From.Y - room.Y && at.X < w.To.X + room.X && at.Y < w.To.Y + room.Y))
+            {
+                Recolour(first, _ => 0, end);
+            }
         }
     }
 
@@ -495,12 +520,12 @@ internal sealed partial class Landscape(ImDrawListPtr draw, Vector2 origin, floa
         }
     }
 
-    // Gives the points added since "first" a colour of their own. The see-through ones, which make a round edge smooth,
-    // stay see-through.
-    private unsafe void Recolour(int first, Func<Vector2, uint> colour)
+    // Gives the points added since "first", up to "end" or all of them, a colour of their own. The see-through ones, which
+    // make a round edge smooth, stay see-through.
+    private unsafe void Recolour(int first, Func<Vector2, uint> colour, int? end = null)
     {
         var points = draw.VtxBuffer;
-        for (var i = first; i < points.Size; i++)
+        for (var i = first; i < (end ?? points.Size); i++)
         {
             ref var point = ref points.Data[i];
             point.Col = point.Col >> 24 == 0 ? colour(point.Pos) & 0x00FFFFFF : colour(point.Pos);

@@ -20,6 +20,9 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
 
     private readonly float scale = ImGuiHelpers.GlobalScale;
 
+    /// <summary>Gets a list that takes down where words are written, on the screen, or null.</summary>
+    public List<(Vector2 From, Vector2 To)>? Written { get; init; }
+
     /// <summary>Gets a place on the header as one on the screen.</summary>
     public Vector2 At(float x, float y) => origin + (new Vector2(x, y) * scale);
 
@@ -67,6 +70,7 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
         {
             var (size, gap) = CoinOf(font);
             var top = foot - Ascent;
+            var start = At(x, top);
             foreach (var part in new Parts(text))
             {
                 if (part.Words.Length > 0)
@@ -84,6 +88,7 @@ internal sealed class Lettering(ImDrawListPtr draw, Vector2 origin)
                 }
             }
 
+            Written?.Add((start, new Vector2(At(x, top).X, start.Y + ImGui.GetTextLineHeight())));
             return x;
         }
     }
