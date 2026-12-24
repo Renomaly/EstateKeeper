@@ -56,10 +56,35 @@ def testing_updates(chans):
     return ch
 
 
+def convert(chans):
+    """Turn Caretaker's earlier plain-text posts in both channels into embeds (same text)."""
+    me = discord("GET", "/users/@me")["id"]
+    for name in sorted(ALLOWED):
+        ch = next((c for c in chans if c["type"] in (0, 5) and c["name"] == name), None)
+        if not ch:
+            continue
+        done = 0
+        for m in discord("GET", f"/channels/{ch['id']}/messages?limit=100"):
+            if m["author"]["id"] != me or m.get("embeds") or not m.get("content"):
+                continue
+            discord("PATCH", f"/channels/{ch['id']}/messages/{m['id']}",
+                    {"content": "", "embeds": [embed(name, m["content"])],
+                     "allowed_mentions": {"parse": []}})
+            done += 1
+        print(f"#{name}: {done} earlier post(s) turned into embeds.")
+    return 0
+
+
 def main():
     if not DTOKEN:
         print("::error::The DISCORD_BOT_TOKEN secret is missing.")
         return 1
+    if os.environ.get("CONVERT", "").lower() == "true":
+        try:
+            return convert(discord("GET", f"/guilds/{GUILD}/channels"))
+        except RuntimeError as e:
+            print(f"::error::{e}")
+            return 1
     name = os.environ.get("CHANNEL", "").strip().lstrip("#")
     message = os.environ.get("MESSAGE", "").replace("\\n", "\n").strip()
     if name not in ALLOWED or not message:
