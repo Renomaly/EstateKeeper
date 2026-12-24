@@ -1,0 +1,21 @@
+{
+  "name": "fees-to-market",
+  "description": "Starting away from Limsa: one teleport of 70 gil to the market board, on top of what the pieces cost.",
+  "teleportFees": {
+    "8": 70,
+    "9": 215
+  },
+  "startInLimsa": false,
+  "worlds": {
+    "Adamantoise": {
+      "listings": [
+        {
+          "itemId": 2997,
+          "quantity": 3,
+          "unitPrice": 99,
+          "hq": false
+        }
+      ]
+    }
+  }
+}

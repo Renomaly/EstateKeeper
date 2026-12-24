@@ -13,7 +13,7 @@ namespace EstateKeeper.Qa;
 /// <c>EstateKeeperQA.Qa.ReloadFixtures</c> reloads the simulated web answers and shopping scenarios from the QA folder,
 /// <c>EstateKeeperQA.Qa.SimulateShopping</c> loads a shopping scenario (or "off"), and
 /// <c>EstateKeeperQA.Qa.Command</c> uses one of this build's own controls or places its windows without the mouse
-/// (<see cref="QaCommands"/>). The Dev build has the first and last (Dev/DevIpc.cs); a published build has none.
+/// (<see cref="QaCommands"/>), moves the lottery on (<see cref="QaLottery"/>) or shows the build a placard's words. The Dev build has the first and last (Dev/DevIpc.cs); a published build has none.
 /// </summary>
 internal sealed class QaIpc : IDisposable
 {
@@ -28,7 +28,7 @@ internal sealed class QaIpc : IDisposable
     private readonly ICallGateProvider<string, string> simulate;
     private readonly ICallGateProvider<string, string> command;
 
-    public QaIpc(IDalamudPluginInterface pi, Func<object> state, Func<string, string> simulateShopping, Func<string, Window?> window, Func<string, bool> open)
+    public QaIpc(IDalamudPluginInterface pi, Func<object> state, Func<string, string> simulateShopping, Func<string, Window?> window, Func<string, bool> open, Func<QaCommandRequest, string?> pretend)
     {
         snapshot = pi.GetIpcProvider<string>(pi.InternalName + QaCommandDesk.SnapshotSuffix);
         snapshot.RegisterFunc(() => QaProbe.Snapshot(state()));
@@ -37,7 +37,7 @@ internal sealed class QaIpc : IDisposable
         simulate = pi.GetIpcProvider<string, string>(pi.InternalName + SimulateShoppingSuffix);
         simulate.RegisterFunc(name => JsonSerializer.Serialize(new { message = simulateShopping(name ?? string.Empty), active = ShoppingSimulation.Game.Scenario?.Name }));
         command = pi.GetIpcProvider<string, string>(pi.InternalName + QaCommandDesk.CommandSuffix);
-        command.RegisterFunc(json => QaCommandDesk.Run(json, window, _ => QaMode.Halted, open));
+        command.RegisterFunc(json => QaCommandDesk.Run(json, window, _ => QaMode.Halted, open, pretend));
     }
 
     public void Dispose()
