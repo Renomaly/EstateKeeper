@@ -23,8 +23,10 @@ internal static class QaCommandDesk
     /// <param name="window">Finds a window by its test name.</param>
     /// <param name="refuse">The build's own reason not to take it, or null.</param>
     /// <param name="open">Opens a page by name. Only the QA build has it.</param>
+    /// <param name="pretend">Makes the build think something happened in the game, or says why not. Only the QA build has it.</param>
     /// <returns>JSON: accepted, seq and reason.</returns>
-    public static string Run(string? json, Func<string, Window?> window, Func<QaCommandRequest, string?> refuse, Func<string, bool>? open = null)
+    public static string Run(string? json, Func<string, Window?> window, Func<QaCommandRequest, string?> refuse, Func<string, bool>? open = null,
+        Func<QaCommandRequest, string?>? pretend = null)
     {
         try
         {
@@ -39,7 +41,7 @@ internal static class QaCommandDesk
             }
 
 #endif
-            var (seq, refused) = no is null ? Do(request, window, open) : (0, no);
+            var (seq, refused) = no is null ? Do(request, window, open, pretend) : (0, no);
             if (refused is null)
             {
                 Plugin.Log.Information($"Test command {request.Op} {request.Id}");
@@ -53,7 +55,7 @@ internal static class QaCommandDesk
         }
     }
 
-    private static (long Seq, string? Refused) Do(QaCommandRequest request, Func<string, Window?> window, Func<string, bool>? open)
+    private static (long Seq, string? Refused) Do(QaCommandRequest request, Func<string, Window?> window, Func<string, bool>? open, Func<QaCommandRequest, string?>? pretend)
     {
         var commands = QaProbe.Commands;
         switch (request.Op)
@@ -104,6 +106,9 @@ internal static class QaCommandDesk
 
             case "scale":
                 return commands.Background ? (0, QaStage.SetScale(request.Scale)) : (0, "background mode is off");
+
+            case "lottery" or "placard":
+                return (0, commands.Background ? pretend is null ? "not in this build" : pretend(request) : "background mode is off");
 
             case "click" or "hover" or "drag" or "scroll" or "leave":
                 return commands.QueuePointer(new QaCommand(0, request.Op, request.Id ?? string.Empty, request.Text, false, 0)

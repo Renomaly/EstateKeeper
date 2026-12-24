@@ -84,7 +84,7 @@ internal sealed class SimulatedShopping : IShoppingGame
     private long loadedAt;
 
     // What's under way, by when it lands.
-    private (long Until, uint Territory, long CastFrom)? teleport;
+    private (long Until, uint Territory, long CastFrom, uint Fee)? teleport;
     private (long Until, string World, bool Arrives)? worldChange;
     private (long Start, Vector3 From, Vector3 To, float Range)? walk;
     private (long At, uint ItemId, int Quantity, uint Paid)? slow;
@@ -570,7 +570,8 @@ internal sealed class SimulatedShopping : IShoppingGame
     {
         Update();
         var city = Scenario?.City is { } c && c.Aetheryte == aetheryte ? c : null;
-        if (Scenario is null || (aetheryte != LimsaAetheryte && city is null) || teleport is not null || worldChange is not null)
+        var fee = TeleportCost(aetheryte) ?? 0;
+        if (Scenario is null || (aetheryte != LimsaAetheryte && city is null) || teleport is not null || worldChange is not null || fee > GilLeft)
         {
             Act("teleport", $"{aetheryte}: refused");
             return false;
@@ -581,13 +582,13 @@ internal sealed class SimulatedShopping : IShoppingGame
         // A laggy server starts the cast late: until then nothing is casting (open live checks, 2026-12-19).
         var lag = Scenario.TeleportLagMs;
         teleport = city is null
-            ? (Now + lag + TeleportMs, Limsa, Now + lag)
-            : (Now + lag + TeleportMs + city.LoadGapMs + 2_000, city.Territory, Now + lag);
+            ? (Now + lag + TeleportMs, Limsa, Now + lag, fee)
+            : (Now + lag + TeleportMs + city.LoadGapMs + 2_000, city.Territory, Now + lag, fee);
         return true;
     }
 
     /// <inheritdoc/>
-    public uint? TeleportCost(uint aetheryte) => null;
+    public uint? TeleportCost(uint aetheryte) => Scenario?.TeleportFees.TryGetValue(aetheryte, out var fee) == true ? fee : null;
 
     /// <inheritdoc/>
     public bool WalkTo(Vector3 target, float range)
@@ -1123,11 +1124,12 @@ internal sealed class SimulatedShopping : IShoppingGame
         if (teleport is { } t && now >= t.Until)
         {
             teleport = null;
+            GilLeft -= Math.Min(GilLeft, t.Fee);
             CurrentTerritory = t.Territory;
             Standing = t.Territory == Limsa ? ArrivalPosition : new Vector3(12f, 0f, 9f);
             open.Clear();
             talking = null;
-            Act("arrived", t.Territory == Limsa ? "Limsa Lominsa Lower Decks" : "City");
+            Act("arrived", (t.Territory == Limsa ? "Limsa Lominsa Lower Decks" : "City") + (t.Fee == 0 ? string.Empty : $" for {t.Fee} gil"));
         }
 
         if (cityHop is { } ch && now >= ch.Until)

@@ -554,6 +554,41 @@ public sealed class SimulatedRunTests
         Assert.NotNull(plugin.GetType("EstateKeeper.Qa.SimulatedShopping"));
     }
 
+    [Fact]
+    public void A_teleport_costs_its_fee_on_top_of_the_purchases()
+    {
+        var trial = new Trial();
+        trial.Sim.Load(Scenario("fees-to-market"));
+        trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
+        Assert.Equal(new TeleportFees(1, 70), trial.Run.FeesFor(Plan("Adamantoise")));
+
+        trial.Run.Start(Plan("Adamantoise"), cap: 10, goHome: true, keepAtLeast: 100_000);
+        trial.AdvanceUntil(() => !trial.Run.Running || trial.Run.Paused, 600_000);
+
+        var line = Assert.Single(trial.Run.Report!);
+        Assert.Equal((3, (string?)null), (line.Bought, line.Problem));
+        Assert.Equal(1_000_000u - 70u - (uint)line.Spent, trial.Sim.Gil);
+    }
+
+    [Theory]
+    [InlineData("fees-same-city", 1, 215)]
+    [InlineData("fees-beside-aetheryte", 0, 0)]
+    public void The_fee_depends_on_how_near_the_aetheryte_is(string scenario, int trips, long gil)
+    {
+        var trial = new Trial();
+        trial.Sim.Load(Scenario(scenario));
+        trial.Run = new ShoppingRun(null!, trial.Sim, trial.Host, new ShoppingAutomation(true));
+        var sold = Assert.Single(trial.Sim.Scenario!.Merchants);
+        var vendor = new ItemSources.Vendor(sold.Name, "City", trial.Sim.MerchantTerritory, 0, sold.X, sold.Z, "simulated", sold.NpcId, sold.Y);
+        var plan = Plan("Adamantoise") with
+        {
+            Market = [],
+            Merchants = new ShoppingRoute<ShoppingRun.Merchant>([new ShoppingStop<ShoppingRun.Merchant>(new ShoppingRun.Merchant(vendor, sold.ShopId), [])], []),
+        };
+
+        Assert.Equal(new TeleportFees(trips, gil), trial.Run.FeesFor(plan));
+    }
+
     private static ShoppingRun.RunPlan Plan(string world) => new(
         new Dictionary<uint, IReadOnlyList<WorldPrice>>(),
         new ShoppingRoute<ShoppingRun.Merchant>([], []),

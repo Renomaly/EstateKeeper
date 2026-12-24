@@ -25,6 +25,7 @@ public sealed class Plugin : IDisposable
     private readonly MainWindow mainWindow;
 #if QA_BUILD
     private readonly Qa.QaIpc? qaIpc;
+    private readonly Qa.QaLottery qaLottery;
 #endif
 #if DEV_BUILD
     private readonly Dev.DevIpc? devIpc;
@@ -171,7 +172,8 @@ public sealed class Plugin : IDisposable
 #if QA_BUILD
         PluginInterface.UiBuilder.Draw += DrawQaMode;
         Qa.QaStage.Fonts = QaFonts;
-        qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, QaWindow, mainWindow.QaOpenPage);
+        qaLottery = new Qa.QaLottery(Store.Clock, Store.Data.Entries);
+        qaIpc = new Qa.QaIpc(PluginInterface, QaState, SimulateShopping, QaWindow, mainWindow.QaOpenPage, QaPretend);
 #endif
 #if DEV_BUILD
         PluginInterface.UiBuilder.Draw += DrawDevMode;
@@ -667,6 +669,7 @@ public sealed class Plugin : IDisposable
             PluginInterface.UiBuilder.Draw -= DrawQaMode;
             PluginInterface.UiBuilder.Draw -= EndQaDraw;
             qaIpc?.Dispose();
+            EndQaLottery();
 #endif
 #if DEV_BUILD
             PluginInterface.UiBuilder.Draw -= DrawDevMode;
@@ -1243,6 +1246,7 @@ public sealed class Plugin : IDisposable
                 recent = requests.TakeLast(20).Select(r => new { method = r.Method, url = r.Url, answered = r.Answered }),
             },
             shopping = QaShopping(),
+            lottery = QaLotteryState(),
             mainWindow = new { open = mainWindow.IsOpen, title = mainWindow.WindowName, tab = mainWindow.QaTabName, place = mainWindow.QaPlaceName },
             windows = windowSystem.Windows.Select(w => new { name = w.WindowName, open = w.IsOpen }),
             pointer = Qa.QaStage.Pointer.Where,
@@ -1272,10 +1276,100 @@ public sealed class Plugin : IDisposable
         };
     }
 
+    private object QaLotteryState()
+    {
+        var state = Store.Clock.StateAt(DateTimeOffset.UtcNow);
+        return new
+        {
+            moved = qaLottery.Moved,
+            phase = state.Phase.ToString(),
+            phaseEndsAt = state.PhaseEndsAt,
+            placard = placards.Last?.Info.Label,
+            entries = Store.Entries.All.Select(e => new
+            {
+                plot = e.PlotLabel, size = e.Size.ToString(), buyer = e.Buyer.ToString(), deposit = e.Deposit, number = e.LotteryNumber, outcome = e.Outcome.ToString(), detected = e.Detected,
+            }),
+        };
+    }
+
+    // What the game would have said, in its own words, to the code that reads the real thing: the placard can't be
+    // opened without a real mouse, and a result comes once in nine days. Nothing is sent to the game.
+    private string? QaPretend(Qa.QaCommandRequest request)
+    {
+        if (request.Op == "lottery")
+        {
+            if (qaLottery.MoveTo(request.Id, DateTimeOffset.UtcNow) is { } why)
+            {
+                return why;
+            }
+
+            placards.Clear();
+            return null;
+        }
+
+        if (!PlayerState.IsLoaded)
+        {
+            return "no character is logged in";
+        }
+
+        var text = request.Text ?? string.Empty;
+        if (text.Length == 0 && request.Id is not "close")
+        {
+            return "say the words";
+        }
+
+        switch (request.Id)
+        {
+            case "open":
+                // Beside a placard in the middle of the screen.
+                var screen = Dalamud.Bindings.ImGui.ImGui.GetMainViewport();
+                placards.Read(text.Split('\n'), screen.Pos + (screen.Size / 2));
+                return placards.Last is null ? "no placard for sale in those words" : null;
+            case "close":
+                placards.Closed();
+                return null;
+            case "line":
+                placards.Said(57, text);
+                return null;
+            case "gil":
+                placards.Said(62, text);
+                return null;
+            case "prompt":
+                placards.Asked(text);
+                return null;
+            case "deposit":
+                placards.AskedToDeposit(text);
+                return null;
+            case "log" when uint.TryParse(text, out var id):
+                placards.Logged(id);
+                return null;
+            default:
+                return "say open, close, line, gil, prompt, deposit or log";
+        }
+    }
+
+    // The store's own schedule and entries come back as soon as the test session is over.
+    private void EndQaLottery()
+    {
+        if (qaLottery.PutBack())
+        {
+            placards.Clear();
+            Store.Save();
+        }
+    }
+
     // Loads a simulated shopping scenario, or "off" (DalamudQA Phase 3c). Only ever touches the simulated game.
     private string SimulateShopping(string name)
     {
-        var message = Qa.ShoppingSimulation.Use(name.Trim(), shopping?.Running == true);
+        var running = shopping?.Running == true;
+        var message = Qa.ShoppingSimulation.Use(name.Trim(), running);
+        if (!running)
+        {
+            // The run reads the game's aetherytes once, and another scenario can have others.
+            shopping?.Dispose();
+            shopping = null;
+        }
+
         Qa.ShoppingSimulation.IsolateStocks(Store.Data.Furnishings, PlayerState.IsLoaded ? PlayerState.ContentId : 0);
         ownedCache = null;
         Planner.Invalidate();
@@ -1285,6 +1379,11 @@ public sealed class Plugin : IDisposable
     private void DrawQaMode()
     {
         Qa.QaProbe.BeginFrame();
+        if (!Qa.QaProbe.Commands.Background)
+        {
+            EndQaLottery();
+        }
+
         Qa.QaMode.MarkWindows(windowSystem);
         Qa.QaWindows.BeginFrame(windowSystem, Qa.QaProbe.Commands.Background);
         Qa.QaMode.DrawBanner();
