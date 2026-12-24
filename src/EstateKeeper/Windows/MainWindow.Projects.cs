@@ -135,7 +135,7 @@ internal sealed partial class MainWindow
         var future = projects.Except(homes).ToList();
         Guid[]? moved = null;
         Group("For your homes", homes);
-        Group("For future projects", future);
+        Group("Projects", future);
         if (projects.Count == 0)
         {
             DrawSideGroup("Projects");

@@ -41,7 +41,7 @@ internal sealed partial class MainWindow
 
         if (future.Count > 0)
         {
-            DrawSideGroup("For future projects", ruled: homes.Count > 0);
+            DrawSideGroup("Projects", ruled: homes.Count > 0);
             future.ForEach(s => DrawSourceRow(s));
         }
 
