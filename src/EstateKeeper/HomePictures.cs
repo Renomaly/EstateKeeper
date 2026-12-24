@@ -132,7 +132,8 @@ internal sealed class HomePictures
         }
         catch (Exception ex)
         {
-            Plugin.Log.Warning($"A picture couldn't be made smaller, so it's kept as it is ({ex.GetType().Name}: {ex.Message}).");
+            // Not the problem's own words: they can hold the file's path, and that has the player's Windows name in it.
+            Plugin.Log.Warning($"A picture couldn't be made smaller, so it's kept as it is ({ex.GetType().Name} {ex.HResult:X8}).");
             return false;
         }
     }
@@ -173,7 +174,7 @@ internal sealed class HomePictures
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Plugin.Log.Warning($"Couldn't tidy the pictures of your homes: {ex.Message}");
+            Plugin.Log.Warning($"Couldn't tidy the pictures of your homes: {ex.GetType().Name} {ex.HResult:X8}");
         }
     }
 }

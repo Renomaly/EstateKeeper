@@ -132,7 +132,7 @@ internal sealed class PlotPhotos : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Plugin.Log.Warning($"Couldn't attach a photo: {ex.Message}");
+            Plugin.Log.Warning($"Couldn't attach a photo: {ex.GetType().Name} {ex.HResult:X8}");
             return null;
         }
     }
@@ -165,7 +165,7 @@ internal sealed class PlotPhotos : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Plugin.Log.Warning($"Couldn't tidy the photos folder: {ex.Message}");
+            Plugin.Log.Warning($"Couldn't tidy the photos folder: {ex.GetType().Name} {ex.HResult:X8}");
         }
     }
 
@@ -177,7 +177,7 @@ internal sealed class PlotPhotos : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Plugin.Log.Warning($"Couldn't delete a photo: {ex.Message}");
+            Plugin.Log.Warning($"Couldn't delete a photo: {ex.GetType().Name} {ex.HResult:X8}");
         }
     }
 
@@ -222,7 +222,7 @@ internal sealed class PlotPhotos : IDisposable
         }
         catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
         {
-            Plugin.Log.Warning($"Couldn't watch the screenshots folder: {ex.Message}");
+            Plugin.Log.Warning($"Couldn't watch the screenshots folder: {ex.GetType().Name} {ex.HResult:X8}");
         }
     }
 

@@ -408,7 +408,7 @@ internal sealed partial class MainWindow
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Plugin.Log.Warning(ex, "Couldn't save the shopping list.");
+                Plugin.Log.Warning($"Couldn't save the shopping list: {ex.GetType().Name} {ex.HResult:X8}");
                 Plugin.ChatGui.PrintError("Couldn't save the shopping list.", "EstateKeeper");
             }
         }

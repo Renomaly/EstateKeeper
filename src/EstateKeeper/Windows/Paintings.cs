@@ -235,7 +235,7 @@ internal sealed class Paintings : IDisposable
         }
         catch (Exception ex)
         {
-            Plugin.Log.Warning($"The picture {Path.GetFileName(file)} couldn't be loaded: {ex.Message}");
+            Plugin.Log.Warning($"The picture {Path.GetFileName(file)} couldn't be loaded: {ex.GetType().Name} {ex.HResult:X8}");
             return null;
         }
     }
