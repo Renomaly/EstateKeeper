@@ -497,23 +497,8 @@ public sealed class SimulatedRunTests
     [Fact]
     public void A_piece_that_waits_for_review_is_not_bought_until_the_player_says_it_is_gone()
     {
-        List<FurnishingStock> remembered = [], stocks;
-        ShoppingSimulation.ReadFolder(Path.Combine(AppContext.BaseDirectory, "Scenarios"));
-        try
-        {
-            ShoppingSimulation.Use("pieces-to-review", running: false);
-            ShoppingSimulation.IsolateStocks(remembered, 1);
-            stocks = [.. remembered];
-        }
-        finally
-        {
-            ShoppingSimulation.Use("off", running: false);
-            ShoppingSimulation.IsolateStocks(remembered, 1);
-        }
-
-        Assert.Empty(remembered);
-
         // The project needs 3. A retainer may still have one, so only the other two are missing.
+        var stocks = StocksOf("pieces-to-review");
         var retainer = Assert.Single(stocks, s => s.Place == StockPlace.Retainer);
         Assert.All(stocks, s => Assert.True(ShoppingSimulation.IsSimulated(s)));
         var needed = Needed();
@@ -539,6 +524,50 @@ public sealed class SimulatedRunTests
         Assert.Equal((0, 1, 0), (needed.ToReview, needed.Missing, needed.ToRetrieve));
 
         ItemAvailability Needed() => Availability.For(Camise, 3, stocks, 1, Guid.NewGuid(), null, [], new AvailabilityOptions { SureSince = DateTimeOffset.UtcNow - FurnishingInventory.SeenLately });
+    }
+
+    [Fact]
+    public void Pieces_kept_for_one_project_of_a_trip_are_bought_for_the_other_only_when_the_player_wants_more()
+    {
+        var stocks = StocksOf("two-projects");
+        var first = Guid.NewGuid();
+        DecorReservation[] kept = [new() { ProjectId = first, ItemId = Camise, Count = 2 }];
+        var theirs = Availability.For(Camise, 2, stocks, 1, first, null, kept, new AvailabilityOptions());
+        Assert.Equal((2, 0), (theirs.Counted, theirs.Missing));
+
+        // The second project needs 3. One is left in the bags, and it asks about the two that are kept for the first.
+        var needed = Needed(more: false);
+        Assert.Equal((1, 2, 0), (needed.Counted, needed.ToReview, needed.Missing));
+
+        // "Get more" leaves those where they are.
+        needed = Needed(more: true);
+        Assert.Equal((1, 0, 2), (needed.Counted, needed.ToReview, needed.Missing));
+        var t = Run("two-projects", wanted: needed.Missing);
+        Assert.Equal(["2x 2997 at 99 on Adamantoise: Taken"], t.Buys);
+        Assert.Equal(5, t.Sim.HeldItems()[Camise]);
+
+        ItemAvailability Needed(bool more) => Availability.For(Camise, 3, stocks, 1, Guid.NewGuid(), null, kept, new AvailabilityOptions { GetsOwn = more }, before: [new UsedPieces(first, theirs.Used)]);
+    }
+
+    /// <summary>Gets what the planner counts while a scenario is loaded.</summary>
+    private static List<FurnishingStock> StocksOf(string scenario)
+    {
+        List<FurnishingStock> remembered = [], stocks;
+        ShoppingSimulation.ReadFolder(Path.Combine(AppContext.BaseDirectory, "Scenarios"));
+        try
+        {
+            ShoppingSimulation.Use(scenario, running: false);
+            ShoppingSimulation.IsolateStocks(remembered, 1);
+            stocks = [.. remembered];
+        }
+        finally
+        {
+            ShoppingSimulation.Use("off", running: false);
+            ShoppingSimulation.IsolateStocks(remembered, 1);
+        }
+
+        Assert.Empty(remembered);
+        return stocks;
     }
 
     [Fact]
