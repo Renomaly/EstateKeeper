@@ -84,7 +84,7 @@ internal sealed partial class ConfigWindow
         new("Lock position and size", Page.Appearance, 0, "window lock move resize"),
         new("Click through", Page.Appearance, 0, "window clickthrough mouse"),
         new("Background", Page.Appearance, 0, "window transparency opacity alpha see through"),
-        new("Show the mini window", Page.Appearance, 0, "small compact overlay hud while playing"),
+        new("Bring back the mini window", Page.Appearance, 0, "show small compact overlay hud while playing close closing", Row: "Bring it back"),
         new("Mini window in duties", Page.Appearance, 0, "show hide duty dungeon raid", Row: "Show it in duties"),
         new("Lock the mini window", Page.Appearance, 0, "move position place", Row: "Lock its place"),
         new("Click through the mini window", Page.Appearance, 0, "clickthrough clicks mouse", Row: "Let clicks through it"),

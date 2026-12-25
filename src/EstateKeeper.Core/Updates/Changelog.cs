@@ -27,6 +27,13 @@ public static class Changelog
 {
     public static IReadOnlyList<ChangelogEntry> Entries { get; } =
     [
+        new(18, new DateOnly(2026, 12, 26), "Closing EstateKeeper closes it",
+        [
+            "A switch for players who want the mini window up all the time: \"Bring it back\" in Settings › Appearance opens it again whenever you close EstateKeeper's window.",
+        ],
+        [
+            "Closing EstateKeeper's window closes EstateKeeper. Once you had opened the mini window, it came back every time instead.",
+        ]),
         new(17, new DateOnly(2026, 12, 26), "A painted new look, with House Hunt, Homes and Shopping",
         [
             "A new look and a new logo: a painted landscape for every district, and a sky that follows the lottery, day while entries are open and night once results are out. The picture button at the top switches between Immersive, Compact and Minimal.",

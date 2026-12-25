@@ -517,6 +517,12 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Gets or sets a value indicating whether the mini window is on. It shows while the main window is closed.</summary>
     public bool MiniWindow { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether the mini window comes back when the main window closes. Off, closing that
+    /// one closes EstateKeeper (Renomaly, 2026-12-25).
+    /// </summary>
+    public bool MiniComesBack { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the mini window is minimised.</summary>
     public bool MiniMinimised { get; set; }
 

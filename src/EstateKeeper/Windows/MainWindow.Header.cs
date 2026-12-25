@@ -730,7 +730,7 @@ internal sealed partial class MainWindow
             buttons.Add(MinimiseButton);
         }
 
-        // Once it's on, the mini window comes back whenever this one closes.
+        // The mini window comes back when this one closes, for a player who chose that in Settings.
         buttons.Add(WindowHeader.Close with { Size = narrow ? 15 : 16, Tip = plugin.MiniOn ? "Close, back to the mini window" : WindowHeader.Close.Tip });
         var (shape, margin) = WindowButtons(narrow);
         var edge = width - margin;

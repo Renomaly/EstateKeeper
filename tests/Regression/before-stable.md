@@ -37,6 +37,7 @@ A game patch can change this wording, so check these again after every major pat
 | 2.17 | Visiting another data centre for 8 minutes | The company house keeps its visit line and its members, there and back home | New in Release 17. |
 | 2.18 | A question and the Lottery history while the game's chat and another plugin's window are open | Both can be clicked and typed in, and the question stays open. The page behind it doesn't answer until the question is closed | New in Release 17. |
 | 2.19 | Visiting a home and its yard for a minute each without opening the furnishing list | "Placed" stays the same for both, also with walls on partitions. After opening the list, a piece that's picked up goes from "Placed" within 10 seconds | New in Release 17 (PR 135). The game only fills these lists once the furnishing list or the layout mode is opened. |
+| 2.20 | Closing EstateKeeper after the mini window was open | Open the mini window, open the whole one from it, and close that with the X, with Escape and with `/estate`. Nothing is left on the screen. With Settings › Appearance › Bring it back on, the mini window comes back each time | New after Release 17. Escape needs a real key press. |
 
 Say so in the release notes if a check in this section is still open.
 

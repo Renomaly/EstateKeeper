@@ -10,8 +10,8 @@ namespace EstateKeeper.Windows;
 
 /// <summary>
 /// The mini window: what's next in each place, beside the game while the player plays (Renomaly, 2026-12-24: "Add optional
-/// compact mode for players who keep EstateKeeper open while actively playing"). Once it's on it stays, until the player
-/// closes it, and while the main window is open it steps aside. It's as tall as what it shows.
+/// compact mode for players who keep EstateKeeper open while actively playing"). It stays until the player closes it or
+/// opens the main window. It's as tall as what it shows.
 /// </summary>
 internal sealed class MiniWindow : FoldingWindow
 {
@@ -78,9 +78,11 @@ internal sealed class MiniWindow : FoldingWindow
         OpenWhole();
     }
 
-    // It's on for as long as it's open, also after the game was closed.
+    // It's on for as long as it's open, also after the game was closed. The main window takes its place: closing that one
+    // closes EstateKeeper, and brings this one back only for a player who chose that.
     public override void PreOpenCheck()
     {
+        IsOpen &= !main.IsOpen || Config.MiniComesBack;
         if (Config.MiniWindow != IsOpen)
         {
             Config.MiniWindow = IsOpen;
