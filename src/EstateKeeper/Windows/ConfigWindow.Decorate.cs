@@ -33,9 +33,6 @@ internal sealed partial class ConfigWindow
             v => Config.DecorCountOtherCharacters = v,
             note: "count as owned");
         Note("These also decide what a shopping run counts as already owned, so it never buys them again.");
-
-        Section("Shopping");
-        LeadRow("Prices, strategy, worlds and retainers", null, null, "Shopping settings", () => Open(Page.Shopping));
         SaveShopping(changed: false, replan);
     }
 
@@ -231,7 +228,6 @@ internal sealed partial class ConfigWindow
             }
         }
 
-        LeadRow("What counts as owned", null, "retainers, storerooms and other houses", "Homes settings", () => Open(Page.Homes));
         return changed;
     }
 
